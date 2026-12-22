@@ -15,6 +15,10 @@
 // SAVE THAT IS READABLE BUT WRONG. Only the owner can tell, so whatever takes the place of the
 // last good save must leave that one somewhere the owner can go back to.
 //
+// The crash can also hit in the middle of a save. write_player takes off everything the character
+// wears before it writes, and puts it back afterwards (db.player.c:1249 to :1354), so a crash save
+// of that character would be readable and without its equipment. The fixed panic_save skips it.
+//
 // The recovery rule that `tw` follows before every start of the server, holding the directory
 // lock, for each character. "Readable" means that it checks as exact.
 //   1. NAME is missing or unreadable, and NAME.tmp, or else NAME.bak, is readable: that one becomes
@@ -35,13 +39,15 @@
 //   tmp    SaveChar opens and fills it, a rename consumes it, recovery deletes it
 //   bak    SaveChar's first rename makes it, SaveChar unlinks it twice, recovery consumes it
 //   god    `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it
-//   crash  only the fixed panic_save, recovery consumes it
+//   crash  only the fixed panic_save, by renaming panic.d/NAME.tmp, recovery consumes it
 //   kept   only recovery, which adds and never removes
 //
-// Left out: power loss (nothing calls fsync, so a machine that loses power can still lose data
-// that a killed process cannot), a copy that is itself killed, two characters at once (they
-// share no files), eqlist.d, which no login reads, and a kill inside DelChar, which removes the god
-// backup before the live file, so that a character can be left with no backup.
+// Left out: panic.d/NAME.tmp, which nothing ever reads, the same interrupted save in the
+// original, whose crash save then loses the equipment for good, power loss (nothing calls fsync,
+// so a machine that loses power can still lose data that a killed process cannot), a copy that
+// is itself killed, two characters at once (they share no files), eqlist.d, which no login
+// reads, and a kill inside DelChar, which removes the god backup before the live file, so that a
+// character can be left with no backup.
 
 // true: rename NAME.tmp over NAME in one step. false: the original order, by way of NAME.bak.
 const ATOMIC_REPLACE: Bool;
@@ -57,6 +63,8 @@ const SWEEP_BAK: Bool;
 const CRASH_APART: Bool;
 // true: a crash may have damaged the memory that panic_save saves.
 const DAMAGE: Bool;
+// true: panic_save skips the character whose save the crash interrupted.
+const SKIP_INTERRUPTED: Bool;
 const STARTS: Starts;
 // The parts of recovery that have to do with crash saves. False only in a deliberate mistake.
 const KEEP_PREVIOUS: Bool;
@@ -104,7 +112,7 @@ type Pc =
     | LiveMoved
     | Replaced
     | Swept
-    // In the fixed panic_save, before and after it opens panic.d/NAME.
+    // In the fixed panic_save, before and after it opens panic.d/NAME.tmp.
     | Panicked
     | CrashOpened
     | Dead
@@ -130,6 +138,8 @@ struct State {
     ver: Ver,
     // The server caught a fatal signal and is in panic_save.
     panicking: Bool,
+    // The signal came while this character was being saved, with its equipment taken off.
+    interrupted: Bool,
     deleted: Bool,
     // The character in memory came from a save that is readable but wrong, so the next is too.
     wrong: Bool,
@@ -194,6 +204,7 @@ impl State {
             pc: Playing,
             ver: 0,
             panicking: false,
+            interrupted: false,
             deleted: false,
             wrong: false,
             #floor: live,
@@ -217,6 +228,7 @@ impl State {
             pc: Left,
             ver: 1,
             panicking: false,
+            interrupted: false,
             deleted: false,
             wrong: false,
             #floor: Save(0),
@@ -293,8 +305,12 @@ impl State {
     // What a save of the character in memory can turn out to be.
     fn contents(self) -> Set<File> {
         if self.panicking && DAMAGE {
-            {Save(self.ver), Wrong(self.ver), Torn}
-        } else if self.wrong {
+            if self.interrupted {
+                {Wrong(self.ver), Torn}
+            } else {
+                {Save(self.ver), Wrong(self.ver), Torn}
+            }
+        } else if self.wrong || self.interrupted {
             {Wrong(self.ver)}
         } else {
             {Save(self.ver)}
@@ -487,6 +503,7 @@ impl State {
                 ..self,
                 pc: Dead,
                 panicking: false,
+                interrupted: false,
             }
         } else {
             self
@@ -531,41 +548,46 @@ impl State {
             ..self,
             pc: Dead,
             panicking: false,
+            interrupted: false,
             #returned: false,
         }
     }
 
     // SIGSEGV, SIGBUS, SIGFPE or SIGABRT: panic_save saves everyone in the game. Its first lines
-    // reset the handlers, so a second fault during that save just ends the server: `kill`.
+    // reset the handlers, so a second fault during that save just ends the server: `kill`. (On
+    // macOS that takes the fixed panic_save, which also unblocks the signals.)
+    // A crash that interrupts a save, which the fixed panic_save then skips, is also a `kill`.
     action panic(self) -> State {
         require self.running();
         require !self.panicking;
         require !self.deleted;
         require self.ver < SAVES;
+        let interrupted = CRASH_APART && self.pc == Opened;
+        require !(interrupted && SKIP_INTERRUPTED);
         Self {
             ..self,
             pc: if CRASH_APART { Panicked } else { Playing },
             panicking: true,
+            interrupted,
             #returned: false,
         }
     }
 
-    // The fixed panic_save touches panic.d/NAME and nothing else: no rename, and no `cp`. It needs
-    // no temporary file, because recovery does not use a save that is only half written.
+    // The fixed panic_save touches panic.d and nothing else: no `cp`, and nothing in players.d. It
+    // opens panic.d/NAME.tmp, which recovery ignores however whole it is.
     action open_crash_save(self) -> State {
         require self.pc == Panicked;
         Self {
             ..self,
-            crash: Torn,
             ver: self.ver + 1,
             pc: CrashOpened,
         }
     }
 
-    // Written, or not: Torn also covers a write that fails.
+    // Written and renamed to panic.d/NAME, or not: a write that fails is never renamed.
     action write_crash_save(self) -> State {
         require self.pc == CrashOpened;
-        let made = one_of(self.contents() | {Torn});
+        let made = one_of(self.contents() | {self.crash});
         Self {
             ..self,
             crash: made,
@@ -853,6 +875,7 @@ model fixed {
     const SWEEP_BAK = true;
     const CRASH_APART = true;
     const DAMAGE = true;
+    const SKIP_INTERRUPTED = true;
     const REPLACE_DAMAGED = true;
     const STARTS = Autorun;
     const KEEP_PREVIOUS = true;
@@ -1093,6 +1116,20 @@ model bug_unreadable_crash_save_used {
     const ONLY_READABLE = false;
     invariants = [State::never_half_written];
     expect = invariant(State::never_half_written);
+}
+
+// If the crash did not damage the memory, no login ever finds a wrong save...
+model fixed_undamaged_is_never_wrong {
+    ..fixed_mortal;
+    const DAMAGE = false;
+    invariants = [State::live_is_not_wrong];
+}
+
+// ...unless panic_save also saves the character that the crash caught without its equipment.
+model bug_interrupted_save_goes_live {
+    ..fixed_undamaged_is_never_wrong;
+    const SKIP_INTERRUPTED = false;
+    expect = invariant(State::live_is_not_wrong);
 }
 
 // A crash save that waited while the server ran without recovery is older than later saves.
