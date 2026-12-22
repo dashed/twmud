@@ -1,0 +1,21 @@
+Compare the levels in do_deny instead of using them as class numbers.
+
+do_deny took GetMaxLevel of the god and of the victim and then read
+GET_LEVEL(ch, level), using each level as an index into the 16-entry
+class level array. For a level 50 god that read far past it. It now
+compares the two highest levels, which is what the check means.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 1ce4d6c..4b97a0a 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -131,7 +131,8 @@ if(!(victim=get_char_vis(ch,arg)))
+ class1 = GetMaxLevel(ch);
+ class2 = GetMaxLevel(victim);
+ 
+-if ( GET_LEVEL(ch,class1) < GET_LEVEL(victim,class2) )
++/* class1 and class2 hold the highest levels, not class numbers */
++if ( class1 < class2 )
+ {
+ send_to_char("I Don't think so .. idiot..\n\r",ch);
+ return;
