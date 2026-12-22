@@ -1,0 +1,58 @@
+Size the last buffers that take a typed word.
+
+The command sweep in conformance/tests/suite/sweep.rs, run with the
+patches before this one, still overflowed four commands. name (buf[256] holds the typed name, a space
+and the real name), and the god commands fiddle (name[20], field[20],
+parm[50]), fedit (sscanf %s into 80 bytes) and qcontrol (field[20]). Those
+buffers are now MAX_INPUT_LENGTH.
+
+diff --git a/src/act.info.c b/src/act.info.c
+index 9afe2ff..0190907 100755
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4575,7 +4575,7 @@ void do_name(struct char_data* ch, char* argument, int cmd)
+ {
+   int		len;
+   char*	repl;
+-  char	buf[256];
++  char	buf[MAX_INPUT_LENGTH];
+ 
+   if(IS_NPC(ch))
+   {
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 05fd524..7226358 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -217,7 +217,7 @@ void do_zap(struct char_data *ch, char *arg, int cmd)
+ void do_fiddle(struct char_data *ch, char *argument, int cmd)
+ /* alex: am I cunning or what */
+ {
+-  char field[20], name[20], parm[50], buf[80];
++  char field[MAX_INPUT_LENGTH], name[MAX_INPUT_LENGTH], parm[MAX_INPUT_LENGTH], buf[80];
+   struct obj_data *obj;
+   int iparm = 0, list = 0;
+   int priv;
+@@ -1382,8 +1382,8 @@ void do_echo(struct char_data *ch, char *argument, int cmd)
+ }
+ 
+ void do_fedit(struct char_data *ch, char *arg, int cmd) {
+-    char comm1[80];
+-    char comm2[80];
++    char comm1[MAX_INPUT_LENGTH];
++    char comm2[MAX_INPUT_LENGTH];
+     char buf[80];
+ 
+     sscanf(arg, "%s %s", comm1, comm2);
+diff --git a/src/channels.c b/src/channels.c
+index af45c76..24cdf22 100755
+--- a/src/channels.c
++++ b/src/channels.c
+@@ -442,7 +442,7 @@ void do_shout(struct char_data* ch, char* arg, int cmd)
+ }
+ 
+ ACMD(do_qcontrol) {
+-  char field[20];
++  char field[MAX_INPUT_LENGTH];
+ 
+   if(!*arg) {
+     do_qcontrol(ch,"help",666);
