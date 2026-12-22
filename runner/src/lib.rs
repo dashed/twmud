@@ -77,6 +77,14 @@ enum Command {
         dir: Option<PathBuf>,
         #[command(flatten)]
         limits: Limits<256>,
+        /// Keep a frozen copy of the game every 10 seconds, so that `tw rewind` can take
+        /// it back in time (macOS).
+        #[arg(long)]
+        time_travel: bool,
+        /// Keep everything players type, passwords too, in DIR/recordings (readable only
+        /// by you), for `tw replay` (macOS).
+        #[arg(long)]
+        record: bool,
     },
     /// Run a disposable copy of the game for testing, with a build that checks for
     /// memory errors and leaks. Writes a report to DIR/logs when it stops.
@@ -96,6 +104,12 @@ enum Command {
         from: Option<PathBuf>,
         #[command(flatten)]
         limits: Limits<2048>,
+        /// Do not keep frozen copies for `tw rewind --dir DIR` (kept by default on macOS).
+        #[arg(long)]
+        no_time_travel: bool,
+        /// Do not record the run in DIR/recordings (recorded by default on macOS).
+        #[arg(long)]
+        no_record: bool,
     },
     /// Build the server from src/ with the patches in compat/ applied (src/ is not written).
     Build {
@@ -125,6 +139,26 @@ enum Command {
         /// The character, who must exist already.
         name: String,
         /// Runtime directory [default: run/ in the repository].
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
+    /// List the moments that `tw rewind` can take the running game back to.
+    Timeline {
+        /// Runtime directory of a server started with --time-travel
+        /// [default: run/ in the repository].
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
+    /// Take the running game back in time, players and all, or undo the last rewind.
+    Rewind {
+        /// How far back, such as 30s, 5m or 1h.
+        #[arg(value_parser = timeline::parse_ago, required_unless_present = "undo")]
+        ago: Option<std::time::Duration>,
+        /// Go back to the present that the last rewind left.
+        #[arg(long, conflicts_with = "ago")]
+        undo: bool,
+        /// Runtime directory of a server started with --time-travel
+        /// [default: run/ in the repository].
         #[arg(long, value_name = "DIR")]
         dir: Option<PathBuf>,
     },
@@ -165,14 +199,52 @@ pub fn main() -> ExitCode {
             bind,
             dir,
             limits,
-        } => serve::run(port, bind, dir, !limits.no_confine, limits.ceiling()),
+            time_travel,
+            record,
+        } => serve::run(
+            port,
+            bind,
+            dir,
+            !limits.no_confine,
+            limits.ceiling(),
+            serve::Travel {
+                timeline: time_travel,
+                record,
+            },
+        ),
         Command::Sandbox {
             port,
             dir,
             keep,
             from,
             limits,
-        } => sandbox::run(port, dir, keep, from, !limits.no_confine, limits.ceiling()),
+            no_time_travel,
+            no_record,
+        } => {
+            // On by default where the library exists.
+            let macos = cfg!(target_os = "macos");
+            let travel = serve::Travel {
+                timeline: macos && !no_time_travel,
+                record: macos && !no_record,
+            };
+            sandbox::run(
+                port,
+                dir,
+                keep,
+                from,
+                !limits.no_confine,
+                limits.ceiling(),
+                travel,
+            )
+        }
+        Command::Timeline { dir } => runtime_dir(dir).and_then(|dir| timeline::list(&dir)),
+        Command::Rewind { ago, undo, dir } => runtime_dir(dir).and_then(|dir| {
+            let to = match (ago, undo) {
+                (Some(ago), _) => timeline::To::Ago(ago),
+                (None, _) => timeline::To::Undo,
+            };
+            timeline::rewind(&dir, to)
+        }),
         Command::Build { sanitize } => compile::run(if sanitize {
             compile::Variant::Sanitize
         } else {
@@ -187,4 +259,12 @@ pub fn main() -> ExitCode {
         eprintln!("tw: {e}");
         ExitCode::FAILURE
     })
+}
+
+/// `dir`, or the repository's run/.
+fn runtime_dir(dir: Option<PathBuf>) -> error::Result<PathBuf> {
+    match dir {
+        Some(dir) => Ok(dir),
+        None => Ok(repo::root()?.join("run")),
+    }
 }

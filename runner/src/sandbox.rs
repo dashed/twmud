@@ -22,7 +22,9 @@ pub fn run(
     from: Option<PathBuf>,
     confine: bool,
     max_memory: Ceiling,
+    travel: serve::Travel,
 ) -> Result<ExitCode> {
+    let travel = travel.check()?;
     let repo = repo::root()?;
     let dir = absolute(&dir.unwrap_or_else(|| repo.join("sandbox")))?;
     // Belt and braces: `prepare` already refuses a directory with game data that is not a
@@ -50,6 +52,11 @@ pub fn run(
     serve::ensure_ports_free(bind, port)?;
     let (binary, toolchain) = serve::server_binary(&repo, Variant::Sanitize)?;
     let leaks = toolchain.as_ref().is_some_and(|t| t.leaks);
+    // On by default, so quietly off for a server that cannot.
+    let travel = match serve::Travel::available(&binary) {
+        true => travel,
+        false => serve::Travel::default(),
+    };
     if let Some(t) = &toolchain {
         status!("sanitizer build: {}", t.description);
     }
@@ -88,6 +95,7 @@ pub fn run(
         .collect();
     let confinement = serve::confinement(confine, &dir, &binary, bind, port, extra_read);
     serve::announce_ceiling(max_memory);
+    travel.announce(&rt.dir);
 
     let server = Server {
         env: sanitizer_env(&sanitizer_logs, leaks),
@@ -98,6 +106,7 @@ pub fn run(
         lock,
         confinement,
         max_memory: max_memory.0,
+        travel,
     };
     let (code, runs) = serve::supervise(&server)?;
 

@@ -150,6 +150,30 @@ first copy the save to `run/character-backups/NAME.1`, `NAME.2` and so on. To
 go back to one, stop the server and copy it over
 `run/lib/players.d/<first letter>/NAME`.
 
+## Time travel and recording (macOS)
+
+```sh
+cargo run -- serve --time-travel   # keep frozen copies of the running game
+cargo run -- timeline              # in another terminal: the moments to go back to
+cargo run -- rewind 5m             # take the game back 5 minutes
+cargo run -- rewind --undo         # return to where the last rewind left
+```
+
+With `--time-travel`, the server makes a frozen copy of itself, with its own
+copy of `run/lib`, every 10 seconds. `tw rewind` takes the running game back to
+one of them: it goes on exactly where it was then, with the players who were
+connected then, and with the saves of that moment. The present it left stays
+frozen, for `--undo`. Files of an abandoned present go to `run/rewound/`, which
+`tw` never deletes. Frozen copies count against the memory ceiling; the oldest
+is let go first.
+
+`--record` keeps everything that reaches the server, players' passwords too,
+in `run/recordings/` (readable only by you; the last 5 runs are kept), so that
+a run can be replayed exactly. Replaying is not yet a `tw` command.
+
+`tw sandbox` does both by default; `--no-time-travel` and `--no-record` turn
+them off. Use `--dir sandbox` with `timeline` and `rewind` there.
+
 ## Sandbox: try things out and find memory bugs
 
 ```sh

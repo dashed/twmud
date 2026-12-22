@@ -372,3 +372,168 @@ fn one_stop_signal_stops_a_stuck_server_by_the_deadline() {
         ]
     );
 }
+
+/// A game loop like the MUD's, to be linked with the real time travel library: it logs the
+/// ready marker, counts `+` in lib/count and answers with the count, and on SIGTERM exits 0.
+#[cfg(target_os = "macos")]
+const TINY_GAME: &str = r#"
+#include <netinet/in.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+static void bye(int signal) { (void)signal; _exit(0); }
+
+int main(int count, char **args)
+{
+    for (int i = 1; i < count; i++)
+        if (strcmp(args[i], "-d") == 0 && chdir(args[i + 1]) < 0) return 1;
+    signal(SIGTERM, bye);
+    struct sockaddr_in here = {.sin_family = AF_INET, .sin_port = htons(atoi(args[count - 1]))};
+    here.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int door = socket(AF_INET, SOCK_STREAM, 0), yes = 1, player = -1, n = 0;
+    setsockopt(door, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+    if (bind(door, (struct sockaddr *)&here, sizeof here) < 0 || listen(door, 5) < 0) return 2;
+    printf("LOG: Entering game loop.\n");
+    fflush(stdout);
+    for (;;) {
+        fd_set in;
+        struct timeval none = {0, 0}, pulse = {0, 20000};
+        FD_ZERO(&in);
+        FD_SET(door, &in);
+        if (player >= 0) FD_SET(player, &in);
+        if (select(32, &in, NULL, NULL, &none) < 0) return 3;
+        select(0, NULL, NULL, NULL, &pulse);
+        if (FD_ISSET(door, &in)) {
+            struct sockaddr_in from;
+            socklen_t size = sizeof from;
+            player = accept(door, (struct sockaddr *)&from, &size);
+        } else if (player >= 0 && FD_ISSET(player, &in)) {
+            char text[64];
+            ssize_t got = read(player, text, sizeof text);
+            if (got <= 0) {
+                close(player);
+                player = -1;
+                continue;
+            }
+            if (text[0] == '+') {
+                FILE *save = fopen("count", "w");
+                fprintf(save, "%d", ++n);
+                fclose(save);
+            }
+            write(player, text, snprintf(text, sizeof text, "%d\n", n));
+        }
+    }
+}
+"#;
+
+#[cfg(target_os = "macos")]
+#[test]
+fn time_travel_rewinds_the_game_files_and_undoes_it() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    let setup = Setup::new("serve-timetravel", STUCK_SERVER);
+    // The game, built as `tw build` builds the server: the library beside it.
+    let cc = |args: &[&str]| {
+        let status = Command::new("cc")
+            .current_dir(&setup.tmp)
+            .args(args)
+            .status();
+        assert!(status.unwrap().success(), "cc {args:?}");
+    };
+    let library = concat!(env!("CARGO_MANIFEST_DIR"), "/native/timetravel.c");
+    cc(&[
+        "-std=gnu11",
+        "-dynamiclib",
+        "-lc++",
+        "-install_name",
+        "@loader_path/libtwtime.dylib",
+        "-o",
+        "libtwtime.dylib",
+        library,
+    ]);
+    fs::write(setup.tmp.join("game.c"), TINY_GAME).unwrap();
+    fs::remove_file(setup.tmp.join("fake-server")).unwrap();
+    let link = format!(
+        "-Wl,-needed_library,{}",
+        setup.tmp.join("libtwtime.dylib").display()
+    );
+    cc(&["-o", "fake-server", "game.c", &link]);
+
+    // Confined, as it runs by default.
+    let mut tw = setup.serve("6387", &["--time-travel", "--record"]);
+    let timeline = setup.run.join("timeline");
+    setup.wait_for(&mut tw, "a frozen copy", Duration::from_secs(20), || {
+        fs::read_dir(&timeline).is_ok_and(|mut d| d.next().is_some())
+    });
+    let first = read(&setup.run.join("tw.lock"));
+
+    let stream = TcpStream::connect(("127.0.0.1", 6387)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut player = BufReader::new(stream);
+    writeln!(player.get_mut(), "+").unwrap();
+    let mut answer = String::new();
+    player.read_line(&mut answer).unwrap();
+    assert_eq!(answer, "1\n");
+    let count = setup.run.join("lib/count");
+    assert_eq!(read(&count), "1");
+
+    let tw_command = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_tw"))
+            .args(args)
+            .arg("--dir")
+            .arg(&setup.run)
+            .output()
+            .unwrap()
+    };
+    // The copy was made before the `+`.
+    thread::sleep(Duration::from_millis(1200));
+    let listed = tw_command(&["timeline"]);
+    assert!(listed.status.success(), "{listed:?}");
+    let rewound = tw_command(&["rewind", "1s"]);
+    assert!(
+        rewound.status.success(),
+        "{rewound:?}\n{}",
+        setup.messages()
+    );
+    assert!(!count.exists(), "the files are those of the copy");
+    setup.wait_for(
+        &mut tw,
+        "tw to record the new live server",
+        Duration::from_secs(5),
+        || read(&setup.run.join("tw.lock")) != first,
+    );
+    let undone = tw_command(&["rewind", "--undo"]);
+    assert!(undone.status.success(), "{undone:?}");
+    assert_eq!(read(&count), "1");
+    drop(player);
+
+    // A stop reaches the live server even when it is not tw's child, and no copy is left.
+    Command::new("kill")
+        .args(["-TERM", &tw.id().to_string()])
+        .status()
+        .unwrap();
+    let status = setup.wait_exit(&mut tw, Duration::from_secs(20));
+    let messages = setup.messages();
+    assert!(status.success(), "{messages}");
+    assert!(
+        messages.contains("server stopped; characters are saved"),
+        "{messages}"
+    );
+    assert!(
+        TcpListener::bind(("127.0.0.1", 6387)).is_ok(),
+        "a copy still listens"
+    );
+    assert!(
+        fs::read_dir(setup.run.join("recordings")).is_ok_and(|mut d| d.next().is_some()),
+        "the run was recorded"
+    );
+}

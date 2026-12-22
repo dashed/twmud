@@ -21,16 +21,19 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
+use std::process::{Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::compile::TIMETRAVEL_LIB;
 use crate::compile::{self, Toolchain, Variant};
 use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
 use crate::events::{self, V};
 use crate::memory::{self, Ceiling, FootprintLog};
+use crate::replay::Recording;
 use crate::runtime::{self, DirLock, Recovery, Runtime};
+use crate::timeline::{self, Process, Timeline};
 use crate::{repo, signals};
 
 /// The server logs this once it has loaded the world and accepts players.
@@ -59,13 +62,16 @@ pub fn run(
     dir: Option<PathBuf>,
     confine: bool,
     max_memory: Ceiling,
+    travel: Travel,
 ) -> Result<ExitCode> {
+    let travel = travel.check()?;
     let repo = repo::root()?;
     let dir = dir.unwrap_or_else(|| repo.join("run"));
     runtime::check_use(&dir, runtime::Use::Serve)?;
     let lock = DirLock::acquire(&dir)?;
     ensure_ports_free(bind, port)?;
     let (binary, _) = server_binary(&repo, Variant::Normal)?;
+    let travel = travel.check_binary(&binary)?;
 
     let rt = runtime::prepare(&repo.join("lib"), &dir, runtime::Use::Serve)?;
     if rt.created {
@@ -81,6 +87,7 @@ pub fn run(
     }
     let confinement = confinement(confine, &dir, &binary, bind, port, Vec::new());
     announce_ceiling(max_memory);
+    travel.announce(&rt.dir);
 
     let (code, _) = supervise(&Server {
         binary,
@@ -91,6 +98,7 @@ pub fn run(
         confinement,
         max_memory: max_memory.0,
         env: Vec::new(),
+        travel,
     })?;
     Ok(code)
 }
@@ -298,6 +306,70 @@ pub struct Server {
     pub max_memory: Option<u64>,
     /// Extra environment, such as sanitizer options.
     pub env: Vec<(String, String)>,
+    pub travel: Travel,
+}
+
+/// Time travel and recording, both macOS only: see [`crate::timeline`] and
+/// [`crate::replay`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Travel {
+    /// Keep frozen copies of the server, so that `tw rewind` can go back.
+    pub timeline: bool,
+    /// Record everything that reaches the server, for `tw replay`.
+    pub record: bool,
+}
+
+impl Travel {
+    fn any(self) -> bool {
+        self.timeline || self.record
+    }
+
+    /// Refuse what this platform cannot do, before anything is built.
+    pub fn check(self) -> Result<Travel> {
+        if cfg!(not(target_os = "macos")) && self.any() {
+            return Err(Error::msg(
+                "time travel and recording need macOS (--time-travel, --record)",
+            ));
+        }
+        Ok(self)
+    }
+
+    /// Whether `binary` can: it needs the time travel library beside it, as `tw build`
+    /// puts it (a server given in TW_SERVER may have none).
+    pub fn available(binary: &Path) -> bool {
+        cfg!(target_os = "macos") && binary.with_file_name(TIMETRAVEL_LIB).is_file()
+    }
+
+    /// Refuse what `binary` cannot do.
+    pub fn check_binary(self, binary: &Path) -> Result<Travel> {
+        if self.any() && !Self::available(binary) {
+            return Err(Error::msg(format!(
+                "time travel and recording need the time travel library beside the server, \
+                 and {} has none",
+                binary.with_file_name(TIMETRAVEL_LIB).display()
+            )));
+        }
+        Ok(self)
+    }
+
+    /// Say what is on, once.
+    pub fn announce(self, dir: &Path) {
+        if self.timeline {
+            status!(
+                "time travel: a frozen copy every {} s; `cargo run -- rewind 30s --dir {}` \
+                 takes the game back, and `cargo run -- timeline --dir {}` lists the moments",
+                timeline::EVERY.as_secs(),
+                dir.display(),
+                dir.display()
+            );
+        }
+        if self.record {
+            status!(
+                "recording everything that reaches the server, passwords too, in {}",
+                dir.join("recordings").display()
+            );
+        }
+    }
 }
 
 /// How one run of the server ended.
@@ -333,6 +405,14 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
             )
         })
         .ok();
+    let mut timeline = match server.travel.timeline {
+        true => Some(Timeline::new(
+            &server.rt.dir,
+            &server.rt.lib,
+            timeline::EVERY,
+        )?),
+        false => None,
+    };
     let mut policy = RestartPolicy::new(CRASH_WINDOW, MAX_CRASHES);
     let mut run = 0;
     loop {
@@ -342,9 +422,17 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
             return Ok(ExitCode::SUCCESS);
         }
         run += 1;
-        let (mut child, log_from) = server.start(run, &log_path)?;
-        let pid = child.id();
-        let end = server.watch(&mut child, run, log_from, &log_path, footprints.as_mut())?;
+        let (mut live, log_from) = server.start(run, &log_path, timeline.as_mut())?;
+        let end = server.watch(
+            &mut live,
+            timeline.as_mut(),
+            run,
+            log_from,
+            &log_path,
+            footprints.as_mut(),
+        )?;
+        // After a rewind the server that ended is not the one that started.
+        let pid = live.pid();
         let (status, ended) = match &end {
             RunEnd::Stopped { status, .. } => (status, "stopped by tw"),
             RunEnd::OverMemory { status, .. } => (status, "stopped over the memory ceiling"),
@@ -466,12 +554,22 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
 impl Server {
     /// Start the server with its output appended to the log; returns where this run's
     /// output begins in the log.
-    fn start(&self, run: u32, log_path: &Path) -> Result<(Child, u64)> {
+    fn start(
+        &self,
+        run: u32,
+        log_path: &Path,
+        timeline: Option<&mut Timeline>,
+    ) -> Result<(Process, u64)> {
         // `prepare` recovered saves before the first run; a restart follows a crash
         // or a kill, which may have stopped a save halfway.
         if run > 1 {
             report_recovery(&runtime::recover_saves(&self.rt.dir)?);
         }
+        // After recovery: it copies lib/ as the run starts.
+        let recording = match self.travel.record {
+            true => Some(Recording::begin(&self.rt.dir, &self.rt.lib, &self.binary)?),
+            false => None,
+        };
         let mut log = OpenOptions::new()
             .create(true)
             .append(true)
@@ -515,9 +613,19 @@ impl Server {
             .stderr(log)
             .process_group(0);
         self.lock.pass_to(&mut command);
+        if let Some(recording) = &recording {
+            recording.attach(&mut command);
+        }
+        let mut timeline = timeline;
+        if let Some(t) = timeline.as_deref_mut() {
+            t.attach(&mut command, recording)?;
+        }
         let child = command
             .spawn()
             .context(format_args!("starting {}", self.binary.display()))?;
+        if let Some(t) = timeline {
+            t.spawned();
+        }
         let _ = self.lock.record(Some(child.id()));
         events::emit(
             "server_starts",
@@ -532,12 +640,13 @@ impl Server {
         } else {
             status!("starting the server (run {run})");
         }
-        Ok((child, log_from))
+        Ok((Process::started(child), log_from))
     }
 
     fn watch(
         &self,
-        child: &mut Child,
+        live: &mut Process,
+        mut timeline: Option<&mut Timeline>,
         run: u32,
         log_from: u64,
         log_path: &Path,
@@ -559,12 +668,17 @@ impl Server {
         if let Some(f) = footprints.as_deref_mut() {
             f.restart_clock();
         }
+        let mut known_pid = live.pid();
         loop {
-            if let Some(status) = child.try_wait().context("waiting for the server")? {
+            if let Some(status) = live.try_wait().context("waiting for the server")? {
+                // Before anything restarts: frozen copies hold the ports and the lock.
+                if let Some(t) = timeline.as_deref_mut() {
+                    t.end();
+                }
                 // It may have logged the marker just before exiting.
                 if !ready && log.as_mut().is_some_and(|l| l.saw(READY_MARKER)) {
                     ready = true;
-                    events::emit("server_ready", true, &[("server", V::I(child.id().into()))]);
+                    events::emit("server_ready", true, &[("server", V::I(live.pid().into()))]);
                 }
                 let how = match (status.code(), status.signal()) {
                     (Some(code), _) => ("exit", code),
@@ -575,7 +689,7 @@ impl Server {
                     true,
                     &[
                         ("run", V::I(run.into())),
-                        ("server", V::I(child.id().into())),
+                        ("server", V::I(live.pid().into())),
                         (how.0, V::I(how.1.into())),
                     ],
                 );
@@ -588,13 +702,27 @@ impl Server {
                     (None, None) => RunEnd::Exited { status, ready },
                 });
             }
-            // The child has not been reaped (try_wait said it is running), so its pid
-            // cannot have been reused by another process.
-            let pid = child.id();
+            // Copies, `tw rewind` and `tw timeline`, while nothing is being stopped.
+            if let Some(t) = timeline.as_deref_mut()
+                && acted_on.is_none()
+                && over.is_none()
+            {
+                t.tick(live);
+            }
+            // A rewind makes another process the live server.
+            let pid = live.pid();
+            if pid != known_pid {
+                known_pid = pid;
+                let _ = self.lock.record(Some(pid));
+            }
             let received = signals::received();
             if received > acted_on.unwrap_or(0) {
                 if acted_on.is_none() {
-                    send(pid, libc::SIGTERM);
+                    // No more ticks: the server must not wait for an answer while it stops.
+                    if let Some(t) = timeline.as_deref_mut() {
+                        t.stop();
+                    }
+                    live.signal(libc::SIGTERM);
                     events::emit("tw_sends_term", true, &[("server", V::I(pid.into()))]);
                     stop_asked = Some(Instant::now());
                     status!(
@@ -603,7 +731,7 @@ impl Server {
                         STOP_DEADLINE.as_secs()
                     );
                 } else {
-                    send(pid, libc::SIGKILL);
+                    live.signal(libc::SIGKILL);
                     events::emit("tw_sends_kill", true, &[("server", V::I(pid.into()))]);
                     status!("killing the server; play since each character's last save is lost");
                 }
@@ -621,7 +749,7 @@ impl Server {
                 );
                 note_in_log(log_path, &message);
                 status!("{message}");
-                send(pid, libc::SIGKILL);
+                live.signal(libc::SIGKILL);
                 events::emit(
                     "deadline",
                     true,
@@ -631,14 +759,29 @@ impl Server {
             }
             if now >= next_check {
                 next_check = now + MEMORY_CHECK;
-                let footprint = memory::footprint(pid);
+                // The frozen copies count too: their memory is not shared with the server.
+                let copies = timeline.as_deref().map_or(0, Timeline::footprint);
+                let footprint = memory::footprint(pid).map(|bytes| bytes + copies);
                 if let (Some(bytes), true) = (footprint, now >= next_log) {
                     next_log = now + FOOTPRINT_LOG_EVERY;
                     if let Some(f) = footprints.as_deref_mut() {
                         f.record(run, bytes);
                     }
                 }
+                let shed = |timeline: &mut Option<&mut Timeline>| {
+                    timeline.as_deref_mut().is_some_and(Timeline::shed)
+                };
                 match (self.max_memory, footprint, over) {
+                    // Over, with a frozen copy to let go: the next check sees if that was enough.
+                    (Some(limit), Some(bytes), None)
+                        if bytes > limit && acted_on.is_none() && shed(&mut timeline) =>
+                    {
+                        status!(
+                            "{} used, over the memory ceiling of {}: let the oldest frozen copy go",
+                            memory::format_size(bytes),
+                            memory::format_size(limit)
+                        );
+                    }
                     (Some(limit), Some(bytes), None) if bytes > limit && acted_on.is_none() => {
                         let message = format!(
                             "server uses {}, over the memory ceiling of {}; stopping it with SIGTERM so it saves every character",
@@ -650,7 +793,10 @@ impl Server {
                         if let Some(f) = footprints.as_deref_mut() {
                             f.record(run, bytes);
                         }
-                        send(pid, libc::SIGTERM);
+                        if let Some(t) = timeline.as_deref_mut() {
+                            t.stop();
+                        }
+                        live.signal(libc::SIGTERM);
                         events::emit(
                             "over_limit",
                             true,
@@ -671,7 +817,7 @@ impl Server {
                         );
                         note_in_log(log_path, &message);
                         status!("{message}");
-                        send(pid, libc::SIGKILL);
+                        live.signal(libc::SIGKILL);
                         events::emit(
                             "deadline",
                             true,
@@ -700,12 +846,6 @@ impl Server {
             thread::sleep(POLL);
         }
     }
-}
-
-/// Send `signal` to our own child `pid`, which has not been reaped.
-fn send(pid: u32, signal: libc::c_int) {
-    // SAFETY: kill(2) on our own unreaped child; it cannot be another process.
-    unsafe { libc::kill(pid as libc::pid_t, signal) };
 }
 
 /// Add a line to the server log, so that the reason for a stop sits beside the
