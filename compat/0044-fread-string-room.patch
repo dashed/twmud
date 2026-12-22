@@ -1,0 +1,24 @@
+Leave room for the "\r" that fread_string adds to each line.
+
+fread_string (db.utility.c) accepted a line when the string so far plus
+the line plus the terminator fit MAX_STRING_LENGTH, then wrote "\r" and a
+new terminator after a line that does not end the string: one byte past
+the buffer when the string was exactly full. The check now counts the
+"\r". A string that long still stops the server with "string too large",
+as before.
+
+diff --git a/src/db.utility.c b/src/db.utility.c
+index a1d2ad5..66431ff 100755
+--- a/src/db.utility.c
++++ b/src/db.utility.c
+@@ -72,7 +72,9 @@ char *fread_string(FILE *fl)
+ 	    return("Empty");
+ 	}
+     
+-	if (strlen(tmp) + strlen(buf) + 1 > MAX_STRING_LENGTH) {
++	/* + 2: a line that does not end the string gets "\r" and the
++	   terminator after it */
++	if (strlen(tmp) + strlen(buf) + 2 > MAX_STRING_LENGTH) {
+ 	    log_msg("fread_string: string too large (db.c)");
+ 	    exit(0);
+ 	} else
