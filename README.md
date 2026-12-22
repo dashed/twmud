@@ -167,6 +167,23 @@ frozen, for `--undo`. Files of an abandoned present go to `run/rewound/`, which
 `tw` never deletes. Frozen copies count against the memory ceiling; the oldest
 is let go first.
 
+What to know before you rewind:
+
+- You can go back up to an hour: to every 10 seconds of the last 2 minutes,
+  every minute of the last 15, and every 5 minutes before that. `tw` picks the
+  moment closest to what you ask for, and says which it took.
+- It takes everyone back, not one character. Players who connected after that
+  moment are told to connect again.
+- `--undo` brings the game back, but not a connection that was closed since.
+  That character stands in the game without a player until they log in again.
+- There is one undo, and undoing that rewinds again. The next rewind replaces
+  it.
+- When the server restarts, after a crash too, the moments and the undo are
+  gone. The game goes on from the saves, and those are the ones you went back
+  to.
+- A copy takes about 1.3 MB of memory and delays the game by less than a tenth
+  of a second. The undo takes about 50 MB.
+
 `--record` keeps everything that reaches the server, players' passwords too,
 in `run/recordings/` (readable only by you; the last 5 runs are kept), so that
 a run can be replayed exactly, with no players, for example to see a crash
@@ -181,6 +198,11 @@ cargo run -- replay 3 --at 1200 --debug   # ...or before pulse 1200, in lldb
 
 A replay runs in `run/replay/`, never in `run/lib`, and needs no server
 stopped. A recording that was rewound continues in `3.2`, `3.3` and so on.
+
+`spec/timetravel.spock` describes how rewinding works and what must always
+hold, such as that exactly one server is live. To check a real run against it,
+set `TW_TIMELINE_EVENTS=FILE` for `tw serve` and give the file to
+`spock trace spec/timetravel_trace.slow FILE`.
 
 `tw sandbox` does both by default; `--no-time-travel` and `--no-record` turn
 them off. Use `--dir sandbox` with `timeline` and `rewind` there.
