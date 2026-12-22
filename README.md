@@ -3,6 +3,7 @@
 The `master` branch holds the original source as it was found. The `main`
 branch holds the revival work: compatibility patches in `compat/`, and the `tw`
 tool that builds and runs the game on a current machine.
+[FIXES.md](FIXES.md) lists everything that was fixed in the original game.
 
 Thieves' World is a text multiplayer game (a MUD). The game server is the C++
 program in `src/` and the world and player data are in `lib/`. The `tw` tool in
@@ -281,6 +282,7 @@ Patches are unified diffs with `a/src/...` and `b/src/...` paths, named
 2. Save the change with `git diff -- src/file.c > compat/0002-fix-something.patch`.
 3. Restore `src/` with `git checkout -- src`.
 4. Run `cargo run -- build`.
+5. Add a line to [FIXES.md](FIXES.md). A test fails while a patch is missing there.
 
 Patches apply strictly: every hunk must match exactly at its line numbers, with
 no fuzz and no offset. If a hunk does not match, nothing is built, and `tw`

@@ -1,0 +1,104 @@
+# What was fixed in the original game
+
+This lists every difference between the original source in `src/`, which stays as it was found,
+and the game that `tw` builds. Each line links to the patch that makes the change, and the text
+at the top of the patch has the full explanation. A test checks that every patch is listed here.
+
+Faults that are known and were left as they are, with the reasons, are in
+[compat/README.md](compat/README.md#known-and-left-alone).
+
+## Changes you can notice while playing
+
+| What was wrong | What happens now | Patch |
+|---|---|---|
+| New characters roll a small permanent movement bonus, but a later login wiped it. | The bonus stays. Characters who had already lost it do not get it back, because the old saves do not have it. | [0013](compat/0013-movement-bonus.patch) |
+| After answering "n" to deleting your character, the menu appeared but the next choice was read as a character name. | The menu works. | [0016](compat/0016-delete-confirm-menu.patch) |
+| A gift that made the orc lattimore run away changed how the giver looked to others, not the orc. A gift made just after a start was forgotten. | The orc is the one shown running, and it remembers. | [0055](compat/0055-lattimore-give-target.patch) |
+| Typed lines could be up to 1,022 characters, far more than most commands had room for. | Lines are cut at 254 characters, with the same message as before. | [0019](compat/0019-input-line-limit.patch) |
+| An item hardened by magic was listed with 32 "UNDEFINED" flags. | It is listed as "HARDENED" only. | [0051](compat/0051-harden-flag-unsigned.patch) |
+
+## Characters and items that could be lost
+
+| What was wrong | What happens now | Patch |
+|---|---|---|
+| During every save there was a moment when the character's file did not exist. If the server died then, the name was offered as a new character. A god's backup was always one save behind. | The new save replaces the old one in a single step, and the backup is made after it. | [0014](compat/0014-atomic-save.patch) |
+| When the server crashed, it saved everyone from memory that the fault may have damaged, over their last good save and a god's backup too. | Crash saves go to a separate folder. `tw` checks them at the next start and keeps the save that each one replaces. | [0022](compat/0022-crash-saves.patch) |
+| Logging in to a character whose file could not be read crashed the server, and so did some odd names typed to `laston`, `page` or `mail`. | The login is refused and the file is left alone. | [0015](compat/0015-unreadable-player-file.patch), [0036](compat/0036-name-in-creation.patch) |
+| An item that the world no longer defines was saved with a number read from the wrong place in memory. | It is saved as an unknown item. | [0039](compat/0039-unknown-item-number.patch) |
+
+The original start script, `src/autorun`, also deleted every half-finished save when it started,
+which could be the only good copy. `tw` replaces that script, and finishes or undoes such a save
+instead.
+
+## Crashes and hangs that a player or a god could cause
+
+| What was wrong | What happens now | Patch |
+|---|---|---|
+| A long word or line overflowed the space that many commands had for it: `put`, `group`, `name`, `wear`, `who`, `steal`, shops, summoning spells and more. | Each has room for a whole typed line. | [0009](compat/0009-long-input-lines.patch), [0020](compat/0020-long-word-buffers.patch), [0028](compat/0028-more-word-buffers.patch) |
+| Text such as `%s` or `%n` in a help request, an action, or something said near certain monsters was run as a formatting instruction. | It is treated as plain text. | [0006](compat/0006-format-strings.patch), [0042](compat/0042-mobprog-format-strings.patch) |
+| Very long text from a monster's program overflowed the log. | It is cut to fit. | [0043](compat/0043-log-format-bounds.patch) |
+| Answering "n" to "Did I get that right" and then disconnecting freed the name twice. | The name is released once, and others can use it. | [0035](compat/0035-refused-name-free.patch) |
+| Pressing Enter at the "Already playing" password prompt used a connection that was already closed. | The connection is closed, and nothing else happens. | [0017](compat/0017-csocket-empty-password.patch) |
+| Looking at someone with two or more magic shields, the last one electric, wrote past the end of a buffer. | The text fits. | [0037](compat/0037-shield-list-length.patch) |
+| The orc lattimore had no room for the second player it remembered, and giving it a wrong key could crash the server. | It remembers everyone, and ignores other keys. | [0034](compat/0034-affect-status-growth.patch), [0057](compat/0057-lattimore-other-key.patch) |
+| A mortal with a race that is not for players crashed the server at the next `score`, and an unknown race number crashed it at once. | Such a character has human limits, and `@set race` refuses those races. | [0053](compat/0053-race-fallback.patch), [0054](compat/0054-set-race-bounds.patch) |
+| `create 1 2000000000` kept the server busy without end, answering nobody. | `create` stays inside the world, and makes at most 13,500 rooms at a time. | [0058](compat/0058-create-room-range.patch) |
+| `zexit` without a zone number, `deny` used by a high-level god, and `stats` right after a start read the wrong memory or divided by zero. | They answer normally. | [0030](compat/0030-zexit-zone-number.patch), [0049](compat/0049-deny-level-compare.patch), [0050](compat/0050-stats-uptime-zero.patch) |
+| Saving rooms with long descriptions overflowed a buffer, and an exit with no description was saved with the text of the room before it. | Long descriptions fit, and empty ones stay empty. | [0048](compat/0048-roomsave-buffers.patch) |
+
+## Crashes at startup, and damaged files
+
+| What was wrong | What happens now | Patch |
+|---|---|---|
+| The tables of zones, monsters and items grew without being cleared, so the server sometimes crashed while starting. | New entries are cleared. | [0020](compat/0020-zone-table-growth.patch) |
+| A damaged or unusual save could write outside its space while the server read every character at startup: too many skills, an unknown race, or a god without a level. | Whatever does not fit is skipped. | [0038](compat/0038-skill-count-bound.patch), [0040](compat/0040-old-save-race-age.patch), [0041](compat/0041-wizard-list-bounds.patch) |
+| A damaged strength effect held up the start for seconds or minutes. | It is limited to 128 points. No real effect is that strong. | [0056](compat/0056-strength-effect-steps.patch) |
+| Very long texts, or items with more than five effects, in the world files were written past the end of their space. | They are cut to fit, or the server stops with a message, as it already did for texts that are too long. | [0044](compat/0044-fread-string-room.patch), [0045](compat/0045-ss-fread-room.patch), [0046](compat/0046-object-affect-count.patch) |
+
+## Passwords and security
+
+| What was wrong | What happens now | Patch |
+|---|---|---|
+| A master password built into the server opened any character, and gave free long-term rent. | It is gone. | [0012](compat/0012-master-password.patch) |
+| Passwords typed when making a character, when changing a password, or by a god with `chpwd` were written to the logs. | They are hidden. A `chpwd` given through `force`, `at` or `order` is still logged. | [0011](compat/0011-password-logging.patch), [0032](compat/0032-chpwd-logging.patch) |
+| A god's `rsave` passed the file name to a shell, so it could run any command on the machine. | The file is renamed without a shell. | [0047](compat/0047-rsave-no-shell.patch) |
+| The server listened on whatever address the machine's name pointed to. | It accepts connections only from your own machine unless you use `--bind`. | [0005](compat/0005-bind-address.patch) |
+
+## Memory that was used wrongly
+
+These were found with tools that watch the server's memory. Most did no visible harm, but any of
+them could have caused odd behaviour or a crash.
+
+| What was wrong | Patch |
+|---|---|
+| Text was moved within itself in a way that can scramble it, for example in `get 2.sword`. | [0007](compat/0007-overlapping-copies.patch) |
+| Eight loops and lookups went one place too far, or used the wrong index. | [0008](compat/0008-array-bounds.patch) |
+| Three values were used before they were set, one of them in the log of player kills. | [0010](compat/0010-uninitialised-values.patch) |
+| Languages were saved and loaded one place past the end of their list. | [0018](compat/0018-talks-array-bounds.patch) |
+| An empty name was read from before its start. | [0029](compat/0029-empty-name-match.patch) |
+| Two checks of an item's saving throw looked past the end of its effects. They never had a result, so the odds are the same. | [0031](compat/0031-item-save-bounds.patch) |
+
+## Memory that was never given back
+
+Each of these made the server grow a little for as long as it ran.
+
+| What was left behind | Patch |
+|---|---|
+| A character's password hash and arrival messages, at every logout and every lookup | [0023](compat/0023-player-strings-leak.patch) |
+| Variables of monsters' programs | [0024](compat/0024-mobprog-variable-leak.patch) |
+| Actions that a monster saw and did not react to | [0025](compat/0025-mob-act-list-leak.patch) |
+| A label for every spell effect that ended | [0026](compat/0026-affect-timer-tags.patch) |
+| Paths of hunting and tracking | [0027](compat/0027-track-path-leaks.patch) |
+| Characters loaded by `laston` and `chpwd` when the command stopped early | [0033](compat/0033-offline-player-leaks.patch) |
+| A list made each time a dungeon master picked an item | [0052](compat/0052-dm-pick-bitmap.patch) |
+
+## Changes only to run on a modern machine
+
+These were not faults on the 32-bit Linux machines that the game was written for.
+
+| What changed | Patch |
+|---|---|
+| One system function is declared in the way that macOS needs. | [0001](compat/0001-darwin-select-prototype.patch) |
+| A field that sometimes holds a memory address is large enough for a 64-bit one. | [0002](compat/0002-lp64-act-ptr.patch) |
+| Save files keep the original 32-bit format, so the old characters load without conversion. | [0003](compat/0003-save-dwords-32bit.patch) |
+| Large numbers, such as experience and prices, are printed in the way that macOS understands. | [0004](compat/0004-printf-long-long.patch) |
