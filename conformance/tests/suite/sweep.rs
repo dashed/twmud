@@ -147,7 +147,7 @@ pub fn commands() -> Vec<Entry> {
 }
 
 /// Change the record of `number` in a world file, in the server's own copy.
-fn edit(world: &World, file: &str, number: i32, change: impl Fn(&str) -> String) {
+pub fn edit(world: &World, file: &str, number: i32, change: impl Fn(&str) -> String) {
     let path = world.lib().join(file);
     // Latin-1, one byte to one character.
     let text: String = fs::read(&path)

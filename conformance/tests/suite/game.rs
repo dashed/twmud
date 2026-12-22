@@ -4,7 +4,7 @@
 use std::fs;
 use std::time::Duration;
 
-use crate::sweep::{QUIET_ROOM, quiet_world};
+use crate::sweep::{QUIET_ROOM, edit, quiet_world};
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, named};
 use conformance::save::Save;
@@ -176,26 +176,53 @@ fn a_gift_to_lattimore_changes_him_and_not_the_giver() {
     world.delete();
 }
 
-/// `create` takes the first and last number of the rooms to make.
+/// `create` takes the first and last number of the rooms to make. Those that exist stay.
 #[test]
-#[ignore = "do_create and CreateOneRoom in src/act.wizard.c: no limit, and a read past the zone table"]
-fn a_god_cannot_create_rooms_past_the_world() {
+fn a_god_creates_rooms_only_inside_the_world() {
     let world = quiet_world("create");
+    // Leave the last room out, and end the last zone before it.
+    edit(&world, "tinyworld.wld", 49999, |_| "$\n".into());
+    edit(&world, "tinyworld.zon", 4120, |zone| {
+        assert!(zone.contains("\n49999 "), "{zone}");
+        zone.replace("\n49999 ", "\n49998 ")
+    });
     god(&world);
     let mut server = world.launch(Build::Sanitize, |command| World::hurry(command, QUICK));
     assert!(server.wait_until_ready(), "{}", world.log());
     let mut god = enter(&server, GOD);
-    // Above the last zone.
-    shown(&mut god, "create 1999999999 1999999999");
-    let mut problems = world.sanitizer_reports();
-    problems.retain(|report| report.contains("AddressSanitizer"));
-    // Rooms by the billion. Not for long: they fill the memory.
+    let (made, outside, too_many) = (
+        "You form much order out of Chaos",
+        "Room numbers go from 0 to 49999.",
+        "You can create at most 13500 rooms at a time.",
+    );
+    let mut problems = Vec::new();
+    for (range, answer) in [
+        ("49999 49999", made),
+        ("36300 49799", made),
+        ("36300 49800", too_many),
+        ("0 49999", too_many),
+        ("50000 50000", outside),
+        ("-1 0", outside),
+        ("1999999999 1999999999", outside),
+    ] {
+        let said = shown(&mut god, &format!("create {range}"));
+        if !said.contains(answer) {
+            problems.push(format!("{range}: {said}"));
+        }
+    }
+    let room = shown(&mut god, "goto 49999");
+    if !room.contains("49999 [49999]") {
+        problems.push(format!("no room 49999: {room}"));
+    }
+    let mut reports = world.sanitizer_reports();
+    reports.retain(|report| report.contains("AddressSanitizer"));
+    problems.extend(reports);
+    // Without a limit this goes on for minutes and fills the memory, so wait only briefly.
     god.send("create 1 2000000000");
-    god.send("save");
-    if god.wait_for(&["Saving."], Duration::from_secs(2)).is_none() {
+    if god.wait_for(&[outside], Duration::from_secs(2)).is_none() {
         problems.push("it is still creating rooms".into());
     }
     drop(server);
-    assert!(problems.is_empty(), "{problems:?}");
+    assert!(problems.is_empty(), "{problems:#?}");
     world.delete();
 }
