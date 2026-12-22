@@ -1,0 +1,27 @@
+Remove two ItemSave checks that read past an object's affect array.
+
+After its loop over affected[0..MAX_OBJ_AFFECT-1], ItemSave tested
+affected[j] with j == MAX_OBJ_AFFECT, one past the end (UBSan: index 5 out of
+bounds for type 'struct obj_affected_type[5]'). That slot is the low bytes of
+obj_data.killer, which nothing ever sets except to 0 (db.object.c:441). So
+the first test (location != APPLY_NONE) and the second (== APPLY_HITROLL)
+were always false. Removing both keeps the item-save odds exactly as they
+were; moving them into the loop would change play.
+
+diff --git a/src/scrap.c b/src/scrap.c
+index 2768c35..0683811 100755
+--- a/src/scrap.c
++++ b/src/scrap.c
+@@ -247,12 +247,6 @@ int ItemSave( struct obj_data *i, int dam_type)
+ 	(i->affected[j].location == APPLY_SAVE_ALL)) {
+       num -= i->affected[j].modifier;
+     }
+-  if (i->affected[j].location != APPLY_NONE) {
+-    num += 1;
+-  }
+-  if (i->affected[j].location == APPLY_HITROLL) {
+-    num += i->affected[j].modifier;
+-  }
+   
+   if (ITEM_TYPE(i) != ITEM_ARMOR)
+     num += 1;
