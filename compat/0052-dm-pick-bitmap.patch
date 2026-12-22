@@ -1,0 +1,19 @@
+Free the bitmap dm_pick_item allocates and does not use.
+
+dm_pick_item allocated a bitmap of every object for code that is now
+compiled out, and returned without freeing it, once each time a dungeon
+master picks the item it asks for. Optimizing compilers remove the unused
+allocation, but an unoptimized build leaks it.
+
+diff --git a/src/spec_dm.c b/src/spec_dm.c
+index 1d37bdd..e54d0ec 100755
+--- a/src/spec_dm.c
++++ b/src/spec_dm.c
+@@ -662,6 +662,7 @@ static int dm_pick_item(dm_info* info)
+     }
+   }
+ #else
++  FREE(map);			/* only the code above uses it */
+   return info->obj_info[start].rnum;
+ #endif
+ }        
