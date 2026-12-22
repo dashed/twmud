@@ -49,6 +49,11 @@ committed; with the patches applied some of them move by a few lines.
   expects, and UBSan reports it.
 - **`sstring.c:182`** shifts a negative hash left. The hash still works,
   and UBSan reports it in every session.
+- **`canibalize` with a huge number overflows an `int`**: `hit_points * 3`
+  at `skills.c:2688` for more than 715,827,882 points, and `hit_points + 5`
+  at `skills.c:2690` within 5 of the largest `int`. The hit point and mana
+  checks that follow refuse every such number, so nothing changes in the
+  game.
 - **Saved spells lose their effect at login, waiting for the owner's
   decision.** A login reads the save twice, and every read calls
   `reset_char` (`db.player.c:1373`). The second read (`interpreter.c:1738`
