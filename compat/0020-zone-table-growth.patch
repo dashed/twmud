@@ -1,0 +1,43 @@
+Clear the entries added when the zone and index tables grow.
+
+RECREATE is realloc, which does not clear the memory it adds, and the loaders
+set only some fields of each new entry. The rest held whatever was in that
+memory before.
+
+- boot_zones starts with 100 zones and there are 150. The program list,
+  variables, age and swapped flag of the later zones were never set, so
+  boot_zprog2 could follow a garbage pointer and crash while booting.
+- generate_indices starts with 1500 entries and there are 3148 mobiles and
+  2965 objects. global_vars and loaded were never set, so running or
+  reloading the program of a later mobile could crash the same way.
+
+diff --git a/src/db.utility.c b/src/db.utility.c
+index 10703f5..a1d2ad5 100755
+--- a/src/db.utility.c
++++ b/src/db.utility.c
+@@ -40,10 +40,12 @@ struct index_data *generate_indices(FILE *fl, int *top)
+ 	    index[i].func = 0;
+ 	    index[i].name = (char *) ((index[i].virt<99999)?fread_string(fl):"omega");
+ 	    index[i].proto = 0;
++	    index[i].loaded = 0;
+ 	    index[i].progtypes = 0;
+ 	    index[i].mobprogs = NULL;
+ 	    index[i].mobprogs2 = NULL;
+ 	    index[i].objprogs2 = NULL;
++	    index[i].global_vars = NULL;
+ 
+ 	    i++;
+ 	}
+diff --git a/src/db.world.c b/src/db.world.c
+index fb3a66b..408c40d 100755
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -501,6 +501,8 @@ void boot_zones(const char* file)
+ 	else if (zon >= zc) {
+ 	    zc += 10;
+ 	    RECREATE(zone_table, struct zone_data, zc);
++	    /* RECREATE does not clear the entries it adds */
++	    memset(zone_table + zon, 0, (zc - zon) * sizeof(*zone_table));
+ 	}
+     
+ 	zone_table[zon].name = fread_string(fl);
