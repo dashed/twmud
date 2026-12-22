@@ -1,0 +1,25 @@
+Stop at the end of the race table when converting an old save's age.
+
+For a save older than version 29, read_player looks up the character's race
+in Race_Characteristic to add the race's base age, with no end to the
+search: a race not in the 26 entries read past the table. The search now
+stops at the end, and such a race ages as the first entry, a human (the
+race the loader already gives a character whose race is 0).
+
+diff --git a/src/db.player.c b/src/db.player.c
+index cd3b4e6..f0db0b5 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1570,7 +1570,11 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+     
+     if(file_version < 29) {
+        //Age conversions from version 28 -> 29
+-       for (i=0; GET_RACE(ch) != Race_Characteristic[i].Race;i++);
++       for (i=0; (i < MAX_PLAYER_RACE) &&
++		 (GET_RACE(ch) != Race_Characteristic[i].Race);i++);
++       /* a race not in the table ages as the first one, a human */
++       if (i >= MAX_PLAYER_RACE)
++	 i = 0;
+        
+        ch->player.time.birth -= SECS_PER_MUD_YEAR *
+ 	 (Race_Characteristic[i].Age.base +
