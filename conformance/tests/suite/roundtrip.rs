@@ -3,11 +3,11 @@
 //! fields in [`UPDATED`].
 
 use std::fs;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, name, named, now};
-use conformance::save::{Field, Role, Save};
+use conformance::save::{Affect, Field, Role, Save};
 use conformance::server::{Client, Server, World, tail};
 use ephyra::Source;
 
@@ -162,7 +162,6 @@ fn the_movement_bonus_survives_a_login() {
 
 /// Items whose number the game world does not define, such as ones made in the game.
 #[test]
-#[ignore = "putobject in src/db.player.c writes obj_index[-1].virt, which is memory before the array"]
 fn an_item_unknown_to_the_world_keeps_its_number() {
     let world = World::new("unknown");
     let mut save = named(character(&mut Source::new(1, 30)), "propunk");
@@ -182,7 +181,14 @@ fn an_item_unknown_to_the_world_keeps_its_number() {
 
 /// The server reads every character when it starts. One damaged file must not stop it, or
 /// make it read or write outside its own memory.
-fn boots_with(damage: &[(&str, &[u8])]) {
+#[test]
+fn damaged_saves_do_not_stop_the_server() {
+    let damage: [(&str, &[u8]); 4] = [
+        ("magic", &[0; 4]),
+        ("tongue count", &5000i32.to_le_bytes()),
+        ("tongue count", &(-1i32).to_le_bytes()),
+        ("skill count", &3000i16.to_le_bytes()),
+    ];
     let world = World::new("damaged");
     for (i, (field, value)) in damage.iter().enumerate() {
         let save = named(character(&mut Source::new(1, 30)), &name(i));
@@ -194,7 +200,7 @@ fn boots_with(damage: &[(&str, &[u8])]) {
         assert_eq!(len, value.len());
         bytes[start..start + len].copy_from_slice(value);
         // Enough bytes for the server to believe the count.
-        bytes.extend([1; 8000]);
+        bytes.extend([0; 8000]);
         fs::write(world.save_path(&name(i)), bytes).unwrap();
     }
     let mut server = world.launch(Build::Sanitize, |_| {});
@@ -214,19 +220,26 @@ fn boots_with(damage: &[(&str, &[u8])]) {
     world.delete();
 }
 
+/// An effect on strength is applied one point at a time, as many as the save says.
 #[test]
-fn damaged_saves_do_not_stop_the_server() {
-    boots_with(&[
-        ("magic", &[0; 4]),
-        ("tongue count", &5000i32.to_le_bytes()),
-        ("tongue count", &(-1i32).to_le_bytes()),
-    ]);
-}
-
-#[test]
-#[ignore = "getskills in src/db.player.c trusts the count and writes past `skills`"]
-fn a_wrong_skill_count_does_not_stop_the_server() {
-    boots_with(&[("skill count", &3000i16.to_le_bytes())]);
+#[ignore = "affect_modify in src/handler.c counts to the modifier of a strength effect"]
+fn a_huge_strength_effect_does_not_stall_the_start() {
+    let world = World::new("strength");
+    let mut save = named(character(&mut Source::new(1, 30)), &name(0));
+    save.affects = vec![Affect {
+        kind: 1,
+        duration: 100,
+        modifier: i32::MAX,
+        location: 1, // APPLY_STR
+        bitvector: 0,
+    }];
+    fs::write(world.save_path(&name(0)), save.encode()).unwrap();
+    let start = Instant::now();
+    let server = world.start();
+    let took = start.elapsed();
+    server.stop();
+    world.delete();
+    assert!(took < Duration::from_secs(1), "it took {took:?}");
 }
 
 /// Type the name and password of every one of these saves at one server, all at the same

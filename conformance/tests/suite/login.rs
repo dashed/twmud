@@ -4,7 +4,7 @@
 //! A recording says what a player did and what the screen then showed. Where the server should
 //! have gone is left to the spec.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -167,10 +167,8 @@ impl<'a> Table<'a> {
         self.seats[seat].at = "closed";
     }
 
-    /// Take one of the steps open to a player at this prompt, and record it. Only with `all`
-    /// can it be one of the two that the server gets wrong: to say no to a new name, and to
-    /// ask for a name that the other player is making.
-    fn step(&mut self, g: &mut Source, seat: usize, all: bool) {
+    /// Take one of the steps open to a player at this prompt, and record it.
+    fn step(&mut self, g: &mut Source, seat: usize) {
         let from = self.seats[seat].at;
         let loaded = self.seats[seat].password.clone();
         let mut choices = match from {
@@ -181,8 +179,7 @@ impl<'a> Table<'a> {
                 vec!["RightTakeoverPassword", "WrongTakeoverPassword"]
             }
             "takeover" => vec!["WrongTakeoverPassword"],
-            "confirm_name" if all => vec!["SayYes", "SayYes", "SayYes", "SayNo"],
-            "confirm_name" => vec!["SayYes"; 4],
+            "confirm_name" => vec!["SayYes", "SayYes", "SayYes", "SayNo"],
             "new_password" => vec!["ChoosePassword"; 4],
             "making" => vec!["FinishMaking"; 4],
             "menu" => vec![
@@ -191,9 +188,10 @@ impl<'a> Table<'a> {
                 "EnterGame",
                 "AskNewPassword",
                 "AskDelete",
+                "AskDelete",
             ],
             "change_password" => vec!["ChangePassword"; 4],
-            "confirm_delete" => vec!["DeleteCharacter", "KeepCharacter"],
+            "confirm_delete" => vec!["DeleteCharacter", "KeepCharacter", "KeepCharacter"],
             "playing" => vec!["LeaveGame"],
             _ => vec![],
         };
@@ -201,12 +199,7 @@ impl<'a> Table<'a> {
             choices.push("HangUp");
         }
         let action = *g.pick(&choices);
-        let mut names = vec!["ann", "bob"];
-        let other = &self.seats[1 - seat];
-        if !all && other.at != "closed" && !self.saved.contains_key(other.name) {
-            names.retain(|name| *name != other.name);
-        }
-        self.act(action, seat, g.pick(&names));
+        self.act(action, seat, g.pick(&["ann", "bob"]));
     }
 
     fn act(&mut self, action: &str, seat: usize, name: &'static str) {
@@ -317,12 +310,12 @@ fn conform(dir: &Path, trace: &[Value]) -> (Option<i32>, String) {
     )
 }
 
-fn walk(server: &Server, seed: u64, all: bool) -> Vec<Value> {
+fn walk(server: &Server, seed: u64) -> Vec<Value> {
     let g = &mut Source::new(seed, 30);
     let mut table = Table::new(server, (b'a' + (seed % WALKS) as u8) as char);
     for _ in 0..STEPS {
         let seat = g.index(2);
-        table.step(g, seat, all);
+        table.step(g, seat);
     }
     let trace = table.finish();
     let (status, report) = conform(&server.world.root, &trace);
@@ -336,14 +329,14 @@ fn walk(server: &Server, seed: u64, all: bool) -> Vec<Value> {
     trace
 }
 
-fn walks(all: bool) -> Vec<Vec<Value>> {
+fn walks() -> Vec<Vec<Value>> {
     let jobs: Vec<Box<dyn FnOnce() -> Vec<Vec<Value>> + Send>> = (0..SERVERS)
         .map(|i| {
             Box::new(move || {
                 let world = World::new("login");
                 let server = start(&world);
                 let seeds = i * WALKS..(i + 1) * WALKS;
-                let traces = seeds.map(|seed| walk(&server, seed, all)).collect();
+                let traces = seeds.map(|seed| walk(&server, seed)).collect();
                 server.stop();
                 world.delete();
                 traces
@@ -376,28 +369,23 @@ const ACTIONS: [&str; 18] = [
     "WrongTakeoverPassword",
 ];
 
-/// The steps and the places that these walks never came to.
-fn check_coverage(traces: &[Vec<Value>], not_taken: &[&str]) {
+#[test]
+fn logins_conform() {
+    let traces = walks();
     let lines = || traces.iter().flatten();
-    let taken: BTreeSet<&str> = lines().filter_map(|l| l["action"].as_str()).collect();
-    let never: Vec<&str> = ACTIONS.into_iter().filter(|a| !taken.contains(a)).collect();
-    assert_eq!(never, not_taken, "steps that no walk took");
+    let mut taken: BTreeMap<&str, usize> = ACTIONS.map(|action| (action, 0)).into();
+    for action in lines().filter_map(|l| l["action"].as_str()) {
+        *taken.get_mut(action).unwrap() += 1;
+    }
+    println!("{taken:?}");
+    assert!(
+        taken.values().all(|n| *n > 0),
+        "a step not taken: {taken:?}"
+    );
     let places: BTreeSet<&str> = lines()
         .flat_map(|l| SEATS.map(|s| l["state"]["at"][s].as_str().unwrap()))
         .collect();
     assert_eq!(places.len(), 12, "places reached: {places:?}");
-}
-
-#[test]
-fn logins_conform() {
-    // Until the server is mended, SayNo is only in the tests below.
-    check_coverage(&walks(false), &["SayNo"]);
-}
-
-#[test]
-#[ignore = "the server gets a refused name and a name in the making wrong, see the tests below"]
-fn logins_conform_with_every_step() {
-    check_coverage(&walks(true), &[]);
 }
 
 /// The check can fail: these say that something else happened than what did.
@@ -452,7 +440,6 @@ const ANSWERS: [&str; 3] = ["(Y/N)? ", "Enter Password:", "file cannot be read."
 /// A name that someone else is making a character with is taken, but nothing is wrong with a
 /// file: there is none.
 #[test]
-#[ignore = "nanny in src/interpreter.c, since compat/0015, says that the file cannot be read"]
 fn a_name_in_the_making_is_taken() {
     let world = World::new("making");
     let server = world.start();
@@ -468,7 +455,6 @@ fn a_name_in_the_making_is_taken() {
 
 /// After "no" to "did I get that right", the name is free for someone else.
 #[test]
-#[ignore = "nanny in src/interpreter.c releases the name but leaves the pointer to it"]
 fn a_refused_name_is_free_again() {
     let world = World::new("refused");
     let mut server = world.launch(Build::Sanitize, |command| {

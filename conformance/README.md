@@ -83,11 +83,10 @@ To look at a rejected step of a game recorded with `tw serve --record`, replay i
 `TW_REPLAY_INSERT` set to that library, find the step's `pulse` in the log, and add
 `--at PULSE --debug`. `replay.rs` goes the same way.
 
-`login` reads where a player is from the prompt on the screen, and leaves it to the spec where
-they should be. Together the walks must take every step of the spec and reach all 12 places.
-They leave out `UseMasterPassword`, which the patched server does not have, `IdleBodyLeaves`,
-which takes too long, and two things the server still gets wrong, which have ignored tests.
-Three wrong recordings must be rejected.
+`login` reads where a player is from the prompt on the screen, and leaves it to the spec
+where they should be. Together the walks must take every step of the spec and reach all 12
+places. They leave out `UseMasterPassword`, which the patched server does not have, and
+`IdleBodyLeaves`, which takes too long. Three wrong recordings must be rejected.
 
 The server reads one line from each player in a pulse, four times a second. `login`,
 `roundtrip` and `save_trace` shorten the pulses, so game time runs faster there too.
