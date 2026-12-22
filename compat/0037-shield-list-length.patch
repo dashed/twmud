@@ -1,0 +1,32 @@
+Size the buffers that rewrite the last entry of a character's shield list.
+
+show_char_to_char replaces the last ", " of the list of glowing and
+shielding effects with " and ", copying the last entry into two 25-byte
+heap buffers. " and " plus "$Cyelectrifying$CN. " plus the terminator is 26
+bytes, so looking at anyone with two or more such effects, the last of them
+an electric shield, wrote one byte past the buffer and then read it. Both
+buffers are now sized from the entry's length.
+
+diff --git a/src/act.info.c b/src/act.info.c
+index 6e30f3e..b79ad0b 100755
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -991,7 +991,7 @@ void show_char_to_char(struct char_data *i, struct char_data *ch, int mode)
+ 	      unsigned int length = strlen(m_EndMessage);
+ 	      unsigned int tIndex;
+ 	      char *temp;
+-	      CREATE(temp, char, 25);
++	      CREATE(temp, char, length + 1);
+ 
+ 	      //setup a temp buffer
+ 	      for (tIndex = 0, m_nIndex = 2; m_nIndex < length;
+@@ -1001,7 +1001,8 @@ void show_char_to_char(struct char_data *i, struct char_data *ch, int mode)
+ 		}
+ 	      temp[tIndex] = '\0';
+ 
+-	      CREATE(m_EndMessage, char, 25);
++	      /* " and " + the last entry + the terminator */
++	      CREATE(m_EndMessage, char, length + 6);
+ 
+ 	      //insert and statement
+ 	      m_EndMessage[0] = ' ';
