@@ -1,0 +1,37 @@
+Bound the wizard lists that boot_players builds from every save.
+
+A character with a god position but trust 0 was added to wizards[-1], and
+one with trust above MAX_TRUST past the end of wizards[]. Each level, and
+each god position list, also took any number of names into arrays of
+GODS_PER_LEVEL (20). Only a trust from 1 to MAX_TRUST now picks a level,
+and a full list takes no more names. The position lists still include gods
+without trust, as before.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index f0db0b5..31963bb 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1845,12 +1845,19 @@ void boot_players(const char* dir, int flags)
+ 	
+ 	if((TRUST(ch) > 0) || (ch->player.godinfo.position > 0) )
+ 	{
+-	    ptr = wizards + (TRUST(ch) - 1);
+-	    sprintf(buf, "%s\n\r", GET_REAL_NAME(ch));
+-	    ptr->members[ptr->number++] = strdup(buf);
++	    /* a god position without trust lists no trust level, and
++	       each list keeps no more names than it has room for */
++	    if((TRUST(ch) > 0) && (TRUST(ch) <= MAX_TRUST) &&
++	       (wizards[TRUST(ch) - 1].number < GODS_PER_LEVEL))
++	    {
++		ptr = wizards + (TRUST(ch) - 1);
++		sprintf(buf, "%s\n\r", GET_REAL_NAME(ch));
++		ptr->members[ptr->number++] = strdup(buf);
++	    }
+ 
+ 	    for (w=wizpos;w->title;w++) {
+-	      if (IS_SET(ch->player.godinfo.position,w->bit)) {
++	      if (IS_SET(ch->player.godinfo.position,w->bit) &&
++		  (w->num + 1 < GODS_PER_LEVEL)) {
+ 		sprintf(buf,"%s\n\r",GET_REAL_NAME(ch));
+ 		w->num++;
+ 		w->names[w->num] = strdup(buf);
