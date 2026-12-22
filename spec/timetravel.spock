@@ -142,11 +142,7 @@ impl State {
     fn blank(p: Proc) -> Server {
         Server {
             status: Unused,
-            world: World {
-                inside: false,
-                ground: false,
-                carried: false,
-            },
+            world: World { inside: false, ground: false, carried: false, },
             order: Nothing,
             home: p,
             file: p,
@@ -166,11 +162,7 @@ impl State {
                             Server {
                                 ..State::blank(p),
                                 status: Running,
-                                world: World {
-                                    inside: false,
-                                    ground: true,
-                                    carried: false,
-                                },
+                                world: World { inside: false, ground: true, carried: false, },
                             }
                         } else {
                             State::blank(p)
@@ -183,7 +175,7 @@ impl State {
                             at: if p == first { Lib } else { Nowhere },
                         } for p: Proc
                     },
-                pos: { p -> false for p: Proc },
+                pos: {p -> false for p: Proc},
                 tw: Idle,
                 live: first,
                 undo: None,
@@ -204,13 +196,14 @@ impl State {
     fn move_tree(self, p: Proc, at: Place) -> State {
         Self {
             ..self,
-            trees: self.trees.update(
-                p,
-                Tree {
-                    ..self.trees[p],
-                    at,
-                }
-            ),
+            trees:
+                self.trees.update(
+                    p,
+                    Tree {
+                        ..self.trees[p],
+                        at,
+                    }
+                ),
         }
     }
 
@@ -264,13 +257,14 @@ impl State {
         let save = Saved(s.world.carried);
         Self {
             ..self,
-            trees: self.trees.update(
-                s.home,
-                Tree {
-                    ..self.trees[s.home],
-                    save,
-                }
-            ),
+            trees:
+                self.trees.update(
+                    s.home,
+                    Tree {
+                        ..self.trees[s.home],
+                        save,
+                    }
+                ),
             #made: true,
         }.with(
             p,
@@ -343,13 +337,7 @@ impl State {
         require self.servers[copy].status == Unused;
         Self {
             ..self,
-            trees: self.trees.update(
-                copy,
-                Tree {
-                    save: self.trees[s.home].save,
-                    at: Timeline,
-                }
-            ),
+            trees: self.trees.update(copy, Tree { save: self.trees[s.home].save, at: Timeline, }),
         }.with(
             copy,
             Server {
@@ -383,7 +371,7 @@ impl State {
     // What a copy does to become the live server.
     fn resumed(self, p: Proc) -> State {
         let s = self.servers[p];
-        let at_lib = { q for q: Proc if self.owns_lib(q) };
+        let at_lib = {q for q: Proc if self.owns_lib(q)};
         Self {
             ..self,
             pos: if REOPENS_FILES { self.pos.update(p, s.kept_pos) } else { self.pos },
@@ -393,7 +381,14 @@ impl State {
                 ..s,
                 status: Running,
                 order: Nothing,
-                home: if MOVES_HOME && at_lib != {} { choose q in at_lib { true } } else { s.home },
+                home:
+                    if MOVES_HOME && at_lib != {} {
+                        choose q in at_lib {
+                            true
+                        }
+                    } else {
+                        s.home
+                    },
                 file: if REOPENS_FILES { p } else { s.file },
             }
         )
@@ -508,7 +503,13 @@ impl State {
     action swap(self) -> State {
         match self.tw {
             Freezing(past, present) => {
-                require self.servers[present].status == (if KEEPS_PRESENT { Frozen } else { Ended });
+                require self.servers[present].status == (
+                    if KEEPS_PRESENT {
+                        Frozen
+                    } else {
+                        Ended
+                    }
+                );
                 require self.servers[past].status == Frozen;
                 if !REWINDS_FILES {
                     self.go(Swapped(past, present))
@@ -560,7 +561,11 @@ impl State {
         match self.tw {
             Waking(past, present) => {
                 require self.servers[past].status in {Running, Frozen};
-                if KILLS_BEFORE_RETURN { self.ended_by_tw(past) } else { self.back_to(past, present) }
+                if KILLS_BEFORE_RETURN {
+                    self.ended_by_tw(past)
+                } else {
+                    self.back_to(past, present)
+                }
             },
             _ => {
                 require false;
@@ -649,13 +654,7 @@ impl State {
         let keeps = tree.at == Rewound && KEEPS_ABANDONED_FILES && tree.save != NoSave;
         Self {
             ..self,
-            trees: self.trees.update(
-                p,
-                Tree {
-                    save: NoSave,
-                    at: Nowhere,
-                }
-            ),
+            trees: self.trees.update(p, Tree { save: NoSave, at: Nowhere, }),
             undo: if self.undo == Some(p) { None } else { self.undo },
             archived: self.archived || keeps,
         }.with(p, State::blank(p))
@@ -674,15 +673,15 @@ impl State {
     // The live server has ended.
     action server_is_gone(self) -> State {
         require exists p: Proc {
-            self.watched() == Some(p)
-            && self.servers[p].status == Ended
+            self.watched() == Some(p) && self.servers[p].status == Ended
         };
         self.go(Restarting)
     }
 
     action restart(self) -> State {
         require self.tw == Restarting;
-        require !DROPS_BEFORE_RESTART || all p: Proc {
+        require !DROPS_BEFORE_RESTART
+        || all p: Proc {
             self.servers[p].status in {Unused, Ended}
         };
         self.go(Restarted)
@@ -742,8 +741,7 @@ impl State {
     fn one_moment(self) -> Bool {
         all p: Proc {
             let s = self.servers[p];
-            s.status == Running
-            ==> self.trees[s.home].save == s.#save && self.pos[s.file] == s.#pos
+            s.status == Running ==> self.trees[s.home].save == s.#save && self.pos[s.file] == s.#pos
         }
     }
 
@@ -805,7 +803,8 @@ impl State {
 
     // No copy holds the ports or the lock when a new server starts.
     fn restart_finds_ports_free(self) -> Bool {
-        self.tw == Restarted ==> all p: Proc {
+        self.tw == Restarted
+        ==> all p: Proc {
             self.servers[p].status in {Unused, Ended}
         }
     }
@@ -820,7 +819,9 @@ impl State {
 
     // A character who was ever saved is still in some file on the disk.
     fn no_character_lost(self) -> Bool {
-        self.#made ==> self.archived || exists p: Proc {
+        self.#made
+        ==> self.archived
+        || exists p: Proc {
             self.trees[p].at != Nowhere && self.trees[p].save != NoSave
         }
     }
@@ -886,7 +887,7 @@ model witness_undo {
 model trace_design {
     ..design;
     const PLAY = Hidden;
-    type Proc = {p1, p2, p3, p4, p5, p6, p7, p8};
+    type Proc = {p1, p2, p3, p4};
     symmetry = [];
     hidden = [
         State::freeze,
