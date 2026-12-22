@@ -27,6 +27,8 @@ pub mod runtime;
 pub mod saves;
 pub mod telnet;
 
+mod backups;
+mod characters;
 mod client;
 mod confine;
 mod events;
@@ -108,6 +110,22 @@ enum Command {
         #[arg(long, default_value_t = 6000)]
         port: u16,
     },
+    /// Give a character every god command. The server must be stopped.
+    MakeGod {
+        /// The character, who must exist already.
+        name: String,
+        /// Runtime directory [default: run/ in the repository].
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
+    /// Set a character's password, which is asked for twice. The server must be stopped.
+    SetPassword {
+        /// The character, who must exist already.
+        name: String,
+        /// Runtime directory [default: run/ in the repository].
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
     /// Verify player save files against the offsets in their headers.
     CheckSaves {
         /// Directories to scan recursively
@@ -159,6 +177,8 @@ pub fn main() -> ExitCode {
             compile::Variant::Normal
         }),
         Command::Connect { host, port } => client::run(&host, port),
+        Command::MakeGod { name, dir } => characters::make_god(&name, dir),
+        Command::SetPassword { name, dir } => characters::set_password(&name, dir),
         Command::CheckSaves { dirs } => saves::run(dirs),
     };
     result.unwrap_or_else(|e| {

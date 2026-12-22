@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 
-fn is_checkout(dir: &Path) -> bool {
+/// Whether `dir` is the top of a twmud checkout.
+pub fn is_checkout(dir: &Path) -> bool {
     dir.join("src/Makefile").is_file() && dir.join("lib").is_dir()
 }
 

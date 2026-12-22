@@ -111,7 +111,19 @@ impl fmt::Display for Problem {
 
 struct RanOffEnd;
 
-type Parse = fn(&mut Reader) -> std::result::Result<(), RanOffEnd>;
+/// Where some of the player section's fields start, as offsets into the file, for
+/// `tw make-god` and `tw set-password` to change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fields {
+    /// The password hash: a string, so its length byte comes first.
+    pub password: usize,
+    /// `player.trust`, a byte.
+    pub trust: usize,
+    /// `player.godinfo.position`, a dword.
+    pub god_position: usize,
+    /// `player.godinfo.cmdset`, a dword.
+    pub god_commands: usize,
+}
 
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -174,11 +186,12 @@ impl Reader<'_> {
 }
 
 /// The player section, in the order `write_player` writes it.
-fn player(r: &mut Reader) -> std::result::Result<(), RanOffEnd> {
+fn player(r: &mut Reader) -> std::result::Result<Fields, RanOffEnd> {
     let tongues = r.dword()?; // MAX_TONGUE + 1, then that many bytes
     r.skip(usize::try_from(tongues).map_err(|_| RanOffEnd)?)?;
     r.fields("d")?; // rent_cost
     r.fields("SSSS")?; // name, short_descr, description, title
+    let password = r.pos;
     r.fields("s")?; // pwd
     r.fields("ddddd")?; // birth, played, logon, home, in_room
     r.fields("bbbw")?; // weight, height, sex, clss
@@ -186,7 +199,9 @@ fn player(r: &mut Reader) -> std::result::Result<(), RanOffEnd> {
     r.fields("w")?; // race
     r.fields("bbbbbbb")?; // str, str_add, intel, wis, dex, con, cha
     r.fields("wwddwwwdddwwddd")?; // putpoints
-    r.fields("dbdbb")?; // alignment, spells_to_learn, flags, invis_level, trust
+    r.fields("dbdb")?; // alignment, spells_to_learn, flags, invis_level
+    let trust = r.pos;
+    r.fields("b")?; // trust
     let skills = r.word()?; // putskills: count, then (learned, recognise) pairs
     r.skip(2 * usize::from(skills))?;
     r.fields("wwwww")?; // apply_saving_throw[5]
@@ -200,8 +215,19 @@ fn player(r: &mut Reader) -> std::result::Result<(), RanOffEnd> {
         r.fields("bbd")?; // res_info: clss, level, exp
     }
     r.fields("wbbdbbb")?; // wimpy, mother, father, upbringing, age12..14
-    r.fields("dddddddddd")?; // guildinfo x3, godinfo x2, log_flags, pkillinfo x3, hpsystem
-    r.fields("w") // drop_count
+    r.fields("ddd")?; // guildinfo x3
+    let god_position = r.pos;
+    r.fields("d")?; // godinfo.position
+    let god_commands = r.pos;
+    r.fields("d")?; // godinfo.cmdset
+    r.fields("ddddd")?; // log_flags, pkillinfo x3, hpsystem
+    r.fields("w")?; // drop_count
+    Ok(Fields {
+        password,
+        trust,
+        god_position,
+        god_commands,
+    })
 }
 
 /// `putobjects`: a count, then each object as `putobject` writes it.
@@ -226,6 +252,11 @@ fn aliases(r: &mut Reader) -> std::result::Result<(), RanOffEnd> {
 }
 
 pub fn check(bytes: &[u8]) -> std::result::Result<(), Problem> {
+    locate(bytes).map(|_| ())
+}
+
+/// [`check`], and say where the player section's [`Fields`] are.
+pub fn locate(bytes: &[u8]) -> std::result::Result<Fields, Problem> {
     let mut r = Reader { bytes, pos: 0 };
     let mut header = || -> std::result::Result<[i32; 5], RanOffEnd> {
         Ok([r.dword()?, r.dword()?, r.dword()?, r.dword()?, r.dword()?])
@@ -254,27 +285,27 @@ pub fn check(bytes: &[u8]) -> std::result::Result<(), Problem> {
     let (player_at, objects_at, aliases_at) =
         (offset(player_at)?, offset(objects_at)?, offset(aliases_at)?);
 
-    r.pos = player_at;
-    let sections: [(Section, Parse, usize); 3] = [
-        (Section::Player, player, objects_at),
-        (Section::Objects, objects, aliases_at),
-        (Section::Aliases, aliases, bytes.len()),
-    ];
-    for (section, parse, next_at) in sections {
-        parse(&mut r).map_err(|_| Problem::RanOffEnd(section))?;
-        if r.pos != next_at {
-            return Err(if section == Section::Aliases && r.pos < next_at {
-                Problem::Trailing(next_at - r.pos)
-            } else {
-                Problem::Misaligned {
-                    section,
-                    ends_at: r.pos,
-                    next_at,
-                }
-            });
+    let ran_off = |section| move |_: RanOffEnd| Problem::RanOffEnd(section);
+    let ends = |section, ends_at, next_at| {
+        if ends_at == next_at {
+            return Ok(());
         }
+        Err(Problem::Misaligned {
+            section,
+            ends_at,
+            next_at,
+        })
+    };
+    r.pos = player_at;
+    let fields = player(&mut r).map_err(ran_off(Section::Player))?;
+    ends(Section::Player, r.pos, objects_at)?;
+    objects(&mut r).map_err(ran_off(Section::Objects))?;
+    ends(Section::Objects, r.pos, aliases_at)?;
+    aliases(&mut r).map_err(ran_off(Section::Aliases))?;
+    match bytes.len() - r.pos {
+        0 => Ok(fields),
+        extra => Err(Problem::Trailing(extra)),
     }
-    Ok(())
 }
 
 fn check_file(path: &Path) -> std::result::Result<(), Problem> {

@@ -1,0 +1,91 @@
+//! `DIR/character-backups`: saves that something else has replaced, or that could not be used.
+//!
+//! The server never reads this directory. It is outside `DIR/lib`, because the server loads
+//! almost every file in `players.d` as a player. The files are named `NAME.1`, `NAME.2` and
+//! so on, and `tw` never overwrites or deletes one, so there is always a way back:
+//!
+//! ```sh
+//! cp run/character-backups/NAME.N run/lib/players.d/<first letter>/NAME
+//! ```
+//!
+//! Callers hold the directory's [`DirLock`](crate::runtime::DirLock).
+
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+pub const FOLDER: &str = "character-backups";
+
+/// Keep a copy of `file`, a save of the character `name`, and leave `file` where it is.
+/// The copy has reached the disk when this returns, and is dated as the save was.
+pub fn copy(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
+    let bytes = fs::read(file)?;
+    let saved_at = fs::metadata(file)?.modified()?;
+    let path = unused(&folder(dir)?, name);
+    let mut copy = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
+    copy.write_all(&bytes)?;
+    copy.set_modified(saved_at)?;
+    copy.sync_all()?;
+    Ok(path)
+}
+
+/// Move `file`, a save of the character `name`, out of the game data.
+#[allow(dead_code)] // for save recovery
+pub fn set_aside(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
+    let path = unused(&folder(dir)?, name);
+    fs::rename(file, &path)?;
+    Ok(path)
+}
+
+fn folder(dir: &Path) -> io::Result<PathBuf> {
+    let folder = dir.join(FOLDER);
+    // Saves hold password hashes.
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&folder)?;
+    Ok(folder)
+}
+
+/// Nothing else picks a name at the same time, because the caller holds the lock.
+fn unused(folder: &Path, name: &str) -> PathBuf {
+    (1..)
+        .map(|n: u64| folder.join(format!("{name}.{n}")))
+        .find(|path| fs::symlink_metadata(path).is_err())
+        .expect("the numbers do not run out")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn numbers_backups_and_never_reuses_one() {
+        let tmp = TempDir::new("backups");
+        let (dir, file) = (tmp.path(), tmp.path().join("save"));
+        for (n, text) in [(1, "one"), (2, "two")] {
+            fs::write(&file, text).unwrap();
+            let path = copy(dir, "zed", &file).unwrap();
+            assert_eq!(path, dir.join(FOLDER).join(format!("zed.{n}")));
+        }
+        let saved_at = fs::metadata(&file).unwrap().modified().unwrap();
+        let moved = set_aside(dir, "zed", &file).unwrap();
+        assert!(!file.exists());
+
+        let kept = |n| fs::read_to_string(dir.join(FOLDER).join(format!("zed.{n}"))).unwrap();
+        assert_eq!([kept(1), kept(2), kept(3)], ["one", "two", "two"]);
+        for path in [&moved, &dir.join(FOLDER).join("zed.2")] {
+            assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), saved_at);
+        }
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir.join(FOLDER)), 0o700);
+        assert_eq!(mode(&dir.join(FOLDER).join("zed.1")), 0o600);
+    }
+}

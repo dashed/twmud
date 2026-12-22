@@ -115,6 +115,36 @@ hostnames stored in the files, and exits with an error if any save is damaged.
 Two of the historical saves in `lib/players.d` (`k/krin` and `m/maxx`) are
 truncated.
 
+## Become a god, or open an old character
+
+A new game has no gods, and only a god can make another. Create a character,
+stop the server with Ctrl-C, then:
+
+```sh
+cargo run -- make-god NAME
+```
+
+Start the server again and log in. `wizhelp` lists your commands. For example,
+`wizset init NAME builder` gives another player some of them,
+`chpwd NAME PASSWORD` sets the password of a character who is not in the game,
+and `shutdown reboot` restarts the server.
+
+The old characters came with their passwords, which nobody can read back. To
+play one, stop the server and give it a new password:
+
+```sh
+cargo run -- set-password NAME
+```
+
+It asks for the password twice and does not show it. The game allows 10
+characters and only looks at the first 8.
+
+Both commands work on `run/` (or `--dir DIR`), never on `lib/` in the
+repository, and refuse to run while a server is using the directory. They
+first copy the save to `run/character-backups/NAME.1`, `NAME.2` and so on. To
+go back to one, stop the server and copy it over
+`run/lib/players.d/<first letter>/NAME`.
+
 ## Sandbox: try things out and find memory bugs
 
 ```sh
