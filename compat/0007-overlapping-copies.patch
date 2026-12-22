@@ -1,0 +1,46 @@
+Use memmove for in-place string shifts.
+
+process_input (comm.c), get_number ("2.sword", util_str.c) and find_all_dots
+("all.x", utility.c) shift a string left inside the same buffer with strcpy,
+which is undefined for overlapping copies; macOS's strcpy and AddressSanitizer
+both trip on it.
+
+diff --git a/src/comm.c b/src/comm.c
+index 8cebe95..e13ff1a 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -644,7 +644,7 @@ int process_input(struct descriptor_data *t)
+ 	    for (; ISNEWL(t->buf[i]); i++);
+ 	
+ 	    /* squelch the entry from the buffer */
+-	    strcpy(t->buf, t->buf + i);
++	    memmove(t->buf, t->buf + i, strlen(t->buf + i) + 1);
+ 	    k = 0;
+ 	    i = 0;
+ 	}
+diff --git a/src/util_str.c b/src/util_str.c
+index bd3af5a..ab676a4 100755
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -43,7 +43,7 @@ int get_number(char **name)
+     if ((ppos = (char *)index(*name, '.')) && ppos[1]) {
+ 	*ppos++ = '\0';
+ 	strcpy(number,*name);
+-	strcpy(*name, ppos);
++	memmove(*name, ppos, strlen(ppos) + 1);
+     
+ 	for(i=0; *(number+i); i++)
+ 	    if (!isdigit(*(number+i)))
+diff --git a/src/utility.c b/src/utility.c
+index 5451fdf..4a90f4a 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2726,7 +2726,7 @@ int find_all_dots(char *arg) {
+   if (!strcmp(arg,"all"))
+     return FIND_ALL;
+   else if (!strncmp(arg,"all.", 4)) {
+-    strcpy(arg,arg+4);
++    memmove(arg, arg+4, strlen(arg+4) + 1);
+     return FIND_ALLDOT;
+   } else
+     return FIND_INDIV;
