@@ -11,7 +11,7 @@ EPHYRA_REPLAY=SEED:N cargo test -p conformance NAME      # repeat one property f
 CONFORMANCE_SEED=N cargo test -p conformance roundtrip   # repeat one round trip
 EPHYRA_TESTS=100000 cargo test -p conformance saves      # more cases than the default
 
-# Every command with long arguments, about 4 minutes; or only some commands
+# Every command with long arguments, about 6 minutes; or only some commands
 cargo test -p conformance -- --ignored --nocapture no_command_overflows
 SWEEP_COMMANDS=group,buy cargo test -p conformance -- --ignored --nocapture no_command_overflows
 ```
@@ -27,12 +27,14 @@ need `everystate`.
 |---|---|---|
 | `telnet` | Text, replies and echo do not depend on how reads are split; no telnet command reaches the screen; typed input arrives unchanged | RFC 854 and 861, and the stream each test generates |
 | `saves` | `tw check-saves` accepts every well-formed save, reports every truncation and every wrong length, count or offset, and agrees with a second reader on damaged files | `src/save.rs` here, written from `write_player`, `putobject` and `putaliases` |
+| `patch` | A compat patch gives exactly the new file or is refused: when a line that it shows was edited, when one of its files does not match, and when the patch itself is damaged | the edit that each test generates, and diffs made by `git` |
+| `runtime` | Killed before any file operation, `tw` leaves nothing that the next start takes for whole game data. The right save wins from all 162 states that a character's files can be in, and no readable one is lost | the rules in `runner/src/runtime.rs` and at the top of `spec/save.spock` |
 | `roundtrip` | Generated characters load in the server and come back the same after two logins; the server's own saves pass `tw check-saves` | the same codec, and the list of fields a login changes, below |
-| `save_trace` | Every file operation of the server is a step of `spec/save.spock`, also when a save fails and when the server is killed before any operation of a save, for a mortal and for a god. After each kill the character is still there | `trace_fixed` in the spec, checked with `spock_trace` 0.18.0 |
+| `save_trace` | Every file operation of the server is a step of `spec/save.spock`, also when a save fails, when the server is killed before any operation of a save, and when it crashes, for a mortal and for a god; so is what `tw` does with a crash save. The character is still there each time | `trace_fixed` in the spec, checked with `spock_trace` 0.18.0 |
 | `login` | Two players who log in, make, take over, keep and delete two characters in a random order only ever get where `spec/login/Login.tla` lets them: 15 walks of 60 steps | `Recording.cfg`, checked with `everystate conform` |
 | `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`) |
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps |
-| `sweep` (ignored) | No command overflows a buffer on an argument of 90 to 1000 characters, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
+| `sweep` (ignored) | No command overflows a buffer on a line of 100 to 254 characters, the longest that the server takes, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 
 `supervisor` replaces the game server with `src/bin/stand-in-server.rs`, which ends, hangs or
 grows when told to, and runs the clock of `tw` ten times as fast (`interpose/clock.c`), so
@@ -43,17 +45,20 @@ between two servers.
 
 `sweep` runs the game's clock as fast as the machine allows (`interpose/pace.c`). It stops
 trying a command in one form at its first failure, so run it again after each fix. It leaves
-out `quit` and `shutdown`, and tries `cocoon` and `melt` only once in each form.
+out `quit` and `shutdown`, and tries `cocoon` and `melt` only once in each form. Mortals have a
+name of 16 letters or of one, because some commands add the name to the argument.
 
 `save_trace` loads `interpose/fileops.c` into the real server with `DYLD_INSERT_LIBRARIES`. It
-logs each operation with the state of the character's four files, and can kill the server
-before the Nth. The test only gives operations the spec's names; spock decides whether their
-order is allowed. It must reject a recording without the operation that completes a save, and
-a login that finds less than there was. An ignored test builds a second server without the
+logs each operation with the state of the character's five files, and can kill the server
+before the Nth, or send it another signal. The test only gives operations the spec's names; spock decides whether their
+order is allowed. It must reject a recording without the operation that completes a save, a
+login that finds less than there was, a crash save that replaces the last save, and a `tw`
+that keeps no copy of the save it replaces. An ignored test builds a second server without the
 patch that mended the order of a save: there the character is lost, and spock rejects the
 recording at the rename that loses it. A match shows that these runs fit the spec. It does
-not show that every run would. No recording has a crash yet, only kills; for a crash,
-one test checks that the last save stays as it was.
+not show that every run would. The crashes are a signal from outside, to a server whose memory
+is sound, so no recording has a crash save that is damaged. `NOT_SHOWN` lists the steps of the
+spec that no recording takes, and why.
 
 To look at a rejected step of a game recorded with `tw serve --record`, replay it with
 `TW_REPLAY_INSERT` set to that library, find the step's `pulse` in the log, and add

@@ -20,6 +20,11 @@ name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false
 
+[[bin]]
+name = "prepare"
+path = "src/bin/prepare.rs"
+test = false
+
 [dependencies]
 ephyra = "0.0.1"
 serde_json = "1"

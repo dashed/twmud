@@ -5,17 +5,18 @@
  *
  *   FILEOPS_LOG    append one JSON line per operation to this file
  *   FILEOPS_KILL   SIGKILL this process before operation number N (from 1)
+ *   FILEOPS_SIGNAL the signal to use for that instead of SIGKILL
  *   FILEOPS_FAIL   make operation number N, which must be a flush, fail as on a full disk
  *   FILEOPS_BREAK  before operation number N, which must be the rename that puts a finished
  *                  save in place, rename the last save to NAME.bak, as the original did
  *   FILEOPS_WATCH  LETTER/NAME of a character: only count and record operations on its
- *                  save files, and add the state of all four files after each one
+ *                  save files, and add the state of all five files after each one
  *
  * In a server that can be replayed (runner/native/timetravel.c), a line also has "pulse":
  * `tw replay --at PULSE` stops just before the pulse of that operation.
  *
  * A line: {"n":3,"op":"rename","a":"..","b":"..","ok":true,"files":{..}}
- * where files maps live, tmp, bak and god to null or [size, hash]. A kill is logged as
+ * where files maps live, tmp, bak, god and crash to null or [size, hash]. A kill is logged as
  * op "kill", so the reader sees the files as the dead process left them. */
 #include <copyfile.h>
 #include <dlfcn.h>
@@ -23,6 +24,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,17 +50,18 @@ static int watched(const char *a, const char *b)
     if (!watch) return 1;
     /* eqlist.d holds a readable list of items that nothing reads back. */
     if (a && strstr(a, "eqlist.d")) return 0;
-    return (a && strstr(a, watch)) || (b && strstr(b, watch));
+    const char *name = strrchr(watch, '/') + 1; /* panic.d has no LETTER */
+    return (a && strstr(a, name)) || (b && strstr(b, name));
 }
 
 /* [size, FNV-1a hash], or null when the file does not exist. */
-static void describe(char *out, size_t max, const char *dir, const char *suffix)
+static void describe(char *out, size_t max, const char *dir, const char *name, const char *suffix)
 {
     char path[1024], buf[8192];
     uint32_t hash = 2166136261u;
     size_t size = 0;
     ssize_t n;
-    snprintf(path, sizeof path, "%s/%s%s", dir, getenv("FILEOPS_WATCH"), suffix);
+    snprintf(path, sizeof path, "%s/%s%s", dir, name, suffix);
     int fd = open(path, O_RDONLY);
     if (fd < 0) {
         snprintf(out, max, "null");
@@ -79,14 +82,17 @@ static void record(int n, const char *op, const char *a, const char *b, int ok)
     char line[4096], files[512] = "", pulse[32] = "";
     unsigned long (*tw_pulse)(void) = (unsigned long (*)(void))dlsym(RTLD_DEFAULT, "tw_pulse");
     if (tw_pulse) snprintf(pulse, sizeof pulse, ",\"pulse\":%lu", tw_pulse());
-    if (getenv("FILEOPS_WATCH")) {
-        char live[64], tmp[64], bak[64], god[64];
-        describe(live, sizeof live, "players.d", "");
-        describe(tmp, sizeof tmp, "players.d", ".tmp");
-        describe(bak, sizeof bak, "players.d", ".bak");
-        describe(god, sizeof god, "gods.d", "");
-        snprintf(files, sizeof files, ",\"files\":{\"live\":%s,\"tmp\":%s,\"bak\":%s,\"god\":%s}",
-                 live, tmp, bak, god);
+    const char *watch = getenv("FILEOPS_WATCH");
+    if (watch) {
+        char live[64], tmp[64], bak[64], god[64], crash[64];
+        describe(live, sizeof live, "players.d", watch, "");
+        describe(tmp, sizeof tmp, "players.d", watch, ".tmp");
+        describe(bak, sizeof bak, "players.d", watch, ".bak");
+        describe(god, sizeof god, "gods.d", watch, "");
+        describe(crash, sizeof crash, "panic.d", strrchr(watch, '/') + 1, "");
+        snprintf(files, sizeof files,
+                 ",\"files\":{\"live\":%s,\"tmp\":%s,\"bak\":%s,\"god\":%s,\"crash\":%s}",
+                 live, tmp, bak, god, crash);
     }
     int len = snprintf(line, sizeof line, "{\"n\":%d%s,\"op\":\"%s\",\"a\":\"%s\",\"b\":\"%s\",\"ok\":%s%s}\n",
                        n, pulse, op, a ? a : "", b ? b : "", ok ? "true" : "false", files);
@@ -103,8 +109,10 @@ static int begin(const char *a, const char *b)
     pthread_mutex_lock(&lock);
     int n = ++count;
     if (kill_at && atoi(kill_at) == n) {
+        const char *with = getenv("FILEOPS_SIGNAL");
         record(n, "kill", a, b, 1);
-        kill(getpid(), SIGKILL);
+        pthread_mutex_unlock(&lock); /* the handler may use files */
+        raise(with ? atoi(with) : SIGKILL);
         pause();
     }
     pthread_mutex_unlock(&lock);
@@ -189,6 +197,20 @@ static int my_system(const char *command)
     return end(n, "system", command, NULL, system(command));
 }
 INTERPOSE(my_system, system);
+
+/* Only sees a new file being made. fopen does not come through here. */
+static int my_open(const char *path, int flags, ...)
+{
+    va_list rest;
+    va_start(rest, flags);
+    int mode = flags & O_CREAT ? va_arg(rest, int) : 0;
+    va_end(rest);
+    int n = flags & O_CREAT ? begin(path, NULL) : 0;
+    int fd = open(path, flags, mode);
+    end(n, "create", path, NULL, fd < 0 ? -1 : 0);
+    return fd;
+}
+INTERPOSE(my_open, open);
 
 static FILE *my_fopen(const char *path, const char *mode)
 {

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::OnceLock;
 use std::thread::sleep;
 use std::time::Duration;
@@ -20,7 +21,7 @@ use conformance::playable::{PASSWORD, character, named};
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
 use serde_json::{Value, json};
-use spock_trace::{CoverageSuite, Spec, Trace};
+use spock_trace::{CoverageSuite, Rejected, Spec, Trace};
 use std::os::unix::process::ExitStatusExt;
 
 const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/save.spock");
@@ -43,6 +44,8 @@ struct Run {
 struct Fault {
     /// Kill the server before this file operation.
     kill: Option<usize>,
+    /// Use this signal for it instead of SIGKILL.
+    signal: Option<i32>,
     /// Make this one, a flush, fail.
     fail: Option<usize>,
 }
@@ -56,12 +59,13 @@ impl Run {
             log: world.root.join("fileops"),
             lib: world.lib(),
             name: format!(
-                "proptrace{}",
+                "prop{}",
                 label.replace(|c: char| !c.is_ascii_lowercase(), "")
             ),
             build,
             world,
         };
+        assert!(run.name.len() <= 16, "the server refuses {}", run.name);
         if let Some(trust) = trust {
             let mut save = named(character(&mut Source::new(7, 30)), &run.name);
             save.trust = trust;
@@ -90,6 +94,7 @@ impl Run {
             "tmp": fileops::describe(&self.path("players.d", ".tmp")),
             "bak": fileops::describe(&self.path("players.d", ".bak")),
             "god": fileops::describe(&self.path("gods.d", "")),
+            "crash": fileops::describe(&self.lib.join("panic.d").join(&self.name)),
         });
         let mut log = fs::OpenOptions::new()
             .create(true)
@@ -111,6 +116,9 @@ impl Run {
             command.env("FILEOPS_WATCH", format!("p/{}", self.name));
             if let Some(n) = fault.kill {
                 command.env("FILEOPS_KILL", n.to_string());
+            }
+            if let Some(signal) = fault.signal {
+                command.env("FILEOPS_SIGNAL", signal.to_string());
             }
             if let Some(n) = fault.fail {
                 command.env("FILEOPS_FAIL", n.to_string());
@@ -140,6 +148,34 @@ impl Run {
     fn clean_up(&self, op: &str) {
         let _ = fs::remove_file(self.path("players.d", ".tmp"));
         self.note(op);
+    }
+
+    /// What `tw` does before it starts a server. Killed before operation `kill`, if it has as
+    /// many, which is returned.
+    fn recover(&self, kill: Option<usize>) -> bool {
+        self.note("recovery");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_prepare"));
+        command.args([&self.lib, &self.world.root]).arg("serve");
+        command.current_dir(&self.lib);
+        fileops::record(&mut command, &self.log);
+        command.env("FILEOPS_WATCH", format!("p/{}", self.name));
+        if let Some(n) = kill {
+            command.env("FILEOPS_KILL", n.to_string());
+        }
+        let status = command.status().unwrap();
+        if status.signal() == Some(libc::SIGKILL) {
+            return true;
+        }
+        assert!(status.success());
+        self.note("cleanup");
+        false
+    }
+
+    /// Everything that `tw` has kept of this character.
+    fn kept(&self) -> Vec<Vec<u8>> {
+        let folder = self.world.root.join("character-backups");
+        let files = fs::read_dir(folder).unwrap().map(|e| e.unwrap().path());
+        files.map(|file| fs::read(file).unwrap()).collect()
     }
 
     /// Type the name at a new server. True when the server knows the character.
@@ -197,13 +233,40 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
     let mut known = HashMap::from([(events[0]["files"]["live"].clone(), 0)]);
     let (mut flushed, mut written, mut copied, mut replaced) = (false, false, false, false);
     let mut failed = false;
+    let (mut recovering, mut cleaned) = (false, false);
     for event in events {
         let op = event["op"].as_str().unwrap();
         let ok = event["ok"] != json!(false);
         let from = event["a"].as_str().unwrap_or_default();
+        let to = event["b"].as_str().unwrap_or_default();
+        let crash_save = from.contains("panic.d/");
         let is = |path: &str, suffix: &str| path.ends_with(&format!("{name}{suffix}"));
         let action = match op {
             "start" => "init",
+            // panic_save writes panic.d/NAME.tmp, and its rename makes the save.
+            "open" if crash_save => {
+                version += 1;
+                "open_crash_save"
+            }
+            "flush" if crash_save => continue,
+            "rename" if crash_save && to.contains("panic.d/") => {
+                known.insert(event["files"]["crash"].clone(), version);
+                "write_crash_save"
+            }
+            // `tw`, before it starts a server again.
+            "recovery" => {
+                (recovering, cleaned) = (true, false);
+                continue;
+            }
+            "create" if from.contains("character-backups/") => "keep_previous",
+            "rename" if crash_save && to.contains("character-backups/") => "set_crash_save_aside",
+            "rename" if crash_save => "use_crash_save",
+            "unlink" if recovering && is(from, ".tmp") => {
+                cleaned = true;
+                "delete_tmp"
+            }
+            "kill" if recovering => "kill_tw",
+            "cleanup" if cleaned => continue,
             "open" => {
                 version += 1;
                 (flushed, written, copied, replaced) = (false, false, false, false);
@@ -253,7 +316,10 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 (written, failed) = (false, false);
                 op
             }
-            "restart" | "login" => op,
+            "restart" | "login" => {
+                recovering = false;
+                op
+            }
             _ => panic!("no step for {event}"),
         };
         let file = |which: &str| match &event["files"][which] {
@@ -262,7 +328,12 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 .get(contents)
                 .map_or(json!("Torn"), |v| json!({"Save": v})),
         };
-        let mut state = json!({"live": file("live"), "tmp": file("tmp"), "bak": file("bak")});
+        let mut state = json!({
+            "live": file("live"),
+            "tmp": file("tmp"),
+            "bak": file("bak"),
+            "crash": file("crash"),
+        });
         if god {
             state["god"] = file("god");
         }
@@ -323,6 +394,84 @@ fn full_disk(trust: u8) -> Vec<Value> {
     client.send("save");
     client.expect("Saving.");
     next_second();
+    server.stop();
+    run.finish()
+}
+
+/// The server crashes, and its crash save takes the place of the last one, although `tw` is
+/// killed at its first attempt. Then it crashes again, and is started without `tw` and
+/// plays on, so that the second crash save is older than the last save.
+fn crashes(trust: u8) -> Vec<Value> {
+    let label = if trust > 0 { "crashgod" } else { "crash" };
+    let run = Run::new(label, Build::Normal, Some(trust));
+    let live = || fs::read(run.path("players.d", "")).unwrap();
+    let crash = |mut server: Server| {
+        next_second();
+        let before = live();
+        run.note("panic");
+        server.signal(libc::SIGSEGV);
+        let status = server.wait(Duration::from_secs(20)).expect("an end");
+        assert_eq!(status.signal(), Some(libc::SIGABRT));
+        assert!(before == live(), "the crash replaced the save");
+        before
+    };
+    let server = run.server(Fault::default());
+    let client = enter(&server, &run.name);
+    let before = crash(server);
+    drop(client);
+    assert!(run.recover(Some(2)), "tw did less than expected");
+    run.recover(None);
+    assert!(before != live() && run.kept().contains(&before));
+
+    let server = run.server(Fault::default());
+    assert!(run.find(&mut server.connect()), "the character is gone");
+    let client = enter(&server, &run.name);
+    crash(server);
+    drop(client);
+    run.clean_up("restart");
+    let server = run.server(Fault::default());
+    let mut client = server.connect();
+    assert!(run.find(&mut client), "the character is gone");
+    password(&mut client);
+    next_second();
+    play(&mut client);
+    run.note("kill");
+    server.signal(libc::SIGKILL);
+    drop(server);
+    let before = live();
+    run.recover(None);
+    assert!(before == live());
+    let server = run.server(Fault::default());
+    assert!(run.find(&mut server.connect()), "the character is gone");
+    server.stop();
+    run.finish()
+}
+
+fn mortal_crashes() -> &'static Vec<Value> {
+    static RECORDING: OnceLock<Vec<Value>> = OnceLock::new();
+    RECORDING.get_or_init(|| crashes(0))
+}
+
+/// The server crashes in the middle of a save, when the character's equipment is off. There
+/// must be no crash save then, so to the spec this is a kill.
+fn crash_during_a_save() -> Vec<Value> {
+    let run = Run::new("interrupted", Build::Normal, Some(0));
+    let mut server = run.server(Fault {
+        kill: Some(2),
+        signal: Some(libc::SIGSEGV),
+        ..Fault::default()
+    });
+    let mut client = server.connect();
+    client.send(&run.name);
+    client.expect("Password: ");
+    password(&mut client);
+    client.send("1");
+    let status = server.wait(Duration::from_secs(20)).expect("an end");
+    assert_eq!(status.signal(), Some(libc::SIGABRT));
+    drop(server);
+    run.recover(None);
+    let server = run.server(Fault::default());
+    assert!(run.find(&mut server.connect()), "the character is gone");
     server.stop();
     run.finish()
 }
@@ -390,7 +539,7 @@ fn killed_at_the_end() -> &'static (Vec<Value>, bool) {
 }
 
 /// Steps that the recordings do not show, and why.
-const NOT_SHOWN: [(&str, &str); 18] = [
+const NOT_SHOWN: [(&str, &str); 11] = [
     ("copy_after_failed_write", "only in the old save order"),
     ("move_live_to_bak", "only in the old save order"),
     ("replace_fails", "only in the old save order"),
@@ -401,14 +550,7 @@ const NOT_SHOWN: [(&str, &str); 18] = [
     ("restore_tmp", "`tw` recovers files of the old order"),
     ("restore_bak", "`tw` recovers files of the old order"),
     ("sweep_bak", "`tw` recovers files of the old order"),
-    ("kill_tw", "no `tw` runs here"),
     ("second_tw_deletes_tmp", "a `tw` without a lock"),
-    ("panic", "see `a_crash_leaves_the_last_save_alone`"),
-    ("open_crash_save", "the server has no crash saves yet"),
-    ("write_crash_save", "the server has no crash saves yet"),
-    ("keep_previous", "the server has no crash saves yet"),
-    ("use_crash_save", "the server has no crash saves yet"),
-    ("set_crash_save_aside", "the server has no crash saves yet"),
 ];
 
 type Job<T> = Box<dyn FnOnce() -> T + Send>;
@@ -453,6 +595,9 @@ fn saves_conform_wherever_the_server_dies() {
         Box::new(|| vec![(whole_life(), 0)]),
         Box::new(|| vec![(full_disk(0), 0)]),
         Box::new(|| vec![(full_disk(1), 1)]),
+        Box::new(|| vec![(mortal_crashes().clone(), 0)]),
+        Box::new(|| vec![(crashes(1), 1)]),
+        Box::new(|| vec![(crash_during_a_save(), 0)]),
         Box::new(|| {
             let (events, found) = killed_at_the_end();
             assert!(found, "the character is gone");
@@ -462,10 +607,12 @@ fn saves_conform_wherever_the_server_dies() {
     ];
     let recordings: Vec<_> = side_by_side(jobs).into_iter().flatten().collect();
     // The last operation is the last: a mortal's rename, and a god's copy after it.
+    let mut ends = 0;
     for (events, trust) in &recordings {
         let end = events[0]["name"].as_str().unwrap();
         let last = (b'a' + last_step(Build::Normal, *trust) as u8) as char;
-        if end.starts_with(&format!("proptracekill{last}")) {
+        if end.starts_with(&format!("propkill{last}")) {
+            ends += 1;
             let ops = events.iter().map(|e| e["op"].as_str().unwrap());
             let renames = ops
                 .take_while(|op| *op != "kill")
@@ -473,6 +620,10 @@ fn saves_conform_wherever_the_server_dies() {
             assert_eq!(renames.count(), usize::from(*trust), "{end}");
         }
     }
+    assert_eq!(
+        ends, 2,
+        "a mortal and a god are killed at the last operation"
+    );
     let (mut mortal, mut god) = (CoverageSuite::new(), CoverageSuite::new());
     for (events, trust) in recordings {
         let (model, suite) = match trust {
@@ -497,8 +648,11 @@ fn missing(suite: &CoverageSuite) -> Vec<String> {
         .missing_actions()
         .into_iter()
         .map(|a| a.rsplit("::").next().unwrap().to_owned())
-        .filter(|a| !NOT_SHOWN.iter().any(|(name, _)| name == a))
         .collect();
+    for (name, _) in NOT_SHOWN {
+        assert!(names.iter().any(|a| a == name), "{name} is shown after all");
+    }
+    names.retain(|a| !NOT_SHOWN.iter().any(|(name, _)| name == a));
     names.sort();
     names
 }
@@ -517,6 +671,32 @@ fn wrong_recordings_are_rejected() {
     let mut lost = events.clone();
     lost[at("login")]["files"]["live"] = Value::Null;
     spec("trace_fixed").assert_diverges(&trace(&lost, false));
+
+    let events = mortal_crashes();
+    spec("trace_fixed").assert_conforms(&trace(events, false));
+    let is_crash_save =
+        |e: &Value| e["op"] == "rename" && e["b"].as_str().unwrap().contains("panic.d/");
+
+    // As the original did: the crash save replaces the character's own.
+    let mut over_the_last = events.clone();
+    let files = &mut over_the_last[events.iter().position(is_crash_save).unwrap()]["files"];
+    files["live"] = files["crash"].take();
+    let rejected = spec("trace_fixed").assert_diverges(&trace(&over_the_last, false));
+    assert_eq!(step(&over_the_last, &rejected), "write_crash_save");
+
+    // The save that the crash save replaces is not kept.
+    let mut not_kept = events.clone();
+    not_kept.retain(|e| e["op"] != "create");
+    let rejected = spec("trace_fixed").assert_diverges(&trace(&not_kept, false));
+    assert_eq!(step(&not_kept, &rejected), "use_crash_save");
+}
+
+/// The action on the line that was rejected.
+fn step(events: &[Value], rejected: &Rejected) -> String {
+    let text = trace(events, false).text().to_string();
+    let line = text.lines().nth(rejected.line.unwrap() as usize - 1);
+    let line: Value = serde_json::from_str(line.unwrap()).unwrap();
+    line["action"].as_str().unwrap().to_owned()
 }
 
 /// The check finds the real mistake in a real server: one built without the patch that fixed
@@ -530,25 +710,4 @@ fn the_old_save_order_is_rejected() {
     spec("trace_original").assert_conforms(&real);
     let report = spec("trace_fixed").assert_diverges(&real).to_string();
     assert!(report.contains("move_live_to_bak"), "{report}");
-}
-
-/// What a crashing server has in memory may be damaged, so it must not replace the last save.
-#[test]
-fn a_crash_leaves_the_last_save_alone() {
-    let run = Run::new("crash", Build::Normal, Some(0));
-    let mut server = run.server(Fault::default());
-    let mut client = enter(&server, &run.name);
-    client.send("save");
-    client.expect("Saving.");
-    next_second();
-    let before = fs::read(run.path("players.d", "")).unwrap();
-    server.signal(libc::SIGSEGV);
-    let status = server
-        .wait(Duration::from_secs(20))
-        .expect("the server ends");
-    assert_eq!(status.signal(), Some(libc::SIGABRT));
-    let after = fs::read(run.path("players.d", "")).unwrap();
-    assert!(before == after, "the crash replaced the save");
-    drop(server);
-    run.finish();
 }

@@ -2,8 +2,10 @@
 //! side.
 
 mod login;
+mod patch;
 mod replay;
 mod roundtrip;
+mod runtime;
 mod save_trace;
 mod saves;
 mod supervisor;

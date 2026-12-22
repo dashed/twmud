@@ -405,6 +405,7 @@ fn sweep(setting: Setting, name: &'static str, entries: &[Entry], results: &Mute
     let mut next = entries.next();
     let mut shapes = SHAPES.iter();
     let mut shape = shapes.next();
+    let mut again = false;
     // One turn for each server: a crash ends it, and the next one goes on from there.
     while next.is_some() {
         let world = world(setting, name);
@@ -448,23 +449,36 @@ fn sweep(setting: Setting, name: &'static str, entries: &[Entry], results: &Mute
                         Outcome::Fine { refused: Some(why) } => {
                             results.refused.insert(entry.name.clone(), why);
                         }
-                        Outcome::Changed => {
-                            assert!(changing, "{} silenced the character", entry.name);
+                        Outcome::Changed if changing => {
                             results
                                 .ran
                                 .entry(entry.name.clone())
                                 .or_default()
                                 .push(setting);
-                            shape = shapes.next();
+                            (again, shape) = (false, shapes.next());
+                            break 'server;
+                        }
+                        // It may have died: some commands move a player to where
+                        // monsters are. A new server tries the same again, once.
+                        Outcome::Changed if !again => {
+                            again = true;
+                            break 'server;
+                        }
+                        Outcome::Changed => {
+                            let screen = tail(&player.client.transcript(), 4);
+                            let what = format!("the player gets no more answers, after: {screen}");
+                            results.crashes.push(finding(what));
+                            (again, shape) = (false, shapes.next());
                             break 'server;
                         }
                         Outcome::Down(what) => {
                             results.crashes.push(finding(what));
-                            shape = shapes.next();
+                            (again, shape) = (false, shapes.next());
                             break 'server;
                         }
                     }
                 }
+                again = false;
                 shape = shapes.next();
             }
             next = entries.next();
