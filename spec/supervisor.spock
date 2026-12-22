@@ -211,14 +211,20 @@ impl State {
         }
     }
 
-    // The log says "Entering game loop".
+    // The log says "Entering game loop". `tw` looks for a signal first and at the log second, so it
+    // can see this just after it has asked the server to stop. Then it changes nothing.
     action server_ready(self, t: Tw) -> State {
-        require self.runs[t].server == Booting;
+        let r = self.runs[t];
+        require match r.server {
+            Booting => true,
+            Stopping(_) => true,
+            _ => false,
+        };
         self.set(
             t,
             Run {
-                ..self.runs[t],
-                server: Up,
+                ..r,
+                server: if r.server == Booting { Up } else { r.server },
             }
         )
     }
