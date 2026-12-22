@@ -1,21 +1,43 @@
 // How one character is saved, and what survives when the server dies half way.
 //
-// Source: SaveChar in src/recept.c and the startup cleanup in `tw serve`. Line numbers are for
+// Source: SaveChar in src/recept.c and recover_saves in runner/src/runtime.rs. Line numbers are for
 // the original source, commit 8ed2c2a, unless they name a Rust file.
 //
 // Four files matter: players.d/x/NAME ("live", the only one a login reads), NAME.tmp, NAME.bak
-// and gods.d/x/NAME. Every file operation is one step, and the server can be killed between
-// any two. A crash the server notices (SIGSEGV and friends) is different from a kill: its
-// handler, panic_save (act.other.c:1522), saves everyone again and only then aborts.
+// and gods.d/x/NAME. The fixed design adds two that the server never loads: panic.d/NAME
+// ("crash") and the numbered copies in DIR/character-backups ("kept"). Every file operation is
+// one step, and the server can be killed between any two.
+//
+// A crash the server notices (SIGSEGV and friends) is different from a kill: its handler,
+// panic_save (act.other.c:1522), saves everyone again and only then aborts. It saves from memory
+// that the bug may have damaged, so the result is good, unreadable (the format check fails), or
+// readable but wrong, such as a character with somebody else's gold. NO FORMAT CHECK CAN CATCH A
+// SAVE THAT IS READABLE BUT WRONG. Only the owner can tell, so whatever takes the place of the
+// last good save must leave that one somewhere the owner can go back to.
+//
+// The recovery rule that `tw` follows before every start of the server, holding the directory
+// lock, for each character. "Readable" means that it checks as exact.
+//   1. NAME is missing or unreadable: NAME.tmp becomes NAME if it is readable, or else NAME.bak
+//      does if that is. Any other NAME.bak, and an unreadable NAME, move to character-backups.
+//   2. panic.d/NAME is readable, NAME exists, and panic.d/NAME is newer or NAME is unreadable:
+//      copy NAME to character-backups, then rename panic.d/NAME over NAME.
+//      Otherwise panic.d/NAME moves to character-backups.
+//   3. A readable NAME.tmp moves to character-backups. An unreadable one is deleted.
+// So recovery never deletes a readable save, and it may be killed after any step and run again.
+// In step 2 a missing NAME means that the player deleted the character: it must stay deleted.
+// A NAME.bak beside a readable NAME is moved, not deleted: NAME may be what an unpatched server
+// saved in a crash, readable and wrong, and then NAME.bak is the last good save.
 //
 // Writers of each file:
-//   live  SaveChar's two renames, login never writes it, DelChar removes it, startup may restore it
-//   tmp   SaveChar opens and fills it, a rename consumes it, startup deletes it
-//   bak   SaveChar's first rename makes it, SaveChar unlinks it twice, startup may consume it
-//   god   `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it
+//   live   SaveChar's two renames, login never writes it, DelChar removes it, recovery replaces it
+//   tmp    SaveChar opens and fills it, a rename consumes it, recovery deletes it
+//   bak    SaveChar's first rename makes it, SaveChar unlinks it twice, recovery consumes it
+//   god    `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it
+//   crash  only the fixed panic_save, recovery consumes it
+//   kept   only recovery, which adds and never removes
 //
 // Left out: power loss (nothing calls fsync, so a machine that loses power can still lose data
-// that a killed process cannot), a `cp` that is itself killed, two characters at once (they
+// that a killed process cannot), a copy that is itself killed, two characters at once (they
 // share no files), eqlist.d, which no login reads, and a kill inside DelChar, which removes the god
 // backup before the live file, so that a character can be left with no backup.
 
@@ -23,10 +45,22 @@
 const ATOMIC_REPLACE: Bool;
 // true: refresh the god backup after the new save is live. false: the original, before it.
 const GOD_COPY_LAST: Bool;
-// true: startup puts NAME.bak back when NAME is missing.
-const RESTORE_BAK: Bool;
-// true: startup deletes a NAME.bak that has a live NAME beside it.
+// true: recovery puts NAME.tmp or NAME.bak back when NAME is missing or unreadable.
+const RESTORE: Bool;
+// true: also when NAME is unreadable, and not just when it is missing.
+const REPLACE_DAMAGED: Bool;
+// true: recovery clears away a NAME.bak that it does not put back.
 const SWEEP_BAK: Bool;
+// true: panic_save writes panic.d/NAME. false: the original, SaveChar over the live save.
+const CRASH_APART: Bool;
+// true: a crash may have damaged the memory that panic_save saves.
+const DAMAGE: Bool;
+const STARTS: Starts;
+// The parts of recovery that have to do with crash saves. False only in a deliberate mistake.
+const KEEP_PREVIOUS: Bool;
+const ONLY_READABLE: Bool;
+const ONLY_NEWER: Bool;
+const ONLY_IF_LIVE: Bool;
 // true: a second `tw` can run its startup cleanup while this server is running.
 const CLEANUP_UNLOCKED: Bool;
 // true: write straight into NAME, with no temporary file. Only a deliberate mistake sets it.
@@ -40,10 +74,21 @@ const SAVES: Nat;
 
 type Ver = 0..=SAVES;
 
+type Starts =
+// Recovery runs before every start.
+    | Recovered
+    // The server can also be started by src/autorun, which deletes NAME.tmp and does no more.
+    | Autorun
+    // Or with the files as they are, by hand or when src/autorun starts it again.
+    | AsIs
+
 type File =
     | Absent
+    // Half written, or written from damaged memory in a way that the format check notices.
     | Torn
     | Save(Ver)
+    // Readable but wrong. The model can tell this from Save. The programs cannot.
+    | Wrong(Ver)
 
 // Where the server is. A trace cannot see this, so traces leave it out.
 type Pc =
@@ -57,10 +102,16 @@ type Pc =
     | LiveMoved
     | Replaced
     | Swept
+    // In the fixed panic_save, before and after it opens panic.d/NAME.
+    | Panicked
+    | CrashOpened
     | Dead
     // Dead before this `tw` started, so the next start has to be a new `tw serve`.
     | Left
+    // Recovery has dealt with NAME.bak, copied NAME aside, and dealt with panic.d/NAME.
     | Restored
+    | Kept
+    | Settled
     | Ready
 
 struct State {
@@ -68,27 +119,63 @@ struct State {
     tmp: File,
     bak: File,
     god: File,
+    crash: File,
+    // Of the saves in character-backups, the newest good one. `tw` keeps them all, because it
+    // cannot tell which are good. The rules need no more than this one.
+    kept: File,
     pc: Pc,
     // The newest version of the character that a save has tried to write.
     ver: Ver,
     // The server caught a fatal signal and is in panic_save.
     panicking: Bool,
     deleted: Bool,
+    // The character in memory came from a save that is readable but wrong, so the next is too.
+    wrong: Bool,
     // The live file when the last save finished, or when the last login read it.
     #floor: File,
+    // The last good save that finished.
+    #good: File,
     // The last thing that happened was a save that reported success.
     #returned: Bool,
 }
 
+fn readable(file: File) -> Bool {
+    match file {
+        Save(_) => true,
+        Wrong(_) => true,
+        _ => false,
+    }
+}
+
+// Whether a readable file was written after another, which the programs tell by the times on the
+// files. Anything readable counts as newer than something unreadable.
+fn newer(file: File, other: File) -> Bool {
+    match file {
+        Save(a) => match other {
+            Save(b) => a > b,
+            Wrong(b) => a > b,
+            _ => true,
+        },
+        Wrong(a) => match other {
+            Save(b) => a > b,
+            Wrong(b) => a > b,
+            _ => true,
+        },
+        _ => false,
+    }
+}
+
+// A good save, and no older than another good one.
+fn good_since(file: File, good: File) -> Bool {
+    match file {
+        Save(_) => !newer(good, file),
+        _ => false,
+    }
+}
+
 // A login gets at least the last save it was promised, and all of it.
 fn as_good_as(found: File, floor: File) -> Bool {
-    match floor {
-        Save(old) => match found {
-            Save(new) => new >= old,
-            _ => false,
-        },
-        _ => found != Torn,
-    }
+    if floor == Absent { found != Torn } else { readable(found) && !newer(floor, found) }
 }
 
 impl State {
@@ -100,17 +187,21 @@ impl State {
             tmp: Absent,
             bak: Absent,
             god: if GOD { live } else { Absent },
+            crash: Absent,
+            kept: Absent,
             pc: Playing,
             ver: 0,
             panicking: false,
             deleted: false,
+            wrong: false,
             #floor: live,
+            #good: live,
             #returned: false,
         }
     }
 
-    // What the original server leaves in its two bad moments: killed between its two renames, or
-    // just after them.
+    // What the original server leaves in its bad moments: killed just after its two renames, or
+    // between them. The save it was making may have been a crash-time one.
     action init_leftover() -> State {
         require LEFTOVERS;
         require SAVES > 0;
@@ -119,19 +210,27 @@ impl State {
             tmp: Absent,
             bak: Save(0),
             god: if GOD { Save(0) } else { Absent },
+            crash: Absent,
+            kept: Absent,
             pc: Left,
             ver: 1,
             panicking: false,
             deleted: false,
+            wrong: false,
             #floor: Save(0),
+            #good: Save(0),
             #returned: false,
         };
+        let made = one_of(if DAMAGE { {Save(1), Wrong(1), Torn} } else { {Save(1)} });
         any {
-            whole,
+            State {
+                ..whole,
+                live: made,
+            },
             State {
                 ..whole,
                 live: Absent,
-                tmp: Save(1),
+                tmp: made,
             },
         }
     }
@@ -170,7 +269,7 @@ impl State {
     // own fflush: write_player fills in the header offsets last (db.player.c:1338).
     action write_tmp(self) -> State {
         require self.pc == Opened;
-        let whole = Save(self.ver);
+        let whole = one_of(self.contents());
         let next = Self {
             ..self,
             pc: Written,
@@ -186,6 +285,17 @@ impl State {
                 ..next,
                 tmp: if self.tmp == Absent { Absent } else { whole },
             }
+        }
+    }
+
+    // What a save of the character in memory can turn out to be.
+    fn contents(self) -> Set<File> {
+        if self.panicking && DAMAGE {
+            {Save(self.ver), Wrong(self.ver), Torn}
+        } else if self.wrong {
+            {Wrong(self.ver)}
+        } else {
+            {Save(self.ver)}
         }
     }
 
@@ -225,6 +335,11 @@ impl State {
                 god,
                 pc: Playing,
                 #floor: self.live,
+                #good:
+                    match self.live {
+                        Save(v) => Save(v),
+                        _ => self.#good,
+                    },
                 #returned: true,
             }.after_panic()
         } else {
@@ -345,6 +460,11 @@ impl State {
             ..self,
             pc: Playing,
             #floor: self.live,
+            #good:
+                match self.live {
+                    Save(v) => Save(v),
+                    _ => self.#good,
+                },
             #returned: true,
         }.after_panic()
     }
@@ -391,6 +511,7 @@ impl State {
             god: Absent,
             deleted: true,
             #floor: Absent,
+            #good: Absent,
             #returned: false,
         }
     }
@@ -398,7 +519,7 @@ impl State {
     // ---- The server dies -------------------------------------------------------------------
 
     fn running(self) -> Bool {
-        !(self.pc in {Dead, Left, Restored, Ready})
+        !(self.pc in {Dead, Left, Restored, Kept, Settled, Ready})
     }
 
     // SIGKILL: a second Ctrl-C, the memory limit, or the machine. Nothing more runs.
@@ -412,7 +533,7 @@ impl State {
         }
     }
 
-    // SIGSEGV, SIGBUS, SIGFPE or SIGABRT: panic_save starts a fresh SaveChar. Its first lines
+    // SIGSEGV, SIGBUS, SIGFPE or SIGABRT: panic_save saves everyone in the game. Its first lines
     // reset the handlers, so a second fault during that save just ends the server: `kill`.
     action panic(self) -> State {
         require self.running();
@@ -421,20 +542,65 @@ impl State {
         require self.ver < SAVES;
         Self {
             ..self,
-            pc: Playing,
+            pc: if CRASH_APART { Panicked } else { Playing },
             panicking: true,
             #returned: false,
         }
     }
 
-    // ---- `tw serve` starts again ----------------------------------------------------------
+    // The fixed panic_save touches panic.d/NAME and nothing else: no rename, and no `cp`. It needs
+    // no temporary file, because recovery does not use a save that is only half written.
+    action open_crash_save(self) -> State {
+        require self.pc == Panicked;
+        Self {
+            ..self,
+            crash: Torn,
+            ver: self.ver + 1,
+            pc: CrashOpened,
+        }
+    }
 
-    // Put NAME.bak back when a server died between its two renames.
+    // Written, or not: Torn also covers a write that fails.
+    action write_crash_save(self) -> State {
+        require self.pc == CrashOpened;
+        let made = one_of(self.contents() | {Torn});
+        Self {
+            ..self,
+            crash: made,
+        }.after_panic()
+    }
+
+    // ---- Recovery, before `tw` starts the server --------------------------------------------
+
+    // Step 1. An unpatched server can die between its two renames, which leaves no NAME.
+    fn needs_restoring(self) -> Bool {
+        RESTORE && (if REPLACE_DAMAGED { !readable(self.live) } else { self.live == Absent })
+    }
+
+    // Any NAME.bak is left for the next action.
+    action restore_tmp(self) -> State {
+        require self.pc in {Dead, Left};
+        require self.needs_restoring();
+        require readable(self.tmp);
+        Self {
+            ..self,
+            live: self.tmp,
+            tmp: Absent,
+            pc: Dead,
+        }
+    }
+
+    fn tmp_is_needed(self) -> Bool {
+        self.needs_restoring() && readable(self.tmp)
+    }
+
+    fn bak_is_needed(self) -> Bool {
+        self.needs_restoring() && !self.tmp_is_needed() && readable(self.bak)
+    }
+
     action restore_bak(self) -> State {
         require self.pc in {Dead, Left};
-        require RESTORE_BAK;
-        require self.live == Absent;
-        require self.bak != Absent;
+        require self.bak_is_needed();
         Self {
             ..self,
             live: self.bak,
@@ -443,45 +609,120 @@ impl State {
         }
     }
 
-    // Delete a NAME.bak that is not needed, so that it can never be restored later.
+    // Clear away a NAME.bak that is not needed, so that it can never be put back later.
     action sweep_bak(self) -> State {
         require self.pc in {Dead, Left};
         require SWEEP_BAK;
-        require self.live != Absent;
         require self.bak != Absent;
+        require !self.bak_is_needed();
+        require !self.tmp_is_needed();
         Self {
-            ..self,
+            ..self.keep(self.bak),
             bak: Absent,
             pc: Restored,
         }
     }
 
-    // Nothing to restore or sweep.
     action skip_bak(self) -> State {
         require self.pc in {Dead, Left};
-        require self.bak == Absent || (if self.live == Absent { !RESTORE_BAK } else { !SWEEP_BAK });
+        require self.bak == Absent || !SWEEP_BAK;
+        require !self.bak_is_needed();
+        require !self.tmp_is_needed();
         Self {
             ..self,
             pc: Restored,
         }
     }
 
-    // runner/src/runtime.rs, remove_stale_temp_saves; src/autorun does the same.
-    action delete_tmp(self) -> State {
+    // Step 2.
+    fn crash_is_usable(self) -> Bool {
+        self.crash != Absent
+        && (ONLY_READABLE ==> readable(self.crash))
+        && (ONLY_IF_LIVE ==> self.live != Absent)
+        // A file's time says nothing about its contents, so an unreadable one passes this check.
+        && (ONLY_NEWER ==> !readable(self.crash) || newer(self.crash, self.live))
+    }
+
+    // A copy or a hard link, not a rename: if `tw` dies next, NAME must still be there.
+    action keep_previous(self) -> State {
         require self.pc == Restored;
+        require KEEP_PREVIOUS;
+        require self.crash_is_usable();
+        Self {
+            ..self.keep(self.live),
+            pc: Kept,
+        }
+    }
+
+    action use_crash_save(self) -> State {
+        require self.pc == (if KEEP_PREVIOUS { Kept } else { Restored });
+        require self.crash_is_usable();
         Self {
             ..self,
+            live: self.crash,
+            crash: Absent,
+            pc: Settled,
+        }
+    }
+
+    action set_crash_save_aside(self) -> State {
+        require self.pc == Restored;
+        require self.crash != Absent;
+        require !self.crash_is_usable();
+        Self {
+            ..self.keep(self.crash),
+            crash: Absent,
+            pc: Settled,
+        }
+    }
+
+    action skip_crash_save(self) -> State {
+        require self.pc == Restored;
+        require self.crash == Absent;
+        Self {
+            ..self,
+            pc: Settled,
+        }
+    }
+
+    // Step 3.
+    action delete_tmp(self) -> State {
+        require self.pc == Settled;
+        Self {
+            ..self.keep(self.tmp),
             tmp: Absent,
             pc: Ready,
         }
     }
 
-    // `tw` sees its server die and starts it again. The cleanup above ran when `tw` started and
-    // does not run again (runner/src/serve.rs, Supervisor::run).
-    action restart(self) -> State {
-        require self.pc == Dead;
+    fn keep(self, file: File) -> State {
         Self {
             ..self,
+            kept:
+                if KEEP_PREVIOUS && file != Absent && good_since(file, self.kept) {
+                    file
+                } else {
+                    self.kept
+                },
+        }
+    }
+
+    // `tw` itself is killed part way through recovery.
+    action kill_tw(self) -> State {
+        require self.pc in {Restored, Kept, Settled};
+        Self {
+            ..self,
+            pc: Dead,
+        }
+    }
+
+    // The server starts again with no recovery.
+    action restart(self) -> State {
+        require self.pc == Dead;
+        require STARTS != Recovered;
+        Self {
+            ..self,
+            tmp: if STARTS == Autorun { Absent } else { self.tmp },
             pc: Ready,
         }
     }
@@ -494,6 +735,11 @@ impl State {
             ..self,
             god,
             pc: Playing,
+            wrong:
+                match self.live {
+                    Wrong(_) => true,
+                    _ => false,
+                },
             #floor: self.live,
         }
     }
@@ -525,10 +771,18 @@ impl State {
             self.delete_char(),
             self.kill(),
             self.panic(),
+            self.open_crash_save(),
+            self.write_crash_save(),
+            self.restore_tmp(),
             self.restore_bak(),
             self.sweep_bak(),
             self.skip_bak(),
+            self.keep_previous(),
+            self.use_crash_save(),
+            self.set_crash_save_aside(),
+            self.skip_crash_save(),
             self.delete_tmp(),
+            self.kill_tw(),
             self.restart(),
             self.login(),
             self.second_tw_deletes_tmp(),
@@ -556,6 +810,25 @@ impl State {
         ==> as_good_as(self.live, self.#floor)
     }
 
+    // The last good save that finished, or a good one made since, is always somewhere: in the
+    // game, where recovery finds it, or set aside. One that is readable but wrong does not count.
+    fn good_save_survives(self) -> Bool {
+        !self.deleted
+        && self.#good != Absent
+        ==> good_since(self.live, self.#good)
+        || good_since(self.bak, self.#good)
+        || RESTORE && good_since(self.tmp, self.#good)
+        || good_since(self.kept, self.#good)
+    }
+
+    // Not a rule that anything can keep: see `limit_wrong_save_goes_live`.
+    fn live_is_not_wrong(self) -> Bool {
+        match self.live {
+            Wrong(_) => false,
+            _ => true,
+        }
+    }
+
     // When a god's save reports success, the backup holds that same save.
     fn god_backup_is_current(self) -> Bool {
         GOD && self.#returned ==> self.god == self.live
@@ -569,13 +842,21 @@ impl State {
 
 // ---- The design to ship: both halves ------------------------------------------------------
 
-// C++: rename straight over the live file, and copy the god backup afterwards.
-// Rust: put back a NAME.bak that an unpatched server left behind, and delete spare ones.
+// C++: rename straight over the live file, copy the god backup afterwards, and keep crash-time
+// saves out of players.d. Rust: the recovery rule at the top of this file.
 model fixed {
     const ATOMIC_REPLACE = true;
     const GOD_COPY_LAST = true;
-    const RESTORE_BAK = true;
+    const RESTORE = true;
     const SWEEP_BAK = true;
+    const CRASH_APART = true;
+    const DAMAGE = true;
+    const REPLACE_DAMAGED = true;
+    const STARTS = Autorun;
+    const KEEP_PREVIOUS = true;
+    const ONLY_READABLE = true;
+    const ONLY_NEWER = true;
+    const ONLY_IF_LIVE = true;
     const CLEANUP_UNLOCKED = false;
     const LEFTOVERS = false;
     const DIRECT_WRITE = false;
@@ -587,6 +868,7 @@ model fixed {
         State::never_missing,
         State::never_half_written,
         State::never_older,
+        State::good_save_survives,
         State::god_backup_is_current,
         State::deleted_stays_deleted,
     ];
@@ -597,6 +879,7 @@ model fixed {
         State::skip_unlink_bak_after,
         State::finish_save,
         State::skip_bak,
+        State::skip_crash_save,
     ];
     deadlock = false;
 }
@@ -606,10 +889,11 @@ model fixed_mortal {
     const GOD = false;
 }
 
-// The C++ half is enough on its own for files that only a patched server has written.
+// Without recovery the C++ half still loses nothing, for files that only a patched server has
+// written. The crash saves just wait in panic.d, unused.
 model fixed_cpp_only {
     ..fixed;
-    const RESTORE_BAK = false;
+    const RESTORE = false;
     const SWEEP_BAK = false;
 }
 
@@ -620,9 +904,12 @@ model fixed_survives_unlocked_cleanup {
 }
 
 // Both halves are safe on a directory that an unpatched server left behind.
+// Every start has to go through `tw` here: if it is killed half way through this recovery and
+// src/autorun then starts the server, a character that the player deletes can come back.
 model fixed_after_original {
     ..fixed;
     const LEFTOVERS = true;
+    const STARTS = Recovered;
 }
 
 // The C++ half alone is not: it cannot bring back a save that is already only in NAME.bak.
@@ -640,8 +927,10 @@ model original_loses_character {
     ..fixed;
     const ATOMIC_REPLACE = false;
     const GOD_COPY_LAST = false;
-    const RESTORE_BAK = false;
+    const RESTORE = false;
     const SWEEP_BAK = false;
+    const CRASH_APART = false;
+    const STARTS = AsIs;
     const GOD = false;
     invariants = [State::never_missing];
     expect = invariant(State::never_missing);
@@ -651,8 +940,10 @@ model original_god_backup_is_stale {
     ..fixed;
     const ATOMIC_REPLACE = false;
     const GOD_COPY_LAST = false;
-    const RESTORE_BAK = false;
+    const RESTORE = false;
     const SWEEP_BAK = false;
+    const CRASH_APART = false;
+    const STARTS = AsIs;
     invariants = [State::god_backup_is_current];
     expect = invariant(State::god_backup_is_current);
 }
@@ -660,6 +951,7 @@ model original_god_backup_is_stale {
 // The original never leaves a half-written or an out-of-date file for a login.
 model original_other_rules_hold {
     ..original_loses_character;
+    const DAMAGE = false;
     invariants = [
         State::never_half_written,
         State::never_older,
@@ -668,10 +960,26 @@ model original_other_rules_hold {
     expect = ok;
 }
 
+// A crash-time save goes over the last good one, and the last lines of SaveChar then delete
+// NAME.bak. Nothing is left to go back to.
+model original_crash_save_destroys_good_save {
+    ..original_loses_character;
+    invariants = [State::good_save_survives];
+    expect = invariant(State::good_save_survives);
+}
+
+// It can also leave a save that no login can read.
+model original_crash_save_is_unreadable {
+    ..original_loses_character;
+    invariants = [State::never_half_written];
+    expect = invariant(State::never_half_written);
+}
+
 // ---- For checking recordings of the real server with `spock trace` ----------------------------
 
 // Same rules, with room for longer recordings. A recording states the four files, and names
-// each step except the hidden ones, which do nothing that a recorder could see.
+// each step except the hidden ones, which do nothing that a recorder could see. In the original
+// ones a crash does no damage, so a recording in which it did is reported.
 model trace_original {
     ..original_other_rules_hold;
     const SAVES = 12;
@@ -694,20 +1002,41 @@ model trace_fixed_god {
 
 // ---- Half fixes, to show which half does the work --------------------------------------------
 
-// Startup alone is not enough. When the server is killed between its two renames, `tw` restarts
-// it without a new cleanup, and the character is missing at the next login. Running the cleanup
-// on every restart would still not do: a crash there starts a panic save, which unlinks the only
-// good copy, and a kill then leaves nothing to restore.
+// Recovery alone is not enough if the server can also start without it: killed between its two
+// renames, it starts again and the character is missing at the next login.
 model bug_restore_without_atomic_replace {
     ..original_loses_character;
-    const RESTORE_BAK = true;
+    const RESTORE = true;
     const SWEEP_BAK = true;
+}
+
+// Before every start, recovery does keep an unpatched server from losing the character...
+model tw_alone_keeps_the_character {
+    ..original_other_rules_hold;
+    const RESTORE = true;
+    const SWEEP_BAK = true;
+    const STARTS = Recovered;
+    invariants = [
+        State::never_missing,
+        State::never_half_written,
+        State::never_older,
+        State::good_save_survives,
+        State::deleted_stays_deleted,
+    ];
+}
+
+// ...as long as no crash saves from damaged memory. That takes the C++ half.
+model bug_tw_alone_and_a_damaging_crash {
+    ..tw_alone_keeps_the_character;
+    const DAMAGE = true;
+    invariants = [State::good_save_survives];
+    expect = invariant(State::good_save_survives);
 }
 
 // Restoring a spare NAME.bak without ever sweeping them brings back a deleted character.
 model bug_restore_without_sweep {
     ..original_loses_character;
-    const RESTORE_BAK = true;
+    const RESTORE = true;
     invariants = [State::deleted_stays_deleted];
     expect = invariant(State::deleted_stays_deleted);
 }
@@ -719,4 +1048,81 @@ model bug_write_in_place {
     const DIRECT_WRITE = true;
     invariants = [State::never_half_written];
     expect = invariant(State::never_half_written);
+}
+
+// ---- Each part of the crash-save design, left out ----------------------------------------------
+
+// With every other fix in place, a crash-time save into players.d still destroys the good one.
+model bug_crash_save_in_players_d {
+    ..fixed_mortal;
+    const CRASH_APART = false;
+    invariants = [State::good_save_survives];
+    expect = invariant(State::good_save_survives);
+}
+
+// Installing a crash save without a copy of the previous one. It checked as exact, and was wrong.
+model bug_previous_not_kept {
+    ..fixed_mortal;
+    const KEEP_PREVIOUS = false;
+    invariants = [State::good_save_survives];
+    expect = invariant(State::good_save_survives);
+}
+
+// What an unpatched server leaves behind can be a wrong NAME with the last good save in NAME.bak,
+// so clearing leftovers away by deleting them can delete that one.
+model bug_leftovers_deleted {
+    ..bug_previous_not_kept;
+    const LEFTOVERS = true;
+    const SAVES = 1;
+    const CRASH_APART = false;
+    init = State::init_leftover;
+}
+
+// It can also be an unreadable NAME. No login can use that, while NAME.bak is fine.
+model bug_damaged_save_left_in_place {
+    ..fixed_after_original;
+    const REPLACE_DAMAGED = false;
+    invariants = [State::never_half_written];
+    expect = invariant(State::never_half_written);
+}
+
+model bug_unreadable_crash_save_used {
+    ..fixed_mortal;
+    const ONLY_READABLE = false;
+    invariants = [State::never_half_written];
+    expect = invariant(State::never_half_written);
+}
+
+// A crash save that waited while the server ran without recovery is older than later saves.
+model bug_stale_crash_save_used {
+    ..fixed_mortal;
+    const ONLY_NEWER = false;
+    invariants = [State::never_older];
+    expect = invariant(State::never_older);
+}
+
+// The same wait, during which the player deleted the character.
+model bug_crash_save_revives_deleted {
+    ..fixed_mortal;
+    const ONLY_IF_LIVE = false;
+    invariants = [State::deleted_stays_deleted];
+    expect = invariant(State::deleted_stays_deleted);
+}
+
+// The limit of any check: a readable-but-wrong crash save does go live, even in the design to ship.
+// `good_save_survives` is what makes that bearable.
+model limit_wrong_save_goes_live {
+    ..fixed_mortal;
+    invariants = [State::live_is_not_wrong];
+    expect = invariant(State::live_is_not_wrong);
+}
+
+// A complete NAME.tmp with no NAME is a save that was interrupted, unless the server ran without
+// recovery and the player deleted the character meanwhile. `tw` cannot tell, and restores it:
+// deleting a character twice is better than losing one.
+model limit_tmp_revives_deleted {
+    ..fixed_mortal;
+    const STARTS = AsIs;
+    invariants = [State::deleted_stays_deleted];
+    expect = invariant(State::deleted_stays_deleted);
 }

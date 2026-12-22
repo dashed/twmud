@@ -2,18 +2,24 @@
 
 | File | What it covers |
 |---|---|
-| `save.spock` | Saving one character: the order of file operations, and a crash between any two of them |
+| `save.spock` | Saving one character: the order of file operations, a crash between any two of them, saves made during a crash, and what `tw` recovers before each start |
 | `supervisor.spock` | `tw serve`: one server per directory, restarts, stopping, and the memory limit |
+| `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
 
-Models named `bug_*`, `original_*` and `Broken*.cfg` are there to fail: each shows that a rule can
-break, and `spock check` passes when they break the rule they name. A pass means the rules hold
-for the small sizes in the model, not for every size.
+Models named `bug_*`, `original_*`, `limit_*` and `Broken*.cfg` are there to fail: each shows that
+a rule can break, and `spock check` passes when they break the rule they name. A pass means the
+rules hold for the small sizes in the model, not for every size.
+
+A server that crashes saves everyone from memory that the bug may have damaged. A check of the
+format finds a save that cannot be read, but not one that reads well and is wrong. So `tw` never
+replaces a save with a crash-time one without keeping the previous save. The recovery rule is at
+the top of `save.spock`, and `limit_wrong_save_goes_live` shows why the copy is needed.
 
 ## Check everything
 
 ```sh
-spock check spec                    # save and supervisor, a few seconds (spock 0.18.0)
+spock check spec                    # save, supervisor and timetravel (spock 0.18.0)
 spock check spec/supervisor.slow    # three runs of tw at full size, 10.7 million states
 
 cd spec/login                       # everystate 0.4.6
@@ -31,11 +37,12 @@ first or second wrong password asks again, and the chart does not draw that.
 ```sh
 spock trace spec/save.spock RUN.ndjson --model trace_fixed
 spock trace spec/supervisor.spock RUN.ndjson --model trace_design
+spock trace spec/timetravel.spock RUN.ndjson --model trace_design
 everystate conform -trace RUN.jsonl -config Login.cfg Login.tla
 ```
 
-`trace_original` is for the unpatched server. `trace_today` is for `tw` as it is now, without a
-deadline for a stop that a person asked for.
+`trace_original` is for the unpatched server, and reports a crash that damaged the save.
+`trace_today` is for `tw` as it is now, without a deadline for a stop that a person asked for.
 
 ## Drive the real `tw` from the model
 
