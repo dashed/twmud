@@ -1,0 +1,110 @@
+Keep the password typed to chpwd out of the logs.
+
+command_interpreter writes every command line to the ring log, and a god's
+command lines to the main log ("(std log)", or "(logall)" for a player with
+LOGALL set). So "chpwd <name> <password>" put the new password in both. Now
+a line whose command is chpwd, or any abbreviation lookup_command takes for
+it, is logged as "chpwd <name> >>SECRET<<", and a line that starts with an
+alias for chpwd keeps only the alias word. Lines given through force, at or
+order are not masked.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 6440321..37b7eac 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -137,6 +137,68 @@ void hide_test(struct char_data *ch, int cmd)
+   act("You notice $n as $s actions reveal $m from hiding.",TRUE,ch,0,0,TO_ROOM);
+ }
+ 
++/* Is word (lower case) the chpwd command, or an abbreviation of it? */
++static int chpwd_word(const char *word)
++{
++  struct command_info* cmd;
++
++  if(!*word || strchr("':;", *word))
++    return 0;
++  cmd = lookup_command((char*) word, 0);
++  return cmd && (cmd->command_pointer == do_passwd);
++}
++
++/* Copy the first word of line, in lower case, as command_interpreter
++   reads it, and return what follows it. */
++static const char *first_word(const char *line, char *word, int size)
++{
++  char* ptr = word;
++
++  while(isspace(*line))
++    line++;
++  for( ; *line && !isspace(*line) ; line++)
++    if (ptr < word + size - 1)
++      *ptr++ = LOWER(*line);
++  *ptr = 0;
++  return line;
++}
++
++/* The command line as it may be logged: a god's "chpwd <name> <password>"
++   keeps the command and the name but not the password, and a line that
++   starts with an alias for chpwd keeps only the alias. */
++static const char *loggable_line(struct char_data *ch, char *line, int expand)
++{
++  static char masked[MAX_INPUT_LENGTH];
++  char word[256], alias_word[256];
++  const char *rest;
++  int index;
++
++  rest = first_word(line, word, sizeof(word));
++  if(chpwd_word(word))
++  {
++    while(isspace(*rest))
++      rest++;
++    while(*rest && !isspace(*rest))
++      rest++;
++  }
++  else if(*word && ch->desc && expand && IS_PC(ch) && ch->aliases &&
++	  ((index = search_block(word, (const char**)(ch->aliases->pattern),
++				 TRUE)) != -1) &&
++	  strcmp(ch->aliases->pattern[index], "!"))
++  {
++    first_word(ch->aliases->alias[index], alias_word, sizeof(alias_word));
++    if(!chpwd_word(alias_word))
++      return line;
++  }
++  else
++    return line;
++
++  if(!*rest)
++    return line;
++  snprintf(masked, sizeof(masked), "%.*s >>SECRET<<", (int) (rest - line), line);
++  return masked;
++}
++
+ void command_interpreter(struct char_data *ch, char *argument, int expand)
+ {
+   char buf[200];
+@@ -148,7 +210,7 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
+   int real_level;
+   struct char_data *rchar;
+ 
+-  ring_log("%s: %s\n", GET_NAME(ch), argument);
++  ring_log("%s: %s\n", GET_NAME(ch), loggable_line(ch, argument, expand));
+ 
+   if (MOUNTED(ch)) {
+     if (ch->in_room != MOUNTED(ch)->in_room)
+@@ -307,13 +369,15 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
+ 	{
+ 	  if (IS_SET(ch->specials.flags, PLR_LOGALL))
+ 	    {
+-	      snprintf(buf, sizeof(buf), "%s:%s (logall)", GET_REAL_NAME(ch), argument);
++	      snprintf(buf, sizeof(buf), "%s:%s (logall)", GET_REAL_NAME(ch),
++		       loggable_line(ch, argument, expand));
+ 	      slog(buf);
+ 	    }
+             else if( (TRUST(ch) >= LOW_LOG_ALL) &&
+                      (TRUST(ch) <= HIGH_LOG_ALL) )
+ 	    {
+-	      snprintf(buf, sizeof(buf), "%s:%s (std log)",GET_REAL_NAME(ch),argument);
++	      snprintf(buf, sizeof(buf), "%s:%s (std log)",GET_REAL_NAME(ch),
++		       loggable_line(ch, argument, expand));
+ 	      slog(buf);
+ 	    }
+ 	}
