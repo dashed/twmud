@@ -43,6 +43,12 @@ pub struct Parser {
     server_echoes: bool,
 }
 
+impl Default for Parser {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Parser {
     pub fn new() -> Self {
         Parser {

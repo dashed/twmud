@@ -46,15 +46,15 @@ impl Variant {
 
 /// How to compile on this machine: make variable overrides, never a Makefile patch.
 pub struct Toolchain {
-    pub vars: Vec<(String, String)>,
+    pub(crate) vars: Vec<(String, String)>,
     /// What the user is told, e.g. "Homebrew LLVM (leak detection on)".
-    pub description: String,
+    pub(crate) description: String,
     /// LeakSanitizer is available (sanitizer builds only).
-    pub leaks: bool,
+    pub(crate) leaks: bool,
     /// Directory of the sanitizer runtime libraries the binary loads, if any.
-    pub runtime_dir: Option<PathBuf>,
+    pub(crate) runtime_dir: Option<PathBuf>,
     /// Make a .dSYM bundle so reports can be symbolized after the staging dir is gone.
-    pub dsym: bool,
+    pub(crate) dsym: bool,
 }
 
 #[cfg(target_os = "macos")]
@@ -310,7 +310,7 @@ fn build_in(
     // Patch in memory first: a bad patch stops here, before anything is written.
     let mut files = sources;
     for (name, bytes) in &patches {
-        patch::apply(bytes, &mut files)
+        files = patch::apply(bytes, &files)
             .map_err(|e| Error::msg(format!("{name} does not apply: {e}. Nothing was built.")))?;
     }
 
@@ -444,7 +444,7 @@ fn build_errors(log: &Path) -> String {
 }
 
 /// `tw build`
-pub fn run(variant: Variant) -> Result<std::process::ExitCode> {
+pub(crate) fn run(variant: Variant) -> Result<std::process::ExitCode> {
     let repo = crate::repo::root()?;
     let toolchain = Toolchain::detect(variant)?;
     let say = |s: &str| {

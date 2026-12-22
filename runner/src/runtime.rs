@@ -33,7 +33,7 @@ pub const LOCK_FILE: &str = "tw.lock";
 ///
 /// The lock belongs to the open file, not to a path, so it disappears when every
 /// process holding the file has exited; a stale lock file left by a killed `tw`
-/// blocks nothing. The server inherits the descriptor (see [`DirLock::raw_fd`]), so if
+/// blocks nothing. The server inherits the descriptor when tw starts it, so if
 /// `tw` is killed while its server keeps running, the directory stays locked until
 /// that server exits too.
 pub struct DirLock {
@@ -106,7 +106,7 @@ impl DirLock {
     }
 
     /// Write our pid, and the current server's, for [`holder`] to report.
-    pub fn record(&self, server: Option<u32>) -> io::Result<()> {
+    pub(crate) fn record(&self, server: Option<u32>) -> io::Result<()> {
         let mut text = format!("tw {}\n", std::process::id());
         if let Some(pid) = server {
             text += &format!("server {pid}\n");
@@ -117,7 +117,7 @@ impl DirLock {
 
     /// Make `command`'s process inherit the lock, so the directory stays locked
     /// for as long as that process lives, even if `tw` does not.
-    pub fn pass_to(&self, command: &mut Command) {
+    pub(crate) fn pass_to(&self, command: &mut Command) {
         let fd: RawFd = self.file.as_raw_fd();
         // SAFETY: the closure runs in the child between fork and exec and calls only
         // fcntl(2), which is async-signal-safe. Clearing FD_CLOEXEC keeps the open

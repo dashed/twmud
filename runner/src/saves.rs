@@ -304,7 +304,7 @@ fn save_files(dir: &Path, found: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
-pub fn run(dirs: Vec<PathBuf>) -> Result<ExitCode> {
+pub(crate) fn run(dirs: Vec<PathBuf>) -> Result<ExitCode> {
     let dirs = if dirs.is_empty() {
         let lib = repo::default_runtime_dir()?.join("lib");
         let defaults: Vec<_> = ["players.d", "gods.d"]

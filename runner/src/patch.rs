@@ -300,8 +300,10 @@ fn apply_file(path: &str, original: &[u8], hunks: &[Hunk]) -> Result<Vec<u8>, Pa
     Ok(out)
 }
 
-/// Apply one patch to `files`. On error `files` is unchanged.
-pub fn apply(patch: &[u8], files: &mut Files) -> Result<(), PatchError> {
+/// Apply one patch to `files` and return the result. Pure: it reads and writes no
+/// files. Every hunk must match exactly where it says; on any mismatch the error
+/// names the file and the hunk, and nothing is returned.
+pub fn apply(patch: &[u8], files: &Files) -> Result<Files, PatchError> {
     let mut changed = Files::new();
     for diff in parse(patch)? {
         let current = changed.get(&diff.path).or_else(|| files.get(&diff.path));
@@ -326,8 +328,9 @@ pub fn apply(patch: &[u8], files: &mut Files) -> Result<(), PatchError> {
         };
         changed.insert(diff.path, result);
     }
-    files.extend(changed);
-    Ok(())
+    let mut out = files.clone();
+    out.extend(changed);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -349,8 +352,8 @@ mod tests {
 --- a/src/x.c\n+++ b/src/x.c\n\
 @@ -1,3 +1,3 @@\n-one\n+ONE\n two\n three\n\
 @@ -5,2 +5,3 @@\n five\n+five and a half\n six\n";
-        let mut f = files(&[("src/x.c", SOURCE)]);
-        apply(patch, &mut f).unwrap();
+        let f = files(&[("src/x.c", SOURCE)]);
+        let f = apply(patch, &f).unwrap();
         assert_eq!(
             f["src/x.c"],
             b"ONE\ntwo\nthree\nfour\nfive\nfive and a half\nsix\nseven\n"
@@ -362,9 +365,9 @@ mod tests {
         // The second file's hunk does not match, so the first change must not land either.
         let patch = b"--- a/src/a.c\n+++ b/src/a.c\n@@ -1 +1 @@\n-one\n+1\n\
 --- a/src/x.c\n+++ b/src/x.c\n@@ -2,1 +2,1 @@\n-TWO\n+2\n";
-        let mut f = files(&[("src/a.c", b"one\n"), ("src/x.c", SOURCE)]);
+        let f = files(&[("src/a.c", b"one\n"), ("src/x.c", SOURCE)]);
         let before = f.clone();
-        let err = apply(patch, &mut f).unwrap_err();
+        let err = apply(patch, &f).unwrap_err();
         assert_eq!(err.file.as_deref(), Some("src/x.c"));
         assert!(err.problem.contains("does not match at line 2"), "{err}");
         assert_eq!(f, before);
@@ -375,11 +378,11 @@ mod tests {
         // The right text, one line lower than the hunk says: patch(1) would apply
         // this with an offset; it must be refused.
         let shifted = b"--- a/src/x.c\n+++ b/src/x.c\n@@ -2,2 +2,2 @@\n three\n-four\n+4\n";
-        let mut f = files(&[("src/x.c", SOURCE)]);
-        assert!(apply(shifted, &mut f).is_err());
+        let f = files(&[("src/x.c", SOURCE)]);
+        assert!(apply(shifted, &f).is_err());
         // Whitespace differences are not ignored either.
         let spaced = b"--- a/src/x.c\n+++ b/src/x.c\n@@ -1,1 +1,1 @@\n-one \n+1\n";
-        assert!(apply(spaced, &mut f).is_err());
+        assert!(apply(spaced, &f).is_err());
         assert_eq!(f["src/x.c"], SOURCE);
     }
 
@@ -387,8 +390,8 @@ mod tests {
     fn huge_line_numbers_are_refused_without_overflow() {
         let patch = b"--- a/src/x.c\n+++ b/src/x.c\n\
             @@ -18446744073709551614,3 +18446744073709551614,5 @@\n one\n two\n three\n+a\n+b\n";
-        let mut f = files(&[("src/x.c", SOURCE)]);
-        assert!(apply(patch, &mut f).is_err());
+        let f = files(&[("src/x.c", SOURCE)]);
+        assert!(apply(patch, &f).is_err());
         assert_eq!(f["src/x.c"], SOURCE);
     }
 
@@ -396,24 +399,24 @@ mod tests {
     fn latin1_bytes_and_missing_final_newline() {
         let source = b"caf\xe9\nend";
         let patch = b"--- a/src/l.c\n+++ b/src/l.c\n@@ -1,2 +1,2 @@\n caf\xe9\n-end\n\\ No newline at end of file\n+fin\xe9\n";
-        let mut f = files(&[("src/l.c", source)]);
-        apply(patch, &mut f).unwrap();
+        let f = files(&[("src/l.c", source)]);
+        let f = apply(patch, &f).unwrap();
         assert_eq!(f["src/l.c"], b"caf\xe9\nfin\xe9\n");
     }
 
     #[test]
     fn creates_new_files_but_not_over_existing_ones() {
         let patch = b"--- /dev/null\n+++ b/src/new.h\n@@ -0,0 +1,2 @@\n+#pragma once\n+int x;\n";
-        let mut f = files(&[("src/x.c", SOURCE)]);
-        apply(patch, &mut f).unwrap();
+        let f = files(&[("src/x.c", SOURCE)]);
+        let f = apply(patch, &f).unwrap();
         assert_eq!(f["src/new.h"], b"#pragma once\nint x;\n");
-        let err = apply(patch, &mut f).unwrap_err();
+        let err = apply(patch, &f).unwrap_err();
         assert!(err.problem.contains("already exists"), "{err}");
     }
 
     #[test]
     fn refuses_unknown_files_unsafe_paths_and_deletions() {
-        let mut f = files(&[("src/x.c", SOURCE)]);
+        let f = files(&[("src/x.c", SOURCE)]);
         for (patch, expect) in [
             (
                 &b"--- a/src/autorun\n+++ b/src/autorun\n@@ -1 +1 @@\n-a\n+b\n"[..],
@@ -433,7 +436,7 @@ mod tests {
                 "ends early",
             ),
         ] {
-            let err = apply(patch, &mut f).unwrap_err();
+            let err = apply(patch, &f).unwrap_err();
             assert!(err.to_string().contains(expect), "{err} / {expect}");
         }
         assert_eq!(f["src/x.c"], SOURCE);

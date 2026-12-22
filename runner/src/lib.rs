@@ -1,0 +1,166 @@
+//! `tw`: build, run and connect to the Thieves' World MUD on this machine.
+//!
+//! The game server is the C++ program in `src/`; this tool builds it from a patched
+//! copy, prepares a runtime directory, supervises it the way `src/autorun` used to,
+//! and supplies a telnet client and a player-save checker. The `tw` binary is
+//! [`main`]; the public modules are for tests that check these parts from outside:
+//!
+//! - [`telnet`]: the client's telnet parser and input encoding;
+//! - [`saves`]: the player-save checker;
+//! - [`runtime`]: the runtime directory, its lock and save recovery;
+//! - [`patch`]: strict application of a unified diff to files held in memory;
+//! - [`compile`]: building (or reusing) the patched server binary.
+
+/// A status line on stderr. Write errors are ignored rather than panicking as
+/// `eprintln!` would, so a closed terminal cannot stop `tw` while it stops the server.
+macro_rules! status {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), "tw: {}", format_args!($($arg)*));
+    }};
+}
+
+pub mod compile;
+pub mod error;
+pub mod patch;
+pub mod runtime;
+pub mod saves;
+pub mod telnet;
+
+mod client;
+mod confine;
+mod memory;
+mod repo;
+mod report;
+mod sandbox;
+mod serve;
+mod signals;
+mod term;
+#[cfg(test)]
+mod testutil;
+
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(
+    name = "tw",
+    version,
+    about = "Run the Thieves' World MUD on this machine"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Build the server, prepare the runtime directory, then run and supervise it.
+    Serve {
+        /// Port players connect to (the server also opens PORT+1 for whod).
+        #[arg(long, default_value_t = 6000, value_parser = clap::value_parser!(u16).range(1025..=65534))]
+        port: u16,
+        /// Address to listen on.
+        #[arg(long, default_value_t = Ipv4Addr::LOCALHOST)]
+        bind: Ipv4Addr,
+        /// Runtime directory: game data and characters in DIR/lib, logs in DIR/logs
+        /// [default: run/ in the repository].
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+        #[command(flatten)]
+        limits: Limits<256>,
+    },
+    /// Run a disposable copy of the game for testing, with a build that checks for
+    /// memory errors and leaks. Writes a report to DIR/logs when it stops.
+    Sandbox {
+        /// Port players connect to (the server also opens PORT+1 for whod).
+        #[arg(long, default_value_t = 6010, value_parser = clap::value_parser!(u16).range(1025..=65534))]
+        port: u16,
+        /// Sandbox directory [default: sandbox/ in the repository].
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+        /// Keep the game data from the last sandbox run instead of starting fresh.
+        #[arg(long, conflicts_with = "from")]
+        keep: bool,
+        /// Copy the game data from this runtime directory (such as run/) instead of
+        /// the repository's lib/. DIR itself is only read.
+        #[arg(long, value_name = "DIR")]
+        from: Option<PathBuf>,
+        #[command(flatten)]
+        limits: Limits<2048>,
+    },
+    /// Build the server from src/ with the patches in compat/ applied (src/ is not written).
+    Build {
+        /// Build the AddressSanitizer/UBSan variant used by `tw sandbox`.
+        #[arg(long)]
+        sanitize: bool,
+    },
+    /// Connect to a running server (line-based telnet client).
+    Connect {
+        /// Host the server runs on.
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// Port the server listens on.
+        #[arg(long, default_value_t = 6000)]
+        port: u16,
+    },
+    /// Verify player save files against the offsets in their headers.
+    CheckSaves {
+        /// Directories to scan recursively
+        /// [default: players.d and gods.d in run/lib of the repository].
+        dirs: Vec<PathBuf>,
+    },
+}
+
+/// Options shared by `serve` and `sandbox`; `DEFAULT_MIB` is the default ceiling.
+#[derive(clap::Args)]
+struct Limits<const DEFAULT_MIB: u64> {
+    /// Run the server without confinement (macOS sandbox-exec), which otherwise keeps
+    /// it from reading or writing outside DIR and from making outbound connections.
+    #[arg(long)]
+    no_confine: bool,
+    /// Stop and restart the server when its memory footprint exceeds this, such as
+    /// 256M or 2G, or "off" [default: 256M for serve, 2G for sandbox].
+    #[arg(long, value_name = "SIZE", value_parser = memory::parse_ceiling)]
+    max_memory: Option<memory::Ceiling>,
+}
+
+impl<const DEFAULT_MIB: u64> Limits<DEFAULT_MIB> {
+    fn ceiling(&self) -> memory::Ceiling {
+        self.max_memory
+            .unwrap_or(memory::Ceiling(Some(DEFAULT_MIB << 20)))
+    }
+}
+
+/// The `tw` command line: parse the arguments and run the command.
+pub fn main() -> ExitCode {
+    let result = match Cli::parse().command {
+        Command::Serve {
+            port,
+            bind,
+            dir,
+            limits,
+        } => serve::run(port, bind, dir, !limits.no_confine, limits.ceiling()),
+        Command::Sandbox {
+            port,
+            dir,
+            keep,
+            from,
+            limits,
+        } => sandbox::run(port, dir, keep, from, !limits.no_confine, limits.ceiling()),
+        Command::Build { sanitize } => compile::run(if sanitize {
+            compile::Variant::Sanitize
+        } else {
+            compile::Variant::Normal
+        }),
+        Command::Connect { host, port } => client::run(&host, port),
+        Command::CheckSaves { dirs } => saves::run(dirs),
+    };
+    result.unwrap_or_else(|e| {
+        eprintln!("tw: {e}");
+        ExitCode::FAILURE
+    })
+}
