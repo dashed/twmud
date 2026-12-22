@@ -1,0 +1,25 @@
+Grow lattimore's memory of players by one before adding a name.
+
+affect_status (spec_mobs.c) remembers each player who gives the orc
+lattimore (mob 21141) something or fights it. For every name after the
+first it reallocated names[] and status[] to mem->c entries and then wrote
+entry mem->c, one past the end of both. Any second player to give it
+something overflowed the heap. Both now grow to mem->c + 1. The other lists
+grown the same way (spec_mobs.c guardian names, spec_rooms.c store rooms,
+act.social.c socials) count first and are right.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+index aae4992..e04e426 100755
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -3183,8 +3183,8 @@ int affect_status(struct memory *mem, struct char_data *ch,
+ 		return(i);
+ 		break;
+ 	    }
+-	RECREATE(mem->names, char*, mem->c);
+-	RECREATE(mem->status, int, mem->c);
++	RECREATE(mem->names, char*, mem->c + 1);
++	RECREATE(mem->status, int, mem->c + 1);
+     }
+     else
+     {
