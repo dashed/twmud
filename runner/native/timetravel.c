@@ -369,8 +369,18 @@ static const char *come_back(void)
     return NULL;
 }
 
+static volatile sig_atomic_t told_to_stop;
+
+static void note_signal(int signal)
+{
+    if (signal == SIGHUP || signal == SIGINT || signal == SIGTERM) told_to_stop = signal;
+}
+
 /*
  * Do nothing until `tw` says "run" or is gone. Returns only in the live server.
+ *
+ * A signal to stop does nothing now, but it counts if the game goes on where it was: `tw` may have
+ * sent it before it knew that this server froze. After a rewind (TEXT is given) it does not count.
  *
  * "run FILE TEXT": record to FILE from now on ("-" to leave that as it is), and tell the players.
  */
@@ -378,11 +388,12 @@ static void stay_frozen(int wake)
 {
     static const int handled[] = {SIGHUP, SIGINT, SIGTERM, SIGALRM, SIGUSR2, SIGCHLD};
     enum { HANDLED = sizeof handled / sizeof *handled };
-    struct sigaction ignore = {0}, old[HANDLED];
+    struct sigaction note = {0}, old[HANDLED];
     char order[PATH_MAX + 512];
 
-    ignore.sa_handler = SIG_IGN;
-    for (int i = 0; i < HANDLED; i++) sigaction(handled[i], &ignore, &old[i]);
+    told_to_stop = 0;
+    note.sa_handler = note_signal;
+    for (int i = 0; i < HANDLED; i++) sigaction(handled[i], &note, &old[i]);
 
     ssize_t n;
     for (;;) {
@@ -409,10 +420,18 @@ static void stay_frozen(int wake)
         tell(wake, -1, "no %s\n", problem);
         _exit(70);
     }
-    for (int i = 0; i < HANDLED; i++) sigaction(handled[i], &old[i], NULL);
+    for (int i = 0; i < HANDLED; i++) {
+        /* The game blocks signals in its loop, so one may still wait. To ignore it drops it. */
+        int stops = handled[i] == SIGHUP || handled[i] == SIGINT || handled[i] == SIGTERM;
+        if (text || !stops) signal(handled[i], SIG_IGN);
+        sigaction(handled[i], &old[i], NULL);
+    }
     tell(wake, -1, "running\n");
     close(wake);
-    if (text) announce(text, 0, 1);
+    if (text)
+        announce(text, 0, 1);
+    else if (told_to_stop)
+        raise(told_to_stop);
 }
 
 /*

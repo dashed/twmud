@@ -15,15 +15,13 @@
 //! `DIR/rewound/` holds those of an abandoned present, and `tw` never deletes them.
 
 use std::collections::BTreeMap;
-use std::ffi::CString;
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::os::unix::ffi::OsStrExt;
+use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus};
 use std::thread;
@@ -45,9 +43,9 @@ const SOCKET: &str = "timeline.sock";
 /// A server process: the one that `tw` started, or a copy that an earlier one forked.
 pub struct Process {
     pid: u32,
-    /// None for a copy. It is not our child, so a kqueue tells how it ended.
+    /// None for a copy, which is not our child: `exit` tells how it ended.
     child: Option<Child>,
-    queue: Option<OwnedFd>,
+    exit: Option<Exit>,
     ended: Option<ExitStatus>,
 }
 
@@ -56,38 +54,17 @@ impl Process {
         Process {
             pid: child.id(),
             child: Some(child),
-            queue: None,
+            exit: None,
             ended: None,
         }
     }
 
-    /// Any process of this user, by its pid.
+    /// Any process of this user, by its pid. Only on macOS.
     pub fn watch(pid: u32) -> io::Result<Process> {
-        // SAFETY: kqueue(2) takes nothing and returns a new descriptor or -1.
-        let queue = unsafe { libc::kqueue() };
-        if queue < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `queue` was just opened and nothing else owns it.
-        let queue = unsafe { OwnedFd::from_raw_fd(queue) };
-        set_close_on_exec(queue.as_raw_fd());
-        // SAFETY: kevent is plain data. macOS reports the full wait status to any process
-        // that may signal this one, not only to its parent.
-        unsafe {
-            let mut event: libc::kevent = std::mem::zeroed();
-            event.ident = pid as libc::uintptr_t;
-            event.filter = libc::EVFILT_PROC;
-            event.flags = libc::EV_ADD | libc::EV_ONESHOT;
-            event.fflags = libc::NOTE_EXIT | libc::NOTE_EXITSTATUS;
-            let none = std::ptr::null_mut();
-            if libc::kevent(queue.as_raw_fd(), &event, 1, none, 0, std::ptr::null()) < 0 {
-                return Err(io::Error::last_os_error());
-            }
-        }
         Ok(Process {
             pid,
             child: None,
-            queue: Some(queue),
+            exit: Some(Exit::of(pid)?),
             ended: None,
         })
     }
@@ -103,20 +80,8 @@ impl Process {
         }
         if let Some(child) = &mut self.child {
             self.ended = child.try_wait()?;
-        } else if let Some(queue) = &self.queue {
-            // SAFETY: both structs are plain data, and one event fits in `event`.
-            unsafe {
-                let mut event: libc::kevent = std::mem::zeroed();
-                let now: libc::timespec = std::mem::zeroed();
-                let none = std::ptr::null();
-                let n = libc::kevent(queue.as_raw_fd(), none, 0, &mut event, 1, &now);
-                if n < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                if n == 1 {
-                    self.ended = Some(ExitStatus::from_raw(event.data as i32));
-                }
-            }
+        } else if let Some(exit) = &self.exit {
+            self.ended = exit.status()?;
         }
         Ok(self.ended)
     }
@@ -143,6 +108,77 @@ impl Process {
     fn kill(&mut self) {
         self.signal(libc::SIGKILL);
         self.ends_within(PATIENCE);
+    }
+}
+
+/// How a process that is not our child ends. macOS reports the full wait status to any process
+/// that may signal this one, not only to its parent.
+#[cfg(target_os = "macos")]
+struct Exit(std::os::fd::OwnedFd);
+
+#[cfg(target_os = "macos")]
+impl Exit {
+    fn of(pid: u32) -> io::Result<Exit> {
+        // SAFETY: kqueue(2) takes nothing and returns a new descriptor or -1.
+        let queue = unsafe { libc::kqueue() };
+        if queue < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `queue` was just opened and nothing else owns it.
+        let queue = unsafe { std::os::fd::OwnedFd::from_raw_fd(queue) };
+        set_close_on_exec(queue.as_raw_fd());
+        // SAFETY: kevent is plain data, and one is passed.
+        unsafe {
+            let mut event: libc::kevent = std::mem::zeroed();
+            event.ident = pid as libc::uintptr_t;
+            event.filter = libc::EVFILT_PROC;
+            event.flags = libc::EV_ADD | libc::EV_ONESHOT;
+            event.fflags = libc::NOTE_EXIT | libc::NOTE_EXITSTATUS;
+            let none = std::ptr::null_mut();
+            if libc::kevent(queue.as_raw_fd(), &event, 1, none, 0, std::ptr::null()) < 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(Exit(queue))
+    }
+
+    /// None while it runs. It is told only once.
+    fn status(&self) -> io::Result<Option<ExitStatus>> {
+        // SAFETY: both structs are plain data, and one event fits in `event`.
+        unsafe {
+            let mut event: libc::kevent = std::mem::zeroed();
+            let now: libc::timespec = std::mem::zeroed();
+            let none = std::ptr::null();
+            match libc::kevent(self.0.as_raw_fd(), none, 0, &mut event, 1, &now) {
+                -1 => Err(io::Error::last_os_error()),
+                0 => Ok(None),
+                _ => Ok(Some(std::os::unix::process::ExitStatusExt::from_raw(
+                    event.data as i32,
+                ))),
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+struct Exit;
+
+#[cfg(not(target_os = "macos"))]
+impl Exit {
+    fn of(_pid: u32) -> io::Result<Exit> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn status(&self) -> io::Result<Option<ExitStatus>> {
+        Ok(None)
+    }
+}
+
+/// The library that all of this needs is written for macOS.
+pub(crate) fn needs_macos() -> Result<()> {
+    match cfg!(target_os = "macos") {
+        true => Ok(()),
+        false => Err(Error::msg("time travel needs macOS")),
     }
 }
 
@@ -293,6 +329,7 @@ impl Timeline {
     /// Prepare `dir` (the runtime directory, with the game's files in `lib`) and listen for
     /// `tw rewind`, with a copy `every` so often. The directory must be locked.
     pub fn new(dir: &Path, lib: &Path, every: Duration) -> Result<Timeline> {
+        needs_macos()?;
         let timeline = dir.join("timeline");
         if timeline.exists() {
             fs::remove_dir_all(&timeline)
@@ -389,6 +426,12 @@ impl Timeline {
             true => self.undo.take(),
         };
         oldest.map(|m| self.let_go(m)).is_some()
+    }
+
+    /// The live server is about to be told to stop. Do not call [`Timeline::tick`] after this.
+    /// Without it, a server that was slow to freeze for a failed rewind would wait to be woken.
+    pub fn stop(&mut self) {
+        self.control = None;
     }
 
     /// The live server has ended, and so has every copy when this returns: they hold its
@@ -692,7 +735,7 @@ impl Timeline {
             Process {
                 pid: past.process.pid,
                 child: past.process.child.take(),
-                queue: past.process.queue.take(),
+                exit: past.process.exit.take(),
                 ended: None,
             },
         );
@@ -805,14 +848,22 @@ fn real_time() -> Duration {
 }
 
 /// Exchange two directories in one step.
+#[cfg(target_os = "macos")]
 fn swap(a: &Path, b: &Path) -> io::Result<()> {
-    let name = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
+    use std::os::unix::ffi::OsStrExt;
+    let name =
+        |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
     let (a, b) = (name(a)?, name(b)?);
     // SAFETY: both are valid C strings for the length of the call.
     match unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) } {
         0 => Ok(()),
         _ => Err(io::Error::last_os_error()),
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn swap(_a: &Path, _b: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 /// Delete a directory without making the game wait. What is left is deleted at the next start.
@@ -913,6 +964,7 @@ pub(crate) fn format_ago(ago: Duration) -> String {
 
 /// Ask the `tw` that runs the server in `dir`, and print its answer.
 pub fn ask(dir: &Path, request: &str) -> Result<ExitCode> {
+    needs_macos()?;
     let socket = dir.join(SOCKET);
     let mut tw = UnixStream::connect(&socket).map_err(|_| {
         Error::msg(format!(
@@ -1024,6 +1076,8 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    use std::os::unix::process::ExitStatusExt;
 
     const fn s(n: u64) -> Duration {
         Duration::from_secs(n)
@@ -1085,6 +1139,7 @@ mod tests {
         assert_eq!(format_ago(s(200)), "3 min 20 s");
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn learns_how_a_process_that_is_not_its_child_ended() {
         for (script, code, signal) in [

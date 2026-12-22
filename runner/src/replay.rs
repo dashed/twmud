@@ -16,12 +16,10 @@
 //! spec/save.spock afterwards. The log has the pulse of each step, so `--at` goes to just
 //! before the first one that the spec does not allow.
 
-use std::ffi::CString;
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, File};
 use std::io::{self, IsTerminal, Read};
 use std::os::fd::AsRawFd;
-use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -33,7 +31,7 @@ use std::time::{Duration, Instant};
 use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
 use crate::signals;
-use crate::timeline::{Process, format_ago};
+use crate::timeline::{Process, format_ago, needs_macos};
 
 /// Runs to keep, the new one included.
 const KEEP: usize = 5;
@@ -51,6 +49,7 @@ impl Recording {
     /// Prepare to record the server that is about to start in `dir` with the files in `lib`.
     /// Older recordings are deleted, except for the last few.
     pub fn begin(dir: &Path, lib: &Path, binary: &Path) -> Result<Recording> {
+        needs_macos()?;
         let all = dir.join("recordings");
         private_dir(&all)?;
         let mut runs = runs(&all);
@@ -98,8 +97,11 @@ fn private_dir(dir: &Path) -> Result<()> {
 }
 
 /// Copy a directory in one call. The files share their blocks until one of them changes.
+#[cfg(target_os = "macos")]
 fn clone_tree(from: &Path, to: &Path) -> Result<()> {
-    let name = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
+    use std::os::unix::ffi::OsStrExt;
+    let name =
+        |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
     let (source, target) = (name(from)?, name(to)?);
     // SAFETY: both are valid C strings for the length of the call.
     match unsafe { libc::clonefile(source.as_ptr(), target.as_ptr(), 0) } {
@@ -110,6 +112,11 @@ fn clone_tree(from: &Path, to: &Path) -> Result<()> {
             to.display()
         )),
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn clone_tree(_from: &Path, _to: &Path) -> Result<()> {
+    needs_macos()
 }
 
 /// The numbered entries of `dir`, in order.
@@ -411,6 +418,7 @@ impl Drop for Replay {
 
 /// `tw replay --list`.
 pub fn list(dir: &Path) -> Result<ExitCode> {
+    needs_macos()?;
     let all = dir.join("recordings");
     let runs = runs(&all);
     if runs.is_empty() {
@@ -494,6 +502,7 @@ fn find(dir: &Path, which: Option<&str>) -> Result<(PathBuf, PathBuf)> {
 
 /// `tw replay`: replay a recording made in `dir`, and stop it for a debugger at `stop`.
 pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<ExitCode> {
+    needs_macos()?;
     signals::install(&[signals::SIGINT, signals::SIGTERM, signals::SIGHUP])
         .context("installing signal handlers")?;
     let (run, part) = find(dir, which)?;
@@ -673,6 +682,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn keeps_the_last_few_runs() {
         let tmp = TempDir::new("replay-keep");

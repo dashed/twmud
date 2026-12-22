@@ -18,6 +18,7 @@ use tw::timeline::{self, Process, Timeline, To};
 /// every other line only asks for it.
 const GAME: &str = r#"
 #include <netinet/in.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,8 +27,13 @@ const GAME: &str = r#"
 #include <sys/time.h>
 #include <unistd.h>
 
+static volatile sig_atomic_t stopping;
+
+static void stop(int signal) { stopping = signal; }
+
 int main(int count, char **args)
 {
+    signal(SIGTERM, stop);
     for (int i = 1; i < count; i++)
         if (strcmp(args[i], "-d") == 0 && chdir(args[i + 1]) < 0) return 1;
     struct sockaddr_in here = {.sin_family = AF_INET, .sin_port = htons(atoi(args[count - 1]))};
@@ -43,6 +49,7 @@ int main(int count, char **args)
         if (player >= 0) FD_SET(player, &in);
         if (select(32, &in, NULL, NULL, &none) < 0) return 3;
         select(0, NULL, NULL, NULL, &pulse);
+        if (stopping) return 52;
         if (FD_ISSET(door, &in)) {
             struct sockaddr_in from;
             socklen_t size = sizeof from;
@@ -198,6 +205,13 @@ fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
     assert_eq!((player.types("?"), run.saved().as_str()), (3, "3"));
     run.rewind(To::Undo).unwrap();
     assert_eq!((player.types("+"), run.saved().as_str()), (2, "2"));
+
+    // Too much memory: the copies go, and the undo last. The game goes on.
+    let before = run.timeline.footprint();
+    while run.timeline.shed() {}
+    assert!(run.rewind(To::Undo).is_err(), "the undo is gone");
+    assert_eq!(player.types("?"), 2);
+    assert!(before > 0 && run.timeline.footprint() < before);
 
     // A crash in a server that is not our child. After it, nothing holds the port.
     run.go_on(Duration::from_millis(300));
