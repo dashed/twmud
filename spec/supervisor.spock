@@ -854,21 +854,6 @@ model design_stops {
     properties = [State::one_stop_signal_is_enough];
 }
 
-// ---- What the code does today: no deadline for a stop that a person asked for ----------------------
-
-model today {
-    ..design;
-    const STOP_DEADLINE = false;
-}
-
-// A stuck server outlives one stop signal. A second Ctrl-C ends it, but a closed terminal
-// sends only one.
-model today_stuck_server {
-    ..design_stops;
-    const STOP_DEADLINE = false;
-    expect = property(State::one_stop_signal_is_enough);
-}
-
 // ---- For checking recordings of the real `tw` with `spock trace` ------------------------------
 
 // A recording names the steps that `tw` takes, and those that a test does to it from outside.
@@ -888,18 +873,11 @@ model trace_design {
     ];
 }
 
-model trace_today {
-    ..trace_design;
-    const STOP_DEADLINE = false;
-}
-
 // ---- For driving the real `tw` step by step with `spock test` ------------------------------------
 
-// `tw` as runner/src/serve.rs has it now. When `tw` gets a deadline for a stop that a person asked
-// for, set STOP_DEADLINE here and in `trace_today`.
-model driven_today {
+// A stuck server makes a step as slow as `tw`'s deadline, 30 s after a request to stop.
+model driven {
     ..design;
-    const STOP_DEADLINE = false;
     const CRASHES_AGE = false;
     const MAX_CRASHES = 5;
     symmetry = [];
@@ -911,7 +889,7 @@ model driven_today {
 // A run takes real time (5 s before each restart after a crash), so the sweep is small, and
 // `coverage` is partial because nobody outside `tw` can see the other fields.
 test supervisor_drive {
-    model = driven_today;
+    model = driven;
     mode = drive;
     runtime = exec;
     entry = "supervisor-driver";
@@ -929,6 +907,14 @@ test supervisor_drive_no_lock {
 }
 
 // ---- Deliberate mistakes, one for each rule ---------------------------------------------------------
+
+// A stuck server outlives one stop signal. A second Ctrl-C ends it, but a closed terminal
+// sends only one.
+model bug_no_stop_deadline {
+    ..design_stops;
+    const STOP_DEADLINE = false;
+    expect = property(State::one_stop_signal_is_enough);
+}
 
 model bug_lock_held_by_tw_only {
     ..design;

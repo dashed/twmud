@@ -42,7 +42,6 @@ everystate conform -trace RUN.jsonl -config Login.cfg Login.tla
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.
-`trace_today` is for `tw` as it is now, without a deadline for a stop that a person asked for.
 
 ## Drive the real `tw` from the model
 
