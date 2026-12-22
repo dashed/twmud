@@ -42,3 +42,16 @@ pub fn scratch(label: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).expect("create a scratch directory");
     dir
 }
+
+/// Build `interpose/NAME.c`, a library that DYLD_INSERT_LIBRARIES loads into a server.
+pub fn interposer(name: &str) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("interpose/{name}.c"));
+    let library = scratch(name).join(format!("{name}.dylib"));
+    let status = std::process::Command::new("cc")
+        .args(["-dynamiclib", "-O1", "-Wall", "-Werror", "-o"])
+        .args([&library, &source])
+        .status()
+        .expect("run cc");
+    assert!(status.success(), "could not build {}", source.display());
+    library
+}

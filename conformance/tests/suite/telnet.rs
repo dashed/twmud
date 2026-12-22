@@ -99,9 +99,8 @@ fn item(g: &mut Source) -> Item {
         8 => Item::Command(g.int(241u8..=249)),
         _ => {
             let len = g.int(0usize..=8);
-            // Option 255 has its own test, `subnegotiation_of_option_255_ends`.
             Item::Sub(
-                g.int(0u8..=254),
+                g.int(0u8..=255),
                 (0..len).map(|_| *g.pick(&[0, 1, 240, IAC, b'x'])).collect(),
             )
         }
@@ -208,7 +207,6 @@ fn only_text_reaches_the_terminal(items: Vec<Item>) {
 /// RFC 861 gives option 255 (Extended-Options-List) its own subnegotiation, so the byte
 /// after SB is an option even when it is 255.
 #[test]
-#[ignore = "runner/src/telnet.rs reads it as IAC and then hides all later text; this server never sends one"]
 fn subnegotiation_of_option_255_ends() {
     let items = [Item::Sub(255, vec![IAC]), Item::Text(b"shown".to_vec())];
     assert_eq!(receive([&wire(&items)[..]]).data, b"shown");

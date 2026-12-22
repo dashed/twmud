@@ -13,17 +13,7 @@ use serde_json::Value;
 /// Build the recorder once per test process.
 fn library() -> &'static Path {
     static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
-    LIBRARY.get_or_init(|| {
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("interpose/fileops.c");
-        let library = crate::scratch("fileops").join("fileops.dylib");
-        let status = Command::new("cc")
-            .args(["-dynamiclib", "-O1", "-Wall", "-Werror", "-o"])
-            .args([&library, &source])
-            .status()
-            .expect("run cc");
-        assert!(status.success(), "could not build {}", source.display());
-        library
-    })
+    LIBRARY.get_or_init(|| crate::interposer("fileops"))
 }
 
 /// Load the recorder into `command`, which must not be a program macOS protects, such as

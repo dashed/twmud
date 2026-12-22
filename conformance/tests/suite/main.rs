@@ -7,7 +7,7 @@ mod saves;
 mod telnet;
 
 /// Run each job on its own thread. The number of servers is limited elsewhere.
-pub fn side_by_side<T: Send>(jobs: Vec<Box<dyn FnOnce() -> T + Send>>) -> Vec<T> {
+pub fn side_by_side<'a, T: Send>(jobs: Vec<Box<dyn FnOnce() -> T + Send + 'a>>) -> Vec<T> {
     std::thread::scope(|scope| {
         let running: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
         running

@@ -78,7 +78,7 @@ pub fn server(build: Build) -> PathBuf {
     let patches = list(&repo().join("compat"), &["patch"]);
     let variables = variables(build);
     let mut hash = DefaultHasher::new();
-    variables.hash(&mut hash);
+    (&variables, "with dSYM").hash(&mut hash);
     for file in sources.iter().chain(&patches) {
         file.file_name().hash(&mut hash);
         fs::read(file).unwrap().hash(&mut hash);
@@ -108,6 +108,11 @@ pub fn server(build: Build) -> PathBuf {
         .args(["-j6", "thievesworld"])
         .args(&variables)
         .current_dir(staging.join("src")));
+    if build == Build::Sanitize {
+        // Line numbers for the reports. The binary itself only names the object files, by
+        // the path they are about to lose.
+        run(Command::new("dsymutil").arg(staging.join("src/thievesworld")));
+    }
     let _ = fs::remove_dir_all(&done);
     fs::rename(&staging, &done).unwrap();
     binary

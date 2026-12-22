@@ -347,11 +347,18 @@ fn last_step(trust: u8) -> usize {
 }
 
 /// Steps these models rule out by their constants, so no recording can show them.
-const IMPOSSIBLE: [&str; 4] = [
+const IMPOSSIBLE: [&str; 11] = [
+    "keep_previous",
+    "kill_tw",
+    "open_crash_save",
     "replace_fails",
     "restore_bak",
-    "sweep_bak",
+    "restore_tmp",
     "second_tw_deletes_tmp",
+    "set_crash_save_aside",
+    "sweep_bak",
+    "use_crash_save",
+    "write_crash_save",
 ];
 
 type Job = Box<dyn FnOnce() -> (Vec<Value>, u8) + Send>;
