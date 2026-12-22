@@ -1,0 +1,36 @@
+Make ITEM_HARDEN unsigned so that it sets only bit 31.
+
+ITEM_HARDEN was (1<<31), a negative int. Extra flags are an unsigned long,
+64 bits here, so SET_BIT sign-extended it and set bits 31 to 63: identify
+then listed 32 "UNDEFINED" flags after "HARDENED", and the forge room's
+loop over the flags indexed its 33-entry table up to 63. The constant is
+now 1U<<31, and the forge room's table of flags is unsigned so that it
+does not bring the sign back. Saves and files hold 32 bits and do not
+change.
+
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+index 2e24041..bd922e4 100755
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1581,7 +1581,7 @@ SPECIAL(clan_forger) {
+ 	unsigned long vektor;
+ 	char *result;
+ 
+-	int flag_bits[] =
++	unsigned int flag_bits[] =
+ 	{
+   ITEM_GLOW,
+   ITEM_HUM,
+diff --git a/src/structs.h b/src/structs.h
+index 677734b..644ad4a 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -349,7 +349,7 @@ struct spevent_list {
+ #define ITEM_PURE_CLASS    (1<<28)
+ #define ITEM_TWO_HANDED	   (1<<29)
+ #define ITEM_ANTI_SHIFTER  (1<<30)
+-#define ITEM_HARDEN        (1<<31)
++#define ITEM_HARDEN        (1U<<31)	/* unsigned: no sign in a long */
+ 
+ 
+ /* Some different kind of liquids */
