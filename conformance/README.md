@@ -30,6 +30,7 @@ need `everystate`.
 | `roundtrip` | Generated characters load in the server and come back the same after two logins; the server's own saves pass `tw check-saves` | the same codec, and the list of fields a login changes, below |
 | `save_trace` | Every file operation of the server is a step of `spec/save.spock`, also when a save fails and when the server is killed before any operation of a save, for a mortal and for a god. After each kill the character is still there | `trace_fixed` in the spec, checked with `spock_trace` 0.18.0 |
 | `login` | Two players who log in, make, take over, keep and delete two characters in a random order only ever get where `spec/login/Login.tla` lets them: 15 walks of 60 steps | `Recording.cfg`, checked with `everystate conform` |
+| `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`) |
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps |
 | `sweep` (ignored) | No command overflows a buffer on an argument of 90 to 1000 characters, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 
@@ -51,7 +52,12 @@ order is allowed. It must reject a recording without the operation that complete
 a login that finds less than there was. An ignored test builds a second server without the
 patch that mended the order of a save: there the character is lost, and spock rejects the
 recording at the rename that loses it. A match shows that these runs fit the spec. It does
-not show that every run would. No recording has a crash yet, only kills.
+not show that every run would. No recording has a crash yet, only kills; for a crash,
+one test checks that the last save stays as it was.
+
+To look at a rejected step of a game recorded with `tw serve --record`, replay it with
+`TW_REPLAY_INSERT` set to that library, find the step's `pulse` in the log, and add
+`--at PULSE --debug`. `replay.rs` goes the same way.
 
 `login` reads where a player is from the prompt on the screen, and leaves it to the spec where
 they should be. Together the walks must take every step of the spec and reach all 12 places.

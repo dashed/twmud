@@ -1,7 +1,8 @@
 //! Every command in the game's table with long arguments, against the sanitizer build.
 //!
-//! The commands copy what a player types into fixed buffers of many sizes. The lengths sit
-//! just past the common ones: 80, 100, 256 and 1000 characters or so.
+//! The commands copy what a player types into fixed buffers of many sizes, often together
+//! with the player's name. A line has at most 254 characters, so the longest ones sit just
+//! below the common 256, where a few more characters are too many.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -15,13 +16,17 @@ use conformance::playable::{PASSWORD, character, named};
 use conformance::server::{Client, Server, World, tail};
 use ephyra::Source;
 
-const NAME: &str = "propsweep";
-const LENGTHS: [usize; 5] = [90, 110, 250, 300, 1000];
-/// The server cuts a line at MAX_INPUT_LENGTH - 2 characters (process_input in comm.c).
-const LINE: usize = 1022;
+/// The longest and the shortest name that the server accepts (_parse_name in interpreter.c).
+const LONG_NAME: &str = "propsweepswepper";
+const SHORT_NAME: &str = "z";
+/// Characters in the whole line. The server cuts it at the last of these (MAX_LINE_LENGTH in
+/// comm.c, since compat/0019).
+const LENGTHS: [usize; 5] = [100, 120, 240, 247, 254];
+
+const WORKERS: usize = 5;
 
 /// They turn the character into something that cannot talk, so each line needs a new server:
-/// only the longest argument, in the ordinary room.
+/// only the longest line, in the ordinary room.
 const CHANGING: [&str; 2] = ["cocoon", "melt"];
 
 /// Left out: they end the session or the server.
@@ -47,9 +52,9 @@ impl Setting {
     }
 
     /// Someone for a command to act on.
-    fn person(self) -> &'static str {
+    fn person(self, name: &'static str) -> &'static str {
         match self {
-            Setting::Room | Setting::Shop => NAME,
+            Setting::Room | Setting::Shop => name,
             Setting::Fight => "dummy",
             Setting::God => "nobody",
         }
@@ -76,15 +81,15 @@ const SHAPES: [Shape; 4] = [
     Shape::Second,
 ];
 
-fn line(command: &str, shape: Shape, len: usize, setting: Setting) -> String {
-    let long = "a".repeat(len);
+/// A line of `len` characters.
+fn line(command: &str, shape: Shape, len: usize, person: &str) -> String {
     let mut line = match shape {
-        Shape::OneWord => format!("{command} {long}"),
-        Shape::AfterItem => format!("{command} thing {long}"),
-        Shape::AfterPerson => format!("{command} {} {long}", setting.person()),
-        Shape::Second => format!("{command} 2.{long}"),
+        Shape::OneWord => format!("{command} "),
+        Shape::AfterItem => format!("{command} thing "),
+        Shape::AfterPerson => format!("{command} {person} "),
+        Shape::Second => format!("{command} 2."),
     };
-    line.truncate(LINE);
+    line += &"a".repeat(len - line.len());
     line
 }
 
@@ -183,7 +188,7 @@ fn toughen(monster: &str) -> String {
     lines.join("\n") + "\n"
 }
 
-fn world(setting: Setting) -> World {
+fn world(setting: Setting, name: &str) -> World {
     let world = World::new("sweep");
     // And the rooms that lead to them, so that no soldier walks in.
     for room in [QUIET_ROOM, ARENA, 533, 539, 540, 698, 3010, 2628] {
@@ -191,7 +196,7 @@ fn world(setting: Setting) -> World {
     }
     edit(&world, "tinyworld.mob", DUMMY, toughen);
 
-    let mut save = named(character(&mut Source::new(7, 30)), NAME);
+    let mut save = named(character(&mut Source::new(7, 30)), name);
     save.home = setting.room();
     save.class = 0x7ff;
     save.level = [0; 16];
@@ -215,7 +220,7 @@ fn world(setting: Setting) -> World {
         save.trust = 9;
         save.god_info = [1, -1]; // position, and every command group
     }
-    fs::write(world.save_path(NAME), save.encode()).unwrap();
+    fs::write(world.save_path(name), save.encode()).unwrap();
     world
 }
 
@@ -223,6 +228,7 @@ fn world(setting: Setting) -> World {
 #[derive(Clone, Debug)]
 struct Finding {
     setting: Setting,
+    name: &'static str,
     entry: Entry,
     shape: Shape,
     len: usize,
@@ -259,7 +265,7 @@ struct Player<'w> {
 }
 
 impl<'w> Player<'w> {
-    fn new(world: &'w World, setting: Setting) -> Player<'w> {
+    fn new(world: &'w World, setting: Setting, name: &str) -> Player<'w> {
         let mut server = world.launch(Build::Sanitize, |command| {
             World::hurry(command, 200);
             command
@@ -273,7 +279,7 @@ impl<'w> Player<'w> {
         });
         assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
         let mut client = server.connect();
-        client.log_in(NAME, PASSWORD);
+        client.log_in(name, PASSWORD);
         client.send("1");
         client.expect("watch your back!");
         let read = fs::metadata(world.root.join("output")).unwrap().len();
@@ -394,31 +400,33 @@ impl Results {
     }
 }
 
-fn sweep(setting: Setting, entries: &[Entry], results: &Mutex<Results>) {
+fn sweep(setting: Setting, name: &'static str, entries: &[Entry], results: &Mutex<Results>) {
     let mut entries = entries.iter();
     let mut next = entries.next();
     let mut shapes = SHAPES.iter();
     let mut shape = shapes.next();
     // One turn for each server: a crash ends it, and the next one goes on from there.
     while next.is_some() {
-        let world = world(setting);
-        let mut player = Player::new(&world, setting);
+        let world = world(setting, name);
+        let mut player = Player::new(&world, setting, name);
         'server: while let Some(entry) = next {
             while let Some(&form) = shape {
                 for len in LENGTHS {
                     let changing = CHANGING.contains(&entry.name.as_str());
-                    if changing && (setting != Setting::Room || len != 1000) {
+                    if changing && (setting != Setting::Room || len != LENGTHS[4]) {
                         continue;
                     }
                     if results.lock().unwrap().known(setting, entry, form, len) {
                         break;
                     }
-                    let outcome = player.try_line(&line(&entry.name, form, len, setting));
+                    let outcome =
+                        player.try_line(&line(&entry.name, form, len, setting.person(name)));
                     let undefined = player.reports();
                     let mut results = results.lock().unwrap();
                     results.lines += 1;
                     let finding = |what: String| Finding {
                         setting,
+                        name,
                         entry: entry.clone(),
                         shape: form,
                         len,
@@ -481,7 +489,15 @@ fn no_command_overflows_on_a_long_argument() {
         .collect();
     let results = Mutex::new(Results::default());
     let mut jobs: Vec<Box<dyn FnOnce() + Send>> = Vec::new();
-    for setting in [Setting::Room, Setting::Shop, Setting::Fight, Setting::God] {
+    for (setting, name) in [
+        (Setting::Room, LONG_NAME),
+        (Setting::Room, SHORT_NAME),
+        (Setting::Shop, LONG_NAME),
+        (Setting::Shop, SHORT_NAME),
+        (Setting::Fight, LONG_NAME),
+        (Setting::Fight, SHORT_NAME),
+        (Setting::God, LONG_NAME),
+    ] {
         let entries: Vec<Entry> = all
             .iter()
             .filter(|e| e.god == (setting == Setting::God))
@@ -489,10 +505,19 @@ fn no_command_overflows_on_a_long_argument() {
             .collect();
         for part in entries.chunks(entries.len().div_ceil(5).max(1)) {
             let (part, results) = (part.to_vec(), &results);
-            jobs.push(Box::new(move || sweep(setting, &part, results)));
+            jobs.push(Box::new(move || sweep(setting, name, &part, results)));
         }
     }
-    side_by_side(jobs);
+    // These servers never rest, so fewer of them run at a time than in the other tests.
+    let queue = Mutex::new(jobs);
+    let next = || queue.lock().unwrap().pop();
+    let worker = || {
+        while let Some(job) = next() {
+            job();
+        }
+    };
+    side_by_side((0..WORKERS).map(|_| Box::new(worker) as Box<_>).collect());
+    drop(queue);
 
     let mut results = results.into_inner().unwrap();
     println!("{} commands, {} lines sent", all.len(), results.lines);
@@ -505,8 +530,8 @@ fn no_command_overflows_on_a_long_argument() {
     println!("never let through: {}", never.join(", "));
     for f in results.undefined.values() {
         println!(
-            "undefined behaviour first seen at {:?} {} {:?} {}: {}",
-            f.setting, f.entry.name, f.shape, f.len, f.what
+            "undefined behaviour first seen at {:?} {} {:?} {} as {}: {}",
+            f.setting, f.entry.name, f.shape, f.len, f.name, f.what
         );
     }
     // Two servers can find the same failure at the same time: keep the shortest.
@@ -521,14 +546,14 @@ fn no_command_overflows_on_a_long_argument() {
         .iter()
         .map(|f| {
             format!(
-                "{} | {:?} | {} | {:?} | {}",
-                f.entry.name, f.shape, f.len, f.setting, f.what
+                "{} | {:?} | {} | {:?} as {} | {}",
+                f.entry.name, f.shape, f.len, f.setting, f.name, f.what
             )
         })
         .collect();
     assert!(
         list.is_empty(),
-        "{} failures: command | shape | shortest length | where | what\n{}",
+        "{} failures: command | shape | shortest line | where | what\n{}",
         list.len(),
         list.join("\n")
     );

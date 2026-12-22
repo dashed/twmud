@@ -25,7 +25,7 @@ use std::os::unix::process::ExitStatusExt;
 
 const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/save.spock");
 
-fn spec(model: &'static str) -> Spec<'static> {
+pub fn spec(model: &'static str) -> Spec<'static> {
     Spec::new(SPEC, Some(model))
 }
 
@@ -167,7 +167,7 @@ fn password(client: &mut Client) {
 
 /// Saves made in the same second can have the same contents, and then the recording could
 /// not tell them apart.
-fn next_second() {
+pub fn next_second() {
     sleep(Duration::from_millis(1100));
 }
 
@@ -185,7 +185,13 @@ fn play(client: &mut Client) {
 
 /// Name each recorded operation. Panics on one the spec has no step for.
 fn trace(events: &[Value], god: bool) -> Trace {
+    trace_with_events(events, god).0
+}
+
+/// Also returns, for each line of the trace, the event that it is about.
+pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
     let trace = Trace::new();
+    let mut about = Vec::new();
     let name = events[0]["name"].as_str().unwrap();
     let mut version = 0;
     let mut known = HashMap::from([(events[0]["files"]["live"].clone(), 0)]);
@@ -265,8 +271,9 @@ fn trace(events: &[Value], god: bool) -> Trace {
         } else {
             trace.step(action, (), state)
         }
+        about.push(event);
     }
-    trace
+    (trace, about)
 }
 
 /// A new character is made, plays and is deleted.
@@ -527,7 +534,6 @@ fn the_old_save_order_is_rejected() {
 
 /// What a crashing server has in memory may be damaged, so it must not replace the last save.
 #[test]
-#[ignore = "panic_save in src/act.other.c saves into players.d; the spec's design has panic.d for it"]
 fn a_crash_leaves_the_last_save_alone() {
     let run = Run::new("crash", Build::Normal, Some(0));
     let mut server = run.server(Fault::default());

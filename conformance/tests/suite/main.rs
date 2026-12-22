@@ -2,6 +2,7 @@
 //! side.
 
 mod login;
+mod replay;
 mod roundtrip;
 mod save_trace;
 mod saves;

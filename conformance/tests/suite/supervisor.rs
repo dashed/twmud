@@ -15,7 +15,7 @@ const SEEDS: usize = 20;
 const AT_ONCE: usize = 5;
 
 /// The `tw` command of this checkout, built by cargo as a player's would be.
-fn tw() -> PathBuf {
+pub fn tw() -> PathBuf {
     let output = Command::new(env!("CARGO"))
         .args([
             "build",

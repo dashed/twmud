@@ -226,7 +226,7 @@ impl<'a> Table<'a> {
                 params.push(name);
                 self.seats[seat].name = name;
                 self.seats[seat].password = self.saved.get(name).cloned();
-                // The server refuses short names.
+                // Ann and Bob alone are names of monsters, which the server refuses.
                 self.say(seat, &format!("prop{name}{}", self.letter));
             }
             "SayYes" => self.say(seat, "yes"),

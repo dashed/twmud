@@ -6,13 +6,19 @@
  *   FILEOPS_LOG    append one JSON line per operation to this file
  *   FILEOPS_KILL   SIGKILL this process before operation number N (from 1)
  *   FILEOPS_FAIL   make operation number N, which must be a flush, fail as on a full disk
+ *   FILEOPS_BREAK  before operation number N, which must be the rename that puts a finished
+ *                  save in place, rename the last save to NAME.bak, as the original did
  *   FILEOPS_WATCH  LETTER/NAME of a character: only count and record operations on its
  *                  save files, and add the state of all four files after each one
+ *
+ * In a server that can be replayed (runner/native/timetravel.c), a line also has "pulse":
+ * `tw replay --at PULSE` stops just before the pulse of that operation.
  *
  * A line: {"n":3,"op":"rename","a":"..","b":"..","ok":true,"files":{..}}
  * where files maps live, tmp, bak and god to null or [size, hash]. A kill is logged as
  * op "kill", so the reader sees the files as the dead process left them. */
 #include <copyfile.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -70,7 +76,9 @@ static void record(int n, const char *op, const char *a, const char *b, int ok)
 {
     const char *log = getenv("FILEOPS_LOG");
     if (!log) return;
-    char line[4096], files[512] = "";
+    char line[4096], files[512] = "", pulse[32] = "";
+    unsigned long (*tw_pulse)(void) = (unsigned long (*)(void))dlsym(RTLD_DEFAULT, "tw_pulse");
+    if (tw_pulse) snprintf(pulse, sizeof pulse, ",\"pulse\":%lu", tw_pulse());
     if (getenv("FILEOPS_WATCH")) {
         char live[64], tmp[64], bak[64], god[64];
         describe(live, sizeof live, "players.d", "");
@@ -80,8 +88,8 @@ static void record(int n, const char *op, const char *a, const char *b, int ok)
         snprintf(files, sizeof files, ",\"files\":{\"live\":%s,\"tmp\":%s,\"bak\":%s,\"god\":%s}",
                  live, tmp, bak, god);
     }
-    int len = snprintf(line, sizeof line, "{\"n\":%d,\"op\":\"%s\",\"a\":\"%s\",\"b\":\"%s\",\"ok\":%s%s}\n",
-                       n, op, a ? a : "", b ? b : "", ok ? "true" : "false", files);
+    int len = snprintf(line, sizeof line, "{\"n\":%d%s,\"op\":\"%s\",\"a\":\"%s\",\"b\":\"%s\",\"ok\":%s%s}\n",
+                       n, pulse, op, a ? a : "", b ? b : "", ok ? "true" : "false", files);
     int fd = open(log, O_WRONLY | O_APPEND | O_CREAT, 0600);
     if (fd < 0 || write(fd, line, len) != len) abort();
     close(fd);
@@ -114,6 +122,13 @@ static int end(int n, const char *op, const char *a, const char *b, int result)
 static int my_rename(const char *a, const char *b)
 {
     int n = begin(a, b);
+    const char *break_at = getenv("FILEOPS_BREAK");
+    if (n && break_at && atoi(break_at) == n) {
+        char bak[1024];
+        snprintf(bak, sizeof bak, "%s.bak", b);
+        end(n, "rename", b, bak, rename(b, bak));
+        n = begin(a, b);
+    }
     return end(n, "rename", a, b, rename(a, b));
 }
 INTERPOSE(my_rename, rename);

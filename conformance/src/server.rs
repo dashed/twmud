@@ -303,21 +303,7 @@ impl Server<'_> {
     /// None when nothing answers.
     pub fn try_connect(&self) -> Option<Client> {
         let _turn = self.connecting.lock().unwrap_or_else(|e| e.into_inner());
-        let address = SocketAddr::from((HOST, self.ports.first));
-        let stream = TcpStream::connect_timeout(&address, PATIENCE).ok()?;
-        stream.set_read_timeout(Some(POLL)).unwrap();
-        stream.set_nodelay(true).unwrap();
-        let mut client = Client {
-            stream,
-            parser: Parser::new(),
-            unread: Vec::new(),
-            transcript: Vec::new(),
-            hidden: false,
-            closed: false,
-        };
-        client
-            .wait_for(&["wish to be known? "], PATIENCE)
-            .map(|_| client)
+        Client::connect(self.ports.first)
     }
 }
 
@@ -340,6 +326,25 @@ pub struct Client {
 }
 
 impl Client {
+    /// Connect and wait for the greeting. None when nothing answers.
+    pub fn connect(port: u16) -> Option<Client> {
+        let address = SocketAddr::from((HOST, port));
+        let stream = TcpStream::connect_timeout(&address, PATIENCE).ok()?;
+        stream.set_read_timeout(Some(POLL)).unwrap();
+        stream.set_nodelay(true).unwrap();
+        let mut client = Client {
+            stream,
+            parser: Parser::new(),
+            unread: Vec::new(),
+            transcript: Vec::new(),
+            hidden: false,
+            closed: false,
+        };
+        client
+            .wait_for(&["wish to be known? "], PATIENCE)
+            .map(|_| client)
+    }
+
     pub fn send(&mut self, line: impl AsRef<[u8]>) {
         let mut line = line.as_ref().to_vec();
         line.push(b'\n');

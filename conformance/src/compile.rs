@@ -50,6 +50,9 @@ fn run(command: &mut Command) -> String {
     text
 }
 
+/// `tw` links this library into the server that players run. It does nothing until `tw` asks.
+const TIME_TRAVEL: &str = "libtwtime.dylib";
+
 /// make variables for this machine: `src/Makefile` is for GNU/Linux.
 fn variables(build: Build) -> Vec<String> {
     let sdk = run(Command::new("xcrun").arg("--show-sdk-path"));
@@ -68,7 +71,7 @@ fn variables(build: Build) -> Vec<String> {
         "LD=clang++".into(),
         "SYMBOLS=-g".into(),
         format!("SYS_CFLAGS={flags}"),
-        "LIBRARIES=".into(),
+        format!("LIBRARIES=-Wl,-needed_library,{TIME_TRAVEL}"),
     ]
 }
 
@@ -83,9 +86,10 @@ pub fn server(build: Build) -> PathBuf {
         patches.retain(|p| p.file_name().unwrap().as_encoded_bytes() < b"0014".as_slice());
     }
     let variables = variables(build);
+    let time_travel = repo().join("runner/native/timetravel.c");
     let mut hash = DefaultHasher::new();
     (&variables, "with dSYM").hash(&mut hash);
-    for file in sources.iter().chain(&patches) {
+    for file in sources.iter().chain(&patches).chain([&time_travel]) {
         file.file_name().hash(&mut hash);
         fs::read(file).unwrap().hash(&mut hash);
     }
@@ -110,6 +114,16 @@ pub fn server(build: Build) -> PathBuf {
             .current_dir(&staging)
             .env("GIT_CEILING_DIRECTORIES", &builds));
     }
+    let mut cc = Command::new("cc");
+    if build == Build::Sanitize {
+        cc.arg("-DTW_SANITIZE"); // it then leaves malloc alone
+    }
+    run(cc
+        .args(["-std=gnu11", "-O1", "-g", "-dynamiclib", "-lc++"])
+        .args(["-install_name", &format!("@loader_path/{TIME_TRAVEL}")])
+        .args(["-o", TIME_TRAVEL])
+        .arg(&time_travel)
+        .current_dir(staging.join("src")));
     run(Command::new("make")
         .args(["-j6", "thievesworld"])
         .args(&variables)
