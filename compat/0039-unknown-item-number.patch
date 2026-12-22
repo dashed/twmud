@@ -1,0 +1,23 @@
+Save an item that the world does not define with the number -1.
+
+getobject gives an item whose number the world does not define (or one
+made in the game) item_number -1, and putobject then wrote
+obj_index[-1].virt, the memory before the array, as its number. It now
+writes -1, so such an item keeps the number it was loaded with.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 1a9ba4e..cd3b4e6 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -784,7 +784,10 @@ int putobject(struct obj_data* obj, int pos, int own,
+ 
+ 	me = map_add_object(map, obj);
+     
+-	if(putword(obj_index[obj->item_number].virt, fp) ||
++	/* an item the world does not define has item_number -1:
++	   keep -1, the number getobject gave it */
++	if(putword((obj->item_number >= 0) ?
++		   obj_index[obj->item_number].virt : -1, fp) ||
+ 	   putbyte(obj->obj_flags.type_flag, fp) ||
+ 	   putdword(obj->obj_flags.wear_flags, fp) ||
+ 	   putdword(obj->obj_flags.value[0], fp) ||
