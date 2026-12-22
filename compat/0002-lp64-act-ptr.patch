@@ -1,0 +1,112 @@
+Make char_data.act_ptr a long so it can hold a pointer on 64-bit systems.
+
+Several mob specials (Ringwraith, lattimore, herohunter, guardian, the mobile
+response code) store a struct pointer in act_ptr. With an int field the cast
+truncates the pointer on LP64 (clang++ rejects the pointer-to-int cast outright),
+and the later cast back crashes the server. track.c casts a void* back to a
+room number the same way. The two varargs uses that print act_ptr with %d
+(the newbie request counter in nanny and the delivery elf debug state) now
+cast it to int, so printf still receives an int.
+act_ptr is never saved to disk; the save format is unchanged.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 2263176..60dc949 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -1445,7 +1445,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	  SEND_TO_Q(AUTH_MESSAGE, d);
+ 
+ 	  sprintf(buf, "You have %d requests remaining.\n\r",
+-		  d->character->act_ptr);
++		  (int) d->character->act_ptr);
+ 	  SEND_TO_Q(buf, d);
+ 
+ 	  if (d->character->act_ptr == 0)
+diff --git a/src/mobile_ui.c b/src/mobile_ui.c
+index 198dfe5..b2de98d 100755
+--- a/src/mobile_ui.c
++++ b/src/mobile_ui.c
+@@ -173,7 +173,7 @@ int respond(struct char_data *ch, int cmd, char *arg)
+ 
+     if (mob->act_ptr==0) {	
+ 	CREATE(resp, struct response, 1);
+-	mob->act_ptr = (int) resp;
++	mob->act_ptr = (long) resp;
+ 	resp->msg=0;
+     } else
+ 	resp = (struct response *)mob->act_ptr;
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+index 05cfc35..aae4992 100755
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -2237,7 +2237,7 @@ SPECIAL(Ringwraith)
+ 	if (wraith->act_ptr==0) /* does our ringwraith have his state info? */
+ 	{
+ 	    CREATE(wh, struct wraith_hunt, 1);
+-	    wraith->act_ptr = (int) wh;
++	    wraith->act_ptr = (long) wh;
+ 	    wh->ringnumber=0;
+ 	}
+ 	else
+@@ -2544,7 +2544,7 @@ SPECIAL(delivery_elf)
+     return FALSE;
+ 
+   /* Extra debugging info */
+-  STATE1("Delivery elf special proc, act_ptr: %d", elf->act_ptr);
++  STATE1("Delivery elf special proc, act_ptr: %d", (int) elf->act_ptr);
+ 
+   switch(elf->act_ptr) {
+ 
+@@ -3236,7 +3236,7 @@ SPECIAL(lattimore)
+ 	if(!latt->act_ptr) {
+ 	    CREATE(mem, struct memory, 1);
+ 	    mem->pointer = mem->c = mem->index = 0;
+-	    latt->act_ptr = (int) mem;
++	    latt->act_ptr = (long) mem;
+ 	}
+ 	else mem = (struct memory *) latt->act_ptr;
+ 
+@@ -3507,7 +3507,7 @@ SPECIAL(lattimore)
+ 	{
+ 	    if(!latt->act_ptr) {
+ 		CREATE(mem, struct memory, 1);
+-		ch->act_ptr = (int) mem;
++		ch->act_ptr = (long) mem;
+ 		mem->pointer = mem->c = mem->index = 0;
+ 	    }
+ 	    else mem = (struct memory *) latt->act_ptr;
+@@ -5822,7 +5822,7 @@ SPECIAL(herohunter)
+     /* does our ringwraith have his state info? */
+     if (hunter->act_ptr==0) {
+ 	CREATE(wh, struct wraith_hunt, 1);
+-	hunter->act_ptr = (int) wh;
++	hunter->act_ptr = (long) wh;
+ 	wh->ringnumber=0;
+     } else
+ 	wh = (struct wraith_hunt*)hunter->act_ptr;
+diff --git a/src/structs.h b/src/structs.h
+index 51d3e4e..677734b 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1246,7 +1246,7 @@ struct char_data
+     sh_int  persist;
+     int     old_room;
+ 
+-    int     act_ptr;                      /* numeric argument for the mobile actions */
++    long    act_ptr;                      /* numeric argument for the mobile actions */
+ 
+     struct char_player_data player;       /* Normal data                */
+     struct char_ability_data abilities;   /* Abilities                  */
+diff --git a/src/track.c b/src/track.c
+index 53837af..69a3769 100755
+--- a/src/track.c
++++ b/src/track.c
+@@ -154,7 +154,7 @@ track_path* path_to_char(room_num in_room, struct char_data* ch,
+ /* build a path to a given room */
+ static int same_room_nr(room_num room_nr, void* c_data)
+ {
+-    return room_nr == (int) c_data;
++    return room_nr == (int) (long) c_data;
+ }
+ 
+ track_path* path_to_room(room_num in_room, room_num to_room,

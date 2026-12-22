@@ -1,0 +1,39 @@
+Drop main.c's own extern "C" prototype for select() and include <sys/select.h>.
+
+The prototype was a workaround for 1990s headers. On macOS the system
+declaration carries an assembler label, so a second declaration is a hard
+compile error under clang++; on Linux the header declares the same function.
+No behaviour change.
+
+diff --git a/src/main.c b/src/main.c
+index 75b3b06..c5c3ca4 100755
+--- a/src/main.c
++++ b/src/main.c
+@@ -2,6 +2,7 @@
+ 
+ #include <sys/types.h>
+ #include <sys/time.h>
++#include <sys/select.h>
+ #include <sys/resource.h>
+ #include <stdio.h>
+ #if USE_stdlib
+@@ -48,19 +49,6 @@ static void run_the_game(int port);
+ struct timeval timediff(struct timeval *a, struct timeval *b);
+ struct timeval timeadd(struct timeval *a, struct timeval *b);
+ 
+-#ifdef __cplusplus
+-extern "C"
+-{
+-#endif
+-/* some unix stuff we shouldn't have to declare, but doesn't seem
+-to be anywhere I can find */
+-int select(int width, fd_set* readfds, fd_set* writefds,
+-	   fd_set* exceptfds, struct timeval* timeout);
+-
+-#ifdef __cplusplus
+-};
+-#endif
+-
+ /* local globals */
+ extern int maxdesc, avail_descs, real_avail_descs;
+ 
