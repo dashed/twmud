@@ -1,0 +1,23 @@
+Do not read the orc lattimore's empty memory after a key it ignores.
+
+After a gift, lattimore's give handler reads the giver's entry in the
+orc's memory. A key that is not the crowbar it wants changes no entry,
+and while the orc remembers no one its list of entries is NULL: any
+player who gave it such a key then crashed the server. The handler now
+stops when there is no entry to read; the player sees the same give
+message as before, and nothing else happens, as for any key that is
+not the crowbar.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+index 9f0614b..17a993e 100755
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -3558,6 +3558,8 @@ SPECIAL(lattimore)
+ 	    }
+ 	    /* They gave something to him, and the status was affected,
+ 	       now we set the pointer according to the status value */
++	    if(mem->index >= mem->c)	/* a key he does not want: no one */
++		return(TRUE);		/* remembered yet, nothing to read */
+ 	    if(mem->status[mem->index] < 0) {
+ 		ss_free(latt->player.long_descr);
+ 		latt->player.long_descr = ss_make(lattimore_descs[6]);
