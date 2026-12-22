@@ -1,0 +1,1001 @@
+// Time travel: rewinding the live game, and undoing it, without ever mixing two moments.
+//
+// Source: runner/native/timetravel.c (inside the server) and runner/src/timeline.rs (in `tw`).
+//
+// The design, in five rules:
+//   1. A copy of the server is a fork, taken at the top of the game loop, with its own copy of
+//      lib/. It is frozen: it waits on a private socket to `tw` and does nothing else.
+//   2. Whoever owns the files that are at lib/ is the live server. A copy checks this before it
+//      runs, so the swap of the two directories, which is atomic, decides who is live.
+//   3. To rewind, `tw` freezes the present, swaps the directories, then wakes the past.
+//   4. The present stays frozen until the past is running, and after that it is the undo.
+//   5. A copy whose `tw` is gone runs if it owns lib/, and exits if it does not.
+//
+// The game here is one character and one item, which is enough to duplicate or lose either.
+// A file position stands for everything that a forked copy shares with the live server.
+//
+// Left out: connections (a rewind does not move them, tests cover them), time, a copy that cannot
+// be made (it then does not count), and a computer that loses power before its disk has caught up.
+
+// A server process, live or frozen, together with its own copy of lib/. A name is used again once
+// its process has ended and its files have been dealt with.
+type Proc;
+
+type OnTwDeath =
+// Rule 5.
+    | OwnerRuns
+    | AllExit
+    | AllRun
+
+type Play =
+    | Full
+    // No reading of data files, and the item is never dropped.
+    | Short
+    // For recordings of the real program, which do not show the game.
+    | Hidden
+
+const PLAY: Play;
+// false: the present is killed first, and then the past is resumed.
+const KEEPS_PRESENT: Bool;
+// false: only memory goes back, and lib/ stays as it is.
+const REWINDS_FILES: Bool;
+// false: two renames, one after the other.
+const SWAP_IS_ATOMIC: Bool;
+// false: a resumed copy goes on with the open files that it shares with the server it came from.
+const REOPENS_FILES: Bool;
+// false: a resumed copy stays in the directory that it was in when it was made.
+const MOVES_HOME: Bool;
+// true: a copy is stopped with SIGSTOP, so any SIGCONT wakes it.
+const STOPPED_BY_SIGNAL: Bool;
+// false: when the past does not answer, `tw` wakes the present without killing the past.
+const KILLS_BEFORE_RETURN: Bool;
+const ON_TW_DEATH: OnTwDeath;
+// false: `tw` starts a new server while copies still hold the ports.
+const DROPS_BEFORE_RESTART: Bool;
+// false: the files of an abandoned present are deleted with it.
+const KEEPS_ABANDONED_FILES: Bool;
+
+type Status =
+    | Unused
+    | Running
+    | Frozen
+    | Ended
+
+// What `tw` has sent to a server that it has not read yet. A later order replaces an earlier one.
+type Order =
+    | Nothing
+    | Freeze
+    | Run
+
+type Save =
+    | NoSave
+    // Whether the character has the item.
+    | Saved(Bool)
+
+type Place =
+    | Nowhere
+    | Lib
+    // timeline/, which `tw` deletes when it starts.
+    | Timeline
+    // rewound/, which `tw` never deletes.
+    | Rewound
+
+struct World {
+    // The character is in the game.
+    inside: Bool,
+    // The item, in the room and in the character's hands. Both at once is a duplicate.
+    ground: Bool,
+    carried: Bool,
+}
+
+struct Server {
+    status: Status,
+    world: World,
+    order: Order,
+    // Whose files a relative name such as "players.d/a/anna" leads to.
+    home: Proc,
+    // Whose open file it reads through, and where in it the copy was when it froze.
+    file: Proc,
+    kept_pos: Bool,
+    // What its own files and its file position must be, if nobody else touched them.
+    #save: Save,
+    #pos: Bool,
+    // `tw` ended it, and not a crash or a person.
+    #ended_by_tw: Bool,
+}
+
+struct Tree {
+    save: Save,
+    at: Place,
+}
+
+type Tw =
+    | Idle
+    // past, present
+    | Freezing(Proc, Proc)
+    // lib/ has been moved away and nothing has taken its place. Only without an atomic swap.
+    | HalfSwapped(Proc, Proc)
+    | Swapped(Proc, Proc)
+    | Waking(Proc, Proc)
+    // The rewind failed, and the present goes on.
+    | Returning(Proc)
+    // The server ended. `tw` closes every copy's socket and waits for them to go.
+    | Restarting
+    // A new server boots from lib/. The model stops here.
+    | Restarted
+    | Killed
+
+struct State {
+    servers: Map<Proc, Server>,
+    trees: Map<Proc, Tree>,
+    pos: Map<Proc, Bool>,
+    tw: Tw,
+    live: Proc,
+    undo: Option<Proc>,
+    // rewound/ holds a save of the character from a process whose name is in use again.
+    archived: Bool,
+    #made: Bool,
+    #outside_kill: Bool,
+}
+
+impl State {
+    fn blank(p: Proc) -> Server {
+        Server {
+            status: Unused,
+            world: World {
+                inside: false,
+                ground: false,
+                carried: false,
+            },
+            order: Nothing,
+            home: p,
+            file: p,
+            kept_pos: false,
+            #save: NoSave,
+            #pos: false,
+            #ended_by_tw: false,
+        }
+    }
+
+    action init() -> State {
+        any first: Proc {
+            State {
+                servers:
+                    {
+                        p -> if p == first {
+                            Server {
+                                ..State::blank(p),
+                                status: Running,
+                                world: World {
+                                    inside: false,
+                                    ground: true,
+                                    carried: false,
+                                },
+                            }
+                        } else {
+                            State::blank(p)
+                        } for p: Proc
+                    },
+                trees:
+                    {
+                        p -> Tree {
+                            save: NoSave,
+                            at: if p == first { Lib } else { Nowhere },
+                        } for p: Proc
+                    },
+                pos: { p -> false for p: Proc },
+                tw: Idle,
+                live: first,
+                undo: None,
+                archived: false,
+                #made: false,
+                #outside_kill: false,
+            },
+        }
+    }
+
+    fn with(self, p: Proc, server: Server) -> State {
+        Self {
+            ..self,
+            servers: self.servers.update(p, server),
+        }
+    }
+
+    fn move_tree(self, p: Proc, at: Place) -> State {
+        Self {
+            ..self,
+            trees: self.trees.update(
+                p,
+                Tree {
+                    ..self.trees[p],
+                    at,
+                }
+            ),
+        }
+    }
+
+    // ---- Play. Only a running server does any of this. ----------------------------------------
+
+    fn plays(self, p: Proc) -> Bool {
+        self.servers[p].status == Running && self.tw != Restarted
+    }
+
+    fn in_world(self, p: Proc, world: World) -> State {
+        self.with(
+            p,
+            Server {
+                ..self.servers[p],
+                world,
+            }
+        )
+    }
+
+    action pick_up(self, p: Proc) -> State {
+        let w = self.servers[p].world;
+        require PLAY != Hidden;
+        require self.plays(p) && w.inside && w.ground;
+        self.in_world(
+            p,
+            World {
+                ..w,
+                ground: false,
+                carried: true,
+            }
+        )
+    }
+
+    action drop_item(self, p: Proc) -> State {
+        let w = self.servers[p].world;
+        require PLAY == Full;
+        require self.plays(p) && w.inside && w.carried;
+        self.in_world(
+            p,
+            World {
+                ..w,
+                ground: true,
+                carried: false,
+            }
+        )
+    }
+
+    // SaveChar, by a name relative to the server's current directory.
+    fn saved_by(self, p: Proc) -> State {
+        let s = self.servers[p];
+        let save = Saved(s.world.carried);
+        Self {
+            ..self,
+            trees: self.trees.update(
+                s.home,
+                Tree {
+                    ..self.trees[s.home],
+                    save,
+                }
+            ),
+            #made: true,
+        }.with(
+            p,
+            Server {
+                ..s,
+                #save: save,
+            }
+        )
+    }
+
+    action save(self, p: Proc) -> State {
+        require PLAY == Full;
+        require self.plays(p) && self.servers[p].world.inside;
+        self.saved_by(p)
+    }
+
+    action quit(self, p: Proc) -> State {
+        let w = self.servers[p].world;
+        require PLAY != Hidden;
+        require self.plays(p) && w.inside;
+        self.saved_by(p).in_world(
+            p,
+            World {
+                ..w,
+                inside: false,
+                carried: false,
+            }
+        )
+    }
+
+    // A new character starts with nothing.
+    action log_in(self, p: Proc) -> State {
+        let w = self.servers[p].world;
+        require PLAY != Hidden;
+        require self.plays(p) && !w.inside;
+        self.in_world(
+            p,
+            World {
+                ..w,
+                inside: true,
+                carried: self.trees[self.servers[p].home].save == Saved(true),
+            }
+        )
+    }
+
+    // Read on in a data file that stays open, such as tinyworld.obj.
+    action read_data(self, p: Proc) -> State {
+        let s = self.servers[p];
+        require PLAY == Full;
+        require self.plays(p);
+        let now = !self.pos[s.file];
+        Self {
+            ..self,
+            pos: self.pos.update(s.file, now),
+        }.with(
+            p,
+            Server {
+                ..s,
+                #pos: now,
+            }
+        )
+    }
+
+    // ---- Freezing and running -----------------------------------------------------------------
+
+    // At the top of the game loop: copy lib/, fork, and tell `tw`.
+    action snapshot(self, p: Proc, copy: Proc) -> State {
+        let s = self.servers[p];
+        require self.tw == Idle && p == self.live && s.status == Running;
+        require self.servers[copy].status == Unused;
+        Self {
+            ..self,
+            trees: self.trees.update(
+                copy,
+                Tree {
+                    save: self.trees[s.home].save,
+                    at: Timeline,
+                }
+            ),
+        }.with(
+            copy,
+            Server {
+                ..s,
+                status: Frozen,
+                order: Nothing,
+                kept_pos: self.pos[s.file],
+            }
+        )
+    }
+
+    // The live server reads the order at the top of the game loop.
+    action freeze(self, p: Proc) -> State {
+        let s = self.servers[p];
+        require s.status == Running && s.order == Freeze;
+        self.with(
+            p,
+            Server {
+                ..s,
+                status: Frozen,
+                order: Nothing,
+                kept_pos: self.pos[s.file],
+            }
+        )
+    }
+
+    fn owns_lib(self, p: Proc) -> Bool {
+        self.trees[p].at == Lib
+    }
+
+    // What a copy does to become the live server.
+    fn resumed(self, p: Proc) -> State {
+        let s = self.servers[p];
+        let at_lib = { q for q: Proc if self.owns_lib(q) };
+        Self {
+            ..self,
+            pos: if REOPENS_FILES { self.pos.update(p, s.kept_pos) } else { self.pos },
+        }.with(
+            p,
+            Server {
+                ..s,
+                status: Running,
+                order: Nothing,
+                home: if MOVES_HOME && at_lib != {} { choose q in at_lib { true } } else { s.home },
+                file: if REOPENS_FILES { p } else { s.file },
+            }
+        )
+    }
+
+    action run(self, p: Proc) -> State {
+        let s = self.servers[p];
+        require s.order == Run && s.status in {Running, Frozen};
+        if s.status == Frozen && (self.owns_lib(p) || !REWINDS_FILES) {
+            self.resumed(p)
+        } else {
+            // It runs already, or lib/ is not its own.
+            self.with(
+                p,
+                Server {
+                    ..s,
+                    order: Nothing,
+                }
+            )
+        }
+    }
+
+    // `tw` is gone, or has closed the socket: the copy reads the end of the file.
+    action socket_closes(self, p: Proc) -> State {
+        let s = self.servers[p];
+        require self.tw in {Killed, Restarting};
+        require s.status == Frozen && s.order == Nothing;
+        let runs = match ON_TW_DEATH {
+            OwnerRuns => self.tw == Killed && self.owns_lib(p),
+            AllExit => false,
+            AllRun => true,
+        };
+        if runs {
+            self.resumed(p)
+        } else {
+            self.with(
+                p,
+                Server {
+                    ..s,
+                    status: Ended,
+                }
+            )
+        }
+    }
+
+    // SIGCONT from a person, or from the kernel, which sends it to the stopped processes of a
+    // group that loses its parent.
+    action stray_signal(self, p: Proc) -> State {
+        require STOPPED_BY_SIGNAL;
+        require self.servers[p].status == Frozen;
+        self.resumed(p)
+    }
+
+    // A crash, SIGKILL, or the memory limit, at any time.
+    action dies(self, p: Proc) -> State {
+        require self.servers[p].status in {Running, Frozen};
+        Self {
+            ..self,
+            #outside_kill: true,
+        }.with(
+            p,
+            Server {
+                ..self.servers[p],
+                status: Ended,
+            }
+        )
+    }
+
+    // ---- `tw` rewinds, or undoes a rewind: the undo is the frozen present of the last one -------
+
+    fn tell(self, p: Proc, order: Order) -> State {
+        if self.servers[p].status in {Running, Frozen} {
+            self.with(
+                p,
+                Server {
+                    ..self.servers[p],
+                    order,
+                }
+            )
+        } else {
+            self
+        }
+    }
+
+    fn ended_by_tw(self, p: Proc) -> State {
+        self.with(
+            p,
+            Server {
+                ..self.servers[p],
+                status: Ended,
+                order: Nothing,
+                #ended_by_tw: true,
+            }
+        )
+    }
+
+    fn go(self, tw: Tw) -> State {
+        Self {
+            ..self,
+            tw,
+        }
+    }
+
+    action rewind(self, past: Proc) -> State {
+        require self.tw == Idle;
+        require self.servers[past].status == Frozen;
+        require self.servers[self.live].status == Running;
+        let next = self.go(Freezing(past, self.live));
+        if KEEPS_PRESENT { next.tell(self.live, Freeze) } else { next.ended_by_tw(self.live) }
+    }
+
+    action swap(self) -> State {
+        match self.tw {
+            Freezing(past, present) => {
+                require self.servers[present].status == (if KEEPS_PRESENT { Frozen } else { Ended });
+                require self.servers[past].status == Frozen;
+                if !REWINDS_FILES {
+                    self.go(Swapped(past, present))
+                } else if SWAP_IS_ATOMIC {
+                    self.move_tree(present, Rewound).move_tree(past, Lib).go(Swapped(past, present))
+                } else {
+                    self.move_tree(present, Rewound).go(HalfSwapped(past, present))
+                }
+            },
+            HalfSwapped(past, present) => self.move_tree(past, Lib).go(Swapped(past, present)),
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    action wake(self) -> State {
+        match self.tw {
+            Swapped(past, present) => self.tell(past, Run).go(Waking(past, present)),
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    // The past says that it runs.
+    action arrive(self) -> State {
+        match self.tw {
+            Waking(past, present) => {
+                require self.servers[past].status == Running;
+                Self {
+                    ..self,
+                    tw: Idle,
+                    live: past,
+                    undo: if self.servers[present].status == Frozen { Some(present) } else { None },
+                }
+            },
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    // The past did not answer in time. It may be running all the same.
+    action give_up_on_past(self) -> State {
+        match self.tw {
+            Waking(past, present) => {
+                require self.servers[past].status in {Running, Frozen};
+                if KILLS_BEFORE_RETURN { self.ended_by_tw(past) } else { self.back_to(past, present) }
+            },
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    // The past's files stay in rewound/, because it may have run for a moment.
+    fn back_to(self, past: Proc, present: Proc) -> State {
+        let next = if REWINDS_FILES && self.owns_lib(past) {
+            self.move_tree(past, Rewound).move_tree(present, Lib)
+        } else {
+            self
+        };
+        next.tell(present, Run).go(Returning(present))
+    }
+
+    action past_is_gone(self) -> State {
+        match self.tw {
+            Freezing(past, present) => {
+                require self.servers[past].status == Ended;
+                self.back_to(past, present)
+            },
+            Swapped(past, present) => {
+                require self.servers[past].status == Ended;
+                self.back_to(past, present)
+            },
+            Waking(past, present) => {
+                require self.servers[past].status == Ended;
+                self.back_to(past, present)
+            },
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    // The present is stuck and does not freeze in time.
+    action give_up_on_present(self) -> State {
+        match self.tw {
+            Freezing(past, present) => {
+                require self.servers[present].status in {Running, Frozen};
+                self.back_to(past, present)
+            },
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    action returned(self) -> State {
+        match self.tw {
+            Returning(present) => {
+                require self.servers[present].status == Running;
+                require self.servers[present].order == Nothing;
+                self.go(Idle)
+            },
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    // ---- `tw` does its other work ----------------------------------------------------------------
+
+    // To save memory. Any copy may go, the undo too.
+    action drop_copy(self, p: Proc) -> State {
+        require self.tw == Idle;
+        require self.servers[p].status == Frozen;
+        Self {
+            ..self,
+            undo: if self.undo == Some(p) { None } else { self.undo },
+        }.ended_by_tw(p)
+    }
+
+    // Delete the files of a copy that never ran. Those of an abandoned present stay in rewound/.
+    action clear(self, p: Proc) -> State {
+        require self.tw == Idle;
+        require self.servers[p].status == Ended;
+        require !self.owns_lib(p);
+        let tree = self.trees[p];
+        let keeps = tree.at == Rewound && KEEPS_ABANDONED_FILES && tree.save != NoSave;
+        Self {
+            ..self,
+            trees: self.trees.update(
+                p,
+                Tree {
+                    save: NoSave,
+                    at: Nowhere,
+                }
+            ),
+            undo: if self.undo == Some(p) { None } else { self.undo },
+            archived: self.archived || keeps,
+        }.with(p, State::blank(p))
+    }
+
+    // Whose end `tw` treats as the end of the game. During a swap, that of the present is not.
+    fn watched(self) -> Option<Proc> {
+        match self.tw {
+            Idle => Some(self.live),
+            Freezing(_, present) => if KEEPS_PRESENT { Some(present) } else { None },
+            Returning(present) => Some(present),
+            _ => None,
+        }
+    }
+
+    // The live server has ended.
+    action server_is_gone(self) -> State {
+        require exists p: Proc {
+            self.watched() == Some(p)
+            && self.servers[p].status == Ended
+        };
+        self.go(Restarting)
+    }
+
+    action restart(self) -> State {
+        require self.tw == Restarting;
+        require !DROPS_BEFORE_RESTART || all p: Proc {
+            self.servers[p].status in {Unused, Ended}
+        };
+        self.go(Restarted)
+    }
+
+    action tw_is_killed(self) -> State {
+        require !(self.tw in {Restarted, Killed});
+        self.go(Killed)
+    }
+
+    action next(self) -> State {
+        any {
+            any p: Proc {
+                self.pick_up(p),
+                self.drop_item(p),
+                self.save(p),
+                self.quit(p),
+                self.log_in(p),
+                self.read_data(p),
+                self.freeze(p),
+                self.run(p),
+                self.socket_closes(p),
+                self.stray_signal(p),
+                self.dies(p),
+                self.rewind(p),
+                self.drop_copy(p),
+                self.clear(p),
+                any copy: Proc {
+                    self.snapshot(p, copy)
+                },
+            },
+            self.swap(),
+            self.wake(),
+            self.arrive(),
+            self.give_up_on_past(),
+            self.past_is_gone(),
+            self.give_up_on_present(),
+            self.returned(),
+            self.server_is_gone(),
+            self.restart(),
+            self.tw_is_killed(),
+        }
+    }
+
+    // ---- Rules --------------------------------------------------------------------------------
+
+    // A frozen copy plays no game, takes no players and saves nobody, because only a running
+    // server does, and there is never a second one.
+    fn one_live_server(self) -> Bool {
+        all p: Proc,
+        q: Proc {
+            self.servers[p].status == Running && self.servers[q].status == Running ==> p == q
+        }
+    }
+
+    // The memory, the save files and the file positions of the live server are of one moment.
+    fn one_moment(self) -> Bool {
+        all p: Proc {
+            let s = self.servers[p];
+            s.status == Running
+            ==> self.trees[s.home].save == s.#save && self.pos[s.file] == s.#pos
+        }
+    }
+
+    // Whatever happens, lib/ is there, and is what one server wrote. So is every frozen copy's.
+    fn files_are_whole(self) -> Bool {
+        exists p: Proc {
+            self.owns_lib(p)
+        }
+        && all p: Proc {
+            self.trees[p].at != Nowhere ==> self.trees[p].save == self.servers[p].#save
+        }
+    }
+
+    // A copy that runs again, also as an undo, is exactly where it was.
+    fn wakes_where_it_froze(self, next: State) -> Bool {
+        all p: Proc {
+            let was = self.servers[p];
+            let now = next.servers[p];
+            was.status == Frozen
+            && now.status == Running
+            ==> now.world == was.world
+            && next.pos[now.file] == was.#pos
+            && next.trees[now.home].save == was.#save
+        }
+    }
+
+    // `tw` does not end the present before the past runs.
+    fn there_is_a_way_back(self) -> Bool {
+        match self.tw {
+            Freezing(past, present) => self.can_return(past, present),
+            HalfSwapped(past, present) => self.can_return(past, present),
+            Swapped(past, present) => self.can_return(past, present),
+            Waking(past, present) => self.can_return(past, present),
+            _ => true,
+        }
+    }
+
+    fn can_return(self, past: Proc, present: Proc) -> Bool {
+        self.servers[past].status == Running || !self.servers[present].#ended_by_tw
+    }
+
+    // Killing `tw`, even in the middle of a rewind, does not end the game. There is one exception:
+    // the past did not answer, `tw` has killed it, and is itself killed before it can swap the
+    // directories back. Then nobody runs, and lib/ and rewound/ hold the two moments, both whole.
+    // Swapping back first would be worse, because the past may be running after all.
+    fn game_outlives_tw(self) -> Bool {
+        self.tw == Killed
+        && !self.#outside_kill
+        && !exists p: Proc {
+            self.owns_lib(p) && self.servers[p].#ended_by_tw
+        }
+        && all p: Proc {
+            self.servers[p].status != Frozen
+        }
+        ==> exists p: Proc {
+            self.servers[p].status == Running
+        }
+    }
+
+    // No copy holds the ports or the lock when a new server starts.
+    fn restart_finds_ports_free(self) -> Bool {
+        self.tw == Restarted ==> all p: Proc {
+            self.servers[p].status in {Unused, Ended}
+        }
+    }
+
+    fn no_item_twice(self) -> Bool {
+        all p: Proc {
+            let s = self.servers[p];
+            let in_file = !s.world.inside && self.trees[s.home].save == Saved(true);
+            s.status == Running && s.world.ground ==> !s.world.carried && !in_file
+        }
+    }
+
+    // A character who was ever saved is still in some file on the disk.
+    fn no_character_lost(self) -> Bool {
+        self.#made ==> self.archived || exists p: Proc {
+            self.trees[p].at != Nowhere && self.trees[p].save != NoSave
+        }
+    }
+
+    // Not a rule: it is false once an undo is under way, which shows that the model gets that far.
+    fn never_undoes(self) -> Bool {
+        match self.tw {
+            Waking(past, _) => self.undo != Some(past),
+            _ => true,
+        }
+    }
+}
+
+// ---- The design --------------------------------------------------------------------------------
+
+model design {
+    const PLAY = Full;
+    const KEEPS_PRESENT = true;
+    const REWINDS_FILES = true;
+    const SWAP_IS_ATOMIC = true;
+    const REOPENS_FILES = true;
+    const MOVES_HOME = true;
+    const STOPPED_BY_SIGNAL = false;
+    const KILLS_BEFORE_RETURN = true;
+    const ON_TW_DEATH = OwnerRuns;
+    const DROPS_BEFORE_RESTART = true;
+    const KEEPS_ABANDONED_FILES = true;
+    type Proc = {p1, p2};
+    symmetry = [Proc];
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::one_live_server,
+        State::one_moment,
+        State::files_are_whole,
+        State::there_is_a_way_back,
+        State::game_outlives_tw,
+        State::restart_finds_ports_free,
+        State::no_item_twice,
+        State::no_character_lost,
+    ];
+    step_properties = [State::wakes_where_it_froze];
+    deadlock = false;
+}
+
+// The present, the undo and one more copy.
+model design_three {
+    ..design;
+    const PLAY = Short;
+    type Proc = {p1, p2, p3};
+}
+
+model witness_undo {
+    ..design;
+    invariants = [State::never_undoes];
+    expect = invariant(State::never_undoes);
+}
+
+// ---- For checking recordings of the real `tw` with `spock trace` ----------------------------------------
+
+// A recording names what `tw` does, and after each step says where each server's files are (found
+// by the number of the directory on the disk, not by its name) and which servers have ended.
+model trace_design {
+    ..design;
+    const PLAY = Hidden;
+    type Proc = {p1, p2, p3, p4, p5, p6, p7, p8};
+    symmetry = [];
+    hidden = [
+        State::freeze,
+        State::run,
+        State::socket_closes,
+        State::dies,
+    ];
+}
+
+// ---- What happened in the first experiments ----------------------------------------------------------
+
+// The live server read on in tinyworld.obj while its copy was frozen. The copy went on from the
+// wrong place in the file and crashed in make_object.
+model bug_shared_file_positions {
+    ..design;
+    const REOPENS_FILES = false;
+    invariants = [State::one_moment];
+    step_properties = [];
+    expect = invariant(State::one_moment);
+}
+
+// The live server was killed and then its copy was resumed. The copy had been made inside a signal
+// handler and died at once, so there was nobody left.
+model bug_present_killed_first {
+    ..design;
+    const KEEPS_PRESENT = false;
+    invariants = [State::there_is_a_way_back];
+    expect = invariant(State::there_is_a_way_back);
+}
+
+// ---- Deliberate mistakes, at least one for each rule -----------------------------------------------------
+
+model bug_any_signal_wakes_a_copy {
+    ..design;
+    const STOPPED_BY_SIGNAL = true;
+    invariants = [State::one_live_server];
+    step_properties = [];
+    expect = invariant(State::one_live_server);
+}
+
+model bug_all_copies_run_when_tw_dies {
+    ..design;
+    const ON_TW_DEATH = AllRun;
+    invariants = [State::one_live_server];
+    step_properties = [];
+    expect = invariant(State::one_live_server);
+}
+
+model bug_all_copies_exit_when_tw_dies {
+    ..design;
+    const ON_TW_DEATH = AllExit;
+    invariants = [State::game_outlives_tw];
+    expect = invariant(State::game_outlives_tw);
+}
+
+model bug_present_woken_beside_the_past {
+    ..design;
+    const KILLS_BEFORE_RETURN = false;
+    invariants = [State::one_live_server];
+    expect = invariant(State::one_live_server);
+}
+
+model bug_only_memory_goes_back {
+    ..design;
+    const REWINDS_FILES = false;
+    invariants = [State::one_moment];
+    step_properties = [];
+    expect = invariant(State::one_moment);
+}
+
+// The same mistake, as a player would meet it.
+model bug_only_memory_goes_back_duplicates {
+    ..bug_only_memory_goes_back;
+    invariants = [State::no_item_twice];
+    expect = invariant(State::no_item_twice);
+}
+
+model bug_copy_runs_in_the_wrong_directory {
+    ..design;
+    const MOVES_HOME = false;
+    invariants = [State::files_are_whole];
+    step_properties = [];
+    expect = invariant(State::files_are_whole);
+}
+
+model bug_wakes_elsewhere {
+    ..design;
+    const REWINDS_FILES = false;
+    invariants = [];
+    expect = step_property(State::wakes_where_it_froze);
+}
+
+model bug_two_renames {
+    ..design;
+    const SWAP_IS_ATOMIC = false;
+    invariants = [State::files_are_whole];
+    expect = invariant(State::files_are_whole);
+}
+
+model bug_restart_beside_copies {
+    ..design;
+    const DROPS_BEFORE_RESTART = false;
+    invariants = [State::restart_finds_ports_free];
+    expect = invariant(State::restart_finds_ports_free);
+}
+
+model bug_abandoned_files_deleted {
+    ..design;
+    const KEEPS_ABANDONED_FILES = false;
+    invariants = [State::no_character_lost];
+    expect = invariant(State::no_character_lost);
+}
