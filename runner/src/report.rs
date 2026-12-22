@@ -86,6 +86,14 @@ struct Leak {
     stack: Vec<Frame>,
 }
 
+/// `==51156==ERROR: ...` as `ERROR: ...`.
+fn strip_pid(line: &str) -> &str {
+    line.strip_prefix("==")
+        .and_then(|rest| rest.split_once("=="))
+        .filter(|(pid, _)| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(line, |(_, rest)| rest)
+}
+
 /// `Direct leak of 19448 byte(s) in 1390 object(s) allocated from:`
 fn parse_leak_header(line: &str) -> Option<(bool, u64, u64)> {
     let (direct, rest) = if let Some(rest) = line.strip_prefix("Direct leak of ") {
@@ -120,12 +128,16 @@ fn parse_log(text: &str, logs: &mut Logs) {
                 .unwrap_or_default()
                 .trim()
                 .to_string();
-            let mut report = vec![Line::Text(line.trim().to_string())];
+            let mut report = vec![Line::Text(strip_pid(line.trim()).to_string())];
             while i < lines.len() {
                 let l = lines[i];
                 i += 1;
                 if l.starts_with("SUMMARY: ") {
                     break;
+                }
+                // Register dumps say little in a report.
+                if l.contains("Register values:") || l.trim_start().starts_with("x[") {
+                    continue;
                 }
                 // Shadow-byte legends repeat in every report and say little here.
                 if l.starts_with("Shadow bytes around") {
@@ -139,7 +151,7 @@ fn parse_log(text: &str, logs: &mut Logs) {
                         let n = n.split(' ').next().and_then(|n| n.parse().ok());
                         Line::Frame(n.unwrap_or(0), frame)
                     }
-                    _ => Line::Text(l.trim_end().to_string()),
+                    _ => Line::Text(strip_pid(l.trim_end()).to_string()),
                 });
             }
             logs.asan.push(AsanError {
@@ -677,6 +689,8 @@ READ of size 1 at 0x6020 thread T0
     #0 0x000104a00010  ({BIN}:arm64+0x100000010)
     #1 0x000104a00020  ({BIN}:arm64+0x100000020)
 
+==77==Register values:
+x[0] = 0x0000000000000004   x[1] = 0x0000000000000000
 freed by thread T0 here:
     #0 0x000105cf10f8  (/opt/llvm/libclang_rt.asan_osx_dynamic.dylib:arm64+0x550f8)
     #1 0x000104a00030  ({BIN}:arm64+0x100000030)
@@ -803,6 +817,11 @@ SUMMARY: AddressSanitizer: 108 byte(s) leaked in 11 allocation(s).
         assert!(errors < ub && ub < leaks && leaks < memory, "{text}");
 
         assert!(text.contains("[1x] heap-use-after-free at "), "{text}");
+        assert!(
+            text.contains("      ERROR: AddressSanitizer: heap-use-after-free"),
+            "{text}"
+        );
+        assert!(!text.contains("x[0]") && !text.contains("==77=="), "{text}");
         assert!(
             text.contains("108 bytes in 11 object(s) at 1 allocation site(s)"),
             "{text}"

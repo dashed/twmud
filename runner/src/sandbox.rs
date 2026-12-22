@@ -113,7 +113,13 @@ fn sanitizer_env(logs: &Path, leaks: bool) -> Vec<(String, String)> {
     vec![
         (
             "ASAN_OPTIONS".into(),
-            format!("{common}:detect_leaks={}:print_summary=1", u8::from(leaks)),
+            // allow_user_segv_handler=0: the game installs its own SIGSEGV handler
+            // (panic_save), which would hide ASan's report of the crash. In the
+            // sandbox the stack matters more than saving disposable characters.
+            format!(
+                "{common}:detect_leaks={}:print_summary=1:allow_user_segv_handler=0",
+                u8::from(leaks)
+            ),
         ),
         (
             "UBSAN_OPTIONS".into(),
