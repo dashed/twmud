@@ -1,0 +1,307 @@
+Keep every 4-byte field in player, mail and object files 4 bytes wide on 64-bit
+systems.
+
+The code read dwords through getdword((long*)&field). With an 8-byte long that
+writes 8 bytes into 4-byte fields (corrupting the neighbouring field), and
+putdword wrote whatever a long held. putdword now writes 32 bits, and typed
+getdword overloads read 32 bits into int, unsigned int, long, unsigned long and
+long long fields: signed targets are sign-extended; unsigned and 64-bit targets
+are zero-extended, which is what the old casts gave on a 32-bit build. The
+(long*) casts are removed in db.player.c and mail.c.
+Tested: every original save file reads back and rewrites byte-for-byte
+(the two truncated files excepted) and new characters round-trip.
+
+diff --git a/src/db.h b/src/db.h
+index 1e26a67..424a708 100755
+--- a/src/db.h
++++ b/src/db.h
+@@ -389,7 +389,11 @@ int putobject(struct obj_data* obj, int pos, int own,
+ 	            object_map* map, FILE* fp, FILE *eqfp);
+ 
+ int putdword(long word, FILE* fp);
++int getdword(int* word, FILE* fp);
++int getdword(unsigned int* word, FILE* fp);
+ int getdword(long* word, FILE* fp);
++int getdword(long long* word, FILE* fp);
++int getdword(unsigned long* word, FILE* fp);
+ int putsstring(const sstring_t* string, FILE* fp);
+ int getsstring(sstring_t** string, FILE* fp);
+ 
+diff --git a/src/db.player.c b/src/db.player.c
+index 851042b..d8781a6 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -370,16 +370,50 @@ int getwordarray(short* array, size_t len, FILE* fp)
+     return fread(array, sizeof(*array), len, fp) != len;
+ }
+ 
++/* A dword is 32 bits on disk, as written by the original 32-bit builds,
++   whatever sizeof(long) is here.  Signed targets are sign-extended;
++   unsigned and 64-bit ones are zero-extended, which is what the old
++   (long*) casts into a zeroed 64-bit field produced. */
+ int putdword(long word, FILE* fp)
+ {
+-    return fwrite(&word, sizeof(word), 1, fp) != 1;
++    int w32 = (int) word;
++    return fwrite(&w32, sizeof(w32), 1, fp) != 1;
+ }
+ 
+-int getdword(long* word, FILE* fp)
++int getdword(int* word, FILE* fp)
++{
++    return fread(word, sizeof(*word), 1, fp) != 1;
++}
++
++int getdword(unsigned int* word, FILE* fp)
+ {
+     return fread(word, sizeof(*word), 1, fp) != 1;
+ }
+ 
++int getdword(unsigned long* word, FILE* fp)
++{
++    int w32;
++    if (fread(&w32, sizeof(w32), 1, fp) != 1) return 1;
++    *word = (unsigned int) w32;
++    return 0;
++}
++
++int getdword(long long* word, FILE* fp)
++{
++    unsigned int w32;
++    if (fread(&w32, sizeof(w32), 1, fp) != 1) return 1;
++    *word = w32;
++    return 0;
++}
++
++int getdword(long* word, FILE* fp)
++{
++    int w32;
++    if (fread(&w32, sizeof(w32), 1, fp) != 1) return 1;
++    *word = w32;
++    return 0;
++}
++
+ int putsstring(const sstring_t* string, FILE* fp)
+ {
+     size_t len;
+@@ -689,14 +723,14 @@ int getpoints(struct char_point_data* points, FILE* fp, int version)
+        (getword((sh_int*)&points->hit, fp) ||
+ 	getword((sh_int*)&points->max_hit, fp))) ||
+       ((version >= 30) &&
+-       (getdword((long*)&points->hit, fp) ||
+-	getdword((long*)&points->max_hit, fp)))) ||
++       (getdword(&points->hit, fp) ||
++	getdword(&points->max_hit, fp)))) ||
+      getword(&points->move, fp) ||
+      getword(&points->max_move, fp) ||
+      getword(&points->armor, fp) ||
+-     getdword((long*) &points->gold, fp) ||
+-     getdword((long*) &points->bankgold, fp) ||
+-     getdword((long*)&points->exp, fp) ||
++     getdword(&points->gold, fp) ||
++     getdword(&points->bankgold, fp) ||
++     getdword(&points->exp, fp) ||
+      (((version < 30) &&
+        (getbyte((sbyte*)&points->hitroll, fp) ||
+ 	getbyte((sbyte*)&points->damroll, fp)) ||
+@@ -704,10 +738,10 @@ int getpoints(struct char_point_data* points, FILE* fp, int version)
+ 	(getword(&points->hitroll, fp) ||
+ 	 getword(&points->damroll, fp))) ||
+        ((version > 31) &&
+-	( getdword((long*) &points->bhsize_mod, fp) ||
+-	  getdword((long*) &points->bhnum_mod, fp))) ||
++	( getdword(&points->bhsize_mod, fp) ||
++	  getdword(&points->bhnum_mod, fp))) ||
+        ((version > 32) && 
+-	( getdword((long*) &points->hero_points, fp)	
++	( getdword(&points->hero_points, fp)	
+ 	  )))))
+       return 1;
+    
+@@ -790,20 +824,20 @@ int getobject(struct obj_data** objP, struct obj_data* cont,
+     
+     if(getword(&tmpl.item_number, fp) ||
+        ((fv > 0) && getbyte(&tmpl.obj_flags.type_flag, fp)) ||
+-       getdword((long*) &tmpl.obj_flags.wear_flags, fp) ||
+-       getdword((long*) &tmpl.obj_flags.value[0], fp) ||
+-       getdword((long*) &tmpl.obj_flags.value[1], fp) ||
+-       getdword((long*) &tmpl.obj_flags.value[2], fp) ||
+-       getdword((long*) &tmpl.obj_flags.value[3], fp) ||
+-       getdword((long*) &tmpl.obj_flags.extra_flags, fp) ||
+-       getdword((long*) &tmpl.obj_flags.weight, fp) ||
+-       getdword((long*) &tmpl.obj_flags.timer, fp) ||
++       getdword(&tmpl.obj_flags.wear_flags, fp) ||
++       getdword(&tmpl.obj_flags.value[0], fp) ||
++       getdword(&tmpl.obj_flags.value[1], fp) ||
++       getdword(&tmpl.obj_flags.value[2], fp) ||
++       getdword(&tmpl.obj_flags.value[3], fp) ||
++       getdword(&tmpl.obj_flags.extra_flags, fp) ||
++       getdword(&tmpl.obj_flags.weight, fp) ||
++       getdword(&tmpl.obj_flags.timer, fp) ||
+        ((fv < 8) && getdword(&ljunk, fp)) ||
+-       ((fv > 1) && getdword((long *) &tmpl.obj_flags.cost_per_day, fp)) ||
+-       ((fv > 22) && getdword((long *) &tmpl.obj_flags.level, fp)) ||
+-       ((fv > 22) && getdword((long *) &tmpl.obj_flags.durability, fp)) ||
+-       ((fv > 22) && getdword((long *) &tmpl.obj_flags.encumbrance, fp)) ||
+-       ((fv > 25) && getdword((long *) &tmpl.obj_flags.no_loot, fp)) ||
++       ((fv > 1) && getdword(&tmpl.obj_flags.cost_per_day, fp)) ||
++       ((fv > 22) && getdword(&tmpl.obj_flags.level, fp)) ||
++       ((fv > 22) && getdword(&tmpl.obj_flags.durability, fp)) ||
++       ((fv > 22) && getdword(&tmpl.obj_flags.encumbrance, fp)) ||
++       ((fv > 25) && getdword(&tmpl.obj_flags.no_loot, fp)) ||
+        getsstring(&tmpl.name, fp) ||
+        getsstring(&tmpl.short_description, fp) ||
+        getsstring(&tmpl.description, fp) ||
+@@ -820,7 +854,7 @@ int getobject(struct obj_data** objP, struct obj_data* cont,
+     for(i = 0 ; i < MAX_OBJ_AFFECT ; ++i)
+     {
+ 	if(getword(&tmpl.affected[i].location, fp) ||
+-	   getdword((long*) &tmpl.affected[i].modifier, fp))
++	   getdword(&tmpl.affected[i].modifier, fp))
+ 	    return 1;
+     }
+ 
+@@ -1063,7 +1097,7 @@ int getcorpse(FILE* fp)
+ 
+     if(getword(&count, fp) ||
+        getword((short *) &file_version, fp) ||
+-       getdword((long *) &roomn, fp) ||
++       getdword(&roomn, fp) ||
+        getsstring(&cname, fp))
+ 	return 1;
+ 
+@@ -1384,19 +1418,19 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+     else
+       tongues = 3;
+ 
+-    if(((file_version > 27) && getdword((long*) &tongues, fp)) ||
++    if(((file_version > 27) && getdword(&tongues, fp)) ||
+        getbytearray((char *) ch->player.talks, tongues, fp) ||
+-       getdword((long*) &ch->rent_cost, fp) ||
++       getdword(&ch->rent_cost, fp) ||
+        getsstring(&ch->player.name, fp) ||
+        getsstring(&ch->player.short_descr, fp) ||
+        getsstring(&ch->player.description, fp) ||
+        getsstring(&ch->player.title, fp) ||
+        getstring(&ch->pwd, fp) ||
+-       getdword((long*) &ch->player.time.birth, fp) ||
+-       getdword((long*) &ch->player.time.played, fp) ||
+-       getdword((long*) &ch->player.time.logon, fp) ||
+-       getdword((long*) &GET_HOME(ch), fp) ||
+-       ((file_version > 2) && getdword((long*) &ch->in_room, fp)) ||
++       getdword(&ch->player.time.birth, fp) ||
++       getdword(&ch->player.time.played, fp) ||
++       getdword(&ch->player.time.logon, fp) ||
++       getdword(&GET_HOME(ch), fp) ||
++       ((file_version > 2) && getdword(&ch->in_room, fp)) ||
+        getbyte((char*) &GET_WEIGHT(ch), fp) ||
+        getbyte((char*) &GET_HEIGHT(ch), fp) ||
+        getbyte((char*) &GET_SEX(ch), fp) ||
+@@ -1409,9 +1443,9 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+        getword(&GET_RACE(ch), fp) ||
+        getabilities(&ch->abilities, fp) ||
+        getpoints(&ch->points, fp, file_version) ||
+-       getdword((long*) &ch->specials.alignment, fp) ||
++       getdword(&ch->specials.alignment, fp) ||
+        getbyte((char*) &ch->specials.spells_to_learn, fp) ||
+-       getdword((long*) &ch->specials.flags, fp) ||
++       getdword(&ch->specials.flags, fp) ||
+        getbyte(&ch->invis_level, fp) ||
+        ((file_version > 20) && getbyte(&ch->player.trust, fp)) ||
+        getskills(ch, fp) ||
+@@ -1425,7 +1459,7 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+        getstring((char**) &ch->specials.prompt, fp) ||
+        getbyte((char*)&(GET_GUILD(ch)), fp) ||
+        getbyte((char*) &(GET_GUILD_LEVEL(ch)), fp) ||
+-       ((file_version > 3) && getdword((long*) &ch->channels, fp)) ||
++       ((file_version > 3) && getdword(&ch->channels, fp)) ||
+        ((file_version > 9) && getstring(&ch->specials.hostname, fp)) ||
+        ((file_version > 11) && getbyte(&ch->res_info.valid, fp)) ||
+        (ch->res_info.valid &&
+@@ -1437,20 +1471,20 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+        ((file_version > 17) &&
+         (getbyte(&ch->player.mother, fp) ||
+ 	 getbyte(&ch->player.father, fp) ||
+-	 getdword((long*) &ch->player.upbringing, fp) || 
++	 getdword(&ch->player.upbringing, fp) || 
+          getbyte(&ch->player.age12, fp) ||
+          getbyte(&ch->player.age13, fp) ||
+          getbyte(&ch->player.age14, fp))) ||
+-         ((file_version > 21) && getdword((long *) &ch->player.guildinfo.guildnumber, fp)) || 
+-         ((file_version > 21) && getdword((long *) &ch->player.guildinfo.guildflags, fp)) ||
+-         ((file_version > 21) && getdword((long *) &ch->player.guildinfo.spare, fp)) ||
+-	    ((file_version > 23) && getdword((long *) &ch->player.godinfo.position,fp)) ||
+-	    ((file_version > 23) && getdword((long *) &ch->player.godinfo.cmdset,fp)) ||
+-         ((file_version > 24) && getdword((long *) &ch->log_flags, fp)) ||
+-	 ((file_version > 25) && getdword((long *) &ch->player.pkillinfo.flags, fp)) ||
+-	 ((file_version > 25) && getdword((long *) &ch->player.pkillinfo.count, fp)) ||
+-	 ((file_version > 25) && getdword((long *) &ch->player.pkillinfo.killed, fp)) ||
+-         ((file_version > 26) && getdword((long *) &ch->player.hpsystem, fp)) ||
++         ((file_version > 21) && getdword(&ch->player.guildinfo.guildnumber, fp)) || 
++         ((file_version > 21) && getdword(&ch->player.guildinfo.guildflags, fp)) ||
++         ((file_version > 21) && getdword(&ch->player.guildinfo.spare, fp)) ||
++	    ((file_version > 23) && getdword(&ch->player.godinfo.position,fp)) ||
++	    ((file_version > 23) && getdword(&ch->player.godinfo.cmdset,fp)) ||
++         ((file_version > 24) && getdword(&ch->log_flags, fp)) ||
++	 ((file_version > 25) && getdword(&ch->player.pkillinfo.flags, fp)) ||
++	 ((file_version > 25) && getdword(&ch->player.pkillinfo.count, fp)) ||
++	 ((file_version > 25) && getdword(&ch->player.pkillinfo.killed, fp)) ||
++         ((file_version > 26) && getdword(&ch->player.hpsystem, fp)) ||
+        ((file_version == 20) && getbyte(&ch->player.trust, fp)) ||
+        ((file_version > 30) && getword((short *)&ch->drop_count, fp))
+        )
+diff --git a/src/mail.c b/src/mail.c
+index 6148540..7dda818 100755
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -204,11 +204,11 @@ int mail_count(char *charname)
+       fgets(buf,sizeof(buf),fp); /* read the vnum */
+ #ifndef OFFLINE_NOTEBUG
+       getsstring(&action_description,fp);  /* read in the note contents */
+-      getdword((long*) &temp, fp);
+-      getdword((long*) &temp, fp);
+-      getdword((long*) &temp, fp);  /* these lines are just dummy's */
+-      getdword((long*) &temp, fp);
+-      getdword((long*) &temp, fp); 
++      getdword(&temp, fp);
++      getdword(&temp, fp);
++      getdword(&temp, fp);  /* these lines are just dummy's */
++      getdword(&temp, fp);
++      getdword(&temp, fp); 
+       ss_free(action_description);  /* junk variable, so free it */
+ #endif
+       ++count; /* the basic item counter */
+@@ -262,11 +262,11 @@ void do_mail_receive(struct char_data* ch, char *arguments, int cmd)
+         obj = make_object(vnum,VIRTUAL);
+ #ifndef OFFLINE_NOTEBUG
+         getsstring(&obj->action_description,fp);
+-	getdword((long*) &obj->obj_flags.value[0], fp);
+-	getdword((long*) &obj->obj_flags.value[1], fp);
+-	getdword((long*) &obj->obj_flags.value[2], fp);
+-	getdword((long*) &obj->obj_flags.value[3], fp);
+-	getdword((long*) &obj->obj_flags.timer, fp);
++	getdword(&obj->obj_flags.value[0], fp);
++	getdword(&obj->obj_flags.value[1], fp);
++	getdword(&obj->obj_flags.value[2], fp);
++	getdword(&obj->obj_flags.value[3], fp);
++	getdword(&obj->obj_flags.timer, fp);
+ #endif
+         sprintf(buf,"She hands you %s from %s.\n\r",OBJ_SHORT(obj),from);
+         send_to_char(buf,ch);
+@@ -337,11 +337,11 @@ void do_mail_god_receive(struct char_data *ch, char *arguments, int cmd)
+      obj = make_object(vnum,VIRTUAL);
+ #ifndef OFFLINE_NOTEBUG
+      getsstring(&obj->action_description,fp);
+-     getdword((long*) &obj->obj_flags.value[0], fp);
+-     getdword((long*) &obj->obj_flags.value[1], fp);
+-     getdword((long*) &obj->obj_flags.value[2], fp);
+-     getdword((long*) &obj->obj_flags.value[3], fp);
+-     getdword((long*) &obj->obj_flags.timer, fp);
++     getdword(&obj->obj_flags.value[0], fp);
++     getdword(&obj->obj_flags.value[1], fp);
++     getdword(&obj->obj_flags.value[2], fp);
++     getdword(&obj->obj_flags.value[3], fp);
++     getdword(&obj->obj_flags.timer, fp);
+ #endif
+      sprintf(buf,"You now have %s from %s.\n\r",OBJ_SHORT(obj),from);
+      send_to_char(buf,ch);
