@@ -1,0 +1,22 @@
+Do not read before isname's buffer when the name is empty.
+
+isname checks whether the last word of the name ends in '.'. An empty name
+has no last character (for example "@set" with the name missing), so isname
+read the byte before its static buffer, and cleared that byte when it was
+'.'. AddressSanitizer reports this as a global-buffer-overflow. An empty
+name still matches nothing.
+
+diff --git a/src/util_str.c b/src/util_str.c
+index 04c6378..a62d28f 100755
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -247,7 +247,8 @@ int isname(const char *str, const char *namelist)
+   
+   s = argv[argc-1];
+   s += strlen(s);
+-  if (*(--s) == '.') {
++  /* an empty name has no last character to look at */
++  if ((s > argv[argc-1]) && (*(--s) == '.')) {
+     exact = 1;
+     *s = 0;
+   } else {
