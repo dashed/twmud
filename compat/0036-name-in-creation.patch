@@ -1,0 +1,24 @@
+Do not call a name that someone is still creating unreadable.
+
+Since 0015, a name matching another connection's character is refused as
+"This character's file cannot be read" when LoadChar fails. But a character
+still being created has no file yet. Now that message is given only when a
+file exists. Otherwise the name gets the takeover prompt ("Enter Password:")
+as before 0015.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 2fdfd7f..715941c 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -681,7 +681,10 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	      if (GET_REAL_NAME(k->character) &&
+ 		  !str_cmp(GET_REAL_NAME(k->character), tmp_name))
+ 		{
+-		  if(!LoadChar(d->character, tmp_name, READ_FIRST))
++		  /* a name someone is still making a character with has no
++		     file yet: only a file that exists can be unreadable */
++		  if(!LoadChar(d->character, tmp_name, READ_FIRST) &&
++		     PlayerFileExists(tmp_name))
+ 		  {
+ 		    SEND_TO_Q(UNREADABLE_CHAR, d);
+ 		    STATE(d) = CON_CLOSE;
