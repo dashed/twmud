@@ -661,10 +661,13 @@ model design {
     deadlock = false;
 }
 
-// The same with a third run of `tw`, for a directory that changes hands twice. About 25 seconds.
+// The same with a third run of `tw`, for a directory that changes hands twice. The crash limit is
+// 1, which keeps this under a second: `design` covers 2. For both at once, about 25 seconds:
+//   spock check spec/supervisor.slow
 model design_three_runs {
     ..design;
     type Tw = {A, B, C};
+    const MAX_CRASHES = 1;
 }
 
 model design_stops {

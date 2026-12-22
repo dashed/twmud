@@ -1,0 +1,36 @@
+// The largest supervisor check: three runs of `tw` and a crash limit of 2, 10.7 million states in
+// about 25 seconds. Its name keeps it out of `spock check spec`; run it by itself:
+//   spock check spec/supervisor.slow
+//
+// This is model `design` of supervisor.spock with a third run, written out because a model cannot
+// extend one in another file. Keep the two in step.
+
+type Tw;
+
+use supervisor as sup {
+    type Tw = Tw;
+    const LOCK = sup::Inherited;
+    const LIMIT = true;
+    const LIMIT_STOP = sup::Remembered;
+    const LIMIT_COUNTS = true;
+    const STOP_DEADLINE = true;
+    const CHECKS_EXIT = true;
+    const CRASHES_AGE = true;
+    const MAX_CRASHES = 2;
+}
+
+model three_runs {
+    type Tw = {A, B, C};
+    init = sup::State::init;
+    next = sup::State::next;
+    symmetry = [Tw];
+    invariants = [
+        sup::State::one_server,
+        sup::State::cleanup_runs_alone,
+        sup::State::saved_means_saved,
+        sup::State::first_ctrl_c_is_gentle,
+        sup::State::limit_does_not_end_the_game,
+        sup::State::crash_limit_holds,
+    ];
+    deadlock = false;
+}

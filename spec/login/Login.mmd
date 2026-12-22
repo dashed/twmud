@@ -1,0 +1,57 @@
+---
+title: "Logging in to Thieves' World"
+---
+stateDiagram-v2
+  s0: You are not connected
+  state "You are logging in" as s1 {
+    s2: The game asks for a character name
+    s3: The game asks for the character's password
+    s4: The character is already in use and the game asks for its password
+    s5: The game has refused you and hangs up next
+  }
+  state "You are making a character" as s6 {
+    s7: The game asks if the new name is right
+    s8: You choose a password and type it twice
+    s9: You choose race and sex and class and behavior
+    [*] --> s7
+  }
+  state "You are logged in" as s10 {
+    s11: You are at the menu
+    s12: You are playing the character
+    s13: You type a new password twice
+    s14: The game asks if you really want to delete
+  }
+  [*] --> s0
+  s0 --> s2: you connect
+  s2 --> s6: you name a character that does not exist
+  s2 --> s3: you name a saved character
+  s2 --> s4: you name a character that someone else is using
+  s7 --> s2: you say no
+  s7 --> s8: you say yes
+  s3 --> s0: someone else logs in as this character with its password
+  s3 --> s11: you type the right password
+  s3 --> s12: you type the right password [character still in the game without a link]
+  s3 --> s5: you type a wrong password for the third time
+  s4 --> s0: someone else logs in as this character with its password or you type a wrong password once
+  s4 --> s11: you type the right password and the other connection is closed
+  s4 --> s12: you type the right password and take over the character in the game
+  s11 --> s12: you enter the game
+  s11 --> s13: you ask to change your password
+  s11 --> s14: you ask to delete the character
+  s8 --> s9: both passwords match
+  s12 --> s11: you quit or die
+  s5 --> s0: someone else logs in as this character with its password
+  s13 --> s11: both passwords match
+  s14 --> s0: you say yes and the character is deleted
+  s14 --> s11: you say no
+  s9 --> s11: you finish and the character is saved
+  s1 --> s0: you hang up or lose your link
+  s6 --> s0: you hang up or lose your link
+  s10 --> s0: you hang up or lose your link or someone else logs in as this character with its password
+  classDef yellow fill:#f0dcbf
+  classDef teal fill:#bfe3df
+  class s3 yellow
+  class s4 yellow
+  class s8 yellow
+  class s12 teal
+  class s13 yellow
