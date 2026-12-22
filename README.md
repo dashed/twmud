@@ -169,7 +169,18 @@ is let go first.
 
 `--record` keeps everything that reaches the server, players' passwords too,
 in `run/recordings/` (readable only by you; the last 5 runs are kept), so that
-a run can be replayed exactly. Replaying is not yet a `tw` command.
+a run can be replayed exactly, with no players, for example to see a crash
+happen again:
+
+```sh
+cargo run -- replay --list         # the recordings
+cargo run -- replay                # replay the latest to its end, or its crash
+cargo run -- replay 3 --back 30s   # stop 30 s before the end of run 3...
+cargo run -- replay 3 --at 1200 --debug   # ...or before pulse 1200, in lldb
+```
+
+A replay runs in `run/replay/`, never in `run/lib`, and needs no server
+stopped. A recording that was rewound continues in `3.2`, `3.3` and so on.
 
 `tw sandbox` does both by default; `--no-time-travel` and `--no-record` turn
 them off. Use `--dir sandbox` with `timeline` and `rewind` there.

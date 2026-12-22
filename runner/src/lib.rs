@@ -162,6 +162,29 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         dir: Option<PathBuf>,
     },
+    /// Run a recording again, exactly, with no players: to see a crash happen again, or
+    /// to stop before it for a debugger (macOS; record with --record).
+    #[command(group = clap::ArgGroup::new("stop").args(["back", "at"]))]
+    Replay {
+        /// A recording such as 3, or 3.2 for what followed its first rewind; the latest
+        /// if left out.
+        run: Option<String>,
+        /// List the recordings instead.
+        #[arg(long, conflicts_with_all = ["run", "back", "at", "debug"])]
+        list: bool,
+        /// Stop this long before the end, such as 30s or 5m.
+        #[arg(long, value_name = "AGO", value_parser = timeline::parse_ago)]
+        back: Option<std::time::Duration>,
+        /// Stop just before this pulse.
+        #[arg(long, value_name = "PULSE", conflicts_with = "back")]
+        at: Option<u64>,
+        /// Attach lldb where it stops.
+        #[arg(long, requires = "stop")]
+        debug: bool,
+        /// Runtime directory with the recordings [default: run/ in the repository].
+        #[arg(long, value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
     /// Verify player save files against the offsets in their headers.
     CheckSaves {
         /// Directories to scan recursively
@@ -237,6 +260,24 @@ pub fn main() -> ExitCode {
                 travel,
             )
         }
+        Command::Replay {
+            run,
+            list,
+            back,
+            at,
+            debug,
+            dir,
+        } => runtime_dir(dir).and_then(|dir| {
+            if list {
+                return replay::list(&dir);
+            }
+            let stop = match (back, at) {
+                (Some(ago), _) => replay::Stop::Before(ago),
+                (None, Some(pulse)) => replay::Stop::Pulse(pulse),
+                (None, None) => replay::Stop::End,
+            };
+            replay::run(&dir, run.as_deref(), stop, debug)
+        }),
         Command::Timeline { dir } => runtime_dir(dir).and_then(|dir| timeline::list(&dir)),
         Command::Rewind { ago, undo, dir } => runtime_dir(dir).and_then(|dir| {
             let to = match (ago, undo) {
