@@ -1,0 +1,45 @@
+Refuse races in @set race that the character cannot have.
+
+@set race stored any number as the race. A number past the end of the
+race names crashed the server at once, because the hero list reads the
+name, and a mortal of a race that is not a player race had no stat
+limits (see the previous patch). @set race now answers "There is no race
+with that number." for a number outside the race names, and "A mortal
+can only have a player race." when a mortal would get a race that is not
+a player race. Gods and mobs can still have any named race.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 4b97a0a..13b46ee 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -30,6 +30,7 @@
+ #include "limits.h"
+ #include "hash.h"
+ #include "race.h"
++#include "char_create.h"
+ #include "multiclass.h"
+ #include "constants.h"
+ #include "limits.h"
+@@ -3061,8 +3062,21 @@ void do_set(struct char_data *ch, char *argument, int cmd)
+     }
+   } else if (is_abbrev(field, "race")) {
+     if (is_number(parmstr)) {
++      int races, i, player_race = FALSE;
++
+       sscanf(parmstr,"%d",&parm);
+-      GET_RACE(mob) = parm;
++      for (races = 0; *RaceName[races] != '\n'; races++)
++	;
++      for (i = 0; i < MAX_PLAYER_RACE; i++)
++	if (playerraces[i] == parm)
++	  player_race = TRUE;
++      /* a race must have a name, and a mortal a player race */
++      if ((parm < 0) || (parm >= races))
++	send_to_char("There is no race with that number.\n\r", ch);
++      else if (!IS_NPC(mob) && !IS_GOD(mob) && !player_race)
++	send_to_char("A mortal can only have a player race.\n\r", ch);
++      else
++	GET_RACE(mob) = parm;
+     } else {
+       send_to_char("argument must be a number\n\r", ch);
+     }
