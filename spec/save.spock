@@ -30,6 +30,8 @@ const SWEEP_BAK: Bool;
 const CLEANUP_UNLOCKED: Bool;
 // true: write straight into NAME, with no temporary file. Only a deliberate mistake sets it.
 const DIRECT_WRITE: Bool;
+// true: also start from what an unpatched server leaves when it dies between or after its renames.
+const LEFTOVERS: Bool;
 // Whether the character is a god, whose saves are also copied to gods.d.
 const GOD: Bool;
 // How many times the character is saved in one run of the model.
@@ -53,6 +55,8 @@ type Pc =
     | Replaced
     | Swept
     | Dead
+    // Dead before this `tw` started, so the next start has to be a new `tw serve`.
+    | Left
     | Restored
     | Ready
 
@@ -100,6 +104,37 @@ impl State {
             #floor: live,
             #returned: false,
         }
+    }
+
+    // What the original server leaves in its two bad moments: killed between its two renames, or
+    // just after them.
+    action init_leftover() -> State {
+        require LEFTOVERS;
+        require SAVES > 0;
+        let whole = State {
+            live: Save(1),
+            tmp: Absent,
+            bak: Save(0),
+            god: if GOD { Save(0) } else { Absent },
+            pc: Left,
+            ver: 1,
+            panicking: false,
+            deleted: false,
+            #floor: Save(0),
+            #returned: false,
+        };
+        any {
+            whole,
+            State {
+                ..whole,
+                live: Absent,
+                tmp: Save(1),
+            },
+        }
+    }
+
+    action start() -> State {
+        any { State::init(), State::init_leftover() }
     }
 
     // ---- SaveChar -------------------------------------------------------------------------
@@ -341,7 +376,7 @@ impl State {
     // ---- The server dies -------------------------------------------------------------------
 
     fn running(self) -> Bool {
-        !(self.pc in {Dead, Restored, Ready})
+        !(self.pc in {Dead, Left, Restored, Ready})
     }
 
     // SIGKILL: a second Ctrl-C, the memory limit, or the machine. Nothing more runs.
@@ -374,7 +409,7 @@ impl State {
 
     // Put NAME.bak back when a server died between its two renames.
     action restore_bak(self) -> State {
-        require self.pc == Dead;
+        require self.pc in {Dead, Left};
         require RESTORE_BAK;
         require self.live == Absent;
         require self.bak != Absent;
@@ -388,7 +423,7 @@ impl State {
 
     // Delete a NAME.bak that is not needed, so that it can never be restored later.
     action sweep_bak(self) -> State {
-        require self.pc == Dead;
+        require self.pc in {Dead, Left};
         require SWEEP_BAK;
         require self.live != Absent;
         require self.bak != Absent;
@@ -401,7 +436,7 @@ impl State {
 
     // Nothing to restore or sweep.
     action skip_bak(self) -> State {
-        require self.pc == Dead;
+        require self.pc in {Dead, Left};
         require self.bak == Absent || (if self.live == Absent { !RESTORE_BAK } else { !SWEEP_BAK });
         Self {
             ..self,
@@ -415,6 +450,16 @@ impl State {
         Self {
             ..self,
             tmp: Absent,
+            pc: Ready,
+        }
+    }
+
+    // `tw` sees its server die and starts it again. The cleanup above ran when `tw` started and
+    // does not run again (runner/src/serve.rs, Supervisor::run).
+    action restart(self) -> State {
+        require self.pc == Dead;
+        Self {
+            ..self,
             pc: Ready,
         }
     }
@@ -461,6 +506,7 @@ impl State {
             self.sweep_bak(),
             self.skip_bak(),
             self.delete_tmp(),
+            self.restart(),
             self.login(),
             self.second_tw_deletes_tmp(),
         }
@@ -508,10 +554,11 @@ model fixed {
     const RESTORE_BAK = true;
     const SWEEP_BAK = true;
     const CLEANUP_UNLOCKED = false;
+    const LEFTOVERS = false;
     const DIRECT_WRITE = false;
     const GOD = true;
     const SAVES = 3;
-    init = State::init;
+    init = State::start;
     next = State::next;
     invariants = [
         State::never_missing,
@@ -547,6 +594,20 @@ model fixed_cpp_only {
 model fixed_survives_unlocked_cleanup {
     ..fixed;
     const CLEANUP_UNLOCKED = true;
+}
+
+// Both halves are safe on a directory that an unpatched server left behind.
+model fixed_after_original {
+    ..fixed;
+    const LEFTOVERS = true;
+}
+
+// The C++ half alone is not: it cannot bring back a save that is already only in NAME.bak.
+model bug_cpp_only_after_original {
+    ..fixed_cpp_only;
+    const LEFTOVERS = true;
+    invariants = [State::never_missing];
+    expect = invariant(State::never_missing);
 }
 
 // ---- What the original does ---------------------------------------------------------------
@@ -610,8 +671,10 @@ model trace_fixed_god {
 
 // ---- Half fixes, to show which half does the work --------------------------------------------
 
-// Startup alone is not enough: a crash between the renames starts a panic save, which unlinks
-// the only good copy, and a kill then leaves nothing to restore.
+// Startup alone is not enough. When the server is killed between its two renames, `tw` restarts
+// it without a new cleanup, and the character is missing at the next login. Running the cleanup
+// on every restart would still not do: a crash there starts a panic save, which unlinks the only
+// good copy, and a kill then leaves nothing to restore.
 model bug_restore_without_atomic_replace {
     ..original_loses_character;
     const RESTORE_BAK = true;
