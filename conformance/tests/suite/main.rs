@@ -1,6 +1,7 @@
 //! One test program, so that tests waiting for a server and tests that compute run side by
 //! side.
 
+mod game;
 mod login;
 mod patch;
 mod play;

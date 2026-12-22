@@ -250,7 +250,8 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             }
             "flush" if crash_save => continue,
             "rename" if crash_save && to.contains("panic.d/") => {
-                known.insert(event["files"]["crash"].clone(), version);
+                let old = known.insert(event["files"]["crash"].clone(), version);
+                assert_eq!(old, None, "a crash save with the contents of another");
                 "write_crash_save"
             }
             // `tw`, before it starts a server again.
@@ -413,6 +414,7 @@ fn crashes(trust: u8) -> Vec<Value> {
         let status = server.wait(Duration::from_secs(20)).expect("an end");
         assert_eq!(status.signal(), Some(libc::SIGABRT));
         assert!(before == live(), "the crash replaced the save");
+        next_second();
         before
     };
     let server = run.server(Fault::default());
@@ -433,7 +435,6 @@ fn crashes(trust: u8) -> Vec<Value> {
     let mut client = server.connect();
     assert!(run.find(&mut client), "the character is gone");
     password(&mut client);
-    next_second();
     play(&mut client);
     run.note("kill");
     server.signal(libc::SIGKILL);
@@ -513,6 +514,7 @@ fn kill_at(build: Build, n: usize, trust: u8) -> Run {
 fn killed_at(build: Build, n: usize, trust: u8) -> (Vec<Value>, bool) {
     let run = kill_at(build, n, trust);
     run.clean_up("cleanup");
+    next_second();
     let server = run.server(Fault::default());
     let mut client = server.connect();
     let found = run.find(&mut client);

@@ -6,7 +6,7 @@ without `players.d` and `gods.d`, and every save is generated.
 
 ```sh
 cargo test -p conformance                       # the default suite
-cargo test -p conformance -- --ignored          # known bugs, which still fail, and long runs
+cargo test -p conformance -- --ignored          # long runs, and one that builds an old server
 EPHYRA_REPLAY=SEED:N cargo test -p conformance NAME      # repeat one property failure
 CONFORMANCE_SEED=N cargo test -p conformance roundtrip   # repeat one round trip
 EPHYRA_TESTS=100000 cargo test -p conformance saves      # more cases than the default
@@ -38,6 +38,7 @@ need `everystate`.
 | `login` | Two players who log in, make, take over, keep and delete two characters in a random order only ever get where `spec/login/Login.tla` lets them: 15 walks of 60 steps | `Recording.cfg`, checked with `everystate conform` |
 | `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`) |
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
+| `game` | A mortal with a race that is not for players is as strong as a human; `@set race` refuses races the character cannot have; a gift to the orc lattimore changes him, not the giver | the descriptions of patches 0053, 0054, 0055 and 0057, without which these fail |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 

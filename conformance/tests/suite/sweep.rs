@@ -65,7 +65,7 @@ impl Setting {
     }
 }
 
-const QUIET_ROOM: i32 = 531;
+pub const QUIET_ROOM: i32 = 531;
 const ARENA: i32 = 532;
 /// The only monster in the arena.
 const DUMMY: i32 = 545;
@@ -192,12 +192,18 @@ fn toughen(monster: &str) -> String {
     lines.join("\n") + "\n"
 }
 
-fn world(setting: Setting, name: &str) -> World {
-    let world = World::new("sweep");
+/// A world in which nobody leaves or enters the rooms of [`Setting::room`].
+pub fn quiet_world(label: &str) -> World {
+    let world = World::new(label);
     // And the rooms that lead to them, so that no soldier walks in.
     for room in [QUIET_ROOM, ARENA, 533, 539, 540, 698, 3010, 2628] {
         edit(&world, "tinyworld.wld", room, close);
     }
+    world
+}
+
+fn world(setting: Setting, name: &str) -> World {
+    let world = quiet_world("sweep");
     edit(&world, "tinyworld.mob", DUMMY, toughen);
 
     let mut save = named(character(&mut Source::new(7, 30)), name);

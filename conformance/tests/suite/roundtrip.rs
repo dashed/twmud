@@ -5,7 +5,7 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
-use conformance::compile::Build;
+use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, name, named, now};
 use conformance::save::{Affect, Field, Role, Save};
 use conformance::server::{Client, Server, World, tail};
@@ -203,6 +203,11 @@ fn damaged_saves_do_not_stop_the_server() {
         bytes.extend([0; 8000]);
         fs::write(world.save_path(&name(i)), bytes).unwrap();
     }
+    // This one reads well, but no race has its number.
+    let last = name(damage.len());
+    let mut save = named(character(&mut Source::new(1, 30)), &last);
+    save.race = 99;
+    fs::write(world.save_path(&last), save.encode()).unwrap();
     let mut server = world.launch(Build::Sanitize, |_| {});
     let ready = server.wait_until_ready();
     let bad: Vec<_> = world
@@ -220,26 +225,30 @@ fn damaged_saves_do_not_stop_the_server() {
     world.delete();
 }
 
-/// An effect on strength is applied one point at a time, as many as the save says.
+/// An effect on strength is applied one point at a time, as many as the save says. Without a
+/// limit, each of these takes the server about two seconds.
 #[test]
-#[ignore = "affect_modify in src/handler.c counts to the modifier of a strength effect"]
-fn a_huge_strength_effect_does_not_stall_the_start() {
+fn huge_strength_effects_do_not_stall_the_start() {
     let world = World::new("strength");
     let mut save = named(character(&mut Source::new(1, 30)), &name(0));
-    save.affects = vec![Affect {
+    let huge = Affect {
         kind: 1,
         duration: 100,
         modifier: i32::MAX,
         location: 1, // APPLY_STR
         bitvector: 0,
-    }];
+    };
+    save.affects = vec![huge; 10];
     fs::write(world.save_path(&name(0)), save.encode()).unwrap();
+    // Not part of the start.
+    compile::server(Build::Normal);
     let start = Instant::now();
     let server = world.start();
     let took = start.elapsed();
     server.stop();
     world.delete();
-    assert!(took < Duration::from_secs(1), "it took {took:?}");
+    // Usually 0.2 s, but other tests may be building a server at the same time.
+    assert!(took < Duration::from_secs(5), "it took {took:?}");
 }
 
 /// Type the name and password of every one of these saves at one server, all at the same
