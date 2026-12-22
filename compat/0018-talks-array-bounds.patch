@@ -1,0 +1,41 @@
+Read and write the tongues block without overrunning talks[].
+
+Saves store MAX_TONGUE + 1 (21) tongue bytes, but talks[] holds MAX_TONGUE
+(20). write_player read one byte past the array and read_player wrote one
+byte past it. The file format is unchanged: write_player writes the 20 bytes
+and a 0 for the 21st, and read_player reads at most 20 and skips the rest. A
+negative count in a damaged file is now an error instead of a huge read.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index f49ddfb..8326247 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1279,8 +1279,11 @@ int write_player(struct char_data* ch, FILE* fp, FILE *eqfp)
+        }
+     
+     player_off = ftell(fp);
++    /* the format has MAX_TONGUE + 1 tongue bytes; talks[] has MAX_TONGUE,
++       so the last byte is a dummy */
+     if(putdword(MAX_TONGUE + 1, fp) ||
+-       putbytearray((char *) ch->player.talks, MAX_TONGUE + 1, fp) ||
++       putbytearray((char *) ch->player.talks, MAX_TONGUE, fp) ||
++       putbyte(0, fp) ||
+        putdword(ch->rent_cost, fp) || /* place holder for rent per day */
+        putsstring(ch->player.name, fp) ||
+        putsstring(ch->player.short_descr, fp) ||
+@@ -1419,8 +1422,14 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+     else
+       tongues = 3;
+ 
++    /* read at most MAX_TONGUE bytes into talks[] and skip the rest
++       (saves have MAX_TONGUE + 1) */
+     if(((file_version > 27) && getdword(&tongues, fp)) ||
+-       getbytearray((char *) ch->player.talks, tongues, fp) ||
++       (tongues < 0) ||
++       getbytearray((char *) ch->player.talks,
++		    (tongues > MAX_TONGUE) ? MAX_TONGUE : tongues, fp) ||
++       ((tongues > MAX_TONGUE) &&
++	fseek(fp, tongues - MAX_TONGUE, SEEK_CUR)) ||
+        getdword(&ch->rent_cost, fp) ||
+        getsstring(&ch->player.name, fp) ||
+        getsstring(&ch->player.short_descr, fp) ||
