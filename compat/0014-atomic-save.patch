@@ -1,0 +1,99 @@
+Save characters with one atomic rename, and copy gods' backups after it.
+
+SaveChar wrote NAME.tmp, then renamed NAME to NAME.bak and NAME.tmp to NAME.
+A server killed between the two renames left no NAME, so the next login of
+that name was offered as a new character, whose first save replaced the
+player's data. rename(NAME.tmp, NAME) now replaces NAME in one step, so NAME
+always holds a whole save. SaveChar no longer creates or deletes NAME.bak
+(a NAME.bak left by the original code is left alone). fclose()'s result is now
+checked before the rename. The god backup ("cp NAME gods.d/x/NAME") ran
+before the renames, so it copied the previous save, even when the new one
+failed. It now runs after the rename, and only when the save succeeded.
+
+diff --git a/src/recept.c b/src/recept.c
+index 7ce872b..1dc87c7 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -75,7 +75,7 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     struct char_data*	rch;
+     struct obj_data*	was_equip[MAX_WEAR];
+     int	i;
+-    char file[256], new_file[256], bak_file[256], buf[256], eq_file[256];
++    char file[256], new_file[256], god_file[256], buf[256], eq_file[256];
+     char *name;
+     FILE* fp, *eqfp=NULL;
+     int hit, mana, move, old_room;
+@@ -110,7 +110,7 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     name = lower(GET_IDENT(rch));
+     sprintf(file, "players.d/%c/%s", *name, name);
+     sprintf(new_file, "players.d/%c/%s.tmp", *name, name);
+-    sprintf(bak_file, "players.d/%c/%s.bak", *name, name);
++    sprintf(god_file, "gods.d/%c/%s", *name, name);
+     sprintf(eq_file,  "eqlist.d/%c/%s", *name, name);
+     
+     if(!(fp = fopen(new_file, "w")))
+@@ -160,13 +160,13 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+ 	log_msg(buf);
+ 	status = -1;
+     }
+-    if (TRUST(ch) > 0) //we have a god, lets save them
++    if(fclose(fp) && !status)
+     {
+-       char tempBuf[256];
+-       sprintf(tempBuf, "cp %s gods.d/%c/%s", file, *name, name);
+-       system(tempBuf);
++	sprintf(buf, "Error closing %s", new_file);
++	perror(buf);
++	log_msg(buf);
++	status = -1;
+     }
+-    fclose(fp);
+     if(eqfp) fclose(eqfp);
+    
+     //spell events after save
+@@ -202,22 +202,8 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     if(status)
+ 	return status;
+     
+-    if(!access(bak_file, F_OK) && unlink(bak_file))
+-    {
+-	sprintf(buf, "Can't unlink %s", bak_file);
+-	log_msg(buf);
+-	perror(buf);
+-	return -1;
+-    }
+-    
+-    if(!access(file, F_OK) && rename(file, bak_file))
+-    {
+-	sprintf(buf, "Can't rename(%s,%s)", file, bak_file);
+-	log_msg(buf);
+-	perror(buf);
+-	return -1;
+-    }
+-    
++    /* rename() replaces NAME in one step, so NAME always holds a whole
++       save, the old one or the new one, whenever the server dies. */
+     if(rename(new_file, file))
+     {
+ 	sprintf(buf, "Can't rename(%s, %s)", new_file, file);
+@@ -226,11 +212,16 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+ 	return -1;
+     }
+ 
+-    if(!access(bak_file, F_OK) && unlink(bak_file))
++    if (TRUST(ch) > 0) //we have a god, lets save them
+     {
+-      sprintf(buf, "Can't unlink(%s) after save", bak_file);
+-      log_msg(buf);
+-      perror(buf);
++       char tempBuf[600];
++       /* copy the save just made, now that it is in place */
++       sprintf(tempBuf, "cp %s %s", file, god_file);
++       if(system(tempBuf))
++       {
++	   sprintf(buf, "Can't copy %s to %s", file, god_file);
++	   log_msg(buf);
++       }
+     }
+     
+     return 0;
