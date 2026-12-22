@@ -856,6 +856,8 @@ static int tt_getpeername(int fd, struct sockaddr *address, socklen_t *length)
 static struct hostent *tt_gethostbyaddr(const void *address, socklen_t length, int type)
 {
     static char name[NI_MAXHOST];
+    static char *no_more[] = {NULL}, *addresses[2];
+    static unsigned char number[sizeof(struct in6_addr)];
     static struct hostent found;
     if (!is_steady()) return gethostbyaddr(address, length, type);
     if (replay) {
@@ -864,7 +866,10 @@ static struct hostent *tt_gethostbyaddr(const void *address, socklen_t length, i
         if (n >= sizeof name) replay_ends("diverged", "a host name is too long");
         get_bytes(name, n);
         name[n] = '\0';
-        found.h_name = name;
+        /* The game reads only the name, but AddressSanitizer checks all of it. */
+        memcpy(number, address, length < sizeof number ? length : sizeof number);
+        addresses[0] = (char *)number;
+        found = (struct hostent){name, no_more, type, (int)length, addresses};
         return n ? &found : NULL;
     }
     struct hostent *result = gethostbyaddr(address, length, type);
