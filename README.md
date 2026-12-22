@@ -1,11 +1,16 @@
 # Thieves' World MUD
 
+The `master` branch holds the original source as it was found. The `main`
+branch holds the revival work: compatibility patches in `compat/`, and the `tw`
+tool that builds and runs the game on a current machine.
+
 Thieves' World is a text multiplayer game (a MUD). The game server is the C++
 program in `src/` and the world and player data are in `lib/`. The `tw` tool in
 `runner/` builds the server, runs it on your machine and connects you to it.
 
 You need the Xcode command line tools (`xcode-select --install`, for `make` and
-the C++ compiler) and Rust 1.88 or newer.
+the C++ compiler) and Rust 1.89 or newer. `tw sandbox` also uses Homebrew's
+`llvm` if it is installed (`brew install llvm`), for leak detection.
 
 ## Run the server
 
@@ -13,9 +18,9 @@ the C++ compiler) and Rust 1.88 or newer.
 cargo run -- serve
 ```
 
-On the first run, `tw` builds the server (`make -C src`, with output in
-`run/logs/build.log`), copies `lib/` to `run/lib`, then starts the server on
-127.0.0.1 port 6000 and keeps it running:
+On the first run, `tw` builds the server (see [Building](#building)), copies
+`lib/` to `run/lib`, then starts the server on 127.0.0.1 port 6000 and keeps it
+running:
 
 - a reboot from inside the game restarts it;
 - a crash restarts it after 5 seconds, but 5 crashes within 10 minutes stop `tw`;
@@ -23,12 +28,49 @@ On the first run, `tw` builds the server (`make -C src`, with output in
 
 The server's output goes to `run/logs/server.log`; the terminal only shows status.
 
-Ctrl-C stops the server cleanly: it saves every connected character, then
-exits. A second Ctrl-C kills it at once, losing play since each character's last save.
+Ctrl-C stops the server cleanly: it saves every connected character, including
+changes made since their last save, then exits. A second Ctrl-C kills it at
+once, losing play since each character's last save.
 
-Options: `--port N` (the server also uses N+1 for its `who` service),
-`--bind 0.0.0.0` to let other machines connect, and `--dir DIR` to keep the
-runtime somewhere other than `run/`.
+Options:
+
+- `--port N`: the server also uses N+1 for its `who` service.
+- `--bind 0.0.0.0`: let other machines connect.
+- `--dir DIR`: keep the runtime somewhere other than `run/`.
+- `--max-memory SIZE`: the memory ceiling, below.
+- `--no-confine`: turn off confinement, below.
+
+`run/` is created readable only by you (mode 0700): the logs and saves hold
+password hashes and players' typing. While `tw serve` runs it holds a lock on
+the directory, so a second `tw serve` on the same directory refuses to start.
+If `tw` is killed while the server keeps running, the server inherits the lock,
+and `tw` names its pid instead of starting a second server.
+
+### Confinement
+
+On macOS the server runs inside `sandbox-exec` with a deny-by-default profile.
+The server can:
+
+- read and write only the runtime directory (`run/`);
+- read its own binary and the system files it needs;
+- listen only on its two ports;
+- run only `/bin/sh`, `cp` and `mv`. The game shells out to these to copy god
+  characters into `gods.d` and to back up world files.
+
+It cannot read anything else, such as `~/.ssh` or the repository. It cannot
+write elsewhere or make outbound connections. The profile in use is copied to
+`run/logs/confinement.sb` for reference; editing that copy changes nothing.
+`sandbox-exec` exists only on macOS. Elsewhere, `tw` says the server runs
+unconfined.
+
+### Memory ceiling
+
+A normal server uses about 42 MB. `tw` checks the server's memory footprint
+every second. If it exceeds the ceiling (`--max-memory`, default `256M`; `off`
+disables it), `tw` logs it, sends SIGTERM so every character is saved, sends
+SIGKILL if the server is still running 10 seconds later, and then restarts it
+as after a crash. The footprint is recorded every 10 seconds in
+`run/logs/footprint.tsv`.
 
 ## Connect
 
@@ -39,9 +81,10 @@ cargo run -- connect
 ```
 
 Type a new name to create a character; new characters don't need a god's
-approval. Passwords are not echoed. In the game, `quit` saves your character
-and returns to the menu, where `0` disconnects. Ctrl-D or Ctrl-C closes the
-client at any time. Add `--port N` if the server runs on another port.
+approval. Passwords can have at most 10 characters and are not echoed. In the
+game, `quit` saves your character and returns to the menu, where `0`
+disconnects. Ctrl-D or Ctrl-C closes the client at any time. Add `--port N` if
+the server runs on another port.
 
 Any telnet or MUD client also works: host 127.0.0.1, port 6000.
 
@@ -66,6 +109,74 @@ hostnames stored in the files, and exits with an error if any save is damaged.
 Two of the historical saves in `lib/players.d` (`k/krin` and `m/maxx`) are
 truncated.
 
+## Sandbox: try things out and find memory bugs
+
+```sh
+cargo run -- sandbox
+```
+
+`tw sandbox` runs a disposable copy of the game on port 6010, in `sandbox/`
+(mode 0700, ignored by git). It runs a separate build of the server with
+AddressSanitizer and UndefinedBehaviorSanitizer, plus LeakSanitizer when
+Homebrew's `llvm` is installed. `tw` says which build it uses. Confinement
+applies as for `serve`. The memory ceiling defaults to `2G`, because the
+sanitizers make the server use about 290 MB.
+
+- Each start replaces `sandbox/lib` with a fresh copy of `lib/`. Use `--keep`
+  to continue with the last sandbox's data.
+- `--from DIR` copies another runtime directory, such as `--from run`, to try
+  something on your real characters. `DIR` is only read, never written. `tw`
+  refuses if a server is running in it.
+- `--port`, `--dir`, `--max-memory` and `--no-confine` work as for `serve`.
+
+When the sandbox stops (Ctrl-C), `tw` writes `sandbox/logs/report.txt`. It contains:
+
+1. memory errors (use after free, overflows), each with its stacks;
+2. undefined behaviour, by source line;
+3. leaks, grouped by allocation site with object counts, bytes, file and line,
+   and the callers of each site;
+4. memory footprint over time.
+
+Line numbers refer to the patched sources in `build/sanitize/stage`. The raw
+sanitizer logs are in `sandbox/logs/sanitizer/`. Leaks are checked when the
+server exits normally, so a run that crashed or was killed has no leak check;
+the report says which runs those were.
+
+## Building
+
+`src/` is never modified: no build output and no patches are written there.
+
+`tw serve`, `tw sandbox` and `tw build` copy the sources (`src/*.c`, `src/*.h`
+and `src/Makefile`) to `build/<variant>/stage/`. They apply the patches in
+`compat/` to that copy and run `make thievesworld` there. Build output goes to
+`build/<variant>/build.log`. Platform settings (compiler, C++ standard, no
+`-lcrypt` on macOS) are passed to make as variable overrides, so the Makefile
+needs no patch.
+
+A build is reused until the sources, the patches, the compiler or the flags
+change. A failed or interrupted build is never reused.
+
+```sh
+cargo run -- build              # the server that `tw serve` runs
+cargo run -- build --sanitize   # the one `tw sandbox` runs
+```
+
+### Adding a compatibility patch
+
+Patches are unified diffs with `a/src/...` and `b/src/...` paths, named
+`compat/NNNN-short-name.patch` and applied in filename order. To make one:
+
+1. Edit a scratch copy of the sources, or edit `src/` and revert it afterwards.
+2. Save the change with `git diff -- src/file.c > compat/0002-fix-something.patch`.
+3. Restore `src/` with `git checkout -- src`.
+4. Run `cargo run -- build`.
+
+Patches apply strictly: every hunk must match exactly at its line numbers, with
+no fuzz and no offset. If a hunk does not match, nothing is built, and `tw`
+names the patch, the file and the line. Patches can change files or add new
+ones, but not delete or rename them. Sources are handled as bytes, so
+latin-1 files are fine.
+
 ## Reset
 
 Stop the server first.
@@ -74,3 +185,4 @@ Stop the server first.
   delete `run/lib/players.d/<letter>/<name>` and its `.bak`.
 - Everything: `rm -rf run`. The next `cargo run -- serve` copies a fresh
   `lib/`. This deletes every character made since the first run.
+- Builds: `rm -rf build` forces a full rebuild.

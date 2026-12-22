@@ -1,9 +1,9 @@
-//! `tw serve` end to end, with a shell script standing in for the C++ server.
+//! `tw serve` end to end, with scripts standing in for the C++ server.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -32,29 +32,82 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
 
+/// A scratch area with a runtime directory, a state directory outside it, and a
+/// stand-in server; `tw serve` is started on it with `args`.
+struct Setup {
+    tmp: PathBuf,
+    state: PathBuf,
+    run: PathBuf,
+}
+
+impl Setup {
+    fn new(name: &str, script: &str) -> Setup {
+        let tmp = std::env::temp_dir().join(format!("tw-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (state, run) = (tmp.join("state"), tmp.join("run"));
+        fs::create_dir_all(&state).unwrap();
+        // An existing lib/ is used as is, so the repository's game data is not copied.
+        fs::create_dir_all(run.join("lib/players.d")).unwrap();
+        let fake = tmp.join("fake-server");
+        fs::write(&fake, script).unwrap();
+        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+        Setup { tmp, state, run }
+    }
+
+    fn serve(&self, port: &str, args: &[&str]) -> Child {
+        Command::new(env!("CARGO_BIN_EXE_tw"))
+            .args(["serve", "--port", port, "--dir"])
+            .arg(&self.run)
+            .args(args)
+            .env("TW_SERVER", self.tmp.join("fake-server"))
+            .env("TW_FAKE_STATE", &self.state)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(fs::File::create(self.tmp.join("tw.stderr")).unwrap())
+            .spawn()
+            .unwrap()
+    }
+
+    fn messages(&self) -> String {
+        read(&self.tmp.join("tw.stderr"))
+    }
+
+    fn log(&self) -> String {
+        read(&self.run.join("logs/server.log"))
+    }
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.tmp);
+    }
+}
+
+fn wait_exit(tw: &mut Child, timeout: Duration) -> ExitStatus {
+    let mut status = None;
+    wait_for("tw to exit", timeout, || {
+        status = tw.try_wait().unwrap();
+        status.is_some()
+    });
+    status.unwrap()
+}
+
+/// What Ctrl-C in the terminal does to tw (the server is in its own process group).
+fn ctrl_c(tw: &Child) {
+    let sent = Command::new("kill")
+        .args(["-INT", &tw.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+}
+
 #[test]
 fn restarts_after_reboot_and_ctrl_c_stops_cleanly() {
-    let tmp = std::env::temp_dir().join(format!("tw-serve-test-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&tmp);
-    let (state, run) = (tmp.join("state"), tmp.join("run"));
-    fs::create_dir_all(&state).unwrap();
-    // An existing lib/ is used as is, so the repository's game data is not copied.
-    fs::create_dir_all(run.join("lib/players.d")).unwrap();
-    let fake = tmp.join("fake-server");
-    fs::write(&fake, FAKE_SERVER).unwrap();
-    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
-    let stderr = fs::File::create(tmp.join("tw.stderr")).unwrap();
-
-    let mut tw = Command::new(env!("CARGO_BIN_EXE_tw"))
-        .args(["serve", "--port", "6391", "--dir"])
-        .arg(&run)
-        .env("TW_SERVER", &fake)
-        .env("TW_FAKE_STATE", &state)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(stderr)
-        .spawn()
-        .unwrap();
+    let setup = Setup::new("serve-restart", FAKE_SERVER);
+    let (state, run) = (&setup.state, &setup.run);
+    // The stand-in keeps its state outside the runtime directory and runs `cat`
+    // and `sleep`, which confinement forbids.
+    let mut tw = setup.serve("6391", &["--no-confine"]);
 
     let log = run.join("logs/server.log");
     wait_for(
@@ -63,20 +116,11 @@ fn restarts_after_reboot_and_ctrl_c_stops_cleanly() {
         || read(&log).matches("Entering game loop").count() == 2,
     );
 
-    // What Ctrl-C in the terminal does to tw (the server is in its own process group).
-    let sent = Command::new("kill")
-        .args(["-INT", &tw.id().to_string()])
-        .status()
-        .unwrap();
-    assert!(sent.success());
-    let mut status = None;
-    wait_for("tw to exit", Duration::from_secs(10), || {
-        status = tw.try_wait().unwrap();
-        status.is_some()
-    });
+    ctrl_c(&tw);
+    let status = wait_exit(&mut tw, Duration::from_secs(10));
 
-    let messages = read(&tmp.join("tw.stderr"));
-    assert!(status.unwrap().success(), "tw failed:\n{messages}");
+    let messages = setup.messages();
+    assert!(status.success(), "tw failed:\n{messages}");
     assert_eq!(
         read(&state.join("terminated")).trim(),
         "2",
@@ -90,6 +134,88 @@ fn restarts_after_reboot_and_ctrl_c_stops_cleanly() {
     assert!(read(&log).contains("Received SIGTERM"));
     assert!(messages.contains("rebooted"), "{messages}");
     assert!(messages.contains("characters are saved"), "{messages}");
+}
 
-    let _ = fs::remove_dir_all(&tmp);
+/// Uses only shell builtins, so that what it cannot do is down to the confinement.
+#[cfg(target_os = "macos")]
+const CONFINED_SERVER: &str = r#"#!/bin/sh
+echo here > inside && echo "LOG: wrote inside"
+echo here > "$TW_FAKE_STATE/outside" 2>/dev/null && echo "LOG: wrote outside"
+read secret < "$TW_FAKE_STATE/secret" 2>/dev/null && echo "LOG: read $secret"
+echo "LOG: Entering game loop."
+exit 0
+"#;
+
+#[cfg(target_os = "macos")]
+#[test]
+fn server_is_confined_to_its_runtime_directory() {
+    let setup = Setup::new("serve-confined", CONFINED_SERVER);
+    fs::write(setup.state.join("secret"), "the-secret\n").unwrap();
+    let mut tw = setup.serve("6393", &[]);
+    let status = wait_exit(&mut tw, Duration::from_secs(15));
+
+    let (messages, log) = (setup.messages(), setup.log());
+    assert!(status.success(), "{messages}\n{log}");
+    assert!(messages.contains("the server is confined"), "{messages}");
+    assert!(log.contains("wrote inside"), "it ran, in logs/: {log}");
+    assert!(setup.run.join("logs/inside").exists());
+    assert!(!log.contains("wrote outside"), "{log}");
+    assert!(!setup.state.join("outside").exists());
+    assert!(!log.contains("the-secret"), "{log}");
+}
+
+/// Run 1 grows by about 80 MB a second and ignores SIGTERM; later runs stay small
+/// and exit on SIGTERM.
+const LEAKING_SERVER: &str = r#"#!/bin/sh
+state="$TW_FAKE_STATE"
+runs=$(( $(cat "$state/runs" 2>/dev/null || echo 0) + 1 ))
+echo $runs > "$state/runs"
+if [ $runs = 1 ]; then
+  exec perl -e '$| = 1; $SIG{TERM} = "IGNORE"; print "LOG: Entering game loop.
+";
+    my @hoard; while (1) { push @hoard, "x" x (4 << 20); select(undef, undef, undef, 0.05) }'
+fi
+exec perl -e '$| = 1; $SIG{TERM} = sub { print "LOG: Received SIGTERM
+"; exit 0 };
+  print "LOG: Entering game loop.
+"; sleep 1 while 1'
+"#;
+
+#[test]
+fn memory_ceiling_stops_a_leaking_server_and_restarts_it() {
+    let setup = Setup::new("serve-memory", LEAKING_SERVER);
+    // perl is not among the programs confinement allows.
+    let mut tw = setup.serve("6395", &["--no-confine", "--max-memory", "64M"]);
+    wait_for(
+        "the second run to be ready",
+        Duration::from_secs(40),
+        || setup.log().matches("Entering game loop").count() == 2,
+    );
+    ctrl_c(&tw);
+    let status = wait_exit(&mut tw, Duration::from_secs(10));
+
+    let (messages, log) = (setup.messages(), setup.log());
+    assert!(status.success(), "{messages}");
+    assert!(
+        messages.contains("over the memory ceiling of 64.0 MiB"),
+        "{messages}"
+    );
+    assert!(
+        messages.contains("killing it (SIGKILL)"),
+        "it ignored SIGTERM: {messages}"
+    );
+    assert!(
+        messages.contains("restarting in"),
+        "counted as a crash: {messages}"
+    );
+    assert!(
+        log.contains("tw: server uses"),
+        "the reason is in the server log: {log}"
+    );
+    assert!(
+        log.contains("Received SIGTERM"),
+        "run 2 was stopped normally: {log}"
+    );
+    let samples = read(&setup.run.join("logs/footprint.tsv"));
+    assert!(samples.lines().count() >= 3, "footprint samples: {samples}");
 }

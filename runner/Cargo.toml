@@ -2,7 +2,7 @@
 name = "tw"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "Build, run and connect to the Thieves' World MUD on this machine"
 publish = false
 

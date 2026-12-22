@@ -5,10 +5,14 @@
 //! - exit 52: a reboot from inside the game; start it again.
 //! - anything else, including death by signal: a crash; start it again after a
 //!   pause, unless it has crashed [`MAX_CRASHES`] times within [`CRASH_WINDOW`].
+//! - over the memory ceiling: stopped with SIGTERM, which saves every character
+//!   (SIGKILL if it is still running [`MEMORY_GRACE`] later), and counted as a crash.
 //!
 //! The server runs in its own process group so the terminal's Ctrl-C reaches only
 //! `tw`, which then sends SIGTERM and waits: the server saves every connected
 //! character before it exits. A second Ctrl-C kills it outright.
+//!
+//! [`supervise`] is shared with `tw sandbox`.
 
 use std::collections::VecDeque;
 use std::env;
@@ -21,8 +25,11 @@ use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::compile::{self, Toolchain, Variant};
+use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
-use crate::runtime::{self, Runtime};
+use crate::memory::{self, Ceiling, FootprintLog};
+use crate::runtime::{self, DirLock, Runtime};
 use crate::{repo, signals};
 
 /// The server logs this once it has loaded the world and accepts players.
@@ -33,38 +40,28 @@ const CRASH_DELAY: Duration = Duration::from_secs(5);
 const CRASH_WINDOW: Duration = Duration::from_secs(10 * 60);
 const MAX_CRASHES: usize = 5;
 const POLL: Duration = Duration::from_millis(100);
-const DEFAULT_PORT: u16 = 6000;
+/// How often the memory footprint is checked against the ceiling.
+const MEMORY_CHECK: Duration = Duration::from_secs(1);
+/// How often the footprint is written to logs/footprint.tsv.
+const FOOTPRINT_LOG_EVERY: Duration = Duration::from_secs(10);
+/// How long a server over the memory ceiling gets to save and exit after SIGTERM.
+pub const MEMORY_GRACE: Duration = Duration::from_secs(10);
+pub const DEFAULT_PORT: u16 = 6000;
 
-/// A status line on stderr. Write errors are ignored rather than panicking as
-/// `eprintln!` would, so a closed terminal cannot stop `tw` while it stops the server.
-macro_rules! status {
-    ($($arg:tt)*) => {{
-        let _ = writeln!(io::stderr(), "tw: {}", format_args!($($arg)*));
-    }};
-}
-
-pub fn run(port: u16, bind: Ipv4Addr, dir: Option<PathBuf>) -> Result<ExitCode> {
+pub fn run(
+    port: u16,
+    bind: Ipv4Addr,
+    dir: Option<PathBuf>,
+    confine: bool,
+    max_memory: Ceiling,
+) -> Result<ExitCode> {
     let repo = repo::root()?;
     let dir = dir.unwrap_or_else(|| repo.join("run"));
+    let lock = DirLock::acquire(&dir)?;
     ensure_ports_free(bind, port)?;
-    let logs = dir.join("logs");
-    fs::create_dir_all(&logs).context(format_args!("creating {}", logs.display()))?;
+    let (binary, _) = server_binary(&repo, Variant::Normal)?;
 
-    // TW_SERVER runs a given binary instead of building src/thievesworld (for tests).
-    let server = match env::var_os("TW_SERVER") {
-        Some(path) => {
-            status!(
-                "using {} from TW_SERVER instead of building",
-                Path::new(&path).display()
-            );
-            PathBuf::from(path)
-        }
-        None => build(&repo, &logs)?,
-    };
-    let server =
-        fs::canonicalize(&server).context(format_args!("server binary {}", server.display()))?;
-
-    let rt = runtime::prepare(&repo.join("lib"), &dir)?;
+    let rt = runtime::prepare(&repo.join("lib"), &dir, false)?;
     if rt.created {
         status!("copied the game data to {}", rt.lib.display());
     }
@@ -72,32 +69,105 @@ pub fn run(port: u16, bind: Ipv4Addr, dir: Option<PathBuf>) -> Result<ExitCode> 
         "characters are saved in {}",
         rt.lib.join("players.d").display()
     );
+    report_stale(&rt);
+    if !bind.is_loopback() {
+        status!("listening on {bind}: other machines that can reach this one can connect");
+    }
+    let confinement = confinement(confine, &dir, &binary, bind, port, Vec::new());
+    announce_ceiling(max_memory);
+
+    let (code, _) = supervise(&Server {
+        binary,
+        rt,
+        bind,
+        port,
+        lock,
+        confinement,
+        max_memory: max_memory.0,
+        env: Vec::new(),
+    })?;
+    Ok(code)
+}
+
+pub fn report_stale(rt: &Runtime) {
     if rt.stale_removed > 0 {
         status!(
             "removed {} half-written save file(s) left by a crash",
             rt.stale_removed
         );
     }
-    if !bind.is_loopback() {
-        status!("listening on {bind}: other machines that can reach this one can connect");
-    }
+}
 
-    signals::install(&[signals::SIGINT, signals::SIGTERM, signals::SIGHUP])
-        .context("installing signal handlers")?;
-    Supervisor {
-        log_path: rt.logs.join("server.log"),
-        server,
-        rt,
-        bind,
-        port,
+pub fn announce_ceiling(max_memory: Ceiling) {
+    match max_memory.0 {
+        Some(bytes) => status!(
+            "memory ceiling {}: above it the server is stopped (characters saved) and restarted",
+            memory::format_size(bytes)
+        ),
+        None => status!("no memory ceiling (--max-memory off)"),
     }
-    .run()
+}
+
+/// The server binary: built from src/ plus compat/ patches, or TW_SERVER (for tests),
+/// with the toolchain that built it.
+pub fn server_binary(repo: &Path, variant: Variant) -> Result<(PathBuf, Option<Toolchain>)> {
+    let (path, toolchain) = match env::var_os("TW_SERVER") {
+        Some(path) => {
+            status!(
+                "using {} from TW_SERVER instead of building",
+                Path::new(&path).display()
+            );
+            (PathBuf::from(path), None)
+        }
+        None => {
+            let toolchain = Toolchain::detect(variant)?;
+            let built = compile::build(repo, variant, &toolchain, &|s| status!("{s}"))?;
+            if !built.rebuilt {
+                status!(
+                    "server is up to date ({} compatibility patch(es) applied)",
+                    built.patches
+                );
+            }
+            (built.binary, Some(toolchain))
+        }
+    };
+    let path = fs::canonicalize(&path).context(format_args!("server binary {}", path.display()))?;
+    Ok((path, toolchain))
+}
+
+/// The confinement to use, or `None`, saying which.
+pub fn confinement(
+    wanted: bool,
+    dir: &Path,
+    binary: &Path,
+    bind: Ipv4Addr,
+    port: u16,
+    extra_read: Vec<PathBuf>,
+) -> Option<Confinement> {
+    if !wanted {
+        status!("the server runs unconfined (--no-confine)");
+        return None;
+    }
+    if !confine::available() {
+        status!(
+            "the server runs UNCONFINED: confinement uses sandbox-exec, which only macOS has, \
+             so nothing limits what the server can read, write or connect to"
+        );
+        return None;
+    }
+    let mut c = Confinement::new(dir, binary, bind.is_loopback(), port);
+    c.extra_read.extend(extra_read);
+    status!(
+        "the server is confined: it writes only in {} and makes no outbound connections",
+        c.runtime_dir.display()
+    );
+    Some(c)
 }
 
 /// Fail early with a clear message instead of letting the server retry bind(2)
 /// for a minute and exit. Connecting also catches a server bound to 0.0.0.0,
 /// which a test bind to 127.0.0.1 would not.
-fn ensure_ports_free(bind: Ipv4Addr, port: u16) -> Result<()> {
+pub fn ensure_ports_free(bind: Ipv4Addr, port: u16) -> Result<()> {
     let host = if bind.is_unspecified() {
         Ipv4Addr::LOCALHOST
     } else {
@@ -112,36 +182,6 @@ fn ensure_ports_free(bind: Ipv4Addr, port: u16) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn build(repo: &Path, logs: &Path) -> Result<PathBuf> {
-    let jobs = thread::available_parallelism().map_or(4, |n| n.get());
-    let log_path = logs.join("build.log");
-    let log = File::create(&log_path).context(format_args!("creating {}", log_path.display()))?;
-    status!(
-        "building the server: make -C src -j{jobs} thievesworld (output in {})",
-        log_path.display()
-    );
-    let started = Instant::now();
-    let result = Command::new("make")
-        .arg("-C")
-        .arg(repo.join("src"))
-        .arg(format!("-j{jobs}"))
-        .arg("thievesworld")
-        .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log)
-        .status()
-        .context("running make")?;
-    if !result.success() {
-        print_tail(&log_path, 0, 25);
-        return Err(Error::msg(format!(
-            "building the server failed ({result}); full output in {}",
-            log_path.display()
-        )));
-    }
-    status!("server is built ({:.1?})", started.elapsed());
-    Ok(repo.join("src/thievesworld"))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,149 +252,298 @@ enum RunEnd {
     Exited { status: ExitStatus, ready: bool },
     /// The server exited after we asked it to stop.
     Stopped(ExitStatus),
+    /// The server exited after going over the memory ceiling.
+    OverMemory { status: ExitStatus, footprint: u64 },
 }
 
-struct Supervisor {
-    server: PathBuf,
-    rt: Runtime,
-    bind: Ipv4Addr,
-    port: u16,
-    log_path: PathBuf,
+/// Everything needed to run, and restart, one server.
+pub struct Server {
+    pub binary: PathBuf,
+    pub rt: Runtime,
+    pub bind: Ipv4Addr,
+    pub port: u16,
+    /// Held while the server may run, and inherited by it.
+    pub lock: DirLock,
+    pub confinement: Option<Confinement>,
+    pub max_memory: Option<u64>,
+    /// Extra environment, such as sanitizer options.
+    pub env: Vec<(String, String)>,
 }
 
-impl Supervisor {
-    fn run(&self) -> Result<ExitCode> {
-        let mut policy = RestartPolicy::new(CRASH_WINDOW, MAX_CRASHES);
-        let mut run = 0;
-        loop {
-            if signals::received() > 0 {
-                status!("stopped");
-                return Ok(ExitCode::SUCCESS);
+/// How one run of the server ended.
+pub struct RunRecord {
+    pub run: u32,
+    pub pid: u32,
+    pub ended: String,
+    /// The server exited by itself (exit(3) ran its atexit handlers, such as the
+    /// leak check), rather than being killed by a signal.
+    pub exited: bool,
+}
+
+/// Run the server until it is stopped, restarting it after reboots and crashes.
+pub fn supervise(server: &Server) -> Result<(ExitCode, Vec<RunRecord>)> {
+    let mut runs = Vec::new();
+    let code = supervise_runs(server, &mut runs)?;
+    Ok((code, runs))
+}
+
+fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode> {
+    signals::install(&[signals::SIGINT, signals::SIGTERM, signals::SIGHUP])
+        .context("installing signal handlers")?;
+    let log_path = server.rt.logs.join("server.log");
+    let footprint_path = server.rt.logs.join("footprint.tsv");
+    let mut footprints = FootprintLog::open(&footprint_path)
+        .map_err(|e| {
+            status!(
+                "not recording memory use in {}: {e}",
+                footprint_path.display()
+            )
+        })
+        .ok();
+    let mut policy = RestartPolicy::new(CRASH_WINDOW, MAX_CRASHES);
+    let mut run = 0;
+    loop {
+        if signals::received() > 0 {
+            status!("stopped");
+            return Ok(ExitCode::SUCCESS);
+        }
+        run += 1;
+        let (mut child, log_from) = server.start(run, &log_path)?;
+        let pid = child.id();
+        let end = server.watch(&mut child, run, log_from, &log_path, footprints.as_mut())?;
+        let (status, ended) = match &end {
+            RunEnd::Stopped(status) => (status, "stopped by tw"),
+            RunEnd::OverMemory { status, .. } => (status, "stopped over the memory ceiling"),
+            RunEnd::Exited { status, .. } => (
+                status,
+                match classify(status.code()) {
+                    ServerExit::Shutdown => "shut down",
+                    ServerExit::Reboot => "rebooted",
+                    ServerExit::Crash => "crashed",
+                },
+            ),
+        };
+        runs.push(RunRecord {
+            run,
+            pid,
+            ended: format!("{ended} ({status})"),
+            exited: status.code().is_some(),
+        });
+        let (exit, status) = match end {
+            RunEnd::Stopped(status) => {
+                // A reboot that raced the stop request saved everyone too.
+                let clean = classify(status.code()) != ServerExit::Crash;
+                return Ok(if clean {
+                    status!("server stopped; characters are saved");
+                    ExitCode::SUCCESS
+                } else {
+                    status!(
+                        "server ended with {status} while stopping; see {}",
+                        log_path.display()
+                    );
+                    ExitCode::FAILURE
+                });
             }
-            run += 1;
-            let (mut child, log_from) = self.start(run)?;
-            match self.watch(&mut child, log_from)? {
-                RunEnd::Stopped(status) => {
-                    // A reboot that raced the stop request saved everyone too.
-                    let clean = classify(status.code()) != ServerExit::Crash;
-                    return Ok(if clean {
-                        status!("server stopped; characters are saved");
-                        ExitCode::SUCCESS
-                    } else {
-                        status!(
-                            "server ended with {status} while stopping; see {}",
-                            self.log_path.display()
-                        );
-                        ExitCode::FAILURE
-                    });
-                }
-                RunEnd::Exited { status, ready } => {
-                    match policy.on_exit(classify(status.code()), Instant::now()) {
-                        Action::Stop if ready => {
-                            status!("server shut down from inside the game (exit status 0)");
-                            return Ok(ExitCode::SUCCESS);
-                        }
-                        Action::Stop => {
-                            status!("server exited with status 0 before it was ready:");
-                            print_tail(&self.log_path, log_from, 15);
-                            return Ok(ExitCode::FAILURE);
-                        }
-                        Action::Restart(delay) => {
-                            if classify(status.code()) == ServerExit::Reboot {
-                                status!("server rebooted from inside the game; starting it again");
-                            } else {
-                                status!("server crashed ({status}); last lines of its log:");
-                                print_tail(&self.log_path, log_from, 15);
-                                status!("restarting in {} s", delay.as_secs());
-                            }
-                            if !sleep_unless_signalled(delay) {
-                                status!("stopped");
-                                return Ok(ExitCode::SUCCESS);
-                            }
-                        }
-                        Action::GiveUp => {
-                            status!("server crashed ({status}); last lines of its log:");
-                            print_tail(&self.log_path, log_from, 15);
-                            status!(
-                                "giving up: {MAX_CRASHES} crashes within {} minutes. Full log: {}",
-                                CRASH_WINDOW.as_secs() / 60,
-                                self.log_path.display()
-                            );
-                            return Ok(ExitCode::FAILURE);
-                        }
+            RunEnd::OverMemory { status, footprint } => {
+                status!(
+                    "server stopped ({status}) after going over the memory ceiling ({} used)",
+                    memory::format_size(footprint)
+                );
+                (ServerExit::Crash, status)
+            }
+            RunEnd::Exited { status, ready } => {
+                let exit = classify(status.code());
+                match exit {
+                    ServerExit::Shutdown if ready => {
+                        status!("server shut down from inside the game (exit status 0)")
+                    }
+                    ServerExit::Shutdown => {
+                        status!("server exited with status 0 before it was ready:");
+                        print_tail(&log_path, log_from, 15);
+                        return Ok(ExitCode::FAILURE);
+                    }
+                    ServerExit::Reboot => {
+                        status!("server rebooted from inside the game; starting it again")
+                    }
+                    ServerExit::Crash => {
+                        status!("server crashed ({status}); last lines of its log:");
+                        print_tail(&log_path, log_from, 15);
                     }
                 }
+                (exit, status)
+            }
+        };
+        match policy.on_exit(exit, Instant::now()) {
+            Action::Stop => return Ok(ExitCode::SUCCESS),
+            Action::Restart(delay) => {
+                if exit == ServerExit::Crash {
+                    status!("restarting in {} s", delay.as_secs());
+                }
+                if !sleep_unless_signalled(delay) {
+                    status!("stopped");
+                    return Ok(ExitCode::SUCCESS);
+                }
+            }
+            Action::GiveUp => {
+                status!(
+                    "giving up: {MAX_CRASHES} crashes within {} minutes (last: {status}). Full log: {}",
+                    CRASH_WINDOW.as_secs() / 60,
+                    log_path.display()
+                );
+                return Ok(ExitCode::FAILURE);
             }
         }
     }
+}
 
+impl Server {
     /// Start the server with its output appended to the log; returns where this run's
     /// output begins in the log.
-    fn start(&self, run: u32) -> Result<(Child, u64)> {
+    fn start(&self, run: u32, log_path: &Path) -> Result<(Child, u64)> {
         let mut log = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&self.log_path)
-            .context(format_args!("opening {}", self.log_path.display()))?;
+            .open(log_path)
+            .context(format_args!("opening {}", log_path.display()))?;
         writeln!(
             log,
             "\n==== tw: server run {run}, started {} ====",
             timestamp()
         )?;
         let log_from = log.metadata()?.len();
-        let child = Command::new(&self.server)
+        // sandbox-exec applies the profile and then execs the server in the same
+        // process, so the pid below is the server's either way.
+        let mut command = match &self.confinement {
+            Some(c) => {
+                // For reading only: the profile is passed inline, so the server cannot
+                // loosen its next run by editing this copy.
+                let _ = fs::write(
+                    self.rt.logs.join("confinement.sb"),
+                    format!(
+                        ";; What the server may do (written by tw for reference; editing it changes nothing).\n{}",
+                        c.profile()
+                    ),
+                );
+                c.command()
+            }
+            None => Command::new(&self.binary),
+        };
+        command
             .arg("-a")
             .arg("-b")
             .arg(self.bind.to_string())
             .arg("-d")
             .arg(&self.rt.lib)
             .arg(self.port.to_string())
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
             // The server opens stat.log before it changes into the -d directory.
             .current_dir(&self.rt.logs)
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)
-            .process_group(0)
+            .process_group(0);
+        self.lock.pass_to(&mut command);
+        let child = command
             .spawn()
-            .context(format_args!("starting {}", self.server.display()))?;
+            .context(format_args!("starting {}", self.binary.display()))?;
+        let _ = self.lock.record(Some(child.id()));
         if run == 1 {
-            status!("starting the server (log: {})", self.log_path.display());
+            status!("starting the server (log: {})", log_path.display());
         } else {
             status!("starting the server (run {run})");
         }
         Ok((child, log_from))
     }
 
-    fn watch(&self, child: &mut Child, log_from: u64) -> Result<RunEnd> {
-        let mut log = LogScan::open(&self.log_path, log_from);
+    fn watch(
+        &self,
+        child: &mut Child,
+        run: u32,
+        log_from: u64,
+        log_path: &Path,
+        mut footprints: Option<&mut FootprintLog>,
+    ) -> Result<RunEnd> {
+        let mut log = LogScan::open(log_path, log_from);
         let mut ready = false;
         // Signal count when we last acted on one: the first sends SIGTERM, later ones SIGKILL.
         let mut acted_on: Option<usize> = None;
+        // Footprint and time when the server was found over the ceiling.
+        let mut over: Option<(u64, Instant)> = None;
+        let mut memory_killed = false;
+        let started = Instant::now();
+        // Not at once: until sandbox-exec has exec'd the server, the pid is sandbox-exec.
+        let (mut next_check, mut next_log) = (started + MEMORY_CHECK, started + MEMORY_CHECK);
+        if let Some(f) = footprints.as_deref_mut() {
+            f.restart_clock();
+        }
         loop {
             if let Some(status) = child.try_wait().context("waiting for the server")? {
-                return Ok(match acted_on {
-                    Some(_) => RunEnd::Stopped(status),
-                    None => RunEnd::Exited { status, ready },
+                // It may have logged the marker just before exiting.
+                ready = ready || log.as_mut().is_some_and(|l| l.saw(READY_MARKER));
+                return Ok(match (acted_on, over) {
+                    (Some(_), _) => RunEnd::Stopped(status),
+                    (None, Some((footprint, _))) => RunEnd::OverMemory { status, footprint },
+                    (None, None) => RunEnd::Exited { status, ready },
                 });
             }
+            // The child has not been reaped (try_wait said it is running), so its pid
+            // cannot have been reused by another process.
+            let pid = child.id();
             let received = signals::received();
             if received > acted_on.unwrap_or(0) {
-                // The child has not been reaped (try_wait said it is running), so its
-                // pid cannot have been reused.
-                let pid = child.id() as libc::pid_t;
                 if acted_on.is_none() {
-                    // SAFETY: kill(2) on our own unreaped child.
-                    unsafe { libc::kill(pid, libc::SIGTERM) };
+                    send(pid, libc::SIGTERM);
                     status!(
                         "stopping the server; it saves every character first (Ctrl-C again to kill it now)"
                     );
                 } else {
-                    // SAFETY: as above.
-                    unsafe { libc::kill(pid, libc::SIGKILL) };
+                    send(pid, libc::SIGKILL);
                     status!("killing the server; play since each character's last save is lost");
                 }
                 acted_on = Some(received);
             }
+
+            let now = Instant::now();
+            if now >= next_check {
+                next_check = now + MEMORY_CHECK;
+                let footprint = memory::footprint(pid);
+                if let (Some(bytes), true) = (footprint, now >= next_log) {
+                    next_log = now + FOOTPRINT_LOG_EVERY;
+                    if let Some(f) = footprints.as_deref_mut() {
+                        f.record(run, bytes);
+                    }
+                }
+                match (self.max_memory, footprint, over) {
+                    (Some(limit), Some(bytes), None) if bytes > limit && acted_on.is_none() => {
+                        let message = format!(
+                            "server uses {}, over the memory ceiling of {}; stopping it with SIGTERM so it saves every character",
+                            memory::format_size(bytes),
+                            memory::format_size(limit)
+                        );
+                        note_in_log(log_path, &message);
+                        status!("{message}");
+                        if let Some(f) = footprints.as_deref_mut() {
+                            f.record(run, bytes);
+                        }
+                        send(pid, libc::SIGTERM);
+                        over = Some((bytes, now));
+                    }
+                    (_, _, Some((_, since)))
+                        if !memory_killed && now.duration_since(since) >= MEMORY_GRACE =>
+                    {
+                        let message = format!(
+                            "server still running {} s after SIGTERM; killing it (SIGKILL)",
+                            MEMORY_GRACE.as_secs()
+                        );
+                        note_in_log(log_path, &message);
+                        status!("{message}");
+                        send(pid, libc::SIGKILL);
+                        memory_killed = true;
+                    }
+                    _ => {}
+                }
+            }
+
             if !ready && log.as_mut().is_some_and(|l| l.saw(READY_MARKER)) {
                 ready = true;
                 status!(
@@ -367,6 +556,20 @@ impl Supervisor {
             }
             thread::sleep(POLL);
         }
+    }
+}
+
+/// Send `signal` to our own child `pid`, which has not been reaped.
+fn send(pid: u32, signal: libc::c_int) {
+    // SAFETY: kill(2) on our own unreaped child; it cannot be another process.
+    unsafe { libc::kill(pid as libc::pid_t, signal) };
+}
+
+/// Add a line to the server log, so that the reason for a stop sits beside the
+/// server's own messages.
+fn note_in_log(log_path: &Path, message: &str) {
+    if let Ok(mut log) = OpenOptions::new().append(true).open(log_path) {
+        let _ = writeln!(log, "{} :: tw: {message}", timestamp());
     }
 }
 

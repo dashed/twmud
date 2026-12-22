@@ -1,20 +1,152 @@
-//! The runtime directory `tw serve` runs the server in:
+//! The runtime directory a server runs in:
 //!
-//! - `DIR/lib`: the game's data directory, copied from the repository's `lib/` the
-//!   first time and never written by `tw` again, because the server then keeps the
-//!   players' characters in it (`players.d/`).
-//! - `DIR/logs`: server and build logs.
+//! - `DIR/lib`: the game's data directory. `tw serve` copies it from the repository's
+//!   `lib/` the first time and never writes it again, because the server then keeps
+//!   the players' characters in it (`players.d/`). `tw sandbox` replaces it each start.
+//! - `DIR/logs`: server logs.
+//! - `DIR/tw.lock`: see [`DirLock`].
 //!
 //! The copy is made in `DIR/lib.partial` and renamed to `DIR/lib` only once complete,
 //! so an interrupted copy is never taken for a finished one: `DIR/lib` either does not
 //! exist or is whole, and a leftover `lib.partial` is discarded and redone.
+//!
+//! `DIR` is created with mode 0700: logs and saves hold players' input and password hashes.
 
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io;
+use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::fs::{DirBuilderExt, FileExt, PermissionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::error::{Context, Error, Result};
+
+pub const LOCK_FILE: &str = "tw.lock";
+
+/// An exclusive flock(2) on `DIR/tw.lock`, so two servers never share one set of saves.
+///
+/// The lock belongs to the open file, not to a path, so it disappears when every
+/// process holding the file has exited; a stale lock file left by a killed `tw`
+/// blocks nothing. The server inherits the descriptor (see [`DirLock::raw_fd`]), so if
+/// `tw` is killed while its server keeps running, the directory stays locked until
+/// that server exits too.
+pub struct DirLock {
+    file: File,
+}
+
+fn private_dir(dir: &Path) -> Result<()> {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .context(format_args!("creating {}", dir.display()))?;
+    // Also tighten a directory made by an earlier version or by hand.
+    fs::set_permissions(dir, Permissions::from_mode(0o700))
+        .context(format_args!("making {} private", dir.display()))
+}
+
+fn alive(pid: i32) -> bool {
+    // SAFETY: signal 0 only checks that the process exists.
+    pid > 0 && unsafe { libc::kill(pid, 0) } == 0
+}
+
+/// Who holds a lock, from the pids its holder wrote into the lock file.
+fn holder(dir: &Path) -> String {
+    let text = fs::read_to_string(dir.join(LOCK_FILE)).unwrap_or_default();
+    let pid = |role: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(role)?.trim().parse::<i32>().ok())
+            .filter(|&p| alive(p))
+    };
+    match (pid("tw "), pid("server ")) {
+        (Some(tw), _) => format!("another tw (pid {tw}) is using it"),
+        (None, Some(server)) => format!(
+            "a server (pid {server}) is still running in it after its tw exited;              `kill {server}` stops it, saving its players, then try again"
+        ),
+        (None, None) => "another process holds its lock".to_owned(),
+    }
+}
+
+impl DirLock {
+    /// Create `dir` (mode 0700) if needed and lock it, or explain who holds it.
+    pub fn acquire(dir: &Path) -> Result<DirLock> {
+        private_dir(dir)?;
+        let path = dir.join(LOCK_FILE);
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .context(format_args!("opening {}", path.display()))?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                return Err(Error::msg(format!(
+                    "{} is in use: {}",
+                    dir.display(),
+                    holder(dir)
+                )));
+            }
+            Err(TryLockError::Error(e)) => {
+                return Err(e).context(format_args!("locking {}", path.display()));
+            }
+        }
+        let lock = DirLock { file };
+        lock.record(None)?;
+        Ok(lock)
+    }
+
+    /// Write our pid, and the current server's, for [`holder`] to report.
+    pub fn record(&self, server: Option<u32>) -> io::Result<()> {
+        let mut text = format!("tw {}\n", std::process::id());
+        if let Some(pid) = server {
+            text += &format!("server {pid}\n");
+        }
+        self.file.set_len(0)?;
+        self.file.write_all_at(text.as_bytes(), 0)
+    }
+
+    /// Make `command`'s process inherit the lock, so the directory stays locked
+    /// for as long as that process lives, even if `tw` does not.
+    pub fn pass_to(&self, command: &mut Command) {
+        let fd: RawFd = self.file.as_raw_fd();
+        // SAFETY: the closure runs in the child between fork and exec and calls only
+        // fcntl(2), which is async-signal-safe. Clearing FD_CLOEXEC keeps the open
+        // file, and with it the flock, across exec.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+}
+
+/// Take a shared lock on `dir`'s lock file, if it has one, without creating or
+/// changing anything there. Fails if a server holds `dir`. Keep the returned file
+/// while reading `dir`, so that no server starts in it meanwhile.
+pub fn hold_unused(dir: &Path) -> Result<Option<File>> {
+    let path = dir.join(LOCK_FILE);
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).context(format_args!("opening {}", path.display())),
+    };
+    match file.try_lock_shared() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Err(Error::msg(format!(
+            "{} is in use: {}. Stop that server first.",
+            dir.display(),
+            holder(dir)
+        ))),
+        Err(TryLockError::Error(e)) => Err(e).context(format_args!("locking {}", path.display())),
+    }
+}
 
 pub struct Runtime {
     /// Absolute path of the game data directory, passed to the server with `-d`.
@@ -38,12 +170,17 @@ fn skip(name: &OsStr, top_level: bool) -> bool {
         || (top_level && (name == "z" || name == "tinyworld.zip"))
 }
 
-pub fn prepare(source_lib: &Path, dir: &Path) -> Result<Runtime> {
+/// Prepare `dir` (already locked by the caller): keep its `lib` if it has one, unless
+/// `fresh`, in which case it is replaced with a new copy of `source_lib`.
+pub fn prepare(source_lib: &Path, dir: &Path, fresh: bool) -> Result<Runtime> {
+    let lib = dir.join("lib");
+    if fresh && lib.exists() {
+        fs::remove_dir_all(&lib).context(format_args!("removing {}", lib.display()))?;
+    }
     let logs = dir.join("logs");
     fs::create_dir_all(&logs).context(format_args!("creating {}", logs.display()))?;
     let logs = fs::canonicalize(&logs).context(format_args!("resolving {}", logs.display()))?;
 
-    let lib = dir.join("lib");
     let created = match fs::symlink_metadata(&lib) {
         Ok(meta) if meta.is_dir() => false,
         Ok(_) => {
@@ -166,7 +303,7 @@ mod tests {
     #[test]
     fn copies_game_data_and_skips_junk() {
         let tmp = TempDir::new("copy");
-        let rt = prepare(&source(&tmp), &tmp.path().join("run")).unwrap();
+        let rt = prepare(&source(&tmp), &tmp.path().join("run"), false).unwrap();
         assert!(rt.created);
         assert!(rt.lib.is_absolute());
         for kept in [
@@ -201,7 +338,7 @@ mod tests {
         write(&run.join("lib.partial/tinyworld.wld"), "half a file");
         write(&run.join("lib.partial/leftover"), "not in the source");
 
-        let rt = prepare(&source(&tmp), &run).unwrap();
+        let rt = prepare(&source(&tmp), &run, false).unwrap();
         assert!(rt.created);
         assert!(!run.join("lib.partial").exists());
         assert!(!rt.lib.join("leftover").exists());
@@ -217,7 +354,7 @@ mod tests {
         let tmp = TempDir::new("keep");
         let src = source(&tmp);
         let run = tmp.path().join("run");
-        let first = prepare(&src, &run).unwrap();
+        let first = prepare(&src, &run, false).unwrap();
         write(
             &first.lib.join("players.d/b/bob"),
             "a character made in the game",
@@ -225,7 +362,7 @@ mod tests {
         write(&src.join("tinyworld.wld"), "rooms, changed in the repo");
         write(&src.join("players.d/a/alice"), "alice, changed in the repo");
 
-        let second = prepare(&src, &run).unwrap();
+        let second = prepare(&src, &run, false).unwrap();
         assert!(!second.created);
         assert!(second.lib.join("players.d/b/bob").is_file());
         assert_eq!(
@@ -242,14 +379,107 @@ mod tests {
     fn half_written_saves_are_removed() {
         let tmp = TempDir::new("tmpsaves");
         let run = tmp.path().join("run");
-        let rt = prepare(&source(&tmp), &run).unwrap();
+        let rt = prepare(&source(&tmp), &run, false).unwrap();
         write(&rt.lib.join("players.d/a/alice.tmp"), "half a save");
         write(&rt.lib.join("players.d/a/alice.bak"), "previous save");
 
-        let again = prepare(&source(&tmp), &run).unwrap();
+        let again = prepare(&source(&tmp), &run, false).unwrap();
         assert_eq!(again.stale_removed, 1);
         assert!(!again.lib.join("players.d/a/alice.tmp").exists());
         assert!(again.lib.join("players.d/a/alice").is_file());
         assert!(again.lib.join("players.d/a/alice.bak").is_file());
+    }
+
+    #[test]
+    fn fresh_replaces_lib() {
+        let tmp = TempDir::new("fresh");
+        let run = tmp.path().join("run");
+        let first = prepare(&source(&tmp), &run, false).unwrap();
+        write(&first.lib.join("players.d/b/bob"), "made in the sandbox");
+        let again = prepare(&source(&tmp), &run, true).unwrap();
+        assert!(again.created);
+        assert!(!again.lib.join("players.d/b/bob").exists());
+        assert!(again.lib.join("players.d/a/alice").is_file());
+    }
+
+    #[test]
+    fn lock_is_exclusive_private_and_released_on_exit() {
+        let tmp = TempDir::new("lock");
+        let dir = tmp.path().join("run");
+        let lock = DirLock::acquire(&dir).unwrap();
+        let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+
+        let err = DirLock::acquire(&dir)
+            .err()
+            .expect("second lock")
+            .to_string();
+        assert!(err.contains("another tw (pid"), "{err}");
+        assert!(
+            hold_unused(&dir).is_err(),
+            "a locked directory is not free to copy"
+        );
+
+        // What a killed tw leaves: the lock file, but no lock.
+        drop(lock);
+        assert!(dir.join(LOCK_FILE).exists());
+        let _shared = soon(|| hold_unused(&dir).map(|f| f.expect("lock file")));
+        drop(_shared);
+        soon(|| DirLock::acquire(&dir));
+    }
+
+    /// `f`, retried for a moment: other tests in this process fork children, and each
+    /// holds a copy of every descriptor (and so any flock) between its fork and exec.
+    fn soon<T>(f: impl Fn() -> Result<T>) -> T {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match f() {
+                Ok(v) => return v,
+                Err(e) => assert!(std::time::Instant::now() < until, "{e}"),
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn lock_outlives_tw_while_its_server_runs() {
+        let tmp = TempDir::new("inherit");
+        let dir = tmp.path().join("run");
+        let lock = DirLock::acquire(&dir).unwrap();
+        let mut server = Command::new("sleep");
+        server.arg("30");
+        lock.pass_to(&mut server);
+        let mut child = server.spawn().unwrap();
+        lock.record(Some(child.id())).unwrap();
+        // Simulate tw dying: its own handle goes away, and the pid it recorded for
+        // itself would be dead; here we drop the lock and rewrite only the server.
+        drop(lock);
+        fs::write(
+            dir.join(LOCK_FILE),
+            format!("tw 999999\nserver {}\n", child.id()),
+        )
+        .unwrap();
+
+        let err = DirLock::acquire(&dir)
+            .err()
+            .expect("server still holds it")
+            .to_string();
+        assert!(
+            err.contains(&format!("server (pid {})", child.id())),
+            "{err}"
+        );
+
+        child.kill().unwrap();
+        child.wait().unwrap();
+        soon(|| DirLock::acquire(&dir));
+    }
+
+    #[test]
+    fn checking_an_unlocked_dir_writes_nothing() {
+        let tmp = TempDir::new("holdunused");
+        let dir = tmp.path().join("plain");
+        fs::create_dir(&dir).unwrap();
+        assert!(hold_unused(&dir).unwrap().is_none());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
     }
 }
