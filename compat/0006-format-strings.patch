@@ -1,0 +1,34 @@
+Stop passing text as a printf format string.
+
+file_log() did fprintf(fp, buf) on lines that include text typed by players
+(help requests, actions, pkill messages), so a line containing %s or %n could
+crash the server. dsearch() did sprintf(string, tmp) on room/mob description
+text. Both now copy the text verbatim.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 7ba6d59..5a917ee 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -965,7 +965,7 @@ void dsearch(char *string, char *tmp)
+        buf[j] = '\0';
+        strcpy(buf3, (string+j+2));
+        sprintf(tmp, "%s%s%s" ,buf, buf2, buf3);
+-       sprintf(string, tmp);
++       strcpy(string, tmp);
+ 
+      }
+   }
+diff --git a/src/utility.c b/src/utility.c
+index 7502566..5451fdf 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -583,8 +583,7 @@ void file_log(const char* str, const char* filename) {
+     return;
+   }
+ 
+-  sprintf(buff, "%s\n", str);
+-  fprintf(fp, buff);
++  fprintf(fp, "%s\n", str);
+ 
+   fclose(fp);
+ }
