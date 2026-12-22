@@ -1,0 +1,19 @@
+Return to the menu after declining to delete a character.
+
+Answering "n" to "Do you really wish to delete your character?" printed the
+menu but set the state to CON_NME, so the next choice typed was taken as a
+character name. It now sets CON_SLCT, the menu state.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index ca7ef48..2aa8464 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -1542,7 +1542,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	  if (*arg == 'n' || *arg == 'N') {
+ 	    SEND_TO_Q("Ok, you won't be deleted then.\n\r", d);
+ 	    SEND_TO_Q(MENU, d);
+-	    STATE(d) = CON_NME;
++	    STATE(d) = CON_SLCT;
+ 	  }
+ 	  else /* Please do Y or N */
+ 	    {
