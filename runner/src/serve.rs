@@ -46,6 +46,10 @@ const MEMORY_CHECK: Duration = Duration::from_secs(1);
 const FOOTPRINT_LOG_EVERY: Duration = Duration::from_secs(10);
 /// How long a server over the memory ceiling gets to save and exit after SIGTERM.
 pub const MEMORY_GRACE: Duration = Duration::from_secs(10);
+/// How long a server asked to stop (Ctrl-C, SIGTERM, SIGHUP) gets before SIGKILL.
+/// Saving every player takes well under a second; a server still running after
+/// this is stuck, and nobody may be there to press Ctrl-C again (a closed terminal).
+pub const STOP_DEADLINE: Duration = Duration::from_secs(30);
 pub const DEFAULT_PORT: u16 = 6000;
 
 pub fn run(
@@ -262,8 +266,9 @@ impl RestartPolicy {
 enum RunEnd {
     /// The server exited by itself.
     Exited { status: ExitStatus, ready: bool },
-    /// The server exited after we asked it to stop.
-    Stopped(ExitStatus),
+    /// The server exited after we asked it to stop. `deadline`: tw killed it because
+    /// it had not exited [`STOP_DEADLINE`] after the request.
+    Stopped { status: ExitStatus, deadline: bool },
     /// The server exited after going over the memory ceiling.
     OverMemory { status: ExitStatus, footprint: u64 },
 }
@@ -324,7 +329,7 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
         let pid = child.id();
         let end = server.watch(&mut child, run, log_from, &log_path, footprints.as_mut())?;
         let (status, ended) = match &end {
-            RunEnd::Stopped(status) => (status, "stopped by tw"),
+            RunEnd::Stopped { status, .. } => (status, "stopped by tw"),
             RunEnd::OverMemory { status, .. } => (status, "stopped over the memory ceiling"),
             RunEnd::Exited { status, .. } => (
                 status,
@@ -342,10 +347,18 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
             exited: status.code().is_some(),
         });
         let (exit, status) = match end {
-            RunEnd::Stopped(status) => {
+            RunEnd::Stopped { status, deadline } => {
                 // A reboot that raced the stop request saved everyone too.
-                let clean = classify(status.code()) != ServerExit::Crash;
-                return Ok(if clean {
+                let clean = !deadline && classify(status.code()) != ServerExit::Crash;
+                return Ok(if deadline {
+                    status!(
+                        "the server did not stop within {} s, so tw killed it: play since each \
+                         character's last save is lost. See {}",
+                        STOP_DEADLINE.as_secs(),
+                        log_path.display()
+                    );
+                    ExitCode::FAILURE
+                } else if clean {
                     status!("server stopped; characters are saved");
                     ExitCode::SUCCESS
                 } else {
@@ -484,6 +497,9 @@ impl Server {
         let mut ready = false;
         // Signal count when we last acted on one: the first sends SIGTERM, later ones SIGKILL.
         let mut acted_on: Option<usize> = None;
+        // When the first stop signal arrived, and whether the deadline then killed it.
+        let mut stop_asked: Option<Instant> = None;
+        let mut deadline_killed = false;
         // Footprint and time when the server was found over the ceiling.
         let mut over: Option<(u64, Instant)> = None;
         let mut memory_killed = false;
@@ -498,7 +514,10 @@ impl Server {
                 // It may have logged the marker just before exiting.
                 ready = ready || log.as_mut().is_some_and(|l| l.saw(READY_MARKER));
                 return Ok(match (acted_on, over) {
-                    (Some(_), _) => RunEnd::Stopped(status),
+                    (Some(_), _) => RunEnd::Stopped {
+                        status,
+                        deadline: deadline_killed,
+                    },
                     (None, Some((footprint, _))) => RunEnd::OverMemory { status, footprint },
                     (None, None) => RunEnd::Exited { status, ready },
                 });
@@ -510,8 +529,11 @@ impl Server {
             if received > acted_on.unwrap_or(0) {
                 if acted_on.is_none() {
                     send(pid, libc::SIGTERM);
+                    stop_asked = Some(Instant::now());
                     status!(
-                        "stopping the server; it saves every character first (Ctrl-C again to kill it now)"
+                        "stopping the server; it saves every character first (Ctrl-C again to kill it \
+                         now; it is killed anyway if it has not stopped in {} s)",
+                        STOP_DEADLINE.as_secs()
                     );
                 } else {
                     send(pid, libc::SIGKILL);
@@ -521,6 +543,19 @@ impl Server {
             }
 
             let now = Instant::now();
+            if let Some(asked) = stop_asked
+                && !deadline_killed
+                && now.duration_since(asked) >= STOP_DEADLINE
+            {
+                let message = format!(
+                    "server still running {} s after it was asked to stop; killing it (SIGKILL)",
+                    STOP_DEADLINE.as_secs()
+                );
+                note_in_log(log_path, &message);
+                status!("{message}");
+                send(pid, libc::SIGKILL);
+                deadline_killed = true;
+            }
             if now >= next_check {
                 next_check = now + MEMORY_CHECK;
                 let footprint = memory::footprint(pid);
@@ -563,13 +598,16 @@ impl Server {
 
             if !ready && log.as_mut().is_some_and(|l| l.saw(READY_MARKER)) {
                 ready = true;
-                status!(
-                    "server is ready on {}:{}. In another terminal: {}",
-                    self.bind,
-                    self.port,
-                    connect_hint(self.bind, self.port)
-                );
-                status!("Ctrl-C here stops the server and saves characters.");
+                // Not announced once a stop is under way.
+                if acted_on.is_none() {
+                    status!(
+                        "server is ready on {}:{}. In another terminal: {}",
+                        self.bind,
+                        self.port,
+                        connect_hint(self.bind, self.port)
+                    );
+                    status!("Ctrl-C here stops the server and saves characters.");
+                }
             }
             thread::sleep(POLL);
         }

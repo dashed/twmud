@@ -244,3 +244,50 @@ fn memory_ceiling_stops_a_leaking_server_and_restarts_it() {
     let samples = read(&setup.run.join("logs/footprint.tsv"));
     assert!(samples.lines().count() >= 3, "footprint samples: {samples}");
 }
+
+/// Ignores the stop request, as a server stuck outside its game loop would.
+const STUCK_SERVER: &str = r#"#!/bin/sh
+echo $$ > "$TW_FAKE_STATE/pid"
+exec perl -e '$| = 1; $SIG{TERM} = "IGNORE"; print "LOG: Entering game loop.\n"; sleep 1 while 1'
+"#;
+
+#[test]
+fn one_stop_signal_stops_a_stuck_server_by_the_deadline() {
+    let setup = Setup::new("serve-stuck", STUCK_SERVER);
+    let mut tw = setup.serve("6389", &["--no-confine"]);
+    setup.wait_for(
+        &mut tw,
+        "the server to be ready",
+        Duration::from_secs(15),
+        || setup.log().contains("Entering game loop"),
+    );
+    // A closed terminal: one SIGHUP, and nobody to press Ctrl-C again.
+    let sent = Command::new("kill")
+        .args(["-HUP", &tw.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+    let status = setup.wait_exit(&mut tw, Duration::from_secs(45));
+
+    let (messages, log) = (setup.messages(), setup.log());
+    assert!(
+        !status.success(),
+        "a killed server is not a clean stop: {messages}"
+    );
+    assert!(messages.contains("did not stop within 30 s"), "{messages}");
+    assert!(
+        !messages.contains("stopped; characters are saved"),
+        "{messages}"
+    );
+    assert!(
+        log.contains("tw: server still running 30 s after it was asked to stop"),
+        "{log}"
+    );
+    let pid = read(&setup.state.join("pid"));
+    let alive = Command::new("kill")
+        .args(["-0", pid.trim()])
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!alive.success(), "the server is gone");
+}

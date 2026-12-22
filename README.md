@@ -30,7 +30,13 @@ The server's output goes to `run/logs/server.log`; the terminal only shows statu
 
 Ctrl-C stops the server cleanly: it saves every connected character, including
 changes made since their last save, then exits. A second Ctrl-C kills it at
-once, losing play since each character's last save.
+once, losing play since each character's last save. A server that has not
+stopped 30 seconds after a stop request (Ctrl-C, `kill`, or closing the
+terminal) is stuck: `tw` kills it and says that play since the last save is lost.
+
+If the server was killed in the middle of saving a character, `tw` finishes or
+undoes that save before the next start. It deletes a leftover file only when a
+complete save sits beside it; otherwise it keeps every copy and warns.
 
 Options:
 

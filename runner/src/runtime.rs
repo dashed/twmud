@@ -67,7 +67,9 @@ fn holder(dir: &Path) -> String {
     match (pid("tw "), pid("server ")) {
         (Some(tw), _) => format!("another tw (pid {tw}) is using it"),
         (None, Some(server)) => format!(
-            "a server (pid {server}) is still running in it after its tw exited;              `kill {server}` stops it, saving its players, then try again"
+            "a server (pid {server}) is still running in it after its tw exited. \
+             `kill {server}` stops it, saving its players; if it is still running \
+             30 seconds later, `kill -9 {server}` stops it without saving. Then try again"
         ),
         (None, None) => "another process holds its lock".to_owned(),
     }
