@@ -1,0 +1,608 @@
+// How one character is saved, and what survives when the server dies half way.
+//
+// Source: SaveChar in src/recept.c and the startup cleanup in `tw serve`. Line numbers are for
+// the original source, commit 8ed2c2a, unless they name a Rust file.
+//
+// Four files matter: players.d/x/NAME ("live", the only one a login reads), NAME.tmp, NAME.bak
+// and gods.d/x/NAME. Every file operation is one step, and the server can be killed between
+// any two. A crash the server notices (SIGSEGV and friends) is different from a kill: its
+// handler, panic_save (act.other.c:1522), saves everyone again and only then aborts.
+//
+// Writers of each file:
+//   live  SaveChar's two renames, login never writes it, DelChar removes it, startup may restore it
+//   tmp   SaveChar opens and fills it, a rename consumes it, startup deletes it
+//   bak   SaveChar's first rename makes it, SaveChar unlinks it twice, startup may consume it
+//   god   `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it
+//
+// Left out: power loss (nothing calls fsync, so a machine that loses power can still lose data
+// that a killed process cannot), a `cp` that is itself killed, two characters at once (they
+// share no files), and eqlist.d, which no login reads.
+
+// true: rename NAME.tmp over NAME in one step. false: the original order, by way of NAME.bak.
+const ATOMIC_REPLACE: Bool;
+// true: refresh the god backup after the new save is live. false: the original, before it.
+const GOD_COPY_LAST: Bool;
+// true: startup puts NAME.bak back when NAME is missing.
+const RESTORE_BAK: Bool;
+// true: startup deletes a NAME.bak that has a live NAME beside it.
+const SWEEP_BAK: Bool;
+// true: a second `tw` can run its startup cleanup while this server is running.
+const CLEANUP_UNLOCKED: Bool;
+// true: write straight into NAME, with no temporary file. Only a deliberate mistake sets it.
+const DIRECT_WRITE: Bool;
+// Whether the character is a god, whose saves are also copied to gods.d.
+const GOD: Bool;
+// How many times the character is saved in one run of the model.
+const SAVES: Nat;
+
+type Ver = 0..=SAVES;
+
+type File =
+    | Absent
+    | Torn
+    | Save(Ver)
+
+// Where the server is. A trace cannot see this, so traces leave it out.
+type Pc =
+    | Playing
+    | Opened
+    | Written
+    | Copied
+    | BakGone
+    | LiveMoved
+    | Replaced
+    | Swept
+    | Dead
+    | Restored
+    | Ready
+
+struct State {
+    live: File,
+    tmp: File,
+    bak: File,
+    god: File,
+    pc: Pc,
+    // The newest version of the character that a save has tried to write.
+    ver: Ver,
+    // The server caught a fatal signal and is in panic_save.
+    panicking: Bool,
+    deleted: Bool,
+    // The live file when the last save finished, or when the last login read it.
+    #floor: File,
+    // The last thing that happened was a save that reported success.
+    #returned: Bool,
+}
+
+// A login gets at least the last save it was promised, and all of it.
+fn as_good_as(found: File, floor: File) -> Bool {
+    match floor {
+        Save(old) => match found {
+            Save(new) => new >= old,
+            _ => false,
+        },
+        _ => found != Torn,
+    }
+}
+
+impl State {
+    // An existing character with one good save, or a new one never saved before.
+    action init() -> State {
+        let live = one_of({Save(0), Absent});
+        State {
+            live,
+            tmp: Absent,
+            bak: Absent,
+            god: if GOD { live } else { Absent },
+            pc: Playing,
+            ver: 0,
+            panicking: false,
+            deleted: false,
+            #floor: live,
+            #returned: false,
+        }
+    }
+
+    // ---- SaveChar -------------------------------------------------------------------------
+
+    // recept.c:117, fopen(NAME.tmp, "w"): creates the file, or empties an old one.
+    action open_tmp(self) -> State {
+        require self.pc == Playing;
+        require !self.deleted;
+        require self.ver < SAVES;
+        let next = Self {
+            ..self,
+            pc: Opened,
+            ver: self.ver + 1,
+            #returned: false,
+        };
+        if DIRECT_WRITE {
+            Self {
+                ..next,
+                live: Torn,
+            }
+        } else {
+            Self {
+                ..next,
+                tmp: Torn,
+            }
+        }
+    }
+
+    // recept.c:158, write_player and fflush both succeed.
+    action write_tmp(self) -> State {
+        require self.pc == Opened;
+        let whole = Save(self.ver);
+        let next = Self {
+            ..self,
+            pc: Written,
+        };
+        if DIRECT_WRITE {
+            Self {
+                ..next,
+                live: whole,
+            }
+        } else {
+            // Another `tw` may have deleted the name; the data then goes to an unnamed file.
+            Self {
+                ..next,
+                tmp: if self.tmp == Absent { Absent } else { whole },
+            }
+        }
+    }
+
+    // recept.c:158 and :204, a write error such as a full disk: SaveChar returns early.
+    action write_fails(self) -> State {
+        require self.pc == Opened;
+        require !DIRECT_WRITE;
+        self.give_up()
+    }
+
+    // recept.c:168, `cp NAME gods.d/x/NAME`, only for a character with trust (line 164).
+    action copy_to_gods(self) -> State {
+        require GOD;
+        require self.pc == (if GOD_COPY_LAST { Swept } else { Written });
+        let god = if self.live == Absent { self.god } else { self.live };
+        if GOD_COPY_LAST {
+            Self {
+                ..self,
+                god,
+                pc: Playing,
+                #floor: self.live,
+                #returned: true,
+            }.after_panic()
+        } else {
+            Self {
+                ..self,
+                god,
+                pc: Copied,
+            }
+        }
+    }
+
+    // recept.c:206, unlink(NAME.bak) if there is one.
+    action unlink_bak(self) -> State {
+        require self.about_to_unlink_bak();
+        require self.bak != Absent;
+        Self {
+            ..self,
+            bak: Absent,
+            pc: BakGone,
+        }
+    }
+
+    // recept.c:214, rename(NAME, NAME.bak) if there is a NAME.
+    action move_live_to_bak(self) -> State {
+        require self.pc == BakGone;
+        require self.live != Absent;
+        Self {
+            ..self,
+            bak: self.live,
+            live: Absent,
+            pc: LiveMoved,
+        }
+    }
+
+    // recept.c:222, rename(NAME.tmp, NAME). It replaces an existing NAME in one step.
+    action move_tmp_to_live(self) -> State {
+        require self.about_to_replace();
+        require self.tmp != Absent;
+        Self {
+            ..self,
+            live: self.tmp,
+            tmp: Absent,
+            pc: Replaced,
+        }
+    }
+
+    // recept.c:222 to :227, the rename fails because NAME.tmp has gone.
+    action replace_fails(self) -> State {
+        require self.about_to_replace();
+        require self.tmp == Absent;
+        self.give_up()
+    }
+
+    // recept.c:230, unlink(NAME.bak) if there is one.
+    action unlink_bak_after(self) -> State {
+        require self.pc == Replaced;
+        require !ATOMIC_REPLACE;
+        require self.bak != Absent;
+        Self {
+            ..self,
+            bak: Absent,
+            pc: Swept,
+        }
+    }
+
+    // The code looks first and skips an operation that has nothing to do. Nothing logs this.
+    action skip(self) -> State {
+        any {
+            self.skip_copy(),
+            self.skip_unlink_bak(),
+            self.skip_move_live(),
+            self.skip_unlink_bak_after(),
+            self.finish_save(),
+        }
+    }
+
+    action skip_copy(self) -> State {
+        require self.pc == Written;
+        require !GOD || GOD_COPY_LAST;
+        Self {
+            ..self,
+            pc: if DIRECT_WRITE { Swept } else { Copied },
+        }
+    }
+
+    action skip_unlink_bak(self) -> State {
+        require self.about_to_unlink_bak();
+        require self.bak == Absent;
+        Self {
+            ..self,
+            pc: BakGone,
+        }
+    }
+
+    action skip_move_live(self) -> State {
+        require self.pc == BakGone;
+        require self.live == Absent;
+        Self {
+            ..self,
+            pc: LiveMoved,
+        }
+    }
+
+    action skip_unlink_bak_after(self) -> State {
+        require self.pc == Replaced;
+        require ATOMIC_REPLACE || self.bak == Absent;
+        Self {
+            ..self,
+            pc: Swept,
+        }
+    }
+
+    // SaveChar returns 0.
+    action finish_save(self) -> State {
+        require self.pc == Swept;
+        require !GOD || !GOD_COPY_LAST;
+        Self {
+            ..self,
+            pc: Playing,
+            #floor: self.live,
+            #returned: true,
+        }.after_panic()
+    }
+
+    // SaveChar returns an error, and the character plays on.
+    action give_up(self) -> State {
+        Self {
+            ..self,
+            pc: Playing,
+            #returned: false,
+        }.after_panic()
+    }
+
+    // panic_save aborts the server once its save is over (act.other.c:1572).
+    action after_panic(self) -> State {
+        if self.panicking {
+            Self {
+                ..self,
+                pc: Dead,
+                panicking: false,
+            }
+        } else {
+            self
+        }
+    }
+
+    fn about_to_unlink_bak(self) -> Bool {
+        self.pc == Copied && !ATOMIC_REPLACE
+    }
+
+    fn about_to_replace(self) -> Bool {
+        self.pc == LiveMoved || (self.pc == Copied && ATOMIC_REPLACE)
+    }
+
+    // ---- The player deletes the character (DelChar, recept.c:240) --------------------------
+
+    action delete_char(self) -> State {
+        require self.pc == Playing;
+        require !self.panicking;
+        require self.live != Absent;
+        Self {
+            ..self,
+            live: Absent,
+            god: Absent,
+            deleted: true,
+            #floor: Absent,
+            #returned: false,
+        }
+    }
+
+    // ---- The server dies -------------------------------------------------------------------
+
+    fn running(self) -> Bool {
+        !(self.pc in {Dead, Restored, Ready})
+    }
+
+    // SIGKILL: a second Ctrl-C, the memory limit, or the machine. Nothing more runs.
+    action kill(self) -> State {
+        require self.running();
+        Self {
+            ..self,
+            pc: Dead,
+            panicking: false,
+            #returned: false,
+        }
+    }
+
+    // SIGSEGV, SIGBUS, SIGFPE or SIGABRT: panic_save starts a fresh SaveChar. Its first lines
+    // reset the handlers, so a second fault during that save just ends the server: `kill`.
+    action panic(self) -> State {
+        require self.running();
+        require !self.panicking;
+        require !self.deleted;
+        require self.ver < SAVES;
+        Self {
+            ..self,
+            pc: Playing,
+            panicking: true,
+            #returned: false,
+        }
+    }
+
+    // ---- `tw serve` starts again ----------------------------------------------------------
+
+    // Put NAME.bak back when a server died between its two renames.
+    action restore_bak(self) -> State {
+        require self.pc == Dead;
+        require RESTORE_BAK;
+        require self.live == Absent;
+        require self.bak != Absent;
+        Self {
+            ..self,
+            live: self.bak,
+            bak: Absent,
+            pc: Restored,
+        }
+    }
+
+    // Delete a NAME.bak that is not needed, so that it can never be restored later.
+    action sweep_bak(self) -> State {
+        require self.pc == Dead;
+        require SWEEP_BAK;
+        require self.live != Absent;
+        require self.bak != Absent;
+        Self {
+            ..self,
+            bak: Absent,
+            pc: Restored,
+        }
+    }
+
+    // Nothing to restore or sweep.
+    action skip_bak(self) -> State {
+        require self.pc == Dead;
+        require self.bak == Absent || (if self.live == Absent { !RESTORE_BAK } else { !SWEEP_BAK });
+        Self {
+            ..self,
+            pc: Restored,
+        }
+    }
+
+    // runner/src/runtime.rs, remove_stale_temp_saves; src/autorun does the same.
+    action delete_tmp(self) -> State {
+        require self.pc == Restored;
+        Self {
+            ..self,
+            tmp: Absent,
+            pc: Ready,
+        }
+    }
+
+    // LoadChar opens NAME and nothing else (recept.c:276), and copies a god's file (line 311).
+    action login(self) -> State {
+        require self.pc == Ready;
+        let god = if GOD && self.live != Absent { self.live } else { self.god };
+        Self {
+            ..self,
+            god,
+            pc: Playing,
+            #floor: self.live,
+        }
+    }
+
+    // A second `tw serve` on the same directory cleans up before it finds the server running.
+    action second_tw_deletes_tmp(self) -> State {
+        require CLEANUP_UNLOCKED;
+        require self.running();
+        require self.tmp != Absent;
+        Self {
+            ..self,
+            tmp: Absent,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.open_tmp(),
+            self.write_tmp(),
+            self.write_fails(),
+            self.copy_to_gods(),
+            self.unlink_bak(),
+            self.move_live_to_bak(),
+            self.move_tmp_to_live(),
+            self.replace_fails(),
+            self.unlink_bak_after(),
+            self.skip(),
+            self.delete_char(),
+            self.kill(),
+            self.panic(),
+            self.restore_bak(),
+            self.sweep_bak(),
+            self.skip_bak(),
+            self.delete_tmp(),
+            self.login(),
+            self.second_tw_deletes_tmp(),
+        }
+    }
+
+    // ---- Rules ----------------------------------------------------------------------------
+
+    // After any death and restart, a login finds the last finished save or a newer one: the
+    // character is never missing.
+    fn never_missing(self) -> Bool {
+        self.pc == Ready && self.#floor != Absent ==> self.live != Absent
+    }
+
+    // What a login finds is never half written.
+    fn never_half_written(self) -> Bool {
+        self.pc == Ready ==> self.live != Torn
+    }
+
+    // A login never goes back to a save older than the last finished one.
+    fn never_older(self) -> Bool {
+        self.pc == Ready
+        && self.live != Absent
+        && self.live != Torn
+        ==> as_good_as(self.live, self.#floor)
+    }
+
+    // When a god's save reports success, the backup holds that same save.
+    fn god_backup_is_current(self) -> Bool {
+        GOD && self.#returned ==> self.god == self.live
+    }
+
+    // A deleted character does not come back.
+    fn deleted_stays_deleted(self) -> Bool {
+        self.deleted ==> self.live == Absent
+    }
+}
+
+// ---- The design to ship: both halves ------------------------------------------------------
+
+// C++: rename straight over the live file, and copy the god backup afterwards.
+// Rust: put back a NAME.bak that an unpatched server left behind, and delete spare ones.
+model fixed {
+    const ATOMIC_REPLACE = true;
+    const GOD_COPY_LAST = true;
+    const RESTORE_BAK = true;
+    const SWEEP_BAK = true;
+    const CLEANUP_UNLOCKED = false;
+    const DIRECT_WRITE = false;
+    const GOD = true;
+    const SAVES = 3;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::never_missing,
+        State::never_half_written,
+        State::never_older,
+        State::god_backup_is_current,
+        State::deleted_stays_deleted,
+    ];
+    hidden = [
+        State::skip,
+        State::skip_bak,
+    ];
+    deadlock = false;
+}
+
+model fixed_mortal {
+    ..fixed;
+    const GOD = false;
+}
+
+// The C++ half is enough on its own for files that only a patched server has written.
+model fixed_cpp_only {
+    ..fixed;
+    const RESTORE_BAK = false;
+    const SWEEP_BAK = false;
+}
+
+// The C++ half also survives a second `tw` that deletes NAME.tmp under a running server.
+model fixed_survives_unlocked_cleanup {
+    ..fixed;
+    const CLEANUP_UNLOCKED = true;
+}
+
+// ---- What the original does ---------------------------------------------------------------
+
+// The original save order and startup cleanup, checked one rule at a time.
+model original_loses_character {
+    ..fixed;
+    const ATOMIC_REPLACE = false;
+    const GOD_COPY_LAST = false;
+    const RESTORE_BAK = false;
+    const SWEEP_BAK = false;
+    const GOD = false;
+    invariants = [State::never_missing];
+    expect = invariant(State::never_missing);
+}
+
+model original_god_backup_is_stale {
+    ..fixed;
+    const ATOMIC_REPLACE = false;
+    const GOD_COPY_LAST = false;
+    const RESTORE_BAK = false;
+    const SWEEP_BAK = false;
+    invariants = [State::god_backup_is_current];
+    expect = invariant(State::god_backup_is_current);
+}
+
+// The original never leaves a half-written or an out-of-date file for a login.
+model original_other_rules_hold {
+    ..original_loses_character;
+    invariants = [
+        State::never_half_written,
+        State::never_older,
+        State::deleted_stays_deleted,
+    ];
+    expect = ok;
+}
+
+// ---- Half fixes, to show which half does the work --------------------------------------------
+
+// Startup alone is not enough: a crash between the renames starts a panic save, which unlinks
+// the only good copy, and a kill then leaves nothing to restore.
+model bug_restore_without_atomic_replace {
+    ..original_loses_character;
+    const RESTORE_BAK = true;
+    const SWEEP_BAK = true;
+}
+
+// Restoring a spare NAME.bak without ever sweeping them brings back a deleted character.
+model bug_restore_without_sweep {
+    ..original_loses_character;
+    const RESTORE_BAK = true;
+    invariants = [State::deleted_stays_deleted];
+    expect = invariant(State::deleted_stays_deleted);
+}
+
+// ---- Deliberate mistakes, to show that the other rules can fail -------------------------------
+
+model bug_write_in_place {
+    ..fixed_mortal;
+    const DIRECT_WRITE = true;
+    invariants = [State::never_half_written];
+    expect = invariant(State::never_half_written);
+}
