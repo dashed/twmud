@@ -350,7 +350,14 @@ fn short_function(function: &str) -> &str {
 }
 
 /// Write the report to `to`; returns a one-line summary.
-pub fn write(inputs: &Inputs, to: &Path) -> io::Result<String> {
+/// What [`write`] found, for a status line and for the exit status of `tw sandbox`.
+pub struct Summary {
+    pub text: String,
+    /// AddressSanitizer reports: memory errors, and crashes it caught.
+    pub memory_errors: usize,
+}
+
+pub fn write(inputs: &Inputs, to: &Path) -> io::Result<Summary> {
     let mut logs = Logs::default();
     let mut files: Vec<PathBuf> = match fs::read_dir(inputs.sanitizer_logs) {
         Ok(dir) => dir.filter_map(|e| e.ok().map(|e| e.path())).collect(),
@@ -394,7 +401,10 @@ pub fn write(inputs: &Inputs, to: &Path) -> io::Result<String> {
     let footprints = read_footprints(inputs.footprints);
     let (text, summary) = render(inputs, &cx, &logs, &footprints, symbolizer, files.len());
     fs::write(to, text)?;
-    Ok(summary)
+    Ok(Summary {
+        text: summary,
+        memory_errors: logs.asan.len(),
+    })
 }
 
 /// Footprint samples by run: (seconds into the run, bytes).
@@ -800,6 +810,7 @@ SUMMARY: AddressSanitizer: 108 byte(s) leaked in 11 allocation(s).
                 pid: 77,
                 ended: "stopped by tw (exit status: 0)".into(),
                 exited: true,
+                crashed: false,
             }],
         };
         let cx = Context {

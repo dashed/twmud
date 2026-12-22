@@ -114,8 +114,17 @@ pub fn run(
         &report_path,
     )
     .context(format_args!("writing {}", report_path.display()))?;
-    status!("{summary}");
+    status!("{}", summary.text);
     status!("report: {}", report_path.display());
+    // Undefined behaviour and leaks are only reported: the old code has plenty of both.
+    let crashes = runs.iter().filter(|r| r.crashed).count();
+    if summary.memory_errors > 0 || crashes > 0 {
+        status!(
+            "exit status 1: {} memory error report(s) and {crashes} crash(es)",
+            summary.memory_errors
+        );
+        return Ok(ExitCode::FAILURE);
+    }
     Ok(code)
 }
 

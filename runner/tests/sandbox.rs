@@ -21,6 +21,22 @@ echo "LOG: Entering game loop."
 exit 0
 "#;
 
+/// Run 1 reports a memory error the way ASan does, then aborts; run 2 shuts down.
+const FAULTY_SERVER: &str = r#"#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in -d) lib="$2"; shift;; esac
+  shift
+done
+echo "LOG: Entering game loop."
+if [ ! -e "$lib/crashed-once" ]; then
+  echo once > "$lib/crashed-once"
+  printf '==%s==ERROR: AddressSanitizer: heap-use-after-free on address 0x1\nSUMMARY: AddressSanitizer: heap-use-after-free\n' $$ \
+    > "$lib/../logs/sanitizer/report.$$"
+  kill -ABRT $$
+fi
+exit 0
+"#;
+
 struct Setup {
     tmp: PathBuf,
 }
@@ -47,8 +63,13 @@ impl Setup {
         write("source/lib/players.d/b/bob.tmp", "half-written");
         write("source/lib/players.d/n/.keep", "");
         write("source/logs/server.log", "old log\n");
-        write("fake-server", FAKE_SERVER);
-        fs::set_permissions(tmp.join("fake-server"), fs::Permissions::from_mode(0o755)).unwrap();
+        for (name, script) in [
+            ("fake-server", FAKE_SERVER),
+            ("faulty-server", FAULTY_SERVER),
+        ] {
+            write(name, script);
+            fs::set_permissions(tmp.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+        }
         Setup { tmp }
     }
 
@@ -58,12 +79,16 @@ impl Setup {
 
     /// `tw sandbox --dir DIR` with `more` arguments, run from the repository.
     fn sandbox_in(&self, port: &str, dir: &Path, more: &[&str]) -> Output {
+        self.sandbox_with("fake-server", port, dir, more)
+    }
+
+    fn sandbox_with(&self, server: &str, port: &str, dir: &Path, more: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_tw"))
             .args(["sandbox", "--port", port, "--dir"])
             .arg(dir)
             .args(more)
             .current_dir(self.tmp.join("repo"))
-            .env("TW_SERVER", self.tmp.join("fake-server"))
+            .env("TW_SERVER", self.tmp.join(server))
             .stdin(Stdio::null())
             .output()
             .unwrap()
@@ -100,7 +125,7 @@ fn copies_from_another_runtime_dir_and_leaves_it_untouched() {
     let source = setup.tmp.join("source");
     let before = snapshot(&source);
 
-    let out = setup.sandbox("6397");
+    let out = setup.sandbox("6392");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
 
@@ -146,7 +171,7 @@ fn refuses_a_source_whose_server_is_running() {
     assert_eq!(line, "locked\n");
     let before = snapshot(&setup.tmp.join("source"));
 
-    let out = setup.sandbox("6398");
+    let out = setup.sandbox("6394");
     let _ = holder.kill();
     let _ = holder.wait();
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -188,4 +213,19 @@ fn never_replaces_the_characters_of_tw_serve() {
         (snapshot(&run), snapshot(&other)) == before,
         "nothing changed"
     );
+}
+
+#[test]
+fn fails_after_a_memory_error_or_a_crash() {
+    let setup = Setup::new("sandbox-faulty");
+    let out = setup.sandbox_with("faulty-server", "6390", &setup.tmp.join("sb"), &[]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("server crashed"), "{stderr}");
+    assert!(
+        stderr.contains("exit status 1: 1 memory error report(s) and 1 crash(es)"),
+        "{stderr}"
+    );
+    let report = fs::read_to_string(setup.tmp.join("sb/logs/report.txt")).unwrap();
+    assert!(report.contains("heap-use-after-free"), "{report}");
 }

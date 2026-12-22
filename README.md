@@ -174,7 +174,10 @@ sanitizers make the server use about 290 MB.
   sandbox.
 - `--port`, `--max-memory` and `--no-confine` work as for `serve`.
 
-When the sandbox stops (Ctrl-C), `tw` writes `sandbox/logs/report.txt`. It contains:
+When the sandbox stops (Ctrl-C), `tw` writes `sandbox/logs/report.txt`, and
+exits with status 1 if it found a memory error or the server crashed. Undefined
+behaviour and leaks are only reported: the old code has some of both. The
+report contains:
 
 1. memory errors (use after free, overflows), each with its stacks;
 2. undefined behaviour, by source line;

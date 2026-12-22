@@ -308,6 +308,9 @@ pub struct RunRecord {
     /// The server exited by itself (exit(3) ran its atexit handlers, such as the
     /// leak check), rather than being killed by a signal.
     pub exited: bool,
+    /// The server crashed: it ended with neither a shutdown nor a reboot status, and
+    /// not because tw killed it (over the memory ceiling, or stuck while stopping).
+    pub crashed: bool,
 }
 
 /// Run the server until it is stopped, restarting it after reboots and crashes.
@@ -354,11 +357,22 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
                 },
             ),
         };
+        let crashed = match &end {
+            RunEnd::Exited { status, .. } => classify(status.code()) == ServerExit::Crash,
+            // SIGKILL here is tw's: a second Ctrl-C.
+            RunEnd::Stopped { status, deadline } => {
+                !deadline
+                    && classify(status.code()) == ServerExit::Crash
+                    && status.signal() != Some(libc::SIGKILL)
+            }
+            RunEnd::OverMemory { .. } => false,
+        };
         runs.push(RunRecord {
             run,
             pid,
             ended: format!("{ended} ({status})"),
             exited: status.code().is_some(),
+            crashed,
         });
         let (exit, status) = match end {
             RunEnd::Stopped { status, deadline } => {
