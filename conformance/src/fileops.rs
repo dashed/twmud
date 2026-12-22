@@ -19,9 +19,8 @@ fn library() -> &'static Path {
 /// Load the recorder into `command`, which must not be a program macOS protects, such as
 /// sandbox-exec: those ignore DYLD_ variables.
 pub fn record(command: &mut Command, log: &Path) {
-    command
-        .env("DYLD_INSERT_LIBRARIES", library())
-        .env("FILEOPS_LOG", log);
+    crate::insert(command, library());
+    command.env("FILEOPS_LOG", log);
 }
 
 /// What `record` wrote, one value per operation.

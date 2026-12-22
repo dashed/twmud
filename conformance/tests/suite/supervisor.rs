@@ -46,12 +46,18 @@ fn tw() -> PathBuf {
         .expect("cargo names the program")
 }
 
-/// Run one test block of the spec from `first` on, and return spock's report on it.
-fn drive(test: &str, first: usize, seeds: usize) -> Value {
+/// Drive `tw` with `seeds` seeds from `first` on, and return spock's report. Without `lock`,
+/// it is a `tw` whose lock does nothing.
+fn drive(lock: bool, first: usize, seeds: usize) -> Value {
     static PROGRAMS: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
     let (tw, clock) = PROGRAMS.get_or_init(|| (tw(), conformance::interposer("clock")));
     let driver = env!("CARGO_BIN_EXE_supervisor-driver");
-    let output = Command::new("spock")
+    let mut spock = Command::new("spock");
+    if !lock {
+        spock.env("BUG_NO_LOCK", "1");
+    }
+    let test = "supervisor_drive";
+    let output = spock
         .args(["test", "spec/supervisor.spock", "--test", test, "--json"])
         .args([
             "--seed-start",
@@ -77,7 +83,7 @@ fn drive(test: &str, first: usize, seeds: usize) -> Value {
 fn tw_serve_does_what_the_spec_says() {
     let each = SEEDS / AT_ONCE;
     let jobs: Vec<Box<dyn FnOnce() -> Value + Send>> = (0..AT_ONCE)
-        .map(|i| Box::new(move || drive("supervisor_drive", i * each, each)) as Box<_>)
+        .map(|i| Box::new(move || drive(true, i * each, each)) as Box<_>)
         .collect();
     let mut never: Option<BTreeSet<String>> = None;
     for report in side_by_side(jobs) {
@@ -97,9 +103,16 @@ fn tw_serve_does_what_the_spec_says() {
     assert_eq!(never, Some(BTreeSet::new()), "steps that no seed took");
 }
 
-/// The check can fail: spock notices a `tw` whose lock does nothing.
+/// The check can fail: without the lock, a second `tw` starts where the first is running, and
+/// that is the step at which spock stops.
 #[test]
 fn a_tw_without_a_lock_is_noticed() {
-    let report = drive("supervisor_drive_no_lock", 0, 10);
+    let report = drive(false, 0, 10);
     assert_eq!(report["actual"], "diverges", "{report:#}");
+    let detail = report["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("State::run_tw(")
+            && detail.contains("the line says Watching, the spec gives Done(InUse)"),
+        "it differs for another reason:\n{detail}"
+    );
 }

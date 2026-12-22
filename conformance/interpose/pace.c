@@ -1,9 +1,10 @@
 /* Loaded into the server with DYLD_INSERT_LIBRARIES to make its clock run fast.
  *
  * game_loop in src/main.c does one pulse of work and then sleeps in select, with no
- * descriptors, until a quarter of a second has passed. This cuts that sleep short, so the
- * game does as many pulses a second as it can. Everything else runs unchanged. */
+ * descriptors, until a quarter of a second has passed. This sleeps for PACE_US microseconds
+ * instead. Everything else runs unchanged. */
 
+#include <stdlib.h>
 #include <sys/select.h>
 #include <time.h>
 
@@ -15,7 +16,8 @@
 static int my_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *timeout)
 {
     if (n == 0 && !r && !w && !e && timeout) {
-        struct timespec moment = {0, 200000};
+        const char *pace = getenv("PACE_US");
+        struct timespec moment = {0, (pace ? atol(pace) : 200) * 1000};
         nanosleep(&moment, 0);
         return 0;
     }

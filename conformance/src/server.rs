@@ -6,9 +6,11 @@
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::os::fd::AsRawFd;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -17,17 +19,21 @@ use crate::compile::{self, Build};
 use crate::repo;
 use tw::telnet::{Parser, encode_input};
 
-const PARALLEL: usize = 5;
+const PARALLEL: usize = 8;
 const PORTS: std::ops::Range<u16> = 6800..6900;
 const HOST: Ipv4Addr = Ipv4Addr::LOCALHOST;
 /// Far longer than anything here takes; reaching it means the server hangs.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// Microseconds. The 300 pulses to the first game tick are then still 24 seconds.
+pub const QUICK: u32 = 80_000;
+/// How long a client waits for text before it looks at the time again.
+const POLL: Duration = Duration::from_millis(50);
 
 /// The repository's game data without its characters, copied once per test process.
 fn template() -> &'static Path {
     static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
     TEMPLATE.get_or_init(|| {
-        let lib = crate::scratch("template").join("lib");
+        let lib = crate::scratch_for_process("template").join("lib");
         fs::create_dir(&lib).unwrap();
         for entry in fs::read_dir(repo().join("lib")).expect("read the repository's lib/") {
             let entry = entry.unwrap();
@@ -115,8 +121,9 @@ impl World {
         text
     }
 
+    /// Start a server whose pulses take [`QUICK`], and wait until it takes connections.
     pub fn start(&self) -> Server<'_> {
-        let mut server = self.launch(Build::Normal, |_| {});
+        let mut server = self.launch(Build::Normal, |command| World::hurry(command, QUICK));
         assert!(
             server.wait_until_ready(),
             "the server did not start:\n{}",
@@ -128,33 +135,43 @@ impl World {
     /// Run a server, after `adjust` has changed the command, without waiting for it.
     pub fn launch(&self, build: Build, adjust: impl FnOnce(&mut Command)) -> Server<'_> {
         let slot = Slot::take();
-        let port = free_port();
+        let ports = Ports::reserve();
         let output = fs::File::create(self.root.join("output")).unwrap();
         let mut command = Command::new(compile::server(build));
         // -a accepts new characters without a god to approve them.
         command
             .args(["-a", "-b", &HOST.to_string(), "-d"])
             .arg(self.lib())
-            .arg(port.to_string())
+            .arg(ports.first.to_string())
             .current_dir(self.lib())
             .stdin(Stdio::null())
             .stderr(output.try_clone().unwrap())
             .stdout(output);
         if build == Build::Sanitize {
             // Go on after an error, to report as many as possible. Leaks are `tw sandbox`'s job.
+            // Undefined behaviour is reported with its line; looking up the stack takes seconds.
             command
                 .env("ASAN_OPTIONS", "halt_on_error=0:detect_leaks=0")
-                .env("UBSAN_OPTIONS", "print_stacktrace=1");
+                .env("UBSAN_OPTIONS", "print_stacktrace=0");
         }
         adjust(&mut command);
         let child = command.spawn().expect("start the server");
         Server {
             world: self,
             child,
-            port,
+            ports,
             connecting: Mutex::new(()),
             _slot: slot,
         }
+    }
+
+    /// Shorten the server's pulses from 250,000 `microseconds`. It reads one line from each
+    /// player per pulse, so a test spends most of its time waiting for them. Game time runs
+    /// faster too: after 300 pulses, characters get hungry and heal.
+    pub fn hurry(command: &mut Command, microseconds: u32) {
+        static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
+        crate::insert(command, LIBRARY.get_or_init(|| crate::interposer("pace")));
+        command.env("PACE_US", microseconds.to_string());
     }
 
     /// The first line of each sanitizer report so far, without addresses, each kind once.
@@ -176,23 +193,37 @@ impl World {
     }
 }
 
-/// A port whose neighbour is free too: the server's `whod` listens on the next one.
-fn free_port() -> u16 {
-    static NEXT: Mutex<u16> = Mutex::new(0);
-    let mut next = NEXT.lock().unwrap();
-    // Start at a different place in each process, as test programs may run side by side.
-    if *next == 0 {
-        *next = std::process::id() as u16 % 50 * 2;
-    }
-    for _ in 0..50 {
-        let port = PORTS.start + *next % 100;
-        *next += 2;
-        let free = |port| TcpListener::bind((HOST, port)).is_ok();
-        if free(port) && free(port + 1) {
-            return port;
+/// A free port and the next one, which the server's `whod` listens on. They stay ours, also
+/// against other test processes, until this is dropped.
+pub struct Ports {
+    pub first: u16,
+    _lock: fs::File,
+}
+
+impl Ports {
+    pub fn reserve() -> Ports {
+        static NEXT: AtomicU16 = AtomicU16::new(0);
+        let locks = std::env::temp_dir().join("tw-conf-ports");
+        fs::create_dir_all(&locks).unwrap();
+        // Processes start at different places, so that they seldom want the same pair.
+        let start = std::process::id() as u16 % 50 + NEXT.fetch_add(1, Ordering::Relaxed);
+        for i in 0..50 {
+            let first = PORTS.start + (start + i) % 50 * 2;
+            let lock = fs::File::create(locks.join(first.to_string())).unwrap();
+            // SAFETY: flock(2) on a file we have open. The lock ends when the file is closed.
+            let locked = unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+            if locked == 0 && [first, first + 1].into_iter().all(is_free) {
+                return Ports { first, _lock: lock };
+            }
         }
+        panic!("setup: no two neighbouring ports are free in {PORTS:?}");
     }
-    panic!("no free pair of ports in {PORTS:?}");
+}
+
+/// Nobody answers there, and we could listen ourselves. A listener on all addresses answers,
+/// but does not stop us from listening on one.
+fn is_free(port: u16) -> bool {
+    TcpStream::connect((HOST, port)).is_err() && TcpListener::bind((HOST, port)).is_ok()
 }
 
 pub fn tail(text: &str, lines: usize) -> String {
@@ -203,7 +234,7 @@ pub fn tail(text: &str, lines: usize) -> String {
 pub struct Server<'w> {
     pub world: &'w World,
     child: Child,
-    pub port: u16,
+    ports: Ports,
     connecting: Mutex<()>,
     _slot: Slot,
 }
@@ -266,12 +297,15 @@ impl Server<'_> {
     /// Connect and wait for the greeting. One at a time, because the server takes one new
     /// connection per pulse and lets only five wait (`listen` in comm.c).
     pub fn connect(&self) -> Client {
+        self.try_connect().expect("connect")
+    }
+
+    /// None when nothing answers.
+    pub fn try_connect(&self) -> Option<Client> {
         let _turn = self.connecting.lock().unwrap_or_else(|e| e.into_inner());
-        let address = SocketAddr::from((HOST, self.port));
-        let stream = TcpStream::connect_timeout(&address, PATIENCE).expect("connect");
-        stream
-            .set_read_timeout(Some(Duration::from_millis(50)))
-            .unwrap();
+        let address = SocketAddr::from((HOST, self.ports.first));
+        let stream = TcpStream::connect_timeout(&address, PATIENCE).ok()?;
+        stream.set_read_timeout(Some(POLL)).unwrap();
         stream.set_nodelay(true).unwrap();
         let mut client = Client {
             stream,
@@ -281,8 +315,9 @@ impl Server<'_> {
             hidden: false,
             closed: false,
         };
-        client.expect("wish to be known? ");
         client
+            .wait_for(&["wish to be known? "], PATIENCE)
+            .map(|_| client)
     }
 }
 
@@ -321,7 +356,7 @@ impl Client {
         }
     }
 
-    /// Take in what has arrived, waiting up to 50 ms. True when something did.
+    /// Take in what has arrived, waiting up to [`POLL`]. True when something did.
     pub fn poll(&mut self) -> bool {
         let mut buf = [0; 8192];
         match self.stream.read(&mut buf) {
@@ -341,6 +376,17 @@ impl Client {
             Err(e) => panic!("receive: {e}"),
         }
         false
+    }
+
+    /// Take in everything that has arrived, and wait `patience` for more. False when the server
+    /// has closed the connection.
+    pub fn is_open(&mut self, patience: Duration) -> bool {
+        // macOS refuses this for a connection that the other side has closed. What it sent
+        // before that can still be read, without waiting.
+        let open = self.stream.set_read_timeout(Some(patience)).is_ok();
+        while !self.closed && self.poll() {}
+        self.closed |= !open || self.stream.set_read_timeout(Some(POLL)).is_err();
+        !self.closed
     }
 
     /// Read until one of `texts` appears, and return its index and everything up to it.
@@ -418,7 +464,7 @@ impl Client {
         assert!(self.closed, "still connected after leaving the menu");
     }
 
-    /// Make a new character with the first race, class and behaviour on offer, up to the menu.
+    /// Make a new character, up to the menu.
     pub fn create(&mut self, name: &str, password: &str) {
         self.send(name);
         self.expect("(Y/N)? ");
@@ -428,6 +474,12 @@ impl Client {
         self.expect("retype password: ");
         self.send(password);
         self.expect("1) ");
+        self.make();
+    }
+
+    /// Answer the questions for a new character with the first race, class and behaviour on
+    /// offer, up to the menu.
+    pub fn make(&mut self) {
         self.send("1");
         self.expect("ale");
         self.send("m");

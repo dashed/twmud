@@ -1,0 +1,503 @@
+//! Two players log in, make, take over, leave and delete two characters in a random order on a
+//! real server. `everystate conform` checks each recording against spec/login/Login.tla.
+//!
+//! A recording says what a player did and what the screen then showed. Where the server should
+//! have gone is left to the spec.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use crate::side_by_side;
+use conformance::compile::Build;
+use conformance::repo;
+use conformance::server::{Client, Server, World, tail};
+use ephyra::Source;
+use serde_json::{Value, json};
+
+/// How many servers, and how many walks one after another on each.
+const SERVERS: u64 = 3;
+const WALKS: u64 = 5;
+const STEPS: usize = 60;
+
+/// What the end of the screen says about where a connection is, in the spec's words.
+const PROMPTS: [(&str, &str); 15] = [
+    ("wish to be known? ", "name"),
+    ("Name: ", "name"),
+    ("what IS it, then? ", "name"),
+    ("Enter Password:", "takeover"),
+    ("Password: ", "password"),
+    ("(Y/N)? ", "confirm_name"),
+    ("Give me a password for ", "new_password"),
+    ("1) ", "making"),
+    ("Too many attempts.", "refused"),
+    ("file cannot be read.", "refused"),
+    ("Pick one: ", "menu"),
+    ("Enter a new password: ", "change_password"),
+    ("really wish to delete", "confirm_delete"),
+    ("Reconnecting.", "playing"),
+    ("watch your back!", "playing"),
+];
+
+const SEATS: [&str; 2] = ["you", "other"];
+
+#[derive(Default)]
+struct Seat {
+    client: Option<Client>,
+    at: &'static str,
+    name: &'static str,
+    /// The password of the character this connection has loaded, which may be older than the
+    /// one in the save file.
+    password: Option<String>,
+}
+
+struct Table<'a> {
+    server: &'a Server<'a>,
+    /// Makes the names of this walk's characters its own.
+    letter: char,
+    seats: [Seat; 2],
+    /// The password in each save file, and that of each character in the game.
+    saved: HashMap<&'static str, String>,
+    bodies: HashMap<&'static str, String>,
+    passwords: usize,
+    trace: Vec<Value>,
+}
+
+fn start(world: &World) -> Server<'_> {
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, 10_000));
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    server
+}
+
+impl<'a> Table<'a> {
+    fn new(server: &'a Server<'a>, letter: char) -> Table<'a> {
+        let mut table = Table {
+            server,
+            letter,
+            seats: Default::default(),
+            saved: HashMap::new(),
+            bodies: HashMap::new(),
+            passwords: 0,
+            trace: Vec::new(),
+        };
+        table.seats.iter_mut().for_each(|s| s.at = "closed");
+        table
+            .trace
+            .push(json!({"state": {"at": table.at(), "saved": []}}));
+        table
+    }
+
+    fn at(&self) -> Value {
+        json!({SEATS[0]: self.seats[0].at, SEATS[1]: self.seats[1].at})
+    }
+
+    fn new_password(&mut self) -> String {
+        self.passwords += 1;
+        format!("pass{}", self.passwords)
+    }
+
+    /// Send a line and read the screen until it shows where this connection is now.
+    fn say(&mut self, seat: usize, line: &str) {
+        let seat = &mut self.seats[seat];
+        let client = seat.client.as_mut().unwrap();
+        client.send(line);
+        let start = Instant::now();
+        seat.at = loop {
+            if client.closed {
+                break "closed";
+            }
+            let texts = PROMPTS.map(|(text, _)| text);
+            if let Some((i, _)) = client.wait_for(&texts, Duration::from_millis(100)) {
+                break PROMPTS[i].1;
+            }
+            // Before the menu comes the message of the day.
+            if client
+                .wait_for(&["PRESS RETURN: "], Duration::ZERO)
+                .is_some()
+            {
+                client.send("");
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "no known prompt after {line:?}:\n{}\n{}",
+                tail(&client.transcript(), 12),
+                tail(&self.server.world.log(), 5)
+            );
+        };
+    }
+
+    /// Has the server closed the other connection? It does that before it answers this one.
+    fn look_at_other(&mut self, seat: usize, patience: Duration) {
+        let other = &mut self.seats[1 - seat];
+        if let Some(client) = &mut other.client
+            && !client.is_open(patience)
+        {
+            other.at = "closed";
+        }
+    }
+
+    /// Break the link, and wait until the server has seen it. Which of these it logs depends
+    /// on whether text was still unread, and on whether it was reading or writing.
+    fn drop_link(&mut self, seat: usize) {
+        let seen = |world: &World| {
+            let log = world.log();
+            [
+                "EOF encountered on socket read",
+                "Read1 - ERROR",
+                "Write to socket",
+            ]
+            .map(|line| log.matches(line).count())
+            .iter()
+            .sum::<usize>()
+        };
+        let before = seen(self.server.world);
+        self.seats[seat].client = None;
+        let start = Instant::now();
+        while seen(self.server.world) == before {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "the broken link of a player at {} went unseen:\n{}",
+                self.seats[seat].at,
+                tail(&self.server.world.log(), 12),
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        self.seats[seat].at = "closed";
+    }
+
+    /// Take one of the steps open to a player at this prompt, and record it. Only with `all`
+    /// can it be one of the two that the server gets wrong: to say no to a new name, and to
+    /// ask for a name that the other player is making.
+    fn step(&mut self, g: &mut Source, seat: usize, all: bool) {
+        let from = self.seats[seat].at;
+        let loaded = self.seats[seat].password.clone();
+        let mut choices = match from {
+            "closed" => vec!["Connect"],
+            "name" => vec!["GiveName"; 4],
+            "password" => vec!["RightPassword", "WrongPassword", "WrongPassword"],
+            "takeover" if loaded.is_some() => {
+                vec!["RightTakeoverPassword", "WrongTakeoverPassword"]
+            }
+            "takeover" => vec!["WrongTakeoverPassword"],
+            "confirm_name" if all => vec!["SayYes", "SayYes", "SayYes", "SayNo"],
+            "confirm_name" => vec!["SayYes"; 4],
+            "new_password" => vec!["ChoosePassword"; 4],
+            "making" => vec!["FinishMaking"; 4],
+            "menu" => vec![
+                "EnterGame",
+                "EnterGame",
+                "EnterGame",
+                "AskNewPassword",
+                "AskDelete",
+            ],
+            "change_password" => vec!["ChangePassword"; 4],
+            "confirm_delete" => vec!["DeleteCharacter", "KeepCharacter"],
+            "playing" => vec!["LeaveGame"],
+            _ => vec![],
+        };
+        if from != "closed" {
+            choices.push("HangUp");
+        }
+        let action = *g.pick(&choices);
+        let mut names = vec!["ann", "bob"];
+        let other = &self.seats[1 - seat];
+        if !all && other.at != "closed" && !self.saved.contains_key(other.name) {
+            names.retain(|name| *name != other.name);
+        }
+        self.act(action, seat, g.pick(&names));
+    }
+
+    fn act(&mut self, action: &str, seat: usize, name: &'static str) {
+        let mut params = vec![SEATS[seat]];
+        let mine = self.seats[seat].name;
+        let loaded = self.seats[seat].password.clone();
+        match action {
+            "Connect" => {
+                let client = self.server.connect();
+                self.seats[seat] = Seat {
+                    client: Some(client),
+                    at: "name",
+                    ..Seat::default()
+                };
+            }
+            "GiveName" => {
+                params.push(name);
+                self.seats[seat].name = name;
+                self.seats[seat].password = self.saved.get(name).cloned();
+                // The server refuses short names.
+                self.say(seat, &format!("prop{name}{}", self.letter));
+            }
+            "SayYes" => self.say(seat, "yes"),
+            "SayNo" => self.say(seat, "no"),
+            "WrongPassword" | "WrongTakeoverPassword" => self.say(seat, "wrong"),
+            "RightPassword" | "RightTakeoverPassword" => {
+                self.say(seat, &loaded.unwrap());
+                // Rejoining gets the character that is in the game, not the one just loaded.
+                if self.seats[seat].at == "playing" {
+                    self.seats[seat].password = self.bodies.get(mine).cloned();
+                }
+            }
+            "ChoosePassword" | "ChangePassword" => {
+                let password = self.new_password();
+                let client = self.seats[seat].client.as_mut().unwrap();
+                client.send(&password);
+                client.expect("retype password: ");
+                self.say(seat, &password);
+                // Neither is saved yet: "You must enter the game to make the change final".
+                self.seats[seat].password = Some(password);
+            }
+            "FinishMaking" => {
+                self.seats[seat].client.as_mut().unwrap().make();
+                self.seats[seat].at = "menu";
+                self.saved.insert(mine, loaded.unwrap());
+            }
+            "EnterGame" => {
+                self.say(seat, "1");
+                self.saved.insert(mine, loaded.clone().unwrap());
+                self.bodies.insert(mine, loaded.unwrap());
+            }
+            "LeaveGame" => {
+                self.say(seat, "quit");
+                self.saved.insert(mine, loaded.unwrap());
+                self.bodies.remove(mine);
+            }
+            "AskNewPassword" => self.say(seat, "4"),
+            "AskDelete" => self.say(seat, "5"),
+            "DeleteCharacter" => {
+                self.say(seat, "yes");
+                self.saved.remove(mine);
+            }
+            "KeepCharacter" => self.say(seat, "no"),
+            // After too many attempts, the next line closes the connection.
+            "HangUp" if self.seats[seat].at == "refused" => self.say(seat, ""),
+            "HangUp" if self.seats[seat].at == "menu" => self.say(seat, "0"),
+            "HangUp" => self.drop_link(seat),
+            _ => panic!("no such step: {action}"),
+        }
+        let taken_over = action == "RightTakeoverPassword";
+        self.look_at_other(
+            seat,
+            Duration::from_millis(if taken_over { 200 } else { 2 }),
+        );
+        self.trace
+            .push(json!({"action": action, "params": params, "state": {"at": self.at()}}));
+    }
+
+    /// Leave the server to the next walk.
+    fn finish(mut self) -> Vec<Value> {
+        for seat in 0..2 {
+            if self.seats[seat].at != "closed" {
+                self.drop_link(seat);
+            }
+        }
+        self.trace
+    }
+}
+
+/// The exit status and the report of `everystate conform` for the patched server.
+fn conform(dir: &Path, trace: &[Value]) -> (Option<i32>, String) {
+    let spec = repo().join("spec/login");
+    let lines: Vec<String> = trace.iter().map(Value::to_string).collect();
+    fs::write(dir.join("run.jsonl"), lines.join("\n") + "\n").unwrap();
+    let output = Command::new("everystate")
+        .args(["conform", "-trace"])
+        .arg(dir.join("run.jsonl"))
+        .arg("-config")
+        .arg(spec.join("Recording.cfg"))
+        .arg(spec.join("Login.tla"))
+        .current_dir(dir)
+        .output()
+        .expect("run everystate: this test needs it on the PATH");
+    let text = [output.stdout, output.stderr].concat();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&text).into_owned(),
+    )
+}
+
+fn walk(server: &Server, seed: u64, all: bool) -> Vec<Value> {
+    let g = &mut Source::new(seed, 30);
+    let mut table = Table::new(server, (b'a' + (seed % WALKS) as u8) as char);
+    for _ in 0..STEPS {
+        let seat = g.index(2);
+        table.step(g, seat, all);
+    }
+    let trace = table.finish();
+    let (status, report) = conform(&server.world.root, &trace);
+    let lines: Vec<String> = trace.iter().map(Value::to_string).collect();
+    assert_eq!(
+        status,
+        Some(0),
+        "walk {seed}:\n{report}\n{}",
+        lines.join("\n")
+    );
+    trace
+}
+
+fn walks(all: bool) -> Vec<Vec<Value>> {
+    let jobs: Vec<Box<dyn FnOnce() -> Vec<Vec<Value>> + Send>> = (0..SERVERS)
+        .map(|i| {
+            Box::new(move || {
+                let world = World::new("login");
+                let server = start(&world);
+                let seeds = i * WALKS..(i + 1) * WALKS;
+                let traces = seeds.map(|seed| walk(&server, seed, all)).collect();
+                server.stop();
+                world.delete();
+                traces
+            }) as Box<_>
+        })
+        .collect();
+    side_by_side(jobs).into_iter().flatten().collect()
+}
+
+/// Every step of the spec but two: the patched server has no master password to use, and
+/// `IdleBodyLeaves` takes longer than a walk.
+const ACTIONS: [&str; 18] = [
+    "AskDelete",
+    "AskNewPassword",
+    "ChangePassword",
+    "ChoosePassword",
+    "Connect",
+    "DeleteCharacter",
+    "EnterGame",
+    "FinishMaking",
+    "GiveName",
+    "HangUp",
+    "KeepCharacter",
+    "LeaveGame",
+    "RightPassword",
+    "RightTakeoverPassword",
+    "SayNo",
+    "SayYes",
+    "WrongPassword",
+    "WrongTakeoverPassword",
+];
+
+/// The steps and the places that these walks never came to.
+fn check_coverage(traces: &[Vec<Value>], not_taken: &[&str]) {
+    let lines = || traces.iter().flatten();
+    let taken: BTreeSet<&str> = lines().filter_map(|l| l["action"].as_str()).collect();
+    let never: Vec<&str> = ACTIONS.into_iter().filter(|a| !taken.contains(a)).collect();
+    assert_eq!(never, not_taken, "steps that no walk took");
+    let places: BTreeSet<&str> = lines()
+        .flat_map(|l| SEATS.map(|s| l["state"]["at"][s].as_str().unwrap()))
+        .collect();
+    assert_eq!(places.len(), 12, "places reached: {places:?}");
+}
+
+#[test]
+fn logins_conform() {
+    // Until the server is mended, SayNo is only in the tests below.
+    check_coverage(&walks(false), &["SayNo"]);
+}
+
+#[test]
+#[ignore = "the server gets a refused name and a name in the making wrong, see the tests below"]
+fn logins_conform_with_every_step() {
+    check_coverage(&walks(true), &[]);
+}
+
+/// The check can fail: these say that something else happened than what did.
+#[test]
+fn wrong_logins_are_rejected() {
+    let world = World::new("login");
+    let server = start(&world);
+    let mut table = Table::new(&server, 'a');
+    for (action, seat) in [
+        ("Connect", 0),
+        ("GiveName", 0),
+        ("SayYes", 0),
+        ("ChoosePassword", 0),
+        ("FinishMaking", 0),
+        ("EnterGame", 0),
+        ("Connect", 1),
+        ("GiveName", 1),
+        ("RightTakeoverPassword", 1),
+    ] {
+        table.act(action, seat, "ann");
+    }
+    let real = table.finish();
+    server.stop();
+    let check = |trace: &[Value]| conform(&world.root, trace).0;
+    assert_eq!(check(&real), Some(0));
+
+    let last = real.len() - 1;
+    let mut both_play = real.clone();
+    both_play[last]["state"]["at"]["you"] = json!("playing");
+    assert_eq!(
+        check(&both_play),
+        Some(20),
+        "a takeover that leaves both in the game"
+    );
+    let mut wrong_password = real.clone();
+    wrong_password[last]["action"] = json!("WrongTakeoverPassword");
+    assert_eq!(
+        check(&wrong_password),
+        Some(20),
+        "a wrong password that works"
+    );
+    let mut no_password = real.clone();
+    no_password.remove(last);
+    no_password[last - 1]["state"]["at"]["other"] = json!("playing");
+    assert_eq!(check(&no_password), Some(20), "a name that is enough");
+    world.delete();
+}
+
+/// What the server can say to a name that has no character yet.
+const ANSWERS: [&str; 3] = ["(Y/N)? ", "Enter Password:", "file cannot be read."];
+
+/// A name that someone else is making a character with is taken, but nothing is wrong with a
+/// file: there is none.
+#[test]
+#[ignore = "nanny in src/interpreter.c, since compat/0015, says that the file cannot be read"]
+fn a_name_in_the_making_is_taken() {
+    let world = World::new("making");
+    let server = world.start();
+    let (mut you, mut other) = (server.connect(), server.connect());
+    you.send("propbob");
+    you.expect("(Y/N)? ");
+    other.send("propbob");
+    let answer = other.wait_for(&ANSWERS, Duration::from_secs(5));
+    assert_eq!(answer.map(|a| ANSWERS[a.0]), Some("Enter Password:"));
+    server.stop();
+    world.delete();
+}
+
+/// After "no" to "did I get that right", the name is free for someone else.
+#[test]
+#[ignore = "nanny in src/interpreter.c releases the name but leaves the pointer to it"]
+fn a_refused_name_is_free_again() {
+    let world = World::new("refused");
+    let mut server = world.launch(Build::Sanitize, |command| {
+        command.env("ASAN_OPTIONS", "halt_on_error=0:detect_leaks=0");
+    });
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    let before = world.sanitizer_reports();
+    let (mut you, mut other) = (server.connect(), server.connect());
+    let mut answers = Vec::new();
+    for _ in 0..3 {
+        you.send("propbob");
+        answers.push(you.wait_for(&ANSWERS, Duration::from_secs(5)));
+        you.send("no");
+        you.expect("what IS it, then? ");
+    }
+    other.send("propbob");
+    answers.push(other.wait_for(&ANSWERS, Duration::from_secs(5)));
+    drop((you, other));
+    assert_eq!(
+        server.wait(Duration::from_secs(1)),
+        None,
+        "{}",
+        tail(&world.log(), 30)
+    );
+    let mut reports = world.sanitizer_reports();
+    reports.retain(|r| !before.contains(r));
+    assert!(reports.is_empty(), "{reports:#?}");
+    let answers: Vec<_> = answers.into_iter().map(|a| a.map(|a| a.0)).collect();
+    assert_eq!(answers, [Some(0); 4], "in {ANSWERS:?}");
+    server.stop();
+    world.delete();
+}

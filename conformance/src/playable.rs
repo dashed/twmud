@@ -52,7 +52,8 @@ pub fn character(g: &mut Source) -> Save {
     let mut levels = [0; 16];
     levels[WARRIOR_LEVEL] = level;
     let mut s = Save {
-        talks: (0..TALKS).map(|_| g.int(0u8..=100)).collect(),
+        // The last one is not a tongue, and the server writes 0 there.
+        talks: (1..TALKS).map(|_| g.int(0u8..=100)).chain([0]).collect(),
         description: words(g, 500),
         title: words(g, 70),
         password: hash(PASSWORD),

@@ -7,8 +7,9 @@
 //! have done. After a step it waits for something to happen, and if nothing does, it reports
 //! things as they are.
 //!
-//! `TW_BIN` is the `tw` to drive and `STAND_IN` the stand-in server. `--bug-no-lock` drives a
-//! `tw` that cannot take its lock, which spock must notice.
+//! `TW_BIN` is the `tw` to drive and `STAND_IN` the stand-in server. `--bug-no-lock`, or
+//! `BUG_NO_LOCK` in the environment, drives a `tw` that cannot take its lock, which spock must
+//! notice.
 
 use std::fs::{self, File};
 use std::io::{BufRead, Write};
@@ -18,6 +19,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use conformance::server::Ports;
 use serde_json::{Value, json};
 
 /// How many times faster than ours the clock of `tw` runs.
@@ -42,6 +44,7 @@ struct Server {
 
 struct World {
     root: PathBuf,
+    ports: [Ports; 2],
     runs: [Option<Tw>; 2],
 }
 
@@ -67,6 +70,7 @@ impl World {
         fs::create_dir_all(root.join("game/logs/stand-in")).unwrap();
         World {
             root,
+            ports: [Ports::reserve(), Ports::reserve()],
             runs: [None, None],
         }
     }
@@ -162,7 +166,7 @@ impl World {
         command
             .args(["serve", "--max-memory", "100M", "--dir"])
             .arg(self.root.join("game"))
-            .args(["--port", if t == 0 { "6890" } else { "6892" }])
+            .args(["--port", &self.ports[t].first.to_string()])
             .current_dir(&self.root)
             .env("TW_SERVER", need("STAND_IN"))
             .env("DYLD_INSERT_LIBRARIES", need("CLOCK"))
@@ -218,6 +222,9 @@ impl World {
             "run_tw" => {
                 self.run_tw(t, lock);
                 self.wait(|w| w.server(t).is_some() || w.phase(t) != json!("Watching"));
+                // Not something that `tw` did wrong, so not something to compare.
+                let said = self.said(t);
+                assert!(!said.contains("already listening"), "setup: {said}");
             }
             "let_ready" => {
                 let ready = |w: &World| w.said(t).matches("server is ready").count();
@@ -285,7 +292,8 @@ impl Drop for World {
 }
 
 fn main() {
-    let lock = !std::env::args().any(|a| a == "--bug-no-lock");
+    let lock = !std::env::args().any(|a| a == "--bug-no-lock")
+        && std::env::var_os("BUG_NO_LOCK").is_none();
     let mut world = World::new();
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).expect("a JSON line");

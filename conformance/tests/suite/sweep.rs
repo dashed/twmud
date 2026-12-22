@@ -6,8 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::side_by_side;
@@ -259,16 +258,11 @@ struct Player<'w> {
     read: u64,
 }
 
-fn pace() -> &'static PathBuf {
-    static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
-    LIBRARY.get_or_init(|| conformance::interposer("pace"))
-}
-
 impl<'w> Player<'w> {
     fn new(world: &'w World, setting: Setting) -> Player<'w> {
         let mut server = world.launch(Build::Sanitize, |command| {
+            World::hurry(command, 200);
             command
-                .env("DYLD_INSERT_LIBRARIES", pace())
                 // Stop at the first memory error, so that it is clear which line made it.
                 .env(
                     "ASAN_OPTIONS",

@@ -16,6 +16,9 @@ pub enum Build {
     Normal,
     /// With AddressSanitizer and UndefinedBehaviorSanitizer.
     Sanitize,
+    /// Only the patches before 0014, which changed the order in which a save replaces the
+    /// last one.
+    OldSaveOrder,
 }
 
 /// The files in `dir` with one of these extensions or names, in order.
@@ -55,7 +58,7 @@ fn variables(build: Build) -> Vec<String> {
          -nostdinc++ -isystem {sdk}/usr/include/c++/v1"
     );
     flags += match build {
-        Build::Normal => " -O",
+        Build::Normal | Build::OldSaveOrder => " -O",
         Build::Sanitize => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer"
         }
@@ -75,7 +78,10 @@ pub fn server(build: Build) -> PathBuf {
     let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
 
     let sources = list(&repo().join("src"), &["c", "h", "Makefile"]);
-    let patches = list(&repo().join("compat"), &["patch"]);
+    let mut patches = list(&repo().join("compat"), &["patch"]);
+    if build == Build::OldSaveOrder {
+        patches.retain(|p| p.file_name().unwrap().as_encoded_bytes() < b"0014".as_slice());
+    }
     let variables = variables(build);
     let mut hash = DefaultHasher::new();
     (&variables, "with dSYM").hash(&mut hash);
