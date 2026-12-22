@@ -1,0 +1,320 @@
+Size buffers that receive a typed word to hold a whole input line.
+
+With lines cut at 254 characters (0019), a word or the rest of a line can
+still be 253 characters. These buffers were smaller and are now
+MAX_INPUT_LENGTH: assist, shoot, switch, wizset, zones, the OLC choice
+prompts, shop buy/sell/value (and the "N*item" form), steal, appraise and the
+monster/animal/elemental summoning spells. These were sprintf'd with a typed
+word into 100-256 byte buffers and are now MAX_STRING_LENGTH: levels, put,
+pour, wear, order, junk, auth and ban. The two command-log lines
+(logall/std log) and WriteToImmort's line are formatted with snprintf, which
+truncates the log line instead of overrunning it. Sites were found by a
+static scan for argument-parser and sprintf destinations smaller than the
+input, and checked with an AddressSanitizer fuzz of 250-character arguments.
+
+diff --git a/src/act.info.c b/src/act.info.c
+index 311dfaf..9afe2ff 100755
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -3855,7 +3855,7 @@ void do_where(struct char_data *ch, char *argument, int cmd)
+ void do_levels(struct char_data *ch, char *argument, int cmd)
+ {
+     int i, clss;
+-    char buf[200];
++    char buf[MAX_STRING_LENGTH];
+     char bigbuf[MAX_STRING_LENGTH*4];
+ 
+     if (IS_NPC(ch))
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+index 97e780e..4e8c7ed 100755
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -594,7 +594,7 @@ void do_drop(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_put(struct char_data *ch, char *argument, int cmd)
+ {
+-  char buffer[256];
++  char buffer[MAX_STRING_LENGTH];
+   char arg1[MAX_INPUT_LENGTH];
+   char arg2[MAX_INPUT_LENGTH];
+   struct obj_data *obj_object;
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+index 12fc961..1f03642 100755
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -279,7 +279,7 @@ void do_pour(struct char_data *ch, char *argument, int cmd)
+ {
+     char arg1[MAX_INPUT_LENGTH];
+     char arg2[MAX_INPUT_LENGTH];
+-    char buf[256];
++    char buf[MAX_STRING_LENGTH];
+     struct obj_data *from_obj;
+     struct obj_data *to_obj;
+     int temp;
+@@ -979,7 +979,7 @@ void do_wear(struct char_data *ch, char *argument, int cmd)
+ {
+     char arg1[MAX_INPUT_LENGTH];
+     char arg2[MAX_INPUT_LENGTH];
+-    char buf[256];
++    char buf[MAX_STRING_LENGTH];
+     char buffer[MAX_STRING_LENGTH];
+     struct obj_data *obj_object, *next_obj;
+     int keyword;
+diff --git a/src/act.offensive.c b/src/act.offensive.c
+index 33e6195..7add13e 100755
+--- a/src/act.offensive.c
++++ b/src/act.offensive.c
+@@ -211,7 +211,7 @@ void do_kill(struct char_data *ch, char *argument, int cmd)
+ void do_order(struct char_data *ch, char *argument, int cmd)
+ {
+    char name[MAX_INPUT_LENGTH], message[256];
+-   char buf[256];
++   char buf[MAX_STRING_LENGTH];
+    bool found = FALSE;
+    room_num org_room;
+    struct char_data *victim;
+@@ -435,7 +435,7 @@ void do_flee(struct char_data *ch, char *argument, int cmd) {
+ 
+ void do_assist(struct char_data *ch, char *argument, int cmd) {
+   struct char_data *victim, *tmp_ch;
+-  char victim_name[240];
++  char victim_name[MAX_INPUT_LENGTH];
+   
+   if (check_peaceful(ch,"No one should need assistance here.\n\r"))
+     return;
+@@ -635,7 +635,7 @@ void do_breath(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_shoot(struct char_data *ch, char *argument, int cmd)
+ {
+-  char arg[80];
++  char arg[MAX_INPUT_LENGTH];
+   struct char_data *victim;
+   
+   if (check_peaceful(ch,"You feel too peaceful to contemplate violence.\n\r"))
+diff --git a/src/act.other.c b/src/act.other.c
+index f8493a7..1e47ae5 100755
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -142,7 +142,7 @@ void do_cls(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_junk(struct char_data *ch, char *argument, int cmd)
+ {
+-  char arg[MAX_INPUT_LENGTH], buf[100], newarg[MAX_INPUT_LENGTH];
++  char arg[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH], newarg[MAX_INPUT_LENGTH];
+   struct obj_data *tmp_object;
+   int num, p, count;
+ 
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index aaac662..05fd524 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -742,7 +742,7 @@ void do_dir(struct char_data *ch, char *argument, int cmd)
+ void do_auth(struct char_data *ch, char *argument, int cmd)
+ {
+     char name[MAX_INPUT_LENGTH];
+-    char buf[256];
++    char buf[MAX_STRING_LENGTH];
+     int done=FALSE;
+     struct descriptor_data *d;
+     int flag = -1;
+@@ -3529,7 +3529,7 @@ void do_snoop(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_switch(struct char_data *ch, char *argument, int cmd)
+ {
+-  static char arg[80];
++  static char arg[MAX_INPUT_LENGTH];
+   struct char_data *victim = NULL;
+ 
+   if(!ch->desc)
+@@ -5820,7 +5820,7 @@ ACMD(do_wizset) {
+   struct char_data *vict = NULL;
+   int x;
+   char buf[MAX_STRING_LENGTH];
+-  char name[20],field[20],pname[20];
++  char name[MAX_INPUT_LENGTH],field[MAX_INPUT_LENGTH],pname[MAX_INPUT_LENGTH];
+   longlong max=0;
+   bool valive = false;
+ 
+diff --git a/src/act.zone.c b/src/act.zone.c
+index 95c677c..2451cbe 100755
+--- a/src/act.zone.c
++++ b/src/act.zone.c
+@@ -11,7 +11,7 @@ void do_zones(struct char_data *ch, char *argument, int cmd)
+   struct zoneh_data *zoneh;
+   struct string_block sb;
+   char buf[MAX_STRING_LENGTH];
+-  char zonename[100];
++  char zonename[MAX_INPUT_LENGTH];
+   
+   one_argument(argument, zonename);
+ 
+diff --git a/src/ban.c b/src/ban.c
+index a2509d3..58bce57 100755
+--- a/src/ban.c
++++ b/src/ban.c
+@@ -128,7 +128,7 @@ void do_ban(struct char_data *ch, char *argument, int cmd) {
+ 	format[MAX_INPUT_LENGTH], *nextchar, *timestr;
+   int i;
+   struct ban_list_element *ban_node;
+-  char buf[256];
++  char buf[MAX_STRING_LENGTH];
+ 
+   *buf = '\0';
+ 
+diff --git a/src/interpreter.c b/src/interpreter.c
+index f5b5d7a..080a43a 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -307,13 +307,13 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
+ 	{
+ 	  if (IS_SET(ch->specials.flags, PLR_LOGALL))
+ 	    {
+-	      sprintf(buf, "%s:%s (logall)", GET_REAL_NAME(ch), argument);
++	      snprintf(buf, sizeof(buf), "%s:%s (logall)", GET_REAL_NAME(ch), argument);
+ 	      slog(buf);
+ 	    }
+             else if( (TRUST(ch) >= LOW_LOG_ALL) &&
+                      (TRUST(ch) <= HIGH_LOG_ALL) )
+ 	    {
+-	      sprintf(buf,"%s:%s (std log)",GET_REAL_NAME(ch),argument);
++	      snprintf(buf, sizeof(buf), "%s:%s (std log)",GET_REAL_NAME(ch),argument);
+ 	      slog(buf);
+ 	    }
+ 	}
+diff --git a/src/modify.c b/src/modify.c
+index 6a11327..7bb4b0a 100755
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -515,7 +515,7 @@ unsigned int parse_affection(unsigned int curflags, char *args)
+ {
+     unsigned int rf=0;
+     int sec=0;
+-    char choice[80];
++    char choice[MAX_INPUT_LENGTH];
+     char buf[80];
+     int a;
+ 
+@@ -592,7 +592,7 @@ unsigned int parse_affection(unsigned int curflags, char *args)
+ unsigned int parse_affected_by(unsigned int curflags, char *args) {
+     unsigned int rf=0;
+     int sec=0;
+-    char choice[80];
++    char choice[MAX_INPUT_LENGTH];
+     char buf[80];
+     int a;
+ 
+@@ -669,7 +669,7 @@ unsigned int parse_affected_by(unsigned int curflags, char *args) {
+ unsigned int parse_redit(unsigned int curflags, char *args) {
+     unsigned int rf=0;
+     int sec=0;
+-    char choice[80];
++    char choice[MAX_INPUT_LENGTH];
+     char buf[80];
+     int a;
+ 
+@@ -734,7 +734,7 @@ unsigned int parse_redit(unsigned int curflags, char *args) {
+ 
+ unsigned int parse_edit_flags(unsigned int curflags, char *args, struct flagdata *FD) {
+     unsigned int rf=0;
+-    char choice[80];
++    char choice[MAX_INPUT_LENGTH];
+     int a, current=-1;
+ 
+     args = one_argument(args, choice);
+diff --git a/src/shop.c b/src/shop.c
+index c28db99..1162dff 100755
+--- a/src/shop.c
++++ b/src/shop.c
+@@ -122,7 +122,7 @@ int shop_producing(struct obj_data *item, int shop_nr)
+ void shopping_buy( char *arg, struct char_data *ch,
+ 		  struct char_data *keeper, int shop_nr)
+ {
+-    char argm[100], buf[MAX_STRING_LENGTH], newarg[100];
++    char argm[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH], newarg[MAX_INPUT_LENGTH];
+     int num = 1, cnt = 0, total = 0;
+     struct obj_data *temp1;
+     struct obj_data *it;
+@@ -241,7 +241,7 @@ sprintf(buf, "%s I seem to have run out of those!\n\r", GET_REAL_NAME(ch));
+ void shopping_sell( char *arg, struct char_data *ch,
+ 		   struct char_data *keeper,int shop_nr)
+ {
+-  char argm[100], buf[MAX_STRING_LENGTH];
++  char argm[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
+   int cost, rn;
+   struct obj_data *temp1;
+   
+@@ -362,7 +362,7 @@ void shopping_sell( char *arg, struct char_data *ch,
+ void shopping_value( char *arg, struct char_data *ch, 
+ 		    struct char_data *keeper, int shop_nr)
+ {
+-  char argm[100], buf[MAX_STRING_LENGTH];
++  char argm[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
+   struct obj_data *temp1;
+   
+   if(!(is_ok(keeper,ch,shop_nr)))
+diff --git a/src/skills.c b/src/skills.c
+index 48e57b4..b3fe9c9 100755
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1199,7 +1199,7 @@ void do_steal(struct char_data *ch, char *argument, int cmd)
+ {
+   struct char_data *victim;
+   struct obj_data *obj;
+-  char obj_name[240];
++  char obj_name[MAX_INPUT_LENGTH];
+   char buf[240];
+   int percent = 100;
+   int gold, eq_pos = -1;
+@@ -5636,7 +5636,7 @@ int app_rand(int num, int percent)
+ 
+ void do_appraise(struct char_data *ch, char *argument, int cmd)
+ {
+-  char obj_name[240], buf[MAX_STRING_LENGTH], buf2[MAX_STRING_LENGTH];
++  char obj_name[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH], buf2[MAX_STRING_LENGTH];
+   int BitMask, percent;
+   struct obj_data *obj;
+ 
+diff --git a/src/spells.c b/src/spells.c
+index 96c8228..6e784c3 100755
+--- a/src/spells.c
++++ b/src/spells.c
+@@ -870,7 +870,7 @@ void cast_monsum(ubyte level, struct char_data *ch, char *arg, int type,
+ {
+     struct char_data *mob;
+     int vnum;
+-    char buffer[40];
++    char buffer[MAX_INPUT_LENGTH];
+ 
+     if(!CountFollowers(ch))
+ 	return;
+@@ -905,7 +905,7 @@ void cast_ansum(ubyte level, struct char_data *ch, char *arg, int type,
+ {
+     struct char_data *mob;
+     int vnum;
+-    char buffer[40];
++    char buffer[MAX_INPUT_LENGTH];
+     struct room_data* rp;
+ 
+     if(!CountFollowers(ch))
+@@ -969,7 +969,7 @@ void cast_conjure_elemental(ubyte level, struct char_data *ch, char *arg,
+                            int type, struct char_data *tar_ch,
+                            struct obj_data *tar_obj)
+ {
+-    char buffer[40];
++    char buffer[MAX_INPUT_LENGTH];
+     int mob, obj;
+     struct obj_data *sac;
+     struct char_data *el;
+diff --git a/src/utility.c b/src/utility.c
+index 124460c..2000a0a 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -557,7 +557,7 @@ void WriteToImmort(const char *str, int level, int loglevel)
+     struct descriptor_data *i;
+ 
+     if (str)
+-	sprintf(buf,"[%s]\n\r",str);
++	snprintf(buf, sizeof(buf), "[%s]\n\r",str);
+     EACH_DESCRIPTOR(d_iter, i)
+     {
+ 	if ((!i->connected) && (HAS_GCMD(i->character,GCMD_GEN)) &&
