@@ -1,0 +1,108 @@
+Free the acts a mob saw but never ran its act program on.
+
+mprog_act_trigger keeps only the latest act a mob has seen (it links the new
+act to mpact->next, which is always NULL) and dropped the one it replaced
+without freeing it: about 40 bytes plus the message for every act after the
+first in a mobile tick, and for every act a fighting mob sees, since mobs
+that are fighting do not run act programs. A mob freed with an act pending
+lost that too. Now the replaced act is freed, free_char frees pending acts,
+and mobile_activity takes the list off the mob before running it, so that an
+act the mob sees meanwhile (dropped, as before) cannot free the entry being
+run. Which acts run is unchanged: the latest one in each tick.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 34b1f7f..0c87a3e 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -122,6 +122,9 @@ void free_char(struct char_data *ch)
+     if(ch->specials.poofout)
+ 	FREE(ch->specials.poofout);
+ 
++    /* acts a mob saw but did not get to act on */
++    mprog_free_acts(ch);
++
+     while((obj = ch->carrying))
+       extract_obj(obj);
+ 
+diff --git a/src/mobact.c b/src/mobact.c
+index 08680b3..9c66d46 100755
+--- a/src/mobact.c
++++ b/src/mobact.c
+@@ -345,16 +345,21 @@ void mobile_activity(struct char_data *ch)
+       }
+       
+       if (ch->mpactnum > 0) {
+-	MPROG_ACT_LIST *tmp_act, *tmp2_act;
+-	for (tmp_act = ch->mpact; tmp_act != NULL; tmp_act = tmp2_act) {
++	MPROG_ACT_LIST *tmp_act, *tmp2_act, *acts = ch->mpact;
++
++	/* take the acts off the mob first, so that an act it sees while
++	   these run cannot free them */
++	ch->mpactnum = 0;
++	ch->mpact = NULL;
++	for (tmp_act = acts; tmp_act != NULL; tmp_act = tmp2_act) {
+ 	  mprog_wordlist_check(tmp_act->buf, ch, tmp_act->ch,
+ 			       tmp_act->obj, tmp_act->vo, ACT_PROG);
+ 	  tmp2_act = tmp_act->next;
+ 	  FREE(tmp_act->buf);
+ 	  FREE(tmp_act);
+ 	}
+-	ch->mpactnum = 0;
+-	ch->mpact = NULL;
++	/* acts seen while those ran were always dropped */
++	mprog_free_acts(ch);
+       }
+       
+       if(AssistFriend(ch))
+diff --git a/src/mobprog.c b/src/mobprog.c
+index b891705..0752572 100755
+--- a/src/mobprog.c
++++ b/src/mobprog.c
+@@ -1988,8 +1988,14 @@ void mprog_act_trigger( char *buf, struct char_data *mob, struct char_data *ch,
+ 
+     CREATE(tmp_act,MPROG_ACT_LIST,1);
+ 
++    /* Only the latest act is kept (mpact->next is always NULL), so free
++       the one it replaces instead of losing it. */
+     if ( mob->mpactnum > 0 )
++    {
+       tmp_act->next = mob->mpact->next;
++      FREE(mob->mpact->buf);
++      FREE(mob->mpact);
++    }
+     else
+       tmp_act->next = NULL;
+     
+@@ -2005,6 +2011,20 @@ void mprog_act_trigger( char *buf, struct char_data *mob, struct char_data *ch,
+   
+ }
+ 
++/* free the acts a mob has seen but not yet acted on */
++void mprog_free_acts(struct char_data *mob)
++{
++  MPROG_ACT_LIST *tmp_act, *tmp2_act;
++
++  for (tmp_act = mob->mpact; tmp_act != NULL; tmp_act = tmp2_act) {
++    tmp2_act = tmp_act->next;
++    FREE(tmp_act->buf);
++    FREE(tmp_act);
++  }
++  mob->mpact = NULL;
++  mob->mpactnum = 0;
++}
++
+ void mprog_bribe_trigger( struct char_data *mob, struct char_data *ch, 
+ 			 int amount ) {
+ 
+diff --git a/src/proto.h b/src/proto.h
+index 9cacd67..c4b2ed2 100755
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -97,6 +97,7 @@ void mprog_act_trigger( char *buf, struct char_data *mob, struct char_data *ch,
+ 		       struct obj_data *obj, void *vo);
+ void mprog_bribe_trigger(struct char_data *mob,  struct char_data *ch,
+ 			 int amount);
++void mprog_free_acts(struct char_data *mob);
+ void mprog_act_trigger( char *buf, struct char_data *mob, struct char_data *ch,
+ 		       struct obj_data *obj, void *vo);
+ void mprog_death_trigger( struct char_data *mob, struct char_data *killer );
