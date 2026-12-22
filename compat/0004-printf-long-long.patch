@@ -1,0 +1,161 @@
+Print 64-bit values with %lld/%llu instead of %Ld/%Lu.
+
+glibc accepts L as a synonym for ll on integer conversions; macOS libc does
+not and prints only the low 32 bits (or garbage) for exp, guild bank and
+pet shop prices, and the score, stat and levels displays. %lld is standard
+C99 and means the same on both.
+
+diff --git a/src/act.h b/src/act.h
+index 74cb444..f344738 100755
+--- a/src/act.h
++++ b/src/act.h
+@@ -1,7 +1,7 @@
+ #ifndef ACT_H
+ #define ACT_H
+ 
+-#define SHOW_EXP_TO_LEVEL(name, idx) if(GET_LEVEL(ch,idx)>0) { sprintf(buf2,#name "$CG:%Ld$CN ", exp_table[GET_LEVEL(ch, idx)] - GET_EXP(ch)); strcat(buf,buf2);   }
++#define SHOW_EXP_TO_LEVEL(name, idx) if(GET_LEVEL(ch,idx)>0) { sprintf(buf2,#name "$CG:%lld$CN ", exp_table[GET_LEVEL(ch, idx)] - GET_EXP(ch)); strcat(buf,buf2);   }
+ 
+ 
+ int shifter_form_test(int position);
+diff --git a/src/act.info.c b/src/act.info.c
+index 2ec3ae1..e54cd24 100755
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -2447,7 +2447,7 @@ void show_score(struct char_data *ch, struct char_data *to)
+ 
+   if (!IS_GOD(ch))
+   {
+-      sprintf(buf,"You have earned$CG %Ld exp$CN ",GET_EXP(ch));
++      sprintf(buf,"You have earned$CG %lld exp$CN ",GET_EXP(ch));
+       send_to_char_formatted(buf,to);
+ 
+       if (!IS_GOD(ch))
+@@ -3933,7 +3933,7 @@ void do_levels(struct char_data *ch, char *argument, int cmd)
+     sprintf(bigbuf,"\n\r[Level]    Exp   | Para | Rod  | Petr | Brth | Spll | Title \n\r");
+     for (i = 1; i <= MAX_MORT; i++)
+     {
+-	sprintf(buf, "[%2d] %12Lu | %2d | %2d | %2d | %2d | %2d | %s\n\r", i, exp_table[i - 1],
++	sprintf(buf, "[%2d] %12llu | %2d | %2d | %2d | %2d | %2d | %s\n\r", i, exp_table[i - 1],
+ 	       	saving_throws[clss][SAVING_PARA][(int)i-1],
+ 		saving_throws[clss][SAVING_ROD][(int)i-1], saving_throws[clss][SAVING_PETRI][(int)i-1],
+ 		saving_throws[clss][SAVING_BREATH][(int)i-1], saving_throws[clss][SAVING_SPELL][(int)i-1],
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index a3d13ad..7ba6d59 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2302,7 +2302,7 @@ void do_stat(struct char_data *ch, char *argument, int cmd)
+ 	    GET_HIT(k),hit_limit(k),hit_gain(k),
+ 	    GET_MOVE(k),move_limit(k),move_gain(k) );
+ 
+-    sprintf(buf+strlen(buf),"AC:[%d/10]  Coins: [%d]  Exp: [%Ld]  Hitroll: [%d]  Damroll: [%d]\n\r",
++    sprintf(buf+strlen(buf),"AC:[%d/10]  Coins: [%d]  Exp: [%lld]  Hitroll: [%d]  Damroll: [%d]\n\r",
+ 	    GET_AC(k),
+ 	    GET_GOLD(k),
+ 	    GET_EXP(k),
+diff --git a/src/db.player.c b/src/db.player.c
+index d8781a6..53d9236 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1650,7 +1650,7 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+   logfile = fopen("PLAYERS.LOG","a+");
+   
+    
+-  fprintf(logfile,"%-15s %-15Ld %-3d\n", ss_data(ch->player.name),GET_EXP(ch), 
++  fprintf(logfile,"%-15s %-15lld %-3d\n", ss_data(ch->player.name),GET_EXP(ch), 
+ 	  GetMaxLevel(ch));
+   fclose(logfile); /* for testing */
+   
+diff --git a/src/guilds.c b/src/guilds.c
+index 16110cb..b680681 100755
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -593,7 +593,7 @@ ACMD(do_guild)
+ 			}
+ 		}
+ 
+-		sprintf(buf,"%s currently has $CC%Ld$CN $CRgold$CN and $CG%Ld$CN $CRexperience$CN.\n\r", 
++		sprintf(buf,"%s currently has $CC%lld$CN $CRgold$CN and $CG%lld$CN $CRexperience$CN.\n\r", 
+ 							parm1,
+ 							GET_GGOLD(gnum),
+ 							GET_GEXP(gnum));
+@@ -798,7 +798,7 @@ SPECIAL(guild_bank)
+             	GET_EXP(ch) = GET_EXP(ch) - amount;
+             	GET_GEXP(gnum) = GET_GEXP(gnum) + amount;
+             	if (ch->player.guildinfo.inguild() == gnum) {
+-            		sprintf(buf,"The balance is %Ld.\n\r", GET_GEXP(gnum));
++            		sprintf(buf,"The balance is %lld.\n\r", GET_GEXP(gnum));
+             		send_to_char(buf, ch);
+             	}
+             	SaveChar(ch, ch->in_room, FALSE);
+@@ -819,7 +819,7 @@ SPECIAL(guild_bank)
+             	GET_GOLD(ch) = GET_GOLD(ch) - amount;
+             	GET_GGOLD(gnum) = GET_GGOLD(gnum) + amount;
+             	if (ch->player.guildinfo.inguild() == gnum) {
+-            		sprintf(buf,"Your balance is %Ld.\n\r", GET_GGOLD(gnum));
++            		sprintf(buf,"Your balance is %lld.\n\r", GET_GGOLD(gnum));
+             		send_to_char(buf, ch);
+             	}
+             	SaveChar(ch, ch->in_room, FALSE);
+@@ -856,7 +856,7 @@ SPECIAL(guild_bank)
+                 send_to_char("Thank you.\n\r",ch);
+                 GET_GOLD(ch) = GET_GOLD(ch) + amount;
+                 GET_GGOLD(gnum) = GET_GGOLD(gnum) - amount;
+-                sprintf(buf,"Your balance is %Ld.\n\r", GET_GGOLD(gnum));
++                sprintf(buf,"Your balance is %lld.\n\r", GET_GGOLD(gnum));
+                 send_to_char(buf, ch);
+                 SaveChar(ch, ch->in_room, FALSE);
+                 write_guilds();
+@@ -876,7 +876,7 @@ SPECIAL(guild_bank)
+     	} else if (IS_GOD(ch)) {
+     		gnum = atoi(arg);
+     	}
+-        sprintf(buf,"Your guild has collected %Ld Gold, and %Ld Exp.\n\r", GET_GGOLD(gnum),GET_GEXP(gnum));
++        sprintf(buf,"Your guild has collected %lld Gold, and %lld Exp.\n\r", GET_GGOLD(gnum),GET_GEXP(gnum));
+         send_to_char(buf, ch);
+         return(TRUE);
+     }
+@@ -978,7 +978,7 @@ bool write_guilds()
+     for (iter = 1; iter < MAXGUILDS; ++iter)
+     {
+ 	  if (guilds[iter].guildflags == GUILD_ACTIVE) {
+-	    sprintf(line, "%d\n%d\n%s\n%s\n%Ld\n%Ld\n%d\n%d\n",
++	    sprintf(line, "%d\n%d\n%s\n%s\n%lld\n%lld\n%d\n%d\n",
+ 	        iter,
+ 		    guilds[iter].guildflags,
+ 		    guilds[iter].guildname,
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+index 15c80e7..2e24041 100755
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -332,7 +332,7 @@ SPECIAL(pet_shops)
+     for(pet = real_roomp(pet_room)->people; pet; pet = pet->next_in_room) {
+       if((6 * GET_EXP(pet)) > 0)
+       {
+-	sprintf(buf, "%12Lu - %s\n\r", 6*GET_EXP(pet), GET_NAME(pet));
++	sprintf(buf, "%12llu - %s\n\r", 6*GET_EXP(pet), GET_NAME(pet));
+ 	send_to_char(buf, ch);
+       }
+     }
+diff --git a/src/utility.c b/src/utility.c
+index 43e3d6d..7502566 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2252,7 +2252,7 @@ void gain_exp_heal(struct char_data *ch, int gain)
+       if ((next < exp) && (next < again))
+       {
+ 	slog ("Overflow in charcter experience occured");
+-	sprintf(buf, "  Due to overflow, you lost$CY %Ld$CN experience.\n\r",
++	sprintf(buf, "  Due to overflow, you lost$CY %lld$CN experience.\n\r",
+ 		next+1);
+ 	send_to_char_formatted(buf,ch);
+ 	next = ULONG_MAX;
+@@ -2421,7 +2421,7 @@ if (GROUP_RES == 2) { // only if they are active ingame - raist
+       if ((next < exp) && (next < again))
+       {
+ 	slog ("Overflow in charcter experience occured");
+-	sprintf(buf, "  Due to overflow, you lost$CY %Ld$CN experience.\n\r",
++	sprintf(buf, "  Due to overflow, you lost$CY %lld$CN experience.\n\r",
+ 		next+1);
+ 	send_to_char_formatted(buf,ch);
+ 	next = ULONG_MAX;
