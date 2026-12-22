@@ -10,6 +10,11 @@
 //! `TW_BIN` is the `tw` to drive and `STAND_IN` the stand-in server. `--bug-no-lock`, or
 //! `BUG_NO_LOCK` in the environment, drives a `tw` that cannot take its lock, which spock must
 //! notice.
+//!
+//! With `RECORDINGS`, it leaves there, for each `reset`, what every `tw` logged of its own
+//! steps (`TW_EVENTS`), with the two steps that only this driver sees. `stop_in_pause` and
+//! `stop_twice` are extra actions for such recordings: the model that spock drives does not
+//! have them.
 
 use std::fs::{self, File};
 use std::io::{BufRead, Write};
@@ -22,7 +27,7 @@ use std::time::{Duration, Instant};
 use conformance::server::Ports;
 use serde_json::{Value, json};
 
-/// How many times faster than ours the clock of `tw` runs.
+/// How many times faster than ours the clock of `tw` runs, unless `CLOCK_SPEED` says so.
 const SPEED: &str = "10";
 /// Longer than any deadline in `tw` at that speed.
 const PATIENCE: Duration = Duration::from_secs(12);
@@ -59,6 +64,12 @@ fn alive(pid: i32) -> bool {
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
+/// Ctrl-C for a `tw` that is our own child and has not been waited for.
+fn interrupt(tw: i32) {
+    // SAFETY: only sends a signal.
+    unsafe { libc::kill(tw, libc::SIGINT) };
+}
+
 impl World {
     /// A checkout with next to nothing in it, and an empty directory for `tw serve --dir`.
     fn new() -> World {
@@ -77,6 +88,31 @@ impl World {
 
     fn control(&self) -> PathBuf {
         self.root.join("game/logs/stand-in")
+    }
+
+    fn events(&self) -> PathBuf {
+        self.root.join("events")
+    }
+
+    /// Add a step of `tw` that it cannot log itself.
+    fn note(&self, t: usize, event: &str) {
+        let tw = self.runs[t].as_ref().unwrap().child.id();
+        let mut log = File::options().append(true).open(self.events()).unwrap();
+        writeln!(log, "{}", json!({"tw": tw, "event": event})).unwrap();
+    }
+
+    /// Do `cause`, wait until `tw` logs `event` once more, and send it a stop signal then.
+    fn stop_after(&mut self, t: usize, event: &str, cause: impl FnOnce(&World, i32)) {
+        let count = |w: &World| {
+            let log = fs::read_to_string(w.events()).unwrap_or_default();
+            log.matches(event).count()
+        };
+        let before = count(self);
+        let tw = self.runs[t].as_ref().unwrap().child.id() as i32;
+        cause(self, tw);
+        self.wait(|w| count(w) > before);
+        interrupt(tw);
+        self.wait(|w| w.phase(t) != json!("Watching"));
     }
 
     /// The last server that `tw` started.
@@ -162,6 +198,7 @@ impl World {
     fn run_tw(&mut self, t: usize, lock: bool) {
         let said = self.root.join(format!("tw-{t}"));
         let file = File::create(&said).unwrap();
+        let speed = std::env::var("CLOCK_SPEED").unwrap_or(SPEED.into());
         let mut command = Command::new(need("TW_BIN"));
         command
             .args(["serve", "--max-memory", "100M", "--dir"])
@@ -170,7 +207,8 @@ impl World {
             .current_dir(&self.root)
             .env("TW_SERVER", need("STAND_IN"))
             .env("DYLD_INSERT_LIBRARIES", need("CLOCK"))
-            .env("CLOCK_SPEED", SPEED)
+            .env("CLOCK_SPEED", speed)
+            .env("TW_EVENTS", self.events())
             .stdin(Stdio::null())
             .stdout(file.try_clone().unwrap())
             .stderr(file)
@@ -208,6 +246,8 @@ impl World {
             "let_ready" | "fail_boot" => self.server_is(t, &["Booting"]),
             "end_from_inside" => self.server_is(t, &["Up"]) && ["Saved", "Reboot"].contains(&end),
             "crash_server" => live,
+            "stop_in_pause" => watching && live,
+            "stop_twice" => watching && self.server_is(t, &["Stuck"]),
             "hang_server" => self.server_is(t, &["Booting", "Up"]),
             "signal_tw" | "kill_tw" => watching,
             "stop_orphan" => phase == json!("TwKilled") && self.server_is(t, &["Booting", "Up"]),
@@ -259,10 +299,14 @@ impl World {
             "kill_tw" => {
                 self.runs[t].as_mut().unwrap().child.kill().unwrap();
                 self.wait(|w| w.phase(t) != json!("Watching"));
+                self.note(t, "tw_is_killed");
             }
+            "stop_in_pause" => self.stop_after(t, "tw_restarts", |w, _| w.order(t, "crash")),
+            "stop_twice" => self.stop_after(t, "tw_sends_term", |_, tw| interrupt(tw)),
             "stop_orphan" => {
                 // SAFETY: the process said a moment ago that it is our stand-in.
                 unsafe { libc::kill(old.unwrap().pid, libc::SIGTERM) };
+                self.note(t, "orphan_gets_term");
                 self.wait(|w| !w.server_is(t, &["Booting", "Up"]));
             }
             _ => unreachable!(),
@@ -274,6 +318,11 @@ impl World {
 impl Drop for World {
     /// Stop everything this world started. The servers stop themselves.
     fn drop(&mut self) {
+        if let Some(folder) = std::env::var_os("RECORDINGS") {
+            let name = self.root.file_name().unwrap();
+            // Nothing to copy when no `tw` was started.
+            let _ = fs::copy(self.events(), PathBuf::from(folder).join(name));
+        }
         for tw in self.runs.iter_mut().flatten() {
             let _ = tw.child.kill();
             let _ = tw.child.wait();

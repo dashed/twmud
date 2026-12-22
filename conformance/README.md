@@ -33,15 +33,21 @@ need `everystate`.
 | `save_trace` | Every file operation of the server is a step of `spec/save.spock`, also when a save fails, when the server is killed before any operation of a save, and when it crashes, for a mortal and for a god; so is what `tw` does with a crash save. The character is still there each time | `trace_fixed` in the spec, checked with `spock_trace` 0.18.0 |
 | `login` | Two players who log in, make, take over, keep and delete two characters in a random order only ever get where `spec/login/Login.tla` lets them: 15 walks of 60 steps | `Recording.cfg`, checked with `everystate conform` |
 | `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`) |
-| `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps |
+| `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
 | `sweep` (ignored) | No command overflows a buffer on a line of 100 to 254 characters, the longest that the server takes, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 
 `supervisor` replaces the game server with `src/bin/stand-in-server.rs`, which ends, hangs or
 grows when told to, and runs the clock of `tw` ten times as fast (`interpose/clock.c`), so
 that a 30 second deadline takes 3. The driver, `src/bin/supervisor-driver.rs`, reports only
 what it sees from outside. With a `tw` whose lock does nothing, spock must stop at the step
-where a second one starts beside the first. Not covered: a stop signal during the pause
-between two servers.
+where a second one starts beside the first.
+
+In the same runs `tw` logs its own steps (`TW_EVENTS`), and spock checks each log against the
+whole model, in which servers also end or hang by themselves. Two more runs are recorded for
+what `spock test` cannot ask for: a stop signal during the pause between two servers, and a
+second one for a server that hangs. Together the logs must show every step of `tw`; only
+forgetting old crashes, which takes ten minutes, is not covered. The log of the `tw` without a
+lock must be rejected where the second one starts, and so must two logs that were changed.
 
 `sweep` runs the game's clock as fast as the machine allows (`interpose/pace.c`). It stops
 trying a command in one form at its first failure, so run it again after each fix. It leaves
