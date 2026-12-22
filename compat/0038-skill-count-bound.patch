@@ -1,0 +1,31 @@
+Keep no more skills from a save than the skill array holds.
+
+getskills (db.player.c) read as many skill pairs as the count in the file
+said, straight into ch->skills, which holds MAX_SKILLS (490). putskills
+never writes more, but a damaged count of 3000 wrote far past the array
+while the server read every player at boot. Pairs past MAX_SKILLS are now
+still read, so the rest of the file lines up, and dropped.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index d97ff9d..1a9ba4e 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -571,10 +571,16 @@ int getskills(struct char_data* ch, FILE* fp)
+     if(file_version < 1)
+ 	size = MAX_SKILLS;
+ 
++    /* the array holds MAX_SKILLS (putskills never writes more): read
++       any further pairs a damaged count claims, but keep none of them */
+     for(i = 0 ; i < size ; ++i, p++)
+-       if(getbyte((char*) &p->learned, fp) ||
+-	  getbyte((char *) &p->recognise, fp))
++    {
++       struct char_skill_data spare, *to = (i < MAX_SKILLS) ? p : &spare;
++
++       if(getbyte((char*) &to->learned, fp) ||
++	  getbyte((char *) &to->recognise, fp))
+ 	  return 1;
++    }
+ 
+     while(i++ < MAX_SKILLS)
+     {
