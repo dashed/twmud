@@ -110,8 +110,11 @@ impl Toolchain {
             Variant::Sanitize => {
                 let homebrew = Path::new(HOMEBREW_CLANG).is_file();
                 let compiler = if homebrew { HOMEBREW_CLANG } else { "clang++" };
+                // -fno-sanitize=function: the game calls its generic list, hash and
+                // event callbacks through mismatched function pointer types, which is
+                // harmless on arm64 and would bury the real findings.
                 let sanitize = "-fsanitize=address,undefined -fsanitize-recover=address,undefined \
-                                -fno-omit-frame-pointer";
+                                -fno-sanitize=function -fno-omit-frame-pointer";
                 let sysroot = if homebrew {
                     format!(" -isysroot {sdk}")
                 } else {
