@@ -106,14 +106,14 @@ impl Entry {
 }
 
 #[derive(Clone, Debug)]
-struct Entry {
-    name: String,
+pub struct Entry {
+    pub name: String,
     function: String,
-    god: bool,
+    pub god: bool,
 }
 
 /// The entries of `cmd_list` in src/cmdtab.c that are not commented out.
-fn commands() -> Vec<Entry> {
+pub fn commands() -> Vec<Entry> {
     let source = compile::server(Build::Sanitize).with_file_name("cmdtab.c");
     let text = String::from_utf8_lossy(&fs::read(source).unwrap()).into_owned();
     let (_, table) = text
@@ -355,7 +355,7 @@ impl<'w> Player<'w> {
 }
 
 /// The kind of error and the first few of our own functions in the stack.
-fn report(log: &str, status: &str) -> String {
+pub fn report(log: &str, status: &str) -> String {
     let Some(at) = log.rfind("ERROR: AddressSanitizer: ") else {
         return format!("{status}: {}", tail(log, 3));
     };

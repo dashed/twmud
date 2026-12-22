@@ -3,6 +3,7 @@
 
 mod login;
 mod patch;
+mod play;
 mod replay;
 mod roundtrip;
 mod runtime;

@@ -143,10 +143,7 @@ impl World {
             .args(["-a", "-b", &HOST.to_string(), "-d"])
             .arg(self.lib())
             .arg(ports.first.to_string())
-            .current_dir(self.lib())
-            .stdin(Stdio::null())
-            .stderr(output.try_clone().unwrap())
-            .stdout(output);
+            .current_dir(self.lib());
         if build == Build::Sanitize {
             // Go on after an error, to report as many as possible. Leaks are `tw sandbox`'s job.
             // Undefined behaviour is reported with its line; looking up the stack takes seconds.
@@ -155,6 +152,10 @@ impl World {
                 .env("UBSAN_OPTIONS", "print_stacktrace=0");
         }
         adjust(&mut command);
+        command
+            .stdin(Stdio::null())
+            .stderr(output.try_clone().unwrap())
+            .stdout(output);
         let child = command.spawn().expect("start the server");
         Server {
             world: self,
@@ -163,6 +164,48 @@ impl World {
             connecting: Mutex::new(()),
             _slot: slot,
         }
+    }
+
+    /// Run `command` where it can only write in this world, connect to nobody, signal only
+    /// itself, and start only what a save needs: some commands of gods hand what they are
+    /// given to a shell.
+    pub fn confine(&self, command: &mut Command) {
+        let quote = |path: &Path| format!("\"{}\"", path.display());
+        let binary = Path::new(command.get_program()).to_owned();
+        let mut programs = vec![binary.clone()];
+        for program in ["/usr/bin/env", "/bin/sh", "/bin/bash", "/bin/cp", "/bin/mv"] {
+            programs.push(program.into());
+        }
+        // The sanitizer runs this, through a terminal, to name the lines in its report.
+        let atos = Command::new("xcrun").args(["-f", "atos"]).output().unwrap();
+        let atos = String::from_utf8(atos.stdout).unwrap();
+        programs.extend([atos.trim().into(), "/usr/bin/atos".into()]);
+        let programs: Vec<String> = programs
+            .iter()
+            .map(|p| format!("(literal {})", quote(p)))
+            .collect();
+        let root = fs::canonicalize(&self.root).unwrap();
+        let profile = format!(
+            "(version 1)(allow default)\
+             (deny file-write*)(allow file-write* (subpath {}) (literal \"/dev/null\")\
+             (literal \"/dev/ptmx\") (regex #\"^/dev/ttys\"))\
+             (deny network-outbound)\
+             (deny signal)(allow signal (target self) (target children))\
+             (deny process-exec)(allow process-exec {})",
+            quote(&root),
+            programs.join(" ")
+        );
+        let inner = std::mem::replace(command, Command::new("/usr/bin/sandbox-exec"));
+        // macOS takes the DYLD_ variables away from sandbox-exec, so `env` sets them after it.
+        command.args(["-p", &profile, "/usr/bin/env"]);
+        for (name, value) in inner.get_envs() {
+            let mut setting = name.to_owned();
+            setting.push("=");
+            setting.push(value.expect("only sets variables"));
+            command.arg(setting);
+        }
+        command.arg(binary).args(inner.get_args());
+        command.current_dir(inner.get_current_dir().unwrap());
     }
 
     /// Shorten the server's pulses from 250,000 `microseconds`. It reads one line from each
