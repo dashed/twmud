@@ -20,14 +20,6 @@ echo "LOG: Entering game loop."
 while :; do sleep 0.05; done
 "#;
 
-fn wait_for(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
-    let until = Instant::now() + timeout;
-    while !done() {
-        assert!(Instant::now() < until, "timed out waiting for {what}");
-        thread::sleep(Duration::from_millis(50));
-    }
-}
-
 fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
@@ -75,21 +67,52 @@ impl Setup {
     fn log(&self) -> String {
         read(&self.run.join("logs/server.log"))
     }
+
+    /// Wait until `done`, failing at once, with tw's messages, if tw exits first.
+    fn wait_for(
+        &self,
+        tw: &mut Child,
+        what: &str,
+        timeout: Duration,
+        mut done: impl FnMut() -> bool,
+    ) {
+        let until = Instant::now() + timeout;
+        while !done() {
+            if let Some(status) = tw.try_wait().unwrap() {
+                panic!(
+                    "tw exited ({status}) while waiting for {what}. Its messages:\n{}",
+                    self.messages()
+                );
+            }
+            assert!(
+                Instant::now() < until,
+                "timed out waiting for {what}. tw's messages:\n{}",
+                self.messages()
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn wait_exit(&self, tw: &mut Child, timeout: Duration) -> ExitStatus {
+        let until = Instant::now() + timeout;
+        loop {
+            if let Some(status) = tw.try_wait().unwrap() {
+                return status;
+            }
+            assert!(
+                Instant::now() < until,
+                "timed out waiting for tw to exit. Its messages:\n{}",
+                self.messages()
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
 }
 
 impl Drop for Setup {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.tmp);
     }
-}
-
-fn wait_exit(tw: &mut Child, timeout: Duration) -> ExitStatus {
-    let mut status = None;
-    wait_for("tw to exit", timeout, || {
-        status = tw.try_wait().unwrap();
-        status.is_some()
-    });
-    status.unwrap()
 }
 
 /// What Ctrl-C in the terminal does to tw (the server is in its own process group).
@@ -110,14 +133,15 @@ fn restarts_after_reboot_and_ctrl_c_stops_cleanly() {
     let mut tw = setup.serve("6391", &["--no-confine"]);
 
     let log = run.join("logs/server.log");
-    wait_for(
+    setup.wait_for(
+        &mut tw,
         "the second run to be ready",
         Duration::from_secs(15),
         || read(&log).matches("Entering game loop").count() == 2,
     );
 
     ctrl_c(&tw);
-    let status = wait_exit(&mut tw, Duration::from_secs(10));
+    let status = setup.wait_exit(&mut tw, Duration::from_secs(10));
 
     let messages = setup.messages();
     assert!(status.success(), "tw failed:\n{messages}");
@@ -152,7 +176,7 @@ fn server_is_confined_to_its_runtime_directory() {
     let setup = Setup::new("serve-confined", CONFINED_SERVER);
     fs::write(setup.state.join("secret"), "the-secret\n").unwrap();
     let mut tw = setup.serve("6393", &[]);
-    let status = wait_exit(&mut tw, Duration::from_secs(15));
+    let status = setup.wait_exit(&mut tw, Duration::from_secs(15));
 
     let (messages, log) = (setup.messages(), setup.log());
     assert!(status.success(), "{messages}\n{log}");
@@ -186,13 +210,14 @@ fn memory_ceiling_stops_a_leaking_server_and_restarts_it() {
     let setup = Setup::new("serve-memory", LEAKING_SERVER);
     // perl is not among the programs confinement allows.
     let mut tw = setup.serve("6395", &["--no-confine", "--max-memory", "64M"]);
-    wait_for(
+    setup.wait_for(
+        &mut tw,
         "the second run to be ready",
         Duration::from_secs(40),
         || setup.log().matches("Entering game loop").count() == 2,
     );
     ctrl_c(&tw);
-    let status = wait_exit(&mut tw, Duration::from_secs(10));
+    let status = setup.wait_exit(&mut tw, Duration::from_secs(10));
 
     let (messages, log) = (setup.messages(), setup.log());
     assert!(status.success(), "{messages}");
