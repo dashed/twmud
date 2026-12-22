@@ -1,0 +1,36 @@
+Free the offline player that laston or chpwd loaded when it stops early.
+
+laston loads an offline player from its file. When the player is a god
+above the caller's trust, it answered "He deserves a little privacy" and
+returned without freeing that character: about 2.6 KB each time. chpwd did
+the same when it refused the new password as illegal. Both now free the
+character the same way as their normal path (extract_char and free_char).
+
+diff --git a/src/act.info.c b/src/act.info.c
+index 0190907..6e30f3e 100755
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4729,6 +4729,11 @@ void do_laston(struct char_data *ch, char *arg, int cmd)
+   {
+     send_to_char("\n\rHe deserves a little privacy now and again don't "
+ 		 "you think?\n\r",ch);
++    if (!connected)
++    {
++      victim->in_room = -1;
++      extract_char(victim);
++    }
+     return;
+   }
+ 
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index ce86e15..f628c18 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -920,6 +920,7 @@ void do_passwd(struct char_data *ch, char *argument, int cmdnum)
+    if (!*npasswd || strlen(npasswd) > 10)
+    {
+        send_to_char("Illegal password\n\r", ch);
++       free_char(player);
+        return;
+    }
+ 
