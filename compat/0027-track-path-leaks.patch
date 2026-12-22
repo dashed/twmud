@@ -1,0 +1,36 @@
+Free tracking paths that were lost.
+
+When path_build found its target it freed the rooms left on its search
+queue but not the room it was searching, 32 bytes for every path built: each
+hunt, each track, and each rebuild as the target moves. free_char did not
+free the path of a mob killed or purged while hunting. hunt_info is always
+NULL or a path its character owns (every path_kill clears it or replaces it
+at once), so free_char can free it.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 0c87a3e..d97ff9d 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -125,6 +125,10 @@ void free_char(struct char_data *ch)
+     /* acts a mob saw but did not get to act on */
+     mprog_free_acts(ch);
+ 
++    /* the path of a mob that was hunting */
++    path_kill(ch->hunt_info);
++    ch->hunt_info = 0;
++
+     while((obj = ch->carrying))
+       extract_obj(obj);
+ 
+diff --git a/src/track.c b/src/track.c
+index 69a3769..519ea06 100755
+--- a/src/track.c
++++ b/src/track.c
+@@ -305,6 +305,7 @@ track_path* path_build(room_num in_room, build_path_func predicate,
+ 		    
+ 		    /* have reached our goal so free queue */
+ /* commented out by PAC */    /*tmp_room = q_head->room_nr;*/
++		    FREE(q_head);	/* the room being searched */
+ 		    while((q_head = (room_q*) list_pop(&queue)))
+ 			FREE(q_head);
+ 
