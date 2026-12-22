@@ -1,0 +1,30 @@
+Pass the text of a mob program's Log and SendToChar as an argument, not
+as the format.
+
+mobprog2.c gave the string argument of Log to mlog and of SendToChar to
+cprintf as their printf format. A program that echoes or logs what a
+player says therefore let the player's "%s" and "%n" read and write
+through whatever was on the stack. Both now print the text with "%s".
+
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index 7ac861a..be5e7a9 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -2832,7 +2832,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+ 
+       switch(VarList[0].type) {
+        case 1:						//String
+-	 mlog(F, VarList[0].CValue());
++	 mlog(F, "%s", VarList[0].CValue());
+ 	 break;
+        default:
+ 	 mlog(F, "'Log' supplied w/ wrong type: %i (%s)", VarList[0].type, F->name);
+@@ -2989,7 +2989,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+       char_data *mtmp;
+       mtmp=(char_data *)VarList[1].Value();
+       if(mtmp) {
+-	 cprintf(mtmp, VarList[0].CValue());
++	 cprintf(mtmp, "%s", VarList[0].CValue());
+ 	 cprintf(mtmp, "\n\r");
+       }
+       
