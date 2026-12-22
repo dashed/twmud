@@ -9,6 +9,12 @@
 //! `DIR/recordings/N/` holds run N: `1.rec`, a further part for each time the game was
 //! rewound, and copies of `lib/` at the start and of the binary. These files contain
 //! passwords as players typed them, so only their owner can read them.
+//!
+//! `TW_REPLAY_INSERT=LIBRARY` loads one more library into the replay, to look at something
+//! that the recording does not have. With conformance/interpose/fileops.c, which logs what
+//! the server does to a character's files, `spock trace` can check a recorded game against
+//! spec/save.spock afterwards. The log has the pulse of each step, so `--at` goes to just
+//! before the first one that the spec does not allow.
 
 use std::ffi::CString;
 use std::fmt::Write as _;
@@ -318,7 +324,14 @@ impl Replay {
         let log = File::create(logs.join("server.log"))?;
 
         let binary = run.join("server");
-        let mut command = if confine::available() {
+        let insert = std::env::var_os("TW_REPLAY_INSERT");
+        let mut command = if let Some(library) = &insert {
+            // sandbox-exec would drop this variable.
+            status!("the replay runs unconfined, because of TW_REPLAY_INSERT");
+            let mut command = Command::new(&binary);
+            command.env("DYLD_INSERT_LIBRARIES", library);
+            command
+        } else if confine::available() {
             // No port is ever opened: a replay has no players.
             let mut confinement = Confinement::new(scratch, &binary, true, 1);
             confinement.extra_read.push(run.to_owned()); // the library beside the server

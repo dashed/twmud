@@ -545,6 +545,9 @@ static void top_of_loop(void)
     }
 }
 
+/* How many pulses the game has begun: what `tw replay --at` takes. For other libraries. */
+unsigned long tw_pulse(void) { return pulses; }
+
 /* ---- The calls ------------------------------------------------------------------------------ */
 
 static int tt_gettimeofday(struct timeval *t, void *zone)
@@ -689,10 +692,11 @@ static int tt_select(int n, fd_set *in, fd_set *out, fd_set *ex, struct timeval 
     }
     /* The game polls all its players once per pulse, first thing, with no wait. */
     if (wait && wait->tv_sec == 0 && wait->tv_usec == 0) {
-        if (replay && stop_at && pulses >= stop_at) {
+        /* Next come the sleep, which begins the next pulse, and then the players' commands. */
+        if (replay && stop_at && pulses + 1 >= stop_at) {
             stop_at = 0;
             fflush(NULL);
-            if (control >= 0) tell(control, -1, "stopped %lu\n", pulses);
+            if (control >= 0) tell(control, -1, "stopped %lu\n", pulses + 1);
             raise(SIGSTOP);
         }
         if (!replay && control >= 0) top_of_loop();
