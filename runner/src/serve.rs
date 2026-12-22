@@ -19,7 +19,7 @@ use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use crate::compile::{self, Toolchain, Variant};
 use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
+use crate::events::{self, V};
 use crate::memory::{self, Ceiling, FootprintLog};
 use crate::runtime::{self, DirLock, Recovery, Runtime};
 use crate::{repo, signals};
@@ -321,6 +322,7 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
     let mut run = 0;
     loop {
         if signals::received() > 0 {
+            events::emit("tw_stops_in_pause", true, &[]);
             status!("stopped");
             return Ok(ExitCode::SUCCESS);
         }
@@ -404,12 +406,26 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
                 if exit == ServerExit::Crash {
                     status!("restarting in {} s", delay.as_secs());
                 }
+                events::emit(
+                    "tw_restarts",
+                    true,
+                    &[
+                        ("delay_ms", V::I(delay.as_millis() as i64)),
+                        ("crash", V::B(exit == ServerExit::Crash)),
+                    ],
+                );
                 if !sleep_unless_signalled(delay) {
+                    events::emit("tw_stops_in_pause", true, &[]);
                     status!("stopped");
                     return Ok(ExitCode::SUCCESS);
                 }
             }
             Action::GiveUp => {
+                events::emit(
+                    "tw_gives_up",
+                    true,
+                    &[("crashes", V::I(MAX_CRASHES as i64))],
+                );
                 status!(
                     "giving up: {MAX_CRASHES} crashes within {} minutes (last: {status}). Full log: {}",
                     CRASH_WINDOW.as_secs() / 60,
@@ -477,6 +493,14 @@ impl Server {
             .spawn()
             .context(format_args!("starting {}", self.binary.display()))?;
         let _ = self.lock.record(Some(child.id()));
+        events::emit(
+            "server_starts",
+            true,
+            &[
+                ("run", V::I(run.into())),
+                ("server", V::I(child.id().into())),
+            ],
+        );
         if run == 1 {
             status!("starting the server (log: {})", log_path.display());
         } else {
@@ -512,7 +536,23 @@ impl Server {
         loop {
             if let Some(status) = child.try_wait().context("waiting for the server")? {
                 // It may have logged the marker just before exiting.
-                ready = ready || log.as_mut().is_some_and(|l| l.saw(READY_MARKER));
+                if !ready && log.as_mut().is_some_and(|l| l.saw(READY_MARKER)) {
+                    ready = true;
+                    events::emit("server_ready", true, &[("server", V::I(child.id().into()))]);
+                }
+                let how = match (status.code(), status.signal()) {
+                    (Some(code), _) => ("exit", code),
+                    (None, signal) => ("signal", signal.unwrap_or(0)),
+                };
+                events::emit(
+                    "tw_reaps",
+                    true,
+                    &[
+                        ("run", V::I(run.into())),
+                        ("server", V::I(child.id().into())),
+                        (how.0, V::I(how.1.into())),
+                    ],
+                );
                 return Ok(match (acted_on, over) {
                     (Some(_), _) => RunEnd::Stopped {
                         status,
@@ -529,6 +569,7 @@ impl Server {
             if received > acted_on.unwrap_or(0) {
                 if acted_on.is_none() {
                     send(pid, libc::SIGTERM);
+                    events::emit("tw_sends_term", true, &[("server", V::I(pid.into()))]);
                     stop_asked = Some(Instant::now());
                     status!(
                         "stopping the server; it saves every character first (Ctrl-C again to kill it \
@@ -537,6 +578,7 @@ impl Server {
                     );
                 } else {
                     send(pid, libc::SIGKILL);
+                    events::emit("tw_sends_kill", true, &[("server", V::I(pid.into()))]);
                     status!("killing the server; play since each character's last save is lost");
                 }
                 acted_on = Some(received);
@@ -554,6 +596,11 @@ impl Server {
                 note_in_log(log_path, &message);
                 status!("{message}");
                 send(pid, libc::SIGKILL);
+                events::emit(
+                    "deadline",
+                    true,
+                    &[("server", V::I(pid.into())), ("reason", V::S("stop"))],
+                );
                 deadline_killed = true;
             }
             if now >= next_check {
@@ -578,6 +625,15 @@ impl Server {
                             f.record(run, bytes);
                         }
                         send(pid, libc::SIGTERM);
+                        events::emit(
+                            "over_limit",
+                            true,
+                            &[
+                                ("server", V::I(pid.into())),
+                                ("footprint", V::I(bytes as i64)),
+                                ("limit", V::I(limit as i64)),
+                            ],
+                        );
                         over = Some((bytes, now));
                     }
                     (_, _, Some((_, since)))
@@ -590,6 +646,11 @@ impl Server {
                         note_in_log(log_path, &message);
                         status!("{message}");
                         send(pid, libc::SIGKILL);
+                        events::emit(
+                            "deadline",
+                            true,
+                            &[("server", V::I(pid.into())), ("reason", V::S("limit"))],
+                        );
                         memory_killed = true;
                     }
                     _ => {}
@@ -598,6 +659,7 @@ impl Server {
 
             if !ready && log.as_mut().is_some_and(|l| l.saw(READY_MARKER)) {
                 ready = true;
+                events::emit("server_ready", true, &[("server", V::I(pid.into()))]);
                 // Not announced once a stop is under way.
                 if acted_on.is_none() {
                     status!(

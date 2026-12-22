@@ -53,6 +53,7 @@ impl Setup {
             .args(args)
             .env("TW_SERVER", self.tmp.join("fake-server"))
             .env("TW_FAKE_STATE", &self.state)
+            .env("TW_EVENTS", self.tmp.join("events.jsonl"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(fs::File::create(self.tmp.join("tw.stderr")).unwrap())
@@ -62,6 +63,29 @@ impl Setup {
 
     fn messages(&self) -> String {
         read(&self.tmp.join("tw.stderr"))
+    }
+
+    /// The TW_EVENTS log: each line's event name, with `run`, `exit`, `signal` or
+    /// `reason` appended when present, e.g. `tw_reaps exit=52`.
+    fn events(&self) -> Vec<String> {
+        let field = |line: &str, name: &str| {
+            let at = line.find(&format!("\"{name}\":"))? + name.len() + 3;
+            let rest = &line[at..];
+            let end = rest.find([',', '}']).unwrap_or(rest.len());
+            Some(rest[..end].trim_matches('"').to_string())
+        };
+        read(&self.tmp.join("events.jsonl"))
+            .lines()
+            .map(|line| {
+                let mut e = field(line, "event").unwrap();
+                for extra in ["exit", "signal", "reason"] {
+                    if let Some(v) = field(line, extra) {
+                        e += &format!(" {extra}={v}");
+                    }
+                }
+                e
+            })
+            .collect()
     }
 
     fn log(&self) -> String {
@@ -137,7 +161,15 @@ fn restarts_after_reboot_and_ctrl_c_stops_cleanly() {
         &mut tw,
         "the second run to be ready",
         Duration::from_secs(15),
-        || read(&log).matches("Entering game loop").count() == 2,
+        // tw's own record that it saw the second run become ready.
+        || {
+            setup
+                .events()
+                .iter()
+                .filter(|e| *e == "server_ready")
+                .count()
+                == 2
+        },
     );
 
     ctrl_c(&tw);
@@ -157,6 +189,21 @@ fn restarts_after_reboot_and_ctrl_c_stops_cleanly() {
     }
     assert!(read(&log).contains("Received SIGTERM"));
     assert!(messages.contains("rebooted"), "{messages}");
+    assert_eq!(
+        setup.events(),
+        [
+            "tw_starts",
+            "server_starts",
+            "server_ready",
+            "tw_reaps exit=52",
+            "tw_restarts",
+            "server_starts",
+            "server_ready",
+            "tw_sends_term",
+            "tw_reaps exit=0",
+            "tw_exits"
+        ]
+    );
     assert!(messages.contains("characters are saved"), "{messages}");
 }
 
@@ -214,7 +261,14 @@ fn memory_ceiling_stops_a_leaking_server_and_restarts_it() {
         &mut tw,
         "the second run to be ready",
         Duration::from_secs(40),
-        || setup.log().matches("Entering game loop").count() == 2,
+        || {
+            setup
+                .events()
+                .iter()
+                .filter(|e| *e == "server_ready")
+                .count()
+                == 2
+        },
     );
     ctrl_c(&tw);
     let status = setup.wait_exit(&mut tw, Duration::from_secs(10));
@@ -241,6 +295,21 @@ fn memory_ceiling_stops_a_leaking_server_and_restarts_it() {
         log.contains("Received SIGTERM"),
         "run 2 was stopped normally: {log}"
     );
+    let events = setup.events();
+    assert_eq!(
+        events[..6],
+        [
+            "tw_starts",
+            "server_starts",
+            "server_ready",
+            "over_limit",
+            "deadline reason=limit",
+            "tw_reaps signal=9"
+        ],
+        "{events:?}"
+    );
+    assert_eq!(events[6], "tw_restarts");
+    assert_eq!(events.last().unwrap(), "tw_exits");
     let samples = read(&setup.run.join("logs/footprint.tsv"));
     assert!(samples.lines().count() >= 3, "footprint samples: {samples}");
 }
@@ -259,7 +328,7 @@ fn one_stop_signal_stops_a_stuck_server_by_the_deadline() {
         &mut tw,
         "the server to be ready",
         Duration::from_secs(15),
-        || setup.log().contains("Entering game loop"),
+        || setup.events().iter().any(|e| e == "server_ready"),
     );
     // A closed terminal: one SIGHUP, and nobody to press Ctrl-C again.
     let sent = Command::new("kill")
@@ -290,4 +359,16 @@ fn one_stop_signal_stops_a_stuck_server_by_the_deadline() {
         .status()
         .unwrap();
     assert!(!alive.success(), "the server is gone");
+    assert_eq!(
+        setup.events(),
+        [
+            "tw_starts",
+            "server_starts",
+            "server_ready",
+            "tw_sends_term",
+            "deadline reason=stop",
+            "tw_reaps signal=9",
+            "tw_exits"
+        ]
+    );
 }

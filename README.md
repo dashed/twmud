@@ -183,6 +183,14 @@ names the patch, the file and the line. Patches can change files or add new
 ones, but not delete or rename them. Sources are handled as bytes, so
 latin-1 files are fine.
 
+## Event log
+
+For checking `tw serve` against the model in `spec/supervisor.spock`: when the
+environment variable `TW_EVENTS` names a file, `tw` appends one JSON object per
+line for each supervisor step (lock taken, server started, ready, signals
+sent, server ended, restart, lock released). The fields are described in
+`runner/src/events.rs`.
+
 ## Reset
 
 Stop the server first.

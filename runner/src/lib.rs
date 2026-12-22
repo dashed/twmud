@@ -29,6 +29,7 @@ pub mod telnet;
 
 mod client;
 mod confine;
+mod events;
 mod memory;
 mod repo;
 mod report;
@@ -137,6 +138,7 @@ impl<const DEFAULT_MIB: u64> Limits<DEFAULT_MIB> {
 
 /// The `tw` command line: parse the arguments and run the command.
 pub fn main() -> ExitCode {
+    events::start_clock();
     let result = match Cli::parse().command {
         Command::Serve {
             port,

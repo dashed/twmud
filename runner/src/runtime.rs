@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{Context, Error, Result};
+use crate::events::V;
 
 pub const LOCK_FILE: &str = "tw.lock";
 
@@ -90,11 +91,9 @@ impl DirLock {
         match file.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
-                return Err(Error::msg(format!(
-                    "{} is in use: {}",
-                    dir.display(),
-                    holder(dir)
-                )));
+                let holder = holder(dir);
+                crate::events::emit("tw_refused", false, &[("by", V::S(&holder))]);
+                return Err(Error::msg(format!("{} is in use: {holder}", dir.display())));
             }
             Err(TryLockError::Error(e)) => {
                 return Err(e).context(format_args!("locking {}", path.display()));
@@ -102,6 +101,7 @@ impl DirLock {
         }
         let lock = DirLock { file };
         lock.record(None)?;
+        crate::events::emit("tw_starts", true, &[]);
         Ok(lock)
     }
 
@@ -130,6 +130,13 @@ impl DirLock {
                 Ok(())
             });
         }
+    }
+}
+
+impl Drop for DirLock {
+    fn drop(&mut self) {
+        // The file closes after this: tw's hold on the lock ends.
+        crate::events::emit("tw_exits", false, &[]);
     }
 }
 
