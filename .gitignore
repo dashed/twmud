@@ -1,0 +1,10 @@
+# Rust build output
+/target/
+
+# C++ server build output (make -C src thievesworld)
+/src/*.o
+/src/db.a
+/src/thievesworld
+
+# Default runtime directory of `tw serve`: game data, characters and logs
+/run/

@@ -1,0 +1,13 @@
+[package]
+name = "tw"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Build, run and connect to the Thieves' World MUD on this machine"
+publish = false
+
+[dependencies]
+# Command-line parsing and --help.
+clap = { version = "4", features = ["derive"] }
+# termios (password echo), signal handlers, kill(2) and poll(2); std has none of these.
+libc = "0.2"
