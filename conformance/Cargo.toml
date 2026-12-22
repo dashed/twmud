@@ -13,4 +13,8 @@ doctest = false
 
 [dependencies]
 ephyra = "0.0.1"
+serde_json = "1"
 libc = "0.2"
+
+[dev-dependencies]
+spock_trace = "0.18.0"

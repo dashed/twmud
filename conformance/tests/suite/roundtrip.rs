@@ -4,6 +4,7 @@
 
 use std::fs;
 
+use crate::side_by_side;
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, name, named, now};
 use conformance::save::{Field, Role, Save};
@@ -228,4 +229,70 @@ fn a_wrong_skill_count_does_not_stop_the_server() {
 #[test]
 fn a_wrong_magic_number_does_not_stop_the_server() {
     boots_with("magic", "magic", &[0; 4]);
+}
+
+/// `lib/` in the repository has two characters whose files were cut short long ago. Wherever
+/// the cut is, typing the name and password must not stop the server for everyone.
+#[test]
+#[ignore = "LoadChar in src/recept.c sets ch to NULL after a read error and then reads TRUST(ch)"]
+fn logging_in_to_a_truncated_save_does_not_stop_the_server() {
+    let whole = named(character(&mut Source::new(1, 30)), "propcut").encode();
+    let size = whole.len();
+    let jobs: Vec<Box<dyn FnOnce() -> Option<String> + Send>> = (1..=10)
+        .map(|tenth| {
+            let bytes = whole[..whole.len() * tenth / 11].to_vec();
+            Box::new(move || {
+                let world = World::new("truncated");
+                fs::write(world.save_path("propcut"), &bytes).unwrap();
+                let mut server = world.start();
+                let mut client = server.connect();
+                let mut step = "typing the name";
+                client.send("propcut");
+                let mut ended = server.wait(std::time::Duration::from_secs(1));
+                for (next, line) in [
+                    ("the password", PASSWORD),
+                    ("the menu", ""),
+                    ("entering", "1"),
+                    ("playing", "score"),
+                ] {
+                    if ended.is_none() && !client.closed {
+                        step = next;
+                        client.send(line);
+                        ended = server.wait(std::time::Duration::from_secs(1));
+                    }
+                }
+                match ended {
+                    Some(status) => Some(format!(
+                        "cut to {} of {size} bytes: {step} ended the server ({status})",
+                        bytes.len()
+                    )),
+                    None => {
+                        server.stop();
+                        world.delete();
+                        None
+                    }
+                }
+            }) as Box<_>
+        })
+        .collect();
+    let stopped: Vec<String> = side_by_side(jobs).into_iter().flatten().collect();
+    assert!(stopped.is_empty(), "{}", stopped.join("\n"));
+}
+
+/// AddressSanitizer fills new memory with a pattern, which turns "usually zero" into "never
+/// zero". Without it, the same mistake stops only some starts.
+#[test]
+#[ignore = "zoneprogs2 of a zone is read before it is set: zone_table in src/db.world.c is not cleared when it grows"]
+fn the_server_starts_with_dirty_memory() {
+    let world = World::new("dirty");
+    let mut server = world.launch(Build::Sanitize, |command| {
+        command.env(
+            "ASAN_OPTIONS",
+            "halt_on_error=0:detect_leaks=0:max_malloc_fill_size=1000000000:malloc_fill_byte=170",
+        );
+    });
+    let ready = server.wait_until_ready();
+    assert!(ready, "{}", tail(&world.log(), 25));
+    server.stop();
+    world.delete();
 }

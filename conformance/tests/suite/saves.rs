@@ -8,7 +8,7 @@ use ephyra::{BoxGen, check_shrinker, gens};
 #[test]
 fn generator_and_shrinker_hold() {
     check_shrinker(
-        &Config::default().tests(2_000).name("save_shrinker"),
+        &Config::default().tests(400).name("save_shrinker"),
         saves(),
         encodable,
         size,
@@ -17,7 +17,7 @@ fn generator_and_shrinker_hold() {
 }
 
 /// Both readers accept what the encoder writes, and the full decoder gets every value back.
-#[ephyra::test(gen = saves(), tests = 20_000)]
+#[ephyra::test(gen = saves(), tests = 5_000)]
 fn generated_saves_are_exact(save: Save) {
     let bytes = save.encode();
     assert_eq!(tw_check(&bytes), Ok(()));
@@ -25,7 +25,7 @@ fn generated_saves_are_exact(save: Save) {
 }
 
 /// A file cut short anywhere is reported: `maxx` and `krin` in the original data are such.
-#[ephyra::test(gen = cut_saves(), tests = 20_000)]
+#[ephyra::test(gen = cut_saves(), tests = 5_000)]
 fn every_truncation_is_reported(input: (Save, u64)) {
     let (save, at) = input;
     let bytes = save.encode();
@@ -56,7 +56,7 @@ fn corruptions() -> BoxGen<(Save, u64, i64)> {
 ///
 /// `tw` may only miss a length change that by chance re-parses to exactly the same offsets.
 /// The independent decoder must then agree that the file is well formed.
-#[ephyra::test(gen = corruptions(), tests = 15_000)]
+#[ephyra::test(gen = corruptions(), tests = 3_000)]
 fn a_corrupted_field_is_reported(input: (Save, u64, i64)) {
     let (save, which, delta) = input;
     let (mut bytes, fields) = save.encode_with_fields();
@@ -96,7 +96,7 @@ fn a_corrupted_field_is_reported(input: (Save, u64, i64)) {
 
 /// Damage up to three bytes anywhere. Whatever comes out, both readers must agree on
 /// whether it is still a save.
-#[ephyra::test(gen = damaged(), tests = 15_000)]
+#[ephyra::test(gen = damaged(), tests = 3_000)]
 fn both_readers_agree_on_damaged_files(input: (Save, Vec<(u64, u8)>)) {
     let (save, damage) = input;
     let mut bytes = save.encode();

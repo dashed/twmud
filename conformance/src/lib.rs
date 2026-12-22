@@ -1,6 +1,7 @@
 //! Shared parts of the conformance tests. See README.md for what each test shows.
 
 pub mod compile;
+pub mod fileops;
 pub mod playable;
 pub mod save;
 pub mod server;

@@ -1,0 +1,18 @@
+//! One test program, so that tests waiting for a server and tests that compute run side by
+//! side.
+
+mod roundtrip;
+mod save_trace;
+mod saves;
+mod telnet;
+
+/// Run each job on its own thread. The number of servers is limited elsewhere.
+pub fn side_by_side<T: Send>(jobs: Vec<Box<dyn FnOnce() -> T + Send>>) -> Vec<T> {
+    std::thread::scope(|scope| {
+        let running: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
+        running
+            .into_iter()
+            .map(|job| job.join().expect("a run failed"))
+            .collect()
+    })
+}
