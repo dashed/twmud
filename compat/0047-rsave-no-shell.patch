@@ -1,0 +1,37 @@
+Back up the file rsave overwrites with rename(), not the shell.
+
+do_rsave kept the old world file by running "mv world/NAME world/NAME.bak"
+through system(), with NAME as the god typed it. Only '/' was refused, so
+a name such as "x;id>out" ran commands as the server's user, and a name
+over 118 characters overflowed the 256-byte command buffer. It now builds
+both paths with snprintf and calls rename().
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index f628c18..1ce4d6c 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1294,7 +1294,7 @@ void do_rload(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_rsave(struct char_data *ch, char *argument, int cmd)
+ {
+-    char i, buf[256], fname[MAX_INPUT_LENGTH];
++    char i, fname[MAX_INPUT_LENGTH];
+     int start= -1, end = -2;
+ 
+     if (IS_NPC(ch)) return;
+@@ -1314,8 +1314,13 @@ void do_rsave(struct char_data *ch, char *argument, int cmd)
+     }
+ 
+     if ((start <= end) && (start != -1) && (end != -2)) {
+-	sprintf(buf,"mv world/%s world/%s.bak", fname, fname);
+-	system(buf);
++	char from[MAX_INPUT_LENGTH + 16], to[MAX_INPUT_LENGTH + 16];
++
++	/* keep the old file as .bak: rename it ourselves, as the shell
++	   would also have run anything else written in the file name */
++	snprintf(from, sizeof(from), "world/%s", fname);
++	snprintf(to, sizeof(to), "world/%s.bak", fname);
++	rename(from, to);
+ 	RoomSave(ch,start,end, fname);
+     }
+ }
