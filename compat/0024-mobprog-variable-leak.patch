@@ -1,0 +1,41 @@
+Free a mob program variable's old value when it is given a character,
+object or room.
+
+Variable::SetData frees the old value for numbers and strings but not for
+the three pointer kinds, so a variable reused in a loop leaked 8 bytes each
+time. For example, mprog_greet_trigger2 sets $t and $n for every greet
+program that fires when someone walks into a room. Pointer values are only
+ever read as copies (Value()), never kept, so freeing the old one first is
+safe.
+
+diff --git a/src/varfunc.h b/src/varfunc.h
+index 784574b..64682de 100755
+--- a/src/varfunc.h
++++ b/src/varfunc.h
+@@ -343,6 +343,8 @@ public:
+    }
+ 
+    void SetData(char_data *m) {
++      ClearMem();
++
+       data = new char_data*;
+       memcpy(data,&m,sizeof(char_data*));
+       size=sizeof(char_data*);
+@@ -350,6 +352,8 @@ public:
+    }
+ 
+    void SetData(obj_data *o) {
++      ClearMem();
++
+       data = new obj_data*;
+       memcpy(data,&o,sizeof(obj_data*));
+       size=sizeof(obj_data*);
+@@ -357,6 +361,8 @@ public:
+    }
+ 
+    void SetData(room_data *r) {
++      ClearMem();
++
+       data = new room_data*;
+       memcpy(data,&r,sizeof(room_data*));
+       size=sizeof(room_data*);
