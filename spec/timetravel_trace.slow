@@ -1,0 +1,94 @@
+// For checking recordings of the real `tw` against timetravel.spock:
+//   TW_TIMELINE_EVENTS=FILE cargo run -- sandbox      (play, rewind, stop)
+//   spock trace spec/timetravel_trace.slow FILE
+//
+// A recording names what `tw` does. After each step it says which server is live and where each
+// server's files are, found by the number of the directory on the disk and not by its name. Only
+// what a server does with an order is left out, because `tw` cannot see it.
+//
+// This is model `design` with room for as many copies as `tw` keeps, which is far too many to
+// check every behaviour of. Its name keeps it out of `spock check spec`. Keep the two in step.
+
+type Server;
+
+use timetravel as tt {
+    type Proc = Server;
+    const PLAY = tt::Hidden;
+    const KEEPS_PRESENT = true;
+    const REWINDS_FILES = true;
+    const SWAP_IS_ATOMIC = true;
+    const REOPENS_FILES = true;
+    const MOVES_HOME = true;
+    const STOPPED_BY_SIGNAL = false;
+    const KILLS_BEFORE_RETURN = true;
+    const ON_TW_DEATH = tt::OwnerRuns;
+    const DROPS_BEFORE_RESTART = true;
+    const KEEPS_ABANDONED_FILES = true;
+}
+
+model recording {
+    type Server = {
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        p8,
+        p9,
+        p10,
+        p11,
+        p12,
+        p13,
+        p14,
+        p15,
+        p16,
+        p17,
+        p18,
+        p19,
+        p20,
+        p21,
+        p22,
+        p23,
+        p24,
+        p25,
+        p26,
+        p27,
+        p28,
+        p29,
+        p30,
+        p31,
+        p32,
+        p33,
+        p34,
+        p35,
+        p36,
+        p37,
+        p38,
+        p39,
+        p40,
+        p41,
+        p42,
+        p43,
+        p44,
+        p45,
+        p46,
+        p47,
+        p48
+    };
+    init = tt::State::init;
+    next = tt::State::next;
+    hidden = [
+        tt::State::freeze,
+        tt::State::run,
+    ];
+    invariants = [
+        tt::State::one_live_server,
+        tt::State::one_moment,
+        tt::State::files_are_whole,
+        tt::State::there_is_a_way_back,
+        tt::State::restart_finds_ports_free,
+    ];
+    step_properties = [tt::State::wakes_where_it_froze];
+}
