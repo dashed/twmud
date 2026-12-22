@@ -20,6 +20,8 @@ enum State {
     Iac,
     /// After WILL/WONT/DO/DONT, waiting for the option byte.
     Option(u8),
+    /// After `IAC SB`: the option code, which may be any byte, 255 included.
+    SubOption,
     /// Inside a subnegotiation, which is skipped up to `IAC SE`.
     Sub,
     SubIac,
@@ -65,13 +67,14 @@ impl Parser {
                     State::Data
                 }
                 (State::Iac, verb @ (WILL | WONT | DO | DONT)) => State::Option(verb),
-                (State::Iac, SB) => State::Sub,
+                (State::Iac, SB) => State::SubOption,
                 // GA, NOP and the other two-byte commands carry nothing for us.
                 (State::Iac, _) => State::Data,
                 (State::Option(verb), option) => {
                     self.negotiate(verb, option, &mut out);
                     State::Data
                 }
+                (State::SubOption, _) => State::Sub,
                 (State::Sub, IAC) => State::SubIac,
                 (State::Sub, _) => State::Sub,
                 (State::SubIac, SE) => State::Data,
@@ -200,6 +203,13 @@ mod tests {
         let out = feed_split_everywhere(input);
         assert_eq!(out.data, b"\x1b[1;31mred\x1b[0m \xff end");
         assert!(out.reply.is_empty());
+    }
+
+    #[test]
+    fn subnegotiation_of_option_255_ends() {
+        // IAC SB 255 <data 255, doubled> IAC SE: the option code is not doubled.
+        let out = feed_split_everywhere(b"\xff\xfa\xff\xff\xff\xff\xf0shown");
+        assert_eq!(out.data, b"shown");
     }
 
     #[test]
