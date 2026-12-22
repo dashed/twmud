@@ -1,0 +1,37 @@
+Do not divide by an uptime of zero in stats.
+
+do_stats divided the bytes read and written by the seconds since boot,
+which is 0 while the clock has not moved since boot (or less, if it went
+back). The rate now divides by at least one second.
+
+diff --git a/src/stats.c b/src/stats.c
+index 2260ec2..61f490b 100755
+--- a/src/stats.c
++++ b/src/stats.c
+@@ -27,7 +27,7 @@ static int collector_running = 0;
+ 
+ void do_stats(struct char_data* ch, char* args, int cmd)
+ {
+-    long		uptime;
++    long		uptime, secs;
+     char		buf[256];
+     
+     args = one_argument(args, buf);
+@@ -41,12 +41,15 @@ void do_stats(struct char_data* ch, char* args, int cmd)
+ 		uptime / 60 / 60, uptime /60 % 60);
+ 	send_to_char(buf, ch);
+ 
++	/* in the first second there is no rate to divide by */
++	secs = (uptime > 0) ? uptime : 1;
++
+ 	sprintf(buf, "Input:      %-8ld  %ld/second\n\r",
+-		bytes_read, bytes_read / uptime);
++		bytes_read, bytes_read / secs);
+ 	send_to_char(buf, ch);
+     
+ 	sprintf(buf, "Output:     %-8ld  %ld/second\n\r",
+-		bytes_written, bytes_written / uptime);
++		bytes_written, bytes_written / secs);
+ 	send_to_char(buf, ch);
+ 
+ 	sprintf(buf, "Connected:  %d\n\r",
