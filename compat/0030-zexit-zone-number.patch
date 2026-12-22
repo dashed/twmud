@@ -1,0 +1,20 @@
+Refuse a zexit argument that is not a zone number.
+
+With no argument, or a word, sscanf failed, the zone stayed -1, and zexit
+read zone_table[-1] (a heap-buffer-overflow under AddressSanitizer). Now it
+says the zone number is not valid, as it already did for a number out of
+range.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 7226358..ce86e15 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -6235,7 +6235,7 @@ void do_zexit(struct char_data *ch, char *argument, int cmd)
+ 
+    only_argument(argument, cZoneNumber);
+    iZone = -1;
+-   if (1==sscanf(cZoneNumber,"%ld", &iZone) &&
++   if (1!=sscanf(cZoneNumber,"%ld", &iZone) ||
+        (iZone<0 || iZone>top_of_zone_table)) {
+        send_to_char( "That is not a valid zone number\n\r", ch);
+    }
