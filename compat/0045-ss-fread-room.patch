@@ -1,0 +1,52 @@
+Keep ss_fread inside its 16384-byte buffer.
+
+ss_fread (sstring.c) gave fgets the whole rest of its buffer and then
+appended "\n\r" and a terminator to the line, so a world string of 16 KB
+or more wrote up to two bytes past the buffer. Each read now leaves room
+for those three bytes. When the buffer is full, the string keeps what
+fits and the rest, up to the line that ends with '~', is skipped, so the
+fields after it are read from the right place.
+
+diff --git a/src/sstring.c b/src/sstring.c
+index 54d28f3..6c69af9 100755
+--- a/src/sstring.c
++++ b/src/sstring.c
+@@ -117,7 +117,10 @@ sstring_t* ss_fread(FILE* fp)
+     char*	ptr;
+     int		len;
+     
+-    for(off = 0 ; (ptr = fgets(buf + off, 16384 - off, fp)) ; off += len)
++    /* each line read grows by up to three bytes ("\n\r" and the
++       terminator), so leave room for them */
++    for(off = 0 ; (ptr = fgets(buf + off, sizeof(buf) - 3 - off, fp)) ;
++	off += len)
+     {
+ 	len = strlen(ptr);
+ 	while((len > 0) && (ptr[--len] == '\n'))
+@@ -132,6 +135,26 @@ sstring_t* ss_fread(FILE* fp)
+ 	ptr[++len] = '\n';
+ 	ptr[++len] = '\r';
+ 	ptr[++len] = 0;
++
++	/* full: keep what fits and skip the rest, up to the line that
++	   ends the string with '~' */
++	if(off + len + 5 > (int) sizeof(buf))
++	{
++	    char rest[MAX_STRING_LENGTH];
++	    int n;
++
++	    while(fgets(rest, sizeof(rest), fp))
++	    {
++		n = strlen(rest);
++		if((n > 0) && (rest[n - 1] != '\n') && !feof(fp))
++		    continue;		/* the middle of a long line */
++		while((n > 0) && (rest[n - 1] == '\n'))
++		    n--;
++		if((n > 0) && (rest[n - 1] == '~'))
++		    break;
++	    }
++	    break;
++	}
+     }
+ 
+     return ss_make(buf);
