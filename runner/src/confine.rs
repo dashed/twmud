@@ -162,15 +162,25 @@ fn library_dirs(binary: &Path) -> Vec<PathBuf> {
     let Ok(out) = Command::new("otool").arg("-L").arg(binary).output() else {
         return Vec::new();
     };
+    let beside = binary.parent().unwrap_or(Path::new("/"));
     let mut dirs: Vec<PathBuf> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .skip(1)
         .filter_map(|line| line.trim().split(" (compatibility").next())
-        .map(Path::new)
-        .filter(|lib| {
-            lib.is_absolute() && !lib.starts_with("/usr/lib") && !lib.starts_with("/System")
+        .filter_map(|lib| {
+            // A library found beside the binary (the time travel library): that file only.
+            let relative = ["@loader_path/", "@executable_path/"]
+                .iter()
+                .find_map(|prefix| lib.strip_prefix(prefix));
+            match relative {
+                Some(name) => Some(beside.join(name)),
+                None => {
+                    let lib = Path::new(lib);
+                    let system = lib.starts_with("/usr/lib") || lib.starts_with("/System");
+                    (lib.is_absolute() && !system).then(|| lib.parent().map(Path::to_path_buf))?
+                }
+            }
         })
-        .filter_map(|lib| lib.parent().map(Path::to_path_buf))
         .collect();
     dirs.dedup();
     dirs
@@ -320,6 +330,52 @@ mod tests {
             [real.join("current"), real.join("opt-llvm")]
         );
         assert!(symlinks_on(&real.join("cellar/llvm-22/lib")).is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_library_beside_the_binary_is_readable_by_its_own_path_only() {
+        let tmp = TempDir::new("confine-loader");
+        let dir = fs::canonicalize(tmp.path()).unwrap();
+        fs::write(dir.join("lib.c"), "int lib_value(void) { return 7; }\n").unwrap();
+        fs::write(
+            dir.join("main.c"),
+            "int lib_value(void);\nint main(void) { return lib_value() - 7; }\n",
+        )
+        .unwrap();
+        let cc = |args: &[&str]| {
+            let ok = Command::new("cc")
+                .args(args)
+                .current_dir(&dir)
+                .status()
+                .unwrap();
+            assert!(ok.success(), "cc {args:?}");
+        };
+        cc(&[
+            "-dynamiclib",
+            "-install_name",
+            "@loader_path/libt.dylib",
+            "-o",
+            "libt.dylib",
+            "lib.c",
+        ]);
+        cc(&["-o", "server", "main.c", "libt.dylib"]);
+        let binary = dir.join("server");
+        assert_eq!(library_dirs(&binary), [dir.join("libt.dylib")]);
+        // And the server starts confined, reading it.
+        let runtime = dir.join("run");
+        fs::create_dir(&runtime).unwrap();
+        let mut confinement = Confinement::new(&runtime, &binary, true, 6386);
+        let status = confinement.command().status().unwrap();
+        assert!(status.success(), "{status}");
+        // Control: without that rule, dyld cannot load it.
+        confinement.extra_read.clear();
+        let status = confinement
+            .command()
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(!status.success(), "{status}");
     }
 
     #[test]

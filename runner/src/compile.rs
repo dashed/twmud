@@ -7,10 +7,12 @@
 //!    in memory. A patch that does not apply stops everything before any file is
 //!    written.
 //! 4. Copy the patched sources into a fresh staging directory and run make there,
-//!    passing the platform's compiler and flags as make variables.
-//! 5. Install: delete the old fingerprint, rename the new binary into place, then
-//!    write the new fingerprint. A failed or interrupted build leaves no fingerprint
-//!    that matches, so it is never mistaken for a good one.
+//!    passing the platform's compiler and flags as make variables. On macOS, first
+//!    compile the time travel library (`runner/native/timetravel.c`), which the
+//!    server is linked with; it does nothing unless `tw` sets one of its variables.
+//! 5. Install: delete the old fingerprint, put the library and then the new binary
+//!    in place, then write the new fingerprint. A failed or interrupted build leaves
+//!    no fingerprint that matches, so it is never mistaken for a good one.
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
@@ -25,7 +27,29 @@ use crate::patch::{self, Files};
 
 const BINARY: &str = "thievesworld";
 /// Bumped when the build procedure itself changes, to force a rebuild.
-const RECIPE: &str = "tw-build 2";
+const RECIPE: &str = "tw-build 3";
+/// The time travel library's source, in the repository.
+const TIMETRAVEL: &str = "runner/native/timetravel.c";
+/// The library, beside the binary, which finds it by its install name.
+pub const TIMETRAVEL_LIB: &str = "libtwtime.dylib";
+
+/// How `cc` compiles the time travel library for `variant`.
+fn timetravel_args(variant: Variant) -> Vec<&'static str> {
+    let mut args = vec![
+        "-std=gnu11",
+        "-O1",
+        "-g",
+        "-dynamiclib",
+        "-lc++",
+        "-install_name",
+        "@loader_path/libtwtime.dylib",
+    ];
+    if variant == Variant::Sanitize {
+        // It then leaves the allocator to ASan.
+        args.push("-DTW_SANITIZE");
+    }
+    args
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
@@ -55,6 +79,8 @@ pub struct Toolchain {
     pub(crate) runtime_dir: Option<PathBuf>,
     /// Make a .dSYM bundle so reports can be symbolized after the staging dir is gone.
     pub(crate) dsym: bool,
+    /// Link the time travel library (macOS only).
+    pub(crate) timetravel: bool,
 }
 
 #[cfg(target_os = "macos")]
@@ -106,6 +132,7 @@ impl Toolchain {
                 leaks: false,
                 runtime_dir: None,
                 dsym: false,
+                timetravel: true,
             }),
             Variant::Sanitize => {
                 let homebrew = Path::new(HOMEBREW_CLANG).is_file();
@@ -136,6 +163,7 @@ impl Toolchain {
                     // confinement must allow the symlinks too.
                     runtime_dir: Some(runtime_dir),
                     dsym: true,
+                    timetravel: true,
                 })
             }
         }
@@ -151,6 +179,7 @@ impl Toolchain {
                 leaks: false,
                 runtime_dir: None,
                 dsym: false,
+                timetravel: false,
             },
             Variant::Sanitize => Toolchain {
                 vars: vars(
@@ -166,6 +195,7 @@ impl Toolchain {
                 leaks: true,
                 runtime_dir: None,
                 dsym: false,
+                timetravel: false,
             },
         })
     }
@@ -229,15 +259,27 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 /// A readable record of everything that determines the binary, so that
 /// `diff` on two of them shows why a rebuild happened.
 fn fingerprint(
-    variant: Variant,
-    vars: &[(String, String)],
-    compiler_version: &str,
+    recipe: &Recipe,
     sources: &Files,
     patches: &[(String, Vec<u8>)],
+    timetravel: Option<&TimeTravel>,
 ) -> String {
-    let mut out = format!("{RECIPE}\nvariant {variant:?}\ncompiler {compiler_version}\n");
-    for (k, v) in vars {
+    let mut out = format!(
+        "{RECIPE}\nvariant {:?}\ncompiler {}\n",
+        recipe.variant, recipe.compiler_version
+    );
+    for (k, v) in recipe.vars {
         let _ = writeln!(out, "make {k}={v}");
+    }
+    if let Some(t) = timetravel {
+        let _ = writeln!(
+            out,
+            "library {TIMETRAVEL_LIB}: cc {} ({})\n{TIMETRAVEL} {} {:016x}",
+            timetravel_args(recipe.variant).join(" "),
+            t.cc_version,
+            t.source.len(),
+            fnv1a(&t.source)
+        );
     }
     for (name, bytes) in sources.iter().chain(patches.iter().map(|(k, v)| (k, v))) {
         let _ = writeln!(out, "{name} {} {:016x}", bytes.len(), fnv1a(bytes));
@@ -269,26 +311,33 @@ pub fn build(
             .unwrap_or_else(|_| format!("{cc} (version unknown)")),
         None => String::new(),
     };
-    build_in(
-        repo,
-        &build_dir(repo, variant),
+    let recipe = Recipe {
         variant,
-        &toolchain.vars,
-        &version,
-        toolchain.dsym,
-        status,
-    )
+        vars: &toolchain.vars,
+        compiler_version: &version,
+        dsym: toolchain.dsym,
+        timetravel: toolchain.timetravel,
+    };
+    build_in(repo, &build_dir(repo, variant), &recipe, status)
 }
 
-fn build_in(
-    repo: &Path,
-    out: &Path,
+/// What decides how the server is built, from a [`Toolchain`] (or a test).
+struct Recipe<'a> {
     variant: Variant,
-    vars: &[(String, String)],
-    compiler_version: &str,
+    vars: &'a [(String, String)],
+    compiler_version: &'a str,
     dsym: bool,
-    status: &dyn Fn(&str),
-) -> Result<Built> {
+    timetravel: bool,
+}
+
+/// The time travel library's inputs.
+struct TimeTravel {
+    source: Vec<u8>,
+    cc_version: String,
+}
+
+fn build_in(repo: &Path, out: &Path, recipe: &Recipe, status: &dyn Fn(&str)) -> Result<Built> {
+    let (variant, vars, dsym) = (recipe.variant, recipe.vars, recipe.dsym);
     fs::create_dir_all(out).context(format_args!("creating {}", out.display()))?;
     // Two builds of one variant at once would share the staging directory.
     let lock = File::create(out.join(".lock"))?;
@@ -299,10 +348,26 @@ fn build_in(
 
     let sources = read_sources(repo)?;
     let patches = read_patches(repo)?;
-    let wanted = fingerprint(variant, vars, compiler_version, &sources, &patches);
+    let timetravel = match recipe.timetravel {
+        true => Some(TimeTravel {
+            source: fs::read(repo.join(TIMETRAVEL))
+                .context(format_args!("reading {TIMETRAVEL}"))?,
+            cc_version: output("cc", &["--version"])?
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+        }),
+        false => None,
+    };
+    let wanted = fingerprint(recipe, &sources, &patches, timetravel.as_ref());
     let binary = out.join(BINARY);
+    let library = out.join(TIMETRAVEL_LIB);
     let stamp = out.join("inputs");
-    if binary.is_file() && fs::read_to_string(&stamp).is_ok_and(|s| s == wanted) {
+    if binary.is_file()
+        && (timetravel.is_none() || library.is_file())
+        && fs::read_to_string(&stamp).is_ok_and(|s| s == wanted)
+    {
         return Ok(Built {
             binary,
             rebuilt: false,
@@ -347,12 +412,42 @@ fn build_in(
         log_path.display()
     ));
     let started = Instant::now();
+    let mut vars = vars.to_vec();
+    if let Some(t) = &timetravel {
+        let native = stage.join("native");
+        fs::create_dir(&native)?;
+        fs::write(native.join("timetravel.c"), &t.source)?;
+        let ok = Command::new("cc")
+            .args(timetravel_args(variant))
+            .args(["-o", TIMETRAVEL_LIB, "timetravel.c"])
+            .current_dir(&native)
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log.try_clone()?)
+            .status()
+            .context("running cc")?
+            .success();
+        if !ok {
+            return Err(Error::msg(format!(
+                "building the time travel library failed:\n{}\nFull output: {}",
+                build_errors(&log_path),
+                log_path.display()
+            )));
+        }
+        // It exports nothing, so the linker must be told to keep it. Relative to the
+        // staging directory, where make runs, so that no path needs quoting.
+        let link = format!("-Wl,-needed_library,native/{TIMETRAVEL_LIB}");
+        match vars.iter_mut().find(|(k, _)| k == "LIBRARIES") {
+            Some((_, v)) => *v = format!("{v} {link}"),
+            None => vars.push(("LIBRARIES".into(), link)),
+        }
+    }
     let mut make = Command::new("make");
     make.arg("-C")
         .arg(&stage)
         .arg(format!("-j{jobs}"))
         .arg(BINARY);
-    for (k, v) in vars {
+    for (k, v) in &vars {
         make.arg(format!("{k}={v}"));
     }
     let result = make
@@ -390,6 +485,12 @@ fn build_in(
         if !ok {
             status("dsymutil failed; sanitizer reports will show addresses without file and line");
         }
+    }
+    if timetravel.is_some() {
+        // Before the binary, which cannot start without it.
+        let new_library = out.join(format!("{TIMETRAVEL_LIB}.new"));
+        fs::copy(stage.join("native").join(TIMETRAVEL_LIB), &new_library)?;
+        fs::rename(&new_library, &library)?;
     }
     fs::rename(&new_binary, &binary)?;
     let new_stamp = out.join("inputs.new");
@@ -476,7 +577,7 @@ mod tests {
         fs::create_dir_all(repo.join("compat")).unwrap();
         let makefile = "thievesworld : main.c system.h\n\
                         \tcat main.c system.h > thievesworld\n\
-                        \techo \"$(CC)\" >> ../builds\n\
+                        \techo \"$(CC) $(LIBRARIES)\" >> ../builds\n\
                         system.h : s-escape.h\n\
                         \trm -f system.h\n\
                         \tln -s s-escape.h system.h\n";
@@ -497,17 +598,62 @@ mod tests {
         vec![("CC".to_owned(), name.to_owned())]
     }
 
-    fn build_with(repo: &Path, vars: &[(String, String)]) -> Result<Built> {
-        let out = repo.join("build/normal");
-        build_in(
-            repo,
-            &out,
-            Variant::Normal,
+    fn recipe(vars: &[(String, String)]) -> Recipe<'_> {
+        Recipe {
+            variant: Variant::Normal,
             vars,
-            "test-cc 1.0",
-            false,
-            &|_| {},
-        )
+            compiler_version: "test-cc 1.0",
+            dsym: false,
+            timetravel: false,
+        }
+    }
+
+    fn build_with(repo: &Path, vars: &[(String, String)]) -> Result<Built> {
+        build_in(repo, &repo.join("build/normal"), &recipe(vars), &|_| {})
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn links_the_time_travel_library_and_rebuilds_when_it_changes() {
+        let tmp = TempDir::new("timetravel");
+        let repo = project(&tmp);
+        fs::create_dir_all(repo.join("runner/native")).unwrap();
+        fs::write(repo.join(TIMETRAVEL), "int tw_test;\n").unwrap();
+        let vars = cc("cc");
+        let recipe = Recipe {
+            timetravel: true,
+            ..recipe(&vars)
+        };
+        let out = repo.join("build/normal");
+        let build = || build_in(&repo, &out, &recipe, &|_| {});
+
+        assert!(build().unwrap().rebuilt);
+        assert!(out.join(TIMETRAVEL_LIB).is_file());
+        let made = fs::read_to_string(out.join("builds")).unwrap();
+        assert!(
+            made.contains("-Wl,-needed_library,native/libtwtime.dylib"),
+            "{made}"
+        );
+        assert!(!build().unwrap().rebuilt, "nothing changed");
+        fs::remove_file(out.join(TIMETRAVEL_LIB)).unwrap();
+        assert!(
+            build().unwrap().rebuilt,
+            "the binary cannot start without it"
+        );
+        fs::write(repo.join(TIMETRAVEL), "int tw_test_changed;\n").unwrap();
+        assert!(build().unwrap().rebuilt, "its source changed");
+
+        fs::write(repo.join(TIMETRAVEL), "not C\n").unwrap();
+        let err = build()
+            .err()
+            .expect("a library that does not compile")
+            .to_string();
+        assert!(err.contains("time travel library"), "{err}");
+        assert!(
+            !out.join("inputs").exists(),
+            "no fingerprint after a failed build"
+        );
+        assert_eq!(builds(&repo), 3, "make did not run for the failed library");
     }
 
     fn builds(repo: &Path) -> usize {
@@ -644,15 +790,10 @@ mod tests {
         fs::write(repo.join("src/Makefile"), &makefile).unwrap();
         let messages = RefCell::new(Vec::new());
         let out = repo.join("build/normal");
-        let err = build_in(
-            &repo,
-            &out,
-            Variant::Normal,
-            &cc("cc"),
-            "test",
-            false,
-            &|s| messages.borrow_mut().push(s.to_owned()),
-        );
+        let vars = cc("cc");
+        let err = build_in(&repo, &out, &recipe(&vars), &|s| {
+            messages.borrow_mut().push(s.to_owned())
+        });
         assert!(err.is_err());
         assert!(
             !out.join("inputs").exists(),

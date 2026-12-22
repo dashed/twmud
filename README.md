@@ -203,6 +203,10 @@ and `src/Makefile`) to `build/<variant>/stage/`. They apply the patches in
 `-lcrypt` on macOS) are passed to make as variable overrides, so the Makefile
 needs no patch.
 
+On macOS the server is also linked with `build/<variant>/libtwtime.dylib`,
+built from `runner/native/timetravel.c`, for time travel and recording. It does
+nothing unless `tw` turns it on.
+
 A build is reused until the sources, the patches, the compiler or the flags
 change. A failed or interrupted build is never reused.
 
