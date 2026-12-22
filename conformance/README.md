@@ -38,7 +38,7 @@ need `everystate`.
 | `login` | Two players who log in, make, take over, keep and delete two characters in a random order only ever get where `spec/login/Login.tla` lets them: 15 walks of 60 steps | `Recording.cfg`, checked with `everystate conform` |
 | `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`) |
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
-| `sweep` (ignored) | No command overflows a buffer on a line of 100 to 254 characters, the longest that the server takes, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
+| `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
 `supervisor` replaces the game server with `src/bin/stand-in-server.rs`, which ends, hangs or
@@ -60,13 +60,12 @@ out `quit` and `shutdown`, and tries `cocoon` and `melt` only once in each form.
 name of 16 letters or of one, because some commands add the name to the argument.
 
 `play` makes up sessions of up to 400 lines: commands with too few, too many and too long
-arguments, spells, numbers at the limits, and text with control and formatting characters. It
-leaves out `shutdown` and the commands that the sweep already reports (`KNOWN`). The server's
-random numbers start from the session's seed, but fights and the time of day can still make a
-session go another way, so a problem may need more than one replay. The server runs in a
-sandbox that only lets it write in its own directory, because `rsave` hands a god's words to a
-shell. It goes on after a memory error, so one session can show several; the first one in its
-log is the one to trust.
+arguments, spells, numbers at the limits, and text with control and formatting characters.
+It leaves out `shutdown`. The server's random numbers start from the session's seed, but
+fights and the time of day can still make a session go another way, so a problem may need
+more than one replay. The server runs in a sandbox that only lets it write in its own
+directory, because `rsave` hands a god's words to a shell. It goes on after a memory error,
+so one session can show several; the first one in its log is the one to trust.
 
 `save_trace` loads `interpose/fileops.c` into the real server with `DYLD_INSERT_LIBRARIES`. It
 logs each operation with the state of the character's five files, and can kill the server

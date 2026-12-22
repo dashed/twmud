@@ -25,6 +25,10 @@ const LENGTHS: [usize; 5] = [100, 120, 240, 247, 254];
 
 const WORKERS: usize = 5;
 
+/// Files with undefined behaviour that does no harm with our compiler: both shift negative
+/// numbers to the left, in the chance of a monster's kick and in a hash.
+pub const KNOWN_UNDEFINED: [&str; 2] = ["englogic.c", "sstring.c"];
+
 /// They turn the character into something that cannot talk, so each line needs a new server:
 /// only the longest line, in the ordinary room.
 const CHANGING: [&str; 2] = ["cocoon", "melt"];
@@ -400,7 +404,12 @@ impl Results {
     }
 }
 
-fn sweep(setting: Setting, name: &'static str, entries: &[Entry], results: &Mutex<Results>) {
+fn sweep(
+    (setting, name): (Setting, &'static str),
+    entries: &[Entry],
+    lengths: &[usize],
+    results: &Mutex<Results>,
+) {
     let mut entries = entries.iter();
     let mut next = entries.next();
     let mut shapes = SHAPES.iter();
@@ -412,7 +421,7 @@ fn sweep(setting: Setting, name: &'static str, entries: &[Entry], results: &Mute
         let mut player = Player::new(&world, setting, name);
         'server: while let Some(entry) = next {
             while let Some(&form) = shape {
-                for len in LENGTHS {
+                for &len in lengths {
                     let changing = CHANGING.contains(&entry.name.as_str());
                     if changing && (setting != Setting::Room || len != LENGTHS[4]) {
                         continue;
@@ -490,10 +499,26 @@ fn sweep(setting: Setting, name: &'static str, entries: &[Entry], results: &Mute
     }
 }
 
+/// One command for each function of the server, in every form, with the longest line and the
+/// longest name. What overflows on a shorter line overflows on this one too.
 #[test]
-#[ignore = "many commands still copy an argument into a buffer that is too small"]
+fn no_command_overflows_on_the_longest_line() {
+    let mut seen = HashSet::new();
+    let entries: Vec<Entry> = commands()
+        .into_iter()
+        .filter(|e| !LEFT_OUT.contains(&e.name.as_str()) && !CHANGING.contains(&e.name.as_str()))
+        .filter(|e| seen.insert(e.code().to_owned()))
+        .collect();
+    assert!(entries.len() > 300);
+    let settings = [(Setting::Room, LONG_NAME), (Setting::God, LONG_NAME)];
+    sweep_all(&entries, &settings, &LENGTHS[4..], 3);
+}
+
+/// Every command, everywhere, at every length, with both names.
+#[test]
+#[ignore = "a long run, see README.md"]
 fn no_command_overflows_on_a_long_argument() {
-    let all: Vec<Entry> = commands()
+    let entries: Vec<Entry> = commands()
         .into_iter()
         .filter(|e| !LEFT_OUT.contains(&e.name.as_str()))
         .filter(|e| match std::env::var("SWEEP_COMMANDS") {
@@ -501,9 +526,7 @@ fn no_command_overflows_on_a_long_argument() {
             Err(_) => true,
         })
         .collect();
-    let results = Mutex::new(Results::default());
-    let mut jobs: Vec<Box<dyn FnOnce() + Send>> = Vec::new();
-    for (setting, name) in [
+    let settings = [
         (Setting::Room, LONG_NAME),
         (Setting::Room, SHORT_NAME),
         (Setting::Shop, LONG_NAME),
@@ -511,15 +534,27 @@ fn no_command_overflows_on_a_long_argument() {
         (Setting::Fight, LONG_NAME),
         (Setting::Fight, SHORT_NAME),
         (Setting::God, LONG_NAME),
-    ] {
+    ];
+    sweep_all(&entries, &settings, &LENGTHS, WORKERS);
+}
+
+fn sweep_all(
+    all: &[Entry],
+    settings: &[(Setting, &'static str)],
+    lengths: &[usize],
+    workers: usize,
+) {
+    let results = Mutex::new(Results::default());
+    let mut jobs: Vec<Box<dyn FnOnce() + Send + '_>> = Vec::new();
+    for &setting in settings {
         let entries: Vec<Entry> = all
             .iter()
-            .filter(|e| e.god == (setting == Setting::God))
+            .filter(|e| e.god == (setting.0 == Setting::God))
             .cloned()
             .collect();
         for part in entries.chunks(entries.len().div_ceil(5).max(1)) {
             let (part, results) = (part.to_vec(), &results);
-            jobs.push(Box::new(move || sweep(setting, name, &part, results)));
+            jobs.push(Box::new(move || sweep(setting, &part, lengths, results)));
         }
     }
     // These servers never rest, so fewer of them run at a time than in the other tests.
@@ -530,7 +565,7 @@ fn no_command_overflows_on_a_long_argument() {
             job();
         }
     };
-    side_by_side((0..WORKERS).map(|_| Box::new(worker) as Box<_>).collect());
+    side_by_side((0..workers).map(|_| Box::new(worker) as Box<_>).collect());
     drop(queue);
 
     let mut results = results.into_inner().unwrap();
@@ -542,11 +577,10 @@ fn no_command_overflows_on_a_long_argument() {
         .map(|(name, why)| format!("{name} ({why})"))
         .collect();
     println!("never let through: {}", never.join(", "));
-    for f in results.undefined.values() {
-        println!(
-            "undefined behaviour first seen at {:?} {} {:?} {} as {}: {}",
-            f.setting, f.entry.name, f.shape, f.len, f.name, f.what
-        );
+    for (what, f) in results.undefined {
+        if !KNOWN_UNDEFINED.iter().any(|file| what.starts_with(file)) {
+            results.crashes.push(f);
+        }
     }
     // Two servers can find the same failure at the same time: keep the shortest.
     results

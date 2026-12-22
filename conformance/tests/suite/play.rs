@@ -13,7 +13,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::side_by_side;
-use crate::sweep::{commands, report};
+use crate::sweep::{KNOWN_UNDEFINED, commands, report};
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, named};
 use conformance::repo;
@@ -25,13 +25,6 @@ const NAMES: [&str; 2] = ["propplaya", "propplayb"];
 /// Where they start: the usual first room, two shops, and two rooms with monsters around.
 const ROOMS: [i32; 5] = [1800, 3010, 2628, 531, 532];
 const WORKERS: usize = 5;
-
-/// Known to overflow, see the sweep.
-const KNOWN: [&str; 6] = ["name", "fedit", "fiddle", "qcontrol", "@set", "zexit"];
-
-/// Files with undefined behaviour that comes up in most sessions, whatever is typed: an index
-/// one past an item's effects, and a hash that shifts negative numbers.
-const KNOWN_UNDEFINED: [&str; 2] = ["scrap.c", "sstring.c"];
 
 #[derive(Clone, Debug, PartialEq)]
 struct Session {
@@ -59,9 +52,7 @@ fn vocabulary() -> &'static Vocabulary {
         let of = |god: bool| {
             let entries = commands().into_iter().filter(|e| e.god == god);
             let names = entries.map(|e| e.name);
-            names
-                .filter(|n| !KNOWN.contains(&n.as_str()) && n != "shutdown")
-                .collect::<Vec<_>>()
+            names.filter(|n| n != "shutdown").collect::<Vec<_>>()
         };
         let source = compile::server(Build::Sanitize).with_file_name("spelltab.c");
         let spells = String::from_utf8_lossy(&fs::read(source).unwrap())
