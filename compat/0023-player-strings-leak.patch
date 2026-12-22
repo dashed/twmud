@@ -1,0 +1,50 @@
+Free a character's password hash and poof strings when it is freed.
+
+free_char freed every string a character owns except pwd, poofin and poofout.
+So every logout, every player file read at boot, and every lookup of an
+offline player (laston, page, chpwd: LoadChar then free_char) left the hash
+behind, and every god with poofs set left two more strings. nanny also
+replaced pwd without freeing it when a new password had to be retyped. All
+three are the character's own: read by getstring, or set by strdup after
+the old value is freed.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 8326247..34b1f7f 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -115,6 +115,13 @@ void free_char(struct char_data *ch)
+     if(ch->specials.hostname)
+ 	FREE(ch->specials.hostname);
+ 
++    if(ch->pwd)
++	FREE(ch->pwd);
++    if(ch->specials.poofin)
++	FREE(ch->specials.poofin);
++    if(ch->specials.poofout)
++	FREE(ch->specials.poofout);
++
+     while((obj = ch->carrying))
+       extract_obj(obj);
+ 
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 080a43a..6440321 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -933,6 +933,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	return;
+       }
+ 
++      if(d->character->pwd)
++	FREE(d->character->pwd);
+       d->character->pwd = strdup((char*) crypt(arg,
+ 					       GET_IDENT(d->character)));
+       write(d->descriptor, echo_on, 6);
+@@ -1704,6 +1706,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	return;
+       }
+ 
++      if(d->character->pwd)
++	FREE(d->character->pwd);
+       d->character->pwd = strdup((char*) crypt(arg,
+ 					       GET_IDENT(d->character)));
+       write(d->descriptor, echo_on, 6);
