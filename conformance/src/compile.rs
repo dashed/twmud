@@ -1,0 +1,114 @@
+//! Builds the server for the tests: `src/` with the patches in `compat/`, applied by git
+//! rather than by `tw`, so that these tests do not rest on the code they check.
+//!
+//! Builds are kept in `target/conformance/`, one for each set of sources and flags.
+
+use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+
+use crate::repo;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Build {
+    Normal,
+    /// With AddressSanitizer and UndefinedBehaviorSanitizer.
+    Sanitize,
+}
+
+/// The files in `dir` with one of these extensions or names, in order.
+fn list(dir: &Path, wanted: &[&str]) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let is = |part: Option<&std::ffi::OsStr>| {
+                part.is_some_and(|p| wanted.iter().any(|w| p == *w))
+            };
+            is(path.extension()) || is(path.file_name())
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn run(command: &mut Command) -> String {
+    let output = command
+        .output()
+        .unwrap_or_else(|e| panic!("{command:?}: {e}"));
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    assert!(
+        output.status.success(),
+        "{command:?} failed\n{text}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    text
+}
+
+/// make variables for this machine: `src/Makefile` is for GNU/Linux.
+fn variables(build: Build) -> Vec<String> {
+    let sdk = run(Command::new("xcrun").arg("--show-sdk-path"));
+    let mut flags = format!(
+        "-pipe -std=gnu++98 -Wno-writable-strings -Wno-deprecated-declarations \
+         -nostdinc++ -isystem {sdk}/usr/include/c++/v1"
+    );
+    flags += match build {
+        Build::Normal => " -O",
+        Build::Sanitize => {
+            " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer"
+        }
+    };
+    vec![
+        "CC=clang++ -x c++".into(),
+        "LD=clang++".into(),
+        "SYMBOLS=-g".into(),
+        format!("SYS_CFLAGS={flags}"),
+        "LIBRARIES=".into(),
+    ]
+}
+
+/// The server, built if there is no build of these sources yet.
+pub fn server(build: Build) -> PathBuf {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+
+    let sources = list(&repo().join("src"), &["c", "h", "Makefile"]);
+    let patches = list(&repo().join("compat"), &["patch"]);
+    let variables = variables(build);
+    let mut hash = DefaultHasher::new();
+    variables.hash(&mut hash);
+    for file in sources.iter().chain(&patches) {
+        file.file_name().hash(&mut hash);
+        fs::read(file).unwrap().hash(&mut hash);
+    }
+    let builds = repo().join("target/conformance");
+    let done = builds.join(format!("{build:?}-{:016x}", hash.finish()));
+    let binary = done.join("src/thievesworld");
+    if binary.is_file() {
+        return binary;
+    }
+
+    let staging = builds.join(format!("staging-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
+    fs::create_dir_all(staging.join("src")).unwrap();
+    for file in &sources {
+        fs::copy(file, staging.join("src").join(file.file_name().unwrap())).unwrap();
+    }
+    if !patches.is_empty() {
+        // Inside a checkout, git apply skips files it thinks are elsewhere; this hides it.
+        run(Command::new("git")
+            .args(["apply", "--whitespace=nowarn"])
+            .args(&patches)
+            .current_dir(&staging)
+            .env("GIT_CEILING_DIRECTORIES", &builds));
+    }
+    run(Command::new("make")
+        .args(["-j6", "thievesworld"])
+        .args(&variables)
+        .current_dir(staging.join("src")));
+    let _ = fs::remove_dir_all(&done);
+    fs::rename(&staging, &done).unwrap();
+    binary
+}

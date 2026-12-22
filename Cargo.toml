@@ -1,6 +1,6 @@
 # src/ at the root is the C++ game server, so the root is a virtual workspace
 # and the Rust launcher lives in runner/. `cargo run -- <command>` works from here.
 [workspace]
-members = ["runner"]
+members = ["runner", "conformance"]
 default-members = ["runner"]
 resolver = "3"

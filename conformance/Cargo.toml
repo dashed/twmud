@@ -1,0 +1,16 @@
+[package]
+name = "conformance"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Property, conformance and fuzz tests for the Thieves' World server and the tw tool"
+publish = false
+
+[lib]
+# The modules it includes from runner/ are unit-tested there.
+test = false
+doctest = false
+
+[dependencies]
+ephyra = "0.0.1"
+libc = "0.2"

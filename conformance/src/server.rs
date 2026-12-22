@@ -1,0 +1,444 @@
+//! Starts real servers on throwaway data and plays on them through real connections.
+//!
+//! The data is the repository's `lib/` without `players.d` and `gods.d`, so no real
+//! character is ever loaded, copied or logged in. At most [`PARALLEL`] servers run at once.
+
+use std::fs;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use crate::compile::{self, Build};
+use crate::repo;
+use crate::tw::telnet::{Parser, encode_input};
+
+const PARALLEL: usize = 3;
+const PORTS: std::ops::Range<u16> = 6800..6900;
+const HOST: Ipv4Addr = Ipv4Addr::LOCALHOST;
+/// Far longer than anything here takes; reaching it means the server hangs.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// The repository's game data without its characters, copied once per test process.
+fn template() -> &'static Path {
+    static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
+    TEMPLATE.get_or_init(|| {
+        let lib = crate::scratch("template").join("lib");
+        fs::create_dir(&lib).unwrap();
+        for entry in fs::read_dir(repo().join("lib")).expect("read the repository's lib/") {
+            let entry = entry.unwrap();
+            let name = entry.file_name();
+            if name != "players.d" && name != "gods.d" && name != "CVS" {
+                clone(&entry.path(), &lib.join(name));
+            }
+        }
+        for dir in ["players.d", "gods.d"] {
+            for letter in 'a'..='z' {
+                fs::create_dir_all(lib.join(dir).join(letter.to_string())).unwrap();
+            }
+        }
+        lib
+    })
+}
+
+fn clone(from: &Path, to: &Path) {
+    let status = Command::new("cp")
+        .arg("-Rc")
+        .args([from, to])
+        .status()
+        .expect("run cp");
+    assert!(status.success(), "could not copy {}", from.display());
+}
+
+/// One of the [`PARALLEL`] places for a running server.
+struct Slot;
+
+static RUNNING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+impl Slot {
+    fn take() -> Slot {
+        let mut running = RUNNING.0.lock().unwrap();
+        while *running >= PARALLEL {
+            running = RUNNING.1.wait(running).unwrap();
+        }
+        *running += 1;
+        Slot
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        *RUNNING.0.lock().unwrap() -= 1;
+        RUNNING.1.notify_one();
+    }
+}
+
+/// A server directory: `lib/`, `logs/` and room for test files. It outlives the servers
+/// that run in it, so a test can kill one and start another.
+pub struct World {
+    pub root: PathBuf,
+}
+
+impl World {
+    pub fn new(label: &str) -> World {
+        let root = crate::scratch(label);
+        clone(template(), &root.join("lib"));
+        fs::create_dir(root.join("logs")).unwrap();
+        World { root }
+    }
+
+    pub fn lib(&self) -> PathBuf {
+        self.root.join("lib")
+    }
+
+    /// Where the server keeps the character `name`, which must be lower case.
+    pub fn save_path(&self, name: &str) -> PathBuf {
+        self.lib().join("players.d").join(&name[..1]).join(name)
+    }
+
+    /// Everything the server has logged or printed.
+    pub fn log(&self) -> String {
+        let mut text = String::new();
+        let mut files = vec![self.root.join("output")];
+        files.extend(
+            fs::read_dir(self.root.join("logs"))
+                .unwrap()
+                .map(|e| e.unwrap().path()),
+        );
+        for file in files {
+            text += &String::from_utf8_lossy(&fs::read(file).unwrap_or_default());
+        }
+        text
+    }
+
+    pub fn start(&self) -> Server<'_> {
+        let mut server = self.launch(Build::Normal, |_| {});
+        assert!(
+            server.wait_until_ready(),
+            "the server did not start:\n{}",
+            tail(&self.log(), 30)
+        );
+        server
+    }
+
+    /// Run a server, after `adjust` has changed the command, without waiting for it.
+    pub fn launch(&self, build: Build, adjust: impl FnOnce(&mut Command)) -> Server<'_> {
+        let slot = Slot::take();
+        let port = free_port();
+        let output = fs::File::create(self.root.join("output")).unwrap();
+        let mut command = Command::new(compile::server(build));
+        // -a accepts new characters without a god to approve them.
+        command
+            .args(["-a", "-b", &HOST.to_string(), "-d"])
+            .arg(self.lib())
+            .arg(port.to_string())
+            .current_dir(self.lib())
+            .stdin(Stdio::null())
+            .stderr(output.try_clone().unwrap())
+            .stdout(output);
+        if build == Build::Sanitize {
+            // Go on after an error, to report as many as possible. Leaks are `tw sandbox`'s job.
+            command
+                .env("ASAN_OPTIONS", "halt_on_error=0:detect_leaks=0")
+                .env("UBSAN_OPTIONS", "print_stacktrace=1");
+        }
+        adjust(&mut command);
+        let child = command.spawn().expect("start the server");
+        Server {
+            world: self,
+            child,
+            port,
+            connecting: Mutex::new(()),
+            _slot: slot,
+        }
+    }
+
+    /// The first line of each sanitizer report so far, without addresses, each kind once.
+    pub fn sanitizer_reports(&self) -> Vec<String> {
+        let mut reports: Vec<String> = self
+            .log()
+            .lines()
+            .filter(|l| l.starts_with("SUMMARY: ") || l.contains(": runtime error: "))
+            .map(|l| l.rsplit('/').next().unwrap().to_owned())
+            .collect();
+        reports.sort();
+        reports.dedup();
+        reports
+    }
+
+    /// Delete the directory. Not done on drop, so that a failed test leaves it to look at.
+    pub fn delete(self) {
+        fs::remove_dir_all(&self.root).unwrap();
+    }
+}
+
+/// A port whose neighbour is free too: the server's `whod` listens on the next one.
+fn free_port() -> u16 {
+    static NEXT: Mutex<u16> = Mutex::new(0);
+    let mut next = NEXT.lock().unwrap();
+    // Start at a different place in each process, as test programs may run side by side.
+    if *next == 0 {
+        *next = std::process::id() as u16 % 50 * 2;
+    }
+    for _ in 0..50 {
+        let port = PORTS.start + *next % 100;
+        *next += 2;
+        let free = |port| TcpListener::bind((HOST, port)).is_ok();
+        if free(port) && free(port + 1) {
+            return port;
+        }
+    }
+    panic!("no free pair of ports in {PORTS:?}");
+}
+
+pub fn tail(text: &str, lines: usize) -> String {
+    let all: Vec<&str> = text.lines().collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
+}
+
+pub struct Server<'w> {
+    pub world: &'w World,
+    child: Child,
+    pub port: u16,
+    connecting: Mutex<()>,
+    _slot: Slot,
+}
+
+impl Server<'_> {
+    /// False when the server ends before it takes connections.
+    pub fn wait_until_ready(&mut self) -> bool {
+        let start = Instant::now();
+        // A sanitizer build takes several times as long to load the world.
+        while start.elapsed() < Duration::from_secs(90) {
+            if self.world.log().contains("Entering game loop") {
+                return true;
+            }
+            if self.child.try_wait().unwrap().is_some() {
+                return false;
+            }
+            sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    pub fn pid(&self) -> i32 {
+        self.child.id() as i32
+    }
+
+    /// How the server ended, if it has.
+    pub fn ended(&mut self) -> Option<ExitStatus> {
+        self.child.try_wait().unwrap()
+    }
+
+    pub fn wait(&mut self, patience: Duration) -> Option<ExitStatus> {
+        let start = Instant::now();
+        while start.elapsed() < patience {
+            if let Some(status) = self.ended() {
+                return Some(status);
+            }
+            sleep(Duration::from_millis(20));
+        }
+        None
+    }
+
+    pub fn signal(&self, signal: i32) {
+        // SAFETY: plain kill(2) on our own child, which has not been waited for.
+        unsafe { libc::kill(self.pid(), signal) };
+    }
+
+    /// Ask for a shutdown, which saves everyone, and check that it ends well.
+    pub fn stop(mut self) {
+        self.signal(libc::SIGTERM);
+        let status = self.wait(PATIENCE).expect("the server ignored SIGTERM");
+        assert_eq!(
+            status.signal(),
+            None,
+            "died while stopping:\n{}",
+            tail(&self.world.log(), 30)
+        );
+        assert_eq!(status.code(), Some(0));
+    }
+
+    /// Connect and wait for the greeting. One at a time, because the server takes one new
+    /// connection per pulse and lets only five wait (`listen` in comm.c).
+    pub fn connect(&self) -> Client {
+        let _turn = self.connecting.lock().unwrap_or_else(|e| e.into_inner());
+        let address = SocketAddr::from((HOST, self.port));
+        let stream = TcpStream::connect_timeout(&address, PATIENCE).expect("connect");
+        stream
+            .set_read_timeout(Some(Duration::from_millis(50)))
+            .unwrap();
+        stream.set_nodelay(true).unwrap();
+        let mut client = Client {
+            stream,
+            parser: Parser::new(),
+            unread: Vec::new(),
+            transcript: Vec::new(),
+            hidden: false,
+            closed: false,
+        };
+        client.expect("wish to be known? ");
+        client
+    }
+}
+
+impl Drop for Server<'_> {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A telnet client, using the parser of `tw connect`.
+pub struct Client {
+    stream: TcpStream,
+    parser: Parser,
+    unread: Vec<u8>,
+    transcript: Vec<u8>,
+    /// The server has asked for typing not to be shown.
+    pub hidden: bool,
+    pub closed: bool,
+}
+
+impl Client {
+    pub fn send(&mut self, line: impl AsRef<[u8]>) {
+        let mut line = line.as_ref().to_vec();
+        line.push(b'\n');
+        self.send_raw(&encode_input(&line));
+    }
+
+    pub fn send_raw(&mut self, bytes: &[u8]) {
+        match self.stream.write_all(bytes) {
+            Ok(()) => {}
+            Err(e) if matches!(e.kind(), ErrorKind::BrokenPipe | ErrorKind::ConnectionReset) => {
+                self.closed = true;
+            }
+            Err(e) => panic!("send: {e}"),
+        }
+    }
+
+    /// Take in what has arrived, waiting up to 50 ms. True when something did.
+    pub fn poll(&mut self) -> bool {
+        let mut buf = [0; 8192];
+        match self.stream.read(&mut buf) {
+            Ok(0) => self.closed = true,
+            Ok(n) => {
+                let out = self.parser.feed(&buf[..n]);
+                self.unread.extend(&out.data);
+                self.transcript.extend(&out.data);
+                if let Some(echo) = out.local_echo {
+                    self.hidden = !echo;
+                }
+                self.send_raw(&out.reply);
+                return true;
+            }
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) if e.kind() == ErrorKind::ConnectionReset => self.closed = true,
+            Err(e) => panic!("receive: {e}"),
+        }
+        false
+    }
+
+    /// Read until one of `texts` appears, and return its index and everything up to it.
+    /// `None` when the server closes the connection or nothing comes in time.
+    pub fn wait_for(&mut self, texts: &[&str], patience: Duration) -> Option<(usize, String)> {
+        let start = Instant::now();
+        loop {
+            let found = texts
+                .iter()
+                .enumerate()
+                .filter_map(|(i, t)| {
+                    let at = self
+                        .unread
+                        .windows(t.len())
+                        .position(|w| w == t.as_bytes())?;
+                    Some((at + t.len(), i))
+                })
+                .min();
+            if let Some((end, i)) = found {
+                let seen: Vec<u8> = self.unread.drain(..end).collect();
+                return Some((i, String::from_utf8_lossy(&seen).into_owned()));
+            }
+            if self.closed || start.elapsed() > patience {
+                return None;
+            }
+            self.poll();
+        }
+    }
+
+    pub fn expect(&mut self, text: &str) -> String {
+        match self.wait_for(&[text], PATIENCE) {
+            Some((_, seen)) => seen,
+            None => panic!(
+                "no {text:?} ({}); the session ended with:\n{}",
+                if self.closed {
+                    "connection closed"
+                } else {
+                    "timed out"
+                },
+                tail(&self.transcript(), 25)
+            ),
+        }
+    }
+
+    pub fn transcript(&self) -> String {
+        String::from_utf8_lossy(&self.transcript).into_owned()
+    }
+
+    /// From the greeting to the menu, as a character that exists.
+    pub fn log_in(&mut self, name: &str, password: &str) {
+        self.send(name);
+        self.expect("Password: ");
+        self.send(password);
+        self.expect("PRESS RETURN: ");
+        self.send("");
+        self.expect("Pick one: ");
+    }
+
+    /// From the menu into the game. The echo of a command shows that play has begun.
+    pub fn enter_game(&mut self) {
+        self.send("1");
+        self.send("save");
+        self.expect("Saving.");
+    }
+
+    /// Leave the game, which saves the character, and close the connection.
+    pub fn leave(&mut self) {
+        self.send("quit");
+        self.expect("Pick one: ");
+        self.send("0");
+        let start = Instant::now();
+        while !self.closed && start.elapsed() < PATIENCE {
+            self.poll();
+        }
+        assert!(self.closed, "still connected after leaving the menu");
+    }
+
+    /// Make a new character with the first race, class and behaviour on offer, up to the menu.
+    pub fn create(&mut self, name: &str, password: &str) {
+        self.send(name);
+        self.expect("(Y/N)? ");
+        self.send("y");
+        self.expect("Give me a password for ");
+        self.send(password);
+        self.expect("retype password: ");
+        self.send(password);
+        self.expect("1) ");
+        self.send("1");
+        self.expect("ale");
+        self.send("m");
+        self.expect("Class:  ");
+        self.send("1");
+        self.expect("Behavior:");
+        self.send("1");
+        self.expect("Hit Enter");
+        self.send("");
+        self.expect("PRESS RETURN: ");
+        self.send("");
+        self.expect("Pick one: ");
+    }
+}
