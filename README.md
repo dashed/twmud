@@ -173,6 +173,8 @@ When the sandbox stops (Ctrl-C), `tw` writes `sandbox/logs/report.txt`. It conta
    and the callers of each site;
 4. memory footprint over time.
 
+A crash in the sandbox is reported with its stack instead of the game's usual
+save-everyone-and-exit, so characters in the sandbox are not saved on a crash.
 Line numbers refer to the patched sources in `build/sanitize/stage`. The raw
 sanitizer logs are in `sandbox/logs/sanitizer/`. Leaks are checked when the
 server exits normally, so a run that crashed or was killed has no leak check;
