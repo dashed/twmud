@@ -1,0 +1,52 @@
+Initialise values that were read before being set.
+
+- DamageEpilog built the "killed by X under the command of Y" pkill log line
+  before setting pkill, passing an uninitialised pointer to %s.
+- MoveGroup used heap_top without setting it to 0.
+- newsaves.c used diff uninitialised on one path.
+
+diff --git a/src/act.move.c b/src/act.move.c
+index 104f1d9..5ab1f91 100755
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -433,7 +433,7 @@ int MoveOne(struct char_data *ch, int dir)
+ void MoveGroup( struct char_data *ch, int dir)
+ {
+     struct char_data *heap_ptr[50];
+-    int i, heap_top, heap_tot[50];
++    int i, heap_top = 0, heap_tot[50];
+     room_num was_in;
+     struct follow_type *k, *next_dude;
+     mprog_entry_trigger(ch);
+diff --git a/src/fight.c b/src/fight.c
+index 6c2e6dd..119c07e 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2333,12 +2333,12 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+ 	else if (IS_NPC(ch) && ( (mast=ch->master)!= NULL) && (IS_PC(mast)))
+ 	  {
+ 	    ispkill = (ch != victim);
+-	    sprintf(buf, "%s killed by %s under the command of %s at %s %s", GET_NAME(victim), GET_NAME(ch), GET_NAME(mast), where, pkill);
+-	    file_log(buf, PKILL_LOG);
+ 	    if(!legalpkill)
+ 		pkill = " -- <Illegal Player kill>";
+ 	    else
+ 		pkill = " -- <Legal Player Kill>";
++	    sprintf(buf, "%s killed by %s under the command of %s at %s %s", GET_NAME(victim), GET_NAME(ch), GET_NAME(mast), where, pkill);
++	    file_log(buf, PKILL_LOG);
+ 	    if(agg && !arena &&
+ 	       !IS_SET(victim->specials.flags, PLR_LOSER) &&
+ 	       !legalpkill)
+diff --git a/src/newsaves.c b/src/newsaves.c
+index bac757f..e8ccdbf 100755
+--- a/src/newsaves.c
++++ b/src/newsaves.c
+@@ -25,7 +25,7 @@ extern "C"
+ int NewSkillSave(struct char_data* ch, struct char_data* vic,
+ 		 int skillNo, int extraMods, long immunes)
+ {
+-    int raw, chance, skill, diff, tries;
++    int raw, chance, skill, diff = 0, tries;
+     double ePart;
+ 
+ //    if(vic)
