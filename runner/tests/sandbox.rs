@@ -38,7 +38,7 @@ impl Setup {
         write("repo/src/Makefile", "");
         write("repo/lib/players.d/a/alice", "from the repository");
         // A runtime directory that a stopped `tw serve` left: lock file, saves, a
-        // half-written save and logs.
+        // half-written save and logs. The stand-in saves are not complete saves.
         write("source/tw.lock", "tw 999999\nserver 999998\n");
         write(
             "source/lib/players.d/b/bob",
@@ -106,9 +106,11 @@ fn copies_from_another_runtime_dir_and_leaves_it_untouched() {
         "changed in the sandbox\n"
     );
     assert!(lib.join("n/newbie").exists());
+    // Save recovery deletes nothing unless a complete save exists, and says so.
+    assert!(lib.join("b/bob.tmp").exists());
     assert!(
-        !lib.join("b/bob.tmp").exists(),
-        "half-written saves are dropped"
+        stderr.contains("WARNING: players.d/b/bob: no complete save"),
+        "{stderr}"
     );
     assert!(setup.tmp.join("sb/logs/report.txt").exists(), "{stderr}");
     assert!(snapshot(&source) == before, "the source changed");

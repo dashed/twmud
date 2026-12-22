@@ -55,7 +55,7 @@ pub fn run(
         }
         rt
     };
-    serve::report_stale(&rt);
+    serve::report_recovery(&rt.recovery);
 
     let sanitizer_logs = rt.logs.join("sanitizer");
     if sanitizer_logs.exists() {

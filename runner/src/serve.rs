@@ -29,7 +29,7 @@ use crate::compile::{self, Toolchain, Variant};
 use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
 use crate::memory::{self, Ceiling, FootprintLog};
-use crate::runtime::{self, DirLock, Runtime};
+use crate::runtime::{self, DirLock, Recovery, Runtime};
 use crate::{repo, signals};
 
 /// The server logs this once it has loaded the world and accepts players.
@@ -69,7 +69,7 @@ pub fn run(
         "characters are saved in {}",
         rt.lib.join("players.d").display()
     );
-    report_stale(&rt);
+    report_recovery(&rt.recovery);
     if !bind.is_loopback() {
         status!("listening on {bind}: other machines that can reach this one can connect");
     }
@@ -89,11 +89,23 @@ pub fn run(
     Ok(code)
 }
 
-pub fn report_stale(rt: &Runtime) {
-    if rt.stale_removed > 0 {
+/// Say what save recovery did; names only, as `tw check-saves` prints them.
+pub fn report_recovery(recovery: &Recovery) {
+    for (name, suffix) in &recovery.restored {
         status!(
-            "removed {} half-written save file(s) left by a crash",
-            rt.stale_removed
+            "restored {name} from {name}{suffix}: the server was stopped in the middle of saving it"
+        );
+    }
+    if recovery.removed > 0 {
+        status!(
+            "removed {} leftover .tmp/.bak file(s) beside complete saves",
+            recovery.removed
+        );
+    }
+    for name in &recovery.kept {
+        status!(
+            "WARNING: players.d/{name}: no complete save among {name}, {name}.tmp and {name}.bak; \
+             all kept as they are. Check them with `tw check-saves`."
         );
     }
 }
@@ -400,6 +412,11 @@ impl Server {
     /// Start the server with its output appended to the log; returns where this run's
     /// output begins in the log.
     fn start(&self, run: u32, log_path: &Path) -> Result<(Child, u64)> {
+        // `prepare` recovered saves before the first run; a restart follows a crash
+        // or a kill, which may have stopped a save halfway.
+        if run > 1 {
+            report_recovery(&runtime::recover_saves(&self.rt.lib)?);
+        }
         let mut log = OpenOptions::new()
             .create(true)
             .append(true)

@@ -8,7 +8,11 @@
 //!
 //! The copy is made in `DIR/lib.partial` and renamed to `DIR/lib` only once complete,
 //! so an interrupted copy is never taken for a finished one: `DIR/lib` either does not
-//! exist or is whole, and a leftover `lib.partial` is discarded and redone.
+//! exist or is whole, and a leftover `lib.partial` is discarded and redone. Replacing
+//! `DIR/lib` renames it to `DIR/lib.discard` before deleting it, for the same reason.
+//!
+//! Before each server start, [`recover_saves`] finishes or undoes any save the last
+//! server was killed in the middle of.
 //!
 //! `DIR` is created with mode 0700: logs and saves hold players' input and password hashes.
 
@@ -154,8 +158,8 @@ pub struct Runtime {
     pub logs: PathBuf,
     /// True when this call created `lib` by copying the repository's data.
     pub created: bool,
-    /// Half-written saves removed from `lib/players.d` (see [`remove_stale_temp_saves`]).
-    pub stale_removed: usize,
+    /// What [`recover_saves`] did before the first start.
+    pub recovery: Recovery,
 }
 
 /// Junk in the repository's `lib/` that the server never reads.
@@ -174,8 +178,15 @@ fn skip(name: &OsStr, top_level: bool) -> bool {
 /// `fresh`, in which case it is replaced with a new copy of `source_lib`.
 pub fn prepare(source_lib: &Path, dir: &Path, fresh: bool) -> Result<Runtime> {
     let lib = dir.join("lib");
-    if fresh && lib.exists() {
-        fs::remove_dir_all(&lib).context(format_args!("removing {}", lib.display()))?;
+    let discard = dir.join("lib.discard");
+    if fs::symlink_metadata(&discard).is_ok() {
+        fs::remove_dir_all(&discard).context(format_args!("removing {}", discard.display()))?;
+    }
+    if fresh && fs::symlink_metadata(&lib).is_ok() {
+        // Renamed first, so that a kill while deleting cannot leave a partial lib/
+        // that the next start would take for a whole one.
+        fs::rename(&lib, &discard).context(format_args!("moving {} aside", lib.display()))?;
+        fs::remove_dir_all(&discard).context(format_args!("removing {}", discard.display()))?;
     }
     let logs = dir.join("logs");
     fs::create_dir_all(&logs).context(format_args!("creating {}", logs.display()))?;
@@ -213,14 +224,29 @@ pub fn prepare(source_lib: &Path, dir: &Path, fresh: bool) -> Result<Runtime> {
     };
 
     let lib = fs::canonicalize(&lib).context(format_args!("resolving {}", lib.display()))?;
-    let stale_removed = remove_stale_temp_saves(&lib.join("players.d"))
-        .context("removing half-written saves from players.d")?;
+    add_letter_dirs(&lib).context("creating the a-z folders of players.d and gods.d")?;
+    let recovery = recover_saves(&lib)?;
     Ok(Runtime {
         lib,
         logs,
         created,
-        stale_removed,
+        recovery,
     })
+}
+
+/// The server saves a character to `players.d/<c>/<name>` and copies gods to
+/// `gods.d/<c>/<name>`, but never creates `<c>`: the shipped gods.d has 14 of the 26.
+fn add_letter_dirs(lib: &Path) -> io::Result<()> {
+    for dir in ["players.d", "gods.d"] {
+        for letter in b'a'..=b'z' {
+            let path = lib.join(dir).join(char::from(letter).to_string());
+            match fs::create_dir_all(&path) {
+                Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 fn copy_tree(from: &Path, to: &Path, top_level: bool) -> io::Result<()> {
@@ -243,31 +269,110 @@ fn copy_tree(from: &Path, to: &Path, top_level: bool) -> io::Result<()> {
     Ok(())
 }
 
-/// The server saves a character to `players.d/<letter>/<name>.tmp` before moving it into
-/// place, and at boot loads every file in `players.d/<letter>/` except `*.bak`. A `.tmp`
-/// left by a crash would be loaded as a player, so remove them before each start, as
-/// `src/autorun` did.
-fn remove_stale_temp_saves(players: &Path) -> io::Result<usize> {
-    let mut removed = 0;
-    let letters = match fs::read_dir(players) {
+/// What [`recover_saves`] did. Names are `letter/name` under `players.d`.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Recovery {
+    /// Characters whose save was missing, restored from `NAME.tmp` or `NAME.bak`:
+    /// (name, the suffix it came from).
+    pub restored: Vec<(String, &'static str)>,
+    /// Leftover `.tmp` and `.bak` files removed beside a complete save.
+    pub removed: usize,
+    /// Characters left as they were because no copy is a complete save; nothing
+    /// was deleted.
+    pub kept: Vec<String>,
+}
+
+/// Finish or undo saves that a server was killed in the middle of. Saving (SaveChar
+/// in src/recept.c) writes `NAME.tmp`, renames `NAME` to `NAME.bak`, renames
+/// `NAME.tmp` to `NAME`, then deletes `NAME.bak`. A kill between the two renames
+/// leaves no `NAME`: the player would be offered a new character, and the newest
+/// data is in `NAME.tmp`. At boot the server loads every file except `*.bak`.
+///
+/// For each character with a `.tmp` or `.bak` file:
+/// - `NAME` missing: rename the first of `NAME.tmp` and `NAME.bak` that is a
+///   complete save (`tw check-saves` says exact) to `NAME`, then delete the other.
+///   If neither is complete, keep both and report it.
+/// - `NAME` complete: delete `NAME.tmp` (interrupted while being written) and
+///   `NAME.bak` (left before the final delete; keeping it would bring a character
+///   back after it is later deleted).
+/// - `NAME` damaged: keep everything and report it.
+///
+/// A file is only ever deleted when a complete `NAME` exists, so the last good copy
+/// is never lost.
+pub fn recover_saves(lib: &Path) -> Result<Recovery> {
+    let players = lib.join("players.d");
+    let mut recovery = Recovery::default();
+    let letters = match fs::read_dir(&players) {
         Ok(it) => it,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
-        Err(e) => return Err(e),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(recovery),
+        Err(e) => return Err(e).context(format_args!("reading {}", players.display())),
     };
     for letter in letters {
         let letter = letter?;
-        if !letter.file_type()?.is_dir() {
+        if letter.file_type()?.is_dir() {
+            recover_letter(&letter.path(), &mut recovery).context(format_args!(
+                "recovering saves in {}",
+                letter.path().display()
+            ))?;
+        }
+    }
+    recovery.restored.sort();
+    recovery.kept.sort();
+    Ok(recovery)
+}
+
+fn recover_letter(dir: &Path, recovery: &mut Recovery) -> io::Result<()> {
+    let mut names = std::collections::BTreeSet::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
             continue;
         }
-        for save in fs::read_dir(letter.path())? {
-            let save = save?;
-            if save.path().extension() == Some(OsStr::new("tmp")) && save.file_type()?.is_file() {
-                fs::remove_file(save.path())?;
-                removed += 1;
+        let file = entry.file_name();
+        let Some(file) = file.to_str() else { continue };
+        if let Some(name) = file
+            .strip_suffix(".tmp")
+            .or_else(|| file.strip_suffix(".bak"))
+        {
+            names.insert(name.to_string());
+        }
+    }
+    let letter = dir
+        .file_name()
+        .map_or(String::new(), |l| l.to_string_lossy().into_owned());
+    let complete = |path: &Path| {
+        fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= crate::saves::MAX_SAVE_LEN)
+            && fs::read(path).is_ok_and(|bytes| crate::saves::check(&bytes).is_ok())
+    };
+    for name in names {
+        let save = dir.join(&name);
+        let tmp = dir.join(format!("{name}.tmp"));
+        let bak = dir.join(format!("{name}.bak"));
+        let label = format!("{letter}/{name}");
+        if fs::symlink_metadata(&save).is_err() {
+            let Some((from, suffix)) = [(&tmp, ".tmp"), (&bak, ".bak")]
+                .into_iter()
+                .find(|(path, _)| complete(path))
+            else {
+                recovery.kept.push(label);
+                continue;
+            };
+            fs::rename(from, &save)?;
+            recovery.restored.push((label, suffix));
+        } else if !complete(&save) {
+            recovery.kept.push(label);
+            continue;
+        }
+        // A complete NAME exists: anything left beside it is older or unfinished.
+        for leftover in [&tmp, &bak] {
+            match fs::remove_file(leftover) {
+                Ok(()) => recovery.removed += 1,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
             }
         }
     }
-    Ok(removed)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -375,19 +480,135 @@ mod tests {
         );
     }
 
-    #[test]
-    fn half_written_saves_are_removed() {
-        let tmp = TempDir::new("tmpsaves");
+    /// A runtime directory whose players.d/a holds `files` (name, contents), after a
+    /// first `prepare`; returns the letter directory and the result of the next one.
+    fn recover(files: &[(&str, &[u8])]) -> (TempDir, PathBuf, Recovery) {
+        let tmp = TempDir::new("recover");
         let run = tmp.path().join("run");
         let rt = prepare(&source(&tmp), &run, false).unwrap();
-        write(&rt.lib.join("players.d/a/alice.tmp"), "half a save");
-        write(&rt.lib.join("players.d/a/alice.bak"), "previous save");
-
+        let dir = rt.lib.join("players.d/a");
+        fs::remove_file(dir.join("alice")).unwrap();
+        for (name, contents) in files {
+            fs::write(dir.join(name), contents).unwrap();
+        }
         let again = prepare(&source(&tmp), &run, false).unwrap();
-        assert_eq!(again.stale_removed, 1);
-        assert!(!again.lib.join("players.d/a/alice.tmp").exists());
-        assert!(again.lib.join("players.d/a/alice").is_file());
-        assert!(again.lib.join("players.d/a/alice.bak").is_file());
+        (tmp, dir, again.recovery)
+    }
+
+    fn contents(dir: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut all: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (
+                    e.file_name().into_string().unwrap(),
+                    fs::read(e.path()).unwrap(),
+                )
+            })
+            .collect();
+        all.sort();
+        all
+    }
+
+    fn cut(save: &[u8]) -> Vec<u8> {
+        save[..save.len() - 10].to_vec()
+    }
+
+    #[test]
+    fn killed_between_the_renames_restores_the_newest_save() {
+        let (newer, older) = (
+            crate::saves::tests::save("newer"),
+            crate::saves::tests::save("older"),
+        );
+        let (_tmp, dir, r) = recover(&[("alice.tmp", &newer), ("alice.bak", &older)]);
+        assert_eq!(contents(&dir), [("alice".to_string(), newer)]);
+        assert_eq!(r.restored, [("a/alice".to_string(), ".tmp")]);
+        assert_eq!((r.removed, r.kept.len()), (1, 0));
+    }
+
+    #[test]
+    fn a_damaged_tmp_falls_back_to_the_backup() {
+        let (newer, older) = (
+            crate::saves::tests::save("newer"),
+            crate::saves::tests::save("older"),
+        );
+        let (_tmp, dir, r) = recover(&[("alice.tmp", &cut(&newer)), ("alice.bak", &older)]);
+        assert_eq!(contents(&dir), [("alice".to_string(), older)]);
+        assert_eq!(r.restored, [("a/alice".to_string(), ".bak")]);
+    }
+
+    #[test]
+    fn without_a_complete_copy_nothing_is_deleted() {
+        let save = crate::saves::tests::save("x");
+        let files: [(&str, &[u8]); 2] = [("alice.tmp", &cut(&save)), ("alice.bak", b"junk")];
+        let (_tmp, dir, r) = recover(&files);
+        assert_eq!(
+            contents(&dir),
+            [
+                ("alice.bak".to_string(), b"junk".to_vec()),
+                ("alice.tmp".to_string(), cut(&save))
+            ]
+        );
+        assert_eq!(r.kept, ["a/alice"]);
+        assert!(r.restored.is_empty());
+    }
+
+    #[test]
+    fn leftovers_beside_a_complete_save_are_removed() {
+        let save = crate::saves::tests::save("current");
+        let files: [(&str, &[u8]); 3] = [
+            ("alice", &save),
+            ("alice.tmp", b"half a save"),
+            ("alice.bak", &save),
+        ];
+        let (_tmp, dir, r) = recover(&files);
+        assert_eq!(contents(&dir), [("alice".to_string(), save)]);
+        assert_eq!((r.removed, r.restored.len(), r.kept.len()), (2, 0, 0));
+    }
+
+    #[test]
+    fn a_damaged_save_keeps_its_leftovers() {
+        let save = crate::saves::tests::save("x");
+        let files: [(&str, &[u8]); 2] = [("alice", &cut(&save)), ("alice.bak", &save)];
+        let (_tmp, dir, r) = recover(&files);
+        assert_eq!(contents(&dir).len(), 2);
+        assert_eq!(r.kept, ["a/alice"]);
+    }
+
+    #[test]
+    fn a_first_save_or_a_lone_backup_is_restored() {
+        let save = crate::saves::tests::save("x");
+        let (_tmp, dir, r) = recover(&[("alice.tmp", &save)]);
+        assert_eq!(contents(&dir), [("alice".to_string(), save.clone())]);
+        assert_eq!(r.restored, [("a/alice".to_string(), ".tmp")]);
+        let (_tmp, dir, r) = recover(&[("alice.bak", &save)]);
+        assert_eq!(contents(&dir), [("alice".to_string(), save)]);
+        assert_eq!(r.restored, [("a/alice".to_string(), ".bak")]);
+    }
+
+    #[test]
+    fn every_letter_has_its_folders() {
+        let tmp = TempDir::new("letters");
+        let rt = prepare(&source(&tmp), &tmp.path().join("run"), false).unwrap();
+        for dir in ["players.d", "gods.d"] {
+            for letter in ["a", "q", "z"] {
+                assert!(rt.lib.join(dir).join(letter).is_dir(), "{dir}/{letter}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_replacement_killed_while_deleting_is_redone() {
+        let tmp = TempDir::new("discard");
+        let run = tmp.path().join("run");
+        prepare(&source(&tmp), &run, false).unwrap();
+        // What a kill partway through deleting the old lib/ leaves.
+        fs::rename(run.join("lib"), run.join("lib.discard")).unwrap();
+        fs::remove_file(run.join("lib.discard/tinyworld.wld")).unwrap();
+        let rt = prepare(&source(&tmp), &run, false).unwrap();
+        assert!(rt.created, "lib/ is copied again");
+        assert!(rt.lib.join("tinyworld.wld").is_file());
+        assert!(!run.join("lib.discard").exists());
     }
 
     #[test]

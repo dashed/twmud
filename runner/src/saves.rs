@@ -32,7 +32,7 @@ const MAGIC: i32 = 0x1bad_c0de;
 const VERSION: i32 = 33;
 const HEADER_LEN: usize = 20;
 /// Saves are a few KB; anything far bigger is not one, and is not read into memory.
-const MAX_SAVE_LEN: u64 = 16 << 20;
+pub(crate) const MAX_SAVE_LEN: u64 = 16 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -357,7 +357,7 @@ pub fn run(dirs: Vec<PathBuf>) -> Result<ExitCode> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Writes a synthetic save the way src/db.player.c does.
@@ -435,7 +435,8 @@ mod tests {
         }
     }
 
-    fn save(description: &str) -> Vec<u8> {
+    /// A complete, exact save; other modules' tests use it too.
+    pub(crate) fn save(description: &str) -> Vec<u8> {
         let mut s = Save::default();
         s.d(MAGIC).d(VERSION).d(0).d(0).d(0);
         let player_at = s.0.len();
