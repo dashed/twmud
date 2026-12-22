@@ -1,0 +1,89 @@
+Give a race with no player limits the human limits, and bound RaceName.
+
+A character's stats are capped by the limits of its race, from a table
+that holds only the player races. A mortal of any other race (a damaged
+save, or a god's @set race) found no entry, and the next stat it looked
+at followed a null pointer: score crashed the server. Such a character
+now gets the human limits. Its stored race is not changed, so no save
+changes, and all 1,391 saved characters have a player race anyway.
+
+The hero list and set_title took the race's name from RaceName with the
+stored race. A race past the end of the table (99 in a damaged save)
+crashed the server at boot, while it built the hero list. Both now use
+sprinttype, which gives "UNDEFINED" for a number outside the table, and
+sprinttype now treats a negative number the same way.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 31963bb..6d40ea8 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -2067,9 +2067,10 @@ void SpaceForSkills(struct char_data *ch)
+ 
+ void set_title(struct char_data *ch)
+ {
+-    char buf[256], buf2[256];
++    char buf[256], buf2[256], race[64];
+   
+-    sprintf(buf, "the %s %s", RaceName[ch->race], ClassTitles(ch, buf2));
++    sprinttype(ch->race, RaceName, race);	/* bounded: "UNDEFINED" */
++    sprintf(buf, "the %s %s", race, ClassTitles(ch, buf2));
+   
+     ss_free(ch->player.title);
+     ch->player.title = ss_make(buf);
+diff --git a/src/hero.c b/src/hero.c
+index 9578e62..6e91279 100755
+--- a/src/hero.c
++++ b/src/hero.c
+@@ -114,7 +114,7 @@ void add_char_to_hero_list(struct char_data *ch)
+     int i = MAX_HEROES, j, match = MAX_HEROES;
+     char title[MAX_STRING_LENGTH];
+     int points = 0;
+-    char buf[255];
++    char buf[255], race[64];
+ 
+     if (IS_IMMORTAL(ch) || max_level > 125)  /* Don't add immortals to list */
+       return;
+@@ -216,7 +216,8 @@ void add_char_to_hero_list(struct char_data *ch)
+ 	heroes[i].exp = exp;
+ 	heroes[i].name = ss_share(real_character(ch)->player.name);
+ 	heroes[i].clss = GET_CLASS(ch);
+-	heroes[i].race = strdup(RaceName[ch->race]);
++	sprinttype(ch->race, RaceName, race);	/* bounded: "UNDEFINED" */
++	heroes[i].race = strdup(race);
+ 	heroes[i].titles = strdup(ClassNames(ch,title));
+ 	heroes[i].logon = ch->player.time.logon;
+ 	heroes[i].level = max_level;
+diff --git a/src/util_str.c b/src/util_str.c
+index a62d28f..9f490ea 100755
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -128,7 +128,7 @@ void sprinttype(int type, const char *names[], char *result)
+ 	int nr;
+ 
+ 	for(nr=0;(*names[nr]!='\n');nr++);
+-	if(type < nr)
++	if((type >= 0) && (type < nr))
+ 		strcpy(result,names[type]);
+ 	else
+ 		strcpy(result,"UNDEFINED");
+diff --git a/src/utility.c b/src/utility.c
+index dd8184b..dd5b635 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -3074,7 +3074,15 @@ void assign_max_race_attributes()
+ 
+ struct player_race_max_atts *Find_Att_by_Race(struct char_data *ch)
+ {
+-  return (struct player_race_max_atts *) hash_find(&race_att_table, ch->race);
++  struct player_race_max_atts *att;
++
++  att = (struct player_race_max_atts *) hash_find(&race_att_table, ch->race);
++  /* a race with no player entry (a damaged save, or @set race) gets the
++     human limits; the stored race is left as it is */
++  if (!att)
++    att = (struct player_race_max_atts *) hash_find(&race_att_table,
++						     RACE_HUMAN);
++  return att;
+ }
+ 
+ int Is_Offensive_Spell(int spellnum) {
