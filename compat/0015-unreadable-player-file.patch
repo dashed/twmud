@@ -1,0 +1,190 @@
+Refuse logins whose player file cannot be read, and reject odd names.
+
+When read_player failed, LoadChar freed the character, set it to NULL, then
+dereferenced it (TRUST(ch)), crashing the server. It also leaked the FILE.
+For a login, the freed character was the descriptor's own. LoadChar now
+closes the file and returns NULL, freeing the character only if it made it.
+nanny refuses the login with a message instead of offering the name as a new
+character, whose first save would have replaced the file. enter_game does
+the same when the objects/aliases part cannot be read, the case of m/maxx and
+k/krin, before its first save could write over the file.
+LoadChar also rejects names that are not all letters: "laston ." opened
+players.d/./. and crashed the server the same way (page and mail look names
+up through LoadChar too). The city-choice menu no longer sets the state of a
+descriptor that enter_game may have just closed.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 6fc546b..ca7ef48 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -44,6 +44,9 @@
+ int special(struct char_data *ch, int cmd, char *arg);
+ void enter_game(struct descriptor_data* d, int to_room);
+ 
++#define UNREADABLE_CHAR \
++"\n\rThis character's file cannot be read.  Please contact an imp.\n\r"
++
+ #ifdef __cplusplus
+ extern "C"
+ {
+@@ -614,9 +617,14 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	      if (GET_REAL_NAME(k->character) &&
+ 		  !str_cmp(GET_REAL_NAME(k->character), tmp_name))
+ 		{
++		  if(!LoadChar(d->character, tmp_name, READ_FIRST))
++		  {
++		    SEND_TO_Q(UNREADABLE_CHAR, d);
++		    STATE(d) = CON_CLOSE;
++		    return;
++		  }
+ 		  SEND_TO_Q("Already playing, to Csocket current character and reconnect.\n\r", d);
+ 		  SEND_TO_Q("Enter Password:",d);
+-		  LoadChar(d->character, tmp_name, READ_FIRST);
+ 		  d->character->desc = d;
+ 		  write(d->descriptor, echo_off, 4);
+ 		  STATE(d) = CON_PWDCSCKT;
+@@ -636,6 +644,15 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	    STATE(d) = CON_PWDNRM;
+ 	    d->pwd_attempt = 0;
+ 	  }
++	else if(PlayerFileExists(tmp_name))
++	  {
++	    /* there is a file, but it cannot be read: never offer the name
++	       to a new character, whose first save would replace the file */
++	    sprintf(buf, "Cannot read the player file of %s", tmp_name);
++	    log_msg(buf);
++	    SEND_TO_Q(UNREADABLE_CHAR, d);
++	    STATE(d) = CON_CLOSE;
++	  }
+ 	else
+ 	  {
+ 	    /* player unknown gotta make a new */
+@@ -1553,8 +1570,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	  enter:
+ 	    if(GetMaxLevel(d->character) > min_lev)
+ 	      {
++		/* enter_game sets CON_PLYNG itself, or frees d */
+ 		enter_game(d, to_room);
+-		STATE(d) = CON_PLYNG;
+ 	      }
+ 	    else
+ 	      {
+@@ -1731,6 +1748,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+   char buf[256];
+   int time_off;
+   struct char_data* ch = d->character;
++  struct char_data* loaded;
+ 
+   sprintf(buf, "Loading %s's equipment", GET_IDENT(ch));
+   slog(buf);
+@@ -1747,10 +1765,18 @@ void enter_game(struct descriptor_data* d, int to_room)
+ 
+   if(ChargeRent(ch))
+     /* if they run out of rent, just load the aliases */
+-    LoadChar(ch, GET_IDENT(ch), READ_ALIASES);
++    loaded = LoadChar(ch, GET_IDENT(ch), READ_ALIASES);
+   else
+     /* otherwise we load everything else in the file */
+-    LoadChar(ch, GET_IDENT(ch), READ_SECOND);
++    loaded = LoadChar(ch, GET_IDENT(ch), READ_SECOND);
++
++  if(!loaded)
++  {
++    /* do not play on, and save over, a file that was only partly read */
++    write_to_descriptor(d->descriptor, UNREADABLE_CHAR);
++    close_socket(d, TRUE);
++    return;
++  }
+ 
+   /* if we crashed or shutdown while they were link dead, the invis
+      level will have been saved as WizInvis, fix it here */
+diff --git a/src/recept.c b/src/recept.c
+index 1dc87c7..08a20fe 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -9,6 +9,7 @@
+ #endif
+ #include <string.h>
+ #include <ctype.h>
++#include <errno.h>
+ 
+ #include "structs.h"
+ #include "db.h"
+@@ -257,12 +258,44 @@ void DelChar(const char* name, const byte trust)
+   TrackingSystem.DeleteCharConst(name);
+ }
+ 
++/* A player name is letters only.  Anything else, such as '.' or '/',
++   would make LoadChar open a path outside players.d/x/. */
++static int valid_player_name(const char* name)
++{
++    const char* p;
++
++    for(p = name ; *p ; ++p)
++	if(!isalpha((unsigned char) *p))
++	    return 0;
++    return (p > name) && (p - name <= 64);
++}
++
++/* True unless the player file is known not to exist: a file that is there
++   but cannot be read must not be offered as a new character's name. */
++int PlayerFileExists(const char* name)
++{
++    char	file[256];
++    char*	ln;
++
++    if(!valid_player_name(name))
++	return 0;
++    ln = lower(name);
++    sprintf(file, "players.d/%c/%s", *ln, ln);
++    return !access(file, F_OK) || (errno != ENOENT);
++}
++
++/* Returns NULL if the file is missing or cannot be read.  A ch passed in
++   stays the caller's (it may be partly loaded); one made here is freed. */
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+ {
+     FILE*	fp;
+     char	file[256], buf[256];
+     char*	ln;
++    int		made = 0;
+     
++    if(!valid_player_name(name))
++	return NULL;
++
+     ln = lower(name);
+     sprintf(file, "players.d/%c/%s", *ln, ln);
+     
+@@ -275,6 +308,7 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+     {
+ 	CREATE(ch, struct char_data, 1);
+ 	clear_char(ch);
++	made = 1;
+     }
+     
+     if(!ch->aliases)
+@@ -288,8 +322,10 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+ 	sprintf(buf, "Error reading char %s", name);
+ 	perror(buf);
+ 	log_msg(buf);
+-	free_char(ch);
+-	ch = NULL;
++	fclose(fp);
++	if(made)
++	    free_char(ch);
++	return NULL;
+     }
+ 
+     if (TRUST(ch) > 0)
+diff --git a/src/recept.h b/src/recept.h
+index 99390f1..1dac86b 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -7,6 +7,7 @@
+ 
+ void DelChar(const char* name, const byte trust);
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
++int PlayerFileExists(const char* name);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer);
+ int OfferChar(struct char_data* ch, struct obj_cost*, int in_room, int noisy);
+ int ChargeRent(struct char_data* ch);
