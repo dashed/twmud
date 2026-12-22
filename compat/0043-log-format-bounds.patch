@@ -1,0 +1,72 @@
+Bound the formatted text of cprintf, dlog and mlog to their buffers.
+
+The three wrote their formatted text into a MAX_STRING_LENGTH stack buffer
+with vsprintf, and mlog then appended the mob, room, object and zone it
+came from with strcat. A mob program's string can be far longer (a few
+concatenations of one spoken line pass 4096 bytes). They now use
+vsnprintf and bounded appends, so longer text is cut, and they call
+va_end.
+
+diff --git a/src/comm.c b/src/comm.c
+index 5939a15..c0ffc6e 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -1774,7 +1774,8 @@ void cprintf(struct char_data *ch, const char *format, ...) {
+    char debug_buf[MAX_STRING_LENGTH];
+    va_list args;
+    va_start(args, format);
+-   vsprintf (debug_buf, format, args);
++   vsnprintf (debug_buf, sizeof(debug_buf), format, args);
++   va_end(args);
+ 
+    send_to_char_formatted(debug_buf, ch);
+ }
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index be5e7a9..012dc5b 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -4548,24 +4548,25 @@ void mlog(Function *F, char *format, ...) {
+    char buf[MAX_STRING_LENGTH];
+    va_list args;
+    va_start(args, format);
+-   vsprintf (debug_buf, format, args);
++   vsnprintf (debug_buf, sizeof(debug_buf), format, args);
++   va_end(args);
+ 
+    if(F) {
+       if(F->mob_parent) {
+          sprintf(buf, " [Mob #%d]", GET_MOB_VNUM(F->mob_parent));
+-         strcat(debug_buf, buf);
++         strncat(debug_buf, buf, sizeof(debug_buf) - strlen(debug_buf) - 1);
+       }
+       if(F->room_parent) {
+ 	 sprintf(buf, " [Room #%ld]", F->room_parent->number);
+-	 strcat(debug_buf, buf);
++	 strncat(debug_buf, buf, sizeof(debug_buf) - strlen(debug_buf) - 1);
+       }
+       if(F->obj_parent) {
+ 	 sprintf(buf, " [Obj #%d]", GET_OBJ_VNUM(F->obj_parent));
+-         strcat(debug_buf, buf);
++         strncat(debug_buf, buf, sizeof(debug_buf) - strlen(debug_buf) - 1);
+       }
+       if(F->zone_parent) {
+ 	 sprintf(buf, " [Zone %s]", F->zone_parent->name);
+-	 strcat(debug_buf, buf);
++	 strncat(debug_buf, buf, sizeof(debug_buf) - strlen(debug_buf) - 1);
+       }
+    }
+ 
+diff --git a/src/utility.c b/src/utility.c
+index 2000a0a..e8c9574 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -625,7 +625,8 @@ void dlog(const char *format, ...)
+   char debug_buf[MAX_STRING_LENGTH];
+   va_list args;
+   va_start(args, format);
+-  vsprintf (debug_buf, format, args);
++  vsnprintf (debug_buf, sizeof(debug_buf), format, args);
++  va_end(args);
+ 
+   log_msg(debug_buf);
+ }
