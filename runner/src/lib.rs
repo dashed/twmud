@@ -23,9 +23,11 @@ macro_rules! status {
 pub mod compile;
 pub mod error;
 pub mod patch;
+pub mod replay;
 pub mod runtime;
 pub mod saves;
 pub mod telnet;
+pub mod timeline;
 
 mod backups;
 mod characters;
