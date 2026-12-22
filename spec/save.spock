@@ -16,7 +16,8 @@
 //
 // Left out: power loss (nothing calls fsync, so a machine that loses power can still lose data
 // that a killed process cannot), a `cp` that is itself killed, two characters at once (they
-// share no files), and eqlist.d, which no login reads.
+// share no files), eqlist.d, which no login reads, and a kill inside DelChar, which removes the god
+// backup before the live file, so that a character can be left with no backup.
 
 // true: rename NAME.tmp over NAME in one step. false: the original order, by way of NAME.bak.
 const ATOMIC_REPLACE: Bool;
@@ -49,6 +50,8 @@ type Pc =
     | Playing
     | Opened
     | Written
+    // The write failed, and a god's old save is about to be copied all the same.
+    | WriteFailed
     | Copied
     | BakGone
     | LiveMoved
@@ -163,7 +166,8 @@ impl State {
         }
     }
 
-    // recept.c:158, write_player and fflush both succeed.
+    // recept.c:158, write_player and fflush both succeed. The save is whole only after SaveChar's
+    // own fflush: write_player fills in the header offsets last (db.player.c:1338).
     action write_tmp(self) -> State {
         require self.pc == Opened;
         let whole = Save(self.ver);
@@ -189,7 +193,25 @@ impl State {
     action write_fails(self) -> State {
         require self.pc == Opened;
         require !DIRECT_WRITE;
-        self.give_up()
+        if GOD && !GOD_COPY_LAST {
+            Self {
+                ..self,
+                pc: WriteFailed,
+            }
+        } else {
+            self.give_up()
+        }
+    }
+
+    // recept.c:164 to :168 again: in the original, a failed write does not skip the `cp`, so the
+    // backup is refreshed from the save that is still live.
+    action copy_after_failed_write(self) -> State {
+        require self.pc == WriteFailed;
+        let god = if self.live == Absent { self.god } else { self.live };
+        Self {
+            ..self,
+            god,
+        }.give_up()
     }
 
     // recept.c:168, `cp NAME gods.d/x/NAME`, only for a character with trust (line 164).
@@ -492,6 +514,7 @@ impl State {
             self.open_tmp(),
             self.write_tmp(),
             self.write_fails(),
+            self.copy_after_failed_write(),
             self.copy_to_gods(),
             self.unlink_bak(),
             self.move_live_to_bak(),
