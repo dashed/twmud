@@ -38,10 +38,11 @@ first or second wrong password asks again, and the chart does not draw that.
 spock trace spec/save.spock RUN.ndjson --model trace_fixed
 spock trace spec/supervisor.spock RUN.ndjson --model trace_design
 spock trace spec/timetravel.spock RUN.ndjson --model trace_design
-everystate conform -trace RUN.jsonl -config Login.cfg Login.tla
+everystate conform -trace RUN.jsonl -config Recording.cfg Login.tla   # in spec/login
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.
+A login recording calls its connections `you` and `other`, and its characters `ann` and `bob`.
 
 ## Drive the real `tw` from the model
 
