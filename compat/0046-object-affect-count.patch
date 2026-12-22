@@ -1,0 +1,21 @@
+Read no more affects into an object than it has room for.
+
+parse_object (db.object.c) stored every 'A' line of an object in the world
+file in obj->affected[], which holds MAX_OBJ_AFFECT (5), overwriting the
+fields after it from the sixth on. 'A' lines past the fifth are now read
+and skipped.
+
+diff --git a/src/db.object.c b/src/db.object.c
+index d59805d..e54db53 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -337,6 +337,9 @@ struct obj_data* parse_object(FILE* obj_f, int nr) {
+ 	    
+ 	case 'A':
+ 	    ptr = fgets(buf, sizeof(buf), obj_f);
++	    /* the object has room for MAX_OBJ_AFFECT: skip any more */
++	    if(aff_cnt >= MAX_OBJ_AFFECT)
++		break;
+ 	    GETN(obj->affected[aff_cnt].location);
+ 	    GETUN(obj->affected[aff_cnt].modifier);
+ 	    aff_cnt++;
