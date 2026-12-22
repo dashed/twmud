@@ -17,7 +17,7 @@ pub enum Build {
     /// With AddressSanitizer and UndefinedBehaviorSanitizer.
     Sanitize,
     /// Only the patches before 0014, which changed the order in which a save replaces the
-    /// last one.
+    /// last one, and one that it needs to start.
     OldSaveOrder,
 }
 
@@ -83,7 +83,11 @@ pub fn server(build: Build) -> PathBuf {
     let sources = list(&repo().join("src"), &["c", "h", "Makefile"]);
     let mut patches = list(&repo().join("compat"), &["patch"]);
     if build == Build::OldSaveOrder {
-        patches.retain(|p| p.file_name().unwrap().as_encoded_bytes() < b"0014".as_slice());
+        // Without the later one, some starts crash while they read the zones.
+        patches.retain(|p| {
+            let name = p.file_name().unwrap().to_str().unwrap();
+            name < "0014" || name == "0020-zone-table-growth.patch"
+        });
     }
     let variables = variables(build);
     let time_travel = repo().join("runner/native/timetravel.c");

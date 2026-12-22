@@ -6,7 +6,7 @@ without `players.d` and `gods.d`, and every save is generated.
 
 ```sh
 cargo test -p conformance                       # the default suite
-cargo test -p conformance -- --ignored          # long runs, and one that builds an old server
+cargo test -p conformance -- --ignored          # a known bug, long runs, and an old server
 EPHYRA_REPLAY=SEED:N cargo test -p conformance NAME      # repeat one property failure
 CONFORMANCE_SEED=N cargo test -p conformance roundtrip   # repeat one round trip
 EPHYRA_TESTS=100000 cargo test -p conformance saves      # more cases than the default

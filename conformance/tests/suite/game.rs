@@ -5,9 +5,10 @@ use std::fs;
 use std::time::Duration;
 
 use crate::sweep::{QUIET_ROOM, quiet_world};
+use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, named};
 use conformance::save::Save;
-use conformance::server::{Client, Server, World};
+use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
 
 const GOD: &str = "propgod";
@@ -172,5 +173,29 @@ fn a_gift_to_lattimore_changes_him_and_not_the_giver() {
     let pointer = line_with(&stat(&mut god, MORTAL), "Action pointer: ");
     assert!(pointer.ends_with("Action pointer: 0"), "{pointer}");
     server.stop();
+    world.delete();
+}
+
+/// `create` takes the first and last number of the rooms to make.
+#[test]
+#[ignore = "do_create and CreateOneRoom in src/act.wizard.c: no limit, and a read past the zone table"]
+fn a_god_cannot_create_rooms_past_the_world() {
+    let world = quiet_world("create");
+    god(&world);
+    let mut server = world.launch(Build::Sanitize, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    // Above the last zone.
+    shown(&mut god, "create 1999999999 1999999999");
+    let mut problems = world.sanitizer_reports();
+    problems.retain(|report| report.contains("AddressSanitizer"));
+    // Rooms by the billion. Not for long: they fill the memory.
+    god.send("create 1 2000000000");
+    god.send("save");
+    if god.wait_for(&["Saving."], Duration::from_secs(2)).is_none() {
+        problems.push("it is still creating rooms".into());
+    }
+    drop(server);
+    assert!(problems.is_empty(), "{problems:?}");
     world.delete();
 }
