@@ -17,12 +17,14 @@
 //
 // The recovery rule that `tw` follows before every start of the server, holding the directory
 // lock, for each character. "Readable" means that it checks as exact.
-//   1. NAME is missing or unreadable: NAME.tmp becomes NAME if it is readable, or else NAME.bak
-//      does if that is. Any other NAME.bak, and an unreadable NAME, move to character-backups.
+//   1. NAME is missing or unreadable, and NAME.tmp, or else NAME.bak, is readable: that one becomes
+//      NAME, after an unreadable NAME has moved to character-backups. With no readable copy, NAME
+//      stays as it is. Any NAME.bak that is left moves to character-backups.
 //   2. panic.d/NAME is readable, NAME exists, and panic.d/NAME is newer or NAME is unreadable:
 //      copy NAME to character-backups, then rename panic.d/NAME over NAME.
 //      Otherwise panic.d/NAME moves to character-backups.
-//   3. A readable NAME.tmp moves to character-backups. An unreadable one is deleted.
+//   3. A readable NAME.tmp moves to character-backups. An unreadable one is deleted, or moves too if
+//      the character has no readable save.
 // So recovery never deletes a readable save, and it may be killed after any step and run again.
 // In step 2 a missing NAME means that the player deleted the character: it must stay deleted.
 // A NAME.bak beside a readable NAME is moved, not deleted: NAME may be what an unpatched server
