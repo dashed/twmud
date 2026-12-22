@@ -1,0 +1,163 @@
+Bound copies of typed input into fixed buffers.
+
+A typed line can be MAX_INPUT_LENGTH characters, but several commands copy
+a word or the whole argument into smaller buffers: the command word in
+command_interpreter, generic_find's name, do_who's match, do_consider's name,
+do_wear/do_grab's buffer, string_add's line buffer (line plus "\n\r"),
+lower()'s static buffer, escape()'s output (one character can become two),
+ring_log's buffer, and the "load file" usage text sprintf'd into an 80-byte
+buffer. Each is now sized or bounded. Other commands with undersized
+one_argument buffers remain (they are listed in the port report).
+
+diff --git a/src/act.info.c b/src/act.info.c
+index e54cd24..311dfaf 100755
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -2891,7 +2891,7 @@ void do_who(struct char_data *ch, char *argument, int cmd)
+     int rname, flags, wanted;
+     int singles, multis, both;
+     int clan, guildnumber;
+-    char match[256];
++    char match[MAX_INPUT_LENGTH];
+     struct char_data* person;
+     struct char_data* player;
+     struct room_data* roomp;
+@@ -3950,7 +3950,7 @@ void do_levels(struct char_data *ch, char *argument, int cmd)
+ void do_consider(struct char_data *ch, char *argument, int cmd)
+ {
+   struct char_data *victim;
+-  char name[256];
++  char name[MAX_INPUT_LENGTH];
+   int diff, w_typem, w_typec;
+   int damc=0;
+   int damm=0;
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+index 67cf32d..12fc961 100755
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -980,7 +980,7 @@ void do_wear(struct char_data *ch, char *argument, int cmd)
+     char arg1[MAX_INPUT_LENGTH];
+     char arg2[MAX_INPUT_LENGTH];
+     char buf[256];
+-    char buffer[MAX_INPUT_LENGTH];
++    char buffer[MAX_STRING_LENGTH];
+     struct obj_data *obj_object, *next_obj;
+     int keyword;
+     static const char *keywords[] = {
+@@ -1177,7 +1177,7 @@ void do_grab(struct char_data *ch, char *argument, int cmd)
+ void do_remove(struct char_data *ch, char *argument, int cmd)
+ {
+   char arg1[MAX_INPUT_LENGTH],*T,*P;
+-  char buffer[256];
++  char buffer[MAX_STRING_LENGTH];
+   struct obj_data *obj_object = NULL;
+   int j;
+   
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 8a634fe..aaac662 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4125,12 +4125,11 @@ void do_make(struct char_data *ch, char *argument, int cmd)
+ 	}
+ 
+ 	if(!*num) {
+-	    sprintf(buf, "Usage: load file <filename>\n\r"
++	    send_to_char("Usage: load file <filename>\n\r"
+ 		    "  where <filename> is one of these: actions, motd, help, "
+ 		    "helptable, info,\n\r  credits, message, news, policy, "
+ 		    "poses, twstory, mobprog2, objprog2, roomprog2, "
+-		    "zoneprog2 or imotd\n\r");
+-	    send_to_char(buf, ch);
++		    "zoneprog2 or imotd\n\r", ch);
+ 	    return;
+ 	}
+ 
+diff --git a/src/find.c b/src/find.c
+index 4c7b19b..b05d9c0 100755
+--- a/src/find.c
++++ b/src/find.c
+@@ -383,10 +383,13 @@ int generic_find(char *arg, int bitvector, struct char_data *ch,
+ 	for(; *arg == ' '; arg++)
+ 	    ;
+     
+-	for(i=0; (name[i] = *(arg+i)) && (name[i]!=' '); i++)
++	for(i=0; (i < (int) sizeof(name) - 1) &&
++		(name[i] = *(arg+i)) && (name[i]!=' '); i++)
+ 	    ;
+ 	name[i] = 0;
+ 	arg+=i;
++	while (*arg && *arg != ' ')	/* drop the rest of an over-long word */
++	    arg++;
+ 	if (search_block(name, ignore, TRUE) > -1)
+ 	    found = TRUE;
+     }
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 60dc949..9ed9ac1 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -200,7 +200,8 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
+   else
+     {
+       for(arg = argument, ptr = command ; *arg && !isspace(*arg) ; arg++)
+-	*ptr++ = LOWER(*arg);
++	if (ptr < command + sizeof(command) - 1)
++	  *ptr++ = LOWER(*arg);
+       *ptr = 0;
+     }
+ 
+diff --git a/src/modify.c b/src/modify.c
+index 8a26a7f..6a11327 100755
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -118,7 +118,7 @@ void string_add(struct descriptor_data *d, char *str)
+ {
+     int terminator = 0, len;
+     int olen;
+-    char buf[256];
++    char buf[MAX_INPUT_LENGTH + 3];	/* input line plus "\n\r" */
+     
+ #if LINE_EDITOR
+     /* do nothing if we are paging through a string */
+diff --git a/src/ringlog.c b/src/ringlog.c
+index 7a012be..ff44744 100755
+--- a/src/ringlog.c
++++ b/src/ringlog.c
+@@ -24,7 +24,7 @@ void ring_log(const char* fmt, ...)
+ 
+   /* format the message */
+   va_start(args, fmt);
+-  vsprintf(buf, fmt, args);
++  vsnprintf(buf, sizeof(buf), fmt, args);
+   va_end(args);
+ 
+   /* put as much as possible into what's left of the ring */
+diff --git a/src/util_str.c b/src/util_str.c
+index ab676a4..04c6378 100755
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -175,7 +175,7 @@ char *lower(const char *s)
+   static char c[1000];
+   char* p;
+ 
+-  for(p = c ; *s ; p++, s++)
++  for(p = c ; *s && p < c + sizeof(c) - 1 ; p++, s++)
+       *p = tolower(*s);
+   *p = 0;
+ 
+diff --git a/src/utility.c b/src/utility.c
+index 4a90f4a..124460c 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2073,10 +2073,10 @@ void StuffToRoom(struct char_data* ch, room_num in_room)
+ 
+ char* escape(const char* str)
+ {
+-    static char buf[512];
++    static char buf[2 * MAX_INPUT_LENGTH];
+     char* dst;
+ 
+-    for(dst = buf ; *str ; str++, dst++)
++    for(dst = buf ; *str && dst < buf + sizeof(buf) - 2 ; str++, dst++)
+     {
+ 	if(*str == '$')
+ 	    *dst++ = '$';
