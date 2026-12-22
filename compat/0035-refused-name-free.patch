@@ -1,0 +1,28 @@
+Release a new name fully when the player answers "n" to "Did I get that
+right".
+
+nanny freed player.name but left both player.name and short_descr, which
+share that string, pointing at it. If the connection then closed,
+free_char freed it a second time (heap-use-after-free in ss_free), and while
+the connection waited the name still counted as taken, so another player
+typing it was offered the takeover prompt. Both pointers are now released
+and set to NULL, which is the state of a new connection at the name prompt,
+one every scan of names already handles.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 37b7eac..2fdfd7f 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -974,7 +974,12 @@ void nanny(struct descriptor_data *d, const char *arg)
+       else  {
+ 	if (*arg == 'n' || *arg == 'N') {   /* Ok need to re-enter name */
+ 	  SEND_TO_Q("Ok, what IS it, then? ", d);
++	  /* release the name, so that it is free again and is not freed
++	     twice later: short_descr shares the same string */
+ 	  ss_free(d->character->player.name);
++	  d->character->player.name = NULL;
++	  ss_free(d->character->player.short_descr);
++	  d->character->player.short_descr = NULL;
+ 	  STATE(d) = CON_NME;
+ 	} else {			/* Please do Y or N */
+ 	  SEND_TO_Q("Please type Yes or No? ", d);
