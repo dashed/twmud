@@ -1,0 +1,26 @@
+Keep a character's movement bonus across logins.
+
+points.max_move holds a PC's movement bonus (rolled in do_start, plus item and
+spell modifiers while they apply), and write_player saves it with item and
+spell affects removed. read_player calls reset_char each time it reads part of
+a file, and reset_char set max_move to 0. A login reads the file twice (the
+player part, then objects and aliases), so the second read wiped the bonus.
+With a movement spell active the next save then stored minus the spell's
+modifier (a negative bonus). reset_char no longer touches max_move. A new
+character still starts from 0 (clear_char zeroes the struct) before do_start
+rolls the bonus.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index aa738b2..f49ddfb 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -277,7 +277,8 @@ void reset_char(struct char_data *ch)
+ 	GET_MANA(ch) = 1;
+   
+     /*  ch->points.max_mana = 0; */
+-    ch->points.max_move = 0;
++    /* max_move is the saved movement bonus (do_start, items, spells):
++       keep it.  write_player saves it with item and spell affects removed. */
+   
+     if (IS_IMMORTAL(ch)) {
+ 	GET_BANK(ch) = 0;
