@@ -25,12 +25,26 @@ pub fn run(
 ) -> Result<ExitCode> {
     let repo = repo::root()?;
     let dir = absolute(&dir.unwrap_or_else(|| repo.join("sandbox")))?;
+    // Belt and braces: `prepare` already refuses a directory with game data that is not a
+    // sandbox, but run/ holds the characters of `tw serve`, and must never be replaced.
+    let (resolved_dir, run) = (resolved(&dir), resolved(&repo.join("run")));
+    if resolved_dir.starts_with(&run) || run.starts_with(&resolved_dir) {
+        return Err(Error::msg(format!(
+            "the sandbox directory {} overlaps {}, where `tw serve` keeps the characters; \
+             choose another --dir. To try out a copy of it, use --from {}",
+            dir.display(),
+            run.display(),
+            run.display()
+        )));
+    }
     let source = match &from {
         Some(from) => Source::other(from, &dir)?,
         None => Source::repository(&repo),
     };
     // Fail before building if a server runs in the source; held again for the copy.
     drop(source.hold()?);
+    let purpose = runtime::Use::Sandbox { fresh: !keep };
+    runtime::check_use(&dir, purpose)?;
     let lock = DirLock::acquire(&dir)?;
     let bind = Ipv4Addr::LOCALHOST;
     serve::ensure_ports_free(bind, port)?;
@@ -43,7 +57,7 @@ pub fn run(
     let rt = {
         // Keep the source's lock (shared) until the copy is done.
         let _held = source.hold()?;
-        let rt = runtime::prepare(&source.lib, &dir, !keep)?;
+        let rt = runtime::prepare(&source.lib, &dir, purpose)?;
         if keep && !rt.created {
             status!("keeping the game data from the last sandbox run (--keep)");
         } else {
@@ -103,6 +117,15 @@ pub fn run(
     status!("{summary}");
     status!("report: {}", report_path.display());
     Ok(code)
+}
+
+/// `path` with symbolic links resolved, as far as it exists.
+fn resolved(path: &Path) -> PathBuf {
+    match (fs::canonicalize(path), path.parent(), path.file_name()) {
+        (Ok(path), _, _) => path,
+        (Err(_), Some(parent), Some(name)) => resolved(parent).join(name),
+        _ => path.to_path_buf(),
+    }
 }
 
 /// Sanitizer settings: keep running after an error, write reports to `logs`, and leave

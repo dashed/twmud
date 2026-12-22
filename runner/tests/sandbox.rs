@@ -53,11 +53,15 @@ impl Setup {
     }
 
     fn sandbox(&self, port: &str) -> Output {
+        self.sandbox_in(port, &self.tmp.join("sb"), &["--from", "../source"])
+    }
+
+    /// `tw sandbox --dir DIR` with `more` arguments, run from the repository.
+    fn sandbox_in(&self, port: &str, dir: &Path, more: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_tw"))
             .args(["sandbox", "--port", port, "--dir"])
-            .arg(self.tmp.join("sb"))
-            .arg("--from")
-            .arg(self.tmp.join("source"))
+            .arg(dir)
+            .args(more)
             .current_dir(self.tmp.join("repo"))
             .env("TW_SERVER", self.tmp.join("fake-server"))
             .stdin(Stdio::null())
@@ -106,10 +110,14 @@ fn copies_from_another_runtime_dir_and_leaves_it_untouched() {
         "changed in the sandbox\n"
     );
     assert!(lib.join("n/newbie").exists());
-    // Save recovery deletes nothing unless a complete save exists, and says so.
-    assert!(lib.join("b/bob.tmp").exists());
+    // Save recovery deletes nothing unless a readable save exists, and says so.
+    assert!(!lib.join("b/bob.tmp").exists());
+    assert_eq!(
+        fs::read_to_string(setup.tmp.join("sb/character-backups/bob.1")).unwrap(),
+        "half-written"
+    );
     assert!(
-        stderr.contains("WARNING: players.d/b/bob: no complete save"),
+        stderr.contains("WARNING: players.d/b/bob has no readable save"),
         "{stderr}"
     );
     assert!(setup.tmp.join("sb/logs/report.txt").exists(), "{stderr}");
@@ -150,4 +158,34 @@ fn refuses_a_source_whose_server_is_running() {
         "refused before creating anything"
     );
     assert!(snapshot(&setup.tmp.join("source")) == before);
+}
+
+#[test]
+fn never_replaces_the_characters_of_tw_serve() {
+    let setup = Setup::new("sandbox-guard");
+    // The repository's run/, even one that looks like an old sandbox.
+    let run = setup.tmp.join("repo/run");
+    fs::create_dir_all(run.join("lib/players.d/b")).unwrap();
+    fs::create_dir_all(run.join("logs/sanitizer")).unwrap();
+    fs::write(run.join("lib/players.d/b/bob"), "a character").unwrap();
+    // And any other directory that `tw serve` made.
+    let other = setup.tmp.join("source");
+    let before = (snapshot(&run), snapshot(&other));
+
+    for (dir, why) in [
+        (&run, "where `tw serve` keeps the characters"),
+        (&run.join("lib"), "where `tw serve` keeps the characters"),
+        (&other, "did not make"),
+    ] {
+        for keep in [&[][..], &["--keep"][..]] {
+            let out = setup.sandbox_in("6396", dir, keep);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(!out.status.success(), "{stderr}");
+            assert!(stderr.contains(why), "{stderr}");
+        }
+    }
+    assert!(
+        (snapshot(&run), snapshot(&other)) == before,
+        "nothing changed"
+    );
 }

@@ -62,11 +62,12 @@ pub fn run(
 ) -> Result<ExitCode> {
     let repo = repo::root()?;
     let dir = dir.unwrap_or_else(|| repo.join("run"));
+    runtime::check_use(&dir, runtime::Use::Serve)?;
     let lock = DirLock::acquire(&dir)?;
     ensure_ports_free(bind, port)?;
     let (binary, _) = server_binary(&repo, Variant::Normal)?;
 
-    let rt = runtime::prepare(&repo.join("lib"), &dir, false)?;
+    let rt = runtime::prepare(&repo.join("lib"), &dir, runtime::Use::Serve)?;
     if rt.created {
         status!("copied the game data to {}", rt.lib.display());
     }
@@ -94,23 +95,34 @@ pub fn run(
     Ok(code)
 }
 
-/// Say what save recovery did; names only, as `tw check-saves` prints them.
+/// Say what save recovery did: character names and file paths, never their contents.
 pub fn report_recovery(recovery: &Recovery) {
     for (name, suffix) in &recovery.restored {
         status!(
-            "restored {name} from {name}{suffix}: the server was stopped in the middle of saving it"
+            "restored players.d/{name} from {name}{suffix}: the server was stopped in the middle of saving it"
         );
+    }
+    for (name, previous) in &recovery.crash_saves {
+        status!(
+            "players.d/{name} now holds the save the server made as it crashed. A crash can \
+             damage what is saved: if the character is not as it should be, stop the server \
+             and copy {} over lib/players.d/{name}",
+            previous.display()
+        );
+    }
+    for (file, kept) in &recovery.set_aside {
+        status!("moved {file}, which was not needed, to {}", kept.display());
     }
     if recovery.removed > 0 {
         status!(
-            "removed {} leftover .tmp/.bak file(s) beside complete saves",
+            "deleted {} unfinished .tmp file(s) beside readable saves",
             recovery.removed
         );
     }
-    for name in &recovery.kept {
+    for name in &recovery.unreadable {
         status!(
-            "WARNING: players.d/{name}: no complete save among {name}, {name}.tmp and {name}.bak; \
-             all kept as they are. Check them with `tw check-saves`."
+            "WARNING: players.d/{name} has no readable save, and no copy of one was found. \
+             `tw check-saves` shows what is wrong; character-backups has any copies moved aside."
         );
     }
 }
@@ -444,7 +456,7 @@ impl Server {
         // `prepare` recovered saves before the first run; a restart follows a crash
         // or a kill, which may have stopped a save halfway.
         if run > 1 {
-            report_recovery(&runtime::recover_saves(&self.rt.lib)?);
+            report_recovery(&runtime::recover_saves(&self.rt.dir)?);
         }
         let mut log = OpenOptions::new()
             .create(true)

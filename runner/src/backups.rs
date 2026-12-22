@@ -35,7 +35,6 @@ pub fn copy(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
 }
 
 /// Move `file`, a save of the character `name`, out of the game data.
-#[allow(dead_code)] // for save recovery
 pub fn set_aside(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
     let path = unused(&folder(dir)?, name);
     fs::rename(file, &path)?;

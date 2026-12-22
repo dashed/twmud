@@ -34,9 +34,12 @@ once, losing play since each character's last save. A server that has not
 stopped 30 seconds after a stop request (Ctrl-C, `kill`, or closing the
 terminal) is stuck: `tw` kills it and says that play since the last save is lost.
 
-If the server was killed in the middle of saving a character, `tw` finishes or
-undoes that save before the next start. It deletes a leftover file only when a
-complete save sits beside it; otherwise it keeps every copy and warns.
+Before every start, `tw` finishes or undoes any save that the last server was
+killed in the middle of, and installs the saves that a crashing server makes
+(`run/lib/panic.d`). It never deletes a save that checks as exact: a copy it
+does not use, and a save that a crash save replaces, go to
+`run/character-backups/NAME.1`, `NAME.2` and so on, and `tw` says which. A
+crash save can be wrong, so `tw` names the copy to go back to.
 
 Options:
 
@@ -102,6 +105,8 @@ Characters with god powers are also copied to `run/lib/gods.d/`.
 `tw serve` copies `lib/` only when `run/lib` does not exist, so later runs, and
 later changes to `lib/` in the repository, never touch your characters. `run/`
 is ignored by git. To back up, copy `run/lib` while the server is stopped.
+`run/character-backups` holds old copies of saves that `tw` replaced or set
+aside; the server never reads it.
 
 To check that save files are intact:
 
@@ -163,7 +168,11 @@ sanitizers make the server use about 290 MB.
 - `--from DIR` copies another runtime directory, such as `--from run`, to try
   something on your real characters. `DIR` is only read, never written. `tw`
   refuses if a server is running in it.
-- `--port`, `--dir`, `--max-memory` and `--no-confine` work as for `serve`.
+- `--dir DIR` must be new or a sandbox: `tw` refuses a directory whose game
+  data it did not copy for a sandbox, and the repository's `run/`, so that a
+  fresh start can never delete characters. `tw serve` likewise refuses a
+  sandbox.
+- `--port`, `--max-memory` and `--no-confine` work as for `serve`.
 
 When the sandbox stops (Ctrl-C), `tw` writes `sandbox/logs/report.txt`. It contains:
 
@@ -228,7 +237,9 @@ sent, server ended, restart, lock released). The fields are described in
 Stop the server first.
 
 - One character: delete it from the game menu ("Delete this character"), or
-  delete `run/lib/players.d/<letter>/<name>` and its `.bak`.
+  delete `run/lib/players.d/<letter>/<name>` together with any `.tmp` or `.bak`
+  beside it, which `tw` would otherwise take for an interrupted save and
+  restore.
 - Everything: `rm -rf run`. The next `cargo run -- serve` copies a fresh
   `lib/`. This deletes every character made since the first run.
 - Builds: `rm -rf build` forces a full rebuild.

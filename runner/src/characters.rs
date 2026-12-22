@@ -121,7 +121,7 @@ impl Character {
         }
 
         let lock = DirLock::acquire(&dir)?;
-        serve::report_recovery(&runtime::recover_saves(&dir.join("lib"))?);
+        serve::report_recovery(&runtime::recover_saves(&dir)?);
         let path = dir.join("lib/players.d").join(&name[..1]).join(&name);
         match fs::canonicalize(&path) {
             Ok(real) if real == path && path.is_file() => {}
