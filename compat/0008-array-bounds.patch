@@ -1,0 +1,120 @@
+Fix off-by-one and wrong-index array accesses found by AddressSanitizer.
+
+- reset_char looped i<=MAX_CLASS over arrays of MAX_CLASS entries.
+- do_start cleared talks[0..MAX_TONGUE] (one past the end).
+- AddToCharHeap accepted *top == 50 into 50-entry arrays (MoveGroup).
+- GetALevel filled ind[0..MAX_LEVEL_IND] in an array of MAX_LEVEL_IND.
+- add_char_to_hero_list shifted down to j == i, reading heroes[-1] when the
+  new hero takes first place.
+- githyanki_knight's fight table lacked the {0} row that ends the table.
+- spell_harden_weapon indexed levels with CLASS_RANGER (a class bit) instead
+  of RANGER_LEVEL_IND.
+- fread_string read before the start of its buffer on an empty string.
+
+diff --git a/src/act.move.c b/src/act.move.c
+index 279323d..104f1d9 100755
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -643,7 +643,7 @@ int AddToCharHeap(struct char_data *heap[50], int *top, int total[50],
+ {
+     int found, i;
+   
+-    if (*top > 50) {
++    if (*top >= 50) {
+ 	return(FALSE);
+     } else {
+ 	found = FALSE;
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 5a917ee..8a634fe 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4464,7 +4464,7 @@ void do_start(struct char_data *ch)
+   ch->player.time.played = 0;
+   ch->player.time.logon = time(0);
+ 
+-  for (i = 0; i <= MAX_TONGUE; i++)
++  for (i = 0; i < MAX_TONGUE; i++)
+     ch->player.talks[i] = 0;
+ 
+   ch->points.max_hit  = 10;	/* These are BASE numbers   */
+diff --git a/src/db.player.c b/src/db.player.c
+index 53d9236..aa738b2 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -221,7 +221,7 @@ void reset_char(struct char_data *ch)
+             SET_BIT(AFF2_FLAGS(ch), AFF2_ENERGYSHIELD);
+     }
+ 
+-    for (i=0;i<=MAX_CLASS;i++) {
++    for (i=0;i<MAX_CLASS;i++) {
+ 	if (GET_LEVEL(ch, i) > ABS_MAX_LVL) {
+ 	    GET_LEVEL(ch,i) = ABS_MAX_LVL;
+ 	}
+diff --git a/src/db.utility.c b/src/db.utility.c
+index 2a3f422..10703f5 100755
+--- a/src/db.utility.c
++++ b/src/db.utility.c
+@@ -78,8 +78,8 @@ char *fread_string(FILE *fl)
+     
+ 	for (point = buf + strlen(buf) - 2; point >= buf && isspace(*point);
+ 	     point--);		
+-	if ((flag = (*point == '~')))
+-	    if (*(buf + strlen(buf) - 3) == '\n')
++	if ((flag = (point >= buf && *point == '~')))
++	    if (strlen(buf) >= 3 && *(buf + strlen(buf) - 3) == '\n')
+ 	    {
+ 		*(buf + strlen(buf) - 2) = '\r';
+ 		*(buf + strlen(buf) - 1) = '\0';
+diff --git a/src/hero.c b/src/hero.c
+index c0d0dd3..9578e62 100755
+--- a/src/hero.c
++++ b/src/hero.c
+@@ -201,7 +201,7 @@ void add_char_to_hero_list(struct char_data *ch)
+ 	    FREE(heroes[MAX_HEROES-1].titles);
+ 	if(heroes[MAX_HEROES-1].race)
+ 	    FREE(heroes[MAX_HEROES-1].race);
+-	for(j=MAX_HEROES-1;j>=i;j--)
++	for(j=MAX_HEROES-1;j>i;j--)
+ 	{
+ 	    heroes[j].name = heroes[j-1].name;
+ 	    heroes[j].titles = heroes[j-1].titles;
+diff --git a/src/magic.c b/src/magic.c
+index 2b58980..dac8060 100755
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2738,7 +2738,7 @@ void spell_harden_weapon(ubyte level, struct char_data *ch, int type,
+   }
+ 
+   chance = number(1, 101);
+-  charlevel = (GET_LEVEL(ch, CLASS_RANGER));
++  charlevel = (GET_LEVEL(ch, RANGER_LEVEL_IND));
+ 
+   if(charlevel > 50)
+        chance += 1;
+diff --git a/src/multiclass.c b/src/multiclass.c
+index 80a58c8..b82694e 100755
+--- a/src/multiclass.c
++++ b/src/multiclass.c
+@@ -246,7 +246,7 @@ int GetALevel(struct char_data *ch, int which)
+ 
+ 	// jan-debug
+ 	char buf[256];
+-    ubyte ind[MAX_LEVEL_IND];
++    ubyte ind[MAX_LEVEL_IND + 1];
+     int j, k, i;
+ 
+     for (i=0; i<= MAX_LEVEL_IND; i++) {
+diff --git a/src/spec_astral.c b/src/spec_astral.c
+index 2f04aca..2288f26 100755
+--- a/src/spec_astral.c
++++ b/src/spec_astral.c
+@@ -114,7 +114,8 @@ SPECIAL(githyanki_knight)
+     static int fight[][MAX_SET_SIZE] = { 
+ 	{SPELL_DISPEL_MAGIC, SKILL_BERSERK, 0},
+ 	{SKILL_BASH, SKILL_KICK, SKILL_DISARM, SKILL_DODGE, 0},
+-	{SKILL_THRUST, SKILL_STUN, SPELL_SANCTUARY, SPELL_HEAL, 0}
++	{SKILL_THRUST, SKILL_STUN, SPELL_SANCTUARY, SPELL_HEAL, 0},
++	{0}
+     };
+     static int peace[][MAX_SET_SIZE] = {
+ 	{SPELL_SANCTUARY, 0},
