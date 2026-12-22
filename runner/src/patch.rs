@@ -251,13 +251,17 @@ fn apply_file(path: &str, original: &[u8], hunks: &[Hunk]) -> Result<Vec<u8>, Pa
         if (hunk.old_len > 0 && hunk.old_start == 0) || at < cursor {
             return fail(Some(path), format!("hunk {} is out of order", hunk.header));
         }
-        if new_at as isize != at as isize + offset {
+        // In i128, so that line numbers near usize::MAX cannot wrap.
+        if new_at as i128 != at as i128 + offset as i128 {
             return fail(
                 Some(path),
                 format!("hunk {} has inconsistent line numbers", hunk.header),
             );
         }
-        if at + hunk.old.len() > old_lines.len() {
+        if at
+            .checked_add(hunk.old.len())
+            .is_none_or(|end| end > old_lines.len())
+        {
             return fail(
                 Some(path),
                 format!(
@@ -376,6 +380,15 @@ mod tests {
         // Whitespace differences are not ignored either.
         let spaced = b"--- a/src/x.c\n+++ b/src/x.c\n@@ -1,1 +1,1 @@\n-one \n+1\n";
         assert!(apply(spaced, &mut f).is_err());
+        assert_eq!(f["src/x.c"], SOURCE);
+    }
+
+    #[test]
+    fn huge_line_numbers_are_refused_without_overflow() {
+        let patch = b"--- a/src/x.c\n+++ b/src/x.c\n\
+            @@ -18446744073709551614,3 +18446744073709551614,5 @@\n one\n two\n three\n+a\n+b\n";
+        let mut f = files(&[("src/x.c", SOURCE)]);
+        assert!(apply(patch, &mut f).is_err());
         assert_eq!(f["src/x.c"], SOURCE);
     }
 
