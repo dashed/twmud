@@ -1,0 +1,27 @@
+Count a strength effect through at most 128 points.
+
+affect_modify moves strength one point at a time, as many times as the
+effect's modifier says. A damaged save with a modifier of 2147483647
+held up the start by seconds (minutes with the sanitizers) while the
+effect was applied and removed. The steps are now capped at 128 either
+way. Spells and objects give at most 42 points, and saves at most 3, so
+no valid effect changes.
+
+diff --git a/src/handler.c b/src/handler.c
+index 44c962b..69c1c4a 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -106,6 +106,13 @@ void affect_modify(struct char_data *ch, byte loc, long mod,
+ 	    break;
+ 	    
+ 	case APPLY_STR:
++	  /* one step per point. Spells and objects give at most 42 points
++	     either way; a bigger modifier only comes from a damaged save,
++	     and counting through it held up the start. */
++	  if(mod > 128)
++	    mod = 128;
++	  else if(mod < -128)
++	    mod = -128;
+ 	  if(mod > 0)
+ 	    for (i = 0; i < mod; i++)
+ 	      if ((ch->abilities.str != 18) || (ch->abilities.str_add >= 100))
