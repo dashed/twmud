@@ -102,3 +102,9 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A field that sometimes holds a memory address is large enough for a 64-bit one. | [0002](compat/0002-lp64-act-ptr.patch) |
 | Save files keep the original 32-bit format, so the old characters load without conversion. | [0003](compat/0003-save-dwords-32bit.patch) |
 | Large numbers, such as experience and prices, are printed in the way that macOS understands. | [0004](compat/0004-printf-long-long.patch) |
+
+## Added
+
+| What it does | Patch |
+|---|---|
+| `tw serve --no-passwords` lets you play any character without its password, and leaves the stored password as it is. It is off unless you ask for it, and it works only on a server that other machines cannot reach. | [0060](compat/0060-no-passwords.patch) |

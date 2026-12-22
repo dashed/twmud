@@ -60,10 +60,16 @@ pub fn run(
     port: u16,
     bind: Ipv4Addr,
     dir: Option<PathBuf>,
-    confine: bool,
+    access: Access,
     max_memory: Ceiling,
     travel: Travel,
 ) -> Result<ExitCode> {
+    if !access.passwords && !bind.is_loopback() {
+        return Err(Error::msg(format!(
+            "--no-passwords would let any machine that reaches {bind} play every character; \
+             leave out --bind or --no-passwords"
+        )));
+    }
     let travel = travel.check()?;
     let repo = repo::root()?;
     let dir = dir.unwrap_or_else(|| repo.join("run"));
@@ -85,8 +91,9 @@ pub fn run(
     if !bind.is_loopback() {
         status!("listening on {bind}: other machines that can reach this one can connect");
     }
-    let confinement = confinement(confine, &dir, &binary, bind, port, Vec::new());
+    let confinement = confinement(access.confine, &dir, &binary, bind, port, Vec::new());
     announce_ceiling(max_memory);
+    access.announce();
     travel.announce(&rt.dir);
 
     let (code, _) = supervise(&Server {
@@ -96,6 +103,7 @@ pub fn run(
         port,
         lock,
         confinement,
+        passwords: access.passwords,
         max_memory: max_memory.0,
         env: Vec::new(),
         travel,
@@ -303,10 +311,29 @@ pub struct Server {
     /// Held while the server may run, and inherited by it.
     pub lock: DirLock,
     pub confinement: Option<Confinement>,
+    /// Ask players for their passwords.
+    pub passwords: bool,
     pub max_memory: Option<u64>,
     /// Extra environment, such as sanitizer options.
     pub env: Vec<(String, String)>,
     pub travel: Travel,
+}
+
+/// What the server may reach, and who may reach a character.
+#[derive(Clone, Copy, Debug)]
+pub struct Access {
+    /// Run the server confined to its directory (macOS).
+    pub confine: bool,
+    /// Ask players for their passwords.
+    pub passwords: bool,
+}
+
+impl Access {
+    pub fn announce(self) {
+        if !self.passwords {
+            status!("passwords are not asked for: type a character's name to play it");
+        }
+    }
 }
 
 /// Time travel and recording, both macOS only: see [`crate::timeline`] and
@@ -602,6 +629,7 @@ impl Server {
             .arg("-a")
             .arg("-b")
             .arg(self.bind.to_string())
+            .args((!self.passwords).then_some("-n"))
             .arg("-d")
             .arg(&self.rt.lib)
             .arg(self.port.to_string())

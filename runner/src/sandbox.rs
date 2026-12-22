@@ -20,7 +20,7 @@ pub fn run(
     dir: Option<PathBuf>,
     keep: bool,
     from: Option<PathBuf>,
-    confine: bool,
+    access: serve::Access,
     max_memory: Ceiling,
     travel: serve::Travel,
 ) -> Result<ExitCode> {
@@ -93,8 +93,9 @@ pub fn run(
         .and_then(|t| t.runtime_dir.clone())
         .into_iter()
         .collect();
-    let confinement = serve::confinement(confine, &dir, &binary, bind, port, extra_read);
+    let confinement = serve::confinement(access.confine, &dir, &binary, bind, port, extra_read);
     serve::announce_ceiling(max_memory);
+    access.announce();
     travel.announce(&rt.dir);
 
     let server = Server {
@@ -105,6 +106,7 @@ pub fn run(
         port,
         lock,
         confinement,
+        passwords: access.passwords,
         max_memory: max_memory.0,
         travel,
     };

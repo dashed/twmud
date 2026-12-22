@@ -49,6 +49,8 @@ Options:
 - `--dir DIR`: keep the runtime somewhere other than `run/`.
 - `--max-memory SIZE`: the memory ceiling, below.
 - `--no-confine`: turn off confinement, below.
+- `--no-passwords`: play any character without its password, see
+  [below](#become-a-god-or-play-an-old-character).
 
 `run/` is created readable only by you (mode 0700): the logs and saves hold
 password hashes and players' typing. While `tw serve` runs it holds a lock on
@@ -121,7 +123,7 @@ hostnames stored in the files, and exits with an error if any save is damaged.
 Two of the historical saves in `lib/players.d` (`k/krin` and `m/maxx`) are
 truncated.
 
-## Become a god, or open an old character
+## Become a god, or play an old character
 
 A new game has no gods, and only a god can make another. Create a character,
 stop the server with Ctrl-C, then:
@@ -136,7 +138,20 @@ Start the server again and log in. `wizhelp` lists your commands. For example,
 and `shutdown reboot` restarts the server.
 
 The old characters came with their passwords, which nobody can read back. To
-play one, stop the server and give it a new password:
+play them anyway, start the server with
+
+```sh
+cargo run -- serve --no-passwords
+```
+
+and type a character's name when you connect: the game does not ask for the
+password. The one in the save stays as it is, also after you play. New
+characters still choose one. While the server runs like this, anyone who can
+use your machine can play any character, so `tw` refuses it together with
+`--bind` to an address that other machines can reach.
+
+To give a character a new password instead, which replaces the old one, stop
+the server and run:
 
 ```sh
 cargo run -- set-password NAME
@@ -230,7 +245,8 @@ sanitizers make the server use about 290 MB.
   data it did not copy for a sandbox, and the repository's `run/`, so that a
   fresh start can never delete characters. `tw serve` likewise refuses a
   sandbox.
-- `--port`, `--max-memory` and `--no-confine` work as for `serve`.
+- `--port`, `--max-memory`, `--no-confine` and `--no-passwords` work as for
+  `serve`.
 
 When the sandbox stops (Ctrl-C), `tw` writes `sandbox/logs/report.txt`, and
 exits with status 1 if it found a memory error or the server crashed. Undefined

@@ -207,6 +207,41 @@ fn restarts_after_reboot_and_ctrl_c_stops_cleanly() {
     assert!(messages.contains("characters are saved"), "{messages}");
 }
 
+#[test]
+fn passwords_are_skipped_only_when_asked_and_only_on_this_machine() {
+    for (args, passed) in [
+        (&["--no-confine", "--no-passwords"][..], true),
+        (&["--no-confine"], false),
+    ] {
+        let setup = Setup::new("no-passwords", FAKE_SERVER);
+        let mut tw = setup.serve("6386", args);
+        setup.wait_for(&mut tw, "the server", Duration::from_secs(20), || {
+            !read(&setup.state.join("args")).is_empty()
+        });
+        ctrl_c(&tw);
+        setup.wait_exit(&mut tw, Duration::from_secs(20));
+        let given = read(&setup.state.join("args"));
+        assert_eq!(given.split(' ').any(|arg| arg == "-n"), passed, "{given}");
+        assert_eq!(
+            setup.messages().contains("passwords are not asked for"),
+            passed
+        );
+    }
+
+    let setup = Setup::new("no-passwords-open", FAKE_SERVER);
+    let mut tw = setup.serve("6386", &["--no-passwords", "--bind", "0.0.0.0"]);
+    let status = setup.wait_exit(&mut tw, Duration::from_secs(20));
+    assert!(!status.success());
+    assert!(
+        setup
+            .messages()
+            .contains("any machine that reaches 0.0.0.0"),
+        "{}",
+        setup.messages()
+    );
+    assert_eq!(read(&setup.state.join("args")), "", "the server started");
+}
+
 /// Uses only shell builtins, so that what it cannot do is down to the confinement.
 #[cfg(target_os = "macos")]
 const CONFINED_SERVER: &str = r#"#!/bin/sh

@@ -200,6 +200,10 @@ struct Limits<const DEFAULT_MIB: u64> {
     /// it from reading or writing outside DIR and from making outbound connections.
     #[arg(long)]
     no_confine: bool,
+    /// Do not ask for passwords: whoever connects can play any character. The passwords in
+    /// the saves stay as they are. Only for a server that other machines cannot reach.
+    #[arg(long)]
+    no_passwords: bool,
     /// Stop and restart the server when its memory footprint exceeds this, such as
     /// 256M or 2G, or "off" [default: 256M for serve, 2G for sandbox].
     #[arg(long, value_name = "SIZE", value_parser = memory::parse_ceiling)]
@@ -207,6 +211,13 @@ struct Limits<const DEFAULT_MIB: u64> {
 }
 
 impl<const DEFAULT_MIB: u64> Limits<DEFAULT_MIB> {
+    fn access(&self) -> serve::Access {
+        serve::Access {
+            confine: !self.no_confine,
+            passwords: !self.no_passwords,
+        }
+    }
+
     fn ceiling(&self) -> memory::Ceiling {
         self.max_memory
             .unwrap_or(memory::Ceiling(Some(DEFAULT_MIB << 20)))
@@ -228,7 +239,7 @@ pub fn main() -> ExitCode {
             port,
             bind,
             dir,
-            !limits.no_confine,
+            limits.access(),
             limits.ceiling(),
             serve::Travel {
                 timeline: time_travel,
@@ -255,7 +266,7 @@ pub fn main() -> ExitCode {
                 dir,
                 keep,
                 from,
-                !limits.no_confine,
+                limits.access(),
                 limits.ceiling(),
                 travel,
             )
