@@ -9,6 +9,7 @@ cargo test -p conformance                       # the default suite
 cargo test -p conformance -- --ignored          # long runs, and one that builds an old server
 EPHYRA_REPLAY=SEED:N cargo test -p conformance NAME      # repeat one property failure
 CONFORMANCE_SEED=N cargo test -p conformance roundtrip   # repeat one round trip
+CONFORMANCE_SEED=N cargo test -p conformance effects -- --include-ignored   # or of effects
 EPHYRA_TESTS=100000 cargo test -p conformance saves      # more cases than the default
 
 # Every command with long arguments, about 6 minutes; or only some commands
@@ -39,6 +40,7 @@ need `everystate`.
 | `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`) |
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
 | `game` | A mortal with a race that is not for players is as strong as a human; `@set race` refuses races the character cannot have; a gift to the orc lattimore changes him, not the giver; `create` makes rooms only inside the world, and at most 13,500 | the descriptions of patches 0053, 0054, 0055, 0057 and 0058, without which these fail |
+| `effects` (ignored until patch 0059) | After one, two or three logins, each timed effect in a save counts exactly once. When it wears off, is dispelled, or the character was away 24 hours, what it changed is as it was without it, and not after a little less than 24 hours. Race flags and worn items count as well, and a spell kept up with mana is not saved | a twin without the effects on the same server, read with a god's `stat` and in the next save |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
@@ -84,13 +86,30 @@ To look at a rejected step of a game recorded with `tw serve --record`, replay i
 `TW_REPLAY_INSERT` set to that library, find the step's `pulse` in the log, and add
 `--at PULSE --debug`. `replay.rs` goes the same way.
 
+`effects` makes up a race, a character and up to four worn items, and gives the character to
+several players on one server: the twin, without effects; the twin without its items; and one
+each with effects that last, effects that wear off within two game hours, effects of which
+dispel magic ends some, and effects saved 24 hours ago or ten minutes less. Some effects change
+what the server sets again at each read of a save (armor, hit and damage bonuses, saving
+throws, bare hand dice, flags and immunities, `reset_char` in `db.player.c`); others change
+what it does not (abilities, hit, mana and move points, age, size and skills). A server that
+loses effects at a login fails on the first kind, and one that applies them again after the
+second read fails on the second. `stat` must show the twin's values plus each listed effect,
+applied as `affect_modify` in `handler.c` does. A save takes the effects off before it writes
+(`write_player`), so the next save must equal the twin's. Without its items, the character's
+flags must be its race's alone, and the items must add what they apply and their armor.
+Dispel magic clears sanctuary, fireshield, haste and some shields whatever gave them, so those
+are left out of what it must leave. The effects avoid flags that stop a player or that the
+next command ends, and two things on one character never give the same flag, because ending
+one clears the flag even when another still gives it. Each run makes three cases.
+
 `login` reads where a player is from the prompt on the screen, and leaves it to the spec
 where they should be. Together the walks must take every step of the spec and reach all 12
 places. They leave out `UseMasterPassword`, which the patched server does not have, and
 `IdleBodyLeaves`, which takes too long. Three wrong recordings must be rejected.
 
 The server reads one line from each player in a pulse, four times a second. `login`,
-`roundtrip` and `save_trace` shorten the pulses, so game time runs faster there too.
+`roundtrip`, `save_trace` and `effects` shorten the pulses, so game time runs faster there too.
 
 A login may change only these fields:
 
