@@ -565,7 +565,8 @@ pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<E
                 log.display()
             );
             if !clean {
-                status!("to look at it just before that: tw replay --back 1s --debug");
+                let which = which.map_or(String::new(), |which| format!(" {which}"));
+                status!("to look at it just before that: tw replay{which} --back 1s --debug");
             }
             Ok(ExitCode::SUCCESS)
         }

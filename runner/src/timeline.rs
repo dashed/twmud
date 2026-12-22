@@ -946,7 +946,7 @@ pub fn rewind(dir: &Path, to: To) -> Result<ExitCode> {
 
 // ---- The event log, for spock trace -------------------------------------------------------
 
-/// Writes one line per step, as `spock trace spec/timetravel.spock --model trace_design`
+/// Writes one line per step, as `spock trace spec/timetravel_trace.slow FILE`
 /// reads it. After each step it looks up where each server's files are by inode number, so
 /// a line says what happened to the disk and not what `tw` meant to do.
 #[derive(Default)]
