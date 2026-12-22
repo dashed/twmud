@@ -1,0 +1,763 @@
+// `tw serve`: keeping one server alive in a runtime directory, and stopping it without losing play.
+//
+// Source: runner/src/serve.rs and the directory lock in runner/src/runtime.rs, as they were on
+// 2026-12-22. The memory limit is not written yet: its steps are the design, marked "limit".
+// Server facts are from the original C++ source, commit 8ed2c2a.
+//
+// Each `Tw` is one run of `tw serve`, all of them on the same directory. A run never comes back:
+// starting `tw` again is another `Tw`. Different ports do not help, so the port check is left out.
+//
+// Writers of each field of a run:
+//   phase    every step of that run
+//   server   that run starts it; the server itself, the person at the terminal and `tw` end it
+//   pending  a stop signal reaches `tw` (Ctrl-C, SIGTERM or SIGHUP); `tw` acts on it
+//   asked    `tw` acts on the first stop signal and sends SIGTERM
+//   limit    the memory limit sends SIGTERM
+//   crashes  counted when a server ends badly; old ones age out
+//
+// Left out: `tw` stopped by an error of its own (a log it cannot open), and time, apart from the
+// order of things. The crash limit is 2 here and 5 in the code.
+
+type Tw;
+
+type Lock =
+// No lock at all.
+    | Unlocked
+    // Held by `tw` only, so killing `tw` frees it while its server lives.
+    | TwOnly
+    // The server inherits it (DirLock::pass_to), so it lasts as long as either of them.
+    | Inherited
+
+type LimitStop =
+// `tw` remembers that the limit asked for this stop.
+    | Remembered
+    // `tw` forgets, and sees an ordinary exit status 0.
+    | Forgotten
+    // `tw` records it as if the person had pressed Ctrl-C.
+    | AsCtrlC
+
+const LOCK: Lock;
+const LIMIT: Bool;
+const LIMIT_STOP: LimitStop;
+// true: a stop over the memory limit counts toward the crash limit.
+const LIMIT_COUNTS: Bool;
+// true: a server that has not stopped within the grace period is killed, whoever asked.
+const STOP_DEADLINE: Bool;
+// true: `tw` checks how the server ended before it says the characters are saved.
+const CHECKS_EXIT: Bool;
+// true: crashes can be old enough to be forgotten.
+const CRASHES_AGE: Bool;
+const MAX_CRASHES: Nat;
+
+// How a server ended.
+type End =
+// Exit 0 from the game loop, after saving every connected player (main.c:241 to :252).
+    | Saved
+    // Exit 52, a reboot from inside the game, which saves in the same way (main.c:249).
+    | Reboot
+    // Exit 0 while loading the world: missing or broken data, nobody connected.
+    | Refused
+    // Any other status, or a crash signal.
+    | Crashed
+    // SIGKILL.
+    | Killed
+
+type Server =
+    | None
+    | Booting
+    | Up
+    // SIGTERM or a shutdown command arrived: it saves everyone, then exits.
+    | Stopping(End)
+    // It no longer reaches the top of its game loop, where the stop flag is read (main.c:286).
+    | Stuck
+    | Ended(End)
+
+type Phase =
+    | NotRun
+    // Holds the lock: builds, copies lib/ and cleans up stale saves.
+    | Preparing
+    | Watching
+    // Between two servers.
+    | Pausing
+    | Done(Outcome)
+    // SIGKILL, or the terminal's machine went away.
+    | TwKilled
+
+type Outcome =
+// The lock was taken by someone else.
+    | InUse
+    // "server stopped; characters are saved", or stopped while no server was running.
+    | Stopped
+    // "server shut down from inside the game".
+    | ShutDown
+    // "giving up", "exited before it was ready", or a bad end while stopping.
+    | Failed
+
+struct Run {
+    phase: Phase,
+    server: Server,
+    pending: Bool,
+    // A stop signal has reached `tw` at some time; `signals::received()` never goes back to 0.
+    signalled: Bool,
+    asked: Bool,
+    limit: Bool,
+    crashes: 0..=MAX_CRASHES,
+    // Stop signals the person sent since this server started, up to 2.
+    #presses: 0..=2,
+    #killed_by_ctrl_c: Bool,
+    // The person at the game's own console asked for a shutdown.
+    #shutdown_command: Bool,
+    // Restarts after bad ends within the crash window. Only the rule reads it.
+    bad_restarts: 0..=MAX_CRASHES + 1,
+}
+
+fn live(server: Server) -> Bool {
+    match server {
+        None => false,
+        Ended(_) => false,
+        _ => true,
+    }
+}
+
+struct State {
+    runs: Map<Tw, Run>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            runs:
+                {
+                    t -> Run {
+                        phase: NotRun,
+                        server: None,
+                        pending: false,
+                        signalled: false,
+                        asked: false,
+                        limit: false,
+                        crashes: 0,
+                        #presses: 0,
+                        #killed_by_ctrl_c: false,
+                        #shutdown_command: false,
+                        bad_restarts: 0,
+                    } for t: Tw
+                },
+        }
+    }
+
+    fn set(self, t: Tw, run: Run) -> State {
+        Self {
+            ..self,
+            runs: self.runs.update(t, run),
+        }
+    }
+
+    // Whether some process still has the lock file open with the lock on it.
+    fn locked(self) -> Bool {
+        exists t: Tw {
+            let r = self.runs[t];
+            match LOCK {
+                Unlocked => false,
+                TwOnly => r.phase in {Preparing, Watching, Pausing},
+                Inherited => r.phase in {Preparing, Watching, Pausing} || live(r.server),
+            }
+        }
+    }
+
+    // ---- Starting ---------------------------------------------------------------------------
+
+    // DirLock::acquire succeeds.
+    action tw_starts(self, t: Tw) -> State {
+        require self.runs[t].phase == NotRun;
+        require !self.locked();
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                phase: Preparing,
+            }
+        )
+    }
+
+    // DirLock::acquire fails, and `tw` says who holds the lock.
+    action tw_refused(self, t: Tw) -> State {
+        require self.runs[t].phase == NotRun;
+        require self.locked();
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                phase: Done(InUse),
+            }
+        )
+    }
+
+    // Supervisor::start, for the first server and for each restart. A stop signal can still land
+    // between the check at the top of the loop and the start, so `pending` does not prevent it.
+    action server_starts(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase in {Preparing, Pausing};
+        require !r.signalled || r.pending;
+        self.set(
+            t,
+            Run {
+                ..r,
+                phase: Watching,
+                server: Booting,
+                limit: false,
+                #presses: if r.pending { 1 } else { 0 },
+            },
+        )
+    }
+
+    // The log says "Entering game loop".
+    action server_ready(self, t: Tw) -> State {
+        require self.runs[t].server == Booting;
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                server: Up,
+            }
+        )
+    }
+
+    // ---- The server by itself ---------------------------------------------------------------
+
+    // Shutdown or reboot, typed by a god inside the game (act.wizard.c:3363 to :3399).
+    action shutdown_command(self, t: Tw, end: End) -> State {
+        require self.runs[t].server == Up;
+        require end in {Saved, Reboot};
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                server: Stopping(end),
+                #shutdown_command: end == Saved,
+            }
+        )
+    }
+
+    action server_refuses(self, t: Tw) -> State {
+        require self.runs[t].server == Booting;
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                server: Ended(Refused),
+            }
+        )
+    }
+
+    action server_crashes(self, t: Tw) -> State {
+        require live(self.runs[t].server);
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                server: Ended(Crashed),
+            }
+        )
+    }
+
+    action server_sticks(self, t: Tw) -> State {
+        require live(self.runs[t].server);
+        require self.runs[t].server != Stuck;
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                server: Stuck,
+            }
+        )
+    }
+
+    // It has saved everyone and exits.
+    action server_stops(self, t: Tw) -> State {
+        match self.runs[t].server {
+            Stopping(end) => self.set(
+                t,
+                Run {
+                    ..self.runs[t],
+                    server: Ended(end),
+                }
+            ),
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    // ---- Signals ----------------------------------------------------------------------------
+
+    // What SIGTERM does to a server. While it boots, the flag is set and read once it is up.
+    fn termed(server: Server) -> Server {
+        match server {
+            Booting => Stopping(Saved),
+            Up => Stopping(Saved),
+            _ => server,
+        }
+    }
+
+    // Ctrl-C, SIGTERM or SIGHUP reaches `tw`. Before the handlers are installed it just ends it.
+    action stop_signal(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase in {Preparing, Watching, Pausing};
+        require !r.pending;
+        if r.phase == Preparing {
+            self.set(
+                t,
+                Run {
+                    ..r,
+                    phase: Done(Stopped),
+                }
+            )
+        } else {
+            let presses = if r.#presses == 2 { 2 } else { r.#presses + 1 };
+            self.set(
+                t,
+                Run {
+                    ..r,
+                    pending: true,
+                    signalled: true,
+                    #presses: presses,
+                }
+            )
+        }
+    }
+
+    // `watch` sees the first signal: SIGTERM to the server.
+    action tw_sends_term(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == Watching && r.pending && !r.asked && live(r.server);
+        self.set(
+            t,
+            Run {
+                ..r,
+                pending: false,
+                asked: true,
+                server: State::termed(r.server),
+            }
+        )
+    }
+
+    // `watch` sees another signal: SIGKILL.
+    action tw_sends_kill(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == Watching && r.pending && r.asked && live(r.server);
+        self.set(
+            t,
+            Run {
+                ..r,
+                pending: false,
+                server: Ended(Killed),
+                #killed_by_ctrl_c: true,
+            }
+        )
+    }
+
+    // limit: the server uses too much memory, and gets SIGTERM.
+    action over_limit(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require LIMIT;
+        require r.phase == Watching && !r.asked && !r.limit;
+        require r.server in {Booting, Up, Stuck};
+        let r = Run {
+            ..r,
+            server: State::termed(r.server),
+        };
+        match LIMIT_STOP {
+            Remembered => self.set(
+                t,
+                Run {
+                    ..r,
+                    limit: true,
+                }
+            ),
+            Forgotten => self.set(t, r),
+            AsCtrlC => self.set(
+                t,
+                Run {
+                    ..r,
+                    asked: true,
+                }
+            ),
+        }
+    }
+
+    // limit: SIGKILL, because the server has not stopped within the grace period. The limit
+    // needs this; STOP_DEADLINE also applies it to a stop that a person asked for.
+    action deadline(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == Watching && live(r.server);
+        require r.limit || (r.asked && STOP_DEADLINE);
+        self.set(
+            t,
+            Run {
+                ..r,
+                server: Ended(Killed),
+            }
+        )
+    }
+
+    // SIGKILL of `tw`. Its server is in its own process group and lives on.
+    action tw_is_killed(self, t: Tw) -> State {
+        require self.runs[t].phase in {Preparing, Watching, Pausing};
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                phase: TwKilled,
+                pending: false,
+            }
+        )
+    }
+
+    // A person stops the server that a killed `tw` left behind, as DirLock's message tells them.
+    action orphan_gets_term(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == TwKilled && live(r.server);
+        require State::termed(r.server) != r.server;
+        self.set(
+            t,
+            Run {
+                ..r,
+                server: State::termed(r.server),
+            }
+        )
+    }
+
+    // ---- `tw` sees that its server ended ----------------------------------------------------
+
+    action tw_reaps(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == Watching;
+        match r.server {
+            Ended(end) => self.set(t, State::after_end(r, end)),
+            _ => {
+                require false;
+                self
+            },
+        }
+    }
+
+    // Supervisor::run and RestartPolicy::on_exit.
+    fn after_end(r: Run, end: End) -> Run {
+        if r.asked {
+            let clean = !CHECKS_EXIT || end in {Saved, Reboot, Refused};
+            Run {
+                ..r,
+                phase: Done(if clean { Stopped } else { Failed }),
+            }
+        } else if r.limit {
+            if LIMIT_COUNTS { State::after_crash(r) } else { State::pause_after_bad_end(r) }
+        } else {
+            match end {
+                Saved => Run {
+                    ..r,
+                    phase: Done(ShutDown),
+                },
+                Refused => Run {
+                    ..r,
+                    phase: Done(Failed),
+                },
+                Reboot => Run {
+                    ..r,
+                    phase: Pausing,
+                },
+                Crashed => State::after_crash(r),
+                Killed => State::after_crash(r),
+            }
+        }
+    }
+
+    fn after_crash(r: Run) -> Run {
+        let r = Run {
+            ..r,
+            crashes: if r.crashes == MAX_CRASHES { r.crashes } else { r.crashes + 1 },
+        };
+        if r.crashes >= MAX_CRASHES {
+            Run {
+                ..r,
+                phase: Done(Failed),
+            }
+        } else {
+            State::pause_after_bad_end(r)
+        }
+    }
+
+    fn pause_after_bad_end(r: Run) -> Run {
+        let more = if r.bad_restarts > MAX_CRASHES { r.bad_restarts } else { r.bad_restarts + 1 };
+        Run {
+            ..r,
+            phase: Pausing,
+            bad_restarts: more,
+        }
+    }
+
+    // A signal during the pause, or before the next start.
+    action tw_stops_in_pause(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == Pausing && r.signalled;
+        self.set(
+            t,
+            Run {
+                ..r,
+                phase: Done(Stopped),
+                pending: false,
+            }
+        )
+    }
+
+    action crashes_age(self, t: Tw) -> State {
+        require CRASHES_AGE;
+        require self.runs[t].crashes > 0;
+        require self.runs[t].phase in {Watching, Pausing};
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                crashes: 0,
+                bad_restarts: 0,
+            }
+        )
+    }
+
+    action next(self) -> State {
+        any t: Tw {
+            self.tw_starts(t),
+            self.tw_refused(t),
+            self.server_starts(t),
+            self.server_ready(t),
+            any end: End {
+                self.shutdown_command(t, end)
+            },
+            self.server_refuses(t),
+            self.server_crashes(t),
+            self.server_sticks(t),
+            self.server_stops(t),
+            self.stop_signal(t),
+            self.tw_sends_term(t),
+            self.tw_sends_kill(t),
+            self.over_limit(t),
+            self.deadline(t),
+            self.tw_is_killed(t),
+            self.orphan_gets_term(t),
+            self.tw_reaps(t),
+            self.tw_stops_in_pause(t),
+            self.crashes_age(t),
+        }
+    }
+
+    // ---- Rules --------------------------------------------------------------------------------
+
+    // Never two live servers on one directory.
+    fn one_server(self) -> Bool {
+        all a: Tw,
+        b: Tw {
+            live(self.runs[a].server) && live(self.runs[b].server) ==> a == b
+        }
+    }
+
+    // The startup cleanup of save files never runs beside a live server.
+    fn cleanup_runs_alone(self) -> Bool {
+        all a: Tw,
+        b: Tw {
+            self.runs[a].phase == Preparing ==> !live(self.runs[b].server)
+        }
+    }
+
+    // `tw` says "characters are saved" only when the server did save them, or had none.
+    fn saved_means_saved(self) -> Bool {
+        all t: Tw {
+            self.runs[t].phase == Done(Stopped)
+            && self.runs[t].asked
+            ==> self.runs[t].server in {Ended(Saved), Ended(Reboot), Ended(Refused)}
+        }
+    }
+
+    // One Ctrl-C never kills the server outright.
+    fn first_ctrl_c_is_gentle(self) -> Bool {
+        all t: Tw {
+            self.runs[t].#killed_by_ctrl_c ==> self.runs[t].#presses == 2
+        }
+    }
+
+    // The game ends as "shut down from inside" only when someone inside asked for it.
+    fn limit_does_not_end_the_game(self) -> Bool {
+        all t: Tw {
+            self.runs[t].phase == Done(ShutDown) ==> self.runs[t].#shutdown_command
+        }
+    }
+
+    // Bad ends within the crash window lead to fewer than MAX_CRASHES restarts.
+    fn crash_limit_holds(self) -> Bool {
+        all t: Tw {
+            self.runs[t].bad_restarts < MAX_CRASHES
+        }
+    }
+
+    // Once `tw` has a stop signal, its server stops without another one, unless `tw` is killed.
+    fn one_stop_signal_is_enough() -> Temporal {
+        all t: Tw {
+            leads_to(
+                fn(s: State) {
+                    s.runs[t].signalled
+                },
+                fn(s: State) {
+                    !live(s.runs[t].server) || s.runs[t].phase == TwKilled
+                },
+            )
+        }
+    }
+
+    // `tw` keeps polling, a server told to stop does, and a deadline arrives. Nothing makes a
+    // person press a key, or makes a stuck server recover.
+    fn fairness() -> Fairness {
+        [
+            all t: Tw {
+                weakly_fair(fn(s: State) { s.tw_sends_term(t) })
+            },
+            all t: Tw {
+                weakly_fair(fn(s: State) { s.tw_reaps(t) })
+            },
+            all t: Tw {
+                weakly_fair(fn(s: State) { s.tw_stops_in_pause(t) })
+            },
+            all t: Tw {
+                weakly_fair(fn(s: State) { s.server_stops(t) })
+            },
+            all t: Tw {
+                weakly_fair(fn(s: State) { s.deadline(t) })
+            },
+        ]
+    }
+}
+
+// ---- The design to ship -------------------------------------------------------------------------
+
+model design {
+    type Tw = {A, B};
+    const LOCK = Inherited;
+    const LIMIT = true;
+    const LIMIT_STOP = Remembered;
+    const LIMIT_COUNTS = true;
+    const STOP_DEADLINE = true;
+    const CHECKS_EXIT = true;
+    const CRASHES_AGE = true;
+    const MAX_CRASHES = 2;
+    init = State::init;
+    next = State::next;
+    symmetry = [Tw];
+    invariants = [
+        State::one_server,
+        State::cleanup_runs_alone,
+        State::saved_means_saved,
+        State::first_ctrl_c_is_gentle,
+        State::limit_does_not_end_the_game,
+        State::crash_limit_holds,
+    ];
+    deadlock = false;
+}
+
+// The same with a third run of `tw`, for a directory that changes hands twice. About 25 seconds.
+model design_three_runs {
+    ..design;
+    type Tw = {A, B, C};
+}
+
+model design_stops {
+    ..design;
+    type Tw = {A};
+    symmetry = [];
+    fairness = State::fairness;
+    properties = [State::one_stop_signal_is_enough];
+}
+
+// ---- What the code does today, with no memory limit ------------------------------------------------
+
+model today {
+    ..design;
+    const LIMIT = false;
+    const STOP_DEADLINE = false;
+}
+
+// A stuck server outlives one stop signal. A second Ctrl-C ends it, but a closed terminal
+// sends only one.
+model today_stuck_server {
+    ..design_stops;
+    const LIMIT = false;
+    const STOP_DEADLINE = false;
+    expect = property(State::one_stop_signal_is_enough);
+}
+
+// ---- For checking recordings of the real `tw` with `spock trace` ------------------------------
+
+// A recording names the steps that `tw` takes, and those that a test does to it from outside.
+// What the server does by itself is hidden: it shows only in how `tw` reacts.
+model trace_design {
+    ..design;
+    const MAX_CRASHES = 5;
+    symmetry = [];
+    hidden = [
+        State::shutdown_command,
+        State::server_refuses,
+        State::server_crashes,
+        State::server_sticks,
+        State::server_stops,
+        State::stop_signal,
+        State::crashes_age,
+    ];
+}
+
+model trace_today {
+    ..trace_design;
+    const LIMIT = false;
+    const STOP_DEADLINE = false;
+}
+
+// ---- Deliberate mistakes, one for each rule ---------------------------------------------------------
+
+model bug_lock_held_by_tw_only {
+    ..design;
+    const LOCK = TwOnly;
+    invariants = [State::one_server];
+    expect = invariant(State::one_server);
+}
+
+model bug_no_lock_during_cleanup {
+    ..design;
+    const LOCK = Unlocked;
+    invariants = [State::cleanup_runs_alone];
+    expect = invariant(State::cleanup_runs_alone);
+}
+
+model bug_does_not_check_exit {
+    ..design;
+    const CHECKS_EXIT = false;
+    invariants = [State::saved_means_saved];
+    expect = invariant(State::saved_means_saved);
+}
+
+model bug_limit_recorded_as_ctrl_c {
+    ..design;
+    const LIMIT_STOP = AsCtrlC;
+    invariants = [State::first_ctrl_c_is_gentle];
+    expect = invariant(State::first_ctrl_c_is_gentle);
+}
+
+model bug_limit_forgotten {
+    ..design;
+    const LIMIT_STOP = Forgotten;
+    invariants = [State::limit_does_not_end_the_game];
+    expect = invariant(State::limit_does_not_end_the_game);
+}
+
+model bug_limit_not_counted {
+    ..design;
+    const LIMIT_COUNTS = false;
+    const CRASHES_AGE = false;
+    invariants = [State::crash_limit_holds];
+    expect = invariant(State::crash_limit_holds);
+}
