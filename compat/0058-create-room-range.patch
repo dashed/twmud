@@ -1,0 +1,71 @@
+Keep a god's create inside the world, and to at most 13,500 rooms.
+
+create <start> <end> makes every missing room from start to end, with
+no limit. `create 1 2000000000` held the server for as long as it ran,
+answering no one while its memory grew (670 MB in 5 s on the sanitizer
+build). And CreateOneRoom looked for the room's zone by reading a zone's
+top before checking that the zone exists, so a room above the last zone
+read one entry past the zone table.
+
+create now refuses:
+- room numbers outside 0 to 49999 (WORLD_SIZE - 1), with "Room numbers
+  go from 0 to 49999.". room_enter takes no room outside these, so a room
+  made there never joined the world: it was lost, and logged as illegal.
+- more than 13,500 rooms in one command, with "You can create at most
+  13500 rooms at a time.". The largest zone in the shipped world, Last
+  Area (rooms 36401-49899), has 13,499 rooms, so a god can still make
+  any whole zone at once; 13,500 new rooms take half a second on the
+  sanitizer build. Both numbers are in 0-49999 by then, so the size
+  cannot overflow.
+
+CreateOneRoom now checks the zone index first. A room above the last
+zone still goes into the last zone, as before.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 13b46ee..7d7610d 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -5309,9 +5309,14 @@ void do_invis(struct char_data *ch, char *argument, int cmd)
+   }
+ }
+ 
++/* The most rooms one create makes: the largest zone in the world,
++   Last Area (rooms 36401-49899), has 13,499. */
++#define CREATE_MAX_ROOMS 13500
++
+ void do_create( struct char_data *ch, char *argument, int cmd)
+ {
+   int i, count, start, end;
++  char buf[256];
+ 
+   if (!IS_IMMORTAL(ch) || IS_NPC(ch)) {
+     return;
+@@ -5327,6 +5332,19 @@ void do_create( struct char_data *ch, char *argument, int cmd)
+     send_to_char(" create <start> <end>\n\r", ch);
+     return;
+   }
++  /* room_enter takes no room outside these, so one made there was lost */
++  if ((start < 0) || (end >= WORLD_SIZE)) {
++    sprintf(buf, "Room numbers go from 0 to %d.\n\r", WORLD_SIZE - 1);
++    send_to_char(buf, ch);
++    return;
++  }
++  /* both are in 0..WORLD_SIZE-1, so end - start cannot overflow */
++  if (end - start >= CREATE_MAX_ROOMS) {
++    sprintf(buf, "You can create at most %d rooms at a time.\n\r",
++	    CREATE_MAX_ROOMS);
++    send_to_char(buf, ch);
++    return;
++  }
+ 
+   send_to_char("You form much order out of Chaos\n\r", ch);
+   for (i = start; i<= end; i++) {
+@@ -5350,7 +5368,7 @@ void CreateOneRoom( room_num loc_nr)
+   if (top_of_zone_table >= 0) {
+ 
+     for (zone=0;
+-	 rp->number > zone_table[zone].top && zone<=top_of_zone_table;
++	 zone<=top_of_zone_table && rp->number > zone_table[zone].top;
+ 	 zone++);
+     if (zone > top_of_zone_table) {
+       fprintf(stderr,
