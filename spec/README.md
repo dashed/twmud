@@ -13,7 +13,7 @@ for the small sizes in the model, not for every size.
 ## Check everything
 
 ```sh
-spock check spec                    # save and supervisor, about 3 seconds (spock 0.18.0)
+spock check spec                    # save and supervisor, a few seconds (spock 0.18.0)
 spock check spec/supervisor.slow    # three runs of tw at full size, 10.7 million states
 
 cd spec/login                       # everystate 0.4.6
@@ -34,5 +34,10 @@ spock trace spec/supervisor.spock RUN.ndjson --model trace_design
 everystate conform -trace RUN.jsonl -config Login.cfg Login.tla
 ```
 
-`trace_original` and `trace_today` are the same models for the unpatched server and for a `tw`
-without a memory limit.
+`trace_original` is for the unpatched server. `trace_today` is for `tw` as it is now, without a
+deadline for a stop that a person asked for.
+
+## Drive the real `tw` from the model
+
+`supervisor.spock` has two `test` blocks for `spock test`, which picks each step and compares what
+`tw` does with the model. They need the driver program from `conformance/`; see its README.

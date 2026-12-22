@@ -1,7 +1,7 @@
 // `tw serve`: keeping one server alive in a runtime directory, and stopping it without losing play.
 //
 // Source: runner/src/serve.rs and the directory lock in runner/src/runtime.rs, as they were on
-// 2026-12-22. The memory limit is not written yet: its steps are the design, marked "limit".
+// 2026-12-22. Steps marked "limit" belong to the memory limit.
 // Server facts are from the original C++ source, commit 8ed2c2a.
 //
 // Each `Tw` is one run of `tw serve`, all of them on the same directory. A run never comes back:
@@ -198,16 +198,17 @@ impl State {
         let r = self.runs[t];
         require r.phase in {Preparing, Pausing};
         require !r.signalled || r.pending;
-        self.set(
-            t,
-            Run {
-                ..r,
-                phase: Watching,
-                server: Booting,
-                limit: false,
-                #presses: if r.pending { 1 } else { 0 },
-            },
-        )
+        self.set(t, State::with_new_server(r))
+    }
+
+    fn with_new_server(r: Run) -> Run {
+        Run {
+            ..r,
+            phase: Watching,
+            server: Booting,
+            limit: false,
+            #presses: if r.pending { 1 } else { 0 },
+        }
     }
 
     // The log says "Entering game loop".
@@ -228,14 +229,15 @@ impl State {
     action shutdown_command(self, t: Tw, end: End) -> State {
         require self.runs[t].server == Up;
         require end in {Saved, Reboot};
-        self.set(
-            t,
-            Run {
-                ..self.runs[t],
-                server: Stopping(end),
-                #shutdown_command: end == Saved,
-            }
-        )
+        self.set(t, State::ending_from_inside(self.runs[t], end))
+    }
+
+    fn ending_from_inside(r: Run, end: End) -> Run {
+        Run {
+            ..r,
+            server: Stopping(end),
+            #shutdown_command: end == Saved,
+        }
     }
 
     action server_refuses(self, t: Tw) -> State {
@@ -274,18 +276,17 @@ impl State {
 
     // It has saved everyone and exits.
     action server_stops(self, t: Tw) -> State {
-        match self.runs[t].server {
-            Stopping(end) => self.set(
-                t,
-                Run {
-                    ..self.runs[t],
-                    server: Ended(end),
-                }
-            ),
-            _ => {
-                require false;
-                self
+        require State::after_saving(self.runs[t]).server != self.runs[t].server;
+        self.set(t, State::after_saving(self.runs[t]))
+    }
+
+    fn after_saving(r: Run) -> Run {
+        match r.server {
+            Stopping(end) => Run {
+                ..r,
+                server: Ended(end),
             },
+            _ => r,
         }
     }
 
@@ -331,58 +332,59 @@ impl State {
     action tw_sends_term(self, t: Tw) -> State {
         let r = self.runs[t];
         require r.phase == Watching && r.pending && !r.asked && live(r.server);
-        self.set(
-            t,
-            Run {
-                ..r,
-                pending: false,
-                asked: true,
-                server: State::termed(r.server),
-            }
-        )
+        self.set(t, State::after_term(r))
+    }
+
+    fn after_term(r: Run) -> Run {
+        Run {
+            ..r,
+            pending: false,
+            asked: true,
+            server: State::termed(r.server),
+        }
     }
 
     // `watch` sees another signal: SIGKILL.
     action tw_sends_kill(self, t: Tw) -> State {
         let r = self.runs[t];
         require r.phase == Watching && r.pending && r.asked && live(r.server);
-        self.set(
-            t,
-            Run {
-                ..r,
-                pending: false,
-                server: Ended(Killed),
-                #killed_by_ctrl_c: true,
-            }
-        )
+        self.set(t, State::after_kill(r))
+    }
+
+    fn after_kill(r: Run) -> Run {
+        Run {
+            ..r,
+            pending: false,
+            server: Ended(Killed),
+            #killed_by_ctrl_c: true,
+        }
     }
 
     // limit: the server uses too much memory, and gets SIGTERM.
     action over_limit(self, t: Tw) -> State {
-        let r = self.runs[t];
-        require LIMIT;
-        require r.phase == Watching && !r.asked && !r.limit;
-        require r.server in {Booting, Up, Stuck};
+        require State::can_exceed_limit(self.runs[t]);
+        self.set(t, State::after_limit(self.runs[t]))
+    }
+
+    fn can_exceed_limit(r: Run) -> Bool {
+        LIMIT && r.phase == Watching && !r.asked && !r.limit && r.server in {Booting, Up, Stuck}
+    }
+
+    fn after_limit(r: Run) -> Run {
         let r = Run {
             ..r,
             server: State::termed(r.server),
         };
         match LIMIT_STOP {
-            Remembered => self.set(
-                t,
-                Run {
-                    ..r,
-                    limit: true,
-                }
-            ),
-            Forgotten => self.set(t, r),
-            AsCtrlC => self.set(
-                t,
-                Run {
-                    ..r,
-                    asked: true,
-                }
-            ),
+            Remembered => Run {
+                ..r,
+                limit: true,
+            },
+            Forgotten => r,
+            AsCtrlC => Run {
+                ..r,
+                asked: true,
+            },
         }
     }
 
@@ -550,6 +552,180 @@ impl State {
         }
     }
 
+    // ---- What a test can do to the real `tw` (spock test, mode = drive) ------------------------
+
+    // Each step here is one thing done from outside, together with everything that `tw` and its
+    // server do by themselves in answer, because a test cannot stop them half way. The effects
+    // are the functions that the steps above use, so they are written once.
+
+    // `tw` sees that its server ended, and starts the next one if it should.
+    fn settled(r: Run) -> Run {
+        match r.server {
+            Ended(end) => if r.phase != Watching {
+                r
+            } else {
+                let after = State::after_end(r, end);
+                if after.phase == Pausing { State::with_new_server(after) } else { after }
+            },
+            _ => r,
+        }
+    }
+
+    // A server that was sent SIGTERM saves and exits. A stuck one waits for a deadline, if any.
+    fn obeyed(r: Run) -> Run {
+        let r = State::after_saving(r);
+        let late = r.server == Stuck && (r.limit || STOP_DEADLINE);
+        State::settled(
+            if late {
+                Run {
+                    ..r,
+                    server: Ended(Killed),
+                }
+            } else {
+                r
+            }
+        )
+    }
+
+    // Run `tw serve` on the directory.
+    action run_tw(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == NotRun;
+        self.set(
+            t,
+            if self.locked() {
+                Run {
+                    ..r,
+                    phase: Done(InUse),
+                }
+            } else {
+                State::with_new_server(r)
+            }
+        )
+    }
+
+    // Let the stand-in server say that it is ready.
+    action let_ready(self, t: Tw) -> State {
+        require self.runs[t].server == Booting;
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                server: Up,
+            }
+        )
+    }
+
+    // Make the server end badly. Its `tw` may be dead already.
+    action crash_server(self, t: Tw) -> State {
+        require live(self.runs[t].server);
+        self.set(
+            t,
+            State::settled(Run {
+                ..self.runs[t],
+                server: Ended(Crashed),
+            })
+        )
+    }
+
+    // Make the server exit 0 before it is ready.
+    action fail_boot(self, t: Tw) -> State {
+        require self.runs[t].server == Booting;
+        self.set(
+            t,
+            State::settled(Run {
+                ..self.runs[t],
+                server: Ended(Refused),
+            })
+        )
+    }
+
+    // Shut down (0) or reboot (52) from inside the game.
+    action end_from_inside(self, t: Tw, end: End) -> State {
+        require self.runs[t].server == Up;
+        require end in {Saved, Reboot};
+        self.set(t, State::obeyed(State::ending_from_inside(self.runs[t], end)))
+    }
+
+    // From now on the server ignores SIGTERM.
+    action hang_server(self, t: Tw) -> State {
+        require self.runs[t].server in {Booting, Up};
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                server: Stuck,
+            }
+        )
+    }
+
+    // Send `tw` SIGINT, SIGTERM or SIGHUP. The second one kills a stuck server.
+    action signal_tw(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == Watching;
+        let r = Run {
+            ..r,
+            signalled: true,
+            #presses: if r.#presses == 0 { 1 } else { 2 },
+        };
+        self.set(
+            t,
+            if r.asked {
+                State::settled(State::after_kill(r))
+            } else {
+                State::obeyed(State::after_term(r))
+            }
+        )
+    }
+
+    // Send `tw` SIGKILL. Its server lives on.
+    action kill_tw(self, t: Tw) -> State {
+        require self.runs[t].phase == Watching;
+        self.set(
+            t,
+            Run {
+                ..self.runs[t],
+                phase: TwKilled,
+            }
+        )
+    }
+
+    // Send SIGTERM to a server whose `tw` is dead.
+    action stop_orphan(self, t: Tw) -> State {
+        let r = self.runs[t];
+        require r.phase == TwKilled && r.server in {Booting, Up};
+        self.set(
+            t,
+            State::after_saving(Run {
+                ..r,
+                server: State::termed(r.server),
+            })
+        )
+    }
+
+    // Make the server use more memory than the limit.
+    action exceed_limit(self, t: Tw) -> State {
+        require State::can_exceed_limit(self.runs[t]);
+        self.set(t, State::obeyed(State::after_limit(self.runs[t])))
+    }
+
+    action next_from_outside(self) -> State {
+        any t: Tw {
+            self.run_tw(t),
+            self.let_ready(t),
+            self.crash_server(t),
+            self.fail_boot(t),
+            any end: End {
+                self.end_from_inside(t, end)
+            },
+            self.hang_server(t),
+            self.signal_tw(t),
+            self.kill_tw(t),
+            self.stop_orphan(t),
+            self.exceed_limit(t),
+        }
+    }
+
     // ---- Rules --------------------------------------------------------------------------------
 
     // Never two live servers on one directory.
@@ -678,11 +854,10 @@ model design_stops {
     properties = [State::one_stop_signal_is_enough];
 }
 
-// ---- What the code does today, with no memory limit ------------------------------------------------
+// ---- What the code does today: no deadline for a stop that a person asked for ----------------------
 
 model today {
     ..design;
-    const LIMIT = false;
     const STOP_DEADLINE = false;
 }
 
@@ -690,7 +865,6 @@ model today {
 // sends only one.
 model today_stuck_server {
     ..design_stops;
-    const LIMIT = false;
     const STOP_DEADLINE = false;
     expect = property(State::one_stop_signal_is_enough);
 }
@@ -716,8 +890,42 @@ model trace_design {
 
 model trace_today {
     ..trace_design;
-    const LIMIT = false;
     const STOP_DEADLINE = false;
+}
+
+// ---- For driving the real `tw` step by step with `spock test` ------------------------------------
+
+// `tw` as runner/src/serve.rs has it now. When `tw` gets a deadline for a stop that a person asked
+// for, set STOP_DEADLINE here and in `trace_today`.
+model driven_today {
+    ..design;
+    const STOP_DEADLINE = false;
+    const CRASHES_AGE = false;
+    const MAX_CRASHES = 5;
+    symmetry = [];
+    next = State::next_from_outside;
+}
+
+// The driver runs the real `tw serve` with a stand-in server that it can make crash, hang, exit
+// or grow. After each step it reports, for a run T, `runs[T].phase` and `runs[T].server`.
+// A run takes real time (5 s before each restart after a crash), so the sweep is small, and
+// `coverage` is partial because nobody outside `tw` can see the other fields.
+test supervisor_drive {
+    model = driven_today;
+    mode = drive;
+    runtime = exec;
+    entry = "supervisor-driver";
+    seeds = 10;
+    steps = 12;
+    disabled_every = 5;
+    coverage = partial;
+}
+
+// The same with a `tw` that takes no lock: two servers can run on one directory.
+test supervisor_drive_no_lock {
+    ..supervisor_drive;
+    args = ["--bug-no-lock"];
+    expect = diverges;
 }
 
 // ---- Deliberate mistakes, one for each rule ---------------------------------------------------------
