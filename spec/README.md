@@ -37,7 +37,7 @@ first or second wrong password asks again, and the chart does not draw that.
 ```sh
 spock trace spec/save.spock RUN.ndjson --model trace_fixed
 spock trace spec/supervisor.spock RUN.ndjson --model trace_design
-spock trace spec/timetravel.spock RUN.ndjson --model trace_design
+spock trace spec/timetravel_trace.slow RUN.ndjson
 everystate conform -trace RUN.jsonl -config Recording.cfg Login.tla   # in spec/login
 ```
 
