@@ -54,6 +54,10 @@ committed; with the patches applied some of them move by a few lines.
   at `skills.c:2690` within 5 of the largest `int`. The hit point and mana
   checks that follow refuse every such number, so nothing changes in the
   game.
+- **The world loader looks a zone up in the wrong order** (`db.world.c:146`):
+  it reads a zone's top before checking that the zone exists, so a room above
+  the last zone would read one entry past the zone table at boot. The shipped
+  world has no such room. Patch 0058 fixes the same check in `create`.
 - **Saved spells lose their effect at login, waiting for the owner's
   decision.** A login reads the save twice, and every read calls
   `reset_char` (`db.player.c:1373`). The second read (`interpreter.c:1738`
