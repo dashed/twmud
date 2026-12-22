@@ -1,0 +1,97 @@
+Size RoomSave's buffers for the strings it writes.
+
+RoomSave built "world/NAME" in 80 bytes and copied each room, exit and
+extra description, without its ^Ms, into 2048 bytes, though the editor
+lets an extra description reach MAX_STRING_LENGTH. The path now has room
+for any file name rsave accepts, and the descriptions go through one
+bounded copy into a MAX_STRING_LENGTH buffer. That copy also always starts
+at the beginning, so an exit with an empty description no longer saves
+the text left from the room before it.
+
+diff --git a/src/utility.c b/src/utility.c
+index e8c9574..dd8184b 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -889,17 +889,27 @@ int access_check(struct char_data* ch, char* file)
+   return 0;
+ }
+ 
++/* copy a description without its ^Ms, cut to the size of the buffer */
++static void copy_without_cr(char *to, size_t size, const char *from)
++{
++   size_t x = 0;
++
++   for ( ; *from && (x + 1 < size) ; from++)
++     if (*from != 13)
++       to[x++] = *from;
++   to[x] = '\0';
++}
++
+ void RoomSave(struct char_data *ch, room_num start, room_num end, const char *fname)
+ {
+-   char temp[2048], buf[80];
+-   int rstart, rend, i, j, x;
+-   size_t k;
++   char temp[MAX_STRING_LENGTH], buf[MAX_INPUT_LENGTH + 16];
++   int rstart, rend, i, j;
+    struct extra_descr_data *exptr;
+    FILE *fp;
+    struct room_data	*rp;
+    struct room_direction_data	*rdd;
+ 
+-   sprintf(buf, "world/%s", fname ? fname : GET_IDENT(ch));
++   snprintf(buf, sizeof(buf), "world/%s", fname ? fname : GET_IDENT(ch));
+    if(access_check(ch, buf))
+      return;
+ 
+@@ -930,17 +940,10 @@ void RoomSave(struct char_data *ch, room_num start, room_num end, const char *fn
+ /*
+    strip ^Ms from description
+ */
+-     x = 0;
+-
+      if (!rp->description)
+        rp->description = strdup("Empty");
+ 
+-     for (k = 0; k <= strlen(rp->description); k++)
+-     {
+-       if (rp->description[k] != 13)
+-	 temp[x++] = rp->description[k];
+-     }
+-     temp[x] = '\0';
++     copy_without_cr(temp, sizeof(temp), rp->description);
+ 
+      fprintf(fp,"#%ld\n%s~\n%s~\n",rp->number,rp->name,temp);
+ 
+@@ -974,14 +977,7 @@ void RoomSave(struct char_data *ch, room_num start, room_num end, const char *fn
+           fprintf(fp,"D%d\n",j);
+ 
+ 	  if (rdd->general_description) {
+-	   if (strlen(rdd->general_description) > 0)
+-              x = 0;
+-
+-              for (k = 0; k <= strlen(rdd->general_description); k++) {
+-                 if (rdd->general_description[k] != 13)
+-	            temp[x++] = rdd->general_description[k];
+-              }
+-	      temp[x] = '\0';
++	    copy_without_cr(temp, sizeof(temp), rdd->general_description);
+ 
+             fprintf(fp,"%s~\n", temp);
+ 	  } else {
+@@ -1005,14 +1001,8 @@ void RoomSave(struct char_data *ch, room_num start, room_num end, const char *fn
+ */
+ 
+    for (exptr = rp->ex_description; exptr; exptr = exptr->next) {
+-     x = 0;
+-
+     if (exptr->description) {
+-      for (k = 0; k <= strlen(exptr->description); k++) {
+-       if (exptr->description[k] != 13)
+-	 temp[x++] = exptr->description[k];
+-      }
+-      temp[x] = '\0';
++      copy_without_cr(temp, sizeof(temp), exptr->description);
+ 
+      fprintf(fp,"E\n%s~\n%s~\n", exptr->keyword, temp);
+     }
