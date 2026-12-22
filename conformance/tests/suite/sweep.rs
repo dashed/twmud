@@ -1,0 +1,541 @@
+//! Every command in the game's table with long arguments, against the sanitizer build.
+//!
+//! The commands copy what a player types into fixed buffers of many sizes. The lengths sit
+//! just past the common ones: 80, 100, 256 and 1000 characters or so.
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+use crate::side_by_side;
+use conformance::compile::{self, Build};
+use conformance::playable::{PASSWORD, character, named};
+use conformance::server::{Client, Server, World, tail};
+use ephyra::Source;
+
+const NAME: &str = "propsweep";
+const LENGTHS: [usize; 5] = [90, 110, 250, 300, 1000];
+/// The server cuts a line at MAX_INPUT_LENGTH - 2 characters (process_input in comm.c).
+const LINE: usize = 1022;
+
+/// They turn the character into something that cannot talk, so each line needs a new server:
+/// only the longest argument, in the ordinary room.
+const CHANGING: [&str; 2] = ["cocoon", "melt"];
+
+/// Left out: they end the session or the server.
+const LEFT_OUT: [&str; 2] = ["quit", "shutdown"];
+
+/// A room without its exits, so that no command walks out of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Setting {
+    Room,
+    Shop,
+    Fight,
+    /// The commands that need a god, in the ordinary room.
+    God,
+}
+
+impl Setting {
+    fn room(self) -> i32 {
+        match self {
+            Setting::Room | Setting::God => QUIET_ROOM,
+            Setting::Shop => 3010, // Old Tower General Store
+            Setting::Fight => ARENA,
+        }
+    }
+
+    /// Someone for a command to act on.
+    fn person(self) -> &'static str {
+        match self {
+            Setting::Room | Setting::Shop => NAME,
+            Setting::Fight => "dummy",
+            Setting::God => "nobody",
+        }
+    }
+}
+
+const QUIET_ROOM: i32 = 531;
+const ARENA: i32 = 532;
+/// The only monster in the arena.
+const DUMMY: i32 = 545;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Shape {
+    OneWord,
+    AfterItem,
+    AfterPerson,
+    Second,
+}
+
+const SHAPES: [Shape; 4] = [
+    Shape::OneWord,
+    Shape::AfterItem,
+    Shape::AfterPerson,
+    Shape::Second,
+];
+
+fn line(command: &str, shape: Shape, len: usize, setting: Setting) -> String {
+    let long = "a".repeat(len);
+    let mut line = match shape {
+        Shape::OneWord => format!("{command} {long}"),
+        Shape::AfterItem => format!("{command} thing {long}"),
+        Shape::AfterPerson => format!("{command} {} {long}", setting.person()),
+        Shape::Second => format!("{command} 2.{long}"),
+    };
+    line.truncate(LINE);
+    line
+}
+
+impl Entry {
+    /// What a failure says something about: the function, or for the commands that only
+    /// special code in a room or a monster answers, the command.
+    fn code(&self) -> &str {
+        if self.function == "do_not_here" {
+            &self.name
+        } else {
+            &self.function
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Entry {
+    name: String,
+    function: String,
+    god: bool,
+}
+
+/// The entries of `cmd_list` in src/cmdtab.c that are not commented out.
+fn commands() -> Vec<Entry> {
+    let source = compile::server(Build::Sanitize).with_file_name("cmdtab.c");
+    let text = String::from_utf8_lossy(&fs::read(source).unwrap()).into_owned();
+    let (_, table) = text
+        .split_once("struct command_info cmd_list[] = {")
+        .unwrap();
+    let mut seen = HashSet::new();
+    table
+        .lines()
+        .filter_map(|line| {
+            let rest = line.trim_start().strip_prefix('{')?.trim_start();
+            let (name, rest) = rest.strip_prefix('"')?.split_once('"')?;
+            let fields: Vec<&str> = rest
+                .split('}')
+                .next()?
+                .split(',')
+                .map(|f| f.trim())
+                .collect();
+            // name, number, position, function, level, god bits
+            let god = fields.get(5).is_some_and(|bits| *bits != "0");
+            seen.insert(name.to_owned()).then(|| Entry {
+                name: name.to_owned(),
+                function: fields[3].to_owned(),
+                god,
+            })
+        })
+        .collect()
+}
+
+/// Change the record of `number` in a world file, in the server's own copy.
+fn edit(world: &World, file: &str, number: i32, change: impl Fn(&str) -> String) {
+    let path = world.lib().join(file);
+    // Latin-1, one byte to one character.
+    let text: String = fs::read(&path)
+        .unwrap()
+        .iter()
+        .map(|&b| b as char)
+        .collect();
+    let start = text.find(&format!("\n#{number}\n")).unwrap() + 1;
+    let end = text[start..]
+        .find("\n#")
+        .map_or(text.len(), |i| start + i + 1);
+    let new = [&text[..start], &change(&text[start..end]), &text[end..]].concat();
+    fs::write(&path, new.chars().map(|c| c as u8).collect::<Vec<u8>>()).unwrap();
+}
+
+/// Take the exits, `D0` to `D5`, out of a room.
+fn close(room: &str) -> String {
+    let mut out = String::new();
+    let mut lines = room.lines();
+    while let Some(line) = lines.next() {
+        if line.len() == 2 && line.starts_with('D') && line.as_bytes()[1].is_ascii_digit() {
+            // A description and keywords, each up to a line ending in ~, then the target.
+            for _ in 0..2 {
+                while !lines.next().unwrap().ends_with('~') {}
+            }
+            lines.next();
+        } else {
+            out += line;
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// A monster that lasts: many hit points, and blows that hardly hurt.
+fn toughen(monster: &str) -> String {
+    let mut lines: Vec<String> = monster.lines().map(str::to_owned).collect();
+    lines[1] = "dummy~".into();
+    let flags = lines.iter().position(|l| l.contains(" A ")).unwrap();
+    lines[flags] = "2 0 0 A 1".into(); // stays where it is
+    lines[flags + 1] = "50 20 -30 30000 1d1+0".into();
+    lines.join("\n") + "\n"
+}
+
+fn world(setting: Setting) -> World {
+    let world = World::new("sweep");
+    // And the rooms that lead to them, so that no soldier walks in.
+    for room in [QUIET_ROOM, ARENA, 533, 539, 540, 698, 3010, 2628] {
+        edit(&world, "tinyworld.wld", room, close);
+    }
+    edit(&world, "tinyworld.mob", DUMMY, toughen);
+
+    let mut save = named(character(&mut Source::new(7, 30)), NAME);
+    save.home = setting.room();
+    save.class = 0x7ff;
+    save.level = [0; 16];
+    save.level[..11].fill(40);
+    save.max_level = save.level;
+    save.points.max_hit = 30_000;
+    save.points.hit = 30_000;
+    save.points.max_mana = 5_000;
+    save.points.mana = 5_000;
+    save.flags = 1 << 9; // PLR_ECHO: `say` shows the speaker the words, which `try_line` needs
+    save.wimpy = 0;
+    // Sober, or the server slurs the words `try_line` waits for; not hungry or thirsty.
+    save.conditions = [0, 24, 24];
+    save.talks.fill(100);
+    save.aliases.clear();
+    save.skills = vec![(90, 0); save.skills.len().max(200)];
+    for object in &mut save.objects {
+        object.name = b"thing".to_vec();
+    }
+    if setting == Setting::God {
+        save.trust = 9;
+        save.god_info = [1, -1]; // position, and every command group
+    }
+    fs::write(world.save_path(NAME), save.encode()).unwrap();
+    world
+}
+
+/// Something the sanitizers or the server's end told us.
+#[derive(Clone, Debug)]
+struct Finding {
+    setting: Setting,
+    entry: Entry,
+    shape: Shape,
+    len: usize,
+    what: String,
+}
+
+enum Outcome {
+    Fine {
+        refused: Option<&'static str>,
+    },
+    /// The server works, but the character can no longer talk.
+    Changed,
+    /// The server ended, or stopped answering.
+    Down(String),
+}
+
+const REFUSALS: [&str; 7] = [
+    "Wanna try typing that again?",
+    "You are paralyzed",
+    "No way! You are fighting for your life!",
+    "Lie still; you are DEAD",
+    "In your dreams, or what?",
+    "Maybe you should get on your feet first?",
+    "Nah... You feel too relaxed",
+];
+
+struct Player<'w> {
+    server: Server<'w>,
+    client: Client,
+    setting: Setting,
+    marks: usize,
+    /// How much of the log has been read.
+    read: u64,
+}
+
+fn pace() -> &'static PathBuf {
+    static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
+    LIBRARY.get_or_init(|| conformance::interposer("pace"))
+}
+
+impl<'w> Player<'w> {
+    fn new(world: &'w World, setting: Setting) -> Player<'w> {
+        let mut server = world.launch(Build::Sanitize, |command| {
+            command
+                .env("DYLD_INSERT_LIBRARIES", pace())
+                // Stop at the first memory error, so that it is clear which line made it.
+                .env(
+                    "ASAN_OPTIONS",
+                    "halt_on_error=1:abort_on_error=0:exitcode=99:detect_leaks=0:\
+                     handle_segv=2:handle_sigbus=2:handle_sigfpe=2:handle_sigill=2",
+                )
+                .env("UBSAN_OPTIONS", "print_stacktrace=0");
+        });
+        assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+        let mut client = server.connect();
+        client.log_in(NAME, PASSWORD);
+        client.send("1");
+        client.expect("watch your back!");
+        let read = fs::metadata(world.root.join("output")).unwrap().len();
+        Player {
+            server,
+            client,
+            setting,
+            marks: 0,
+            read,
+        }
+    }
+
+    /// Undefined behaviour that was reported since the last call.
+    fn reports(&mut self) -> Vec<String> {
+        let mut output = fs::File::open(self.server.world.root.join("output")).unwrap();
+        output.seek(SeekFrom::Start(self.read)).unwrap();
+        let mut new = Vec::new();
+        self.read += output.read_to_end(&mut new).unwrap() as u64;
+        let new = String::from_utf8_lossy(&new);
+        new.lines()
+            .filter(|l| l.contains(": runtime error: "))
+            .map(|l| l.rsplit('/').next().unwrap().to_owned())
+            .collect()
+    }
+
+    /// Send one line from a known state: awake, standing, in no editor, and fighting if that
+    /// is the setting.
+    fn try_line(&mut self, line: &str) -> Outcome {
+        self.marks += 1;
+        let (before, after, end) = (
+            format!("before{}.", self.marks),
+            format!("after{}.", self.marks),
+            format!("end{}.", self.marks),
+        );
+        let mut lines = Vec::new();
+        if self.setting == Setting::Fight {
+            lines.push("kill dummy".to_owned());
+        }
+        lines.extend([
+            format!("say {before}"),
+            line.to_owned(),
+            format!("say {after}"),
+            // Leaves an editor or a pager, if the line opened one.
+            format!("@\nwake\nstand\nsay {end}"),
+        ]);
+        self.client.send(lines.join("\n"));
+        let mut seen = String::new();
+        for attempt in 0.. {
+            if let Some((_, text)) = self.client.wait_for(&[&end], Duration::from_secs(3)) {
+                seen += &text;
+                break;
+            }
+            if let Some(status) = self.server.wait(Duration::from_millis(500)) {
+                return Outcome::Down(report(&self.server.world.log(), &status.to_string()));
+            }
+            if self.client.closed {
+                return Outcome::Down("the server closed the connection".into());
+            }
+            if attempt == 3 {
+                // A new connection gets the greeting, so the server is not what is stuck.
+                self.server.connect();
+                return Outcome::Changed;
+            }
+            self.client.send(format!("@\nwake\nstand\nsay {end}"));
+        }
+        let from = seen.find(&before).map_or(0, |i| i + before.len());
+        let to = seen.find(&after).unwrap_or(from);
+        let answer = seen.get(from..to).unwrap_or_default();
+        Outcome::Fine {
+            refused: REFUSALS.into_iter().find(|r| answer.contains(r)),
+        }
+    }
+}
+
+/// The kind of error and the first few of our own functions in the stack.
+fn report(log: &str, status: &str) -> String {
+    let Some(at) = log.rfind("ERROR: AddressSanitizer: ") else {
+        return format!("{status}: {}", tail(log, 3));
+    };
+    let text = &log[at + "ERROR: AddressSanitizer: ".len()..];
+    let kind = text.split_whitespace().next().unwrap_or_default();
+    let stack: Vec<String> = text
+        .lines()
+        .skip_while(|l| !l.trim_start().starts_with("#0"))
+        .take_while(|l| l.trim_start().starts_with('#'))
+        .filter(|l| !l.contains(".dylib"))
+        .take(4)
+        .filter_map(|l| {
+            let (_, frame) = l.split_once(" in ")?;
+            let name = frame.split(['(', '+']).next()?;
+            let place = frame.rsplit(['/', ' ']).next()?;
+            Some(format!("{name} {place}"))
+        })
+        .collect();
+    format!("{kind} in {}", stack.join(" < "))
+}
+
+#[derive(Default)]
+struct Results {
+    crashes: Vec<Finding>,
+    undefined: BTreeMap<String, Finding>,
+    /// For each command, the settings that let it run.
+    ran: BTreeMap<String, Vec<Setting>>,
+    refused: BTreeMap<String, &'static str>,
+    lines: usize,
+}
+
+impl Results {
+    /// A failure at a length says the same of every longer one, and of every other name for
+    /// the same function. One in `command_interpreter` itself says the same of every command.
+    fn known(&self, setting: Setting, entry: &Entry, shape: Shape, len: usize) -> bool {
+        self.crashes.iter().any(|f| {
+            f.shape == shape && f.entry.code() == entry.code()
+                || f.setting == setting
+                    && f.len <= len
+                    && f.what.contains(" in command_interpreter ")
+        })
+    }
+}
+
+fn sweep(setting: Setting, entries: &[Entry], results: &Mutex<Results>) {
+    let mut entries = entries.iter();
+    let mut next = entries.next();
+    let mut shapes = SHAPES.iter();
+    let mut shape = shapes.next();
+    // One turn for each server: a crash ends it, and the next one goes on from there.
+    while next.is_some() {
+        let world = world(setting);
+        let mut player = Player::new(&world, setting);
+        'server: while let Some(entry) = next {
+            while let Some(&form) = shape {
+                for len in LENGTHS {
+                    let changing = CHANGING.contains(&entry.name.as_str());
+                    if changing && (setting != Setting::Room || len != 1000) {
+                        continue;
+                    }
+                    if results.lock().unwrap().known(setting, entry, form, len) {
+                        break;
+                    }
+                    let outcome = player.try_line(&line(&entry.name, form, len, setting));
+                    let undefined = player.reports();
+                    let mut results = results.lock().unwrap();
+                    results.lines += 1;
+                    let finding = |what: String| Finding {
+                        setting,
+                        entry: entry.clone(),
+                        shape: form,
+                        len,
+                        what,
+                    };
+                    for what in undefined {
+                        results
+                            .undefined
+                            .entry(what.clone())
+                            .or_insert_with(|| finding(what));
+                    }
+                    match outcome {
+                        Outcome::Fine { refused: None } => {
+                            let ran = results.ran.entry(entry.name.clone()).or_default();
+                            if !ran.contains(&setting) {
+                                ran.push(setting);
+                            }
+                        }
+                        Outcome::Fine { refused: Some(why) } => {
+                            results.refused.insert(entry.name.clone(), why);
+                        }
+                        Outcome::Changed => {
+                            assert!(changing, "{} silenced the character", entry.name);
+                            results
+                                .ran
+                                .entry(entry.name.clone())
+                                .or_default()
+                                .push(setting);
+                            shape = shapes.next();
+                            break 'server;
+                        }
+                        Outcome::Down(what) => {
+                            results.crashes.push(finding(what));
+                            shape = shapes.next();
+                            break 'server;
+                        }
+                    }
+                }
+                shape = shapes.next();
+            }
+            next = entries.next();
+            shapes = SHAPES.iter();
+            shape = shapes.next();
+        }
+        drop(player);
+        world.delete();
+    }
+}
+
+#[test]
+#[ignore = "many commands still copy an argument into a buffer that is too small"]
+fn no_command_overflows_on_a_long_argument() {
+    let all: Vec<Entry> = commands()
+        .into_iter()
+        .filter(|e| !LEFT_OUT.contains(&e.name.as_str()))
+        .filter(|e| match std::env::var("SWEEP_COMMANDS") {
+            Ok(only) => only.split(',').any(|name| name == e.name),
+            Err(_) => true,
+        })
+        .collect();
+    let results = Mutex::new(Results::default());
+    let mut jobs: Vec<Box<dyn FnOnce() + Send>> = Vec::new();
+    for setting in [Setting::Room, Setting::Shop, Setting::Fight, Setting::God] {
+        let entries: Vec<Entry> = all
+            .iter()
+            .filter(|e| e.god == (setting == Setting::God))
+            .cloned()
+            .collect();
+        for part in entries.chunks(entries.len().div_ceil(5).max(1)) {
+            let (part, results) = (part.to_vec(), &results);
+            jobs.push(Box::new(move || sweep(setting, &part, results)));
+        }
+    }
+    side_by_side(jobs);
+
+    let mut results = results.into_inner().unwrap();
+    println!("{} commands, {} lines sent", all.len(), results.lines);
+    let never: Vec<String> = results
+        .refused
+        .iter()
+        .filter(|(name, _)| !results.ran.contains_key(*name))
+        .map(|(name, why)| format!("{name} ({why})"))
+        .collect();
+    println!("never let through: {}", never.join(", "));
+    for f in results.undefined.values() {
+        println!(
+            "undefined behaviour first seen at {:?} {} {:?} {}: {}",
+            f.setting, f.entry.name, f.shape, f.len, f.what
+        );
+    }
+    // Two servers can find the same failure at the same time: keep the shortest.
+    results
+        .crashes
+        .sort_by_key(|f| (f.entry.code().to_owned(), f.shape, f.len));
+    results
+        .crashes
+        .dedup_by_key(|f| (f.entry.code().to_owned(), f.shape));
+    let list: Vec<String> = results
+        .crashes
+        .iter()
+        .map(|f| {
+            format!(
+                "{} | {:?} | {} | {:?} | {}",
+                f.entry.name, f.shape, f.len, f.setting, f.what
+            )
+        })
+        .collect();
+    assert!(
+        list.is_empty(),
+        "{} failures: command | shape | shortest length | where | what\n{}",
+        list.len(),
+        list.join("\n")
+    );
+}

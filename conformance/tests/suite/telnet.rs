@@ -3,9 +3,9 @@
 // ephyra passes a reference to the generated type, which is a Vec here.
 #![allow(clippy::ptr_arg)]
 
-use conformance::tw::telnet::{Parser, encode_input};
 use ephyra::prelude::*;
 use ephyra::{BoxGen, Source, check_shrinker, gens};
+use tw::telnet::{Parser, encode_input};
 
 const IAC: u8 = 255;
 

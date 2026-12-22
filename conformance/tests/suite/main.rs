@@ -4,6 +4,8 @@
 mod roundtrip;
 mod save_trace;
 mod saves;
+mod supervisor;
+mod sweep;
 mod telnet;
 
 /// Run each job on its own thread. The number of servers is limited elsewhere.

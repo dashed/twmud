@@ -1,0 +1,315 @@
+//! Lets `spock test` drive a real `tw serve`: the driver for `supervisor_drive` in
+//! spec/supervisor.spock. Spock chooses each step from the model and compares the state this
+//! program reports with the model's.
+//!
+//! What it reports is what it can see: whether each `tw` is alive, how it ended and what it
+//! said, and what the stand-in servers say of themselves. It never works out what `tw` should
+//! have done. After a step it waits for something to happen, and if nothing does, it reports
+//! things as they are.
+//!
+//! `TW_BIN` is the `tw` to drive and `STAND_IN` the stand-in server. `--bug-no-lock` drives a
+//! `tw` that cannot take its lock, which spock must notice.
+
+use std::fs::{self, File};
+use std::io::{BufRead, Write};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+/// How many times faster than ours the clock of `tw` runs.
+const SPEED: &str = "10";
+/// Longer than any deadline in `tw` at that speed.
+const PATIENCE: Duration = Duration::from_secs(12);
+
+/// One `tw serve`.
+struct Tw {
+    child: Child,
+    said: PathBuf,
+    signals: usize,
+}
+
+/// One stand-in server, from its own file.
+#[derive(Clone, Debug, PartialEq)]
+struct Server {
+    pid: i32,
+    start: u128,
+    state: String,
+}
+
+struct World {
+    root: PathBuf,
+    runs: [Option<Tw>; 2],
+}
+
+fn need(name: &str) -> PathBuf {
+    std::env::var_os(name)
+        .unwrap_or_else(|| panic!("{name} is not set"))
+        .into()
+}
+
+fn alive(pid: i32) -> bool {
+    // SAFETY: signal 0 only asks whether the process exists.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+impl World {
+    /// A checkout with next to nothing in it, and an empty directory for `tw serve --dir`.
+    fn new() -> World {
+        let root = conformance::scratch("supervisor");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src/Makefile"), "").unwrap();
+        fs::create_dir_all(root.join("lib/players.d")).unwrap();
+        fs::create_dir_all(root.join("lib/gods.d")).unwrap();
+        fs::create_dir_all(root.join("game/logs/stand-in")).unwrap();
+        World {
+            root,
+            runs: [None, None],
+        }
+    }
+
+    fn control(&self) -> PathBuf {
+        self.root.join("game/logs/stand-in")
+    }
+
+    /// The last server that `tw` started.
+    fn server(&self, t: usize) -> Option<Server> {
+        let parent = self.runs[t].as_ref()?.child.id().to_string();
+        fs::read_dir(self.control())
+            .ok()?
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                let pid: i32 = path.file_name()?.to_str()?.parse().ok()?;
+                let text = fs::read_to_string(path).ok()?;
+                let mut words = text.splitn(3, ' ');
+                if words.next()? != parent {
+                    return None;
+                }
+                let start = words.next()?.parse().ok()?;
+                let mut state = words.next()?.to_owned();
+                if !state.starts_with("Ended") && !alive(pid) {
+                    state = "Ended Killed".into();
+                }
+                Some(Server { pid, start, state })
+            })
+            .max_by_key(|s| s.start)
+    }
+
+    fn server_is(&self, t: usize, states: &[&str]) -> bool {
+        self.server(t)
+            .is_some_and(|s| states.contains(&s.state.as_str()))
+    }
+
+    fn said(&self, t: usize) -> String {
+        let read = |tw: &Tw| fs::read_to_string(&tw.said).unwrap_or_default();
+        self.runs[t].as_ref().map(read).unwrap_or_default()
+    }
+
+    fn phase(&mut self, t: usize) -> Value {
+        let said = self.said(t);
+        let Some(tw) = &mut self.runs[t] else {
+            return json!("NotRun");
+        };
+        match tw.child.try_wait().unwrap() {
+            None => json!("Watching"),
+            Some(status) if status.signal() == Some(libc::SIGKILL) => json!("TwKilled"),
+            Some(status) if status.success() && said.contains("shut down from inside") => {
+                json!({"Done": "ShutDown"})
+            }
+            Some(status) if status.success() => json!({"Done": "Stopped"}),
+            Some(_) if said.contains("is in use") => json!({"Done": "InUse"}),
+            Some(_) => json!({"Done": "Failed"}),
+        }
+    }
+
+    fn state(&mut self) -> Value {
+        let mut state = serde_json::Map::new();
+        for (t, name) in ["A", "B"].into_iter().enumerate() {
+            let server = match self.server(t).map(|s| s.state) {
+                None => json!("None"),
+                Some(s) => match s.strip_prefix("Ended ") {
+                    Some(end) => json!({"Ended": end}),
+                    None => json!(s),
+                },
+            };
+            state.insert(format!("runs[{name}].phase"), self.phase(t));
+            state.insert(format!("runs[{name}].server"), server);
+        }
+        Value::Object(state)
+    }
+
+    fn wait(&mut self, done: impl Fn(&mut World) -> bool) {
+        let start = Instant::now();
+        while !done(self) && start.elapsed() < PATIENCE {
+            sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn order(&self, t: usize, order: &str) {
+        let pid = self.server(t).expect("a server").pid;
+        let new = self.control().join(format!("{pid}.order"));
+        fs::write(&new, order).unwrap();
+        fs::rename(new, self.control().join(format!("{pid}.do"))).unwrap();
+    }
+
+    fn run_tw(&mut self, t: usize, lock: bool) {
+        let said = self.root.join(format!("tw-{t}"));
+        let file = File::create(&said).unwrap();
+        let mut command = Command::new(need("TW_BIN"));
+        command
+            .args(["serve", "--max-memory", "100M", "--dir"])
+            .arg(self.root.join("game"))
+            .args(["--port", if t == 0 { "6890" } else { "6892" }])
+            .current_dir(&self.root)
+            .env("TW_SERVER", need("STAND_IN"))
+            .env("DYLD_INSERT_LIBRARIES", need("CLOCK"))
+            .env("CLOCK_SPEED", SPEED)
+            .stdin(Stdio::null())
+            .stdout(file.try_clone().unwrap())
+            .stderr(file)
+            .process_group(0);
+        if !lock {
+            command.env("CLOCK_NO_LOCK", "1");
+        }
+        let child = command.spawn().expect("start tw");
+        self.runs[t] = Some(Tw {
+            child,
+            said,
+            signals: 0,
+        });
+    }
+
+    /// Wait until `tw` has dealt with the end of `old`: it started another server, or ended.
+    fn replaced(&mut self, t: usize, old: &Server) {
+        self.wait(|w| {
+            let watching = w.phase(t) == json!("Watching");
+            match w.server(t) {
+                Some(s) if s.pid == old.pid && watching => false,
+                Some(s) if s.pid == old.pid => s.state.starts_with("Ended"),
+                _ => true,
+            }
+        });
+    }
+
+    /// Take a step, or return false when things are not as the step needs them.
+    fn step(&mut self, action: &str, t: usize, end: &str, lock: bool) -> Option<bool> {
+        let phase = self.phase(t);
+        let watching = phase == json!("Watching");
+        let live = self.server_is(t, &["Booting", "Up", "Stuck"]);
+        let possible = match action {
+            "run_tw" => phase == json!("NotRun"),
+            "let_ready" | "fail_boot" => self.server_is(t, &["Booting"]),
+            "end_from_inside" => self.server_is(t, &["Up"]) && ["Saved", "Reboot"].contains(&end),
+            "crash_server" => live,
+            "hang_server" => self.server_is(t, &["Booting", "Up"]),
+            "signal_tw" | "kill_tw" => watching,
+            "stop_orphan" => phase == json!("TwKilled") && self.server_is(t, &["Booting", "Up"]),
+            "exceed_limit" => watching && live,
+            _ => return None,
+        };
+        if !possible {
+            return Some(false);
+        }
+        let old = self.server(t);
+        match action {
+            "run_tw" => {
+                self.run_tw(t, lock);
+                self.wait(|w| w.server(t).is_some() || w.phase(t) != json!("Watching"));
+            }
+            "let_ready" => {
+                let ready = |w: &World| w.said(t).matches("server is ready").count();
+                let before = ready(self);
+                self.order(t, "ready");
+                self.wait(|w| w.server_is(t, &["Up"]) && (!watching || ready(w) > before));
+            }
+            "hang_server" => {
+                self.order(t, "hang");
+                self.wait(|w| w.server_is(t, &["Stuck"]));
+            }
+            "fail_boot" | "end_from_inside" | "crash_server" | "exceed_limit" => {
+                self.order(
+                    t,
+                    match action {
+                        "fail_boot" => "refuse",
+                        "crash_server" => "crash",
+                        "exceed_limit" => "grow",
+                        _ => end,
+                    },
+                );
+                self.replaced(t, &old.unwrap());
+            }
+            "signal_tw" => {
+                let tw = self.runs[t].as_mut().unwrap();
+                let signal = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP][(tw.signals + t) % 3];
+                tw.signals += 1;
+                // SAFETY: our own child, which has not been waited for.
+                unsafe { libc::kill(tw.child.id() as i32, signal) };
+                self.replaced(t, &old.unwrap());
+            }
+            "kill_tw" => {
+                self.runs[t].as_mut().unwrap().child.kill().unwrap();
+                self.wait(|w| w.phase(t) != json!("Watching"));
+            }
+            "stop_orphan" => {
+                // SAFETY: the process said a moment ago that it is our stand-in.
+                unsafe { libc::kill(old.unwrap().pid, libc::SIGTERM) };
+                self.wait(|w| !w.server_is(t, &["Booting", "Up"]));
+            }
+            _ => unreachable!(),
+        }
+        Some(true)
+    }
+}
+
+impl Drop for World {
+    /// Stop everything this world started. The servers stop themselves.
+    fn drop(&mut self) {
+        for tw in self.runs.iter_mut().flatten() {
+            let _ = tw.child.kill();
+            let _ = tw.child.wait();
+        }
+        let _ = fs::write(self.control().join("quit"), "");
+        self.wait(|w| {
+            let Ok(entries) = fs::read_dir(w.control()) else {
+                return true;
+            };
+            !entries
+                .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+                .any(alive)
+        });
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn main() {
+    let lock = !std::env::args().any(|a| a == "--bug-no-lock");
+    let mut world = World::new();
+    for line in std::io::stdin().lock().lines() {
+        let request: Value = serde_json::from_str(&line.unwrap()).expect("a JSON line");
+        let answer = match request["op"].as_str() {
+            Some("reset") => {
+                world = World::new();
+                json!({"state": world.state()})
+            }
+            Some("step") => {
+                let action = request["action"].as_str().unwrap();
+                let action = action.rsplit("::").next().unwrap();
+                let arg = |i: usize| request["args"][i].as_str().unwrap_or_default();
+                let t = usize::from(arg(0) == "B");
+                let outcome = match world.step(action, t, arg(1), lock) {
+                    Some(true) => "took",
+                    Some(false) => "refused",
+                    None => "unsupported",
+                };
+                json!({"outcome": outcome, "state": world.state()})
+            }
+            Some("quit") => break,
+            _ => panic!("no such request: {request}"),
+        };
+        println!("{answer}");
+        std::io::stdout().flush().unwrap();
+    }
+}

@@ -230,6 +230,7 @@ dependencies = [
  "libc",
  "serde_json",
  "spock_trace",
+ "tw",
 ]
 
 [[package]]

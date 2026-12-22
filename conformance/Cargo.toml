@@ -7,14 +7,24 @@ description = "Property, conformance and fuzz tests for the Thieves' World serve
 publish = false
 
 [lib]
-# The modules it includes from runner/ are unit-tested there.
 test = false
 doctest = false
+
+[[bin]]
+name = "supervisor-driver"
+path = "src/bin/supervisor-driver.rs"
+test = false
+
+[[bin]]
+name = "stand-in-server"
+path = "src/bin/stand-in-server.rs"
+test = false
 
 [dependencies]
 ephyra = "0.0.1"
 serde_json = "1"
 libc = "0.2"
+tw = { path = "../runner" }
 
 [dev-dependencies]
 spock_trace = "0.18.0"

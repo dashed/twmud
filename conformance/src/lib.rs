@@ -6,22 +6,6 @@ pub mod playable;
 pub mod save;
 pub mod server;
 
-// `runner/` has no library target yet, so its modules are included as source files.
-#[path = "../../runner/src/error.rs"]
-pub mod error;
-#[path = "../../runner/src/repo.rs"]
-pub mod repo;
-#[path = "../../runner/src/saves.rs"]
-pub mod saves;
-#[path = "../../runner/src/telnet.rs"]
-#[allow(clippy::new_without_default)]
-pub mod telnet;
-
-/// The parts of the `tw` tool under test.
-pub mod tw {
-    pub use crate::{saves, telnet};
-}
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 

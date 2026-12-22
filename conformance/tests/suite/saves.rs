@@ -1,9 +1,9 @@
 //! `tw check-saves` against saves written by an independent encoder (src/save.rs).
 
 use conformance::save::{Role, Save, encodable, saves, size};
-use conformance::tw::saves::check as tw_check;
 use ephyra::prelude::*;
 use ephyra::{BoxGen, check_shrinker, gens};
+use tw::saves::check as tw_check;
 
 #[test]
 fn generator_and_shrinker_hold() {

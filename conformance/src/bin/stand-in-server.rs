@@ -1,0 +1,87 @@
+//! Takes the place of the game server under a real `tw serve`, and ends, hangs or grows when
+//! `supervisor-driver` tells it to. It takes the server's command line.
+//!
+//! In `DIR/logs/stand-in/`, a file named after its process ID says what it is doing, as
+//! `PARENT START STATE`. It obeys one word at a time from `PID.do`, and exits when a file
+//! named `quit` appears, even when it is ignoring SIGTERM.
+
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::exit;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::sleep;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+static TERMINATED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_term(_: libc::c_int) {
+    TERMINATED.store(true, Ordering::Relaxed);
+}
+
+fn main() {
+    // SAFETY: the handler only stores to an atomic.
+    unsafe {
+        let handler = on_term as extern "C" fn(libc::c_int);
+        libc::signal(libc::SIGTERM, handler as libc::sighandler_t);
+    }
+    let args: Vec<String> = std::env::args().collect();
+    let lib = args
+        .iter()
+        .skip_while(|a| *a != "-d")
+        .nth(1)
+        .expect("-d LIB");
+    let control = PathBuf::from(lib).with_file_name("logs").join("stand-in");
+    let pid = std::process::id();
+    let parent = std::os::unix::process::parent_id();
+    let start = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let say = |state: &str| {
+        let new = control.join(format!("{pid}.new"));
+        fs::write(&new, format!("{parent} {start} {state}")).expect("write the state");
+        fs::rename(new, control.join(pid.to_string())).expect("write the state");
+    };
+    let end = |state: &str, code| -> ! {
+        say(&format!("Ended {state}"));
+        exit(code)
+    };
+
+    say("Booting");
+    let orders = control.join(format!("{pid}.do"));
+    let mut stuck = false;
+    let mut ballast = Vec::new();
+    loop {
+        if !control.is_dir() || control.join("quit").exists() {
+            exit(1);
+        }
+        // Before the game loop, the real server also notes a SIGTERM, and stops after booting.
+        if TERMINATED.load(Ordering::Relaxed) && !stuck {
+            end("Saved", 0);
+        }
+        if let Ok(order) = fs::read_to_string(&orders) {
+            let _ = fs::remove_file(&orders);
+            match order.as_str() {
+                "ready" => {
+                    println!("Entering game loop.");
+                    std::io::stdout().flush().unwrap();
+                    say("Up");
+                }
+                "crash" => end("Crashed", 1),
+                "refuse" => end("Refused", 0),
+                "Saved" => end("Saved", 0),
+                "Reboot" => end("Reboot", 52),
+                "hang" => {
+                    stuck = true;
+                    say("Stuck");
+                }
+                // Not zeros: untouched pages would not count.
+                "grow" => ballast.push(vec![1u8; 200 << 20]),
+                other => panic!("no such order: {other}"),
+            }
+        }
+        std::hint::black_box(&ballast);
+        sleep(Duration::from_millis(3));
+    }
+}

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::compile::{self, Build};
 use crate::repo;
-use crate::tw::telnet::{Parser, encode_input};
+use tw::telnet::{Parser, encode_input};
 
 const PARALLEL: usize = 5;
 const PORTS: std::ops::Range<u16> = 6800..6900;
