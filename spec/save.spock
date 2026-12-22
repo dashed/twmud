@@ -293,7 +293,7 @@ impl State {
     }
 
     // SaveChar returns an error, and the character plays on.
-    action give_up(self) -> State {
+    fn give_up(self) -> State {
         Self {
             ..self,
             pc: Playing,
@@ -302,7 +302,7 @@ impl State {
     }
 
     // panic_save aborts the server once its save is over (act.other.c:1572).
-    action after_panic(self) -> State {
+    fn after_panic(self) -> State {
         if self.panicking {
             Self {
                 ..self,
@@ -521,7 +521,11 @@ model fixed {
         State::deleted_stays_deleted,
     ];
     hidden = [
-        State::skip,
+        State::skip_copy,
+        State::skip_unlink_bak,
+        State::skip_move_live,
+        State::skip_unlink_bak_after,
+        State::finish_save,
         State::skip_bak,
     ];
     deadlock = false;
@@ -578,6 +582,30 @@ model original_other_rules_hold {
         State::deleted_stays_deleted,
     ];
     expect = ok;
+}
+
+// ---- For checking recordings of the real server with `spock trace` ----------------------------
+
+// Same rules, with room for longer recordings. A recording states the four files, and names
+// each step except the hidden ones, which do nothing that a recorder could see.
+model trace_original {
+    ..original_other_rules_hold;
+    const SAVES = 12;
+}
+
+model trace_original_god {
+    ..trace_original;
+    const GOD = true;
+}
+
+model trace_fixed {
+    ..fixed_mortal;
+    const SAVES = 12;
+}
+
+model trace_fixed_god {
+    ..fixed;
+    const SAVES = 12;
 }
 
 // ---- Half fixes, to show which half does the work --------------------------------------------
