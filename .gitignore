@@ -1,10 +1,14 @@
 # Rust build output
 /target/
 
-# C++ server build output (make -C src thievesworld)
-/src/*.o
-/src/db.a
-/src/thievesworld
-
 # Default runtime directory of `tw serve`: game data, characters and logs
 /run/
+
+# `tw build`: patched copies of src/ and the binaries built from them
+/build/
+
+# Default directory of `tw sandbox`: a disposable copy of the game data and logs
+/sandbox/
+
+# Test runs of the conformance properties
+.ephyra/
