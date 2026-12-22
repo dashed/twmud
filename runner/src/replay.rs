@@ -88,7 +88,7 @@ impl Recording {
 /// The library's file name, beside the server binary.
 pub const LIBRARY: &str = "libtwtime.dylib";
 
-fn private_dir(dir: &Path) -> Result<()> {
+pub(crate) fn private_dir(dir: &Path) -> Result<()> {
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)

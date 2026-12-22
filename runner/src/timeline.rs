@@ -11,15 +11,16 @@
 //! spec/timetravel.spock has the rules; each step here is an action there, and
 //! `TW_TIMELINE_EVENTS=FILE` records them for `spock trace`.
 //!
-//! `DIR/timeline/` holds the files of frozen copies and is emptied at every start.
+//! `DIR/timeline/` holds the files of frozen copies and is emptied at every start (what is
+//! still being deleted is in `DIR/timeline.old.N/`).
 //! `DIR/rewound/` holds those of an abandoned present, and `tw` never deletes them.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -29,7 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::error::{Context, Error, Result};
 use crate::memory;
-use crate::replay::Recording;
+use crate::replay::{Recording, private_dir};
 
 /// How often a copy is made, unless asked otherwise.
 pub const EVERY: Duration = Duration::from_secs(10);
@@ -330,18 +331,8 @@ impl Timeline {
     /// `tw rewind`, with a copy `every` so often. The directory must be locked.
     pub fn new(dir: &Path, lib: &Path, every: Duration) -> Result<Timeline> {
         needs_macos()?;
-        let timeline = dir.join("timeline");
-        if timeline.exists() {
-            fs::remove_dir_all(&timeline)
-                .context(format_args!("clearing {}", timeline.display()))?;
-        }
-        for made in [&timeline, &dir.join("rewound")] {
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(made)
-                .context(format_args!("creating {}", made.display()))?;
-        }
+        clear_copies(dir)?;
+        private_dir(&dir.join("rewound"))?;
         let socket = dir.join(SOCKET);
         let _ = fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket)
@@ -461,7 +452,9 @@ impl Timeline {
         self.control = None;
         self.ready = false;
         self.asked = None;
-        remove_in_background(self.dir.join("timeline"), true);
+        if let Err(e) = clear_copies(&self.dir) {
+            status!("no more rewinding: {e}");
+        }
     }
 
     fn frozen(&self) -> impl Iterator<Item = &Moment> {
@@ -535,7 +528,7 @@ impl Timeline {
             (["failed", why @ ..], _) => {
                 status!("no copy for rewinding: {}", why.join(" "));
                 if let Some(Asked::Copy(files)) = self.asked.take() {
-                    remove_in_background(files, false);
+                    remove_in_background(files);
                 }
             }
             _ => status!("the server said {:?}", message.words.join(" ")),
@@ -573,7 +566,7 @@ impl Timeline {
             self.log("clear", &[moment.name]);
             self.events.forget(moment.name);
             if moment.files.starts_with(self.dir.join("timeline")) {
-                remove_in_background(moment.files, false);
+                remove_in_background(moment.files);
             }
         }
     }
@@ -866,14 +859,31 @@ fn swap(_a: &Path, _b: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-/// Delete a directory without making the game wait. What is left is deleted at the next start.
-fn remove_in_background(dir: PathBuf, keep_empty: bool) {
-    thread::spawn(move || {
-        let _ = fs::remove_dir_all(&dir);
-        if keep_empty {
-            let _ = DirBuilder::new().mode(0o700).create(&dir);
+/// Delete a directory without making the game wait.
+fn remove_in_background(dir: PathBuf) {
+    thread::spawn(move || fs::remove_dir_all(&dir));
+}
+
+/// Make `dir/timeline` empty. Deleting many copies takes seconds, and the next server makes new
+/// ones before that is done, so the old ones are first moved out of its way. What is left when
+/// `tw` ends is deleted at the next start.
+fn clear_copies(dir: &Path) -> Result<()> {
+    const OLD: &str = "timeline.old.";
+    let copies = dir.join("timeline");
+    if copies.exists() {
+        let unused = (0..)
+            .map(|n| dir.join(format!("{OLD}{n}")))
+            .find(|p| !p.exists())
+            .expect("an unused number");
+        fs::rename(&copies, &unused).context(format_args!("clearing {}", copies.display()))?;
+    }
+    private_dir(&copies)?;
+    for entry in fs::read_dir(dir)?.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(OLD) {
+            remove_in_background(entry.path());
         }
-    });
+    }
+    Ok(())
 }
 
 // ---- Which moments to keep ----------------------------------------------------------------

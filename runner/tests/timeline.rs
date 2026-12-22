@@ -227,6 +227,8 @@ fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
     };
     assert_eq!(status.signal(), Some(libc::SIGABRT));
     run.timeline.end();
+    let left = fs::read_dir(dir.join("timeline")).unwrap().count();
+    assert_eq!(left, 0, "the next server can make its copies at once");
     drop(player);
     let bound = Command::new("/usr/sbin/lsof")
         .args(["-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
