@@ -1,0 +1,199 @@
+Write crash saves to panic.d instead of over the last good save.
+
+When the server crashes, panic_save saves everyone who is playing, from
+memory that the bug may have damaged, over players.d/x/NAME and, for a god,
+over the backup in gods.d too. One crash could destroy both copies.
+
+- During a crash, SaveChar now writes panic.d/NAME.tmp and renames it to
+  panic.d/NAME. It leaves players.d, gods.d and eqlist.d alone and does not
+  run cp. At the next start, tw puts the crash save in place and keeps the
+  save it replaces in character-backups.
+- write_player takes off equipment and spells while it writes. If the server
+  crashes during a save, that character's crash save would be readable but
+  without their equipment, so it is not made, and their last save stays.
+- A character whose name is not 1 to 16 letters is not crash-saved, because a
+  damaged name could lead to another folder.
+- panic_save now unblocks the crash signals and SIGALRM. The game loop blocks
+  SIGALRM, so the one-minute limit on saving never fired, and on macOS a
+  second crash while saving repeated for ever, so tw never restarted the
+  server.
+- The server creates panic.d when it starts, not in the signal handler.
+
+Every other caller of SaveChar works as before.
+
+diff --git a/src/act.other.c b/src/act.other.c
+index 1e47ae5..89781e7 100755
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1526,6 +1526,7 @@ void panic_save(int signo)
+     int dummy=0;
+     char *dum=NULL;
+     char buf[1024];
++    sigset_t unblock;
+ 
+     /* reset signals to prevent recursions */
+     signal(SIGABRT,  SIG_DFL);
+@@ -1534,9 +1535,21 @@ void panic_save(int signo)
+     signal(SIGFPE,   SIG_DFL);
+ 
+     /* give 1 minute to panic save */
++    signal(SIGALRM, SIG_IGN);	/* forget one that is already pending */
+     signal(SIGALRM, dump_mud);
+     alarm(60);
+ 
++    /* The game loop blocks SIGALRM, and the system blocks the signal that is
++       being handled.  Without this, a second crash in here would hang the
++       server on macOS, and so would a save that never ends. */
++    sigemptyset(&unblock);
++    sigaddset(&unblock, SIGABRT);
++    sigaddset(&unblock, SIGBUS);
++    sigaddset(&unblock, SIGSEGV);
++    sigaddset(&unblock, SIGFPE);
++    sigaddset(&unblock, SIGALRM);
++    sigprocmask(SIG_UNBLOCK, &unblock, NULL);
++
+     sprintf(buf, "In panic save...  signo %d", signo);
+     log_msg(buf);
+     rl_dump();
+@@ -1550,6 +1563,8 @@ void panic_save(int signo)
+     }
+     log_msg("got past the CheckSpaceFree check");
+ 
++    panic_saving = 1;	/* from here on, SaveChar writes to panic.d */
++
+     EACH_DESCRIPTOR(d_iter, i)
+     {
+ 	if ((i->connected==CON_PLYNG)&&(i->character)&&(IS_PC(i->character)))
+diff --git a/src/main.c b/src/main.c
+index b003623..7222076 100755
+--- a/src/main.c
++++ b/src/main.c
+@@ -2,6 +2,8 @@
+ 
+ #include <sys/types.h>
+ #include <sys/time.h>
++#include <sys/stat.h>
++#include <errno.h>
+ #include <sys/select.h>
+ #include <arpa/inet.h>
+ #include <sys/resource.h>
+@@ -196,6 +198,10 @@ int main (int argc, char **argv)
+   sprintf(buf, "Using %s as data directory.", dir);
+   log_msg(buf);
+ 
++  /* panic_save writes here, and a signal handler should not have to make it */
++  if (mkdir("panic.d", 0700) && errno != EEXIST)
++    perror("panic.d");
++
+ #ifdef HAVE_srand
+   srand(time(0));
+ #else
+diff --git a/src/recept.c b/src/recept.c
+index 08a20fe..4163865 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -70,8 +70,12 @@ rent_info_t rent_info[] =
+   {	    0,		 0,	0 	}
+ };
+   
++int panic_saving = 0;
++
+ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+ {
++    /* whose equipment and affects are off while they are being saved */
++    static struct char_data* saving = 0;
+     int status = 0;
+     struct char_data*	rch;
+     struct obj_data*	was_equip[MAX_WEAR];
+@@ -86,6 +90,18 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+ 	return 1;
+     
+     rch = real_character(ch);
++
++    /* The server crashed in the middle of saving this one.  A save made now
++       would look whole but lack what write_player had taken off, so keep the
++       last one. */
++    if(panic_saving && rch == saving)
++    {
++	log_msg("Not crash-saving the character whose save was interrupted.");
++	return 1;
++    }
++    if(!panic_saving)
++	saving = rch;
++
+     hit = GET_HIT(ch);
+     mana = GET_MANA(ch);
+     move = GET_MOVE(ch);
+@@ -109,10 +125,28 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     }
+     
+     name = lower(GET_IDENT(rch));
+-    sprintf(file, "players.d/%c/%s", *name, name);
+-    sprintf(new_file, "players.d/%c/%s.tmp", *name, name);
+-    sprintf(god_file, "gods.d/%c/%s", *name, name);
+-    sprintf(eq_file,  "eqlist.d/%c/%s", *name, name);
++    if(panic_saving)
++    {
++	/* The memory this comes from may be damaged, the name included, so
++	   never write over the last good save.  tw puts panic.d/NAME in place
++	   at the next start and keeps a copy of the save it replaces. */
++	if(!*name || strlen(name) > 16 ||
++	   name[strspn(name, "abcdefghijklmnopqrstuvwxyz")])
++	{
++	    log_msg("Not crash-saving a character with a damaged name.");
++	    status = -1;
++	    goto cleanup;
++	}
++	sprintf(file, "panic.d/%s", name);
++	sprintf(new_file, "panic.d/%s.tmp", name);
++    }
++    else
++    {
++	sprintf(file, "players.d/%c/%s", *name, name);
++	sprintf(new_file, "players.d/%c/%s.tmp", *name, name);
++	sprintf(god_file, "gods.d/%c/%s", *name, name);
++	sprintf(eq_file,  "eqlist.d/%c/%s", *name, name);
++    }
+     
+     if(!(fp = fopen(new_file, "w")))
+     {
+@@ -122,7 +156,8 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+ 	status = -1;
+ 	goto cleanup;
+     }
+-    eqfp = fopen(eq_file, "w");
++    if(!panic_saving)
++	eqfp = fopen(eq_file, "w");
+     
+     setvbuf(fp, 0, _IOFBF, 8192);
+ 	
+@@ -199,6 +234,8 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     GET_HIT(ch) = hit;
+     GET_MOVE(ch) = move;
+     GET_MANA(ch) = mana;
++    if(!panic_saving)
++	saving = 0;
+     
+     if(status)
+ 	return status;
+@@ -213,7 +250,7 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+ 	return -1;
+     }
+ 
+-    if (TRUST(ch) > 0) //we have a god, lets save them
++    if (TRUST(ch) > 0 && !panic_saving) //we have a god, lets save them
+     {
+        char tempBuf[600];
+        /* copy the save just made, now that it is in place */
+diff --git a/src/recept.h b/src/recept.h
+index 1dac86b..3be18ec 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -9,6 +9,7 @@ void DelChar(const char* name, const byte trust);
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
+ int PlayerFileExists(const char* name);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer);
++extern int panic_saving;	/* set by panic_save: SaveChar writes to panic.d */
+ int OfferChar(struct char_data* ch, struct obj_cost*, int in_room, int noisy);
+ int ChargeRent(struct char_data* ch);
+ void drop_unrented(struct char_data* ch);
