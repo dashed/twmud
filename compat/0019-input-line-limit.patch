@@ -1,0 +1,45 @@
+Truncate typed lines at 254 characters instead of 1022.
+
+process_input already cut over-long lines with "Line too long. Truncated
+to:", but only at MAX_INPUT_LENGTH - 2 = 1022 characters. Many commands copy
+or print a typed word into 256-byte stack buffers, so one long argument
+overran them. "put <1000 characters>" made a normal build abort in do_put
+(__stack_chk_fail), and do_group and get_char_room_vis overflowed the same
+way. Lines are now cut at 254 characters (MAX_LINE_LENGTH 256, CircleMUD's
+original limit), and so are lines rebuilt by "^old^new" substitution, which
+could otherwise grow back to 1023. Alias expansion was already limited to
+200. MAX_INPUT_LENGTH itself, and every buffer sized with it, is unchanged.
+
+diff --git a/src/comm.c b/src/comm.c
+index e13ff1a..5939a15 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -68,6 +68,10 @@
+ #include "trackchar.h"
+ 
+ #include "ansi.h"
++
++/* Longest line a player can type, counting room for the terminator.
++   Commands copy or print typed words into 256-byte buffers throughout. */
++#define MAX_LINE_LENGTH 256
+ #include "proto.h"
+ 
+ 
+@@ -239,7 +243,7 @@ char *caret_fix(char *prev, char *curr)
+     buf[mark - prev] = '\0';
+     strcat(buf, end + 1);
+     strcat(buf, mark + (end - curr));
+-    buf[MAX_INPUT_LENGTH - 1] = '\0';
++    buf[MAX_LINE_LENGTH - 2] = '\0';
+     strcpy(prev, buf);
+ 
+     return curr;
+@@ -592,7 +596,7 @@ int process_input(struct descriptor_data *t)
+     /* input contains 1 or more newlines; process the stuff */
+     for (flag = i = 0, k = 0; t->buf[i]; )
+     {
+-	if (!ISNEWL(t->buf[i]) && !(flag=(k>=(MAX_INPUT_LENGTH - 2))))
++	if (!ISNEWL(t->buf[i]) && !(flag=(k>=(MAX_LINE_LENGTH - 2))))
+ 	{
+ 	    if(t->buf[i] == '\b')
+ 	    {
