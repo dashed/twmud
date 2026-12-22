@@ -1,0 +1,48 @@
+Make the orc lattimore's give handler change the orc, not the giver.
+
+When a player gave lattimore something before the orc had a memory (it
+makes one on its first tick), the give handler put the new memory in the
+giver's act_ptr instead of the orc's. For a player act_ptr is the count
+of authorization requests left, so it was overwritten with an address,
+the orc did not remember the gift, and the memory was lost when the
+player left. And when a gift turned the orc's opinion of the giver below
+zero (rotten food) or above 19 (the crowbar it wants), the handler gave
+the giver's room line, not the orc's, the text of an orc running away.
+
+What a player sees now: after such a gift the giver is still shown as
+"<name> <title> is standing here.", and it is the orc that is shown as
+"An orc is traveling down the corridor at high speed.". A gift made
+before the orc's first tick now counts, as later gifts always did, so a
+crowbar given then also sends the orc off to fetch the key.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+index e04e426..9f0614b 100755
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -3507,7 +3507,7 @@ SPECIAL(lattimore)
+ 	{
+ 	    if(!latt->act_ptr) {
+ 		CREATE(mem, struct memory, 1);
+-		ch->act_ptr = (long) mem;
++		latt->act_ptr = (long) mem;	/* the orc remembers, not the giver */
+ 		mem->pointer = mem->c = mem->index = 0;
+ 	    }
+ 	    else mem = (struct memory *) latt->act_ptr;
+@@ -3559,13 +3559,13 @@ SPECIAL(lattimore)
+ 	    /* They gave something to him, and the status was affected,
+ 	       now we set the pointer according to the status value */
+ 	    if(mem->status[mem->index] < 0) {
+-		ss_free(ch->player.long_descr);
+-		ch->player.long_descr = ss_make(lattimore_descs[6]);
++		ss_free(latt->player.long_descr);
++		latt->player.long_descr = ss_make(lattimore_descs[6]);
+ 		mem->pointer = Lattimore_Run;
+ 	    }
+ 	    else if(mem->status[mem->index] > 19) {
+-		ss_free(ch->player.long_descr);
+-		ch->player.long_descr = ss_make(lattimore_descs[6]);
++		ss_free(latt->player.long_descr);
++		latt->player.long_descr = ss_make(lattimore_descs[6]);
+ 		mem->pointer = Lattimore_Item;
+ 	    }
+ 	    return(TRUE);
