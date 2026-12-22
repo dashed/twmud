@@ -1,0 +1,106 @@
+Listen on 127.0.0.1 by default and add -b ADDRESS to choose the listen address.
+
+The game port and the whod port (port+1) used to bind to the address that the
+machine's own hostname resolved to, which fails or exposes the server on
+machines whose hostname does not resolve, and gives no way to keep a local
+test server private. Both ports now bind to bind_addr: 127.0.0.1 unless
+-b ADDRESS (or -bADDRESS) gives another IPv4 address, e.g. -b 0.0.0.0 for all
+interfaces. An invalid or missing address stops the server with exit status 1.
+The boot log line now names the address.
+
+diff --git a/src/comm.c b/src/comm.c
+index 9b916e4..8cebe95 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -99,6 +99,7 @@ int slow_death = 0;     /* Shut her down, Martha, she's sucking mud */
+ int goaway = 0;       /* clean shutdown */
+ int lc_reboot = 0;         /* reboot the game after a shutdown */
+ long Uptime;            /* time that the game has been up */
++struct in_addr bind_addr = { htonl(INADDR_LOOPBACK) }; /* game/whod listen address, -b */
+ 
+ long bytes_written = 0;		/* total bytes written */
+ long bytes_read = 0;		/* total bytes read */
+@@ -258,20 +259,12 @@ int init_socket(int port)
+ {
+     int s, done;
+     int opt1;
+-    char hostname[MAX_HOSTNAME+1];
+     struct sockaddr_in sa;
+-    struct hostent *hp;
+     struct linger ld;
+ 
+     bzero(&sa, sizeof(struct sockaddr_in));
+-    gethostname(hostname, MAX_HOSTNAME);
+-    if(!(hp = gethostbyname(hostname)))
+-    {
+-	perror("gethostbyname");
+-	exit(1);
+-    }
+-
+-    sa.sin_family = hp->h_addrtype;
++    sa.sin_family = AF_INET;
++    sa.sin_addr = bind_addr;
+     sa.sin_port	= htons(port);
+ 
+     if((s = socket(AF_INET, SOCK_STREAM, 0)) < 0)
+diff --git a/src/comm.h b/src/comm.h
+index 8b6de14..191f7e5 100755
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -49,6 +49,7 @@ int get_from_q(struct txt_q* queue, char* txt, int max);
+ #define SEND_TO_Q(messg, desc)  write_to_q((messg), &(desc)->output)
+ 
+ int init_socket(int port);
++extern struct in_addr bind_addr;
+ void close_sockets(int s);
+ void close_socket(struct descriptor_data* d, int show_msg);
+ void check_idling(struct char_data* ch);
+diff --git a/src/main.c b/src/main.c
+index c5c3ca4..f6f9a4b 100755
+--- a/src/main.c
++++ b/src/main.c
+@@ -3,6 +3,7 @@
+ #include <sys/types.h>
+ #include <sys/time.h>
+ #include <sys/select.h>
++#include <arpa/inet.h>
+ #include <sys/resource.h>
+ #include <stdio.h>
+ #if USE_stdlib
+@@ -138,6 +139,18 @@ int main (int argc, char **argv)
+ 	exit(0);
+       }
+       break;
++    case 'b':
++      if (*(argv[pos] + 2))
++	res = inet_aton(argv[pos] + 2, &bind_addr);
++      else if (++pos < argc)
++	res = inet_aton(argv[pos], &bind_addr);
++      else
++	res = 0;
++      if (!res) {
++	log_msg("IPv4 address expected after option -b.");
++	exit(1);
++      }
++      break;
+     case 'a':
+       log_msg("Player authorization turned off.");
+       AUTH_PLAYER=0;
+@@ -162,7 +175,7 @@ int main (int argc, char **argv)
+ 
+   if (pos < argc)
+     if (!isdigit(*argv[pos]))      	{
+-      fprintf(stderr, "Usage: %s [-l] [-s] [-d pathname] [-w] [-x] [ port # ]\n",
++      fprintf(stderr, "Usage: %s [-l] [-s] [-d pathname] [-b address] [-w] [-x] [ port # ]\n",
+ 	      argv[0]);
+       exit(0);
+     }  else if ((port = atoi(argv[pos])) <= 1024)  {
+@@ -172,7 +185,7 @@ int main (int argc, char **argv)
+ 
+   Uptime = time(0);
+ 
+-  sprintf(buf, "Running game on port %d.", port);
++  sprintf(buf, "Running game on %s port %d.", inet_ntoa(bind_addr), port);
+   log_msg(buf);
+ 
+   if (chdir(dir) < 0)	{
