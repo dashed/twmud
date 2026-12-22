@@ -1,0 +1,32 @@
+Free an affect's timer tag when the affect is removed.
+
+affect_to_char, MakeCharmed and stun_opponent queue each affect's timer with
+a strdup'd tag ("affect 106 14 20 0", "charm", "stun"). affect_remove and
+affect_remove_all freed the affect but not its tag: one string for every
+spell or skill effect that wore off or was removed, and for every affect a
+character had at logout. Every affect on a list was either created zeroed or
+had its tag set by queue_event, and nothing reads the tag after the affect is
+removed.
+
+diff --git a/src/handler.c b/src/handler.c
+index ddc5ea0..44c962b 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -552,6 +552,8 @@ void affect_remove( struct char_data *ch, struct affected_type *af )
+   }
+ 
+   event_cancel(&af->timer, 0);
++  if(af->timer.tag)
++    FREE(af->timer.tag);
+   
+   FREE ( af );
+ }
+@@ -625,6 +627,8 @@ void affect_remove_all(struct char_data* ch)
+ 	ch->affected = aff->next;
+ 
+ 	event_cancel(&aff->timer, 0);
++	if(aff->timer.tag)
++	    FREE(aff->timer.tag);
+ 	
+ 	FREE(aff);
+     }
