@@ -42,6 +42,12 @@ does not use, and a save that a crash save replaces, go to
 `run/character-backups/NAME.1`, `NAME.2` and so on, and `tw` says which. A
 crash save can be wrong, so `tw` names the copy to go back to.
 
+It also mends a save that was cut off at the end, when the character has no
+readable copy: the character and the items before the cut stay as they were,
+and the items after it are lost. `tw` keeps the damaged file in
+`run/character-backups` and says what came back. If `run/lib/gods.d` has a
+readable copy of the character, `tw` leaves both files for you to choose.
+
 Options:
 
 - `--port N`: the server also uses N+1 for its `who` service.
@@ -120,8 +126,9 @@ cargo run -- check-saves lib/players.d   # or any directory
 
 It prints only character names and their status, never the passwords or
 hostnames stored in the files, and exits with an error if any save is damaged.
-Two of the historical saves in `lib/players.d` (`k/krin` and `m/maxx`) are
-truncated.
+Two of the historical saves in `lib/players.d` (`k/krin` and `m/maxx`) were
+cut off long ago. `tw` mends them in `run/lib` before the server starts: krin
+gets back 58 of its 67 items and maxx 45 of 48, and both lose their aliases.
 
 ## Become a god, or play an old character
 

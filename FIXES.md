@@ -31,6 +31,13 @@ The original start script, `src/autorun`, also deleted every half-finished save 
 which could be the only good copy. `tw` replaces that script, and finishes or undoes such a save
 instead.
 
+Two of the saves that came with the game, `k/krin` and `m/maxx`, had been cut off at the end, so
+nobody could play them. No patch changes this: before each start `tw` mends such a save, when
+the character has no readable copy, and keeps the damaged file. The character and the items before
+the cut come back unchanged, and so does the item that the cut went through when every whole item
+like it agrees on the rest: krin's scroll of recall and maxx's Golden crown. krin got back 58 of
+67 items and maxx 45 of 48; the items after the cut, and the aliases, are lost.
+
 ## Crashes and hangs that a player or a god could cause
 
 | What was wrong | What happens now | Patch |
