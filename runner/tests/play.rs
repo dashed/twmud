@@ -76,6 +76,11 @@ impl Runtime {
             );
             thread::sleep(Duration::from_millis(100));
         }
+        // On macOS these tests play on a server that tw confines with sandbox-exec.
+        if cfg!(target_os = "macos") && !args.contains(&"--no-confine") {
+            let said = read(&messages);
+            assert!(said.contains("the server is confined"), "{said}");
+        }
         Serve { tw, messages }
     }
 

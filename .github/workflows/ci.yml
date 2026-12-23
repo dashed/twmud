@@ -24,7 +24,7 @@ concurrency:
 env:
   RUSTUP_TOOLCHAIN: "1.100.1"
   CARGO_TERM_COLOR: always
-  # The model checkers, from npm, which ships their Linux binaries.
+  # The model checkers, from npm, which ships their Linux and macOS binaries.
   MODEL_CHECKERS: spock-cli@0.18.0 everystate@0.4.6
 
 jobs:
@@ -140,5 +140,53 @@ jobs:
           path: |
             ${{ runner.temp }}/tw-conf-*/output
             ${{ runner.temp }}/tw-conf-*/logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  macos:
+    name: macOS (confinement, time travel, replay, conformance)
+    # GitHub's standard macOS runner, free for public repositories. Never a -large, -xlarge
+    # or other larger runner: those are billed, also for public repositories.
+    runs-on: macos-15
+    # A private repository pays for every macOS minute, so then this job does not start.
+    if: ${{ !github.event.repository.private }}
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Test folders in a known place, for the logs below.
+      - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      # Code that is built for macOS only is linted here and nowhere else.
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: The tests of tw, with confinement, time travel, recording and replay
+        run: cargo test -p tw --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/tw.txt"
+      - run: cargo run --locked -- build --sanitize
+      - name: Play on the server, confined, through tw serve
+        run: cargo test -p tw --locked --test play -- --ignored
+      - name: The conformance tests
+        run: cargo test -p conformance --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/conformance.txt"
+      # What needs a Mac must not be left out here, where it is the only place it runs.
+      - name: Nothing was left out for needing macOS
+        run: |
+          if grep -E '^test .* \.\.\. ignored, macOS only' "$RUNNER_TEMP/tw.txt" "$RUNNER_TEMP/conformance.txt"; then
+            echo "::error::tests that need macOS were left out on macOS"
+            exit 1
+          fi
+          grep -hE '^test result: ' "$RUNNER_TEMP/tw.txt" "$RUNNER_TEMP/conformance.txt"
+      # Servers' logs of generated characters and of the new one in the play test: no saves,
+      # no recordings, and not the old character's log.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-logs
+          path: |
+            build/*/build.log
+            ${{ runner.temp }}/tw-play-*/tw.stderr
+            ${{ runner.temp }}/tw-play-new-*/run/logs/server.log
+            ${{ runner.temp }}/tw-conf-*/output
           if-no-files-found: ignore
           retention-days: 7
