@@ -1,0 +1,16 @@
+[package]
+name = "rules-bridge"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "What the C++ server calls to have the rules in rules/ decide"
+publish = false
+
+# For the server, `tw build --rules` compiles this with rustc alone (runner/src/rules.rs). As a
+# package it is for cargo's checks and for the tests in conformance/.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+rules = { path = ".." }

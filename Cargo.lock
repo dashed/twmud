@@ -255,6 +255,7 @@ dependencies = [
  "ephyra",
  "libc",
  "rules",
+ "rules-bridge",
  "serde_json",
  "spock_trace",
  "tw",
@@ -992,6 +993,13 @@ dependencies = [
 [[package]]
 name = "rules"
 version = "0.1.0"
+
+[[package]]
+name = "rules-bridge"
+version = "0.1.0"
+dependencies = [
+ "rules",
+]
 
 [[package]]
 name = "rustc-hash"

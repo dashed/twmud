@@ -1,7 +1,8 @@
 # src/ at the root is the C++ game server, so the root is a virtual workspace
 # and the Rust launcher lives in runner/. `cargo run -- <command>` works from here.
-# rules/ is the part of the game that is Rust already; the server does not use it yet.
+# rules/ is the part of the game that is Rust already, and rules/bridge what the server calls
+# when it is built with `--rules rust`. Unless it is asked to, the server does not use them.
 [workspace]
-members = ["runner", "rules", "conformance"]
+members = ["runner", "rules", "rules/bridge", "conformance"]
 default-members = ["runner"]
 resolver = "3"

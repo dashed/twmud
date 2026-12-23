@@ -5,8 +5,9 @@
 //! and changes nothing. Whoever calls it does that, and turns the server's numbers into the
 //! types here, or refuses them.
 //!
-//! The server does not use these rules yet. Each must answer as the C++ function that it names
-//! does, which the tests in `conformance/` check by calling both.
+//! The server has these rules decide when it is built with `tw build --rules rust`, through
+//! `bridge/`, and by itself still uses its own. Each must answer as the C++ function that it names
+//! does, which the tests in `conformance/` check by calling both, and by playing on both servers.
 
 #![no_std]
 #![forbid(unsafe_code)]
