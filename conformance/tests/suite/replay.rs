@@ -17,7 +17,6 @@ use crate::side_by_side;
 use crate::supervisor::tw;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, now};
-use conformance::save::{Affect, Save};
 use conformance::server::{Client, Ports, World};
 use conformance::{fileops, repo};
 use ephyra::Source;
@@ -89,6 +88,23 @@ impl Tw {
         let status = self.child.wait().unwrap();
         assert!(status.success(), "{status}:\n{}", self.said());
         self.said()
+    }
+}
+
+/// A test that fails leaves no `tw` running, nor the server that it started: asked to stop,
+/// `tw` stops it.
+impl Drop for Tw {
+    fn drop(&mut self) {
+        if let Ok(None) = self.child.try_wait() {
+            self.interrupt();
+            let start = Instant::now();
+            while let Ok(None) = self.child.try_wait() {
+                if start.elapsed() > Duration::from_secs(30) {
+                    let _ = self.child.kill();
+                }
+                sleep(Duration::from_millis(20));
+            }
+        }
     }
 }
 
@@ -223,9 +239,6 @@ fn confine(world: &World, command: Command, server: &Path) -> Command {
 /// The server reads a line from each player in each pulse, and `tw serve` does not shorten
 /// them.
 const PULSE: Duration = Duration::from_millis(250);
-/// The first player has an effect of this kind in a game that crashes. No spell has that
-/// number, and `affects` follows the null pointer that `spell_by_number` gives for it.
-const UNKNOWN_EFFECT: i16 = 30_000;
 
 /// A session of `play`, recorded with `tw serve --record`.
 #[derive(Clone, Debug)]
@@ -233,8 +246,8 @@ struct Game {
     session: Session,
     /// After how many of their lines the second player's connection drops.
     drop: Option<usize>,
-    /// Before which of their lines the first player types `affects`, which crashes the
-    /// server.
+    /// How many pulses after the players typed their lines the server crashes, at the start of
+    /// a pulse, made to by `interpose/crash.c`.
     crash: Option<usize>,
 }
 
@@ -266,9 +279,6 @@ impl Game {
     fn typed(&self, who: usize) -> Vec<u8> {
         let lines = self.session.lines.iter().filter(|(w, _)| *w == who);
         let mut lines: Vec<&str> = lines.map(|(_, line)| line.as_str()).collect();
-        if let (0, Some(at)) = (who, self.crash) {
-            lines.insert(at, "affects");
-        }
         match (who, self.drop) {
             (1, Some(at)) => {
                 lines.truncate(at);
@@ -294,24 +304,25 @@ struct Recorded {
     pulses: Vec<Option<u64>>,
 }
 
+/// `interpose/crash.c`, which crashes the server when asked to in `crash_dir`, and again at the
+/// same pulse in a replay.
+fn crash_library() -> &'static Path {
+    static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
+    LIBRARY.get_or_init(|| conformance::interposer("crash"))
+}
+
+/// Where a test asks `interpose/crash.c` for a crash.
+fn crash_dir(world: &World) -> PathBuf {
+    world.root.join("crash")
+}
+
 /// Play `game` under `tw serve --record`, and stop `tw` at the end, or while it waits to start
 /// the server again after a crash.
 fn record(world: &World, game: &Game) -> Recorded {
     static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
     let library = LIBRARY.get_or_init(|| conformance::interposer("sent"));
     characters(world, &game.session);
-    if game.crash.is_some() {
-        let path = world.save_path(NAMES[0]);
-        let mut save = Save::decode(&fs::read(&path).unwrap()).unwrap();
-        save.affects.push(Affect {
-            kind: UNKNOWN_EFFECT,
-            duration: 1000,
-            modifier: 0,
-            location: 0,
-            bitvector: 0,
-        });
-        fs::write(&path, save.encode()).unwrap();
-    }
+    fs::create_dir(crash_dir(world)).unwrap();
     let ports = Ports::reserve();
     let server = compile::server(Build::Normal);
     let log = world.root.join("sent");
@@ -324,6 +335,10 @@ fn record(world: &World, game: &Game) -> Recorded {
             .env("DYLD_INSERT_LIBRARIES", library)
             .env("SENT_LOG", &log)
             .env("SENT_PROGRAM", server.file_name().unwrap());
+        if game.crash.is_some() {
+            conformance::insert(command, crash_library());
+            command.env("CRASH_DIR", crash_dir(world));
+        }
     });
     serve.wait_until_it_says("server is ready");
     let mut clients: Vec<Client> = NAMES
@@ -342,7 +357,12 @@ fn record(world: &World, game: &Game) -> Recorded {
     let crashed = |serve: &Tw| serve.said().contains("server crashed");
     let (start, mut last) = (Instant::now(), Instant::now());
     let enough = PULSE * (game.session.lines.len() as u32 + 20);
+    let mut crash = game.crash.map(|pulses| start + PULSE * pulses as u32);
     loop {
+        if crash.is_some_and(|at| Instant::now() >= at) {
+            fs::write(crash_dir(world).join("now"), "").unwrap();
+            crash = None;
+        }
         for client in clients.iter_mut().filter(|c| !c.closed) {
             if client.poll() {
                 last = Instant::now();
@@ -355,9 +375,14 @@ fn record(world: &World, game: &Game) -> Recorded {
         let done = |c: &Client| c.closed || c.transcript().contains("say 'the last'");
         // Someone dead or gone does not say it, but then the server has no more to say.
         let quiet = start.elapsed() > enough && last.elapsed() > PULSE * 8;
-        if crashed(&serve) || clients.iter().all(done) || quiet {
+        if crashed(&serve) || game.crash.is_none() && (clients.iter().all(done) || quiet) {
             break;
         }
+        assert!(
+            start.elapsed() < enough + Duration::from_secs(30),
+            "no crash:\n{}",
+            serve.said()
+        );
     }
     if crashed(&serve) {
         serve.wait_until_it_says("restarting in");
@@ -619,7 +644,15 @@ fn replay_game(seed: u64, game: &Game) -> Vec<String> {
         ));
     }
 
-    for what in compare_replay(&world, &recorded.said, "1", |_| {}) {
+    // The crash is asked for again, at the same pulse.
+    let crash = |command: &mut Command| {
+        if game.crash.is_some() {
+            command
+                .env("TW_REPLAY_INSERT", crash_library())
+                .env("CRASH_DIR", crash_dir(&world));
+        }
+    };
+    for what in compare_replay(&world, &recorded.said, "1", crash) {
         problem(what);
     }
     if problems.is_empty() {

@@ -131,15 +131,18 @@ own differs. `interpose/sent.c`, loaded into the recorded server, keeps what the
 each connection and works out the same fingerprints from the calls themselves: what it keeps
 must be what the players received, and its fingerprints must be those in the recording. To
 load it, `tw serve` runs with `--no-confine` in a sandbox of the test's own, which lets it write
-only in its directory. The crash is the first player typing `affects` with an effect in the
-save that no spell has: `do_affect` follows a null pointer. `tw serve` is then stopped while it
-waits to start the server again, so the files are as the crash left them. The last pulse,
-where the server stops or crashes, has no fingerprint, so what is sent there is compared with
-what the players received but not with the replay. A changed byte of what a player said, or of
-the clock (a second, which shows in a god's `stat`), must be reported; a byte that changes
-nothing the game shows could not be. A dropped connection can make a replay diverge: a
-recording says that a write failed but not which write, and a replay fails the first one of
-that pulse. Games with a dropped line are in an ignored test until that is fixed. What programs
+only in its directory. The crash comes from `interpose/crash.c`, loaded into the recorded server
+and into its replay. When the test asks, a few pulses after the players typed their lines, it
+raises SIGSEGV at the start of the next pulse, which the game handles as a crash of its own: it
+saves its players and aborts. It keeps the number of that pulse, and crashes the replay there
+too. So a crash does not depend on a bug in the game, which a patch may fix. `tw serve` is then
+stopped while it waits to start the server again, so the files are as the crash left them. The
+last pulse, where the server stops or crashes, has no fingerprint, so what is sent there is
+compared with what the players received but not with the replay. A changed byte of what a player
+said, or of the clock (a second, which shows in a god's `stat`), must be reported; a byte that
+changes nothing the game shows could not be. A dropped connection can make a replay diverge: a
+recording says that a write failed but not which write, and a replay fails the first one of that
+pulse. Games with a dropped line are in an ignored test until that is fixed. What programs
 started by the server print is not recorded: here they are a shell and `cp`, which copies a
 god's save and prints nothing.
 
