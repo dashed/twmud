@@ -1,19 +1,28 @@
 //! From a step that the spec rejects to a server that stops just before it: `tw serve
 //! --record`, `tw replay` with the file recorder, `spock_trace`, and `tw replay --at`.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use crate::play::{NAMES, Session, characters, sessions};
 use crate::save_trace::{next_second, spec, trace_with_events};
+use crate::side_by_side;
 use crate::supervisor::tw;
 use conformance::compile::{self, Build};
-use conformance::playable::PASSWORD;
+use conformance::playable::{PASSWORD, now};
+use conformance::save::{Affect, Save};
 use conformance::server::{Client, Ports, World};
 use conformance::{fileops, repo};
+use ephyra::Source;
 use serde_json::{Value, json};
+use tw::telnet::Parser;
 
 const NAME: &str = "propreplay";
 
@@ -25,16 +34,31 @@ struct Tw {
 
 impl Tw {
     fn run(world: &World, label: &str, adjust: impl FnOnce(&mut Command)) -> Tw {
+        Tw::start(world, label, None, adjust)
+    }
+
+    /// With `confined`, `tw` and what it starts can write only in `world`, and start only
+    /// themselves, `confined` and what a save needs: `tw` does not confine a server that
+    /// loads a library.
+    fn start(
+        world: &World,
+        label: &str,
+        confined: Option<&Path>,
+        adjust: impl FnOnce(&mut Command),
+    ) -> Tw {
         let said = world.root.join(label);
         let file = File::create(&said).unwrap();
         let mut command = Command::new(tw());
+        adjust(&mut command);
+        command.arg("--dir").arg(&world.root);
+        if let Some(server) = confined {
+            command = confine(world, command, server);
+        }
         command
             .current_dir(repo())
             .stdin(Stdio::null())
             .stdout(file.try_clone().unwrap())
             .stderr(file);
-        adjust(&mut command);
-        command.arg("--dir").arg(&world.root);
         let child = command.spawn().expect("start tw");
         Tw { child, said }
     }
@@ -155,5 +179,624 @@ fn a_replay_stops_before_the_step_that_the_spec_rejects() {
     assert_eq!(events(&log), before.cloned().collect::<Vec<_>>());
     stopped.interrupt();
     stopped.ends_well();
+    world.delete();
+}
+
+// ---- A replay repeats the game ----------------------------------------------------------------
+
+/// `command` and what it starts, where they can write only in `world`, connect to nobody,
+/// signal only themselves and their children, and start only `command`, `server`, the
+/// programs in `world`, and what a save needs.
+fn confine(world: &World, command: Command, server: &Path) -> Command {
+    let quote = |path: &Path| format!("\"{}\"", path.display());
+    let root = fs::canonicalize(&world.root).unwrap();
+    let program = fs::canonicalize(command.get_program()).unwrap();
+    let server = fs::canonicalize(server).unwrap();
+    let mut programs: Vec<String> = [program.as_path(), &server]
+        .into_iter()
+        .chain(["/usr/bin/env", "/bin/sh", "/bin/bash", "/bin/cp", "/bin/mv"].map(Path::new))
+        .map(|p| format!("(literal {})", quote(p)))
+        .collect();
+    programs.push(format!("(subpath {})", quote(&root)));
+    let profile = format!(
+        "(version 1)(allow default)\
+         (deny file-write*)(allow file-write* (subpath {}) (literal \"/dev/null\"))\
+         (deny network-outbound)\
+         (deny signal)(allow signal (target self) (target children))\
+         (deny process-exec)(allow process-exec {})",
+        quote(&root),
+        programs.join(" ")
+    );
+    // macOS takes the DYLD_ variables away from sandbox-exec, so `env` sets them after it.
+    let mut confined = Command::new("/usr/bin/sandbox-exec");
+    confined.args(["-p", &profile, "/usr/bin/env"]);
+    for (name, value) in command.get_envs() {
+        let mut setting = name.to_owned();
+        setting.push("=");
+        setting.push(value.expect("only sets variables"));
+        confined.arg(setting);
+    }
+    confined.arg(&program).args(command.get_args());
+    confined
+}
+
+/// The server reads a line from each player in each pulse, and `tw serve` does not shorten
+/// them.
+const PULSE: Duration = Duration::from_millis(250);
+/// The first player has an effect of this kind in a game that crashes. No spell has that
+/// number, and `affects` follows the null pointer that `spell_by_number` gives for it.
+const UNKNOWN_EFFECT: i16 = 30_000;
+
+/// A session of `play`, recorded with `tw serve --record`.
+#[derive(Clone, Debug)]
+struct Game {
+    session: Session,
+    /// After how many of their lines the second player's connection drops.
+    drop: Option<usize>,
+    /// Before which of their lines the first player types `affects`, which crashes the
+    /// server.
+    crash: Option<usize>,
+}
+
+impl Game {
+    /// A game of up to `lines` lines. Each of `god`, `drop` and `crash` is what it must have,
+    /// or left to chance.
+    fn new(seed: u64, lines: usize, want: [Option<bool>; 3]) -> Game {
+        let g = &mut Source::new(seed, 30);
+        let [god, drop, crash] = want;
+        let generator = sessions(lines);
+        let session = loop {
+            let session = g.draw(&generator);
+            if god.is_none_or(|god| god == session.god) {
+                break session;
+            }
+        };
+        let count = |who| session.lines.iter().filter(|(w, _)| *w == who).count();
+        let (drop_at, crash_at) = (g.int(0..=count(1)), g.int(0..=count(0)));
+        let drop = drop.unwrap_or_else(|| g.int(0u8..=2) == 0);
+        let crash = crash.unwrap_or_else(|| g.int(0u8..=3) == 0);
+        Game {
+            drop: drop.then_some(drop_at),
+            crash: crash.then_some(crash_at),
+            session,
+        }
+    }
+
+    /// What player `who` types, all at once.
+    fn typed(&self, who: usize) -> Vec<u8> {
+        let lines = self.session.lines.iter().filter(|(w, _)| *w == who);
+        let mut lines: Vec<&str> = lines.map(|(_, line)| line.as_str()).collect();
+        if let (0, Some(at)) = (who, self.crash) {
+            lines.insert(at, "affects");
+        }
+        match (who, self.drop) {
+            (1, Some(at)) => {
+                lines.truncate(at);
+                lines.push("say the drop");
+            }
+            // Leave an editor or a menu, and say that all has been read.
+            _ => lines.extend(["@", "", "1", "wake", "stand", "say the last"]),
+        }
+        let text = lines.join("\n");
+        text.chars().map(|c| c as u8).collect()
+    }
+}
+
+/// What a recorded game left.
+struct Recorded {
+    /// The players, with all that they received.
+    clients: Vec<Client>,
+    /// What `tw serve` said.
+    said: String,
+    /// What the server wrote on each connection, and each pulse's fingerprint, from
+    /// `interpose/sent.c`.
+    sent: Vec<Vec<u8>>,
+    pulses: Vec<Option<u64>>,
+}
+
+/// Play `game` under `tw serve --record`, and stop `tw` at the end, or while it waits to start
+/// the server again after a crash.
+fn record(world: &World, game: &Game) -> Recorded {
+    static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
+    let library = LIBRARY.get_or_init(|| conformance::interposer("sent"));
+    characters(world, &game.session);
+    if game.crash.is_some() {
+        let path = world.save_path(NAMES[0]);
+        let mut save = Save::decode(&fs::read(&path).unwrap()).unwrap();
+        save.affects.push(Affect {
+            kind: UNKNOWN_EFFECT,
+            duration: 1000,
+            modifier: 0,
+            location: 0,
+            bitvector: 0,
+        });
+        fs::write(&path, save.encode()).unwrap();
+    }
+    let ports = Ports::reserve();
+    let server = compile::server(Build::Normal);
+    let log = world.root.join("sent");
+    // `tw` confines the server so that it cannot load a library: this does it instead.
+    let mut serve = Tw::start(world, "serve", Some(&server), |command| {
+        command
+            .args(["serve", "--record", "--no-confine"])
+            .args(["--port", &ports.first.to_string()])
+            .env("TW_SERVER", &server)
+            .env("DYLD_INSERT_LIBRARIES", library)
+            .env("SENT_LOG", &log)
+            .env("SENT_PROGRAM", server.file_name().unwrap());
+    });
+    serve.wait_until_it_says("server is ready");
+    let mut clients: Vec<Client> = NAMES
+        .iter()
+        .map(|name| {
+            let mut client = Client::connect(ports.first).expect("connect");
+            client.log_in(name, PASSWORD);
+            client.send("1");
+            client.expect("watch your back!");
+            client
+        })
+        .collect();
+    for (who, client) in clients.iter_mut().enumerate() {
+        client.send(game.typed(who));
+    }
+    let crashed = |serve: &Tw| serve.said().contains("server crashed");
+    let (start, mut last) = (Instant::now(), Instant::now());
+    let enough = PULSE * (game.session.lines.len() as u32 + 20);
+    loop {
+        for client in clients.iter_mut().filter(|c| !c.closed) {
+            if client.poll() {
+                last = Instant::now();
+            }
+        }
+        let second = &mut clients[1];
+        if game.drop.is_some() && !second.closed && second.transcript().contains("say 'the drop'") {
+            second.hang_up();
+        }
+        let done = |c: &Client| c.closed || c.transcript().contains("say 'the last'");
+        // Someone dead or gone does not say it, but then the server has no more to say.
+        let quiet = start.elapsed() > enough && last.elapsed() > PULSE * 8;
+        if crashed(&serve) || clients.iter().all(done) || quiet {
+            break;
+        }
+    }
+    if crashed(&serve) {
+        serve.wait_until_it_says("restarting in");
+    }
+    serve.interrupt();
+    // What the server says as it stops, up to the end of each connection.
+    let start = Instant::now();
+    while clients.iter().any(|c| !c.closed) {
+        assert!(start.elapsed() < Duration::from_secs(30), "still connected");
+        for client in clients.iter_mut().filter(|c| !c.closed) {
+            client.is_open(Duration::from_millis(100));
+        }
+    }
+    let said = serve.ends_well();
+    let (mut sent, mut pulses) = (Vec::new(), Vec::new());
+    let bytes = fs::read(&log).unwrap_or_default();
+    let mut rest = bytes.as_slice();
+    let number = |bytes: &[u8]| bytes.iter().rev().fold(0u64, |n, b| n << 8 | u64::from(*b));
+    while let Some((&kind, more)) = rest.split_first() {
+        if kind == b'W' {
+            let (connection, length) = (number(&more[..4]) as usize, number(&more[4..8]) as usize);
+            if sent.len() < connection {
+                sent.resize(connection, Vec::new());
+            }
+            sent[connection - 1].extend(&more[8..8 + length]);
+            rest = &more[8 + length..];
+        } else {
+            pulses.push((more[0] == 1).then(|| number(&more[1..9])));
+            rest = &more[9..];
+        }
+    }
+    let text = |bytes: &Vec<u8>| Parser::new().feed(bytes).data;
+    Recorded {
+        clients,
+        said,
+        sent: sent.iter().map(text).collect(),
+        pulses,
+    }
+}
+
+/// Reads a recording: LEB128 numbers and bytes. `None` at the end.
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn number(&mut self) -> Option<u64> {
+        let mut n = 0u64;
+        for shift in (0..64).step_by(7) {
+            let (byte, rest) = self.0.split_first()?;
+            self.0 = rest;
+            n |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Some(n);
+            }
+        }
+        None
+    }
+
+    fn skip(&mut self, n: u64) -> Option<()> {
+        self.0 = self.0.get(usize::try_from(n).ok()?..)?;
+        Some(())
+    }
+
+    fn text(&mut self) -> Option<()> {
+        let n = self.number()?;
+        self.skip(n)
+    }
+
+    /// The tag of the next entry, after skipping it; with a fingerprint's value.
+    fn entry(&mut self) -> Option<(u8, u64)> {
+        let (&tag, rest) = self.0.split_first()?;
+        self.0 = rest;
+        let mut value = 0;
+        match tag {
+            b'p' => {}
+            b'P' => (0..3).try_for_each(|_| self.text())?,
+            b'H' | b'T' | b'S' | b'W' | b'X' | b'E' => value = self.number()?,
+            b'A' => {
+                self.number()?;
+                self.skip(16)?;
+            }
+            b'R' => {
+                self.number()?;
+                self.text()?;
+            }
+            b'N' => self.skip(16)?,
+            b'G' => self.text()?,
+            _ => panic!("an entry {tag:?} that the format does not have"),
+        }
+        Some((tag, value))
+    }
+}
+
+/// Each entry of a recording: its tag, a fingerprint's value, and where it is
+/// (runner/native/timetravel.c describes the format). An entry cut short ends them.
+fn entries(recording: &[u8]) -> Vec<(u8, u64, Range<usize>)> {
+    let mut reader = Reader(recording.strip_prefix(b"TWREC1\n").expect("a recording"));
+    // The clock at the start, and the part that this one continues.
+    let _ = (reader.number(), reader.text(), reader.number());
+    let mut found = Vec::new();
+    loop {
+        let start = recording.len() - reader.0.len();
+        let Some((tag, value)) = reader.entry() else {
+            return found;
+        };
+        found.push((tag, value, start..recording.len() - reader.0.len()));
+    }
+}
+
+/// The fingerprint that a recording has for each pulse, if any.
+fn fingerprints(recording: &[u8]) -> Vec<Option<u64>> {
+    let (mut pulses, mut last) = (Vec::new(), None);
+    for (tag, value, _) in entries(recording) {
+        match tag {
+            b'H' => last = Some(value),
+            b'T' => pulses.push(last.take()),
+            _ => {}
+        }
+    }
+    pulses
+}
+
+/// Each file under the folders `names` in `dir`, with its contents.
+fn files(dir: &Path, names: &[&str]) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut folders: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(path);
+            } else {
+                let contents = fs::read(&path).unwrap();
+                found.insert(path.strip_prefix(dir).unwrap().to_owned(), contents);
+            }
+        }
+    }
+    found
+}
+
+/// Each file in `dir`, with a hash of its contents.
+fn fingerprint(dir: &Path) -> BTreeMap<PathBuf, u64> {
+    let hash = |bytes: &Vec<u8>| {
+        let mut hasher = DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        hasher.finish()
+    };
+    let all = files(dir, &[""]);
+    all.iter()
+        .map(|(path, bytes)| (path.clone(), hash(bytes)))
+        .collect()
+}
+
+/// How the server ended, as `tw` says it after `after`: "exit status: 0" and the like.
+fn ending(said: &str, after: &str) -> Option<String> {
+    let at = said.find(after)? + after.len();
+    let rest = said[at..].strip_prefix('(')?;
+    let end = rest.find([')', ','])?;
+    Some(rest[..end].to_owned())
+}
+
+/// Replay run `which` of `world`, and say how it differs from the game that `tw serve` told
+/// of in `said`: how it ended, the character files, and whether it changed the game's folder
+/// or the recording's copy of it.
+fn compare_replay(
+    world: &World,
+    said: &str,
+    which: &str,
+    adjust: impl FnOnce(&mut Command),
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    let lib = world.lib();
+    let recorded_lib = world.root.join("recordings").join(which).join("lib");
+    let before = (fingerprint(&lib), fingerprint(&recorded_lib));
+    let mut run = Tw::run(world, &format!("replayed-{which}"), |command| {
+        command.args(["replay", which]);
+        adjust(command);
+    });
+    let well = run.child.wait().unwrap().success();
+    let replayed = run.said();
+    // The same end: a crash with the same signal, or a server that stopped by itself, or
+    // the end of what was recorded.
+    let crash = ending(said, "server crashed ");
+    let end = ending(&replayed, "ended in the replay as well ");
+    let same = match (&crash, &end) {
+        (Some(crash), Some(end)) => crash == end,
+        (None, Some(end)) => end == "exit status: 0",
+        (None, None) => replayed.contains("reached the end of the recording"),
+        (Some(_), None) => false,
+    };
+    if !well || !same {
+        problems.push(format!("another end: {crash:?}, then:\n{replayed}"));
+    }
+    let characters = ["players.d", "gods.d"];
+    let end = files(&lib, &characters);
+    let again = files(&world.root.join("replay/lib"), &characters);
+    if end != again {
+        let names = |f: &BTreeMap<PathBuf, Vec<u8>>| f.keys().cloned().collect::<Vec<_>>();
+        let differ = end.iter().filter(|(p, b)| again.get(*p) != Some(b));
+        let differ: Vec<_> = differ.map(|(p, _)| p).collect();
+        problems.push(format!(
+            "other character files after the replay: {:?}, then {:?}; different: {differ:?}",
+            names(&end),
+            names(&again)
+        ));
+    }
+    if (fingerprint(&lib), fingerprint(&recorded_lib)) != before {
+        problems.push("the replay changed the game's folder, or the recording's copy of it".into());
+    }
+    problems
+}
+
+/// Record `game`, replay it, and say what differs.
+fn replay_game(seed: u64, game: &Game) -> Vec<String> {
+    let world = World::new("replays");
+    let recorded = record(&world, game);
+    let mut problems = Vec::new();
+    let mut problem = |what: String| problems.push(format!("CONFORMANCE_SEED={seed}: {what}"));
+    if world.root.join("recordings/2").exists() {
+        problem(format!("more than one run:\n{}", recorded.said));
+    }
+
+    // What the players received is what the server sent, and the recording has the
+    // fingerprint of each pulse of it.
+    for (who, client) in recorded.clients.iter().enumerate() {
+        let sent = recorded.sent.get(who).map_or(&[][..], Vec::as_slice);
+        let received = client.received();
+        // A connection that dropped does not get what the server sends after that.
+        let same = match who == 1 && game.drop.is_some() {
+            true => sent.starts_with(received),
+            false => sent == received,
+        };
+        if !same {
+            let at = received
+                .iter()
+                .zip(sent)
+                .take_while(|(a, b)| a == b)
+                .count();
+            let show = |b: &[u8]| String::from_utf8_lossy(&b[at.min(b.len())..]).into_owned();
+            problem(format!(
+                "player {who} received other text than was sent, from byte {at}:\n{}\n\
+                 ---- sent:\n{}",
+                show(received),
+                show(sent)
+            ));
+        }
+    }
+    let kept = fingerprints(&fs::read(world.root.join("recordings/1/1.rec")).unwrap());
+    if kept != recorded.pulses {
+        let at = kept
+            .iter()
+            .zip(&recorded.pulses)
+            .take_while(|(a, b)| a == b)
+            .count();
+        problem(format!(
+            "the recording's fingerprints differ from what was sent from pulse {at} of {} \
+             ({} sent)",
+            kept.len(),
+            recorded.pulses.len()
+        ));
+    }
+
+    for what in compare_replay(&world, &recorded.said, "1", |_| {}) {
+        problem(what);
+    }
+    if problems.is_empty() {
+        world.delete();
+    } else {
+        problems.push(format!("CONFORMANCE_SEED={seed}: {game:?}"));
+    }
+    problems
+}
+
+/// Record and replay games from `seed` on, in four at a time, for `seconds`; or one of each
+/// kind in `kinds` if there are no `seconds`.
+fn replay_games(
+    seed: u64,
+    lines: usize,
+    kinds: &[[Option<bool>; 3]],
+    seconds: Option<u64>,
+) -> Vec<String> {
+    type Job<'a> = Box<dyn FnOnce() -> Vec<String> + Send + 'a>;
+    let jobs: Vec<Job> = match seconds {
+        None => (kinds.iter().enumerate())
+            .map(|(i, want)| {
+                let seed = seed + i as u64;
+                Box::new(move || replay_game(seed, &Game::new(seed, lines, *want))) as Job
+            })
+            .collect(),
+        Some(seconds) => (0..4u64)
+            .map(|worker| {
+                Box::new(move || {
+                    let start = Instant::now();
+                    let (mut seed, mut problems) = (seed + worker * 1_000_000, Vec::new());
+                    while start.elapsed() < Duration::from_secs(seconds) && problems.is_empty() {
+                        let want = kinds[seed as usize % kinds.len()];
+                        problems.extend(replay_game(seed, &Game::new(seed, lines, want)));
+                        seed += 1;
+                    }
+                    problems
+                }) as Job
+            })
+            .collect(),
+    };
+    side_by_side(jobs).into_iter().flatten().collect()
+}
+
+fn number(name: &str) -> Option<u64> {
+    std::env::var(name)
+        .ok()
+        .map(|s| s.parse().expect("a number"))
+}
+
+/// Generated games, recorded: a god and a mortal, two mortals, crashes. The replay must end
+/// the same way, without doing anything else than the recording, and leave the same character
+/// files, without changing the game's folder. `REPLAY_SECONDS` plays games of up to 120 lines
+/// for that long.
+#[test]
+fn a_replay_repeats_the_game() {
+    let seed = number("CONFORMANCE_SEED").unwrap_or_else(|| now() as u64);
+    // Whether there is a god, a dropped connection, a crash.
+    let kinds = [
+        [Some(true), Some(false), Some(false)],
+        [Some(false), Some(false), Some(false)],
+        [None, Some(false), Some(true)],
+        [Some(true), Some(false), Some(true)],
+    ];
+    let problems = match number("REPLAY_SECONDS") {
+        None => replay_games(seed, 12, &kinds, None),
+        seconds => replay_games(seed, 120, &[[None, Some(false), None]], seconds),
+    };
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The same with a player whose connection drops, for 60 seconds or `REPLAY_SECONDS`. Whether
+/// the bug shows depends on when the server writes to the closed connection: it showed in 3
+/// of 15 such games.
+#[test]
+#[ignore = "a replay can diverge where a connection drops: a failed write is applied to the \
+            first write of its pulse (runner/native/timetravel.c)"]
+fn a_replay_repeats_a_game_with_a_dropped_connection() {
+    let seed = number("CONFORMANCE_SEED").unwrap_or_else(|| now() as u64);
+    let seconds = number("REPLAY_SECONDS").unwrap_or(60);
+    let kinds = [[None, Some(true), None]];
+    let problems = replay_games(seed, 40, &kinds, Some(seconds));
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// A recording with one byte changed, of what a player typed or of the clock, is not replayed
+/// as if it were the game. Nor is a replay that puts a save aside, from the right recording.
+#[test]
+fn a_changed_recording_or_replay_is_found_out() {
+    let world = World::new("replay-changed");
+    let session = Session {
+        seed: 1,
+        room: 3,
+        god: true,
+        lines: vec![
+            (1, "say abcdefgh".into()),
+            (0, format!("stat {}", NAMES[1])),
+        ],
+    };
+    let game = Game {
+        session,
+        drop: None,
+        crash: None,
+    };
+    let said = record(&world, &game).said;
+    assert_eq!(
+        compare_replay(&world, &said, "1", |_| {}),
+        Vec::<String>::new()
+    );
+
+    let runs = world.root.join("recordings");
+    let recording = fs::read(runs.join("1/1.rec")).unwrap();
+    let entries = entries(&recording);
+    // A letter of what the second player says, which the game repeats to them.
+    let typed = entries.iter().find_map(|(tag, _, at)| {
+        let found = recording[at.clone()]
+            .windows(8)
+            .position(|w| w == b"abcdefgh");
+        (*tag == b'R').then_some(at.start + found? + 2)
+    });
+    // The first time the clock moves by between 16 ms and 2 s: the last of its three bytes
+    // counts 16,384 microseconds, so this moves it by a second. The god's `stat` shows the
+    // time at which the second player came in.
+    let clock = entries
+        .iter()
+        .find(|(tag, _, at)| *tag == b'T' && at.len() == 4);
+    for (run, at, change) in [
+        ("2", typed, b'c' ^ b'x'),
+        ("3", clock.map(|c| c.2.end - 1), 0x40),
+    ] {
+        let at = at.expect("the byte to change");
+        let status = Command::new("cp")
+            .arg("-cR")
+            .arg(runs.join("1"))
+            .arg(runs.join(run))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let mut changed = recording.clone();
+        changed[at] ^= change;
+        fs::write(runs.join(run).join("1.rec"), changed).unwrap();
+        compare_replay(&world, &said, run, |_| {});
+        let replayed = fs::read_to_string(world.root.join(format!("replayed-{run}"))).unwrap();
+        assert!(
+            replayed.contains("did something else than the recording")
+                || replayed.contains("is not a recording"),
+            "byte {at} of recording {run}:\n{replayed}"
+        );
+    }
+
+    // The replay renames the second player's last save to a backup, as a broken save would.
+    let log = world.root.join("fileops");
+    let watch = format!("p/{}", NAMES[1]);
+    let library = fileops::library();
+    let with_fileops = |command: &mut Command| {
+        command
+            .env("TW_REPLAY_INSERT", library)
+            .env("FILEOPS_LOG", &log)
+            .env("FILEOPS_WATCH", &watch);
+    };
+    assert_eq!(
+        compare_replay(&world, &said, "1", with_fileops),
+        Vec::<String>::new()
+    );
+    let mut saves = fileops::read(&log)
+        .into_iter()
+        .filter(|op| op["op"] == "rename" && op["b"].as_str().is_some_and(|b| b.ends_with(&watch)));
+    let last = saves.next_back().expect("a save")["n"].as_u64().unwrap();
+    let broken = compare_replay(&world, &said, "1", |command| {
+        with_fileops(command);
+        command.env("FILEOPS_BREAK", last.to_string());
+    });
+    assert!(
+        broken
+            .iter()
+            .any(|p| p.starts_with("other character files")),
+        "{broken:?}"
+    );
     world.delete();
 }

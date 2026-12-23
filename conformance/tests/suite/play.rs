@@ -21,20 +21,20 @@ use conformance::server::{Client, Server, World, tail};
 use ephyra::prelude::*;
 use ephyra::{BoxGen, ReplayPoint, Source, check, check_shrinker};
 
-const NAMES: [&str; 2] = ["propplaya", "propplayb"];
+pub(crate) const NAMES: [&str; 2] = ["propplaya", "propplayb"];
 /// Where they start: the usual first room, two shops, and two rooms with monsters around.
 const ROOMS: [i32; 5] = [1800, 3010, 2628, 531, 532];
 const WORKERS: usize = 5;
 
 #[derive(Clone, Debug, PartialEq)]
-struct Session {
+pub(crate) struct Session {
     /// For the characters and the server's random numbers.
-    seed: u32,
-    room: usize,
+    pub(crate) seed: u32,
+    pub(crate) room: usize,
     /// Whether the first player is a god.
-    god: bool,
+    pub(crate) god: bool,
     /// Who types what, in Latin-1.
-    lines: Vec<(usize, String)>,
+    pub(crate) lines: Vec<(usize, String)>,
 }
 
 /// Words that mean something to the server.
@@ -185,7 +185,7 @@ fn line(g: &mut Source, god: bool) -> String {
     line
 }
 
-fn sessions(max: usize) -> BoxGen<Session> {
+pub(crate) fn sessions(max: usize) -> BoxGen<Session> {
     (move |g: &mut Source| {
         let god = g.int(0u8..=3) == 0;
         let len = g.int(1..=max);
@@ -269,7 +269,8 @@ fn the_server_is_confined() {
     world.delete();
 }
 
-fn enter<'w>(world: &'w World, session: &Session) -> (Server<'w>, Vec<Client>) {
+/// The two players' characters, in `world`.
+pub(crate) fn characters(world: &World, session: &Session) {
     for (i, name) in NAMES.iter().enumerate() {
         let mut g = Source::new(u64::from(session.seed) + i as u64, 30);
         let mut save = named(character(&mut g), name);
@@ -295,6 +296,10 @@ fn enter<'w>(world: &'w World, session: &Session) -> (Server<'w>, Vec<Client>) {
         }
         fs::write(world.save_path(name), save.encode()).unwrap();
     }
+}
+
+fn enter<'w>(world: &'w World, session: &Session) -> (Server<'w>, Vec<Client>) {
+    characters(world, session);
     let mut server = world.launch(Build::Sanitize, |command| {
         World::hurry(command, 200);
         command

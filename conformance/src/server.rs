@@ -479,6 +479,17 @@ impl Client {
         }
     }
 
+    /// Close the connection, as a player whose line drops.
+    pub fn hang_up(&mut self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        self.closed = true;
+    }
+
+    /// What has arrived, without the telnet commands.
+    pub fn received(&self) -> &[u8] {
+        &self.transcript
+    }
+
     pub fn transcript(&self) -> String {
         String::from_utf8_lossy(&self.transcript).into_owned()
     }

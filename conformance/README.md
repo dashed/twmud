@@ -16,6 +16,10 @@ EPHYRA_TESTS=100000 cargo test -p conformance saves      # more cases than the d
 cargo test -p conformance -- --ignored --nocapture no_command_overflows
 SWEEP_COMMANDS=group,buy cargo test -p conformance -- --ignored --nocapture no_command_overflows
 
+# Games recorded and replayed for ten minutes; then the ignored ones, with a dropped line
+REPLAY_SECONDS=600 cargo test -p conformance -- --nocapture a_replay_repeats_the_game
+cargo test -p conformance -- --ignored --nocapture a_replay_repeats_a_game_with
+
 # Two players type anything for ten minutes; then the shortest session for each problem
 PLAY_SECONDS=600 cargo test -p conformance -- --ignored --nocapture play_finds_no_bug
 PLAY_REPLAY=SEED:N cargo test -p conformance -- --ignored --nocapture play_finds_no_bug
@@ -37,7 +41,7 @@ need `everystate`.
 | `roundtrip` | Generated characters load in the server and come back the same after two logins; the server's own saves pass `tw check-saves` | the same codec, and the list of fields a login changes, below |
 | `save_trace` | Every file operation of the server is a step of `spec/save.spock`, also when a save fails, when the server is killed before any operation of a save, and when it crashes, for a mortal and for a god; so is what `tw` does with a crash save. The character is still there each time | `trace_fixed` in the spec, checked with `spock_trace` 0.18.0 |
 | `login` | Two players who log in, make, take over, keep and delete two characters in a random order only ever get where `spec/login/Login.tla` lets them: 15 walks of 60 steps | `Recording.cfg`, checked with `everystate conform` |
-| `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`) |
+| `replay` | From a step that spock rejects, the recorded pulse leads `tw replay --at` to a server that has done everything before that pulse and nothing after. A game of two players recorded with `tw serve --record`, with a god or not, and a crash or not, replays to the same end without doing anything else than the recording, leaves the same character files, and changes neither the game's folder nor the recording's copy of it. A recording with one byte changed, of what a player typed or of the clock, does not replay as the game; nor does a replay that puts a save aside | the log of the same replay without `--at`; the wrong step is made on purpose (`FILEOPS_BREAK`); for a game, what the players received, the files that `tw serve` left and how it said the server ended, and what the server sent, which `interpose/sent.c` keeps |
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
 | `game` | A mortal with a race that is not for players is as strong as a human; `@set race` refuses races the character cannot have; a gift to the orc lattimore changes him, not the giver; `create` makes rooms only inside the world, and at most 13,500 | the descriptions of patches 0053, 0054, 0055, 0057 and 0058, without which these fail |
 | `effects` (ignored until patch 0059) | After one, two or three logins, each timed effect in a save counts exactly once. When it wears off, is dispelled, or the character was away 24 hours, what it changed is as it was without it, and not after a little less than 24 hours. Race flags and worn items count as well, and a spell kept up with mana is not saved | a twin without the effects on the same server, read with a god's `stat` and in the next save |
@@ -102,6 +106,26 @@ Dispel magic clears sanctuary, fireshield, haste and some shields whatever gave 
 are left out of what it must leave. The effects avoid flags that stop a player or that the
 next command ends, and two things on one character never give the same flag, because ending
 one clears the flag even when another still gives it. Each run makes three cases.
+
+`replay` records sessions of `play` of up to 12 lines with `tw serve --record`, whose pulses
+take a quarter of a second, and replays them with `tw replay`. A replay writes to nobody, so
+what it sends cannot be compared. Instead a recording keeps, for each pulse, a fingerprint of
+what the game sent to whom and of how many random numbers it drew, and a replay stops where its
+own differs. `interpose/sent.c`, loaded into the recorded server, keeps what the server sends on
+each connection and works out the same fingerprints from the calls themselves: what it keeps
+must be what the players received, and its fingerprints must be those in the recording. To
+load it, `tw serve` runs with `--no-confine` in a sandbox of the test's own, which lets it write
+only in its directory. The crash is the first player typing `affects` with an effect in the
+save that no spell has: `do_affect` follows a null pointer. `tw serve` is then stopped while it
+waits to start the server again, so the files are as the crash left them. The last pulse,
+where the server stops or crashes, has no fingerprint, so what is sent there is compared with
+what the players received but not with the replay. A changed byte of what a player said, or of
+the clock (a second, which shows in a god's `stat`), must be reported; a byte that changes
+nothing the game shows could not be. A dropped connection can make a replay diverge: a
+recording says that a write failed but not which write, and a replay fails the first one of
+that pulse. Games with a dropped line are in an ignored test until that is fixed. What programs
+started by the server print is not recorded: here they are a shell and `cp`, which copies a
+god's save and prints nothing.
 
 `login` reads where a player is from the prompt on the screen, and leaves it to the spec
 where they should be. Together the walks must take every step of the spec and reach all 12
