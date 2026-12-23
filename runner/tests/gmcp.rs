@@ -401,10 +401,13 @@ impl Web {
             .insert("Origin", HeaderValue::from_str(origin).unwrap());
         let host = origin.trim_start_matches("http://");
         let stream = TcpStream::connect(host).unwrap();
-        stream
+        // The answer to the request may take its time on a busy machine.
+        stream.set_read_timeout(Some(PATIENCE)).unwrap();
+        let (socket, _) = tungstenite::client(request, stream).unwrap();
+        socket
+            .get_ref()
             .set_read_timeout(Some(Duration::from_millis(20)))
             .unwrap();
-        let (socket, _) = tungstenite::client(request, stream).unwrap();
         Page {
             socket,
             heard: Heard::default(),
