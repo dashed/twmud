@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, select, Screen } from '../web/text.js';
+import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, ROOMS_MAX } from '../web/map.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
@@ -51,6 +51,31 @@ test('colours, line ends and escape sequences', () => {
   assert.equal(select(PLAIN, '38;5;200;32').fg, 2, '256 colours are skipped whole');
   // An escape that never ends is dropped, not kept for ever.
   assert.equal(parse(`\x1b[${'1;'.repeat(40)}`, PLAIN, '').pending, '');
+});
+
+test('the login screens get colour, and lose no text', () => {
+  const marked = (text, whole = true) => dress(text, whole).filter(([, c]) => c !== '');
+  assert.deepEqual(marked('       @@       @!!!!!  ##  !!!!.com  ').map(([t, c]) => t + c),
+    ['@@f3', '@f3', '!!!!!f1', '##f11 bold', '!!!!f1']);
+  assert.deepEqual(marked('1) Human            2) Elf   ').map(([t]) => t), ['1)', '2)']);
+  assert.deepEqual(marked('0] Exit from Thieves World.').map(([t]) => t), ['0]']);
+  assert.deepEqual(marked('What is your sex? M)ale F)emale').map(([t]) => t), ['M)', 'F)']);
+  assert.deepEqual(marked('  STR=14,  INT=9').map(([t]) => t), ['14', '9']);
+  assert.deepEqual(marked('Wrong password.'), [['Wrong password.', 'f9 bold']]);
+  for (const ask of ['Password: ', 'Did I get that right, X (Y/N)? ', '*** PRESS RETURN: ', 'Behavior:']) {
+    assert.deepEqual(marked(ask, false), [[ask, 'ask']]);
+  }
+  // The rest of a line that is still coming may change what it is.
+  for (const part of ['  ####', '1) Hum', 'Welcome to ', 'Wrong']) assert.deepEqual(marked(part, false), []);
+  for (const plain of ['8/06/10 - Death no longer costs a level!', 'Hi there!!', '', '#']) assert.deepEqual(marked(plain), []);
+
+  const random = generator(11);
+  const bits = ['#', '@@', '!', ' ', '  ', '1)', '0]', 'M)', 'a', ':', '? ', '.com', "'?'", 'STR=', '7', '---', '<b>'];
+  for (let t = 0; t < 5000; t++) {
+    let text = '';
+    for (let i = random(12); i > 0; i--) text += bits[random(bits.length)];
+    for (const whole of [true, false]) assert.equal(dress(text, whole).map(([part]) => part).join(''), text);
+  }
 });
 
 test('a change of size keeps the end in view, and a player who scrolled back where they are', () => {

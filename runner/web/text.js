@@ -99,6 +99,37 @@ export function parse(text, style, pending) {
   return { pieces, style, pending: '' };
 }
 
+// The game sends all it shows before a character is in play without colour: the greeting,
+// making a character, the menu. These give it some: [text, classes] for each part of a line.
+// `whole` is false for a line that has no end yet, which is dressed only if it asks something.
+const MENU = /^0\] Exit from /; // the first line of the menu's choices, also after `quit`
+const ASKS = /([:?]|\(Y\/N\)\?) *$/;
+const REFUSES = /^(Illegal|Invalid|Wrong|Sorry|Too many|Passwords don't|That's not|That (is|was) (not|an))\b/;
+const ART = { '#': 'f11 bold', '@': 'f3', '!': 'f1' };
+// "1) Human", "0] Exit", "M)ale", 'type "?"' and "STR=14".
+const CHOICES = /(?<=^|\s)(?:\d{1,2}[)\]](?= )|[A-Z]\)(?=[a-z]))|(?<=')[A-Z?](?=')|(?<=\b[A-Z]{3}=)\d+/g;
+
+export function dress(text, whole) {
+  const line = text.trim();
+  if (!whole) return ASKS.test(text) ? [[text, 'ask']] : [[text, '']];
+  if (/^[\s#@!]*[#@!]{2}[\s#@!]*(\.\w+)?$/.test(line)) {
+    return (text.match(/#+|@+|!+|[^#@!]+/g) ?? []).map((run) => [run, ART[run[0]] ?? '']);
+  }
+  if (/^-{5,}$/.test(line) || /^\[.*\]$/.test(line)) return [[text, 'f8']];
+  if (REFUSES.test(line)) return [[text, 'f9 bold']];
+  if (/^Welcome to /.test(line)) return [[text, 'f11 bold']];
+  if (/^\S.*:$/.test(text)) return [[text, 'f15 bold']];
+  const parts = [];
+  let at = 0;
+  for (const { 0: choice, index } of text.matchAll(CHOICES)) {
+    if (index > at) parts.push([text.slice(at, index), '']);
+    parts.push([choice, 'f14 bold']);
+    at = index + choice.length;
+  }
+  if (at < text.length) parts.push([text.slice(at), '']);
+  return parts;
+}
+
 export class Screen {
   // `output` holds the lines; `onLine` is told the plain text of each finished line.
   constructor(output, { onLine = () => {}, onScroll = () => {} } = {}) {
@@ -110,6 +141,7 @@ export class Screen {
     this.line = null;
     this.plain = '';
     this.length = 0;
+    this.login = true; // no character is in play: the page gives the text its colours
     this.following = true; // the player is at the end, and stays there as text comes
     this.size = '';
     output.addEventListener('scroll', () => {
@@ -149,6 +181,7 @@ export class Screen {
       if (piece.end) this.endLine();
       else this.add(piece.text, classes(piece.style));
     }
+    this.dress(false);
     this.trim();
     if (follow) this.toEnd();
     else this.onScroll(false);
@@ -183,6 +216,13 @@ export class Screen {
       this.add(text.slice(room), className);
       return;
     }
+    this.put(text, className);
+    this.length += text.length;
+    this.plain += text;
+  }
+
+  // Text at the end of the line there is, joined to what has the same classes.
+  put(text, className) {
     const last = this.line.lastChild;
     if (last && last.nodeType === Node.ELEMENT_NODE && last.className === className) {
       last.append(text);
@@ -195,11 +235,21 @@ export class Screen {
       span.textContent = text;
       this.line.append(span);
     }
-    this.length += text.length;
-    this.plain += text;
+  }
+
+  // Colour the line, unless the game has done so or part of it is dressed already.
+  dress(whole) {
+    const text = this.line?.firstChild;
+    if (!this.login || !text || text !== this.line.lastChild || text.nodeType !== Node.TEXT_NODE) return;
+    const parts = dress(text.data, whole);
+    if (parts.every(([, className]) => className === '')) return;
+    this.line.replaceChildren();
+    for (const [part, className] of parts) this.put(part, className);
   }
 
   endLine() {
+    if (MENU.test(this.plain)) this.login = true;
+    this.dress(true);
     if (!this.line) {
       // An empty line keeps its height.
       this.line = document.createElement('div');

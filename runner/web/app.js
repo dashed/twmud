@@ -308,6 +308,7 @@ function askAgain() {
 }
 
 function gmcp(body) {
+  screen.login = false; // the game sends these about a character in play only
   const space = body.indexOf(' ');
   const name = (space < 0 ? body : body.slice(0, space)).toLowerCase();
   let data = null;
@@ -342,6 +343,7 @@ function connect() {
   }
   ui.reconnect.hidden = true;
   leaveGame();
+  screen.login = true;
   gmcpOn = false;
   setStatus('Connecting…', 'connecting');
   // A public page is https, and who may play was settled before it was served.

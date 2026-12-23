@@ -307,6 +307,7 @@ body {
 
 .line { min-height: 1.5em; }
 .echo { color: var(--accent-strong); }
+.ask { color: var(--accent); font-weight: 700; }
 .note {
   color: var(--muted);
   font-family: var(--ui);
