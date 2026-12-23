@@ -10,13 +10,22 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # With -o pipefail, so that a failing command before `| tee` fails its step.
+    shell: bash
+
+# A newer push cancels the run of the one before it, except on main, where every run
+# finishes so that it is known whether main is green; GitHub queues only the newest.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   RUSTUP_TOOLCHAIN: "1.100.1"
   CARGO_TERM_COLOR: always
+  # The model checkers, from npm, which ships their Linux binaries.
+  MODEL_CHECKERS: spock-cli@0.18.0 everystate@0.4.6
 
 jobs:
   rust:
@@ -63,7 +72,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: npm install --global --no-audit --no-fund spock-cli@0.18.0 everystate@0.4.6
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
       - run: spock fmt --check spec
       - run: spock check spec --no-cache --quiet
       - name: The login model, with the exit codes in spec/README.md
@@ -82,3 +91,54 @@ jobs:
             fi
             echo "$cfg breaks $rule, as it says"
           done
+
+  conformance:
+    name: Conformance on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      - run: cargo test -p conformance --locked --no-run
+      - name: Run the conformance tests that Linux can run
+        run: cargo test -p conformance --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/conformance.txt"
+        env:
+          TMPDIR: ${{ runner.temp }}
+      # A green tick here is not the whole suite: say what was left out.
+      - name: What ran, and what was left out
+        if: always()
+        run: |
+          out="$RUNNER_TEMP/conformance.txt"
+          ran=$(grep -cE '^test .* \.\.\. (ok|FAILED)$' "$out" || true)
+          # Ignored here with a reason that starts "macOS only", or in a file built on macOS only.
+          mac=$(sed -nE 's/^test (.*) \.\.\. ignored, (macOS only.*)$/- `\1`: \2/p' "$out")
+          for file in conformance/tests/suite/*.rs; do
+            grep -q '^#!\[cfg(target_os = "macos")\]' "$file" || continue
+            mac+=$'\n'$(awk -v m="$(basename "$file" .rs)" '
+              /^#\[test\]/ { test = 1; next }
+              test && /^fn / { sub(/^fn /, ""); sub(/\(.*/, ""); test = 0
+                print "- `" m "::" $0 "`: macOS only, as is all of " m ".rs" }' "$file")
+          done
+          mac=$(grep . <<< "$mac" || true)
+          other=$(sed -nE '/macOS only/d; s/^test (.*) \.\.\. ignored, (.*)$/- `\1`: \2/p' "$out")
+          {
+            echo "### Conformance on Linux"
+            echo "$ran tests ran. $(grep -c . <<< "$mac") were left out because they need macOS:"
+            echo "$mac"
+            echo "$(grep -c . <<< "$other") more are ignored on every machine:"
+            echo "$other"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # Generated characters only, and of those only the servers' logs.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-logs
+          path: |
+            ${{ runner.temp }}/tw-conf-*/output
+            ${{ runner.temp }}/tw-conf-*/logs/
+          if-no-files-found: ignore
+          retention-days: 7
