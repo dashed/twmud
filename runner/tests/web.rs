@@ -207,6 +207,7 @@ fn the_page_is_served_with_a_strict_policy() {
         "/app.js",
         "/map.js",
         "/text.js",
+        "/walk.js",
         "/style.css",
         "/icon.svg",
     ] {

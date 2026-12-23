@@ -14,13 +14,26 @@
 //
 // The server gives no number for a room that cannot be told from another (mazes), and no
 // room at all where the character cannot see. Neither is placed: the map says so instead.
+// Nor does it say where a closed door leads, or an exit into the dark. The map keeps what it
+// was told of the same exit before.
+//
+// Ways. Some rooms are left by no exit: a coach rides on by itself, a word opens a portal. A
+// room keeps such ways, each with the line that the player typed, or none where the room
+// carries them on. walk.js finds them out and walks them.
+//
+// Marks. The player can write a note on a room, and mark it as dangerous: no path goes
+// through it.
 //
 // Memory. Each character's map is kept in this browser's localStorage, at most ROOMS_MAX
-// rooms each (the oldest seen go first) and CHARACTERS_MAX characters (the longest unplayed
-// goes). What is read back is checked like anything else from outside.
+// rooms each (the oldest seen go first, and those that the player marked last) and
+// CHARACTERS_MAX characters (the longest unplayed goes). What is read back is checked like
+// anything else from outside.
 
 export const ROOMS_MAX = 3000;
 export const CHARACTERS_MAX = 6;
+export const NOTE_MAX = 200;
+export const WAYS_MAX = 8;
+const LINE_MAX = 80;
 const NAME_MAX = 160;
 const DOOR_MAX = 40;
 const COORD_MAX = 100000;
@@ -35,6 +48,35 @@ const BACK = { n: 's', e: 'w', s: 'n', w: 'e', u: 'd', d: 'u' };
 const isRoomNumber = (n) => Number.isInteger(n) && n >= 0 && n < 1e7;
 const isCoord = (n) => Number.isInteger(n) && Math.abs(n) <= COORD_MAX;
 const text = (s, max) => (typeof s === 'string' ? s.slice(0, max) : '');
+
+// What a step costs, in steps. A room that carries the player on takes a while. A door that
+// did not open is tried again only when there is no other way.
+const DOOR_COST = 3;
+const STUCK_COST = 1000;
+const LINE_COST = 3;
+const WAIT_COST = 30;
+
+// The word that opens a closed exit's door, or null: it goes into a command.
+export const doorWord = (exit) => (/^[A-Za-z]{1,40}$/.test(exit.door ?? '') ? exit.door : null);
+
+// A command that the map may type again: one line of what can be typed. Else null.
+export function readLine(line) {
+  if (typeof line !== 'string') return null;
+  const clean = line.trim();
+  return clean !== '' && clean.length <= LINE_MAX && !/\p{Cc}/u.test(clean) ? clean : null;
+}
+
+// The line of a way: one that may be typed, or '' where the room carries the player on.
+const isLine = (line) => line === '' || (typeof line === 'string' && readLine(line) === line);
+
+// A room's ways, as [{line, to}].
+function readWays(ways) {
+  if (!Array.isArray(ways)) return [];
+  return ways
+    .filter((way) => way && isRoomNumber(way.to) && isLine(way.line))
+    .slice(0, WAYS_MAX)
+    .map(({ line, to }) => ({ line, to }));
+}
 
 // The exits of a Room.Info message, or of a stored room, as {dir: {to, door, closed}}.
 export function readExits(exits) {
@@ -56,7 +98,8 @@ const cell = (part, x, y, z) => `${part}:${x},${y},${z}`;
 
 export class Atlas {
   constructor() {
-    this.rooms = new Map(); // number -> {num, name, part, x, y, z, exits, seen}
+    // number -> {num, name, part, x, y, z, exits, seen, note, danger, ways}
+    this.rooms = new Map();
     this.parts = 0; // parts of the map so far
     this.cells = new Map(); // cell -> number
     this.clock = 0;
@@ -86,12 +129,19 @@ export class Atlas {
     const name = text(info.name, NAME_MAX);
     let room = this.rooms.get(info.num);
     if (room) {
+      for (const dir of DIRECTIONS) {
+        if (exits[dir] && exits[dir].to === undefined && room.exits[dir]?.to !== undefined) {
+          exits[dir].to = room.exits[dir].to;
+        }
+      }
       room.name = name;
       room.exits = exits;
       room.seen = ++this.clock;
       return room;
     }
-    room = { num: info.num, name, part: 0, x: 0, y: 0, z: 0, exits, seen: ++this.clock };
+    room = {
+      num: info.num, name, part: 0, x: 0, y: 0, z: 0, exits, seen: ++this.clock, note: '', danger: false, ways: [],
+    };
     const [part, x, y, z, dir] = this.spot(room, this.rooms.get(from));
     room.part = part;
     Object.assign(room, this.nearestFree(part, x, y, z, dir));
@@ -144,47 +194,108 @@ export class Atlas {
     return { x: x + 200, y, z };
   }
 
-  // Keep at most ROOMS_MAX rooms: forget the longest unseen, never `keep`.
+  // Keep at most ROOMS_MAX rooms: forget the longest unseen, never `keep`, and those with a
+  // mark of the player's only when there are no others.
   bound(keep) {
     if (this.rooms.size <= ROOMS_MAX) return;
-    const oldest = [...this.rooms.values()].sort((a, b) => a.seen - b.seen);
+    const marked = (room) => Number(room.note !== '' || room.danger || room.ways.length > 0);
+    const oldest = [...this.rooms.values()].sort((a, b) => marked(a) - marked(b) || a.seen - b.seen);
     for (const room of oldest.slice(0, this.rooms.size - ROOMS_MAX + Math.floor(ROOMS_MAX / 20))) {
       if (room !== keep) this.forget(room);
     }
   }
 
-  // The directions that lead from room `from` to room `to` through known open exits, or null.
-  path(from, to, limit = 200) {
+  // Remember that `line`, or no line at all, leads from one room to another. The same line
+  // leads to one room only: the last it was seen to.
+  addWay(from, line, to) {
+    const room = this.rooms.get(from);
+    if (!room || !isRoomNumber(to) || !isLine(line)) return false;
+    this.dropWay(from, line);
+    room.ways = [...room.ways, { line, to }].slice(-WAYS_MAX);
+    return true;
+  }
+
+  dropWay(from, line) {
+    const room = this.rooms.get(from);
+    if (room) room.ways = room.ways.filter((way) => way.line !== line);
+  }
+
+  // The steps that can be taken from a room, each to a room on the map: {from, to, cost} and
+  // the exit's `dir` or a way's `line`.
+  steps(room, stuck) {
+    const steps = [];
+    for (const dir of DIRECTIONS) {
+      const exit = room.exits[dir];
+      if (!exit || (exit.closed && doorWord(exit) === null)) continue;
+      const cost = !exit.closed ? 1 : stuck.has(`${room.num}${dir}`) ? STUCK_COST : DOOR_COST;
+      steps.push({ from: room.num, to: exit.to, cost, dir });
+    }
+    for (const { line, to } of room.ways) {
+      steps.push({ from: room.num, to, cost: line === '' ? WAIT_COST : LINE_COST, line });
+    }
+    return steps.filter((step) => this.rooms.has(step.to));
+  }
+
+  // The best way from room `from` to room `to`, as steps, or null when there is none. It
+  // goes through no dangerous room, unless `dangers` is set. `stuck` has the doors that did
+  // not open, each as the room's number and the direction.
+  path(from, to, { stuck = new Set(), dangers = false } = {}) {
     if (from === to || !this.rooms.has(from) || !this.rooms.has(to)) return null;
-    const came = new Map([[from, null]]);
-    let frontier = [from];
-    for (let depth = 0; frontier.length > 0 && depth < limit; depth++) {
-      const next = [];
-      for (const num of frontier) {
-        const room = this.rooms.get(num);
-        for (const dir of DIRECTIONS) {
-          const exit = room.exits[dir];
-          if (!exit || exit.closed || exit.to === undefined || came.has(exit.to)) continue;
-          if (!this.rooms.has(exit.to)) continue;
-          came.set(exit.to, [num, dir]);
-          if (exit.to === to) {
-            const steps = [];
-            for (let at = to; at !== from; at = came.get(at)[0]) steps.push(came.get(at)[1]);
-            return steps.reverse();
-          }
-          next.push(exit.to);
-        }
+    const best = new Map([[from, { cost: 0, step: null }]]); // the best way found to each
+    const open = new Set([from]);
+    while (open.size > 0) {
+      let at = null;
+      for (const num of open) if (at === null || best.get(num).cost < best.get(at).cost) at = num;
+      if (at === to) {
+        const steps = [];
+        for (let step = best.get(to).step; step; step = best.get(step.from).step) steps.push(step);
+        return steps.reverse();
       }
-      frontier = next;
+      open.delete(at);
+      for (const step of this.steps(this.rooms.get(at), stuck)) {
+        if (this.rooms.get(step.to).danger && !dangers) continue;
+        const cost = best.get(at).cost + step.cost;
+        if (best.has(step.to) && best.get(step.to).cost <= cost) continue;
+        best.set(step.to, { cost, step });
+        open.add(step.to);
+      }
     }
     return null;
+  }
+
+  // The levels of a part that have rooms, from the lowest.
+  levels(part) {
+    const levels = new Set();
+    for (const room of this.rooms.values()) if (room.part === part) levels.add(room.z);
+    return [...levels].sort((a, b) => a - b);
+  }
+
+  // The parts of the map, the last visited first: {part, rooms, name, seen}, with the name of
+  // the room that it began with.
+  places() {
+    const places = new Map();
+    for (const room of this.rooms.values()) {
+      const place = places.get(room.part) ?? { part: room.part, rooms: 0, name: room.name, seen: 0 };
+      places.set(room.part, place);
+      place.rooms++;
+      place.seen = Math.max(place.seen, room.seen);
+      if (room.x === 0 && room.y === 0 && room.z === 0) place.name = room.name;
+    }
+    return [...places.values()].sort((a, b) => b.seen - a.seen);
   }
 
   toJSON() {
     return {
       v: 1,
       clock: this.clock,
-      rooms: [...this.rooms.values()].map((r) => [r.num, r.name, r.part, r.x, r.y, r.z, r.exits, r.seen]),
+      rooms: [...this.rooms.values()].map((r) => {
+        const marks = {};
+        if (r.note !== '') marks.note = r.note;
+        if (r.danger) marks.danger = true;
+        if (r.ways.length > 0) marks.ways = r.ways;
+        const room = [r.num, r.name, r.part, r.x, r.y, r.z, r.exits, r.seen];
+        return Object.keys(marks).length > 0 ? [...room, marks] : room;
+      }),
     };
   }
 
@@ -193,11 +304,16 @@ export class Atlas {
     if (!data || data.v !== 1 || !Array.isArray(data.rooms)) return atlas;
     for (const entry of data.rooms.slice(0, ROOMS_MAX)) {
       if (!Array.isArray(entry)) continue;
-      const [num, name, part, x, y, z, exits, seen] = entry;
+      const [num, name, part, x, y, z, exits, seen, marks] = entry;
       if (!isRoomNumber(num) || atlas.rooms.has(num) || !isRoomNumber(part)) continue;
       if (!isCoord(x) || !isCoord(y) || !isCoord(z) || !atlas.free(part, x, y, z)) continue;
-      const room = { num, name: text(name, NAME_MAX), part, x, y, z, exits: readExits(exits), seen: 0 };
-      room.seen = Number.isSafeInteger(seen) ? seen : 0;
+      const room = {
+        num, name: text(name, NAME_MAX), part, x, y, z, exits: readExits(exits),
+        seen: Number.isSafeInteger(seen) ? seen : 0,
+        note: text(marks?.note, NOTE_MAX),
+        danger: marks?.danger === true,
+        ways: readWays(marks?.ways),
+      };
       atlas.place(room);
     }
     atlas.clock = Math.max(0, ...[...atlas.rooms.values()].map((r) => r.seen));
@@ -270,6 +386,8 @@ const CELL = 44;
 const BOX = 22;
 const ZOOM_MIN = 0.35;
 const ZOOM_MAX = 3;
+const CLICK_MOVES = 6; // a pointer that moves less than this many pixels clicks
+const HOLD = 500; // a finger held this long asks for a room's details, in milliseconds
 
 function make(name, attributes = {}, parent = null) {
   const element = document.createElementNS(SVG, name);
@@ -279,11 +397,13 @@ function make(name, attributes = {}, parent = null) {
 }
 
 export class MapView {
-  // `onPick` is told the number of a room that was clicked.
-  constructor(container, svg, { onPick = () => {}, onView = () => {} } = {}) {
+  // `onPick` is told the number of a room that was clicked, `onDetails` that of one that was
+  // clicked with the right button or held, and `onView` that something else is shown.
+  constructor(container, svg, { onPick = () => {}, onDetails = () => {}, onView = () => {} } = {}) {
     this.container = container;
     this.svg = svg;
     this.onPick = onPick;
+    this.onDetails = onDetails;
     this.onView = onView;
     this.scale = 1;
     this.x = 0; // the screen position of the grid's origin
@@ -292,6 +412,8 @@ export class MapView {
     this.here = null;
     this.level = null;
     this.part = null;
+    this.following = true; // the map keeps to the character, until the player moves it
+    this.picked = null; // the room whose details are shown
     const defs = make('defs', {}, svg);
     const arrow = make('marker', {
       id: 'arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse',
@@ -305,16 +427,57 @@ export class MapView {
     this.listen();
   }
 
-  // Draw the rooms of `here`'s part and level; with `here` null, keep the last place.
+  // Draw the map with the character in `here`, or, with null, where the map cannot tell. It
+  // goes to them when they have moved; otherwise it stays with what the player looks at.
   show(atlas, here) {
+    const moved = here !== null && here.num !== this.here?.num;
     this.atlas = atlas;
     this.here = here;
-    if (here) {
-      this.part = here.part;
-      this.level = here.z;
+    if (moved) this.follow();
+    else this.draw();
+  }
+
+  // Back to the character.
+  follow() {
+    if (this.here) {
+      this.part = this.here.part;
+      this.level = this.here.z;
     }
     this.draw();
-    if (here) this.centre(true);
+    this.centre(true);
+  }
+
+  // Look at another part or level: at the same place if it has a room in view, else at the
+  // room seen last there.
+  look(part, level = null) {
+    const seen = [...this.atlas.rooms.values()]
+      .filter((room) => room.part === part && (level === null || room.z === level))
+      .sort((a, b) => b.seen - a.seen);
+    if (seen.length === 0) return;
+    const stay = part === this.part;
+    this.part = part;
+    this.level = seen[0].z;
+    this.following = false;
+    this.draw();
+    const [w, h] = this.size();
+    const inView = ({ x, y }) => {
+      const [px, py] = [this.x + x * CELL * this.scale, this.y + y * CELL * this.scale];
+      return px >= 0 && px <= w && py >= 0 && py <= h;
+    };
+    if (!stay || !seen.some((room) => room.z === this.level && inView(room))) this.goTo(seen[0]);
+    this.onView(this);
+  }
+
+  // The next level up (1) or down (-1) that has rooms, or null.
+  next(by) {
+    if (!this.atlas || this.part === null) return null;
+    const levels = this.atlas.levels(this.part).filter((z) => (z - this.level) * by > 0);
+    return levels.length === 0 ? null : by > 0 ? levels[0] : levels[levels.length - 1];
+  }
+
+  pick(num) {
+    this.picked = num;
+    this.draw();
   }
 
   // Show nothing, as before any room.
@@ -323,6 +486,8 @@ export class MapView {
     this.here = null;
     this.part = null;
     this.level = null;
+    this.following = true;
+    this.picked = null;
     this.draw();
   }
 
@@ -384,11 +549,29 @@ export class MapView {
     for (const room of atlas.rooms.values()) {
       if (!on(room)) continue;
       const [cx, cy] = centre(room);
+      for (const { to } of room.ways) {
+        const other = atlas.rooms.get(to);
+        if (!on(other)) continue;
+        const [ox, oy] = centre(other);
+        make('path', { d: `M${cx} ${cy}Q${(cx + ox) / 2 + (oy - cy) / 4} ${(cy + oy) / 2 - (ox - cx) / 4} ${ox} ${oy}`, class: 'link way', 'marker-end': 'url(#arrow)' }, links);
+      }
+    }
+    for (const room of atlas.rooms.values()) {
+      if (!on(room)) continue;
+      const [cx, cy] = centre(room);
       const here = this.here && room.num === this.here.num;
-      const group = make('g', { class: here ? 'room here' : 'room', 'data-num': room.num }, rooms);
-      make('title', {}, group).textContent = room.name;
-      if (here) make('circle', { cx, cy, r: BOX * 0.95, class: 'here-ring' }, group);
+      const kinds = ['room', here ? 'here' : '', room.danger ? 'danger' : '', room.num === this.picked ? 'picked' : ''];
+      const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, rooms);
+      const ways = room.ways.map(({ line, to }) => `${line || 'carried on'} → ${atlas.rooms.get(to)?.name ?? 'a room not on the map'}`);
+      make('title', {}, group).textContent = [room.name, room.danger ? 'Dangerous' : '', room.note, ...ways].filter(Boolean).join('\n');
+      if (here || room.num === this.picked) make('circle', { cx, cy, r: BOX * 0.95, class: 'ring' }, group);
       make('rect', { x: cx - BOX / 2, y: cy - BOX / 2, width: BOX, height: BOX, rx: 4, class: 'box' }, group);
+      if (room.danger) make('path', { d: `M${cx} ${cy - 5}V${cy + 1}M${cx} ${cy + 5}V${cy + 5}`, class: 'danger-mark' }, group);
+      if (room.note !== '') make('circle', { cx: cx - BOX / 2 + 5, cy: cy - BOX / 2 + 5, r: 2.5, class: 'note-mark' }, group);
+      if (room.ways.length > 0) {
+        const [x, y] = [cx + BOX / 2 - 5, cy + BOX / 2 - 5];
+        make('path', { d: `M${x} ${y - 3.5}L${x + 3.5} ${y}L${x} ${y + 3.5}L${x - 3.5} ${y}z`, class: 'way-mark' }, group);
+      }
       if (room.exits.u) this.updown(group, cx, cy, 'u', room.exits.u);
       if (room.exits.d) this.updown(group, cx, cy, 'd', room.exits.d);
     }
@@ -423,8 +606,13 @@ export class MapView {
   }
 
   centre(smooth = false) {
-    const room = this.here;
-    if (!room) return;
+    if (!this.here) return;
+    this.goTo(this.here, smooth);
+    this.following = true;
+  }
+
+  // Put a room in the middle.
+  goTo(room, smooth = false) {
     const [w, h] = this.size();
     this.x = w / 2 - room.x * CELL * this.scale;
     this.y = h / 2 - room.y * CELL * this.scale;
@@ -443,6 +631,7 @@ export class MapView {
   }
 
   pan(dx, dy) {
+    this.following = false;
     this.x += dx;
     this.y += dy;
     this.apply(false);
@@ -452,12 +641,40 @@ export class MapView {
     const pointers = new Map();
     let moved = 0;
     let pinch = null;
+    let held = null;
     const svg = this.svg;
+    const roomAt = (event) => {
+      const room = document.elementFromPoint(event.clientX, event.clientY)?.closest('.room');
+      return room && svg.contains(room) ? Number(room.getAttribute('data-num')) : null;
+    };
+    // A click with the right button, or a finger held still: not a click any more.
+    const details = (event) => {
+      clearTimeout(held);
+      const num = roomAt(event);
+      if (num === null) return false;
+      moved = Infinity;
+      this.onDetails(num);
+      return true;
+    };
+    svg.addEventListener('contextmenu', (event) => {
+      if (details(event)) event.preventDefault();
+    });
+    // The details can open under the finger: lifting it must press nothing there. The end of
+    // a touch goes to what it began on, which a redrawn map does not have any more.
+    svg.addEventListener('touchstart', ({ target }) => {
+      target.addEventListener('touchend', (event) => {
+        if (moved === Infinity) event.preventDefault();
+      }, { once: true, passive: false });
+    }, { passive: true });
     svg.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       svg.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, [event.clientX, event.clientY]);
-      if (pointers.size === 1) moved = 0;
+      clearTimeout(held);
+      if (pointers.size === 1) {
+        moved = 0;
+        if (event.pointerType !== 'mouse') held = setTimeout(() => details(event), HOLD);
+      }
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinch = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -470,8 +687,10 @@ export class MapView {
       const dy = event.clientY - last[1];
       pointers.set(event.pointerId, [event.clientX, event.clientY]);
       moved += Math.abs(dx) + Math.abs(dy);
+      if (moved >= CLICK_MOVES) clearTimeout(held);
       if (pointers.size === 1) {
-        this.pan(dx, dy);
+        // A hand is never quite still: a click moves nothing.
+        if (moved >= CLICK_MOVES) this.pan(dx, dy);
       } else if (pointers.size === 2 && pinch) {
         const [a, b] = [...pointers.values()];
         const distance = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -483,10 +702,11 @@ export class MapView {
     const up = (event) => {
       if (!pointers.has(event.pointerId)) return;
       pointers.delete(event.pointerId);
+      clearTimeout(held);
       if (pointers.size < 2) pinch = null;
-      if (event.type === 'pointerup' && pointers.size === 0 && moved < 6) {
-        const room = document.elementFromPoint(event.clientX, event.clientY)?.closest('.room');
-        if (room && svg.contains(room)) this.onPick(Number(room.getAttribute('data-num')));
+      if (event.type === 'pointerup' && pointers.size === 0 && moved < CLICK_MOVES) {
+        const num = roomAt(event);
+        if (num !== null) this.onPick(num);
       }
     };
     svg.addEventListener('pointerup', up);
@@ -508,14 +728,27 @@ export class MapView {
         '+': () => this.zoom(1.25),
         '=': () => this.zoom(1.25),
         '-': () => this.zoom(0.8),
-        c: () => this.centre(true),
-        C: () => this.centre(true),
+        c: () => this.follow(),
+        C: () => this.follow(),
+        PageUp: () => this.next(1) !== null && this.look(this.part, this.next(1)),
+        PageDown: () => this.next(-1) !== null && this.look(this.part, this.next(-1)),
       };
       if (keys[event.key]) {
         event.preventDefault();
         keys[event.key]();
       }
     });
-    new ResizeObserver(() => this.centre(false)).observe(svg);
+    let size = this.size();
+    new ResizeObserver(() => {
+      const [w, h] = this.size();
+      const [w0, h0] = size;
+      size = [w, h];
+      if (this.following) this.centre(false);
+      else if (w > 0 && w0 > 0) {
+        this.x += (w - w0) / 2;
+        this.y += (h - h0) / 2;
+        this.apply(false);
+      }
+    }).observe(svg);
   }
 }

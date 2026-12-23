@@ -53,14 +53,35 @@
       <p class="place-zone" id="place-zone"></p>
       <h2 class="place-name" id="place-name">Not in the game</h2>
       <p class="place-exits" id="place-exits"></p>
+      <p class="place-marks" id="place-marks" hidden></p>
+      <button type="button" class="button place-edit" id="place-edit" aria-controls="details" hidden>Note</button>
       <p class="place-note" id="place-note" role="status"></p>
+      <div class="offer" id="offer" role="status" hidden>
+        <p class="offer-text" id="offer-text"></p>
+        <button type="button" class="button" id="offer-yes">Remember</button>
+        <button type="button" class="button" id="offer-no">No</button>
+      </div>
     </div>
-    <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Map of the rooms you have been in. Arrow keys move it, plus and minus zoom, C centres on you.">
+    <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Map of the rooms you have been in. Arrow keys move it, plus and minus zoom, Page Up and Page Down change the level, C centres on you.">
       <svg class="map-svg" id="map-svg" aria-hidden="true"></svg>
       <p class="map-empty" id="map-empty">The map fills in as you walk.</p>
     </div>
+    <section class="details" id="details" aria-labelledby="details-name" hidden>
+      <h3 class="details-name" id="details-name"></h3>
+      <button type="button" class="button icon details-close" id="details-close" aria-label="Close">×</button>
+      <label class="details-label" for="details-note">Note</label>
+      <input class="details-note" id="details-note" type="text" autocomplete="off" enterkeyhint="done">
+      <label class="details-check"><input type="checkbox" id="details-danger"> Dangerous: never walk through it</label>
+      <ul class="details-ways" id="details-ways" aria-label="Ways that are no exits"></ul>
+      <button type="button" class="button details-walk" id="details-walk">Walk here</button>
+    </section>
     <div class="map-tools">
-      <span class="map-level" id="map-level"></span>
+      <select class="map-place" id="map-place" aria-label="Part of the map" hidden></select>
+      <span class="map-levels">
+        <button type="button" class="button icon" id="level-down" aria-label="One level down">▾</button>
+        <span class="map-level" id="map-level"></span>
+        <button type="button" class="button icon" id="level-up" aria-label="One level up">▴</button>
+      </span>
       <span class="spacer"></span>
       <button type="button" class="button icon" id="zoom-out" aria-label="Zoom out">−</button>
       <button type="button" class="button icon" id="zoom-in" aria-label="Zoom in">+</button>

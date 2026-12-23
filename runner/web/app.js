@@ -6,11 +6,10 @@
 
 import { keyed } from './access.js';
 import { Screen } from './text.js';
-import { Atlas, Memory, MapView, WORDS, DIRECTIONS } from './map.js';
+import { Atlas, Memory, MapView, WORDS, DIRECTIONS, NOTE_MAX } from './map.js';
+import { Trail, VOID, Walker } from './walk.js';
 
 const HISTORY_MAX = 200;
-const WALK_STEP_WAIT = 4000;
-const WALK_MAX = 60;
 const SUPPORTS = 'Core.Supports.Set ["Char 1","Room 1"]';
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
 
@@ -31,11 +30,27 @@ const ui = {
   zone: $('place-zone'),
   name: $('place-name'),
   exits: $('place-exits'),
+  marks: $('place-marks'),
+  edit: $('place-edit'),
   note: $('place-note'),
+  offer: $('offer'),
+  offerText: $('offer-text'),
+  offerYes: $('offer-yes'),
+  offerNo: $('offer-no'),
+  details: $('details'),
+  detailsName: $('details-name'),
+  detailsClose: $('details-close'),
+  detailsNote: $('details-note'),
+  detailsDanger: $('details-danger'),
+  detailsWays: $('details-ways'),
+  detailsWalk: $('details-walk'),
   map: $('map'),
   svg: $('map-svg'),
   mapEmpty: $('map-empty'),
+  place: $('map-place'),
   level: $('map-level'),
+  levelDown: $('level-down'),
+  levelUp: $('level-up'),
   zoomIn: $('zoom-in'),
   zoomOut: $('zoom-out'),
   centre: $('centre'),
@@ -83,6 +98,8 @@ const screen = new Screen(ui.output, {
   onLine: (line) => {
     // tw's own line after a rewind: the game has moved, so ask it for everything again.
     if (/^\*\*\* (went back |undone: )/.test(line)) askAgain();
+    // The first choice of the game's menu.
+    if (line === '0] Exit from Thieves World.') outOfPlay();
   },
   onScroll: (atEnd) => {
     ui.latest.hidden = atEnd;
@@ -100,7 +117,17 @@ let character = null;
 let atlas = new Atlas();
 let here = null; // the room on the map the character is in, or null
 let saveTimer = null;
-const view = new MapView(ui.map, ui.svg, { onPick: (num) => walkTo(num) });
+const view = new MapView(ui.map, ui.svg, {
+  onPick: (num) => walkTo(num),
+  onDetails: (num) => showDetails(num),
+  onView: () => showPlace(),
+});
+const trail = new Trail();
+const walker = new Walker({
+  send: (line) => send(line, true),
+  say: setNote,
+  forgot: () => changed(),
+});
 
 function save() {
   clearTimeout(saveTimer);
@@ -119,6 +146,7 @@ addEventListener('pagehide', () => {
 function setCharacter(name) {
   if (typeof name !== 'string' || name === '' || name === character) return;
   if (saveTimer) save();
+  closeDetails();
   character = name.slice(0, 40);
   atlas = memory.load(character);
   here = null;
@@ -139,10 +167,13 @@ function leaveGame() {
   ui.name.textContent = 'Not in the game';
   ui.exits.textContent = '';
   setNote('');
+  closeOffer();
+  closeDetails();
   document.title = "Thieves' World";
   atlas = new Atlas();
   view.clear();
-  showLevel();
+  showPlace();
+  showMarks();
 }
 
 function setNote(text) {
@@ -173,32 +204,158 @@ function roomInfo(info) {
     ui.exits.textContent = '';
     setNote('');
     view.show(atlas, null);
-    walked(null);
+    showPlace();
+    showMarks();
+    walker.arrived(null);
     return;
   }
   ui.zone.textContent = typeof info.zone?.name === 'string' ? info.zone.name : '';
   ui.name.textContent = info.name;
   ui.exits.textContent = describeExits(info.exits);
+  // Before the room is placed: this can tell an exit where it leads.
+  const way = from === null || from === info.num || walker.active ? null : trail.moved(atlas, from, info.num);
   const room = atlas.enter(info, from);
   if (room) {
+    if (room !== here) setNote('');
     here = room;
-    setNote('');
+    if (way) found(way);
     saveSoon();
   } else {
     here = null;
     setNote('These rooms look alike: the map cannot place this one.');
   }
   view.show(atlas, here);
-  showLevel();
-  walked(room ? room.num : null);
+  showPlace();
+  showMarks();
+  walker.arrived(room ? room.num : null);
 }
 
-function showLevel() {
-  ui.mapEmpty.hidden = view.part !== null;
-  ui.level.textContent = '';
-  if (here) {
-    ui.level.textContent = here.z === 0 ? 'Level 0' : `Level ${here.z > 0 ? '+' : '−'}${Math.abs(here.z)}`;
+// The map was changed by the player, or by what the page found out.
+function changed() {
+  view.draw();
+  showPlace();
+  showMarks();
+  if (!ui.details.hidden) fillDetails();
+  saveSoon();
+}
+
+// What the map shows: which part of it, and which level.
+function showPlace() {
+  const shown = view.part !== null;
+  ui.mapEmpty.hidden = shown;
+  ui.level.textContent = !shown ? '' : view.level === 0 ? 'Level 0' : `Level ${view.level > 0 ? '+' : '−'}${Math.abs(view.level)}`;
+  const levels = shown && atlas.levels(view.part).length > 1;
+  for (const [button, by] of [[ui.levelUp, 1], [ui.levelDown, -1]]) {
+    button.hidden = !levels;
+    button.disabled = view.next(by) === null;
   }
+  // A coach's stops are a part each: one room is nothing to look at.
+  const places = shown ? atlas.places().filter(({ part, rooms }) => rooms > 1 || part === here?.part || part === view.part) : [];
+  ui.place.hidden = places.length < 2;
+  if (ui.place.hidden) return;
+  const options = places.map(({ part, rooms, name }) => {
+    const option = document.createElement('option');
+    option.value = String(part);
+    option.textContent = `${part === here?.part ? 'You are here: ' : ''}${name} (${rooms === 1 ? '1 room' : `${rooms} rooms`})`;
+    return option;
+  });
+  ui.place.replaceChildren(...options);
+  ui.place.value = String(view.part);
+}
+
+// The player's marks on the room that the character is in.
+function showMarks() {
+  ui.edit.hidden = !here;
+  ui.marks.hidden = !here || (!here.danger && here.note === '');
+  ui.marks.replaceChildren();
+  if (ui.marks.hidden) return;
+  if (here.danger) {
+    const danger = document.createElement('span');
+    danger.className = 'place-danger';
+    danger.textContent = here.note === '' ? 'Dangerous' : 'Dangerous: ';
+    ui.marks.append(danger);
+  }
+  ui.marks.append(here.note);
+}
+
+// The details of a room on the map: the player's marks, and its ways.
+function showDetails(num) {
+  if (!atlas.rooms.has(num)) return;
+  view.pick(num);
+  ui.details.hidden = false;
+  fillDetails();
+}
+function fillDetails() {
+  const room = atlas.rooms.get(view.picked);
+  if (!room) {
+    closeDetails();
+    return;
+  }
+  ui.detailsName.textContent = room.name;
+  if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
+  ui.detailsDanger.checked = room.danger;
+  ui.detailsWalk.hidden = room === here;
+  ui.detailsWays.replaceChildren(...room.ways.map(({ line, to }) => {
+    const item = document.createElement('li');
+    const words = document.createElement('span');
+    const there = atlas.rooms.get(to)?.name ?? 'a room that is not on the map';
+    words.textContent = line === '' ? `Carries you on to ${there}` : `“${line}” leads to ${there}`;
+    const forget = document.createElement('button');
+    forget.type = 'button';
+    forget.className = 'button';
+    forget.textContent = 'Forget';
+    forget.addEventListener('click', () => {
+      atlas.dropWay(room.num, line);
+      changed();
+      ui.detailsClose.focus();
+    });
+    item.append(words, forget);
+    return item;
+  }));
+}
+function closeDetails() {
+  if (ui.details.hidden) return;
+  ui.details.hidden = true;
+  view.pick(null);
+}
+function mark(marks) {
+  const room = atlas.rooms.get(view.picked);
+  if (!room) return;
+  Object.assign(room, marks);
+  changed();
+}
+
+// The character left the game. Where one died is dangerous.
+function outOfPlay() {
+  walker.stop('');
+  const room = here;
+  here = null;
+  if (!trail.killed() || !room || room.danger || room.num === VOID) return;
+  room.danger = true;
+  if (room.note === '') room.note = 'You died here.';
+  setNote(`${room.name} is marked as dangerous: you died there.`);
+  changed();
+}
+
+// The player came to a room by a way that the map did not know. A room that carries them on
+// is remembered; a command may cost something, or lead elsewhere next time, so the player
+// says whether the map may type it again.
+let offered = null;
+const refused = new Set();
+function found(way) {
+  if (way.line === '') {
+    atlas.addWay(way.from, way.line, way.to);
+    setNote(`${atlas.rooms.get(way.from).name} carried you here: the map remembers.`);
+    return;
+  }
+  if (refused.has(`${way.from} ${way.line}`)) return;
+  offered = way;
+  ui.offerText.textContent = `“${way.line}” brought you here from ${atlas.rooms.get(way.from).name}. May the map use it to walk?`;
+  ui.offer.hidden = false;
+}
+function closeOffer() {
+  offered = null;
+  ui.offer.hidden = true;
 }
 
 function vitals(v) {
@@ -218,46 +375,8 @@ function vitals(v) {
   }
 }
 
-// Walking to a room picked on the map: one step at a time, each checked on arrival.
-let walk = null;
-function walkTo(target) {
-  stopWalking('');
-  if (!here || !open) return;
-  if (target === here.num) return;
-  const steps = atlas.path(here.num, target, WALK_MAX);
-  const room = atlas.rooms.get(target);
-  if (!steps) {
-    setNote(`No way to ${room ? room.name : 'there'} that you know of.`);
-    return;
-  }
-  walk = { target, name: room.name, steps, at: 0, from: null, expect: null, timer: null };
-  step();
-}
-function step() {
-  const dir = walk.steps[walk.at];
-  const from = atlas.rooms.get(here.num);
-  walk.from = from.num;
-  walk.expect = from.exits[dir]?.to;
-  setNote(`Walking to ${walk.name}: ${walk.steps.length - walk.at} to go. Escape stops.`);
-  send(WORDS[dir], true);
-  clearTimeout(walk.timer);
-  walk.timer = setTimeout(() => stopWalking('Stopped walking: the way did not open.'), WALK_STEP_WAIT);
-}
-function walked(num) {
-  if (!walk || num === walk.from) return; // the same room again: a door, a light
-  if (num === null || num !== walk.expect) {
-    stopWalking('Stopped walking: this is not where that exit led before.');
-    return;
-  }
-  walk.at++;
-  if (num === walk.target || walk.at >= walk.steps.length) stopWalking('');
-  else step();
-}
-function stopWalking(why) {
-  if (!walk) return;
-  clearTimeout(walk.timer);
-  walk = null;
-  setNote(why);
+function walkTo(num) {
+  if (here && open) walker.start(atlas, here.num, num);
 }
 
 // The connection.
@@ -280,7 +399,10 @@ function setConnected(on) {
 
 function send(line, fromMap = false) {
   if (!open) return;
-  if (!fromMap) stopWalking('');
+  if (!fromMap) {
+    walker.stop('');
+    if (echo) trail.typed(line);
+  }
   socket.send(`L${line}`);
   screen.echo(echo ? line : '', echo ? 'echo' : 'echo hidden');
 }
@@ -319,7 +441,11 @@ function gmcp(body) {
       return;
     }
   }
-  if (name === 'char.name') setCharacter(data?.name);
+  if (name === 'char.name') {
+    // The first message about a character who enters the game, perhaps in another room.
+    here = null;
+    setCharacter(data?.name);
+  }
   else if (name === 'room.info') roomInfo(data);
   else if (name === 'char.vitals') vitals(data);
 }
@@ -372,7 +498,7 @@ function connect() {
   });
   socket.addEventListener('close', () => {
     open = false;
-    stopWalking('');
+    walker.stop('');
     if (saveTimer) save();
     setEcho(true);
     const why = ended || (keyed ? 'The connection to tw web closed.'
@@ -427,10 +553,12 @@ ui.command.addEventListener('keydown', (event) => {
     ui.command.value = typed.move(event.key === 'ArrowUp' ? -1 : 1, ui.command.value);
     const end = ui.command.value.length;
     ui.command.setSelectionRange(end, end);
-  } else if (event.key === 'Escape') {
-    if (walk) stopWalking('Stopped walking.');
-    else ui.command.value = '';
+  } else if (event.key === 'Escape' && !walker.active) {
+    ui.command.value = '';
   }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') walker.stop('Stopped walking.');
 });
 
 // Typing anywhere but in a field or the map goes to the command line.
@@ -443,8 +571,42 @@ document.addEventListener('keydown', (event) => {
 
 ui.zoomIn.addEventListener('click', () => view.zoom(1.25));
 ui.zoomOut.addEventListener('click', () => view.zoom(0.8));
-ui.centre.addEventListener('click', () => view.centre(true));
+ui.centre.addEventListener('click', () => view.follow());
+ui.levelUp.addEventListener('click', () => view.look(view.part, view.next(1)));
+ui.levelDown.addEventListener('click', () => view.look(view.part, view.next(-1)));
+ui.place.addEventListener('change', () => view.look(Number(ui.place.value)));
+
+ui.edit.addEventListener('click', () => {
+  if (!here) return;
+  showDetails(here.num);
+  ui.detailsNote.focus();
+});
+ui.detailsNote.maxLength = NOTE_MAX;
+ui.detailsNote.addEventListener('input', () => mark({ note: ui.detailsNote.value }));
+ui.detailsDanger.addEventListener('change', () => mark({ danger: ui.detailsDanger.checked }));
+ui.detailsWalk.addEventListener('click', () => walkTo(view.picked));
+function leaveDetails() {
+  closeDetails();
+  (ui.edit.hidden ? ui.map : ui.edit).focus();
+}
+ui.detailsClose.addEventListener('click', leaveDetails);
+ui.details.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !walker.active) leaveDetails();
+  if (event.key === 'Enter' && event.target === ui.detailsNote) {
+    event.preventDefault(); // or it presses the button that gets the focus
+    leaveDetails();
+  }
+});
+
+ui.offerYes.addEventListener('click', () => {
+  if (offered && atlas.addWay(offered.from, offered.line, offered.to)) changed();
+  closeOffer();
+});
+ui.offerNo.addEventListener('click', () => {
+  if (offered) refused.add(`${offered.from} ${offered.line}`);
+  closeOffer();
+});
 
 showMap(localStorage.getItem('tw.map-shown') !== '0');
-showLevel();
+showPlace();
 connect();

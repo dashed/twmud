@@ -7,7 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dress, parse, select, Screen } from '../web/text.js';
-import { Atlas, ROOMS_MAX } from '../web/map.js';
+import { Atlas, ROOMS_MAX, WAYS_MAX } from '../web/map.js';
+import { Trail, VOID, Walker, direction } from '../web/walk.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
 
@@ -132,23 +133,291 @@ test('rooms are placed by the way they were reached', () => {
   assert.equal(atlas.enter({ num: null, name: 'A maze of side Streets' }, 1), null);
 });
 
-test('walking takes known open exits only', () => {
+// The directions and lines of a path.
+const taken = (steps) => steps && steps.map(({ dir, line }) => dir ?? line);
+
+test('walking takes known exits only', () => {
   const atlas = new Atlas();
   atlas.enter(info(1, { e: { to: 2 }, s: { to: 3 } }), null);
   atlas.enter(info(2, { w: { to: 1 } }), 1);
   atlas.enter(info(3, { n: { to: 1 }, e: { to: 4 } }), 1);
   atlas.enter(info(4, { w: { to: 3 }, n: { to: 2, closed: true }, e: { to: 99 } }), 3);
-  assert.deepEqual(atlas.path(1, 4), ['s', 'e']);
-  assert.deepEqual(atlas.path(4, 2), ['w', 'n', 'e']);
+  assert.deepEqual(taken(atlas.path(1, 4)), ['s', 'e']);
+  assert.deepEqual(taken(atlas.path(4, 2)), ['w', 'n', 'e'], 'a closed exit without a door to open');
   assert.equal(atlas.path(4, 99), null, 'never been there');
   assert.equal(atlas.path(1, 1), null);
+});
+
+// 1 -e- 2 -e- 3 -e- 4, and the long way round from 1 to 4: 5, 6, 7, 8, 9, 10.
+function ring() {
+  const atlas = new Atlas();
+  const row = [1, 2, 3, 4];
+  const round = [1, 5, 6, 7, 8, 9, 10, 4];
+  const exits = new Map();
+  const join = (from, dir, to, back) => {
+    exits.set(from, { ...exits.get(from), [dir]: { to } });
+    exits.set(to, { ...exits.get(to), [back]: { to: from } });
+  };
+  row.slice(1).forEach((num, i) => join(row[i], 'e', num, 'w'));
+  round.slice(1).forEach((num, i) => join(round[i], i < 4 ? 's' : 'u', num, i < 4 ? 'n' : 'd'));
+  for (const [num, all] of exits) atlas.enter(info(num, all), null);
+  return atlas;
+}
+const SHORT = ['e', 'e', 'e'];
+const LONG = ['s', 's', 's', 's', 'u', 'u', 'u'];
+
+test('no path goes through a dangerous room', () => {
+  const atlas = ring();
+  assert.deepEqual(taken(atlas.path(1, 4)), SHORT);
+  atlas.rooms.get(2).danger = true;
+  assert.deepEqual(taken(atlas.path(1, 4)), LONG);
+  atlas.rooms.get(7).danger = true;
+  assert.equal(atlas.path(1, 4), null);
+  assert.deepEqual(taken(atlas.path(1, 4, { dangers: true })), SHORT);
+  assert.deepEqual(taken(atlas.path(2, 4)), ['e', 'e'], 'out of one');
+});
+
+test('a closed door is opened when that is shorter, and a stuck one only when it must be', () => {
+  const atlas = ring();
+  // The game does not say where a closed door leads: the map remembers.
+  atlas.enter(info(2, { w: { to: 1 }, e: { door: 'gate', closed: true } }), 1);
+  assert.equal(atlas.rooms.get(2).exits.e.to, 3);
+  assert.deepEqual(taken(atlas.path(1, 4)), SHORT);
+  const stuck = new Set(['2e']);
+  assert.deepEqual(taken(atlas.path(1, 4, { stuck })), LONG);
+  atlas.rooms.get(7).danger = true;
+  assert.deepEqual(taken(atlas.path(1, 4, { stuck })), SHORT);
+  // What goes into a command is one word.
+  atlas.enter(info(2, { w: { to: 1 }, e: { door: 'gate\nquit', closed: true } }), 1);
+  assert.equal(atlas.path(1, 4, { stuck }), null);
+});
+
+test('a way that is no exit is taken when it is shorter', () => {
+  const atlas = ring();
+  assert.ok(atlas.addWay(1, 'touch mirror', 10));
+  assert.deepEqual(taken(atlas.path(1, 10)), ['touch mirror']);
+  assert.deepEqual(taken(atlas.path(1, 2)), ['e']);
+  // A ride takes long: six steps are quicker.
+  atlas.dropWay(1, 'touch mirror');
+  atlas.addWay(1, '', 10);
+  assert.equal(taken(atlas.path(1, 10)).length, 4);
+  atlas.enter(info(50, {}), null);
+  atlas.addWay(4, '', 50);
+  assert.deepEqual(taken(atlas.path(1, 50)), [...SHORT, '']);
+  assert.equal(atlas.path(50, 1), null, 'no way back');
+  // One line leads to one room, a room has few ways, and a line is one line.
+  atlas.addWay(4, '', 7);
+  assert.deepEqual(atlas.rooms.get(4).ways, [{ line: '', to: 7 }]);
+  for (let n = 0; n < WAYS_MAX + 3; n++) atlas.addWay(3, `say ${n}`, 7);
+  assert.equal(atlas.rooms.get(3).ways.length, WAYS_MAX);
+  for (const bad of ['a\nquit', 'a\r', 'x'.repeat(81), ' look', null, 5]) assert.equal(atlas.addWay(2, bad, 7), false);
+  assert.deepEqual(atlas.rooms.get(2).ways, []);
+});
+
+test('levels and parts can be looked through', () => {
+  const atlas = ring();
+  assert.deepEqual(atlas.levels(0), [-1, 0, 1]);
+  atlas.enter(info(50, {}, 'Far'), null);
+  assert.deepEqual(atlas.levels(1), [0]);
+  assert.deepEqual(atlas.places().map(({ part, rooms, name }) => [part, rooms, name]), [[1, 1, 'Far'], [0, 10, 'R1']]);
+  atlas.enter(info(3, atlas.rooms.get(3).exits), null);
+  assert.deepEqual(atlas.places().map(({ part, name }) => [part, name]), [[0, 'R1'], [1, 'Far']]);
+});
+
+// A walk with its own clock: what it sent, what it said last, and how to let time pass.
+function walking(t, atlas) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent = [];
+  const said = [];
+  const forgot = [];
+  const walker = new Walker({ send: (l) => sent.push(l), say: (s) => said.push(s), forgot: () => forgot.push(1) });
+  const enter = (num, exits = atlas.rooms.get(num).exits) => {
+    atlas.enter(info(num, exits), null);
+    walker.arrived(num);
+  };
+  return { walker, sent, forgot, enter, said: () => said[said.length - 1], pass: (ms) => t.mock.timers.tick(ms) };
+}
+
+test('a walk takes a step when the last one has arrived', (t) => {
+  const atlas = ring();
+  const { walker, sent, said, enter, pass } = walking(t, atlas);
+  walker.start(atlas, 1, 4);
+  assert.deepEqual(sent, ['east']);
+  assert.match(said(), /Walking to R4: 3 to go/);
+  enter(1); // a light went out
+  assert.deepEqual(sent, ['east']);
+  enter(2);
+  enter(3);
+  assert.deepEqual(sent, ['east', 'east', 'east']);
+  enter(4);
+  assert.equal(walker.active, false);
+  assert.equal(said(), '');
+  pass(100000);
+  assert.equal(said(), '', 'and that is all');
+});
+
+test('a walk stops where it does not know the way any more', (t) => {
+  const atlas = ring();
+  const { walker, sent, said, enter, pass } = walking(t, atlas);
+  const stopped = (why) => {
+    assert.equal(walker.active, false);
+    assert.match(said(), why);
+    const lines = sent.length;
+    enter(2);
+    pass(100000);
+    assert.equal(sent.length, lines, 'nothing more is sent');
+  };
+  walker.start(atlas, 1, 4);
+  enter(9);
+  stopped(/not where that way led/);
+  walker.start(atlas, 1, 4);
+  walker.arrived(null);
+  stopped(/not where that way led/);
+  walker.start(atlas, 1, 4);
+  pass(3999);
+  assert.ok(walker.active);
+  pass(1);
+  stopped(/did not open/);
+  walker.start(atlas, 1, 4);
+  walker.stop('Stopped walking.');
+  stopped(/^Stopped walking\.$/);
+  atlas.rooms.get(4).danger = true;
+  walker.start(atlas, 1, 4);
+  stopped(/R4 is marked as dangerous/);
+  atlas.rooms.get(4).danger = false;
+  atlas.rooms.get(3).danger = true;
+  atlas.rooms.get(7).danger = true;
+  walker.start(atlas, 1, 4);
+  stopped(/leads through a room marked as dangerous/);
+  atlas.enter(info(50, {}), null);
+  walker.start(atlas, 1, 50);
+  stopped(/No way to R50/);
+});
+
+test('a walk opens a door, and goes round one that does not open', (t) => {
+  const atlas = ring();
+  const shut = { w: { to: 1 }, e: { door: 'gate', closed: true } };
+  const { walker, sent, said, enter, pass } = walking(t, atlas);
+  enter(2, shut);
+  walker.start(atlas, 1, 4);
+  enter(2);
+  assert.deepEqual(sent, ['east', 'open gate east']);
+  enter(2, { ...shut, u: { to: 77 } });
+  assert.equal(sent.length, 2, 'still closed');
+  enter(2, { w: { to: 1 }, e: { door: 'gate', to: 3 } });
+  assert.deepEqual(sent.slice(2), ['east']);
+  enter(2, shut); // somebody closes it first
+  assert.deepEqual(sent.slice(3), ['open gate east']);
+  pass(4000);
+  assert.match(said(), /the gate did not open/);
+  walker.start(atlas, 1, 4);
+  assert.deepEqual(sent.slice(4), ['south'], 'the long way round');
+});
+
+test('a walk types a remembered line, and waits to be carried', (t) => {
+  const atlas = ring();
+  atlas.enter(info(50, {}), null);
+  atlas.enter(info(51, {}), null);
+  atlas.addWay(1, 'touch mirror', 50);
+  atlas.addWay(50, '', 51);
+  const { walker, sent, said, forgot, enter, pass } = walking(t, atlas);
+  walker.start(atlas, 1, 51);
+  assert.deepEqual(sent, ['touch mirror']);
+  enter(50);
+  assert.deepEqual(sent, ['touch mirror'], 'nothing to type');
+  assert.match(said(), /Waiting to be carried on/);
+  pass(35000);
+  enter(51);
+  assert.equal(walker.active, false);
+  assert.equal(forgot.length, 0);
+  // A ride that does not come was none. A line stays: the player said that it is one.
+  walker.start(atlas, 50, 51);
+  pass(40000);
+  assert.match(said(), /nothing carried you on/);
+  assert.deepEqual([atlas.rooms.get(50).ways, forgot.length], [[], 1]);
+  walker.start(atlas, 1, 50);
+  pass(4000);
+  assert.equal(walker.active, false);
+  assert.equal(atlas.rooms.get(1).ways.length, 1);
+});
+
+test('directions are read as the game reads them', () => {
+  assert.deepEqual(['n', 'NOR', ' south ', 'u', 'down'].map(direction), ['n', 'n', 's', 'u', 'd']);
+  assert.deepEqual(['', ' ', 'northern', 'look', 'n e'].map(direction), [null, null, null, null, null]);
+});
+
+test('a way is found when it is clear what led there', () => {
+  let time = 0;
+  // Room 5 has an exit into the dark, north, and one to room 2, east.
+  const moved = (typed, from, to) => {
+    const atlas = new Atlas();
+    atlas.enter(info(5, { n: {}, e: { to: 2 } }), null);
+    const trail = new Trail(() => time);
+    for (const [line, before] of typed) {
+      time -= before;
+      trail.typed(line);
+      time += before;
+    }
+    return [trail.moved(atlas, from, to), atlas.rooms.get(5).exits.n.to];
+  };
+  const none = [null, undefined];
+  assert.deepEqual(moved([], 5, 9), [{ from: 5, line: '', to: 9 }, undefined], 'carried');
+  assert.deepEqual(moved([['look', 10001]], 5, 9), [{ from: 5, line: '', to: 9 }, undefined], 'long ago');
+  assert.deepEqual(moved([['look', 2001]], 5, 9), none, 'did it, or the room did');
+  assert.deepEqual(moved([['n', 2001]], 5, 9), none, 'the same of an exit');
+  assert.deepEqual(moved([[' touch mirror ', 500]], 5, 9), [{ from: 5, line: 'touch mirror', to: 9 }, undefined]);
+  assert.deepEqual(moved([['touch mirror', 500], ['look', 100]], 5, 9), none, 'which of them?');
+  assert.deepEqual(moved([['n', 500]], 5, 9), [null, 9], 'the exit into the dark leads there');
+  assert.deepEqual(moved([['e', 500]], 5, 9), none, 'an exit that led elsewhere');
+  assert.deepEqual(moved([['w', 500]], 5, 9), [{ from: 5, line: 'w', to: 9 }, undefined], 'no such exit');
+  for (const line of ['flee', 'FL', 'goto 9', 'go 9']) assert.deepEqual(moved([[line, 5]], 5, 9), none, line);
+  assert.deepEqual(moved([['touch mirror', 5]], 5, 2), none, 'an exit leads there');
+  assert.deepEqual(moved([['x'.repeat(81), 5]], 5, 9), none);
+  assert.deepEqual(moved([], 5, null), none);
+  assert.deepEqual(moved([], 7, 9), none);
+  assert.deepEqual(moved([], 5, VOID), none, 'idle for long');
+});
+
+test('who comes to the menu without asking for it is dead', () => {
+  const trail = new Trail(() => 0);
+  for (const line of ['quit', ' QUIT', 'rent', 'checkin', 'home']) {
+    trail.typed(line);
+    trail.typed(' ');
+    assert.equal(trail.killed(), false, line);
+  }
+  assert.equal(trail.killed(), true, 'asked for the last time only');
+  for (const line of ['kill guard', 'q', 'qui', 'say quit']) {
+    trail.typed(line);
+    assert.equal(trail.killed(), true, line);
+  }
+});
+
+test('lines typed ahead are not taken for a ride', () => {
+  const atlas = new Atlas();
+  atlas.enter(info(5, { e: { to: 2 } }), null);
+  atlas.enter(info(2, { w: { to: 5 } }), 5);
+  const trail = new Trail(() => 0);
+  trail.typed('e');
+  trail.typed('touch mirror');
+  assert.equal(trail.moved(atlas, 5, 2), null);
+  assert.deepEqual(trail.moved(atlas, 2, 9), { from: 2, line: 'touch mirror', to: 9 });
+  trail.typed('leave');
+  trail.typed('touch mirror');
+  assert.equal(trail.moved(atlas, 5, 2), null, 'which line did it is not clear');
+  assert.equal(trail.moved(atlas, 2, 9), null, 'nor is it here');
+  atlas.addWay(2, 'touch mirror', 9);
+  assert.equal(trail.moved(atlas, 2, 9), null, 'known already');
 });
 
 test('a stored map is read back as it was, and nothing else is', () => {
   const atlas = new Atlas();
   atlas.enter(info(1, { e: { to: 2, door: 'gate' } }), null);
   atlas.enter(info(2, { w: { to: 1, door: 'gate', closed: true } }), 1);
+  Object.assign(atlas.rooms.get(1), { note: 'Buy <b>bread</b>', danger: true });
+  atlas.addWay(1, 'say friend', 2);
+  atlas.addWay(1, '', 9);
   const back = Atlas.fromJSON(JSON.parse(JSON.stringify(atlas)));
+  assert.deepEqual([...back.rooms.values()], [...atlas.rooms.values()]);
   assert.deepEqual(JSON.parse(JSON.stringify(back)), JSON.parse(JSON.stringify(atlas)));
   const odd = Atlas.fromJSON({
     v: 1,
@@ -157,11 +426,21 @@ test('a stored map is read back as it was, and nothing else is', () => {
       [2, 'the same cell', 0, 0, 0, 0, {}, 2],
       [3, 'far away', 0, 1e9, 0, 0, {}, 3],
       [4, 'no part', -1, 1, 0, 0, {}, 4],
+      [5, 'odd marks', 0, 5, 0, 0, {}, 5, {
+        note: 'x'.repeat(500),
+        danger: 'yes',
+        ways: [{ line: 'a\nquit', to: 1 }, { line: 'ok', to: 'x' }, { line: null, to: 1 }, null, 'b', { line: 'fine', to: 1, more: 1 }],
+      }],
+      [6, 'no marks', 0, 6, 0, 0, {}, 6, 'x'],
       ['5'],
       null,
     ],
   });
-  assert.deepEqual([...odd.rooms.keys()], [1]);
+  assert.deepEqual([...odd.rooms.keys()], [1, 5, 6]);
+  assert.equal(odd.rooms.get(5).note.length, 200);
+  assert.equal(odd.rooms.get(5).danger, false);
+  assert.deepEqual(odd.rooms.get(5).ways, [{ line: 'fine', to: 1 }]);
+  assert.deepEqual([odd.rooms.get(6).note, odd.rooms.get(6).ways], ['', []]);
   assert.equal(odd.rooms.get(1).name.length, 160);
   assert.deepEqual(odd.rooms.get(1).exits, { n: {} });
   assert.equal(Atlas.fromJSON({ v: 2, rooms: [[1, 'a', 0, 0, 0, 0, {}, 1]] }).rooms.size, 0);
@@ -169,6 +448,7 @@ test('a stored map is read back as it was, and nothing else is', () => {
 
 test('a map keeps at most ROOMS_MAX rooms, the last seen', () => {
   const atlas = new Atlas();
+  atlas.enter(info(9000, {}), null).note = 'Mine';
   let from = null;
   for (let n = 0; n < ROOMS_MAX + 500; n++) {
     atlas.enter(info(n, { e: { to: n + 1 }, w: { to: n - 1 } }), from);
@@ -176,5 +456,7 @@ test('a map keeps at most ROOMS_MAX rooms, the last seen', () => {
   }
   assert.ok(atlas.rooms.size <= ROOMS_MAX);
   assert.ok(atlas.rooms.has(ROOMS_MAX + 499));
+  assert.ok(atlas.rooms.has(9000), 'the player marked it');
+  assert.ok(!atlas.rooms.has(0));
   assert.equal(atlas.cells.size, atlas.rooms.size);
 });

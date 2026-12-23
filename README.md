@@ -139,19 +139,35 @@ down. A dashed, bent line is an exit that does not lead where its direction
 says, and an arrow one that does not lead back. An exit that ends in a small
 circle leads off the map: to a room you have not been in, or to another level.
 A door is a bar across its exit, red when it is closed. Drag to move the map,
-scroll or pinch to zoom, and Centre comes back to you; on the map, the arrow
-keys, + and - do the same. Click a room you have been in to walk there, one
-step at a time, checked on each arrival; Escape or a command of your own stops
-it.
+scroll or pinch to zoom, and ▴ and ▾ show the level above and below; on the
+map, the arrow keys, + and -, Page Up and Page Down do the same. Centre comes
+back to you.
+
+Click a room you have been in to walk there, one step at a time, checked on
+each arrival; Escape or a command of your own stops it. The walk opens closed
+doors, unless there is a short way round. A door that does not open, because it
+is locked, is left alone as long as another way exists.
+
+Click a room with the right button, or hold a finger on it, for its details,
+or press Note for the room you are in. Write a note on it, or mark it as
+dangerous: no walk goes through a dangerous room. The room where you die is
+marked by itself. The map cannot warn of what you have not met, but it never
+walks into a room that you have not been in.
+
+Some rooms are left by no exit. The Sanctuary Coach and some 260 other rooms
+carry you on by themselves: the map remembers where to, and a walk boards the
+coach and waits. When a command took you somewhere else, such as a spell, the
+map asks whether it may type it again to walk there. The room's details list
+such ways, each with a button to forget it.
 
 Rooms are placed as you find them, each one step from the room it is reached
 from, so that the map grows like the paths you walk. The world does not fit a
 grid: where a room's place is taken, it goes to the nearest free one and its
-exit is drawn bent, and a room you reach by magic, with no way known from
-where you were, starts a part of the map of its own. The map knows only what
-the game shows you: a dark room, a secret door, and the rooms of a maze, which
-look alike, are not on it. It is kept in this browser for each character, six
-characters at most.
+exit is drawn bent, and a room you reach by no exit starts a part of the map
+of its own. With more than one part, a list under the map picks the one to
+look at. The map knows only what the game shows you: a dark room, a secret
+door, and the rooms of a maze, which look alike, are not on it. It is kept in
+this browser for each character, six characters at most, with your notes.
 
 Only this machine can open the page, and only with the key in its address:
 `tw web` listens on 127.0.0.1, and refuses a request that names another host,
@@ -205,7 +221,8 @@ Their tests: `cargo test -p tw --test web` for `tw web` itself, `cargo test
 -p tw --test gmcp -- --ignored` for GMCP on the real server (it builds the
 server), `cargo test -p conformance --test suite gmcp::` for a client that
 does not keep up, and `node --test runner/tests/page.test.mjs` for the page's
-own logic, the text and the map. The page as a whole is looked at by hand.
+own logic: the text, the map and walking on it. The page as a whole is looked
+at by hand.
 
 ## Where characters live
 
