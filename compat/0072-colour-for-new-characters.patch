@@ -1,0 +1,52 @@
+Start a new character with colour on when the client can show it.
+
+The game colours names, points, fights, talk and more, but only for a
+player who has typed "color", and nothing tells a new player to. That was
+right for the terminals of the time. A client that takes GMCP (0063), as
+the page of tw web does, shows colour, so a character made there starts
+with it on. On any other connection a new character starts without, as
+before. "color" switches it as ever, and the save keeps the choice.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 7d7610d..e88b0c6 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4510,6 +4510,9 @@ void do_start(struct char_data *ch)
+   ch->specials.spells_to_learn = 0;
+ 
+   ch->specials.flags = PLR_ECHO | PLR_WIMPY | PLR_AUTOEXIT;
++  /* a client that takes GMCP shows colour; others start without, as ever */
++  if(ch->desc && gmcp_on(ch->desc))
++    SET_BIT(ch->specials.flags, PLR_COLOR);
+ 
+   for (i = 0; i < 5; i++)
+     ch->specials.apply_saving_throw[i] = 0;
+diff --git a/src/gmcp.c b/src/gmcp.c
+index 1a8381c..67eba3b 100644
+--- a/src/gmcp.c
++++ b/src/gmcp.c
+@@ -558,6 +558,11 @@ void gmcp_offer(struct descriptor_data *d)
+     send_bytes(d, offer, 3);
+ }
+ 
++int gmcp_on(const struct descriptor_data *d)
++{
++    return d->gmcp.option == GMCP_ON;
++}
++
+ /*
+  * The server asks to use GMCP (WILL), and answers only when the client changes its mind
+  * later (RFC 1143), so the two sides cannot loop. Every other option goes unanswered, as
+diff --git a/src/gmcp.h b/src/gmcp.h
+index dd35193..cdd0b19 100644
+--- a/src/gmcp.h
++++ b/src/gmcp.h
+@@ -40,6 +40,8 @@ struct descriptor_data;
+ 
+ /* Offer GMCP to a new connection. */
+ void gmcp_offer(struct descriptor_data *d);
++/* Whether the client took the offer. */
++int gmcp_on(const struct descriptor_data *d);
+ /* Take the telnet commands out of `n` bytes just read, in place, and act on them.
+    Returns how many bytes are left. */
+ int gmcp_filter(struct descriptor_data *d, char *bytes, int n);

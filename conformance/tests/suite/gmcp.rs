@@ -174,3 +174,42 @@ fn a_client_that_reads_nothing_is_dropped_and_holds_up_nobody() {
     server.stop();
     world.delete();
 }
+
+/// Whether the game colours what it tells this player.
+fn coloured(client: &mut Client) -> bool {
+    client.send("score");
+    client.expect("You are ");
+    client.expect("bare handed");
+    client.send("save");
+    let score = client.transcript();
+    client.expect("Saving.");
+    score[score.rfind("You have:").unwrap()..].contains("\x1b[31m")
+}
+
+#[test]
+fn a_new_character_has_colour_where_the_client_can_show_it() {
+    let world = World::new("gmcp-colour");
+    let server = launch(&world, Build::Normal, 1);
+    let mut page = server.connect_gmcp();
+    page.create("Painter", "secret1");
+    page.enter_game();
+    assert!(coloured(&mut page), "no colour in a client that takes GMCP");
+    let mut plain = server.connect();
+    plain.create("Plain", "secret1");
+    plain.enter_game();
+    assert!(!coloured(&mut plain), "colour nobody asked for");
+
+    // The player's own choice stays, whatever they connect with next.
+    page.send("color");
+    page.expect("ANSI color mode off.");
+    page.leave();
+    let mut page = server.connect_gmcp();
+    page.log_in("Painter", "secret1");
+    page.enter_game();
+    assert!(
+        !coloured(&mut page),
+        "colour is back after it was turned off"
+    );
+    drop(server);
+    world.delete();
+}

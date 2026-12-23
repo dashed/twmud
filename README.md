@@ -121,7 +121,8 @@ cargo run -- web
 ```
 
 prints an address such as `http://127.0.0.1:6002/#k=...`: open it in a browser
-on this machine. The page shows the game's text in its colours, a command line
+on this machine. The page shows the game's text in its colours (a character made
+elsewhere may have them off: type `color`), a command line
 (Up and Down go back through what you typed; a password is neither shown nor
 kept), your hit points, mana and moves, and a map. `--port` picks the page's
 port and `--game-port` the game's (6000 unless you give another). Ctrl-C stops
