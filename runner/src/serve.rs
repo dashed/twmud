@@ -176,8 +176,8 @@ pub fn announce_ceiling(max_memory: Ceiling) {
     }
 }
 
-/// The server binary: built from src/ plus compat/ patches, or TW_SERVER (for tests),
-/// with the toolchain that built it.
+/// The server binary: built from src/ plus compat/ patches, or TW_SERVER (for tests, and for
+/// the container image, which has no compiler), with the toolchain that built it.
 pub fn server_binary(repo: &Path, variant: Variant) -> Result<(PathBuf, Option<Toolchain>)> {
     let (path, toolchain) = match env::var_os("TW_SERVER") {
         Some(path) => {

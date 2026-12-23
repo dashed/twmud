@@ -171,6 +171,25 @@ site, and a game without the header: if the proxy stops asking people to sign
 in, nobody can play. Up to 16 games run at once. Every player's character still
 has its own password, so do not use `--no-passwords` there.
 
+#### In containers
+
+[Dockerfile](Dockerfile) makes one image for both parts, run as two containers
+that share a network, as in a Kubernetes pod:
+
+- `serve --dir /data/run`, the default, is the game. It listens on 127.0.0.1
+  only, so nothing outside the pod reaches it. Its characters and logs are in
+  `/data`: mount a volume there. Give it 40 seconds to stop, so that it can save
+  everybody.
+- `web --bind 0.0.0.0 --public-url ... --user-header ...` is the page, on port
+  6002, for the proxy only.
+
+Both run as user 10001 without any rights, on a file system that cannot be
+written but for `/data`. The image holds the finished server and no compiler,
+and starts without the old players' characters: anyone can read the hashes of
+their passwords in this repository, and some of them are gods.
+
+`container/smoke.sh` builds the image and plays on it, with docker.
+
 The game tells the page where you are with GMCP, which other MUD clients
 understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
 sends, and what it keeps from mortals.
@@ -430,7 +449,7 @@ latin-1 files are fine.
 GitHub runs [.github/workflows/ci.yml](.github/workflows/ci.yml) on every push
 to `main` and on every pull request, on its Linux machines (Ubuntu 24.04). On
 `main` every run finishes; elsewhere a newer push cancels the run before it.
-Four jobs run side by side:
+Five jobs run side by side:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
   the tests of `tw`, including the one that checks that FIXES.md lists every
@@ -441,6 +460,11 @@ Four jobs run side by side:
   with `--no-passwords`. `tw check-saves` finds exactly the two damaged saves,
   `k/krin` and `m/maxx`. Then `runner/tests/gmcp.rs`: what the game tells the
   browser client, on the real server and through `tw web`.
+- **Container image**: `container/smoke.sh`. A new character plays through the
+  page, and is there after both containers were stopped and replaced. On `main`,
+  once every other job has passed, that same image is published as
+  `ghcr.io/dashed/thieves-world`, tagged with its commit. The run's summary shows
+  its digest.
 - **Models**: `spock fmt --check` and `spock check` on `spec/`, and the login
   statechart with everystate. `Login.cfg` must hold, and every other
   configuration must break the rule that its "Breaks" comment names.

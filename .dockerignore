@@ -1,0 +1,18 @@
+.git
+.claude
+/target
+/build
+/run
+/sandbox
+
+# A game in the image starts without the old players' characters. The hashes of their
+# passwords are in this repository for all to see, and some of them are gods.
+/lib/players.d
+/lib/gods.d
+
+# Junk that the server never reads (`skip` in runner/src/runtime.rs).
+/lib/z
+/lib/tinyworld.zip
+/lib/gmon.out
+/lib/vgcore.*
+**/CVS
