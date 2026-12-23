@@ -27,6 +27,9 @@ const CASES: u64 = 3;
 /// A pulse of 5 ms: a game hour, after which effects count down, then takes 1.5 seconds.
 const PULSE_US: u32 = 5_000;
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How long effects of up to three game hours may take to end: 6 seconds, but three times that
+/// was seen on a machine with too few processors for the servers that it ran.
+const WEARS_OFF: Duration = Duration::from_secs(60);
 
 const GOD: &str = "propfxgod";
 /// The twin: no effects.
@@ -879,7 +882,7 @@ fn run(case: &Case) -> Vec<String> {
     let start = Instant::now();
     let worn_off = loop {
         let s = stat(&mut god, SHORT);
-        if s.spells.is_empty() || start.elapsed() > Duration::from_secs(40) {
+        if s.spells.is_empty() || start.elapsed() > WEARS_OFF {
             break s;
         }
         short.send("save");
@@ -1264,6 +1267,9 @@ fn death_then_menu(case: &Case) -> Vec<String> {
             save.affects = case.with.clone();
             if death == Death::Trap {
                 save.home = ARENA;
+                // Enough to walk into the trap, also with an effect that takes some away.
+                save.points.max_move = 200;
+                save.points.moves = 200;
             }
         });
     }
@@ -1633,7 +1639,7 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
     }
     let start = Instant::now();
     while holders.iter().any(|h| h.step < h.givers.order.len()) {
-        if start.elapsed() > Duration::from_secs(40) {
+        if start.elapsed() > WEARS_OFF {
             problems
                 .found
                 .push(format!("CONFORMANCE_SEED={seed}: effects did not end"));
@@ -1841,7 +1847,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
     let start = Instant::now();
     let s = loop {
         let s = stat(&mut god, name);
-        if s.spells.is_empty() || start.elapsed() > Duration::from_secs(20) {
+        if s.spells.is_empty() || start.elapsed() > WEARS_OFF {
             break s;
         }
         std::thread::sleep(Duration::from_millis(200));
