@@ -489,6 +489,84 @@ fn behind_a_proxy_whoever_signed_in_plays_and_nobody_else() {
     assert_eq!(why, "The game is not running. Try again in a minute.");
 }
 
+/// A visit as it really arrives: a browser's headers, what Traefik adds, and all that
+/// Authentik says about who signed in, of which `tw web` reads one.
+#[test]
+fn a_real_proxy_says_much_more_than_a_name() {
+    let game = Game::new();
+    let web = behind_a_proxy(6569, game.port());
+    let token = "t".repeat(6 * 1024);
+    let mut lines: Vec<String> = [
+        "Host: mud.example.org",
+        "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/143.0.0.0",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9",
+        "Cache-Control: max-age=0",
+        "Priority: u=0, i",
+        "Referer: https://auth.example.org/",
+        "Sec-Ch-Ua: \"Chromium\";v=\"143\"",
+        "Sec-Ch-Ua-Mobile: ?0",
+        "Sec-Ch-Ua-Platform: \"macOS\"",
+        "Upgrade-Insecure-Requests: 1",
+        "X-Forwarded-For: 192.0.2.1",
+        "X-Forwarded-Host: mud.example.org",
+        "X-Forwarded-Port: 443",
+        "X-Forwarded-Proto: https",
+        "X-Forwarded-Server: traefik-abcde",
+        "X-Real-Ip: 192.0.2.1",
+        "X-Signed-In: alice",
+        "X-Authentik-Email: alice@example.org",
+        "X-Authentik-Entitlements: ",
+        "X-Authentik-Groups: authentik Admins|players",
+        "X-Authentik-Meta-App: thieves-world",
+        "X-Authentik-Meta-Jwks: https://auth.example.org/application/o/thieves-world/jwks/",
+        "X-Authentik-Meta-Outpost: thieves-world",
+        "X-Authentik-Meta-Provider: Thieves World Proxy",
+        "X-Authentik-Meta-Version: goauthentik.io/outpost/2026.8.7",
+        "X-Authentik-Name: Alice Ålesund",
+        "X-Authentik-Uid: 0123456789abcdef",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    lines.push(format!("X-Authentik-Jwt: {token}"));
+    lines.push(format!("Cookie: authentik_proxy_0123={token}; other=1"));
+    let request = |path: &str, more: &[&str]| {
+        let (lines, more) = (lines.join("\r\n"), more.join("\r\n"));
+        format!("GET {path} HTTP/1.1\r\n{lines}\r\n{more}\r\n\r\n")
+    };
+    let page = web.request(&request(
+        "/",
+        &[
+            "Sec-Fetch-Dest: document",
+            "Sec-Fetch-Mode: navigate",
+            "Sec-Fetch-Site: same-site",
+            "Sec-Fetch-User: ?1",
+        ],
+    ));
+    assert_eq!(status(&page), 200, "{page}");
+
+    let opens = request(
+        "/ws",
+        &[
+            "Origin: https://mud.example.org",
+            "Upgrade: websocket",
+            "Connection: Upgrade",
+            "Sec-WebSocket-Version: 13",
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+            "Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits",
+        ],
+    );
+    let mut stream = TcpStream::connect(("127.0.0.1", web.port)).unwrap();
+    let limit = Some(Duration::from_secs(10));
+    stream.set_read_timeout(limit).unwrap();
+    stream.write_all(opens.as_bytes()).unwrap();
+    let mut answer = [0; 12];
+    stream.read_exact(&mut answer).unwrap();
+    assert_eq!(&answer, b"HTTP/1.1 101");
+    game.accept();
+}
+
 #[test]
 fn others_reach_it_only_with_a_proxy_that_names_them() {
     for args in [

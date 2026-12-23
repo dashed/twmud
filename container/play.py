@@ -16,9 +16,14 @@ NAME, PASSWORD = "Dockhand", "secret1"
 PATIENCE = 30
 
 
+# What a browser, Traefik and Authentik send besides: many headers, some of them long.
+PROXY = [f"X-Authentik-Extra-{i}: {'x' * 40}" for i in range(28)]
+PROXY += ["X-Authentik-Jwt: " + "t" * 6000, "Cookie: session=" + "c" * 6000]
+
+
 def request(port, path, *headers):
     s = socket.create_connection(("127.0.0.1", port), timeout=PATIENCE)
-    lines = [f"GET {path} HTTP/1.1", f"Host: {HOST}", *headers, "", ""]
+    lines = [f"GET {path} HTTP/1.1", f"Host: {HOST}", *PROXY, *headers, "", ""]
     s.sendall("\r\n".join(lines).encode())
     head = b""
     while b"\r\n\r\n" not in head:

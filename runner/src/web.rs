@@ -70,9 +70,11 @@ const BAD_PORTS: &[u16] = &[
 const MAX_CONNECTIONS: usize = 64;
 /// Games played through this server at once.
 const MAX_GAMES: usize = 16;
-/// A request's head: the request line and its headers.
-const HEAD_MAX: usize = 8 * 1024;
-const HEADERS_MAX: usize = 32;
+/// A request's head: the request line and its headers. A browser and a proxy that signs
+/// people in send some 35 headers between them, with a signed token and cookies of
+/// several KiB each.
+const HEAD_MAX: usize = 64 * 1024;
+const HEADERS_MAX: usize = 128;
 /// How long a browser has to send a request's head, and to take a response.
 const PATIENCE: Duration = Duration::from_secs(10);
 /// The longest message the page may send. A typed line is far shorter: the game keeps 254
@@ -359,7 +361,7 @@ enum Request {
 /// Read a request's head, at most [`HEAD_MAX`] bytes of it.
 fn read_head(stream: &mut impl Read) -> Request {
     let mut bytes = Vec::with_capacity(1024);
-    let mut chunk = [0u8; 1024];
+    let mut chunk = [0u8; 4096];
     let end = loop {
         if let Some(at) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
             break at + 4;
@@ -534,7 +536,9 @@ impl Server {
         let _ = stream.set_write_timeout(Some(PATIENCE));
         let (head, rest) = match read_head(&mut stream) {
             Request::Head(head, rest) => (head, rest),
-            Request::Bad(status) => return refuse(&mut stream, &self.guard, status, "Bad request"),
+            Request::Bad(status) => {
+                return refuse(&mut stream, &self.guard, status, reason(status));
+            }
             Request::Gone => return,
         };
         if self.guard.admit(&head).is_err() {
