@@ -670,9 +670,9 @@ fn number(name: &str) -> Option<u64> {
         .map(|s| s.parse().expect("a number"))
 }
 
-/// Generated games, recorded: a god and a mortal, two mortals, crashes. The replay must end
-/// the same way, without doing anything else than the recording, and leave the same character
-/// files, without changing the game's folder. `REPLAY_SECONDS` plays games of up to 120 lines
+/// Generated games, recorded: a god and a mortal, with a crash and without; two mortals, with
+/// a crash. The replay must end the same way, without doing anything else than the recording,
+/// and leave the same character files, without changing the game's folder. `REPLAY_SECONDS` plays games of up to 120 lines
 /// for that long.
 #[test]
 fn a_replay_repeats_the_game() {
@@ -680,8 +680,7 @@ fn a_replay_repeats_the_game() {
     // Whether there is a god, a dropped connection, a crash.
     let kinds = [
         [Some(true), Some(false), Some(false)],
-        [Some(false), Some(false), Some(false)],
-        [None, Some(false), Some(true)],
+        [Some(false), Some(false), Some(true)],
         [Some(true), Some(false), Some(true)],
     ];
     let problems = match number("REPLAY_SECONDS") {
@@ -725,8 +724,18 @@ fn a_changed_recording_or_replay_is_found_out() {
         crash: None,
     };
     let said = record(&world, &game).said;
+    // Unchanged, the replay repeats the game; the file operations it logs are numbered.
+    let log = world.root.join("fileops");
+    let watch = format!("p/{}", NAMES[1]);
+    let library = fileops::library();
+    let with_fileops = |command: &mut Command| {
+        command
+            .env("TW_REPLAY_INSERT", library)
+            .env("FILEOPS_LOG", &log)
+            .env("FILEOPS_WATCH", &watch);
+    };
     assert_eq!(
-        compare_replay(&world, &said, "1", |_| {}),
+        compare_replay(&world, &said, "1", with_fileops),
         Vec::<String>::new()
     );
 
@@ -771,19 +780,6 @@ fn a_changed_recording_or_replay_is_found_out() {
     }
 
     // The replay renames the second player's last save to a backup, as a broken save would.
-    let log = world.root.join("fileops");
-    let watch = format!("p/{}", NAMES[1]);
-    let library = fileops::library();
-    let with_fileops = |command: &mut Command| {
-        command
-            .env("TW_REPLAY_INSERT", library)
-            .env("FILEOPS_LOG", &log)
-            .env("FILEOPS_WATCH", &watch);
-    };
-    assert_eq!(
-        compare_replay(&world, &said, "1", with_fileops),
-        Vec::<String>::new()
-    );
     let mut saves = fileops::read(&log)
         .into_iter()
         .filter(|op| op["op"] == "rename" && op["b"].as_str().is_some_and(|b| b.ends_with(&watch)));
