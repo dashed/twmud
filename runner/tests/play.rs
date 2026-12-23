@@ -158,6 +158,44 @@ fn plain(bytes: &[u8]) -> String {
     out + rest
 }
 
+/// The line without the prompts in front of it: `> `, and before it `H:n `, `M:n ` and
+/// `V:n ` for each of hit, mana and move points that is below its maximum
+/// (mortal_prompt, comm.c).
+fn after_prompts(line: &str) -> &str {
+    let mut rest = line;
+    loop {
+        let mut next = rest;
+        for points in ["H:", "M:", "V:"] {
+            if let Some(after) = next.strip_prefix(points) {
+                let digits =
+                    after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+                match after[digits..].strip_prefix(' ') {
+                    Some(after) if digits > 0 => next = after,
+                    _ => return rest,
+                }
+            }
+        }
+        match next.strip_prefix("> ") {
+            Some(after) => rest = after,
+            None => return rest,
+        }
+    }
+}
+
+#[test]
+fn prompts_are_taken_off_the_front_of_a_line() {
+    for (line, after) in [
+        ("> Your aliases:", "Your aliases:"),
+        ("H:17 V:142 > Your aliases:", "Your aliases:"),
+        ("H:3 M:0 V:9 > > You are using:", "You are using:"),
+        ("Your aliases:", "Your aliases:"),
+        ("H:17 says hello", "H:17 says hello"),
+        ("V: > x", "V: > x"),
+    ] {
+        assert_eq!(after_prompts(line), after, "{line:?}");
+    }
+}
+
 /// A player at a telnet connection, who waits for each prompt before answering.
 struct Player {
     stream: TcpStream,
@@ -278,15 +316,20 @@ impl Player {
 
     /// What a character is and has, as `alias`, `score`, `inventory`, `equipment` and
     /// `look in bag` show it. Only their own lines count: others in the room act at any
-    /// time. Carried items are sorted, because each login turns their order round. The
-    /// armor class is left out: a login works it out again (see conformance/README.md).
+    /// time. Carried items are sorted, because each login turns their order round.
+    ///
+    /// The armor class is left out. A login adds the dexterity bonus to the armor
+    /// (reset_char, db.player.c:239), and `score` adds it again (act.info.c:2437), so after
+    /// a login it counts twice; a new character has it once until its first login. With a
+    /// dexterity of 15 or more the number shown changes, as from 18 to 17 in run
+    /// 51214275671. That is the original game's, and is reported.
     fn state(&mut self) -> Vec<String> {
         let mut state = Vec::new();
         for command in ["alias", "score", "inventory", "equipment", "look in bag"] {
             let shown = self.command(command);
             let mut lines: Vec<String> = shown
                 .lines()
-                .map(|l| l.trim_start_matches("> "))
+                .map(after_prompts)
                 .filter(|l| l.starts_with("You") || l.starts_with('[') || l.contains(": say "))
                 .filter(|l| !l.starts_with("Your ac is"))
                 .map(|l| match command {
