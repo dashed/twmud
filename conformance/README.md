@@ -45,6 +45,7 @@ need `everystate`.
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
 | `game` | A mortal with a race that is not for players is as strong as a human; `@set race` refuses races the character cannot have; a gift to the orc lattimore changes him, not the giver; `create` makes rooms only inside the world, and at most 13,500 | the descriptions of patches 0053, 0054, 0055, 0057 and 0058, without which these fail |
 | `effects` | After one, two or three logins, each timed effect in a save counts exactly once. When it wears off, is dispelled, or the character was away 24 hours, what it changed is as it was without it, and not after a little less than 24 hours. Race flags and worn items count as well, and a spell kept up with mana is not saved | a twin without the effects on the same server, read with a god's `stat` and in the next save |
+| `passwords` | With the server option `-n` (`tw serve --no-passwords`), the name of a character that has a save leads to the menu without a password being asked for, and back into the game, also without one, when somebody plays the character (who is then cut off) or it is link-dead. The password in the save stays byte for byte as it was, after a save and after a clean stop, also when nobody knows it. A new character still chooses a password, which works without `-n`; a name that somebody is still making a character with is not handed over. The server refuses `-n` with `-b 0.0.0.0`. Without `-n`, the password is asked for, also to take over, and a wrong one is refused | the rules for patch 0060; without `-n`, what the server asked before it |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
@@ -133,7 +134,8 @@ places. They leave out `UseMasterPassword`, which the patched server does not ha
 `IdleBodyLeaves`, which takes too long. Three wrong recordings must be rejected.
 
 The server reads one line from each player in a pulse, four times a second. `login`,
-`roundtrip`, `save_trace` and `effects` shorten the pulses, so game time runs faster there too.
+`roundtrip`, `save_trace`, `effects` and `passwords` shorten the pulses, so game time runs
+faster there too.
 
 A login may change only these fields:
 

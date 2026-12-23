@@ -134,6 +134,17 @@ impl World {
 
     /// Run a server, after `adjust` has changed the command, without waiting for it.
     pub fn launch(&self, build: Build, adjust: impl FnOnce(&mut Command)) -> Server<'_> {
+        self.launch_with(build, &[], adjust)
+    }
+
+    /// [`World::launch`] with more `options` for the server, which come after the usual ones
+    /// and so win over them.
+    pub fn launch_with(
+        &self,
+        build: Build,
+        options: &[&str],
+        adjust: impl FnOnce(&mut Command),
+    ) -> Server<'_> {
         let slot = Slot::take();
         let ports = Ports::reserve();
         let output = fs::File::create(self.root.join("output")).unwrap();
@@ -142,6 +153,7 @@ impl World {
         command
             .args(["-a", "-b", &HOST.to_string(), "-d"])
             .arg(self.lib())
+            .args(options)
             .arg(ports.first.to_string())
             .current_dir(self.lib());
         if build == Build::Sanitize {

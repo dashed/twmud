@@ -4,6 +4,7 @@
 mod effects;
 mod game;
 mod login;
+mod passwords;
 mod patch;
 mod play;
 mod replay;
