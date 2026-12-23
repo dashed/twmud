@@ -4,6 +4,7 @@
 // agreed to GMCP, E0 or E1 the game turned its echo off or on (off: a password is being
 // typed), X the game ended and why. Messages to it: L a line typed, G a GMCP message.
 
+import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, WORDS, DIRECTIONS } from './map.js';
 
@@ -334,7 +335,7 @@ function setEcho(on) {
 
 function connect() {
   const key = token();
-  if (!key) {
+  if (keyed && !key) {
     setStatus('No key', 'ended');
     screen.note('Open the address that tw web printed: it ends with #k= and a key.');
     return;
@@ -343,7 +344,8 @@ function connect() {
   leaveGame();
   gmcpOn = false;
   setStatus('Connecting…', 'connecting');
-  socket = new WebSocket(`ws://${location.host}/ws?k=${key}`);
+  // A public page is https, and who may play was settled before it was served.
+  socket = new WebSocket(keyed ? `ws://${location.host}/ws?k=${key}` : `wss://${location.host}/ws`);
   let ended = '';
   socket.addEventListener('open', () => {
     open = true;
@@ -371,7 +373,8 @@ function connect() {
     stopWalking('');
     if (saveTimer) save();
     setEcho(true);
-    const why = ended || 'The connection to tw web closed.';
+    const why = ended || (keyed ? 'The connection to tw web closed.'
+      : 'The connection closed. If it does not come back, reload the page to sign in again.');
     screen.note(why);
     setStatus('Not connected', 'ended');
     setConnected(false);

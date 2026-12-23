@@ -203,6 +203,7 @@ fn the_page_is_served_with_a_strict_policy() {
     let web = Web::start(6561, game.port());
     for path in [
         "/",
+        "/access.js",
         "/app.js",
         "/map.js",
         "/text.js",
@@ -382,10 +383,10 @@ fn messages_and_games_are_limited() {
     small.send(Message::text("Llook")).unwrap();
     read_until(&mut small_server, b"look\r\n");
 
-    // At most four games at once.
+    // At most sixteen games at once.
     let mut open = vec![small];
     let mut servers = vec![small_server];
-    for _ in 0..3 {
+    for _ in 0..15 {
         // The closed games give their places back as soon as tw web sees them closed.
         let until = Instant::now() + Duration::from_secs(5);
         let socket = loop {
@@ -406,6 +407,104 @@ fn messages_and_games_are_limited() {
     while web.socket(&web.origin(), &web.token).is_err() {
         assert!(Instant::now() < until, "no room after a game closed");
         thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// `tw web` behind a proxy, which these tests play the part of. Its token is empty.
+fn behind_a_proxy(port: u16, game_port: u16) -> Web {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tw"))
+        .args(["web", "--public-url", "https://mud.example.org"])
+        .args(["--user-header", "X-Signed-In", "--bind", "0.0.0.0"])
+        .args(["--port", &port.to_string()])
+        .args(["--game-port", &game_port.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    output.read_line(&mut line).unwrap();
+    assert_eq!(line, "https://mud.example.org/\n");
+    let token = String::new();
+    Web { child, port, token }
+}
+
+#[test]
+fn behind_a_proxy_whoever_signed_in_plays_and_nobody_else() {
+    let game = Game::new();
+    let web = behind_a_proxy(6567, game.port());
+    let open = |host: &str, origin: &str, user: &str| {
+        let stream = TcpStream::connect(("127.0.0.1", web.port)).unwrap();
+        let limit = Some(Duration::from_secs(10));
+        stream.set_read_timeout(limit).unwrap();
+        let mut request = "ws://mud.example.org/ws".into_client_request().unwrap();
+        for (name, value) in [("Host", host), ("Origin", origin), ("X-Signed-In", user)] {
+            let value = HeaderValue::from_str(value).unwrap();
+            request.headers_mut().insert(name, value);
+        }
+        match tungstenite::client(request, stream) {
+            Ok((socket, _)) => Ok(socket),
+            Err(tungstenite::HandshakeError::Failure(tungstenite::Error::Http(r))) => {
+                Err(r.status().as_u16())
+            }
+            Err(e) => panic!("{e}"),
+        }
+    };
+    let (host, origin) = ("mud.example.org", "https://mud.example.org");
+    assert_eq!(open(host, origin, "").err(), Some(403));
+    assert_eq!(open(host, "https://example.org", "alice").err(), Some(403));
+    let own = format!("127.0.0.1:{}", web.port);
+    assert_eq!(open(&own, origin, "alice").err(), Some(403));
+    assert_eq!(
+        status(&web.get("/", "")),
+        403,
+        "by the address of the machine"
+    );
+    game.listener.set_nonblocking(true).unwrap();
+    assert!(game.listener.accept().is_err(), "a refused one got through");
+    game.listener.set_nonblocking(false).unwrap();
+
+    let get = |path: &str| {
+        web.request(&format!(
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Site: same-origin\r\n\r\n"
+        ))
+    };
+    let access = get("/access.js");
+    assert!(access.contains("export const keyed = false;"), "{access}");
+    let page = get("/");
+    let policy = header(&page, "Content-Security-Policy").unwrap();
+    assert!(policy.contains("connect-src wss://mud.example.org;"));
+
+    let mut page = open(host, origin, "alice").unwrap();
+    let mut server = game.accept();
+    page.send(Message::text("Llook")).unwrap();
+    read_until(&mut server, b"look\r\n");
+    drop((server, game));
+    assert_eq!(next_of(&mut page, 'X'), "The game closed the connection.");
+
+    // Players are not told of ports and commands that they cannot see.
+    let mut page = open(host, origin, "alice").unwrap();
+    let why = next_of(&mut page, 'X');
+    assert_eq!(why, "The game is not running. Try again in a minute.");
+}
+
+#[test]
+fn others_reach_it_only_with_a_proxy_that_names_them() {
+    for args in [
+        &["--bind", "0.0.0.0"][..],
+        &["--public-url", "https://mud.example.org"],
+        &["--user-header", "X-Signed-In"],
+        &[
+            "--public-url",
+            "http://mud.example.org",
+            "--user-header",
+            "X-Signed-In",
+        ],
+    ] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tw"));
+        let output = command.args(["web", "--port", "6568"]).args(args).output();
+        assert_eq!(output.unwrap().status.code(), Some(2), "{args:?}");
     }
 }
 

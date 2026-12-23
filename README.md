@@ -153,6 +153,24 @@ comes from another site, or lacks the key. Whoever has the address can play,
 and with `--no-passwords` play any character. The page takes the key out of
 the address bar once it has read it.
 
+#### For others, behind a proxy that signs them in
+
+```sh
+cargo run -- web --public-url https://mud.example.org --user-header X-authentik-username
+```
+
+is for a server whose address belongs to a proxy, such as Traefik with
+Authentik. The proxy holds the https address, asks people to sign in, and says
+who did in the header named here. The page then needs no key. `--bind` lets the
+proxy reach `tw web` from another machine or container.
+
+The proxy decides who may play, so `tw web` must be out of everyone else's
+reach, and the proxy must replace that header if a browser sends it. `tw web`
+itself still refuses a request for another address, a game opened from another
+site, and a game without the header: if the proxy stops asking people to sign
+in, nobody can play. Up to 16 games run at once. Every player's character still
+has its own password, so do not use `--no-passwords` there.
+
 The game tells the page where you are with GMCP, which other MUD clients
 understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
 sends, and what it keeps from mortals.

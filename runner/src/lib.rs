@@ -48,7 +48,7 @@ mod term;
 mod testutil;
 mod web;
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -132,12 +132,24 @@ enum Command {
     },
     /// Play in a browser, with a map: serve the page on 127.0.0.1 and join it to the game.
     Web {
-        /// Port the page is served on, on 127.0.0.1 only.
+        /// Port the page is served on, on 127.0.0.1 only unless --bind is given.
         #[arg(long, default_value_t = web::DEFAULT_PORT, value_parser = clap::value_parser!(u16).range(1025..))]
         port: u16,
         /// Port of the game on 127.0.0.1, as given to `tw serve --port`.
         #[arg(long, default_value_t = serve::DEFAULT_PORT)]
         game_port: u16,
+        /// Serve other people, behind a proxy that has this https address and signs them in.
+        /// No key is needed then: the proxy decides who may play, and nobody else may be able
+        /// to reach this server.
+        #[arg(long, value_name = "https://HOST", requires = "user_header")]
+        public_url: Option<web::PublicHost>,
+        /// Header in which the proxy says who signed in, such as X-authentik-username. A game
+        /// without it is refused.
+        #[arg(long, value_name = "NAME", requires = "public_url")]
+        user_header: Option<String>,
+        /// Address to listen on for the proxy [default: 127.0.0.1].
+        #[arg(long, requires = "public_url")]
+        bind: Option<IpAddr>,
     },
     /// Give a character every god command. The server must be stopped.
     MakeGod {
@@ -340,7 +352,23 @@ pub fn main() -> ExitCode {
             compile::Variant::Normal
         }),
         Command::Connect { host, port } => client::run(&host, port),
-        Command::Web { port, game_port } => web::run(port, game_port),
+        Command::Web {
+            port,
+            game_port,
+            public_url,
+            user_header,
+            bind,
+        } => web::run(
+            port,
+            game_port,
+            public_url
+                .zip(user_header)
+                .map(|(host, user_header)| web::Public {
+                    host,
+                    user_header,
+                    bind: bind.unwrap_or(Ipv4Addr::LOCALHOST.into()),
+                }),
+        ),
         Command::MakeGod { name, dir } => characters::make_god(&name, dir),
         Command::SetPassword { name, dir } => characters::set_password(&name, dir),
         Command::CheckSaves { dirs } => saves::run(dirs),

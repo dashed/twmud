@@ -1,6 +1,6 @@
 //! `tw web`: play in a browser, with a map.
 //!
-//! A small web server on 127.0.0.1 serves the page, whose files are built into `tw`
+//! A small web server, on 127.0.0.1 unless told otherwise, serves the page, whose files are built into `tw`
 //! (`runner/web/`), and joins each WebSocket from the page to a telnet connection to the
 //! game. That connection takes GMCP (compat/0063-gmcp.patch), so the page learns where the
 //! player is and how they are, and draws the map.
@@ -18,6 +18,14 @@
 //!   constant time. The page reads it from the address's fragment, which browsers never
 //!   send to a server, and passes it on when it opens the WebSocket.
 //!
+//! With `--public-url` it is for others instead, behind a proxy that holds that https
+//! address and signs people in ([`Guard::Proxied`]). The proxy decides who may play, so there
+//! is no token, and only the proxy may be able to reach this server. What stays: every
+//! request must name the public address, and the WebSocket must come from its page and carry
+//! the header in which the proxy says who signed in. That header proves nothing against
+//! someone who can reach this server directly. It makes a proxy that has stopped asking
+//! people to sign in shut everyone out, instead of letting everyone in.
+//!
 //! The page's files are the same for everyone and hold nothing secret. Every response
 //! forbids inline script, framing and loading from anywhere else ([`Guard::policy`]).
 //!
@@ -33,7 +41,7 @@
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::os::fd::AsRawFd;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -59,9 +67,9 @@ const BAD_PORTS: &[u16] = &[
 ];
 
 /// Connections at once: loading the page takes a few, and each game one.
-const MAX_CONNECTIONS: usize = 32;
+const MAX_CONNECTIONS: usize = 64;
 /// Games played through this server at once.
-const MAX_GAMES: usize = 4;
+const MAX_GAMES: usize = 16;
 /// A request's head: the request line and its headers.
 const HEAD_MAX: usize = 8 * 1024;
 const HEADERS_MAX: usize = 32;
@@ -75,6 +83,22 @@ const LINE_MAX: usize = 1024;
 /// What may wait for a page that does not keep up, before its game is closed: far more
 /// than the game sends in minutes.
 const TO_PAGE_MAX: usize = 4 << 20;
+
+/// How a page that has gone without a word is noticed: a phone out of reach, say. Until then
+/// it would hold one of the [`MAX_GAMES`]. It also keeps a quiet connection from being
+/// dropped on the way.
+#[derive(Clone, Copy)]
+struct Heartbeat {
+    /// A browser answers a ping by itself, also for a page in the background.
+    ping_every: Duration,
+    /// Without anything from the page for this long, it is gone.
+    silence_max: Duration,
+}
+
+const HEARTBEAT: Heartbeat = Heartbeat {
+    ping_every: Duration::from_secs(30),
+    silence_max: Duration::from_secs(90),
+};
 
 // ---- Who may use this server ---------------------------------------------------------------
 
@@ -121,26 +145,87 @@ enum Refusal {
     Site,
     /// The WebSocket did not carry the token.
     Token,
+    /// The proxy did not say who signed in.
+    User,
 }
 
 /// Who may use this server: the policy, apart from the serving.
-struct Guard {
-    port: u16,
-    token: Token,
+enum Guard {
+    /// The person who started it, on this machine: whoever has the token.
+    Local { port: u16, token: Token },
+    /// Whoever the proxy in front lets through.
+    Proxied(Public),
+}
+
+/// Where a proxy that signs people in offers this server.
+#[derive(Clone, Debug)]
+pub struct Public {
+    /// The host of its https address, and the port if it is not 443.
+    pub host: PublicHost,
+    /// The header in which the proxy says who signed in. It must drop the one a browser sends.
+    pub user_header: String,
+    /// Where this server listens for the proxy.
+    pub bind: IpAddr,
+}
+
+/// `HOST` or `HOST:PORT` of an https address, in lower case.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicHost(String);
+
+impl std::str::FromStr for PublicHost {
+    type Err = &'static str;
+
+    /// From the whole address, `https://HOST` or `https://HOST:PORT`. The host ends up in
+    /// headers, so it is held to the characters that a name can have.
+    fn from_str(url: &str) -> std::result::Result<PublicHost, Self::Err> {
+        const WANTED: &str = "expected https://HOST, without a path";
+        let authority = url.strip_prefix("https://").ok_or(WANTED)?;
+        let authority = authority.strip_suffix('/').unwrap_or(authority);
+        let (host, port) = match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        };
+        let named = !host.is_empty()
+            && host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+        if !named || port.is_some_and(|p| p.parse::<u16>().is_err()) {
+            return Err(WANTED);
+        }
+        // Browsers leave out the usual port.
+        let authority = authority.strip_suffix(":443").unwrap_or(authority);
+        Ok(PublicHost(authority.to_ascii_lowercase()))
+    }
 }
 
 impl Guard {
-    /// `127.0.0.1:PORT` or `localhost:PORT`.
+    /// Whether `authority` is this server's own name: `127.0.0.1:PORT` or `localhost:PORT`,
+    /// or the public one.
     fn is_us(&self, authority: &str) -> bool {
-        let Some((host, port)) = authority.rsplit_once(':') else {
-            return false;
+        match self {
+            Guard::Local { port: own, .. } => {
+                let Some((host, port)) = authority.rsplit_once(':') else {
+                    return false;
+                };
+                port == own.to_string()
+                    && (host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost"))
+            }
+            Guard::Proxied(public) => authority.eq_ignore_ascii_case(&public.host.0),
+        }
+    }
+
+    fn is_our_origin(&self, origin: &str) -> bool {
+        let scheme = match self {
+            Guard::Local { .. } => "http://",
+            Guard::Proxied(_) => "https://",
         };
-        port == self.port.to_string()
-            && (host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost"))
+        origin.strip_prefix(scheme).is_some_and(|a| self.is_us(a))
     }
 
     /// Any request: it must name this server, and if it says where it comes from, come
-    /// from this server's page (or from the address bar: `Sec-Fetch-Site: none`).
+    /// from this server's page (or from the address bar: `Sec-Fetch-Site: none`). People come
+    /// to a public page from elsewhere, though: from the site where they signed in, or by a
+    /// link. The page itself holds nothing secret and cannot be framed.
     fn admit(&self, head: &Head) -> std::result::Result<(), Refusal> {
         match head.only("host") {
             Some(Some(host)) if self.is_us(host) => {}
@@ -148,45 +233,77 @@ impl Guard {
         }
         match head.only("origin") {
             None => {}
-            Some(Some(origin))
-                if origin
-                    .strip_prefix("http://")
-                    .is_some_and(|a| self.is_us(a)) => {}
+            Some(Some(origin)) if self.is_our_origin(origin) => {}
             _ => return Err(Refusal::Origin),
         }
-        match head.only("sec-fetch-site") {
-            None | Some(Some("same-origin" | "none")) => Ok(()),
+        let opens_the_page = head.path == "/"
+            && head.only("sec-fetch-mode") == Some(Some("navigate"))
+            && head.only("sec-fetch-dest") == Some(Some("document"));
+        match (self, head.only("sec-fetch-site")) {
+            (_, None | Some(Some("same-origin" | "none"))) => Ok(()),
+            (Guard::Proxied(_), Some(Some(_))) if opens_the_page => Ok(()),
             _ => Err(Refusal::Site),
         }
     }
 
     /// The WebSocket to the game: also its `Origin`, which browsers always send, and the
-    /// token.
-    fn admit_game(&self, head: &Head) -> std::result::Result<(), Refusal> {
+    /// token or the name of who signed in. Returns that name, for the log.
+    fn admit_game<'h>(&self, head: &'h Head) -> std::result::Result<Option<&'h str>, Refusal> {
         self.admit(head)?;
         if head.only("origin").is_none() {
             return Err(Refusal::Origin);
         }
-        match head.query_value("k") {
-            Some(token) if self.token.is(token) => Ok(()),
-            _ => Err(Refusal::Token),
+        match self {
+            Guard::Local { token, .. } => match head.query_value("k") {
+                Some(given) if token.is(given) => Ok(None),
+                _ => Err(Refusal::Token),
+            },
+            Guard::Proxied(public) => match head.only(&public.user_header.to_ascii_lowercase()) {
+                Some(Some(user)) if !user.is_empty() => Ok(Some(user)),
+                _ => Err(Refusal::User),
+            },
         }
     }
 
     /// The Content-Security-Policy of every response: scripts and styles only from the
     /// page's own files, never inline; no framing; connections only to this server.
     fn policy(&self) -> String {
-        let port = self.port;
+        let connect = match self {
+            Guard::Local { port, .. } => format!("ws://127.0.0.1:{port} ws://localhost:{port}"),
+            Guard::Proxied(public) => format!("wss://{}", public.host.0),
+        };
         format!(
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
-             connect-src ws://127.0.0.1:{port} ws://localhost:{port}; base-uri 'none'; \
+             connect-src {connect}; base-uri 'none'; \
              form-action 'none'; frame-ancestors 'none'"
         )
     }
 
-    /// The address to open, with the token in the fragment.
+    /// The address to open, with the token in the fragment if one is needed.
     fn address(&self) -> String {
-        format!("http://127.0.0.1:{}/#k={}", self.port, self.token.0)
+        match self {
+            Guard::Local { port, token } => format!("http://127.0.0.1:{port}/#k={}", token.0),
+            Guard::Proxied(public) => format!("https://{}/", public.host.0),
+        }
+    }
+
+    /// `/access.js`: what the page must know of this policy.
+    fn script(&self) -> String {
+        let keyed = matches!(self, Guard::Local { .. });
+        format!(
+            "// Whether the page needs the key from the address that tw web printed.\n\
+             export const keyed = {keyed};\n"
+        )
+    }
+
+    /// What a player is told when nothing answers on the game's port.
+    fn no_game(&self, game: SocketAddrV4) -> String {
+        match self {
+            Guard::Local { .. } => {
+                format!("Nothing is listening on {game}. Is `tw serve` running?")
+            }
+            Guard::Proxied(_) => "The game is not running. Try again in a minute.".to_owned(),
+        }
     }
 }
 
@@ -295,7 +412,9 @@ struct Asset {
     body: &'static [u8],
 }
 
-/// The page's files, built into `tw`.
+const SCRIPT: &str = "text/javascript; charset=utf-8";
+
+/// The page's files, built into `tw`. `/access.js` is made by [`Guard::script`].
 const ASSETS: &[Asset] = &[
     Asset {
         path: "/",
@@ -309,17 +428,17 @@ const ASSETS: &[Asset] = &[
     },
     Asset {
         path: "/text.js",
-        kind: "text/javascript; charset=utf-8",
+        kind: SCRIPT,
         body: include_bytes!("../web/text.js"),
     },
     Asset {
         path: "/map.js",
-        kind: "text/javascript; charset=utf-8",
+        kind: SCRIPT,
         body: include_bytes!("../web/map.js"),
     },
     Asset {
         path: "/app.js",
-        kind: "text/javascript; charset=utf-8",
+        kind: SCRIPT,
         body: include_bytes!("../web/app.js"),
     },
     Asset {
@@ -427,6 +546,10 @@ impl Server {
         if head.path == "/ws" {
             return self.upgrade(stream, &head, rest);
         }
+        if head.path == "/access.js" {
+            let script = self.guard.script();
+            return respond(&mut stream, &self.guard, 200, SCRIPT, script.as_bytes());
+        }
         match ASSETS.iter().find(|a| a.path == head.path) {
             Some(asset) => respond(&mut stream, &self.guard, 200, asset.kind, asset.body),
             None => refuse(&mut stream, &self.guard, 404, "Not found"),
@@ -435,9 +558,9 @@ impl Server {
 
     /// The WebSocket to the game (RFC 6455), and the game behind it.
     fn upgrade(&self, mut stream: TcpStream, head: &Head, rest: Vec<u8>) {
-        if self.guard.admit_game(head).is_err() {
+        let Ok(user) = self.guard.admit_game(head) else {
             return refuse(&mut stream, &self.guard, 403, "Refused");
-        }
+        };
         let key = match head.only("sec-websocket-key") {
             Some(Some(key))
                 if head.has_word("upgrade", "websocket")
@@ -459,12 +582,21 @@ impl Server {
         if stream.write_all(answer.as_bytes()).is_err() {
             return;
         }
-        play(stream, rest, self.game);
+        // What a proxy says is a name still must not write lines of its own in the log.
+        let user = user.map(|u| u.chars().filter(|c| !c.is_control()).take(64).collect());
+        let user: Option<String> = user;
+        if let Some(user) = &user {
+            status!("{user} opened a game");
+        }
+        play(stream, rest, self.game, &self.guard);
+        if let Some(user) = &user {
+            status!("{user} left");
+        }
     }
 }
 
 /// The game, between the page and the server, until either ends it.
-fn play(stream: TcpStream, rest: Vec<u8>, game: SocketAddrV4) {
+fn play(stream: TcpStream, rest: Vec<u8>, game: SocketAddrV4, guard: &Guard) {
     let config = WebSocketConfig::default()
         .read_buffer_size(16 * 1024)
         .write_buffer_size(0)
@@ -479,14 +611,12 @@ fn play(stream: TcpStream, rest: Vec<u8>, game: SocketAddrV4) {
         waiting: false,
     };
     let why = match TcpStream::connect_timeout(&SocketAddr::V4(game), Duration::from_secs(5)) {
-        Ok(mut server) => match relay(&mut page, &mut server) {
+        Ok(mut server) => match relay(&mut page, &mut server, HEARTBEAT) {
             Ok(Some(why)) => why,
             // The page left: the character stays in the game as after a dropped line.
             Ok(None) | Err(_) => return,
         },
-        Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => {
-            format!("Nothing is listening on {game}. Is `tw serve` running?")
-        }
+        Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => guard.no_game(game),
         Err(e) => format!("Cannot connect to the game on {game}: {e}"),
     };
     page.end(&why);
@@ -509,7 +639,11 @@ impl Page {
         let mut text = String::with_capacity(body.len() + 1);
         text.push(kind);
         text.push_str(body);
-        match self.socket.write(Message::text(text)) {
+        self.queue(Message::text(text))
+    }
+
+    fn queue(&mut self, message: Message) -> bool {
+        match self.socket.write(message) {
             Ok(()) => true,
             Err(tungstenite::Error::Io(e)) if e.kind() == io::ErrorKind::WouldBlock => {
                 self.waiting = true;
@@ -560,8 +694,10 @@ fn readable(fd: libc::c_int, also_writable: bool) -> libc::pollfd {
 }
 
 /// Pass the game's text and GMCP to the page, and the page's lines to the game.
-fn relay(page: &mut Page, server: &mut TcpStream) -> Ending {
+fn relay(page: &mut Page, server: &mut TcpStream, beat: Heartbeat) -> Ending {
     server.set_write_timeout(Some(PATIENCE))?;
+    let mut heard = Instant::now();
+    let mut pinged = heard;
     let mut parser = telnet::Parser::with_gmcp();
     let mut buffer = vec![0u8; 16 * 1024];
     loop {
@@ -569,8 +705,11 @@ fn relay(page: &mut Page, server: &mut TcpStream) -> Ending {
             readable(page.socket.get_ref().as_raw_fd(), page.waiting),
             readable(server.as_raw_fd(), false),
         ];
+        // Rounded up, so that it does not wake just before the time and find nothing to do.
+        let wait = beat.ping_every.saturating_sub(pinged.elapsed()).as_millis() + 1;
+        let wait = libc::c_int::try_from(wait).unwrap_or(libc::c_int::MAX);
         // SAFETY: fds is a valid array of pollfd for the duration of the call.
-        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, -1) } < 0 {
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, wait) } < 0 {
             let e = io::Error::last_os_error();
             if e.kind() == io::ErrorKind::Interrupted {
                 continue;
@@ -612,16 +751,28 @@ fn relay(page: &mut Page, server: &mut TcpStream) -> Ending {
         if fds[0].revents != 0 {
             loop {
                 match page.socket.read() {
-                    Ok(Message::Text(text)) => {
-                        from_page(text.as_str(), parser.gmcp_on(), server)?;
+                    Ok(message) => {
+                        heard = Instant::now();
+                        // Pings are answered by tungstenite; nothing else is used.
+                        if let Message::Text(text) = message {
+                            from_page(text.as_str(), parser.gmcp_on(), server)?;
+                        }
                     }
-                    Ok(_) => {} // pings are answered by tungstenite; nothing else is used
                     Err(tungstenite::Error::Io(e)) if e.kind() == io::ErrorKind::WouldBlock => {
                         break;
                     }
                     // Closed, or a message over the limit: the page is gone.
                     Err(_) => return Ok(None),
                 }
+            }
+        }
+        if heard.elapsed() >= beat.silence_max {
+            return Ok(None);
+        }
+        if pinged.elapsed() >= beat.ping_every {
+            pinged = Instant::now();
+            if !page.queue(Message::Ping(Vec::new().into())) {
+                return Ok(None);
             }
         }
         if !page.flush() {
@@ -650,35 +801,51 @@ fn from_page(text: &str, gmcp_on: bool, server: &mut TcpStream) -> io::Result<()
     }
 }
 
-/// `tw web`: serve the page on 127.0.0.1:`port` for the game on 127.0.0.1:`game_port`.
-pub fn run(port: u16, game_port: u16) -> Result<ExitCode> {
-    if BAD_PORTS.contains(&port) {
+/// `tw web`: serve the page on `port` for the game on 127.0.0.1:`game_port`, to this machine
+/// or, given `public`, to the proxy in front.
+pub fn run(port: u16, game_port: u16, public: Option<Public>) -> Result<ExitCode> {
+    if public.is_none() && BAD_PORTS.contains(&port) {
         return Err(Error::msg(format!(
             "browsers refuse to load pages from port {port}; choose another with --port"
         )));
     }
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|e| {
+    let bind = public
+        .as_ref()
+        .map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |p| p.bind);
+    let listener = TcpListener::bind((bind, port)).map_err(|e| {
         Error::msg(if e.kind() == io::ErrorKind::AddrInUse {
             format!("port {port} is in use; choose another with --port")
         } else {
-            format!("can't listen on 127.0.0.1:{port}: {e}")
+            format!("can't listen on {}: {e}", SocketAddr::new(bind, port))
         })
     })?;
     let wake = signals::wake_pipe().context("creating signal pipe")?;
     signals::install(&[signals::SIGINT, signals::SIGTERM, signals::SIGHUP])
         .context("installing signal handlers")?;
     let server = Arc::new(Server {
-        guard: Guard {
-            port,
-            token: Token::new().context("reading /dev/urandom")?,
+        guard: match public {
+            Some(public) => Guard::Proxied(public),
+            None => Guard::Local {
+                port,
+                token: Token::new().context("reading /dev/urandom")?,
+            },
         },
         game: SocketAddrV4::new(Ipv4Addr::LOCALHOST, game_port),
         games: Arc::new(AtomicUsize::new(0)),
     });
     let connections = Arc::new(AtomicUsize::new(0));
 
-    status!("serving the game on 127.0.0.1:{game_port} to a browser. Open this address,");
-    status!("which only works on this machine; anyone who has it can play:");
+    match &server.guard {
+        Guard::Local { .. } => {
+            status!("serving the game on 127.0.0.1:{game_port} to a browser. Open this address,");
+            status!("which only works on this machine; anyone who has it can play:");
+        }
+        Guard::Proxied(_) => {
+            let own = SocketAddr::new(bind, port);
+            status!("serving the game on 127.0.0.1:{game_port} to a proxy, on {own}. Whoever");
+            status!("the proxy lets through can play, and so can whoever else reaches {own}:");
+        }
+    }
     println!("{}", server.guard.address());
     let _ = io::stdout().flush();
     status!("Ctrl-C stops it; players in the game stay there as after a dropped line.");
@@ -737,10 +904,18 @@ mod tests {
     use super::*;
 
     fn guard() -> Guard {
-        Guard {
+        Guard::Local {
             port: 6552,
             token: Token("ab".repeat(32)),
         }
+    }
+
+    fn proxied() -> Guard {
+        Guard::Proxied(Public {
+            host: "https://mud.example.org".parse().unwrap(),
+            user_header: "X-Signed-In".to_owned(),
+            bind: Ipv4Addr::UNSPECIFIED.into(),
+        })
     }
 
     fn head(lines: &str) -> Head {
@@ -837,7 +1012,7 @@ mod tests {
     #[test]
     fn the_game_needs_its_origin_and_the_token() {
         let g = guard();
-        assert_eq!(g.admit_game(&head(GOOD_SOCKET)), Ok(()));
+        assert_eq!(g.admit_game(&head(GOOD_SOCKET)), Ok(None));
         let without_origin = GOOD_SOCKET.replace("\r\nOrigin: http://127.0.0.1:6552", "");
         assert_eq!(g.admit_game(&head(&without_origin)), Err(Refusal::Origin));
         let other_origin =
@@ -857,6 +1032,150 @@ mod tests {
             );
             assert_eq!(g.admit_game(&head(&other)), Err(Refusal::Token), "{query}");
         }
+    }
+
+    #[test]
+    fn a_public_address_is_an_https_host() {
+        for (url, host) in [
+            ("https://mud.example.org", "mud.example.org"),
+            ("https://MUD.example.org/", "mud.example.org"),
+            ("https://mud.example.org:443", "mud.example.org"),
+            ("https://mud.example.org:8443", "mud.example.org:8443"),
+        ] {
+            assert_eq!(url.parse(), Ok(PublicHost(host.to_owned())), "{url}");
+        }
+        for url in [
+            "http://mud.example.org",
+            "mud.example.org",
+            "https://",
+            "https://:443",
+            "https://mud.example.org/play",
+            "https://mud.example.org:",
+            "https://mud.example.org:https",
+            "https://me@mud.example.org",
+            "https://mud.example.org; script-src *",
+            "https://mud.example.org\r\nX: 1",
+            "https://[::1]",
+        ] {
+            assert!(url.parse::<PublicHost>().is_err(), "{url}");
+        }
+    }
+
+    const SIGNED_IN: &str = "GET /ws HTTP/1.1\r\nHost: mud.example.org\r\n\
+        Origin: https://mud.example.org\r\nSec-Fetch-Site: same-origin\r\nX-Signed-In: alice";
+
+    #[test]
+    fn behind_a_proxy_a_game_needs_a_name_and_the_public_page() {
+        let g = proxied();
+        let game = |from: &str, to: &str| {
+            assert!(SIGNED_IN.contains(from), "{from}");
+            let head = head(&SIGNED_IN.replacen(from, to, 1));
+            g.admit_game(&head).map(|user| user.map(str::to_owned))
+        };
+        assert_eq!(game("", ""), Ok(Some("alice".to_owned())));
+        for nobody in [
+            "",
+            "\r\nX-Signed-In:",
+            "\r\nX-Signed-In: a\r\nX-Signed-In: b",
+        ] {
+            let got = game("\r\nX-Signed-In: alice", nobody);
+            assert_eq!(got, Err(Refusal::User), "{nobody}");
+        }
+        for host in [
+            "127.0.0.1:6552",
+            "localhost:6552",
+            "example.org",
+            "10.42.0.7:6002",
+        ] {
+            let got = game("Host: mud.example.org", &format!("Host: {host}"));
+            assert_eq!(got, Err(Refusal::Host), "{host}");
+        }
+        for origin in [
+            "http://mud.example.org",
+            "https://example.org",
+            "https://mud.example.org.evil.example",
+            "null",
+        ] {
+            let got = game(
+                "Origin: https://mud.example.org",
+                &format!("Origin: {origin}"),
+            );
+            assert_eq!(got, Err(Refusal::Origin), "{origin}");
+        }
+        let got = game("\r\nOrigin: https://mud.example.org", "");
+        assert_eq!(got, Err(Refusal::Origin));
+        for site in ["same-site", "cross-site"] {
+            let got = game("Site: same-origin", &format!("Site: {site}"));
+            assert_eq!(got, Err(Refusal::Site), "{site}");
+        }
+    }
+
+    #[test]
+    fn people_come_to_a_public_page_from_where_they_signed_in() {
+        let arrive = |g: &Guard, host: &str, path: &str, mode: &str, dest: &str| {
+            g.admit(&head(&format!(
+                "GET {path} HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Site: cross-site\r\n\
+                 Sec-Fetch-Mode: {mode}\r\nSec-Fetch-Dest: {dest}"
+            )))
+        };
+        let public = "mud.example.org";
+        let (g, no) = (proxied(), Err(Refusal::Site));
+        assert_eq!(arrive(&g, public, "/", "navigate", "document"), Ok(()));
+        // Only the page, only as a page of its own, and only where others are meant to come.
+        assert_eq!(arrive(&g, public, "/app.js", "navigate", "document"), no);
+        assert_eq!(arrive(&g, public, "/", "navigate", "iframe"), no);
+        assert_eq!(arrive(&g, public, "/", "no-cors", "script"), no);
+        let own = "127.0.0.1:6552";
+        assert_eq!(arrive(&guard(), own, "/", "navigate", "document"), no);
+    }
+
+    /// A page and the game behind it, joined by a relay with this heartbeat. Returns the
+    /// browser's end, and how long the relay lasts after `browser` has done its part.
+    fn relayed(beat: Heartbeat, browser: impl FnOnce(TcpStream)) -> (Duration, bool) {
+        let pair = || {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            (near, listener.accept().unwrap().0)
+        };
+        let (far_page, near_page) = pair();
+        let (_game, mut server) = pair();
+        near_page.set_nonblocking(true).unwrap();
+        let mut page = Page {
+            socket: WebSocket::from_raw_socket(near_page, Role::Server, None),
+            waiting: false,
+        };
+        let start = Instant::now();
+        let relay = thread::spawn(move || {
+            let left = matches!(relay(&mut page, &mut server, beat), Ok(None));
+            (start.elapsed(), left)
+        });
+        browser(far_page);
+        relay.join().unwrap()
+    }
+
+    #[test]
+    fn a_page_that_has_gone_silent_is_noticed_and_a_quiet_one_is_kept() {
+        let beat = Heartbeat {
+            ping_every: Duration::from_millis(50),
+            silence_max: Duration::from_millis(400),
+        };
+        let mut kept = None;
+        let (lasted, left) = relayed(beat, |stream| kept = Some(stream));
+        assert!(left && lasted >= beat.silence_max, "{lasted:?}");
+        assert!(lasted < beat.silence_max * 5, "{lasted:?}");
+
+        // A browser that says nothing, but answers pings, as they all do.
+        let quiet = beat.silence_max * 3;
+        let (lasted, left) = relayed(beat, |stream| {
+            stream.set_read_timeout(Some(beat.silence_max)).unwrap();
+            let mut socket = WebSocket::from_raw_socket(stream, Role::Client, None);
+            let until = Instant::now() + quiet;
+            while Instant::now() < until {
+                assert!(matches!(socket.read(), Ok(Message::Ping(_))));
+                socket.flush().unwrap();
+            }
+        });
+        assert!(left && lasted >= quiet, "{lasted:?}");
     }
 
     #[test]
@@ -900,6 +1219,12 @@ mod tests {
         assert!(!policy.contains("unsafe"));
         assert!(policy.contains("frame-ancestors 'none'"));
         assert!(policy.contains("connect-src ws://127.0.0.1:6552 ws://localhost:6552;"));
+        let public = proxied().policy();
+        assert!(public.contains("connect-src wss://mud.example.org;"));
+        assert_eq!(
+            public.replace("wss://mud.example.org", ""),
+            policy.replace("ws://127.0.0.1:6552 ws://localhost:6552", "")
+        );
     }
 
     #[test]
@@ -928,6 +1253,7 @@ mod tests {
             g.address(),
             format!("http://127.0.0.1:6552/#k={}", "ab".repeat(32))
         );
+        assert_eq!(proxied().address(), "https://mud.example.org/");
         assert!(BAD_PORTS.contains(&6000) && !BAD_PORTS.contains(&DEFAULT_PORT));
     }
 }
