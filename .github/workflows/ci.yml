@@ -38,9 +38,27 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test -p tw --locked --no-fail-fast
+      # What each job really ran goes to the evidence job, in logs that say which commit it was.
+      - &start_logs
+        name: Start the logs for the evidence job
+        run: |
+          mkdir "$RUNNER_TEMP/evidence"
+          git describe --always --dirty --abbrev=40 '--exclude=*' > "$RUNNER_TEMP/evidence/commit"
+      - run: cargo test -p tw --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/evidence/tw.txt"
       # With the Node that the runner has.
-      - run: node --test runner/tests/page.test.mjs
+      - run: >
+          node --test --test-reporter=tap runner/tests/page.test.mjs
+          | tee "$RUNNER_TEMP/evidence/page.test.mjs.tap"
+      - &keep_logs
+        name: Keep the logs for the evidence job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-${{ github.job }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   server:
     name: Server on Linux (build, sanitizer build, play)
@@ -52,14 +70,20 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo run --locked -- build
       - run: cargo run --locked -- build --sanitize
+      - *start_logs
       - name: Play on the server through tw serve
-        run: cargo test -p tw --locked --test play -- --ignored
+        run: >
+          cargo test -p tw --locked --test play -- --ignored 2>&1
+          | tee "$RUNNER_TEMP/evidence/play.txt"
         env:
           TMPDIR: ${{ runner.temp }}
       - name: GMCP on the server, and through tw web
-        run: cargo test -p tw --locked --test gmcp -- --ignored
+        run: >
+          cargo test -p tw --locked --test gmcp -- --ignored 2>&1
+          | tee "$RUNNER_TEMP/evidence/gmcp.txt"
         env:
           TMPDIR: ${{ runner.temp }}
+      - *keep_logs
       # Not the old character's server log, nor any save: CI logs are public.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -93,7 +117,7 @@ jobs:
   # The only job that may write anything, so it runs none of this repository's code.
   publish:
     name: Publish the container image
-    needs: [rust, server, image, models, conformance]
+    needs: [rust, server, image, models, conformance, evidence]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -123,23 +147,18 @@ jobs:
       # The models without sizes are proved, with z3.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends z3
       - run: spock fmt --check spec
-      - run: spock check spec --no-cache --quiet
-      - name: The login model, with the exit codes in spec/README.md
-        working-directory: spec/login
+      - *start_logs
+      - &note_tools
+        name: Note the versions of the model checkers
         run: |
-          everystate -config Login.cfg Login.tla > /dev/null
-          # Each must stop (exit 12) at a rule that its "Breaks" comment names.
-          for cfg in Original.cfg Broken*.cfg; do
-            code=0
-            everystate -config "$cfg" Login.tla > "$RUNNER_TEMP/out" || code=$?
-            rule=$(sed -n 's/^Error: Invariant \(.*\) is violated\.$/\1/p' "$RUNNER_TEMP/out")
-            if [ "$code" != 12 ] || [ -z "$rule" ] || ! grep -q "^\\\\\* .*Breaks.*\b$rule\b" "$cfg"; then
-              cat "$RUNNER_TEMP/out"
-              echo "::error::$cfg: exit $code, broke '${rule:-nothing}', which its Breaks comment does not name"
-              exit 1
-            fi
-            echo "$cfg breaks $rule, as it says"
-          done
+          { spock --version; everystate --version; } |
+            awk '{ print "tool\t" $1 "\t" $2 }' | tee "$RUNNER_TEMP/evidence/tools.tsv"
+      # A model that comes out wrong is checked again, for a report that people can read.
+      - run: |
+          spock check spec --no-cache --json > "$RUNNER_TEMP/evidence/models.jsonl" ||
+            { spock check spec --quiet; exit 1; }
+      - run: spec/login/check.sh | tee "$RUNNER_TEMP/evidence/login.tsv"
+      - *keep_logs
 
   conformance:
     name: Conformance on Linux
@@ -152,16 +171,18 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      - *start_logs
+      - *note_tools
       - run: cargo test -p conformance --locked --no-run
       - name: Run the conformance tests that Linux can run
-        run: cargo test -p conformance --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/conformance.txt"
+        run: cargo test -p conformance --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/evidence/suite.txt"
         env:
           TMPDIR: ${{ runner.temp }}
       # A green tick here is not the whole suite: say what was left out.
       - name: What ran, and what was left out
         if: always()
         run: |
-          out="$RUNNER_TEMP/conformance.txt"
+          out="$RUNNER_TEMP/evidence/suite.txt"
           ran=$(grep -cE '^test .* \.\.\. (ok|FAILED)$' "$out" || true)
           # Ignored here with a reason that starts "macOS only", or in a file built on macOS only.
           mac=$(sed -nE 's/^test (.*) \.\.\. ignored, (macOS only.*)$/- `\1`: \2/p' "$out")
@@ -173,16 +194,17 @@ jobs:
                 print "- `" m "::" $0 "`: macOS only, as is all of " m ".rs" }' "$file")
           done
           mac=$(grep . <<< "$mac" || true)
-          other=$(sed -nE '/macOS only/d; s/^test (.*) \.\.\. ignored, (.*)$/- `\1`: \2/p' "$out")
+          other=$(sed -nE '/macOS only/d; s/^test (.*) \.\.\. ignored(, (.*))?$/- `\1`: \3/p' "$out")
           {
             echo "### Conformance on Linux"
             echo "$ran tests ran. $(grep -c . <<< "$mac") were left out because they need macOS:"
             echo "$mac"
-            echo "$(grep -c . <<< "$other") more are ignored here, each for the reason given:"
+            echo "$(grep -c . <<< "$other") more are ignored here, each for the reason given, if any:"
             echo "$other"
             echo "How far the tests cover conformance/inventory.tsv:"
             sed -n 's/^inventory: /- /p' "$out"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - *keep_logs
       # Generated characters only: the servers' logs, and what `compare` saw on each side.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -194,3 +216,34 @@ jobs:
             ${{ runner.temp }}/tw-conf-*/record
           if-no-files-found: ignore
           retention-days: 7
+
+  # A test that is gone or ignored, a model that breaks another rule than it did, and a step or a
+  # job that was skipped leave all the jobs above green. So this one runs whatever became of them,
+  # and fails unless their logs show all that conformance/evidence.tsv asks for.
+  evidence:
+    name: Evidence (what must have run)
+    needs: [rust, server, models, conformance]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: evidence-*
+          path: ${{ runner.temp }}/evidence
+      - name: Compare the logs with the list
+        run: |
+          cargo run -q -p conformance --locked --bin evidence -- "$RUNNER_TEMP"/evidence/*/ |
+            tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/evidence/report.md"
+      # The report for this commit, with what it was made from: see "Before a release" in README.md.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90

@@ -22,6 +22,9 @@ REPLAY_SECONDS=600 cargo test -p conformance -- --nocapture a_replay_repeats_the
 # More generated rewinds: seeds 4 to 9, which add the SIGKILL crashes
 TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 
+# Whether the logs of a run show all that evidence.tsv asks for ("What must have run", below)
+cargo run -p conformance --bin evidence -- FOLDER...
+
 # Another server, in the src/ directory that it was built in, against this checkout's own
 COMPARE_CANDIDATE=/path/to/src/thievesworld cargo test -p conformance compare
 CONFORMANCE_SEED=N cargo test -p conformance compare   # another history
@@ -70,6 +73,7 @@ Node too, and the `login` tests need `everystate`.
 | `gmcp` | A client whose connection takes a part of what the server writes, or nothing for a while, still gets every GMCP message whole, with no other text inside one, and the last message names the room it is in. One that takes nothing for 120 pulses is dropped, not earlier; until then the server answers others as before, and the character can be taken up again | each message must be one that the server has, with sound JSON; the rooms are the world's; the sanitizers |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 | `inventory` | `inventory.tsv` lists every command, special procedure, program and zone reset of the server as it is, and what each prefix of a command selects; the sanitizer build and the one that `tw` makes for players have the same. An entry that goes, comes, changes or moves is named. The tests that the list gives as evidence exist, run by default on Linux, and make the handler of each command run that they are given for | the tables of a server that has booted, read by `interpose/inventory.cc` |
+| `evidence` | The program `evidence` names whatever `evidence.tsv` or `inventory.tsv` asks for and the logs do not show: a test that is gone, ignored or failed, a model that breaks another rule, a log that is malformed, breaks off or is about another commit. Each rule that a broken model of a spec breaks is one that another model of that spec keeps. The tests that need a Mac are still in the source | every line of the list, taken away or changed in turn; logs cut at every byte |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
 `supervisor` replaces the game server with `src/bin/stand-in-server.rs`, which ends, hangs or
@@ -264,7 +268,44 @@ and the server now writes 0.
 The order of carried items turns round at each login, because loading puts each item in front
 of the others. Two logins restore it.
 
+Three things keep a check from passing without having looked:
+
+- A recording leaves out what it does not know, and spock then takes any value for it. So
+  `save_trace` and `compare` say which fields of the state their recordings must tell.
+- A generated case may never get to the outcome that a property is about. `reaches`, in
+  `tests/suite/main.rs`, fails when one of the outcomes comes up in less than 1% of the cases.
+- `save_trace` and `login` change one true observation, and every later look at the same thing,
+  to the same wrong value. The recording then agrees with itself, and the checker must still name
+  the first wrong step.
+
 A test marked `#[ignore]` names a bug that is not fixed yet. Remove the mark with the fix.
+
+## What must have run
+
+A test that is deleted, renamed, ignored or left out of the build does not fail, nor does a model
+that is gone, and `cargo test` is content with 0 tests. So [evidence.tsv](evidence.tsv) lists what
+must have run, and the job Evidence compares it with the logs of the other jobs of the same run.
+
+| Column | What it says |
+|---|---|
+| `capability` | What it is evidence for. |
+| `kind` | `model`: a model checker went through every state of a small model, or proved it for any size, which says nothing of the programs. `trace`: steps of the real programs, recorded or asked for, were compared with a model. `live`: a test of the real programs with expectations of its own. `tool`: the version of a model checker. |
+| `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login` and a configuration; `page.test.mjs`. |
+| `outcome` | `ok`; `proved`; or the rule that a broken model breaks, as the spec writes it. |
+| `on` | `linux`, `macos`, or `any` for both. What needs the other system is named in the report as not shown. |
+
+The tests that `inventory.tsv` gives as evidence must have run as well, and need no line here.
+
+**A new test or model needs no line.** The report names those that nothing asks for. Give one a
+line when losing it should not go unnoticed. When you delete or rename something that is listed,
+or a model comes to break another rule, change its line in the same commit: the job names it.
+The tests inside `tw` (in `runner/src/`) are not listed: they change with the code beside them.
+Neither are the long runs, which are ignored by default.
+
+The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
+each command: `*.txt` from `cargo test` with `2>&1`, `*.jsonl` from `spock check --json`, `*.tap`
+from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
+those of `spec/login/check.sh`. Anything else in it is an error, and so are logs of two commits.
 
 ## The inventory
 

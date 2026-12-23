@@ -491,7 +491,7 @@ latin-1 files are fine.
 GitHub runs [.github/workflows/ci.yml](.github/workflows/ci.yml) on every push
 to `main` and on every pull request, on its Linux machines (Ubuntu 24.04). On
 `main` every run finishes; elsewhere a newer push cancels the run before it.
-Five jobs run side by side:
+Five jobs run side by side, and a sixth looks at what they ran:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
   the tests of `tw`, including the one that checks that FIXES.md lists every
@@ -513,6 +513,11 @@ Five jobs run side by side:
 - **Conformance**: the tests in `conformance/` that Linux can run, among them
   those that compare `rules/` with the C++ server. The job's summary says how
   many ran, and names each test that was left out, with the reason.
+- **Evidence**: runs whatever became of the others, and fails unless their logs
+  show every test and model that `conformance/evidence.tsv` asks for, with the
+  outcome it asks for. A new test needs no line there; one that is deleted,
+  renamed or ignored does. See "What must have run" in
+  [conformance/README.md](conformance/README.md).
 
 When a job fails, the build logs and the servers' logs are kept for 7 days
 with the run. Saves and recordings never are: logs and files of a run are
@@ -534,9 +539,34 @@ Run everything on a Mac before a release, and after a change to
 `conformance/interpose/`, or to the build settings for macOS:
 
 ```sh
-cargo test --workspace                     # tw and the conformance suite
-cargo test -p tw --test play -- --ignored  # a real server through tw serve
-cargo test -p tw --test gmcp -- --ignored  # GMCP, also recorded and replayed
+conformance/evidence.sh   # all tests and models, and a report of what they show
+```
+
+### Before a release
+
+A report is about one commit, which its first line names. The commit to release
+needs two, and both must say that nothing is missing or wrong:
+
+- **Linux**: the summary of the job Evidence in the CI run of that commit on
+  `main`. The run keeps it for 90 days, with the logs that it was made from:
+
+  ```sh
+  gh run list --workflow CI --branch main --commit SHA
+  gh run download RUN --name evidence   # report.md, and the logs
+  ```
+
+- **macOS**: what `conformance/evidence.sh` prints on a Mac with that commit
+  checked out. One for a commit that ends in `-dirty` is about files that were
+  changed since, and does not count.
+
+What the Linux report names under "Not shown here" is what still needs the Mac,
+and its report must not name any of it.
+
+Neither has the long runs. Do them after a change to what they are about:
+
+```sh
+cargo test -p conformance -- --ignored   # anything typed, every command, the old save order
+spock check spec/supervisor.slow         # three runs of tw at full size
 ```
 
 ## Event log

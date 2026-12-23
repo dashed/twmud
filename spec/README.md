@@ -45,7 +45,11 @@ cd spec/login                       # everystate 0.4.6
 everystate -config Login.cfg Login.tla                  # exit 0: every rule holds
 everystate -config Original.cfg Login.tla               # exit 12: passwords reach the log
 everystate -config BrokenMasterPassword.cfg Login.tla   # exit 12, as do the other Broken*.cfg
+./check.sh                                              # all of these, and which rule each breaks
 ```
+
+`conformance/evidence.tsv` lists the models that CI must have checked, with what comes of each. So a
+model that is deleted, or that comes to break another rule, needs a change there; a new one does not.
 
 `login/Login.mmd` is the login chart, drawn from `Chart.cfg` with `view.py` by the `statechart`
 skill's script, with `--engine everystate`. Arrows from a box apply to every state inside it. A
