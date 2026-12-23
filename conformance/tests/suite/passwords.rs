@@ -28,6 +28,8 @@ const ASKED: [&str; 2] = ["Password: ", "Enter Password:"];
 /// Short pulses, as in `login`: each step of logging in waits for one.
 const PULSE_US: u32 = 10_000;
 
+const PATIENCE: Duration = Duration::from_secs(20);
+
 fn seed() -> u64 {
     match std::env::var("CONFORMANCE_SEED") {
         Ok(seed) => seed.parse().expect("CONFORMANCE_SEED is a number"),
@@ -63,6 +65,81 @@ fn closed_links(world: &World, name: &str) -> usize {
         .log()
         .matches(&format!("Closing link to: {title}."))
         .count()
+}
+
+/// How often the server has logged `line`.
+fn logged(world: &World, line: &str) -> usize {
+    world.log().matches(line).count()
+}
+
+/// What a web page can make a browser send to the game port: a request whose first line has
+/// a '/', then lines of the page's choice, here the name of a character with a save and the
+/// answers that would go on. The connection closes before any of them is read as a name. So
+/// does one whose first line is longer than the server takes, and is cut. A name that is
+/// only mistyped, with no '/', is asked for again.
+fn web_requests(server: &Server, world: &World, who: &str) {
+    let mut title = KNOWN.to_string();
+    title[..1].make_ascii_uppercase();
+    let opened = [
+        format!("Losing player: {title}"),
+        format!("Closing link to: {title}."),
+    ];
+    let opened = || opened.iter().map(|line| logged(world, line)).sum::<usize>();
+    // A connection gets a character with no name at once; it is lost when nobody named it.
+    let closed = || logged(world, "Losing player: unnamed");
+    let body = format!("{KNOWN}\r\n\r\n1\r\n");
+    for address in ["/".to_string(), format!("/{}", "x".repeat(1999))] {
+        let what = format!(
+            "{who}: a web request to an address of {} characters",
+            address.len()
+        );
+        let (opened_before, closed_before) = (opened(), closed());
+        let mut browser = server.connect();
+        browser.send_raw(
+            format!(
+                "POST {address} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+                 Content-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        );
+        assert!(
+            !browser.is_open(Duration::from_secs(5)),
+            "{what}: the connection is still open:\n{}",
+            tail(&browser.transcript(), 10)
+        );
+        let start = Instant::now();
+        while opened() == opened_before && closed() == closed_before {
+            assert!(
+                start.elapsed() < PATIENCE,
+                "{what}: the server did not log the end of the connection"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(
+            opened(),
+            opened_before,
+            "{what}: the character was opened:\n{}",
+            tail(&browser.transcript(), 10)
+        );
+        for prompt in ["PRESS RETURN: ", "Password: ", "Pick one: "] {
+            assert!(
+                !browser.transcript().contains(prompt),
+                "{what}: answered with {prompt:?}"
+            );
+        }
+    }
+    let mut typist = server.connect();
+    typist.send("pr0ppwb");
+    typist.expect("Illegal name, please try another.");
+    typist.send(KNOWN);
+    let wanted = ["PRESS RETURN: ", "Password: "];
+    assert!(
+        typist.wait_for(&wanted, PATIENCE).is_some(),
+        "{who}: a mistyped name was not asked for again:\n{}",
+        tail(&typist.transcript(), 10)
+    );
+    typist.hang_up();
 }
 
 /// Make a character called `name`, up to the stage `stage`: 0 has given the name, 1 has said
@@ -104,7 +181,8 @@ fn finish_making(maker: &mut Client, stage: usize) {
 /// link-dead, with no password asked for; the stored password stays as it was, after a save
 /// and after a clean stop; a new character still chooses a password; a name that someone is
 /// still making a character with is not handed over. Then, without -n, the password is asked
-/// for again, and a wrong one is refused.
+/// for again, and a wrong one is refused. With and without -n, a web request does not reach
+/// a character.
 #[test]
 fn no_passwords_lets_names_in_and_keeps_the_passwords() {
     let seed = seed();
@@ -194,15 +272,7 @@ fn no_passwords_lets_names_in_and_keeps_the_passwords() {
     maker.enter_game();
     maker.leave();
 
-    // What a web page can make a browser send: the first line has a '/', and it ends the
-    // connection before a later line can name a character.
-    let mut browser = server.connect();
-    browser.send_raw(format!("GET / HTTP/1.1\r\nHost: localhost\r\n{KNOWN}\r\n").as_bytes());
-    assert!(
-        !browser.is_open(Duration::from_secs(2)) && !browser.transcript().contains("PRESS RETURN"),
-        "{who}: a web request was answered:\n{}",
-        tail(&browser.transcript(), 10)
-    );
+    web_requests(&server, &world, &who);
 
     // A name that someone is making a character with, at three stages of making it.
     let handed_over = [
@@ -255,6 +325,7 @@ fn no_passwords_lets_names_in_and_keeps_the_passwords() {
     // Without -n.
     let mut server = world.launch(Build::Normal, |c| World::hurry(c, PULSE_US));
     assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    web_requests(&server, &world, &who);
     let mut client = server.connect();
     for (name, wrong, right) in [
         (KNOWN, "wrong", Some(PASSWORD)),
