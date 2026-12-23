@@ -4,6 +4,8 @@
 //! The candidate is the same build as the reference until COMPARE_CANDIDATE names another, so
 //! these tests show that the comparison itself lets nothing differ.
 
+#![cfg(target_os = "linux")]
+
 use conformance::compare::{
     DRAWS, FILES, Finding, History, RUNNING, Record, Reviewed, SAVE, SERVER, Side, TEXT, compare,
     findings, record, unexplained,
@@ -244,13 +246,36 @@ fn each_kind_of_difference_is_found_where_it_is() {
     // What the server would have done after a crash is missing too.
     let found = with("ann saves", Kind::Crash);
     assert_eq!(place(&found[0]), ("ann saves", SERVER, RUNNING, false));
-    assert_eq!(
-        place(&found[found.len() - 1]),
-        ("ann saves", SERVER, RUNNING, true)
-    );
+    let rest = &found[found.len() - 2..];
+    assert_eq!(place(&rest[0]), ("ann saves", SERVER, RUNNING, true));
+    assert_eq!(place(&rest[1]), ("ann saves", SERVER, DRAWS, true));
 
     reviewed_findings_are_exact(&history, &saved);
     a_missing_read_is_found(reference, &history);
+}
+
+/// Anybody can connect to a port, and the server takes everybody in. It must not count as a
+/// player, nor move one to a later pulse.
+#[test]
+fn a_stranger_changes_nothing() {
+    let history = History::new("stranger", 1, World::new)
+        .player(ANN, someone(1, SQUARE, 20, 20), true)
+        .player(BOB, someone(2, SQUARE, 20, 20), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("they read", &[(ANN, "score"), (BOB, "score")], 3)
+        .stop();
+    let disturbed = Side {
+        build: Build::Normal,
+        fault: Some(Fault {
+            pulse: 1,
+            kind: Kind::Stranger,
+        }),
+    };
+    let records = compare(&history, &Side::of(Build::Normal), &disturbed, &[]);
+    for record in records.unwrap_or_else(|text| panic!("{text}")) {
+        record.world.delete();
+    }
 }
 
 /// A finding that was reviewed is explained, and only that one. When it is gone, somebody has

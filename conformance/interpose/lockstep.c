@@ -16,22 +16,29 @@
  *
  *   draw VALUE CALLER...        a number from random() or rand(), and the addresses in the
  *                               program that it was drawn from, the innermost first
- *   sent CONNECTION BYTES OPEN  how much it has written to a connection in all, and whether it
- *                               is open; connections count from 1, as they were accepted
+ *   connection WRITTEN READ OPEN   for each one, in the order in which the harness made them:
+ *                               how much the server has written there and read from there in
+ *                               all, and whether it is open
  *   second STATE                a hash of the state of the other generator
  *   stop                        or `end`, when the server exits
  *
  * and goes on when it reads
  *
- *   go CONNECTIONS BYTES...     how many connections there have been, and what each has sent
+ *   go PORT:BYTES...            for each connection that the harness has made, the port of its
+ *                               other end, and how much it has sent in all
  *
  * What a client has sent may still be on its way when the harness says `go`. So the server
- * looks only when all of it is there, and when it can write to every connection. */
+ * looks only when all of it is there, and when it can write to every connection.
+ *
+ * Others may connect too, such as a test process that looks for a free port. The server does
+ * not see them: this library takes each connection first, and hangs up on whoever is not in the
+ * list. */
 
 #include <errno.h>
 #include <execinfo.h>
 #include <fcntl.h>
 #include <link.h>
+#include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -60,9 +67,13 @@ static ElfW(Addr) program, program_end;
 static struct {
     int fd;
     int open;
-    unsigned long received, sent;
+    unsigned long read, written;
 } connections[MAX_CONNECTIONS + 1];
-static int accepted;
+static int connected;
+
+/* The connection that the server is about to accept, and where it comes from. */
+static int arriving = -1;
+static struct sockaddr_in arriving_from;
 
 /* A defect to make once, at the first chance from PULSE on, for the tests that must find it:
  *   draw PULSE                  a random number is drawn twice
@@ -140,15 +151,16 @@ __attribute__((constructor)) static void set_up(void)
 
 static int connection_of(int fd)
 {
-    for (int i = 1; i <= accepted; i++)
+    for (int i = 1; i <= connected; i++)
         if (connections[i].open && connections[i].fd == fd) return i;
     return 0;
 }
 
 static void report(const char *last)
 {
-    for (int i = 1; i <= accepted; i++)
-        fprintf(to_harness, "sent %d %lu %d\n", i, connections[i].sent, connections[i].open);
+    for (int i = 1; i <= connected; i++)
+        fprintf(to_harness, "connection %lu %lu %d\n", connections[i].written,
+                connections[i].read, connections[i].open);
     if (second) {
         unsigned long long hash = 14695981039346656037ULL;
         for (int i = 0; i < SECOND_LENGTH; i++)
@@ -178,22 +190,38 @@ static void wait_for(int fd, short events, unsigned long bytes, const char *what
     give_up(what);
 }
 
-static void stop(int n, fd_set *watched)
+/* Take connections from the queue until the one from `port` comes. */
+static void take_connection(int listener, unsigned port)
 {
-    char line[2048], *at = line;
-    int listener = -1, wanted, used;
+    for (;;) {
+        socklen_t length = sizeof arriving_from;
+        wait_for(listener, POLLIN, 0, "a connection did not come");
+        arriving = REAL(accept)(listener, (struct sockaddr *)&arriving_from, &length);
+        if (arriving < 0) continue; /* gone again */
+        if (ntohs(arriving_from.sin_port) == port) break;
+        REAL(close)(arriving);
+    }
+    if (connected == MAX_CONNECTIONS) give_up("too many connections");
+    connected++;
+    connections[connected].fd = arriving;
+    connections[connected].open = 1;
+}
+
+static void stop(int listener)
+{
+    char line[2048], *at;
+    unsigned port;
+    unsigned long bytes;
+    int used;
     report("stop");
     if (!fgets(line, sizeof line, from_harness)) _exit(1); /* the harness is gone */
-    if (sscanf(line, "go %d%n", &wanted, &used) != 1) give_up("not a `go`");
-    at += used;
-    for (int fd = 0; fd < n; fd++)
-        if (FD_ISSET(fd, watched) && !connection_of(fd)) listener = fd;
-    if (wanted > accepted) wait_for(listener, POLLIN, 0, "a connection did not come");
-    for (int i = 1; i <= wanted; i++) {
-        unsigned long bytes = strtoul(at, &at, 10);
-        if (i > accepted || !connections[i].open) continue;
-        if (bytes > connections[i].received)
-            wait_for(connections[i].fd, POLLIN | POLLOUT, bytes - connections[i].received,
+    if (strncmp(line, "go", 2) != 0) give_up("not a `go`");
+    at = line + 2;
+    for (int i = 1; sscanf(at, " %u:%lu%n", &port, &bytes, &used) == 2; i++, at += used) {
+        if (i > connected) take_connection(listener, port);
+        if (!connections[i].open) continue;
+        if (bytes > connections[i].read)
+            wait_for(connections[i].fd, POLLIN | POLLOUT, bytes - connections[i].read,
                      "what a client sent did not come");
         else
             wait_for(connections[i].fd, POLLOUT, 0, "a client does not read");
@@ -204,9 +232,21 @@ static void stop(int n, fd_set *watched)
 
 static int my_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *timeout)
 {
-    if (to_harness && !r && !w && !e) return 0; /* the sleep */
-    if (to_harness && r && w && e) stop(n, r);  /* the look at all connections */
-    return REAL(select)(n, r, w, e, timeout);
+    int listener = -1, ready;
+    if (!to_harness) return REAL(select)(n, r, w, e, timeout);
+    if (!r || !w || !e) {
+        /* The sleep, or the port where others can ask who plays: nobody does. */
+        if (r) FD_ZERO(r);
+        if (w) FD_ZERO(w);
+        return 0;
+    }
+    for (int fd = 0; fd < n; fd++)
+        if (FD_ISSET(fd, r) && !connection_of(fd)) listener = fd;
+    stop(listener);
+    ready = REAL(select)(n, r, w, e, timeout);
+    FD_CLR(listener, r);
+    if (arriving >= 0) FD_SET(listener, r);
+    return ready;
 }
 
 static int my_gettimeofday(struct timeval *t, void *zone)
@@ -256,13 +296,11 @@ static int my_rand(void) { return (int)drawn(REAL(rand)()); }
 
 static int my_accept(int s, struct sockaddr *address, socklen_t *length)
 {
-    int fd = REAL(accept)(s, address, length);
-    if (to_harness && fd >= 0) {
-        if (accepted == MAX_CONNECTIONS) give_up("too many connections");
-        accepted++;
-        connections[accepted].fd = fd;
-        connections[accepted].open = 1;
-    }
+    int fd = arriving;
+    if (!to_harness) return REAL(accept)(s, address, length);
+    memcpy(address, &arriving_from, *length < sizeof arriving_from ? *length : sizeof arriving_from);
+    *length = sizeof arriving_from;
+    arriving = -1;
     return fd;
 }
 
@@ -276,7 +314,7 @@ static ssize_t my_read(int fd, void *to, size_t n)
 {
     int from = connection_of(fd);
     ssize_t done = REAL(read)(fd, to, n);
-    if (from && done > 0) connections[from].received += done;
+    if (from && done > 0) connections[from].read += done;
     return done;
 }
 
@@ -289,7 +327,7 @@ static ssize_t my_write(int fd, const void *bytes, size_t n)
         fd = connections[to].fd;
     }
     ssize_t done = REAL(write)(fd, bytes, n);
-    if (to && done > 0) connections[to].sent += done;
+    if (to && done > 0) connections[to].written += done;
     return done;
 }
 

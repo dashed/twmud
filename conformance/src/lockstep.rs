@@ -24,7 +24,7 @@ use crate::server::{Client, Server, World, tail};
 /// `PULSE_PER_REAL_SEC` in src/structs.h.
 pub const PULSES_PER_SECOND: u64 = 4;
 /// Longer than the server waits for what a client has sent, so that it says what is wrong.
-const PATIENCE: Duration = Duration::from_secs(60);
+const PATIENCE: Duration = Duration::from_secs(30);
 
 /// What a server would otherwise take from the machine.
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +63,9 @@ pub enum Kind {
         who: String,
     },
     Crash,
+    /// Not a defect, and it must change nothing: somebody who is not a player connects just
+    /// before each player does, and hangs up. Test processes that look for a free port do.
+    Stranger,
 }
 
 /// As the library reads it.
@@ -79,6 +82,7 @@ impl fmt::Display for Fault {
             Kind::SavedBit { who, offset } => write!(f, "save {pulse} {} {offset}", path(who)),
             Kind::LostSave { who } => write!(f, "lose {pulse} {}", path(who)),
             Kind::Crash => write!(f, "crash {pulse}"),
+            Kind::Stranger => write!(f, "stranger {pulse}"), // `connect` makes it, below
         }
     }
 }
@@ -107,19 +111,26 @@ pub struct Report {
     pub second: Result<String, String>,
     /// For each connection, or why we cannot know.
     pub heard: Vec<Result<Heard, String>>,
+    /// How many bytes the server has read in all, from each connection that it has accepted.
+    pub read: Vec<u64>,
     /// How the server ended, if it did.
     pub ended: Option<String>,
 }
 
 struct Connection {
     client: Client,
+    /// Its own, by which the server's side knows it.
+    port: u16,
     /// How much of what it received was in earlier reports.
     text: usize,
     gmcp: usize,
+    /// Why nothing more can be known of it.
+    lost: Option<String>,
 }
 
 pub struct Held<'w> {
     server: Server<'w>,
+    strangers: bool,
     channel: BufReader<UnixStream>,
     connections: Vec<Connection>,
 }
@@ -173,6 +184,7 @@ impl<'w> Held<'w> {
         channel.set_read_timeout(Some(PATIENCE)).unwrap();
         let mut held = Held {
             server,
+            strangers: fault.is_some_and(|f| matches!(f.kind, Kind::Stranger)),
             channel: BufReader::new(channel),
             connections: Vec::new(),
         };
@@ -182,11 +194,27 @@ impl<'w> Held<'w> {
 
     /// The server takes one connection in a pulse, so let it do one before the next.
     pub fn connect(&mut self, gmcp: bool) {
+        if self.strangers {
+            self.stranger();
+        }
+        let client = self.server.dial(gmcp);
         self.connections.push(Connection {
-            client: self.server.dial(gmcp),
+            port: client.port(),
+            client,
             text: 0,
             gmcp: 0,
+            lost: None,
         });
+    }
+
+    /// Somebody who is not a player connects, and hangs up.
+    pub fn stranger(&self) {
+        drop(self.server.dial(false));
+    }
+
+    /// How many bytes this connection has sent in all, with what its client says by itself.
+    pub fn sent(&self, connection: usize) -> u64 {
+        self.connections[connection].client.sent
     }
 
     /// Connections count from 0 here, in the order in which they were made.
@@ -196,9 +224,9 @@ impl<'w> Held<'w> {
 
     /// Let the server do one pulse.
     pub fn pulse(&mut self) -> Report {
-        let mut line = format!("go {}", self.connections.len());
+        let mut line = "go".to_owned();
         for connection in &self.connections {
-            line += &format!(" {}", connection.client.sent);
+            line += &format!(" {}:{}", connection.port, connection.client.sent);
         }
         line.push('\n');
         // When the server is gone, the report says so.
@@ -215,7 +243,8 @@ impl<'w> Held<'w> {
     fn report(&mut self) -> Report {
         let mut draws = Vec::new();
         let mut second = Err("the server has no such generator".to_owned());
-        let mut sent: Vec<(u64, bool)> = Vec::new();
+        let mut written: Vec<(u64, bool)> = Vec::new();
+        let mut read = Vec::new();
         let mut stopped = false;
         let mut exited = false;
         let mut line = String::new();
@@ -240,9 +269,10 @@ impl<'w> Held<'w> {
                         callers: [next(), next()],
                     });
                 }
-                Some("sent") => {
+                Some("connection") => {
                     let numbers: Vec<u64> = words.map(|w| w.parse().unwrap()).collect();
-                    sent.push((numbers[1], numbers[2] == 1));
+                    written.push((numbers[0], numbers[2] == 1));
+                    read.push(numbers[1]);
                 }
                 Some("second") => second = Ok(words.next().unwrap().to_owned()),
                 Some("stop") => stopped = true,
@@ -261,7 +291,7 @@ impl<'w> Held<'w> {
             .connections
             .iter_mut()
             .enumerate()
-            .map(|(i, connection)| match sent.get(i) {
+            .map(|(i, connection)| match written.get(i) {
                 // It closes them all as it ends.
                 Some((bytes, open)) => connection.hear(*bytes, *open && stopped),
                 None if stopped => Err("the server has not taken the connection".to_owned()),
@@ -272,6 +302,7 @@ impl<'w> Held<'w> {
             draws,
             second,
             heard,
+            read,
             ended,
         }
     }
@@ -280,11 +311,16 @@ impl<'w> Held<'w> {
 impl Connection {
     /// Read until `bytes` have come in all, and to the end if the server has closed it.
     fn hear(&mut self, bytes: u64, open: bool) -> Result<Heard, String> {
+        if let Some(why) = &self.lost {
+            return Err(why.clone());
+        }
         let client = &mut self.client;
         let start = Instant::now();
         while client.taken < bytes || !(open || client.closed) {
             if start.elapsed() > PATIENCE || (client.closed && client.taken < bytes) {
-                return Err(format!("{} of {bytes} bytes came", client.taken));
+                let why = format!("only {} of {bytes} bytes came", client.taken);
+                self.lost = Some(why.clone());
+                return Err(why);
             }
             client.poll();
         }

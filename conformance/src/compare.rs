@@ -238,7 +238,7 @@ pub struct Record {
     pub bound: Vec<(&'static str, String)>,
     /// Err says why something could not be observed.
     pub observed: Vec<(At, Result<Value, String>)>,
-    /// Where the server ran. Deleted with [`Record::delete`].
+    /// Where the server ran, for whoever has the record to delete.
     pub world: World,
 }
 
@@ -371,6 +371,8 @@ pub fn record(history: &History, side: &Side) -> Record {
         seed: history.seed as u32,
     };
     let mut held: Option<Held> = None;
+    // The pulse before the first one of the server that runs.
+    let mut started = 0;
     for (n, step) in history.steps.iter().enumerate() {
         r.step = n;
         let mut running = true;
@@ -385,6 +387,7 @@ pub fn record(history: &History, side: &Side) -> Record {
                 let (server, report) = Held::start(&world, side.build, outside, fault.as_ref());
                 held = Some(server);
                 r.connected.clear();
+                started = r.pulse;
                 running = r.report(report);
             }
             Act::Connect(who) => {
@@ -397,7 +400,7 @@ pub fn record(history: &History, side: &Side) -> Record {
                 r.pulse += 1;
                 let report = held.take().unwrap().stop();
                 r.report(report);
-                outside.time = START + history.seed + r.pulse / PULSES_PER_SECOND + DOWN;
+                outside.time += (r.pulse - started) / PULSES_PER_SECOND + DOWN;
                 outside.seed = outside.seed.wrapping_add(1);
             }
         }
@@ -413,7 +416,10 @@ pub fn record(history: &History, side: &Side) -> Record {
             }
         }
         if !running {
-            break; // the rest of the record is missing
+            // Also when both servers end here, as nobody has seen the rest of the history.
+            r.pulse += 1;
+            r.see(SERVER, RUNNING, Err("the server had ended".to_owned()));
+            break;
         }
         r.read_saves(&world);
         if matches!(step.act, Act::Stop) {
@@ -607,8 +613,9 @@ fn parts(a: &Value, b: &Value) -> Vec<(String, String, String)> {
             .into_iter()
             .map(|(name, a, b)| (name, format!("{a:?}"), format!("{b:?}")))
             .collect(),
-        (a, b) if a == b => Vec::new(),
-        (a, b) => vec![("all of it".to_owned(), format!("{a:?}"), format!("{b:?}"))],
+        (Value::Said(a), Value::Said(b)) if a == b => Vec::new(),
+        (Value::Said(a), Value::Said(b)) => vec![("all of it".to_owned(), a.clone(), b.clone())],
+        _ => unreachable!("a field has one kind of value"),
     }
 }
 
