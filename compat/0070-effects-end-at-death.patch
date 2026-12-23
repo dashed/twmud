@@ -1,0 +1,120 @@
+End every effect at a death, before the save that the death makes.
+
+A character who was killed or walked into a death trap came back from
+the menu with 1 or 6 without effects, as the game intends. But the save
+that the death made still had some, so a player who chose 0 and logged
+in again got them back, and so did one whose line had dropped before the
+death. raw_kill calls RemAllAffects, which dispels magic: that ends the
+spells that dispel magic knows and leaves the others, such as windwalk,
+moveshield, tracking and the breath potions. do_death_trap called
+nothing, so the save had every effect. extract_char takes them all off,
+but only after the save.
+
+Both now leave the game through extract_dead_char, the counterpart of
+extract_saved_char (0061): it takes the effects off, saves, and extracts
+the character. affect_remove_all keeps what the race gives (0062). A
+character killed by a god while in another shape loses its effects too:
+they are on the shape, and SaveChar moves them to the character's own
+body to save them. The items are in the corpse or the room before this,
+as they were.
+
+If the save fails, the last one stays as it was, with the effects and
+the items from before the death, and a new login finds those. That is
+not changed: 1 and 6 still give no effects then.
+
+Left as they were:
+- An arena (arena_die) kills nobody: the character is put in room 3001,
+  or where the zone's program says, and plays on. It keeps the effects
+  that a dispel leaves, or with such a program all but blindness,
+  paralysis and poison, and its save has the same.
+- Changing back from another shape (return) is no death: the effects
+  move to the character's own body with everything else. A shape that is
+  killed in a fight or walks into a trap changes back first, and then the
+  character dies.
+- A god who is switched into a monster goes back to their own body when
+  the monster dies in a fight. When a god's kill ends the monster, the
+  other god lands at the menu, without a save. Neither ends an effect,
+  and a new login finds the last save.
+- Resurrection saves the character as it is at that moment. For one who
+  waits at the menu after quit or rent, that is without effects, and
+  without items too. This was so before and has nothing to do with the
+  death.
+- A purge of a player is not a death: it saves and disconnects them with
+  their effects.
+- Saves made by a death before this patch keep their effects until they
+  wear off: nothing in a save tells how the character left.
+
+diff --git a/src/Trap.c b/src/Trap.c
+index a244e36..10b403f 100755
+--- a/src/Trap.c
++++ b/src/Trap.c
+@@ -358,7 +358,5 @@ void do_death_trap(struct char_data* v)
+     }
+ 
+     StuffToRoom(v, v->in_room);
+-    SaveChar(v, AUTO_RENT, TRUE);
+-
+-    extract_char(v);
++    extract_dead_char(v);
+ }
+diff --git a/src/fight.c b/src/fight.c
+index 119c07e..7b6d381 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1070,9 +1070,7 @@ void raw_kill(struct char_data *ch)
+ 
+     // Remove all spell events before saving char and dying -- raist
+     spevent_remove_all_char(ch); 
+-    SaveChar(ch, AUTO_RENT, TRUE);
+-
+-    extract_char(ch);
++    extract_dead_char(ch);
+ }
+ 
+ void arena_die(struct char_data *ch)
+diff --git a/src/recept.c b/src/recept.c
+index f88fc18..f9a52a5 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -269,14 +269,27 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+    quit, rent, check-in or a house.  extract_char takes the effects off
+    and sends the player to the menu.  If they choose 1 or 6 there,
+    enter_game puts the effects back from the save, as a login would.  A
+-   death does not come here, and comes back without effects, as it always
+-   has. */
++   death goes to extract_dead_char instead. */
+ void extract_saved_char(struct char_data* ch)
+ {
+     ch->effects_saved = TRUE;
+     extract_char(ch);
+ }
+ 
++/* ch leaves the game because it died, by raw_kill or in a death trap.  A
++   death ends every effect.  They come off before the save, so neither
++   the menu nor a later login brings one back.  A character in another
++   shape wears its effects on that shape, and SaveChar would move them to
++   its own body.  Flags that the race gives stay.  Monsters are not
++   saved, and extract_char takes their effects off. */
++void extract_dead_char(struct char_data* ch)
++{
++    if(IS_PC(ch))
++	affect_remove_all(ch);
++    SaveChar(ch, AUTO_RENT, TRUE);
++    extract_char(ch);
++}
++
+ /* Give ch the effects in its save, each with the time it had left, as a
+    login reads them.  ch has none: extract_char took them off.  Returns
+    FALSE if the save cannot be read. */
+diff --git a/src/recept.h b/src/recept.h
+index 15de466..042e4e9 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -8,6 +8,7 @@
+ void DelChar(const char* name, const byte trust);
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
+ void extract_saved_char(struct char_data* ch);
++void extract_dead_char(struct char_data* ch);
+ bool load_saved_effects(struct char_data* ch);
+ int PlayerFileExists(const char* name);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer);

@@ -75,11 +75,8 @@ committed; with the patches applied some of them move by a few lines.
   An attack (`appear`, `fight.c:113`) and faerie fog (`magic.c:2925`) clear
   invisibility although a ring of invisibility is worn; the next save, which
   takes worn items off and puts them on again, brings it back.
-- **The menu is not the same as a new login in two ways.** After a death, 1
-  or 6 gives no effects, but a new login gives back those that were in the
-  save that the death made (`raw_kill`, `fight.c`): the game takes effects off
-  at a death on purpose, so the menu is right. After renting, 1 enters the game
-  at home, and a new login at the inn. Patch 0061 leaves both.
+- **After renting, the menu is not the same as a new login**: 1 enters the
+  game at home, and a new login at the inn. Patch 0061 leaves this.
 - **A new character has no flags of its race until its next login**:
   `do_start` (`act.wizard.c:4489`) clears the first set of flags when a new
   character first enters the game, so a new pixie does not fly yet.
