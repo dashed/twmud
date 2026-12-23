@@ -164,7 +164,11 @@ position	model	spec/position.spock	bug_healing_wakes	invariant(State::a_choice_i
 position	model	spec/position.spock	limit_the_dead_get_up	step_property(State::dead_stay_dead)	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
-position	live	suite	position::the_rule_agrees_with_the_server_in_every_case	ok	any
+position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any
+position	live	suite	position::a_position_that_does_not_exist_is_left_alone	ok	any
+position	live	suite	position::what_no_character_has_stops_the_server	ok	any
+position	live	suite	position::a_wrong_rule_is_noticed_by_the_server_that_asks_both	ok	any
+position	live	suite	compare::every_wound_is_the_same_whoever_decides	ok	linux
 effects	live	suite	effects::a_death_ends_every_effect	ok	any
 effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any
 effects	live	suite	effects::coming_back_from_the_menu_is_a_new_login	ok	any

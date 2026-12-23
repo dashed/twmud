@@ -1,9 +1,10 @@
 //! A character in the C++ server whose position `update_pos` in fight.c decides, through
-//! `drive/position.c`, and the positions by the names that structs.h gives them.
+//! `drive/position.c`, and the positions by the names that structs.h gives them. Which rule
+//! `update_pos` asks depends on the build that the program is linked with.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 
 use rules::position::{Condition, Position};
 
@@ -50,19 +51,28 @@ impl Character {
             let (_, name) = POSITIONS.iter().find(|(p, _)| *p == position).unwrap();
             name
         });
+        let after = self.ask(name, condition).expect("the server ended");
+        let known = POSITIONS.iter().find(|(_, n)| *n == after);
+        known.unwrap_or_else(|| panic!("no position: {after}")).0
+    }
+
+    /// The same for any position, by its name, or by its number if it has none, and so is the
+    /// answer. Err is how the program ended without one.
+    pub fn ask(&mut self, position: &str, condition: Condition) -> Result<String, ExitStatus> {
         let Condition {
             hit_points,
             paralysed,
             mounted,
         } = condition;
         let rest = format!("{hit_points} {} {}", paralysed as u8, mounted as u8);
-        writeln!(self.input, "{name} {rest}").unwrap();
+        writeln!(self.input, "{position} {rest}").unwrap();
         let mut line = String::new();
-        self.output.read_line(&mut line).unwrap();
-        let (name, after) = line.trim_end().split_once(' ').expect("an answer");
+        if self.output.read_line(&mut line).unwrap() == 0 {
+            return Err(self.server.wait().unwrap());
+        }
+        let (position, after) = line.trim_end().split_once(' ').expect("an answer");
         assert_eq!(after, rest, "update_pos changed the condition");
-        let known = POSITIONS.iter().find(|(_, n)| *n == name);
-        known.unwrap_or_else(|| panic!("no position: {line:?}")).0
+        Ok(position.to_owned())
     }
 }
 

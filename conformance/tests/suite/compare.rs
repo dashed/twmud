@@ -1,29 +1,32 @@
 //! One history on two servers is observed to be the same on both, and each kind of difference
 //! is found where it is (src/compare.rs).
 //!
-//! The candidate is the same build as the reference until COMPARE_CANDIDATE names another, so
-//! these tests show that the comparison itself lets nothing differ.
+//! The candidate is the server in which the rules in `rules/` decide, until COMPARE_CANDIDATE
+//! names another.
 
 #![cfg(target_os = "linux")]
 
 use conformance::compare::{
     DRAWS, FILES, Finding, History, RUNNING, Record, Reviewed, SAVE, SERVER, Side, TEXT, compare,
-    findings, record, unexplained,
+    findings, judge, record, unexplained,
 };
 use conformance::compile::Build;
-use conformance::lockstep::{Fault, Held, Kind, Outside};
+use conformance::lockstep::{Calls, Fault, Held, Kind, Outside};
 use conformance::playable::character;
-use conformance::save::Save;
+use conformance::save::{Affect, Save};
 use conformance::server::World;
 use ephyra::Source;
+use rules_bridge::KEPT;
 use serde_json::{Value, json};
 use spock_trace::{Coverage, CoverageSuite, Spec, Trace};
 
-use crate::sweep::{ARENA, DUMMY, edit, quiet_world};
+use crate::side_by_side;
+use crate::sweep::{ARENA, DUMMY, KNOWN_UNDEFINED, QUIET_ROOM, edit, quiet_world};
 
 const ANN: &str = "propann";
 const BOB: &str = "propbob";
 const CID: &str = "propcid";
+const GOD: &str = "propgod";
 
 /// Fountain Square.
 const SQUARE: i32 = 3005;
@@ -114,14 +117,134 @@ fn fight(seed: u64) -> History {
         .stop()
 }
 
+/// A steed, and the monsters of the world whose position is 10, which does not exist, each with
+/// the name that finds it.
+const HORSE: (&str, &str) = ("3012", "horse");
+const NOWHERE: [(&str, &str); 3] = [
+    ("9518", "beardog"),
+    ("9522", "bodyguard"),
+    ("9525", "panther"),
+];
+/// What `look` shows of them in that position, and of nobody in another.
+const NOWHERE_LOOKS: [&str; 3] = [
+    "A beardog, part of Guild security, snarls, and leaps at you.",
+    "A Dark Society bodyguard stands here looking very intimidating.",
+    "An awesome illusionary black panther solidifies before you...",
+];
+/// On both sides of each hit point at which the rule for positions changes its mind.
+const WOUNDS: [&str; 9] = ["1", "0", "-2", "-3", "-5", "-6", "-10", "-11", "5"];
+
+/// A god wounds and heals somebody on a horse, somebody who is paralysed, a third, and the
+/// monsters, to each hit point that counts for their position, and looks at them each time. Then
+/// time passes, in which the stunned heal. All of it happens again after a restart.
+fn wounds(seed: u64) -> History {
+    let mortal = |n, hit| {
+        let mut save = someone(seed * 10 + n, QUIET_ROOM, hit, 20);
+        save.title.clear();
+        save.affects.clear();
+        save.class = 0x7ff;
+        save.level = [0; 16];
+        save.level[..11].fill(20);
+        save.max_level = save.level;
+        save.skills = vec![(90, 0); 200]; // riding among them
+        save
+    };
+    let mut god = mortal(0, 20);
+    god.trust = 9;
+    god.god_info = [1, -1]; // position, and every command group
+    let mut paralysed = mortal(2, 20);
+    paralysed.affects = vec![Affect {
+        kind: 64, // SPELL_PARALYSIS
+        duration: 500,
+        modifier: 0,
+        location: 0,
+        bitvector: 0x4000, // AFF_PARALYSIS
+    }];
+    let mut history = History::new("wounds", seed, quiet_world)
+        .player(GOD, god, true)
+        .player(ANN, mortal(1, 20), true)
+        .player(BOB, paralysed, true)
+        .player(CID, mortal(3, 20), false);
+    for round in ["before", "after"] {
+        for who in [GOD, ANN, BOB, CID] {
+            history = history.log_in(who);
+        }
+        let load = format!("load mob {}", HORSE.0);
+        let mount = format!("mount {}", HORSE.1);
+        history = history
+            .step(&format!("{round}: a horse"), &[(GOD, &load)], 4)
+            .step(&format!("{round}: ann mounts"), &[(ANN, &mount)], 12);
+        for hit in WOUNDS {
+            let lines = [ANN, BOB, CID].map(|who| format!("@set hitpts {who} {hit}"));
+            let mut typed: Vec<_> = lines.iter().map(|line| (GOD, line.as_str())).collect();
+            typed.push((GOD, "look"));
+            history = history.step(&format!("{round}: at {hit}"), &typed, 5);
+        }
+        // Stunned, on the horse and paralysed, until the game heals them by itself.
+        let lines = [ANN, BOB, CID].map(|who| format!("@set hitpts {who} -1"));
+        let typed: Vec<_> = lines.iter().map(|line| (GOD, line.as_str())).collect();
+        history = history
+            .step(&format!("{round}: stunned"), &typed, 4)
+            .step(&format!("{round}: time heals"), &[], 310)
+            .step(&format!("{round}: healed"), &[(GOD, "look")], 3);
+        // Where only the god is.
+        let there = format!("goto {ARENA}");
+        history = history.step(&format!("{round}: elsewhere"), &[(GOD, &there)], 3);
+        for (number, name) in NOWHERE {
+            let load = format!("load mob {number}");
+            let typed = [(GOD, load.as_str()), (GOD, "look")];
+            history = history.step(&format!("{round}: a {name}"), &typed, 3);
+            for hit in ["1", "-4", "5"] {
+                let set = format!("@set hitpts {name} {hit}");
+                let typed = [(GOD, set.as_str()), (GOD, "look")];
+                history = history.step(&format!("{round}: the {name} at {hit}"), &typed, 3);
+            }
+        }
+        history = match round {
+            "before" => history.restart(),
+            _ => history.stop(),
+        };
+    }
+    history
+}
+
 fn same(history: &History, test: &str) -> Record {
     let sides = [Build::Normal, Build::Candidate].map(Side::of);
     let records = compare(history, &sides[0], &sides[1], &[]);
     let [reference, candidate] = records.unwrap_or_else(|text| panic!("{text}"));
+    if std::env::var_os("COMPARE_CANDIDATE").is_none() {
+        same_calls(&reference, &candidate);
+    }
     reference.world.shows_commands(test);
     candidate.world.shows_commands(test);
     candidate.world.delete();
     reference
+}
+
+fn total(calls: &Calls) -> (u64, u64) {
+    let rust = calls.rust.map_or(0, |answers| answers.iter().sum());
+    (calls.cpp.unwrap_or(0), rust)
+}
+
+/// The rule was asked as often on both sides, in every pulse: in C++ on the first, in Rust alone
+/// on the second. A server that says it is the Rust one, and has the C++ rule, plays the same.
+fn same_calls(cpp: &Record, rust: &Record) {
+    assert_eq!(cpp.calls.len(), rust.calls.len());
+    for (a, b) in cpp.calls.iter().zip(&rust.calls) {
+        assert!(
+            a.cpp.is_some() && a.rust.is_none(),
+            "not the C++ rule: {a:?}"
+        );
+        assert!(
+            b.rust.is_some() && b.cpp.is_none(),
+            "not the Rust rule: {b:?}"
+        );
+        assert_eq!(total(a).0, total(b).1, "{a:?}, {b:?}");
+    }
+    assert!(
+        rust.calls.iter().any(|calls| total(calls).1 > 0),
+        "never asked"
+    );
 }
 
 /// What `who` read in the step with this name, without colours.
@@ -202,6 +325,110 @@ fn a_fight_goes_the_same() {
     }
 }
 
+/// The reference; the candidate; the server that asks both rules, and has the sanitizers too;
+/// and the two that change over from one rule to the other at a restart, so that each finds the
+/// saves of the other. All five play the same.
+#[test]
+fn every_wound_is_the_same_whoever_decides() {
+    use Build::{Both, Candidate, Normal, Rust};
+    let mut sides = vec![Side::of(Normal), Side::of(Candidate)];
+    if std::env::var_os("COMPARE_CANDIDATE").is_none() {
+        sides.extend([
+            Side::changing(Normal, Rust),
+            Side::changing(Rust, Normal),
+            Side::of(Both),
+        ]);
+    }
+    for seed in seeds(1..=1) {
+        let history = wounds(seed);
+        let runs = sides.iter().map(|side| {
+            let run: Box<dyn FnOnce() -> Record + Send> = Box::new(|| record(&history, side));
+            run
+        });
+        let records = side_by_side(runs.collect());
+        let (reference, others) = records.split_first().unwrap();
+        for (side, other) in sides[1..].iter().zip(others) {
+            judge(&history, reference, other, &[])
+                .unwrap_or_else(|text| panic!("{:?}, then {:?}: {text}", side.build, side.then));
+        }
+        each_answer_was_given(&history, reference);
+        if let [rust, to_rust, from_rust, both] = others {
+            same_calls(reference, rust);
+            // Both of the halves, up to the pulse in which the server stops and from there on.
+            let again = |calls: &[Calls]| calls[1].cpp < calls[0].cpp;
+            let half = 1 + reference.calls.windows(2).position(again).unwrap();
+            assert_eq!(to_rust.calls[..half], reference.calls[..half]);
+            assert_eq!(to_rust.calls[half..], rust.calls[half..]);
+            assert_eq!(from_rust.calls[..half], rust.calls[..half]);
+            assert_eq!(from_rust.calls[half..], reference.calls[half..]);
+            for ((cpp, rust), both) in reference.calls.iter().zip(&rust.calls).zip(&both.calls) {
+                assert_eq!((both.cpp, both.rust), (cpp.cpp, rust.rust));
+            }
+            // What the sanitizers saw since the restart, but for what is known of the C++.
+            let mut reports = records.last().unwrap().world.sanitizer_reports();
+            reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+            assert_eq!(reports, Vec::<String>::new());
+            // Dead, mortally wounded, incapacitated, stunned, standing, mounted, as they were.
+            for calls in [&rust.calls[half - 1], rust.calls.last().unwrap()] {
+                let answers = calls.rust.unwrap();
+                let given = answers.iter().enumerate().filter(|(_, times)| **times > 0);
+                let given: Vec<usize> = given.map(|(answer, _)| answer).collect();
+                assert_eq!(given, [0, 1, 2, 3, 8, 9, KEPT], "{answers:?}");
+            }
+        }
+        for record in records {
+            record.world.delete();
+        }
+    }
+}
+
+/// What the god saw is what the hit points make of each of them, before the restart and after.
+fn each_answer_was_given(history: &History, record: &Record) {
+    let sees = |step: &str, who: &str, how: &str| {
+        let seen = read(record, history, GOD, step);
+        let line = seen.lines().find(|line| line.contains(who));
+        assert!(
+            line.is_some_and(|line| line.contains(how)),
+            "seed {}, {step}: {who} {how:?} not in {seen:?}",
+            history.seed
+        );
+    };
+    let wounded = [
+        ("0", "stunned"),
+        ("-2", "stunned"),
+        ("-3", "incapacitated"),
+        ("-5", "incapacitated"),
+        ("-6", "mortally wounded"),
+        ("-10", "mortally wounded"),
+        ("-11", "dead"),
+    ];
+    for round in ["before", "after"] {
+        for (hit, how) in wounded {
+            for who in ["Propann", "Propbob", "Propcid"] {
+                sees(
+                    &format!("{round}: at {hit}"),
+                    who,
+                    &format!("is lying here, {how}."),
+                );
+            }
+        }
+        // Healed by a god, and by the game itself as time passes.
+        for step in ["at 5", "healed"] {
+            let step = format!("{round}: {step}");
+            sees(&step, "Propann", "is here, riding A small horse.");
+            sees(&step, "Propbob", "is lying here, stunned.");
+            sees(&step, "Propcid", "is standing here.");
+        }
+        for ((_, name), looks) in NOWHERE.iter().zip(NOWHERE_LOOKS) {
+            sees(&format!("{round}: a {name}"), looks, "");
+            sees(&format!("{round}: the {name} at 1"), looks, "");
+            let at = |hit| format!("{round}: the {name} at {hit}");
+            sees(&at("-4"), name, "is lying here, incapacitated.");
+            sees(&at("5"), name, "is standing here.");
+        }
+    }
+}
+
 /// Where a finding is: the step, who, and the field, or that something is missing there.
 fn place(finding: &Finding) -> (&str, &str, &str, bool) {
     let (at, missing) = match finding {
@@ -218,12 +445,11 @@ fn each_kind_of_difference_is_found_where_it_is() {
     let reference = record(&history, &Side::of(Build::Normal));
     // The defect is made at the first chance from the start of this step on.
     let with = |step: &str, kind: Kind| {
-        let fault = Some(Fault {
+        let fault = Fault {
             pulse: history.pulse_of(step),
             kind,
-        });
-        let build = Build::Normal;
-        let candidate = record(&history, &Side { build, fault });
+        };
+        let candidate = record(&history, &Side::with(Build::Normal, fault));
         let found = findings(&reference, &candidate);
         println!("{step}: {} findings\n{}", found.len(), found[0]);
         candidate.world.delete();
@@ -284,13 +510,11 @@ fn a_stranger_changes_nothing() {
         .log_in(BOB)
         .step("they read", &[(ANN, "score"), (BOB, "score")], 3)
         .stop();
-    let disturbed = Side {
-        build: Build::Normal,
-        fault: Some(Fault {
-            pulse: 1,
-            kind: Kind::Stranger,
-        }),
+    let stranger = Fault {
+        pulse: 1,
+        kind: Kind::Stranger,
     };
+    let disturbed = Side::with(Build::Normal, stranger);
     let records = compare(&history, &Side::of(Build::Normal), &disturbed, &[]);
     for record in records.unwrap_or_else(|text| panic!("{text}")) {
         record.world.delete();
@@ -460,6 +684,7 @@ fn a_missing_read_is_found(whole: Record, history: &History) {
     };
     let forgetful = Record {
         observed: without(&whole),
+        calls: Vec::new(),
         bound: Vec::new(),
         world: World::new("forgetful"),
     };

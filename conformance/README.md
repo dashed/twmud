@@ -25,7 +25,8 @@ TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 # Whether the logs of a run show all that evidence.tsv asks for ("What must have run", below)
 cargo run -p conformance --bin evidence -- FOLDER...
 
-# Another server, in the src/ directory that it was built in, against this checkout's own
+# Another server, in the src/ directory that it was built in, against this checkout's own, in
+# place of the one with the rules in Rust
 COMPARE_CANDIDATE=/path/to/src/thievesworld cargo test -p conformance compare
 CONFORMANCE_SEED=N cargo test -p conformance compare   # another history
 
@@ -38,11 +39,12 @@ PLAY_SECONDS=600 cargo test -p conformance -- --ignored --nocapture play_finds_n
 PLAY_REPLAY=SEED:N cargo test -p conformance -- --ignored --nocapture play_finds_no_bug
 ```
 
-The first run builds the server into `target/conformance/`. Up to eight servers run at a
-time, each on its own two free ports between 6800 and 6899. The tests of recordings and of
-time travel run on macOS only, and Linux leaves them out. The `character`, `position`,
-`supervisor` and `walk` tests need the `spock` command, version 0.18, on the PATH, `walk` needs
-Node too, and the `login` tests need `everystate`.
+The first run builds the server into `target/conformance/`: with and without the sanitizers,
+and from each of these, in seconds, one with the rules in Rust (`tw::rules`, as `tw build
+--rules` has it). Up to eight servers run at a time, each on its own two free ports between
+6800 and 6899. The tests of recordings and of time travel run on macOS only, and Linux leaves
+them out. The `character`, `position`, `supervisor` and `walk` tests need the `spock` command,
+version 0.18, on the PATH, `walk` needs Node too, and the `login` tests need `everystate`.
 
 ## What is checked
 
@@ -61,9 +63,10 @@ Node too, and the `login` tests need `everystate`.
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
 | `game` | A mortal with a race that is not for players is as strong as a human; `@set race` refuses races the character cannot have; a gift to the orc lattimore changes him, not the giver; `create` makes rooms only inside the world, and at most 13,500; the avatar of Mallune takes her comb only with the mirror and the book, wherever they are among what the giver carries, and gives a mantle for the three, and with one missing the giver keeps everything; `;`, with or without a space after it, thinks to the gods, and no mortal can use or hear it; whoever is paralyzed by a spell or killed by a trap reads so | the descriptions of patches 0053, 0054, 0055, 0057, 0058, 0066, 0075 and 0079, without which these fail (without 0066 the server crashes in three of the four cases) |
 | `calendar` | While the server runs, every hour of more than a year has the date that a server starting at that time works out: 30 days to a month, 12 months to a year. `time` says that date with the month's name, and a player outdoors is told of each month once, as it begins. The moon goes through its 28 stages whatever the month. On the real server, the programs of monsters for midnight run before the date changes, and a restart in the first hour of a year keeps the date | the date worked out from the time alone, and the list of months in the test |
-| `position` | `rules::position` puts a character in the position that `update_pos` in the patched server does: for all ten positions, paralysed or not, on a mount or not, at -12 to 2 hit points and at the two ends of an `int` (680 cases), and both do what `spec/position.spock` says after each of 4,000 steps, in which spock has a character hurt, healed, paralysed, mounted or put in a position. `update_pos` leaves the hit points, the paralysis and the mount as they are | `update_pos` itself; the model `rule`, checked with `spock test`; and a list of 17 cases, one or more for each part of the rule, that both must answer as the original game did |
+| `position` | `rules::position` puts a character in the position that `update_pos` in the patched server does, whether the server was built with the C++ rule, the Rust one or both: for all ten positions, paralysed or not, on a mount or not, at -12 to 2 hit points and at the two ends of an `int` (680 cases). A position above the ten, which three monsters have, stays as it is with 1 hit point or more in each of them. A number that no character has stops a server with the Rust rule, and one that asks both stops at a wrong rule or a wrong mount. The two rules do what `spec/position.spock` says after each of 4,000 steps, in which spock has a character hurt, healed, paralysed, mounted or put in a position. `update_pos` leaves the hit points, the paralysis and the mount as they are | `update_pos` itself; the model `rule`, checked with `spock test`; and a list of 17 cases, one or more for each part of the rule, that all must answer as the original game did |
 | `walk` | The map of the browser page shows as within reach just the rooms that it can walk to, walks there by the shortest safe way, types a recall only when nothing else leads there, and stops for a room marked as dangerous: 60 runs of 60 steps in five small worlds | the model `driven` of `spec/walk.spock`, checked with `spock test`, which must also notice a walker that does not stop |
-| `compare` (Linux) | One history, in which two or three players walk, talk, fight, save and come back after a restart, is observed to be the same on two servers: every random number in its order with the function that drew it, every byte and GMCP message that each player gets in each pulse, every field of the saves after each step, and every file at each stop. A message that goes to another player, one more random number, one bit of a save that no screen shows, a save that cannot be read and a crash are each found at their own step, player and field. Somebody who connects to the port and is no player changes nothing. In the fight, a player who is stunned, dying or dead reads it as often as the others read it of them | the other server: so far the same build, so what is shown is that a difference in the port could not be chance |
+| `compare` (Linux) | One history, in which two or three players walk, talk, fight, save and come back after a restart, is observed to be the same on two servers: every random number in its order with the function that drew it, every byte and GMCP message that each player gets in each pulse, every field of the saves after each step, and every file at each stop. A message that goes to another player, one more random number, one bit of a save that no screen shows, a save that cannot be read and a crash are each found at their own step, player and field. Somebody who connects to the port and is no player changes nothing. In the fight, a player who is stunned, dying or dead reads it as often as the others read it of them | the other server: the C++ rules against the ones in Rust |
+| `compare`, wounds (Linux) | Three players, one on a horse and one paralysed, are stunned, incapacitated, mortally wounded and dead, get up again by a god or as time passes, and so do the three monsters in a position that does not exist; all of it again after a restart. It is the same on five servers: with the C++ rule, the Rust one, both of them and the sanitizers, and with a change from C++ to Rust or back at the restart, which then loads the saves of the other. The Rust rule gave each of its answers | the server with the C++ rule; for the positions, what a god sees; for who decided, what each rule counts, in every pulse |
 | `effects` | After one, two or three logins, each timed effect in a save counts exactly once. When it wears off, is dispelled, or the character was away 24 hours, what it changed is as it was without it, and not after a little less than 24 hours. Race flags and worn items count as well, and a spell kept up with mana is not saved | a twin without the effects on the same server, read with a god's `stat` and in the next save |
 | `effects`, menu | After `quit`, renting or checking in, 1 or 6 at the menu gives what 0, a new connection, a login and 1 give: each saved effect once with the time it had left, the same items, and in the next save the same; a spell kept up with mana has ended. An effect that came back wears off and leaves nothing behind. What keeps the effects reaches no other character: not the next login on a new connection, nor a character deleted at the menu and made again. When the save cannot be read any more, the player is told so and disconnected, and the file stays as it is. Nobody is healed for the time that they waited at the menu | the same character that leaves the menu and logs in again, on the same server |
 | `effects`, deaths | After a death, by a god, in a fight or in a death trap, of a player whose line has dropped or who has another shape, the save that the death makes has no effects. So 1 or 6 at the menu gives none, nor does a new login, also after a restart, and the next save has none. When the save of a death cannot be written, the last one stays as it is, and 1 gives what is in it, as a new login does | a twin that never had effects or items |
@@ -109,8 +112,8 @@ must disagree with what the server did, or the test would not see that fault.
 `position` builds `drive/position.c` the same way. It has one character, does to it what each line
 that it reads says, calls `update_pos`, and answers with what it finds in the character. The Rust
 rule has no tests of its own in `rules/`: all of them are here, beside the C++ that it must agree
-with. The list of cases stays true when the server comes to use the Rust rule itself, and the
-comparison then checks how the two are joined.
+with. The same program with the objects of a server that has the Rust rule checks how the two are
+joined.
 
 `compare` is what the port is measured with: `src/compare.rs` runs a history on two builds and
 compares, and `src/lockstep.rs` with `interpose/lockstep.c` runs a server one pulse at a time. The
@@ -140,6 +143,14 @@ So nothing that is compared needs to be made equal first, not even the times in 
 difference that is wanted goes into a list of `Reviewed` findings, each with the exact text of the
 finding: the history, seed, step, pulse, player and field, the old value and the new. It explains
 nothing else, and fails when it is no longer found. The list is empty so far.
+
+Two servers that play the same could be the same server. So each rule counts its calls:
+`cpp_position_calls` in `src/fight.c`, which a server without the C++ rule does not have, and
+`RULES_POSITION_ANSWERS` in `rules/bridge/`, which comes only with the Rust one. The library reads
+them in the server's memory after each pulse. The reference must have the first alone, the
+candidate the second alone, and both the same number of calls in every pulse. The addresses in the
+two programs differ: each is asked for its own (`nm`), and who drew a random number is compared by
+the function's name and not by where it is. The rule itself draws none.
 
 After a difference both worlds stay, each with its `record`: which commit, program, world, seed and
 input it is about, and then every observation on a line. `diff` shows everything after the first

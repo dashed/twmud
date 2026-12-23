@@ -7,6 +7,7 @@
  * LOCKSTEP_SEED     where random() and rand() start from. The server's other generator
  *                   (xrand.c) starts from the time.
  * LOCKSTEP_SECOND   where that one keeps its state: the address of rgiState in the program
+ * LOCKSTEP_COUNTS   what the program counts by itself, each as ADDRESS:HOW_MANY of 64 bits
  * LOCKSTEP_FAULT    a defect to make on purpose: see `fault` below
  *
  * game_loop in src/main.c looks at all connections with a select that does not wait, sleeps in
@@ -20,6 +21,7 @@
  *                               how much the server has written there and read from there in
  *                               all, and whether it is open
  *   second STATE                a hash of the state of the other generator
+ *   counts NUMBER...            what LOCKSTEP_COUNTS names, in that order
  *   stop                        or `end`, when the server exits
  *
  * and goes on when it reads
@@ -62,6 +64,10 @@ static time_t start;
 static unsigned seed;
 static const int *second; /* rgiState */
 enum { SECOND_LENGTH = 2 + 55 };
+static struct {
+    const unsigned long *at;
+    int length;
+} counts[4];
 static ElfW(Addr) program, program_end;
 
 static struct {
@@ -117,6 +123,17 @@ static void read_fault(void)
         sscanf(text, "%199s %ld", fault.path, &fault.offset);
 }
 
+static void read_counts(const char *text)
+{
+    unsigned long at;
+    int used;
+    for (int i = 0; text && sscanf(text, " %lx:%d%n", &at, &counts[i].length, &used) == 2; i++) {
+        if (i == sizeof counts / sizeof *counts - 1) give_up("too many counts");
+        counts[i].at = (const unsigned long *)(program + at);
+        text += used;
+    }
+}
+
 /* Whether to make a fault of this kind now. It is made once. */
 static int make(const char *kind, int here)
 {
@@ -135,6 +152,7 @@ __attribute__((constructor)) static void set_up(void)
     seed = strtoul(getenv("LOCKSTEP_SEED"), 0, 10);
     dl_iterate_phdr(range_of, 0);
     if (state) second = (const int *)(program + strtoul(state, 0, 16));
+    read_counts(getenv("LOCKSTEP_COUNTS"));
     read_fault();
     backtrace(warm, 1); /* the first call loads a library */
     snprintf(address.sun_path, sizeof address.sun_path, "%s", path);
@@ -166,6 +184,13 @@ static void report(const char *last)
         for (int i = 0; i < SECOND_LENGTH; i++)
             hash = (hash ^ (unsigned)second[i]) * 1099511628211ULL;
         fprintf(to_harness, "second %016llx\n", hash);
+    }
+    if (counts[0].at) {
+        fprintf(to_harness, "counts");
+        for (int i = 0; counts[i].at; i++)
+            for (int n = 0; n < counts[i].length; n++)
+                fprintf(to_harness, " %lu", counts[i].at[n]);
+        fprintf(to_harness, "\n");
     }
     fprintf(to_harness, "%s\n", last);
     fflush(to_harness);
@@ -270,10 +295,11 @@ static void my_srand(unsigned wanted) { REAL(srand)(to_harness ? seed : wanted);
 
 static long drawn(long value)
 {
-    void *frames[CALLERS + 2];
+    /* Two frames are of this library, and ASan's own `backtrace` adds more. */
+    void *frames[CALLERS + 4];
     int count, callers = 0;
     if (!to_harness) return value;
-    count = backtrace(frames, CALLERS + 2);
+    count = backtrace(frames, CALLERS + 4);
     fprintf(to_harness, "draw %lx", value);
     for (int i = 0; i < count && callers < CALLERS; i++) {
         ElfW(Addr) address = (ElfW(Addr))frames[i];

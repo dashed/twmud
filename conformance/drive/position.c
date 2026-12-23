@@ -1,10 +1,11 @@
 /* What hit points make of a character's position, without the rest of the game: this program is
  * linked with the server's own objects (compile::driver) and has nothing in it that decides a
- * position.
+ * position. In a build with the Rust rule those objects ask that rule, and so does this.
  *
  * Each line of its input is what one character is like:
  *
- *   the position, by its name in structs.h, or - to leave them in the one they are in
+ *   the position, by its name in structs.h, or by its number if it has none, or - to leave them
+ *   in the one they are in
  *   the hit points
  *   1 if they are paralysed, or 0
  *   1 if they are on a mount, or 0
@@ -42,9 +43,7 @@ int main(void)
         if (strcmp(name, "-")) {
             for (i = 0; i < count && strcmp(name, positions[i].name); i++)
                 ;
-            if (i == count)
-                return 1;
-            GET_POS(&character) = positions[i].number;
+            GET_POS(&character) = i < count ? positions[i].number : atoi(name);
         }
         GET_HIT(&character) = hit;
         if (paralysed)
@@ -57,7 +56,11 @@ int main(void)
 
         for (i = 0; i < count && GET_POS(&character) != positions[i].number; i++)
             ;
-        printf("%s %d %d %s\n", i < count ? positions[i].name : "?", GET_HIT(&character),
+        if (i < count)
+            printf("%s", positions[i].name);
+        else
+            printf("%d", GET_POS(&character));
+        printf(" %d %d %s\n", GET_HIT(&character),
                IS_AFFECTED(&character, AFF_PARALYSIS) ? 1 : 0,
                !MOUNTED(&character) ? "0" : MOUNTED(&character) == &mount ? "1" : "?");
         fflush(stdout);

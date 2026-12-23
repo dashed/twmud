@@ -165,7 +165,7 @@ impl World {
             .args(options)
             .arg(ports.first.to_string())
             .current_dir(self.lib());
-        if build == Build::Sanitize {
+        if build.sanitizes() {
             // Go on after an error, to report as many as possible. Leaks are `tw sandbox`'s job.
             // Undefined behaviour is reported with its line; looking up the stack takes seconds.
             command
@@ -173,7 +173,7 @@ impl World {
                 .env("UBSAN_OPTIONS", "print_stacktrace=0");
         }
         adjust(&mut command);
-        if build == Build::Sanitize && cfg!(not(target_os = "macos")) {
+        if build.sanitizes() && cfg!(not(target_os = "macos")) {
             // ASan's library would stop the server for coming after the one that hurry loads.
             // Mob programs free with `delete` what they made with `new[]` (mobprog2.c,
             // varfunc.h); ASan on macOS does not look for that, and here it would at every boot.

@@ -7,14 +7,15 @@ use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
+use std::time::SystemTime;
 
 use tw::compile::{Toolchain, Variant, build_dir};
-use tw::rules::Rules;
+use tw::rules::{self, Rules};
 
 use crate::repo;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Build {
     Normal,
     /// With AddressSanitizer and UndefinedBehaviorSanitizer.
@@ -22,11 +23,38 @@ pub enum Build {
     /// Only the patches before 0014, which changed the order in which a save replaces the
     /// last one, and one that it needs to start.
     OldSaveOrder,
+    /// [`Build::Normal`], in which the rules in `rules/` decide instead of the C++ ones.
+    Rust,
+    /// [`Build::Sanitize`], in which both decide, and which stops when they do not agree.
+    Both,
     /// The server that players run, built by `tw` itself.
     Players,
     /// The one that `compare` compares with [`Build::Normal`]: the program that COMPARE_CANDIDATE
-    /// names, in the directory with the sources that it was built from, or else the same build.
+    /// names, in the directory with the sources that it was built from, or else [`Build::Rust`].
     Candidate,
+}
+
+impl Build {
+    fn rules(self) -> Rules {
+        match self {
+            Build::Rust => Rules::Rust,
+            Build::Both => Rules::Both,
+            _ => Rules::Cpp,
+        }
+    }
+
+    /// The build that differs from this one only in who decides the rules.
+    fn with_cpp_rules(self) -> Build {
+        match self {
+            Build::Rust => Build::Normal,
+            Build::Both => Build::Sanitize,
+            _ => self,
+        }
+    }
+
+    pub fn sanitizes(self) -> bool {
+        self.with_cpp_rules() == Build::Sanitize
+    }
 }
 
 /// The files in `dir` with one of these extensions or names, in order.
@@ -70,11 +98,11 @@ fn variables(build: Build) -> Vec<String> {
         "-pipe -std=gnu++98 -Wno-writable-strings -Wno-deprecated-declarations \
          -nostdinc++ -isystem {sdk}/usr/include/c++/v1"
     );
-    flags += match build {
+    flags += match build.with_cpp_rules() {
         Build::Normal | Build::OldSaveOrder => " -O",
         Build::Players => unreachable!("tw chooses"),
         Build::Candidate => unreachable!("built elsewhere"),
-        Build::Sanitize => {
+        _ => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer"
         }
     };
@@ -83,7 +111,11 @@ fn variables(build: Build) -> Vec<String> {
         "LD=clang++".into(),
         "SYMBOLS=-g".into(),
         format!("SYS_CFLAGS={flags}"),
-        format!("LIBRARIES=-Wl,-needed_library,{TIME_TRAVEL}"),
+        format!(
+            "LIBRARIES=-Wl,-needed_library,{TIME_TRAVEL}{}",
+            rust_library(build)
+        ),
+        define(build),
     ]
 }
 
@@ -93,11 +125,11 @@ fn variables(build: Build) -> Vec<String> {
 #[cfg(not(target_os = "macos"))]
 fn variables(build: Build) -> Vec<String> {
     let mut flags = "-pipe -std=gnu++98 -Wno-write-strings".to_owned();
-    flags += match build {
+    flags += match build.with_cpp_rules() {
         Build::Normal | Build::OldSaveOrder => " -O",
         Build::Players => unreachable!("tw chooses"),
         Build::Candidate => unreachable!("built elsewhere"),
-        Build::Sanitize => {
+        _ => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined \
              -fno-sanitize=nonnull-attribute -fno-omit-frame-pointer"
         }
@@ -107,13 +139,45 @@ fn variables(build: Build) -> Vec<String> {
         "LD=g++".into(),
         "SYMBOLS=-g".into(),
         format!("SYS_CFLAGS={flags}"),
-        "LIBRARIES=-lcrypt".into(),
+        format!("LIBRARIES=-lcrypt{}", rust_library(build)),
+        define(build),
     ]
+}
+
+/// Who decides the rules, for `src/rules.h`.
+fn define(build: Build) -> String {
+    format!("{}={}", rules::DEFINE_IN, build.rules().define())
+}
+
+/// What to add to the libraries for that.
+fn rust_library(build: Build) -> String {
+    match build.rules() {
+        Rules::Cpp => String::new(),
+        _ => format!(" {}", rules::LIBRARY),
+    }
 }
 
 /// `drive/NAME.c`, a program that calls the server's own functions: linked with the objects
 /// of the server, and with the server's `main.c`, which it includes, for the rest.
 pub fn driver(name: &str, build: Build) -> PathBuf {
+    link_driver(name, build, &rust_library(build))
+}
+
+/// [`driver`] with the rules of `checkout` in the place of those here: a copy of `rules/` in
+/// which something is wrong, say.
+pub fn driver_with_rules_of(checkout: &Path, name: &str, build: Build) -> PathBuf {
+    let library = build.rules().library(checkout).unwrap();
+    let dir = crate::scratch_for_process("rules");
+    let log = dir.join("rustc.log");
+    let made = library
+        .expect("a build with Rust rules")
+        .build(&dir, &fs::File::create(&log).unwrap());
+    made.unwrap_or_else(|e| panic!("{e}\n{}", fs::read_to_string(&log).unwrap()));
+    let library = dir.join(rules::LIBRARY);
+    link_driver(name, build, &format!(" {}", library.display()))
+}
+
+fn link_driver(name: &str, build: Build, rust_library: &str) -> PathBuf {
     let server = server(build);
     let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("drive");
     let program = crate::scratch_for_process(name).join(name);
@@ -124,11 +188,12 @@ pub fn driver(name: &str, build: Build) -> PathBuf {
         .arg("driver")
         .arg(path("DRIVER", &sources.join(format!("{name}.c"))))
         .arg(path("PROGRAM", &program))
-        .args(variables(build));
-    if cfg!(target_os = "macos") {
-        // Not TIME_TRAVEL, which is looked for beside the program.
-        make.arg("LIBRARIES=");
-    }
+        .args(variables(build))
+        .arg(match cfg!(target_os = "macos") {
+            // Not TIME_TRAVEL, which is looked for beside the program.
+            true => format!("LIBRARIES={rust_library}"),
+            false => format!("LIBRARIES=-lcrypt{rust_library}"),
+        });
     run(make.current_dir(server.parent().unwrap()));
     program
 }
@@ -138,7 +203,7 @@ pub fn driver(name: &str, build: Build) -> PathBuf {
 fn players() -> PathBuf {
     let checkout = repo().join("target/conformance/players");
     fs::create_dir_all(&checkout).unwrap();
-    for part in ["src", "compat", "runner"] {
+    for part in ["src", "compat", "runner", "rules"] {
         match std::os::unix::fs::symlink(repo().join(part), checkout.join(part)) {
             Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
                 panic!("a link to {part}: {e}")
@@ -158,14 +223,67 @@ pub fn sources(build: Build) -> PathBuf {
     }
 }
 
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static BUILDING: Mutex<()> = Mutex::new(());
+    BUILDING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The build with the C++ rules, but for what `src/rules.h` decides: make compiles the files
+/// again that depend on it, and links them with the Rust rules. That takes seconds. `tw` makes
+/// the same server from nothing, and the tests in runner/ look at that one.
+fn with_rust_rules(build: Build) -> PathBuf {
+    let base = server(build.with_cpp_rules());
+    let base = base.parent().unwrap().parent().unwrap();
+    let library = build.rules().library(repo()).unwrap().unwrap();
+    let variables = variables(build);
+    let mut hash = DefaultHasher::new();
+    (base.file_name(), &variables, library.identity()).hash(&mut hash);
+
+    let _guard = one_at_a_time();
+    let builds = repo().join("target/conformance");
+    let done = builds.join(format!("{build:?}-{:016x}", hash.finish()));
+    let binary = done.join("src/thievesworld");
+    if binary.is_file() {
+        return binary;
+    }
+    let staging = builds.join(format!("staging-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
+    run(Command::new("cp").arg("-pR").args([base, &staging]));
+    let src = staging.join("src");
+    fs::remove_file(src.join("thievesworld")).unwrap();
+    let log = fs::File::create(staging.join("rustc.log")).unwrap();
+    library.build(&src, &log).unwrap();
+    let choice = fs::File::options().write(true).open(src.join("rules.h"));
+    choice.unwrap().set_modified(SystemTime::now()).unwrap();
+    run(Command::new("make")
+        .args(["-j6", "thievesworld"])
+        .args(&variables)
+        .current_dir(&src));
+    finish(build, &staging, &done);
+    binary
+}
+
+/// Give a build the name under which it is found, and never half of one.
+fn finish(build: Build, staging: &Path, done: &Path) {
+    if build.sanitizes() && cfg!(target_os = "macos") {
+        // Line numbers for the reports. The binary itself only names the object files, by
+        // the path they are about to lose.
+        run(Command::new("dsymutil").arg(staging.join("src/thievesworld")));
+    }
+    let _ = fs::remove_dir_all(done);
+    fs::rename(staging, done).unwrap();
+}
+
 /// The server, built if there is no build of these sources yet.
 pub fn server(build: Build) -> PathBuf {
     if build == Build::Candidate {
         let given = std::env::var_os("COMPARE_CANDIDATE").map(PathBuf::from);
-        return given.unwrap_or_else(|| server(Build::Normal));
+        return given.unwrap_or_else(|| server(Build::Rust));
     }
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    if build.rules() != Rules::Cpp {
+        return with_rust_rules(build);
+    }
+    let _guard = one_at_a_time();
 
     if build == Build::Players {
         let variant = Variant::Normal;
@@ -228,12 +346,6 @@ pub fn server(build: Build) -> PathBuf {
         .args(["-j6", "thievesworld"])
         .args(&variables)
         .current_dir(staging.join("src")));
-    if build == Build::Sanitize && cfg!(target_os = "macos") {
-        // Line numbers for the reports. The binary itself only names the object files, by
-        // the path they are about to lose.
-        run(Command::new("dsymutil").arg(staging.join("src/thievesworld")));
-    }
-    let _ = fs::remove_dir_all(&done);
-    fs::rename(&staging, &done).unwrap();
+    finish(build, &staging, &done);
     binary
 }

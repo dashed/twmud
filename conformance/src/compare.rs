@@ -19,7 +19,9 @@ use std::process::Command;
 use std::sync::Arc;
 
 use crate::compile::{self, Build};
-use crate::lockstep::{Draw, Fault, Held, Outside, PULSES_PER_SECOND, Place, Report, places};
+use crate::lockstep::{
+    Calls, Draw, Fault, Held, Outside, PULSES_PER_SECOND, Place, Report, places,
+};
 use crate::playable::PASSWORD;
 use crate::save::Save;
 use crate::server::World;
@@ -158,13 +160,30 @@ impl History {
 /// One of the two servers.
 pub struct Side {
     pub build: Build,
+    /// The one that starts after it, on what it left.
+    pub then: Build,
     /// Its pulse is one of the history.
     pub fault: Option<Fault>,
 }
 
 impl Side {
     pub fn of(build: Build) -> Side {
-        Side { build, fault: None }
+        Side::changing(build, build)
+    }
+
+    pub fn changing(build: Build, then: Build) -> Side {
+        Side {
+            build,
+            then,
+            fault: None,
+        }
+    }
+
+    pub fn with(build: Build, fault: Fault) -> Side {
+        Side {
+            fault: Some(fault),
+            ..Side::of(build)
+        }
     }
 }
 
@@ -238,6 +257,9 @@ pub struct Record {
     pub bound: Vec<(&'static str, String)>,
     /// Err says why something could not be observed.
     pub observed: Vec<(At, Result<Value, String>)>,
+    /// Who decided the positions, up to each time that a server stopped between two pulses. It
+    /// is not compared, because two servers may differ in this. The tests look at it.
+    pub calls: Vec<Calls>,
     /// Where the server ran, for whoever has the record to delete.
     pub world: World,
 }
@@ -293,8 +315,12 @@ struct Recorder<'h> {
     step: usize,
     pulse: u64,
     observed: Vec<(At, Result<Value, String>)>,
-    /// The numbers drawn, by their place in `observed`: their functions are looked up at the end.
-    draws: Vec<(usize, Vec<Draw>)>,
+    /// The server that runs.
+    build: Build,
+    /// The numbers drawn, by their place in `observed`, and in which server: their functions are
+    /// looked up at the end.
+    draws: Vec<(usize, Build, Vec<Draw>)>,
+    calls: Vec<Calls>,
 }
 
 impl Recorder<'_> {
@@ -314,7 +340,9 @@ impl Recorder<'_> {
         let running = report.ended.is_none();
         let how = report.ended.unwrap_or_else(|| "yes".to_owned());
         self.see(SERVER, RUNNING, Ok(Value::Said(how)));
-        self.draws.push((self.observed.len(), report.draws));
+        self.draws
+            .push((self.observed.len(), self.build, report.draws));
+        self.calls.push(report.calls);
         self.see(SERVER, DRAWS, Ok(Value::Draws(Vec::new())));
         self.see(SERVER, SECOND, report.second.map(Value::Said));
         for (who, heard) in self.connected.clone().iter().zip(report.heard) {
@@ -364,7 +392,9 @@ pub fn record(history: &History, side: &Side) -> Record {
         step: 0,
         pulse: 0,
         observed: Vec::new(),
+        build: side.build,
         draws: Vec::new(),
+        calls: Vec::new(),
     };
     let mut outside = Outside {
         time: START + history.seed,
@@ -384,7 +414,7 @@ pub fn record(history: &History, side: &Side) -> Record {
                     pulse: f.pulse - r.pulse,
                     ..f
                 });
-                let (server, report) = Held::start(&world, side.build, outside, fault.as_ref());
+                let (server, report) = Held::start(&world, r.build, outside, fault.as_ref());
                 held = Some(server);
                 r.connected.clear();
                 started = r.pulse;
@@ -402,6 +432,7 @@ pub fn record(history: &History, side: &Side) -> Record {
                 r.report(report);
                 outside.time += (r.pulse - started) / PULSES_PER_SECOND + DOWN;
                 outside.seed = outside.seed.wrapping_add(1);
+                r.build = side.then;
             }
         }
         for n in 0..step.pulses {
@@ -427,18 +458,22 @@ pub fn record(history: &History, side: &Side) -> Record {
         }
     }
     drop(held);
-    name_places(side.build, &mut r);
+    for build in BTreeSet::from([side.build, side.then]) {
+        name_places(build, &mut r);
+    }
     Record {
         bound,
         observed: r.observed,
+        calls: r.calls,
         world,
     }
 }
 
 fn name_places(build: Build, r: &mut Recorder) {
-    let all: Vec<&Draw> = r.draws.iter().flat_map(|(_, draws)| draws).collect();
+    let here = || r.draws.iter().filter(|(_, b, _)| *b == build);
+    let all: Vec<&Draw> = here().flat_map(|(_, _, draws)| draws).collect();
     let places = places(build, &all);
-    for (at, draws) in &r.draws {
+    for (at, _, draws) in here() {
         let drawn = draws.iter().map(|draw| Drawn {
             value: draw.value,
             place: draw.place(&places),
@@ -478,8 +513,12 @@ fn bound(history: &History, side: &Side, world: &World) -> Vec<(&'static str, St
         let output = command.output().unwrap();
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
     };
-    let binary = compile::server(side.build).display().to_string();
-    let sha = run("sha256sum", &[&binary]);
+    let program = |build| {
+        let binary = compile::server(build).display().to_string();
+        let sha = run("sha256sum", &[&binary]);
+        let sha = sha.split(' ').next().unwrap_or_default();
+        format!("{binary}, sha256 {sha}")
+    };
     let players: Vec<_> = history
         .players
         .iter()
@@ -497,11 +536,8 @@ fn bound(history: &History, side: &Side, world: &World) -> Vec<(&'static str, St
         ("commit", run("git", &["rev-parse", "HEAD"])),
         ("changed since", run("git", &["status", "--short"])),
         // Its directory has a hash of the sources, the patches in order and the flags.
-        ("server", binary.clone()),
-        (
-            "sha256",
-            sha.split(' ').next().unwrap_or_default().to_owned(),
-        ),
+        ("server", program(side.build)),
+        ("server after a restart", program(side.then)),
         (
             "compiler",
             run("g++", &["--version"])
@@ -710,10 +746,20 @@ pub fn compare(
         let candidate = record(history, candidate);
         [reference.join().expect("the reference failed"), candidate]
     });
-    let [a, b] = &records;
+    judge(history, &records[0], &records[1], reviewed)?;
+    Ok(records)
+}
+
+/// The second half of [`compare`], for records that are there already.
+pub fn judge(
+    history: &History,
+    a: &Record,
+    b: &Record,
+    reviewed: &[Reviewed],
+) -> Result<(), String> {
     let left = unexplained(history, &findings(a, b), reviewed);
     if left.is_empty() {
-        return Ok(records);
+        return Ok(());
     }
     let mut text = format!(
         "{} with seed {}: {} differences, the first ones:\n",

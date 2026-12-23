@@ -8,7 +8,7 @@
 //! read until they have all of that. So what a client sends belongs to one pulse, and what it
 //! reads comes from one pulse, however slow the machine is.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -17,6 +17,8 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
+
+use rules_bridge::KEPT;
 
 use crate::compile::{self, Build};
 use crate::server::{Client, Server, World, tail};
@@ -104,11 +106,21 @@ pub struct Heard {
     pub closed: bool,
 }
 
+/// How often the rule for a character's position ran in a server since its start, in each of
+/// the two languages. None: that rule is not in the program.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Calls {
+    pub cpp: Option<u64>,
+    /// By its answer, as `rules_bridge` counts them.
+    pub rust: Option<[u64; KEPT + 1]>,
+}
+
 /// What happened in a pulse.
 pub struct Report {
     pub draws: Vec<Draw>,
     /// The state of the generator in `xrand.c`, which cannot be watched as it draws.
     pub second: Result<String, String>,
+    pub calls: Calls,
     /// For each connection, or why we cannot know.
     pub heard: Vec<Result<Heard, String>>,
     /// How many bytes the server has read in all, from each connection that it has accepted.
@@ -133,6 +145,24 @@ pub struct Held<'w> {
     strangers: bool,
     channel: BufReader<UnixStream>,
     connections: Vec<Connection>,
+    /// Which counts the server reports.
+    counts: Vec<Count>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Count {
+    Cpp,
+    Rust,
+}
+
+/// The counts that the server's program has, each with its address and how many numbers it is.
+fn counts_in(build: Build) -> Vec<(Count, u64, usize)> {
+    let all = [
+        (Count::Cpp, "cpp_position_calls", 1),
+        (Count::Rust, "RULES_POSITION_ANSWERS", KEPT + 1),
+    ];
+    let there = |(count, name, length)| Some((count, address(build, name)?, length));
+    all.into_iter().filter_map(there).collect()
 }
 
 impl<'w> Held<'w> {
@@ -147,6 +177,7 @@ impl<'w> Held<'w> {
         let socket = world.root.join("lockstep");
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).unwrap();
+        let counts = counts_in(build);
         listener.set_nonblocking(true).unwrap();
         let mut server = world.launch(build, |command| {
             world.watch(command, build);
@@ -159,9 +190,14 @@ impl<'w> Held<'w> {
                 .env("LOCKSTEP_TIME", outside.time.to_string())
                 .env("LOCKSTEP_SEED", outside.seed.to_string())
                 .env("TZ", "UTC");
-            if let Some(address) = second_generator(build) {
+            // Where xrand.c keeps the state of its generator.
+            if let Some(address) = address(build, "rgiState") {
                 command.env("LOCKSTEP_SECOND", format!("{address:x}"));
             }
+            let places = counts
+                .iter()
+                .map(|(_, at, length)| format!("{at:x}:{length} "));
+            command.env("LOCKSTEP_COUNTS", places.collect::<String>());
             if let Some(fault) = fault {
                 command.env("LOCKSTEP_FAULT", fault.to_string());
             }
@@ -187,6 +223,7 @@ impl<'w> Held<'w> {
             strangers: fault.is_some_and(|f| matches!(f.kind, Kind::Stranger)),
             channel: BufReader::new(channel),
             connections: Vec::new(),
+            counts: counts.iter().map(|(count, ..)| *count).collect(),
         };
         let report = held.report();
         (held, report)
@@ -243,6 +280,7 @@ impl<'w> Held<'w> {
     fn report(&mut self) -> Report {
         let mut draws = Vec::new();
         let mut second = Err("the server has no such generator".to_owned());
+        let mut calls = Calls::default();
         let mut written: Vec<(u64, bool)> = Vec::new();
         let mut read = Vec::new();
         let mut stopped = false;
@@ -275,6 +313,16 @@ impl<'w> Held<'w> {
                     read.push(numbers[1]);
                 }
                 Some("second") => second = Ok(words.next().unwrap().to_owned()),
+                Some("counts") => {
+                    let mut numbers = words.map(|w| w.parse::<u64>().unwrap());
+                    let mut next = || numbers.next().expect("as many counts as were asked for");
+                    for count in &self.counts {
+                        match count {
+                            Count::Cpp => calls.cpp = Some(next()),
+                            Count::Rust => calls.rust = Some(std::array::from_fn(|_| next())),
+                        }
+                    }
+                }
                 Some("stop") => stopped = true,
                 Some("end") => exited = true,
                 _ => panic!("not a report: {line:?}"),
@@ -301,6 +349,7 @@ impl<'w> Held<'w> {
         Report {
             draws,
             second,
+            calls,
             heard,
             read,
             ended,
@@ -345,18 +394,16 @@ fn run(command: &mut Command) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// Where `xrand.c` keeps the state of its generator.
-fn second_generator(build: Build) -> Option<u64> {
-    static KNOWN: Mutex<Option<HashMap<Build, Option<u64>>>> = Mutex::new(None);
+/// Where the program has the variable with this name, if it does. The compiler adds to the front
+/// of a name that is not `extern`.
+fn address(build: Build, name: &str) -> Option<u64> {
+    static KNOWN: Mutex<BTreeMap<Build, String>> = Mutex::new(BTreeMap::new());
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-    *known
-        .get_or_insert_default()
+    let symbols = known
         .entry(build)
-        .or_insert_with(|| {
-            let symbols = run(Command::new("nm").arg(compile::server(build)));
-            let line = symbols.lines().find(|l| l.ends_with("rgiState"))?;
-            u64::from_str_radix(line.split(' ').next()?, 16).ok()
-        })
+        .or_insert_with(|| run(Command::new("nm").arg(compile::server(build))));
+    let line = symbols.lines().find(|line| line.ends_with(name))?;
+    u64::from_str_radix(line.split(' ').next()?, 16).ok()
 }
 
 /// Where a number was drawn: the first caller outside util_num.c, which has `number` and `dice`.
