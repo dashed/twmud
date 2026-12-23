@@ -497,6 +497,26 @@ impl Client {
         self.closed = true;
     }
 
+    /// Close the connection as a line that drops does: at once, with a reset, so that the
+    /// server reads what was sent, and its writes after that fail.
+    pub fn reset(self) {
+        let at_once = libc::linger {
+            l_onoff: 1,
+            l_linger: 0,
+        };
+        // SAFETY: setsockopt(2) on a socket we have open, with a linger the size it says.
+        let set = unsafe {
+            libc::setsockopt(
+                self.stream.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_LINGER,
+                (&at_once as *const libc::linger).cast(),
+                size_of::<libc::linger>() as libc::socklen_t,
+            )
+        };
+        assert_eq!(set, 0, "{}", std::io::Error::last_os_error());
+    }
+
     /// What has arrived, without the telnet commands.
     pub fn received(&self) -> &[u8] {
         &self.transcript

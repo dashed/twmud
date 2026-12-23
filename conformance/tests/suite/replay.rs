@@ -423,72 +423,11 @@ fn record(world: &World, game: &Game) -> Recorded {
     }
 }
 
-/// Reads a recording: LEB128 numbers and bytes. `None` at the end.
-struct Reader<'a>(&'a [u8]);
-
-impl Reader<'_> {
-    fn number(&mut self) -> Option<u64> {
-        let mut n = 0u64;
-        for shift in (0..64).step_by(7) {
-            let (byte, rest) = self.0.split_first()?;
-            self.0 = rest;
-            n |= u64::from(byte & 0x7f) << shift;
-            if byte & 0x80 == 0 {
-                return Some(n);
-            }
-        }
-        None
-    }
-
-    fn skip(&mut self, n: u64) -> Option<()> {
-        self.0 = self.0.get(usize::try_from(n).ok()?..)?;
-        Some(())
-    }
-
-    fn text(&mut self) -> Option<()> {
-        let n = self.number()?;
-        self.skip(n)
-    }
-
-    /// The tag of the next entry, after skipping it; with a fingerprint's value.
-    fn entry(&mut self) -> Option<(u8, u64)> {
-        let (&tag, rest) = self.0.split_first()?;
-        self.0 = rest;
-        let mut value = 0;
-        match tag {
-            b'p' => {}
-            b'P' => (0..3).try_for_each(|_| self.text())?,
-            b'H' | b'T' | b'S' | b'W' | b'X' | b'E' => value = self.number()?,
-            b'A' => {
-                self.number()?;
-                self.skip(16)?;
-            }
-            b'R' => {
-                self.number()?;
-                self.text()?;
-            }
-            b'N' => self.skip(16)?,
-            b'G' => self.text()?,
-            _ => panic!("an entry {tag:?} that the format does not have"),
-        }
-        Some((tag, value))
-    }
-}
-
 /// Each entry of a recording: its tag, a fingerprint's value, and where it is
 /// (runner/native/timetravel.c describes the format). An entry cut short ends them.
 fn entries(recording: &[u8]) -> Vec<(u8, u64, Range<usize>)> {
-    let mut reader = Reader(recording.strip_prefix(b"TWREC1\n").expect("a recording"));
-    // The clock at the start, and the part that this one continues.
-    let _ = (reader.number(), reader.text(), reader.number());
-    let mut found = Vec::new();
-    loop {
-        let start = recording.len() - reader.0.len();
-        let Some((tag, value)) = reader.entry() else {
-            return found;
-        };
-        found.push((tag, value, start..recording.len() - reader.0.len()));
-    }
+    let found = tw::replay::entries(recording).expect("a recording");
+    found.into_iter().map(|e| (e.tag, e.value, e.at)).collect()
 }
 
 /// The fingerprint that a recording has for each pulse, if any.

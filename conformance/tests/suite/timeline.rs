@@ -1278,7 +1278,8 @@ fn watching_a_replay_shows_what_players_saw() {
     world.delete();
 }
 
-/// A recording made with the library from before `tw replay --watch` still replays, and
+/// A recording made with the library from before `tw replay --watch` still replays. That
+/// library does not say where a replay ended, so `tw` cannot vouch for the end and says so;
 /// `--watch` says why it cannot show it.
 #[test]
 fn recordings_from_before_watching_still_replay() {
@@ -1300,12 +1301,92 @@ fn recordings_from_before_watching_still_replay() {
     assert!(serve.stop(), "tw serve did not end well");
 
     let (ok, _, said) = replay(&world.root, &[]);
-    assert!(ok && to_the_end(&said), "{said}");
+    let ended = "the server ended in the replay (exit status: 0)";
+    assert!(
+        !ok && said.contains(ended) && said.contains("not known"),
+        "{said}"
+    );
     let (ok, shown, said) = replay(&world.root, &["--watch"]);
     assert!(!ok && shown.is_empty(), "{said}");
     assert!(
         said.contains("was recorded before `tw replay --watch`"),
         "{said}"
     );
+    world.delete();
+}
+
+/// A game recorded with `tw serve --no-passwords`, in which a character that has a save logs
+/// in without a password. The replay runs the server with the options that the recording
+/// keeps, and repeats the game. Without them, as in an older recording, it does not, and `tw`
+/// says how to replay it.
+#[test]
+fn a_replay_runs_the_server_as_it_ran() {
+    let world = World::new("options");
+    let name = "optplayer";
+    let save = named(character(&mut Source::new(7, 30)), name);
+    fs::write(world.save_path(name), save.encode()).unwrap();
+    let server = compile::server(Build::Normal);
+    let mut serve = Serve::start(&world, &server, &["--record", "--no-passwords"]);
+    let mut player = Client::connect(serve.port).expect("a greeting");
+    player.send(name);
+    player.expect("PRESS RETURN: ");
+    player.send("");
+    player.expect("Pick one: ");
+    player.enter_game();
+    player.leave();
+    assert!(serve.stop(), "tw serve did not end well");
+
+    let root = &world.root;
+    let (ok, _, said) = replay(root, &[]);
+    assert!(ok && to_the_end(&said), "{said}");
+    let kept = root.join("recordings/1/options");
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "-a\n-n\n");
+    let (ok, _, said) = replay(root, &["--no-passwords"]);
+    assert!(!ok && said.contains("says how the server ran"), "{said}");
+
+    fs::remove_file(&kept).unwrap();
+    let (ok, _, said) = replay(root, &[]);
+    assert!(!ok && said.contains("tw replay --no-passwords"), "{said}");
+    let (ok, _, said) = replay(root, &["--no-passwords"]);
+    assert!(ok && to_the_end(&said), "{said}");
+    world.delete();
+}
+
+/// A player whose line drops as they say something, to another player. The game reads what
+/// they said, and writes first to the other player, who connected later, and then to them,
+/// which fails. The recording says which write failed, so the replay fails that one too, and
+/// not the first of its pulse.
+#[test]
+fn a_replay_repeats_a_line_that_dropped() {
+    let world = World::new("dropped");
+    let names = ["dropper", "witness"];
+    for (i, name) in names.iter().enumerate() {
+        let save = named(character(&mut Source::new(40 + i as u64, 30)), name);
+        fs::write(world.save_path(name), save.encode()).unwrap();
+    }
+    let server = compile::server(Build::Normal);
+    let mut serve = Serve::start(&world, &server, &["--record"]);
+    let [mut dropper, mut witness] = names.map(|name| {
+        let mut player = Client::connect(serve.port).expect("a greeting");
+        player.log_in(name, PASSWORD);
+        player.enter_game();
+        player
+    });
+    dropper.send("say the drop");
+    dropper.reset();
+    witness.expect("Dropper says 'the drop'");
+    witness.expect("Dropper has lost");
+    witness.leave();
+    assert!(serve.stop(), "tw serve did not end well");
+
+    let recording = fs::read(world.root.join("recordings/1/1.rec")).unwrap();
+    let entries = tw::replay::entries(&recording).unwrap();
+    let failed: Vec<_> = entries.iter().filter(|e| e.tag == b'X').collect();
+    assert!(
+        matches!(failed[..], [failed] if recording[failed.at.start + 1] > 0),
+        "one write failed, after others: {failed:?}"
+    );
+    let (ok, _, said) = replay(&world.root, &[]);
+    assert!(ok && to_the_end(&said), "{said}");
     world.delete();
 }

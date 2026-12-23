@@ -191,6 +191,10 @@ enum Command {
         /// With --watch: this many times as fast, such as 4 or 0.5.
         #[arg(long, value_name = "TIMES", requires = "watch", value_parser = replay::parse_speed)]
         speed: Option<f64>,
+        /// The server ran with --no-passwords: only for a recording that does not say how
+        /// the server ran, which those made before 2026-12-23 do not.
+        #[arg(long, conflicts_with = "list")]
+        no_passwords: bool,
         /// Runtime directory with the recordings [default: run/ in the repository].
         #[arg(long, value_name = "DIR")]
         dir: Option<PathBuf>,
@@ -289,6 +293,7 @@ pub fn main() -> ExitCode {
             debug,
             watch,
             speed,
+            no_passwords,
             dir,
         } => runtime_dir(dir).and_then(|dir| {
             if list {
@@ -305,9 +310,9 @@ pub fn main() -> ExitCode {
                         who,
                         speed: speed.unwrap_or(1.0),
                     };
-                    replay::watch(&dir, run.as_deref(), stop, how)
+                    replay::watch(&dir, run.as_deref(), no_passwords, stop, how)
                 }
-                None => replay::run(&dir, run.as_deref(), stop, debug),
+                None => replay::run(&dir, run.as_deref(), no_passwords, stop, debug),
             }
         }),
         Command::Timeline { dir } => runtime_dir(dir).and_then(|dir| timeline::list(&dir)),

@@ -7,6 +7,7 @@
  *   TW_TIMELINE=FD   take orders from `tw` on this socket: copy, freeze, run
  *   TW_RECORD=FILE   write down everything that reaches the game from outside
  *   TW_REPLAY=FILE   feed the game a recording, with no players and no waiting
+ *   TW_REPLAYED=FILE while replaying, keep in this file how far the replay got
  *   TW_STOP_AT=N     while replaying, stop for a debugger before pulse N
  *   TW_WATCH=FD      while replaying, send what the game sends to its players to this socket
  *
@@ -24,7 +25,9 @@
  *
  * NOT recorded: what programs started by the server print, and ident lookups. A replay that
  * differs from the recording says so and ends: each pulse, what the game sent to its players and how
- * often it drew a random number must be the same.
+ * often it drew a random number must be the same. That holds for the last pulse too, when the game
+ * ends with exit() or abort(), as it does after a crash. A recording whose server was killed by a
+ * signal stops without it, and its replay ends there.
  *
  * A recording contains all that players typed, passwords too.
  */
@@ -41,6 +44,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/clonefile.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -73,7 +77,10 @@ enum {
 static int control = -1; /* to `tw`; only the live server reads or writes it */
 static int recorder = -1;
 static int watch = -1; /* to `tw replay --watch` */
-static const unsigned char *replay, *replay_end;
+static const unsigned char *replay, *replay_end, *replay_start;
+/* For `tw`, which reads it after the replay ends: how many bytes of the recording the replay has
+ * used, and its pulse. Still 0 if it never began. */
+static volatile uint64_t *replayed;
 
 static int64_t behind; /* how far the game's clock is behind the real one, in microseconds */
 static int64_t steady; /* the clock while recording or replaying */
@@ -137,21 +144,30 @@ static int tell(int to, int pass, const char *format, ...)
 /*
  * A file is a header and then entries, each a letter and its data. Numbers are LEB128.
  *
- *   header: "TWREC1\n", clock at the start, name and length of the file it continues (or "" and 0)
+ *   header: "TWREC2\n", clock at the start, name and length of the file it continues (or "" and 0)
  *   p              select: nothing to read, everything writable
  *   P ret in out ex   select, with the descriptors readable, NOT writable, and with exceptions
  *   T us           the pulse's sleep is over, and the clock has moved on by `us`
  *   S n            signal n arrived during that sleep
- *   A fd addr      accept, with the 16-byte address
+ *   A on fd addr   accept on descriptor `on` gave fd, with the 16-byte address
  *   R fd n bytes   read n bytes from a connection; n = 0 is the end
- *   W n            the write just made to a connection wrote n bytes, not all it was given
- *   X n            the write just made to a connection failed with errno n
+ *   W k fd n       a write to a connection wrote n bytes, not all it was given
+ *   X k fd n       a write to a connection failed with errno n
  *   N fd addr      getpeername
  *   G name         gethostbyaddr, "" for not found
- *   E n            the call failed with errno n (instead of P, A, R or N)
- *   H hash         the last pulse sent this to players and drew this many random numbers
+ *   E fd n         the call on fd failed with errno n (instead of P, A, R or N; select: its first
+ *                  argument)
+ *   H hash         the pulse that ends here sent this to players and drew this many random numbers;
+ *                  the last entry when the game ends with exit() or abort(), even after a pulse
+ *                  that did neither
+ *
+ * A write that writes everything has no entry, so W and X say which write they are: the one after
+ * k writes that had none, since the entry before.
+ *
+ * "TWREC1" recordings, from before W and X said which write they were, and before A, N and E named
+ * their descriptor, are replayed by the library that made them, which is copied beside them.
  */
-static const char MAGIC[] = "TWREC1\n";
+static const char MAGIC[] = "TWREC2\n";
 static char record_path[PATH_MAX];
 static uint64_t record_length;
 
@@ -161,6 +177,9 @@ static size_t pending_length;
 static const uint64_t HASH_START = 14695981039346656037ULL;
 static uint64_t pulse_hash;
 static int pulse_did_something;
+
+/* Entries so far, and writes to connections since `entries` was `written_after`. */
+static uint64_t entries, written_after, writes_since;
 
 static void hash(const void *bytes, size_t n)
 {
@@ -208,12 +227,27 @@ static void put(uint64_t n)
     put_bytes(bytes, length);
 }
 
-static void put_tag(char tag) { put_bytes(&tag, 1); }
+static void put_tag(char tag)
+{
+    entries++;
+    put_bytes(&tag, 1);
+}
 
-static void put_error(int error)
+static void put_error(int fd, int error)
 {
     put_tag('E');
+    put((uint64_t)fd);
     put((uint64_t)error);
+}
+
+/* How many writes to connections had no entry since the last entry, this one not counted. */
+static uint64_t quiet_writes(void)
+{
+    if (written_after != entries) {
+        written_after = entries;
+        writes_since = 0;
+    }
+    return writes_since++;
 }
 
 /* Start a recording file. It continues `parent`, up to `length`, unless `parent` is empty. */
@@ -254,11 +288,21 @@ static void replay_ends(const char *how, const char *detail)
     _exit(strcmp(how, "end") == 0 ? 0 : 71);
 }
 
+static void diverged(const char *detail) { replay_ends("diverged", detail); }
+
+/* Every step through the recording goes here. */
+static void skip(size_t n)
+{
+    replay += n;
+    if (replayed) replayed[0] = (uint64_t)(replay - replay_start);
+}
+
 static uint64_t get(void)
 {
     uint64_t n = 0;
     for (int shift = 0; replay < replay_end && shift < 64; shift += 7) {
-        unsigned char byte = *replay++;
+        unsigned char byte = *replay;
+        skip(1);
         n |= (uint64_t)(byte & 0x7f) << shift;
         if (!(byte & 0x80)) return n;
     }
@@ -270,25 +314,37 @@ static void get_bytes(void *to, size_t n)
 {
     if ((size_t)(replay_end - replay) < n) replay_ends("end", "");
     memcpy(to, replay, n);
-    replay += n;
+    skip(n);
 }
 
 static int next_is(char tag) { return replay < replay_end && *replay == (unsigned char)tag; }
 
-/* The next entry must be `tag`. Returns -1, with errno set, if the call had failed instead. */
-static int take(char tag, const char *call)
+/* The next entry must be `tag`, for a call on `fd` (-1 for none). Returns -1, with errno set, if
+ * the call had failed instead. */
+static int take(char tag, const char *call, int fd)
 {
     if (replay >= replay_end) replay_ends("end", "");
-    char got = (char)*replay++;
+    char got = (char)*replay;
+    skip(1);
     if (got == tag) return 0;
     if (got == 'E') {
+        if (get() != (uint64_t)fd) diverged("a call failed on another descriptor");
         errno = (int)get();
         return -1;
     }
     char detail[128];
     snprintf(detail, sizeof detail, "the game called %s, and the recording has '%c' next", call, got);
-    replay_ends("diverged", detail);
+    diverged(detail);
     return -1;
+}
+
+/* The fingerprint of the pulse that ends now must be the recording's. */
+static void check_pulse(void)
+{
+    if (!pulse_did_something && !next_is('H')) return;
+    if (!next_is('H')) diverged("the game did something else than in the recording");
+    skip(1);
+    if (get() != pulse_hash) diverged("the game did something else than in the recording");
 }
 
 /* ---- Watching a replay ---------------------------------------------------------------------- */
@@ -662,7 +718,9 @@ static int recorded_poll(int n, fd_set *in, fd_set *out, fd_set *ex, struct time
     if (out) asked = *out;
     int result = select(n, in, out, ex, wait);
     if (result < 0) {
-        put_error(errno);
+        int error = errno;
+        put_error(n, error);
+        errno = error;
         return result;
     }
     int r = list_fds(n, NULL, in, 0, ready), f = list_fds(n, &asked, out, 1, full),
@@ -691,12 +749,12 @@ static int replayed_poll(int n, fd_set *in, fd_set *out, fd_set *ex)
 {
     unsigned char list[MAX_FDS];
     if (next_is('p')) {
-        replay++;
+        skip(1);
         if (in) FD_ZERO(in);
         if (ex) FD_ZERO(ex);
         return count_fds(n, out);
     }
-    if (take('P', "select") < 0) return -1;
+    if (take('P', "select", n) < 0) return -1;
     if (in) FD_ZERO(in);
     if (ex) FD_ZERO(ex);
     size_t r = get() % MAX_FDS;
@@ -719,6 +777,7 @@ static void next_pulse(void)
     pulses++;
     pulse_hash = HASH_START;
     pulse_did_something = 0;
+    if (replayed) replayed[1] = pulses;
 }
 
 /* The sleep that ends a pulse. */
@@ -747,13 +806,11 @@ static int recorded_sleep(struct timeval *wait)
 
 static int replayed_sleep(void)
 {
-    if (pulse_did_something || next_is('H'))
-        if (!next_is('H') || (replay++, get()) != pulse_hash)
-            replay_ends("diverged", "the game did something else than in the recording");
-    take('T', "select to sleep");
+    check_pulse();
+    take('T', "select to sleep", -1);
     steady += (int64_t)get();
     while (next_is('S')) {
-        replay++;
+        skip(1);
         raise((int)get()); /* blocked until the game unblocks its signals, as it was then */
     }
     next_pulse();
@@ -789,7 +846,8 @@ static int tt_accept(int s, struct sockaddr *address, socklen_t *length)
     unsigned char bytes[sizeof(struct sockaddr_in)] = {0};
     int fd;
     if (replay) {
-        if (take('A', "accept") < 0) return -1;
+        if (take('A', "accept", s) < 0) return -1;
+        if (get() != (uint64_t)s) diverged("the game took a connection on another descriptor");
         fd = (int)get();
         get_bytes(bytes, sizeof bytes);
         int null = open("/dev/null", O_RDWR | O_CLOEXEC);
@@ -807,11 +865,14 @@ static int tt_accept(int s, struct sockaddr *address, socklen_t *length)
         fd = accept(s, address, length);
         if (recorder >= 0) {
             if (fd < 0) {
-                put_error(errno);
+                int error = errno;
+                put_error(s, error);
+                errno = error;
             } else {
                 if (address && length)
                     memcpy(bytes, address, *length < sizeof bytes ? *length : sizeof bytes);
                 put_tag('A');
+                put((uint64_t)s);
                 put((uint64_t)fd);
                 put_bytes(bytes, sizeof bytes);
             }
@@ -829,7 +890,7 @@ static ssize_t tt_read(int fd, void *to, size_t n)
 {
     if (!is_connection(fd) || !is_steady()) return read(fd, to, n);
     if (replay) {
-        if (take('R', "read") < 0) return -1;
+        if (take('R', "read", fd) < 0) return -1;
         if ((int)get() != fd) replay_ends("diverged", "the game read from another player");
         size_t length = get();
         if (length > n) replay_ends("diverged", "the game read less at once");
@@ -839,7 +900,7 @@ static ssize_t tt_read(int fd, void *to, size_t n)
     ssize_t result = read(fd, to, n);
     if (result < 0) {
         int error = errno;
-        put_error(error);
+        put_error(fd, error);
         errno = error;
     } else {
         put_tag('R');
@@ -857,27 +918,46 @@ static ssize_t tt_write(int fd, const void *from, size_t n)
     hash(&fd, sizeof fd);
     hash(from, n);
     if (replay) {
-        /* Without one of these two after it, the write wrote everything. */
+        static const unsigned char *counted_from;
+        if (counted_from != replay) {
+            counted_from = replay;
+            writes_since = 0;
+        }
+        uint64_t k = writes_since++;
+        /* Without an entry of its own, the write wrote everything. */
         size_t wrote = n;
-        if (next_is('W')) {
-            replay++;
-            wrote = (size_t)get();
-        } else if (next_is('X')) {
-            replay++;
-            errno = (int)get();
-            return -1;
+        if (next_is('W') || next_is('X')) {
+            const unsigned char *entry = replay;
+            skip(1);
+            if (get() == k) {
+                if (get() != (uint64_t)fd) diverged("the game wrote to another player");
+                uint64_t value = get();
+                if (*entry == 'X') {
+                    errno = (int)value;
+                    return -1;
+                }
+                wrote = (size_t)value;
+            } else {
+                replay = entry; /* a later write's */
+                skip(0);
+            }
         }
         show('W', connection[fd], from, (uint32_t)(wrote < n ? wrote : n));
         return (ssize_t)wrote;
     }
+    uint64_t k = quiet_writes();
     ssize_t result = write(fd, from, n);
     if (result < 0) {
         int error = errno;
         put_tag('X');
+        put(k);
+        put((uint64_t)fd);
         put((uint64_t)error);
         errno = error;
     } else if ((size_t)result != n) {
         put_tag('W');
+        put(k);
+        put((uint64_t)fd);
         put((uint64_t)result);
     }
     return result;
@@ -900,19 +980,21 @@ static int tt_getpeername(int fd, struct sockaddr *address, socklen_t *length)
     if (!is_steady()) return getpeername(fd, address, length);
     size_t n = *length < sizeof bytes ? *length : sizeof bytes;
     if (replay) {
-        if (take('N', "getpeername") < 0) return -1;
+        if (take('N', "getpeername", fd) < 0) return -1;
+        if (get() != (uint64_t)fd) diverged("the game asked about another connection");
         get_bytes(bytes, sizeof bytes);
         memcpy(address, bytes, n);
         return 0;
     }
     if (getpeername(fd, address, length) < 0) {
         int error = errno;
-        put_error(error);
+        put_error(fd, error);
         errno = error;
         return -1;
     }
     memcpy(bytes, address, n);
     put_tag('N');
+    put((uint64_t)fd);
     put_bytes(bytes, sizeof bytes);
     return 0;
 }
@@ -925,7 +1007,7 @@ static struct hostent *tt_gethostbyaddr(const void *address, socklen_t length, i
     static struct hostent found;
     if (!is_steady()) return gethostbyaddr(address, length, type);
     if (replay) {
-        take('G', "gethostbyaddr");
+        take('G', "gethostbyaddr", -1);
         size_t n = get();
         if (n >= sizeof name) replay_ends("diverged", "a host name is too long");
         get_bytes(name, n);
@@ -979,6 +1061,35 @@ static int tt_rand(void)
     return rand();
 }
 
+/*
+ * The end of the game, by exit() or by abort(), which the game calls after a crash: the last pulse
+ * gets its fingerprint, even if it did nothing, and the recording all that it was told. A recording
+ * without it stops where its server was killed, by a signal that the game does not catch.
+ */
+static void last_pulse(void)
+{
+    if (recorder >= 0) {
+        put_tag('H');
+        put(pulse_hash);
+        flush_record();
+    } else if (replay) {
+        /* What the game would have done after its server was killed is not known. */
+        if (replay >= replay_end) replay_ends("end", "");
+        /* Otherwise the game ends here or before the recording does, which `tw` tells apart. */
+        if (!next_is('H')) return;
+        skip(1);
+        if (get() != pulse_hash) diverged("the game did something else than in the recording");
+    }
+}
+
+__attribute__((destructor)) static void finish(void) { last_pulse(); }
+
+static void tt_abort(void)
+{
+    last_pulse();
+    abort();
+}
+
 /* The sanitizers have their own allocator, and look for such reads themselves. */
 #if !defined(TW_SANITIZE)
 extern void *operator_new(size_t) __asm__("__Znwm");
@@ -1026,6 +1137,7 @@ __attribute__((used, section("__DATA,__interpose"))) static struct {
     INTERPOSE(tt_sigsetmask, sigsetmask),
     INTERPOSE(tt_random, random),
     INTERPOSE(tt_rand, rand),
+    INTERPOSE(tt_abort, abort),
 #if !defined(TW_SANITIZE)
     INTERPOSE(tt_new, operator_new),
     INTERPOSE(tt_new_array, operator_new_array),
@@ -1057,18 +1169,30 @@ static void load_replay(const char *path)
         errno = EINVAL;
         fail(path);
     }
+    replay_start = bytes;
     replay = bytes + magic;
     replay_end = bytes + have;
     steady = (int64_t)get();
-    replay += get(); /* `tw` has joined the files, so there is none to continue */
+    skip(get()); /* `tw` has joined the files, so there is none to continue */
     get();
+}
+
+/* Where `tw` reads how far the replay got, also after a crash. */
+static void keep_progress(const char *path)
+{
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd < 0 || ftruncate(fd, 2 * sizeof *replayed) < 0) fail(path);
+    void *shared = mmap(NULL, 2 * sizeof *replayed, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (shared == MAP_FAILED) fail(path);
+    replayed = shared;
 }
 
 __attribute__((constructor)) static void start(void)
 {
     const char *timeline = getenv("TW_TIMELINE"), *record = getenv("TW_RECORD"),
                *recording = getenv("TW_REPLAY"), *stop = getenv("TW_STOP_AT"),
-               *watching = getenv("TW_WATCH");
+               *watching = getenv("TW_WATCH"), *progress = getenv("TW_REPLAYED");
     if (!timeline && !record && !recording) return;
 
     struct rlimit limit;
@@ -1097,6 +1221,7 @@ __attribute__((constructor)) static void start(void)
     steady = real_now();
     pulse_hash = HASH_START;
     if (recording) {
+        if (progress) keep_progress(progress);
         load_replay(recording);
         if (stop) stop_at = strtoul(stop, NULL, 10);
         if (watch >= 0) {
@@ -1111,6 +1236,7 @@ __attribute__((constructor)) static void start(void)
     unsetenv("TW_TIMELINE");
     unsetenv("TW_RECORD");
     unsetenv("TW_REPLAY");
+    unsetenv("TW_REPLAYED");
     unsetenv("TW_STOP_AT");
     unsetenv("TW_WATCH");
 }

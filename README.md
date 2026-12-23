@@ -231,6 +231,20 @@ cargo run -- replay 3 --at 1200 --debug   # ...or before pulse 1200, in lldb
 A replay runs in `run/replay/`, never in `run/lib`, and needs no server
 stopped. A recording that was rewound continues in `3.2`, `3.3` and so on.
 
+A replay checks itself as it goes. In each pulse, what the game sends to its
+players, and how often it draws a random number, must be what the recording
+says, up to the last pulse when the game stops or crashes. `tw` says at which
+pulse a replay differs. A replay that ends before the recording does, or that
+never begins, failed. The recording of a server that was killed (a second
+Ctrl-C), or of a part that a rewind left, stops there, and its replay ends
+there too: what the game would have done next is not known.
+
+A recording keeps how the server ran, such as `--no-passwords`, and its
+replay runs the server the same way. Recordings made before 2026-12-23 do not:
+if one of those differs where a player logs in, try `tw replay --no-passwords`.
+Those recordings also do not say which write to a player failed when a
+connection dropped, and `tw` says so when a replay differs in such a pulse.
+
 To see what the players saw, watch a replay. It shows what the game sent to
 them, as `tw connect` shows it, at the speed it was played:
 

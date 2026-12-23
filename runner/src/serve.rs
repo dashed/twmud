@@ -615,9 +615,21 @@ impl Server {
         if run > 1 {
             report_recovery(&runtime::recover_saves(&self.rt.dir)?);
         }
+        // The server's options that change what the game does. A recording keeps them, so
+        // that its replay runs the same game; where the server listens and its directory do
+        // not change the game.
+        let options: Vec<&str> = ["-a"]
+            .into_iter()
+            .chain((!self.passwords).then_some("-n"))
+            .collect();
         // After recovery: it copies lib/ as the run starts.
         let recording = match self.travel.record {
-            true => Some(Recording::begin(&self.rt.dir, &self.rt.lib, &self.binary)?),
+            true => Some(Recording::begin(
+                &self.rt.dir,
+                &self.rt.lib,
+                &self.binary,
+                &options,
+            )?),
             false => None,
         };
         let mut log = OpenOptions::new()
@@ -649,10 +661,9 @@ impl Server {
             None => Command::new(&self.binary),
         };
         command
-            .arg("-a")
+            .args(&options)
             .arg("-b")
             .arg(self.bind.to_string())
-            .args((!self.passwords).then_some("-n"))
             .arg("-d")
             .arg(&self.rt.lib)
             .arg(self.port.to_string())

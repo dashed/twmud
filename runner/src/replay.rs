@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, File};
 use std::io::{self, IsTerminal, Read, Write};
+use std::ops::Range;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
@@ -37,7 +38,16 @@ use crate::timeline::{Process, format_ago, needs_macos};
 
 /// Runs to keep, the new one included.
 const KEEP: usize = 5;
-const MAGIC: &[u8] = b"TWREC1\n";
+const MAGIC: &[u8] = b"TWREC2\n";
+/// Recordings from before a failed write said which write it was. The library that made one,
+/// which is kept beside it, replays it.
+const MAGIC_1: &[u8] = b"TWREC1\n";
+/// The server's options that change what the game does, one to a line, beside a recording.
+const OPTIONS: &str = "options";
+/// What `tw serve` gave every server before recordings kept their options, and what it added
+/// for --no-passwords.
+const OPTIONS_BEFORE: &[&str] = &["-a"];
+const NO_PASSWORDS_BEFORE: &str = "-n";
 
 // ---- Making a recording -------------------------------------------------------------------
 
@@ -48,9 +58,10 @@ pub struct Recording {
 }
 
 impl Recording {
-    /// Prepare to record the server that is about to start in `dir` with the files in `lib`.
-    /// Older recordings are deleted, except for the last few.
-    pub fn begin(dir: &Path, lib: &Path, binary: &Path) -> Result<Recording> {
+    /// Prepare to record the server that is about to start in `dir` with the files in `lib` and
+    /// `options`, those of its options that change what the game does: a replay starts the
+    /// server with them. Older recordings are deleted, except for the last few.
+    pub fn begin(dir: &Path, lib: &Path, binary: &Path, options: &[&str]) -> Result<Recording> {
         needs_macos()?;
         let all = dir.join("recordings");
         private_dir(&all)?;
@@ -70,6 +81,8 @@ impl Recording {
         ] {
             fs::copy(&from, dir.join(to)).context(format_args!("copying {}", from.display()))?;
         }
+        let kept: String = options.iter().map(|o| format!("{o}\n")).collect();
+        fs::write(dir.join(OPTIONS), kept).context("keeping the server's options")?;
         Ok(Recording { dir })
     }
 
@@ -133,12 +146,26 @@ fn runs(dir: &Path) -> Vec<u32> {
 
 // ---- Reading one --------------------------------------------------------------------------
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Format {
+    /// TWREC1: a failed or short write is the next write, whichever that is.
+    One,
+    /// TWREC2: each says which write it is, and calls name their descriptor.
+    Two,
+}
+
 /// What a recording says about time: the clock (in microseconds) at the start, and after
 /// each pulse.
 #[derive(Debug, PartialEq)]
 struct Session {
     clock: Vec<u64>,
     connections: usize,
+    format: Format,
+    /// Where the last whole entry ends. A replay that has used this much has used it all.
+    complete: usize,
+    /// In TWREC1, the pulses with a write that failed or was cut short. A replay may give that
+    /// to another write of the pulse.
+    unsure: Vec<u64>,
 }
 
 impl Session {
@@ -191,9 +218,61 @@ impl<'a> Reader<'a> {
         let n = self.number()?;
         self.bytes(usize::try_from(n).ok()?)
     }
+
+    /// Numbers that only TWREC2 has.
+    fn numbers_of(&mut self, format: Format, n: usize) -> Option<()> {
+        if format == Format::Two {
+            for _ in 0..n {
+                self.number()?;
+            }
+        }
+        Some(())
+    }
+
+    /// The next entry's letter and main number. `None` at the end, at an entry cut short, and
+    /// at one that the format does not have.
+    fn entry(&mut self, format: Format) -> Option<(u8, u64)> {
+        let tag = self.bytes(1)?[0];
+        let value = match tag {
+            b'p' => 0,
+            b'P' => {
+                for _ in 0..3 {
+                    self.text()?;
+                }
+                0
+            }
+            b'T' | b'S' | b'H' => self.number()?,
+            // The descriptor, and for a write how many came before it.
+            b'E' => self.numbers_of(format, 1).and_then(|()| self.number())?,
+            b'W' | b'X' => self.numbers_of(format, 2).and_then(|()| self.number())?,
+            b'A' => {
+                self.numbers_of(format, 1)?;
+                self.number()?;
+                self.bytes(16)?;
+                0
+            }
+            b'R' => {
+                self.number()?;
+                self.text()?;
+                0
+            }
+            b'N' => {
+                self.numbers_of(format, 1)?;
+                self.bytes(16)?;
+                0
+            }
+            b'G' => {
+                self.text()?;
+                0
+            }
+            _ => return None,
+        };
+        Some((tag, value))
+    }
 }
 
 struct Header<'a> {
+    format: Format,
     clock: u64,
     /// The part that this one continues, and how much of it: empty for the first part.
     parent: &'a [u8],
@@ -202,13 +281,44 @@ struct Header<'a> {
 }
 
 fn header(bytes: &[u8]) -> Option<Header<'_>> {
-    let mut reader = Reader(bytes.strip_prefix(MAGIC)?);
+    let (format, rest) = match bytes.strip_prefix(MAGIC) {
+        Some(rest) => (Format::Two, rest),
+        None => (Format::One, bytes.strip_prefix(MAGIC_1)?),
+    };
+    let mut reader = Reader(rest);
     Some(Header {
+        format,
         clock: reader.number()?,
         parent: reader.text()?,
         parent_length: reader.number()?,
         entries: reader.0,
     })
+}
+
+/// One entry of a recording (runner/native/timetravel.c describes them): its letter, its main
+/// number, and where it is. The number is the fingerprint of H, the microseconds of T, the
+/// signal of S, the errno of E and X, the length of W, and 0 for the others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub tag: u8,
+    pub value: u64,
+    pub at: Range<usize>,
+}
+
+/// The entries of a recording of either format, up to one that is cut short; `None` if it is
+/// not a recording.
+pub fn entries(recording: &[u8]) -> Option<Vec<Entry>> {
+    let header = header(recording)?;
+    let mut reader = Reader(header.entries);
+    let mut found = Vec::new();
+    loop {
+        let start = recording.len() - reader.0.len();
+        let Some((tag, value)) = reader.entry(header.format) else {
+            return Some(found);
+        };
+        let at = start..recording.len() - reader.0.len();
+        found.push(Entry { tag, value, at });
+    }
 }
 
 /// The whole recording that ends with `part`: the parts that it continues, up to where it
@@ -242,45 +352,25 @@ fn read(whole: &[u8]) -> Option<Session> {
     let mut session = Session {
         clock: vec![header.clock],
         connections: 0,
+        format: header.format,
+        complete: whole.len() - header.entries.len(),
+        unsure: Vec::new(),
     };
-    let mut reader = Reader(header.entries);
-    let mut entry = || -> Option<(u8, u64)> {
-        let tag = reader.bytes(1)?[0];
-        let mut value = 0;
-        match tag {
-            b'p' => {}
-            b'P' => {
-                for _ in 0..3 {
-                    reader.text()?;
-                }
-            }
-            b'T' | b'S' | b'W' | b'X' | b'E' | b'H' => value = reader.number()?,
-            b'A' => {
-                reader.number()?;
-                reader.bytes(16)?;
-            }
-            b'R' => {
-                reader.number()?;
-                reader.text()?;
-            }
-            b'N' => {
-                reader.bytes(16)?;
-            }
-            b'G' => {
-                reader.text()?;
-            }
-            _ => return None,
-        }
-        Some((tag, value))
-    };
-    while let Some((tag, value)) = entry() {
-        match tag {
+    for entry in entries(whole)? {
+        match entry.tag {
             b'T' => session
                 .clock
-                .push(session.clock[session.clock.len() - 1] + value),
+                .push(session.clock[session.clock.len() - 1] + entry.value),
             b'A' => session.connections += 1,
+            b'W' | b'X' if session.format == Format::One => {
+                let pulse = session.pulses();
+                if session.unsure.last() != Some(&pulse) {
+                    session.unsure.push(pulse);
+                }
+            }
             _ => {}
         }
+        session.complete = entry.at.end;
     }
     Some(session)
 }
@@ -304,10 +394,70 @@ enum Outcome {
     Stopped(u64),
     /// Every entry was used.
     End,
-    /// The game did something else than in the recording.
-    Diverged(String),
-    /// It ended by itself, as it may have done in the recording.
-    Ended(ExitStatus),
+    /// The game did something else than in the recording, at this pulse.
+    Diverged { pulse: u64, detail: String },
+    /// It ended by itself, after it got this far, if the library says.
+    Ended {
+        status: ExitStatus,
+        at: Option<Progress>,
+    },
+}
+
+/// How far a replay got: bytes of the recording used, and the pulse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Progress {
+    used: u64,
+    pulse: u64,
+}
+
+/// A recording to replay, and how its server ran.
+struct Recorded {
+    run: PathBuf,
+    part: PathBuf,
+    whole: Vec<u8>,
+    session: Session,
+    /// The server's options that change the game.
+    options: Vec<String>,
+    /// The recording keeps them; older ones do not.
+    options_kept: bool,
+}
+
+impl Recorded {
+    /// `RUN` or `RUN.PART` in `dir`, as `find` takes it. `no_passwords`: for a recording that
+    /// does not keep its options, the server ran with --no-passwords.
+    fn open(dir: &Path, which: Option<&str>, no_passwords: bool) -> Result<Recorded> {
+        let (run, part) = find(dir, which)?;
+        let whole = join(&part)?;
+        let not_ours = || Error::msg(format!("{} is not a recording", part.display()));
+        let session = read(&whole).ok_or_else(not_ours)?;
+        let kept = run.join(OPTIONS);
+        let (options, options_kept) = match fs::read_to_string(&kept) {
+            Ok(_) if no_passwords => {
+                return Err(Error::msg(format!(
+                    "{} says how the server ran; --no-passwords is for recordings that do not",
+                    kept.display()
+                )));
+            }
+            Ok(text) => (text.lines().map(str::to_owned).collect(), true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let mut options: Vec<String> =
+                    OPTIONS_BEFORE.iter().map(|&o| o.to_owned()).collect();
+                if no_passwords {
+                    options.push(NO_PASSWORDS_BEFORE.into());
+                }
+                (options, false)
+            }
+            Err(e) => return Err(e).context(format_args!("reading {}", kept.display())),
+        };
+        Ok(Recorded {
+            run,
+            part,
+            whole,
+            session,
+            options,
+            options_kept,
+        })
+    }
 }
 
 struct Replay {
@@ -316,18 +466,23 @@ struct Replay {
     /// only this can tell whether it has ended.
     process: Process,
     from_server: UnixStream,
+    /// Where the library keeps how far the replay got.
+    replayed: PathBuf,
 }
 
 impl Replay {
-    /// Start replaying `whole` in `scratch`, with the files and server of the run in `run`.
-    /// The server sends what it sends to players to `watch`, if there is one.
+    /// Start replaying `recorded` in `scratch`. The server sends what it sends to players to
+    /// `watch`, if there is one.
     fn start(
-        run: &Path,
-        whole: &[u8],
+        recorded: &Recorded,
         scratch: &Path,
         stop: Option<u64>,
         watch: Option<&UnixStream>,
     ) -> Result<Replay> {
+        // The server runs in another directory.
+        let run = std::path::absolute(&recorded.run)?;
+        let scratch = std::path::absolute(scratch)?;
+        let scratch = scratch.as_path();
         if scratch.exists() {
             fs::remove_dir_all(scratch).context(format_args!("clearing {}", scratch.display()))?;
         }
@@ -336,7 +491,10 @@ impl Replay {
         clone_tree(&run.join("lib"), &lib)?;
         private_dir(&logs)?;
         let session = scratch.join("session.rec");
-        fs::write(&session, whole).context(format_args!("writing {}", session.display()))?;
+        fs::write(&session, &recorded.whole)
+            .context(format_args!("writing {}", session.display()))?;
+        let replayed = scratch.join("replayed");
+        fs::write(&replayed, [0; 16]).context(format_args!("writing {}", replayed.display()))?;
         let log = File::create(logs.join("server.log"))?;
 
         let binary = run.join("server");
@@ -350,7 +508,7 @@ impl Replay {
         } else if confine::available() {
             // No port is ever opened: a replay has no players.
             let mut confinement = Confinement::new(scratch, &binary, true, 1);
-            confinement.extra_read.push(run.to_owned()); // the library beside the server
+            confinement.extra_read.push(run.clone()); // the library beside the server
             confinement.command()
         } else {
             Command::new(&binary)
@@ -375,10 +533,12 @@ impl Replay {
             });
         }
         command
-            .args(["-a", "-b", "127.0.0.1", "-d"])
+            .args(&recorded.options)
+            .args(["-b", "127.0.0.1", "-d"])
             .arg(&lib)
             .arg("6000") // only printed
             .env("TW_REPLAY", &session)
+            .env("TW_REPLAYED", &replayed)
             .env("TW_TIMELINE", fd.to_string())
             .current_dir(&logs)
             .stdin(Stdio::null())
@@ -396,6 +556,7 @@ impl Replay {
             server,
             process,
             from_server: ours,
+            replayed,
         })
     }
 
@@ -403,6 +564,8 @@ impl Replay {
     fn wait(&mut self) -> Result<Outcome> {
         let mut said = String::new();
         loop {
+            // Once it has ended, all that it said before is there to read.
+            let ended = self.process.try_wait()?;
             let mut buffer = [0u8; 512];
             match self.from_server.read(&mut buffer) {
                 Ok(n) if n > 0 => said += &String::from_utf8_lossy(&buffer[..n]),
@@ -410,19 +573,36 @@ impl Replay {
             }
             if let Some(line) = said.strip_suffix('\n') {
                 let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+                let (pulse, detail) = rest.split_once(' ').unwrap_or((rest, ""));
+                let pulse = pulse.parse().unwrap_or(0);
                 return Ok(match word {
-                    "stopped" => Outcome::Stopped(rest.trim().parse().unwrap_or(0)),
+                    "stopped" => Outcome::Stopped(pulse),
                     "end" => Outcome::End,
-                    _ => Outcome::Diverged(format!("at pulse {}", rest.trim())),
+                    _ => Outcome::Diverged {
+                        pulse,
+                        detail: detail.to_owned(),
+                    },
                 });
             }
-            if let Some(status) = self.process.try_wait()? {
-                return Ok(Outcome::Ended(status));
+            if let Some(status) = ended {
+                let at = self.progress();
+                return Ok(Outcome::Ended { status, at });
             }
             if signals::received() > 0 {
                 return Err(Error::msg("interrupted"));
             }
         }
+    }
+
+    /// How far the replay got, if the library said: one from before `tw` asked it does not.
+    fn progress(&self) -> Option<Progress> {
+        let bytes = fs::read(&self.replayed).ok()?;
+        let number = |at: usize| Some(u64::from_ne_bytes(bytes.get(at..at + 8)?.try_into().ok()?));
+        let used = number(0)?;
+        (used > 0).then_some(Progress {
+            used,
+            pulse: number(8)?,
+        })
     }
 }
 
@@ -518,23 +698,29 @@ fn find(dir: &Path, which: Option<&str>) -> Result<(PathBuf, PathBuf)> {
 }
 
 /// `tw replay`: replay a recording made in `dir`, and stop it for a debugger at `stop`.
-pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<ExitCode> {
+/// `no_passwords`: a recording that does not say how the server ran was made with
+/// --no-passwords.
+pub fn run(
+    dir: &Path,
+    which: Option<&str>,
+    no_passwords: bool,
+    stop: Stop,
+    debug: bool,
+) -> Result<ExitCode> {
     needs_macos()?;
     signals::install(&[signals::SIGINT, signals::SIGTERM, signals::SIGHUP])
         .context("installing signal handlers")?;
-    let (run, part) = find(dir, which)?;
-    let whole = join(&part)?;
-    let session =
-        read(&whole).ok_or_else(|| Error::msg(format!("{} is not a recording", part.display())))?;
-    let stop = pulse_of(&session, stop)?;
+    let recorded = Recorded::open(dir, which, no_passwords)?;
+    let session = &recorded.session;
+    let stop = pulse_of(session, stop)?;
     status!(
         "replaying {} of play from {}",
         format_ago(session.length()),
-        part.display()
+        recorded.part.display()
     );
     let scratch = dir.join("replay");
     let started = Instant::now();
-    let mut replay = Replay::start(&run, &whole, &scratch, stop, None)?;
+    let mut replay = Replay::start(&recorded, &scratch, stop, None)?;
     let outcome = replay.wait()?;
     let took = started.elapsed();
     let log = scratch.join("logs/server.log");
@@ -561,7 +747,7 @@ pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<E
             }
             Ok(ExitCode::SUCCESS)
         }
-        outcome => reported(outcome, took, &log, which),
+        outcome => reported(outcome, took, &log, which, &recorded),
     }
 }
 
@@ -579,33 +765,84 @@ fn pulse_of(session: &Session, stop: Stop) -> Result<Option<u64>> {
     }
 }
 
-/// Say how a replay that did not stop on the way ended.
-fn reported(outcome: Outcome, took: Duration, log: &Path, which: Option<&str>) -> Result<ExitCode> {
+/// Say how a replay that did not stop on the way ended. It went well only if it did all that
+/// the recording has, and nothing else.
+fn reported(
+    outcome: Outcome,
+    took: Duration,
+    log: &Path,
+    which: Option<&str>,
+    recorded: &Recorded,
+) -> Result<ExitCode> {
+    let session = &recorded.session;
+    let which = which.map_or(String::new(), |which| format!(" {which}"));
+    let log = log.display();
     match outcome {
         Outcome::Stopped(_) | Outcome::End => {
-            status!(
-                "the replay reached the end of the recording ({took:.1?}); log: {}",
-                log.display()
-            );
+            status!("the replay reached the end of the recording ({took:.1?}); log: {log}");
             Ok(ExitCode::SUCCESS)
         }
-        Outcome::Diverged(how) => Err(Error::msg(format!(
-            "the replay did something else than the recording {how}; log: {}",
-            log.display()
-        ))),
-        Outcome::Ended(status) => {
+        Outcome::Diverged { pulse, detail } => {
+            let unsure: Vec<String> = (session.unsure.iter())
+                .filter(|&&at| at <= pulse)
+                .map(u64::to_string)
+                .collect();
+            if !unsure.is_empty() {
+                status!(
+                    "this recording was made before tw noted which write to a player failed: one \
+                     failed or was cut short at pulse {}, and the replay may have given that to \
+                     another write of its pulse. Then the recording differs, not the game.",
+                    unsure.join(", ")
+                );
+            }
+            let without = !recorded.options.iter().any(|o| o == NO_PASSWORDS_BEFORE);
+            if !recorded.options_kept && without {
+                status!(
+                    "this recording does not say how the server ran. If it ran with \
+                     --no-passwords, and the replay differs where a player logs in: \
+                     tw replay{which} --no-passwords"
+                );
+            }
+            Err(Error::msg(format!(
+                "the replay did something else than the recording at pulse {pulse}: {detail}; \
+                 log: {log}"
+            )))
+        }
+        Outcome::Ended {
+            status,
+            at: Some(at),
+        } if at.used >= session.complete as u64 => {
+            status!(
+                "the server ended in the replay as well ({status}, {took:.1?}), at pulse {} \
+                 where the recording ends; log: {log}",
+                at.pulse
+            );
             let clean =
                 status.signal().is_none() && status.code().is_some_and(|c| c == 0 || c == 52);
-            status!(
-                "the server ended in the replay as well ({status}, {took:.1?}); log: {}",
-                log.display()
-            );
             if !clean {
-                let which = which.map_or(String::new(), |which| format!(" {which}"));
                 status!("to look at it just before that: tw replay{which} --back 1s --debug");
             }
             Ok(ExitCode::SUCCESS)
         }
+        Outcome::Ended {
+            status,
+            at: Some(at),
+        } => Err(Error::msg(format!(
+            "the server ended at pulse {} of the replay ({status}), and the recording goes on \
+             to pulse {}; log: {log}",
+            at.pulse,
+            session.pulses()
+        ))),
+        Outcome::Ended { status, at: None } if session.format == Format::One => {
+            Err(Error::msg(format!(
+                "the server ended in the replay ({status}), but this recording was made before \
+                 a replay could say where it ended, so whether the recording ends there too is \
+                 not known; log: {log}"
+            )))
+        }
+        Outcome::Ended { status, at: None } => Err(Error::msg(format!(
+            "the replay did not begin: the server ended ({status}); log: {log}"
+        ))),
     }
 }
 
@@ -631,15 +868,20 @@ pub fn parse_speed(text: &str) -> std::result::Result<f64, String> {
 /// `tw replay --watch`: replay a recording made in `dir`, and show what the game sent to its
 /// players as they saw it, from `from` on, at the speed it was played or `speed` times that.
 /// Nothing that they typed is shown, apart from what the game itself sent back.
-pub fn watch(dir: &Path, which: Option<&str>, from: Stop, how: Watch) -> Result<ExitCode> {
+/// `no_passwords` as for [`run`].
+pub fn watch(
+    dir: &Path,
+    which: Option<&str>,
+    no_passwords: bool,
+    from: Stop,
+    how: Watch,
+) -> Result<ExitCode> {
     needs_macos()?;
     signals::install(&[signals::SIGINT, signals::SIGTERM, signals::SIGHUP])
         .context("installing signal handlers")?;
-    let (run, part) = find(dir, which)?;
-    let whole = join(&part)?;
-    let session =
-        read(&whole).ok_or_else(|| Error::msg(format!("{} is not a recording", part.display())))?;
-    let from = pulse_of(&session, from)?.unwrap_or(0);
+    let recorded = Recorded::open(dir, which, no_passwords)?;
+    let (part, session) = (&recorded.part, &recorded.session);
+    let from = pulse_of(session, from)?.unwrap_or(0);
     let whom = how
         .who
         .map_or("every connection".into(), |n| format!("connection {n}"));
@@ -654,7 +896,7 @@ pub fn watch(dir: &Path, which: Option<&str>, from: Stop, how: Watch) -> Result<
     ours.set_read_timeout(Some(Duration::from_millis(100)))?;
     let scratch = dir.join("replay");
     let started = Instant::now();
-    let mut replay = Replay::start(&run, &whole, &scratch, None, Some(&theirs))?;
+    let mut replay = Replay::start(&recorded, &scratch, None, Some(&theirs))?;
     drop(theirs); // so that the end of the server is the end of the stream
     let mut records = Records {
         stream: ours,
@@ -676,10 +918,11 @@ pub fn watch(dir: &Path, which: Option<&str>, from: Stop, how: Watch) -> Result<
         (Err(e), _) | (Ok(_), Err(e)) => Err(e).context("showing the replay"),
         (Ok(Watched::Interrupted(pulse)), _) => {
             let which = which.map_or(String::new(), |w| format!(" {w}"));
+            let assumed = if no_passwords { " --no-passwords" } else { "" };
             let who = how.who.map_or(String::new(), |n| format!(" {n}"));
             status!(
-                "stopped at pulse {pulse}; `tw replay{which} --watch{who} --at {pulse}` goes on \
-                 from there"
+                "stopped at pulse {pulse}; `tw replay{which}{assumed} --watch{who} --at {pulse}` \
+                 goes on from there"
             );
             Ok(ExitCode::SUCCESS)
         }
@@ -691,7 +934,7 @@ pub fn watch(dir: &Path, which: Option<&str>, from: Stop, how: Watch) -> Result<
         (Ok(Watched::End { hello: true }), _) => {
             let outcome = replay.wait()?;
             let log = scratch.join("logs/server.log");
-            reported(outcome, started.elapsed(), &log, which)
+            reported(outcome, started.elapsed(), &log, which, &recorded)
         }
     }
 }
@@ -1038,7 +1281,11 @@ mod tests {
     }
 
     fn file(parent: &str, parent_length: usize, entries: &[u8]) -> Vec<u8> {
-        let mut out = MAGIC.to_vec();
+        file_of(MAGIC, parent, parent_length, entries)
+    }
+
+    fn file_of(magic: &[u8], parent: &str, parent_length: usize, entries: &[u8]) -> Vec<u8> {
+        let mut out = magic.to_vec();
         out.extend(number(1_000_000));
         out.extend(number(parent.len() as u64));
         out.extend(parent.as_bytes());
@@ -1090,34 +1337,125 @@ mod tests {
         assert_eq!(session.before_end(Duration::from_secs(60)), 0);
     }
 
-    /// A killed server may leave half an entry; everything before it counts.
-    #[test]
-    fn reads_every_kind_of_entry_and_stops_at_half_of_one() {
+    /// One entry of each kind, in TWREC2 and in TWREC1, which had fewer numbers in some.
+    fn one_of_each(format: Format) -> Vec<u8> {
         let address = [7u8; 16];
-        let one_of_each = [
+        let two = |new: &[u8], old: &[u8]| match format {
+            Format::Two => new.to_vec(),
+            Format::One => old.to_vec(),
+        };
+        [
             b"p".to_vec(),
             b"P\x01\x05\x00\x02\x06\x07".to_vec(),
-            [b"A\x05".as_slice(), &address].concat(),
-            [b"N".as_slice(), &address].concat(),
+            [&two(b"A\x04\x05", b"A\x05"), address.as_slice()].concat(),
+            [&two(b"N\x05", b"N"), address.as_slice()].concat(),
             b"G\x09localhost".to_vec(),
-            b"E\x23".to_vec(),
+            two(b"E\x05\x23", b"E\x23"),
             b"R\x05\x06say hi".to_vec(),
-            b"W\x03".to_vec(),
-            b"X\x20".to_vec(),
+            two(b"W\x00\x05\x03", b"W\x03"),
+            two(b"X\x02\x05\x20", b"X\x20"),
             [b"H".as_slice(), &number(u64::MAX)].concat(),
             [b"T".as_slice(), &number(250_000)].concat(),
             b"S\x0f".to_vec(),
         ]
-        .concat();
-        let whole = file("", 0, &[one_of_each.clone(), one_of_each].concat());
-        let session = read(&whole).unwrap();
-        assert_eq!((session.pulses(), session.connections), (2, 2));
-        let mut last = 0;
-        for end in file("", 0, b"").len()..whole.len() {
-            let pulses = read(&whole[..end]).unwrap().pulses();
-            assert!(pulses == last || pulses == last + 1);
-            last = pulses;
+        .concat()
+    }
+
+    /// A killed server may leave half an entry; everything before it counts.
+    #[test]
+    fn reads_every_kind_of_entry_and_stops_at_half_of_one() {
+        for (magic, format) in [(MAGIC, Format::Two), (MAGIC_1, Format::One)] {
+            let entries = one_of_each(format).repeat(2);
+            let whole = file_of(magic, "", 0, &entries);
+            let session = read(&whole).unwrap();
+            assert_eq!((session.pulses(), session.connections), (2, 2));
+            assert_eq!((session.format, session.complete), (format, whole.len()));
+            let mut last = 0;
+            let start = file_of(magic, "", 0, b"").len();
+            for end in start..whole.len() {
+                let cut = read(&whole[..end]).unwrap();
+                let pulses = cut.pulses();
+                assert!(pulses == last || pulses == last + 1);
+                assert!(cut.complete <= end && end - cut.complete < 30, "{end}");
+                last = pulses;
+            }
+            // What each entry is, where it is, and its number.
+            let found = super::entries(&whole).unwrap();
+            assert_eq!(found.len(), 24);
+            assert_eq!((found[0].at.start, found[23].at.end), (start, whole.len()));
+            let value = |tag: u8| found.iter().find(|e| e.tag == tag).unwrap().value;
+            let values = b"EWXHTS".map(value);
+            assert_eq!(values, [0x23, 3, 0x20, u64::MAX, 250_000, 15]);
         }
+        assert!(super::entries(b"TWREC3\n").is_none());
+    }
+
+    /// In TWREC1, a write that failed or was cut short does not say which write of its pulse
+    /// it was. TWREC2 says it, and the descriptor of each call.
+    #[test]
+    fn knows_the_pulses_whose_failed_writes_are_unsure() {
+        let pulse = |entries: &[u8]| [entries, b"pT\x01"].concat();
+        let entries = |failed: &[u8]| {
+            [
+                pulse(b""),
+                pulse(failed),
+                pulse(b""),
+                pulse(&failed.repeat(2)),
+            ]
+            .concat()
+        };
+        let old = read(&file_of(MAGIC_1, "", 0, &entries(b"X\x20"))).unwrap();
+        assert_eq!(old.unsure, [1, 3]);
+        let new = read(&file("", 0, &entries(b"X\x00\x05\x20"))).unwrap();
+        assert!(new.unsure.is_empty() && new.pulses() == 4);
+    }
+
+    fn recorded(format: Format, kept: bool) -> Recorded {
+        let (magic, failed) = match format {
+            Format::Two => (MAGIC, b"X\x00\x05\x20".as_slice()),
+            Format::One => (MAGIC_1, b"X\x20".as_slice()),
+        };
+        let whole = file_of(magic, "", 0, &[&pulses(9), failed, &pulses(1)].concat());
+        Recorded {
+            run: PathBuf::new(),
+            part: PathBuf::new(),
+            session: read(&whole).unwrap(),
+            whole,
+            options: vec!["-a".into()],
+            options_kept: kept,
+        }
+    }
+
+    /// A replay went well only if it did all that the recording did.
+    #[test]
+    fn a_server_that_ends_early_is_a_failure() {
+        let judge = |outcome, recorded: &Recorded| {
+            reported(outcome, Duration::ZERO, Path::new("log"), None, recorded)
+        };
+        let done = |status: i32| ExitStatus::from_raw(status);
+        let two = recorded(Format::Two, true);
+        let all = two.session.complete as u64;
+        let at = |used, pulse| Some(Progress { used, pulse });
+        assert!(judge(Outcome::End, &two).is_ok());
+        let ended = |status, at| Outcome::Ended { status, at };
+        // Where the recording ends, after a crash (SIGABRT) or a clean stop.
+        assert!(judge(ended(done(6), at(all, 10)), &two).is_ok());
+        assert!(judge(ended(done(0), at(all, 10)), &two).is_ok());
+        // Before it.
+        let early = judge(ended(done(0), at(all - 1, 9)), &two).unwrap_err();
+        assert!(early.to_string().contains("goes on to pulse 10"), "{early}");
+        // Before it began: the server could not even read the recording.
+        let never = judge(ended(done(72 << 8), None), &two).unwrap_err();
+        assert!(never.to_string().contains("did not begin"), "{never}");
+        // An old library does not say where it ended.
+        let one = recorded(Format::One, false);
+        let unknown = judge(ended(done(6), None), &one).unwrap_err();
+        assert!(unknown.to_string().contains("not known"), "{unknown}");
+        let diverged = Outcome::Diverged {
+            pulse: 9,
+            detail: "x".into(),
+        };
+        assert!(judge(diverged, &one).is_err());
     }
 
     fn record_bytes(tag: u8, number: u64, data: &[u8]) -> Vec<u8> {
@@ -1254,10 +1592,22 @@ mod tests {
         fs::write(dir.join("server"), "").unwrap();
         fs::write(dir.join(LIBRARY), "").unwrap();
         for _ in 0..7 {
-            let made = Recording::begin(dir, &dir.join("lib"), &dir.join("server")).unwrap();
+            let made = Recording::begin(dir, &dir.join("lib"), &dir.join("server"), &["-a", "-n"])
+                .unwrap();
             fs::write(made.dir.join("1.rec"), file("", 0, b"")).unwrap();
             assert_eq!(made.next_part(), made.dir.join("2.rec"));
         }
+        // How the server ran, which a replay runs it with; or, for an older recording, what
+        // the person says.
+        let options = |no_passwords| Recorded::open(dir, Some("7"), no_passwords);
+        assert_eq!(options(false).unwrap().options, ["-a", "-n"]);
+        assert!(
+            options(true).is_err(),
+            "--no-passwords for a recording that says"
+        );
+        fs::remove_file(dir.join("recordings/7").join(OPTIONS)).unwrap();
+        assert_eq!(options(false).unwrap().options, ["-a"]);
+        assert_eq!(options(true).unwrap().options, ["-a", "-n"]);
         assert_eq!(runs(&dir.join("recordings")), [3, 4, 5, 6, 7]);
         let (run, part) = find(dir, None).unwrap();
         assert!(run.ends_with("7") && part.ends_with("7/1.rec"));
