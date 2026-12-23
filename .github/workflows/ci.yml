@@ -70,6 +70,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo run --locked -- build
       - run: cargo run --locked -- build --sanitize
+      # With the rules that are ported to Rust; `tw serve` uses the C++ ones without this.
+      - run: cargo run --locked -- build --rules rust
+      - run: cargo run --locked -- build --sanitize --rules rust
       - *start_logs
       - name: Play on the server through tw serve
         run: >
@@ -103,6 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: container/smoke.sh
+      - run: RULES=rust container/smoke.sh thieves-world:smoke-rust
       # What `publish` pushes is the image that was played on, not another build of it.
       - if: github.ref == 'refs/heads/main'
         run: docker save thieves-world:smoke | zstd -T0 -o image.tar.zst
