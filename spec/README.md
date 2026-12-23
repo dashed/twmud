@@ -24,6 +24,12 @@ interrupts is finished in the end (`fixed_mending_ends`, a liveness rule), if ev
 through `tw` and `tw` is not killed at the same step every time: `limit_autorun_leaves_it_cut` and
 `limit_mending_needs_a_whole_recovery` show what happens otherwise.
 
+A rewind or an undo always ends with a live server, and no frozen copy outlives `tw`
+(`design_settles`, a liveness rule), if `tw` takes its steps and a server that is not killed reads
+its orders. `bug_copies_wait_when_tw_dies` shows why a copy must notice that `tw` is gone: then
+nobody plays, although `game_outlives_tw` holds, since it speaks only of states without a frozen
+copy.
+
 ## Check everything
 
 ```sh

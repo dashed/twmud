@@ -26,6 +26,8 @@ type OnTwDeath =
     | OwnerRuns
     | AllExit
     | AllRun
+    // The copy does not notice that its socket closed, and waits for ever.
+    | Waits
 
 type Play =
     | Full
@@ -411,15 +413,18 @@ impl State {
         }
     }
 
-    // `tw` is gone, or has closed the socket: the copy reads the end of the file.
+    // `tw` is gone, or has closed the socket: the copy reads the end of the file. Before a
+    // restart, `tw` kills a copy that has not gone 2 s later.
     action socket_closes(self, p: Proc) -> State {
         let s = self.servers[p];
         require self.tw in {Killed, Restarting};
         require s.status == Frozen && s.order == Nothing;
+        require ON_TW_DEATH != Waits || self.tw == Restarting;
         let runs = match ON_TW_DEATH {
             OwnerRuns => self.tw == Killed && self.owns_lib(p),
             AllExit => false,
             AllRun => true,
+            Waits => false,
         };
         if runs {
             self.resumed(p)
@@ -826,6 +831,29 @@ impl State {
         }
     }
 
+    // ---- Progress -----------------------------------------------------------------------------
+
+    // Nothing is left half done: `tw` is idle and the live server runs, or a new server has
+    // started, or `tw` is gone and no copy waits for it any more.
+    fn settled(self) -> Bool {
+        self.tw == Idle
+        && self.servers[self.live].status == Running
+        || self.tw == Restarted
+        || self.tw == Killed
+        && all p: Proc {
+            self.servers[p].status != Frozen
+        }
+    }
+
+    // Whatever happens, the game settles again. So a rewind or an undo always ends with a live
+    // server: the past, or the present when the past fails; or with a new server when the game
+    // ended meanwhile. When `tw` is killed, every copy runs or ends, so `game_outlives_tw`, which
+    // says nothing while a copy is frozen, does say that one runs. This needs `tw` to take its
+    // steps, and a server that is not killed to read its orders and its socket.
+    fn settles() -> Temporal {
+        leads_to(fn(s: State) { !s.settled() }, fn(s: State) { s.settled() },)
+    }
+
     // Not a rule: it is false once an undo is under way, which shows that the model gets that far.
     fn never_undoes(self) -> Bool {
         match self.tw {
@@ -874,6 +902,35 @@ model design_three {
     type Proc = {p1, p2, p3};
 }
 
+// Progress needs states that differ only by names told apart, so there is no symmetry here. `tw`
+// gives up on a past or a present that does not answer only after a timeout, and the rule holds
+// without those: they are for servers that hang, which the model leaves out.
+model design_settles {
+    ..design;
+    symmetry = [];
+    invariants = [];
+    step_properties = [];
+    properties = [State::settles];
+    fairness = [
+        weakly_fair(fn(s: State) { s.swap() }),
+        weakly_fair(fn(s: State) { s.wake() }),
+        weakly_fair(fn(s: State) { s.arrive() }),
+        weakly_fair(fn(s: State) { s.past_is_gone() }),
+        weakly_fair(fn(s: State) { s.returned() }),
+        weakly_fair(fn(s: State) { s.server_is_gone() }),
+        weakly_fair(fn(s: State) { s.restart() }),
+        all p: Proc {
+            weakly_fair(fn(s: State) { s.freeze(p) })
+        },
+        all p: Proc {
+            weakly_fair(fn(s: State) { s.run(p) })
+        },
+        all p: Proc {
+            weakly_fair(fn(s: State) { s.socket_closes(p) })
+        },
+    ];
+}
+
 model witness_undo {
     ..design;
     invariants = [State::never_undoes];
@@ -917,6 +974,15 @@ model bug_all_copies_run_when_tw_dies {
     invariants = [State::one_live_server];
     step_properties = [];
     expect = invariant(State::one_live_server);
+}
+
+// Frozen copies that outlive `tw` hold memory and the ports for ever, and nobody plays: nobody is
+// left to kill them. `game_outlives_tw` still holds, because it speaks only of states where no
+// copy is frozen.
+model bug_copies_wait_when_tw_dies {
+    ..design_settles;
+    const ON_TW_DEATH = Waits;
+    expect = property(State::settles);
 }
 
 model bug_all_copies_exit_when_tw_dies {
