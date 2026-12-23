@@ -40,6 +40,8 @@
 //      written to NAME.mended, checked, and renamed over NAME. A NAME.mended that a kill left is
 //      written again; one beside a NAME that needs no mending moves to character-backups.
 // So recovery never deletes a readable save, and it may be killed after any step and run again.
+// A mending that a kill interrupts is finished in the end, as long as every start goes through `tw`
+// and `tw` is not killed at the same step every time (`fixed_mending_ends`).
 // In step 2 a missing NAME means that the player deleted the character: it must stay deleted.
 // So it does in step 4, which only ever mends NAME itself.
 // A NAME.bak beside a readable NAME is moved, not deleted: NAME may be what an unpatched server
@@ -1026,6 +1028,11 @@ impl State {
         self.pc in {Restored, Kept, Settled, Cleaned, CutKept, MendOpened, MendWritten}
     }
 
+    // No server runs: it died, or `tw` is recovering before it starts one.
+    fn down(self) -> Bool {
+        self.pc in {Dead, Left} || self.recovering()
+    }
+
     // Whether `file`, going live in step 1 or 4, is a mended save where it should not be: where
     // NAME was not cut off, or beside something intact that could have been restored instead.
     fn hides(self, file: File) -> Bool {
@@ -1233,6 +1240,21 @@ impl State {
         && !next.deleted
         && next.#cut != Absent
         ==> readable(next.live) || is_cut(next.live) && next.#choice != Absent
+    }
+
+    // What `mending_is_finished` says of one start, over all of them: while the server is down, a
+    // save that was cut off, with no readable gods.d copy for the owner to choose, is readable in
+    // the end, however often `tw` is killed part way. It needs every start to go through `tw`, and `tw` not to be
+    // killed at the same step every time: see `fixed_mending_ends`.
+    fn mending_ends() -> Temporal {
+        leads_to(
+            fn(s: State) {
+                s.down() && is_cut(s.live) && !(GOD && intact(s.god))
+            },
+            fn(s: State) {
+                readable(s.live)
+            },
+        )
     }
 
     // That gods.d copy stays where it is, or character-backups has it.
@@ -1681,4 +1703,74 @@ model bug_kept_copy_taken_as_done {
     const MENDING = DoneIfKept;
     invariants = [];
     expect = step_property(State::mending_is_finished);
+}
+
+// ---- An interrupted mending is finished in the end ---------------------------------------------
+
+// Every start goes through `tw`, which may be killed at any step of its recovery, any number of
+// times, but not at the same step every time: each step is strongly fair.
+model fixed_mending_ends {
+    ..fixed;
+    const STARTS = Recovered;
+    invariants = [];
+    step_properties = [];
+    properties = [State::mending_ends];
+    fairness = [
+        strongly_fair(fn(s: State) { s.restore_tmp() }),
+        strongly_fair(fn(s: State) { s.restore_bak() }),
+        strongly_fair(fn(s: State) { s.sweep_bak() }),
+        strongly_fair(fn(s: State) { s.skip_bak() }),
+        strongly_fair(fn(s: State) { s.keep_previous() }),
+        strongly_fair(fn(s: State) { s.use_crash_save() }),
+        strongly_fair(fn(s: State) { s.set_crash_save_aside() }),
+        strongly_fair(fn(s: State) { s.skip_crash_save() }),
+        strongly_fair(fn(s: State) { s.delete_tmp() }),
+        strongly_fair(fn(s: State) { s.keep_cut() }),
+        strongly_fair(fn(s: State) { s.skip_keep_cut() }),
+        strongly_fair(fn(s: State) { s.open_mended() }),
+        strongly_fair(fn(s: State) { s.write_mended() }),
+        strongly_fair(fn(s: State) { s.use_mended() }),
+        strongly_fair(fn(s: State) { s.keep_gods_copy() }),
+        strongly_fair(fn(s: State) { s.skip_mend() }),
+    ];
+}
+
+// Killed after the copy, the next start finds the copy and does no more, at every start after.
+model bug_mending_never_ends {
+    ..fixed_mending_ends;
+    const MENDING = DoneIfKept;
+    expect = property(State::mending_ends);
+}
+
+// Weak fairness is not enough: `tw` can be killed at the same step every time, and then no start
+// ever finishes.
+model limit_mending_needs_a_whole_recovery {
+    ..fixed_mending_ends;
+    fairness = [
+        weakly_fair(fn(s: State) { s.restore_tmp() }),
+        weakly_fair(fn(s: State) { s.restore_bak() }),
+        weakly_fair(fn(s: State) { s.sweep_bak() }),
+        weakly_fair(fn(s: State) { s.skip_bak() }),
+        weakly_fair(fn(s: State) { s.keep_previous() }),
+        weakly_fair(fn(s: State) { s.use_crash_save() }),
+        weakly_fair(fn(s: State) { s.set_crash_save_aside() }),
+        weakly_fair(fn(s: State) { s.skip_crash_save() }),
+        weakly_fair(fn(s: State) { s.delete_tmp() }),
+        weakly_fair(fn(s: State) { s.keep_cut() }),
+        weakly_fair(fn(s: State) { s.skip_keep_cut() }),
+        weakly_fair(fn(s: State) { s.open_mended() }),
+        weakly_fair(fn(s: State) { s.write_mended() }),
+        weakly_fair(fn(s: State) { s.use_mended() }),
+        weakly_fair(fn(s: State) { s.keep_gods_copy() }),
+        weakly_fair(fn(s: State) { s.skip_mend() }),
+    ];
+    expect = property(State::mending_ends);
+}
+
+// After a kill of `tw`, src/autorun can start the server with the save still cut off, and it
+// stays so for as long as that server runs.
+model limit_autorun_leaves_it_cut {
+    ..fixed_mending_ends;
+    const STARTS = Autorun;
+    expect = property(State::mending_ends);
 }

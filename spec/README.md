@@ -19,7 +19,10 @@ the top of `save.spock`, and `limit_wrong_save_goes_live` shows why the copy is 
 A save that was cut off at the end, as two of the historical ones are, is mended only when the
 character has no readable copy, and the damaged file is kept. A god's copy in `gods.d` counts as
 one, and a login of the god would overwrite it with the damaged file: `bug_gods_copy_not_kept`
-and `limit_gods_copy_lost_without_tw` show why `tw` keeps a copy of it too.
+and `limit_gods_copy_lost_without_tw` show why `tw` keeps a copy of it too. A mending that a kill
+interrupts is finished in the end (`fixed_mending_ends`, a liveness rule), if every start goes
+through `tw` and `tw` is not killed at the same step every time: `limit_autorun_leaves_it_cut` and
+`limit_mending_needs_a_whole_recovery` show what happens otherwise.
 
 ## Check everything
 
