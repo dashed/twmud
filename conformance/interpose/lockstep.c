@@ -1,0 +1,323 @@
+/* Loaded into the server (interpose.h), to run it one pulse at a time and to make two runs with
+ * the same input the same. src/lockstep.rs is the other end. Linux only so far.
+ *
+ * LOCKSTEP_SOCKET   the harness listens here; without it, this library does nothing
+ * LOCKSTEP_TIME     the Unix time at which the server starts. Each pulse adds a quarter of a
+ *                   second, and nothing else does.
+ * LOCKSTEP_SEED     where random() and rand() start from. The server's other generator
+ *                   (xrand.c) starts from the time.
+ * LOCKSTEP_SECOND   where that one keeps its state: the address of rgiState in the program
+ * LOCKSTEP_FAULT    a defect to make on purpose: see `fault` below
+ *
+ * game_loop in src/main.c looks at all connections with a select that does not wait, sleeps in
+ * a select without descriptors, and then does the work of a pulse. This stops the server just
+ * before it looks, so everything that the harness sends while the server is stopped belongs to
+ * the pulse that follows. The server says what has happened since the last stop:
+ *
+ *   draw VALUE CALLER...        a number from random() or rand(), and the addresses in the
+ *                               program that it was drawn from, the innermost first
+ *   sent CONNECTION BYTES OPEN  how much it has written to a connection in all, and whether it
+ *                               is open; connections count from 1, as they were accepted
+ *   second STATE                a hash of the state of the other generator
+ *   stop                        or `end`, when the server exits
+ *
+ * and goes on when it reads
+ *
+ *   go CONNECTIONS BYTES...     how many connections there have been, and what each has sent
+ *
+ * What a client has sent may still be on its way when the harness says `go`. So the server
+ * looks only when all of it is there, and when it can write to every connection. */
+
+#include <errno.h>
+#include <execinfo.h>
+#include <fcntl.h>
+#include <link.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "interpose.h"
+
+enum { MAX_CONNECTIONS = 64, CALLERS = 2, PULSES_PER_SECOND = 4, PATIENCE_MS = 20000 };
+
+static FILE *to_harness, *from_harness;
+static unsigned long pulse;
+static time_t start;
+static unsigned seed;
+static const int *second; /* rgiState */
+enum { SECOND_LENGTH = 2 + 55 };
+static ElfW(Addr) program, program_end;
+
+static struct {
+    int fd;
+    int open;
+    unsigned long received, sent;
+} connections[MAX_CONNECTIONS + 1];
+static int accepted;
+
+/* A defect to make once, at the first chance from PULSE on, for the tests that must find it:
+ *   draw PULSE                  a random number is drawn twice
+ *   deliver PULSE FROM TO TEXT  a write to connection FROM with TEXT in it goes to TO
+ *   save PULSE PATH OFFSET      a bit of the byte at OFFSET in a save changes as it becomes PATH
+ *   lose PULSE PATH             a save is deleted as soon as it has become PATH
+ *   crash PULSE                 SIGSEGV */
+static struct {
+    char kind[10], path[200], text[200];
+    unsigned long pulse;
+    int from, to;
+    long offset;
+} fault;
+
+static void give_up(const char *what)
+{
+    fprintf(stderr, "lockstep: pulse %lu: %s\n", pulse, what);
+    _exit(1);
+}
+
+static int range_of(struct dl_phdr_info *info, size_t size, void *unused)
+{
+    (void)size, (void)unused;
+    program = info->dlpi_addr;
+    for (int i = 0; i < info->dlpi_phnum; i++)
+        if (info->dlpi_phdr[i].p_type == PT_LOAD)
+            program_end = program + info->dlpi_phdr[i].p_vaddr + info->dlpi_phdr[i].p_memsz;
+    return 1; /* the program comes first */
+}
+
+static void read_fault(void)
+{
+    const char *text = getenv("LOCKSTEP_FAULT");
+    int used = 0;
+    if (!text) return;
+    if (sscanf(text, "%9s %lu%n", fault.kind, &fault.pulse, &used) < 2) give_up("no such fault");
+    text += used;
+    if (!strcmp(fault.kind, "deliver"))
+        sscanf(text, "%d %d %199[^\n]", &fault.from, &fault.to, fault.text);
+    else
+        sscanf(text, "%199s %ld", fault.path, &fault.offset);
+}
+
+/* Whether to make a fault of this kind now. It is made once. */
+static int make(const char *kind, int here)
+{
+    if (!here || pulse < fault.pulse || strcmp(fault.kind, kind) != 0) return 0;
+    fault.kind[0] = 0;
+    return 1;
+}
+
+__attribute__((constructor)) static void set_up(void)
+{
+    const char *path = getenv("LOCKSTEP_SOCKET"), *state = getenv("LOCKSTEP_SECOND");
+    struct sockaddr_un address = {.sun_family = AF_UNIX};
+    void *warm[1];
+    if (!path) return;
+    start = atol(getenv("LOCKSTEP_TIME"));
+    seed = strtoul(getenv("LOCKSTEP_SEED"), 0, 10);
+    dl_iterate_phdr(range_of, 0);
+    if (state) second = (const int *)(program + strtoul(state, 0, 16));
+    read_fault();
+    backtrace(warm, 1); /* the first call loads a library */
+    snprintf(address.sun_path, sizeof address.sun_path, "%s", path);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0 || connect(fd, (struct sockaddr *)&address, sizeof address) != 0)
+        give_up("no harness");
+    /* High, so that the server's own descriptors have the numbers that they always have. */
+    to_harness = fdopen(fcntl(fd, F_DUPFD_CLOEXEC, 200), "w");
+    from_harness = fdopen(fcntl(fd, F_DUPFD_CLOEXEC, 200), "r");
+    REAL(close)(fd);
+    /* A save runs `cp` in a shell, which loads this library too. */
+    unsetenv("LOCKSTEP_SOCKET");
+}
+
+static int connection_of(int fd)
+{
+    for (int i = 1; i <= accepted; i++)
+        if (connections[i].open && connections[i].fd == fd) return i;
+    return 0;
+}
+
+static void report(const char *last)
+{
+    for (int i = 1; i <= accepted; i++)
+        fprintf(to_harness, "sent %d %lu %d\n", i, connections[i].sent, connections[i].open);
+    if (second) {
+        unsigned long long hash = 14695981039346656037ULL;
+        for (int i = 0; i < SECOND_LENGTH; i++)
+            hash = (hash ^ (unsigned)second[i]) * 1099511628211ULL;
+        fprintf(to_harness, "second %016llx\n", hash);
+    }
+    fprintf(to_harness, "%s\n", last);
+    fflush(to_harness);
+}
+
+__attribute__((destructor)) static void at_exit(void)
+{
+    if (to_harness) report("end");
+}
+
+/* Wait until `fd` is ready for `events`, and has at least `bytes` to read. */
+static void wait_for(int fd, short events, unsigned long bytes, const char *what)
+{
+    for (int waited = 0; waited < PATIENCE_MS; waited++) {
+        struct pollfd p = {fd, events, 0};
+        int there = 0;
+        if (poll(&p, 1, 1) > 0 && (p.revents & events) == events &&
+            (!bytes || (ioctl(fd, FIONREAD, &there) == 0 && (unsigned long)there >= bytes)))
+            return;
+        if (p.revents) usleep(1000); /* ready for something, but not for all of it */
+    }
+    give_up(what);
+}
+
+static void stop(int n, fd_set *watched)
+{
+    char line[2048], *at = line;
+    int listener = -1, wanted, used;
+    report("stop");
+    if (!fgets(line, sizeof line, from_harness)) _exit(1); /* the harness is gone */
+    if (sscanf(line, "go %d%n", &wanted, &used) != 1) give_up("not a `go`");
+    at += used;
+    for (int fd = 0; fd < n; fd++)
+        if (FD_ISSET(fd, watched) && !connection_of(fd)) listener = fd;
+    if (wanted > accepted) wait_for(listener, POLLIN, 0, "a connection did not come");
+    for (int i = 1; i <= wanted; i++) {
+        unsigned long bytes = strtoul(at, &at, 10);
+        if (i > accepted || !connections[i].open) continue;
+        if (bytes > connections[i].received)
+            wait_for(connections[i].fd, POLLIN | POLLOUT, bytes - connections[i].received,
+                     "what a client sent did not come");
+        else
+            wait_for(connections[i].fd, POLLOUT, 0, "a client does not read");
+    }
+    pulse++;
+    if (make("crash", 1)) raise(SIGSEGV);
+}
+
+static int my_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *timeout)
+{
+    if (to_harness && !r && !w && !e) return 0; /* the sleep */
+    if (to_harness && r && w && e) stop(n, r);  /* the look at all connections */
+    return REAL(select)(n, r, w, e, timeout);
+}
+
+static int my_gettimeofday(struct timeval *t, void *zone)
+{
+    if (!to_harness) return REAL(gettimeofday)(t, zone);
+    t->tv_sec = start + pulse / PULSES_PER_SECOND;
+    t->tv_usec = pulse % PULSES_PER_SECOND * (1000000 / PULSES_PER_SECOND);
+    return 0;
+}
+
+static time_t my_time(time_t *out)
+{
+    time_t now = to_harness ? (time_t)(start + pulse / PULSES_PER_SECOND) : REAL(time)(0);
+    if (out) *out = now;
+    return now;
+}
+
+static void my_srandom(unsigned wanted) { REAL(srandom)(to_harness ? seed : wanted); }
+
+static void my_srand(unsigned wanted) { REAL(srand)(to_harness ? seed : wanted); }
+
+static long drawn(long value)
+{
+    void *frames[CALLERS + 2];
+    int count, callers = 0;
+    if (!to_harness) return value;
+    count = backtrace(frames, CALLERS + 2);
+    fprintf(to_harness, "draw %lx", value);
+    for (int i = 0; i < count && callers < CALLERS; i++) {
+        ElfW(Addr) address = (ElfW(Addr))frames[i];
+        if (address < program || address >= program_end) continue;
+        /* The address is where the call returns to; one less is in the call. */
+        fprintf(to_harness, " %lx", (unsigned long)(address - program - 1));
+        callers++;
+    }
+    fprintf(to_harness, "\n");
+    return value;
+}
+
+static long my_random(void)
+{
+    if (make("draw", to_harness != 0)) drawn(REAL(random)());
+    return drawn(REAL(random)());
+}
+
+static int my_rand(void) { return (int)drawn(REAL(rand)()); }
+
+static int my_accept(int s, struct sockaddr *address, socklen_t *length)
+{
+    int fd = REAL(accept)(s, address, length);
+    if (to_harness && fd >= 0) {
+        if (accepted == MAX_CONNECTIONS) give_up("too many connections");
+        accepted++;
+        connections[accepted].fd = fd;
+        connections[accepted].open = 1;
+    }
+    return fd;
+}
+
+static int my_close(int fd)
+{
+    connections[connection_of(fd)].open = 0;
+    return REAL(close)(fd);
+}
+
+static ssize_t my_read(int fd, void *to, size_t n)
+{
+    int from = connection_of(fd);
+    ssize_t done = REAL(read)(fd, to, n);
+    if (from && done > 0) connections[from].received += done;
+    return done;
+}
+
+static ssize_t my_write(int fd, const void *bytes, size_t n)
+{
+    int to = connection_of(fd);
+    if (to && to == fault.from &&
+        make("deliver", memmem(bytes, n, fault.text, strlen(fault.text)) != 0)) {
+        to = fault.to;
+        fd = connections[to].fd;
+    }
+    ssize_t done = REAL(write)(fd, bytes, n);
+    if (to && done > 0) connections[to].sent += done;
+    return done;
+}
+
+static int my_rename(const char *from, const char *to)
+{
+    int result = REAL(rename)(from, to);
+    int here = result == 0 && fault.path[0] && strcmp(to, fault.path) == 0;
+    if (make("lose", here)) unlink(to);
+    if (make("save", here)) {
+        unsigned char byte;
+        int fd = open(to, O_RDWR);
+        if (fd < 0 || pread(fd, &byte, 1, fault.offset) != 1) give_up("no such byte in the save");
+        byte ^= 1;
+        if (pwrite(fd, &byte, 1, fault.offset) != 1) give_up("the save cannot be changed");
+        REAL(close)(fd);
+    }
+    return result;
+}
+
+INTERPOSE(my_select, select);
+INTERPOSE(my_gettimeofday, gettimeofday);
+INTERPOSE(my_time, time);
+INTERPOSE(my_srandom, srandom);
+INTERPOSE(my_srand, srand);
+INTERPOSE(my_random, random);
+INTERPOSE(my_rand, rand);
+INTERPOSE(my_accept, accept);
+INTERPOSE(my_close, close);
+INTERPOSE(my_read, read);
+INTERPOSE(my_write, write);
+INTERPOSE(my_rename, rename);

@@ -1,0 +1,311 @@
+//! One history on two servers is observed to be the same on both, and each kind of difference
+//! is found where it is (src/compare.rs).
+//!
+//! The candidate is the same build as the reference until COMPARE_CANDIDATE names another, so
+//! these tests show that the comparison itself lets nothing differ.
+
+use conformance::compare::{
+    DRAWS, FILES, Finding, History, RUNNING, Record, Reviewed, SAVE, SERVER, Side, TEXT, compare,
+    findings, record, unexplained,
+};
+use conformance::compile::Build;
+use conformance::lockstep::{Fault, Kind};
+use conformance::playable::character;
+use conformance::save::Save;
+use conformance::server::World;
+use ephyra::Source;
+
+use crate::sweep::{ARENA, DUMMY, edit, quiet_world};
+
+const ANN: &str = "propann";
+const BOB: &str = "propbob";
+const CID: &str = "propcid";
+
+/// Fountain Square.
+const SQUARE: i32 = 3005;
+
+/// `CONFORMANCE_SEED` runs one seed instead of these.
+fn seeds(usual: std::ops::RangeInclusive<u64>) -> Vec<u64> {
+    match std::env::var("CONFORMANCE_SEED") {
+        Ok(seed) => vec![seed.parse().expect("CONFORMANCE_SEED is a number")],
+        Err(_) => usual.collect(),
+    }
+}
+
+/// Someone with these hit points, sober, and the rest from the seed.
+fn someone(seed: u64, home: i32, hit: i32, max_hit: i32) -> Save {
+    let mut save = character(&mut Source::new(seed, 30));
+    save.home = home;
+    save.points.hit = hit;
+    save.points.max_hit = max_hit;
+    save.points.moves = 100;
+    save.conditions = [0, 24, 24];
+    save
+}
+
+/// Two players on the square: one walks, cannot walk, talks and saves. The other is drunk and
+/// goes wherever `xrand.c` says. Then the server restarts, and they look at what is left.
+fn walk(seed: u64) -> History {
+    let mut drunk = someone(seed * 10 + 1, SQUARE, 20, 20);
+    drunk.conditions = [24, 24, 24];
+    let steps = [(BOB, "north"); 4];
+    History::new("walk", seed, World::new)
+        .player(ANN, someone(seed * 10, SQUARE, 20, 20), true)
+        .player(BOB, drunk, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("ann speaks", &[(ANN, "say hello there")], 3)
+        .step("ann walks", &[(ANN, "east")], 3)
+        .step("ann cannot walk", &[(ANN, "east")], 3)
+        .step("bob staggers", &steps, 8)
+        .step("ann saves", &[(ANN, "save")], 3)
+        .step("time passes", &[], 320)
+        .restart()
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "they read",
+            &[(ANN, "score"), (BOB, "score"), (ANN, "look")],
+            3,
+        )
+        .stop()
+}
+
+/// One fights a monster that hurts them a little at a time, so that they are stunned, fall and
+/// may die, unless a second player kills it first. A third lies stunned, and gets up at the
+/// next tick of the game.
+fn fight(seed: u64) -> History {
+    fn world(name: &str) -> World {
+        let world = quiet_world(name);
+        edit(&world, "tinyworld.mob", DUMMY, |monster| {
+            let mut lines: Vec<String> = monster.lines().map(str::to_owned).collect();
+            lines[1] = "dummy~".into();
+            let flags = lines.iter().position(|l| l.contains(" A ")).unwrap();
+            lines[flags] = "2 0 0 A 1".into(); // stays where it is
+            lines[flags + 1] = "10 10 5 30 1d3+1".into();
+            lines.join("\n") + "\n"
+        });
+        world
+    }
+    History::new("fight", seed, world)
+        .player(ANN, someone(seed * 10, ARENA, 60, 60), true)
+        .player(BOB, someone(seed * 10 + 1, ARENA, 5, 10), true)
+        .player(CID, someone(seed * 10 + 2, ARENA, -1, 10), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .step("bob attacks", &[(BOB, "hit dummy")], 40)
+        .step("bob tries to get up", &[(BOB, "stand"), (CID, "stand")], 4)
+        .step("ann attacks", &[(ANN, "hit dummy")], 60)
+        .step("time passes", &[(ANN, "look")], 620)
+        .step(
+            "they look",
+            &[(ANN, "look"), (BOB, "score"), (CID, "score")],
+            4,
+        )
+        .restart()
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("they read", &[(ANN, "score"), (BOB, "score")], 4)
+        .stop()
+}
+
+fn same(history: &History, test: &str) -> Record {
+    let sides = [Build::Normal, Build::Candidate].map(Side::of);
+    let records = compare(history, &sides[0], &sides[1], &[]);
+    let [reference, candidate] = records.unwrap_or_else(|text| panic!("{text}"));
+    reference.world.shows_commands(test);
+    candidate.world.shows_commands(test);
+    candidate.world.delete();
+    reference
+}
+
+/// What `who` read in the step with this name, without colours.
+fn read(record: &Record, history: &History, who: &str, step: &str) -> String {
+    let n = history.steps.iter().rposition(|s| s.name == step).unwrap();
+    let text = record.text_of(who, n);
+    let mut parts = text.split("\x1b[");
+    let first = parts.next().unwrap().to_owned();
+    parts.fold(first, |all, part| {
+        all + part.split_once('m').unwrap_or_default().1
+    })
+}
+
+#[test]
+fn two_players_walk_talk_and_save_the_same() {
+    for seed in seeds(1..=1) {
+        let history = walk(seed);
+        let record = same(&history, "compare::two_players_walk_talk_and_save_the_same");
+        // It did what it is there for.
+        for (who, step, text) in [
+            (BOB, "ann speaks", "Propann says 'hello there'"),
+            (BOB, "ann walks", "Propann leaves east."),
+            (ANN, "ann cannot walk", "Alas, you cannot go that way..."),
+            (ANN, "ann saves", "Saving."),
+            (ANN, "they read", "You are Propann"),
+            (BOB, "they read", "You are Propbob"),
+        ] {
+            let seen = read(&record, &history, who, step);
+            assert!(
+                seen.contains(text),
+                "seed {seed}, {step}: {text:?} not in {seen:?}"
+            );
+        }
+        record.world.delete();
+    }
+}
+
+#[test]
+fn a_fight_goes_the_same() {
+    let mut seen = String::new();
+    for seed in seeds(4..=5) {
+        let history = fight(seed);
+        let record = same(&history, "compare::a_fight_goes_the_same");
+        for step in &history.steps {
+            seen += &read(&record, &history, ANN, &step.name);
+        }
+        let up = read(&record, &history, CID, "they look");
+        assert!(up.contains("you are standing"), "seed {seed}: {up:?}");
+        record.world.delete();
+    }
+    if std::env::var_os("CONFORMANCE_SEED").is_none() {
+        for state in [
+            "stunned.",
+            "incapacitated.",
+            "mortally wounded.",
+            "dead! R.I.P.",
+        ] {
+            let text = format!("Propbob is {state}");
+            assert!(seen.contains(&text), "in no fight: {text}");
+        }
+    }
+}
+
+/// Where a finding is: the step, who, and the field, or that something is missing there.
+fn place(finding: &Finding) -> (&str, &str, &str, bool) {
+    let (at, missing) = match finding {
+        Finding::Differs { at, .. } => (at, false),
+        Finding::Incomplete { at, .. } => (at, true),
+    };
+    (&at.step_name, &at.who, at.field, missing)
+}
+
+/// Five servers, each with one defect, beside one without.
+#[test]
+fn each_kind_of_difference_is_found_where_it_is() {
+    let history = walk(1);
+    let reference = record(&history, &Side::of(Build::Normal));
+    // The defect is made at the first chance from the start of this step on.
+    let with = |step: &str, kind: Kind| {
+        let fault = Some(Fault {
+            pulse: history.pulse_of(step),
+            kind,
+        });
+        let build = Build::Normal;
+        let candidate = record(&history, &Side { build, fault });
+        let found = findings(&reference, &candidate);
+        println!("{step}: {} findings\n{}", found.len(), found[0]);
+        candidate.world.delete();
+        found
+    };
+    let ann = || ANN.to_owned();
+
+    // What Bob should hear goes to Ann. Nothing else in the game changes.
+    let found = with(
+        "ann speaks",
+        Kind::WrongRecipient {
+            from: 2,
+            to: 1,
+            text: "Propann says 'hello there'".to_owned(),
+        },
+    );
+    assert_eq!(place(&found[0]), ("ann speaks", ANN, TEXT, false));
+    let places: Vec<_> = found.iter().map(place).collect();
+    assert!(places.contains(&("ann speaks", BOB, TEXT, false)));
+    assert!(places.iter().all(|p| (p.0, p.2) == ("ann speaks", TEXT)));
+
+    // It is found where it is drawn, before anybody sees what comes of it.
+    let found = with("time passes", Kind::ExtraDraw);
+    assert_eq!(place(&found[0]), ("time passes", SERVER, DRAWS, false));
+
+    // One bit of the gold in the bank, which no command here shows: all that is on a screen,
+    // before and after the restart, stays the same.
+    let (_, fields) = history.players[0].save.encode_with_fields();
+    let offset = fields.iter().find(|f| f.name == "bank").unwrap().start;
+    let saved = with("the server stops", Kind::SavedBit { who: ann(), offset });
+    assert_eq!(place(&saved[0]), ("the server stops", ANN, SAVE, false));
+    assert!(matches!(&saved[0], Finding::Differs { part, .. } if part == "bank#0"));
+    assert!(saved.iter().all(|f| [SAVE, FILES].contains(&place(f).2)));
+
+    // What is not there cannot be read, and that is not the same as a difference.
+    let found = with("the server stops", Kind::LostSave { who: ann() });
+    assert_eq!(place(&found[0]), ("the server stops", ANN, SAVE, true));
+
+    // What the server would have done after a crash is missing too.
+    let found = with("ann saves", Kind::Crash);
+    assert_eq!(place(&found[0]), ("ann saves", SERVER, RUNNING, false));
+    assert_eq!(
+        place(&found[found.len() - 1]),
+        ("ann saves", SERVER, RUNNING, true)
+    );
+
+    reviewed_findings_are_exact(&history, &saved);
+    a_missing_read_is_found(reference, &history);
+}
+
+/// A finding that was reviewed is explained, and only that one. When it is gone, somebody has
+/// to look at the review again.
+fn reviewed_findings_are_exact(history: &History, found: &[Finding]) {
+    let texts: Vec<String> = found.iter().map(Finding::to_string).collect();
+    let mut reviewed: Vec<Reviewed> = texts
+        .iter()
+        .map(|finding| Reviewed {
+            history: history.name,
+            seed: history.seed,
+            finding,
+            why: "the test makes it",
+        })
+        .collect();
+    let left = |found: &[Finding], reviewed: &[Reviewed]| unexplained(history, found, reviewed);
+    assert_eq!(left(found, &reviewed), Vec::<String>::new());
+    // One more difference than was reviewed.
+    assert_eq!(left(found, &reviewed[1..]), texts[..1]);
+    // One that no longer happens.
+    let gone = left(&found[1..], &reviewed);
+    assert!(
+        gone.len() == 1 && gone[0].contains("no longer found"),
+        "{gone:?}"
+    );
+    // The same place with another value, or in another history.
+    let other = texts[0].replace("candidate: [", "candidate: [9");
+    reviewed[0].finding = &other;
+    assert_eq!(left(found, &reviewed).len(), 2);
+    reviewed[0].finding = &texts[0];
+    reviewed[0].seed += 1;
+    assert_eq!(left(found, &reviewed), texts[..1]);
+}
+
+/// A comparison that forgets to read something does not pass, whichever side forgets.
+fn a_missing_read_is_found(whole: Record, history: &History) {
+    let last = history.steps.len() - 1;
+    let without = |record: &Record| {
+        let mut observed = record.observed.clone();
+        observed.retain(|(at, _)| (at.step, at.who.as_str(), at.field) != (last, ANN, SAVE));
+        observed
+    };
+    let forgetful = Record {
+        observed: without(&whole),
+        bound: Vec::new(),
+        world: World::new("forgetful"),
+    };
+    for (found, side) in [
+        (findings(&whole, &forgetful), "the candidate"),
+        (findings(&forgetful, &whole), "the reference"),
+    ] {
+        assert_eq!(found.len(), 1);
+        assert_eq!(place(&found[0]), ("the server stops", ANN, SAVE, true));
+        assert!(found[0].to_string().contains(side), "{}", found[0]);
+    }
+    forgetful.world.delete();
+    whole.world.delete();
+}

@@ -387,6 +387,16 @@ impl Server<'_> {
         let _turn = self.connecting.lock().unwrap_or_else(|e| e.into_inner());
         Client::open(self.ports.first, parser)
     }
+
+    /// Connect without waiting for the greeting, which a server that is held does not send.
+    pub fn dial(&self, gmcp: bool) -> Client {
+        let parser = if gmcp {
+            Parser::with_gmcp()
+        } else {
+            Parser::new()
+        };
+        Client::dial(self.ports.first, parser).expect("connect")
+    }
 }
 
 impl Drop for Server<'_> {
@@ -407,6 +417,9 @@ pub struct Client {
     /// The server has asked for typing not to be shown.
     pub hidden: bool,
     pub closed: bool,
+    /// All bytes so far, with the telnet commands: what arrived here, and what went out.
+    pub taken: u64,
+    pub sent: u64,
 }
 
 impl Client {
@@ -416,11 +429,18 @@ impl Client {
     }
 
     fn open(port: u16, parser: Parser) -> Option<Client> {
+        let mut client = Client::dial(port, parser)?;
+        client
+            .wait_for(&["wish to be known? "], PATIENCE)
+            .map(|_| client)
+    }
+
+    fn dial(port: u16, parser: Parser) -> Option<Client> {
         let address = SocketAddr::from((HOST, port));
         let stream = TcpStream::connect_timeout(&address, PATIENCE).ok()?;
         stream.set_read_timeout(Some(POLL)).unwrap();
         stream.set_nodelay(true).unwrap();
-        let mut client = Client {
+        Some(Client {
             stream,
             parser,
             unread: Vec::new(),
@@ -428,10 +448,9 @@ impl Client {
             gmcp: Vec::new(),
             hidden: false,
             closed: false,
-        };
-        client
-            .wait_for(&["wish to be known? "], PATIENCE)
-            .map(|_| client)
+            taken: 0,
+            sent: 0,
+        })
     }
 
     /// Our end's port, by which the server's side can tell this client from others.
@@ -447,7 +466,7 @@ impl Client {
 
     pub fn send_raw(&mut self, bytes: &[u8]) {
         match self.stream.write_all(bytes) {
-            Ok(()) => {}
+            Ok(()) => self.sent += bytes.len() as u64,
             Err(e) if matches!(e.kind(), ErrorKind::BrokenPipe | ErrorKind::ConnectionReset) => {
                 self.closed = true;
             }
@@ -461,6 +480,7 @@ impl Client {
         match self.stream.read(&mut buf) {
             Ok(0) => self.closed = true,
             Ok(n) => {
+                self.taken += n as u64;
                 let out = self.parser.feed(&buf[..n]);
                 self.unread.extend(&out.data);
                 self.transcript.extend(&out.data);

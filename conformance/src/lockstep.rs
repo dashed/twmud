@@ -1,0 +1,371 @@
+//! A server that does one pulse at a time, with a clock and random numbers of our own, so that
+//! two runs with the same input are the same: the other end of `interpose/lockstep.c`, which
+//! says what goes over the channel between them.
+//!
+//! The order is always this. The server is stopped, just before it looks at its connections.
+//! Clients connect and type. [`Held::pulse`] tells the server how much each has sent, and lets
+//! it go. It does one pulse, stops again and says how much it has written to each. The clients
+//! read until they have all of that. So what a client sends belongs to one pulse, and what it
+//! reads comes from one pulse, however slow the machine is.
+
+use std::collections::{BTreeSet, HashMap};
+use std::fmt;
+use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use crate::compile::{self, Build};
+use crate::server::{Client, Server, World, tail};
+
+/// `PULSE_PER_REAL_SEC` in src/structs.h.
+pub const PULSES_PER_SECOND: u64 = 4;
+/// Longer than the server waits for what a client has sent, so that it says what is wrong.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// What a server would otherwise take from the machine.
+#[derive(Clone, Copy, Debug)]
+pub struct Outside {
+    /// The Unix time at which it starts. `xrand.c` starts its random numbers from it.
+    pub time: u64,
+    /// Where `random()` and `rand()` start from.
+    pub seed: u32,
+}
+
+/// A defect that the library makes in the server on purpose: once, at the first chance from
+/// this pulse on.
+#[derive(Clone, Debug)]
+pub struct Fault {
+    pub pulse: u64,
+    pub kind: Kind,
+}
+
+#[derive(Clone, Debug)]
+pub enum Kind {
+    /// A random number is drawn twice.
+    ExtraDraw,
+    /// A write with `text` in it to one connection goes to another. Connections count from 1.
+    WrongRecipient {
+        from: u32,
+        to: u32,
+        text: String,
+    },
+    /// One bit of a save of `who` is not as the server wrote it.
+    SavedBit {
+        who: String,
+        offset: usize,
+    },
+    /// A save of `who` is gone as soon as it is made.
+    LostSave {
+        who: String,
+    },
+    Crash,
+}
+
+/// As the library reads it.
+impl fmt::Display for Fault {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        // As the server names the file, from its own directory.
+        let path = |who: &str| format!("players.d/{}/{who}", &who[..1]);
+        let pulse = self.pulse;
+        match &self.kind {
+            Kind::ExtraDraw => write!(f, "draw {pulse}"),
+            Kind::WrongRecipient { from, to, text } => {
+                write!(f, "deliver {pulse} {from} {to} {text}")
+            }
+            Kind::SavedBit { who, offset } => write!(f, "save {pulse} {} {offset}", path(who)),
+            Kind::LostSave { who } => write!(f, "lose {pulse} {}", path(who)),
+            Kind::Crash => write!(f, "crash {pulse}"),
+        }
+    }
+}
+
+/// A number that the server drew, and where: addresses in its program, the innermost first.
+#[derive(Clone, Debug)]
+pub struct Draw {
+    pub value: u64,
+    pub callers: [u64; 2],
+}
+
+/// What one client received in a pulse.
+#[derive(Clone, Debug)]
+pub struct Heard {
+    pub text: Vec<u8>,
+    pub gmcp: Vec<String>,
+    /// What the client types is not to be shown, as for a password.
+    pub hidden: bool,
+    pub closed: bool,
+}
+
+/// What happened in a pulse.
+pub struct Report {
+    pub draws: Vec<Draw>,
+    /// The state of the generator in `xrand.c`, which cannot be watched as it draws.
+    pub second: Result<String, String>,
+    /// For each connection, or why we cannot know.
+    pub heard: Vec<Result<Heard, String>>,
+    /// How the server ended, if it did.
+    pub ended: Option<String>,
+}
+
+struct Connection {
+    client: Client,
+    /// How much of what it received was in earlier reports.
+    text: usize,
+    gmcp: usize,
+}
+
+pub struct Held<'w> {
+    server: Server<'w>,
+    channel: BufReader<UnixStream>,
+    connections: Vec<Connection>,
+}
+
+impl<'w> Held<'w> {
+    /// Start a server, and stop it before its first pulse. The report is about its start.
+    pub fn start(
+        world: &'w World,
+        build: Build,
+        outside: Outside,
+        fault: Option<&Fault>,
+    ) -> (Held<'w>, Report) {
+        static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
+        let socket = world.root.join("lockstep");
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let mut server = world.launch(build, |command| {
+            world.watch(command, build);
+            crate::insert(
+                command,
+                LIBRARY.get_or_init(|| crate::interposer("lockstep")),
+            );
+            command
+                .env("LOCKSTEP_SOCKET", &socket)
+                .env("LOCKSTEP_TIME", outside.time.to_string())
+                .env("LOCKSTEP_SEED", outside.seed.to_string())
+                .env("TZ", "UTC");
+            if let Some(address) = second_generator(build) {
+                command.env("LOCKSTEP_SECOND", format!("{address:x}"));
+            }
+            if let Some(fault) = fault {
+                command.env("LOCKSTEP_FAULT", fault.to_string());
+            }
+        });
+        let start = Instant::now();
+        let channel = loop {
+            match listener.accept() {
+                Ok((channel, _)) => break channel,
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                Err(e) => panic!("the channel to the server: {e}"),
+            }
+            assert!(
+                server.ended().is_none() && start.elapsed() < PATIENCE,
+                "the server did not start in lockstep:\n{}",
+                tail(&world.log(), 30)
+            );
+            sleep(Duration::from_millis(1));
+        };
+        channel.set_nonblocking(false).unwrap();
+        channel.set_read_timeout(Some(PATIENCE)).unwrap();
+        let mut held = Held {
+            server,
+            channel: BufReader::new(channel),
+            connections: Vec::new(),
+        };
+        let report = held.report();
+        (held, report)
+    }
+
+    /// The server takes one connection in a pulse, so let it do one before the next.
+    pub fn connect(&mut self, gmcp: bool) {
+        self.connections.push(Connection {
+            client: self.server.dial(gmcp),
+            text: 0,
+            gmcp: 0,
+        });
+    }
+
+    /// Connections count from 0 here, in the order in which they were made.
+    pub fn send(&mut self, connection: usize, line: &str) {
+        self.connections[connection].client.send(line);
+    }
+
+    /// Let the server do one pulse.
+    pub fn pulse(&mut self) -> Report {
+        let mut line = format!("go {}", self.connections.len());
+        for connection in &self.connections {
+            line += &format!(" {}", connection.client.sent);
+        }
+        line.push('\n');
+        // When the server is gone, the report says so.
+        let _ = self.channel.get_mut().write_all(line.as_bytes());
+        self.report()
+    }
+
+    /// Ask for a shutdown, which the server notices in its next pulse.
+    pub fn stop(mut self) -> Report {
+        self.server.signal(libc::SIGTERM);
+        self.pulse()
+    }
+
+    fn report(&mut self) -> Report {
+        let mut draws = Vec::new();
+        let mut second = Err("the server has no such generator".to_owned());
+        let mut sent: Vec<(u64, bool)> = Vec::new();
+        let mut stopped = false;
+        let mut exited = false;
+        let mut line = String::new();
+        while !stopped && !exited {
+            line.clear();
+            match self.channel.read_line(&mut line) {
+                Ok(0) => break,
+                Err(e) if e.kind() == ErrorKind::ConnectionReset => break,
+                Err(e) => panic!(
+                    "the server does not end its pulse ({e}):\n{}",
+                    tail(&self.server.world.log(), 30)
+                ),
+                Ok(_) => {}
+            }
+            let mut words = line.split_whitespace();
+            match words.next() {
+                Some("draw") => {
+                    let mut numbers = words.map(|w| u64::from_str_radix(w, 16).unwrap());
+                    let mut next = || numbers.next().unwrap_or(0);
+                    draws.push(Draw {
+                        value: next(),
+                        callers: [next(), next()],
+                    });
+                }
+                Some("sent") => {
+                    let numbers: Vec<u64> = words.map(|w| w.parse().unwrap()).collect();
+                    sent.push((numbers[1], numbers[2] == 1));
+                }
+                Some("second") => second = Ok(words.next().unwrap().to_owned()),
+                Some("stop") => stopped = true,
+                Some("end") => exited = true,
+                _ => panic!("not a report: {line:?}"),
+            }
+        }
+        let ended = (!stopped).then(|| match self.server.wait(PATIENCE) {
+            Some(status) => status.to_string(),
+            None => "no longer stops, and does not end".to_owned(),
+        });
+        if !stopped && !exited {
+            second = Err("the server ended without a report".to_owned());
+        }
+        let heard = self
+            .connections
+            .iter_mut()
+            .enumerate()
+            .map(|(i, connection)| match sent.get(i) {
+                // It closes them all as it ends.
+                Some((bytes, open)) => connection.hear(*bytes, *open && stopped),
+                None if stopped => Err("the server has not taken the connection".to_owned()),
+                None => connection.hear(0, false),
+            })
+            .collect();
+        Report {
+            draws,
+            second,
+            heard,
+            ended,
+        }
+    }
+}
+
+impl Connection {
+    /// Read until `bytes` have come in all, and to the end if the server has closed it.
+    fn hear(&mut self, bytes: u64, open: bool) -> Result<Heard, String> {
+        let client = &mut self.client;
+        let start = Instant::now();
+        while client.taken < bytes || !(open || client.closed) {
+            if start.elapsed() > PATIENCE || (client.closed && client.taken < bytes) {
+                return Err(format!("{} of {bytes} bytes came", client.taken));
+            }
+            client.poll();
+        }
+        let heard = Heard {
+            text: client.received()[self.text..].to_vec(),
+            gmcp: client.gmcp[self.gmcp..]
+                .iter()
+                .map(|m| String::from_utf8_lossy(m).into_owned())
+                .collect(),
+            hidden: client.hidden,
+            closed: client.closed,
+        };
+        self.text = client.received().len();
+        self.gmcp = client.gmcp.len();
+        Ok(heard)
+    }
+}
+
+fn run(command: &mut Command) -> String {
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "{command:?} failed");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// Where `xrand.c` keeps the state of its generator.
+fn second_generator(build: Build) -> Option<u64> {
+    static KNOWN: Mutex<Option<HashMap<Build, Option<u64>>>> = Mutex::new(None);
+    let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    *known
+        .get_or_insert_default()
+        .entry(build)
+        .or_insert_with(|| {
+            let symbols = run(Command::new("nm").arg(compile::server(build)));
+            let line = symbols.lines().find(|l| l.ends_with("rgiState"))?;
+            u64::from_str_radix(line.split(' ').next()?, 16).ok()
+        })
+}
+
+/// Where a number was drawn: the first caller outside util_num.c, which has `number` and `dice`.
+#[derive(Clone, Debug)]
+pub struct Place {
+    pub function: String,
+    /// The file and the line.
+    pub line: String,
+}
+
+/// Names for the callers of these numbers, from what the compiler wrote about the program.
+pub fn places(build: Build, draws: &[&Draw]) -> HashMap<u64, Arc<Place>> {
+    let addresses: BTreeSet<u64> = draws.iter().flat_map(|d| &d.callers).copied().collect();
+    let addresses: Vec<u64> = addresses.into_iter().collect();
+    let mut places = HashMap::new();
+    // As many as fit in the arguments of one program.
+    for some in addresses.chunks(5_000) {
+        let text = run(Command::new("addr2line")
+            .args(["-f", "-C", "-e"])
+            .arg(compile::server(build))
+            .args(some.iter().map(|a| format!("{a:x}"))));
+        // The function with its parameters, then the file and the line.
+        let lines: Vec<&str> = text.lines().collect();
+        for (address, lines) in some.iter().zip(lines.chunks(2)) {
+            let line = lines[1].split(" (disc").next().unwrap();
+            let line = Path::new(line).file_name().unwrap_or_default();
+            let place = Place {
+                function: lines[0].split('(').next().unwrap().to_owned(),
+                line: line.to_string_lossy().into_owned(),
+            };
+            places.insert(*address, Arc::new(place));
+        }
+    }
+    places
+}
+
+impl Draw {
+    pub fn place(&self, places: &HashMap<u64, Arc<Place>>) -> Arc<Place> {
+        let mut callers = self.callers.iter().map(|a| &places[a]);
+        let outside = callers.find(|p| !p.line.starts_with("util_num.c:"));
+        outside.cloned().unwrap_or_else(|| {
+            Arc::new(Place {
+                function: "?".to_owned(),
+                line: "?".to_owned(),
+            })
+        })
+    }
+}

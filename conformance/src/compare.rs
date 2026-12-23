@@ -1,0 +1,726 @@
+//! Runs one history, the same players typing the same lines at the same pulses, on two builds
+//! of the server, each in a fresh world, and says where they first differ.
+//!
+//! Each run gives a [`Record`]: all that was observed, in the order of time, and within a pulse
+//! in the order of cause: the random numbers drawn, then what the players received, then the
+//! saves. [`findings`] walks two records side by side. What to observe follows from the history
+//! alone, so an observation that a record does not have is missing, and is reported as such; it
+//! is not taken for "nothing happened".
+//!
+//! Nothing is normalized. Time, random numbers and what a pulse sees of the network come from
+//! `lockstep.rs`, so all that is observed must be equal, times in saves too.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::{self, Write};
+use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::Path;
+use std::process::Command;
+use std::sync::Arc;
+
+use crate::compile::{self, Build};
+use crate::lockstep::{Draw, Fault, Held, Outside, PULSES_PER_SECOND, Place, Report, places};
+use crate::playable::PASSWORD;
+use crate::save::Save;
+use crate::server::World;
+
+/// The Unix time at which histories start, plus the seed: 15 June 2025.
+const START: u64 = 1_750_000_000;
+/// The time between the end of a server and the start of the next, in seconds.
+const DOWN: u64 = 60;
+
+pub struct Player {
+    pub name: String,
+    pub save: Save,
+    /// Whether their client takes GMCP.
+    pub gmcp: bool,
+}
+
+pub enum Act {
+    Start,
+    Connect(String),
+    /// Each line is typed by the player named: the first line of each player at once, and the
+    /// next one a pulse later, as the server takes one line of each player in a pulse.
+    Type(Vec<(String, String)>),
+    Stop,
+}
+
+pub struct Step {
+    pub name: String,
+    pub act: Act,
+    /// How many pulses the server does.
+    pub pulses: usize,
+}
+
+impl Step {
+    /// The lines typed before this pulse of the step, counted from 0: line N of each player.
+    fn typed_at(&self, pulse: usize) -> Vec<(&String, &String)> {
+        let Act::Type(lines) = &self.act else {
+            return Vec::new();
+        };
+        let mut before = HashMap::new();
+        lines
+            .iter()
+            .filter_map(|(who, line)| {
+                let n: &mut usize = before.entry(who).or_default();
+                *n += 1;
+                (*n == pulse + 1).then_some((who, line))
+            })
+            .collect()
+    }
+}
+
+/// What happens, on either server.
+pub struct History {
+    pub name: &'static str,
+    pub seed: u64,
+    /// Makes a fresh world with this name.
+    pub world: fn(&str) -> World,
+    pub players: Vec<Player>,
+    pub steps: Vec<Step>,
+}
+
+impl History {
+    pub fn new(name: &'static str, seed: u64, world: fn(&str) -> World) -> History {
+        History {
+            name,
+            seed,
+            world,
+            players: Vec::new(),
+            steps: Vec::new(),
+        }
+        .then("the server starts", Act::Start, 0)
+    }
+
+    /// Someone who last played an hour before.
+    pub fn player(mut self, name: &str, mut save: Save, gmcp: bool) -> History {
+        save.logon = (START + self.seed) as i32 - 3600;
+        save.birth = save.logon - 25_000_000;
+        self.players.push(Player {
+            name: name.to_owned(),
+            save: crate::playable::named(save, name),
+            gmcp,
+        });
+        self
+    }
+
+    fn then(mut self, name: &str, act: Act, pulses: usize) -> History {
+        self.steps.push(Step {
+            name: name.to_owned(),
+            act,
+            pulses,
+        });
+        self
+    }
+
+    /// The players named type these lines, during so many pulses.
+    pub fn step(self, name: &str, typed: &[(&str, &str)], pulses: usize) -> History {
+        for (who, _) in typed {
+            let lines = typed.iter().filter(|(w, _)| w == who).count();
+            assert!(
+                lines <= pulses,
+                "{name}: no time for {lines} lines of {who}"
+            );
+        }
+        let typed = typed
+            .iter()
+            .map(|(who, line)| (who.to_string(), line.to_string()))
+            .collect();
+        self.then(name, Act::Type(typed), pulses)
+    }
+
+    pub fn log_in(self, who: &str) -> History {
+        let lines = [who, PASSWORD, "", "1"].map(|line| (who, line));
+        self.then(&format!("{who} connects"), Act::Connect(who.to_owned()), 2)
+            .step(&format!("{who} logs in"), &lines, 8)
+    }
+
+    /// The server is asked to stop, saves everyone, and starts again.
+    pub fn restart(self) -> History {
+        self.stop().then("the server starts again", Act::Start, 0)
+    }
+
+    pub fn stop(self) -> History {
+        self.then("the server stops", Act::Stop, 0)
+    }
+
+    /// The first pulse of the step with this name.
+    pub fn pulse_of(&self, name: &str) -> u64 {
+        let before = self.steps.iter().take_while(|step| step.name != name);
+        let pulses = before.map(|step| match step.act {
+            Act::Stop => 1,
+            _ => step.pulses as u64,
+        });
+        pulses.sum::<u64>() + 1
+    }
+}
+
+/// One of the two servers.
+pub struct Side {
+    pub build: Build,
+    /// Its pulse is one of the history.
+    pub fault: Option<Fault>,
+}
+
+impl Side {
+    pub fn of(build: Build) -> Side {
+        Side { build, fault: None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Said(String),
+    Draws(Vec<Drawn>),
+    Text(Vec<u8>),
+    Gmcp(Vec<String>),
+    Save(Box<Save>),
+    /// A hash of each file.
+    Files(BTreeMap<String, u64>),
+}
+
+/// A random number, and where it was drawn.
+#[derive(Clone, Debug)]
+pub struct Drawn {
+    pub value: u64,
+    pub place: Arc<Place>,
+}
+
+/// The line is there to be read. It is not compared, because any change above it moves it.
+impl PartialEq for Drawn {
+    fn eq(&self, other: &Drawn) -> bool {
+        self.value == other.value && self.place.function == other.place.function
+    }
+}
+
+impl fmt::Display for Drawn {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let Place { function, line } = &*self.place;
+        write!(f, "{} in {function} ({line})", self.value)
+    }
+}
+
+/// What was observed, of whom, and when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct At {
+    pub step: usize,
+    pub step_name: String,
+    /// Pulses since the history began. The start of a server has the number of the pulse
+    /// before it.
+    pub pulse: u64,
+    pub who: String,
+    pub field: &'static str,
+}
+
+impl fmt::Display for At {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(
+            f,
+            "step {} ({}), pulse {}, {}, {}",
+            self.step, self.step_name, self.pulse, self.who, self.field
+        )
+    }
+}
+
+/// The server, rather than a player.
+pub const SERVER: &str = "the server";
+pub const RUNNING: &str = "running";
+pub const DRAWS: &str = "random numbers";
+pub const SECOND: &str = "random numbers of xrand.c";
+pub const TEXT: &str = "text";
+pub const GMCP: &str = "GMCP";
+pub const CONNECTION: &str = "connection";
+pub const SAVE: &str = "save";
+pub const FILES: &str = "files";
+
+pub struct Record {
+    /// What was run: which sources, program, world and input.
+    pub bound: Vec<(&'static str, String)>,
+    /// Err says why something could not be observed.
+    pub observed: Vec<(At, Result<Value, String>)>,
+    /// Where the server ran. Deleted with [`Record::delete`].
+    pub world: World,
+}
+
+impl Record {
+    /// What `who` read in a step, to check that a history did what it is there for.
+    pub fn text_of(&self, who: &str, step: usize) -> String {
+        let mut all = Vec::new();
+        for (at, value) in &self.observed {
+            if let (true, true, Ok(Value::Text(text))) = (at.who == who, at.step == step, value) {
+                all.extend(text);
+            }
+        }
+        String::from_utf8_lossy(&all).into_owned()
+    }
+
+    /// Everything, in lines for people and for `diff`.
+    pub fn dump(&self) -> String {
+        let mut out = String::new();
+        for (name, value) in &self.bound {
+            writeln!(out, "{name}: {value}").unwrap();
+        }
+        for (at, value) in &self.observed {
+            match value {
+                Err(why) => writeln!(out, "{at}: missing, {why}").unwrap(),
+                Ok(Value::Text(text)) => {
+                    for line in String::from_utf8_lossy(text).split_inclusive('\n') {
+                        writeln!(out, "{at}: {line:?}").unwrap();
+                    }
+                }
+                Ok(Value::Draws(draws)) => {
+                    for draw in draws {
+                        writeln!(out, "{at}: {draw}").unwrap();
+                    }
+                }
+                Ok(Value::Files(files)) => {
+                    for (name, hash) in files {
+                        writeln!(out, "{at}: {hash:016x} {name}").unwrap();
+                    }
+                }
+                Ok(value) => writeln!(out, "{at}: {value:?}").unwrap(),
+            }
+        }
+        out
+    }
+}
+
+/// Runs a history on one server and writes down everything before anybody compares it.
+struct Recorder<'h> {
+    history: &'h History,
+    /// Who has a connection to the server that runs, in the order in which they connected.
+    connected: Vec<String>,
+    step: usize,
+    pulse: u64,
+    observed: Vec<(At, Result<Value, String>)>,
+    /// The numbers drawn, by their place in `observed`: their functions are looked up at the end.
+    draws: Vec<(usize, Vec<Draw>)>,
+}
+
+impl Recorder<'_> {
+    fn see(&mut self, who: &str, field: &'static str, value: Result<Value, String>) {
+        let at = At {
+            step: self.step,
+            step_name: self.history.steps[self.step].name.clone(),
+            pulse: self.pulse,
+            who: who.to_owned(),
+            field,
+        };
+        self.observed.push((at, value));
+    }
+
+    /// False when the server has ended.
+    fn report(&mut self, report: Report) -> bool {
+        let running = report.ended.is_none();
+        let how = report.ended.unwrap_or_else(|| "yes".to_owned());
+        self.see(SERVER, RUNNING, Ok(Value::Said(how)));
+        self.draws.push((self.observed.len(), report.draws));
+        self.see(SERVER, DRAWS, Ok(Value::Draws(Vec::new())));
+        self.see(SERVER, SECOND, report.second.map(Value::Said));
+        for (who, heard) in self.connected.clone().iter().zip(report.heard) {
+            let (text, gmcp, connection) = match heard {
+                Ok(heard) => (
+                    Ok(Value::Text(heard.text)),
+                    Ok(Value::Gmcp(heard.gmcp)),
+                    Ok(Value::Said(format!(
+                        "{}, typing {}",
+                        if heard.closed { "closed" } else { "open" },
+                        if heard.hidden { "hidden" } else { "shown" }
+                    ))),
+                ),
+                Err(why) => (Err(why.clone()), Err(why.clone()), Err(why)),
+            };
+            self.see(who, TEXT, text);
+            self.see(who, GMCP, gmcp);
+            self.see(who, CONNECTION, connection);
+        }
+        running
+    }
+
+    fn read_saves(&mut self, world: &World) {
+        for player in &self.history.players {
+            let save = fs::read(world.save_path(&player.name))
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| Save::decode(&bytes));
+            self.see(
+                &player.name,
+                SAVE,
+                save.map(|save| Value::Save(Box::new(save))),
+            );
+        }
+    }
+}
+
+/// Run `history` on one server, in a world of its own.
+pub fn record(history: &History, side: &Side) -> Record {
+    let world = (history.world)(history.name);
+    for player in &history.players {
+        fs::write(world.save_path(&player.name), player.save.encode()).unwrap();
+    }
+    let bound = bound(history, side, &world);
+    let mut r = Recorder {
+        history,
+        connected: Vec::new(),
+        step: 0,
+        pulse: 0,
+        observed: Vec::new(),
+        draws: Vec::new(),
+    };
+    let mut outside = Outside {
+        time: START + history.seed,
+        seed: history.seed as u32,
+    };
+    let mut held: Option<Held> = None;
+    for (n, step) in history.steps.iter().enumerate() {
+        r.step = n;
+        let mut running = true;
+        match &step.act {
+            Act::Start => {
+                // This server counts from 0. A fault of an earlier one is not made again.
+                let fault = side.fault.clone().filter(|f| f.pulse > r.pulse);
+                let fault = fault.map(|f| Fault {
+                    pulse: f.pulse - r.pulse,
+                    ..f
+                });
+                let (server, report) = Held::start(&world, side.build, outside, fault.as_ref());
+                held = Some(server);
+                r.connected.clear();
+                running = r.report(report);
+            }
+            Act::Connect(who) => {
+                let player = history.players.iter().find(|p| p.name == *who).unwrap();
+                held.as_mut().unwrap().connect(player.gmcp);
+                r.connected.push(who.clone());
+            }
+            Act::Type(_) => {}
+            Act::Stop => {
+                r.pulse += 1;
+                let report = held.take().unwrap().stop();
+                r.report(report);
+                outside.time = START + history.seed + r.pulse / PULSES_PER_SECOND + DOWN;
+                outside.seed = outside.seed.wrapping_add(1);
+            }
+        }
+        for n in 0..step.pulses {
+            if running {
+                let held = held.as_mut().unwrap();
+                for (who, line) in step.typed_at(n) {
+                    let connection = r.connected.iter().rposition(|c| c == who).unwrap();
+                    held.send(connection, line);
+                }
+                r.pulse += 1;
+                running = r.report(held.pulse());
+            }
+        }
+        if !running {
+            break; // the rest of the record is missing
+        }
+        r.read_saves(&world);
+        if matches!(step.act, Act::Stop) {
+            r.see(SERVER, FILES, Ok(Value::Files(files(&world.lib()))));
+        }
+    }
+    drop(held);
+    name_places(side.build, &mut r);
+    Record {
+        bound,
+        observed: r.observed,
+        world,
+    }
+}
+
+fn name_places(build: Build, r: &mut Recorder) {
+    let all: Vec<&Draw> = r.draws.iter().flat_map(|(_, draws)| draws).collect();
+    let places = places(build, &all);
+    for (at, draws) in &r.draws {
+        let drawn = draws.iter().map(|draw| Drawn {
+            value: draw.value,
+            place: draw.place(&places),
+        });
+        r.observed[*at].1 = Ok(Value::Draws(drawn.collect()));
+    }
+}
+
+fn hash(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn files(dir: &Path) -> BTreeMap<String, u64> {
+    fn walk(top: &Path, dir: &Path, out: &mut BTreeMap<String, u64>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(top, &path, out);
+            } else {
+                let name = path.strip_prefix(top).unwrap().display().to_string();
+                out.insert(name, hash(fs::read(&path).unwrap()));
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+/// What a record is about.
+fn bound(history: &History, side: &Side, world: &World) -> Vec<(&'static str, String)> {
+    let run = |program: &str, args: &[&str]| {
+        let mut command = Command::new(program);
+        command.args(args).current_dir(crate::repo());
+        let output = command.output().unwrap();
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    let binary = compile::server(side.build).display().to_string();
+    let sha = run("sha256sum", &[&binary]);
+    let players: Vec<_> = history
+        .players
+        .iter()
+        .map(|p| (&p.name, p.gmcp, hash(p.save.encode())))
+        .collect();
+    let steps: String = history
+        .steps
+        .iter()
+        .map(|step| match &step.act {
+            Act::Type(lines) => format!("\n  {}: {lines:?}, {} pulses", step.name, step.pulses),
+            _ => format!("\n  {}: {} pulses", step.name, step.pulses),
+        })
+        .collect();
+    vec![
+        ("commit", run("git", &["rev-parse", "HEAD"])),
+        ("changed since", run("git", &["status", "--short"])),
+        // Its directory has a hash of the sources, the patches in order and the flags.
+        ("server", binary.clone()),
+        (
+            "sha256",
+            sha.split(' ').next().unwrap_or_default().to_owned(),
+        ),
+        (
+            "compiler",
+            run("g++", &["--version"])
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+        ),
+        ("world", format!("{:016x}", hash(files(&world.lib())))),
+        ("history", history.name.to_owned()),
+        ("seed", history.seed.to_string()),
+        ("starts at", (START + history.seed).to_string()),
+        ("fault", format!("{:?}", side.fault)),
+        (
+            "players: name, GMCP, hash of the save",
+            format!("{players:?}"),
+        ),
+        ("steps", steps),
+    ]
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Finding {
+    Differs {
+        at: At,
+        /// Which part of the field differs first: a line, a message or a value.
+        part: String,
+        /// That part, on either side.
+        reference: String,
+        candidate: String,
+    },
+    /// Something was not observed, so nobody can say that the two are the same.
+    Incomplete {
+        at: At,
+        side: &'static str,
+        why: String,
+    },
+}
+
+impl fmt::Display for Finding {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Finding::Differs {
+                at,
+                part,
+                reference,
+                candidate,
+            } => write!(
+                f,
+                "{at}, {part}\n  reference: {reference}\n  candidate: {candidate}"
+            ),
+            Finding::Incomplete { at, side, why } => {
+                write!(f, "incomplete evidence: {at}, {side}: {why}")
+            }
+        }
+    }
+}
+
+const NOTHING: &str = "(nothing)";
+const REFERENCE: &str = "the reference";
+const CANDIDATE: &str = "the candidate";
+/// After one more random number, hundreds of thousands of things may differ.
+const MOST: usize = 1000;
+
+/// The places where two lists differ, with what each has there.
+fn places_of<T: PartialEq>(
+    what: &str,
+    a: &[T],
+    b: &[T],
+    show: impl Fn(&T) -> String,
+) -> Vec<(String, String, String)> {
+    let side = |item: Option<&T>| item.map_or(NOTHING.to_owned(), &show);
+    (0..a.len().max(b.len()))
+        .map(|i| (i, a.get(i), b.get(i)))
+        .filter(|(_, a, b)| a != b)
+        .take(MOST)
+        .map(|(i, a, b)| (format!("{what} {}", i + 1), side(a), side(b)))
+        .collect()
+}
+
+/// The parts that differ, each with what the two sides have there.
+fn parts(a: &Value, b: &Value) -> Vec<(String, String, String)> {
+    match (a, b) {
+        (Value::Draws(a), Value::Draws(b)) => places_of("number", a, b, Drawn::to_string),
+        (Value::Text(a), Value::Text(b)) => {
+            let lines = |text: &[u8]| -> Vec<Vec<u8>> {
+                let lines = text.split_inclusive(|c| *c == b'\n');
+                lines.map(<[u8]>::to_vec).collect()
+            };
+            places_of("line", &lines(a), &lines(b), |line| {
+                format!("{:?}", String::from_utf8_lossy(line))
+            })
+        }
+        (Value::Gmcp(a), Value::Gmcp(b)) => places_of("message", a, b, String::clone),
+        (Value::Files(a), Value::Files(b)) => {
+            let names: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+            let side = |files: &BTreeMap<String, u64>, name: &String| {
+                let hash = files.get(name).map(|hash| format!("hash {hash:016x}"));
+                hash.unwrap_or(NOTHING.to_owned())
+            };
+            names
+                .into_iter()
+                .filter(|n| a.get(*n) != b.get(*n))
+                .map(|n| (n.clone(), side(a, n), side(b, n)))
+                .collect()
+        }
+        (Value::Save(a), Value::Save(b)) => a
+            .differences(b)
+            .into_iter()
+            .map(|(name, a, b)| (name, format!("{a:?}"), format!("{b:?}")))
+            .collect(),
+        (a, b) if a == b => Vec::new(),
+        (a, b) => vec![("all of it".to_owned(), format!("{a:?}"), format!("{b:?}"))],
+    }
+}
+
+/// Everything that differs or is missing, the first one first, up to [`MOST`].
+pub fn findings(reference: &Record, candidate: &Record) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let missing = |at: &At, side, why: &str| Finding::Incomplete {
+        at: at.clone(),
+        side,
+        why: why.to_owned(),
+    };
+    let (mut a, mut b) = (reference.observed.iter(), candidate.observed.iter());
+    while found.len() < MOST {
+        let (at, a, b) = match (a.next(), b.next()) {
+            (None, None) => break,
+            (Some((at, a)), Some((there, b))) if at == there => (at, a, b),
+            // The history is the same, so one of the two lacks what the other has next. What
+            // comes after it cannot be paired.
+            (Some((at, _)), Some((there, _))) if b.any(|(later, _)| later == at) => {
+                found.push(missing(there, REFERENCE, "never observed"));
+                break;
+            }
+            (Some((at, _)), _) => {
+                found.push(missing(at, CANDIDATE, "never observed"));
+                break;
+            }
+            (None, Some((at, _))) => {
+                found.push(missing(at, REFERENCE, "never observed"));
+                break;
+            }
+        };
+        match (a, b) {
+            (Ok(a), Ok(b)) => {
+                let differs = |(part, reference, candidate)| Finding::Differs {
+                    at: at.clone(),
+                    part,
+                    reference,
+                    candidate,
+                };
+                found.extend(parts(a, b).into_iter().map(differs));
+            }
+            (Err(why), _) => found.push(missing(at, REFERENCE, why)),
+            (_, Err(why)) => found.push(missing(at, CANDIDATE, why)),
+        }
+    }
+    found.truncate(MOST);
+    found
+}
+
+/// A difference that somebody has looked at and wants. It covers one finding of one history
+/// with one seed, and only while the finding reads exactly like this: with these pulses, this
+/// old observation and this new one.
+pub struct Reviewed<'a> {
+    pub history: &'a str,
+    pub seed: u64,
+    /// As [`Finding`] is printed.
+    pub finding: &'a str,
+    pub why: &'a str,
+}
+
+/// What nobody has reviewed: findings that `reviewed` does not have, and what it has that is no
+/// longer found.
+pub fn unexplained(history: &History, found: &[Finding], reviewed: &[Reviewed]) -> Vec<String> {
+    let mut wanted: Vec<&Reviewed> = reviewed
+        .iter()
+        .filter(|r| r.history == history.name && r.seed == history.seed)
+        .collect();
+    let mut left = Vec::new();
+    for finding in found.iter().map(Finding::to_string) {
+        match wanted.iter().position(|r| r.finding == finding) {
+            Some(i) => drop(wanted.remove(i)),
+            None => left.push(finding),
+        }
+    }
+    let gone = wanted
+        .iter()
+        .map(|r| format!("reviewed, but no longer found ({}):\n{}", r.why, r.finding));
+    left.extend(gone);
+    left
+}
+
+/// Run `history` on both servers, side by side, and only then compare them. On a difference
+/// the worlds stay, each with its record.
+pub fn compare(
+    history: &History,
+    reference: &Side,
+    candidate: &Side,
+    reviewed: &[Reviewed],
+) -> Result<[Record; 2], String> {
+    let records = std::thread::scope(|scope| {
+        let reference = scope.spawn(|| record(history, reference));
+        let candidate = record(history, candidate);
+        [reference.join().expect("the reference failed"), candidate]
+    });
+    let [a, b] = &records;
+    let left = unexplained(history, &findings(a, b), reviewed);
+    if left.is_empty() {
+        return Ok(records);
+    }
+    let mut text = format!(
+        "{} with seed {}: {} differences, the first ones:\n",
+        history.name,
+        history.seed,
+        left.len()
+    );
+    for finding in left.iter().take(3) {
+        writeln!(text, "{finding}").unwrap();
+    }
+    for (side, record) in [(REFERENCE, a), (CANDIDATE, b)] {
+        let file = record.world.root.join("record");
+        fs::write(&file, record.dump()).unwrap();
+        writeln!(text, "{side}: {}", file.display()).unwrap();
+    }
+    Err(text)
+}

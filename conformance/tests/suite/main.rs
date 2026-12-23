@@ -7,6 +7,8 @@ use conformance::repo;
 use serde_json::Value;
 
 mod calendar;
+#[cfg(target_os = "linux")]
+mod compare;
 mod effects;
 mod game;
 mod gmcp;

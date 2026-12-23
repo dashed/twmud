@@ -23,6 +23,9 @@ pub enum Build {
     OldSaveOrder,
     /// The server that players run, built by `tw` itself.
     Players,
+    /// The one that `compare` compares with [`Build::Normal`]: the program that COMPARE_CANDIDATE
+    /// names, in the directory with the sources that it was built from, or else the same build.
+    Candidate,
 }
 
 /// The files in `dir` with one of these extensions or names, in order.
@@ -69,6 +72,7 @@ fn variables(build: Build) -> Vec<String> {
     flags += match build {
         Build::Normal | Build::OldSaveOrder => " -O",
         Build::Players => unreachable!("tw chooses"),
+        Build::Candidate => unreachable!("built elsewhere"),
         Build::Sanitize => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer"
         }
@@ -91,6 +95,7 @@ fn variables(build: Build) -> Vec<String> {
     flags += match build {
         Build::Normal | Build::OldSaveOrder => " -O",
         Build::Players => unreachable!("tw chooses"),
+        Build::Candidate => unreachable!("built elsewhere"),
         Build::Sanitize => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined \
              -fno-sanitize=nonnull-attribute -fno-omit-frame-pointer"
@@ -154,6 +159,10 @@ pub fn sources(build: Build) -> PathBuf {
 
 /// The server, built if there is no build of these sources yet.
 pub fn server(build: Build) -> PathBuf {
+    if build == Build::Candidate {
+        let given = std::env::var_os("COMPARE_CANDIDATE").map(PathBuf::from);
+        return given.unwrap_or_else(|| server(Build::Normal));
+    }
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
 

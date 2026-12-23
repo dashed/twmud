@@ -1,8 +1,10 @@
 //! Shared parts of the conformance tests. See README.md for what each test shows.
 
+pub mod compare;
 pub mod compile;
 pub mod fileops;
 pub mod inventory;
+pub mod lockstep;
 pub mod playable;
 pub mod position;
 pub mod save;
