@@ -32,7 +32,7 @@
  *
  * Others may connect too, such as a test process that looks for a free port. The server does
  * not see them: this library takes each connection first, and hangs up on whoever is not in the
- * list. */
+ * list. spec/lockstep.spock shows what goes wrong otherwise. */
 
 #include <errno.h>
 #include <execinfo.h>

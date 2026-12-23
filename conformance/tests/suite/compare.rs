@@ -11,11 +11,13 @@ use conformance::compare::{
     findings, record, unexplained,
 };
 use conformance::compile::Build;
-use conformance::lockstep::{Fault, Kind};
+use conformance::lockstep::{Fault, Held, Kind, Outside};
 use conformance::playable::character;
 use conformance::save::Save;
 use conformance::server::World;
 use ephyra::Source;
+use serde_json::{Value, json};
+use spock_trace::{CoverageSuite, Spec, Trace};
 
 use crate::sweep::{ARENA, DUMMY, edit, quiet_world};
 
@@ -276,6 +278,117 @@ fn a_stranger_changes_nothing() {
     for record in records.unwrap_or_else(|text| panic!("{text}")) {
         record.world.delete();
     }
+}
+
+/// One run of the harness and a server, in which two players and strangers connect and type at
+/// random, as spec/lockstep.spock tells it.
+fn recorded(seed: u64) -> Vec<(&'static str, Value, Value)> {
+    const NAMES: [&str; 2] = ["ann", "bob"];
+    let mut g = Source::new(seed, 30);
+    let world = World::new("lockstep");
+    let outside = Outside {
+        time: 1_750_000_000,
+        seed: 1,
+    };
+    let (mut held, _) = Held::start(&world, Build::Normal, outside, None);
+    let mut steps = vec![("init", json!([]), json!({}))];
+    let mut strangers = 0;
+    // For each player, how many bytes there were after each time that they sent something.
+    let mut sent: Vec<Vec<u64>> = Vec::new();
+    let mut heard = [0; 2];
+    for _ in 0..5 {
+        let old = sent.len();
+        for _ in 0..g.int(0..=2) {
+            if strangers < 2 && g.bool() {
+                strangers += 1;
+                held.stranger();
+                steps.push(("stranger", json!([]), json!({"strangers": strangers})));
+            } else if sent.len() == old && old < 2 {
+                held.connect(g.bool());
+                sent.push(vec![0]);
+                steps.push(("connect", json!([NAMES[old]]), json!({"connecting": true})));
+            }
+        }
+        for (i, before) in sent.iter_mut().enumerate().take(old) {
+            if g.bool() {
+                // A name, and then no answer to "Did I get that right?": it asks for ever.
+                held.send(i, ["propann", "propbob"][i]);
+            }
+            // The client also answers the server's telnet commands, unasked.
+            if held.sent(i) > *before.last().unwrap() {
+                before.push(held.sent(i));
+                let state = json!({ format!("sent[{}]", NAMES[i]): before.len() });
+                steps.push(("type_line", json!([NAMES[i]]), state));
+            }
+        }
+        steps.push(("go", json!([]), json!({"phase": "Going"})));
+        let report = held.pulse();
+        let (mut found, mut read) = (json!({"ann": 0, "bob": 0}), json!({"ann": 0, "bob": 0}));
+        for (i, bytes) in report.read.iter().enumerate() {
+            let all = sent.get(i).map_or(&[][..], |s| s);
+            found[NAMES[i]] = json!(all.iter().filter(|there| *there <= bytes).count());
+        }
+        for (i, name) in NAMES.iter().enumerate().take(sent.len()) {
+            // What the server wrote in a pulse is one thing here, and heard when all of it is.
+            if let Ok(h) = &report.heard[i] {
+                assert!(!h.closed, "the model has no connections that close");
+                heard[i] += 1;
+            }
+            read[name] = json!(heard[i]);
+        }
+        let let_in: Vec<_> = NAMES[..report.read.len()]
+            .iter()
+            .map(|n| json!({"One": n}))
+            .collect();
+        steps.push((
+            "pulse_passes",
+            json!([]),
+            json!({"found": found, "let_in": let_in}),
+        ));
+        steps.push(("players_read", json!([]), json!({"heard": read})));
+    }
+    drop(held);
+    world.delete();
+    steps
+}
+
+/// The real harness and server do what the model does, in which a player's lines never get to
+/// another pulse. The check can fail: a pulse that missed what was sent before it is refused.
+#[test]
+fn the_lockstep_is_the_one_in_the_model() {
+    let spec = Spec::new(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/lockstep.spock"),
+        Some("trace_design"),
+    );
+    let trace = |steps: &[(&str, Value, Value)]| {
+        let trace = Trace::new();
+        trace.init(steps[0].2.clone());
+        for (action, args, state) in &steps[1..] {
+            trace.step(action, args.as_array().unwrap().clone(), state.clone());
+        }
+        trace
+    };
+    let mut suite = CoverageSuite::new();
+    let mut refused = 0;
+    // Together these take every step of the model, so the seeds are not for choosing.
+    for seed in 1..=4 {
+        let mut steps = recorded(seed);
+        let matched = spec.check(&trace(&steps));
+        suite.record(&matched.unwrap_or_else(|e| panic!("seed {seed}: {e}\n{steps:#?}")));
+
+        let late = steps
+            .iter()
+            .rposition(|(_, _, state)| state["found"]["ann"].as_u64() > Some(1));
+        if let Some(late) = late {
+            let found = &mut steps[late].2["found"]["ann"];
+            *found = json!(found.as_u64().unwrap() - 1);
+            let rejected = spec.assert_diverges(&trace(&steps));
+            assert_eq!(rejected.line, Some(late as u32 + 1));
+            refused += 1;
+        }
+    }
+    assert_eq!(suite.missing_actions(), Vec::<String>::new());
+    assert!(refused > 0, "no recording to change");
 }
 
 /// A finding that was reviewed is explained, and only that one. When it is gone, somebody has

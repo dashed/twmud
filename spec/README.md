@@ -1,4 +1,4 @@
-# Models of the parts that can lose a character
+# Models of the parts that can lose a character, and of how two servers are compared
 
 | File | What it covers |
 |---|---|
@@ -8,6 +8,7 @@
 | `position.spock` | From dead to mounted: what hit points make of a character's position, for any number of hit points. It is the first rule that is ported to Rust |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
+| `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
 
 Models named `bug_*`, `original_*`, `limit_*` and `Broken*.cfg` are there to fail: each shows that
@@ -37,6 +38,7 @@ copy.
 
 ```sh
 spock check spec                    # all but the slow ones (spock 0.18.0, and z3)
+spock check spec                    # save, supervisor, timetravel and lockstep (spock 0.18.0)
 spock check spec/supervisor.slow    # three runs of tw at full size, 10.7 million states
 
 cd spec/login                       # everystate 0.4.6

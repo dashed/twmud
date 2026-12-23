@@ -1,0 +1,314 @@
+// A server that `compare` runs one pulse at a time: what the players did before a pulse is what
+// the server finds in it, no more and no less, and they have read all that the pulse gave them
+// before they do anything else. Only then are two runs with the same input the same.
+//
+// Source, as of 2026-12-23: conformance/src/lockstep.rs (Held::pulse, Connection::hear),
+// conformance/interpose/lockstep.c (stop, take_connection, wait_for, my_select), and game_loop in
+// the server's main.c: one look at all connections, at most one new one accepted in a pulse
+// (new_descriptor), then what the others sent.
+//
+// Writers of each field:
+//   phase      the harness, with `go` and when all is read; the server, when its pulse ends
+//   sent       the players: a connection counts as 1, and all that they send before a pulse as 1
+//              more: a line, and what their client says by itself
+//   order      the harness: the players in the order in which it connected them
+//   arrived, queue, brought   the network, in its own time
+//   let_in, found, written    the server, in its pulse
+//   heard      the players, as they read
+//
+// Left out: how much a line is and how it is cut, connections that close, and the end of the server.
+
+type Player;
+
+const LINES: Nat;
+const STRANGERS: Nat;
+const PULSES: Nat;
+
+// Whoever connects to a port gets in line there, not only players.
+type Who =
+    | One(Player)
+    | Stranger
+
+type Door =
+// The library takes connections itself, before the server looks, until the player's comes, and
+// hangs up on the others.
+    | ByPort
+    // The first connection is taken for the first player, and so on.
+    | ByOrder
+    // The server accepts whoever is next, and only then are strangers sent away.
+    | AfterAccept
+
+const DOOR: Door;
+// true: the server does not look before all that `go` names is there.
+const SERVER_WAITS: Bool;
+// true: players read until they have as much as the server says it wrote.
+const PLAYERS_WAIT: Bool;
+
+type Phase =
+// The server is stopped, and the players act.
+    | Acting
+    // `go` was said.
+    | Going
+    // The server has done a pulse and is stopped again, and the players read.
+    | Reading
+
+struct State {
+    phase: Phase,
+    pulse: 0..=PULSES,
+    // Somebody connected before this pulse: the server accepts only one.
+    connecting: Bool,
+    order: Seq<Player>,
+    strangers: Nat,
+    sent: Map<Player, Nat>,
+    arrived: Map<Player, Nat>,
+    queue: Seq<Who>,
+    let_in: Seq<Who>,
+    found: Map<Player, Nat>,
+    written: Map<Player, Nat>,
+    brought: Map<Player, Nat>,
+    heard: Map<Player, Nat>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            phase: Acting,
+            pulse: 0,
+            connecting: false,
+            order: [],
+            strangers: 0,
+            sent: {p -> 0 for p: Player},
+            arrived: {p -> 0 for p: Player},
+            queue: [],
+            let_in: [],
+            found: {p -> 0 for p: Player},
+            written: {p -> 0 for p: Player},
+            brought: {p -> 0 for p: Player},
+            heard: {p -> 0 for p: Player},
+        }
+    }
+
+    // ---- The players and the harness (lockstep.rs) ----
+
+    action connect(self, p: Player) -> State {
+        require self.phase == Acting && !self.connecting && self.sent[p] == 0;
+        require self.pulse < PULSES;
+        Self {
+            ..self,
+            connecting: true,
+            order: self.order.push(p),
+            sent: self.sent.update(p, 1),
+        }
+    }
+
+    action type_line(self, p: Player) -> State {
+        require self.phase == Acting && self.pulse < PULSES;
+        // The greeting comes first, so nobody types in the pulse that they connect in.
+        require self.found[p] >= 1 && self.sent[p] <= LINES;
+        require self.sent[p] == self.found[p];
+        Self {
+            ..self,
+            sent: self.sent.update(p, self.sent[p] + 1),
+        }
+    }
+
+    action go(self) -> State {
+        require self.phase == Acting && self.pulse < PULSES;
+        Self {
+            ..self,
+            phase: Going,
+        }
+    }
+
+    // ---- The network ----
+
+    action arrive(self, p: Player) -> State {
+        require self.arrived[p] < self.sent[p];
+        let queue = if self.arrived[p] == 0 { self.queue.push(One(p)) } else { self.queue };
+        Self {
+            ..self,
+            queue: queue,
+            arrived: self.arrived.update(p, self.arrived[p] + 1),
+        }
+    }
+
+    action stranger(self) -> State {
+        require self.strangers < STRANGERS;
+        Self {
+            ..self,
+            strangers: self.strangers + 1,
+            queue: self.queue.push(Stranger),
+        }
+    }
+
+    action bring(self, p: Player) -> State {
+        require self.brought[p] < self.written[p];
+        Self {
+            ..self,
+            brought: self.brought.update(p, self.brought[p] + 1),
+        }
+    }
+
+    // ---- The server's pulse (lockstep.c, main.c) ----
+
+    fn players_in(queue: Seq<Who>) -> Seq<Who> {
+        queue.filter(fn(w: Who) { w != Stranger })
+    }
+
+    // The queue as the server's accept finds it.
+    fn at_the_door(self) -> Seq<Who> {
+        if DOOR == ByPort { State::players_in(self.queue) } else { self.queue }
+    }
+
+    action pulse_passes(self) -> State {
+        require self.phase == Going;
+        require !SERVER_WAITS
+        || all p: Player {
+            self.arrived[p] == self.sent[p]
+        };
+        let door = self.at_the_door();
+        let comes = if door.len() == 0 { door } else { [door.head()] };
+        let kept = if DOOR == ByOrder { comes } else { State::players_in(comes) };
+        let let_in = self.let_in ++ kept;
+        let found = {
+            p -> if exists n in 0..let_in.len() {
+                let_in[n] == One(p)
+            } {
+                self.arrived[p]
+            } else {
+                0
+            } for p: Player
+        };
+        Self {
+            ..self,
+            phase: Reading,
+            pulse: self.pulse + 1,
+            connecting: false,
+            queue: if door.len() == 0 { door } else { door.tail() },
+            let_in: let_in,
+            found: found,
+            // To everybody who is in, as a prompt.
+            written:
+                {
+                    p -> if found[p] > 0 {
+                        self.written[p] + 1
+                    } else {
+                        self.written[p]
+                    } for p: Player
+                },
+        }
+    }
+
+    // ---- The players read ----
+
+    action players_read(self) -> State {
+        require self.phase == Reading;
+        require !PLAYERS_WAIT
+        || all p: Player {
+            self.brought[p] == self.written[p]
+        };
+        Self {
+            ..self,
+            phase: Acting,
+            heard: self.brought,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any p: Player { self.connect(p), self.type_line(p), self.arrive(p), self.bring(p) },
+            self.go(),
+            self.stranger(),
+            self.pulse_passes(),
+            self.players_read(),
+        }
+    }
+
+    // ---- What must hold ----
+
+    // What a player did belongs to the next pulse, on a slow machine too.
+    fn a_pulse_finds_all_that_was_done(self) -> Bool {
+        self.phase == Reading ==> self.found == self.sent
+    }
+
+    // The harness speaks of the first connection, the second and so on.
+    fn connections_are_the_players(self) -> Bool {
+        self.let_in.len() <= self.order.len()
+        && all n in 0..self.let_in.len() {
+            self.let_in[n] == One(self.order[n])
+        }
+    }
+
+    // So what a player reads is of the pulse that gave it.
+    fn a_pulse_is_read_before_the_next(self) -> Bool {
+        self.phase == Acting ==> self.heard == self.written
+    }
+
+    // Waiting for each other never stops them: there is a step until the last pulse is over.
+    fn is_over(self) -> Bool {
+        self.pulse == PULSES && self.phase == Acting
+    }
+}
+
+model design {
+    type Player = {ann, bob};
+    const LINES = 2;
+    const STRANGERS = 2;
+    const PULSES = 4;
+    const DOOR = ByPort;
+    const SERVER_WAITS = true;
+    const PLAYERS_WAIT = true;
+    init = State::init;
+    next = State::next;
+    symmetry = [Player];
+    invariants = [
+        State::a_pulse_finds_all_that_was_done,
+        State::connections_are_the_players,
+        State::a_pulse_is_read_before_the_next,
+    ];
+    terminal = State::is_over;
+}
+
+// A recording of the real harness and server, by conformance/tests/suite/compare.rs. When things
+// arrive, nobody sees.
+model trace_design {
+    ..design;
+    const LINES = 4;
+    const PULSES = 5;
+    symmetry = [];
+    hidden = [
+        State::arrive,
+        State::bring,
+    ];
+}
+
+// The first version did this. Another test process that looked for a free port was taken for
+// the first player, and everybody waited for what the server had written to somebody else.
+model bug_stranger_taken_for_a_player {
+    ..design;
+    const DOOR = ByOrder;
+    invariants = [State::connections_are_the_players];
+    expect = invariant(State::connections_are_the_players);
+}
+
+// The obvious mending: the player who was next in line then comes in a pulse later.
+model bug_stranger_takes_a_players_turn {
+    ..design;
+    const DOOR = AfterAccept;
+    invariants = [State::a_pulse_finds_all_that_was_done];
+    expect = invariant(State::a_pulse_finds_all_that_was_done);
+}
+
+model bug_server_does_not_wait {
+    ..design;
+    const SERVER_WAITS = false;
+    invariants = [State::a_pulse_finds_all_that_was_done];
+    expect = invariant(State::a_pulse_finds_all_that_was_done);
+}
+
+model bug_players_read_what_is_there {
+    ..design;
+    const PLAYERS_WAIT = false;
+    invariants = [State::a_pulse_is_read_before_the_next];
+    expect = invariant(State::a_pulse_is_read_before_the_next);
+}

@@ -107,7 +107,8 @@ server stops before it looks at its connections, the clients type, and the serve
 that they sent has arrived. After the pulse it says how much it wrote to each client, and the
 clients read until they have that much. So machine load moves nothing from one pulse to another.
 Others may connect to the port too, such as a test process that looks for a free one: the library
-hangs up on them before the server sees them. A whole history is written
+hangs up on them before the server sees them. `../spec/lockstep.spock` is a model of all this, and
+`compare` checks recordings of the real harness and server against it. A whole history is written
 down on both sides before anything is compared. An observation that one side lacks is reported as
 incomplete evidence, never as equal and never as a difference.
 
