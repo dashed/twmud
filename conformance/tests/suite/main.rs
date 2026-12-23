@@ -1,9 +1,11 @@
 //! One test program, so that tests waiting for a server and tests that compute run side by
 //! side.
 
+use std::fmt::Debug;
 use std::process::Command;
 
 use conformance::repo;
+use ephyra::{Config, Gen};
 use serde_json::Value;
 
 mod calendar;
@@ -46,6 +48,26 @@ pub fn spock_test(spec: &str, change: impl FnOnce(&mut Command)) -> Vec<(String,
         .map(|test| (field(test, "name"), field(test, "actual")));
     println!("{text}"); // shown when the test fails
     results.collect()
+}
+
+/// A property that has to hold for `cases` generated inputs, and that is about these outcomes,
+/// which it notes with [`ephyra::cover`]. Each must come up once in a hundred cases or more: for
+/// one that never does, nothing was checked. Ephyra itself only warns of that.
+pub fn reaches<G: Gen<Value: Clone + Debug>>(
+    outcomes: &[&str],
+    cases: u64,
+    inputs: G,
+    property: impl FnMut(G::Value),
+) {
+    let report = ephyra::check(&Config::default().tests(cases), inputs, property);
+    report.assert_passed();
+    // EPHYRA_REPLAY repeats one case, which has one outcome.
+    if report.replay.is_none() {
+        for outcome in outcomes {
+            let share = report.covers.get(*outcome).copied().unwrap_or(0.0);
+            assert!(share >= 0.01, "{outcome}: {share} of the cases\n{report}");
+        }
+    }
 }
 
 /// Run each job on its own thread. The number of servers is limited elsewhere.

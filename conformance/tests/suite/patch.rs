@@ -12,6 +12,8 @@ use ephyra::prelude::*;
 use ephyra::{BoxGen, Source, check_shrinker, gens};
 use tw::patch::{Files, apply};
 
+use crate::reaches;
+
 #[derive(Clone, Debug, PartialEq)]
 enum Line {
     Keep(Vec<u8>),
@@ -187,8 +189,14 @@ fn a_matching_patch_gives_exactly_the_new_file(edit: Edit) {
 }
 
 /// The same, with diffs written by git instead of by this file.
-#[ephyra::test(gen = edits(), tests = 60)]
-fn a_patch_made_by_git_gives_exactly_the_new_file(edit: Edit) {
+#[test]
+fn a_patch_made_by_git_gives_exactly_the_new_file() {
+    reaches(&["git writes a diff"], 60, edits(), |edit| {
+        apply_what_git_writes(&edit);
+    });
+}
+
+fn apply_what_git_writes(edit: &Edit) {
     // Half the time, leave out the last newline on each side.
     let trim = |mut bytes: Vec<u8>, trim: bool| {
         if trim {
@@ -198,6 +206,7 @@ fn a_patch_made_by_git_gives_exactly_the_new_file(edit: Edit) {
     };
     let old = trim(join(&edit.before()), edit.context.is_multiple_of(2));
     let new = trim(join(&edit.after()), edit.context < 2);
+    cover(old != new, "git writes a diff");
     if old == new {
         return;
     }
@@ -234,9 +243,16 @@ fn a_patch_made_by_git_gives_exactly_the_new_file(edit: Edit) {
 
 /// Change one line of the file after the diff was made. If the diff shows that line, nothing
 /// may be applied; if it does not, the result keeps the changed line.
-#[ephyra::test(gen = (edits(), gens::int(0usize..=1000)), tests = 30_000)]
-fn an_edited_line_blocks_the_patch_only_where_it_shows(input: (Edit, usize)) {
-    let (edit, which) = input;
+#[test]
+fn an_edited_line_blocks_the_patch_only_where_it_shows() {
+    let outcomes = ["the diff shows the line", "the diff leaves the line out"];
+    let inputs = (edits(), gens::int(0usize..=1000));
+    reaches(&outcomes, 30_000, inputs, |(edit, which)| {
+        apply_over_an_edited_line(&edit, which);
+    });
+}
+
+fn apply_over_an_edited_line(edit: &Edit, which: usize) {
     let old_lines: Vec<usize> = (0..edit.lines.len())
         .filter(|&i| !matches!(edit.lines[i], Add(_)))
         .collect();
@@ -251,7 +267,8 @@ fn an_edited_line_blocks_the_patch_only_where_it_shows(input: (Edit, usize)) {
     }
     let shown = edit.shown()[target];
     let result = apply(&edit.diff(), &files(&join(&edited.before())));
-    ephyra::classify(shown, "the diff shows the line");
+    cover(shown, "the diff shows the line");
+    cover(!shown, "the diff leaves the line out");
     if shown {
         assert!(result.is_err(), "applied over an edited line");
     } else {
@@ -269,9 +286,9 @@ fn a_patch_of_several_files_is_all_or_nothing(edit: Edit) {
 
 /// Damage the diff itself: some bytes, or a number in a hunk header. It must not panic, and
 /// may only ever touch files the diff names.
-#[ephyra::test(gen = damage(), tests = 60_000)]
-fn a_damaged_patch_never_panics_or_changes_other_files(damage: Damage) {
-    apply_damaged(damage);
+#[test]
+fn a_damaged_patch_never_panics_or_changes_other_files() {
+    reaches(&["applied", "refused"], 60_000, damage(), apply_damaged);
 }
 
 /// Numbers around the limits of what a line number can be.
@@ -322,7 +339,10 @@ fn apply_damaged((edit, bytes, number): Damage) {
         patch[at] = value;
     }
     let before = files(&join(&edit.before()));
-    let Ok(after) = apply(&patch, &before) else {
+    let after = apply(&patch, &before);
+    cover(after.is_ok(), "applied");
+    cover(after.is_err(), "refused");
+    let Ok(after) = after else {
         return;
     };
     let named = |path: &str| patch.windows(path.len()).any(|w| w == path.as_bytes());

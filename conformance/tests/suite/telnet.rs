@@ -7,6 +7,8 @@ use ephyra::prelude::*;
 use ephyra::{BoxGen, Source, check_shrinker, gens};
 use tw::telnet::{Parser, encode_input};
 
+use crate::reaches;
+
 const IAC: u8 = 255;
 
 /// One thing a server can send, encoded by [`wire`]. Generating these instead of raw bytes
@@ -183,18 +185,26 @@ fn generator_and_shrinker_hold() {
 }
 
 /// TCP does not keep message boundaries, so the result cannot depend on them.
-#[ephyra::test(gen = split_streams(), tests = 30_000)]
-fn splitting_reads_changes_nothing(input: (Vec<Item>, Vec<usize>)) {
-    let (items, lens) = input;
-    let bytes = wire(&items);
+#[test]
+fn splitting_reads_changes_nothing() {
+    let outcomes = ["a command arrives in parts"];
+    reaches(&outcomes, 30_000, split_streams(), |(items, lens)| {
+        receive_in_parts(&items, &lens);
+    });
+}
+
+fn receive_in_parts(items: &[Item], lens: &[usize]) {
+    let bytes = wire(items);
     let mut reads = Vec::new();
     let mut rest = &bytes[..];
     for len in lens {
-        let (read, tail) = rest.split_at(len.min(rest.len()));
+        let (read, tail) = rest.split_at(*len.min(&rest.len()));
         reads.push(read);
         rest = tail;
     }
+    let in_parts = !rest.is_empty() && reads.iter().any(|read| read.last() == Some(&IAC));
     reads.push(rest);
+    cover(in_parts, "a command arrives in parts");
     assert_eq!(receive(reads), receive([&bytes[..]]));
 }
 
@@ -214,9 +224,18 @@ fn subnegotiation_of_option_255_ends() {
 
 /// Every reply refuses or answers an option: `IAC DO|DONT|WONT <option>`, and accepts only
 /// ECHO. Each request that changes nothing gets no reply, so the two sides cannot loop.
-#[ephyra::test(gen = streams(), tests = 30_000)]
-fn replies_are_refusals_or_echo(items: Vec<Item>) {
-    let reply = receive([&wire(&items)[..]]).reply;
+#[test]
+fn replies_are_refusals_or_echo() {
+    let outcomes = ["a refusal", "echo accepted", "no reply"];
+    reaches(&outcomes, 30_000, streams(), |items| check_replies(&items));
+}
+
+fn check_replies(items: &[Item]) {
+    let reply = receive([&wire(items)[..]]).reply;
+    let accepted = |command: &[u8]| command[1] == 253;
+    cover(reply.chunks(3).any(|c| !accepted(c)), "a refusal");
+    cover(reply.chunks(3).any(accepted), "echo accepted");
+    cover(reply.is_empty(), "no reply");
     let requests = items
         .iter()
         .filter(|i| matches!(i, Item::Negotiate(..)))
@@ -240,14 +259,20 @@ fn replies_are_refusals_or_echo(items: Vec<Item>) {
 }
 
 /// The last ECHO command decides whether typed passwords are hidden.
-#[ephyra::test(gen = streams(), tests = 30_000)]
-fn echo_follows_the_last_command(items: Vec<Item>) {
-    let expected = items.iter().rev().find_map(|i| match i {
-        Item::Negotiate(251, 1) => Some(false),
-        Item::Negotiate(252, 1) => Some(true),
-        _ => None,
+#[test]
+fn echo_follows_the_last_command() {
+    let outcomes = ["hidden", "shown again", "no command"];
+    reaches(&outcomes, 30_000, streams(), |items| {
+        let expected = items.iter().rev().find_map(|i| match i {
+            Item::Negotiate(251, 1) => Some(false),
+            Item::Negotiate(252, 1) => Some(true),
+            _ => None,
+        });
+        cover(expected == Some(false), "hidden");
+        cover(expected == Some(true), "shown again");
+        cover(expected.is_none(), "no command");
+        assert_eq!(receive([&wire(&items)[..]]).echo, expected);
     });
-    assert_eq!(receive([&wire(&items)[..]]).echo, expected);
 }
 
 /// Any bytes at all, well formed or not, are read without a panic or a stray command byte

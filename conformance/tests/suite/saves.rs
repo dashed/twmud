@@ -6,6 +6,8 @@ use ephyra::{BoxGen, check_shrinker, gens};
 use tw::mend::{Cut, Through};
 use tw::saves::check as tw_check;
 
+use crate::reaches;
+
 #[test]
 fn generator_and_shrinker_hold() {
     check_shrinker(
@@ -41,23 +43,27 @@ fn every_truncation_is_reported(input: (Save, u64)) {
 /// Cut short after its player section, a file is mended by `tw` to the same character with
 /// the items and aliases before the cut, as the independent decoder reads it. Cut inside the
 /// player section, it is not mended.
-#[ephyra::test(gen = cut_saves(), tests = 5_000)]
-fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
-    let (save, at) = input;
+#[test]
+fn a_cut_save_is_mended_to_what_came_before_the_cut() {
+    let outcomes = [
+        "cut in the player section",
+        "cut before the items",
+        "cut in an item",
+        "cut in an item that comes back whole",
+        "cut before the aliases",
+        "cut in the aliases",
+    ];
+    reaches(&outcomes, 5_000, cut_saves(), |(save, at)| mend(&save, at));
+}
+
+fn mend(save: &Save, at: u64) {
     let bytes = save.encode();
     let cut = &bytes[..(at % bytes.len() as u64) as usize];
-    let with = |objects: usize, aliases: usize| {
-        let objects = save.objects[..objects].to_vec();
-        let aliases = save.aliases[..aliases].to_vec();
-        Save {
-            objects,
-            aliases,
-            ..save.clone()
-        }
-    };
-    // Where the objects start, and where the first `n` of them end.
-    let objects_end = |n: usize| with(n, 0).encode().len() - 1;
-    let Some(found) = tw::saves::cut_off(cut) else {
+    let with = |objects: usize, aliases: usize| with(save, objects, aliases);
+    let objects_end = |n: usize| objects_end(save, n);
+    let found = tw::saves::cut_off(cut);
+    cover(found.is_none(), "cut in the player section");
+    let Some(found) = found else {
         assert!(
             cut.len() < objects_end(0) - 2,
             "not mended when cut to {}",
@@ -70,7 +76,17 @@ fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
         "mended when cut to {}",
         cut.len()
     );
-    let mending = tw::mend::mend(cut, &found, &tw::mend::Evidence::default()).expect("mended");
+    let mending = match tw::mend::mend(cut, &found, &tw::mend::Evidence::default()) {
+        Ok(mending) => mending,
+        Err(refused) => {
+            // The item that comes back needs a number above that of every whole one.
+            assert_eq!(refused, tw::mend::Refused::NoItemNumber);
+            let whole = (0..save.objects.len()).take_while(|&n| objects_end(n + 1) <= cut.len());
+            let highest = whole.map(|n| save.objects[n].ident).max();
+            assert_eq!(highest, Some(i16::MAX), "refused when cut to {}", cut.len());
+            return;
+        }
+    };
     let mended = Save::decode(mending.bytes()).expect("the second reader reads it");
     let said = mending.into_cut();
     let completed = matches!(
@@ -80,6 +96,18 @@ fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
             ..
         }
     );
+    cover(completed, "cut in an item that comes back whole");
+    for (is_it, outcome) in [
+        (matches!(said, Cut::BeforeItems), "cut before the items"),
+        (matches!(said, Cut::InItems { .. }), "cut in an item"),
+        (
+            matches!(said, Cut::BeforeAliases { .. }),
+            "cut before the aliases",
+        ),
+        (matches!(said, Cut::InAliases { .. }), "cut in the aliases"),
+    ] {
+        cover(is_it, outcome);
+    }
 
     // Every whole item, and every whole alias if the cut was in the aliases. None if the cut
     // came before the number of items.
@@ -143,8 +171,41 @@ fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
     assert_eq!(matches!(said, Cut::InItems { .. }), in_items);
 }
 
+/// `save` with only its first items and aliases.
+fn with(save: &Save, objects: usize, aliases: usize) -> Save {
+    Save {
+        objects: save.objects[..objects].to_vec(),
+        aliases: save.aliases[..aliases].to_vec(),
+        ..save.clone()
+    }
+}
+
+/// Where the items start in the file, or where the first `n` of them end.
+fn objects_end(save: &Save, n: usize) -> usize {
+    with(save, n, 0).encode().len() - 1
+}
+
+/// A save and where to cut it. A cut just anywhere hardly ever falls between two parts, or into
+/// an item that the save has twice, so some of the cases are made for that.
 fn cut_saves() -> BoxGen<(Save, u64)> {
-    (saves(), gens::int(0u64..=u64::MAX)).boxed()
+    let anywhere = gens::int(0u64..=u64::MAX);
+    (saves(), anywhere, gens::int(0u8..=9))
+        .map(|(mut save, at, case)| {
+            let all = save.objects.len();
+            let at = match case {
+                0 => objects_end(&save, 0) as u64 - 1 - at % 2,
+                1 => objects_end(&save, all) as u64,
+                2 if all > 0 => {
+                    save.objects.push(save.objects[all - 1].clone());
+                    let start = objects_end(&save, all);
+                    let len = objects_end(&save, all + 1) - start;
+                    start as u64 + at % len as u64
+                }
+                _ => at,
+            };
+            (save, at)
+        })
+        .boxed()
 }
 
 fn corruptions() -> BoxGen<(Save, u64, i64)> {
@@ -162,12 +223,23 @@ fn corruptions() -> BoxGen<(Save, u64, i64)> {
 ///
 /// `tw` may only miss a length change that by chance re-parses to exactly the same offsets.
 /// The independent decoder must then agree that the file is well formed.
-#[ephyra::test(gen = corruptions(), tests = 3_000)]
-fn a_corrupted_field_is_reported(input: (Save, u64, i64)) {
-    let (save, which, delta) = input;
+#[test]
+fn a_corrupted_field_is_reported() {
+    let outcomes = ["a value", "a length or a count", "a header"];
+    reaches(&outcomes, 3_000, corruptions(), |(save, which, delta)| {
+        corrupt(&save, which, delta);
+    });
+}
+
+fn corrupt(save: &Save, which: u64, delta: i64) {
     let (mut bytes, fields) = save.encode_with_fields();
     let fields: Vec<_> = fields.into_iter().filter(|f| f.len > 0).collect();
     let field = &fields[(which % fields.len() as u64) as usize];
+    let plain = field.role == Role::Value;
+    let header = field.role == Role::Header;
+    cover(plain, "a value");
+    cover(header, "a header");
+    cover(!plain && !header, "a length or a count");
     let raw = &mut bytes[field.start..field.start + field.len];
     if field.role == Role::Value {
         let i = (delta as usize) % raw.len();
@@ -202,9 +274,15 @@ fn a_corrupted_field_is_reported(input: (Save, u64, i64)) {
 
 /// Damage up to three bytes anywhere. Whatever comes out, both readers must agree on
 /// whether it is still a save.
-#[ephyra::test(gen = damaged(), tests = 3_000)]
-fn both_readers_agree_on_damaged_files(input: (Save, Vec<(u64, u8)>)) {
-    let (save, damage) = input;
+#[test]
+fn both_readers_agree_on_damaged_files() {
+    let outcomes = ["still a save", "no save any more"];
+    reaches(&outcomes, 3_000, damaged(), |(save, damage)| {
+        read_damaged(&save, damage);
+    });
+}
+
+fn read_damaged(save: &Save, damage: Vec<(u64, u8)>) {
     let mut bytes = save.encode();
     let len = bytes.len() as u64;
     for (at, value) in damage {
@@ -217,7 +295,8 @@ fn both_readers_agree_on_damaged_files(input: (Save, Vec<(u64, u8)>)) {
         bytes[at as usize] = value;
     }
     let (tw, ours) = (tw_check(&bytes), Save::decode(&bytes));
-    ephyra::classify(tw.is_ok(), "still a save");
+    cover(tw.is_ok(), "still a save");
+    cover(tw.is_err(), "no save any more");
     assert_eq!(
         tw.is_ok(),
         ours.is_ok(),
