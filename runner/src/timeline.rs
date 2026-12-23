@@ -279,6 +279,9 @@ struct Moment {
     connections: u32,
     /// The time in the game, which a rewind sets back.
     game_time: Duration,
+    /// Copies are numbered in the order they are taken. The undo has the number of the last
+    /// copy before it froze.
+    serial: u32,
     /// The event log has its end already.
     logged: bool,
 }
@@ -308,6 +311,9 @@ pub struct Timeline {
     asked: Option<Asked>,
     next_copy: Instant,
     serial: u32,
+    /// The last copy before the last rewind or undo. The copies after it are of the line of
+    /// time that the game is on, and of no other: an undo leaves them.
+    line_began: u32,
     /// How far the game's clock is behind.
     behind: Duration,
     events: Events,
@@ -355,6 +361,7 @@ impl Timeline {
             asked: None,
             next_copy: Instant::now(),
             serial: 0,
+            line_began: 0,
             behind: Duration::ZERO,
             events: Events::default(),
         })
@@ -510,6 +517,7 @@ impl Timeline {
                     files,
                     connections: connections.parse().unwrap_or(0),
                     game_time: self.game_time(),
+                    serial: self.serial,
                     logged: false,
                 };
                 self.log("snapshot", &[self.live, copy.name]);
@@ -619,14 +627,21 @@ impl Timeline {
             }
         };
 
-        // Copies of the future that is now abandoned. The undo is the way back to it.
-        let abandoned = self.copies.extract_if(.., |c| c.game_time > past.game_time);
+        // Copies of the future that is now abandoned. The undo is the way back to it. After an
+        // undo, those are the copies taken since the rewind: the game's clock went back then,
+        // so they may be older than the undo, but they are of the line of time that it leaves.
+        let since = match to {
+            To::Ago(_) => past.serial,
+            To::Undo => self.line_began,
+        };
+        let abandoned = self.copies.extract_if(.., |c| c.serial > since);
         for copy in abandoned.collect::<Vec<_>>() {
             self.let_go(copy);
         }
         if let Some(older) = self.undo.replace(present) {
             self.let_go(older);
         }
+        self.line_began = self.serial;
         self.behind = real_time().saturating_sub(past.game_time);
         self.next_copy = Instant::now(); // so that this moment can be reached again
         Ok(match to {
@@ -739,6 +754,7 @@ impl Timeline {
             files: past.files.clone(),
             connections,
             game_time: now,
+            serial: self.serial,
             logged: false,
         };
         self.log("arrive", &[]);

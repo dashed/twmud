@@ -153,9 +153,21 @@ impl Run {
     }
 }
 
-#[test]
-fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
-    let folder = Folder(std::env::temp_dir().join(format!("tw-timeline-{}", std::process::id())));
+/// Also when a test fails: no game and no copy is left behind.
+impl Drop for Run {
+    fn drop(&mut self) {
+        self.live.signal(libc::SIGKILL);
+        let start = Instant::now();
+        while matches!(self.live.try_wait(), Ok(None)) && start.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.timeline.end();
+    }
+}
+
+/// The game, recorded, with a copy every 200 ms, and a player who connected after the first.
+fn start(name: &str) -> (Folder, Run, Player, u16) {
+    let folder = Folder(std::env::temp_dir().join(format!("tw-{name}-{}", std::process::id())));
     fs::create_dir_all(folder.0.join("lib")).unwrap();
     fs::create_dir_all(folder.0.join("built")).unwrap();
     let dir = fs::canonicalize(&folder.0).unwrap();
@@ -174,7 +186,6 @@ fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
     timeline.attach(&mut command, Some(recording)).unwrap();
     let child = command.spawn().unwrap();
     timeline.spawned();
-    let first = child.id();
     let mut run = Run {
         dir: dir.clone(),
         timeline,
@@ -191,7 +202,14 @@ fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
-    let mut player = Player(BufReader::new(stream));
+    (folder, run, Player(BufReader::new(stream)), port)
+}
+
+#[test]
+fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
+    let (_folder, mut run, mut player, port) = start("timeline");
+    let dir = run.dir.clone();
+    let first = run.live.pid();
     assert_eq!(player.types("+"), 1);
     run.go_on(Duration::from_millis(1500));
     assert_eq!((player.types("+"), player.types("+")), (2, 3));
@@ -242,4 +260,36 @@ fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
     }
     let log = fs::read_to_string(dir.join("replay/lib/count")).unwrap();
     assert_eq!(log, "2", "the files at the end of the last replay");
+}
+
+/// A rewind sets the game's clock back, so after an undo the copies of the line of time that
+/// it left are of the same times as those of the line it returned to. A rewind after that
+/// goes back on this line, never on the other.
+#[test]
+fn after_an_undo_a_rewind_stays_on_its_line_of_time() {
+    let (_folder, mut run, mut player, _) = start("lines");
+    assert_eq!(player.types("+"), 1);
+    run.go_on(Duration::from_millis(1500));
+    assert_eq!(player.types("+"), 2);
+    run.go_on(Duration::from_millis(1500));
+
+    // Back to 1, where another line of time counts to 4 at once, and makes copies of that.
+    // `tw rewind` counts in whole seconds.
+    run.rewind(To::Ago(Duration::from_secs(2))).unwrap();
+    assert_eq!(player.types("?"), 1);
+    for n in 2..=4 {
+        assert_eq!(player.types("+"), n);
+    }
+    run.go_on(Duration::from_millis(1000));
+
+    // Undone: 2 again, and the copies of 4 are older than this moment.
+    run.rewind(To::Undo).unwrap();
+    assert_eq!(player.types("?"), 2);
+    run.go_on(Duration::from_millis(200));
+    run.rewind(To::Ago(Duration::from_secs(2))).unwrap();
+    let n = player.types("?");
+    assert!(
+        n <= 2,
+        "went back to {n}, on the line of time that the undo left"
+    );
 }
