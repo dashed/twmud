@@ -194,6 +194,16 @@ fn no_passwords_lets_names_in_and_keeps_the_passwords() {
     maker.enter_game();
     maker.leave();
 
+    // What a web page can make a browser send: the first line has a '/', and it ends the
+    // connection before a later line can name a character.
+    let mut browser = server.connect();
+    browser.send_raw(format!("GET / HTTP/1.1\r\nHost: localhost\r\n{KNOWN}\r\n").as_bytes());
+    assert!(
+        !browser.is_open(Duration::from_secs(2)) && !browser.transcript().contains("PRESS RETURN"),
+        "{who}: a web request was answered:\n{}",
+        tail(&browser.transcript(), 10)
+    );
+
     // A name that someone is making a character with, at three stages of making it.
     let handed_over = [
         "Reconnecting.",
