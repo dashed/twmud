@@ -318,7 +318,7 @@ fn a_semicolon_thinks_to_the_gods_alone() {
         });
     }
     person(&world, MORTAL, |_| {});
-    let mut server = world.start();
+    let server = world.start();
     let mut thinker = enter(&server, GOD);
     let mut hearer = enter(&server, HEARER);
     let mut mortal = enter(&server, MORTAL);
