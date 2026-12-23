@@ -25,7 +25,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | During every save there was a moment when the character's file did not exist. If the server died then, the name was offered as a new character. A god's backup was always one save behind. | The new save replaces the old one in a single step, and the backup is made after it. | [0014](compat/0014-atomic-save.patch) |
 | When the server crashed, it saved everyone from memory that the fault may have damaged, over their last good save and a god's backup too. | Crash saves go to a separate folder. `tw` checks them at the next start and keeps the save that each one replaces. | [0022](compat/0022-crash-saves.patch) |
 | Logging in to a character whose file could not be read crashed the server, and so did some odd names typed to `laston`, `page` or `mail`. | The login is refused and the file is left alone. | [0015](compat/0015-unreadable-player-file.patch), [0036](compat/0036-name-in-creation.patch) |
-| An item that the world no longer defines was saved with a number read from the wrong place in memory. | It is saved as an unknown item. | [0039](compat/0039-unknown-item-number.patch) |
+| An item that the world no longer defines was saved with a number read from the wrong place in memory. Entering the game with such an item read the same place to count it for rent, which on Linux often crashed the server. | It is saved as an unknown item, and counted without that read. | [0039](compat/0039-unknown-item-number.patch), [0064](compat/0064-unknown-item-rent.patch) |
 
 The original start script, `src/autorun`, also deleted every half-finished save when it started,
 which could be the only good copy. `tw` replaces that script, and finishes or undoes such a save

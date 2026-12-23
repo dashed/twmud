@@ -1,0 +1,25 @@
+Count an item that the world does not define for rent without obj_index[-1].
+
+excluded_item (recept.c) looked up obj_index[obj->item_number].virt for
+every item a character carries whenever the character is saved, the first
+time when entering the game. An item that the world does not define has
+item_number -1 (see 0039), so this read the memory before the array. On
+Linux that memory is often not readable, and entering the game with such
+an item crashed the server in one login out of two or three; on macOS the
+read gave a wrong number. It now uses ObjVnum, which gives such an item -1.
+
+diff --git a/src/recept.c b/src/recept.c
+index 4163865..0e08179 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -394,7 +394,9 @@ bool excluded_item(struct obj_data *obj) {
+    
+    int vnum;
+    
+-   vnum = obj_index[obj->item_number].virt;
++   /* an item the world does not define has item_number -1, and
++      obj_index[-1] is outside the array: ObjVnum gives it -1 */
++   vnum = ObjVnum(obj);
+    
+   if (vnum == 22006) /* QUEST TOKEN */
+     return true; 
