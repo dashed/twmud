@@ -225,7 +225,9 @@ stopped. A recording that was rewound continues in `3.2`, `3.3` and so on.
 `spec/timetravel.spock` describes how rewinding works and what must always
 hold, such as that exactly one server is live. To check a real run against it,
 set `TW_TIMELINE_EVENTS=FILE` for `tw serve` and give the file to
-`spock trace spec/timetravel_trace.slow FILE`.
+`spock trace spec/timetravel_trace.slow FILE`. The conformance tests do this
+for real rewinds, undos, crashes and stops
+([conformance/tests/suite/timeline.rs](conformance/tests/suite/timeline.rs)).
 
 `tw sandbox` does both by default; `--no-time-travel` and `--no-record` turn
 them off. Use `--dir sandbox` with `timeline` and `rewind` there.

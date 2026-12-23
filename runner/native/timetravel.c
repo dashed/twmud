@@ -49,6 +49,18 @@
 #include <time.h>
 #include <unistd.h>
 
+/*
+ * Bugs on purpose, for conformance/tests/suite/timeline.rs, which must catch each one at the step
+ * where it goes wrong. Only a build with -DTW_BREAK=N has bug N; `tw` builds the library without.
+ *
+ *   1  a copy takes the live server's files for its own
+ *   2  a server that is told to freeze says it has, and goes on
+ *   3  a server that wakes stays in the directory where it froze, which is not lib/ any more
+ */
+#ifndef TW_BREAK
+#define TW_BREAK 0
+#endif
+
 enum {
     /* The game never sees a descriptor this high: it stops at 127 players. */
     OWN_FDS = 200,
@@ -351,7 +363,7 @@ static void announce(const char *text, unsigned since, int newer)
 static const char *come_back(void)
 {
     static char problem[PATH_MAX + 64];
-    if (chdir(lib) < 0) return "cannot enter lib/";
+    if (TW_BREAK != 3 && chdir(lib) < 0) return "cannot enter lib/";
     for (int i = 0; i < moment.count; i++) {
         struct open_file *f = &moment.files[i];
         int fd = open(f->path, f->flags);
@@ -465,7 +477,7 @@ static void make_copy(const char *dir)
         tell(control, -1, "failed %s\n", problem);
         return;
     }
-    if (clonefile(lib, dir, 0) < 0 || stat(dir, &theirs) < 0) {
+    if (clonefile(lib, dir, 0) < 0 || stat(TW_BREAK == 1 ? lib : dir, &theirs) < 0) {
         tell(control, -1, "failed copying lib/: %s\n", strerror(errno));
         return;
     }
@@ -516,6 +528,7 @@ static void freeze(char *order)
     char got[8];
     while (recv(control, got, sizeof got, 0) < 0 && errno == EINTR) {}
     close(ends[0]);
+    if (TW_BREAK == 2) return;
     stay_frozen(ends[1]);
 }
 

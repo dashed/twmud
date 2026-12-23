@@ -15,6 +15,7 @@ mod saves;
 mod supervisor;
 mod sweep;
 mod telnet;
+mod timeline;
 
 /// Run each job on its own thread. The number of servers is limited elsewhere.
 pub fn side_by_side<'a, T: Send>(jobs: Vec<Box<dyn FnOnce() -> T + Send + 'a>>) -> Vec<T> {

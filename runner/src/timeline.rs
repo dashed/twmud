@@ -335,8 +335,14 @@ pub enum To {
 impl Timeline {
     /// Prepare `dir` (the runtime directory, with the game's files in `lib`) and listen for
     /// `tw rewind`, with a copy `every` so often. The directory must be locked.
+    ///
+    /// `TW_TIMELINE_EVERY_MS` sets another interval, for tests that cannot wait 10 seconds.
     pub fn new(dir: &Path, lib: &Path, every: Duration) -> Result<Timeline> {
         needs_macos()?;
+        let every = std::env::var("TW_TIMELINE_EVERY_MS")
+            .ok()
+            .and_then(|ms| ms.parse().ok())
+            .map_or(every, Duration::from_millis);
         clear_copies(dir)?;
         private_dir(&dir.join("rewound"))?;
         let socket = dir.join(SOCKET);
