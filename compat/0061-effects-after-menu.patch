@@ -1,0 +1,171 @@
+Keep saved effects after quit or rent, then 1 or 6 at the menu.
+
+A character who quit or rented, and chose 1 or 6 at the menu instead of
+leaving with 0 and logging in again, came back without the effects of
+potions and other timed spells. extract_char takes every effect off
+before it sends the player to the menu, and enter_game reads only the
+items and aliases of the save (READ_SECOND), because a login has read
+the rest already. The save that enter_game makes next then had no
+effects either, so they were lost for good.
+
+do_quit, the receptionist's rent and check-in, and House (which no room
+uses at present) now leave through extract_saved_char, which marks the
+character: its save, made just before, holds its effects. For a marked
+character enter_game first calls load_saved_effects, which reads the
+save into a character of its own, as laston does, and hands the effects
+over. From there on all is as at a login: read_player takes them off
+and puts them back around reset_char (0059), and they are removed when
+the character was away for 24 hours, the time at the menu included.
+Spells kept up with mana are not in the save and still end.
+
+The mark is on the character, which stays the same one from extract_char
+to enter_game and is freed when the connection closes, so it cannot
+reach another character. It is used once.
+
+If the save cannot be read, the player gets the message for an
+unreadable file and is disconnected, as when the items cannot be read.
+Playing on would save the character without its effects.
+
+Left as they were:
+- A death is not marked, and comes back from the menu without effects.
+  The game takes the effects off on purpose at a death. A new login after
+  a death still gives some of them back, because the save that a death
+  makes has them.
+- The room. After renting, 1 enters the game at home, and a new login at
+  the inn.
+
+diff --git a/src/act.other.c b/src/act.other.c
+index 89781e7..15b3afa 100644
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -277,7 +277,7 @@ void do_quit(struct char_data *ch, char *argument, int cmd)
+     }
+ 
+     TrackingSystem.UpdateCharFull(ch);
+-    extract_char(ch);
++    extract_saved_char(ch);
+ }
+ 
+ 
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 88a13d1..5fb18ea 100644
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -1868,7 +1868,11 @@ void enter_game(struct descriptor_data* d, int to_room)
+     return;
+   } /* maarek */
+ 
+-  if(ChargeRent(ch))
++  /* back from quit or rent: a login has read the effects already, but
++     here extract_char took them off */
++  if(ch->effects_saved && !load_saved_effects(ch))
++    loaded = 0;
++  else if(ChargeRent(ch))
+     /* if they run out of rent, just load the aliases */
+     loaded = LoadChar(ch, GET_IDENT(ch), READ_ALIASES);
+   else
+diff --git a/src/recept.c b/src/recept.c
+index 4163865..9923529 100644
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -265,6 +265,47 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     return 0;
+ }
+ 
++/* ch leaves the game by choice, after a save that holds its effects:
++   quit, rent, check-in or a house.  extract_char takes the effects off
++   and sends the player to the menu.  If they choose 1 or 6 there,
++   enter_game puts the effects back from the save, as a login would.  A
++   death does not come here, and comes back without effects, as it always
++   has. */
++void extract_saved_char(struct char_data* ch)
++{
++    ch->effects_saved = TRUE;
++    extract_char(ch);
++}
++
++/* Give ch the effects in its save, each with the time it had left, as a
++   login reads them.  ch has none: extract_char took them off.  Returns
++   FALSE if the save cannot be read. */
++bool load_saved_effects(struct char_data* ch)
++{
++    struct char_data* saved;
++    struct affected_type* af;
++    char buf[256];
++
++    ch->effects_saved = FALSE;
++    if(!(saved = LoadChar(0, GET_IDENT(ch), READ_PLAYER)))
++    {
++	sprintf(buf, "Can't read the saved effects of %s", GET_IDENT(ch));
++	log_msg(buf);
++	return FALSE;
++    }
++
++    /* hand them over, with their timers */
++    ch->affected = saved->affected;
++    saved->affected = 0;
++    for(af = ch->affected ; af ; af = af->next)
++    {
++	af->holder = ch;
++	affect_modify(ch, af->location, af->modifier, af->bitvector, TRUE);
++    }
++    free_char(saved);
++    return TRUE;
++}
++
+ void DelChar(const char* name, const byte trust)
+ {
+   char          file[256], buf[256], file2[256], buf2[256], file3[256];
+@@ -636,7 +677,7 @@ SPECIAL(House)
+    
+     drop_unrented(ch);
+     
+-    extract_char(ch);
++    extract_saved_char(ch);
+ 
+     return TRUE;
+ }
+@@ -726,7 +767,7 @@ SPECIAL(receptionist)
+ 			     "Such is the endless game of life.\n\r"
+ 			     "                     - Unknown\n\r\n\r", ch);
+ 		
+-		extract_char(ch);
++		extract_saved_char(ch);
+ 	    }
+ 	    break;
+ 
+@@ -769,7 +810,7 @@ SPECIAL(receptionist)
+ 		
+ 		drop_unrented(ch);
+ 		
+-		extract_char(ch);
++		extract_saved_char(ch);
+ 	    }
+ 	    break;
+ 	    
+diff --git a/src/recept.h b/src/recept.h
+index 3be18ec..15de466 100644
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -7,6 +7,8 @@
+ 
+ void DelChar(const char* name, const byte trust);
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
++void extract_saved_char(struct char_data* ch);
++bool load_saved_effects(struct char_data* ch);
+ int PlayerFileExists(const char* name);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer);
+ extern int panic_saving;	/* set by panic_save: SaveChar writes to panic.d */
+diff --git a/src/structs.h b/src/structs.h
+index 644ad4a..d02f82f 100644
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1314,6 +1314,8 @@ struct char_data
+     MPROG_ACT_LIST *mpact;
+     int mpactnum;
+     int drop_count;                       /* Number of times they've dropped link */
++    bool effects_saved;                   /* at the menu after quit or rent: the
++                                             save holds the effects (recept.c) */
+ 
+ //    OnlineCreation olc;                 /* online creation info */
+ };

@@ -9,10 +9,10 @@ an item crashed the server in one login out of two or three; on macOS the
 read gave a wrong number. It now uses ObjVnum, which gives such an item -1.
 
 diff --git a/src/recept.c b/src/recept.c
-index 4163865..0e08179 100755
+index 9923529..f88fc18 100644
 --- a/src/recept.c
 +++ b/src/recept.c
-@@ -394,7 +394,9 @@ bool excluded_item(struct obj_data *obj) {
+@@ -435,7 +435,9 @@ bool excluded_item(struct obj_data *obj) {
     
     int vnum;
     

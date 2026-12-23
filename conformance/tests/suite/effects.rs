@@ -973,6 +973,20 @@ enum Out {
     Quit,
     /// At the receptionist, whom the god loads into the room.
     Rent,
+    /// The same, for long.
+    CheckIn,
+}
+
+impl Out {
+    const ALL: [Out; 3] = [Out::Quit, Out::Rent, Out::CheckIn];
+
+    fn command(self) -> &'static str {
+        match self {
+            Out::Quit => "quit",
+            Out::Rent => "rent",
+            Out::CheckIn => "checkin",
+        }
+    }
 }
 
 /// How it comes back: 1 at the menu, 6 and the first town, or 0 and a new login, which the
@@ -984,18 +998,22 @@ enum Back {
     Again,
 }
 
-const WAYS: [(&str, Out, Back); 6] = [
+const WAYS: [(&str, Out, Back); 9] = [
     ("propmna", Out::Quit, Back::One),
     ("propmnb", Out::Quit, Back::Six),
     ("propmnc", Out::Quit, Back::Again),
     ("propmnd", Out::Rent, Back::One),
     ("propmne", Out::Rent, Back::Six),
     ("propmnf", Out::Rent, Back::Again),
+    ("propmng", Out::CheckIn, Back::One),
+    ("propmnh", Out::CheckIn, Back::Six),
+    ("propmni", Out::CheckIn, Back::Again),
 ];
 /// How a character of the death test dies.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Death {
-    /// By the god.
+    /// By the god, after it quit and came back with 1: what brought its effects back then must
+    /// not do so again.
     Killed,
     /// In a death trap south of [`ARENA`].
     Trap,
@@ -1014,6 +1032,8 @@ const LEFT: &str = "propmnl";
 const OTHER: &str = "propmno";
 /// Quits, deletes itself at the menu, and is made again.
 const DELETED: &str = "propmnx";
+/// Quits, and its save is damaged while it is at the menu.
+const DAMAGED: &str = "propmnz";
 /// The receptionist of the inn in Sanctuary.
 const RECEPTIONIST: i32 = 3005;
 /// Next to [`ARENA`], where the death trap is.
@@ -1128,11 +1148,12 @@ fn deadly(room: &str) -> String {
     lines.join("\n") + "\n"
 }
 
-/// Back in the game from the menu. After `quit` or renting, 1 or 6 gives what 0 and a new
-/// login give: each saved effect once with the time it had left, the same items, and the
-/// next save the same; a spell kept up with the god's mana has ended. What brings the
-/// effects back reaches no other character: not the next one on a new connection, nor one
-/// made again after a delete.
+/// Back in the game from the menu. After `quit`, renting or checking in, 1 or 6 gives what 0
+/// and a new login give: each saved effect once with the time it had left, the same items, and
+/// the next save the same; a spell kept up with the god's mana has ended. What came back wears
+/// off as ever. What brings the effects back reaches no other character: not the next one on a
+/// new connection, nor one made again after a delete. A save that cannot be read any more is
+/// refused and left alone.
 fn back_from_menu(case: &Case) -> Vec<String> {
     let mut problems = Problems {
         seed: case.seed,
@@ -1144,7 +1165,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     let with: Vec<Affect> = case.with.iter().filter(|a| a.kind != 1).cloned().collect();
     case.save(&world, TWIN, |_| {});
     let names = WAYS.iter().map(|w| w.0);
-    for name in names.chain([LEFT, OTHER, DELETED]) {
+    for name in names.chain([LEFT, OTHER, DELETED, DAMAGED]) {
         case.save(&world, name, |save| {
             save.affects = with.clone();
             save.points.gold = 10_000_000; // for the rent
@@ -1169,7 +1190,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
         })
         .collect();
     for (client, &(name, out, back)) in clients.iter_mut().zip(&WAYS) {
-        client.send(if out == Out::Quit { "quit" } else { "rent" });
+        client.send(out.command());
         client.expect("Pick one: ");
         let left = load(&world, name);
         match back {
@@ -1189,7 +1210,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
         stat(&mut god, WAYS[2].0),
         expected,
     );
-    for out in [Out::Quit, Out::Rent] {
+    for out in Out::ALL {
         let (again, others) = ways_of(out);
         let expected = stat(&mut god, again);
         for (name, back) in others {
@@ -1200,7 +1221,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     for client in &mut clients {
         client.leave();
     }
-    for out in [Out::Quit, Out::Rent] {
+    for out in Out::ALL {
         let (again, others) = ways_of(out);
         let expected = kept(&load(&world, again));
         for (name, back) in others {
@@ -1243,6 +1264,39 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     let saved = listed(&load(&world, DELETED).affects);
     problems.same(&format!("{what}: effects in the save"), saved, Vec::new());
 
+    // What came back wears off as well, and leaves nothing behind.
+    case.save(&world, SHORT, |save| save.affects = case.short.clone());
+    let mut short = enter(&server, SHORT);
+    short.send("quit");
+    short.expect("Pick one: ");
+    short.enter_game();
+    let start = Instant::now();
+    let worn_off = loop {
+        let s = stat(&mut god, SHORT);
+        if s.spells.is_empty() || start.elapsed() > WEARS_OFF {
+            break s;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let what = "worn off after coming back: stat";
+    problems.same(what, worn_off, stat(&mut god, TWIN));
+    short.leave();
+
+    // A save cut off in its player part: playing on would lose what it still holds.
+    let mut damaged = enter(&server, DAMAGED);
+    damaged.send("quit");
+    damaged.expect("Pick one: ");
+    let path = world.save_path(DAMAGED);
+    let whole = fs::read(&path).unwrap();
+    let cut = &whole[..100];
+    fs::write(&path, cut).unwrap();
+    damaged.send("1");
+    damaged.expect("file cannot be read");
+    assert!(!damaged.is_open(PATIENCE), "still connected, with no save");
+    problems.same("a damaged save", fs::read(&path).unwrap(), cut.to_vec());
+    let logged = world.log().contains("Can't read the saved effects of");
+    problems.same("a damaged save: noted in the log", logged, true);
+
     twin.leave();
     god.leave();
     stop(server, &mut problems);
@@ -1281,7 +1335,16 @@ fn death_then_menu(case: &Case) -> Vec<String> {
     for (name, death, back) in DEATHS {
         let mut client = enter(&server, name);
         match death {
-            Death::Killed => god.send(format!("kill {name}")),
+            Death::Killed => {
+                client.send("quit");
+                client.expect("Pick one: ");
+                client.enter_game();
+                let back = stat(&mut god, name).spells;
+                let mut with = spell_names(&case.with);
+                with.sort();
+                problems.same("back before the death", back, with);
+                god.send(format!("kill {name}"));
+            }
             Death::Trap => client.send("south"),
         }
         client.expect("Pick one: ");
@@ -1874,9 +1937,6 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
 /// After `quit` or renting, 1 or 6 at the menu gives the same character as 0, a new
 /// connection, a login and 1. See [`back_from_menu`].
 #[test]
-#[ignore = "1 or 6 at the menu after quit or rent comes back without the saved effects: \
-            extract_char took them off, and enter_game reads the save without them \
-            (READ_SECOND); waiting for patch 0061"]
 fn coming_back_from_the_menu_is_a_new_login() {
     let seed = seed();
     let cases: Vec<Case> = (0..2).map(|i| Case::new(seed + i)).collect();
