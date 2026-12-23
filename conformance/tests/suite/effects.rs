@@ -1017,14 +1017,34 @@ enum Death {
     Killed,
     /// In a death trap south of [`ARENA`].
     Trap,
+    /// In a fight with the monster in [`ARENA`].
+    Fought,
+    /// By the god, after its line dropped: nobody is at the menu then.
+    LinkDead,
+    /// By the god, as the pool that `melt` turned it into. Its effects are on the pool, and its
+    /// own body waits in another room.
+    Melted,
 }
 
-const DEATHS: [(&str, Death, Back); 4] = [
+const DEATHS: [(&str, Death, Back); 9] = [
     ("propmnk", Death::Killed, Back::One),
     ("propmnj", Death::Killed, Back::Six),
+    ("propmnq", Death::Killed, Back::Again),
     ("propmnt", Death::Trap, Back::One),
     ("propmns", Death::Trap, Back::Six),
+    ("propmnr", Death::Trap, Back::Again),
+    ("propmnv", Death::Fought, Back::Again),
+    ("propmnu", Death::LinkDead, Back::Again),
+    ("propmnm", Death::Melted, Back::Again),
 ];
+/// Dies, and the server is stopped and started while it is at the menu.
+const RESTARTED: &str = "propmnw";
+/// Dies while the server cannot write its save.
+const UNSAVED: &str = "propmny";
+/// AFF_LIFE_PROT, which takes the blow that would kill.
+const LIFE_PROTECTION: i32 = 1 << 6;
+/// SKILL_MELT, which a shifter (class 256, level 8) has.
+const MELT: usize = 167;
 /// With neither effects nor items, as the dead come back.
 const NAKED: &str = "propmnn";
 /// Quits and leaves the menu with 0; then [`OTHER`] logs in on a new connection.
@@ -1204,15 +1224,12 @@ fn back_from_menu(case: &Case) -> Vec<String> {
         let what = format!("{out:?}, then {back:?}: the save on coming back");
         same_time_left(&mut problems, &what, &left, &load(&world, name));
     }
-    let expected = stat(&mut god, TWIN).plus(&applies(&with), &spell_names(&with));
-    problems.same(
-        "Quit, then Again: stat",
-        stat(&mut god, WAYS[2].0),
-        expected,
-    );
+    let with_effects = stat(&mut god, TWIN).plus(&applies(&with), &spell_names(&with));
     for out in Out::ALL {
         let (again, others) = ways_of(out);
         let expected = stat(&mut god, again);
+        let what = format!("{out:?}, then Again: stat");
+        problems.same(&what, expected.clone(), with_effects.clone());
         for (name, back) in others {
             let what = format!("{out:?}, then {back:?}: stat, against a new login");
             problems.same(&what, stat(&mut god, name), expected.clone());
@@ -1303,70 +1320,182 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     keep_if_wrong(world, problems, case.describe())
 }
 
-/// Dead, a character comes back from the menu with 1 or 6 and no effects, as before patch
-/// 0061, although a new login brings some back. Its items stay in the corpse or the room, so it
-/// is the same as a twin that never had effects or items, and so is its next save.
-fn death_then_menu(case: &Case) -> Vec<String> {
+/// The god kills `name`, and has seen it when this returns: the save is made by then.
+fn kill(god: &mut Client, name: &str) {
+    god.send(format!("kill {name}"));
+    god.expect("to pieces!");
+}
+
+/// `name` dies, and is at the menu, unless its line is down.
+fn die(god: &mut Client, client: &mut Client, name: &str, death: Death) {
+    match death {
+        Death::Killed => kill(god, name),
+        Death::Trap => client.send("south"),
+        Death::Fought => client.send("hit dummy"),
+        Death::LinkDead => {
+            client.hang_up();
+            god.expect("has lost");
+            kill(god, name);
+            return;
+        }
+        Death::Melted => {
+            // One try in ten fails, because no skill counts for more than 90.
+            loop {
+                client.send("melt");
+                match client.wait_for(&["lose your concentration", "formless pool!"], PATIENCE) {
+                    Some((0, _)) => {}
+                    Some(_) => break,
+                    None => panic!("no pool:\n{}", tail(&client.transcript(), 25)),
+                }
+            }
+            kill(god, name);
+        }
+    }
+    client.expect("Pick one: ");
+}
+
+/// Once dead, a character has no effects: not in the save that the death makes, nor in the
+/// game, whether it comes back from the menu with 1 or 6 or logs in again, also after a
+/// restart, nor in the next save. Its items stay in the corpse or the room, so it is the same
+/// as a twin that never had effects or items. The save is looked at before anything is chosen
+/// at the menu, because the save of a character that comes back with 1 or 6 has no effects
+/// whatever the death left. When that save cannot be written, the last one stays as it is.
+fn death_ends_effects(case: &Case) -> Vec<String> {
     let mut problems = Problems {
         seed: case.seed,
         found: Vec::new(),
     };
+    // A kill dispels magic, which ends some spells and leaves others: each character has both.
+    // Nothing makes one immune or protects its life, or it could not lose the fight.
+    let protects = |location: u8, modifier: i32, flags: i32| match location {
+        M_IMMUNE => true,
+        SPELL => modifier & LIFE_PROTECTION != 0,
+        AFF2 => false,
+        _ => flags & LIFE_PROTECTION != 0,
+    };
+    let mut with = [&case.with[..], &case.dispelled, &case.not_dispelled].concat();
+    with.retain(|a| !protects(a.location, a.modifier, a.bitvector));
     let world = quiet_world("death");
     edit(&world, "tinyworld.wld", ARENA, exit_to_trap);
     edit(&world, "tinyworld.wld", TRAP_ROOM, deadly);
+    edit(&world, "tinyworld.mob", DUMMY, |m| dummy(m, 0, DEADLY));
     save_god(&world, &case.base);
-    case.save(&world, NAKED, |save| save.objects.clear());
-    for (name, death, _) in DEATHS {
+    let mortal = |save: &mut Save| {
+        // Can melt.
+        save.class |= 256;
+        save.level[8] = 1;
+        save.max_level[8] = 1;
+        save.skills.resize(save.skills.len().max(MELT + 1), (0, 0));
+        save.skills[MELT] = (90, 0);
+        save.points.max_mana = 200;
+        save.points.mana = 200;
+        // Enough to walk into the trap, also with an effect that takes some away.
+        save.points.max_move = 200;
+        save.points.moves = 200;
+        save.wimpy = 0;
+        for slot in save.objects.iter_mut().flat_map(|o| &mut o.affects) {
+            if protects(slot.0 as u8, slot.1, 0) {
+                *slot = (0, 0);
+            }
+        }
+    };
+    case.save(&world, NAKED, |save| {
+        mortal(save);
+        save.objects.clear();
+    });
+    let deaths = DEATHS.iter().map(|&(name, death, _)| (name, death));
+    for (name, death) in deaths.chain([RESTARTED, UNSAVED].map(|name| (name, Death::Killed))) {
         case.save(&world, name, |save| {
-            save.affects = case.with.clone();
-            if death == Death::Trap {
+            mortal(save);
+            save.affects = with.clone();
+            if matches!(death, Death::Trap | Death::Fought) {
                 save.home = ARENA;
-                // Enough to walk into the trap, also with an effect that takes some away.
-                save.points.max_move = 200;
-                save.points.moves = 200;
             }
         });
     }
-    let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
-    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    let launch = || {
+        let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
+        assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+        server
+    };
+    let server = launch();
     let mut god = enter(&server, GOD);
     let mut naked = enter(&server, NAKED);
     let expected = stat(&mut god, NAKED);
+    let twin = load(&world, NAKED);
+    let saved_as_twin = |problems: &mut Problems, what: &str, name: &str| {
+        let save = load(&world, name);
+        let effects = format!("{what}: effects in the save");
+        problems.same(&effects, listed(&save.affects), Vec::new());
+        let rest = |save: &Save| (changeable(save), worn(save));
+        problems.same(&format!("{what}: the save"), rest(&save), rest(&twin));
+    };
     for (name, death, back) in DEATHS {
         let mut client = enter(&server, name);
-        match death {
-            Death::Killed => {
-                client.send("quit");
-                client.expect("Pick one: ");
-                client.enter_game();
-                let back = stat(&mut god, name).spells;
-                let mut with = spell_names(&case.with);
-                with.sort();
-                problems.same("back before the death", back, with);
-                god.send(format!("kill {name}"));
-            }
-            Death::Trap => client.send("south"),
+        if death == Death::Killed {
+            client.send("quit");
+            client.expect("Pick one: ");
+            client.enter_game();
         }
-        client.expect("Pick one: ");
+        let before = stat(&mut god, name).spells;
+        let mut spells = spell_names(&with);
+        spells.sort();
+        problems.same(&format!("{death:?}: before it"), before, spells);
+        die(&mut god, &mut client, name, death);
+        saved_as_twin(&mut problems, &format!("{death:?} ({name})"), name);
         match back {
+            Back::One => client.enter_game(),
             Back::Six => six(&mut client),
-            _ => client.enter_game(),
+            Back::Again => {
+                hang_up_at_menu(&mut client);
+                client = enter(&server, name);
+            }
         }
         let what = format!("{death:?}, then {back:?}");
-        problems.same(
-            &format!("{what}: stat"),
-            stat(&mut god, name),
-            expected.clone(),
-        );
+        let live = stat(&mut god, name);
+        problems.same(&format!("{what}: stat"), live, expected.clone());
         client.leave();
-        let saved = listed(&load(&world, name).affects);
-        problems.same(
-            &format!("{what}: effects in the next save"),
-            saved,
-            Vec::new(),
-        );
+        saved_as_twin(&mut problems, &format!("{what}, and out again"), name);
     }
+
+    // The save fails. The last one stays, with the effects from before the death, and is not
+    // taken for the save of the death: the character at the menu has none.
+    let mut unsaved = enter(&server, UNSAVED);
+    let path = world.save_path(UNSAVED);
+    let before = fs::read(&path).unwrap();
+    let in_the_way = path.with_extension("tmp");
+    fs::create_dir(&in_the_way).unwrap();
+    die(&mut god, &mut unsaved, UNSAVED, Death::Killed);
+    let what = "a death whose save fails";
+    let same = fs::read(&path).unwrap() == before;
+    problems.same(&format!("{what}: the last save is unchanged"), same, true);
+    let logged = world
+        .log()
+        .contains(&format!("Can't create players.d/p/{UNSAVED}.tmp"));
+    problems.same(&format!("{what}: noted in the log"), logged, true);
+    fs::remove_dir(&in_the_way).unwrap();
+    unsaved.enter_game();
+    let spells = stat(&mut god, UNSAVED).spells;
+    problems.same(&format!("{what}, then One: effects"), spells, Vec::new());
+    unsaved.leave();
+    let saved = listed(&load(&world, UNSAVED).affects);
+    let what = format!("{what}, then One: effects in the next save");
+    problems.same(&what, saved, Vec::new());
+
+    // A restart with the dead still at the menu.
+    let mut restarted = enter(&server, RESTARTED);
+    die(&mut god, &mut restarted, RESTARTED, Death::Killed);
     naked.leave();
+    god.leave();
+    stop(server, &mut problems);
+    saved_as_twin(&mut problems, "stopped after a death", RESTARTED);
+    let server = launch();
+    let mut god = enter(&server, GOD);
+    let mut restarted = enter(&server, RESTARTED);
+    let live = stat(&mut god, RESTARTED);
+    problems.same("a death, then a restart: stat", live, expected);
+    restarted.leave();
+    saved_as_twin(&mut problems, "a restart, and out again", RESTARTED);
     god.leave();
     stop(server, &mut problems);
     keep_if_wrong(world, problems, case.describe())
@@ -1754,15 +1883,21 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
 /// Flags that change nothing in a fight, for a monster.
 const MOB_SAFE: &[u32] = &[3, 4, 5, 15, 16, 25, 30];
 
-/// A monster that lasts, with these flags of its own: many hit points, and blows that hardly
-/// hurt. A kill would save the killer, which puts their items on again.
-fn dummy(monster: &str, flags: u32) -> String {
+/// How a monster fights: its level, the roll it needs to hit, its armor, hit points and blows.
+/// This one lasts and hardly hurts. A kill would save the killer, which puts their items on
+/// again.
+const HARMLESS: &str = "50 20 -30 30000 1d1+0";
+/// And this one wins.
+const DEADLY: &str = "50 -20 -30 30000 50d50+500";
+
+/// A monster that starts no fight, with these flags of its own.
+fn dummy(monster: &str, flags: u32, fights: &str) -> String {
     let mut lines: Vec<String> = monster.lines().map(str::to_owned).collect();
     lines[1] = "dummy~".into();
     lines[2] = "a dummy~".into(); // what `stat` calls it
     let at = lines.iter().position(|l| l.contains(" A ")).unwrap();
     lines[at] = format!("2 {flags} 0 A 1"); // stays where it is
-    lines[at + 1] = "50 20 -30 30000 1d1+0".into();
+    lines[at + 1] = fights.into();
     lines.join("\n") + "\n"
 }
 
@@ -1788,7 +1923,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         }
     };
     edit(&world, "tinyworld.mob", DUMMY, |monster| {
-        dummy(monster, own)
+        dummy(monster, own, HARMLESS)
     });
     save_god(&world, &character(g));
     let invisible = 1 << 1;
@@ -1948,15 +2083,16 @@ fn coming_back_from_the_menu_is_a_new_login() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// After a death, by the god or in a death trap, 1 or 6 at the menu gives no effects, as
-/// before patch 0061, which must leave it so. See [`death_then_menu`].
+/// After a death nothing brings an effect back. See [`death_ends_effects`].
 #[test]
-fn a_death_brings_no_effects_back_from_the_menu() {
+fn a_death_ends_every_effect() {
     let seed = seed();
     let cases: Vec<Case> = (0..2).map(|i| Case::new(seed + i)).collect();
     let jobs = cases
         .iter()
-        .map(|case| Box::new(move || death_then_menu(case)) as Box<dyn FnOnce() -> _ + Send + '_>)
+        .map(|case| {
+            Box::new(move || death_ends_effects(case)) as Box<dyn FnOnce() -> _ + Send + '_>
+        })
         .collect();
     let found: Vec<String> = side_by_side(jobs).into_iter().flatten().collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
