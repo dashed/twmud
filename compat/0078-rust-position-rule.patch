@@ -1,0 +1,150 @@
+Let the Rust rule for a character's position decide, when a build asks for it.
+
+rules/ holds the rules of the game that are ported to Rust, and the first
+is what hit points make of a position (update_pos in fight.c). Nothing in
+the server used it. RULES now says who decides, when the server is
+compiled:
+
+  RULES_CPP    the rule that was here, which is the default
+  RULES_RUST   the one in rules/; the C++ rule is not compiled at all
+  RULES_BOTH   both, each time: the server stops when they do not agree
+
+`tw build --rules` sets it, and links the library that rules.h names.
+
+Nothing changes in the game, whichever it is. The rule that was here is
+as it was, under the name cpp_update_pos, and still works on the
+character. The Rust rule gets numbers and gives one: the position, the
+hit points, and 1 or 0 for paralysed and for on a mount, because
+IS_AFFECTED gives 0x4000. update_pos puts its answer into the character,
+and nothing else does. A number that the Rust side refuses stops the
+server, which then saves everybody as after a crash. It never goes back
+to the C++ rule, which would hide the fault.
+
+Left alone: code that puts a character in a position without asking the
+rule. One is the skill `explode` (skills.c), for which anybody below 0
+hit points is dead, and not only from -11 on.
+
+diff --git a/src/Makefile b/src/Makefile
+index 7750dac..fca17b9 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -102,6 +102,7 @@ HDRS =	\
+ 	race.h \
+ 	recept.h \
+ 	ringlog.h \
++	rules.h \
+ 	sblock.h \
+ 	shop.h \
+ 	signals.h \
+@@ -615,7 +616,7 @@ fight.o: fight.c config.h system.h s-linux.h structs.h list.h \
+  magicutils.h opinion.h multiclass.h act.h spec.h spell_util.h \
+  constants.h mobact.h spelltab.h channels.h util_str.h interpreter.h \
+  statistic.h find.h vnum.h ansi.h newsaves.h hero.h ringlog.h proto.h \
+- cmdtab.h scrap.h state.h race.h mobprog2.h varfunc.h
++ cmdtab.h scrap.h state.h race.h mobprog2.h varfunc.h rules.h
+ find.o: find.c config.h system.h s-linux.h structs.h list.h sstring.h \
+  events.h guilds.h utils.h vnum_mob.h limits.h db.h array.h find.h \
+  utility.h util_str.h multiclass.h
+diff --git a/src/fight.c b/src/fight.c
+index 7b6d381..e49b6c4 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -49,6 +49,7 @@
+ #include "race.h"
+ #include "mobprog2.h"
+ #include "varfunc.h"
++#include "rules.h"
+ 
+ 
+ #define PKILL_LOG "pkill/death.log"
+@@ -194,8 +195,13 @@ void load_messages(void)
+ }
+ 
+ 
+-void update_pos( struct char_data *victim )
++#if RULES != RULES_RUST
++/* How often it ran: conformance/ looks at it. */
++unsigned long cpp_position_calls = 0;
++
++static void cpp_update_pos( struct char_data *victim )
+ {
++  cpp_position_calls++;
+ 
+   if ((GET_HIT(victim) > 0) && (GET_POS(victim) > POSITION_STUNNED)) {
+     return;
+@@ -218,6 +224,47 @@ void update_pos( struct char_data *victim )
+     GET_POS(victim) = POSITION_STUNNED;
+   }
+ }
++#endif
++
++#if RULES != RULES_CPP
++/* There is no way on without an answer, and none back to the C++ rule. */
++static void stop_for_rule( struct char_data *victim, const char *what, int answer )
++{
++  char buf[200];
++
++  sprintf(buf, "update_pos: %s (%d, position %d, %d hit points, paralysed %d, mounted %d)",
++	  what, answer, GET_POS(victim), GET_HIT(victim),
++	  IS_AFFECTED(victim, AFF_PARALYSIS) ? 1 : 0, MOUNTED(victim) ? 1 : 0);
++  log_msg(buf);
++  abort();
++}
++
++static int rust_position( struct char_data *victim )
++{
++  int position = rules_position(GET_POS(victim), GET_HIT(victim),
++				IS_AFFECTED(victim, AFF_PARALYSIS) ? 1 : 0,
++				MOUNTED(victim) ? 1 : 0);
++
++  if (position < 0)
++    stop_for_rule(victim, "the Rust rule refuses this", position);
++  return position;
++}
++#endif
++
++void update_pos( struct char_data *victim )
++{
++#if RULES == RULES_CPP
++  cpp_update_pos(victim);
++#elif RULES == RULES_RUST
++  GET_POS(victim) = rust_position(victim);
++#else
++  int position = rust_position(victim);
++
++  cpp_update_pos(victim);
++  if (GET_POS(victim) != position)
++    stop_for_rule(victim, "the Rust rule says otherwise", position);
++#endif
++}
+ 
+ 
+ int check_peaceful(struct char_data *ch, const char *msg)
+diff --git a/src/rules.h b/src/rules.h
+new file mode 100644
+index 0000000..8b809b2
+--- /dev/null
++++ b/src/rules.h
+@@ -0,0 +1,22 @@
++/* Which rules of the game decide: those of this server, or those in rules/ at the top of the
++ * repository, which are ported to Rust. `tw build --rules` chooses; without it, this server's. */
++#ifndef __RULES_H
++#define __RULES_H
++
++#define RULES_CPP  1
++#define RULES_RUST 2
++#define RULES_BOTH 3	/* both, and the server stops when they do not agree */
++
++#ifndef RULES
++#define RULES RULES_CPP
++#endif
++#if RULES != RULES_CPP && RULES != RULES_RUST && RULES != RULES_BOTH
++#error "RULES is RULES_CPP, RULES_RUST or RULES_BOTH"
++#endif
++
++#if RULES != RULES_CPP
++/* rules/bridge/src/lib.rs. Only numbers go there and come back: never a character. */
++extern "C" int rules_position(int position, int hit_points, int paralysed, int mounted);
++#endif
++
++#endif

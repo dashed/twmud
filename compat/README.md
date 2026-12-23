@@ -90,5 +90,13 @@ committed; with the patches applied some of them move by a few lines.
 - **The days of the week do not go on over the turn of a year**
   (`act.info.c:2559`): the last day of Volanr is an Eshisday and the first of
   Breen an Orulsday, because a year of 360 days is not a number of whole weeks.
+- **Three monsters are in a position that does not exist** (9518, 9522 and
+  9525 have position 10 in `tinyworld.mob`). The server takes it for one above
+  all others: `look` shows only their description and `stat` says UNDEFINED.
+  They stay so until something hurts them to 0 hit points, and stand after
+  that. The rule in Rust (patch 0078) does the same.
+- **Some code puts a character in a position without asking `update_pos`**, so
+  patch 0078 does not reach it. In `explode` (`skills.c:6370`) anybody who is
+  left with less than 0 hit points is dead, and not only from -11 on.
 - **The month of the Renegade never comes** (`periodic.c:162, 252, 320`):
   characters would heal faster in month 15, and a year has 12.

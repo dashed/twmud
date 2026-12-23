@@ -1,8 +1,8 @@
 // What hit points make of a character's position, from dead to mounted.
 //
 // Source: update_pos in src/fight.c:197 of the original source, commit 8ed2c2a, and
-// `Position::updated` in rules/src/position.rs, which is that rule in Rust. The server calls it
-// after it has changed what the rule looks at.
+// `Position::updated` in rules/src/position.rs, which is that rule in Rust. The server calls the
+// one that it was built with (`tw build --rules`) after it has changed what the rule looks at.
 //
 // Who reads the position: a command asks for a lowest position (cmdtab.c), and a fight kills who is
 // Dead after the rule. So a rule that is wrong by one hit point kills or saves somebody.

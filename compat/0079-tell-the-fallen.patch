@@ -137,10 +137,10 @@ index 191f7e5..2fbd3b9 100755
  
  #define TO_ROOM    		ACT_TO_ROOM
 diff --git a/src/fight.c b/src/fight.c
-index 7b6d381..f60fabd 100755
+index e49b6c4..ce52d63 100755
 --- a/src/fight.c
 +++ b/src/fight.c
-@@ -1668,7 +1668,8 @@ void dam_message(int dam, struct char_data *ch, struct char_data *victim,
+@@ -1715,7 +1715,8 @@ void dam_message(int dam, struct char_data *ch, struct char_data *victim,
  			 attack_hit_text[w_type].singular);
    /*  act(buf, FALSE, ch, wield, victim, TO_VICT); */
      /* show_dam_check(ch,buf,dam); */
@@ -150,7 +150,7 @@ index 7b6d381..f60fabd 100755
  }
  
  int DamApplyProt(struct char_data *v, int dam, int type)
-@@ -2083,7 +2084,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+@@ -2130,7 +2131,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
  	  act(show_dam_check(ch,messages->god_msg.attacker_msg, dam),
  	      FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
  	  act(show_dam_check(ch,messages->god_msg.victim_msg,dam),
@@ -159,7 +159,7 @@ index 7b6d381..f60fabd 100755
  	  act(messages->god_msg.room_msg,
  	      FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
  /*	  act(messages->god_msg.attacker_msg,
-@@ -2097,7 +2098,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+@@ -2144,7 +2145,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
  	    act(show_dam_check(ch,messages->die_msg.attacker_msg, dam),
  		FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
  	    act(show_dam_check(ch,messages->die_msg.victim_msg, dam),
@@ -168,7 +168,7 @@ index 7b6d381..f60fabd 100755
  	    act(messages->die_msg.room_msg,
  		FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
  /*	    act(messages->die_msg.attacker_msg,
-@@ -2110,7 +2111,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+@@ -2157,7 +2158,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
  	    act(show_dam_check(ch,messages->hit_msg.attacker_msg, dam),
  		FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
  	    act(show_dam_check(ch,messages->hit_msg.victim_msg, dam),
@@ -177,7 +177,7 @@ index 7b6d381..f60fabd 100755
  	    act(messages->hit_msg.room_msg,
  		FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
  /*	    act(messages->hit_msg.attacker_msg,
-@@ -2124,7 +2125,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+@@ -2171,7 +2172,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
  	  act(show_dam_check(ch,messages->miss_msg.attacker_msg, dam),
  	      FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
  	  act(show_dam_check(ch,messages->miss_msg.victim_msg, dam),
@@ -186,7 +186,7 @@ index 7b6d381..f60fabd 100755
  	  act(messages->miss_msg.room_msg,
  	      FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
  /*	  act(messages->miss_msg.attacker_msg,
-@@ -2146,22 +2147,23 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+@@ -2193,22 +2194,23 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
      act("$n is mortally wounded.",
  	TRUE, v, 0, 0, TO_ROOM);
      act("You are mortally wounded.",
