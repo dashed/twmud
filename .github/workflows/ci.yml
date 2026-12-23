@@ -178,6 +178,8 @@ jobs:
             echo "$mac"
             echo "$(grep -c . <<< "$other") more are ignored here, each for the reason given:"
             echo "$other"
+            echo "How far the tests cover conformance/inventory.tsv:"
+            sed -n 's/^inventory: /- /p' "$out"
           } | tee -a "$GITHUB_STEP_SUMMARY"
       # Generated characters only, and of those only the servers' logs.
       - if: failure()
