@@ -989,6 +989,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rules"
+version = "0.1.0"
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

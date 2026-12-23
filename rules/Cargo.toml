@@ -1,0 +1,12 @@
+[package]
+name = "rules"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "The rules of Thieves' World, ported from the C++ server one at a time"
+publish = false
+
+# conformance/ tests it, beside the C++ that each rule comes from.
+[lib]
+test = false
+doctest = false
