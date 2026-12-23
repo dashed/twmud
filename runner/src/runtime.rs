@@ -16,7 +16,8 @@
 //! `DIR/lib` renames it to `DIR/lib.discard` before deleting it, for the same reason.
 //!
 //! Before each server start, [`recover_saves`] finishes or undoes any save the last
-//! server was killed in the middle of, and installs the saves it made as it crashed.
+//! server was killed in the middle of, installs the saves it made as it crashed, and mends
+//! a save that was cut off at the end.
 //!
 //! `DIR` is created with mode 0700: logs and saves hold players' input and password hashes.
 
