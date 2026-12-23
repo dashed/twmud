@@ -206,13 +206,13 @@ impl World {
             .args(["--port", &self.ports[t].first.to_string()])
             .current_dir(&self.root)
             .env("TW_SERVER", need("STAND_IN"))
-            .env("DYLD_INSERT_LIBRARIES", need("CLOCK"))
             .env("CLOCK_SPEED", speed)
             .env("TW_EVENTS", self.events())
             .stdin(Stdio::null())
             .stdout(file.try_clone().unwrap())
             .stderr(file)
             .process_group(0);
+        conformance::insert(&mut command, &need("CLOCK"));
         if !lock {
             command.env("CLOCK_NO_LOCK", "1");
         }

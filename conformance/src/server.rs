@@ -52,8 +52,13 @@ fn template() -> &'static Path {
 }
 
 fn clone(from: &Path, to: &Path) {
+    // -c clones each file on macOS; GNU cp has no such option.
     let status = Command::new("cp")
-        .arg("-Rc")
+        .arg(if cfg!(target_os = "macos") {
+            "-Rc"
+        } else {
+            "-R"
+        })
         .args([from, to])
         .status()
         .expect("run cp");
@@ -164,6 +169,15 @@ impl World {
                 .env("UBSAN_OPTIONS", "print_stacktrace=0");
         }
         adjust(&mut command);
+        if build == Build::Sanitize && cfg!(not(target_os = "macos")) {
+            // ASan's library would stop the server for coming after the one that hurry loads.
+            // Mob programs free with `delete` what they made with `new[]` (mobprog2.c,
+            // varfunc.h); ASan on macOS does not look for that, and here it would at every boot.
+            let options = command.get_envs().find(|(k, _)| *k == "ASAN_OPTIONS");
+            let mut options = options.and_then(|(_, v)| v).unwrap_or_default().to_owned();
+            options.push(":verify_asan_link_order=0:alloc_dealloc_mismatch=0");
+            command.env("ASAN_OPTIONS", options);
+        }
         command
             .stdin(Stdio::null())
             .stderr(output.try_clone().unwrap())

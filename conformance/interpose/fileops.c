@@ -1,7 +1,7 @@
 /* Records the file operations of a program, and can kill it before the Nth one.
  *
- * Loaded with DYLD_INSERT_LIBRARIES into an unmodified program (macOS only), so what it
- * records is what the program does, not what its source seems to say.
+ * Loaded into an unmodified program (interpose.h), so what it records is what the program
+ * does, not what its source seems to say.
  *
  *   FILEOPS_LOG    append one JSON line per operation to this file
  *   FILEOPS_KILL   SIGKILL this process before operation number N (from 1)
@@ -18,7 +18,6 @@
  * A line: {"n":3,"op":"rename","a":"..","b":"..","ok":true,"files":{..}}
  * where files maps live, tmp, bak, god and crash to null or [size, hash]. A kill is logged as
  * op "kill", so the reader sees the files as the dead process left them. */
-#include <copyfile.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -29,13 +28,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/clonefile.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define INTERPOSE(mine, theirs)                                                             \
-    __attribute__((used)) static struct { const void *m, *t; } interpose_##theirs           \
-        __attribute__((section("__DATA,__interpose"))) = {(const void *)&mine, (const void *)&theirs}
+#ifdef __APPLE__
+#include <copyfile.h>
+#include <sys/clonefile.h>
+#endif
+
+#include "interpose.h"
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int count;
@@ -62,7 +63,7 @@ static void describe(char *out, size_t max, const char *dir, const char *name, c
     size_t size = 0;
     ssize_t n;
     snprintf(path, sizeof path, "%s/%s%s", dir, name, suffix);
-    int fd = open(path, O_RDONLY);
+    int fd = REAL(open)(path, O_RDONLY);
     if (fd < 0) {
         snprintf(out, max, "null");
         return;
@@ -96,7 +97,7 @@ static void record(int n, const char *op, const char *a, const char *b, int ok)
     }
     int len = snprintf(line, sizeof line, "{\"n\":%d%s,\"op\":\"%s\",\"a\":\"%s\",\"b\":\"%s\",\"ok\":%s%s}\n",
                        n, pulse, op, a ? a : "", b ? b : "", ok ? "true" : "false", files);
-    int fd = open(log, O_WRONLY | O_APPEND | O_CREAT, 0600);
+    int fd = REAL(open)(log, O_WRONLY | O_APPEND | O_CREAT, 0600);
     if (fd < 0 || write(fd, line, len) != len) abort();
     close(fd);
 }
@@ -134,49 +135,61 @@ static int my_rename(const char *a, const char *b)
     if (n && break_at && atoi(break_at) == n) {
         char bak[1024];
         snprintf(bak, sizeof bak, "%s.bak", b);
-        end(n, "rename", b, bak, rename(b, bak));
+        end(n, "rename", b, bak, REAL(rename)(b, bak));
         n = begin(a, b);
     }
-    return end(n, "rename", a, b, rename(a, b));
+    return end(n, "rename", a, b, REAL(rename)(a, b));
 }
 INTERPOSE(my_rename, rename);
 
-/* Also sees remove(3), which calls unlink. */
+/* On macOS also sees remove(3), which calls unlink. */
 static int my_unlink(const char *a)
 {
     int n = begin(a, NULL);
-    return end(n, "unlink", a, NULL, unlink(a));
+    return end(n, "unlink", a, NULL, REAL(unlink)(a));
 }
 INTERPOSE(my_unlink, unlink);
+
+#ifndef __APPLE__
+/* glibc's remove(3) does not call unlink through the library. */
+static int my_remove(const char *a)
+{
+    int n = begin(a, NULL);
+    return end(n, "unlink", a, NULL, REAL(remove)(a));
+}
+INTERPOSE(my_remove, remove);
+#endif
 
 static int my_unlinkat(int fd, const char *a, int flag)
 {
     int n = begin(a, NULL);
-    return end(n, "unlinkat", a, NULL, unlinkat(fd, a, flag));
+    return end(n, "unlinkat", a, NULL, REAL(unlinkat)(fd, a, flag));
 }
 INTERPOSE(my_unlinkat, unlinkat);
 
 static int my_rmdir(const char *a)
 {
     int n = begin(a, NULL);
-    return end(n, "rmdir", a, NULL, rmdir(a));
+    return end(n, "rmdir", a, NULL, REAL(rmdir)(a));
 }
 INTERPOSE(my_rmdir, rmdir);
 
 static int my_mkdir(const char *a, mode_t mode)
 {
     int n = begin(a, NULL);
-    return end(n, "mkdir", a, NULL, mkdir(a, mode));
+    return end(n, "mkdir", a, NULL, REAL(mkdir)(a, mode));
 }
 INTERPOSE(my_mkdir, mkdir);
 
 static int my_symlink(const char *a, const char *b)
 {
     int n = begin(a, b);
-    return end(n, "symlink", a, b, symlink(a, b));
+    return end(n, "symlink", a, b, REAL(symlink)(a, b));
 }
 INTERPOSE(my_symlink, symlink);
 
+#ifdef __APPLE__
+/* How Rust's fs::copy makes a file on macOS. */
 static int my_fclonefileat(int from, int dir, const char *to, uint32_t flags)
 {
     int n = begin(to, NULL);
@@ -190,11 +203,25 @@ static int my_fcopyfile(int from, int to, copyfile_state_t state, copyfile_flags
     return end(n, "copy", "", NULL, fcopyfile(from, to, state, flags) < 0 ? -1 : 0);
 }
 INTERPOSE(my_fcopyfile, fcopyfile);
+#endif
 
+/* macOS does not hand DYLD_INSERT_LIBRARIES to its own programs, such as the shell and cp
+ * that the server runs, so their file operations are not recorded. On Linux they are not
+ * either: LD_PRELOAD is taken away while the command runs. */
 static int my_system(const char *command)
 {
     int n = begin(command, NULL);
-    return end(n, "system", command, NULL, system(command));
+#ifdef __APPLE__
+    int result = system(command);
+#else
+    char *preload = getenv("LD_PRELOAD");
+    preload = preload ? strdup(preload) : NULL;
+    unsetenv("LD_PRELOAD");
+    int result = REAL(system)(command);
+    if (preload) setenv("LD_PRELOAD", preload, 1);
+    free(preload);
+#endif
+    return end(n, "system", command, NULL, result);
 }
 INTERPOSE(my_system, system);
 
@@ -206,16 +233,32 @@ static int my_open(const char *path, int flags, ...)
     int mode = flags & O_CREAT ? va_arg(rest, int) : 0;
     va_end(rest);
     int n = flags & O_CREAT ? begin(path, NULL) : 0;
-    int fd = open(path, flags, mode);
+    int fd = REAL(open)(path, flags, mode);
     end(n, "create", path, NULL, fd < 0 ? -1 : 0);
     return fd;
 }
 INTERPOSE(my_open, open);
 
+#ifndef __APPLE__
+/* What Rust's File::create calls on Linux. */
+static int my_open64(const char *path, int flags, ...)
+{
+    va_list rest;
+    va_start(rest, flags);
+    int mode = flags & O_CREAT ? va_arg(rest, int) : 0;
+    va_end(rest);
+    int n = flags & O_CREAT ? begin(path, NULL) : 0;
+    int fd = REAL(open64)(path, flags, mode);
+    end(n, "create", path, NULL, fd < 0 ? -1 : 0);
+    return fd;
+}
+INTERPOSE(my_open64, open64);
+#endif
+
 static FILE *my_fopen(const char *path, const char *mode)
 {
     int n = mode[0] == 'r' ? 0 : begin(path, NULL);
-    FILE *f = fopen(path, mode);
+    FILE *f = REAL(fopen)(path, mode);
     if (n && f && getenv("FILEOPS_WATCH")) {
         writing = f;
         snprintf(writing_path, sizeof writing_path, "%s", path);
@@ -230,13 +273,13 @@ static int my_fflush(FILE *f)
     int n = f && f == writing ? begin(writing_path, NULL) : 0;
     const char *fail_at = getenv("FILEOPS_FAIL");
     if (n && fail_at && atoi(fail_at) == n) close(fileno(f)); /* the write gets EBADF */
-    return end(n, "flush", writing_path, NULL, fflush(f));
+    return end(n, "flush", writing_path, NULL, REAL(fflush)(f));
 }
 INTERPOSE(my_fflush, fflush);
 
 static int my_fclose(FILE *f)
 {
     if (f == writing) writing = NULL;
-    return fclose(f);
+    return REAL(fclose)(f);
 }
 INTERPOSE(my_fclose, fclose);

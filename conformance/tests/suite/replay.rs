@@ -136,6 +136,10 @@ fn events(log: &Path) -> Vec<Value> {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "macOS only: tw's time travel library (runner/native/timetravel.c) uses dyld's __interpose"
+)]
 fn a_replay_stops_before_the_step_that_the_spec_rejects() {
     let world = World::new("replay");
     let ports = Ports::reserve();
@@ -647,6 +651,10 @@ fn number(name: &str) -> Option<u64> {
 /// and leave the same character files, without changing the game's folder. `REPLAY_SECONDS` plays games of up to 120 lines
 /// for that long.
 #[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "macOS only: tw's time travel library (runner/native/timetravel.c) uses dyld's __interpose"
+)]
 fn a_replay_repeats_the_game() {
     let seed = number("CONFORMANCE_SEED").unwrap_or_else(|| now() as u64);
     // Whether there is a god, a dropped connection, a crash.
@@ -680,6 +688,10 @@ fn a_replay_repeats_a_game_with_a_dropped_connection() {
 /// as if it were the game. Nor is a replay that puts a save aside, from the right recording,
 /// or one during which the game's folder or the recording's copy of it changes.
 #[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "macOS only: tw's time travel library (runner/native/timetravel.c) uses dyld's __interpose"
+)]
 fn a_changed_recording_or_replay_is_found_out() {
     let world = World::new("replay-changed");
     let session = Session {

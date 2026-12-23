@@ -248,6 +248,10 @@ fn generator_and_shrinker_hold() {
 
 /// What a player types can reach a shell, so the shell must not reach anything else.
 #[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "macOS only: World::confine uses sandbox-exec"
+)]
 fn the_server_is_confined() {
     let world = World::new("confined");
     let outside = conformance::scratch("outside");

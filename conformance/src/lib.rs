@@ -46,12 +46,28 @@ pub fn scratch_for_process(label: &str) -> PathBuf {
     dir
 }
 
-/// Build `interpose/NAME.c`, a library that DYLD_INSERT_LIBRARIES loads into a server.
+/// The variable that has the dynamic loader load a library into a program first.
+#[cfg(target_os = "macos")]
+pub const PRELOAD: &str = "DYLD_INSERT_LIBRARIES";
+#[cfg(not(target_os = "macos"))]
+pub const PRELOAD: &str = "LD_PRELOAD";
+
+/// Build `interpose/NAME.c`, a library that [`PRELOAD`] loads into a server.
 pub fn interposer(name: &str) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("interpose/{name}.c"));
-    let library = scratch_for_process(name).join(format!("{name}.dylib"));
+    let (kind, suffix): (&[&str], _) = if cfg!(target_os = "macos") {
+        (&["-dynamiclib"], "dylib")
+    } else {
+        // See interpose.h.
+        (
+            &["-shared", "-fPIC", "-D_GNU_SOURCE", "-U_FORTIFY_SOURCE"],
+            "so",
+        )
+    };
+    let library = scratch_for_process(name).join(format!("{name}.{suffix}"));
     let status = std::process::Command::new("cc")
-        .args(["-dynamiclib", "-O1", "-Wall", "-Werror", "-o"])
+        .args(kind)
+        .args(["-O1", "-Wall", "-Werror", "-o"])
         .args([&library, &source])
         .status()
         .expect("run cc");
@@ -61,12 +77,11 @@ pub fn interposer(name: &str) -> PathBuf {
 
 /// Have a program load an [`interposer`], besides those it already loads.
 pub fn insert(command: &mut std::process::Command, library: &Path) {
-    let key = "DYLD_INSERT_LIBRARIES";
-    let before = command.get_envs().find(|(k, _)| *k == key);
+    let before = command.get_envs().find(|(k, _)| *k == PRELOAD);
     let mut libraries = library.as_os_str().to_owned();
     if let Some((_, Some(others))) = before {
         libraries.push(":");
         libraries.push(others);
     }
-    command.env(key, libraries);
+    command.env(PRELOAD, libraries);
 }

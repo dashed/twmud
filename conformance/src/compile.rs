@@ -50,10 +50,12 @@ fn run(command: &mut Command) -> String {
     text
 }
 
-/// `tw` links this library into the server that players run. It does nothing until `tw` asks.
+/// On macOS, `tw` links this library into the server that players run. It does nothing until
+/// `tw` asks.
 const TIME_TRAVEL: &str = "libtwtime.dylib";
 
 /// make variables for this machine: `src/Makefile` is for GNU/Linux.
+#[cfg(target_os = "macos")]
 fn variables(build: Build) -> Vec<String> {
     let sdk = run(Command::new("xcrun").arg("--show-sdk-path"));
     let mut flags = format!(
@@ -72,6 +74,28 @@ fn variables(build: Build) -> Vec<String> {
         "SYMBOLS=-g".into(),
         format!("SYS_CFLAGS={flags}"),
         format!("LIBRARIES=-Wl,-needed_library,{TIME_TRAVEL}"),
+    ]
+}
+
+/// The same with g++ and glibc. glibc marks the pointers that memcpy takes as never null and
+/// macOS does not, so UBSan would report here, and not on macOS, mob programs copying 0 bytes
+/// from a null pointer (`Variable::SetData` in varfunc.h).
+#[cfg(not(target_os = "macos"))]
+fn variables(build: Build) -> Vec<String> {
+    let mut flags = "-pipe -std=gnu++98 -Wno-write-strings".to_owned();
+    flags += match build {
+        Build::Normal | Build::OldSaveOrder => " -O",
+        Build::Sanitize => {
+            " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined \
+             -fno-sanitize=nonnull-attribute -fno-omit-frame-pointer"
+        }
+    };
+    vec![
+        "CC=g++".into(),
+        "LD=g++".into(),
+        "SYMBOLS=-g".into(),
+        format!("SYS_CFLAGS={flags}"),
+        "LIBRARIES=-lcrypt".into(),
     ]
 }
 
@@ -118,21 +142,23 @@ pub fn server(build: Build) -> PathBuf {
             .current_dir(&staging)
             .env("GIT_CEILING_DIRECTORIES", &builds));
     }
-    let mut cc = Command::new("cc");
-    if build == Build::Sanitize {
-        cc.arg("-DTW_SANITIZE"); // it then leaves malloc alone
+    if cfg!(target_os = "macos") {
+        let mut cc = Command::new("cc");
+        if build == Build::Sanitize {
+            cc.arg("-DTW_SANITIZE"); // it then leaves malloc alone
+        }
+        run(cc
+            .args(["-std=gnu11", "-O1", "-g", "-dynamiclib", "-lc++"])
+            .args(["-install_name", &format!("@loader_path/{TIME_TRAVEL}")])
+            .args(["-o", TIME_TRAVEL])
+            .arg(&time_travel)
+            .current_dir(staging.join("src")));
     }
-    run(cc
-        .args(["-std=gnu11", "-O1", "-g", "-dynamiclib", "-lc++"])
-        .args(["-install_name", &format!("@loader_path/{TIME_TRAVEL}")])
-        .args(["-o", TIME_TRAVEL])
-        .arg(&time_travel)
-        .current_dir(staging.join("src")));
     run(Command::new("make")
         .args(["-j6", "thievesworld"])
         .args(&variables)
         .current_dir(staging.join("src")));
-    if build == Build::Sanitize {
+    if build == Build::Sanitize && cfg!(target_os = "macos") {
         // Line numbers for the reports. The binary itself only names the object files, by
         // the path they are about to lose.
         run(Command::new("dsymutil").arg(staging.join("src/thievesworld")));
