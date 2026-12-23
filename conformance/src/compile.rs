@@ -127,11 +127,27 @@ pub fn driver(name: &str, build: Build) -> PathBuf {
     program
 }
 
+/// The checkout that `tw` builds [`Build::Players`] from: this one, by links, but with a
+/// `build/` of its own. Somebody may be playing on the server in the `build/` of this one.
+fn players() -> PathBuf {
+    let checkout = repo().join("target/conformance/players");
+    fs::create_dir_all(&checkout).unwrap();
+    for part in ["src", "compat", "runner"] {
+        match std::os::unix::fs::symlink(repo().join(part), checkout.join(part)) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("a link to {part}: {e}")
+            }
+            _ => {}
+        }
+    }
+    checkout
+}
+
 /// The patched sources and headers that [`server`] was built from.
 pub fn sources(build: Build) -> PathBuf {
     let server = server(build);
     match build {
-        Build::Players => build_dir(repo(), Variant::Normal).join("stage"),
+        Build::Players => build_dir(&players(), Variant::Normal).join("stage"),
         _ => server.parent().unwrap().to_owned(),
     }
 }
@@ -144,7 +160,7 @@ pub fn server(build: Build) -> PathBuf {
     if build == Build::Players {
         let variant = Variant::Normal;
         let built = Toolchain::detect(variant)
-            .and_then(|tools| tw::compile::build(repo(), variant, &tools, &|_| {}));
+            .and_then(|tools| tw::compile::build(&players(), variant, &tools, &|_| {}));
         return built.unwrap_or_else(|e| panic!("tw build: {e}")).binary;
     }
 
