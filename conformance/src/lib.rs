@@ -2,6 +2,7 @@
 
 pub mod compile;
 pub mod fileops;
+pub mod inventory;
 pub mod playable;
 pub mod save;
 pub mod server;
@@ -54,7 +55,12 @@ pub const PRELOAD: &str = "LD_PRELOAD";
 
 /// Build `interpose/NAME.c`, a library that [`PRELOAD`] loads into a server.
 pub fn interposer(name: &str) -> PathBuf {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("interpose/{name}.c"));
+    compile_interposer(name, "c", "cc", &[])
+}
+
+/// Build the library `interpose/NAME.SUFFIX` with `compiler` and more `options`.
+fn compile_interposer(name: &str, suffix: &str, compiler: &str, options: &[&str]) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("interpose/{name}.{suffix}"));
     let (kind, suffix): (&[&str], _) = if cfg!(target_os = "macos") {
         (&["-dynamiclib"], "dylib")
     } else {
@@ -65,12 +71,14 @@ pub fn interposer(name: &str) -> PathBuf {
         )
     };
     let library = scratch_for_process(name).join(format!("{name}.{suffix}"));
-    let status = std::process::Command::new("cc")
+    let status = std::process::Command::new(compiler)
         .args(kind)
-        .args(["-O1", "-Wall", "-Werror", "-o"])
+        .args(["-O1", "-Wall", "-Werror"])
+        .args(options)
+        .arg("-o")
         .args([&library, &source])
         .status()
-        .expect("run cc");
+        .unwrap_or_else(|e| panic!("run {compiler}: {e}"));
     assert!(status.success(), "could not build {}", source.display());
     library
 }

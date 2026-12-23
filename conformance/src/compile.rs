@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
+use tw::compile::{Toolchain, Variant, build_dir};
+
 use crate::repo;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -19,6 +21,8 @@ pub enum Build {
     /// Only the patches before 0014, which changed the order in which a save replaces the
     /// last one, and one that it needs to start.
     OldSaveOrder,
+    /// The server that players run, built by `tw` itself.
+    Players,
 }
 
 /// The files in `dir` with one of these extensions or names, in order.
@@ -64,6 +68,7 @@ fn variables(build: Build) -> Vec<String> {
     );
     flags += match build {
         Build::Normal | Build::OldSaveOrder => " -O",
+        Build::Players => unreachable!("tw chooses"),
         Build::Sanitize => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer"
         }
@@ -85,6 +90,7 @@ fn variables(build: Build) -> Vec<String> {
     let mut flags = "-pipe -std=gnu++98 -Wno-write-strings".to_owned();
     flags += match build {
         Build::Normal | Build::OldSaveOrder => " -O",
+        Build::Players => unreachable!("tw chooses"),
         Build::Sanitize => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined \
              -fno-sanitize=nonnull-attribute -fno-omit-frame-pointer"
@@ -121,10 +127,26 @@ pub fn driver(name: &str, build: Build) -> PathBuf {
     program
 }
 
+/// The patched sources and headers that [`server`] was built from.
+pub fn sources(build: Build) -> PathBuf {
+    let server = server(build);
+    match build {
+        Build::Players => build_dir(repo(), Variant::Normal).join("stage"),
+        _ => server.parent().unwrap().to_owned(),
+    }
+}
+
 /// The server, built if there is no build of these sources yet.
 pub fn server(build: Build) -> PathBuf {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+
+    if build == Build::Players {
+        let variant = Variant::Normal;
+        let built = Toolchain::detect(variant)
+            .and_then(|tools| tw::compile::build(repo(), variant, &tools, &|_| {}));
+        return built.unwrap_or_else(|e| panic!("tw build: {e}")).binary;
+    }
 
     let sources = list(&repo().join("src"), &["c", "h", "Makefile"]);
     let mut patches = list(&repo().join("compat"), &["patch"]);

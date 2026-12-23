@@ -22,6 +22,9 @@ REPLAY_SECONDS=600 cargo test -p conformance -- --nocapture a_replay_repeats_the
 # More generated rewinds: seeds 4 to 9, which add the SIGKILL crashes
 TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 
+# Bring inventory.tsv up to date after a change that is meant
+INVENTORY_UPDATE=1 cargo test -p conformance inventory::the_list
+
 # Two players type anything for ten minutes; then the shortest session for each problem
 PLAY_SECONDS=600 cargo test -p conformance -- --ignored --nocapture play_finds_no_bug
 PLAY_REPLAY=SEED:N cargo test -p conformance -- --ignored --nocapture play_finds_no_bug
@@ -56,6 +59,7 @@ need `everystate`.
 | `passwords` | With the server option `-n` (`tw serve --no-passwords`), the name of a character that has a save leads to the menu without a password being asked for, and back into the game, also without one, when somebody plays the character (who is then cut off) or it is link-dead. The password in the save stays byte for byte as it was, after a save and after a clean stop, also when nobody knows it. A new character still chooses a password, which works without `-n`; a name that somebody is still making a character with is not handed over. With and without `-n`, a web request (its first line has a '/') is closed before a later line can open a character, also when that first line is longer than the server takes and is cut; a mistyped name is asked for again. The server refuses `-n` with `-b 0.0.0.0`. Without `-n`, the password is asked for, also to take over, and a wrong one is refused | the rules for patch 0060; without `-n`, what the server asked before it |
 | `gmcp` | A client whose connection takes a part of what the server writes, or nothing for a while, still gets every GMCP message whole, with no other text inside one, and the last message names the room it is in. One that takes nothing for 120 pulses is dropped, not earlier; until then the server answers others as before, and the character can be taken up again | each message must be one that the server has, with sound JSON; the rooms are the world's; the sanitizers |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
+| `inventory` | `inventory.tsv` lists every command, special procedure, program and zone reset of the server as it is, and what each prefix of a command selects; the sanitizer build and the one that `tw` makes for players have the same. An entry that goes, comes, changes or moves is named. The tests that the list gives as evidence exist, and run by default on Linux | the tables of a server that has booted, read by `interpose/inventory.cc` |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
 `supervisor` replaces the game server with `src/bin/stand-in-server.rs`, which ends, hangs or
@@ -206,3 +210,38 @@ The order of carried items turns round at each login, because loading puts each 
 of the others. Two logins restore it.
 
 A test marked `#[ignore]` names a bug that is not fixed yet. Remove the mark with the fix.
+
+## The inventory
+
+[inventory.tsv](inventory.tsv) is everything that the server answers to or does by itself, and how
+far the tests cover each. It is what a port of the server is measured against. One row is one
+entry, and its kind and name say which: 11 indices belong to two commands each, and the handler
+`do_action` to 195.
+
+| Column | What it says |
+|---|---|
+| `kind`, `name` | Commands are in the order of the game's table, which decides what a short word selects. |
+| `index` | The number that a handler gets. Some look at it, and so do special procedures. |
+| `handler` | The function of the server. |
+| `posture`, `level`, `privilege` | The least that a character needs. A privilege is a group of commands that `wizset` gives. |
+| `from` | The shortest beginning that selects the command; so does every longer one. `kiss` has `k` and `kill` has `kill`, so `ki` is kiss. Every prefix of a name follows from this column, and `conformance::inventory::prefixes` gives them. |
+| `where` | The monsters, items, rooms or zones that have it, by number, or the file in `src/` with the patches applied. |
+| `coverage` | `unobserved`; `characterized`, when a test compares what it does with what is expected; `compared`, when a test compares the C++ server with another; `rust`, when the Rust server does it; `changed` or `retired` on purpose, with a note that says why. |
+| `evidence` | The tests that show it. They show what they do, not every way to use the command. |
+| `note` | Patches and known faults that concern it. |
+
+The build says which rows of these kinds there are: `command`, `script word` (a word that a
+program takes before the game looks for a command), and those that end in `special`, `program` or
+`reset`. A monster whose file does not say that it has a special procedure loses it when the first
+of its kind is made, so all kinds are made before the table is read.
+
+The rows of the other kinds are written by hand, from the source: `input` (what happens to a
+typed line, in order), `menu`, `loop` (what the game does by itself), `timer`, `save`, `client`
+and `operator`. For those the test checks that the function is in the server and the text in the
+file, and that the tests given as evidence exist, but it cannot see that a row is missing, nor
+that the test shows what the row says.
+
+The tables do not name the handler of a program or a reset, so that is written by hand too. A new
+kind of either gets a `?`, and the test fails until somebody fills it in.
+
+The list is of the Linux build, and is not checked on macOS.

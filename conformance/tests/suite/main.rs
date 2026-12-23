@@ -5,6 +5,7 @@ mod calendar;
 mod effects;
 mod game;
 mod gmcp;
+mod inventory;
 mod login;
 mod passwords;
 mod patch;

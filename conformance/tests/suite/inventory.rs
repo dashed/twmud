@@ -1,0 +1,277 @@
+//! `inventory.tsv` against the server that was built. The list is of the Linux build.
+#![cfg(target_os = "linux")]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::Write as _;
+use std::sync::OnceLock;
+
+use conformance::compile::{Build, sources};
+use conformance::inventory::{
+    COMMAND, Coverage, FACTS, Row, SWEEP, Tables, differences, functions, is_extracted, list,
+    parse, path, prefixes, tables, updated, updating, write,
+};
+use conformance::repo;
+
+const HOW: &str = "If the change is meant, run\n  \
+    INVENTORY_UPDATE=1 cargo test -p conformance inventory::the_list\n\
+    and look at the difference before you commit it.";
+
+/// Every command, special procedure, program and reset that the server has once it has booted
+/// is in the list as it is, and every other row still says something true.
+#[test]
+fn the_list_is_what_the_server_has() {
+    let built = tables(Build::Normal);
+    if updating() {
+        write(&updated(&list(), &built));
+    }
+    let list = list();
+    let mut problems = differences(&list, &built);
+    for row in &list {
+        let wrong = [wrong_source(row), wrong_evidence(row), wrong_note(row)];
+        problems.extend(
+            wrong
+                .iter()
+                .flatten()
+                .map(|w| format!("{}: {w}", row.key())),
+        );
+    }
+    assert!(
+        problems.is_empty(),
+        "{} differs from the server:\n{}\n\n{HOW}",
+        path().display(),
+        problems.join("\n")
+    );
+    summary(&list);
+}
+
+/// A handler that the server does not have, or a place in its source that is not there.
+fn wrong_source(row: &Row) -> Option<String> {
+    static FUNCTIONS: OnceLock<BTreeSet<String>> = OnceLock::new();
+    let handler = row.handler();
+    if row.coverage == Coverage::Retired || handler == "-" {
+        return None;
+    }
+    if !FUNCTIONS
+        .get_or_init(|| functions(Build::Normal))
+        .contains(handler)
+    {
+        return Some(format!("the server has no function {handler}"));
+    }
+    if is_extracted(&row.kind) {
+        return None;
+    }
+    // `FILE`, which has the handler, or `FILE: TEXT`.
+    let (file, text) = row
+        .place()
+        .split_once(": ")
+        .unwrap_or((row.place(), handler));
+    let source = fs::read(sources(Build::Normal).join(file)).unwrap_or_default();
+    let found = String::from_utf8_lossy(&source).contains(text);
+    (!found).then(|| format!("no {text:?} in the patched {file}"))
+}
+
+/// Evidence that is no test, or none that the default suite runs on Linux.
+fn wrong_evidence(row: &Row) -> Option<String> {
+    let wrong = |test: &String| {
+        let Some((module, name)) = test.split_once("::") else {
+            return test != SWEEP;
+        };
+        let file = repo().join(format!("conformance/tests/suite/{module}.rs"));
+        let source = fs::read_to_string(file).unwrap_or_default();
+        let runs = source
+            .split_once(&format!("\nfn {name}("))
+            .and_then(|(before, _)| before.rsplit_once("\n#[test]"))
+            .is_some_and(|(_, attributes)| {
+                !attributes.contains("fn ") && !attributes.contains("ignore")
+            });
+        // A command's handler must have run in the test, which makes this call to say so.
+        let says = row.kind != COMMAND || source.contains(&format!("shows_commands(\"{test}\")"));
+        !runs || !says || source.contains("#![cfg(target_os = \"macos\")]")
+    };
+    let test = row.evidence.iter().find(|t| wrong(t))?;
+    Some(format!(
+        "its evidence {test} is no test of the default suite, or does not call shows_commands"
+    ))
+}
+
+/// A patch that is not there.
+fn wrong_note(row: &Row) -> Option<String> {
+    let mut patches = row
+        .note
+        .split_whitespace()
+        .filter(|w| w.contains("compat/"));
+    let gone = patches.find(|w| !repo().join(w.trim_matches(['(', ')', ',', ';'])).is_file())?;
+    Some(format!("its note names {gone}, which is not there"))
+}
+
+/// What is not covered, on the terminal of every run: not with `println!`, which the test
+/// program only shows when a test fails.
+fn summary(list: &[Row]) {
+    let mut kinds: BTreeMap<&str, BTreeMap<Coverage, usize>> = BTreeMap::new();
+    for row in list {
+        *kinds
+            .entry(&row.kind)
+            .or_default()
+            .entry(row.coverage)
+            .or_default() += 1;
+    }
+    let ran =
+        |r: &&Row| r.coverage == Coverage::Unobserved && r.evidence.iter().any(|e| e == SWEEP);
+    let mut text = String::from("\n");
+    for (kind, counts) in kinds {
+        let counts: Vec<String> = counts.iter().map(|(c, n)| format!("{n} {c}")).collect();
+        text += &format!("inventory: {kind}: {}\n", counts.join(", "));
+    }
+    let ran = list.iter().filter(ran).count();
+    text += &format!("inventory: the sweep ran {ran} of the unobserved commands\n");
+    std::io::stderr().write_all(text.as_bytes()).unwrap();
+}
+
+/// The sanitizer build and the one that `tw` makes for players have the same tables.
+#[test]
+fn every_build_has_the_same_tables() {
+    let normal = tables(Build::Normal);
+    for build in [Build::Sanitize, Build::Players] {
+        let other = tables(build);
+        let problems = differences(&normal.rows, &other);
+        assert!(problems.is_empty(), "{build:?}:\n{}", problems.join("\n"));
+        assert_eq!(normal, other, "{build:?}");
+    }
+}
+
+/// The tables of a server that has exactly what is in `list`.
+fn server_of(list: &[Row]) -> Tables {
+    Tables {
+        rows: list
+            .iter()
+            .filter(|r| is_extracted(&r.kind) && r.coverage != Coverage::Retired)
+            .cloned()
+            .collect(),
+        prefixes: prefixes(list),
+    }
+}
+
+/// The list and the tables after a change to the row `key`.
+fn changed(key: &str, change: impl FnOnce(&mut Vec<Row>, usize)) -> Vec<String> {
+    let list = list();
+    let mut rows = list.clone();
+    let at = rows.iter().position(|r| r.key() == key).unwrap();
+    change(&mut rows, at);
+    differences(&list, &server_of(&rows))
+}
+
+/// Whichever entry disappears or appears, the difference names it.
+#[test]
+fn every_entry_is_missed() {
+    let list = list();
+    let whole = server_of(&list);
+    assert!(whole.rows.len() > 700);
+    assert_eq!(differences(&list, &whole), Vec::<String>::new());
+    let all = |what: &str| -> Vec<String> {
+        let keys = whole.rows.iter().map(Row::key);
+        keys.map(|key| format!("{key}: {what} the server"))
+            .collect()
+    };
+    let empty = Tables {
+        rows: Vec::new(),
+        prefixes: whole.prefixes.clone(),
+    };
+    assert_eq!(differences(&list, &empty), all("gone from"));
+    let mut new = differences(&[], &whole);
+    new.truncate(whole.rows.len());
+    assert_eq!(new, all("new in"));
+}
+
+/// Two commands have the index 454, `mpstat` and `autosplit`: without one, the index is still
+/// there.
+#[test]
+fn a_change_to_a_command_is_named() {
+    let index = |rows: &[Row]| rows.iter().filter(|r| r.facts[0] == "454").count();
+    assert_eq!(index(&list()), 2);
+    let gone = changed("command mpstat", |rows, at| {
+        rows.remove(at);
+        assert_eq!(index(rows), 1);
+    });
+    assert_eq!(gone[0], "command mpstat: gone from the server");
+    assert_eq!(gone.iter().filter(|p| p.starts_with("command")).count(), 1);
+
+    // Another handler is a change of the same command, not another command.
+    let handler = changed("command look", |rows, at| {
+        rows[at].facts[1] = "do_see".into()
+    });
+    assert_eq!(
+        handler,
+        ["command look: handler is do_see, and was do_look"]
+    );
+
+    let changes = [
+        ("index", "511"),
+        ("posture", "Dead"),
+        ("level", "7"),
+        ("privilege", "high"),
+    ];
+    for (fact, value) in changes {
+        let n = FACTS.iter().position(|f| *f == fact).unwrap();
+        let found = changed("command kill", |rows, at| rows[at].facts[n] = value.into());
+        assert_eq!(found.len(), 1, "{found:?}");
+        let start = format!("command kill: {fact} is {value}, and was ");
+        assert!(found[0].starts_with(&start), "{found:?}");
+    }
+
+    // `ki` selects kiss. Were kill before it, `ki` would select that.
+    let order = changed("command kill", |rows, at| {
+        let mut kill = rows.remove(at);
+        kill.facts[5] = "k".into();
+        rows.insert(0, kill);
+        let kiss = rows.iter_mut().find(|r| r.name == "kiss").unwrap();
+        kiss.facts[5] = "kis".into();
+    });
+    for part in [
+        "command kill: now comes before command north",
+        "the word ki: selects kill, and was kiss",
+    ] {
+        assert!(order.iter().any(|p| p == part), "{order:?}");
+    }
+}
+
+/// A claim without a test, or a change without a reason, is not a list.
+#[test]
+fn a_row_that_claims_too_much_is_refused() {
+    let text = fs::read_to_string(path()).unwrap();
+    let look = text
+        .lines()
+        .find(|l| l.starts_with("command\tlook\t"))
+        .unwrap();
+    let cells: Vec<&str> = look.split('\t').collect();
+    let with = |coverage: &str, evidence: &str, note: &str| {
+        let row = [&cells[..9], &[coverage, evidence, note]].concat();
+        parse(&text.replace(look, &row.join("\t")))
+    };
+    assert!(with("characterized", "game::a_test", "-").is_ok());
+    assert!(with("unobserved", SWEEP, "-").is_ok());
+    for (coverage, evidence, note, why) in [
+        (
+            "characterized",
+            "-",
+            "-",
+            "characterized, but no test shows it",
+        ),
+        ("compared", SWEEP, "-", "compared, but no test shows it"),
+        ("rust", "-", "-", "rust, but no test shows it"),
+        (
+            "unobserved",
+            "game::a_test",
+            "-",
+            "unobserved, but a test shows it",
+        ),
+        ("retired", "-", "-", "retired, but no note says why"),
+        ("changed", "-", "-", "changed, but no note says why"),
+        ("seen", "-", "-", "no coverage is called \"seen\""),
+    ] {
+        let wrong = with(coverage, evidence, note).unwrap_err();
+        assert!(wrong.contains(why), "{wrong}");
+    }
+    let twice = parse(&format!("{text}{look}\n")).unwrap_err();
+    assert!(twice.contains("command look is there twice"), "{twice}");
+}
