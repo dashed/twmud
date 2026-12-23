@@ -11,6 +11,10 @@ Thieves' World is a text multiplayer game (a MUD). The game server is the C++
 program in `src/` and the world and player data are in `lib/`. The `tw` tool in
 `runner/` builds the server, runs it on your machine and connects you to it.
 
+The game is being ported to Rust, one rule at a time. `rules/` holds the rules
+that are done. The server does not use them yet: it is all C++, and the tests in
+`conformance/` check that each rule in `rules/` decides as the server does.
+
 You need the Xcode command line tools (`xcode-select --install`, for `make` and
 the C++ compiler) and Rust 1.89 or newer. `tw sandbox` also uses Homebrew's
 `llvm` if it is installed (`brew install llvm`), for leak detection.
@@ -471,9 +475,9 @@ Five jobs run side by side:
 - **Models**: `spock fmt --check` and `spock check` on `spec/`, and the login
   statechart with everystate. `Login.cfg` must hold, and every other
   configuration must break the rule that its "Breaks" comment names.
-- **Conformance**: the tests in `conformance/` that Linux can run. The job's
-  summary says how many ran, and names each test that was left out, with the
-  reason.
+- **Conformance**: the tests in `conformance/` that Linux can run, among them
+  those that compare `rules/` with the C++ server. The job's summary says how
+  many ran, and names each test that was left out, with the reason.
 
 When a job fails, the build logs and the servers' logs are kept for 7 days
 with the run. Saves and recordings never are: logs and files of a run are

@@ -9,6 +9,7 @@ mod login;
 mod passwords;
 mod patch;
 mod play;
+mod position;
 mod replay;
 mod roundtrip;
 mod runtime;

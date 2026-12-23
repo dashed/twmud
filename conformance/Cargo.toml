@@ -32,4 +32,5 @@ libc = "0.2"
 tw = { path = "../runner" }
 
 [dev-dependencies]
+rules = { path = "../rules" }
 spock_trace = "0.18.0"
