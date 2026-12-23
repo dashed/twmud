@@ -45,8 +45,8 @@ need `everystate`.
 | `supervisor` | A real `tw serve` does what `spec/supervisor.spock` says after each of 240 steps: starts, crashes, hangs, reboots, stop signals, kills, a second `tw` on the same directory, too much memory | the model `driven`, checked with `spock test`, which also picks the steps; and `trace_design`, against what `tw` logs of itself |
 | `game` | A mortal with a race that is not for players is as strong as a human; `@set race` refuses races the character cannot have; a gift to the orc lattimore changes him, not the giver; `create` makes rooms only inside the world, and at most 13,500 | the descriptions of patches 0053, 0054, 0055, 0057 and 0058, without which these fail |
 | `effects` | After one, two or three logins, each timed effect in a save counts exactly once. When it wears off, is dispelled, or the character was away 24 hours, what it changed is as it was without it, and not after a little less than 24 hours. Race flags and worn items count as well, and a spell kept up with mana is not saved | a twin without the effects on the same server, read with a god's `stat` and in the next save |
-| `effects`, menu (ignored until patch 0061) | After `quit`, and after a death, 1 at the menu gives what 0, a new connection, a login and 1 give: each saved effect once, the same items, and in the next save the same; a spell kept up with mana has ended in both | a twin without the effects, and the same character that logs in again, on the same server |
-| `effects`, flags (ignored until patch 0062) | For every race with flags of its own, two effects and two worn items give the race's flag, another flag, or both. As they end or come off, in every order, a flag stays while the race or anything left gives it, and goes with the last. An attack takes invisibility away, also from a character who wears a ring of invisibility, and it does not come back at the kill, at a save, when another item comes off or when another effect ends | the race's flags (`reset_char`), the effects that `stat` still lists and the items still worn |
+| `effects`, menu (ignored until patch 0061) | After `quit` or renting, 1 or 6 at the menu gives what 0, a new connection, a login and 1 give: each saved effect once with the time it had left, the same items, and in the next save the same; a spell kept up with mana has ended. After a death, by a god or a death trap, 1 gives no effects, as before. What keeps the effects reaches no other character: not the next login on a new connection, nor a character deleted at the menu and made again | the same character that leaves the menu and logs in again, on the same server; for the dead, one without effects or items |
+| `effects`, flags (ignored until patch 0062) | For every race with flags of its own, two effects and two worn items give the race's flag, another flag, or both; so do they for a resistance, an immunity and a susceptibility, which no race gives. As they end or come off, in every order, a bit stays while the race or anything left gives it, and goes with the last. An attack takes invisibility away, also from a character who wears a ring of invisibility, and it does not come back at the kill, at a save, when another item comes off or when another effect ends. Monsters are as before: a ring that gave a monster a flag of its own takes it away when it comes off | the race's flags (`reset_char`), the effects that `stat` still lists and the items still worn |
 | `passwords` | With the server option `-n` (`tw serve --no-passwords`), the name of a character that has a save leads to the menu without a password being asked for, and back into the game, also without one, when somebody plays the character (who is then cut off) or it is link-dead. The password in the save stays byte for byte as it was, after a save and after a clean stop, also when nobody knows it. A new character still chooses a password, which works without `-n`; a name that somebody is still making a character with is not handed over. With and without `-n`, a web request (its first line has a '/') is closed before a later line can open a character, also when that first line is longer than the server takes and is cut; a mistyped name is asked for again. The server refuses `-n` with `-b 0.0.0.0`. Without `-n`, the password is asked for, also to take over, and a wrong one is refused | the rules for patch 0060; without `-n`, what the server asked before it |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
@@ -110,15 +110,18 @@ are left out of what it must leave. The effects avoid flags that stop a player o
 next command ends, and two things on one character never give the same flag, because ending
 one clears the flag even when another still gives it. Each run makes three cases.
 
-The menu test takes four copies of one character with effects and items: two quit, two are
-killed by a god. One of each chooses 1 at once, the other leaves with 0 and logs in again.
-The flags test does the opposite of `effects`: it gives one flag from several places. Its
-effects last one and three game hours, so that they end between the items that the player
-takes off, in an order drawn for each character; `stat` tells which effects are still listed,
-and the flags it shows must be those of the race and of what is left. The invisible
-character attacks a monster that dies at the first blow, in the arena next to the quiet room.
-Before patch 0062, the kill writes the save, and `write_player` takes every worn item off
-and puts it on again, which gives the ring's flag back.
+The menu test takes copies of one character with effects and items. Three quit and three
+rent from a receptionist that the god loads into the quiet room; of each three, one chooses
+1 at once, one 6 and the first town, and one leaves with 0 and logs in again. The time left
+is compared in the saves, before and after: a game hour may pass in between, the same for
+each effect. Two more die, one killed by the god and one in a death trap that the test puts
+next to the arena. The flags test does the opposite of `effects`: it gives one bit from
+several places. Its effects last one and three game hours, so that they end between the
+items that the player takes off, in an order drawn for each character; `stat` tells which
+effects are still listed, and the flags it shows must be those of the race and of what is
+left. The invisible character attacks a monster that dies at the first blow, in the arena
+next to the quiet room. Before patch 0062, the kill writes the save, and `write_player`
+takes every worn item off and puts it on again, which gives the ring's flag back.
 
 `replay` records sessions of `play` of up to 12 lines with `tw serve --record`, whose pulses
 take a quarter of a second, and replays them with `tw replay`. A replay writes to nobody, so
