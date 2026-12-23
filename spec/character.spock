@@ -1,0 +1,954 @@
+// The copies of one character: the save, the body in the world, and what each connection has read.
+//
+// Source: the original C++ source, commit 8ed2c2a, with the patches in compat/ up to 0076. Each step
+// says where it is in the original.
+//
+// Three things can hold a character at the same time. The save in players.d is there from the first
+// save to the deletion. A body in the world is made from it by `enter_game` (interpreter.c:1717), or
+// by a god's `load player` (act.wizard.c:4226). And a connection reads the player part of the save
+// when a name is typed (interpreter.c:597 and :623), long before it plays, and has a character at the
+// menu after a quit. Which of them counts is the question here. A copy that is used after the
+// character went on elsewhere brings back what they no longer have. The answer of patch 0076 is that
+// the body counts, and without one the save.
+//
+// Three kinds of things stand for all that a save holds, and there is one of each:
+//   gold   in the hand or in the bank. A login reads it at the name, with skills, effects and so on
+//   exp    the experience, read with it, which a death takes and a resurrection gives back
+//   items  what is read only on entering: items, and aliases
+// So a rule can say that nothing is there twice, and that nothing is gone.
+//
+// Writers of each field:
+//   save     a save in play, leaving, a death, entering, making and deleting; `chpwd` and the spell;
+//            and since patch 0076 a new password at the menu, and the auction
+//   body     entering, `load player`, and all that happens in play
+//   stage    what a player types at the login and the menu, and the end of a connection
+//   copy     a name, a password, the menu, a quit and a death
+//   others, bet, corpse   play, the auction, a death and a resurrection
+//
+// Where other models begin: spec/login/Login.tla says who may play which character, with several
+// characters and the master password. spec/save.spock says how one save reaches the disk. Here a save
+// is one step that does not fail, and a crash saves everybody who is in the world.
+//
+// Left out: rent, which takes gold on purpose; the description, which the menu changes as it does the
+// password; a character that is being made, whose name no other connection gets past
+// (interpreter.c:587); a second death before the resurrection; and another shape. A character in
+// another shape has two bodies, but their things are with one of them, and saving, dying and
+// reconnecting find both.
+
+// Connections.
+type Conn;
+
+type Password;
+
+// What a resurrection of somebody who is not in the world changes: the copy of a connection that has
+// them, which is then saved (magic.c:2239); the save, and then each copy in the same way (patch 0074);
+// or the save alone (patch 0076).
+type Raising =
+    | TheCopy
+    | SaveAndCopies
+    | TheSave
+
+const RAISING: Raising;
+// true: the save is read again when the password is typed, and has the password that opens.
+const LOGIN_READS_AGAIN: Bool;
+// true: also when the one who types it takes over from another connection.
+const TAKING_OVER_READS_AGAIN: Bool;
+// true: entering takes the whole character from the save, and not only the items.
+const ENTERING_READS_AGAIN: Bool;
+// true: a password that is changed at the menu goes into the save at once, and not only on entering.
+const MENU_CHANGES_THE_SAVE: Bool;
+// true: `load player` refuses a character whom somebody has at the menu.
+const LOAD_ASKS_THE_MENU: Bool;
+// true: the auction pays somebody who is at the menu into their save.
+const PAYS_THE_SAVE: Bool;
+// false: only what players can do by themselves.
+const GODS: Bool;
+
+// What a god can see of a character in the world. Two of a thing would be a copy of it.
+struct Things {
+    gold: 0..=2,
+    exp: 0..=2,
+    items: 0..=2,
+}
+
+// What only a save shows.
+struct Account {
+    bank: 0..=2,
+    password: Password,
+}
+
+// What a connection has of a character that it does not play. It never has the items: a login has not
+// read them, and `extract_char` took them away.
+struct Copy {
+    gold: 0..=2,
+    exp: 0..=2,
+    account: Account,
+    // The password was changed at the menu, and entering is to make that final.
+    changed: Bool,
+}
+
+type Stage =
+    | Closed
+    // Asked for the password. If another connection had the name, this one takes over, and closes the
+    // others when it is let in (CON_PWDCSCKT).
+    | AtPassword { takes_over: Bool }
+    | AtMenu
+    | Playing
+
+fn read(things: Option<Things>, account: Option<Account>) -> Option<Copy> {
+    match (things, account) {
+        (Some(has), Some(account)) => Some(Copy {
+            gold: has.gold,
+            exp: has.exp,
+            account,
+            changed: false,
+        }),
+        _ => None,
+    }
+}
+
+struct State {
+    // None: there is no such character, or no longer.
+    save: Option<Things>,
+    account: Option<Account>,
+    // Played by whoever is Playing. If nobody is, their line dropped, or a god loaded them.
+    body: Option<Things>,
+    body_account: Option<Account>,
+    // Somebody came into the world who was there already.
+    two_bodies: Bool,
+    stage: Map<Conn, Stage>,
+    copy: Map<Conn, Option<Copy>>,
+    // What others have of the gold and the items. They take what was in the corpse too.
+    others: (0..=2, 0..=2),
+    // The auction has the gold, as a bid of this character.
+    bet: Bool,
+    // There is a corpse that can be raised.
+    corpse: Bool,
+    // How much there should be. A deletion and a lost auction take it away for good.
+    #gold: 0..=2,
+    #exp: 0..=1,
+    #items: 0..=2,
+    // The password that the player was last told is theirs.
+    #known: Option<Password>,
+    // A login refused somebody who typed that password, or let them in with another.
+    #misjudged: Bool,
+}
+
+impl State {
+    action init() -> State {
+        let password = one_of({p for p: Password});
+        State {
+            save: Some(Things { gold: 1, exp: 1, items: 1 }),
+            account: Some(Account { bank: 0, password }),
+            body: None,
+            body_account: None,
+            two_bodies: false,
+            stage: {c -> Closed for c: Conn},
+            copy: {c -> None for c: Conn},
+            others: (0, 0),
+            bet: false,
+            corpse: false,
+            #gold: 1,
+            #exp: 1,
+            #items: 1,
+            #known: Some(password),
+            #misjudged: false,
+        }
+    }
+
+    // ---- Coming ----
+
+    // A name is typed (CON_NME, interpreter.c:576), and there is a save.
+    action type_name(self, c: Conn) -> State {
+        require self.stage[c] == Closed && self.save != None;
+        let takes_over = exists d: Conn {
+            self.stage[d] != Closed
+        };
+        Self {
+            ..self,
+            stage: self.stage.update(c, AtPassword { takes_over }),
+            copy: self.copy.update(c, self.read()),
+        }
+    }
+
+    // A password is typed (CON_PWDNRM, interpreter.c:661, and CON_PWDCSCKT, :789). Whoever is let in
+    // gets the body that nobody plays (Reconnect, :702), or else the menu.
+    action type_password(self, c: Conn, p: Password) -> State {
+        require let AtPassword { takes_over } = self.stage[c];
+        let again = if takes_over { TAKING_OVER_READS_AGAIN } else { LOGIN_READS_AGAIN };
+        match if again { self.read() } else { self.copy[c] } {
+            // There is no save any more: it says so, and hangs up.
+            None => Self {
+                ..self,
+                stage: self.stage.update(c, Closed),
+                copy: self.copy.update(c, None),
+            },
+            Some(copy) => {
+                let right = p == copy.account.password;
+                let ends = {d for d: Conn if right && takes_over && d != c};
+                let stage = self.closed(ends);
+                let free = self.body != None
+                && all d: Conn {
+                    stage[d] != Playing
+                };
+                let next = if !right {
+                    // One more try, but none for whoever would take over.
+                    if takes_over { Closed } else { self.stage[c] }
+                } else if free {
+                    Playing
+                } else {
+                    AtMenu
+                };
+                let has = match next {
+                    AtMenu => Some(copy),
+                    AtPassword { .. } => self.copy[c],
+                    Closed | Playing => None,
+                };
+                let lost = self.loses_the_bet(ends);
+                Self {
+                    ..self,
+                    save: if self.plays(ends) { self.body } else { self.save },
+                    account: if self.plays(ends) { self.body_account } else { self.account },
+                    stage: stage.update(c, next),
+                    copy: self.without(ends).update(c, has),
+                    bet: self.bet && !lost,
+                    #gold: if lost { self.#gold - 1 } else { self.#gold },
+                    #misjudged: self.#misjudged || right != (Some(p) == self.#known),
+                }
+            },
+        }
+    }
+
+    // 1 or 6 at the menu (`enter_game`, interpreter.c:1717). It saves at once.
+    action enter(self, c: Conn) -> State {
+        require self.stage[c] == AtMenu;
+        require let Some(copy) = self.copy[c];
+        match (self.save, self.account) {
+            (Some(save), Some(account)) => {
+                let (things, account) = if ENTERING_READS_AGAIN {
+                    (save, account)
+                } else {
+                    (Things { gold: copy.gold, exp: copy.exp, items: save.items }, copy.account)
+                };
+                Self {
+                    ..self,
+                    save: Some(things),
+                    account: Some(account),
+                    body: Some(things),
+                    body_account: Some(account),
+                    two_bodies: self.body != None,
+                    stage: self.stage.update(c, Playing),
+                    copy: self.copy.update(c, None),
+                    #known: if copy.changed { Some(copy.account.password) } else { self.#known },
+                }
+            },
+            // It cannot be read: it says so, and hangs up (patch 0061).
+            _ => Self {
+                ..self,
+                stage: self.stage.update(c, Closed),
+                copy: self.copy.update(c, None),
+            },
+        }
+    }
+
+    // 4 at the menu (CON_PWDNEW, interpreter.c:1661). It said "You must enter the game to make the
+    // change final", and since patch 0076 it is final at once.
+    action change_password(self, c: Conn, p: Password) -> State {
+        require self.stage[c] == AtMenu;
+        require let Some(copy) = self.copy[c];
+        let changed = fn(a: Account) {
+            Account {
+                ..a,
+                password: p,
+            }
+        };
+        let copy = Copy {
+            ..copy,
+            account: changed(copy.account),
+            changed: !MENU_CHANGES_THE_SAVE,
+        };
+        let s = Self {
+            ..self,
+            copy: self.copy.update(c, Some(copy)),
+        };
+        if MENU_CHANGES_THE_SAVE && self.save != None {
+            Self {
+                ..s,
+                account: self.account.map(changed),
+                #known: Some(p),
+            }
+        } else {
+            s
+        }
+    }
+
+    // 5 at the menu (CON_DELETE, interpreter.c:1501, and DelChar, recept.c:240).
+    action delete(self, c: Conn) -> State {
+        require self.stage[c] == AtMenu;
+        let (gold, items) = self.others;
+        Self {
+            ..self,
+            save: None,
+            account: None,
+            stage: self.closed({c}),
+            copy: self.without({c}),
+            bet: false,
+            corpse: false,
+            #gold: gold,
+            #exp: 0,
+            #items: items,
+            #known: None,
+        }
+    }
+
+    // Somebody makes a character with the free name, and is at the menu with it (CON_AUTH,
+    // interpreter.c:1411). While another connection has the name, nobody can.
+    action make(self, c: Conn, p: Password) -> State {
+        require self.save == None
+        && all d: Conn {
+            self.stage[d] == Closed
+        };
+        let account = Account { bank: 0, password: p };
+        let copy = Copy { gold: 0, exp: 1, account, changed: false };
+        Self {
+            ..self,
+            save: Some(Things { gold: 0, exp: 1, items: 0 }),
+            account: Some(account),
+            stage: self.stage.update(c, AtMenu),
+            copy: self.copy.update(c, Some(copy)),
+            #exp: 1,
+            #known: Some(p),
+        }
+    }
+
+    // ---- Leaving ----
+
+    // 0 at the menu, a lost line, or a window that is closed (close_socket, comm.c:684). A body stays
+    // in the world, and is saved. Whoever has a bid in the auction loses it.
+    action drop_line(self, c: Conn) -> State {
+        require self.stage[c] != Closed;
+        let lost = self.loses_the_bet({c});
+        Self {
+            ..self,
+            save: if self.plays({c}) { self.body } else { self.save },
+            account: if self.plays({c}) { self.body_account } else { self.account },
+            stage: self.closed({c}),
+            copy: self.without({c}),
+            bet: self.bet && !lost,
+            #gold: if lost { self.#gold - 1 } else { self.#gold },
+        }
+    }
+
+    // Quit, rent, check in, or a house (act.other.c:243, recept.c:636): a save, and then the menu.
+    // Whoever has a bid in the auction is refused.
+    action quit(self, c: Conn) -> State {
+        require self.stage[c] == Playing && !self.bet;
+        Self {
+            ..self.leave(self.body, self.body_account),
+            save: self.body,
+            account: self.body_account,
+        }
+    }
+
+    // A death (die, fight.c:1077, and raw_kill, :1012). The gold goes to the bank, and the items stay
+    // in the corpse, which others empty. A fight goes on when the line drops, and can kill too. That
+    // is left out, as it comes to the same as a death and then a dropped line.
+    action die(self) -> State {
+        require let Some(body) = self.body;
+        require let Some(account) = self.body_account;
+        require self.played() && body.exp == 1 && !self.corpse;
+        let dead = Some(Things { gold: 0, exp: 0, items: 0 });
+        let account = Some(Account {
+            ..account,
+            bank: account.bank + body.gold,
+        });
+        let (gold, items) = self.others;
+        Self {
+            ..self.leave(dead, account),
+            save: dead,
+            account,
+            others: (gold, items + body.items),
+            corpse: true,
+        }
+    }
+
+    // The server crashes, saves who is in the world (panic_save, act.other.c:1522), and starts again
+    // from those saves. A bid is gone with the auction, and a corpse unless nobody took anything from it.
+    action crash(self) -> State {
+        let corpse = one_of({false, self.corpse});
+        let in_world = self.body != None;
+        Self {
+            ..self,
+            save: if in_world { self.body } else { self.save },
+            account: if in_world { self.body_account } else { self.account },
+            body: None,
+            body_account: None,
+            stage: {c -> Closed for c: Conn},
+            copy: {c -> None for c: Conn},
+            bet: false,
+            corpse,
+            #gold: if self.bet { self.#gold - 1 } else { self.#gold },
+            #exp: if self.corpse && !corpse { 0 } else { self.#exp },
+        }
+    }
+
+    // ---- In the world ----
+
+    // They type `save`, or it is time for it.
+    action save_in_play(self) -> State {
+        require self.body != None && self.played();
+        Self {
+            ..self,
+            save: self.body,
+            account: self.body_account,
+        }
+    }
+
+    // They give their gold away, which saves them (do_give, act.obj1.c:857).
+    action give_gold(self) -> State {
+        require let Some(body) = self.body;
+        require self.played() && body.gold > 0;
+        let body = Some(Things {
+            ..body,
+            gold: body.gold - 1,
+        });
+        let (gold, items) = self.others;
+        Self {
+            ..self,
+            save: body,
+            account: self.body_account,
+            body,
+            others: (gold + 1, items),
+        }
+    }
+
+    // They get it back. That does not save them. Others do not see somebody whose line dropped, and give
+    // them nothing.
+    action get_gold(self) -> State {
+        require let Some(body) = self.body;
+        let (gold, items) = self.others;
+        require self.played() && gold > 0;
+        let body = Some(Things {
+            ..body,
+            gold: body.gold + 1,
+        });
+        Self {
+            ..self,
+            body,
+            others: (gold - 1, items),
+        }
+    }
+
+    // Giving items saves both.
+    action give_items(self) -> State {
+        require let Some(body) = self.body;
+        require self.played() && body.items > 0;
+        let body = Some(Things {
+            ..body,
+            items: body.items - 1,
+        });
+        let (gold, items) = self.others;
+        Self {
+            ..self,
+            save: body,
+            account: self.body_account,
+            body,
+            others: (gold, items + 1),
+        }
+    }
+
+    action get_items(self) -> State {
+        require let Some(body) = self.body;
+        let (gold, items) = self.others;
+        require self.played() && items > 0;
+        let body = Some(Things {
+            ..body,
+            items: body.items + 1,
+        });
+        Self {
+            ..self,
+            save: body,
+            account: self.body_account,
+            body,
+            others: (gold, items - 1),
+        }
+    }
+
+    // A bid takes the gold at once (do_auction, act.obj1.c:1330).
+    action bid(self) -> State {
+        require let Some(body) = self.body;
+        require self.played() && body.gold > 0;
+        Self {
+            ..self,
+            body:
+                Some(Things {
+                    ..body,
+                    gold: body.gold - 1,
+                }),
+            bet: true,
+        }
+    }
+
+    // Somebody bids more, and the auction gives the gold back (act.obj1.c:1328), also to somebody who
+    // died after the bid and is at the menu. A seller gets the price in the same way (:1549).
+    action outbid(self) -> State {
+        require self.bet;
+        let s = Self {
+            ..self,
+            bet: false,
+        };
+        match (self.body, self.save) {
+            (Some(body), _) => Self {
+                ..s,
+                body:
+                    Some(Things {
+                        ..body,
+                        gold: body.gold + 1,
+                    }),
+            },
+            (None, Some(save)) if PAYS_THE_SAVE => Self {
+                ..s,
+                save:
+                    Some(Things {
+                        ..save,
+                        gold: save.gold + 1,
+                    }),
+            },
+            _ => Self {
+                ..s,
+                copy:
+                    {
+                        c -> match self.copy[c] {
+                            Some(copy) if self.stage[c] == AtMenu => Some(Copy {
+                                ..copy,
+                                gold: copy.gold + 1,
+                            }),
+                            copy => copy,
+                        } for c: Conn
+                    },
+            },
+        }
+    }
+
+    // Somebody raises the corpse (spell_resurrection, magic.c:2049). The experience is set to what it
+    // was before the death.
+    action resurrect(self) -> State {
+        require self.corpse;
+        let s = Self {
+            ..self,
+            corpse: false,
+        };
+        match (self.body, self.save) {
+            (Some(body), _) => {
+                let body = Some(Things {
+                    ..body,
+                    exp: 1,
+                });
+                Self {
+                    ..s,
+                    save: body,
+                    account: self.body_account,
+                    body,
+                }
+            },
+            (None, Some(save)) => {
+                let raised = Some(Things {
+                    ..save,
+                    exp: 1,
+                });
+                let copies = self.copy.map_values(
+                    fn(copy: Option<Copy>) {
+                        copy.map(
+                            fn(c: Copy) {
+                                Copy {
+                                    ..c,
+                                    exp: 1,
+                                }
+                            }
+                        )
+                    }
+                );
+                match RAISING {
+                    TheSave => Self {
+                        ..s,
+                        save: raised,
+                    },
+                    SaveAndCopies => Self {
+                        ..s,
+                        save: raised,
+                        copy: copies,
+                    },
+                    TheCopy => {
+                        let nobody = all c: Conn {
+                            self.copy[c] == None
+                        };
+                        let copy = one_of({copies[c] for c: Conn});
+                        require nobody || copy != None;
+                        let saved = copy.map(
+                            fn(c: Copy) {
+                                Things { gold: c.gold, exp: c.exp, items: 0 }
+                            }
+                        );
+                        Self {
+                            ..s,
+                            save: if nobody { raised } else { saved },
+                            copy: copies,
+                        }
+                    },
+                }
+            },
+            // A deletion takes the corpse with it, so there is a save.
+            (None, None) => s,
+        }
+    }
+
+    // ---- Gods ----
+
+    // `chpwd` (do_passwd, act.wizard.c:877). It refuses somebody who is in the world.
+    action chpwd(self, p: Password) -> State {
+        require GODS && self.body == None && self.save != None;
+        let account = self.account.map(
+            fn(a: Account) {
+                Account {
+                    ..a,
+                    password: p,
+                }
+            }
+        );
+        Self {
+            ..self,
+            account,
+            #known: Some(p),
+        }
+    }
+
+    // `load player` (act.wizard.c:4226). It refuses somebody who is in the world.
+    action load_player(self) -> State {
+        require GODS && self.body == None && self.save != None;
+        require LOAD_ASKS_THE_MENU
+        ==> all c: Conn {
+            self.stage[c] != AtMenu
+        };
+        Self {
+            ..self,
+            body: self.save,
+            body_account: self.account,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any c: Conn {
+                self.type_name(c),
+                self.enter(c),
+                self.delete(c),
+                self.drop_line(c),
+                self.quit(c),
+            },
+            any c: Conn,
+            p: Password { self.type_password(c, p), self.change_password(c, p), self.make(c, p), },
+            any p: Password {
+                self.chpwd(p)
+            },
+            self.die(),
+            self.crash(),
+            self.save_in_play(),
+            self.give_gold(),
+            self.get_gold(),
+            self.give_items(),
+            self.get_items(),
+            self.bid(),
+            self.outbid(),
+            self.resurrect(),
+            self.load_player(),
+        }
+    }
+
+    // ---- What the steps have in common ----
+
+    // The player part of the save.
+    fn read(self) -> Option<Copy> {
+        read(self.save, self.account)
+    }
+
+    fn played(self) -> Bool {
+        exists c: Conn {
+            self.stage[c] == Playing
+        }
+    }
+
+    // The body leaves the world, and whoever played it is at the menu with this, but for the items.
+    fn leave(self, things: Option<Things>, account: Option<Account>) -> State {
+        let copy = read(things, account);
+        Self {
+            ..self,
+            body: None,
+            body_account: None,
+            stage: {c -> if self.plays({c}) { AtMenu } else { self.stage[c] } for c: Conn},
+            copy: {c -> if self.plays({c}) { copy } else { self.copy[c] } for c: Conn},
+        }
+    }
+
+    // What the end of these connections does.
+    fn closed(self, ends: Set<Conn>) -> Map<Conn, Stage> {
+        {c -> if c in ends { Closed } else { self.stage[c] } for c: Conn}
+    }
+
+    fn without(self, ends: Set<Conn>) -> Map<Conn, Option<Copy>> {
+        {c -> if c in ends { None } else { self.copy[c] } for c: Conn}
+    }
+
+    fn plays(self, ends: Set<Conn>) -> Bool {
+        exists c in ends {
+            self.stage[c] == Playing
+        }
+    }
+
+    fn loses_the_bet(self, ends: Set<Conn>) -> Bool {
+        self.bet
+        && exists c in ends {
+            self.stage[c] == Playing || self.stage[c] == AtMenu
+        }
+    }
+
+    // ---- The rules ----
+
+    // The gold and the items that the character had are there once: nothing is there twice, and
+    // nothing is gone. While somebody is at the menu, only `the_save_has_it_all` asks.
+    fn things_are_there_once(self) -> Bool {
+        self.nobody_at_the_menu() ==> self.right_things()
+    }
+
+    fn experience_is_there_once(self) -> Bool {
+        self.nobody_at_the_menu() ==> self.right_experience()
+    }
+
+    // Whoever is not in the world has everything in the save, so nothing depends on what becomes of
+    // a connection.
+    fn the_save_has_it_all(self) -> Bool {
+        self.right_things() && self.right_experience()
+    }
+
+    fn nobody_at_the_menu(self) -> Bool {
+        all c: Conn {
+            self.stage[c] != AtMenu
+        }
+    }
+
+    // What counts is the body, or else the save.
+    fn counts(self) -> (Option<Things>, Option<Account>) {
+        if self.body != None { (self.body, self.body_account) } else { (self.save, self.account) }
+    }
+
+    fn right_things(self) -> Bool {
+        let (gold, items) = self.others;
+        let gold = gold + if self.bet { 1 } else { 0 };
+        match self.counts() {
+            (Some(has), Some(account)) => has.gold + account.bank + gold == self.#gold
+            && has.items + items == self.#items,
+            _ => gold == self.#gold && items == self.#items,
+        }
+    }
+
+    fn right_experience(self) -> Bool {
+        let raised = if self.corpse { 1 } else { 0 };
+        match self.counts().0 {
+            Some(has) => has.exp + raised == self.#exp,
+            None => raised == self.#exp,
+        }
+    }
+
+    fn one_body(self) -> Bool {
+        !self.two_bodies
+    }
+
+    // A password that was changed stays changed.
+    fn the_password_stays(self) -> Bool {
+        self.#known == self.counts().1.map(fn(a: Account) { a.password })
+    }
+
+    // For a story that is told without it.
+    fn without_the_auction(self) -> Bool {
+        !self.bet
+    }
+
+    // And it is the only one that opens.
+    fn the_password_opens(self) -> Bool {
+        !self.#misjudged
+    }
+}
+
+// ---- The server with patch 0076 -----------------------------------------------------------------------
+
+model fixed {
+    type Conn = {you, other};
+    type Password = {rose, lily};
+    const RAISING = TheSave;
+    const LOGIN_READS_AGAIN = true;
+    const TAKING_OVER_READS_AGAIN = true;
+    const ENTERING_READS_AGAIN = true;
+    const MENU_CHANGES_THE_SAVE = true;
+    const LOAD_ASKS_THE_MENU = true;
+    const PAYS_THE_SAVE = true;
+    const GODS = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::things_are_there_once,
+        State::experience_is_there_once,
+        State::the_save_has_it_all,
+        State::one_body,
+        State::the_password_stays,
+        State::the_password_opens,
+    ];
+    symmetry = [
+        Conn,
+        Password,
+    ];
+    deadlock = false;
+}
+
+// ---- The real server, driven by spock ---------------------------------------------------------------------
+
+model driven {
+    ..fixed;
+    symmetry = [];
+}
+
+// conformance/src/bin/character-driver.rs plays these steps on the real server. Two fields can be seen
+// only when a save shows them, and two are the server's own, so `coverage` is partial. A run takes some
+// seconds, so they are few, and one that fails is not made shorter, which would start a server for each
+// try. The test program spreads them over some processes, and asks that each action was taken.
+test character_drive {
+    model = driven;
+    mode = drive;
+    runtime = exec;
+    entry = "character-driver";
+    seeds = 12;
+    steps = 16;
+    disabled_every = 5;
+    coverage = partial;
+    shrink = false;
+}
+
+// ---- The server before it, with one story in each model --------------------------------------------------
+
+// One connection has typed the name. The character plays on with the other one, gives their gold away
+// and leaves. Then the first one types the password and enters, and has the gold again.
+model original_gold_comes_back {
+    ..fixed;
+    const RAISING = SaveAndCopies;
+    const LOGIN_READS_AGAIN = false;
+    const TAKING_OVER_READS_AGAIN = false;
+    const ENTERING_READS_AGAIN = false;
+    const MENU_CHANGES_THE_SAVE = false;
+    const LOAD_ASKS_THE_MENU = false;
+    const GODS = false;
+    invariants = [State::things_are_there_once];
+    constraints = [State::without_the_auction];
+    expect = invariant(State::things_are_there_once);
+}
+
+// The same with a death: what it took is there again, and the corpse can give it back once more.
+model original_experience_comes_back {
+    ..original_gold_comes_back;
+    invariants = [State::experience_is_there_once];
+    expect = invariant(State::experience_is_there_once);
+}
+
+// Dead with a bid in the auction, outbid while at the menu, and gone with 0.
+model original_bid_is_lost {
+    ..original_gold_comes_back;
+    const LOGIN_READS_AGAIN = true;
+    const TAKING_OVER_READS_AGAIN = true;
+    const PAYS_THE_SAVE = false;
+    constraints = [];
+}
+
+// Whoever knew the old password and had typed the name before still gets in.
+model original_old_password_opens {
+    ..original_gold_comes_back;
+    const GODS = true;
+    invariants = [State::the_password_opens];
+    expect = invariant(State::the_password_opens);
+}
+
+// Deleted, while another connection has typed the name: it still gets to the menu of a character that
+// is no more.
+model original_deleted_and_let_in {
+    ..original_old_password_opens;
+    const GODS = false;
+}
+
+// At the menu when a god changes the password: entering brings the old one back.
+model original_chpwd_is_undone {
+    ..original_old_password_opens;
+    invariants = [State::the_password_stays];
+    expect = invariant(State::the_password_stays);
+}
+
+// At the menu when a god loads them: entering makes a second body.
+model original_two_bodies {
+    ..original_old_password_opens;
+    invariants = [State::one_body];
+    expect = invariant(State::one_body);
+}
+
+// Before patch 0074: somebody raises the corpse of a player who is at the menu, and the items that
+// they had since are gone.
+model original_raised_without_items {
+    ..original_gold_comes_back;
+    const RAISING = TheCopy;
+    const ENTERING_READS_AGAIN = true;
+}
+
+// ---- Patch 0076 without one of its parts ----------------------------------------------------------------
+
+model bug_login_does_not_read_again {
+    ..fixed;
+    const LOGIN_READS_AGAIN = false;
+    invariants = [State::the_password_opens];
+    expect = invariant(State::the_password_opens);
+}
+
+model bug_taking_over_does_not_read_again {
+    ..bug_login_does_not_read_again;
+    const LOGIN_READS_AGAIN = true;
+    const TAKING_OVER_READS_AGAIN = false;
+}
+
+model bug_entering_does_not_read_again {
+    ..fixed;
+    const ENTERING_READS_AGAIN = false;
+    invariants = [State::experience_is_there_once];
+    expect = invariant(State::experience_is_there_once);
+}
+
+model bug_new_password_is_dropped {
+    ..fixed;
+    const MENU_CHANGES_THE_SAVE = false;
+    invariants = [State::the_password_stays];
+    expect = invariant(State::the_password_stays);
+}
+
+model bug_loaded_beside_the_menu {
+    ..fixed;
+    const LOAD_ASKS_THE_MENU = false;
+    invariants = [State::one_body];
+    expect = invariant(State::one_body);
+}
+
+// The same, and the player deletes the character instead, who is still there.
+model bug_deleted_and_still_there {
+    ..bug_loaded_beside_the_menu;
+    invariants = [State::things_are_there_once];
+    expect = invariant(State::things_are_there_once);
+}
+
+// This would be worse than before: with the save read again, 1 at the menu loses the bid too.
+model bug_auction_pays_the_copy {
+    ..fixed;
+    const PAYS_THE_SAVE = false;
+    invariants = [State::the_save_has_it_all];
+    expect = invariant(State::the_save_has_it_all);
+}

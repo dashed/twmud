@@ -5,6 +5,7 @@
 | `save.spock` | Saving one character: the order of file operations, a crash between any two of them, saves made during a crash, and what `tw` recovers or mends before each start |
 | `supervisor.spock` | `tw serve`: one server per directory, restarts, stopping, and the memory limit |
 | `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
+| `character.spock` | The copies of one character: the save, the body in the world, and what each connection has read. Nothing the player owned is there twice or gone, and a changed password stays changed, whatever two connections, other players and gods do in between |
 | `position.spock` | From dead to mounted: what hit points make of a character's position, for any number of hit points. It is the first rule that is ported to Rust |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
@@ -67,7 +68,7 @@ A login recording calls its connections `you` and `other`, and its characters `a
 
 `supervisor.spock` has two `test` blocks for `spock test`, which picks each step and compares what
 `tw` does with the model. `position.spock` has three: for `update_pos` in the server's own objects,
-for the same rule in Rust, and for a wrong one, which must be noticed. These need the driver programs
-from `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own
-map and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test
-spec/walk.spock` runs them.
+for the same rule in Rust, and for a wrong one, which must be noticed. `character.spock` has one, for
+the real server. These need the driver programs from `conformance/`; see its README. `walk.spock` has
+two, which need Node only: for the page's own map and walker (`runner/tests/walk-driver.mjs`), and for
+the same with a defect. `spock test spec/walk.spock` runs them.
