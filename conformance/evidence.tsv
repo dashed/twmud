@@ -169,6 +169,7 @@ position	live	suite	position::a_position_that_does_not_exist_is_left_alone	ok	an
 position	live	suite	position::what_no_character_has_stops_the_server	ok	any
 position	live	suite	position::a_wrong_rule_is_noticed_by_the_server_that_asks_both	ok	any
 position	live	suite	compare::every_wound_is_the_same_whoever_decides	ok	linux
+position	live	serve	rules_are_not_chosen_for_a_server_that_is_built_already	ok	any
 effects	live	suite	effects::a_death_ends_every_effect	ok	any
 effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any
 effects	live	suite	effects::coming_back_from_the_menu_is_a_new_login	ok	any
