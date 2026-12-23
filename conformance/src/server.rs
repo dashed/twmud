@@ -445,7 +445,13 @@ impl Client {
                 self.send_raw(&out.reply);
                 return true;
             }
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            // Interrupted: a read with a time limit ends so when this process is stopped and
+            // goes on, for example. Nothing has arrived, and the caller knows how long to wait.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                ) => {}
             Err(e) if e.kind() == ErrorKind::ConnectionReset => self.closed = true,
             Err(e) => panic!("receive: {e}"),
         }
