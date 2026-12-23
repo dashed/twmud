@@ -267,7 +267,7 @@ impl World {
 }
 
 /// A free port and the next one, which the server's `whod` listens on. They stay ours, also
-/// against other test processes, until this is dropped.
+/// against other test processes, whatever their TMPDIR, until this is dropped.
 pub struct Ports {
     pub first: u16,
     _lock: fs::File,
@@ -276,8 +276,8 @@ pub struct Ports {
 impl Ports {
     pub fn reserve() -> Ports {
         static NEXT: AtomicU16 = AtomicU16::new(0);
-        let locks = std::env::temp_dir().join("tw-conf-ports");
-        fs::create_dir_all(&locks).unwrap();
+        let locks = Path::new("/tmp/tw-conf-ports");
+        fs::create_dir_all(locks).unwrap();
         // Processes start at different places, so that they seldom want the same pair.
         let start = std::process::id() as u16 % 50 + NEXT.fetch_add(1, Ordering::Relaxed);
         for i in 0..50 {

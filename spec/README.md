@@ -38,7 +38,6 @@ copy.
 
 ```sh
 spock check spec                    # all but the slow ones (spock 0.18.0, and z3)
-spock check spec                    # save, supervisor, timetravel and lockstep (spock 0.18.0)
 spock check spec/supervisor.slow    # three runs of tw at full size, 10.7 million states
 
 cd spec/login                       # everystate 0.4.6

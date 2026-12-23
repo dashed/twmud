@@ -183,7 +183,7 @@ jobs:
             echo "How far the tests cover conformance/inventory.tsv:"
             sed -n 's/^inventory: /- /p' "$out"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      # Generated characters only, and of those only the servers' logs.
+      # Generated characters only: the servers' logs, and what `compare` saw on each side.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -191,5 +191,6 @@ jobs:
           path: |
             ${{ runner.temp }}/tw-conf-*/output
             ${{ runner.temp }}/tw-conf-*/logs/
+            ${{ runner.temp }}/tw-conf-*/record
           if-no-files-found: ignore
           retention-days: 7
