@@ -2,14 +2,13 @@
 //! `update_pos` in fight.c does, and both as spec/position.spock says.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::position::{Character, POSITIONS};
-use conformance::repo;
 use rules::position::{Condition, Position};
-use serde_json::Value;
+
+use crate::spock_test;
 
 /// `drive/position.c`, which calls `update_pos` on a character and says what became of them.
 fn cpp() -> &'static Path {
@@ -94,32 +93,17 @@ fn the_rule_agrees_with_the_server_in_every_case() {
 /// healed, paralysed, mounted or put in a position, and compares every step.
 #[test]
 fn both_do_what_the_spec_says() {
-    let output = Command::new("spock")
-        .current_dir(repo())
-        .args(["test", "spec/position.spock", "--json", "--entry-bin"])
-        .arg(concat!(
-            "position-driver=",
-            env!("CARGO_BIN_EXE_position-driver")
-        ))
-        .env("UPDATE_POS", cpp())
-        .output()
-        .expect("run spock, version 0.18: these tests need it on the PATH");
-    let text = String::from_utf8_lossy(&output.stdout);
-    let report: Vec<Value> = serde_json::from_str(&text)
-        .unwrap_or_else(|e| panic!("{e}\n{text}\n{}", String::from_utf8_lossy(&output.stderr)));
-    let seen: Vec<_> = report
-        .iter()
-        .map(|test| {
-            (
-                test["name"].as_str().unwrap(),
-                test["actual"].as_str().unwrap(),
-            )
-        })
-        .collect();
+    let driver = concat!("position-driver=", env!("CARGO_BIN_EXE_position-driver"));
+    let results = spock_test("spec/position.spock", |spock| {
+        spock.args(["--entry-bin", driver]).env("UPDATE_POS", cpp());
+    });
     let expected = [
         ("position_cpp", "ok"),
         ("position_rust", "ok"),
         ("position_off_by_one", "diverges"),
     ];
-    assert_eq!(seen, expected, "{text}");
+    assert_eq!(
+        results,
+        expected.map(|(name, result)| (name.into(), result.into()))
+    );
 }

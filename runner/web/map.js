@@ -108,6 +108,9 @@ export class Atlas {
     this.parts = 0; // parts of the map so far
     this.cells = new Map(); // cell -> number
     this.clock = 0;
+    // The line that takes the character to one room from anywhere, {line, to}, if the player
+    // allowed the map to type it.
+    this.recall = null;
   }
 
   place(room) {
@@ -227,6 +230,25 @@ export class Atlas {
     if (room) room.ways = room.ways.filter((way) => way.line !== line);
   }
 
+  setRecall(line, to) {
+    if (!isRoomNumber(to) || readLine(line) === null) return false;
+    this.recall = { line, to };
+    return true;
+  }
+
+  dropRecall() {
+    this.recall = null;
+  }
+
+  // The game said that the character died in room `num`. Returns the room if that is news.
+  died(num) {
+    const room = this.rooms.get(num);
+    if (!room || room.danger) return null;
+    room.danger = true;
+    if (room.note === '') room.note = 'You died here.';
+    return room;
+  }
+
   // The steps that can be taken from a room, each to a room on the map: {from, to, cost} and
   // the exit's `dir` or a way's `line`.
   steps(room, stuck) {
@@ -246,8 +268,20 @@ export class Atlas {
   // The best way from room `from` to room `to`, as steps, or null when there is none. It
   // goes through no dangerous room, unless `dangers` is set. `stuck` has the doors that did
   // not open, each as the room's number and the direction.
-  path(from, to, { stuck = new Set(), dangers = false } = {}) {
+  path(from, to, options) {
     if (from === to || !this.rooms.has(from) || !this.rooms.has(to)) return null;
+    return this.search(from, to, options) ?? this.byRecall(from, to, options);
+  }
+
+  // By the recall. It costs the player something, so it is for what no other way leads to.
+  byRecall(from, to, options = {}) {
+    const home = this.rooms.get(this.recall?.to);
+    if (!home || (home.danger && !options.dangers)) return null;
+    const rest = home.num === to ? [] : this.search(home.num, to, options);
+    return rest && [{ from, to: home.num, cost: LINE_COST, line: this.recall.line }, ...rest];
+  }
+
+  search(from, to, { stuck = new Set(), dangers = false } = {}) {
     const best = new Map([[from, { cost: 0, step: null }]]); // the best way found to each
     const open = new Set([from]);
     while (open.size > 0) {
@@ -268,6 +302,34 @@ export class Atlas {
       }
     }
     return null;
+  }
+
+  // The rooms that a walk from room `from` can get to: those that `path` finds a way to.
+  reach(from) {
+    const found = new Set();
+    const spread = (start) => {
+      const open = [start];
+      while (open.length > 0) {
+        for (const { to } of this.steps(this.rooms.get(open.pop()), new Set())) {
+          if (found.has(to) || this.rooms.get(to).danger) continue;
+          found.add(to);
+          open.push(to);
+        }
+      }
+    };
+    if (this.rooms.has(from)) spread(from);
+    const home = this.rooms.get(this.recall?.to);
+    if (home && !home.danger && !found.has(home.num)) {
+      found.add(home.num);
+      spread(home.num);
+    }
+    found.delete(from);
+    return found;
+  }
+
+  // Whether any room on the map leads into room `num`.
+  entered(num) {
+    return [...this.rooms.values()].some((room) => room.num !== num && this.steps(room, new Set()).some(({ to }) => to === num));
   }
 
   // The levels of a part that have rooms, from the lowest.
@@ -295,6 +357,7 @@ export class Atlas {
     return {
       v: 1,
       clock: this.clock,
+      ...(this.recall && { recall: this.recall }),
       rooms: [...this.rooms.values()].map((r) => {
         const more = {};
         if (r.zone !== '') more.zone = r.zone;
@@ -325,6 +388,7 @@ export class Atlas {
       };
       atlas.place(room);
     }
+    atlas.setRecall(data.recall?.line, data.recall?.to);
     atlas.clock = Math.max(0, ...[...atlas.rooms.values()].map((r) => r.seen));
     return atlas;
   }
@@ -398,13 +462,14 @@ const ZOOM_MAX = 3;
 const CLICK_MOVES = 6; // a pointer that moves less than this many pixels clicks
 const HOLD = 500; // a finger held this long asks for a room's details, in milliseconds
 const FLOOR_BOX = 18;
-const FLOOR_SHIFT = 12; // the level above sits this far up and right of this one, the one below down and left
+const FLOOR_SHIFT = 13; // the level above sits this far up and right of this one, the one below down and left
+const CUT_WORDS = 'No way there from here that you know of';
 const SIGN_HEIGHT = 12;
 const SIGN_LETTER = 5.5; // about as wide as a letter of a sign is
 const SIGN_APART = 6; // cells between two signs to the same zone, at least
 
 // The signs at the ways out of `zone`: {text, x, y, anchor}, for the rooms of one level. They
-// stand in the gaps between the rows of rooms, off the doors in `taken` and off each other;
+// stand in the gaps between the rows of rooms, off what is in `taken` and off each other;
 // where there is no space there is no sign. Boxes are [left, top, right, bottom].
 export function signs(atlas, rooms, zone, taken = []) {
   const placed = [];
@@ -471,6 +536,10 @@ export class MapView {
       id: 'arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse',
     }, defs);
     make('path', { d: 'M0 0L8 4L0 8z', class: 'arrow' }, arrow);
+    for (const id of ['above', 'below']) {
+      const small = make('marker', { id: `${id}-arrow`, viewBox: '0 0 8 8', refX: 4, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto', class: id }, defs);
+      make('path', { d: 'M0 0L8 4L0 8z', class: 'floor-mark' }, small);
+    }
     const grid = make('pattern', { id: 'grid', width: CELL, height: CELL, patternUnits: 'userSpaceOnUse', x: -CELL / 2, y: -CELL / 2 }, defs);
     make('circle', { cx: CELL / 2, cy: CELL / 2, r: 1, class: 'grid-dot' }, grid);
     this.view = make('g', { class: 'view' }, svg);
@@ -560,7 +629,7 @@ export class MapView {
     this.layer.replaceChildren();
     const atlas = this.atlas;
     if (!atlas || this.part === null) return;
-    if (this.floors) for (const by of [-1, 1]) this.floor(by);
+    const floors = make('g', {}, this.layer);
     const links = make('g', { class: 'links' }, this.layer);
     const rooms = make('g', { class: 'rooms' }, this.layer);
     const drawn = new Set();
@@ -568,10 +637,13 @@ export class MapView {
     const centre = (room) => [room.x * CELL, room.y * CELL];
     const shown = [...atlas.rooms.values()].filter(on);
     const zone = this.zone(shown);
-    const doors = []; // where they are, as boxes
+    const reach = this.reach();
+    // What a sign must not hide, as boxes: doors, and the rooms behind.
+    const taken = [];
+    if (this.floors) for (const by of [-1, 1]) taken.push(...this.floor(floors, by, reach));
     const door = (x, y, dir, exit) => {
       this.door(links, x, y, dir, exit);
-      doors.push([x - 6, y - 6, x + 6, y + 6]);
+      taken.push([x - 6, y - 6, x + 6, y + 6]);
     };
     for (const room of atlas.rooms.values()) {
       if (!on(room)) continue;
@@ -634,10 +706,10 @@ export class MapView {
       const [cx, cy] = centre(room);
       const here = this.here && room.num === this.here.num;
       const abroad = zone !== '' && room.zone !== '' && room.zone !== zone;
-      const kinds = ['room', here ? 'here' : '', abroad ? 'abroad' : '', room.danger ? 'danger' : '', room.num === this.picked ? 'picked' : ''];
+      const kinds = ['room', here ? 'here' : '', abroad ? 'abroad' : '', room.danger ? 'danger' : '', reach(room) ? '' : 'cut', room.num === this.picked ? 'picked' : ''];
       const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, rooms);
       const ways = room.ways.map(({ line, to }) => `${line || 'carried on'} → ${atlas.rooms.get(to)?.name ?? 'a room not on the map'}`);
-      make('title', {}, group).textContent = [room.name, abroad ? room.zone : '', room.danger ? 'Dangerous' : '', room.note, ...ways].filter(Boolean).join('\n');
+      make('title', {}, group).textContent = [room.name, abroad ? room.zone : '', room.danger ? 'Dangerous' : '', reach(room) ? '' : CUT_WORDS, room.note, ...ways].filter(Boolean).join('\n');
       if (here || room.num === this.picked) make('circle', { cx, cy, r: BOX * 0.95, class: 'ring' }, group);
       make('rect', { x: cx - BOX / 2, y: cy - BOX / 2, width: BOX, height: BOX, rx: 4, class: 'box' }, group);
       if (room.danger) make('path', { d: `M${cx} ${cy - 5}V${cy + 1}M${cx} ${cy + 5}V${cy + 5}`, class: 'danger-mark' }, group);
@@ -649,39 +721,57 @@ export class MapView {
       if (room.exits.u) this.updown(group, cx, cy, 'u', room.exits.u);
       if (room.exits.d) this.updown(group, cx, cy, 'd', room.exits.d);
     }
-    for (const { text: words, x, y, anchor } of signs(atlas, shown, zone, doors)) {
+    for (const { text: words, x, y, anchor } of signs(atlas, shown, zone, taken)) {
       make('text', { x, y, 'text-anchor': anchor, class: 'sign' }, this.layer).textContent = words;
     }
   }
 
-  // Draw the level above (1) or below (-1) behind this one: its rooms, a little to the side
-  // so that they do not hide, the ways between them, and the stairs to them from this level.
-  floor(by) {
-    const layer = make('g', { class: 'floor' }, this.layer);
+  // Tells of a room whether the map would walk there. A dangerous one has its own mark.
+  reach() {
+    const { atlas, here } = this;
+    if (!here) return () => true;
+    const open = atlas.reach(here.num);
+    return (room) => room.num === here.num || room.danger || open.has(room.num);
+  }
+
+  // Draw the level above (1) or below (-1) behind this one, in its own colour: its rooms, a
+  // little to the side so that they do not hide, with an arrow in the corner that shows, the
+  // ways between them, and the stairs between them and this level. Returns the rooms' boxes.
+  floor(floors, by, reach) {
+    const layer = make('g', { class: `floor ${by > 0 ? 'above' : 'below'}` }, floors);
     const { atlas, part, level } = this;
     const on = (room, z) => room && room.part === part && room.z === z;
     const at = (room) => (room.z === level
       ? [room.x * CELL, room.y * CELL]
       : [room.x * CELL + by * FLOOR_SHIFT, room.y * CELL - by * FLOOR_SHIFT]);
     const rooms = [];
+    // Under the rooms, so what shows of short stairs is little; the arrow is half-way.
+    const link = (room, dir, kind) => {
+      const other = atlas.rooms.get(room.exits[dir].to);
+      const [[ax, ay], [bx, bend]] = [at(room), at(other)];
+      const path = make('path', { d: `M${ax} ${ay}L${(ax + bx) / 2} ${(ay + bend) / 2}L${bx} ${bend}`, class: `link ${kind}` }, layer);
+      if (other.exits[BACK[dir]]?.to !== room.num) path.setAttribute('marker-mid', `url(#${by > 0 ? 'above' : 'below'}-arrow)`);
+    };
     for (const room of atlas.rooms.values()) {
       const there = on(room, level + by);
       if (there) rooms.push(room);
       if (!there && !on(room, level)) continue;
-      for (const dir of there ? ['n', 'e', 's', 'w'] : ['u', 'd']) {
+      for (const dir of DIRECTIONS) {
         const other = atlas.rooms.get(room.exits[dir]?.to);
-        if (!on(other, level + by)) continue;
-        const from = at(room).join(' ');
-        make('path', { d: `M${from}L${at(other).join(' ')}`, class: there ? 'link' : 'link stairs' }, layer);
+        const stairs = dir === 'u' || dir === 'd';
+        if (there ? on(other, stairs ? level : level + by) : stairs && on(other, level + by)) link(room, dir, stairs ? 'stairs' : '');
       }
     }
     for (const room of rooms) {
       const [cx, cy] = at(room);
-      const kinds = ['room', room.num === this.here?.num ? 'here' : '', room.danger ? 'danger' : '', room.num === this.picked ? 'picked' : ''];
+      const kinds = ['room', room.num === this.here?.num ? 'here' : '', room.danger ? 'danger' : '', reach(room) ? '' : 'cut', room.num === this.picked ? 'picked' : ''];
       const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, layer);
-      make('title', {}, group).textContent = [room.name, by > 0 ? 'One level up' : 'One level down', room.danger ? 'Dangerous' : '', room.note].filter(Boolean).join('\n');
+      make('title', {}, group).textContent = [room.name, by > 0 ? 'One level up' : 'One level down', room.danger ? 'Dangerous' : '', reach(room) ? '' : CUT_WORDS, room.note].filter(Boolean).join('\n');
       make('rect', { x: cx - FLOOR_BOX / 2, y: cy - FLOOR_BOX / 2, width: FLOOR_BOX, height: FLOOR_BOX, rx: 3, class: 'box' }, group);
+      const [x, y] = [cx + by * 3.5, cy - by * 3.5];
+      make('path', { d: `M${x - 3.5} ${y + by * 2.2}L${x} ${y - by * 2.2}L${x + 3.5} ${y + by * 2.2}z`, class: 'floor-mark' }, group);
     }
+    return rooms.map(at).map(([x, y]) => [x - FLOOR_BOX / 2, y - FLOOR_BOX / 2, x + FLOOR_BOX / 2, y + FLOOR_BOX / 2]);
   }
 
   door(parent, x, y, dir, exit) {

@@ -1,0 +1,233 @@
+// What the browser's map concludes about a death.
+//
+// Source: gmcp_died in compat/0077-gmcp-death.patch, and what runner/web/app.js does with
+// Char.Died and Room.Info.
+//
+// Where a character died is dangerous, and the map walks around it. A wrong mark cuts off
+// places that are safe. The page first guessed: the game's menu came up, and the last line that
+// the player typed was not `quit`. That is wrong in two ways, which `original_*` below show.
+// Now the game tells of a death, and in which room.
+//
+// Writers of each field:
+//   at      the game: walking, being carried, entering, quitting and dying
+//   told    the game, once a pulse: the last room it told the page of
+//   lines   the player types, and the game reads
+//   news    the game sends, and the page reads
+//   here    the page, from the news
+//   last    the page: the last line typed
+//   marked  the page: the rooms marked as deadly
+//
+// Left out: a player who takes the mark off, and a connection that breaks, after which the page
+// starts again from the stored map.
+
+type Room = 0..ROOMS;
+
+const ROOMS: Nat;
+
+type Line =
+    | Quit
+    | Other
+
+type News =
+    | In(Room)
+    | Died(Room)
+    | Menu
+
+// What the page goes by. The comment gives the right value.
+const GAME_TELLS: Bool; // true: the game tells of a death. false: the page guesses
+const WAITS: Bool; // true: the player types nothing before the last line was answered
+const LINES_MAX: Nat;
+
+struct Deaths {
+    at: Option<Room>,
+    told: Option<Room>,
+    lines: Seq<Line>,
+    news: Seq<News>,
+    here: Option<Room>,
+    last: Line,
+    marked: Set<Room>,
+    #died: Set<Room>,
+}
+
+impl Deaths {
+    action init() -> Deaths {
+        Deaths {
+            at: Some(0),
+            told: None,
+            lines: [],
+            news: [],
+            here: None,
+            last: Other,
+            marked: {},
+            #died: {},
+        }
+    }
+
+    action types(self, line: Line) -> Deaths {
+        require self.lines.len() < LINES_MAX;
+        require WAITS ==> self.lines == [] && self.news == [] && self.told == self.at;
+        Self {
+            ..self,
+            lines: self.lines.push(line),
+            last: line,
+        }
+    }
+
+    // `quit` in the game, or a choice in the menu. Any other line changes nothing here.
+    action reads(self) -> Deaths {
+        require self.lines.len() > 0;
+        let rest = Self {
+            ..self,
+            lines: self.lines.tail(),
+        };
+        any {
+            rest.leaves(self.lines.head()),
+            rest.enters(self.lines.head()),
+            rest.ignores(self.lines.head()),
+        }
+    }
+
+    action leaves(self, line: Line) -> Deaths {
+        require line == Quit && self.at != None && self.news.len() < 3;
+        Self {
+            ..self,
+            at: None,
+            told: None,
+            news: self.news.push(Menu),
+        }
+    }
+
+    action enters(self, line: Line) -> Deaths {
+        require line == Other && self.at == None;
+        Self {
+            ..self,
+            at: Some(0),
+        }
+    }
+
+    action ignores(self, line: Line) -> Deaths {
+        require (line == Quit) == (self.at == None);
+        self
+    }
+
+    // The character comes to another room, perhaps several within a pulse.
+    action moves(self, room: Room) -> Deaths {
+        require self.at != None && self.at != Some(room);
+        Self {
+            ..self,
+            at: Some(room),
+        }
+    }
+
+    action pulse(self) -> Deaths {
+        require let Some(room) = self.at;
+        require self.told != self.at && self.news.len() < 3;
+        Self {
+            ..self,
+            told: self.at,
+            news: self.news.push(In(room)),
+        }
+    }
+
+    action dies(self) -> Deaths {
+        require let Some(room) = self.at;
+        require self.news.len() < 3;
+        let news = if GAME_TELLS { self.news ++ [In(room), Died(room)] } else { self.news };
+        Self {
+            ..self,
+            at: None,
+            told: None,
+            news: news.push(Menu),
+            #died: self.#died | {room},
+        }
+    }
+
+    action hears(self) -> Deaths {
+        require self.news.len() > 0;
+        let rest = Self {
+            ..self,
+            news: self.news.tail(),
+        };
+        match self.news.head() {
+            In(room) => Self {
+                ..rest,
+                here: Some(room),
+            },
+            Died(room) => Self {
+                ..rest,
+                marked: self.marked | {room},
+            },
+            Menu => Self {
+                ..rest,
+                here: None,
+                marked: self.marked | self.guess(),
+            },
+        }
+    }
+
+    // The room that the page marks when the menu comes up.
+    fn guess(self) -> Set<Room> {
+        match self.here {
+            Some(room) => if !GAME_TELLS && self.last != Quit { {room} } else { {} },
+            None => ({}),
+        }
+    }
+
+    action next(self) -> Deaths {
+        any {
+            any line: Line {
+                self.types(line)
+            },
+            self.reads(),
+            any room: Room {
+                self.moves(room)
+            },
+            self.pulse(),
+            self.dies(),
+            self.hears(),
+        }
+    }
+
+    // Nobody is kept from a room where nobody died.
+    fn marks_only_deaths(self) -> Bool {
+        self.marked <= self.#died
+    }
+
+    // Once the page has heard everything, it knows of every death.
+    fn marks_every_death(self) -> Bool {
+        self.news == [] ==> self.#died <= self.marked
+    }
+}
+
+model told {
+    const ROOMS = 2;
+    const GAME_TELLS = true;
+    const WAITS = false;
+    const LINES_MAX = 2;
+    init = Deaths::init;
+    next = Deaths::next;
+    invariants = [
+        Deaths::marks_only_deaths,
+        Deaths::marks_every_death,
+    ];
+    deadlock = false;
+}
+
+// `quit`, and the menu's 1 before the menu is there: the page saw no `quit` last.
+model original_typed_ahead {
+    ..told;
+    const ROOMS = 1;
+    const GAME_TELLS = false;
+    invariants = [Deaths::marks_only_deaths];
+    expect = invariant(Deaths::marks_only_deaths);
+}
+
+// A death trap kills within the pulse, so the page never heard of its room, and marked the one
+// before it.
+model original_trap {
+    ..told;
+    const GAME_TELLS = false;
+    const WAITS = true;
+    invariants = [Deaths::marks_only_deaths];
+    expect = invariant(Deaths::marks_only_deaths);
+}

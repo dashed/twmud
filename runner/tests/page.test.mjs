@@ -291,7 +291,10 @@ test('a walk stops where it does not know the way any more', (t) => {
   stopped(/leads through a room marked as dangerous/);
   atlas.enter(info(50, {}), null);
   walker.start(atlas, 1, 50);
-  stopped(/No way to R50/);
+  stopped(/No exit that you have seen leads into R50/);
+  atlas.enter(info(51, { e: { to: 50 } }), null);
+  walker.start(atlas, 1, 50);
+  stopped(/No way to R50 that you know of/);
 });
 
 test('a walk opens a door, and goes round one that does not open', (t) => {
@@ -378,18 +381,89 @@ test('a way is found when it is clear what led there', () => {
   assert.deepEqual(moved([], 5, VOID), none, 'idle for long');
 });
 
-test('who comes to the menu without asking for it is dead', () => {
+test('a death marks the room that the game names', () => {
+  const atlas = ring();
+  assert.equal(atlas.died(3), atlas.rooms.get(3));
+  assert.deepEqual([atlas.rooms.get(3).danger, atlas.rooms.get(3).note], [true, 'You died here.']);
+  assert.equal(atlas.died(3), null, 'known');
+  for (const nowhere of [99, null, undefined]) assert.equal(atlas.died(nowhere), null);
+  atlas.rooms.get(4).note = 'Shop';
+  atlas.died(4);
+  assert.equal(atlas.rooms.get(4).note, 'Shop');
+});
+
+// A room that only leads out, as the Portal of Creation does, down to a street of three.
+function portal() {
+  const atlas = street(3);
+  atlas.enter({ num: 9, name: 'Portal', zone: { num: 0, name: 'Town' }, exits: { d: { to: 1 } } }, null);
+  atlas.enter(info(20, {}), null);
+  return atlas;
+}
+
+test('a room that only leads out is out of reach, until a recall leads there', (t) => {
+  const atlas = portal();
+  const { walker, sent, said, enter } = walking(t, atlas);
+  const reach = (from) => [...atlas.reach(from)].sort((a, b) => a - b);
+  assert.deepEqual(reach(3), [1, 2]);
+  assert.deepEqual(reach(9), [1, 2, 3], 'the way out is known');
+  atlas.rooms.get(2).danger = true;
+  assert.deepEqual([reach(9), reach(3)], [[1], []], 'not past a danger, nor into it');
+  atlas.rooms.get(2).danger = false;
+  walker.start(atlas, 3, 9);
+  assert.match(said(), /^No exit that you have seen leads into Portal\. If a scroll/);
+  walker.start(atlas, 9, 20);
+  assert.match(said(), /leads into R20/);
+  assert.ok(atlas.setRecall('recite recall', 9));
+  assert.deepEqual(reach(3), [1, 2, 9]);
+  assert.deepEqual(reach(20), [1, 2, 3, 9], 'and on from there');
+  assert.deepEqual(taken(atlas.path(20, 2)), ['recite recall', 'd', 'e']);
+  assert.deepEqual(taken(atlas.path(3, 1)), ['w', 'w'], 'it is the last resort');
+  atlas.rooms.get(9).danger = true;
+  assert.equal(atlas.path(3, 9), null);
+  assert.deepEqual(reach(3), [1, 2]);
+  atlas.rooms.get(9).danger = false;
+  sent.length = 0;
+  walker.start(atlas, 20, 1);
+  assert.deepEqual(sent, ['recite recall']);
+  enter(9);
+  enter(1);
+  assert.deepEqual([sent, walker.active], [['recite recall', 'down'], false]);
+  atlas.dropRecall();
+  assert.equal(atlas.path(3, 9), null);
+});
+
+test('a recall is one line to one room, and is stored', () => {
+  const atlas = portal();
+  for (const [line, to] of [['a\nquit', 9], ['', 9], [undefined, 9], ['recite recall', 'x'], ['recite recall', undefined]]) {
+    assert.equal(atlas.setRecall(line, to), false);
+  }
+  assert.equal(atlas.recall, null);
+  const stored = () => Atlas.fromJSON(JSON.parse(JSON.stringify(atlas)));
+  assert.equal(stored().recall, null);
+  atlas.setRecall('recite recall', 9);
+  assert.deepEqual(stored().recall, { line: 'recite recall', to: 9 });
+  assert.equal(Atlas.fromJSON({ v: 1, rooms: [], recall: { line: 'a\nquit', to: 9 } }).recall, null);
+  // What the map may type already is not asked about again.
   const trail = new Trail(() => 0);
-  for (const line of ['quit', ' QUIT', 'rent', 'checkin', 'home']) {
-    trail.typed(line);
-    trail.typed(' ');
-    assert.equal(trail.killed(), false, line);
-  }
-  assert.equal(trail.killed(), true, 'asked for the last time only');
-  for (const line of ['kill guard', 'q', 'qui', 'say quit']) {
-    trail.typed(line);
-    assert.equal(trail.killed(), true, line);
-  }
+  trail.typed('recite recall');
+  assert.equal(trail.moved(atlas, 3, 9), null);
+  trail.typed('recite recall');
+  assert.deepEqual(trail.moved(atlas, 3, 20), { from: 3, line: 'recite recall', to: 20 }, 'it leads elsewhere now');
+});
+
+test('a walk ends when a room on its way is marked as dangerous', (t) => {
+  const atlas = ring();
+  const { walker, said, enter } = walking(t, atlas);
+  walker.start(atlas, 1, 4);
+  enter(2);
+  for (const num of [1, 2, 7]) atlas.rooms.get(num).danger = true;
+  walker.marked();
+  assert.ok(walker.active, 'not on the rest of the way');
+  atlas.rooms.get(4).danger = true;
+  walker.marked();
+  assert.equal(walker.active, false);
+  assert.match(said(), /R4 is marked as dangerous/);
+  walker.marked();
 });
 
 test('lines typed ahead are not taken for a ride', () => {

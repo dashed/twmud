@@ -38,7 +38,8 @@ export class Walker {
     if (!steps) {
       const barred = atlas.path(from, to, { stuck: this.stuck, dangers: true });
       this.say(barred ? `The only way to ${room.name} leads through a room marked as dangerous.`
-        : `No way to ${room.name} that you know of.`);
+        : atlas.entered(to) ? `No way to ${room.name} that you know of.`
+          : `No exit that you have seen leads into ${room.name}.${atlas.recall ? '' : ' If a scroll or spell takes you there, the map can learn it.'}`);
       return;
     }
     this.walk = { atlas, name: room.name, steps, at: 0, state: null, timer: null };
@@ -67,6 +68,15 @@ export class Walker {
       this.wait('moving', STEP_WAIT);
       this.send(line);
     }
+  }
+
+  // The player marked a room, or took a mark off. What is typed cannot be taken back, but no
+  // walk goes on into a danger.
+  marked() {
+    if (!this.walk) return;
+    const { atlas, steps, at } = this.walk;
+    const room = steps.slice(at).map(({ to }) => atlas.rooms.get(to)).find((next) => next?.danger);
+    if (room) this.stop(`Stopped walking: ${room.name} is marked as dangerous.`);
   }
 
   wait(state, time) {
@@ -109,7 +119,8 @@ export class Walker {
     }
     this.lost(step);
     this.stop(state === 'riding' ? 'Stopped walking: nothing carried you on.'
-      : 'Stopped walking: the way did not open.');
+      : step.line ? `Stopped walking: “${step.line}” took you nowhere.`
+        : 'Stopped walking: the way did not open.');
   }
 
   // The map found out by itself that a room carries the player on, so it also forgets it.
@@ -143,32 +154,23 @@ const LATER = 10000;
 // The game keeps those who type nothing for long in this room, and takes them back when they
 // type again. No room leads there.
 export const VOID = 1;
-// The commands that take a player from the game to its menu.
-const LEAVES = /^\s*(quit|ren|check|hom)/i;
 
-// Finds out how the player came to another room, when no exit that the map knows leads there,
-// and whether they left the game themselves.
+// Finds out how the player came to another room, when no exit that the map knows leads there.
 export class Trail {
   constructor(now = () => performance.now()) {
     this.now = now;
     this.lines = [];
-    this.last = '';
   }
 
   // The player sent a line to the game.
   typed(line) {
     if (line.trim() === '') return;
-    this.last = line.trim();
-    this.lines.push({ line: this.last, at: this.now() });
+    this.lines.push({ line: line.trim(), at: this.now() });
   }
 
-  // The game's menu came up. If the player did not ask for it, their character is dead: the
-  // game says nothing else to the dead.
-  killed() {
-    const killed = !LEAVES.test(this.last);
-    this.last = '';
+  // The character left the game: what they typed there leads nowhere now.
+  left() {
     this.lines = [];
-    return killed;
   }
 
   // The player is in room `to` now, and was in `from`. An exit that did not say where it
@@ -197,6 +199,7 @@ export class Trail {
     }
     if (line !== '' && (readLine(line) === null || NO_WAY.test(line))) return null;
     if (room.ways.some((way) => way.to === to)) return null;
+    if (atlas.recall?.to === to && atlas.recall.line === line) return null;
     return { from, line, to };
   }
 }

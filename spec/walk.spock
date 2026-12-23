@@ -1,0 +1,296 @@
+// Where the browser's map says that it can walk to, and the walk.
+//
+// Source: `Atlas` in runner/web/map.js and `Walker` in runner/web/walk.js.
+//
+// The player picks a room, and the map walks there by exits that it has seen. Some rooms only
+// lead out: a character starts in the Portal of Creation, and no exit goes back there. The map
+// shows such a room as cut off. A recall takes a character home from anywhere. It costs a scroll
+// or mana, so the map types it only if the player allowed that, and only if no exits lead there.
+//
+// Writers of each field:
+//   exits   nobody: the world
+//   here    the game, for a step of the walk, a line of the player's, or another's spell
+//   seen    the page: the rooms the character has been in
+//   danger  the player, and a death
+//   recall  the player: whether the map may type the recall
+//   plan    the page: the rest of the walk. Its first step is typed, and not yet answered
+//   open    the page: the rooms that it shows as within reach
+//
+// Left out: doors, a room that carries the character on, and commands that work in one room only.
+
+type Room = 0..ROOMS;
+
+const ROOMS: Nat;
+
+type Exits = Set<(Room, Room)>;
+
+type Step =
+    | Go(Room)
+    | Recall
+
+const WORLDS: Set<Exits>;
+const HOME: Int; // where the recall leads
+// What the map is built with. The comment gives the right value.
+const RECALL_LAST: Bool; // true: exits first
+const STOPS_FOR_DANGER: Bool; // true: a new mark on the way ends the walk
+
+fn target(step: Step) -> Room {
+    match step {
+        Go(room) => room,
+        Recall => HOME,
+    }
+}
+
+struct Walks {
+    exits: Exits,
+    here: Room,
+    seen: Set<Room>,
+    danger: Set<Room>,
+    recall: Bool,
+    plan: Seq<Step>,
+    open: Set<Room>,
+}
+
+impl Walks {
+    action init() -> Walks {
+        let exits = one_of(WORLDS);
+        let here = one_of(0..ROOMS);
+        Walks { exits, here, seen: {here}, danger: {}, recall: false, plan: [], open: {} }
+    }
+
+    // The exits that a walk may take: from a room the character was in, to another that is safe.
+    fn safe(self) -> Exits {
+        {(a, b) for (a, b) in self.exits if a in self.seen && b in self.seen - self.danger}
+    }
+
+    // The rooms that exits lead to from `room`.
+    fn from(self, room: Room) -> Set<Room> {
+        self.safe().reachable(room) - {room}
+    }
+
+    fn may_recall(self) -> Bool {
+        self.recall && HOME in self.seen - self.danger
+    }
+
+    // The rooms within reach, by exits or by a recall.
+    fn reach(self) -> Set<Room> {
+        let home = if self.may_recall() { self.from(HOME) | {HOME} } else { {} };
+        (self.from(self.here) | home) - {self.here}
+    }
+
+    // The shortest ways from `room` to `to` by safe exits. `left` bounds their length.
+    fn ways(self, room: Room, to: Room, left: Int) -> Set<Seq<Step>> {
+        if room == to {
+            {[]}
+        } else if left == 0 {
+            {}
+        } else {
+            let nexts = {b for (a, b) in self.safe() if a == room};
+            let all_ways = {
+                [Go(next)] ++ way for next in nexts,
+                way in self.ways(next, to, left - 1)
+            };
+            {
+                way for way in all_ways if all other in all_ways {
+                    way.len() <= other.len()
+                }
+            }
+        }
+    }
+
+    // What the map would type to get to `to`: empty if nothing leads there.
+    fn plans(self, to: Room) -> Set<Seq<Step>> {
+        let by_exits = self.ways(self.here, to, ROOMS - 1);
+        let home = if self.may_recall() { self.ways(HOME, to, ROOMS - 1) } else { {} };
+        let by_recall = {[Recall] ++ way for way in home};
+        if by_recall != {} && (!RECALL_LAST || by_exits == {}) { by_recall } else { by_exits }
+    }
+
+    // The map is drawn again after each step.
+    fn drawn(self) -> Walks {
+        Self {
+            ..self,
+            open: self.reach(),
+        }
+    }
+
+    fn arrives(self, room: Room, plan: Seq<Step>) -> Walks {
+        Self {
+            ..self,
+            here: room,
+            seen: self.seen | {room},
+            plan,
+        }.drawn()
+    }
+
+    // The player goes by an exit, types the recall, or is carried off. That ends a walk.
+    action explores(self, room: Room) -> Walks {
+        require (self.here, room) in self.exits;
+        self.arrives(room, [])
+    }
+
+    action recalls(self) -> Walks {
+        require self.here != HOME;
+        self.arrives(HOME, [])
+    }
+
+    action allows(self) -> Walks {
+        require HOME in self.seen;
+        Self {
+            ..self,
+            recall: true,
+        }.drawn()
+    }
+
+    action forgets(self) -> Walks {
+        require self.recall;
+        Self {
+            ..self,
+            recall: false,
+        }.drawn()
+    }
+
+    action marks(self, room: Room) -> Walks {
+        require room in self.seen - self.danger;
+        let hit = exists i in 0..self.plan.len() {
+            target(self.plan[i]) == room
+        };
+        Self {
+            ..self,
+            danger: self.danger | {room},
+            plan: if hit && STOPS_FOR_DANGER { [] } else { self.plan },
+        }.drawn()
+    }
+
+    action unmarks(self, room: Room) -> Walks {
+        require room in self.danger;
+        Self {
+            ..self,
+            danger: self.danger - {room},
+        }.drawn()
+    }
+
+    // The player picks a room on the map.
+    action picks(self, to: Room) -> Walks {
+        require to in self.seen - {self.here};
+        let plans = if to in self.danger { {} } else { self.plans(to) };
+        let plan = one_of(if plans == {} { {[]} } else { plans });
+        Self {
+            ..self,
+            plan,
+        }
+    }
+
+    // The game does what the walk typed, or does not.
+    action steps(self) -> Walks {
+        require self.plan.len() > 0;
+        self.arrives(target(self.plan.head()), self.plan.tail())
+    }
+
+    action refused(self) -> Walks {
+        require self.plan.len() > 0;
+        Self {
+            ..self,
+            plan: [],
+        }
+    }
+
+    action next(self) -> Walks {
+        any {
+            any room: Room {
+                self.explores(room),
+                self.marks(room),
+                self.unmarks(room),
+                self.picks(room),
+            },
+            self.recalls(),
+            self.allows(),
+            self.forgets(),
+            self.steps(),
+            self.refused(),
+        }
+    }
+
+    // A walk never leads through a dangerous room.
+    fn walks_are_safe(self) -> Bool {
+        all i in 0..self.plan.len() {
+            !(target(self.plan[i]) in self.danger)
+        }
+    }
+
+    // The map types the recall only if it may, and exits do not lead there.
+    fn recall_is_the_last_resort(self, next: Walks) -> Bool {
+        next.plan.len() > 0
+        && next.plan.head() == Recall
+        && next.plan != self.plan
+        ==> self.recall && !(target(next.plan[next.plan.len() - 1]) in self.from(self.here))
+    }
+
+    // A room is shown as within reach when picking it starts a walk, and only then.
+    fn the_map_tells_the_truth(self) -> Bool {
+        all to in self.seen - self.danger - {self.here} {
+            (to in self.open) == (self.plans(to) != {})
+        }
+    }
+}
+
+// Three rooms with any exits between them.
+model walks {
+    const ROOMS = 3;
+    const WORLDS = {(a, b) for a in 0..3, b in 0..3 if a != b}.subsets();
+    const HOME = 0;
+    const RECALL_LAST = true;
+    const STOPS_FOR_DANGER = true;
+    init = Walks::init;
+    next = Walks::next;
+    invariants = [
+        Walks::walks_are_safe,
+        Walks::the_map_tells_the_truth,
+    ];
+    step_properties = [Walks::recall_is_the_last_resort];
+    deadlock = false;
+}
+
+// The recall counted as a short way would be typed, and paid for, where a walk does.
+model bug_recall_as_a_shortcut {
+    ..walks;
+    const RECALL_LAST = false;
+    invariants = [];
+    expect = step_property(Walks::recall_is_the_last_resort);
+}
+
+// Before: a room marked while the walk was on was still walked through.
+model original_walks_on {
+    ..walks;
+    const STOPS_FOR_DANGER = false;
+    invariants = [Walks::walks_are_safe];
+    expect = invariant(Walks::walks_are_safe);
+}
+
+// The worlds that runner/tests/walk-driver.mjs has: four rooms, and all that `walks` asks.
+model driven {
+    ..walks;
+    const ROOMS = 4;
+    const WORLDS = {
+        {(0, 1), (1, 2), (2, 1), (2, 3), (3, 2)},
+        {(0, 1), (1, 2), (2, 3), (3, 0)},
+        {(0, 1), (1, 0), (0, 2), (2, 0), (1, 3), (2, 3), (3, 1)},
+        {(1, 0), (2, 1), (3, 2)},
+        {(0, 2), (2, 0), (1, 3), (3, 1)},
+    };
+}
+
+test page_walks {
+    model = driven;
+    mode = drive;
+    runtime = node;
+    entry = "runner/tests/walk-driver.mjs";
+    seeds = 60;
+    steps = 60;
+}
+
+test page_walks_into_danger {
+    ..page_walks;
+    args = ["--trusts-old-plans"];
+    expect = diverges;
+}

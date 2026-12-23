@@ -35,8 +35,10 @@
   --link: light-dark(#877c66, #77705f);
   --stub: light-dark(#877c66, #77705f);
   --room-abroad: light-dark(#c3dab4, #35543b);
-  --floor: light-dark(#c9d9ee, #24374f);
-  --floor-edge: light-dark(#8fabcd, #5374a0);
+  --above: light-dark(#cfe0f5, #223a58);
+  --above-edge: light-dark(#5f8cc4, #6593cc);
+  --below: light-dark(#f3d3b4, #4b2f1b);
+  --below-edge: light-dark(#b8753a, #b9793f);
   --door: light-dark(#8a6a33, #c0a375);
   --door-closed: light-dark(#b0452c, #e07a5f);
 
@@ -422,7 +424,7 @@ body {
   margin-top: 8px;
 }
 .offer-text {
-  flex: 1 1 160px;
+  flex: 1 1 100%;
   margin: 0;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -529,8 +531,13 @@ body {
 }
 .room:hover .box { stroke: var(--accent); }
 .room.abroad .box { fill: var(--room-abroad); }
+.above { --floor: var(--above); --floor-edge: var(--above-edge); }
+.below { --floor: var(--below); --floor-edge: var(--below-edge); }
 .floor .box { fill: var(--floor); stroke: var(--floor-edge); }
 .floor .link { stroke: var(--floor-edge); stroke-width: 1.5; }
+.floor-mark { fill: var(--floor-edge); }
+/* No way leads there: an outline only. */
+.room.cut .box { fill: var(--map-bg); stroke-dasharray: 3 2.5; }
 .room.here .box { fill: var(--accent); stroke: var(--accent-strong); }
 .ring { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0.45; }
 .room.picked .ring { stroke-dasharray: 4 3; opacity: 1; }
@@ -571,6 +578,9 @@ body {
   gap: 4px;
 }
 .icon svg { fill: var(--surface-2); stroke: currentColor; stroke-width: 1.3; }
+/* The key to the colours of the levels that show through. */
+.map-levels:has(.floors[aria-pressed="true"]) #level-up { color: var(--above-edge); }
+.map-levels:has(.floors[aria-pressed="true"]) #level-down { color: var(--below-edge); }
 .floors[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .map-level {
   min-width: 56px;

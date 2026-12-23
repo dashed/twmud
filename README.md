@@ -143,11 +143,17 @@ scroll or pinch to zoom, and ▴ and ▾ show the level above and below; on the
 map, the arrow keys, + and -, Page Up and Page Down do the same. The round
 button at the end comes back to you.
 
-The blue rooms behind the others are the next levels: the one above sits a
-little up and to the right, the one below down and to the left. They can be
+The next levels show through behind the rooms: the one above in blue with a ▴,
+a little up and to the right, and the one below in copper with a ▾, down and to
+the left. ▴ and ▾ under the map have the same colours. These rooms can be
 clicked as well, and the button with two squares hides them. The rooms of
 another zone than yours are green, and a sign says where a way leads into it.
 A map from before this learns the zone of each room when you are there again.
+
+A room drawn as a dashed outline is one that you know no way to from where you
+are, or none past the rooms you marked as dangerous. Some rooms only lead out,
+such as the Portal of Creation, where the game puts you: only a recall goes
+back there.
 
 Click a room you have been in to walk there, one step at a time, checked on
 each arrival; Escape or a command of your own stops it. The walk opens closed
@@ -157,14 +163,16 @@ is locked, is left alone as long as another way exists.
 Click a room with the right button, or hold a finger on it, for its details,
 or press Note for the room you are in. Write a note on it, or mark it as
 dangerous: no walk goes through a dangerous room. The room where you die is
-marked by itself. The map cannot warn of what you have not met, but it never
+marked by itself, when the game says that you died. The map cannot warn of what you have not met, but it never
 walks into a room that you have not been in.
 
 Some rooms are left by no exit. The Sanctuary Coach and some 260 other rooms
 carry you on by themselves: the map remembers where to, and a walk boards the
 coach and waits. When a command took you somewhere else, such as a spell, the
-map asks whether it may type it again to walk there. The room's details list
-such ways, each with a button to forget it.
+map asks whether it may type it again to walk there: only from the room you
+were in, or, for a recall, from anywhere. A recall costs a scroll or mana, so
+the map types it only to get to what no other way leads to. The room's details
+list such ways, each with a button to forget it.
 
 Rooms are placed as you find them, each one step from the room it is reached
 from, so that the map grows like the paths you walk. The world does not fit a
@@ -221,13 +229,17 @@ their passwords in this repository, and some of them are gods.
 
 The game tells the page where you are with GMCP, which other MUD clients
 understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
-sends, and what it keeps from mortals.
+sends, and what it keeps from mortals, and
+[compat/0077-gmcp-death.patch](compat/0077-gmcp-death.patch) how it tells of a
+death.
 
 Their tests: `cargo test -p tw --test web` for `tw web` itself, `cargo test
 -p tw --test gmcp -- --ignored` for GMCP on the real server (it builds the
 server), `cargo test -p conformance --test suite gmcp::` for a client that
 does not keep up, and `node --test runner/tests/page.test.mjs` for the page's
-own logic: the text, the map and walking on it. The page as a whole is looked
+own logic: the text, the map and walking on it. `cargo test -p conformance
+--test suite walk::` has spock pick what happens on the map, and compares where
+it says it can walk, and how, with [spec/walk.spock](spec/walk.spock). The page as a whole is looked
 at by hand.
 
 ## Where characters live

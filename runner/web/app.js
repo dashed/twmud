@@ -7,7 +7,7 @@
 import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, WORDS, DIRECTIONS, NOTE_MAX } from './map.js';
-import { Trail, VOID, Walker } from './walk.js';
+import { Trail, Walker } from './walk.js';
 
 const HISTORY_MAX = 200;
 const SUPPORTS = 'Core.Supports.Set ["Char 1","Room 1"]';
@@ -35,7 +35,8 @@ const ui = {
   note: $('place-note'),
   offer: $('offer'),
   offerText: $('offer-text'),
-  offerYes: $('offer-yes'),
+  offerThere: $('offer-there'),
+  offerAnywhere: $('offer-anywhere'),
   offerNo: $('offer-no'),
   details: $('details'),
   detailsName: $('details-name'),
@@ -297,23 +298,28 @@ function fillDetails() {
   if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
   ui.detailsDanger.checked = room.danger;
   ui.detailsWalk.hidden = room === here;
-  ui.detailsWays.replaceChildren(...room.ways.map(({ line, to }) => {
+  const forget = (text, drop) => {
     const item = document.createElement('li');
     const words = document.createElement('span');
-    const there = atlas.rooms.get(to)?.name ?? 'a room that is not on the map';
-    words.textContent = line === '' ? `Carries you on to ${there}` : `“${line}” leads to ${there}`;
-    const forget = document.createElement('button');
-    forget.type = 'button';
-    forget.className = 'button';
-    forget.textContent = 'Forget';
-    forget.addEventListener('click', () => {
-      atlas.dropWay(room.num, line);
+    words.textContent = text;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button';
+    button.textContent = 'Forget';
+    button.addEventListener('click', () => {
+      drop();
       changed();
       ui.detailsClose.focus();
     });
-    item.append(words, forget);
+    item.append(words, button);
     return item;
-  }));
+  };
+  const ways = room.ways.map(({ line, to }) => {
+    const there = atlas.rooms.get(to)?.name ?? 'a room that is not on the map';
+    return forget(line === '' ? `Carries you on to ${there}` : `“${line}” leads to ${there}`, () => atlas.dropWay(room.num, line));
+  });
+  if (atlas.recall?.to === room.num) ways.push(forget(`“${atlas.recall.line}” leads here from anywhere`, () => atlas.dropRecall()));
+  ui.detailsWays.replaceChildren(...ways);
 }
 function closeDetails() {
   if (ui.details.hidden) return;
@@ -324,19 +330,23 @@ function mark(marks) {
   const room = atlas.rooms.get(view.picked);
   if (!room) return;
   Object.assign(room, marks);
+  walker.marked();
   changed();
 }
 
-// The character left the game. Where one died is dangerous.
+// The character left the game.
 function outOfPlay() {
   walker.stop('');
-  const room = here;
+  trail.left();
   here = null;
-  if (!trail.killed() || !room || room.danger || room.num === VOID) return;
-  room.danger = true;
-  if (room.note === '') room.note = 'You died here.';
-  setNote(`${room.name} is marked as dangerous: you died there.`);
+}
+
+// The game says so of a death, and tells the room of it first. In a maze it has no number.
+function died(num) {
+  const room = atlas.died(num);
+  if (!room) return;
   changed();
+  setNote(`${room.name} is marked as dangerous: you died there.`);
 }
 
 // The player came to a room by a way that the map did not know. A room that carries them on
@@ -449,6 +459,7 @@ function gmcp(body) {
     setCharacter(data?.name);
   }
   else if (name === 'room.info') roomInfo(data);
+  else if (name === 'char.died') died(data?.num);
   else if (name === 'char.vitals') vitals(data);
 }
 
@@ -607,8 +618,15 @@ ui.details.addEventListener('keydown', (event) => {
   }
 });
 
-ui.offerYes.addEventListener('click', () => {
+ui.offerThere.addEventListener('click', () => {
   if (offered && atlas.addWay(offered.from, offered.line, offered.to)) changed();
+  closeOffer();
+});
+ui.offerAnywhere.addEventListener('click', () => {
+  if (offered && atlas.setRecall(offered.line, offered.to)) {
+    setNote(`From now on the map types “${offered.line}” when no other way leads somewhere.`);
+    changed();
+  }
   closeOffer();
 });
 ui.offerNo.addEventListener('click', () => {
