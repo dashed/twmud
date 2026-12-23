@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use crate::side_by_side;
-use crate::sweep::{QUIET_ROOM, quiet_world};
+use crate::sweep::{ARENA, DUMMY, QUIET_ROOM, edit, quiet_world};
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, named, now};
 use conformance::save::{Affect, Object, Save};
@@ -147,9 +147,12 @@ const NOT_DISPELLED: &[(i16, &str)] = &[
 const AFF_DISPELLED: &[u32] = &[7, 27];
 const AFF2_DISPELLED: &[u32] = &[0, 7, 8, 9, 12, 13];
 
+/// A race: its number, its flags and its second flags.
+type Race = (i16, u32, u32);
+
 /// The races a player can have (`playerraces` in char_create.c), with the flags that
 /// `reset_char` gives each: (number, flags, second flags).
-const RACES: &[(i16, u32, u32)] = &[
+const RACES: &[Race] = &[
     (0, 0, 0),        // human
     (1, 1 << 4, 0),   // elf: sense aura
     (50, 1 << 4, 0),  // forest elf
@@ -547,7 +550,7 @@ fn item_applies(objects: &[Object]) -> Vec<(u8, i32, u32)> {
 /// The characters of one case, all from the same base.
 struct Case {
     seed: u64,
-    race: (i16, u32, u32),
+    race: Race,
     base: Save,
     with: Vec<Affect>,
     short: Vec<Affect>,
@@ -645,6 +648,23 @@ impl Case {
     }
 }
 
+/// A god, made from `base`, who reads `stat`, casts at level 40 and may kill players.
+fn save_god(world: &World, base: &Save) {
+    let mut save = named(base.clone(), GOD);
+    save.objects.clear();
+    save.affects.clear();
+    save.trust = 9;
+    save.god_info = [1, -1]; // position, and every command group
+    // Every class, so that it casts at level 40.
+    save.class = 0x7ff;
+    save.level = [0; 16];
+    save.level[..11].fill(40);
+    save.max_level = save.level;
+    save.points.max_mana = 5_000;
+    save.points.mana = 5_000;
+    fs::write(world.save_path(GOD), save.encode()).unwrap();
+}
+
 fn enter(server: &Server, name: &str) -> Client {
     let mut client = server.connect();
     client.log_in(name, PASSWORD);
@@ -712,18 +732,7 @@ fn run(case: &Case) -> Vec<String> {
         found: Vec::new(),
     };
     let world = quiet_world("effects");
-    case.save(&world, GOD, |save| {
-        save.objects.clear();
-        save.trust = 9;
-        save.god_info = [1, -1]; // position, and every command group
-        // Every class, so that it casts at level 40.
-        save.class = 0x7ff;
-        save.level = [0; 16];
-        save.level[..11].fill(40);
-        save.max_level = save.level;
-        save.points.max_mana = 5_000;
-        save.points.mana = 5_000;
-    });
+    save_god(&world, &case.base);
     case.save(&world, TWIN, |_| {});
     case.save(&world, BARE, |save| save.objects.clear());
     case.save(&world, WITH, |save| save.affects = case.with.clone());
@@ -944,6 +953,628 @@ fn saved_effects_count_once_and_end_cleanly() {
         .iter()
         .map(|case| Box::new(move || run(case)) as Box<dyn FnOnce() -> _ + Send + '_>)
         .collect();
+    let found: Vec<String> = side_by_side(jobs).into_iter().flatten().collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// Quits, then chooses 1 at the menu.
+const QUIT_ONE: &str = "propfxq";
+/// Quits, leaves the menu with 0, connects again, logs in and chooses 1.
+const QUIT_AGAIN: &str = "propfxr";
+/// Killed by the god, then chooses 1 at the menu.
+const KILLED_ONE: &str = "propfxk";
+/// Killed by the god, then 0, a new connection, a login and 1.
+const KILLED_AGAIN: &str = "propfxl";
+
+/// A worn item: its place, number, type, values and effects.
+type Worn = (i16, i16, u8, [i32; 4], Vec<(i16, i32)>);
+
+/// The worn items of a save, in the order of their places.
+fn worn(save: &Save) -> Vec<Worn> {
+    let mut list: Vec<_> = save
+        .objects
+        .iter()
+        .map(|o| (o.position, o.vnum, o.type_flag, o.value, o.affects.to_vec()))
+        .collect();
+    list.sort();
+    list
+}
+
+/// What a save keeps of a character that effects and items change, the effects themselves,
+/// and the items.
+fn kept(save: &Save) -> String {
+    format!(
+        "{}\n  effects {:?}\n  items {:?}",
+        changeable(save),
+        listed(&save.affects),
+        worn(save)
+    )
+}
+
+/// Leave the menu with 0, and wait until the server has closed the connection.
+fn hang_up_at_menu(client: &mut Client) {
+    client.send("0");
+    assert!(
+        !client.is_open(PATIENCE),
+        "still connected after 0 at the menu"
+    );
+}
+
+/// Back in the game from the menu after `quit` or a death: 1 at once must give what 0, a new
+/// connection, a login and 1 give.
+fn back_from_menu(case: &Case) -> Vec<String> {
+    let mut problems = Problems {
+        seed: case.seed,
+        found: Vec::new(),
+    };
+    let world = quiet_world("menu");
+    save_god(&world, &case.base);
+    // The god keeps armor up on two of them, so none of their own effects is armor.
+    let with: Vec<Affect> = case.with.iter().filter(|a| a.kind != 1).cloned().collect();
+    case.save(&world, TWIN, |_| {});
+    for name in [QUIT_ONE, QUIT_AGAIN, KILLED_ONE, KILLED_AGAIN] {
+        case.save(&world, name, |save| save.affects = with.clone());
+    }
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    let mut god = enter(&server, GOD);
+    let mut twin = enter(&server, TWIN);
+
+    // Quit with a spell kept up, then 1 at once, or 0 and a new login. Both have each saved
+    // effect once, and the spell has ended.
+    let mut quit_one = enter(&server, QUIT_ONE);
+    let mut quit_again = enter(&server, QUIT_AGAIN);
+    for (client, name) in [(&mut quit_one, QUIT_ONE), (&mut quit_again, QUIT_AGAIN)] {
+        god.send(format!("cast 'armor' {name}"));
+        god.expect("Ok.");
+        client.expect("You feel less vulnerable now.");
+    }
+    quit_one.send("quit");
+    quit_one.expect("Pick one: ");
+    quit_one.enter_game();
+    quit_again.send("quit");
+    quit_again.expect("Pick one: ");
+    hang_up_at_menu(&mut quit_again);
+    let mut quit_again = enter(&server, QUIT_AGAIN);
+    let expected = stat(&mut god, TWIN).plus(&applies(&with), &spell_names(&with));
+    let seen = stat(&mut god, QUIT_ONE);
+    problems.same("quit, then 1: stat", seen, expected.clone());
+    let seen = stat(&mut god, QUIT_AGAIN);
+    problems.same("quit, then a new login: stat", seen, expected);
+    quit_one.leave();
+    quit_again.leave();
+    let twin_save = load(&world, TWIN);
+    let expected = Save {
+        affects: with.clone(),
+        ..twin_save
+    };
+    let what = "quit, then 1: the next save";
+    problems.same(what, kept(&load(&world, QUIT_ONE)), kept(&expected));
+    let what = "quit, then a new login: the next save";
+    problems.same(what, kept(&load(&world, QUIT_AGAIN)), kept(&expected));
+
+    // Killed: their items stay in the corpse, and their effects end.
+    let mut killed_one = enter(&server, KILLED_ONE);
+    let mut killed_again = enter(&server, KILLED_AGAIN);
+    for (client, name) in [
+        (&mut killed_one, KILLED_ONE),
+        (&mut killed_again, KILLED_AGAIN),
+    ] {
+        god.send(format!("kill {name}"));
+        client.expect("Pick one: ");
+    }
+    killed_one.enter_game();
+    hang_up_at_menu(&mut killed_again);
+    let mut killed_again = enter(&server, KILLED_AGAIN);
+    let seen = stat(&mut god, KILLED_ONE);
+    let expected = stat(&mut god, KILLED_AGAIN);
+    problems.same("killed, then 1: stat, against a new login", seen, expected);
+    killed_one.leave();
+    killed_again.leave();
+    problems.same(
+        "killed, then 1: the next save, against a new login",
+        kept(&load(&world, KILLED_ONE)),
+        kept(&load(&world, KILLED_AGAIN)),
+    );
+
+    twin.leave();
+    god.leave();
+    stop(server, &mut problems);
+    keep_if_wrong(world, problems, case.describe())
+}
+
+/// Stop the server, and note it if it had ended by itself.
+fn stop(mut server: Server, problems: &mut Problems) {
+    if server.ended().is_some() {
+        let log = tail(&server.world.log(), 20);
+        problems.found.push(format!("the server ended:\n{log}"));
+    } else {
+        server.stop();
+    }
+}
+
+/// Delete the world if all went well; otherwise keep it, and say what the case was.
+fn keep_if_wrong(world: World, mut problems: Problems, describe: String) -> Vec<String> {
+    if problems.found.is_empty() {
+        world.delete();
+    } else {
+        problems.found.push(describe);
+    }
+    problems.found
+}
+
+/// What gives a flag to a character of [`Givers`], besides its race.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Giver {
+    Effect(usize),
+    Item(usize),
+}
+
+/// A character whose race has a flag, with two effects and two worn items that give that
+/// flag, another one, or both. The other flag comes from at least two of them.
+struct Givers {
+    name: String,
+    race: Race,
+    /// The flags are of the second set.
+    second: bool,
+    /// The effects and the items, each with the flags it gives.
+    effects: Vec<(Affect, u32)>,
+    items: Vec<(Object, u32)>,
+    /// The order in which they are meant to end or come off.
+    order: Vec<Giver>,
+}
+
+impl Givers {
+    fn new(g: &mut Source, race: Race, name: String) -> Givers {
+        let second = race.1 == 0;
+        let natural = if second { race.2 } else { race.1 };
+        let own: Vec<u32> = (0..32).filter(|b| natural & (1 << b) != 0).collect();
+        let flag = 1u32 << *g.pick(&own);
+        let safe = if second { AFF2_SAFE } else { AFF_SAFE };
+        let others: Vec<u32> = safe
+            .iter()
+            .copied()
+            .filter(|b| natural & (1 << b) == 0)
+            .collect();
+        let other = 1u32 << *g.pick(&others);
+        let gives = loop {
+            let gives: Vec<u32> = (0..4)
+                .map(|_| *g.pick(&[flag, other, flag | other]))
+                .collect();
+            if gives.iter().filter(|b| *b & other != 0).count() >= 2 {
+                break gives;
+            }
+        };
+        let mut order = vec![
+            Giver::Effect(0),
+            Giver::Effect(1),
+            Giver::Item(0),
+            Giver::Item(1),
+        ];
+        for i in (1..order.len()).rev() {
+            order.swap(i, g.index(i + 1));
+        }
+        // The effect that is to end first lasts one game hour, the other three.
+        let first = order.iter().find_map(|giver| match giver {
+            Giver::Effect(e) => Some(*e),
+            Giver::Item(_) => None,
+        });
+        let kinds: Vec<(i16, &str)> = DISPELLED
+            .iter()
+            .chain(NOT_DISPELLED)
+            .copied()
+            .filter(|(kind, _)| *kind != 29)
+            .collect();
+        let one = g.index(kinds.len());
+        let mut two = g.index(kinds.len() - 1);
+        if two >= one {
+            two += 1;
+        }
+        let effects = [one, two]
+            .iter()
+            .enumerate()
+            .map(|(e, &kind)| {
+                let bits = gives[e];
+                let (location, modifier, bitvector) = match (second, g.bool()) {
+                    (false, true) => (SPELL, bits as i32, 0),
+                    (false, false) => (*g.pick(NOTHING), g.int(-3..=3), bits as i32),
+                    (true, true) => (SPELL2, bits as i32, 0),
+                    (true, false) => (AFF2, 0, bits as i32),
+                };
+                let affect = Affect {
+                    kind: kinds[kind].0,
+                    duration: if first == Some(e) { 1 } else { 3 },
+                    modifier,
+                    location,
+                    bitvector,
+                };
+                (affect, bits)
+            })
+            .collect();
+        let mut places: Vec<i16> = (1..=15).collect();
+        let items = (0..2)
+            .map(|i| {
+                let bits = gives[2 + i];
+                let mut affects = [(0i16, 0i32); 5];
+                affects[0] = (i16::from(if second { SPELL2 } else { SPELL }), bits as i32);
+                let object = Object {
+                    vnum: *g.pick(&[1, 8, 13]),
+                    type_flag: 12,
+                    wear_flags: 1,
+                    weight: 1,
+                    durability: 100,
+                    name: format!("thing{i}").into_bytes(),
+                    short: format!("a thing {i}").into_bytes(),
+                    description: b"A thing lies here.".to_vec(),
+                    position: places.remove(g.index(places.len())),
+                    ident: i as i16 + 1,
+                    affects,
+                    ..Object::default()
+                };
+                (object, bits)
+            })
+            .collect();
+        Givers {
+            name,
+            race,
+            second,
+            effects,
+            items,
+            order,
+        }
+    }
+
+    fn save(&self, world: &World, g: &mut Source) {
+        let mut save = named(character(g), &self.name);
+        save.race = self.race.0;
+        save.home = QUIET_ROOM;
+        save.flags = 0;
+        save.aliases.clear();
+        save.conditions = [0, 24, 24];
+        save.objects = self.items.iter().map(|(o, _)| o.clone()).collect();
+        save.affects = self.effects.iter().map(|(a, _)| a.clone()).collect();
+        fs::write(world.save_path(&self.name), save.encode()).unwrap();
+    }
+
+    /// The flags of the race, the effects that `stat` lists, and the items still worn.
+    fn expected(&self, spells: &[String], worn: [bool; 2]) -> (BTreeSet<String>, BTreeSet<String>) {
+        let mut bits = 0;
+        for (affect, gives) in &self.effects {
+            if spells.contains(&spell_names(std::slice::from_ref(affect))[0]) {
+                bits |= gives;
+            }
+        }
+        for (i, (_, gives)) in self.items.iter().enumerate() {
+            if worn[i] {
+                bits |= gives;
+            }
+        }
+        let (aff, aff2) = if self.second {
+            (self.race.1, self.race.2 | bits)
+        } else {
+            (self.race.1 | bits, self.race.2)
+        };
+        let names = names();
+        (bit_names(aff, &names.aff), bit_names(aff2, &names.aff2))
+    }
+
+    fn describe(&self) -> String {
+        let effects: Vec<_> = self
+            .effects
+            .iter()
+            .map(|(a, bits)| (a.kind, a.location, *bits))
+            .collect();
+        let items: Vec<_> = self
+            .items
+            .iter()
+            .map(|(o, bits)| (o.position, *bits))
+            .collect();
+        format!(
+            "{} race {} effects (spell, location, flags) {effects:?} items (place, flags) {items:?} \
+             order {:?}",
+            self.name, self.race.0, self.order
+        )
+    }
+}
+
+/// One character of [`Givers`] in play.
+struct Holder<'a> {
+    givers: &'a Givers,
+    client: Client,
+    /// How far along `order` it is.
+    step: usize,
+    worn: [bool; 2],
+    /// The order in which its givers did end or come off.
+    happened: Vec<Giver>,
+    /// How many looks found wrong flags.
+    wrong: usize,
+}
+
+impl Holder<'_> {
+    /// Check the flags that `stat` shows, and note the effects that have ended.
+    fn look(&mut self, god: &mut Client, problems: &mut Problems, what: &str) -> Stat {
+        let s = stat(god, &self.givers.name);
+        for (e, (affect, _)) in self.givers.effects.iter().enumerate() {
+            let listed = s
+                .spells
+                .contains(&spell_names(std::slice::from_ref(affect))[0]);
+            if !listed && !self.happened.contains(&Giver::Effect(e)) {
+                self.happened.push(Giver::Effect(e));
+            }
+        }
+        let seen = (s.aff.clone(), s.aff2.clone());
+        let expected = self.givers.expected(&s.spells, self.worn);
+        if seen != expected {
+            // The first is enough: the next looks see the same until something changes.
+            if self.wrong == 0 {
+                let (name, race) = (&self.givers.name, self.givers.race.0);
+                problems.same(
+                    &format!("{name} (race {race}), {what}: flags"),
+                    seen,
+                    expected,
+                );
+            }
+            self.wrong += 1;
+        }
+        s
+    }
+}
+
+/// Races with flags of their own, on one server: each character's effects end and its items
+/// come off in its own order, and its flags are checked after each.
+fn flags_in_turn(seed: u64, races: &[Race], first: usize) -> Vec<String> {
+    let mut problems = Problems {
+        seed,
+        found: Vec::new(),
+    };
+    let g = &mut Source::new(seed, 30);
+    let world = quiet_world("flags");
+    save_god(&world, &character(g));
+    let all: Vec<Givers> = races
+        .iter()
+        .enumerate()
+        .map(|(i, race)| {
+            Givers::new(
+                g,
+                *race,
+                format!("propfl{}", (b'a' + (first + i) as u8) as char),
+            )
+        })
+        .collect();
+    for givers in &all {
+        givers.save(&world, g);
+    }
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    let mut god = enter(&server, GOD);
+    let mut holders: Vec<Holder> = all
+        .iter()
+        .map(|givers| Holder {
+            givers,
+            client: enter(&server, &givers.name),
+            step: 0,
+            worn: [true; 2],
+            happened: Vec::new(),
+            wrong: 0,
+        })
+        .collect();
+    for holder in &mut holders {
+        holder.look(&mut god, &mut problems, "with everything");
+    }
+    let start = Instant::now();
+    while holders.iter().any(|h| h.step < h.givers.order.len()) {
+        if start.elapsed() > Duration::from_secs(40) {
+            problems
+                .found
+                .push(format!("CONFORMANCE_SEED={seed}: effects did not end"));
+            break;
+        }
+        for holder in &mut holders {
+            let Some(giver) = holder.givers.order.get(holder.step).copied() else {
+                continue;
+            };
+            match giver {
+                Giver::Item(i) => {
+                    holder.client.send(format!("remove thing{i}"));
+                    holder.client.expect("You stop using");
+                    holder.worn[i] = false;
+                    holder.happened.push(giver);
+                    holder.look(&mut god, &mut problems, &format!("item {i} taken off"));
+                    holder.step += 1;
+                }
+                Giver::Effect(_) => {
+                    holder.look(&mut god, &mut problems, "while effects end");
+                    if holder.happened.contains(&giver) {
+                        holder.step += 1;
+                    }
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let describe: Vec<String> = holders
+        .iter()
+        .map(|h| {
+            let (givers, happened, wrong) = (h.givers.describe(), &h.happened, h.wrong);
+            format!("  {givers} happened {happened:?}, wrong in {wrong} looks")
+        })
+        .collect();
+    for holder in holders {
+        let mut client = holder.client;
+        client.leave();
+    }
+    god.leave();
+    stop(server, &mut problems);
+    keep_if_wrong(
+        world,
+        problems,
+        format!("CONFORMANCE_SEED={seed}:\n{}", describe.join("\n")),
+    )
+}
+
+/// A monster that dies at the first blow.
+fn weaken(monster: &str) -> String {
+    let mut lines: Vec<String> = monster.lines().map(str::to_owned).collect();
+    lines[1] = "dummy~".into();
+    let flags = lines.iter().position(|l| l.contains(" A ")).unwrap();
+    lines[flags] = "2 0 0 A 1".into(); // stays where it is
+    lines[flags + 1] = "1 20 10 1 1d1+0".into();
+    lines.join("\n") + "\n"
+}
+
+/// Invisible by a spell and by a ring, a character attacks: it shows itself, and stays
+/// visible when another item comes off and when another effect ends.
+fn invisibility_stays_off(seed: u64) -> Vec<String> {
+    let mut problems = Problems {
+        seed,
+        found: Vec::new(),
+    };
+    let g = &mut Source::new(seed, 30);
+    let world = quiet_world("invisible");
+    edit(&world, "tinyworld.mob", DUMMY, weaken);
+    save_god(&world, &character(g));
+    let invisible = 1 << 1;
+    let other = 1u32 << *g.pick(AFF_SAFE);
+    let name = "propfv";
+    let mut save = named(character(g), name);
+    save.race = 0;
+    save.home = ARENA;
+    save.points.max_hit = 30_000;
+    save.points.hit = 30_000;
+    save.flags = 0;
+    save.aliases.clear();
+    save.conditions = [0, 24, 24];
+    let item = |i: usize, position: i16, bits: u32| Object {
+        vnum: 1,
+        type_flag: 12,
+        wear_flags: 1,
+        weight: 1,
+        durability: 100,
+        name: format!("thing{i}").into_bytes(),
+        short: format!("a thing {i}").into_bytes(),
+        description: b"A thing lies here.".to_vec(),
+        position,
+        ident: i as i16 + 1,
+        affects: [
+            (i16::from(SPELL), bits as i32),
+            (0, 0),
+            (0, 0),
+            (0, 0),
+            (0, 0),
+        ],
+        ..Object::default()
+    };
+    // A ring of invisibility, and something else.
+    save.objects = vec![item(0, 1, invisible), item(1, 3, other)];
+    save.affects = vec![
+        Affect {
+            kind: 29, // invisibility
+            duration: 100,
+            modifier: 0,
+            location: NONE,
+            bitvector: invisible as i32,
+        },
+        Affect {
+            kind: 3, // bless, which ends later
+            duration: 3,
+            modifier: 1,
+            location: HITROLL,
+            bitvector: 0,
+        },
+    ];
+    fs::write(world.save_path(name), save.encode()).unwrap();
+
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    let mut god = enter(&server, GOD);
+    let mut player = enter(&server, name);
+    let names = names();
+    let flags = |bits: u32| bit_names(bits, &names.aff);
+    let s = stat(&mut god, name);
+    problems.same("before the attack: flags", s.aff, flags(invisible | other));
+    player.send("kill dummy");
+    player.expect("is dead!");
+    let s = stat(&mut god, name);
+    problems.same("after the attack: flags", s.aff, flags(other));
+    if s.spells != ["bless"] {
+        problems.found.push(format!(
+            "CONFORMANCE_SEED={seed}: after the attack, effects {:?} instead of bless alone",
+            s.spells
+        ));
+    }
+    // Each save takes the items off and puts them on again (`write_player`).
+    player.send("save");
+    player.expect("Saving.");
+    let s = stat(&mut god, name);
+    problems.same("after a save: flags", s.aff, flags(other));
+    player.send("remove thing1");
+    player.expect("You stop using");
+    let s = stat(&mut god, name);
+    problems.same("another item taken off: flags", s.aff, flags(0));
+    let start = Instant::now();
+    let s = loop {
+        let s = stat(&mut god, name);
+        if s.spells.is_empty() || start.elapsed() > Duration::from_secs(20) {
+            break s;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    problems.same("another effect ended: effects", s.spells, Vec::new());
+    problems.same("another effect ended: flags", s.aff, flags(0));
+    player.leave();
+    god.leave();
+    stop(server, &mut problems);
+    keep_if_wrong(
+        world,
+        problems,
+        format!("CONFORMANCE_SEED={seed}: other flag {other:#x}"),
+    )
+}
+
+/// After `quit` or a death, 1 at the menu gives the same character as 0, a new connection,
+/// a login and 1: each saved effect once, the same items, a spell kept up with mana ended.
+#[test]
+#[ignore = "1 at the menu after quit or a death comes back without the saved effects: \
+            extract_char took them off, and enter_game reads the save without them \
+            (READ_SECOND); waiting for patch 0061"]
+fn coming_back_from_the_menu_is_a_new_login() {
+    let seed = seed();
+    let cases: Vec<Case> = (0..2).map(|i| Case::new(seed + i)).collect();
+    let jobs = cases
+        .iter()
+        .map(|case| Box::new(move || back_from_menu(case)) as Box<dyn FnOnce() -> _ + Send + '_>)
+        .collect();
+    let found: Vec<String> = side_by_side(jobs).into_iter().flatten().collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// When an effect ends or an item comes off, a flag goes only if nothing else gives it: the
+/// race, another effect or another item. Every race with flags of its own, in three servers.
+/// A flag that the game takes away on purpose does not come back.
+#[test]
+#[ignore = "an effect that ends or an item that comes off clears its flags although the race, \
+            another effect or another item still gives them, and a save gives back a flag that \
+            an attack took away; waiting for patch 0062"]
+fn a_flag_stays_while_something_gives_it() {
+    let seed = seed();
+    let races: Vec<Race> = RACES.iter().copied().filter(|r| r.1 | r.2 != 0).collect();
+    let thirds: Vec<(usize, &[Race])> = races
+        .chunks(races.len().div_ceil(3))
+        .scan(0, |first, chunk| {
+            let at = *first;
+            *first += chunk.len();
+            Some((at, chunk))
+        })
+        .collect();
+    let mut jobs: Vec<Box<dyn FnOnce() -> Vec<String> + Send + '_>> = thirds
+        .into_iter()
+        .enumerate()
+        .map(|(i, (first, chunk))| {
+            Box::new(move || flags_in_turn(seed + i as u64, chunk, first))
+                as Box<dyn FnOnce() -> _ + Send + '_>
+        })
+        .collect();
+    jobs.push(Box::new(move || invisibility_stays_off(seed)));
     let found: Vec<String> = side_by_side(jobs).into_iter().flatten().collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
 }

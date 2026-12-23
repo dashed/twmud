@@ -66,9 +66,9 @@ impl Setting {
 }
 
 pub const QUIET_ROOM: i32 = 531;
-const ARENA: i32 = 532;
+pub const ARENA: i32 = 532;
 /// The only monster in the arena.
-const DUMMY: i32 = 545;
+pub const DUMMY: i32 = 545;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Shape {
