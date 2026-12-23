@@ -226,3 +226,72 @@ fn a_god_creates_rooms_only_inside_the_world() {
     assert!(problems.is_empty(), "{problems:#?}");
     world.delete();
 }
+
+/// The avatar of Mallune (monster 18652, in room 18577) takes a beautiful charming comb with
+/// two more items, and gives a mantle for the three. Before compat/0066 she looked only at the
+/// first three things that the giver carried, the last ones they picked up, and the server
+/// crashed unless those were the three. A god drops what they carry, loads the items in the
+/// order given, and gives her the comb.
+#[test]
+fn the_avatar_of_mallune_takes_her_three_items_or_none() {
+    const ROOM: i32 = 18577;
+    const COMB: i16 = 18504;
+    const QUEST: [i16; 3] = [COMB, 18507, 18522]; // and a mirror and a book
+    const MANTLE: i16 = 18510;
+    const OTHERS: [i16; 4] = [3020, 3022, 3030, 3032]; // two blades, a torch and a bag
+    let cases = [
+        vec![COMB],
+        QUEST.to_vec(),
+        [&QUEST[..], &OTHERS].concat(),
+        [&[COMB][..], &OTHERS].concat(),
+    ];
+    let world = World::new("avatar");
+    person(&world, GOD, |save| {
+        save.trust = 9;
+        save.god_info = [1, -1];
+        save.home = ROOM;
+    });
+    let mut server = world.start();
+    let mut god = enter(&server, GOD);
+    let mut problems = Vec::new();
+    for loaded in &cases {
+        god.send("drop all");
+        for vnum in loaded {
+            god.send(format!("load obj {vnum}"));
+        }
+        god.send("give comb avatar");
+        god.send("save");
+        if god
+            .wait_for(&["Saving."], Duration::from_secs(10))
+            .is_none()
+        {
+            let ended = server.wait(Duration::from_secs(10));
+            let server_now = ended.map_or("still runs".into(), |status| format!("ended: {status}"));
+            problems.push(format!(
+                "carrying {loaded:?}: no answer; the server {server_now}"
+            ));
+            server = world.start();
+            god = enter(&server, GOD);
+            continue;
+        }
+        // All three become the mantle; with one missing she takes nothing.
+        let mut expected = loaded.clone();
+        if QUEST.iter().all(|item| loaded.contains(item)) {
+            expected.retain(|item| !QUEST.contains(item));
+            expected.push(MANTLE);
+        }
+        expected.sort();
+        let save = Save::decode(&fs::read(world.save_path(GOD)).unwrap()).unwrap();
+        let mut carried: Vec<i16> = save.objects.iter().map(|object| object.vnum).collect();
+        carried.sort();
+        if carried != expected {
+            problems.push(format!(
+                "carrying {loaded:?}: then {carried:?}, not {expected:?}"
+            ));
+        }
+    }
+    god.leave();
+    server.stop();
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.delete();
+}
