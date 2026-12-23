@@ -68,6 +68,7 @@ so whether there were any is not known.
 | The tables of zones, monsters and items grew without being cleared, so the server sometimes crashed while starting. | New entries are cleared. | [0020](compat/0020-zone-table-growth.patch) |
 | A damaged or unusual save could write outside its space while the server read every character at startup: too many skills, an unknown race, or a god without a level. | Whatever does not fit is skipped. | [0038](compat/0038-skill-count-bound.patch), [0040](compat/0040-old-save-race-age.patch), [0041](compat/0041-wizard-list-bounds.patch) |
 | A damaged strength effect held up the start for seconds or minutes. | It is limited to 128 points. No real effect is that strong. | [0056](compat/0056-strength-effect-steps.patch) |
+| On a system without a list of network services, such as a small container image, the server crashed at every start. | It uses the standard port. | [0069](compat/0069-ident-service.patch) |
 | Very long texts, or items with more than five effects, in the world files were written past the end of their space. | They are cut to fit, or the server stops with a message, as it already did for texts that are too long. | [0044](compat/0044-fread-string-room.patch), [0045](compat/0045-ss-fread-room.patch), [0046](compat/0046-object-affect-count.patch) |
 
 ## Passwords and security

@@ -1,0 +1,30 @@
+Start on a system that does not know the ident service.
+
+ident_init said "no such service" when getservbyname found none, and
+then read the port from the null result all the same, so the server
+crashed at every start. A Mac and a full Linux installation have an
+/etc/services that lists it; a slim container image has no such file.
+The port is 113 everywhere (RFC 1413). Ident stays off until a god
+turns it on, as before, and now it can be turned on there too.
+
+diff --git a/src/ident.c b/src/ident.c
+index 354ba6d..f569b70 100755
+--- a/src/ident.c
++++ b/src/ident.c
+@@ -91,13 +91,9 @@ void ident_init(void)
+ {
+     const struct servent *sp;
+ 
+-    if (!(sp = getservbyname("ident", "tcp")))
+-    {
+-	fprintf(stderr, "ident: no such service\n");
+-	ident = FALSE;
+-    }
+-
+-    ident_port = sp->s_port;
++    /* 113 (RFC 1413) on a system that has no /etc/services */
++    sp = getservbyname("ident", "tcp");
++    ident_port = sp ? sp->s_port : htons(113);
+ }
+ 
+ 
