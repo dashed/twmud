@@ -32,6 +32,7 @@ use crate::error::{Context, Error, Result};
 use crate::events::{self, V};
 use crate::memory::{self, Ceiling, FootprintLog};
 use crate::replay::Recording;
+use crate::rules::Rules;
 use crate::runtime::{self, DirLock, Recovery, Runtime};
 use crate::timeline::{self, Process, Timeline};
 use crate::{repo, signals};
@@ -60,6 +61,7 @@ pub fn run(
     port: u16,
     bind: Ipv4Addr,
     dir: Option<PathBuf>,
+    rules: Rules,
     access: Access,
     max_memory: Ceiling,
     travel: Travel,
@@ -76,7 +78,7 @@ pub fn run(
     runtime::check_use(&dir, runtime::Use::Serve)?;
     let lock = DirLock::acquire(&dir)?;
     ensure_ports_free(bind, port)?;
-    let (binary, _) = server_binary(&repo, Variant::Normal)?;
+    let (binary, _) = server_binary(&repo, Variant::Normal, rules)?;
     let travel = travel.check_binary(&binary)?;
 
     let rt = runtime::prepare(&repo.join("lib"), &dir, runtime::Use::Serve)?;
@@ -178,8 +180,21 @@ pub fn announce_ceiling(max_memory: Ceiling) {
 
 /// The server binary: built from src/ plus compat/ patches, or TW_SERVER (for tests, and for
 /// the container image, which has no compiler), with the toolchain that built it.
-pub fn server_binary(repo: &Path, variant: Variant) -> Result<(PathBuf, Option<Toolchain>)> {
+pub fn server_binary(
+    repo: &Path,
+    variant: Variant,
+    rules: Rules,
+) -> Result<(PathBuf, Option<Toolchain>)> {
     let (path, toolchain) = match env::var_os("TW_SERVER") {
+        // It would run whatever that server was built with, and seem to have done as asked.
+        Some(path) if rules != Rules::default() => {
+            return Err(Error::msg(format!(
+                "--rules {} is for a server that tw builds, and TW_SERVER names one that is \
+                 there already ({}). Leave out one of them.",
+                rules.name(),
+                Path::new(&path).display()
+            )));
+        }
         Some(path) => {
             status!(
                 "using {} from TW_SERVER instead of building",
@@ -189,12 +204,20 @@ pub fn server_binary(repo: &Path, variant: Variant) -> Result<(PathBuf, Option<T
         }
         None => {
             let toolchain = Toolchain::detect(variant)?;
-            let built = compile::build(repo, variant, &toolchain, &|s| status!("{s}"))?;
+            let built = compile::build(repo, variant, rules, &toolchain, &|s| status!("{s}"))?;
             if !built.rebuilt {
                 status!(
                     "server is up to date ({} compatibility patch(es) applied)",
                     built.patches
                 );
+            }
+            match rules {
+                Rules::Cpp => {}
+                Rules::Rust => status!("the rules in rules/ decide, instead of the C++ ones"),
+                Rules::Both => status!(
+                    "the C++ rules and those in rules/ both run, and the server stops when \
+                     they do not agree"
+                ),
             }
             (built.binary, Some(toolchain))
         }

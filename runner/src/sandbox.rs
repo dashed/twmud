@@ -12,14 +12,22 @@ use crate::error::{Context, Error, Result};
 use crate::memory::Ceiling;
 use crate::repo;
 use crate::report;
+use crate::rules::Rules;
 use crate::runtime::{self, DirLock};
 use crate::serve::{self, Server};
+
+/// The game data that a sandbox starts with: a fresh copy, unless `keep`, of the
+/// repository's, or of the runtime directory `from`.
+pub struct Data {
+    pub keep: bool,
+    pub from: Option<PathBuf>,
+}
 
 pub fn run(
     port: u16,
     dir: Option<PathBuf>,
-    keep: bool,
-    from: Option<PathBuf>,
+    Data { keep, from }: Data,
+    rules: Rules,
     access: serve::Access,
     max_memory: Ceiling,
     travel: serve::Travel,
@@ -50,7 +58,7 @@ pub fn run(
     let lock = DirLock::acquire(&dir)?;
     let bind = Ipv4Addr::LOCALHOST;
     serve::ensure_ports_free(bind, port)?;
-    let (binary, toolchain) = serve::server_binary(&repo, Variant::Sanitize)?;
+    let (binary, toolchain) = serve::server_binary(&repo, Variant::Sanitize, rules)?;
     let leaks = toolchain.as_ref().is_some_and(|t| t.leaks);
     // On by default, so quietly off for a server that cannot.
     let travel = match serve::Travel::available(&binary) {
@@ -118,7 +126,7 @@ pub fn run(
             sanitizer_logs: &sanitizer_logs,
             footprints: &footprints,
             binary: &server.binary,
-            sources: &compile::build_dir(&repo, Variant::Sanitize).join("stage"),
+            sources: &compile::build_dir(&repo, Variant::Sanitize, rules).join("stage"),
             leak_detection: leaks,
             runs: &runs,
         },

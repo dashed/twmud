@@ -1,7 +1,7 @@
 //! Players on the real server, through `tw serve` and its telnet port: a new character is
-//! played, saved and found as it was after a restart, and an old character plays with
-//! `--no-passwords`. They build the server and copy the game data, so they are ignored
-//! by default:
+//! played, saved and found as it was after a restart, whether the next server has the C++
+//! rules or those of rules/, and an old character plays with `--no-passwords`. They build
+//! the server and copy the game data, so they are ignored by default:
 //!
 //! ```sh
 //! cargo test -p tw --test play -- --ignored
@@ -392,30 +392,57 @@ fn a_new_character_is_found_as_it_was_after_a_restart() {
     );
     player.leave();
     server.stop();
-    let saved = fs::read(runtime.save("Ciplayer")).unwrap();
-    assert_eq!(tw::saves::check(&saved), Ok(()));
 
-    let server = runtime.serve(&[]);
-    assert!(
-        fs::read(runtime.save("Ciplayer")).unwrap() == saved,
-        "tw changed the save before the server started"
-    );
-    let mut player = Player::connect(runtime.port);
-    player.send("Ciplayer");
-    player.expect("Password: ");
-    player.send("secret1");
-    player.expect("PRESS RETURN: ");
-    player.send("");
-    player.enter();
-    let after = player.state();
-    assert_eq!(
-        before,
-        after,
-        "the character changed. The session:\n{}",
-        player.shown()
-    );
-    player.leave();
-    server.stop();
+    // Once more, then with the rules of rules/, and back to the usual ones.
+    for (rules, built) in [
+        (&[][..], "normal"),
+        (&["--rules", "rust"], "normal-rust"),
+        (&["--rules", "cpp"], "normal"),
+    ] {
+        let saved = fs::read(runtime.save("Ciplayer")).unwrap();
+        assert_eq!(tw::saves::check(&saved), Ok(()));
+        let server = runtime.serve(rules);
+        assert_eq!(
+            read(&server.messages).contains("the rules in rules/ decide"),
+            built == "normal-rust",
+            "{}",
+            read(&server.messages)
+        );
+        assert!(
+            fs::read(runtime.save("Ciplayer")).unwrap() == saved,
+            "tw changed the save before the server started"
+        );
+        let mut player = Player::connect(runtime.port);
+        player.send("Ciplayer");
+        player.expect("Password: ");
+        player.send("secret1");
+        player.expect("PRESS RETURN: ");
+        player.send("");
+        player.enter();
+        let after = player.state();
+        assert_eq!(
+            before,
+            after,
+            "the character changed with {rules:?}. The session:\n{}",
+            player.shown()
+        );
+        player.leave();
+        server.stop();
+
+        // The names of what counts the calls of each rule: the server has the rule that it was
+        // built with, and nothing of the other.
+        let server = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../build")
+            .join(built)
+            .join("thievesworld");
+        let server = fs::read(server).unwrap();
+        let has = |name: &[u8]| server.windows(name.len()).any(|bytes| bytes == name);
+        assert_eq!(
+            (has(b"cpp_position_calls"), has(b"RULES_POSITION_ANSWERS")),
+            (built == "normal", built == "normal-rust"),
+            "{built}"
+        );
+    }
 }
 
 #[test]

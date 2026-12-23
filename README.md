@@ -12,8 +12,10 @@ program in `src/` and the world and player data are in `lib/`. The `tw` tool in
 `runner/` builds the server, runs it on your machine and connects you to it.
 
 The game is being ported to Rust, one rule at a time. `rules/` holds the rules
-that are done. The server does not use them yet: it is all C++, and the tests in
-`conformance/` check that each rule in `rules/` decides as the server does.
+that are done: so far one, what hit points make of a character's position, from
+dead to standing. The server decides by its own C++ rules unless you
+[ask for those](#who-decides-the-rules), and the tests in `conformance/` check
+that the game is the same either way.
 
 You need the Xcode command line tools (`xcode-select --install`, for `make` and
 the C++ compiler) and Rust 1.89 or newer. `tw sandbox` also uses Homebrew's
@@ -69,6 +71,8 @@ Options:
 - `--no-confine`: turn off confinement, below.
 - `--no-passwords`: play any character without its password, see
   [below](#become-a-god-or-play-an-old-character).
+- `--rules rust`: have the rules that are ported to Rust decide, see
+  [below](#who-decides-the-rules).
 
 `run/` is created readable only by you (mode 0700): the logs and saves hold
 password hashes and players' typing. While `tw serve` runs it holds a lock on
@@ -225,7 +229,11 @@ written but for `/data`. The image holds the finished server and no compiler,
 and starts without the old players' characters: anyone can read the hashes of
 their passwords in this repository, and some of them are gods.
 
-`container/smoke.sh` builds the image and plays on it, with docker.
+`container/smoke.sh` builds the image and plays on it, with docker. `docker
+build --build-arg RULES=rust .` makes one in which the
+[rules in Rust](#who-decides-the-rules) decide, and `RULES=rust
+container/smoke.sh IMAGE` plays on that. The finished server has the rules that
+it was built with, so `--rules` is refused there.
 
 The game tells the page where you are with GMCP, which other MUD clients
 understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
@@ -425,8 +433,8 @@ sanitizers make the server use about 290 MB.
   data it did not copy for a sandbox, and the repository's `run/`, so that a
   fresh start can never delete characters. `tw serve` likewise refuses a
   sandbox.
-- `--port`, `--max-memory`, `--no-confine` and `--no-passwords` work as for
-  `serve`.
+- `--port`, `--max-memory`, `--no-confine`, `--no-passwords` and `--rules` work
+  as for `serve`.
 
 When the sandbox stops (Ctrl-C), `tw` writes `sandbox/logs/report.txt`, and
 exits with status 1 if it found a memory error or the server crashed. Undefined
@@ -469,6 +477,27 @@ cargo run -- build              # the server that `tw serve` runs
 cargo run -- build --sanitize   # the one `tw sandbox` runs
 ```
 
+### Who decides the rules
+
+`tw serve`, `tw sandbox` and `tw build` take `--rules`:
+
+| | Who decides |
+|---|---|
+| `--rules cpp` | the server's own C++ rules; this is what you get without the option |
+| `--rules rust` | the rules in `rules/`; the C++ ones that they replace are not in the server |
+| `--rules both` | both each time, for tests: the server stops when they do not agree |
+
+```sh
+cargo run -- serve --rules rust   # stop it, and start it without the option to go back
+```
+
+The game and the saves are the same, so you can change at any restart, in both
+directions. Each choice has its own directory, `build/<variant>-rust/` and
+`build/<variant>-both/` beside `build/<variant>/`, and is built again when a file
+in `rules/`, the Rust compiler or its flags change. A rule that does not compile,
+or gets a number that no character has, is an error: the server never goes on
+with the C++ rule instead.
+
 ### Adding a compatibility patch
 
 Patches are unified diffs with `a/src/...` and `b/src/...` paths, named
@@ -496,14 +525,16 @@ Five jobs run side by side, and a sixth looks at what they ran:
 - **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
   the tests of `tw`, including the one that checks that FIXES.md lists every
   patch; and the tests of the browser page's own logic, with Node.
-- **Server on Linux**: `tw build` and `tw build --sanitize` with g++, then the
-  tests in `runner/tests/play.rs`, through `tw serve`. A new character plays,
-  saves, and is found as it was after a restart. An old character logs in
+- **Server on Linux**: `tw build` and `tw build --sanitize` with g++, also with
+  `--rules rust`, then the tests in `runner/tests/play.rs`, through `tw serve`. A
+  new character plays, saves, and is found as it was after a restart, with the
+  C++ rules, the ones in Rust, and the C++ ones again. An old character logs in
   with `--no-passwords`. `tw check-saves` finds exactly the two damaged saves,
   `k/krin` and `m/maxx`. Then `runner/tests/gmcp.rs`: what the game tells the
   browser client, on the real server and through `tw web`.
 - **Container image**: `container/smoke.sh`. A new character plays through the
-  page, and is there after both containers were stopped and replaced. On `main`,
+  page, and is there after both containers were stopped and replaced; so does one
+  on an image with `RULES=rust`, which is not published. On `main`,
   once every other job has passed, that same image is published as
   `ghcr.io/dashed/thieves-world`, tagged with its commit. The run's summary shows
   its digest.
@@ -528,7 +559,8 @@ public.
 Linux has no `sandbox-exec`, and time travel and recording need a macOS
 library, so CI does not check:
 
-- the build with Apple's compiler and `libtwtime.dylib`;
+- the build with Apple's compiler and `libtwtime.dylib`, with either kind of
+  [rules](#who-decides-the-rules);
 - confinement, time travel, recording and replay: the tests of `tw` for them
   are built on macOS only;
 - the conformance tests that the CI summary lists as macOS only, among them

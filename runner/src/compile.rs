@@ -1,15 +1,19 @@
 //! `tw build`: compile the server from a patched copy of `src/`, which is never written.
 //!
 //! 1. Read the build sources: `src/*.c`, `src/*.h` and `src/Makefile`.
-//! 2. Fingerprint them together with `compat/*.patch` and the toolchain settings.
-//!    If the fingerprint matches the one recorded for the installed binary, reuse it.
+//! 2. Fingerprint them together with `compat/*.patch`, the toolchain settings, and who
+//!    decides the rules that are ported to Rust, with all that the Rust ones are made from
+//!    (see [`crate::rules`]). If the fingerprint matches the one recorded for the installed
+//!    binary, reuse it. Each choice of rules has a directory of its own, so a server that
+//!    `tw serve` runs is never replaced by one with other rules.
 //! 3. Otherwise apply the patches in file-name order, strictly (see [`crate::patch`]),
 //!    in memory. A patch that does not apply stops everything before any file is
 //!    written.
 //! 4. Copy the patched sources into a fresh staging directory and run make there,
-//!    passing the platform's compiler and flags as make variables. On macOS, first
-//!    compile the time travel library (`runner/native/timetravel.c`), which the
-//!    server is linked with; it does nothing unless `tw` sets one of its variables.
+//!    passing the platform's compiler and flags as make variables. If the Rust rules are
+//!    asked for, first compile them. On macOS, first compile the time travel library
+//!    (`runner/native/timetravel.c`), which the server is linked with; it does nothing
+//!    unless `tw` sets one of its variables.
 //! 5. Install: delete the old fingerprint, put the library and then the new binary
 //!    in place, then write the new fingerprint. A failed or interrupted build leaves
 //!    no fingerprint that matches, so it is never mistaken for a good one.
@@ -24,10 +28,11 @@ use std::time::{Instant, SystemTime};
 
 use crate::error::{Context, Error, Result};
 use crate::patch::{self, Files};
+use crate::rules::{self, Library, Rules};
 
 const BINARY: &str = "thievesworld";
 /// Bumped when the build procedure itself changes, to force a rebuild.
-const RECIPE: &str = "tw-build 3";
+const RECIPE: &str = "tw-build 4";
 /// The time travel library's source, in the repository.
 const TIMETRAVEL: &str = "runner/native/timetravel.c";
 /// The library, beside the binary, which finds it by its install name.
@@ -86,7 +91,7 @@ pub struct Toolchain {
 #[cfg(target_os = "macos")]
 const HOMEBREW_CLANG: &str = "/opt/homebrew/opt/llvm/bin/clang++";
 
-fn output(program: &str, args: &[&str]) -> Result<String> {
+pub(crate) fn output(program: &str, args: &[&str]) -> Result<String> {
     let out = Command::new(program)
         .args(args)
         .stderr(Stdio::null())
@@ -250,7 +255,7 @@ fn read_patches(repo: &Path) -> Result<Vec<(String, Vec<u8>)>> {
 
 /// FNV-1a: stable across Rust versions and machines, unlike `DefaultHasher`.
 /// Detects accidental change, which is all a rebuild check needs.
-fn fnv1a(bytes: &[u8]) -> u64 {
+pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -262,14 +267,21 @@ fn fingerprint(
     recipe: &Recipe,
     sources: &Files,
     patches: &[(String, Vec<u8>)],
+    library: Option<&Library>,
     timetravel: Option<&TimeTravel>,
 ) -> String {
     let mut out = format!(
-        "{RECIPE}\nvariant {:?}\ncompiler {}\n",
-        recipe.variant, recipe.compiler_version
+        "{RECIPE}\nvariant {:?}\nrules {}\ncompiler {}\n",
+        recipe.variant,
+        recipe.rules.name(),
+        recipe.compiler_version
     );
     for (k, v) in recipe.vars {
         let _ = writeln!(out, "make {k}={v}");
+    }
+    let _ = writeln!(out, "make {}={}", rules::DEFINE_IN, recipe.rules.define());
+    if let Some(library) = library {
+        out += &library.identity();
     }
     if let Some(t) = timetravel {
         let _ = writeln!(
@@ -293,15 +305,21 @@ pub struct Built {
     pub patches: usize,
 }
 
-/// Where variant builds live: `<repo>/build/<variant>/`.
-pub fn build_dir(repo: &Path, variant: Variant) -> PathBuf {
-    repo.join("build").join(variant.dir_name())
+/// Where a build lives: `<repo>/build/<variant>/`, or `<variant>-<rules>` with other rules
+/// than the usual ones.
+pub fn build_dir(repo: &Path, variant: Variant, rules: Rules) -> PathBuf {
+    let name = match rules {
+        Rules::Cpp => variant.dir_name().to_owned(),
+        _ => format!("{}-{}", variant.dir_name(), rules.name()),
+    };
+    repo.join("build").join(name)
 }
 
-/// Build (or reuse) the server for `variant`. `status` receives progress lines.
+/// Build (or reuse) the server for `variant` and `rules`. `status` receives progress lines.
 pub fn build(
     repo: &Path,
     variant: Variant,
+    rules: Rules,
     toolchain: &Toolchain,
     status: &dyn Fn(&str),
 ) -> Result<Built> {
@@ -313,17 +331,19 @@ pub fn build(
     };
     let recipe = Recipe {
         variant,
+        rules,
         vars: &toolchain.vars,
         compiler_version: &version,
         dsym: toolchain.dsym,
         timetravel: toolchain.timetravel,
     };
-    build_in(repo, &build_dir(repo, variant), &recipe, status)
+    build_in(repo, &build_dir(repo, variant, rules), &recipe, status)
 }
 
 /// What decides how the server is built, from a [`Toolchain`] (or a test).
 struct Recipe<'a> {
     variant: Variant,
+    rules: Rules,
     vars: &'a [(String, String)],
     compiler_version: &'a str,
     dsym: bool,
@@ -360,7 +380,14 @@ fn build_in(repo: &Path, out: &Path, recipe: &Recipe, status: &dyn Fn(&str)) -> 
         }),
         false => None,
     };
-    let wanted = fingerprint(recipe, &sources, &patches, timetravel.as_ref());
+    let rust_rules = recipe.rules.library(repo)?;
+    let wanted = fingerprint(
+        recipe,
+        &sources,
+        &patches,
+        rust_rules.as_ref(),
+        timetravel.as_ref(),
+    );
     let binary = out.join(BINARY);
     let library = out.join(TIMETRAVEL_LIB);
     let stamp = out.join("inputs");
@@ -405,14 +432,31 @@ fn build_in(repo: &Path, out: &Path, recipe: &Recipe, status: &dyn Fn(&str)) -> 
     let log_path = out.join("build.log");
     let log = File::create(&log_path).context(format_args!("creating {}", log_path.display()))?;
     status(&format!(
-        "building the server ({} variant, {} patch{}); output in {}",
+        "building the server ({} variant, {} rules, {} patch{}); output in {}",
         variant.dir_name(),
+        recipe.rules.name(),
         patches.len(),
         if patches.len() == 1 { "" } else { "es" },
         log_path.display()
     ));
     let started = Instant::now();
     let mut vars = vars.to_vec();
+    vars.push((rules::DEFINE_IN.into(), recipe.rules.define().into()));
+    // Relative to the staging directory, where make runs, so that no path needs quoting.
+    let mut link = |what: &str| match vars.iter_mut().find(|(k, _)| k == "LIBRARIES") {
+        Some((_, v)) => *v = format!("{v} {what}"),
+        None => vars.push(("LIBRARIES".into(), what.into())),
+    };
+    if let Some(library) = &rust_rules {
+        library.build(&stage, &log).map_err(|e| {
+            Error::msg(format!(
+                "{e}:\n{}\nFull output: {}",
+                build_errors(&log_path),
+                log_path.display()
+            ))
+        })?;
+        link(rules::LIBRARY);
+    }
     if let Some(t) = &timetravel {
         let native = stage.join("native");
         fs::create_dir(&native)?;
@@ -434,13 +478,8 @@ fn build_in(repo: &Path, out: &Path, recipe: &Recipe, status: &dyn Fn(&str)) -> 
                 log_path.display()
             )));
         }
-        // It exports nothing, so the linker must be told to keep it. Relative to the
-        // staging directory, where make runs, so that no path needs quoting.
-        let link = format!("-Wl,-needed_library,native/{TIMETRAVEL_LIB}");
-        match vars.iter_mut().find(|(k, _)| k == "LIBRARIES") {
-            Some((_, v)) => *v = format!("{v} {link}"),
-            None => vars.push(("LIBRARIES".into(), link)),
-        }
+        // It exports nothing, so the linker must be told to keep it.
+        link(&format!("-Wl,-needed_library,native/{TIMETRAVEL_LIB}"));
     }
     let mut make = Command::new("make");
     make.arg("-C")
@@ -530,6 +569,7 @@ fn build_errors(log: &Path) -> String {
         .copied()
         .filter(|l| {
             l.contains("error:")
+                || l.starts_with("error[")
                 || l.contains("Undefined symbols")
                 || l.contains("undefined reference")
         })
@@ -548,14 +588,14 @@ fn build_errors(log: &Path) -> String {
 }
 
 /// `tw build`
-pub(crate) fn run(variant: Variant) -> Result<std::process::ExitCode> {
+pub(crate) fn run(variant: Variant, rules: Rules) -> Result<std::process::ExitCode> {
     let repo = crate::repo::root()?;
     let toolchain = Toolchain::detect(variant)?;
     let say = |s: &str| {
         let _ = writeln!(io::stderr(), "tw: {s}");
     };
     say(&format!("toolchain: {}", toolchain.description));
-    let built = build(&repo, variant, &toolchain, &say)?;
+    let built = build(&repo, variant, rules, &toolchain, &say)?;
     if !built.rebuilt {
         say("server is up to date");
     }
@@ -601,6 +641,7 @@ mod tests {
     fn recipe(vars: &[(String, String)]) -> Recipe<'_> {
         Recipe {
             variant: Variant::Normal,
+            rules: Rules::Cpp,
             vars,
             compiler_version: "test-cc 1.0",
             dsym: false,
@@ -713,6 +754,76 @@ mod tests {
         );
         assert!(!build_with(&repo, &cc("cc-b")).unwrap().rebuilt);
         assert_eq!(builds(&repo), 4);
+    }
+
+    /// `rules/` with something that rustc takes.
+    fn rust_rules(repo: &Path) {
+        for (file, text) in [
+            ("src/lib.rs", "pub fn one() -> i32 { 1 }\n"),
+            (
+                "bridge/src/lib.rs",
+                "#[unsafe(no_mangle)] pub extern \"C\" fn one() -> i32 { rules::one() }\n",
+            ),
+        ] {
+            let file = repo.join("rules").join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+    }
+
+    /// The server that `tw serve` runs is not touched by a build with other rules, and what is
+    /// there is never taken for a build with other rules, wherever it lies.
+    #[test]
+    fn each_choice_of_rules_is_a_build_of_its_own() {
+        let tmp = TempDir::new("rules");
+        let repo = project(&tmp);
+        rust_rules(&repo);
+        let vars = cc("cc");
+        let out = |rules| build_dir(&repo, Variant::Normal, rules);
+        let build = |rules, out: &Path| {
+            let recipe = Recipe {
+                rules,
+                ..recipe(&vars)
+            };
+            build_in(&repo, out, &recipe, &|_| {})
+        };
+        let all = [Rules::Cpp, Rules::Rust, Rules::Both];
+        assert_eq!(out(Rules::default()), repo.join("build/normal"));
+        for rules in all {
+            assert!(build(rules, &out(rules)).unwrap().rebuilt, "{rules:?}");
+        }
+        for rules in all {
+            assert!(!build(rules, &out(rules)).unwrap().rebuilt, "{rules:?}");
+            let inputs = fs::read_to_string(out(rules).join("inputs")).unwrap();
+            assert!(inputs.contains(&format!("\nrules {}\n", rules.name())));
+            assert!(inputs.contains(rules.define()));
+            assert_eq!(inputs.contains("rustc 1."), rules != Rules::Cpp, "{inputs}");
+            let linked = fs::read_to_string(out(rules).join("builds")).unwrap();
+            assert_eq!(linked.contains(rules::LIBRARY), rules != Rules::Cpp);
+        }
+        // The same directory, asked for each kind in turn.
+        for rules in [Rules::Rust, Rules::Both, Rules::Cpp] {
+            let built = build(rules, &out(Rules::Cpp)).unwrap();
+            assert!(
+                built.rebuilt,
+                "a build of other rules was taken for {rules:?}"
+            );
+        }
+
+        // A change in a rule is one of the servers that have it.
+        let rule = repo.join("rules/src/lib.rs");
+        fs::write(&rule, "pub fn one() -> i32 { 2 }\n").unwrap();
+        assert!(!build(Rules::Cpp, &out(Rules::Cpp)).unwrap().rebuilt);
+        assert!(build(Rules::Rust, &out(Rules::Rust)).unwrap().rebuilt);
+        assert!(build(Rules::Both, &out(Rules::Both)).unwrap().rebuilt);
+
+        // A rule that does not compile leaves no server that could be taken for a good one, and
+        // no C++ rule in its place.
+        fs::write(&rule, "pub fn one() -> i32 { wrong }\n").unwrap();
+        let failed = build(Rules::Rust, &out(Rules::Rust));
+        let failed = failed.err().expect("a rule that does not compile");
+        assert!(failed.to_string().contains("`wrong`"), "{failed}");
+        assert!(!out(Rules::Rust).join("inputs").exists());
     }
 
     #[test]

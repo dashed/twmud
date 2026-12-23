@@ -10,7 +10,8 @@
 //! - [`mend`]: mending a save that was cut off;
 //! - [`runtime`]: the runtime directory, its lock and save recovery;
 //! - [`patch`]: strict application of a unified diff to files held in memory;
-//! - [`compile`]: building (or reusing) the patched server binary.
+//! - [`compile`]: building (or reusing) the patched server binary;
+//! - [`rules`]: whether that server decides by its own rules or by those ported to Rust.
 
 /// A status line on stderr. Write errors are ignored rather than panicking as
 /// `eprintln!` would, so a closed terminal cannot stop `tw` while it stops the server.
@@ -26,6 +27,7 @@ pub mod error;
 pub mod mend;
 pub mod patch;
 pub mod replay;
+pub mod rules;
 pub mod runtime;
 pub mod saves;
 pub mod telnet;
@@ -80,6 +82,8 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         dir: Option<PathBuf>,
         #[command(flatten)]
+        rules: Choice,
+        #[command(flatten)]
         limits: Limits<256>,
         /// Keep a frozen copy of the game every 10 seconds, so that `tw rewind` can take
         /// it back in time (macOS).
@@ -107,6 +111,8 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         from: Option<PathBuf>,
         #[command(flatten)]
+        rules: Choice,
+        #[command(flatten)]
         limits: Limits<2048>,
         /// Do not keep frozen copies for `tw rewind --dir DIR` (kept by default on macOS).
         #[arg(long)]
@@ -120,6 +126,8 @@ enum Command {
         /// Build the AddressSanitizer/UBSan variant used by `tw sandbox`.
         #[arg(long)]
         sanitize: bool,
+        #[command(flatten)]
+        rules: Choice,
     },
     /// Connect to a running server (line-based telnet client).
     Connect {
@@ -230,6 +238,14 @@ enum Command {
     },
 }
 
+/// The option of `build`, `serve` and `sandbox` for the server that they build.
+#[derive(clap::Args)]
+struct Choice {
+    /// Who decides the rules of the game that are ported to Rust.
+    #[arg(long = "rules", value_name = "WHO", value_enum, default_value_t)]
+    who: rules::Rules,
+}
+
 /// Options shared by `serve` and `sandbox`; `DEFAULT_MIB` is the default ceiling.
 #[derive(clap::Args)]
 struct Limits<const DEFAULT_MIB: u64> {
@@ -269,6 +285,7 @@ pub fn main() -> ExitCode {
             port,
             bind,
             dir,
+            rules,
             limits,
             time_travel,
             record,
@@ -276,6 +293,7 @@ pub fn main() -> ExitCode {
             port,
             bind,
             dir,
+            rules.who,
             limits.access(),
             limits.ceiling(),
             serve::Travel {
@@ -288,6 +306,7 @@ pub fn main() -> ExitCode {
             dir,
             keep,
             from,
+            rules,
             limits,
             no_time_travel,
             no_record,
@@ -301,8 +320,8 @@ pub fn main() -> ExitCode {
             sandbox::run(
                 port,
                 dir,
-                keep,
-                from,
+                sandbox::Data { keep, from },
+                rules.who,
                 limits.access(),
                 limits.ceiling(),
                 travel,
@@ -346,11 +365,13 @@ pub fn main() -> ExitCode {
             };
             timeline::rewind(&dir, to)
         }),
-        Command::Build { sanitize } => compile::run(if sanitize {
-            compile::Variant::Sanitize
-        } else {
-            compile::Variant::Normal
-        }),
+        Command::Build { sanitize, rules } => {
+            let variant = match sanitize {
+                true => compile::Variant::Sanitize,
+                false => compile::Variant::Normal,
+            };
+            compile::run(variant, rules.who)
+        }
         Command::Connect { host, port } => client::run(&host, port),
         Command::Web {
             port,

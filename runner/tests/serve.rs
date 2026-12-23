@@ -242,6 +242,23 @@ fn passwords_are_skipped_only_when_asked_and_only_on_this_machine() {
     assert_eq!(read(&setup.state.join("args")), "", "the server started");
 }
 
+/// What was built elsewhere has the rules that it was built with, whatever is asked for here.
+#[test]
+fn rules_are_not_chosen_for_a_server_that_is_built_already() {
+    let setup = Setup::new("rules", FAKE_SERVER);
+    let mut tw = setup.serve("6383", &["--no-confine", "--rules", "rust"]);
+    let status = setup.wait_exit(&mut tw, Duration::from_secs(20));
+    assert!(!status.success());
+    assert!(
+        setup
+            .messages()
+            .contains("--rules rust is for a server that tw builds"),
+        "{}",
+        setup.messages()
+    );
+    assert_eq!(read(&setup.state.join("args")), "", "the server started");
+}
+
 /// Uses only shell builtins, so that what it cannot do is down to the confinement.
 #[cfg(target_os = "macos")]
 const CONFINED_SERVER: &str = r#"#!/bin/sh

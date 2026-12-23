@@ -10,6 +10,7 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use tw::compile::{Toolchain, Variant, build_dir};
+use tw::rules::Rules;
 
 use crate::repo;
 
@@ -152,7 +153,7 @@ fn players() -> PathBuf {
 pub fn sources(build: Build) -> PathBuf {
     let server = server(build);
     match build {
-        Build::Players => build_dir(&players(), Variant::Normal).join("stage"),
+        Build::Players => build_dir(&players(), Variant::Normal, Rules::Cpp).join("stage"),
         _ => server.parent().unwrap().to_owned(),
     }
 }
@@ -169,7 +170,7 @@ pub fn server(build: Build) -> PathBuf {
     if build == Build::Players {
         let variant = Variant::Normal;
         let built = Toolchain::detect(variant)
-            .and_then(|tools| tw::compile::build(&players(), variant, &tools, &|_| {}));
+            .and_then(|tools| tw::compile::build(&players(), variant, Rules::Cpp, &tools, &|_| {}));
         return built.unwrap_or_else(|e| panic!("tw build: {e}")).binary;
     }
 
