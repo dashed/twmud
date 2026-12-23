@@ -7,50 +7,29 @@ permissions:
 defaults:
   run:
     shell: bash
-env:
-  RUSTUP_TOOLCHAIN: "1.100.1"
-  CARGO_TERM_COLOR: never
 jobs:
   mac:
     runs-on: macos-15
     if: ${{ !github.event.repository.private }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - run: |
-          echo "PATH=$PATH"; which -a cp mv sh env bash; ls -l /private/var/select/sh; ulimit -a
-          sysctl -n hw.ncpu hw.memsize kern.maxproc kern.maxprocperuid; sw_vers; uname -m
-          echo "TMPDIR=$TMPDIR"; ls -ld "$TMPDIR"; realpath "$TMPDIR"
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: npm install --global --no-audit --no-fund spock-cli@0.18.0 everystate@0.4.6
-      - run: cargo test -p conformance --locked --no-run
-      - name: supervisor alone
-        run: cargo test -p conformance --locked --test suite -- supervisor::a_tw_without 2>&1 | tail -5 || true
-      - name: what tw said
+      - run: csrutil status || true; file /bin/sh /bin/cp /bin/bash
+      - name: arm64 only, as built today
         run: |
-          find "$RUNNER_TEMP" -path '*supervisor*' -type f -size -20k | head -40
-          for f in $(find "$RUNNER_TEMP" -path '*supervisor*' -type f -name 'tw-*' -size -20k | head -4); do echo "== $f"; tail -30 "$f"; done
-      - name: save_trace alone
-        run: cargo test -p conformance --locked --test suite -- save_trace::saves_conform_wherever 2>&1 | tail -8 || true
-      - name: the cut god's server
+          cd "$RUNNER_TEMP" && echo hello > a
+          cc -dynamiclib -O1 -Wall -Werror -o one.dylib "$GITHUB_WORKSPACE/conformance/interpose/fileops.c"
+          DYLD_INSERT_LIBRARIES="$PWD/one.dylib" /bin/sh -c 'cp a b'; echo "status $?"; ls -l b || true
+      - name: arm64 and arm64e
         run: |
-          d=$(ls -d "$RUNNER_TEMP"/tw-conf-*-cutgod | head -1); echo "$d"; ls -la "$d" "$d/lib/gods.d/c" "$d/lib/players.d/c" 2>&1 | head -30
-          for f in output logs/*; do [ -f "$d/$f" ] && { echo "== $f"; grep -av "^$" "$d/$f" | tail -40; }; done
-      - name: cp under the fileops library
-        run: |
-          mkdir -p "$RUNNER_TEMP/cp" && cd "$RUNNER_TEMP/cp"
-          cc -dynamiclib -O1 -Wall -Werror -o fileops.dylib "$GITHUB_WORKSPACE/conformance/interpose/fileops.c"
-          lib="$PWD/fileops.dylib"
-          echo hello > a && rm -f b
-          DYLD_INSERT_LIBRARIES="$lib" /bin/sh -c 'cp a b'; echo "status $?"; ls -l a b
+          cd "$RUNNER_TEMP" && rm -f b
+          cc -dynamiclib -O1 -Wall -Werror -arch arm64 -arch arm64e -o two.dylib "$GITHUB_WORKSPACE/conformance/interpose/fileops.c"
+          lipo -info two.dylib
+          DYLD_INSERT_LIBRARIES="$PWD/two.dylib" FILEOPS_LOG="$PWD/log" /bin/sh -c 'cp a b'; echo "status $?"; ls -l b || true; cat log || true
           cat > s.c <<'C'
           #include <stdlib.h>
           #include <stdio.h>
           int main(void) { int r = system("cp a c"); printf("system: %d\n", r); return 0; }
           C
-          cc s.c -o s && rm -f c && ./s && ls -l c
-          rm -f c && DYLD_INSERT_LIBRARIES="$lib" FILEOPS_LOG="$PWD/log" ./s; ls -l c; cat log 2>/dev/null
+          cc s.c -o s && rm -f c log && DYLD_INSERT_LIBRARIES="$PWD/two.dylib" FILEOPS_LOG="$PWD/log" ./s; ls -l c; cat log || true
+          rm -f c log && DYLD_INSERT_LIBRARIES="$PWD/one.dylib" FILEOPS_LOG="$PWD/log" ./s; ls -l c || true; cat log || true
