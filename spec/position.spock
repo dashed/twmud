@@ -196,6 +196,7 @@ model rule {
         State::wounds_decide,
         State::only_the_paralysed_lie,
         State::once_is_enough,
+        State::a_choice_is_kept,
     ];
     step_properties = [
         State::nobody_is_disturbed,
@@ -216,11 +217,13 @@ model rule_for_any_hit_points {
         State::wounds_decide,
         State::only_the_paralysed_lie,
         State::once_is_enough,
+        State::a_choice_is_kept,
     ];
     inductive = [
         State::wounds_decide,
         State::only_the_paralysed_lie,
         State::once_is_enough,
+        State::a_choice_is_kept,
     ];
     step_properties = [
         State::nobody_is_disturbed,
