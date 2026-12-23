@@ -4,6 +4,7 @@ pub mod compile;
 pub mod fileops;
 pub mod inventory;
 pub mod playable;
+pub mod position;
 pub mod save;
 pub mod server;
 

@@ -1,0 +1,293 @@
+// What hit points make of a character's position, from dead to mounted.
+//
+// Source: update_pos in src/fight.c:197 of the original source, commit 8ed2c2a, and
+// `Position::updated` in rules/src/position.rs, which is that rule in Rust. The server calls it
+// after it has changed what the rule looks at.
+//
+// Who reads the position: a command asks for a lowest position (cmdtab.c), and a fight kills who is
+// Dead after the rule. So a rule that is wrong by one hit point kills or saves somebody.
+//
+// Writers of each field:
+//   position    the rule; and, among the positions from Sleeping up, commands, spells and fights
+//   hit_points  wounds and healing
+//   paralysed   a spell or an item, coming and going
+//   mounted     getting on a mount and off it
+//
+// Left out: code that changes hit points and does not call the rule, or not at once. Between the two
+// the position is out of date, and what is checked here says nothing.
+
+type Position =
+    | Dead
+    | MortallyWounded
+    | Incapacitated
+    | Stunned
+    | Sleeping
+    | Resting
+    | Sitting
+    | Fighting
+    | Standing
+    | Mounted
+
+// The hit points that a character can come to have. A proof leaves them open: any at all.
+const HITS: Set<Int>;
+// What the rule is built with. The comment gives the right value.
+const LAST_DYING: Int; // -10: with fewer, they are dead
+const PARALYSIS_HOLDS: Bool; // true: who cannot move does not get up
+const SLEEPERS_STAY: Bool; // true: healing wakes nobody
+
+// The positions that a character or a fight chose, and not wounds.
+fn chosen(p: Position) -> Bool {
+    match p {
+        Dead | MortallyWounded | Incapacitated | Stunned => false,
+        Sleeping | Resting | Sitting | Fighting | Standing | Mounted => true,
+    }
+}
+
+// 0 for Dead to 3 for Stunned, and 4 for all the others.
+fn health(p: Position) -> Int {
+    match p {
+        Dead => 0,
+        MortallyWounded => 1,
+        Incapacitated => 2,
+        Stunned => 3,
+        Sleeping | Resting | Sitting | Fighting | Standing | Mounted => 4,
+    }
+}
+
+fn updated(p: Position, hit_points: Int, paralysed: Bool, mounted: Bool) -> Position {
+    if hit_points > 0 {
+        if chosen(p) && (SLEEPERS_STAY || p != Sleeping) {
+            p
+        } else if paralysed && PARALYSIS_HOLDS {
+            Stunned
+        } else if mounted {
+            Mounted
+        } else {
+            Standing
+        }
+    } else if hit_points < LAST_DYING {
+        Dead
+    } else if hit_points <= -6 {
+        MortallyWounded
+    } else if hit_points <= -3 {
+        Incapacitated
+    } else {
+        Stunned
+    }
+}
+
+struct State {
+    position: Position,
+    hit_points: Int,
+    paralysed: Bool,
+    mounted: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State { position: Standing, hit_points: 1, paralysed: false, mounted: false }
+    }
+
+    // Something changes their condition, and then the rule is applied.
+    action change(self, hit_points: Int, paralysed: Bool, mounted: Bool) -> State {
+        State {
+            position: updated(self.position, hit_points, paralysed, mounted),
+            hit_points,
+            paralysed,
+            mounted,
+        }
+    }
+
+    // A command, a spell or a fight puts them in a position, and then the rule is applied.
+    action put(self, p: Position) -> State {
+        require chosen(p);
+        Self {
+            ..self,
+            position: updated(p, self.hit_points, self.paralysed, self.mounted),
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any h in HITS,
+            paralysed: Bool,
+            mounted: Bool {
+                self.change(h, paralysed, mounted)
+            },
+            any p: Position {
+                self.put(p)
+            },
+        }
+    }
+
+    // ---- What must hold after the rule ----
+
+    // The lines between the wounds, in the words of the game's own messages (fight.c).
+    fn wounds_decide(self) -> Bool {
+        let h = self.hit_points;
+        (h <= -11) == (self.position == Dead)
+        && (h >= -10 && h <= -6) == (self.position == MortallyWounded)
+        && (h >= -5 && h <= -3) == (self.position == Incapacitated)
+        && (h >= -2 && h <= 0 ==> self.position == Stunned)
+    }
+
+    // Whoever has hit points and lies stunned cannot move.
+    fn only_the_paralysed_lie(self) -> Bool {
+        self.hit_points > 0 && self.position == Stunned ==> self.paralysed
+    }
+
+    // Once more changes nothing, so it does no harm to call the rule too often.
+    fn once_is_enough(self) -> Bool {
+        updated(self.position, self.hit_points, self.paralysed, self.mounted) == self.position
+    }
+
+    // Whoever has hit points and chooses a position gets it, and is not put on their feet.
+    fn a_choice_is_kept(self) -> Bool {
+        self.hit_points > 0
+        ==> all p: Position {
+            chosen(p) ==> updated(p, self.hit_points, self.paralysed, self.mounted) == p
+        }
+    }
+
+    // ---- What must hold of every step ----
+
+    // Whether it was their condition that changed, and not a command that put them somewhere.
+    fn changed(self, next: State) -> Bool {
+        self.hit_points != next.hit_points
+        || self.paralysed != next.paralysed
+        || self.mounted != next.mounted
+    }
+
+    // Who chose a position keeps it, as long as they have hit points.
+    fn nobody_is_disturbed(self, next: State) -> Bool {
+        self.changed(next)
+        && chosen(self.position)
+        && next.hit_points > 0
+        ==> next.position == self.position
+    }
+
+    // Losing hit points never helps.
+    fn wounds_never_help(self, next: State) -> Bool {
+        next.hit_points < self.hit_points
+        && next.paralysed == self.paralysed
+        ==> health(next.position) <= health(self.position)
+    }
+
+    // Who is paralysed does not get up from the ground by healing.
+    fn the_paralysed_stay_down(self, next: State) -> Bool {
+        self.changed(next) && !chosen(self.position) && next.paralysed ==> !chosen(next.position)
+    }
+
+    // Not a rule of the game: see limit_the_dead_get_up.
+    fn dead_stay_dead(self, next: State) -> Bool {
+        self.position == Dead ==> next.position == Dead
+    }
+}
+
+// Every number of hit points at which the rule could change its mind, with its neighbours.
+model rule {
+    const HITS = {-12, -11, -10, -9, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2};
+    const LAST_DYING = -10;
+    const PARALYSIS_HOLDS = true;
+    const SLEEPERS_STAY = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::wounds_decide,
+        State::only_the_paralysed_lie,
+        State::once_is_enough,
+    ];
+    step_properties = [
+        State::nobody_is_disturbed,
+        State::wounds_never_help,
+        State::the_paralysed_stay_down,
+    ];
+    deadlock = false;
+}
+
+// The same for any hit points at all: `spock check` proves it, as HITS has no value.
+model rule_for_any_hit_points {
+    const LAST_DYING = -10;
+    const PARALYSIS_HOLDS = true;
+    const SLEEPERS_STAY = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::wounds_decide,
+        State::only_the_paralysed_lie,
+        State::once_is_enough,
+    ];
+    inductive = [
+        State::wounds_decide,
+        State::only_the_paralysed_lie,
+        State::once_is_enough,
+    ];
+    step_properties = [
+        State::nobody_is_disturbed,
+        State::wounds_never_help,
+        State::the_paralysed_stay_down,
+    ];
+    deadlock = false;
+}
+
+// ---- The real rules, driven by spock ----------------------------------------------------------------
+//
+// conformance/tests/suite/position.rs runs these. The driver puts each step to update_pos in the
+// server's own objects, or to the Rust rule, and answers with what it made of the character.
+
+test position_cpp {
+    model = rule;
+    mode = drive;
+    runtime = exec;
+    entry = "position-driver";
+    args = ["--cpp"];
+    seeds = 40;
+    steps = 50;
+}
+
+test position_rust {
+    ..position_cpp;
+    args = ["--rust"];
+}
+
+// The Rust rule for somebody who has one hit point less.
+test position_off_by_one {
+    ..position_cpp;
+    args = ["--off-by-one"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes, and what the rule does not promise -------------------------------------------
+
+model bug_dead_too_early {
+    ..rule;
+    const LAST_DYING = -9;
+    step_properties = [];
+    expect = invariant(State::wounds_decide);
+}
+
+model bug_paralysis_is_ignored {
+    ..rule;
+    const PARALYSIS_HOLDS = false;
+    invariants = [];
+    step_properties = [State::the_paralysed_stay_down];
+    expect = step_property(State::the_paralysed_stay_down);
+}
+
+model bug_healing_wakes {
+    ..rule;
+    const SLEEPERS_STAY = false;
+    invariants = [State::a_choice_is_kept];
+    step_properties = [];
+    expect = invariant(State::a_choice_is_kept);
+}
+
+// To the rule, death is not the end: a dead character who has hit points again gets up. raw_kill
+// (fight.c) relies on that, as it gives the dead 1 hit point before it takes them out of the game. So
+// what a death leads to must happen before the rule is applied again.
+model limit_the_dead_get_up {
+    ..rule;
+    invariants = [];
+    step_properties = [State::dead_stay_dead];
+    expect = step_property(State::dead_stay_dead);
+}

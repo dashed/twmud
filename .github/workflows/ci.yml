@@ -120,6 +120,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      # The models without sizes are proved, with z3.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends z3
       - run: spock fmt --check spec
       - run: spock check spec --no-cache --quiet
       - name: The login model, with the exit codes in spec/README.md

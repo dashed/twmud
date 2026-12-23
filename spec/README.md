@@ -5,6 +5,7 @@
 | `save.spock` | Saving one character: the order of file operations, a crash between any two of them, saves made during a crash, and what `tw` recovers or mends before each start |
 | `supervisor.spock` | `tw serve`: one server per directory, restarts, stopping, and the memory limit |
 | `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
+| `position.spock` | From dead to mounted: what hit points make of a character's position, for any number of hit points. It is the first rule that is ported to Rust |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
 
 Models named `bug_*`, `original_*`, `limit_*` and `Broken*.cfg` are there to fail: each shows that
@@ -33,7 +34,7 @@ copy.
 ## Check everything
 
 ```sh
-spock check spec                    # save, supervisor and timetravel (spock 0.18.0)
+spock check spec                    # all but the slow ones (spock 0.18.0, and z3)
 spock check spec/supervisor.slow    # three runs of tw at full size, 10.7 million states
 
 cd spec/login                       # everystate 0.4.6
@@ -62,4 +63,6 @@ A login recording calls its connections `you` and `other`, and its characters `a
 ## Drive the real `tw` from the model
 
 `supervisor.spock` has two `test` blocks for `spock test`, which picks each step and compares what
-`tw` does with the model. They need the driver program from `conformance/`; see its README.
+`tw` does with the model. `position.spock` has three: for `update_pos` in the server's own objects,
+for the same rule in Rust, and for a wrong one, which must be noticed. All need the driver programs
+from `conformance/`; see its README.
