@@ -18,12 +18,22 @@
 //! `tw_reaps` (the server ended: `exit` or `signal`), `tw_stops_in_pause` (a stop
 //! signal while no server runs), `tw_restarts`, `tw_gives_up`, and `tw_exits` (the
 //! lock is released).
+//!
+//! A `tw` that is killed just after a step may leave no line for it. The model can explain that
+//! of a signal it sent, since a server may also end by itself, but not of a server it started.
+//! So the new process writes `server_starts`, before it becomes the server. If the program then
+//! cannot be run, `tw` ends with an error.
 
 use std::fmt::Write as _;
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
+use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
+use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
+
+use crate::own_pid::OwnPid;
 
 static START: OnceLock<Instant> = OnceLock::new();
 static LOG: OnceLock<Option<Mutex<File>>> = OnceLock::new();
@@ -69,6 +79,47 @@ pub(crate) fn emit(event: &str, lock: bool, fields: &[(&str, V)]) {
     }
 }
 
+/// Have the process that `command` starts record step `event` just before it runs the program,
+/// with its own pid as the last field, `pid`.
+pub(crate) fn emit_from(
+    command: &mut Command,
+    event: &str,
+    lock: bool,
+    fields: &[(&str, V)],
+    pid: &str,
+) {
+    let start = *START.get_or_init(Instant::now);
+    let Some(Ok(log)) = log().map(Mutex::lock) else {
+        return;
+    };
+    // The log stays open for as long as `tw` runs, and so does the new process's copy until
+    // it runs the program.
+    let fd = log.as_raw_fd();
+    let mut line = line(
+        start.elapsed().as_millis(),
+        std::process::id(),
+        event,
+        lock,
+        fields,
+    );
+    line.truncate(line.len() - END.len());
+    line.push(',');
+    quote(&mut line, pid);
+    line.push(':');
+    let mut line = OwnPid::new(&line, END);
+    // SAFETY: the closure runs between fork and exec and calls only `OwnPid::write`, which is
+    // async-signal-safe.
+    unsafe {
+        command.pre_exec(move || {
+            let _ = line.write(fd, None);
+            Ok(())
+        });
+    }
+}
+
+/// How a line ends.
+const END: &str = "}\n";
+
 fn line(t_ms: u128, tw: u32, event: &str, lock: bool, fields: &[(&str, V)]) -> String {
     let mut out = format!("{{\"t_ms\":{t_ms},\"tw\":{tw},\"event\":");
     quote(&mut out, event);
@@ -87,7 +138,7 @@ fn line(t_ms: u128, tw: u32, event: &str, lock: bool, fields: &[(&str, V)]) -> S
             V::S(s) => quote(&mut out, s),
         }
     }
-    out.push_str("}\n");
+    out.push_str(END);
     out
 }
 

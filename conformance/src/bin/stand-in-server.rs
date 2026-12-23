@@ -2,8 +2,9 @@
 //! `supervisor-driver` tells it to. It takes the server's command line.
 //!
 //! In `DIR/logs/stand-in/`, a file named after its process ID says what it is doing, as
-//! `PARENT START STATE`. It obeys one word at a time from `PID.do`, and exits when a file
-//! named `quit` appears, even when it is ignoring SIGTERM.
+//! `RUN START STATE`, where RUN is `STAND_IN_RUN` from its environment. It obeys one word at a
+//! time from `PID.do`, and exits when a file named `quit` appears, even when it is ignoring
+//! SIGTERM.
 
 use std::fs;
 use std::io::Write;
@@ -33,14 +34,15 @@ fn main() {
         .expect("-d LIB");
     let control = PathBuf::from(lib).with_file_name("logs").join("stand-in");
     let pid = std::process::id();
-    let parent = std::os::unix::process::parent_id();
+    // Not its parent's pid: that `tw` may be dead already.
+    let run = std::env::var("STAND_IN_RUN").expect("STAND_IN_RUN");
     let start = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let say = |state: &str| {
         let new = control.join(format!("{pid}.new"));
-        fs::write(&new, format!("{parent} {start} {state}")).expect("write the state");
+        fs::write(&new, format!("{run} {start} {state}")).expect("write the state");
         fs::rename(new, control.join(pid.to_string())).expect("write the state");
     };
     let end = |state: &str, code| -> ! {

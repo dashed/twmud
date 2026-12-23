@@ -682,21 +682,20 @@ impl Server {
         if let Some(t) = timeline.as_deref_mut() {
             t.attach(&mut command, recording)?;
         }
+        // Last, so that nothing but the exec can still fail.
+        events::emit_from(
+            &mut command,
+            "server_starts",
+            true,
+            &[("run", V::I(run.into()))],
+            "server",
+        );
         let child = command
             .spawn()
             .context(format_args!("starting {}", self.binary.display()))?;
         if let Some(t) = timeline {
             t.spawned();
         }
-        let _ = self.lock.record(Some(child.id()));
-        events::emit(
-            "server_starts",
-            true,
-            &[
-                ("run", V::I(run.into())),
-                ("server", V::I(child.id().into())),
-            ],
-        );
         if run == 1 {
             status!("starting the server (log: {})", log_path.display());
         } else {

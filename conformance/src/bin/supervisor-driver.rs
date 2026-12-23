@@ -12,9 +12,9 @@
 //! notice.
 //!
 //! With `RECORDINGS`, it leaves there, for each `reset`, what every `tw` logged of its own
-//! steps (`TW_EVENTS`), with the two steps that only this driver sees. `stop_in_pause` and
-//! `stop_twice` are extra actions for such recordings: the model that spock drives does not
-//! have them.
+//! steps (`TW_EVENTS`), with the two steps that only this driver sees. `stop_in_pause`,
+//! `stop_twice` and `run_tw_killed` are extra actions for such recordings: the model that spock
+//! drives does not have them.
 
 use std::fs::{self, File};
 use std::io::{BufRead, Write};
@@ -128,7 +128,7 @@ impl World {
 
     /// The last server that `tw` started.
     fn server(&self, t: usize) -> Option<Server> {
-        let parent = self.runs[t].as_ref()?.child.id().to_string();
+        let run = t.to_string();
         fs::read_dir(self.control())
             .ok()?
             .filter_map(|entry| {
@@ -136,7 +136,7 @@ impl World {
                 let pid: i32 = path.file_name()?.to_str()?.parse().ok()?;
                 let text = fs::read_to_string(path).ok()?;
                 let mut words = text.splitn(3, ' ');
-                if words.next()? != parent {
+                if words.next()? != run {
                     return None;
                 }
                 let start = words.next()?.parse().ok()?;
@@ -209,7 +209,8 @@ impl World {
         fs::rename(new, self.control().join(format!("{pid}.do"))).unwrap();
     }
 
-    fn run_tw(&mut self, t: usize, lock: bool) {
+    /// With `killed`, this `tw` is killed the moment its server starts.
+    fn run_tw(&mut self, t: usize, lock: bool, killed: bool) {
         let said = self.root.join(format!("tw-{t}"));
         let file = File::create(&said).unwrap();
         let speed = std::env::var("CLOCK_SPEED").unwrap_or(SPEED.into());
@@ -220,6 +221,7 @@ impl World {
             .args(["--port", &self.ports[t].first.to_string()])
             .current_dir(&self.root)
             .env("TW_SERVER", need("STAND_IN"))
+            .env("STAND_IN_RUN", t.to_string())
             .env("CLOCK_SPEED", speed)
             .env("TW_EVENTS", self.events())
             .stdin(Stdio::null())
@@ -229,6 +231,9 @@ impl World {
         conformance::insert(&mut command, &need("CLOCK"));
         if !lock {
             command.env("CLOCK_NO_LOCK", "1");
+        }
+        if killed {
+            command.env("CLOCK_DIE_AT_START", "1");
         }
         let child = command.spawn().expect("start tw");
         self.runs[t] = Some(Tw {
@@ -256,7 +261,7 @@ impl World {
         let watching = phase == json!("Watching");
         let live = self.server_is(t, &["Booting", "Up", "Stuck"]);
         let possible = match action {
-            "run_tw" => phase == json!("NotRun"),
+            "run_tw" | "run_tw_killed" => phase == json!("NotRun"),
             "let_ready" | "fail_boot" => self.server_is(t, &["Booting"]),
             "end_from_inside" => self.server_is(t, &["Up"]) && ["Saved", "Reboot"].contains(&end),
             "crash_server" => live,
@@ -274,11 +279,16 @@ impl World {
         let old = self.server(t);
         match action {
             "run_tw" => {
-                self.run_tw(t, lock);
+                self.run_tw(t, lock, false);
                 self.wait(|w| w.server(t).is_some() || w.phase(t) != json!("Watching"));
                 // Not something that `tw` did wrong, so not something to compare.
                 let said = self.said(t);
                 assert!(!said.contains("already listening"), "setup: {said}");
+            }
+            "run_tw_killed" => {
+                self.run_tw(t, lock, true);
+                self.wait(|w| w.server(t).is_some() && w.phase(t) != json!("Watching"));
+                self.note(t, "tw_is_killed");
             }
             "let_ready" => {
                 let ready = |w: &World| w.said(t).matches("server is ready").count();

@@ -101,13 +101,6 @@ fn drive(lock: bool, first: usize, seeds: usize, recordings: &Path) -> Value {
 }
 
 #[test]
-#[cfg_attr(
-    not(target_os = "macos"),
-    ignore = "fails on Linux in about 1 run of 4: a kill of tw right after it started its \
-              server is recorded before the server shows itself, so the trace has \
-              orphan_gets_term after tw_is_killed in Preparing, which trace_design forbids \
-              (run 51244629003); being looked into"
-)]
 fn tw_serve_does_what_the_spec_says() {
     let each = SEEDS / AT_ONCE;
     let folder = scratch("recordings");
@@ -134,9 +127,13 @@ fn tw_serve_does_what_the_spec_says() {
 
     // Two more, of what spock cannot ask for. A pause is a second long, of which a faster
     // clock could leave too little.
-    act(&["run_tw", "let_ready", "stop_in_pause"], "1", recordings);
+    act(
+        &["run_tw", "let_ready", "stop_in_pause"].map(|a| (a, "A")),
+        "1",
+        recordings,
+    );
     let hang = ["run_tw", "let_ready", "hang_server", "stop_twice"];
-    act(&hang, "10", recordings);
+    act(&hang.map(|a| (a, "A")), "10", recordings);
     let recorded = read(recordings);
     assert_eq!(recorded.len(), SEEDS + 2);
     let check = |events: &Vec<Value>| {
@@ -175,8 +172,37 @@ fn tw_serve_does_what_the_spec_says() {
     fs::remove_dir_all(folder).unwrap();
 }
 
-/// Have the driver take these steps with one `tw`.
-fn act(actions: &[&str], clock_speed: &str, recordings: &Path) {
+/// `tw` can be killed at any moment. Even when that is just before its server's first
+/// instruction, `tw`'s log has that server, and the lock file names it to the next `tw`, which
+/// tells the person how to stop it.
+#[test]
+fn a_server_is_on_record_before_it_runs() {
+    let recordings = scratch("recordings");
+    let steps = [
+        ("run_tw_killed", "A"),
+        ("run_tw", "B"),
+        ("stop_orphan", "A"),
+    ];
+    act(&steps, "10", &recordings);
+    let recorded = read(&recordings);
+    let [events] = &recorded[..] else {
+        panic!("not one recording: {recorded:?}")
+    };
+    let find = |name: &str| {
+        let found = events.iter().find(|e| e["event"] == name);
+        found.unwrap_or_else(|| panic!("no {name} in {events:#?}"))
+    };
+    let by = find("tw_refused")["by"].as_str().unwrap();
+    let server = &find("server_starts")["server"];
+    assert!(by.contains(&format!("`kill {server}` stops it")), "{by}");
+    let trace = trace(events);
+    let matched = spec().check(&trace);
+    matched.unwrap_or_else(|e| panic!("{e}\n{}", trace.text()));
+    fs::remove_dir_all(recordings).unwrap();
+}
+
+/// Have the driver take these steps, each with a `tw`.
+fn act(actions: &[(&str, &str)], clock_speed: &str, recordings: &Path) {
     let mut driver = Command::new(DRIVER);
     environment(&mut driver, recordings);
     let mut driver = driver
@@ -186,8 +212,8 @@ fn act(actions: &[&str], clock_speed: &str, recordings: &Path) {
         .spawn()
         .unwrap();
     let mut input = driver.stdin.take().unwrap();
-    for action in actions {
-        let request = json!({"op": "step", "action": action, "args": ["A"]});
+    for (action, run) in actions {
+        let request = json!({"op": "step", "action": action, "args": [run]});
         writeln!(input, "{request}").unwrap();
     }
     drop(input);

@@ -37,6 +37,7 @@ mod client;
 mod confine;
 mod events;
 mod memory;
+mod own_pid;
 mod repo;
 mod report;
 mod sandbox;

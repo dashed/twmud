@@ -32,6 +32,7 @@ use std::process::Command;
 
 use crate::error::{Context, Error, Result};
 use crate::events::V;
+use crate::own_pid::OwnPid;
 
 pub const LOCK_FILE: &str = "tw.lock";
 
@@ -62,6 +63,10 @@ fn alive(pid: i32) -> bool {
     pid > 0 && unsafe { libc::kill(pid, 0) } == 0
 }
 
+/// What comes before each pid in the lock file.
+const TW: &str = "tw ";
+const SERVER: &str = "server ";
+
 /// Who holds a lock, from the pids its holder wrote into the lock file.
 fn holder(dir: &Path) -> String {
     let text = fs::read_to_string(dir.join(LOCK_FILE)).unwrap_or_default();
@@ -70,7 +75,7 @@ fn holder(dir: &Path) -> String {
             .find_map(|l| l.strip_prefix(role)?.trim().parse::<i32>().ok())
             .filter(|&p| alive(p))
     };
-    match (pid("tw "), pid("server ")) {
+    match (pid(TW), pid(SERVER)) {
         (Some(tw), _) => format!("another tw (pid {tw}) is using it"),
         (None, Some(server)) => format!(
             "a server (pid {server}) is still running in it after its tw exited. \
@@ -112,23 +117,42 @@ impl DirLock {
 
     /// Write our pid, and the current server's, for [`holder`] to report.
     pub(crate) fn record(&self, server: Option<u32>) -> io::Result<()> {
-        let mut text = format!("tw {}\n", std::process::id());
-        if let Some(pid) = server {
-            text += &format!("server {pid}\n");
+        let end = self.record_tw()?;
+        match server {
+            Some(pid) => {
+                let text = format!("{SERVER}{pid}\n");
+                self.file.write_all_at(text.as_bytes(), end as u64)
+            }
+            None => Ok(()),
         }
+    }
+
+    /// Write our pid alone, and return where the server's goes.
+    fn record_tw(&self) -> io::Result<usize> {
+        let text = format!("{TW}{}\n", std::process::id());
         self.file.set_len(0)?;
-        self.file.write_all_at(text.as_bytes(), 0)
+        self.file.write_all_at(text.as_bytes(), 0)?;
+        Ok(text.len())
     }
 
     /// Make `command`'s process inherit the lock, so the directory stays locked
-    /// for as long as that process lives, even if `tw` does not.
+    /// for as long as that process lives, even if `tw` does not. That process also writes
+    /// its pid into the lock file, so [`holder`] can name it whenever `tw` dies.
     pub(crate) fn pass_to(&self, command: &mut Command) {
         let fd: RawFd = self.file.as_raw_fd();
+        // As in `record`'s callers, a server that is not on record is better than none.
+        let mut server = self
+            .record_tw()
+            .ok()
+            .map(|end| (OwnPid::new(SERVER, "\n"), end));
         // SAFETY: the closure runs in the child between fork and exec and calls only
-        // fcntl(2), which is async-signal-safe. Clearing FD_CLOEXEC keeps the open
-        // file, and with it the flock, across exec.
+        // fcntl(2) and `OwnPid::write`, which are async-signal-safe. Clearing FD_CLOEXEC
+        // keeps the open file, and with it the flock, across exec.
         unsafe {
             command.pre_exec(move || {
+                if let Some((pid, offset)) = &mut server {
+                    let _ = pid.write(fd, Some(*offset));
+                }
                 if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
                     return Err(io::Error::last_os_error());
                 }
@@ -1849,15 +1873,13 @@ mod tests {
         server.arg("30");
         lock.pass_to(&mut server);
         let mut child = server.spawn().unwrap();
-        lock.record(Some(child.id())).unwrap();
         // Simulate tw dying: its own handle goes away, and the pid it recorded for
-        // itself would be dead; here we drop the lock and rewrite only the server.
+        // itself would be dead. The server recorded its own.
         drop(lock);
-        fs::write(
-            dir.join(LOCK_FILE),
-            format!("tw 999999\nserver {}\n", child.id()),
-        )
-        .unwrap();
+        let recorded = fs::read_to_string(dir.join(LOCK_FILE)).unwrap();
+        let ours = format!("tw {}\n", std::process::id());
+        assert_eq!(recorded, format!("{ours}server {}\n", child.id()));
+        fs::write(dir.join(LOCK_FILE), recorded.replace(&ours, "tw 999999\n")).unwrap();
 
         let err = DirLock::acquire(&dir)
             .err()

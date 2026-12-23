@@ -68,6 +68,11 @@ second one for a server that hangs. Together the logs must show every step of `t
 forgetting old crashes, which takes ten minutes, is not covered. The log of the `tw` without a
 lock must be rejected where the second one starts, and so must two logs that were changed.
 
+`tw` can also be killed while it starts a server. A test of its own kills it just before the
+server's first instruction (`CLOCK_DIE_AT_START`): the log must have that server, and the next
+`tw` must say how to stop it. This works because the new process writes its own pid, before it
+becomes the server.
+
 `sweep` runs the game's clock as fast as the machine allows (`interpose/pace.c`). It stops
 trying a command in one form at its first failure, so run it again after each fix. It leaves
 out `quit` and `shutdown`, and tries `cocoon` and `melt` only once in each form. Mortals have a

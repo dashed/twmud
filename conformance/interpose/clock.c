@@ -3,12 +3,17 @@
  * macOS and CLOCK_MONOTONIC on Linux, and thread::sleep calls nanosleep. The program itself
  * is unchanged.
  *
- * With CLOCK_NO_LOCK set, flock succeeds without locking: a `tw` that takes no lock. */
+ * With CLOCK_NO_LOCK set, flock succeeds without locking: a `tw` that takes no lock.
+ *
+ * With CLOCK_DIE_AT_START set, `tw` is killed when the process it made is about to become the
+ * server, so `tw` can do nothing after that. */
 
+#include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <sys/file.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "interpose.h"
 
@@ -20,6 +25,9 @@
 
 static int64_t speed = 1;
 static int no_lock;
+static int die_at_start;
+/* Looked up early: the new process should do little before it becomes the server. */
+static int (*real_execvp)(const char *, char *const[]);
 static int64_t start;
 
 static int64_t nanos(struct timespec t)
@@ -41,6 +49,8 @@ __attribute__((constructor)) static void set_up(void)
     if (text && atoi(text) > 0)
         speed = atoi(text);
     no_lock = getenv("CLOCK_NO_LOCK") != 0;
+    die_at_start = getenv("CLOCK_DIE_AT_START") != 0;
+    real_execvp = &REAL(execvp);
     REAL(clock_gettime)(INSTANT, &now);
     start = nanos(now);
 }
@@ -67,6 +77,15 @@ static int my_flock(int fd, int operation)
     return no_lock ? 0 : REAL(flock)(fd, operation);
 }
 
+/* `tw` starts a server with fork and execvp, and waits for the execvp. */
+static int my_execvp(const char *file, char *const arguments[])
+{
+    if (die_at_start)
+        kill(getppid(), SIGKILL);
+    return real_execvp(file, arguments);
+}
+
 INTERPOSE(my_clock_gettime, clock_gettime);
 INTERPOSE(my_nanosleep, nanosleep);
 INTERPOSE(my_flock, flock);
+INTERPOSE(my_execvp, execvp);
