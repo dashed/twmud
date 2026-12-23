@@ -2,6 +2,9 @@
 # Build the image and play on it, run as a cluster would run it: as a user without rights, on a
 # file system that cannot be written, the web page joined to the game's network. The character
 # must outlive the containers. Needs docker; uses port 6602.
+#
+#   container/smoke.sh [IMAGE]             the image as it is published
+#   RULES=rust container/smoke.sh IMAGE    one with other rules: cpp, rust or both
 set -euo pipefail
 cd "$(dirname "$0")/.."
 image=${1:-thieves-world:smoke}
@@ -19,7 +22,15 @@ clean_up() {
 }
 trap clean_up EXIT
 
-docker build --build-arg "REVISION=$(git rev-parse HEAD)" --tag "$image" .
+docker build --build-arg "REVISION=$(git rev-parse HEAD)" --build-arg "RULES=${RULES:-}" \
+  --tag "$image" .
+
+# The server has what counts the calls of the rules that were asked for, and of no others.
+has() { docker run --rm --entrypoint grep "$image" -qF "$1" /usr/local/bin/thievesworld; }
+rules=
+if has cpp_position_calls; then rules=cpp; fi
+if has RULES_POSITION_ANSWERS; then rules=${rules:+both}; rules=${rules:-rust}; fi
+[ "$rules" = "${RULES:-cpp}" ] || { echo "the image has the rules '$rules'"; exit 1; }
 
 old=$(docker run --rm --entrypoint find "$image" /game/lib/players.d /game/lib/gods.d -type f 2>/dev/null || true)
 [ -z "$old" ] || { echo "old characters are in the image:"; echo "$old" | head; exit 1; }

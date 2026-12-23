@@ -7,14 +7,18 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /game
 COPY . .
-RUN cargo build --release --locked -p tw && target/release/tw build
+RUN cargo build --release --locked -p tw
+# Who decides the rules that are ported to Rust, as `tw build --rules` has it: cpp, rust or both.
+# Without it, whoever does in `tw serve`.
+ARG RULES=
+RUN server=$(target/release/tw build ${RULES:+--rules "$RULES"}) && cp "$server" thievesworld
 
 # The same Debian release, for the same libraries. No compiler: TW_SERVER is the server above.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source=https://github.com/dashed/twmud \
       org.opencontainers.image.revision=$REVISION
-COPY --from=build /game/target/release/tw /game/build/normal/thievesworld /usr/local/bin/
+COPY --from=build /game/target/release/tw /game/thievesworld /usr/local/bin/
 ENV TW_SERVER=/usr/local/bin/thievesworld
 # tw knows a checkout, and so the game data, by src/Makefile beside lib/. The old players'
 # characters are not in this lib/: see .dockerignore.
