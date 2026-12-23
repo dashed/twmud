@@ -1700,7 +1700,8 @@ fn dummy(monster: &str, flags: u32) -> String {
 /// Invisible by a spell and by a ring, a character attacks: it shows itself, and stays
 /// visible when another item comes off and when another effect ends, with no save in between.
 /// A save then does what it always did: it takes the items off and puts them on again
-/// (`write_player`), so the ring hides its wearer again. Before that, a monster shows that
+/// (`write_player`), so the ring hides its wearer again. A third ring, which stays on, gives
+/// bits of the four other sets, and all five are checked each time. Before that, a monster shows that
 /// monsters are as before patch 0062: an item that gave it a flag of its own takes the flag
 /// away when it comes off.
 fn invisibility_stays_off(seed: u64) -> Vec<String> {
@@ -1752,10 +1753,22 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         ],
         ..Object::default()
     };
-    // A ring of invisibility, something else, and a ring for the monster.
+    // A ring with a bit of each of the other four sets, which stays on.
+    let aff2 = 1u32 << *g.pick(AFF2_SAFE);
+    let immunities = [(); 3].map(|()| 1u32 << g.int(0..IMMUNITIES));
+    let mut more = item(3, 2, 0);
+    more.affects = [
+        (i16::from(SPELL2), aff2 as i32),
+        (i16::from(IMMUNE), immunities[0] as i32),
+        (i16::from(M_IMMUNE), immunities[1] as i32),
+        (i16::from(SUSC), immunities[2] as i32),
+        (0, 0),
+    ];
+    // A ring of invisibility, something else, that ring, and a ring for the monster.
     save.objects = vec![
         item(0, 1, invisible),
         item(1, 3, other),
+        more,
         item(2, -1, own | given),
     ];
     save.affects = vec![
@@ -1782,6 +1795,12 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
     let mut player = enter(&server, name);
     let names = names();
     let flags = |bits: u32| bit_names(bits, &names.aff);
+    // All five sets, with these flags.
+    let sets = |bits: u32| -> Sets {
+        let immunities = immunities.map(|bits| bit_names(bits, &names.immunity));
+        (flags(bits), bit_names(aff2, &names.aff2), immunities)
+    };
+    let seen = |s: &Stat| -> Sets { (s.aff.clone(), s.aff2.clone(), s.immunities.clone()) };
     player.send("give thing2 dummy");
     player.expect("You give");
     for (command, what, bits) in [
@@ -1794,11 +1813,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         problems.same(&format!("{what}: flags"), s.aff, flags(bits));
     }
     let before = stat(&mut god, name);
-    problems.same(
-        "before the attack: flags",
-        before.aff.clone(),
-        flags(invisible | other),
-    );
+    problems.same("before the attack", seen(&before), sets(invisible | other));
     // The first blow shows the attacker (`appear`).
     player.send("kill dummy");
     let start = Instant::now();
@@ -1809,7 +1824,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         }
         std::thread::sleep(Duration::from_millis(100));
     };
-    problems.same("after the attack: flags", s.aff, flags(other));
+    problems.same("after the attack", seen(&s), sets(other));
     if s.spells != ["bless"] {
         problems.found.push(format!(
             "CONFORMANCE_SEED={seed}: after the attack, effects {:?} instead of bless alone",
@@ -1822,7 +1837,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
     player.send("remove thing1");
     player.expect("You stop using");
     let s = stat(&mut god, name);
-    problems.same("another item taken off: flags", s.aff, flags(0));
+    problems.same("another item taken off", seen(&s), sets(0));
     let start = Instant::now();
     let s = loop {
         let s = stat(&mut god, name);
@@ -1831,19 +1846,22 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         }
         std::thread::sleep(Duration::from_millis(200));
     };
+    problems.same("another effect ended", seen(&s), sets(0));
     problems.same("another effect ended: effects", s.spells, Vec::new());
-    problems.same("another effect ended: flags", s.aff, flags(0));
     player.send("save");
     player.expect("Saving.");
+    // As today: what the race, the effects and every worn item give, the ring's flag too.
     let s = stat(&mut god, name);
-    problems.same("after a save: flags", s.aff, flags(invisible));
+    problems.same("after a save", seen(&s), sets(invisible));
     player.leave();
     god.leave();
     stop(server, &mut problems);
     keep_if_wrong(
         world,
         problems,
-        format!("CONFORMANCE_SEED={seed}: other flag {other:#x}"),
+        format!(
+            "CONFORMANCE_SEED={seed}: other flag {other:#x}, the third ring {aff2:#x} {immunities:x?}"
+        ),
     )
 }
 
