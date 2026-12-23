@@ -231,6 +231,24 @@ cargo run -- replay 3 --at 1200 --debug   # ...or before pulse 1200, in lldb
 A replay runs in `run/replay/`, never in `run/lib`, and needs no server
 stopped. A recording that was rewound continues in `3.2`, `3.3` and so on.
 
+To see what the players saw, watch a replay. It shows what the game sent to
+them, as `tw connect` shows it, at the speed it was played:
+
+```sh
+cargo run -- replay 3 --watch      # every connection, each line after its number
+cargo run -- replay 3 --watch 2    # the second connection that the game took
+cargo run -- replay 3 --watch 2 --speed 4 --back 5m   # 4 times as fast, from 5 min before the end
+```
+
+Connections are numbered in the order the game took them; `tw` says when
+each opens and closes. Time stands still while nobody you watch is connected.
+Ctrl-C stops it, also when the output goes to a file, and `tw` says the pulse
+to go on from with `--at`. What players typed is not shown, so neither are
+their passwords. Typed text appears only where the game sent it back, as a
+god who snoops a player sees it: there the password of `chpwd` is shown as
+`********`. Recordings from before `--watch` replay as they did, but cannot be
+watched.
+
 `spec/timetravel.spock` describes how rewinding works and what must always
 hold, such as that exactly one server is live. To check a real run against it,
 set `TW_TIMELINE_EVENTS=FILE` for `tw serve` and give the file to

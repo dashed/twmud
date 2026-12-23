@@ -16,9 +16,10 @@
 //! spec/save.spock afterwards. The log has the pulse of each step, so `--at` goes to just
 //! before the first one that the spec does not allow.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, File};
-use std::io::{self, IsTerminal, Read};
+use std::io::{self, IsTerminal, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
@@ -31,6 +32,7 @@ use std::time::{Duration, Instant};
 use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
 use crate::signals;
+use crate::telnet;
 use crate::timeline::{Process, format_ago, needs_macos};
 
 /// Runs to keep, the new one included.
@@ -318,7 +320,14 @@ struct Replay {
 
 impl Replay {
     /// Start replaying `whole` in `scratch`, with the files and server of the run in `run`.
-    fn start(run: &Path, whole: &[u8], scratch: &Path, stop: Option<u64>) -> Result<Replay> {
+    /// The server sends what it sends to players to `watch`, if there is one.
+    fn start(
+        run: &Path,
+        whole: &[u8],
+        scratch: &Path,
+        stop: Option<u64>,
+        watch: Option<&UnixStream>,
+    ) -> Result<Replay> {
         if scratch.exists() {
             fs::remove_dir_all(scratch).context(format_args!("clearing {}", scratch.display()))?;
         }
@@ -347,12 +356,22 @@ impl Replay {
             Command::new(&binary)
         };
         let (ours, theirs) = UnixStream::pair()?;
+        // Here: macOS refuses it once the other end has closed.
+        ours.set_read_timeout(Some(Duration::from_millis(50)))?;
         let fd = theirs.as_raw_fd();
+        let watch = watch.map_or(-1, AsRawFd::as_raw_fd);
+        if watch >= 0 {
+            command.env("TW_WATCH", watch.to_string());
+        }
         // SAFETY: runs between fork and exec, and calls only fcntl(2).
         unsafe {
-            command.pre_exec(move || match libc::fcntl(fd, libc::F_SETFD, 0) {
-                -1 => Err(io::Error::last_os_error()),
-                _ => Ok(()),
+            command.pre_exec(move || {
+                for fd in [fd, watch].into_iter().filter(|fd| *fd >= 0) {
+                    if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+                        return Err(io::Error::last_os_error());
+                    }
+                }
+                Ok(())
             });
         }
         command
@@ -382,8 +401,6 @@ impl Replay {
 
     /// Wait until it stops, one way or another.
     fn wait(&mut self) -> Result<Outcome> {
-        self.from_server
-            .set_read_timeout(Some(Duration::from_millis(50)))?;
         let mut said = String::new();
         loop {
             let mut buffer = [0u8; 512];
@@ -509,18 +526,7 @@ pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<E
     let whole = join(&part)?;
     let session =
         read(&whole).ok_or_else(|| Error::msg(format!("{} is not a recording", part.display())))?;
-    let stop = match stop {
-        Stop::End => None,
-        // Pulse 0 would mean not to stop.
-        Stop::Before(before) => Some(session.before_end(before).max(1)),
-        Stop::Pulse(pulse) if pulse > session.pulses() => {
-            return Err(Error::msg(format!(
-                "the recording ends at pulse {}",
-                session.pulses()
-            )));
-        }
-        Stop::Pulse(pulse) => Some(pulse.max(1)),
-    };
+    let stop = pulse_of(&session, stop)?;
     status!(
         "replaying {} of play from {}",
         format_ago(session.length()),
@@ -528,7 +534,7 @@ pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<E
     );
     let scratch = dir.join("replay");
     let started = Instant::now();
-    let mut replay = Replay::start(&run, &whole, &scratch, stop)?;
+    let mut replay = Replay::start(&run, &whole, &scratch, stop, None)?;
     let outcome = replay.wait()?;
     let took = started.elapsed();
     let log = scratch.join("logs/server.log");
@@ -555,7 +561,28 @@ pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<E
             }
             Ok(ExitCode::SUCCESS)
         }
-        Outcome::End => {
+        outcome => reported(outcome, took, &log, which),
+    }
+}
+
+/// The pulse that `stop` names, if any.
+fn pulse_of(session: &Session, stop: Stop) -> Result<Option<u64>> {
+    match stop {
+        Stop::End => Ok(None),
+        // Pulse 0 would mean not to stop.
+        Stop::Before(before) => Ok(Some(session.before_end(before).max(1))),
+        Stop::Pulse(pulse) if pulse > session.pulses() => Err(Error::msg(format!(
+            "the recording ends at pulse {}",
+            session.pulses()
+        ))),
+        Stop::Pulse(pulse) => Ok(Some(pulse.max(1))),
+    }
+}
+
+/// Say how a replay that did not stop on the way ended.
+fn reported(outcome: Outcome, took: Duration, log: &Path, which: Option<&str>) -> Result<ExitCode> {
+    match outcome {
+        Outcome::Stopped(_) | Outcome::End => {
             status!(
                 "the replay reached the end of the recording ({took:.1?}); log: {}",
                 log.display()
@@ -579,6 +606,417 @@ pub fn run(dir: &Path, which: Option<&str>, stop: Stop, debug: bool) -> Result<E
             }
             Ok(ExitCode::SUCCESS)
         }
+    }
+}
+
+// ---- Watching a replay --------------------------------------------------------------------
+
+/// `tw replay --watch`: whose screen, and how fast.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Watch {
+    /// A connection: 1 is the first that the game took. Every connection if `None`.
+    pub who: Option<u64>,
+    /// How many times as fast as it was played.
+    pub speed: f64,
+}
+
+/// `--speed`: how many times as fast, more than 0.
+pub fn parse_speed(text: &str) -> std::result::Result<f64, String> {
+    match text.parse::<f64>() {
+        Ok(times) if times.is_finite() && times > 0.0 => Ok(times),
+        _ => Err(format!("{text:?} is not a speed such as 4 or 0.5")),
+    }
+}
+
+/// `tw replay --watch`: replay a recording made in `dir`, and show what the game sent to its
+/// players as they saw it, from `from` on, at the speed it was played or `speed` times that.
+/// Nothing that they typed is shown, apart from what the game itself sent back.
+pub fn watch(dir: &Path, which: Option<&str>, from: Stop, how: Watch) -> Result<ExitCode> {
+    needs_macos()?;
+    signals::install(&[signals::SIGINT, signals::SIGTERM, signals::SIGHUP])
+        .context("installing signal handlers")?;
+    let (run, part) = find(dir, which)?;
+    let whole = join(&part)?;
+    let session =
+        read(&whole).ok_or_else(|| Error::msg(format!("{} is not a recording", part.display())))?;
+    let from = pulse_of(&session, from)?.unwrap_or(0);
+    let whom = how
+        .who
+        .map_or("every connection".into(), |n| format!("connection {n}"));
+    status!(
+        "watching {whom} in {}, from pulse {from} ({} before the end), {}x as fast as it was \
+         played; Ctrl-C ends it",
+        part.display(),
+        format_ago(session.since(from)),
+        how.speed
+    );
+    let (ours, theirs) = UnixStream::pair()?;
+    ours.set_read_timeout(Some(Duration::from_millis(100)))?;
+    let scratch = dir.join("replay");
+    let started = Instant::now();
+    let mut replay = Replay::start(&run, &whole, &scratch, None, Some(&theirs))?;
+    drop(theirs); // so that the end of the server is the end of the stream
+    let mut records = Records {
+        stream: ours,
+        buffer: Vec::new(),
+    };
+    let mut screen = Screen::new(io::stdout().lock(), how.who, from == 0);
+    let watched = follow(
+        &mut records,
+        &mut screen,
+        &mut replay.process,
+        from,
+        how.speed,
+    );
+    let finished = screen.finish();
+    let gone = |e: &io::Error| e.kind() == io::ErrorKind::BrokenPipe;
+    match (watched, finished) {
+        // Whoever reads the output stopped reading.
+        (Err(e), _) | (Ok(_), Err(e)) if gone(&e) => Ok(ExitCode::SUCCESS),
+        (Err(e), _) | (Ok(_), Err(e)) => Err(e).context("showing the replay"),
+        (Ok(Watched::Interrupted(pulse)), _) => {
+            let which = which.map_or(String::new(), |w| format!(" {w}"));
+            let who = how.who.map_or(String::new(), |n| format!(" {n}"));
+            status!(
+                "stopped at pulse {pulse}; `tw replay{which} --watch{who} --at {pulse}` goes on \
+                 from there"
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        (Ok(Watched::End { hello: false }), _) => Err(Error::msg(format!(
+            "{} was recorded before `tw replay --watch` could show it; `tw replay` without \
+             --watch still replays it",
+            part.display()
+        ))),
+        (Ok(Watched::End { hello: true }), _) => {
+            let outcome = replay.wait()?;
+            let log = scratch.join("logs/server.log");
+            reported(outcome, started.elapsed(), &log, which)
+        }
+    }
+}
+
+enum Watched {
+    /// The server has ended. `hello`: it said that it could be watched.
+    End { hello: bool },
+    /// By a signal, such as Ctrl-C, at this pulse.
+    Interrupted(u64),
+}
+
+/// Show what the replay sends, at its pace.
+fn follow<W: Write>(
+    records: &mut Records,
+    screen: &mut Screen<W>,
+    server: &mut Process,
+    from: u64,
+    speed: f64,
+) -> io::Result<Watched> {
+    let mut hello = false;
+    let mut pulse = 0;
+    // When the clock of the game read `clock`: from then on, it sets the pace.
+    let mut since: Option<(Instant, u64)> = None;
+    loop {
+        if signals::received() > 0 {
+            return Ok(Watched::Interrupted(pulse));
+        }
+        let record = match records.next()? {
+            Next::Record(record) => record,
+            // A program that the server started may hold the socket open after it has ended.
+            Next::Nothing if server.try_wait()?.is_some() => return Ok(Watched::End { hello }),
+            Next::Nothing => continue,
+            Next::End => return Ok(Watched::End { hello }),
+        };
+        match record {
+            Record::Hello => hello = true,
+            Record::Opens(n) => screen.opens(n, pulse)?,
+            Record::Sent(n, bytes) => screen.sent(n, &bytes)?,
+            Record::Closes(n) => screen.closes(n, pulse)?,
+            Record::Pulse(n, clock) => {
+                screen.pulse_ends()?;
+                pulse = n;
+                if n < from {
+                    continue;
+                }
+                screen.showing = true;
+                // While nobody is there to watch, time does not count.
+                if !screen.watched_is_open() {
+                    since = None;
+                    continue;
+                }
+                let (start, start_clock) = *since.get_or_insert((Instant::now(), clock));
+                let due =
+                    start + Duration::from_micros(clock.saturating_sub(start_clock)).div_f64(speed);
+                while let Some(left) = due.checked_duration_since(Instant::now()) {
+                    if signals::received() > 0 {
+                        return Ok(Watched::Interrupted(pulse));
+                    }
+                    thread::sleep(left.min(Duration::from_millis(50)));
+                }
+            }
+            Record::Other => {}
+        }
+    }
+}
+
+/// What a replay sends while it is watched; runner/native/timetravel.c describes it.
+#[derive(Debug, PartialEq)]
+enum Record {
+    Hello,
+    Opens(u64),
+    Sent(u64, Vec<u8>),
+    Closes(u64),
+    /// A pulse begins, at this clock of the game, in microseconds.
+    Pulse(u64, u64),
+    /// From a later library.
+    Other,
+}
+
+enum Next {
+    Record(Record),
+    /// Not within a tenth of a second.
+    Nothing,
+    End,
+}
+
+struct Records {
+    stream: UnixStream,
+    buffer: Vec<u8>,
+}
+
+impl Records {
+    fn next(&mut self) -> io::Result<Next> {
+        loop {
+            if let Some((record, length)) = record(&self.buffer) {
+                self.buffer.drain(..length);
+                return Ok(Next::Record(record));
+            }
+            let mut more = [0u8; 16384];
+            match self.stream.read(&mut more) {
+                Ok(0) => return Ok(Next::End),
+                Ok(n) => self.buffer.extend_from_slice(&more[..n]),
+                Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(Next::End),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock
+                            | io::ErrorKind::TimedOut
+                            | io::ErrorKind::Interrupted
+                    ) =>
+                {
+                    return Ok(Next::Nothing);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+/// The first record in `bytes`, and its length, if it is all there.
+fn record(bytes: &[u8]) -> Option<(Record, usize)> {
+    let number = u64::from_ne_bytes(bytes.get(1..9)?.try_into().ok()?);
+    let n = u32::from_ne_bytes(bytes.get(9..13)?.try_into().ok()?) as usize;
+    let data = bytes.get(13..13 + n)?;
+    let clock = || {
+        data.get(..8)
+            .map_or(0, |c| u64::from_ne_bytes(c.try_into().unwrap()))
+    };
+    let record = match bytes[0] {
+        b'H' => Record::Hello,
+        b'O' => Record::Opens(number),
+        b'W' => Record::Sent(number, data.to_vec()),
+        b'C' => Record::Closes(number),
+        b'T' => Record::Pulse(number, clock()),
+        _ => Record::Other,
+    };
+    Some((record, 13 + n))
+}
+
+/// What players saw: the text that the game sent them, as `tw connect` shows it. With several
+/// connections, each line starts with the number of its connection.
+struct Screen<W: Write> {
+    out: W,
+    who: Option<u64>,
+    /// False while the replay has not reached the moment to show from.
+    showing: bool,
+    connections: BTreeMap<u64, Connection>,
+    /// Whose text was shown last, and whether its line is unfinished, such as a prompt.
+    last: Option<u64>,
+    unfinished: bool,
+    /// The line has an escape sequence, such as a colour.
+    coloured: bool,
+}
+
+struct Connection {
+    telnet: telnet::Parser,
+    open: bool,
+    /// At the start of a line.
+    fresh: bool,
+    /// A line that may be a command that a god snoops, held back until it ends.
+    held: Vec<u8>,
+}
+
+impl<W: Write> Screen<W> {
+    fn new(out: W, who: Option<u64>, showing: bool) -> Screen<W> {
+        Screen {
+            out,
+            who,
+            showing,
+            connections: BTreeMap::new(),
+            last: None,
+            unfinished: false,
+            coloured: false,
+        }
+    }
+
+    fn connection(&mut self, n: u64) -> &mut Connection {
+        self.connections.entry(n).or_insert_with(|| Connection {
+            telnet: telnet::Parser::new(),
+            open: false,
+            fresh: true,
+            held: Vec::new(),
+        })
+    }
+
+    fn watched(&self, n: u64) -> bool {
+        self.who.is_none_or(|who| who == n)
+    }
+
+    fn watched_is_open(&self) -> bool {
+        let open = |(n, c): (&u64, &Connection)| c.open && self.watched(*n);
+        self.connections.iter().any(open)
+    }
+
+    fn opens(&mut self, n: u64, pulse: u64) -> io::Result<()> {
+        self.connection(n).open = true;
+        self.note(n, &format!("connection {n} opens, at pulse {pulse}"))
+    }
+
+    fn closes(&mut self, n: u64, pulse: u64) -> io::Result<()> {
+        self.connection(n).open = false;
+        self.release(n)?;
+        self.note(n, &format!("connection {n} closes, at pulse {pulse}"))
+    }
+
+    fn sent(&mut self, n: u64, bytes: &[u8]) -> io::Result<()> {
+        let connection = self.connection(n);
+        let mut shown = Vec::new();
+        // Lines end in "\n\r" in the game and in "\r\n" in telnet: here in "\n".
+        for byte in connection.telnet.feed(bytes).data {
+            if byte == b'\r' {
+                continue;
+            }
+            if !connection.held.is_empty() || (connection.fresh && byte == b'%') {
+                connection.held.push(byte);
+                if byte == b'\n' {
+                    shown.extend(masked(std::mem::take(&mut connection.held)));
+                }
+            } else {
+                shown.push(byte);
+            }
+            connection.fresh = byte == b'\n';
+        }
+        self.show(n, &shown)
+    }
+
+    /// A god sees what the player that they snoop typed, in the same pulse: by its end, a line
+    /// that was held back is shown.
+    fn pulse_ends(&mut self) -> io::Result<()> {
+        let held: Vec<u64> = self.connections.keys().copied().collect();
+        held.into_iter().try_for_each(|n| self.release(n))
+    }
+
+    fn release(&mut self, n: u64) -> io::Result<()> {
+        let held = std::mem::take(&mut self.connection(n).held);
+        self.show(n, &masked(held))
+    }
+
+    fn show(&mut self, n: u64, text: &[u8]) -> io::Result<()> {
+        if !self.showing || !self.watched(n) || text.is_empty() {
+            return Ok(());
+        }
+        for line in text.split_inclusive(|b| *b == b'\n') {
+            if self.last != Some(n) {
+                self.end_line()?;
+            }
+            if !self.unfinished && self.who.is_none() {
+                write!(self.out, "{n}| ")?;
+            }
+            let (part, end) = match line.strip_suffix(b"\n") {
+                Some(part) => (part, true),
+                None => (line, false),
+            };
+            self.out.write_all(part)?;
+            self.coloured |= part.contains(&0x1b);
+            self.last = Some(n);
+            self.unfinished = true;
+            if end {
+                self.end_line()?;
+            }
+        }
+        self.out.flush()
+    }
+
+    /// With several connections, a line ends with the colour that it set, which would go on
+    /// in the next line, of another connection, after its number.
+    fn end_line(&mut self) -> io::Result<()> {
+        if self.coloured && self.who.is_none() {
+            self.out.write_all(b"\x1b[0m")?;
+        }
+        self.coloured = false;
+        if self.unfinished {
+            self.out.write_all(b"\n")?;
+            self.unfinished = false;
+        }
+        Ok(())
+    }
+
+    /// A line from `tw`, on stderr, about connection `n`.
+    fn note(&mut self, n: u64, text: &str) -> io::Result<()> {
+        if !self.showing || !self.watched(n) {
+            return Ok(());
+        }
+        self.end_line()?;
+        self.last = None;
+        self.out.flush()?;
+        status!("{text}");
+        Ok(())
+    }
+
+    fn finish(&mut self) -> io::Result<()> {
+        self.pulse_ends()?;
+        self.end_line()?;
+        self.out.flush()
+    }
+}
+
+/// A god who snoops a player sees what the player typed, after "% ". Hide the password in
+/// `chpwd NAME PASSWORD`, and in each abbreviation of it.
+fn masked(line: Vec<u8>) -> Vec<u8> {
+    let Some(typed) = line.strip_prefix(b"% ") else {
+        return line;
+    };
+    let words: Vec<(usize, &[u8])> = typed
+        .split(|b| b.is_ascii_whitespace())
+        .scan(0, |at, word| {
+            let start = *at;
+            *at += word.len() + 1;
+            Some((start, word))
+        })
+        .filter(|(_, word)| !word.is_empty())
+        .collect();
+    let command = words.first().map(|(_, w)| w.to_ascii_lowercase());
+    let changes_password = command.is_some_and(|c| c.len() >= 2 && b"chpwd".starts_with(&c));
+    match words.get(2) {
+        Some((at, _)) if changes_password => {
+            let mut out = b"% ".to_vec();
+            out.extend_from_slice(&typed[..*at]);
+            out.extend_from_slice(b"********");
+            if line.ends_with(b"\n") {
+                out.push(b'\n');
+            }
+            out
+        }
+        _ => line,
     }
 }
 
@@ -679,6 +1117,131 @@ mod tests {
             let pulses = read(&whole[..end]).unwrap().pulses();
             assert!(pulses == last || pulses == last + 1);
             last = pulses;
+        }
+    }
+
+    fn record_bytes(tag: u8, number: u64, data: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag];
+        out.extend(number.to_ne_bytes());
+        out.extend((data.len() as u32).to_ne_bytes());
+        out.extend(data);
+        out
+    }
+
+    #[test]
+    fn reads_what_a_watched_replay_sends() {
+        let clock = 1_234_567u64.to_ne_bytes();
+        let all = [
+            record_bytes(b'H', 1, b""),
+            record_bytes(b'O', 2, b""),
+            record_bytes(b'W', 2, b"hello\n\r"),
+            record_bytes(b'C', 2, b""),
+            record_bytes(b'T', 7, &clock),
+            record_bytes(b'Z', 9, b"later"),
+        ]
+        .concat();
+        let mut at = 0;
+        let mut seen = Vec::new();
+        while let Some((record, length)) = record(&all[at..]) {
+            seen.push(record);
+            at += length;
+        }
+        assert_eq!(at, all.len());
+        assert_eq!(
+            seen,
+            [
+                Record::Hello,
+                Record::Opens(2),
+                Record::Sent(2, b"hello\n\r".to_vec()),
+                Record::Closes(2),
+                Record::Pulse(7, 1_234_567),
+                Record::Other,
+            ]
+        );
+        // Not all there yet.
+        for cut in [1, 12, 13, 19] {
+            assert_eq!(record(&record_bytes(b'W', 2, b"hello\n\r")[..cut]), None);
+        }
+    }
+
+    #[test]
+    fn hides_a_password_that_a_snooping_god_sees() {
+        let hide = |line: &str| String::from_utf8(masked(line.as_bytes().to_vec())).unwrap();
+        assert_eq!(hide("% chpwd anna s3cret\n"), "% chpwd anna ********\n");
+        assert_eq!(hide("% chp Anna s3cret"), "% chp Anna ********");
+        assert_eq!(
+            hide("%  CHPWD  anna  s3 cr3t\n"),
+            "%  CHPWD  anna  ********\n"
+        );
+        for same in [
+            "% chat with you\n",
+            "% c anna s3cret\n",
+            "% chpwd anna\n",
+            "chpwd a b\n",
+        ] {
+            assert_eq!(hide(same), same);
+        }
+    }
+
+    fn screen(who: Option<u64>) -> Screen<Vec<u8>> {
+        Screen::new(Vec::new(), who, true)
+    }
+
+    fn shown(screen: &mut Screen<Vec<u8>>) -> String {
+        screen.finish().unwrap();
+        String::from_utf8(std::mem::take(&mut screen.out)).unwrap()
+    }
+
+    #[test]
+    fn shows_one_connection_as_tw_connect_would() {
+        let mut one = screen(Some(1));
+        one.opens(1, 0).unwrap();
+        one.sent(1, b"Password: \xff\xfb\x01").unwrap();
+        one.sent(2, b"for another\n\r").unwrap();
+        one.sent(1, b"\xff\xfc\x01\r\n\0Wrong password.\n\r")
+            .unwrap();
+        // What a snooped player typed comes in parts, within one pulse.
+        one.sent(1, b"% ").unwrap();
+        one.sent(1, b"chpwd anna s3cret").unwrap();
+        one.sent(1, b"\n\r> ").unwrap();
+        one.sent(1, b"% Ok. ").unwrap();
+        one.pulse_ends().unwrap();
+        one.sent(1, b"\x1b[31mred\x1b[0m").unwrap();
+        assert_eq!(
+            shown(&mut one),
+            "Password: \nWrong password.\n% chpwd anna ********\n> % Ok. \x1b[31mred\x1b[0m\n"
+        );
+    }
+
+    #[test]
+    fn marks_each_line_with_its_connection() {
+        let mut all = screen(None);
+        all.sent(1, b"Password: ").unwrap();
+        all.sent(2, b"Welcome\n\rto \x1b[1mTW").unwrap();
+        all.sent(1, b"\n\rWrong password.\n\r").unwrap();
+        assert_eq!(
+            shown(&mut all),
+            "1| Password: \n2| Welcome\n2| to \x1b[1mTW\x1b[0m\n1| \n1| Wrong password.\n"
+        );
+    }
+
+    #[test]
+    fn shows_nothing_before_the_moment_to_start() {
+        let mut later = Screen::new(Vec::new(), None, false);
+        later.sent(1, b"% chpwd anna s3cret").unwrap();
+        later.sent(1, b"Password: \xff\xfb").unwrap();
+        later.pulse_ends().unwrap();
+        later.showing = true;
+        later.sent(1, b"\x01Now\n\r").unwrap();
+        assert_eq!(shown(&mut later), "1| Now\n");
+    }
+
+    #[test]
+    fn a_speed_is_a_number_of_times() {
+        assert_eq!(parse_speed("4"), Ok(4.0));
+        assert_eq!(parse_speed("0.5"), Ok(0.5));
+        for wrong in ["0", "-2", "fast", "inf", "NaN"] {
+            assert!(parse_speed(wrong).is_err(), "{wrong}");
         }
     }
 

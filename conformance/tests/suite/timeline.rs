@@ -18,6 +18,9 @@
 //! built with a bug on purpose (`TW_BREAK` in runner/native/timetravel.c) are caught at the
 //! step where the bug shows.
 //!
+//! The last tests watch a replay (`tw replay --watch`) of two players, recorded with
+//! `tw serve --record`, and one made with an older library.
+//!
 //! `TIMELINE_RUNS=N` plays N runs instead of 3, from the seeds `TIMELINE_SEED` (1 by default)
 //! and up. A failure names the seed of its run: `TIMELINE_SEED=S TIMELINE_RUNS=1` plays it
 //! again, though the moments that a rewind finds depend on timing.
@@ -1086,4 +1089,223 @@ fn broken_libraries_are_caught_where_they_go_wrong() {
             assert!(line.contains("\"snapshot\""), "bug {n}: {line}");
         }
     }
+}
+
+// ---- Watching a replay ---------------------------------------------------------------------
+
+const GODS: [&str; 2] = ["watcha", "watchb"];
+/// Not in the game, so that a god may change their password.
+const OTHER: &str = "watchc";
+const OWN: &str = "w4tchpass";
+const WRONG: &str = "wr0ngpass";
+const NEW: &str = "n3wsecret";
+/// A commit from before `tw replay --watch`, whose library cannot be watched.
+const BEFORE_WATCHING: &str = "da146a5d0f464fed87071705b740a1332154b6b6";
+
+/// `tw replay ARGS` with the recordings in `root`: whether it went well, what it showed, and
+/// what it said.
+fn replay(root: &Path, args: &[&str]) -> (bool, String, String) {
+    let output = Command::new(tw())
+        .current_dir(repo())
+        .arg("replay")
+        .args(args)
+        .arg("--dir")
+        .arg(root)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let success = output.status.success();
+    (success, text(&output.stdout), text(&output.stderr))
+}
+
+/// What `tw replay` says when it went on as the recording did, up to where the server was
+/// stopped.
+fn to_the_end(said: &str) -> bool {
+    said.contains("reached the end of the recording")
+        || said.contains("the server ended in the replay as well (exit status: 0")
+}
+
+/// The processes that run `program`.
+fn running(program_path: &Path) -> Vec<i32> {
+    let mut pids = vec![0i32; 16384];
+    let size = (pids.len() * size_of::<i32>()) as i32;
+    // SAFETY: the buffer is as large as we say.
+    unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), size) };
+    pids.retain(|pid| *pid > 0 && program(*pid).as_deref() == Some(program_path));
+    pids
+}
+
+/// Two gods play, and one snoops the other, who changes a third character's password with
+/// `chpwd`. Watching the replay shows each connection exactly what its player saw, with that
+/// password hidden, and nothing that either typed. It goes on from where `--at` says, and
+/// Ctrl-C ends it, also when the output is not a terminal, with no server left running.
+#[test]
+fn watching_a_replay_shows_what_players_saw() {
+    let world = World::new("watch");
+    for (i, name) in GODS.iter().chain([&OTHER]).enumerate() {
+        let mut save = named(character(&mut Source::new(i as u64, 30)), name);
+        save.password = conformance::playable::hash(OWN);
+        fs::write(world.save_path(name), save.encode()).unwrap();
+    }
+    for god in GODS {
+        let made = Command::new(tw())
+            .current_dir(repo())
+            .args(["make-god", god, "--dir"])
+            .arg(&world.root)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+    let mut serve = Serve::start(&world, &compile::server(Build::Normal), &["--record"]);
+    let mut a = Client::connect(serve.port).expect("a greeting");
+    a.send(GODS[0]);
+    a.expect("Password: ");
+    a.send(WRONG);
+    a.expect("Wrong password.");
+    a.expect("Password: ");
+    a.send(OWN);
+    a.expect("PRESS RETURN: ");
+    a.send("");
+    a.expect("Pick one: ");
+    a.enter_game();
+    let mut b = Client::connect(serve.port).expect("a greeting");
+    b.log_in(GODS[1], OWN);
+    b.enter_game();
+    a.send(format!("snoop {}", GODS[1]));
+    a.expect("Ok.");
+    let typed = format!("chpwd {OTHER} {NEW}");
+    b.send(&typed);
+    a.expect(&format!("% {typed}"));
+    b.leave();
+    a.leave();
+    assert!(serve.stop(), "tw serve did not end well");
+
+    let root = &world.root;
+    let saw = |client: &Client| client.transcript().replace('\r', "");
+    let hidden = format!("% chpwd {OTHER} ********");
+    let (ok, first, said) = replay(root, &["--watch", "1", "--speed", "100"]);
+    assert!(ok, "{said}");
+    assert_eq!(first, saw(&a).replace(&format!("% {typed}"), &hidden));
+    assert!(first.contains("Password: \nWrong password.\nPassword: \n"));
+    let (ok, second, said) = replay(root, &["--watch", "2", "--speed", "100"]);
+    assert!(ok, "{said}");
+    assert_eq!(second, saw(&b));
+    let (ok, all, said) = replay(root, &["--watch", "--speed", "100"]);
+    assert!(ok, "{said}");
+    for (n, connection) in [(1, &first), (2, &second)] {
+        let opens = format!("connection {n} opens");
+        assert!(said.contains(&opens) && to_the_end(&said), "{said}");
+        let prefix = format!("{n}| ");
+        let mut marked = all.lines().filter_map(|l| l.strip_prefix(&prefix));
+        assert!(marked.clone().count() > 10, "{all}");
+        // A line that sets a colour ends with a reset, so that the next one has none.
+        let line = |l: &str| l.strip_suffix("\x1b[0m").unwrap_or(l).to_owned();
+        assert!(marked.all(|l| connection.contains(&line(l))), "{all}");
+    }
+    assert!(
+        all.lines()
+            .all(|l| l.starts_with("1| ") || l.starts_with("2| "))
+    );
+    assert!(all.contains(&format!("1| {hidden}\n")), "{all}");
+    for shown in [&first, &second, &all] {
+        assert!(![OWN, WRONG, NEW].iter().any(|typed| shown.contains(typed)));
+    }
+
+    let notes = said;
+    let pulse = |n: u64, what: &str| -> u64 {
+        let at = notes
+            .split(&format!("connection {n} {what}, at pulse "))
+            .nth(1);
+        at.and_then(|at| at.split_whitespace().next()?.parse().ok())
+            .unwrap_or_else(|| panic!("{notes}"))
+    };
+
+    // From halfway through the second player's connection.
+    let halfway = ((pulse(2, "opens") + pulse(2, "closes")) / 2).to_string();
+    let (ok, later, said) = replay(root, &["--watch", "2", "--speed", "100", "--at", &halfway]);
+    assert!(ok, "{said}");
+    assert!(!later.is_empty() && later.len() < second.len() && second.ends_with(&later));
+
+    // Four times as fast as it was played: a quarter of the time the first player was there,
+    // at a quarter of a second for each pulse.
+    let start = Instant::now();
+    let (ok, _, said) = replay(root, &["--watch", "1", "--speed", "4"]);
+    let there = Duration::from_millis(250 * (pulse(1, "closes") - pulse(1, "opens")));
+    let took = start.elapsed();
+    assert!(
+        ok && took >= there.mul_f64(0.8) / 4,
+        "{took:?} for {there:?}: {said}"
+    );
+
+    // Ctrl-C, at the speed it was played, with the output in a pipe.
+    let mut watching = Command::new(tw())
+        .current_dir(repo())
+        .args(["replay", "--watch", "--dir"])
+        .arg(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut shown = watching.stdout.take().unwrap();
+    let (tell, first_text) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = [0u8; 64];
+        let _ = tell.send(std::io::Read::read(&mut shown, &mut text).map(|_| shown));
+    });
+    let shown = first_text
+        .recv_timeout(PATIENCE)
+        .expect("something to watch");
+    signal(watching.id() as i32, libc::SIGINT);
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = watching.try_wait().unwrap() {
+            break status;
+        }
+        assert!(start.elapsed() < PATIENCE, "Ctrl-C does not end it");
+        sleep(Duration::from_millis(20));
+    };
+    drop(shown);
+    let mut said = String::new();
+    std::io::Read::read_to_string(&mut watching.stderr.take().unwrap(), &mut said).unwrap();
+    assert!(
+        status.success() && said.contains("stopped at pulse"),
+        "{said}"
+    );
+    let replayed = fs::canonicalize(root.join("recordings/1/server")).unwrap();
+    assert_eq!(running(&replayed), [] as [i32; 0], "a server is left");
+    world.delete();
+}
+
+/// A recording made with the library from before `tw replay --watch` still replays, and
+/// `--watch` says why it cannot show it.
+#[test]
+fn recordings_from_before_watching_still_replay() {
+    let dir = scratch_for_process("timeline-before-watching");
+    let source = Command::new("git")
+        .current_dir(repo())
+        .args([
+            "show",
+            &format!("{BEFORE_WATCHING}:runner/native/timetravel.c"),
+        ])
+        .output()
+        .unwrap();
+    assert!(source.status.success(), "{source:?}");
+    fs::write(dir.join("timetravel.c"), source.stdout).unwrap();
+    let server = with_library(&dir, &dir.join("timetravel.c"), &[]);
+    let world = World::new("before-watching");
+    let mut serve = Serve::start(&world, &server, &["--record"]);
+    drop(Client::connect(serve.port).expect("a greeting"));
+    assert!(serve.stop(), "tw serve did not end well");
+
+    let (ok, _, said) = replay(&world.root, &[]);
+    assert!(ok && to_the_end(&said), "{said}");
+    let (ok, shown, said) = replay(&world.root, &["--watch"]);
+    assert!(!ok && shown.is_empty(), "{said}");
+    assert!(
+        said.contains("was recorded before `tw replay --watch`"),
+        "{said}"
+    );
+    world.delete();
 }

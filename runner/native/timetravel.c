@@ -8,6 +8,7 @@
  *   TW_RECORD=FILE   write down everything that reaches the game from outside
  *   TW_REPLAY=FILE   feed the game a recording, with no players and no waiting
  *   TW_STOP_AT=N     while replaying, stop for a debugger before pulse N
+ *   TW_WATCH=FD      while replaying, send what the game sends to its players to this socket
  *
  * Timeline. A copy of the server is a fork with its own copy of lib/, both made at the top of the
  * game loop, where no command is half done. It waits on a private socket to `tw` and touches
@@ -71,6 +72,7 @@ enum {
 
 static int control = -1; /* to `tw`; only the live server reads or writes it */
 static int recorder = -1;
+static int watch = -1; /* to `tw replay --watch` */
 static const unsigned char *replay, *replay_end;
 
 static int64_t behind; /* how far the game's clock is behind the real one, in microseconds */
@@ -287,6 +289,49 @@ static int take(char tag, const char *call)
     snprintf(detail, sizeof detail, "the game called %s, and the recording has '%c' next", call, got);
     replay_ends("diverged", detail);
     return -1;
+}
+
+/* ---- Watching a replay ---------------------------------------------------------------------- */
+
+/*
+ * For `tw replay --watch`, a replay sends `tw` what the game sends to its players, and nothing that
+ * they typed. A record is a letter, a 64-bit number and a 32-bit length, in this machine's byte
+ * order, and then that many bytes:
+ *
+ *   H 1            this library can be watched; the first record
+ *   O n            connection n opens: 1 is the first that the game took
+ *   W n bytes      the game sent these to connection n
+ *   C n            connection n closes
+ *   T n clock      pulse n begins, at this clock (8 bytes, microseconds)
+ *
+ * The socket blocks, so `tw` sets the pace. If `tw` goes away, the replay goes on unwatched.
+ */
+static int send_all(int fd, const void *bytes, size_t n)
+{
+    const unsigned char *at = bytes;
+    while (n > 0) {
+        ssize_t sent = write(fd, at, n);
+        if (sent < 0 && errno == EINTR) continue;
+        if (sent <= 0) return -1;
+        at += sent;
+        n -= (size_t)sent;
+    }
+    return 0;
+}
+
+static void show(char tag, uint64_t number, const void *bytes, uint32_t n)
+{
+    if (watch < 0) return;
+    int error = errno; /* the game may look at it after the call that this reports */
+    unsigned char head[13];
+    head[0] = (unsigned char)tag;
+    memcpy(head + 1, &number, sizeof number);
+    memcpy(head + 9, &n, sizeof n);
+    if (send_all(watch, head, sizeof head) < 0 || send_all(watch, bytes, n) < 0) {
+        close(watch);
+        watch = -1;
+    }
+    errno = error;
 }
 
 /* ---- Freezing ------------------------------------------------------------------------------- */
@@ -712,6 +757,7 @@ static int replayed_sleep(void)
         raise((int)get()); /* blocked until the game unblocks its signals, as it was then */
     }
     next_pulse();
+    show('T', pulses, &steady, sizeof steady);
     return 0;
 }
 
@@ -772,7 +818,10 @@ static int tt_accept(int s, struct sockaddr *address, socklen_t *length)
             flush_record();
         }
     }
-    if (fd >= 0 && fd < MAX_FDS) connection[fd] = ++accepted;
+    if (fd >= 0 && fd < MAX_FDS) {
+        connection[fd] = ++accepted;
+        if (replay) show('O', accepted, "", 0);
+    }
     return fd;
 }
 
@@ -809,16 +858,17 @@ static ssize_t tt_write(int fd, const void *from, size_t n)
     hash(from, n);
     if (replay) {
         /* Without one of these two after it, the write wrote everything. */
+        size_t wrote = n;
         if (next_is('W')) {
             replay++;
-            return (ssize_t)get();
-        }
-        if (next_is('X')) {
+            wrote = (size_t)get();
+        } else if (next_is('X')) {
             replay++;
             errno = (int)get();
             return -1;
         }
-        return (ssize_t)n;
+        show('W', connection[fd], from, (uint32_t)(wrote < n ? wrote : n));
+        return (ssize_t)wrote;
     }
     ssize_t result = write(fd, from, n);
     if (result < 0) {
@@ -836,6 +886,7 @@ static ssize_t tt_write(int fd, const void *from, size_t n)
 static int tt_close(int fd)
 {
     if (is_connection(fd)) {
+        if (replay) show('C', connection[fd], "", 0);
         connection[fd] = 0;
         /* A frozen copy has this connection open too, and the player would wait for ever. */
         if (control >= 0) shutdown(fd, SHUT_RDWR);
@@ -1016,7 +1067,8 @@ static void load_replay(const char *path)
 __attribute__((constructor)) static void start(void)
 {
     const char *timeline = getenv("TW_TIMELINE"), *record = getenv("TW_RECORD"),
-               *recording = getenv("TW_REPLAY"), *stop = getenv("TW_STOP_AT");
+               *recording = getenv("TW_REPLAY"), *stop = getenv("TW_STOP_AT"),
+               *watching = getenv("TW_WATCH");
     if (!timeline && !record && !recording) return;
 
     struct rlimit limit;
@@ -1026,15 +1078,15 @@ __attribute__((constructor)) static void start(void)
     }
     /* Move what `tw` passed on out of the way, so that a replay sees the same numbers. */
     int from_tw = timeline ? atoi(timeline) : -1;
+    int to_watch = recording && watching ? atoi(watching) : -1;
     for (int fd = 3; fd < OWN_FDS; fd++) {
         int flags = fcntl(fd, F_GETFD);
         if (flags < 0) continue;
         int high = fcntl(fd, F_DUPFD, OWN_FDS);
         if (high < 0) fail("moving descriptors");
-        if (fd == from_tw) {
-            control = high;
-            flags |= FD_CLOEXEC;
-        }
+        if (fd == from_tw) control = high;
+        if (fd == to_watch) watch = high;
+        if (fd == from_tw || fd == to_watch) flags |= FD_CLOEXEC;
         fcntl(high, F_SETFD, flags);
         close(fd);
     }
@@ -1047,6 +1099,11 @@ __attribute__((constructor)) static void start(void)
     if (recording) {
         load_replay(recording);
         if (stop) stop_at = strtoul(stop, NULL, 10);
+        if (watch >= 0) {
+            int yes = 1;
+            setsockopt(watch, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
+            show('H', 1, "", 0);
+        }
     } else if (record && open_record(record, "", 0) < 0) {
         fail(record);
     }
@@ -1055,4 +1112,5 @@ __attribute__((constructor)) static void start(void)
     unsetenv("TW_RECORD");
     unsetenv("TW_REPLAY");
     unsetenv("TW_STOP_AT");
+    unsetenv("TW_WATCH");
 }
