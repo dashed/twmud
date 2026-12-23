@@ -17,12 +17,12 @@ jobs:
       - run: csrutil status || true; file /bin/sh /bin/cp /bin/bash
       - name: arm64 only, as built today
         run: |
-          cd "$RUNNER_TEMP" && echo hello > a
+          set +e; cd "$RUNNER_TEMP" && echo hello > a
           cc -dynamiclib -O1 -Wall -Werror -o one.dylib "$GITHUB_WORKSPACE/conformance/interpose/fileops.c"
           DYLD_INSERT_LIBRARIES="$PWD/one.dylib" /bin/sh -c 'cp a b'; echo "status $?"; ls -l b || true
       - name: arm64 and arm64e
         run: |
-          cd "$RUNNER_TEMP" && rm -f b
+          set +e; cd "$RUNNER_TEMP" && rm -f b
           cc -dynamiclib -O1 -Wall -Werror -arch arm64 -arch arm64e -o two.dylib "$GITHUB_WORKSPACE/conformance/interpose/fileops.c"
           lipo -info two.dylib
           DYLD_INSERT_LIBRARIES="$PWD/two.dylib" FILEOPS_LOG="$PWD/log" /bin/sh -c 'cp a b'; echo "status $?"; ls -l b || true; cat log || true
