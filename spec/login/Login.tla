@@ -38,6 +38,8 @@ CONSTANTS
   MasterPassword,       \* FALSE: one password opens every character (675)
   LimitsTries,          \* TRUE:  the third wrong password ends the login (677)
   TakeoverCloses,       \* TRUE:  taking over closes the other connections (820)
+  ReadsSaveAgain,       \* TRUE:  a password and entering the game read the save
+                        \*        again, and without one the connection ends
   DeclineShowsMenu,     \* TRUE:  "no" to deleting goes back to the menu; the
                         \*        original shows the menu but asks a name (1516)
   RingLogHides,         \* states whose input the ring log masks (567)
@@ -142,9 +144,14 @@ SayYes(c) ==
 ------------------------------------------------------------------------------
 \* Passwords
 
+\* What the connection read at the name is enough for the original. The rest of
+\* what can be old in it is in spec/character.spock.
+CanRead(n) == ReadsSaveAgain => n \in saved
+
 \* 673 to 691.
 WrongPassword(c) ==
   /\ at[c] = "password"
+  /\ CanRead(name[c])
   /\ tries' = [tries EXCEPT ![c] = IF @ = 3 THEN 3 ELSE @ + 1]
   /\ at' = [at EXCEPT ![c] =
               IF LimitsTries /\ tries[c] + 1 > 2 THEN "refused" ELSE @]
@@ -155,6 +162,7 @@ Rejoin(c) == IF FreeBody(name[c]) THEN "playing" ELSE "menu"
 
 RightPassword(c) ==
   /\ at[c] = "password"
+  /\ CanRead(name[c])
   /\ at' = [at EXCEPT ![c] = Rejoin(c)]
   /\ proved' = [proved EXCEPT ![c] = name[c]]
   /\ UNCHANGED <<name, holds, tries, bodies, saved>>
@@ -185,6 +193,7 @@ RightTakeoverPassword(c) ==
                    ELSE S = {}}
   IN /\ at[c] = "takeover"
      /\ n # None
+     /\ CanRead(n)
      /\ \E S \in ends :
           LET left == Cardinality(Playing(n) \ S)
           IN /\ at' = [d \in Conns |->
@@ -222,6 +231,7 @@ FinishMaking(c) ==
 \* 1586 to 1596 and enter_game (1717): saves, then puts a body in the world.
 EnterGame(c) ==
   /\ at[c] = "menu"
+  /\ CanRead(name[c])
   /\ at' = [at EXCEPT ![c] = "playing"]
   /\ bodies' = [bodies EXCEPT ![name[c]] = IF @ = 2 THEN 2 ELSE @ + 1]
   /\ saved' = saved \cup {name[c]}
@@ -260,8 +270,8 @@ AskDelete(c) ==
   /\ at' = [at EXCEPT ![c] = "confirm_delete"]
   /\ UNCHANGED <<name, proved, holds, tries, bodies, saved>>
 
-\* 1506 to 1510. Another connection that had already loaded this character can
-\* still enter the game with it, which saves it again.
+\* 1506 to 1510. In the original, another connection that had already loaded this
+\* character can still enter the game with it, which saves it again.
 DeleteCharacter(c) ==
   /\ at[c] = "confirm_delete"
   /\ at' = [at EXCEPT ![c] = "closed"]
@@ -279,7 +289,8 @@ KeepCharacter(c) ==
 
 ------------------------------------------------------------------------------
 \* The connection ends: the player hangs up, the link breaks, or an empty line
-\* at the name or password prompt (586, 665, 798), or 0 at the menu (1583).
+\* at the name or password prompt (586, 665, 798), or 0 at the menu (1583). Or the
+\* server ends it, because the save is gone (ReadsSaveAgain).
 HangUp(c) ==
   /\ at[c] # "closed"
   /\ at' = [at EXCEPT ![c] = "closed"]

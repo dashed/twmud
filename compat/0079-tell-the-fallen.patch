@@ -59,7 +59,7 @@ index 10b403f..f4d9e0e 100755
        default:  /* >= POSITION SLEEPING */
         	break;
 diff --git a/src/comm.c b/src/comm.c
-index 55ff895..0f9b6e8 100755
+index ef95b5c..4fe901c 100755
 --- a/src/comm.c
 +++ b/src/comm.c
 @@ -1166,7 +1166,8 @@ void expand_act(struct char_data* to, const char* str, char* buf,
@@ -215,10 +215,10 @@ index 7b6d381..f60fabd 100755
  
    default:			/* >= POSITION SLEEPING */
 diff --git a/src/magic.c b/src/magic.c
-index 7b3abe5..8a99778 100755
+index 3e51c6d..7201feb 100755
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -2852,7 +2852,7 @@ void spell_paralyze(ubyte level, struct char_data *ch, int type,
+@@ -2833,7 +2833,7 @@ void spell_paralyze(ubyte level, struct char_data *ch, int type,
  	     1, 0, FALSE, FALSE, FALSE, NULL);
  */
      stun_opponent(ch, victim, SPELL_PARALYSIS, paraSpellMod);

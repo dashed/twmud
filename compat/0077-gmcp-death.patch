@@ -102,10 +102,10 @@ index cdd0b19..0439314 100644
  void gmcp_boot(void);
  
 diff --git a/src/recept.c b/src/recept.c
-index 456c32c..8098882 100755
+index dde117f..229428a 100755
 --- a/src/recept.c
 +++ b/src/recept.c
-@@ -321,6 +321,7 @@ void extract_saved_char(struct char_data* ch)
+@@ -310,6 +310,7 @@ int SaveUnplayedChar(struct char_data* ch)
     saved, and extract_char takes their effects off. */
  void extract_dead_char(struct char_data* ch)
  {

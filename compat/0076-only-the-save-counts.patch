@@ -1,0 +1,633 @@
+Play and save only what was read from the save at that moment.
+
+While a character is not in the world, its save is the only copy that
+counts, but every connection that is past the name had one too: the
+player part of the save as it was when the name was typed, or what
+extract_char left after a quit, rent or a death. It had the gold, the
+experience, the effects, the skills and the password, and entering the
+game played and saved it, with the items of the save.
+
+So whoever typed a name, went on playing the character with another
+connection, gave the gold away or died, left, and only then typed the
+password in the first one, had the gold and the experience back. Who had
+sold something instead had neither the thing nor the money. Whoever knew
+an old password got in with it after a god's chpwd, if they had typed the
+name before, and a chpwd while the player was at the menu was undone when
+they entered. After a god's `load player`, somebody at the menu came into
+the world a second time when they entered.
+
+Now read_again (recept.c) reads the player part of the save again, in the
+same struct, when a password is typed and again when the character
+enters the game. Nothing that was read earlier is played, saved or asked
+for the password. If the save is gone or cannot be read, the connection
+is told so and closed.
+
+So nothing may be left in the copy at the menu that the save does not
+have:
+- A new password or description goes into the save when it is done, and
+  need not wait for the player to enter.
+- The auction, and the vote for a hero, keep a pointer to the character.
+  Somebody who bid or sold and then died is at the menu, and was paid
+  there, which was lost if they did not enter. It goes into the save.
+- The resurrection need not change the copies any more (patch 0074), and
+  the effects need not be fetched after a quit (patch 0061): they come
+  with the rest.
+
+`load player` refuses somebody who is at the menu.
+
+If the save that a death makes fails, the last one still counts, and 1 at
+the menu gives what is in it, as a new login always did: the character as
+it was before the death. Before, 1 gave the items of that save without
+its effects and its experience.
+
+Left as they were:
+- Rent, healing and the room after a quit or rent and 1 at the menu.
+- When a bidder or seller closes the connection, the auction is cancelled
+  and the bid is lost.
+
+spec/character.spock is a model of these copies, and
+conformance/tests/suite/character.rs checks the server against it.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+index 4e8c7ed..e08ff87 100755
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1205,6 +1205,23 @@ void clear_voting() {
+   return;
+ }
+ 
++/* Pay somebody who bid or sold, or hand them an item.  They may have died
++   since, and be at the menu. */
++void give_from_auction(struct char_data* ch, int gold, struct obj_data* item)
++{
++  struct char_data* counts = copy_that_counts(ch);
++
++  if (counts == NULL) {
++    if (item != NULL)
++      extract_obj(item);
++    return;
++  }
++  GET_GOLD(counts) += gold;
++  if (item != NULL)
++    obj_to_char(item, counts);
++  keep_change(ch, counts);
++}
++
+ /* put an item on auction, or see the stats on the current item or bet */
+ ACMD(do_auction) {
+   OBJ_DATA *obj;
+@@ -1248,7 +1265,7 @@ ACMD(do_auction) {
+       obj_to_char (auction->item, ch);
+       auction->item = NULL;
+       if (auction->buyer != NULL) { /* return money to the buyer */
+-	GET_GOLD(auction->buyer) += auction->bet;
++	give_from_auction(auction->buyer, auction->bet, NULL);
+ 	send_to_char_formatted ("$CcYour money has been returned.\n\r",auction->buyer);
+       }
+       return;
+@@ -1325,7 +1342,7 @@ ACMD(do_auction) {
+ 
+       /* return the gold to the last buyer, if one exists */
+       if (auction->buyer != NULL)
+-	GET_GOLD(auction->buyer) += auction->bet;
++	give_from_auction(auction->buyer, auction->bet, NULL);
+ 
+       GET_GOLD(ch) -= newbet; /* substract the gold - important :) */
+       auction->buyer = ch;
+@@ -1412,7 +1429,7 @@ void vote_update (void)
+ {
+   char buf[MAX_STRING_LENGTH];
+   int i, max_votes;
+-  struct char_data *winner;
++  struct char_data *winner, *counts;
+   int tie = 0;
+   int rand_number;
+ 
+@@ -1494,7 +1511,11 @@ void vote_update (void)
+ 	}
+ 
+ 	// The winner is awarded one hero point to use for hero list
+-	winner->points.hero_points++;
++	if((counts = copy_that_counts(winner)))
++	  {
++	    counts->points.hero_points++;
++	    keep_change(winner, counts);
++	  }
+ 
+ 	// clear vote
+ 	clear_voting();
+@@ -1539,14 +1560,14 @@ void auction_update (void)
+ 			   IS_NPC(auction->buyer) ? ss_data(auction->buyer->player.short_descr) : ss_data(auction->buyer->player.name),
+ 			   auction->bet);
+ 		  talk_auction(buf);
+-		  obj_to_char (auction->item,auction->buyer);
+ 		  act ("$CBThe auctioneer appears before you in a puff of smoke and hands you $p.\n\r",
+ 		       TRUE,auction->buyer,auction->item,NULL,TO_CHAR);
+ 		  act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
+ 		       auction->buyer,auction->item,NULL,TO_ROOM);
++		  give_from_auction(auction->buyer, 0, auction->item);
+ 
+ 		  talk_auction("$CCAuction Concluded.\n\r");
+-		  GET_GOLD(auction->seller) += auction->bet; /* give him the money */
++		  give_from_auction(auction->seller, auction->bet, NULL);
+ 		  /* if (GET_GOLD(auction->seller) > 2000000) {
+ 		      send_to_char("You can't carry that much gold!!!  Your deity thanks you for the donation!\n\r",auction->seller);
+ 		      GET_GOLD(auction->seller) = 2000000;
+diff --git a/src/act.other.c b/src/act.other.c
+index 15b3afa..89781e7 100755
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -277,7 +277,7 @@ void do_quit(struct char_data *ch, char *argument, int cmd)
+     }
+ 
+     TrackingSystem.UpdateCharFull(ch);
+-    extract_saved_char(ch);
++    extract_char(ch);
+ }
+ 
+ 
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index ec8635d..670f0db 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4222,6 +4222,7 @@ void do_make(struct char_data *ch, char *argument, int cmd)
+     else if(is_abbrev(type, "player"))
+     {
+ 	struct char_data* victim;
++	struct descriptor_data* menu;
+ 
+ 	if(!HAS_GCMD(ch,GCMD_PLOAD))
+ 	{
+@@ -4243,6 +4244,19 @@ void do_make(struct char_data *ch, char *argument, int cmd)
+ 	    return;
+ 	}
+ 
++	/* they would come into the world a second time */
++	EACH_DESCRIPTOR(d_iter, menu)
++	{
++	    if(at_menu(menu) && !str_cmp(GET_IDENT(menu->character), num))
++		break;
++	}
++	END_ITER(d_iter);
++	if(menu)
++	{
++	    send_to_char("That would be bad.  They're at the menu.\n\r", ch);
++	    return;
++	}
++
+ 	if(!(victim = LoadChar(0, num, READ_ALL)))
+ 	{
+ 	    send_to_char("No player by that name.\n\r", ch);
+diff --git a/src/comm.c b/src/comm.c
+index 55ff895..ef95b5c 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -726,7 +726,7 @@ void close_socket(struct descriptor_data *d, int show_msg)
+ 		   TRUE,auction->seller,auction->item,NULL,TO_CHAR);
+ 	       act("The auctioneer appears before $n to return $p to $m.\n\r",
+ 		   TRUE,auction->seller,auction->item,NULL,TO_ROOM);
+-	       obj_to_char(auction->item,auction->seller);
++	       give_from_auction(auction->seller, 0, auction->item);
+ 	       auction->item=NULL;
+ 	       auction->buyer=NULL;
+ 	       auction->seller=NULL;
+diff --git a/src/db.h b/src/db.h
+index 557f68a..a253e7e 100755
+--- a/src/db.h
++++ b/src/db.h
+@@ -83,6 +83,7 @@ void clear_aliases(struct char_data *ch);
+ void clear_object(struct obj_data *obj);
+ void race_affects(int race, unsigned long bits[2]);
+ void reset_char(struct char_data *ch);
++void empty_char(struct char_data *ch);
+ void free_char(struct char_data *ch);
+ char *fread_string(FILE *fl);
+ void completely_cleanout_room(struct room_data* rp);
+diff --git a/src/db.player.c b/src/db.player.c
+index 4a14a49..063def9 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -68,8 +68,8 @@ int v8_deleted_skills[] =
+ *  stuff related to the save/load player system
+ *********************************************************************** */
+ 
+-/* release memory allocated for a char struct */
+-void free_char(struct char_data *ch)
++/* release what a char struct holds, but not the struct itself */
++void empty_char(struct char_data *ch)
+ {
+     struct obj_data* obj;
+     Variable *tmp;
+@@ -149,10 +149,13 @@ void free_char(struct char_data *ch)
+    
+     /* free up all of it's spell events */
+     spevent_remove_all_char(ch);
+-   
++}
++
++/* release memory allocated for a char struct */
++void free_char(struct char_data *ch)
++{
++    empty_char(ch);
+     FREE(ch);
+-   
+-   ch = NULL;
+ }
+ 
+ /* The affect bits a player's race gives: AFF_FLAGS in bits[0] and
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 4e1667d..1909baa 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -43,6 +43,7 @@
+ /* forward declarations */
+ int special(struct char_data *ch, int cmd, char *arg);
+ void enter_game(struct descriptor_data* d, int to_room);
++static bool read_or_close(struct descriptor_data* d);
+ 
+ #define UNREADABLE_CHAR \
+ "\n\rThis character's file cannot be read.  Please contact an imp.\n\r"
+@@ -803,6 +804,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	close_socket(d, TRUE);
+       else  {
+ 	mastered = 0;
++	if(d->character->pwd && !read_or_close(d))
++	  return;
+ 	if(!d->character->pwd)
+ 	  {
+ 	    SEND_TO_Q("Illegal password.  Please contact an imp.\n\r", d);
+@@ -922,6 +925,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	  return;		/* d is freed: do not fall into CON_NMECNF */
+ 	}
+       else {
++	if(d->character->pwd && !read_or_close(d))
++	  return;
+ 	if(!d->character->pwd)
+ 	  {
+ 	    slog("Illegal password in CSocket Code");
+@@ -1834,9 +1839,20 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	}
+       write(d->descriptor, echo_on, 6);
+ 
+-      SEND_TO_Q(
+-		"\n\rDone. You must enter the game to make the change final\n\r",
+-		d);
++      {
++	struct char_data* saved = copy_that_counts(d->character);
++
++	if(saved)
++	  {
++	    if(saved->pwd)
++	      FREE(saved->pwd);
++	    saved->pwd = strdup(d->character->pwd);
++	  }
++	if(saved && keep_change(d->character, saved))
++	  SEND_TO_Q("\n\rDone.\n\r", d);
++	else
++	  SEND_TO_Q("\n\rYour password could not be changed.\n\r", d);
++      }
+       SEND_TO_Q(MENU, d);
+       STATE(d) = CON_SLCT;
+       break;
+@@ -1847,10 +1863,44 @@ void nanny(struct descriptor_data *d, const char *arg)
+     }
+ }
+ 
++/* Let in with a character that is not in the world. */
++bool at_menu(struct descriptor_data* d)
++{
++  if(!d || !d->character)
++    return FALSE;
++
++  switch(STATE(d))
++    {
++    case CON_SITELOCK:
++    case CON_RMOTD:
++    case CON_SLCT:
++    case CON_EXDSCR:
++    case CON_PWDNEW:
++    case CON_PWDNCNF:
++    case CON_DELETE:
++    case CON_CITY_CHOICE:
++      return TRUE;
++    default:
++      return FALSE;
++    }
++}
++
++/* The save of the character of d is the only copy that counts now
++   (read_again, recept.c).  If it cannot be read, say so and close d. */
++static bool read_or_close(struct descriptor_data* d)
++{
++  if(read_again(d->character))
++    return TRUE;
++  write_to_descriptor(d->descriptor, UNREADABLE_CHAR);
++  close_socket(d, TRUE);
++  return FALSE;
++}
++
+ void enter_game(struct descriptor_data* d, int to_room)
+ {
+   char buf[256];
+   int time_off;
++  int in_room;
+   struct char_data* ch = d->character;
+   struct char_data* loaded;
+ 
+@@ -1860,6 +1910,13 @@ void enter_game(struct descriptor_data* d, int to_room)
+ 
+   ch->desc = d;
+ 
++  /* but not the room: after a quit or rent the menu has none, so that the
++     time spent there heals nothing */
++  in_room = ch->in_room;
++  if(!read_or_close(d))
++    return;
++  ch->in_room = in_room;
++
+   if (IS_SET( ch->specials.flags, PLR_DENY ))
+   {
+     send_to_char("\n\rYou have been denied access.\n\r", ch);
+@@ -1867,11 +1924,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+     return;
+   } /* maarek */
+ 
+-  /* back from quit or rent: a login has read the effects already, but
+-     here extract_char took them off */
+-  if(ch->effects_saved && !load_saved_effects(ch))
+-    loaded = 0;
+-  else if(ChargeRent(ch))
++  if(ChargeRent(ch))
+     /* if they run out of rent, just load the aliases */
+     loaded = LoadChar(ch, GET_IDENT(ch), READ_ALIASES);
+   else
+diff --git a/src/interpreter.h b/src/interpreter.h
+index d6d5e9b..20da0b0 100755
+--- a/src/interpreter.h
++++ b/src/interpreter.h
+@@ -3,6 +3,8 @@
+ 
+ void command_interpreter(struct char_data *ch, char *argument, int expand);
+ void argument_interpreter(char *argument, char *first_arg, char *second_arg);
++bool at_menu(struct descriptor_data *d);
++
+ void nanny(struct descriptor_data *d, const char *arg);
+ int find_plyr_race(struct char_data *ch);
+ void nanny_race_stats(struct char_data *ch, int unmapped_race);
+diff --git a/src/magic.c b/src/magic.c
+index 7b3abe5..3e51c6d 100755
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2041,17 +2041,6 @@ void spell_remove_paralysis(ubyte level, struct char_data *ch, int type,
+   act("$n is able to move again.",TRUE,victim,0,0,TO_ROOM);
+ }
+ 
+-/* Give ch back what the last death of dead took.  They are the same
+-   player: dead has the record of that death, and ch is dead or a copy. */
+-static void undo_death(struct char_data* ch, struct char_data* dead)
+-{
+-  ch->points.exp = dead->res_info.exp;
+-  GET_LEVEL(ch, (int)dead->res_info.clss) = dead->res_info.level;
+-  UpdateMaxLevel(ch);
+-  UpdateMinLevel(ch);
+-  ch->res_info.valid = 0;
+-}
+-
+ /*
+  **   requires the sacrifice of 15k coins, victim no longer loses a con point, and
+  **   caster is knocked down to 1 hp, 1 mp, 1 mana, and sits for a LONG
+@@ -2139,7 +2128,6 @@ void spell_resurrection(ubyte level, struct char_data *ch, int type,
+       extract_obj(obj);
+     } else {			/* corpse is a pc  */
+       int	in_game = 0;
+-      struct descriptor_data* desc;
+ 
+       remove("corpsedata.dat");
+ 
+@@ -2217,7 +2205,11 @@ void spell_resurrection(ubyte level, struct char_data *ch, int type,
+       }
+ 
+ 
+-      undo_death(tmp_ch, tmp_ch);
++      tmp_ch->points.exp = tmp_ch->res_info.exp;
++      GET_LEVEL(tmp_ch, (int)tmp_ch->res_info.clss) = tmp_ch->res_info.level;
++      UpdateMaxLevel(tmp_ch);
++      UpdateMinLevel(tmp_ch);
++      tmp_ch->res_info.valid = 0;
+ 
+       if(GetMaxLevel(tmp_ch) >=50){
+         if((number(1,3) == 1)) {
+@@ -2236,17 +2228,6 @@ void spell_resurrection(ubyte level, struct char_data *ch, int type,
+ 	goto done;
+       }
+ 
+-      /* A connection at the menu or in a login goes on with what it read
+-	 before this, and enter_game will save that. */
+-      EACH_DESCRIPTOR(d_iter, desc)
+-      {
+-	if(desc->character && desc->connected != CON_PLYNG &&
+-	   GET_IDENT(desc->character) &&
+-	   !str_cmp(GET_IDENT(desc->character), ss_data(obj->char_name)))
+-	  undo_death(desc->character, tmp_ch);
+-      }
+-      END_ITER(d_iter);
+-
+       act("A clear bell rings throughout the heavens",
+ 	  TRUE, ch, 0, 0, TO_CHAR);
+       act("A ghostly spirit smiles, and says 'Thank you'",
+diff --git a/src/modify.c b/src/modify.c
+index 7bb4b0a..0f960c6 100755
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -194,6 +194,16 @@ void string_add(struct descriptor_data *d, char *str)
+ 	d->str = 0;
+ 	d->sstr = 0;
+ 	if (d->connected == CON_EXDSCR)	{
++	    struct char_data* saved = copy_that_counts(d->character);
++
++	    if(saved)
++	    {
++		ss_free(saved->player.description);
++		saved->player.description = d->character->player.description
++		    ? ss_share(d->character->player.description) : 0;
++	    }
++	    if(!saved || !keep_change(d->character, saved))
++		SEND_TO_Q("Your description could not be changed.\n\r", d);
+ 	    SEND_TO_Q(MENU, d);
+ 	    d->connected = CON_SLCT;
+ 	}
+diff --git a/src/proto.h b/src/proto.h
+index c4b2ed2..c8ee1cc 100755
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -20,6 +20,7 @@ int ValidMove( struct char_data *ch, int cmd);
+ /* act.obj1.c */
+ void throw_weapon(struct obj_data *o, int dir, struct char_data *targ,
+                   struct char_data *ch, int att_type);
++void give_from_auction(struct char_data* ch, int gold, struct obj_data* item);
+ 
+ /* act.obj2.c */
+ int IsRestricted(int Mask, int Class);
+diff --git a/src/recept.c b/src/recept.c
+index 456c32c..dde117f 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -302,17 +302,6 @@ int SaveUnplayedChar(struct char_data* ch)
+     return save_char(ch, ch->in_room, FALSE, FALSE);
+ }
+ 
+-/* ch leaves the game by choice, after a save that holds its effects:
+-   quit, rent, check-in or a house.  extract_char takes the effects off
+-   and sends the player to the menu.  If they choose 1 or 6 there,
+-   enter_game puts the effects back from the save, as a login would.  A
+-   death goes to extract_dead_char instead. */
+-void extract_saved_char(struct char_data* ch)
+-{
+-    ch->effects_saved = TRUE;
+-    extract_char(ch);
+-}
+-
+ /* ch leaves the game because it died, by raw_kill or in a death trap.  A
+    death ends every effect.  They come off before the save, so neither
+    the menu nor a later login brings one back.  A character in another
+@@ -327,33 +316,63 @@ void extract_dead_char(struct char_data* ch)
+     extract_char(ch);
+ }
+ 
+-/* Give ch the effects in its save, each with the time it had left, as a
+-   login reads them.  ch has none: extract_char took them off.  Returns
+-   FALSE if the save cannot be read. */
+-bool load_saved_effects(struct char_data* ch)
++/* While a character is not in the world, its save is the only copy that
++   counts.  A connection at a password or at the menu has one too, and it
++   is as old as the moment it was read or left the game: since then a
++   god, a resurrection, the auction or another connection may have
++   changed the save.  So nobody plays or saves that copy, or asks it for
++   the password, before it is read again.
++
++   Read the player part of the character of a connection again, in the
++   same struct, which others may point to.  Returns NULL if the save is
++   gone or cannot be read: then the connection must be closed. */
++struct char_data* read_again(struct char_data* ch)
++{
++    struct descriptor_data* desc = ch->desc;
++    char name[MAX_INPUT_LENGTH], buf[256];
++
++    snprintf(name, sizeof(name), "%s", GET_IDENT(ch));
++    empty_char(ch);
++    clear_char(ch);
++    set_descriptor(ch, desc);
++    if(LoadChar(ch, name, READ_FIRST))
++	return ch;
++    snprintf(buf, sizeof(buf), "Cannot read the player file of %.64s", name);
++    log_msg(buf);
++    return NULL;
++}
++
++/* The copy of ch that counts, to change something in it: ch itself in the
++   world, and for somebody at the menu their save.  Returns NULL if that
++   cannot be read.  Give it to keep_change after the change. */
++struct char_data* copy_that_counts(struct char_data* ch)
+ {
+-    struct char_data* saved;
+-    struct affected_type* af;
+     char buf[256];
++    struct char_data* saved;
+ 
+-    ch->effects_saved = FALSE;
+-    if(!(saved = LoadChar(0, GET_IDENT(ch), READ_PLAYER)))
++    if(!at_menu(ch->desc))
++	return ch;
++    if(!(saved = LoadChar(0, GET_IDENT(ch), READ_ALL)))
+     {
+-	sprintf(buf, "Can't read the saved effects of %s", GET_IDENT(ch));
++	snprintf(buf, sizeof(buf), "Cannot change the save of %.16s.",
++		 GET_IDENT(ch));
+ 	log_msg(buf);
+-	return FALSE;
+     }
++    return saved;
++}
+ 
+-    /* hand them over, with their timers */
+-    ch->affected = saved->affected;
+-    saved->affected = 0;
+-    for(af = ch->affected ; af ; af = af->next)
+-    {
+-	af->holder = ch;
+-	affect_modify(ch, af->location, af->modifier, af->bitvector, TRUE);
+-    }
+-    free_char(saved);
+-    return TRUE;
++/* Returns FALSE if the change could not be saved. */
++bool keep_change(struct char_data* ch, struct char_data* changed)
++{
++    int failed;
++
++    if(changed == ch)
++	return TRUE;
++    failed = SaveUnplayedChar(changed);
++    count_objects = FALSE;	/* its items are still in the save */
++    free_char(changed);
++    count_objects = TRUE;
++    return !failed;
+ }
+ 
+ void DelChar(const char* name, const byte trust)
+@@ -732,7 +751,7 @@ SPECIAL(House)
+    
+     drop_unrented(ch);
+     
+-    extract_saved_char(ch);
++    extract_char(ch);
+ 
+     return TRUE;
+ }
+@@ -822,7 +841,7 @@ SPECIAL(receptionist)
+ 			     "Such is the endless game of life.\n\r"
+ 			     "                     - Unknown\n\r\n\r", ch);
+ 		
+-		extract_saved_char(ch);
++		extract_char(ch);
+ 	    }
+ 	    break;
+ 
+@@ -865,7 +884,7 @@ SPECIAL(receptionist)
+ 		
+ 		drop_unrented(ch);
+ 		
+-		extract_saved_char(ch);
++		extract_char(ch);
+ 	    }
+ 	    break;
+ 	    
+diff --git a/src/recept.h b/src/recept.h
+index d801e01..52256cc 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -7,9 +7,10 @@
+ 
+ void DelChar(const char* name, const byte trust);
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
+-void extract_saved_char(struct char_data* ch);
+ void extract_dead_char(struct char_data* ch);
+-bool load_saved_effects(struct char_data* ch);
++struct char_data* read_again(struct char_data* ch);
++struct char_data* copy_that_counts(struct char_data* ch);
++bool keep_change(struct char_data* ch, struct char_data* changed);
+ int PlayerFileExists(const char* name);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer);
+ int SaveUnplayedChar(struct char_data* ch);
+diff --git a/src/structs.h b/src/structs.h
+index baccff0..60c151a 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1318,8 +1318,6 @@ struct char_data
+     MPROG_ACT_LIST *mpact;
+     int mpactnum;
+     int drop_count;                       /* Number of times they've dropped link */
+-    bool effects_saved;                   /* at the menu after quit or rent: the
+-                                             save holds the effects (recept.c) */
+     bool whole;                           /* has all that its save has: SaveChar
+                                              writes no other character */
+ 

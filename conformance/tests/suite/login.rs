@@ -58,9 +58,8 @@ struct Table<'a> {
     /// Makes the names of this walk's characters its own.
     letter: char,
     seats: [Seat; 2],
-    /// The password in each save file, and that of each character in the game.
+    /// The password in each save file.
     saved: HashMap<&'static str, String>,
-    bodies: HashMap<&'static str, String>,
     passwords: usize,
     trace: Vec<Value>,
 }
@@ -78,7 +77,6 @@ impl<'a> Table<'a> {
             letter,
             seats: Default::default(),
             saved: HashMap::new(),
-            bodies: HashMap::new(),
             passwords: 0,
             trace: Vec::new(),
         };
@@ -167,6 +165,13 @@ impl<'a> Table<'a> {
         self.seats[seat].at = "closed";
     }
 
+    /// Is this connection asked for the password of a character that has no save any more?
+    fn save_is_gone(&self, seat: usize) -> bool {
+        let seat = &self.seats[seat];
+        let asked = matches!(seat.at, "password" | "takeover");
+        asked && seat.password.is_some() && !self.saved.contains_key(seat.name)
+    }
+
     /// Take one of the steps open to a player at this prompt, and record it.
     fn step(&mut self, g: &mut Source, seat: usize) {
         let from = self.seats[seat].at;
@@ -174,6 +179,7 @@ impl<'a> Table<'a> {
         let mut choices = match from {
             "closed" => vec!["Connect"],
             "name" => vec!["GiveName"; 4],
+            "password" | "takeover" if self.save_is_gone(seat) => vec![],
             "password" => vec!["RightPassword", "WrongPassword", "WrongPassword"],
             "takeover" if loaded.is_some() => {
                 vec!["RightTakeoverPassword", "WrongTakeoverPassword"]
@@ -226,11 +232,10 @@ impl<'a> Table<'a> {
             "SayNo" => self.say(seat, "no"),
             "WrongPassword" | "WrongTakeoverPassword" => self.say(seat, "wrong"),
             "RightPassword" | "RightTakeoverPassword" => {
-                self.say(seat, &loaded.unwrap());
-                // Rejoining gets the character that is in the game, not the one just loaded.
-                if self.seats[seat].at == "playing" {
-                    self.seats[seat].password = self.bodies.get(mine).cloned();
-                }
+                // The one in the save now, which may have changed since the name was typed.
+                let right = self.saved[mine].clone();
+                self.say(seat, &right);
+                self.seats[seat].password = Some(right);
             }
             "ChoosePassword" | "ChangePassword" => {
                 let password = self.new_password();
@@ -238,7 +243,9 @@ impl<'a> Table<'a> {
                 client.send(&password);
                 client.expect("retype password: ");
                 self.say(seat, &password);
-                // Neither is saved yet: "You must enter the game to make the change final".
+                if action == "ChangePassword" {
+                    self.saved.insert(mine, password.clone());
+                }
                 self.seats[seat].password = Some(password);
             }
             "FinishMaking" => {
@@ -246,15 +253,10 @@ impl<'a> Table<'a> {
                 self.seats[seat].at = "menu";
                 self.saved.insert(mine, loaded.unwrap());
             }
-            "EnterGame" => {
-                self.say(seat, "1");
-                self.saved.insert(mine, loaded.clone().unwrap());
-                self.bodies.insert(mine, loaded.unwrap());
-            }
+            "EnterGame" => self.say(seat, "1"),
             "LeaveGame" => {
                 self.say(seat, "quit");
                 self.saved.insert(mine, loaded.unwrap());
-                self.bodies.remove(mine);
             }
             "AskNewPassword" => self.say(seat, "4"),
             "AskDelete" => self.say(seat, "5"),
@@ -263,6 +265,9 @@ impl<'a> Table<'a> {
                 self.saved.remove(mine);
             }
             "KeepCharacter" => self.say(seat, "no"),
+            // Whatever password they type for a character that was deleted meanwhile, the
+            // server says that it cannot read it, and hangs up.
+            "HangUp" if self.save_is_gone(seat) => self.say(seat, "any"),
             // After too many attempts, the next line closes the connection.
             "HangUp" if self.seats[seat].at == "refused" => self.say(seat, ""),
             "HangUp" if self.seats[seat].at == "menu" => self.say(seat, "0"),

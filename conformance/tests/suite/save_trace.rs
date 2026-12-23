@@ -675,11 +675,14 @@ fn killed_at(build: Build, n: usize, trust: u8) -> (Vec<Value>, bool) {
 }
 
 /// File operations from the name to the end of the first save: open, two flushes and a rename,
-/// or in the old order two renames and an unlink. A god's login copies the file twice before
-/// that, and the save once more.
+/// or in the old order two renames and an unlink. A god's login copies the file each time that it
+/// reads it, twice, or four times since patch 0076, and the save once more.
 fn last_step(build: Build, trust: u8) -> usize {
-    let save = if build == Build::OldSaveOrder { 6 } else { 4 };
-    if trust > 0 { save + 3 } else { save }
+    let (save, read) = match build {
+        Build::OldSaveOrder => (6, 2),
+        _ => (4, 4),
+    };
+    if trust > 0 { save + read + 1 } else { save }
 }
 
 /// A mortal, killed at the last operation of a save.

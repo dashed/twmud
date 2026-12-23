@@ -1060,6 +1060,8 @@ const OTHER: &str = "propmno";
 const DELETED: &str = "propmnx";
 /// Quits, and its save is damaged while it is at the menu.
 const DAMAGED: &str = "propmnz";
+/// Quits hurt, and waits at the menu.
+const WAITING: &str = "propmnp";
 /// The receptionist of the inn in Sanctuary.
 const RECEPTIONIST: i32 = 3005;
 /// Next to [`ARENA`], where the death trap is.
@@ -1191,7 +1193,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     let with: Vec<Affect> = case.with.iter().filter(|a| a.kind != 1).cloned().collect();
     case.save(&world, TWIN, |_| {});
     let names = WAYS.iter().map(|w| w.0);
-    for name in names.chain([LEFT, OTHER, DELETED, DAMAGED]) {
+    for name in names.chain([LEFT, OTHER, DELETED, DAMAGED, WAITING]) {
         case.save(&world, name, |save| {
             save.affects = with.clone();
             save.points.gold = 10_000_000; // for the rent
@@ -1305,6 +1307,22 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     problems.same(what, worn_off, stat(&mut god, TWIN));
     short.leave();
 
+    // Time at the menu does not heal, even with a save that says an hour at an inn.
+    let mut waiting = enter(&server, WAITING);
+    waiting.send("quit");
+    waiting.expect("Pick one: ");
+    let mut save = load(&world, WAITING);
+    save.points.hit = 1;
+    save.in_room = 3001;
+    save.logon -= 3_600;
+    fs::write(world.save_path(WAITING), save.encode()).unwrap();
+    waiting.enter_game();
+    let healed = waiting
+        .transcript()
+        .contains("You recovered while you rested.");
+    problems.same("healed at the menu", healed, false);
+    waiting.leave();
+
     // A save cut off in its player part: playing on would lose what it still holds.
     let mut damaged = enter(&server, DAMAGED);
     damaged.send("quit");
@@ -1317,7 +1335,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     damaged.expect("file cannot be read");
     assert!(!damaged.is_open(PATIENCE), "still connected, with no save");
     problems.same("a damaged save", fs::read(&path).unwrap(), cut.to_vec());
-    let logged = world.log().contains("Can't read the saved effects of");
+    let logged = world.log().contains("Cannot read the player file of");
     problems.same("a damaged save: noted in the log", logged, true);
 
     twin.leave();
@@ -1464,11 +1482,13 @@ fn death_ends_effects(case: &Case) -> Vec<String> {
         saved_as_twin(&mut problems, &format!("{what}, and out again"), name);
     }
 
-    // The save fails. The last one stays, with the effects from before the death, and is not
-    // taken for the save of the death: the character at the menu has none.
+    // The save fails. The last one stays, from before the death, and 1 at the menu gives what is
+    // in it, effects included, as a new login does.
     let mut unsaved = enter(&server, UNSAVED);
     let path = world.save_path(UNSAVED);
     let before = fs::read(&path).unwrap();
+    let last = listed(&load(&world, UNSAVED).affects);
+    let spells = stat(&mut god, UNSAVED).spells;
     let in_the_way = path.with_extension("tmp");
     fs::create_dir(&in_the_way).unwrap();
     die(&mut god, &mut unsaved, UNSAVED, Death::Killed);
@@ -1481,12 +1501,12 @@ fn death_ends_effects(case: &Case) -> Vec<String> {
     problems.same(&format!("{what}: noted in the log"), logged, true);
     fs::remove_dir(&in_the_way).unwrap();
     unsaved.enter_game();
-    let spells = stat(&mut god, UNSAVED).spells;
-    problems.same(&format!("{what}, then One: effects"), spells, Vec::new());
+    let live = stat(&mut god, UNSAVED).spells;
+    problems.same(&format!("{what}, then One: effects"), live, spells);
     unsaved.leave();
     let saved = listed(&load(&world, UNSAVED).affects);
     let what = format!("{what}, then One: effects in the next save");
-    problems.same(&what, saved, Vec::new());
+    problems.same(&what, saved, last);
 
     // A restart with the dead still at the menu.
     let mut restarted = enter(&server, RESTARTED);

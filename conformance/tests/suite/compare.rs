@@ -165,7 +165,8 @@ fn two_players_walk_talk_and_save_the_same() {
 #[test]
 fn a_fight_goes_the_same() {
     let mut seen = String::new();
-    for seed in seeds(4..=5) {
+    // In this one Bob is stunned, incapacitated and mortally wounded before he dies.
+    for seed in seeds(10..=10) {
         let history = fight(seed);
         let record = same(&history, "compare::a_fight_goes_the_same");
         for step in &history.steps {
