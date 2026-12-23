@@ -1,0 +1,329 @@
+Resurrect a player who is not in the game through their save.
+
+The resurrection of a corpse looked for its owner among the characters in
+the game, then among the connections, and saved whichever it found over
+the owner's save. The character of a connection that is not playing is
+only a part of the save. After quit, rent or a death it has no items and
+no effects, because extract_char took them off; in a login, from the
+moment the name is typed and before any password, it has no items and no
+aliases yet. So who died, came back, got new equipment, and was at the
+menu when somebody resurrected the old corpse, lost all of it, and 1 at
+the menu did not bring it back.
+
+An owner who was not connected was read from the save and written back
+well, but as if they had just played: the time away counted as played,
+the rent for it was not charged, the 24 hours after which effects end
+began again, and who had rented was no longer at the inn.
+
+Now an owner who is not in the game is their save. It is read whole,
+changed, and written back with SaveUnplayedChar, which leaves the time
+and the place of the last save as they are. A character that a
+connection holds gets the same change, because it is saved when it enters
+the game. When the save cannot be written, the priest is told so and gets
+the money back, and the corpse stays. What was read for this is dropped
+without taking it out of the room that the save names: it never was
+there, and a lamp that it carried made that room darker.
+
+chpwd, which also writes back a save that nobody plays, uses
+SaveUnplayedChar too: it did the same to the time played, the rent and
+the effects.
+
+So that nothing else can lose a save in this way, a character knows
+whether it is whole: a new character is, and so is one that LoadChar read
+with READ_ALL or that has entered the game. It is not from the moment
+extract_char begins to take its things away. SaveChar refuses one that is
+not whole, or whose things are on another shape, and logs that. This also
+holds for a crash save, should the server crash while a player leaves.
+
+Left as they were:
+- For an owner who is playing, also with a dropped line, the spell does
+  what it did.
+- An owner in another shape cannot be resurrected ("The gods like him
+  dead"): the shape has no record of the death. Nothing is saved.
+- A new password from menu choice 4 is in the save only once the player
+  enters the game, as the menu says. A resurrection used to save it too.
+- save_all (comm.c) would save every connection's character, whatever its
+  state. Nothing calls it.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index e88b0c6..ec8635d 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -937,7 +937,7 @@ void do_passwd(struct char_data *ch, char *argument, int cmdnum)
+    /*
+     *   save char to file
+     */
+-   SaveChar(player, player->in_room, 0);
++   SaveUnplayedChar(player);
+ 
+    /*
+     * and delete them from memory
+diff --git a/src/db.player.c b/src/db.player.c
+index 2f06faa..4a14a49 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1259,15 +1259,11 @@ int getaliases(struct char_data* ch, FILE* fp)
+ /* new single file code */
+ int write_player(struct char_data* ch, FILE* fp, FILE *eqfp)
+ {
+-    int	now, i, status;
++    int	i, status;
+     struct affected_type* af;
+     struct obj_data* char_eq[MAX_WEAR];
+     long directory_off = 0, player_off = 0, objects_off, aliases_off;
+     
+-    now = time(0);
+-    ch->player.time.played += (now - ch->player.time.logon);
+-    ch->player.time.logon = now;
+-
+     /* unwear everything to avoid misleading saves.  Otherwise
+        we could wind up with things doubling effect */
+     for(i=0; i<MAX_WEAR; i++) {
+diff --git a/src/handler.c b/src/handler.c
+index df03455..483ce11 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -869,6 +869,9 @@ void extract_char(struct char_data *ch)
+     if(IS_PC(ch))
+ 	count_objects = FALSE;
+     
++    /* from here on a save would lose what is in the last one */
++    ch->whole = FALSE;
++
+     /* purge carried objects */
+     while (ch->carrying)
+     {
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 87a8204..4e1667d 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -1544,6 +1544,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+       if (!AUTH_PLAYER || (player_count < 1) ||
+ 	  (d->character->act_ptr == NEWBIE_START))
+ 	{
++	  /* it has no save yet, and nothing that is not here */
++	  d->character->whole = TRUE;
+ 	  SaveChar(d->character, AUTO_RENT, FALSE);
+ 
+ 	  /* do_start has not chosen for a new character yet */
+@@ -1884,6 +1886,10 @@ void enter_game(struct descriptor_data* d, int to_room)
+     return;
+   }
+ 
++  /* with what the login read, this is all of the save, but for the items
++     of one who could not pay the rent */
++  ch->whole = TRUE;
++
+   /* if we crashed or shutdown while they were link dead, the invis
+      level will have been saved as WizInvis, fix it here */
+   if(!IS_IMMORTAL(ch))
+diff --git a/src/magic.c b/src/magic.c
+index dac8060..7b3abe5 100755
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2041,6 +2041,17 @@ void spell_remove_paralysis(ubyte level, struct char_data *ch, int type,
+   act("$n is able to move again.",TRUE,victim,0,0,TO_ROOM);
+ }
+ 
++/* Give ch back what the last death of dead took.  They are the same
++   player: dead has the record of that death, and ch is dead or a copy. */
++static void undo_death(struct char_data* ch, struct char_data* dead)
++{
++  ch->points.exp = dead->res_info.exp;
++  GET_LEVEL(ch, (int)dead->res_info.clss) = dead->res_info.level;
++  UpdateMaxLevel(ch);
++  UpdateMinLevel(ch);
++  ch->res_info.valid = 0;
++}
++
+ /*
+  **   requires the sacrifice of 15k coins, victim no longer loses a con point, and
+  **   caster is knocked down to 1 hp, 1 mp, 1 mana, and sits for a LONG
+@@ -2137,25 +2148,9 @@ void spell_resurrection(ubyte level, struct char_data *ch, int type,
+       {
+ 	in_game = 1;
+       }
+-      else
+-      {				/* find them at the menu */
+-	EACH_DESCRIPTOR(d_iter, desc)
+-	{
+-	  if(desc->character &&
+-	     GET_IDENT(desc->character) &&
+-	     !str_cmp(GET_IDENT(desc->character),
+-		      ss_data(obj->char_name)))
+-	  {
+-	    tmp_ch = desc->character;
+-	    in_game = 1;
+-	  }
+-	}
+-	END_ITER(d_iter);
+-      }
+-
+-      /* find them in the file */
+-      if(!tmp_ch &&
+-	 !(tmp_ch = LoadChar(0, ss_data(obj->char_name), READ_ALL)))
++      /* find them in the file.  The character of a connection at the menu
++	 or in a login is only a part of it, without the items. */
++      else if(!(tmp_ch = LoadChar(0, ss_data(obj->char_name), READ_ALL)))
+       {
+ 	char buf[256];
+ 
+@@ -2222,12 +2217,7 @@ void spell_resurrection(ubyte level, struct char_data *ch, int type,
+       }
+ 
+ 
+-      tmp_ch->points.exp = tmp_ch->res_info.exp;
+-      GET_LEVEL(tmp_ch, (int)tmp_ch->res_info.clss) =
+-	tmp_ch->res_info.level;
+-      UpdateMaxLevel(tmp_ch);
+-      UpdateMinLevel(tmp_ch);
+-      tmp_ch->res_info.valid = 0;
++      undo_death(tmp_ch, tmp_ch);
+ 
+       if(GetMaxLevel(tmp_ch) >=50){
+         if((number(1,3) == 1)) {
+@@ -2236,7 +2226,26 @@ void spell_resurrection(ubyte level, struct char_data *ch, int type,
+       } else {
+          tmp_ch->abilities.con -= 0;
+       }
+-      SaveChar(tmp_ch, AUTO_RENT, 0);
++
++      if(in_game)
++	SaveChar(tmp_ch, AUTO_RENT, 0);
++      else if(SaveUnplayedChar(tmp_ch))
++      {
++	send_to_char("The gods cannot give this soul back now.\n\r", ch);
++	GET_GOLD(ch) += cost;
++	goto done;
++      }
++
++      /* A connection at the menu or in a login goes on with what it read
++	 before this, and enter_game will save that. */
++      EACH_DESCRIPTOR(d_iter, desc)
++      {
++	if(desc->character && desc->connected != CON_PLYNG &&
++	   GET_IDENT(desc->character) &&
++	   !str_cmp(GET_IDENT(desc->character), ss_data(obj->char_name)))
++	  undo_death(desc->character, tmp_ch);
++      }
++      END_ITER(d_iter);
+ 
+       act("A clear bell rings throughout the heavens",
+ 	  TRUE, ch, 0, 0, TO_CHAR);
+@@ -2272,7 +2281,10 @@ void spell_resurrection(ubyte level, struct char_data *ch, int type,
+ 
+     done:
+       if(!in_game)
++      {
++	tmp_ch->in_room = NOWHERE;	/* never was in the room of the save */
+ 	extract_char(tmp_ch);
++      }
+     }
+   } 
+ }
+diff --git a/src/recept.c b/src/recept.c
+index f9a52a5..456c32c 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -72,7 +72,11 @@ rent_info_t rent_info[] =
+   
+ int panic_saving = 0;
+ 
+-int SaveChar(struct char_data* ch, int in_room, int get_offer)
++/* Save ch as if it left the game now in in_room.  With played, the time
++   since its last save counts as played, and this is its last save.
++   Returns 0 when the new save is in place. */
++static int save_char(struct char_data* ch, int in_room, int get_offer,
++		     int played)
+ {
+     /* whose equipment and affects are off while they are being saved */
+     static struct char_data* saving = 0;
+@@ -91,6 +95,18 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     
+     rch = real_character(ch);
+ 
++    /* Someone at the menu or in a login has no items here, and neither has
++       the own body of a player who is in another shape.  The save has them,
++       and would lose them. */
++    if(!rch->whole ||
++       (ch->curr && IS_SET(ch->curr->specials.mob_act, ACT_POLYSELF)))
++    {
++	snprintf(buf, sizeof(buf), "Not saving %.16s, who lacks what the save has.",
++		 GET_IDENT(rch) ? GET_IDENT(rch) : "someone");
++	log_msg(buf);
++	return 1;
++    }
++
+     /* The server crashed in the middle of saving this one.  A save made now
+        would look whole but lack what write_player had taken off, so keep the
+        last one. */
+@@ -190,6 +206,14 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     */
+     //spevent_remove_all_char(ch); 
+    
++    if(played)
++    {
++	time_t now = time(0);
++
++	rch->player.time.played += now - rch->player.time.logon;
++	rch->player.time.logon = now;
++    }
++
+     if(write_player(rch, fp, eqfp) || (fflush(fp), ferror(fp)))
+     {
+ 	sprintf(buf, "Error saving %s", GET_NAME(ch));
+@@ -265,6 +289,19 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+     return 0;
+ }
+ 
++int SaveChar(struct char_data* ch, int in_room, int get_offer)
++{
++    return save_char(ch, in_room, get_offer, TRUE);
++}
++
++/* Write back a character that LoadChar read whole, to change something in
++   a save while nobody plays it.  The time and the place of its last save
++   stay: rent, healing, the effects and the time played count from there. */
++int SaveUnplayedChar(struct char_data* ch)
++{
++    return save_char(ch, ch->in_room, FALSE, FALSE);
++}
++
+ /* ch leaves the game by choice, after a save that holds its effects:
+    quit, rent, check-in or a house.  extract_char takes the effects off
+    and sends the player to the menu.  If they choose 1 or 6 there,
+@@ -438,6 +475,9 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+ 
+     fclose(fp);
+ 
++    if((parts & READ_ALL) == READ_ALL)
++	ch->whole = TRUE;
++
+     if(!IS_NPC(ch))
+ 	add_char_to_hero_list(ch);
+ 
+diff --git a/src/recept.h b/src/recept.h
+index 042e4e9..d801e01 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -12,6 +12,7 @@ void extract_dead_char(struct char_data* ch);
+ bool load_saved_effects(struct char_data* ch);
+ int PlayerFileExists(const char* name);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer);
++int SaveUnplayedChar(struct char_data* ch);
+ extern int panic_saving;	/* set by panic_save: SaveChar writes to panic.d */
+ int OfferChar(struct char_data* ch, struct obj_cost*, int in_room, int noisy);
+ int ChargeRent(struct char_data* ch);
+diff --git a/src/structs.h b/src/structs.h
+index 7ac47d5..baccff0 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1320,6 +1320,8 @@ struct char_data
+     int drop_count;                       /* Number of times they've dropped link */
+     bool effects_saved;                   /* at the menu after quit or rent: the
+                                              save holds the effects (recept.c) */
++    bool whole;                           /* has all that its save has: SaveChar
++                                             writes no other character */
+ 
+ //    OnlineCreation olc;                 /* online creation info */
+ };
