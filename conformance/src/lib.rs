@@ -2,6 +2,7 @@
 
 pub mod compare;
 pub mod compile;
+pub mod evidence;
 pub mod fileops;
 pub mod inventory;
 pub mod lockstep;

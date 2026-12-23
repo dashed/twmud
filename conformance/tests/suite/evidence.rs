@@ -1,0 +1,439 @@
+//! The check of what ran (src/evidence.rs) notices whatever is missing, and `evidence.tsv` and the
+//! specs ask for what they should.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+
+use conformance::evidence::{
+    Id, Need, On, Outcome, Ran, folder, from_inventory, judge, log, needs,
+};
+use conformance::{inventory, repo, scratch};
+
+fn list() -> Vec<Need> {
+    let text = fs::read_to_string(repo().join("conformance/evidence.tsv")).unwrap();
+    needs(&text).unwrap()
+}
+
+/// All that `list` asks for on `system`, as it must be.
+fn whole(list: &[Need], system: On) -> Ran {
+    let here = list.iter().filter(|n| [On::Any, system].contains(&n.on));
+    here.map(|n| (n.id.clone(), Outcome::As(n.outcome.clone())))
+        .collect()
+}
+
+fn problems(list: &[Need], ran: &Ran) -> Vec<String> {
+    judge(list, ran, On::Linux).0
+}
+
+/// Whichever piece of evidence is not there, was ignored, or came out in another way, is named.
+#[test]
+fn whatever_is_missing_is_named() {
+    let list = list();
+    let whole = whole(&list, On::Linux);
+    assert_eq!(problems(&list, &whole), Vec::<String>::new());
+    for at in 0..whole.len() {
+        let name = whole[at].0.to_string();
+        let one = |problems: Vec<String>, why: &str| {
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            let named = problems[0].contains(&name) || problems[0].starts_with(&whole[at].0.source);
+            assert!(named && problems[0].contains(why), "{name}: {problems:?}");
+        };
+        let mut less = whole.clone();
+        less.remove(at);
+        let alone = !less.iter().any(|(id, _)| id.source == whole[at].0.source);
+        let why = if alone {
+            "nothing of it ran"
+        } else {
+            "did not run"
+        };
+        one(problems(&list, &less), why);
+        for (outcome, why) in [
+            (Outcome::Ignored("a reason".into()), "was ignored: a reason"),
+            (Outcome::Failed("FAILED".into()), "FAILED"),
+            (
+                Outcome::As("invariant(Other)".into()),
+                "invariant(Other), and must be",
+            ),
+        ] {
+            let mut other = whole.clone();
+            other[at].1 = outcome;
+            one(problems(&list, &other), why);
+        }
+    }
+    let all = problems(&list, &Vec::new());
+    let sources: BTreeSet<&String> = whole.iter().map(|(id, _)| &id.source).collect();
+    assert_eq!(all.len(), sources.len(), "{all:?}");
+}
+
+/// More than the list asks for is welcome, unless it fails. What needs a Mac is named, and is no
+/// problem on Linux.
+#[test]
+fn a_new_test_needs_no_entry() {
+    let list = list();
+    let mut ran = whole(&list, On::Linux);
+    let new = Id {
+        source: "suite".into(),
+        name: "saves::a_new_test".into(),
+    };
+    ran.push((new.clone(), Outcome::As("ok".into())));
+    let (none, report) = judge(&list, &ran, On::Linux);
+    assert_eq!(none, Vec::<String>::new());
+    assert!(
+        report.contains("nothing asks for them:\n\n- suite: `saves::a_new_test`\n"),
+        "{report}"
+    );
+    for need in list.iter().filter(|n| n.on == On::Macos) {
+        assert!(
+            report.contains(&format!("`{}` (macos)", need.id)),
+            "{report}"
+        );
+    }
+    // Ignored in one run, as by default, and run in another.
+    let mut twice = ran.clone();
+    twice.push((ran[0].0.clone(), Outcome::Ignored("a long run".into())));
+    assert_eq!(problems(&list, &twice), Vec::<String>::new());
+    ran.push((new, Outcome::Failed("FAILED".into())));
+    assert_eq!(problems(&list, &ran), ["suite saves::a_new_test: FAILED"]);
+}
+
+/// No log on Linux shows what needs a Mac, so that it is still there at all is read from the source.
+#[test]
+fn what_needs_a_mac_is_still_there() {
+    let gone = |need: &Need| {
+        let Id { source, name } = &need.id;
+        let (path, test) = name.rsplit_once("::").unwrap_or(("", name));
+        let file = match source.as_str() {
+            "suite" => format!("conformance/tests/suite/{}.rs", path.replace("::", "/")),
+            program => format!("runner/tests/{program}.rs"),
+        };
+        let text = fs::read_to_string(repo().join(file)).unwrap_or_default();
+        let before = text.split_once(&format!("fn {test}(")).map(|(b, _)| b);
+        let attributes = before.and_then(|b| b.rsplit_once("#[test]"));
+        attributes.is_none_or(|(_, a)| a.contains("fn "))
+    };
+    let mut macos: Vec<Need> = list().into_iter().filter(|n| n.on == On::Macos).collect();
+    macos.retain(gone);
+    assert_eq!(macos, []);
+}
+
+/// Every test that `inventory.tsv` names must run too, without a line in `evidence.tsv`.
+#[test]
+fn the_evidence_of_the_inventory_must_run() {
+    let rows = inventory::list();
+    let tests = |rows: &[inventory::Row]| from_inventory(&[], rows).len();
+    assert!(tests(&rows) > 10);
+    let new = |test: &str| {
+        let mut rows = rows.clone();
+        rows[0].evidence.push(test.into());
+        rows
+    };
+    assert_eq!(tests(&new("game::a_new_test")), tests(&rows) + 1);
+    assert_eq!(tests(&new(inventory::SWEEP)), tests(&rows));
+    // One that both name is asked for once.
+    let list = list();
+    let both = from_inventory(&list, &new("game::a_new_test"));
+    assert!(both.iter().any(|n| n.id.name == "game::a_new_test"));
+    let known: BTreeSet<_> = list.iter().map(|n| &n.id).collect();
+    assert!(both.iter().all(|n| !known.contains(&n.id)));
+}
+
+const CARGO: &str = "   Compiling conformance v0.1.0 (/twmud/conformance)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.10s
+\x1b[1m\x1b[92m     Running\x1b[0m unittests src/lib.rs (target/debug/deps/tw-0c8d8a8bd1b0e8a5)
+
+running 2 tests
+test serve::tests::a_limit ... ok
+test serve::tests::a_panic - should panic ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/suite/main.rs (/twmud/target/debug/deps/suite-972d29b3a53b35e3)
+
+running 5 tests
+test login::logins_conform has been running for over 60 seconds
+
+inventory: command: 9 characterized
+test login::logins_conform ... ok
+test play::a_long_run ... ignored, a long run, see README.md
+test play::no_reason ... ignored
+test saves::a_new_one ... FAILED
+test saves::both_agree ... ok
+
+failures:
+
+---- saves::a_new_one stdout ----
+test saves::printed_by_a_test ... ok
+
+test result: FAILED. 2 passed; 1 failed; 2 ignored; 0 measured; 0 filtered out; finished in 9.87s
+
+   Doc-tests tw
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+";
+const SPOCK: &str = r#"{"version":1,"spec":"spec/a.spock","model":"design","outcome":{"kind":"ok"},"distinct":3,"trace":[],"expected":"ok","expectation_matched":true,"passed":true}
+{"version":1,"spec":"spec/a.spock","model":"bug_one","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[{"action":null}],"expected":"invariant(State::safe)","expectation_matched":true,"passed":true}
+{"version":1,"spec":"spec/a.spock","model":"bug_two","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[],"expected":"invariant(State::live)","expectation_matched":false,"passed":false}
+"#;
+const NODE: &str = "TAP version 13
+# Subtest: the map - drawn
+ok 1 - the map - drawn
+  ---
+  duration_ms: 1.4
+  ...
+# Subtest: later
+ok 2 - later # SKIP no time
+  ---
+  duration_ms: 0.4
+  ...
+not ok 3 - wrong
+  ---
+  duration_ms: 0.4
+  ...
+ok 4 - never # SKIP
+1..4
+# tests 4
+";
+const LINES: &str = "login\tLogin.cfg\tok\nlogin\tBrokenTries.cfg\tinvariant(Tries)\n";
+const LOGS: [(&str, &str); 4] = [
+    ("suite.txt", CARGO),
+    ("models.jsonl", SPOCK),
+    ("page.test.mjs.tap", NODE),
+    ("login.tsv", LINES),
+];
+
+/// Each log says what ran, and how it came out.
+#[test]
+fn logs_are_read() {
+    let read = |(file, text)| {
+        let ran = log(file, text).unwrap_or_else(|why| panic!("{why}"));
+        let line = |(id, outcome): (Id, Outcome)| match outcome {
+            Outcome::As(outcome) => format!("{id}: {outcome}"),
+            Outcome::Failed(why) => format!("{id}: failed: {why}"),
+            Outcome::Ignored(why) => format!("{id}: ignored: {why}"),
+        };
+        ran.into_iter().map(line).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        LOGS.map(read).concat(),
+        [
+            "tw serve::tests::a_limit: ok",
+            "tw serve::tests::a_panic: ok",
+            "suite login::logins_conform: ok",
+            "suite play::a_long_run: ignored: a long run, see README.md",
+            "suite play::no_reason: ignored: no reason",
+            "suite saves::a_new_one: failed: FAILED",
+            "suite saves::both_agree: ok",
+            "spec/a.spock design: ok",
+            "spec/a.spock bug_one: invariant(State::safe)",
+            "spec/a.spock bug_two: failed: invariant(State::safe), and the spec expects \
+             invariant(State::live)",
+            "page.test.mjs the map - drawn: ok",
+            "page.test.mjs later: ignored: no time",
+            "page.test.mjs wrong: failed: failed",
+            "page.test.mjs never: ignored: no reason",
+            "login Login.cfg: ok",
+            "login BrokenTries.cfg: invariant(Tries)",
+        ]
+    );
+}
+
+/// A log that breaks off, wherever that is, is refused, or shows the first part of what ran: the
+/// rest is missing then, and has to be named.
+#[test]
+fn a_log_that_breaks_off_shows_nothing_new() {
+    for (file, text) in LOGS {
+        let whole = log(file, text).unwrap();
+        let mut refused = 0;
+        for (end, _) in text.char_indices() {
+            match log(file, &text[..end]) {
+                Err(_) => refused += 1,
+                Ok(ran) => assert!(
+                    whole.starts_with(&ran),
+                    "{file}, cut to {:?}: {ran:?}",
+                    &text[..end]
+                ),
+            }
+        }
+        assert!(refused > text.len() / 2, "{file}: {refused}");
+    }
+}
+
+/// What no program wrote like this is an error, and not a log in which nothing failed.
+#[test]
+fn malformed_logs_are_refused() {
+    let without = |text: &str, line: &str| text.replacen(&format!("{line}\n"), "", 1);
+    let cases = [
+        ("suite.txt", String::new(), "nothing ran"),
+        (
+            "suite.txt",
+            "error: no such command: `test`\n".into(),
+            "nothing ran",
+        ),
+        // A filter that matched nothing: cargo says ok.
+        (
+            "suite.txt",
+            "     Running tests/play.rs (target/debug/deps/play-0c8d)\n\nrunning 0 tests\n\n\
+             test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; \
+             finished in 0.00s\n"
+                .into(),
+            "nothing ran",
+        ),
+        // A line that other output has run into.
+        (
+            "suite.txt",
+            CARGO.replace("test saves::both_agree", "a warning test saves::both_agree"),
+            "not all there",
+        ),
+        (
+            "suite.txt",
+            without(CARGO, "test login::logins_conform ... ok"),
+            "not all there",
+        ),
+        ("models.jsonl", "[]\n".into(), "no report of a model"),
+        (
+            "models.jsonl",
+            SPOCK.replace("\"passed\":true", ""),
+            "no report of a model",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace("\"design\"", "null"),
+            "no report of a model",
+        ),
+        ("page.test.mjs.tap", without(NODE, "1..4"), "a plan of None"),
+        (
+            "page.test.mjs.tap",
+            without(NODE, "not ok 3 - wrong"),
+            "3 tests",
+        ),
+        ("login.tsv", "login\tLogin.cfg\t\n".into(), "an empty cell"),
+        (
+            "login.tsv",
+            "login Login.cfg ok\n".into(),
+            "1 columns, not 3",
+        ),
+        ("suite.log", CARGO.into(), "no log has a name like that"),
+    ];
+    for (file, text, why) in cases {
+        let wrong = log(file, &text).expect_err(why);
+        assert!(wrong.contains(why), "{wrong}");
+    }
+
+    let row = "login\tmodel\tlogin\tLogin.cfg\tok\tany\n";
+    let head = format!("{}\n", conformance::evidence::COLUMNS);
+    assert_eq!(needs(&format!("{head}{row}")).unwrap().len(), 1);
+    for (text, why) in [
+        (row.to_owned(), "the first line"),
+        (head.clone(), "asks for nothing"),
+        (format!("{head}{row}{row}"), "is there twice"),
+        (
+            format!("{head}{}", row.replace("model", "proof")),
+            "\"proof\" is none of",
+        ),
+        (
+            format!("{head}{}", row.replace("any", "windows")),
+            "\"windows\" is none of",
+        ),
+        (format!("{head}{}", row.replace("ok", "")), "an empty cell"),
+        (format!("{head}login\tmodel\n"), "2 columns, not 6"),
+    ] {
+        let wrong = needs(&text).expect_err(why);
+        assert!(wrong.contains(why), "{wrong}");
+    }
+}
+
+/// Logs count for the commit that they are about, and for no other.
+#[test]
+fn logs_of_another_commit_are_refused() {
+    let logs = scratch("logs");
+    let refused = |commit: &str| folder(&logs, commit).unwrap_err();
+    fs::write(logs.join("login.tsv"), LINES).unwrap();
+    assert!(
+        refused("6b0f9cc").contains("/commit: "),
+        "{}",
+        refused("6b0f9cc")
+    );
+    fs::write(logs.join("commit"), "6b0f9cc\n").unwrap();
+    assert_eq!(folder(&logs, "6b0f9cc").unwrap().len(), 2);
+    assert!(refused("6b0f9cc-dirty").contains("is about 6b0f9cc, and this"));
+    fs::write(logs.join("notes"), "all went well").unwrap();
+    assert!(refused("6b0f9cc").contains("notes: no log has a name like that"));
+    fs::remove_dir_all(logs).unwrap();
+}
+
+/// A rule that only the broken models check is a rule that nobody knows to hold. Reports of spock
+/// do not say which rules a model checked, so this reads the specs. Models named `limit_*` and
+/// `witness_*` break what the design does not promise.
+#[test]
+fn whatever_a_mistake_breaks_the_design_keeps() {
+    let mut broken = 0;
+    for entry in fs::read_dir(repo().join("spec")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "spock") {
+            continue;
+        }
+        let models = models(&fs::read_to_string(&path).unwrap());
+        let kept: BTreeSet<&String> = models
+            .values()
+            .filter(|m| m.breaks.is_none())
+            .flat_map(|m| m.rules.values().flatten())
+            .collect();
+        for (name, model) in &models {
+            let promised = !name.starts_with("limit_") && !name.starts_with("witness_");
+            if let Some(rule) = model.breaks.as_ref().filter(|_| promised) {
+                let file = path.display();
+                assert!(
+                    kept.contains(rule),
+                    "{file}: {name} breaks {rule}, which no other keeps"
+                );
+                broken += 1;
+            }
+        }
+    }
+    assert!(broken > 40, "{broken} models that break a rule");
+}
+
+#[derive(Clone, Default)]
+struct Model {
+    /// The rules in each of its lists, those of the model that it is made from included.
+    rules: BTreeMap<&'static str, Vec<String>>,
+    /// The rule that its `expect` names.
+    breaks: Option<String>,
+}
+
+/// The models of a spec that `spock fmt` has formatted.
+fn models(spec: &str) -> BTreeMap<String, Model> {
+    let code = |line: &str| line.split("//").next().unwrap().trim_end().to_owned() + "\n";
+    let spec: String = spec.lines().map(code).collect();
+    let mut models: BTreeMap<String, Model> = BTreeMap::new();
+    for text in spec.split("\nmodel ").skip(1) {
+        let (name, body) = text.split_once(" {\n").unwrap();
+        let body = &body[..body.find("\n}").unwrap()];
+        // What stands between a setting and its semicolon.
+        let setting = |start: &str| {
+            let (_, rest) = body.split_once(&format!("    {start}"))?;
+            Some(rest.split_once(';').unwrap().0)
+        };
+        let mut model = match setting("..") {
+            Some(base) => models[base].clone(),
+            None => Model::default(),
+        };
+        for list in ["invariants", "step_properties", "properties"] {
+            if let Some(rules) = setting(&format!("{list} = [")) {
+                let rules = rules.split([',', ']', '\n']).map(|r| r.trim().to_owned());
+                model
+                    .rules
+                    .insert(list, rules.filter(|r| !r.is_empty()).collect());
+            }
+        }
+        if let Some(expect) = setting("expect = ") {
+            // `ok`, or `invariant(State::a_rule)`.
+            let rule = expect.split_once('(').map(|(_, rule)| rule);
+            model.breaks = rule.map(|r| r.trim_end_matches(')').to_owned());
+        }
+        models.insert(name.to_owned(), model);
+    }
+    models
+}

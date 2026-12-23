@@ -1,0 +1,287 @@
+capability	kind	source	name	outcome	on
+saves	model	spec/save.spock	fixed	ok	any
+saves	model	spec/save.spock	fixed_mortal	ok	any
+saves	model	spec/save.spock	fixed_cpp_only	ok	any
+saves	model	spec/save.spock	fixed_survives_unlocked_cleanup	ok	any
+saves	model	spec/save.spock	fixed_after_original	ok	any
+saves	model	spec/save.spock	bug_cpp_only_after_original	invariant(State::never_missing)	any
+saves	model	spec/save.spock	original_loses_character	invariant(State::never_missing)	any
+saves	model	spec/save.spock	original_god_backup_is_stale	invariant(State::god_backup_is_current)	any
+saves	model	spec/save.spock	original_other_rules_hold	ok	any
+saves	model	spec/save.spock	original_crash_save_destroys_good_save	invariant(State::good_save_survives)	any
+saves	model	spec/save.spock	original_crash_save_is_unreadable	invariant(State::never_half_written)	any
+saves	model	spec/save.spock	trace_original	ok	any
+saves	model	spec/save.spock	trace_original_god	ok	any
+saves	model	spec/save.spock	trace_fixed	ok	any
+saves	model	spec/save.spock	trace_fixed_god	ok	any
+saves	model	spec/save.spock	trace_fixed_cut	ok	any
+saves	model	spec/save.spock	trace_fixed_cut_god	ok	any
+saves	model	spec/save.spock	bug_restore_without_atomic_replace	invariant(State::never_missing)	any
+saves	model	spec/save.spock	tw_alone_keeps_the_character	ok	any
+saves	model	spec/save.spock	bug_tw_alone_and_a_damaging_crash	invariant(State::good_save_survives)	any
+saves	model	spec/save.spock	bug_restore_without_sweep	invariant(State::deleted_stays_deleted)	any
+saves	model	spec/save.spock	bug_write_in_place	invariant(State::never_half_written)	any
+saves	model	spec/save.spock	bug_crash_save_in_players_d	invariant(State::good_save_survives)	any
+saves	model	spec/save.spock	bug_previous_not_kept	invariant(State::good_save_survives)	any
+saves	model	spec/save.spock	bug_leftovers_deleted	invariant(State::good_save_survives)	any
+saves	model	spec/save.spock	bug_damaged_save_left_in_place	invariant(State::never_half_written)	any
+saves	model	spec/save.spock	bug_unreadable_crash_save_used	invariant(State::never_half_written)	any
+saves	model	spec/save.spock	fixed_undamaged_is_never_wrong	ok	any
+saves	model	spec/save.spock	bug_interrupted_save_goes_live	invariant(State::live_is_not_wrong)	any
+saves	model	spec/save.spock	bug_stale_crash_save_used	invariant(State::never_older)	any
+saves	model	spec/save.spock	bug_crash_save_revives_deleted	invariant(State::deleted_stays_deleted)	any
+saves	model	spec/save.spock	limit_wrong_save_goes_live	invariant(State::live_is_not_wrong)	any
+saves	model	spec/save.spock	limit_tmp_revives_deleted	invariant(State::deleted_stays_deleted)	any
+saves	model	spec/save.spock	fixed_gods_copy_is_kept	ok	any
+saves	model	spec/save.spock	limit_gods_copy_lost_without_tw	invariant(State::gods_copy_survives)	any
+saves	model	spec/save.spock	bug_gods_copy_not_kept	invariant(State::gods_copy_survives)	any
+saves	model	spec/save.spock	bug_mend_before_restoring	invariant(State::mending_hides_nothing)	any
+saves	model	spec/save.spock	bug_mend_beside_gods_copy	invariant(State::mending_hides_nothing)	any
+saves	model	spec/save.spock	bug_cut_save_not_kept	invariant(State::cut_save_survives)	any
+saves	model	spec/save.spock	bug_cut_save_moved	step_property(State::mending_is_finished)	any
+saves	model	spec/save.spock	bug_mend_revives_deleted	invariant(State::deleted_stays_deleted)	any
+saves	model	spec/save.spock	bug_mended_save_not_checked	invariant(State::mended_once)	any
+saves	model	spec/save.spock	bug_mended_in_tmp	invariant(State::mended_not_counted_as_whole)	any
+saves	model	spec/save.spock	bug_kept_copy_taken_as_done	step_property(State::mending_is_finished)	any
+saves	model	spec/save.spock	fixed_mending_ends	ok	any
+saves	model	spec/save.spock	bug_mending_never_ends	property(State::mending_ends)	any
+saves	model	spec/save.spock	limit_mending_needs_a_whole_recovery	property(State::mending_ends)	any
+saves	model	spec/save.spock	limit_autorun_leaves_it_cut	property(State::mending_ends)	any
+saves	trace	suite	save_trace::saves_conform_wherever_the_server_dies	ok	any
+saves	trace	suite	save_trace::wrong_recordings_are_rejected	ok	any
+saves	live	suite	roundtrip::a_new_character_parses_exact_and_comes_back	ok	any
+saves	live	suite	roundtrip::an_item_unknown_to_the_world_keeps_its_number	ok	any
+saves	live	suite	roundtrip::damaged_saves_do_not_stop_the_server	ok	any
+saves	live	suite	roundtrip::generated_saves_come_back_unchanged	ok	any
+saves	live	suite	roundtrip::huge_strength_effects_do_not_stall_the_start	ok	any
+saves	live	suite	roundtrip::logging_in_to_a_truncated_save_does_not_stop_the_server	ok	any
+saves	live	suite	roundtrip::the_movement_bonus_survives_a_login	ok	any
+saves	live	suite	roundtrip::the_server_starts_with_dirty_memory	ok	any
+saves	live	suite	runtime::a_killed_first_copy_is_redone	ok	any
+saves	live	suite	runtime::a_killed_recovery_is_finished_by_the_next_start	ok	any
+saves	live	suite	runtime::a_killed_reset_never_leaves_part_of_the_data	ok	any
+saves	live	suite	runtime::generator_and_shrinker_hold	ok	any
+saves	live	suite	saves::a_corrupted_field_is_reported	ok	any
+saves	live	suite	saves::a_cut_save_is_mended_to_what_came_before_the_cut	ok	any
+saves	live	suite	saves::both_readers_agree_on_damaged_files	ok	any
+saves	live	suite	saves::every_truncation_is_reported	ok	any
+saves	live	suite	saves::generated_saves_are_exact	ok	any
+saves	live	suite	saves::generator_and_shrinker_hold	ok	any
+saves	live	play	check_saves_finds_the_two_damaged_historical_saves	ok	any
+login	model	login	Login.cfg	ok	any
+login	model	login	Original.cfg	invariant(PasswordsStayOutOfLogs)	any
+login	model	login	BrokenMasterPassword.cfg	invariant(PlayersProvedIt)	any
+login	model	login	BrokenTakeover.cfg	invariant(OnePlayerPerCharacter)	any
+login	model	login	BrokenTries.cfg	invariant(ThreeWrongPasswordsEndIt)	any
+login	trace	suite	login::logins_conform	ok	any
+login	trace	suite	login::wrong_logins_are_rejected	ok	any
+login	live	suite	login::a_name_in_the_making_is_taken	ok	any
+login	live	suite	login::a_refused_name_is_free_again	ok	any
+login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any
+login	live	suite	passwords::no_passwords_only_on_this_machine	ok	any
+login	live	serve	passwords_are_skipped_only_when_asked_and_only_on_this_machine	ok	any
+copies	model	spec/character.spock	fixed	ok	any
+copies	model	spec/character.spock	driven	ok	any
+copies	model	spec/character.spock	original_gold_comes_back	invariant(State::things_are_there_once)	any
+copies	model	spec/character.spock	original_experience_comes_back	invariant(State::experience_is_there_once)	any
+copies	model	spec/character.spock	original_bid_is_lost	invariant(State::things_are_there_once)	any
+copies	model	spec/character.spock	original_old_password_opens	invariant(State::the_password_opens)	any
+copies	model	spec/character.spock	original_deleted_and_let_in	invariant(State::the_password_opens)	any
+copies	model	spec/character.spock	original_chpwd_is_undone	invariant(State::the_password_stays)	any
+copies	model	spec/character.spock	original_two_bodies	invariant(State::one_body)	any
+copies	model	spec/character.spock	original_raised_without_items	invariant(State::things_are_there_once)	any
+copies	model	spec/character.spock	bug_login_does_not_read_again	invariant(State::the_password_opens)	any
+copies	model	spec/character.spock	bug_taking_over_does_not_read_again	invariant(State::the_password_opens)	any
+copies	model	spec/character.spock	bug_entering_does_not_read_again	invariant(State::experience_is_there_once)	any
+copies	model	spec/character.spock	bug_new_password_is_dropped	invariant(State::the_password_stays)	any
+copies	model	spec/character.spock	bug_loaded_beside_the_menu	invariant(State::one_body)	any
+copies	model	spec/character.spock	bug_deleted_and_still_there	invariant(State::things_are_there_once)	any
+copies	model	spec/character.spock	bug_auction_pays_the_copy	invariant(State::the_save_has_it_all)	any
+copies	trace	suite	character::no_known_way_leads_to_an_old_copy	ok	any
+copies	trace	suite	character::the_server_does_what_the_spec_says	ok	any
+copies	live	suite	character::what_somebody_gets_at_the_menu_is_saved	ok	any
+supervisor	model	spec/supervisor.spock	design	ok	any
+supervisor	model	spec/supervisor.spock	design_three_runs	ok	any
+supervisor	model	spec/supervisor.spock	design_stops	ok	any
+supervisor	model	spec/supervisor.spock	trace_design	ok	any
+supervisor	model	spec/supervisor.spock	driven	ok	any
+supervisor	model	spec/supervisor.spock	bug_no_stop_deadline	property(State::one_stop_signal_is_enough)	any
+supervisor	model	spec/supervisor.spock	bug_lock_held_by_tw_only	invariant(State::one_server)	any
+supervisor	model	spec/supervisor.spock	bug_no_lock_during_cleanup	invariant(State::cleanup_runs_alone)	any
+supervisor	model	spec/supervisor.spock	bug_does_not_check_exit	invariant(State::saved_means_saved)	any
+supervisor	model	spec/supervisor.spock	bug_limit_recorded_as_ctrl_c	invariant(State::first_ctrl_c_is_gentle)	any
+supervisor	model	spec/supervisor.spock	bug_limit_forgotten	invariant(State::limit_does_not_end_the_game)	any
+supervisor	model	spec/supervisor.spock	bug_limit_not_counted	invariant(State::crash_limit_holds)	any
+supervisor	trace	suite	supervisor::a_server_is_on_record_before_it_runs	ok	any
+supervisor	trace	suite	supervisor::a_tw_without_a_lock_is_noticed	ok	any
+supervisor	trace	suite	supervisor::tw_serve_does_what_the_spec_says	ok	any
+supervisor	live	sandbox	copies_from_another_runtime_dir_and_leaves_it_untouched	ok	any
+supervisor	live	sandbox	fails_after_a_memory_error_or_a_crash	ok	any
+supervisor	live	sandbox	never_replaces_the_characters_of_tw_serve	ok	any
+supervisor	live	sandbox	refuses_a_source_whose_server_is_running	ok	any
+supervisor	live	serve	memory_ceiling_stops_a_leaking_server_and_restarts_it	ok	any
+supervisor	live	serve	one_stop_signal_stops_a_stuck_server_by_the_deadline	ok	any
+supervisor	live	serve	restarts_after_reboot_and_ctrl_c_stops_cleanly	ok	any
+supervisor	live	serve	server_is_confined_to_its_runtime_directory	ok	macos
+time travel	model	spec/timetravel.spock	design	ok	any
+time travel	model	spec/timetravel.spock	design_three	ok	any
+time travel	model	spec/timetravel.spock	design_settles	ok	any
+time travel	model	spec/timetravel.spock	witness_undo	invariant(State::never_undoes)	any
+time travel	model	spec/timetravel.spock	bug_shared_file_positions	invariant(State::one_moment)	any
+time travel	model	spec/timetravel.spock	bug_present_killed_first	invariant(State::there_is_a_way_back)	any
+time travel	model	spec/timetravel.spock	bug_any_signal_wakes_a_copy	invariant(State::one_live_server)	any
+time travel	model	spec/timetravel.spock	bug_all_copies_run_when_tw_dies	invariant(State::one_live_server)	any
+time travel	model	spec/timetravel.spock	bug_copies_wait_when_tw_dies	property(State::settles)	any
+time travel	model	spec/timetravel.spock	bug_all_copies_exit_when_tw_dies	invariant(State::game_outlives_tw)	any
+time travel	model	spec/timetravel.spock	bug_present_woken_beside_the_past	invariant(State::one_live_server)	any
+time travel	model	spec/timetravel.spock	bug_only_memory_goes_back	invariant(State::one_moment)	any
+time travel	model	spec/timetravel.spock	bug_only_memory_goes_back_duplicates	invariant(State::no_item_twice)	any
+time travel	model	spec/timetravel.spock	bug_copy_runs_in_the_wrong_directory	invariant(State::files_are_whole)	any
+time travel	model	spec/timetravel.spock	bug_wakes_elsewhere	step_property(State::wakes_where_it_froze)	any
+time travel	model	spec/timetravel.spock	bug_two_renames	invariant(State::files_are_whole)	any
+time travel	model	spec/timetravel.spock	bug_restart_beside_copies	invariant(State::restart_finds_ports_free)	any
+time travel	model	spec/timetravel.spock	bug_abandoned_files_deleted	invariant(State::no_character_lost)	any
+time travel	trace	suite	replay::a_replay_stops_before_the_step_that_the_spec_rejects	ok	macos
+time travel	trace	suite	timeline::rewinds_conform_to_the_spec	ok	macos
+time travel	trace	suite	timeline::wrong_logs_are_rejected	ok	macos
+time travel	trace	suite	timeline::broken_libraries_are_caught_where_they_go_wrong	ok	macos
+time travel	live	suite	replay::a_changed_recording_or_replay_is_found_out	ok	macos
+time travel	live	suite	replay::a_replay_repeats_the_game	ok	macos
+time travel	live	suite	timeline::watching_a_replay_shows_what_players_saw	ok	macos
+time travel	live	suite	timeline::recordings_from_before_watching_still_replay	ok	macos
+time travel	live	suite	timeline::a_replay_runs_the_server_as_it_ran	ok	macos
+time travel	live	suite	timeline::a_replay_repeats_a_line_that_dropped	ok	macos
+time travel	live	serve	time_travel_rewinds_the_game_files_and_undoes_it	ok	macos
+time travel	live	timeline	rewinds_the_game_with_its_files_and_players_and_replays_it	ok	macos
+time travel	live	timeline	after_an_undo_a_rewind_stays_on_its_line_of_time	ok	macos
+time travel	live	timeline	a_replay_fails_the_write_that_failed	ok	macos
+time travel	live	timeline	a_replay_that_ends_early_fails	ok	macos
+position	model	spec/position.spock	rule	ok	any
+position	model	spec/position.spock	rule_for_any_hit_points	proved	any
+position	model	spec/position.spock	bug_dead_too_early	invariant(State::wounds_decide)	any
+position	model	spec/position.spock	bug_paralysis_is_ignored	step_property(State::the_paralysed_stay_down)	any
+position	model	spec/position.spock	bug_healing_wakes	invariant(State::a_choice_is_kept)	any
+position	model	spec/position.spock	limit_the_dead_get_up	step_property(State::dead_stay_dead)	any
+position	trace	suite	position::both_do_what_the_spec_says	ok	any
+position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
+position	live	suite	position::the_rule_agrees_with_the_server_in_every_case	ok	any
+effects	live	suite	effects::a_death_ends_every_effect	ok	any
+effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any
+effects	live	suite	effects::coming_back_from_the_menu_is_a_new_login	ok	any
+effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
+effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
+effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any
+deaths	model	spec/death.spock	told	ok	any
+deaths	model	spec/death.spock	original_typed_ahead	invariant(Deaths::marks_only_deaths)	any
+deaths	model	spec/death.spock	original_trap	invariant(Deaths::marks_only_deaths)	any
+deaths	live	gmcp	a_death_is_told_with_its_room	ok	any
+deaths	live	page.test.mjs	a death marks the room that the game names	ok	any
+calendar	live	suite	calendar::a_midnight_inside_a_month_begins_a_day	ok	any
+calendar	live	suite	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	ok	any
+calendar	live	suite	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give	ok	any
+calendar	live	suite	calendar::the_midnight_after_12_months_begins_a_year	ok	any
+calendar	live	suite	calendar::the_midnight_after_30_days_begins_a_month	ok	any
+commands	live	suite	game::a_gift_to_lattimore_changes_him_and_not_the_giver	ok	any
+commands	live	suite	game::a_god_can_only_set_a_race_that_the_character_can_have	ok	any
+commands	live	suite	game::a_god_creates_rooms_only_inside_the_world	ok	any
+commands	live	suite	game::a_race_that_is_not_for_players_has_human_limits	ok	any
+commands	live	suite	game::a_semicolon_thinks_to_the_gods_alone	ok	any
+commands	live	suite	game::the_avatar_of_mallune_takes_her_three_items_or_none	ok	any
+position	live	suite	game::whoever_is_put_down_is_told	ok	any
+commands	live	suite	inventory::a_change_to_a_command_is_named	ok	linux
+commands	live	suite	inventory::a_row_that_claims_too_much_is_refused	ok	linux
+commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux
+commands	live	suite	inventory::every_entry_is_missed	ok	linux
+commands	live	suite	inventory::the_list_is_what_the_server_has	ok	linux
+commands	live	suite	sweep::no_command_overflows_on_the_longest_line	ok	any
+play	live	suite	play::generator_and_shrinker_hold	ok	any
+play	live	suite	play::the_server_is_confined	ok	macos
+play	live	play	a_new_character_is_found_as_it_was_after_a_restart	ok	any
+play	live	play	an_old_character_plays_without_its_password	ok	any
+play	live	play	prompts_are_taken_off_the_front_of_a_line	ok	any
+client	live	suite	gmcp::a_client_that_reads_nothing_is_dropped_and_holds_up_nobody	ok	any
+client	live	suite	gmcp::a_new_character_has_colour_where_the_client_can_show_it	ok	any
+client	live	suite	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last	ok	any
+client	live	suite	telnet::arbitrary_bytes_are_safe	ok	any
+client	live	suite	telnet::echo_follows_the_last_command	ok	any
+client	live	suite	telnet::generator_and_shrinker_hold	ok	any
+client	live	suite	telnet::only_text_reaches_the_terminal	ok	any
+client	live	suite	telnet::replies_are_refusals_or_echo	ok	any
+client	live	suite	telnet::splitting_reads_changes_nothing	ok	any
+client	live	suite	telnet::subnegotiation_of_option_255_ends	ok	any
+client	live	suite	telnet::typed_input_round_trips	ok	any
+client	live	gmcp	endless_telnet_commands_do_not_hold_up_the_others	ok	any
+client	live	gmcp	telnet_commands_in_odd_places_are_taken_out_of_what_is_typed	ok	any
+client	live	gmcp	the_page_is_told_the_room_a_god_sees_the_player_in	ok	any
+client	live	gmcp	what_the_game_hides_from_a_mortal_is_not_sent	ok	any
+client	live	web	a_game_is_played_through_the_websocket	ok	any
+client	live	web	a_port_that_browsers_refuse_is_refused	ok	any
+client	live	web	a_real_proxy_says_much_more_than_a_name	ok	any
+client	live	web	behind_a_proxy_whoever_signed_in_plays_and_nobody_else	ok	any
+client	live	web	messages_and_games_are_limited	ok	any
+client	live	web	other_hosts_sites_origins_and_tokens_are_refused	ok	any
+client	live	web	others_reach_it_only_with_a_proxy_that_names_them	ok	any
+client	live	web	the_page_is_served_with_a_strict_policy	ok	any
+client	live	web	the_page_learns_when_nothing_is_listening	ok	any
+client	live	gmcp	refused::a_client_that_refuses_gmcp_gets_what_it_got_before	ok	macos
+client	live	page.test.mjs	game text shows the same however it is split into messages	ok	any
+client	live	page.test.mjs	colours, line ends and escape sequences	ok	any
+client	live	page.test.mjs	the login screens get colour, and lose no text	ok	any
+client	live	page.test.mjs	a change of size keeps the end in view, and a player who scrolled back where they are	ok	any
+walk	model	spec/walk.spock	walks	ok	any
+walk	model	spec/walk.spock	bug_recall_as_a_shortcut	step_property(Walks::recall_is_the_last_resort)	any
+walk	model	spec/walk.spock	original_walks_on	invariant(Walks::walks_are_safe)	any
+walk	model	spec/walk.spock	driven	ok	any
+walk	trace	suite	walk::the_page_walks_as_the_spec_says	ok	any
+walk	live	page.test.mjs	rooms are placed by the way they were reached	ok	any
+walk	live	page.test.mjs	walking takes known exits only	ok	any
+walk	live	page.test.mjs	no path goes through a dangerous room	ok	any
+walk	live	page.test.mjs	a closed door is opened when that is shorter, and a stuck one only when it must be	ok	any
+walk	live	page.test.mjs	a way that is no exit is taken when it is shorter	ok	any
+walk	live	page.test.mjs	levels and parts can be looked through	ok	any
+walk	live	page.test.mjs	a walk takes a step when the last one has arrived	ok	any
+walk	live	page.test.mjs	a walk stops where it does not know the way any more	ok	any
+walk	live	page.test.mjs	a walk opens a door, and goes round one that does not open	ok	any
+walk	live	page.test.mjs	a walk types a remembered line, and waits to be carried	ok	any
+walk	live	page.test.mjs	directions are read as the game reads them	ok	any
+walk	live	page.test.mjs	a way is found when it is clear what led there	ok	any
+walk	live	page.test.mjs	a room that only leads out is out of reach, until a recall leads there	ok	any
+walk	live	page.test.mjs	a recall is one line to one room, and is stored	ok	any
+walk	live	page.test.mjs	a walk ends when a room on its way is marked as dangerous	ok	any
+walk	live	page.test.mjs	lines typed ahead are not taken for a ride	ok	any
+walk	live	page.test.mjs	a sign stands where a way leads into another zone	ok	any
+walk	live	page.test.mjs	stairs into another zone have a sign too	ok	any
+walk	live	page.test.mjs	one sign to a zone is enough in a neighbourhood	ok	any
+walk	live	page.test.mjs	signs keep off doors and each other	ok	any
+walk	live	page.test.mjs	a room comes to its zone when it is seen again	ok	any
+walk	live	page.test.mjs	a stored map is read back as it was, and nothing else is	ok	any
+walk	live	page.test.mjs	a map keeps at most ROOMS_MAX rooms, the last seen	ok	any
+compare	model	spec/lockstep.spock	design	ok	any
+compare	model	spec/lockstep.spock	trace_design	ok	any
+compare	model	spec/lockstep.spock	bug_stranger_taken_for_a_player	invariant(State::connections_are_the_players)	any
+compare	model	spec/lockstep.spock	bug_stranger_takes_a_players_turn	invariant(State::a_pulse_finds_all_that_was_done)	any
+compare	model	spec/lockstep.spock	bug_server_does_not_wait	invariant(State::a_pulse_finds_all_that_was_done)	any
+compare	model	spec/lockstep.spock	bug_players_read_what_is_there	invariant(State::a_pulse_is_read_before_the_next)	any
+compare	trace	suite	compare::the_lockstep_is_the_one_in_the_model	ok	linux
+compare	live	suite	compare::a_fight_goes_the_same	ok	linux
+compare	live	suite	compare::a_stranger_changes_nothing	ok	linux
+compare	live	suite	compare::each_kind_of_difference_is_found_where_it_is	ok	linux
+compare	live	suite	compare::two_players_walk_talk_and_save_the_same	ok	linux
+patches	live	suite	patch::a_damaged_patch_never_panics_or_changes_other_files	ok	any
+patches	live	suite	patch::a_matching_patch_gives_exactly_the_new_file	ok	any
+patches	live	suite	patch::a_patch_made_by_git_gives_exactly_the_new_file	ok	any
+patches	live	suite	patch::a_patch_of_several_files_is_all_or_nothing	ok	any
+patches	live	suite	patch::an_edited_line_blocks_the_patch_only_where_it_shows	ok	any
+patches	live	suite	patch::generator_and_shrinker_hold	ok	any
+patches	live	fixes	every_patch_is_in_the_list_of_fixes	ok	any
+evidence	live	suite	evidence::a_log_that_breaks_off_shows_nothing_new	ok	any
+evidence	live	suite	evidence::a_new_test_needs_no_entry	ok	any
+evidence	live	suite	evidence::logs_are_read	ok	any
+evidence	live	suite	evidence::logs_of_another_commit_are_refused	ok	any
+evidence	live	suite	evidence::malformed_logs_are_refused	ok	any
+evidence	live	suite	evidence::the_evidence_of_the_inventory_must_run	ok	any
+evidence	live	suite	evidence::whatever_a_mistake_breaks_the_design_keeps	ok	any
+evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
+evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
+checkers	tool	tool	spock	0.18.0	any
+checkers	tool	tool	everystate	0.4.6	any

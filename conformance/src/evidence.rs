@@ -1,0 +1,470 @@
+//! `evidence.tsv`: what must have run, and with what outcome, before a green tick means anything.
+//!
+//! A test that is deleted, renamed, ignored or left out of the build does not fail, and nor does a
+//! model that is gone. So the list is compared with the logs of what ran: the output of
+//! `cargo test`, `spock check --json`, `node --test` and spec/login/check.sh. README.md explains
+//! the columns.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::{self, Write as _};
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::inventory::{Row, SWEEP};
+
+pub const COLUMNS: &str = "capability\tkind\tsource\tname\toutcome\ton";
+/// The outcome of a test that passed and of a model whose rules hold.
+const OK: &str = "ok";
+/// The conformance suite, as cargo calls its program.
+const SUITE: &str = "suite";
+/// Why a test was ignored, when nobody says.
+const NO_REASON: &str = "no reason";
+/// The file in each folder of logs that says which commit they are about.
+const COMMIT: &str = "commit";
+
+/// What a piece of evidence can show. One kind does not replace another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// A model checker tried every state of a small model. It says nothing of the programs.
+    Model,
+    /// Steps of the real programs, recorded or asked for, were compared with a model.
+    Trace,
+    /// A test of the real programs, with expectations of its own.
+    Live,
+    /// The version of a model checker, which the first two depend on.
+    Tool,
+}
+
+/// The systems that a piece of evidence can come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum On {
+    Any,
+    Linux,
+    Macos,
+}
+
+impl On {
+    /// The system that this runs on.
+    pub fn here() -> On {
+        if cfg!(target_os = "macos") {
+            On::Macos
+        } else {
+            On::Linux
+        }
+    }
+
+    fn includes(self, system: On) -> bool {
+        self == On::Any || self == system
+    }
+}
+
+macro_rules! words {
+    ($type:ident { $($variant:ident = $word:literal),+ }) => {
+        impl $type {
+            fn parse(word: &str) -> Result<$type, String> {
+                match word {
+                    $($word => Ok($type::$variant),)+
+                    _ => Err(format!("{word:?} is none of {:?}", [$($word),+])),
+                }
+            }
+        }
+        impl fmt::Display for $type {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str(match self { $($type::$variant => $word),+ })
+            }
+        }
+    };
+}
+words!(Kind { Model = "model", Trace = "trace", Live = "live", Tool = "tool" });
+words!(On { Any = "any", Linux = "linux", Macos = "macos" });
+
+/// What ran: the program, file or folder that has it, and its name there.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Id {
+    pub source: String,
+    pub name: String,
+}
+
+impl fmt::Display for Id {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{} {}", self.source, self.name)
+    }
+}
+
+/// A line of the list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Need {
+    pub capability: String,
+    pub kind: Kind,
+    pub id: Id,
+    pub outcome: String,
+    pub on: On,
+}
+
+/// What a log says of one test or model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// It did what it should: `ok`, or the rule that a model was expected to break, as the spec
+    /// writes it.
+    As(String),
+    Failed(String),
+    /// It was there and did not run, for this reason.
+    Ignored(String),
+}
+
+pub type Ran = Vec<(Id, Outcome)>;
+
+fn id(source: &str, name: &str) -> Id {
+    Id {
+        source: source.to_owned(),
+        name: name.to_owned(),
+    }
+}
+
+/// The cells of a line, if there are `N` and none is empty.
+fn cells<const N: usize>(line: &str) -> Result<[&str; N], String> {
+    let cells: Vec<&str> = line.split('\t').collect();
+    if cells.iter().any(|c| c.trim() != *c || c.is_empty()) {
+        return Err("an empty cell, or spaces around one".into());
+    }
+    let found = cells.len();
+    cells
+        .try_into()
+        .map_err(|_| format!("{found} columns, not {N}"))
+}
+
+/// Read `evidence.tsv`.
+pub fn needs(text: &str) -> Result<Vec<Need>, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some(COLUMNS) {
+        return Err(format!("the first line is not {COLUMNS:?}"));
+    }
+    let mut needs = Vec::new();
+    let mut seen = BTreeSet::new();
+    for line in lines {
+        let need = || -> Result<Need, String> {
+            let [capability, kind, source, name, outcome, on] = cells(line)?;
+            Ok(Need {
+                capability: capability.to_owned(),
+                kind: Kind::parse(kind)?,
+                id: id(source, name),
+                outcome: outcome.to_owned(),
+                on: On::parse(on)?,
+            })
+        };
+        let need = need().map_err(|why| format!("{line:?}: {why}"))?;
+        if !seen.insert(need.id.clone()) {
+            return Err(format!("{} is there twice", need.id));
+        }
+        needs.push(need);
+    }
+    if needs.is_empty() {
+        return Err("it asks for nothing".into());
+    }
+    Ok(needs)
+}
+
+/// The tests that `inventory.tsv` gives as evidence and `needs` lacks: nobody has to enter a test
+/// in both.
+pub fn from_inventory(needs: &[Need], inventory: &[Row]) -> Vec<Need> {
+    let known: BTreeSet<&Id> = needs.iter().map(|n| &n.id).collect();
+    let tests: BTreeSet<&String> = inventory.iter().flat_map(|row| &row.evidence).collect();
+    let ids = tests.into_iter().filter(|t| *t != SWEEP);
+    ids.map(|test| id(SUITE, test))
+        .filter(|id| !known.contains(id))
+        .map(|id| Need {
+            capability: "commands".into(),
+            kind: Kind::Live,
+            id,
+            outcome: OK.into(),
+            on: On::Linux,
+        })
+        .collect()
+}
+
+/// Read one log. Its name says what wrote it.
+pub fn log(file: &str, text: &str) -> Result<Ran, String> {
+    let ran = match file.rsplit_once('.') {
+        Some((_, "txt")) => cargo(text),
+        Some((_, "jsonl")) => spock(text),
+        Some((name, "tap")) => tap(name, text),
+        Some((_, "tsv")) => lines(text),
+        _ => Err("no log has a name like that".into()),
+    };
+    let ran = ran.map_err(|why| format!("{file}: {why}"))?;
+    if ran.is_empty() {
+        return Err(format!("{file}: nothing ran"));
+    }
+    Ok(ran)
+}
+
+/// The output of `cargo test`, with what cargo says itself (2>&1): that has the names of the
+/// programs. The tests are counted, so that a log which breaks off is not taken for a whole one.
+fn cargo(text: &str) -> Result<Ran, String> {
+    let mut ran = Vec::new();
+    let mut program = None;
+    // How many tests the program has still to report, from its first line to its last.
+    let mut left: Option<usize> = None;
+    for line in text.lines() {
+        let line = plain(line);
+        if let Some(rest) = line.trim_start().strip_prefix("Running ")
+            && let Some((_, path)) = rest.split_once(" (")
+        {
+            // target/debug/deps/suite-972d29b3a53b35e3)
+            let file = path.trim_end_matches(')').rsplit('/').next().unwrap();
+            program = file.rsplit_once('-').map(|(name, _)| name.to_owned());
+        } else if let Some(name) = line.trim_start().strip_prefix("Doc-tests ") {
+            program = Some(format!("doc-tests of {name}"));
+        } else if let Some(count) = line
+            .strip_prefix("running ")
+            .and_then(|l| l.strip_suffix(" tests").or(l.strip_suffix(" test")))
+            .and_then(|n| n.parse().ok())
+        {
+            if left.is_some() {
+                return Err(format!("{line:?} before the last tests ended"));
+            }
+            left = Some(count);
+        } else if line.starts_with("test result: ") || line == "failures:" {
+            // After "failures:" comes what the tests that failed have printed: anything at all.
+            if left != Some(0) {
+                return Err(format!("the tests before {line:?} are not all there"));
+            }
+            if line != "failures:" {
+                left = None;
+            }
+        } else if let Some(left @ 1..) = &mut left
+            && let Some((name, outcome)) = line.strip_prefix("test ").and_then(outcome)
+        {
+            *left -= 1;
+            let program = program.as_ref().ok_or("cargo does not say what it runs")?;
+            ran.push((id(program, name), outcome));
+        }
+    }
+    match left {
+        Some(_) => Err("it breaks off before the last test".into()),
+        None => Ok(ran),
+    }
+}
+
+/// `NAME ... RESULT`, but not `NAME has been running for over 60 seconds`.
+fn outcome(line: &str) -> Option<(&str, Outcome)> {
+    let (name, result) = line.rsplit_once(" ... ")?;
+    let outcome = match result.split_once(", ").unwrap_or((result, NO_REASON)) {
+        ("ok", _) => Outcome::As(OK.into()),
+        ("ignored", why) => Outcome::Ignored(why.into()),
+        _ => Outcome::Failed(result.into()),
+    };
+    let name = name.strip_suffix(" - should panic").unwrap_or(name);
+    Some((name, outcome))
+}
+
+/// Without the terminal's colours.
+fn plain(line: &str) -> String {
+    let mut parts = line.split("\x1b[");
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |all, part| {
+        all + part.split_once('m').map_or("", |(_, text)| text)
+    })
+}
+
+/// `spock check --json`: a model in each line. Spock compares each with the `expect` in the spec;
+/// the list then compares that with what it was when somebody last looked.
+fn spock(text: &str) -> Result<Ran, String> {
+    let model = |line: &str| -> Option<(Id, Outcome)> {
+        let report: Value = serde_json::from_str(line).ok()?;
+        let outcome = &report["outcome"];
+        let kind = outcome["kind"].as_str()?;
+        let found = match outcome["name"].as_str() {
+            Some(rule) => format!("{kind}({rule})"),
+            None => kind.to_owned(),
+        };
+        let expected = report["expected"].as_str()?;
+        let outcome = if report["passed"].as_bool()? {
+            Outcome::As(found)
+        } else {
+            Outcome::Failed(format!("{found}, and the spec expects {expected}"))
+        };
+        Some((
+            id(report["spec"].as_str()?, report["model"].as_str()?),
+            outcome,
+        ))
+    };
+    let model = |line| model(line).ok_or(format!("no report of a model: {}", short(line)));
+    text.lines().map(model).collect()
+}
+
+fn short(line: &str) -> String {
+    line.chars().take(200).collect()
+}
+
+/// `node --test --test-reporter=tap`. The log has the name of the file with the tests.
+fn tap(source: &str, text: &str) -> Result<Ran, String> {
+    let mut ran = Vec::new();
+    let mut plan = None;
+    for line in text.lines() {
+        if let Some(count) = line.strip_prefix("1..") {
+            plan = count.parse::<usize>().ok();
+        }
+        let (good, rest) = match (line.strip_prefix("ok "), line.strip_prefix("not ok ")) {
+            (Some(rest), _) => (true, rest),
+            (_, Some(rest)) => (false, rest),
+            _ => continue,
+        };
+        let (_, name) = rest.split_once(" - ").ok_or(format!("no name: {line:?}"))?;
+        let skipped = name
+            .split_once(" # SKIP")
+            .or(name.split_once(" # TODO"))
+            .map(|(name, why)| (name, why.trim()));
+        ran.push(match skipped {
+            Some((name, "")) => (id(source, name), Outcome::Ignored(NO_REASON.into())),
+            Some((name, why)) => (id(source, name), Outcome::Ignored(why.into())),
+            None if good => (id(source, name), Outcome::As(OK.into())),
+            None => (id(source, name), Outcome::Failed("failed".into())),
+        });
+    }
+    if plan != Some(ran.len()) {
+        return Err(format!("{} tests, and a plan of {plan:?}", ran.len()));
+    }
+    Ok(ran)
+}
+
+/// Lines of source, name and outcome, from a script that has looked at the outcome itself.
+fn lines(text: &str) -> Result<Ran, String> {
+    let line = |line: &str| {
+        let [source, name, outcome] = cells(line).map_err(|why| format!("{line:?}: {why}"))?;
+        Ok((id(source, name), Outcome::As(outcome.to_owned())))
+    };
+    if !text.is_empty() && !text.ends_with('\n') {
+        return Err("it breaks off in a line".into());
+    }
+    text.lines().map(line).collect()
+}
+
+/// Every log in `folder`, which must be about `commit`.
+pub fn folder(folder: &Path, commit: &str) -> Result<Ran, String> {
+    let read =
+        |path: &Path| fs::read_to_string(path).map_err(|why| format!("{}: {why}", path.display()));
+    let about = read(&folder.join(COMMIT))?;
+    if about.trim() != commit {
+        return Err(format!(
+            "{} is about {}, and this checkout is {commit}",
+            folder.display(),
+            about.trim()
+        ));
+    }
+    let mut ran = Vec::new();
+    let entries = fs::read_dir(folder).map_err(|why| format!("{}: {why}", folder.display()))?;
+    for entry in entries {
+        let path = entry.map_err(|why| why.to_string())?.path();
+        let name = path.file_name().unwrap().to_string_lossy();
+        if name != COMMIT {
+            ran.extend(log(&name, &read(&path)?)?);
+        }
+    }
+    Ok(ran)
+}
+
+/// What is missing or wrong, a line for each, and nothing when the evidence is whole; and a
+/// report in Markdown of what there is.
+pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
+    let mut found: BTreeMap<&Id, Vec<&Outcome>> = BTreeMap::new();
+    for (id, outcome) in ran {
+        found.entry(id).or_default().push(outcome);
+    }
+    let sources: BTreeSet<&str> = ran.iter().map(|(id, _)| id.source.as_str()).collect();
+    let mut problems = Vec::new();
+    let mut absent: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut shown: BTreeMap<&str, BTreeMap<Kind, usize>> = BTreeMap::new();
+    let (mut elsewhere, mut tools) = (Vec::new(), Vec::new());
+    for need in needs {
+        if !need.on.includes(system) {
+            elsewhere.push(format!(
+                "- {}: `{}` ({})",
+                need.capability, need.id, need.on
+            ));
+        } else if !sources.contains(need.id.source.as_str()) {
+            *absent.entry(&need.id.source).or_default() += 1;
+        } else if let Some(problem) = wrong(need, found.get(&need.id)) {
+            problems.push(format!("{}: {}: {problem}", need.capability, need.id));
+        } else if need.kind == Kind::Tool {
+            tools.push(format!("{} {}", need.id.name, need.outcome));
+        } else {
+            let counts = shown.entry(&need.capability).or_default();
+            *counts.entry(need.kind).or_default() += 1;
+        }
+    }
+    for (source, wanted) in absent {
+        problems.push(format!(
+            "{source}: nothing of it ran, and {wanted} of it must"
+        ));
+    }
+    // Whatever fails is wrong, whether somebody asked for it or not.
+    let asked: BTreeSet<&Id> = needs.iter().map(|n| &n.id).collect();
+    let mut more: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (id, outcomes) in found.iter().filter(|(id, _)| !asked.contains(*id)) {
+        for outcome in outcomes {
+            match outcome {
+                Outcome::Failed(why) => problems.push(format!("{id}: {why}")),
+                Outcome::As(_) => more.entry(&id.source).or_default().push(&id.name),
+                Outcome::Ignored(_) => {}
+            }
+        }
+    }
+
+    let mut report = String::from("| | models | traces | live tests |\n|---|---|---|---|\n");
+    for (capability, counts) in &shown {
+        let count = |kind| counts.get(&kind).copied().unwrap_or(0);
+        let [models, traces, live] = [Kind::Model, Kind::Trace, Kind::Live].map(count);
+        writeln!(report, "| {capability} | {models} | {traces} | {live} |").unwrap();
+    }
+    report += "\nA model says nothing of the programs. A trace compares steps of the real \
+               programs with a model. A live test runs them with expectations of its own.\n";
+    writeln!(report, "\nThe model checkers: {}.", tools.join(", ")).unwrap();
+    let mut list = |title: &str, items: &[String]| {
+        writeln!(report, "\n{title}").unwrap();
+        if !items.is_empty() {
+            writeln!(report, "\n{}", items.join("\n")).unwrap();
+        }
+    };
+    let more: Vec<String> = more
+        .iter()
+        .map(|(source, names)| match names.len() {
+            1..=20 => format!("- {source}: `{}`", names.join("`, `")),
+            n => format!("- {source}: {n}"),
+        })
+        .collect();
+    let wrong: Vec<String> = problems.iter().map(|p| format!("- {p}")).collect();
+    let title = match problems.len() {
+        0 => "Nothing that the list asks for is missing or wrong.".to_owned(),
+        n => format!("**{n} missing or wrong:**"),
+    };
+    list(&title, &wrong);
+    if !elsewhere.is_empty() {
+        list(&format!("Not shown here, as this is {system}:"), &elsewhere);
+    }
+    if !more.is_empty() {
+        list("Also ran, and nothing asks for them:", &more);
+    }
+    (problems, report)
+}
+
+/// Why this is not the evidence that `need` asks for. A test may be ignored in one run when
+/// another runs it.
+fn wrong(need: &Need, outcomes: Option<&Vec<&Outcome>>) -> Option<String> {
+    let Some(outcomes) = outcomes else {
+        return Some("did not run".into());
+    };
+    let mut ignored = None;
+    let mut good = false;
+    for outcome in outcomes {
+        match outcome {
+            Outcome::As(found) if *found == need.outcome => good = true,
+            Outcome::As(found) => return Some(format!("{found}, and must be {}", need.outcome)),
+            Outcome::Failed(why) => return Some(why.clone()),
+            Outcome::Ignored(why) => ignored = Some(format!("was ignored: {why}")),
+        }
+    }
+    if good { None } else { ignored }
+}

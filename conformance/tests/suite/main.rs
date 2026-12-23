@@ -12,6 +12,7 @@ mod calendar;
 mod character;
 mod compare;
 mod effects;
+mod evidence;
 mod game;
 mod gmcp;
 mod inventory;
