@@ -20,8 +20,15 @@ use spock_trace::{CoverageSuite, Matched, Spec, Trace};
 const SEEDS: usize = 20;
 const AT_ONCE: usize = 5;
 
-/// The `tw` command of this checkout, built by cargo as a player's would be.
+/// The `tw` command of this checkout, built by cargo as a player's would be. Built once:
+/// each `cargo build` puts a new file in its place, even when nothing changed, and a test that
+/// starts `tw` at that moment finds none.
 pub fn tw() -> PathBuf {
+    static TW: OnceLock<PathBuf> = OnceLock::new();
+    TW.get_or_init(build_tw).clone()
+}
+
+fn build_tw() -> PathBuf {
     let output = Command::new(env!("CARGO"))
         .args([
             "build",
