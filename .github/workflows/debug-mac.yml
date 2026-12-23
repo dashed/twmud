@@ -29,16 +29,28 @@ jobs:
       - run: npm install --global --no-audit --no-fund spock-cli@0.18.0 everystate@0.4.6
       - run: cargo test -p conformance --locked --no-run
       - name: supervisor alone
-        run: cargo test -p conformance --locked --test suite -- supervisor::a_tw_without --nocapture 2>&1 | tail -60 || true
+        run: cargo test -p conformance --locked --test suite -- supervisor::a_tw_without 2>&1 | tail -5 || true
       - name: what tw said
         run: |
-          for f in $(find "$RUNNER_TEMP" -path '*supervisor*' -name 'tw-[01]' | head -4); do echo "== $f"; tail -30 "$f"; done
-          find "$RUNNER_TEMP" -maxdepth 2 -path '*supervisor*' | head -20
+          find "$RUNNER_TEMP" -path '*supervisor*' -type f -size -20k | head -40
+          for f in $(find "$RUNNER_TEMP" -path '*supervisor*' -type f -name 'tw-*' -size -20k | head -4); do echo "== $f"; tail -30 "$f"; done
       - name: save_trace alone
-        run: cargo test -p conformance --locked --test suite -- save_trace::saves_conform_wherever 2>&1 | tail -30 || true
-      - name: copies that failed
-        run: grep -rh "Can't copy\|cp:" "$RUNNER_TEMP" 2>/dev/null | sort | uniq -c | head -20 || true
-      - name: replay alone
-        run: CONFORMANCE_SEED=1797999511 cargo test -p conformance --locked --test suite -- replay::a_replay_repeats_the_game 2>&1 | tail -30 || true
-      - name: copies that failed after replay
-        run: grep -rh "Can't copy\|cp:\|deny" "$RUNNER_TEMP" 2>/dev/null | sort | uniq -c | head -20 || true
+        run: cargo test -p conformance --locked --test suite -- save_trace::saves_conform_wherever 2>&1 | tail -8 || true
+      - name: the cut god's server
+        run: |
+          d=$(ls -d "$RUNNER_TEMP"/tw-conf-*-cutgod | head -1); echo "$d"; ls -la "$d" "$d/lib/gods.d/c" "$d/lib/players.d/c" 2>&1 | head -30
+          for f in output logs/*; do [ -f "$d/$f" ] && { echo "== $f"; grep -av "^$" "$d/$f" | tail -40; }; done
+      - name: cp under the fileops library
+        run: |
+          mkdir -p "$RUNNER_TEMP/cp" && cd "$RUNNER_TEMP/cp"
+          cc -dynamiclib -O1 -Wall -Werror -o fileops.dylib "$GITHUB_WORKSPACE/conformance/interpose/fileops.c"
+          lib="$PWD/fileops.dylib"
+          echo hello > a && rm -f b
+          DYLD_INSERT_LIBRARIES="$lib" /bin/sh -c 'cp a b'; echo "status $?"; ls -l a b
+          cat > s.c <<'C'
+          #include <stdlib.h>
+          #include <stdio.h>
+          int main(void) { int r = system("cp a c"); printf("system: %d\n", r); return 0; }
+          C
+          cc s.c -o s && rm -f c && ./s && ls -l c
+          rm -f c && DYLD_INSERT_LIBRARIES="$lib" FILEOPS_LOG="$PWD/log" ./s; ls -l c; cat log 2>/dev/null
