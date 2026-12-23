@@ -95,6 +95,7 @@ fn a_race_that_is_not_for_players_has_human_limits() {
     assert_eq!(human, dragon);
     server.stop();
     assert_eq!(race(&world, "propdragon"), DRAGON);
+    world.shows_commands("game::a_race_that_is_not_for_players_has_human_limits");
     world.delete();
 }
 
@@ -119,6 +120,7 @@ fn a_god_can_only_set_a_race_that_the_character_can_have() {
     shown(&mut mortal, "score");
     assert_eq!(race(&world, MORTAL), ELF);
     server.stop();
+    world.shows_commands("game::a_god_can_only_set_a_race_that_the_character_can_have");
     world.delete();
 }
 
@@ -173,6 +175,7 @@ fn a_gift_to_lattimore_changes_him_and_not_the_giver() {
     let pointer = line_with(&stat(&mut god, MORTAL), "Action pointer: ");
     assert!(pointer.ends_with("Action pointer: 0"), "{pointer}");
     server.stop();
+    world.shows_commands("game::a_gift_to_lattimore_changes_him_and_not_the_giver");
     world.delete();
 }
 
@@ -187,7 +190,10 @@ fn a_god_creates_rooms_only_inside_the_world() {
         zone.replace("\n49999 ", "\n49998 ")
     });
     god(&world);
-    let mut server = world.launch(Build::Sanitize, |command| World::hurry(command, QUICK));
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
     assert!(server.wait_until_ready(), "{}", world.log());
     let mut god = enter(&server, GOD);
     let (made, outside, too_many) = (
@@ -224,6 +230,7 @@ fn a_god_creates_rooms_only_inside_the_world() {
     }
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::a_god_creates_rooms_only_inside_the_world");
     world.delete();
 }
 
@@ -293,5 +300,6 @@ fn the_avatar_of_mallune_takes_her_three_items_or_none() {
     god.leave();
     server.stop();
     assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::the_avatar_of_mallune_takes_her_three_items_or_none");
     world.delete();
 }

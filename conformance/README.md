@@ -22,8 +22,9 @@ REPLAY_SECONDS=600 cargo test -p conformance -- --nocapture a_replay_repeats_the
 # More generated rewinds: seeds 4 to 9, which add the SIGKILL crashes
 TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 
-# Bring inventory.tsv up to date after a change that is meant
+# Bring inventory.tsv up to date after a change that is meant, and which commands the sweep runs
 INVENTORY_UPDATE=1 cargo test -p conformance inventory::the_list
+INVENTORY_UPDATE=1 cargo test -p conformance no_command_overflows_on_the_longest
 
 # Two players type anything for ten minutes; then the shortest session for each problem
 PLAY_SECONDS=600 cargo test -p conformance -- --ignored --nocapture play_finds_no_bug
@@ -59,7 +60,7 @@ need `everystate`.
 | `passwords` | With the server option `-n` (`tw serve --no-passwords`), the name of a character that has a save leads to the menu without a password being asked for, and back into the game, also without one, when somebody plays the character (who is then cut off) or it is link-dead. The password in the save stays byte for byte as it was, after a save and after a clean stop, also when nobody knows it. A new character still chooses a password, which works without `-n`; a name that somebody is still making a character with is not handed over. With and without `-n`, a web request (its first line has a '/') is closed before a later line can open a character, also when that first line is longer than the server takes and is cut; a mistyped name is asked for again. The server refuses `-n` with `-b 0.0.0.0`. Without `-n`, the password is asked for, also to take over, and a wrong one is refused | the rules for patch 0060; without `-n`, what the server asked before it |
 | `gmcp` | A client whose connection takes a part of what the server writes, or nothing for a while, still gets every GMCP message whole, with no other text inside one, and the last message names the room it is in. One that takes nothing for 120 pulses is dropped, not earlier; until then the server answers others as before, and the character can be taken up again | each message must be one that the server has, with sound JSON; the rooms are the world's; the sanitizers |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
-| `inventory` | `inventory.tsv` lists every command, special procedure, program and zone reset of the server as it is, and what each prefix of a command selects; the sanitizer build and the one that `tw` makes for players have the same. An entry that goes, comes, changes or moves is named. The tests that the list gives as evidence exist, and run by default on Linux | the tables of a server that has booted, read by `interpose/inventory.cc` |
+| `inventory` | `inventory.tsv` lists every command, special procedure, program and zone reset of the server as it is, and what each prefix of a command selects; the sanitizer build and the one that `tw` makes for players have the same. An entry that goes, comes, changes or moves is named. The tests that the list gives as evidence exist, run by default on Linux, and make the handler of each command run that they are given for | the tables of a server that has booted, read by `interpose/inventory.cc` |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
 `supervisor` replaces the game server with `src/bin/stand-in-server.rs`, which ends, hangs or
@@ -229,6 +230,12 @@ entry, and its kind and name say which: 11 indices belong to two commands each, 
 | `coverage` | `unobserved`; `characterized`, when a test compares what it does with what is expected; `compared`, when a test compares the C++ server with another; `rust`, when the Rust server does it; `changed` or `retired` on purpose, with a note that says why. |
 | `evidence` | The tests that show it. They show what they do, not every way to use the command. |
 | `note` | Patches and known faults that concern it. |
+
+`sweep` as evidence says only that the handler ran on a line of nonsense and overflowed nothing,
+so the row stays `unobserved`. A command that is refused, or taken by a program or a special
+procedure before its handler, does not count as run: `interpose/inventory.cc` notes the handlers
+that players reach, and each test named as evidence for a command calls `shows_commands`, which
+fails if the handler did not run there.
 
 The build says which rows of these kinds there are: `command`, `script word` (a word that a
 program takes before the game looks for a command), and those that end in `special`, `program` or

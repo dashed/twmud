@@ -27,6 +27,7 @@ fn slow_file(world: &World) -> PathBuf {
 fn launch(world: &World, build: Build, seed: u64) -> Server<'_> {
     let mut server = world.launch(build, |command: &mut Command| {
         World::hurry(command, PULSE);
+        world.watch(command, build);
         insert(command, &interposer("slow"));
         command.env("SLOW_FILE", slow_file(world));
         command.env("SLOW_SEED", seed.to_string());
@@ -123,6 +124,7 @@ fn a_slow_client_gets_every_message_whole_and_the_newest_last() {
     );
     drop(server);
     assert_eq!(world.sanitizer_reports(), Vec::<String>::new());
+    world.shows_commands("gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last");
     world.delete();
 }
 

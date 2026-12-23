@@ -4,14 +4,15 @@
 //! with the player's name. A line has at most 254 characters, so the longest ones sit just
 //! below the common 256, where a few more characters are too many.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::side_by_side;
-use conformance::compile::{self, Build};
+use conformance::compile::Build;
+use conformance::inventory::{self, COMMAND, Coverage};
 use conformance::playable::{PASSWORD, character, named};
 use conformance::server::{Client, Server, World, tail};
 use ephyra::Source;
@@ -116,32 +117,15 @@ pub struct Entry {
     pub god: bool,
 }
 
-/// The entries of `cmd_list` in src/cmdtab.c that are not commented out.
+/// The server's commands, from the list that `inventory` keeps equal to its table.
 pub fn commands() -> Vec<Entry> {
-    let source = compile::server(Build::Sanitize).with_file_name("cmdtab.c");
-    let text = String::from_utf8_lossy(&fs::read(source).unwrap()).into_owned();
-    let (_, table) = text
-        .split_once("struct command_info cmd_list[] = {")
-        .unwrap();
-    let mut seen = HashSet::new();
-    table
-        .lines()
-        .filter_map(|line| {
-            let rest = line.trim_start().strip_prefix('{')?.trim_start();
-            let (name, rest) = rest.strip_prefix('"')?.split_once('"')?;
-            let fields: Vec<&str> = rest
-                .split('}')
-                .next()?
-                .split(',')
-                .map(|f| f.trim())
-                .collect();
-            // name, number, position, function, level, god bits
-            let god = fields.get(5).is_some_and(|bits| *bits != "0");
-            seen.insert(name.to_owned()).then(|| Entry {
-                name: name.to_owned(),
-                function: fields[3].to_owned(),
-                god,
-            })
+    inventory::list()
+        .into_iter()
+        .filter(|row| row.kind == COMMAND && row.coverage != Coverage::Retired)
+        .map(|row| Entry {
+            function: row.handler().to_owned(),
+            god: row.privilege().is_some(),
+            name: row.name,
         })
         .collect()
 }
@@ -278,6 +262,7 @@ impl<'w> Player<'w> {
     fn new(world: &'w World, setting: Setting, name: &str) -> Player<'w> {
         let mut server = world.launch(Build::Sanitize, |command| {
             World::hurry(command, 200);
+            world.watch(command, Build::Sanitize);
             command
                 // Stop at the first memory error, so that it is clear which line made it.
                 .env(
@@ -394,6 +379,8 @@ struct Results {
     /// For each command, the settings that let it run.
     ran: BTreeMap<String, Vec<Setting>>,
     refused: BTreeMap<String, &'static str>,
+    /// The commands whose handlers ran.
+    handled: BTreeSet<String>,
     lines: usize,
 }
 
@@ -501,6 +488,7 @@ fn sweep(
             shape = shapes.next();
         }
         drop(player);
+        results.lock().unwrap().handled.extend(world.handled());
         world.delete();
     }
 }
@@ -517,7 +505,8 @@ fn no_command_overflows_on_the_longest_line() {
         .collect();
     assert!(entries.len() > 300);
     let settings = [(Setting::Room, LONG_NAME), (Setting::God, LONG_NAME)];
-    sweep_all(&entries, &settings, &LENGTHS[4..], 3);
+    let handled = sweep_all(&entries, &settings, &LENGTHS[4..], 3);
+    inventory::check_sweep(&handled);
 }
 
 /// Every command, everywhere, at every length, with both names.
@@ -549,7 +538,7 @@ fn sweep_all(
     settings: &[(Setting, &'static str)],
     lengths: &[usize],
     workers: usize,
-) {
+) -> BTreeSet<String> {
     let results = Mutex::new(Results::default());
     let mut jobs: Vec<Box<dyn FnOnce() + Send + '_>> = Vec::new();
     for &setting in settings {
@@ -611,4 +600,5 @@ fn sweep_all(
         list.len(),
         list.join("\n")
     );
+    results.handled
 }

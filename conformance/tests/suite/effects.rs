@@ -760,7 +760,10 @@ fn run(case: &Case) -> Vec<String> {
     });
     case.save(&world, KEPT_UP, |_| {});
 
-    let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
+    let mut server = world.launch(Build::Normal, |command| {
+        World::hurry(command, PULSE_US);
+        world.watch(command, Build::Normal);
+    });
     assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
     let mut god = enter(&server, GOD);
     // Its effects begin to count down now, and are gone two game hours later.
@@ -946,6 +949,7 @@ fn run(case: &Case) -> Vec<String> {
         server.stop();
     }
     if problems.found.is_empty() {
+        world.shows_commands("effects::saved_effects_count_once_and_end_cleanly");
         world.delete();
     } else {
         problems.found.push(case.describe());
@@ -1812,7 +1816,10 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
     for givers in &all {
         givers.save(&world, g);
     }
-    let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
+    let mut server = world.launch(Build::Normal, |command| {
+        World::hurry(command, PULSE_US);
+        world.watch(command, Build::Normal);
+    });
     assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
     let mut god = enter(&server, GOD);
     let mut holders: Vec<Holder> = all
@@ -1873,6 +1880,7 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
     }
     god.leave();
     stop(server, &mut problems);
+    world.shows_commands("effects::a_flag_stays_while_something_gives_it");
     keep_if_wrong(
         world,
         problems,

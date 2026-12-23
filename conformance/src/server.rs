@@ -126,9 +126,13 @@ impl World {
         text
     }
 
-    /// Start a server whose pulses take [`QUICK`], and wait until it takes connections.
+    /// Start a server whose pulses take [`QUICK`] and which is [watched](World::watch), and
+    /// wait until it takes connections.
     pub fn start(&self) -> Server<'_> {
-        let mut server = self.launch(Build::Normal, |command| World::hurry(command, QUICK));
+        let mut server = self.launch(Build::Normal, |command| {
+            World::hurry(command, QUICK);
+            self.watch(command, Build::Normal);
+        });
         assert!(
             server.wait_until_ready(),
             "the server did not start:\n{}",
