@@ -1,0 +1,44 @@
+name: debug-mac
+on:
+  push:
+    branches: [dbg-mac]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: never
+jobs:
+  mac:
+    runs-on: macos-15
+    if: ${{ !github.event.repository.private }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: |
+          echo "PATH=$PATH"; which -a cp mv sh env bash; ls -l /private/var/select/sh; ulimit -a
+          sysctl -n hw.ncpu hw.memsize kern.maxproc kern.maxprocperuid; sw_vers; uname -m
+          echo "TMPDIR=$TMPDIR"; ls -ld "$TMPDIR"; realpath "$TMPDIR"
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm install --global --no-audit --no-fund spock-cli@0.18.0 everystate@0.4.6
+      - run: cargo test -p conformance --locked --no-run
+      - name: supervisor alone
+        run: cargo test -p conformance --locked --test suite -- supervisor::a_tw_without --nocapture 2>&1 | tail -60 || true
+      - name: what tw said
+        run: |
+          for f in $(find "$RUNNER_TEMP" -path '*supervisor*' -name 'tw-[01]' | head -4); do echo "== $f"; tail -30 "$f"; done
+          find "$RUNNER_TEMP" -maxdepth 2 -path '*supervisor*' | head -20
+      - name: save_trace alone
+        run: cargo test -p conformance --locked --test suite -- save_trace::saves_conform_wherever 2>&1 | tail -30 || true
+      - name: copies that failed
+        run: grep -rh "Can't copy\|cp:" "$RUNNER_TEMP" 2>/dev/null | sort | uniq -c | head -20 || true
+      - name: replay alone
+        run: CONFORMANCE_SEED=1797999511 cargo test -p conformance --locked --test suite -- replay::a_replay_repeats_the_game 2>&1 | tail -30 || true
+      - name: copies that failed after replay
+        run: grep -rh "Can't copy\|cp:\|deny" "$RUNNER_TEMP" 2>/dev/null | sort | uniq -c | head -20 || true
