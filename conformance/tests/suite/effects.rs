@@ -989,10 +989,21 @@ const WAYS: [(&str, Out, Back); 6] = [
     ("propmne", Out::Rent, Back::Six),
     ("propmnf", Out::Rent, Back::Again),
 ];
-/// Killed by the god, then 1.
-const KILLED: &str = "propmnk";
-/// Walks into a death trap, then 1.
-const TRAPPED: &str = "propmnt";
+/// How a character of the death test dies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Death {
+    /// By the god.
+    Killed,
+    /// In a death trap south of [`ARENA`].
+    Trap,
+}
+
+const DEATHS: [(&str, Death, Back); 4] = [
+    ("propmnk", Death::Killed, Back::One),
+    ("propmnj", Death::Killed, Back::Six),
+    ("propmnt", Death::Trap, Back::One),
+    ("propmns", Death::Trap, Back::Six),
+];
 /// With neither effects nor items, as the dead come back.
 const NAKED: &str = "propmnn";
 /// Quits and leaves the menu with 0; then [`OTHER`] logs in on a new connection.
@@ -1028,6 +1039,15 @@ fn kept(save: &Save) -> String {
         listed(&save.affects),
         worn(save)
     )
+}
+
+/// 6 at the menu, and the first town.
+fn six(client: &mut Client) {
+    client.send("6");
+    client.expect("Your choice? ");
+    client.send("1");
+    client.send("save");
+    client.expect("Saving.");
 }
 
 /// Leave the menu with 0, and wait until the server has closed the connection.
@@ -1107,40 +1127,32 @@ fn deadly(room: &str) -> String {
 
 /// Back in the game from the menu. After `quit` or renting, 1 or 6 gives what 0 and a new
 /// login give: each saved effect once with the time it had left, the same items, and the
-/// next save the same; a spell kept up with the god's mana has ended. After a death, 1 gives
-/// no effects, as before patch 0061. What brings the effects back reaches no other
-/// character: not the next one on a new connection, nor one made again after a delete.
+/// next save the same; a spell kept up with the god's mana has ended. What brings the
+/// effects back reaches no other character: not the next one on a new connection, nor one
+/// made again after a delete.
 fn back_from_menu(case: &Case) -> Vec<String> {
     let mut problems = Problems {
         seed: case.seed,
         found: Vec::new(),
     };
     let world = quiet_world("menu");
-    edit(&world, "tinyworld.wld", ARENA, exit_to_trap);
-    edit(&world, "tinyworld.wld", TRAP_ROOM, deadly);
     save_god(&world, &case.base);
     // The god keeps armor up on them, so none of their own effects is armor.
     let with: Vec<Affect> = case.with.iter().filter(|a| a.kind != 1).cloned().collect();
     case.save(&world, TWIN, |_| {});
-    case.save(&world, NAKED, |save| save.objects.clear());
     let names = WAYS.iter().map(|w| w.0);
-    for name in names.chain([KILLED, LEFT, OTHER, DELETED]) {
+    for name in names.chain([LEFT, OTHER, DELETED]) {
         case.save(&world, name, |save| {
             save.affects = with.clone();
             save.points.gold = 10_000_000; // for the rent
         });
     }
-    case.save(&world, TRAPPED, |save| {
-        save.affects = with.clone();
-        save.home = ARENA;
-    });
     let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
     assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
     let mut god = enter(&server, GOD);
     god.send(format!("load mobile {RECEPTIONIST}"));
     god.expect("You load");
     let mut twin = enter(&server, TWIN);
-    let mut naked = enter(&server, NAKED);
 
     // Out with a spell kept up, and back.
     let mut clients: Vec<Client> = WAYS
@@ -1159,13 +1171,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
         let left = load(&world, name);
         match back {
             Back::One => client.enter_game(),
-            Back::Six => {
-                client.send("6");
-                client.expect("Your choice? ");
-                client.send("1");
-                client.send("save");
-                client.expect("Saving.");
-            }
+            Back::Six => six(client),
             Back::Again => {
                 hang_up_at_menu(client);
                 *client = enter(&server, name);
@@ -1198,34 +1204,6 @@ fn back_from_menu(case: &Case) -> Vec<String> {
             let what = format!("{out:?}, then {back:?}: the next save, against a new login");
             problems.same(&what, kept(&load(&world, name)), expected.clone());
         }
-    }
-
-    // Dead: their items stay in the corpse or the room, and 1 brings no effects back.
-    let mut killed = enter(&server, KILLED);
-    god.send(format!("kill {KILLED}"));
-    killed.expect("Pick one: ");
-    killed.enter_game();
-    let mut trapped = enter(&server, TRAPPED);
-    trapped.send("south");
-    trapped.expect("Pick one: ");
-    trapped.enter_game();
-    let expected = stat(&mut god, NAKED);
-    for (client, name, what) in [
-        (&mut killed, KILLED, "killed, then 1"),
-        (&mut trapped, TRAPPED, "a death trap, then 1"),
-    ] {
-        problems.same(
-            &format!("{what}: stat"),
-            stat(&mut god, name),
-            expected.clone(),
-        );
-        client.leave();
-        let saved = listed(&load(&world, name).affects);
-        problems.same(
-            &format!("{what}: effects in the next save"),
-            saved,
-            Vec::new(),
-        );
     }
 
     // Another character, on a new connection after one left the menu.
@@ -1262,8 +1240,64 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     let saved = listed(&load(&world, DELETED).affects);
     problems.same(&format!("{what}: effects in the save"), saved, Vec::new());
 
-    naked.leave();
     twin.leave();
+    god.leave();
+    stop(server, &mut problems);
+    keep_if_wrong(world, problems, case.describe())
+}
+
+/// Dead, a character comes back from the menu with 1 or 6 and no effects, as before patch
+/// 0061, although a new login brings some back. Its items stay in the corpse or the room, so it
+/// is the same as a twin that never had effects or items, and so is its next save.
+fn death_then_menu(case: &Case) -> Vec<String> {
+    let mut problems = Problems {
+        seed: case.seed,
+        found: Vec::new(),
+    };
+    let world = quiet_world("death");
+    edit(&world, "tinyworld.wld", ARENA, exit_to_trap);
+    edit(&world, "tinyworld.wld", TRAP_ROOM, deadly);
+    save_god(&world, &case.base);
+    case.save(&world, NAKED, |save| save.objects.clear());
+    for (name, death, _) in DEATHS {
+        case.save(&world, name, |save| {
+            save.affects = case.with.clone();
+            if death == Death::Trap {
+                save.home = ARENA;
+            }
+        });
+    }
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, PULSE_US));
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    let mut god = enter(&server, GOD);
+    let mut naked = enter(&server, NAKED);
+    let expected = stat(&mut god, NAKED);
+    for (name, death, back) in DEATHS {
+        let mut client = enter(&server, name);
+        match death {
+            Death::Killed => god.send(format!("kill {name}")),
+            Death::Trap => client.send("south"),
+        }
+        client.expect("Pick one: ");
+        match back {
+            Back::Six => six(&mut client),
+            _ => client.enter_game(),
+        }
+        let what = format!("{death:?}, then {back:?}");
+        problems.same(
+            &format!("{what}: stat"),
+            stat(&mut god, name),
+            expected.clone(),
+        );
+        client.leave();
+        let saved = listed(&load(&world, name).affects);
+        problems.same(
+            &format!("{what}: effects in the next save"),
+            saved,
+            Vec::new(),
+        );
+    }
+    naked.leave();
     god.leave();
     stop(server, &mut problems);
     keep_if_wrong(world, problems, case.describe())
@@ -1651,21 +1685,24 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
 /// Flags that change nothing in a fight, for a monster.
 const MOB_SAFE: &[u32] = &[3, 4, 5, 15, 16, 25, 30];
 
-/// A monster that dies at the first blow, with these flags of its own.
-fn weaken(monster: &str, flags: u32) -> String {
+/// A monster that lasts, with these flags of its own: many hit points, and blows that hardly
+/// hurt. A kill would save the killer, which puts their items on again.
+fn dummy(monster: &str, flags: u32) -> String {
     let mut lines: Vec<String> = monster.lines().map(str::to_owned).collect();
     lines[1] = "dummy~".into();
     lines[2] = "a dummy~".into(); // what `stat` calls it
     let at = lines.iter().position(|l| l.contains(" A ")).unwrap();
     lines[at] = format!("2 {flags} 0 A 1"); // stays where it is
-    lines[at + 1] = "1 20 10 1 1d1+0".into();
+    lines[at + 1] = "50 20 -30 30000 1d1+0".into();
     lines.join("\n") + "\n"
 }
 
 /// Invisible by a spell and by a ring, a character attacks: it shows itself, and stays
-/// visible when another item comes off and when another effect ends. Before that, a monster
-/// shows that monsters are as before patch 0062: an item that gave it a flag of its own
-/// takes the flag away when it comes off.
+/// visible when another item comes off and when another effect ends, with no save in between.
+/// A save then does what it always did: it takes the items off and puts them on again
+/// (`write_player`), so the ring hides its wearer again. Before that, a monster shows that
+/// monsters are as before patch 0062: an item that gave it a flag of its own takes the flag
+/// away when it comes off.
 fn invisibility_stays_off(seed: u64) -> Vec<String> {
     let mut problems = Problems {
         seed,
@@ -1681,7 +1718,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         }
     };
     edit(&world, "tinyworld.mob", DUMMY, |monster| {
-        weaken(monster, own)
+        dummy(monster, own)
     });
     save_god(&world, &character(g));
     let invisible = 1 << 1;
@@ -1756,11 +1793,22 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         let s = stat_by(&mut god, "dummy", "Name : a dummy [");
         problems.same(&format!("{what}: flags"), s.aff, flags(bits));
     }
-    let s = stat(&mut god, name);
-    problems.same("before the attack: flags", s.aff, flags(invisible | other));
+    let before = stat(&mut god, name);
+    problems.same(
+        "before the attack: flags",
+        before.aff.clone(),
+        flags(invisible | other),
+    );
+    // The first blow shows the attacker (`appear`).
     player.send("kill dummy");
-    player.expect("is dead!");
-    let s = stat(&mut god, name);
+    let start = Instant::now();
+    let s = loop {
+        let s = stat(&mut god, name);
+        if s.aff != before.aff || start.elapsed() > PATIENCE {
+            break s;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
     problems.same("after the attack: flags", s.aff, flags(other));
     if s.spells != ["bless"] {
         problems.found.push(format!(
@@ -1768,11 +1816,9 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
             s.spells
         ));
     }
-    // Each save takes the items off and puts them on again (`write_player`).
-    player.send("save");
-    player.expect("Saving.");
-    let s = stat(&mut god, name);
-    problems.same("after a save: flags", s.aff, flags(other));
+    // The fight ends without a kill.
+    god.send(format!("at {ARENA} purge dummy"));
+    player.expect("disintegrates");
     player.send("remove thing1");
     player.expect("You stop using");
     let s = stat(&mut god, name);
@@ -1787,6 +1833,10 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
     };
     problems.same("another effect ended: effects", s.spells, Vec::new());
     problems.same("another effect ended: flags", s.aff, flags(0));
+    player.send("save");
+    player.expect("Saving.");
+    let s = stat(&mut god, name);
+    problems.same("after a save: flags", s.aff, flags(invisible));
     player.leave();
     god.leave();
     stop(server, &mut problems);
@@ -1798,7 +1848,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
 }
 
 /// After `quit` or renting, 1 or 6 at the menu gives the same character as 0, a new
-/// connection, a login and 1. After a death, 1 gives no effects. See [`back_from_menu`].
+/// connection, a login and 1. See [`back_from_menu`].
 #[test]
 #[ignore = "1 or 6 at the menu after quit or rent comes back without the saved effects: \
             extract_char took them off, and enter_game reads the save without them \
@@ -1814,6 +1864,20 @@ fn coming_back_from_the_menu_is_a_new_login() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
+/// After a death, by the god or in a death trap, 1 or 6 at the menu gives no effects, as
+/// before patch 0061, which must leave it so. See [`death_then_menu`].
+#[test]
+fn a_death_brings_no_effects_back_from_the_menu() {
+    let seed = seed();
+    let cases: Vec<Case> = (0..2).map(|i| Case::new(seed + i)).collect();
+    let jobs = cases
+        .iter()
+        .map(|case| Box::new(move || death_then_menu(case)) as Box<dyn FnOnce() -> _ + Send + '_>)
+        .collect();
+    let found: Vec<String> = side_by_side(jobs).into_iter().flatten().collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
 /// When an effect ends or an item comes off, a bit goes only if nothing else gives it: the
 /// race, another effect or another item. Every race with flags of its own, and each of the
 /// three sets of resistances, immunities and susceptibilities, in three servers. A flag that
@@ -1821,8 +1885,7 @@ fn coming_back_from_the_menu_is_a_new_login() {
 #[test]
 #[ignore = "an effect that ends or an item that comes off clears its flags, resistances, \
             immunities and susceptibilities although the race, another effect or another item \
-            still gives them, and a save gives back a flag that an attack took away; waiting \
-            for patch 0062"]
+            still gives them; waiting for patch 0062"]
 fn a_flag_stays_while_something_gives_it() {
     let seed = seed();
     let g = &mut Source::new(seed, 30);
