@@ -44,9 +44,15 @@ crash save can be wrong, so `tw` names the copy to go back to.
 
 It also mends a save that was cut off at the end, when the character has no
 readable copy: the character and the items before the cut stay as they were,
-and the items after it are lost. `tw` keeps the damaged file in
-`run/character-backups` and says what came back. If `run/lib/gods.d` has a
-readable copy of the character, `tw` leaves both files for you to choose.
+and the items after it are lost. The item that the cut went through comes back
+only if every whole item in `players.d` that begins the same way agrees on the
+rest, which is then taken from them, and it goes to the inventory, because
+where it was is not known. `tw` keeps the damaged file in
+`run/character-backups` and says what came back, what was lost and why, and
+what is not known, such as whether the character had any aliases. If
+`run/lib/gods.d` has a readable copy of the character, `tw` leaves both files
+for you to choose. A mending that is stopped part way is finished at the next
+start.
 
 Options:
 
@@ -128,7 +134,10 @@ It prints only character names and their status, never the passwords or
 hostnames stored in the files, and exits with an error if any save is damaged.
 Two of the historical saves in `lib/players.d` (`k/krin` and `m/maxx`) were
 cut off long ago. `tw` mends them in `run/lib` before the server starts: krin
-gets back 58 of its 67 items and maxx 45 of 48, and both lose their aliases.
+gets back 58 of its 67 items and maxx 45 of 48, and both lose any aliases they
+had. krin's scroll of recall and maxx's Golden crown, which the cuts went
+through, are completed from the whole items like them in `players.d`, and are
+in their inventories.
 
 ## Become a god, or play an old character
 

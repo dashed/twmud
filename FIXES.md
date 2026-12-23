@@ -34,9 +34,12 @@ instead.
 Two of the saves that came with the game, `k/krin` and `m/maxx`, had been cut off at the end, so
 nobody could play them. No patch changes this: before each start `tw` mends such a save, when
 the character has no readable copy, and keeps the damaged file. The character and the items before
-the cut come back unchanged, and so does the item that the cut went through when every whole item
-like it agrees on the rest: krin's scroll of recall and maxx's Golden crown. krin got back 58 of
-67 items and maxx 45 of 48; the items after the cut, and the aliases, are lost.
+the cut come back unchanged. The item that the cut went through comes back too when every whole
+item that begins the same way agrees on the rest: krin's scroll of recall, like 919 others, and
+maxx's Golden crown, like the one other. What the cut took of it is inferred from those, and it
+goes to the inventory, because where it was is not known. krin got back 58 of 67 items and maxx
+45 of 48. The items after the cut are lost, and so are any aliases: both files stop before them,
+so whether there were any is not known.
 
 ## Crashes and hangs that a player or a god could cause
 
