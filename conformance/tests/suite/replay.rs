@@ -279,17 +279,39 @@ impl Game {
     fn typed(&self, who: usize) -> Vec<u8> {
         let lines = self.session.lines.iter().filter(|(w, _)| *w == who);
         let mut lines: Vec<&str> = lines.map(|(_, line)| line.as_str()).collect();
+        // Leave an editor or a menu, and say that all has been read.
+        let say = |last| ["@", "", "1", "wake", "stand", last];
         match (who, self.drop) {
             (1, Some(at)) => {
                 lines.truncate(at);
-                lines.push("say the drop");
+                lines.extend(say("say the drop"));
             }
-            // Leave an editor or a menu, and say that all has been read.
-            _ => lines.extend(["@", "", "1", "wake", "stand", "say the last"]),
+            _ => lines.extend(say("say the last")),
         }
         let text = lines.join("\n");
         text.chars().map(|c| c as u8).collect()
     }
+}
+
+/// `text` without the color codes (ESC, `[`, digits and `;`, then `m`) that a player who
+/// asked for colors gets, so that "You say 'the drop'" is found in it.
+fn without_colors(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("\x1b[") {
+        plain.push_str(&rest[..at]);
+        let code = &rest[at + 2..];
+        let digits = code.find(|c: char| !c.is_ascii_digit() && c != ';');
+        rest = match digits {
+            Some(end) if code[end..].starts_with('m') => &code[end + 1..],
+            _ => {
+                plain.push_str("\x1b[");
+                code
+            }
+        };
+    }
+    plain.push_str(rest);
+    plain
 }
 
 /// What a recorded game left.
@@ -302,6 +324,8 @@ struct Recorded {
     /// `interpose/sent.c`.
     sent: Vec<Vec<u8>>,
     pulses: Vec<Option<u64>>,
+    /// The second player's line was to drop, and is still open: the game did not drop it.
+    undropped: bool,
 }
 
 /// `interpose/crash.c`, which crashes the server when asked to in `crash_dir`, and again at the
@@ -369,10 +393,14 @@ fn record(world: &World, game: &Game) -> Recorded {
             }
         }
         let second = &mut clients[1];
-        if game.drop.is_some() && !second.closed && second.transcript().contains("say 'the drop'") {
+        if game.drop.is_some()
+            && !second.closed
+            && without_colors(&second.transcript()).contains("say 'the drop'")
+        {
             second.hang_up();
         }
-        let done = |c: &Client| c.closed || c.transcript().contains("say 'the last'");
+        let done =
+            |c: &Client| c.closed || without_colors(&c.transcript()).contains("say 'the last'");
         // Someone dead or gone does not say it, but then the server has no more to say.
         let quiet = start.elapsed() > enough && last.elapsed() > PULSE * 8;
         if crashed(&serve) || game.crash.is_none() && (clients.iter().all(done) || quiet) {
@@ -384,6 +412,7 @@ fn record(world: &World, game: &Game) -> Recorded {
             serve.said()
         );
     }
+    let undropped = game.drop.is_some() && !crashed(&serve) && !clients[1].closed;
     if crashed(&serve) {
         serve.wait_until_it_says("restarting in");
     }
@@ -420,6 +449,7 @@ fn record(world: &World, game: &Game) -> Recorded {
         said,
         sent: sent.iter().map(text).collect(),
         pulses,
+        undropped,
     }
 }
 
@@ -539,6 +569,9 @@ fn replay_game(seed: u64, game: &Game) -> Vec<String> {
     let recorded = record(&world, game);
     let mut problems = Vec::new();
     let mut problem = |what: String| problems.push(format!("CONFORMANCE_SEED={seed}: {what}"));
+    if recorded.undropped {
+        problem("the second player's line was to drop, but it never said 'the drop'".into());
+    }
     if world.root.join("recordings/2").exists() {
         problem(format!("more than one run:\n{}", recorded.said));
     }
@@ -642,37 +675,24 @@ fn number(name: &str) -> Option<u64> {
         .map(|s| s.parse().expect("a number"))
 }
 
-/// Generated games, recorded: a god and a mortal, with a crash and without; two mortals, with
-/// a crash. The replay must end the same way, without doing anything else than the recording,
-/// and leave the same character files, without changing the game's folder. `REPLAY_SECONDS` plays games of up to 120 lines
-/// for that long.
+/// Generated games, recorded: a god and a mortal whose line drops; two mortals, with a crash;
+/// a god and a mortal, with a crash. The replay must end the same way, without doing anything
+/// else than the recording, and leave the same character files, without changing the game's
+/// folder. `REPLAY_SECONDS` plays games of up to 120 lines for that long, with a god, a
+/// dropped line and a crash left to chance.
 #[test]
 fn a_replay_repeats_the_game() {
     let seed = number("CONFORMANCE_SEED").unwrap_or_else(|| now() as u64);
     // Whether there is a god, a dropped connection, a crash.
     let kinds = [
-        [Some(true), Some(false), Some(false)],
+        [Some(true), Some(true), Some(false)],
         [Some(false), Some(false), Some(true)],
         [Some(true), Some(false), Some(true)],
     ];
     let problems = match number("REPLAY_SECONDS") {
         None => replay_games(seed, 12, &kinds, None),
-        seconds => replay_games(seed, 120, &[[None, Some(false), None]], seconds),
+        seconds => replay_games(seed, 120, &[[None, None, None]], seconds),
     };
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-}
-
-/// The same with a player whose connection drops, for 60 seconds or `REPLAY_SECONDS`. Whether
-/// the bug shows depends on when the server writes to the closed connection: it showed in 3
-/// of 15 such games.
-#[test]
-#[ignore = "a replay can diverge where a connection drops: a failed write is applied to the \
-            first write of its pulse (runner/native/timetravel.c)"]
-fn a_replay_repeats_a_game_with_a_dropped_connection() {
-    let seed = number("CONFORMANCE_SEED").unwrap_or_else(|| now() as u64);
-    let seconds = number("REPLAY_SECONDS").unwrap_or(60);
-    let kinds = [[None, Some(true), None]];
-    let problems = replay_games(seed, 40, &kinds, Some(seconds));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
