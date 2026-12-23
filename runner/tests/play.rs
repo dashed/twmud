@@ -278,7 +278,8 @@ impl Player {
 
     /// What a character is and has, as `alias`, `score`, `inventory`, `equipment` and
     /// `look in bag` show it. Only their own lines count: others in the room act at any
-    /// time. Carried items are sorted, because each login turns their order round.
+    /// time. Carried items are sorted, because each login turns their order round. The
+    /// armor class is left out: a login works it out again (see conformance/README.md).
     fn state(&mut self) -> Vec<String> {
         let mut state = Vec::new();
         for command in ["alias", "score", "inventory", "equipment", "look in bag"] {
@@ -287,6 +288,7 @@ impl Player {
                 .lines()
                 .map(|l| l.trim_start_matches("> "))
                 .filter(|l| l.starts_with("You") || l.starts_with('[') || l.contains(": say "))
+                .filter(|l| !l.starts_with("Your ac is"))
                 .map(|l| match command {
                     "inventory" | "look in bag" => l.split_once("] ").map_or(l, |(_, item)| item),
                     _ => l,
