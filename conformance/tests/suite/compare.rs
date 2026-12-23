@@ -127,7 +127,10 @@ fn same(history: &History, test: &str) -> Record {
 /// What `who` read in the step with this name, without colours.
 fn read(record: &Record, history: &History, who: &str, step: &str) -> String {
     let n = history.steps.iter().rposition(|s| s.name == step).unwrap();
-    let text = record.text_of(who, n);
+    plain(&record.text_of(who, n))
+}
+
+fn plain(text: &str) -> String {
     let mut parts = text.split("\x1b[");
     let first = parts.next().unwrap().to_owned();
     parts.fold(first, |all, part| {
@@ -167,6 +170,19 @@ fn a_fight_goes_the_same() {
         let record = same(&history, "compare::a_fight_goes_the_same");
         for step in &history.steps {
             seen += &read(&record, &history, ANN, &step.name);
+        }
+        // What Ann reads of Bob's state, he reads as well, and every blow before it.
+        for (step, name) in history.steps.iter().map(|s| &s.name).enumerate() {
+            let [ann, bob] = [ANN, BOB].map(|who| plain(&record.text_of(who, step)));
+            for (others, own) in [
+                ("Propbob is stunned.", "You're stunned."),
+                ("Propbob is incapacitated.", "You are incapacitated."),
+                ("Propbob is mortally wounded.", "You are mortally wounded."),
+                ("Propbob is dead!", "You are dead!"),
+            ] {
+                let [seen, told] = [(&ann, others), (&bob, own)].map(|(t, s)| t.matches(s).count());
+                assert_eq!(seen, told, "seed {seed}, {name}: {own}\n{bob}");
+            }
         }
         let up = read(&record, &history, CID, "they look");
         assert!(up.contains("you are standing"), "seed {seed}: {up:?}");

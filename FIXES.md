@@ -23,6 +23,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | An item hardened by magic was listed with 32 "UNDEFINED" flags. | It is listed as "HARDENED" only. | [0051](compat/0051-harden-flag-unsigned.patch) |
 | A new character's first message of the day was full of codes such as `$CM`. | The codes become colour, or are left out where colour is off. | [0073](compat/0073-motd-colour-codes.patch) |
 | `;`, the short form of the gods' `think`, was not found: "Wanna try typing that again?" | It works, for gods only, as `think` does. | [0075](compat/0075-semicolon-think.patch) |
+| When a blow or a trap stunned or killed you, everybody in the room read so except you: the text stopped, or the menu came up without a word. Lightning that killed and a spell that paralyzed were as silent. | You read what hit you, and "You're stunned.", "You are mortally wounded." or "You are dead!" as well, also of blows that hit you while you lie there. | [0079](compat/0079-tell-the-fallen.patch) |
 
 ## Characters and items that could be lost
 

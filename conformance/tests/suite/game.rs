@@ -357,3 +357,49 @@ fn a_semicolon_thinks_to_the_gods_alone() {
     world.shows_commands("game::a_semicolon_thinks_to_the_gods_alone");
     world.delete();
 }
+
+/// The game says what has happened to someone after it has put them down. They are told all
+/// the same, as is everybody around them.
+#[test]
+fn whoever_is_put_down_is_told() {
+    const FROZEN: &str = "propfrozen";
+    const BREAD: i32 = 3010;
+    let world = quiet_world("told");
+    // Whoever picks it up is hit once, much harder than they can take.
+    edit(&world, "tinyworld.obj", BREAD, |bread| {
+        // An object that is a trap, set off by `get`, blunt, of level 100, for one time.
+        let trap = bread.replace("\n19 0 1\n8 0 0 0\n", "\n14 0 1\n2 498 100 1\n");
+        assert_ne!(trap, bread);
+        trap
+    });
+    god(&world);
+    for name in [MORTAL, FROZEN] {
+        person(&world, name, |save| {
+            save.points.hit = 20;
+            save.points.max_hit = 20;
+        });
+    }
+    let server = world.start();
+    let mut god = enter(&server, GOD);
+    let mut mortal = enter(&server, MORTAL);
+    let mut frozen = enter(&server, FROZEN);
+
+    // They may resist, but not for ever.
+    let paralyze = format!("cast 'paralyze' {FROZEN}");
+    let paralyzed = |_: &i32| shown(&mut god, &paralyze).contains("Propfrozen is paralyzed!");
+    (0..50).find(paralyzed).expect("never paralyzed");
+    let told = "Your limbs freeze in place!";
+    let end = frozen.wait_for(&[told], Duration::from_secs(10));
+    assert!(end.is_some(), "{told:?} not in {}", frozen.transcript());
+
+    shown(&mut god, &format!("load obj {BREAD}"));
+    shown(&mut god, "drop bread");
+    mortal.send("get bread");
+    let end = mortal.expect("Pick one: ");
+    for told in ["You are pounded by a loaf of bread!", "You are dead!"] {
+        assert!(end.contains(told), "{told:?} not in {end}");
+    }
+    server.stop();
+    world.shows_commands("game::whoever_is_put_down_is_told");
+    world.delete();
+}

@@ -1,0 +1,242 @@
+Tell players what puts them down
+
+A player who was stunned, incapacitated or mortally wounded in a fight was
+never told so, nor of the blow that did it. Nor was one who died: the menu
+came up without a word. Everybody else in the room read all of it. The same
+went for traps, for a death by lightning, and for being paralyzed by a spell.
+
+The game sets the new position first and speaks then, and act() leaves out
+whoever is not awake. So these messages now carry ACT_FELT: it happens to that
+player, who is told of it awake or not. That includes each blow to somebody
+who already lies there. All else that goes on around a sleeper stays unheard,
+and the programs of monsters react to what they did before.
+
+diff --git a/src/Trap.c b/src/Trap.c
+index 10b403f..f4d9e0e 100755
+--- a/src/Trap.c
++++ b/src/Trap.c
+@@ -225,12 +225,12 @@ void TrapDam(struct char_data *v, int damtype, int amnt, struct obj_data *t)
+     sprintf(buf, "$n is %s by $p!", desc);
+     act(buf,TRUE,v,t,0,TO_ROOM);
+     sprintf(buf, "You are %s by $p!", desc);
+-    act(buf,TRUE,v,t,0,TO_CHAR);
++    act(buf,TRUE,v,t,0,TO_CHAR|ACT_FELT);
+       } else {
+     sprintf(buf, "$n is almost %s by $p!", desc);
+     act(buf,TRUE,v,t,0,TO_ROOM);
+     sprintf(buf, "You are almost %s by $p!", desc);
+-    act(buf,TRUE,v,t,0,TO_CHAR);
++    act(buf,TRUE,v,t,0,TO_CHAR|ACT_FELT);
+       }
+   }
+ 
+@@ -302,23 +302,23 @@ void InformMess( struct char_data *v)
+        	act("$n is mortally wounded.", 
+ 	    TRUE, v, 0, 0, TO_ROOM);
+        	act("You are mortally wounded.", 
+-	    FALSE, v, 0, 0, TO_CHAR);
++	    FALSE, v, 0, 0, TO_CHAR|ACT_FELT);
+ 	break;
+      case POSITION_INCAP:
+        	act("$n is incapacitated.", 
+ 	    TRUE, v, 0, 0, TO_ROOM);
+ 	act("You are incapacitated.", 
+-	    FALSE, v, 0, 0, TO_CHAR);
++	    FALSE, v, 0, 0, TO_CHAR|ACT_FELT);
+ 	break;
+      case POSITION_STUNNED:
+        	act("$n is stunned.", 
+ 	    TRUE, v, 0, 0, TO_ROOM);
+ 	act("You're stunned.", 
+-	    FALSE, v, 0, 0, TO_CHAR);
++	    FALSE, v, 0, 0, TO_CHAR|ACT_FELT);
+ 	break;
+       case POSITION_DEAD:
+        	act("$n is dead! R.I.P.", TRUE, v, 0, 0, TO_ROOM);
+-       	act("You are dead!  Sorry...", FALSE, v, 0, 0, TO_CHAR);
++       	act("You are dead!  Sorry...", FALSE, v, 0, 0, TO_CHAR|ACT_FELT);
+        	break;
+       default:  /* >= POSITION SLEEPING */
+        	break;
+diff --git a/src/comm.c b/src/comm.c
+index 55ff895..0f9b6e8 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -1166,7 +1166,8 @@ void expand_act(struct char_data* to, const char* str, char* buf,
+ }
+ 
+ void act_to_char(struct char_data* to, const char* str, int hide_invisible,
+-		 struct char_data* ch, struct obj_data* obj, void* vict_obj)
++		 struct char_data* ch, struct obj_data* obj, void* vict_obj,
++		 int felt)
+ {
+     char buf[MAX_STRING_LENGTH];
+     char newtext[MAX_STRING_LENGTH*8];
+@@ -1174,7 +1175,7 @@ void act_to_char(struct char_data* to, const char* str, int hide_invisible,
+ 
+     if(!to || (!to->desc && !HAS_ACTPROG(to)) ||
+        (hide_invisible && !CAN_SEE(to, ch)) ||
+-       !AWAKE(to) || IS_WRITING(to))
++       (!AWAKE(to) && !(felt && to->desc)) || IS_WRITING(to))
+ 	return;
+     
+     expand_act(to, str, buf, ch, obj, vict_obj, &colorset);
+@@ -1190,7 +1191,7 @@ void act_to_char(struct char_data* to, const char* str, int hide_invisible,
+       send_to_char_formatted(buf, to);
+     }
+ 
+-    if (MOBTrigger)
++    if (MOBTrigger && AWAKE(to))
+       mprog_act_trigger(buf, to, ch, obj, vict_obj);
+ }
+ 
+@@ -1208,16 +1209,18 @@ void act(const char *str, int hide_invisible, struct char_data *ch,
+     if(ch == (struct char_data*) vict_obj)
+     {
+ 	if(type & (ACT_TO_CHAR|ACT_TO_VICT))
+-	    act_to_char(ch, str, hide_invisible, ch, obj, vict_obj);
++	    act_to_char(ch, str, hide_invisible, ch, obj, vict_obj,
++			type & ACT_FELT);
+     }
+     else
+     {
+ 	if(type & ACT_TO_CHAR)
+-	    act_to_char(ch, str, hide_invisible, ch, obj, vict_obj);
++	    act_to_char(ch, str, hide_invisible, ch, obj, vict_obj,
++			type & ACT_FELT);
+ 
+ 	if(type & ACT_TO_VICT)
+ 	    act_to_char((struct char_data*) vict_obj, str, hide_invisible,
+-			ch, obj, vict_obj);
++			ch, obj, vict_obj, type & ACT_FELT);
+     }
+ 
+     if(type & ACT_TO_ROOM)
+diff --git a/src/comm.h b/src/comm.h
+index 191f7e5..2fbd3b9 100755
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -22,7 +22,8 @@ void perform_complex(struct char_data *ch1, struct char_data *ch2,
+ void act(const char *str, int hide_invisible, struct char_data *ch,
+ 	 struct obj_data *obj, void *vict_obj, int type);
+ void act_to_char(struct char_data* to, const char* str, int hide_invisible,
+-		 struct char_data* ch, struct obj_data* obj, void* vict_obj);
++		 struct char_data* ch, struct obj_data* obj, void* vict_obj,
++		 int felt = FALSE);
+ 
+ 
+ #define ACT_TO_CHAR		1
+@@ -32,6 +33,9 @@ void act_to_char(struct char_data* to, const char* str, int hide_invisible,
+ #define ACT_TO_WORLD		16
+ #define ACT_TO_IMMORT		32
+ #define ACT_TO_LOG		64
++/* With TO_CHAR or TO_VICT: it happens to that player, who is told of it even
++   when no longer awake. */
++#define ACT_FELT		128
+ 
+ 
+ #define TO_ROOM    		ACT_TO_ROOM
+diff --git a/src/fight.c b/src/fight.c
+index 7b6d381..f60fabd 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1668,7 +1668,8 @@ void dam_message(int dam, struct char_data *ch, struct char_data *victim,
+ 			 attack_hit_text[w_type].singular);
+   /*  act(buf, FALSE, ch, wield, victim, TO_VICT); */
+     /* show_dam_check(ch,buf,dam); */
+-    act(show_dam_check(ch,buf,dam), FALSE, ch, wield, victim, TO_VICT);
++    act(show_dam_check(ch,buf,dam), FALSE, ch, wield, victim,
++	TO_VICT|ACT_FELT);
+ }
+ 
+ int DamApplyProt(struct char_data *v, int dam, int type)
+@@ -2083,7 +2084,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+ 	  act(show_dam_check(ch,messages->god_msg.attacker_msg, dam),
+ 	      FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
+ 	  act(show_dam_check(ch,messages->god_msg.victim_msg,dam),
+-	      FALSE, ch, ch->equipment[WIELD], v, TO_VICT);
++	      FALSE, ch, ch->equipment[WIELD], v, TO_VICT|ACT_FELT);
+ 	  act(messages->god_msg.room_msg,
+ 	      FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
+ /*	  act(messages->god_msg.attacker_msg,
+@@ -2097,7 +2098,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+ 	    act(show_dam_check(ch,messages->die_msg.attacker_msg, dam),
+ 		FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
+ 	    act(show_dam_check(ch,messages->die_msg.victim_msg, dam),
+-		FALSE, ch, ch->equipment[WIELD], v, TO_VICT);
++		FALSE, ch, ch->equipment[WIELD], v, TO_VICT|ACT_FELT);
+ 	    act(messages->die_msg.room_msg,
+ 		FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
+ /*	    act(messages->die_msg.attacker_msg,
+@@ -2110,7 +2111,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+ 	    act(show_dam_check(ch,messages->hit_msg.attacker_msg, dam),
+ 		FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
+ 	    act(show_dam_check(ch,messages->hit_msg.victim_msg, dam),
+-		FALSE, ch, ch->equipment[WIELD], v, TO_VICT);
++		FALSE, ch, ch->equipment[WIELD], v, TO_VICT|ACT_FELT);
+ 	    act(messages->hit_msg.room_msg,
+ 		FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
+ /*	    act(messages->hit_msg.attacker_msg,
+@@ -2124,7 +2125,7 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+ 	  act(show_dam_check(ch,messages->miss_msg.attacker_msg, dam),
+ 	      FALSE, ch, ch->equipment[WIELD], v, TO_CHAR);
+ 	  act(show_dam_check(ch,messages->miss_msg.victim_msg, dam),
+-	      FALSE, ch, ch->equipment[WIELD], v, TO_VICT);
++	      FALSE, ch, ch->equipment[WIELD], v, TO_VICT|ACT_FELT);
+ 	  act(messages->miss_msg.room_msg,
+ 	      FALSE, ch, ch->equipment[WIELD], v, TO_NOTVICT);
+ /*	  act(messages->miss_msg.attacker_msg,
+@@ -2146,22 +2147,23 @@ void DamageMessages( struct char_data *ch, struct char_data *v, int dam,
+     act("$n is mortally wounded.",
+ 	TRUE, v, 0, 0, TO_ROOM);
+     act("You are mortally wounded.",
+-	FALSE, v, 0, 0, TO_CHAR);
++	FALSE, v, 0, 0, TO_CHAR|ACT_FELT);
+     break;
+   case POSITION_INCAP:
+     act("$n is incapacitated.",
+ 	TRUE, v, 0, 0, TO_ROOM);
+     act("You are incapacitated.",
+-	FALSE, v, 0, 0, TO_CHAR);
++	FALSE, v, 0, 0, TO_CHAR|ACT_FELT);
+     break;
+   case POSITION_STUNNED:
+     act("$n is stunned.",
+ 	TRUE, v, 0, 0, TO_ROOM);
+     act("You're stunned.",
+-	FALSE, v, 0, 0, TO_CHAR);
++	FALSE, v, 0, 0, TO_CHAR|ACT_FELT);
+     break;
+   case POSITION_DEAD:
+-    act("$CGYou are dead!$CN  Sorry...", FALSE, v, 0, 0, TO_CHAR);
++    act("$CGYou are dead!$CN  Sorry...", FALSE, v, 0, 0,
++	TO_CHAR|ACT_FELT);
+     break;
+ 
+   default:			/* >= POSITION SLEEPING */
+diff --git a/src/magic.c b/src/magic.c
+index 7b3abe5..8a99778 100755
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2852,7 +2852,7 @@ void spell_paralyze(ubyte level, struct char_data *ch, int type,
+ 	     1, 0, FALSE, FALSE, FALSE, NULL);
+ */
+     stun_opponent(ch, victim, SPELL_PARALYSIS, paraSpellMod);
+-    act("Your limbs freeze in place!",FALSE,victim,0,0,TO_CHAR);
++    act("Your limbs freeze in place!",FALSE,victim,0,0,TO_CHAR|ACT_FELT);
+     act("$n is paralyzed!",TRUE,victim,0,0,TO_ROOM);
+     victim->specials.position=POSITION_STUNNED;
+   
+diff --git a/src/weather.c b/src/weather.c
+index b12f626..b97a6c6 100755
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -124,7 +124,7 @@ void beware_lightning(void)
+                update_pos(victim);
+                if(GET_POS(victim) == POSITION_DEAD) {
+ 	          act("$n is dead! $CGR.I.P.$CN", TRUE, victim, 0, 0, TO_ROOM);
+-                  act("$CrYou are dead!  Sorry...$CN", FALSE, victim, 0, 0, TO_CHAR);
++                  act("$CrYou are dead!  Sorry...$CN", FALSE, victim, 0, 0, TO_CHAR|ACT_FELT);
+ 
+ 	          if (GET_POS(victim) == POSITION_DEAD) {
+ 	  	     sprintf(buf, "Thunderstorm killed %s", GET_NAME(victim));
