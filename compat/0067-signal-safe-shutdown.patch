@@ -1,0 +1,63 @@
+Log a shutdown signal after the game loop, not in its handler.
+
+hupsig (SIGHUP, SIGINT, SIGTERM) and shutdown_request (SIGUSR2) called
+log_msg inside the signal handler. log_msg calls slog, which calls
+localtime, and localtime takes a lock. When the signal came while the game
+was itself in slog, for example logging "Losing player", the handler waited
+for that lock forever: the server hung, and never saved anyone. tw serve
+stops the server with SIGTERM and kills it if it hangs, so the shutdown
+save was lost. On Linux glibc holds the lock while it checks
+/etc/localtime: with four servers stopping at a time on a GitHub runner,
+54 of 160 stops hung, and none with this patch.
+
+The handlers now only note the signal and set goaway. run_the_game logs the
+same line when the game loop has ended.
+
+diff --git a/src/main.c b/src/main.c
+index 2970a25..0531fc1 100755
+--- a/src/main.c
++++ b/src/main.c
+@@ -257,6 +257,14 @@ void run_the_game(int port)
+   }
+ 
+   game_loop(s);
++  {
++    extern volatile sig_atomic_t shutdown_signal;
++
++    if (shutdown_signal == SIGUSR2)
++      log_msg("Received USR2 - shutdown request");
++    else if (shutdown_signal)
++      log_msg("Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
++  }
+   close_sockets(s);
+   close_whod();
+ 
+diff --git a/src/signals.c b/src/signals.c
+index 04d3e8e..b0ac3de 100755
+--- a/src/signals.c
++++ b/src/signals.c
+@@ -97,9 +97,14 @@ void checkpointing(int signo)
+ 
+ 
+ 
++/* The signal that asked for a shutdown. run_the_game logs it when the
++   game loop has ended: logging here could wait forever for a lock that
++   the interrupted code holds, such as localtime's in slog. */
++volatile sig_atomic_t shutdown_signal = 0;
++
+ void shutdown_request(int signo)
+ {
+-	log_msg("Received USR2 - shutdown request");
++	shutdown_signal = signo;
+ 	goaway = 1;
+ }
+ 
+@@ -108,7 +113,7 @@ void shutdown_request(int signo)
+ /* kick out players etc */
+ void hupsig(int signo)
+ {
+-	log_msg("Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
++	shutdown_signal = signo;
+ 
+ 	goaway = 1;
+ }

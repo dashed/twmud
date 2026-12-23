@@ -26,6 +26,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | When the server crashed, it saved everyone from memory that the fault may have damaged, over their last good save and a god's backup too. | Crash saves go to a separate folder. `tw` checks them at the next start and keeps the save that each one replaces. | [0022](compat/0022-crash-saves.patch) |
 | Logging in to a character whose file could not be read crashed the server, and so did some odd names typed to `laston`, `page` or `mail`. | The login is refused and the file is left alone. | [0015](compat/0015-unreadable-player-file.patch), [0036](compat/0036-name-in-creation.patch) |
 | An item that the world no longer defines was saved with a number read from the wrong place in memory. Entering the game with such an item read the same place to count it for rent, which on Linux often crashed the server. | It is saved as an unknown item, and counted without that read. | [0039](compat/0039-unknown-item-number.patch), [0064](compat/0064-unknown-item-rent.patch) |
+| A stop (Ctrl-C, SIGTERM or SIGHUP) that came while the server was writing to its log could hang it for good. `tw serve` then killed it, and everyone playing lost what they had done since their last save. | The server stops and saves everyone. | [0067](compat/0067-signal-safe-shutdown.patch) |
 
 The original start script, `src/autorun`, also deleted every half-finished save when it started,
 which could be the only good copy. `tw` replaces that script, and finishes or undoes such a save
