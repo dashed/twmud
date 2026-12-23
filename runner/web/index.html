@@ -81,11 +81,16 @@
         <button type="button" class="button icon" id="level-down" aria-label="One level down">▾</button>
         <span class="map-level" id="map-level"></span>
         <button type="button" class="button icon" id="level-up" aria-label="One level up">▴</button>
+        <button type="button" class="button icon floors" id="floors" aria-label="Show the levels above and below" aria-pressed="true" title="Show the levels above and below">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="6.5" y="1.5" width="8" height="8" rx="1.5"/><rect x="1.5" y="6.5" width="8" height="8" rx="1.5"/></svg>
+        </button>
       </span>
       <span class="spacer"></span>
       <button type="button" class="button icon" id="zoom-out" aria-label="Zoom out">−</button>
       <button type="button" class="button icon" id="zoom-in" aria-label="Zoom in">+</button>
-      <button type="button" class="button" id="centre">Centre</button>
+      <button type="button" class="button icon" id="centre" aria-label="Back to your character" title="Back to your character">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3M8 8h.01" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
     </div>
   </aside>
 </div>

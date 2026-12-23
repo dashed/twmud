@@ -51,6 +51,7 @@ const ui = {
   level: $('map-level'),
   levelDown: $('level-down'),
   levelUp: $('level-up'),
+  floors: $('floors'),
   zoomIn: $('zoom-in'),
   zoomOut: $('zoom-out'),
   centre: $('centre'),
@@ -249,6 +250,7 @@ function showPlace() {
     button.hidden = !levels;
     button.disabled = view.next(by) === null;
   }
+  ui.floors.hidden = !levels;
   // A coach's stops are a part each: one room is nothing to look at.
   const places = shown ? atlas.places().filter(({ part, rooms }) => rooms > 1 || part === here?.part || part === view.part) : [];
   ui.place.hidden = places.length < 2;
@@ -574,6 +576,13 @@ ui.zoomOut.addEventListener('click', () => view.zoom(0.8));
 ui.centre.addEventListener('click', () => view.follow());
 ui.levelUp.addEventListener('click', () => view.look(view.part, view.next(1)));
 ui.levelDown.addEventListener('click', () => view.look(view.part, view.next(-1)));
+function showFloors(shown) {
+  ui.floors.setAttribute('aria-pressed', String(shown));
+  localStorage.setItem('tw.map-floors', shown ? '1' : '0');
+  view.showFloors(shown);
+}
+ui.floors.addEventListener('click', () => showFloors(!view.floors));
+showFloors(localStorage.getItem('tw.map-floors') !== '0');
 ui.place.addEventListener('change', () => view.look(Number(ui.place.value)));
 
 ui.edit.addEventListener('click', () => {

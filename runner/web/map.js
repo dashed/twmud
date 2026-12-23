@@ -9,8 +9,12 @@
 // else to the nearest free cell. A room reached with no known way from a placed room (a
 // teleport, a death) starts a new part of the map with a grid of its own, and the map
 // shows the part the character is in. Up and down change the level, and one level is
-// shown at a time. An exit is drawn straight when its two rooms sit one step apart in its
-// direction, and bent and dashed when they do not, so a twisted exit shows.
+// shown at a time, with the one above and the one below behind it if the player wants. An
+// exit is drawn straight when its two rooms sit one step apart in its direction, and bent
+// and dashed when they do not, so a twisted exit shows.
+//
+// Zones. The map is read from the character's zone: rooms of other zones have another colour,
+// and a sign says where a way leads into one.
 //
 // The server gives no number for a room that cannot be told from another (mazes), and no
 // room at all where the character cannot see. Neither is placed: the map says so instead.
@@ -35,6 +39,7 @@ export const NOTE_MAX = 200;
 export const WAYS_MAX = 8;
 const LINE_MAX = 80;
 const NAME_MAX = 160;
+const ZONE_MAX = 60;
 const DOOR_MAX = 40;
 const COORD_MAX = 100000;
 const STORE = 'tw.map.1.';
@@ -98,7 +103,7 @@ const cell = (part, x, y, z) => `${part}:${x},${y},${z}`;
 
 export class Atlas {
   constructor() {
-    // number -> {num, name, part, x, y, z, exits, seen, note, danger, ways}
+    // number -> {num, name, zone, part, x, y, z, exits, seen, note, danger, ways}
     this.rooms = new Map();
     this.parts = 0; // parts of the map so far
     this.cells = new Map(); // cell -> number
@@ -127,6 +132,7 @@ export class Atlas {
     if (!info || !isRoomNumber(info.num)) return null;
     const exits = readExits(info.exits);
     const name = text(info.name, NAME_MAX);
+    const zone = text(info.zone?.name, ZONE_MAX).trim();
     let room = this.rooms.get(info.num);
     if (room) {
       for (const dir of DIRECTIONS) {
@@ -135,12 +141,13 @@ export class Atlas {
         }
       }
       room.name = name;
+      room.zone = zone;
       room.exits = exits;
       room.seen = ++this.clock;
       return room;
     }
     room = {
-      num: info.num, name, part: 0, x: 0, y: 0, z: 0, exits, seen: ++this.clock, note: '', danger: false, ways: [],
+      num: info.num, name, zone, part: 0, x: 0, y: 0, z: 0, exits, seen: ++this.clock, note: '', danger: false, ways: [],
     };
     const [part, x, y, z, dir] = this.spot(room, this.rooms.get(from));
     room.part = part;
@@ -289,12 +296,13 @@ export class Atlas {
       v: 1,
       clock: this.clock,
       rooms: [...this.rooms.values()].map((r) => {
-        const marks = {};
-        if (r.note !== '') marks.note = r.note;
-        if (r.danger) marks.danger = true;
-        if (r.ways.length > 0) marks.ways = r.ways;
+        const more = {};
+        if (r.zone !== '') more.zone = r.zone;
+        if (r.note !== '') more.note = r.note;
+        if (r.danger) more.danger = true;
+        if (r.ways.length > 0) more.ways = r.ways;
         const room = [r.num, r.name, r.part, r.x, r.y, r.z, r.exits, r.seen];
-        return Object.keys(marks).length > 0 ? [...room, marks] : room;
+        return Object.keys(more).length > 0 ? [...room, more] : room;
       }),
     };
   }
@@ -304,15 +312,16 @@ export class Atlas {
     if (!data || data.v !== 1 || !Array.isArray(data.rooms)) return atlas;
     for (const entry of data.rooms.slice(0, ROOMS_MAX)) {
       if (!Array.isArray(entry)) continue;
-      const [num, name, part, x, y, z, exits, seen, marks] = entry;
+      const [num, name, part, x, y, z, exits, seen, more] = entry;
       if (!isRoomNumber(num) || atlas.rooms.has(num) || !isRoomNumber(part)) continue;
       if (!isCoord(x) || !isCoord(y) || !isCoord(z) || !atlas.free(part, x, y, z)) continue;
       const room = {
         num, name: text(name, NAME_MAX), part, x, y, z, exits: readExits(exits),
+        zone: text(more?.zone, ZONE_MAX), // a map from before zones has none
         seen: Number.isSafeInteger(seen) ? seen : 0,
-        note: text(marks?.note, NOTE_MAX),
-        danger: marks?.danger === true,
-        ways: readWays(marks?.ways),
+        note: text(more?.note, NOTE_MAX),
+        danger: more?.danger === true,
+        ways: readWays(more?.ways),
       };
       atlas.place(room);
     }
@@ -388,6 +397,48 @@ const ZOOM_MIN = 0.35;
 const ZOOM_MAX = 3;
 const CLICK_MOVES = 6; // a pointer that moves less than this many pixels clicks
 const HOLD = 500; // a finger held this long asks for a room's details, in milliseconds
+const FLOOR_BOX = 18;
+const FLOOR_SHIFT = 12; // the level above sits this far up and right of this one, the one below down and left
+const SIGN_HEIGHT = 12;
+const SIGN_LETTER = 5.5; // about as wide as a letter of a sign is
+const SIGN_APART = 6; // cells between two signs to the same zone, at least
+
+// The signs at the ways out of `zone`: {text, x, y, anchor}, for the rooms of one level. They
+// stand in the gaps between the rows of rooms, off the doors in `taken` and off each other;
+// where there is no space there is no sign. Boxes are [left, top, right, bottom].
+export function signs(atlas, rooms, zone, taken = []) {
+  const placed = [];
+  if (zone === '') return placed;
+  const boxes = [...taken];
+  for (const room of rooms) {
+    if (room.zone !== zone) continue;
+    for (const dir of DIRECTIONS) {
+      const other = atlas.rooms.get(room.exits[dir]?.to);
+      if (!other || other.zone === '' || other.zone === zone) continue;
+      const near = (sign) => sign.zone === other.zone
+        && Math.max(Math.abs(sign.room.x - room.x), Math.abs(sign.room.y - room.y)) < SIGN_APART;
+      if (placed.some(near)) continue;
+      const [cx, cy] = [room.x * CELL, room.y * CELL];
+      const [dx, dy, dz] = STEP[dir];
+      const words = `${dz > 0 ? 'up ' : dz < 0 ? 'down ' : ''}to ${other.zone}`;
+      const width = words.length * SIGN_LETTER;
+      const gap = CELL / 2;
+      // Beside a way north or south; over or under any other.
+      const spots = dy !== 0
+        ? [['start', cx + 5, cy + dy * gap], ['end', cx - 5, cy + dy * gap]]
+        : [dz < 0 ? gap : -gap, dz < 0 ? -gap : gap].map((y) => ['middle', cx + dx * gap, cy + y]);
+      for (const [anchor, x, y] of spots) {
+        const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
+        const box = [left, y - SIGN_HEIGHT / 2, left + width, y + SIGN_HEIGHT / 2];
+        if (boxes.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+        boxes.push(box);
+        placed.push({ text: words, x, y, anchor, zone: other.zone, room });
+        break;
+      }
+    }
+  }
+  return placed;
+}
 
 function make(name, attributes = {}, parent = null) {
   const element = document.createElementNS(SVG, name);
@@ -414,6 +465,7 @@ export class MapView {
     this.part = null;
     this.following = true; // the map keeps to the character, until the player moves it
     this.picked = null; // the room whose details are shown
+    this.floors = true; // whether the levels above and below show through
     const defs = make('defs', {}, svg);
     const arrow = make('marker', {
       id: 'arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse',
@@ -480,6 +532,19 @@ export class MapView {
     this.draw();
   }
 
+  // Whether to show the levels above and below behind this one.
+  showFloors(shown) {
+    this.floors = shown;
+    this.draw();
+  }
+
+  // The zone that the map is read from: the character's, or in another part that of the room
+  // seen last.
+  zone(rooms) {
+    if (this.here && this.here.part === this.part) return this.here.zone;
+    return rooms.reduce((last, room) => (last && last.seen > room.seen ? last : room), null)?.zone ?? '';
+  }
+
   // Show nothing, as before any room.
   clear() {
     this.atlas = null;
@@ -495,11 +560,19 @@ export class MapView {
     this.layer.replaceChildren();
     const atlas = this.atlas;
     if (!atlas || this.part === null) return;
+    if (this.floors) for (const by of [-1, 1]) this.floor(by);
     const links = make('g', { class: 'links' }, this.layer);
     const rooms = make('g', { class: 'rooms' }, this.layer);
     const drawn = new Set();
     const on = (room) => room && room.part === this.part && room.z === this.level;
     const centre = (room) => [room.x * CELL, room.y * CELL];
+    const shown = [...atlas.rooms.values()].filter(on);
+    const zone = this.zone(shown);
+    const doors = []; // where they are, as boxes
+    const door = (x, y, dir, exit) => {
+      this.door(links, x, y, dir, exit);
+      doors.push([x - 6, y - 6, x + 6, y + 6]);
+    };
     for (const room of atlas.rooms.values()) {
       if (!on(room)) continue;
       const [cx, cy] = centre(room);
@@ -528,12 +601,12 @@ export class MapView {
           const path = make('path', { d, class: kind }, links);
           if (!back) path.setAttribute('marker-end', 'url(#arrow)');
           const otherSide = back ? other.exits[BACK[dir]] : {};
-          const door = {
+          const both = {
             door: exit.door ?? otherSide.door,
             closed: Boolean(exit.closed || otherSide.closed),
           };
           const at = straight ? CELL / 2 : BOX * 0.75;
-          if (door.door !== undefined || door.closed) this.door(links, cx + dx * at, cy + dy * at, dir, door);
+          if (both.door !== undefined || both.closed) door(cx + dx * at, cy + dy * at, dir, both);
         } else {
           // An exit to a room not drawn here: unknown, in another part, on another level.
           const away = other ? (other.part !== this.part ? 'away' : 'level') : 'unknown';
@@ -542,7 +615,7 @@ export class MapView {
           make('path', { d: `M${cx} ${cy}L${ex} ${ey}`, class: `stub ${away}` }, links);
           const end = make('circle', { cx: ex, cy: ey, r: 2.5, class: `stub-end ${away}` }, links);
           if (other) make('title', {}, end).textContent = other.name;
-          if (exit.door !== undefined || exit.closed) this.door(links, cx + dx * BOX * 0.75, cy + dy * BOX * 0.75, dir, exit);
+          if (exit.door !== undefined || exit.closed) door(cx + dx * BOX * 0.75, cy + dy * BOX * 0.75, dir, exit);
         }
       }
     }
@@ -560,10 +633,11 @@ export class MapView {
       if (!on(room)) continue;
       const [cx, cy] = centre(room);
       const here = this.here && room.num === this.here.num;
-      const kinds = ['room', here ? 'here' : '', room.danger ? 'danger' : '', room.num === this.picked ? 'picked' : ''];
+      const abroad = zone !== '' && room.zone !== '' && room.zone !== zone;
+      const kinds = ['room', here ? 'here' : '', abroad ? 'abroad' : '', room.danger ? 'danger' : '', room.num === this.picked ? 'picked' : ''];
       const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, rooms);
       const ways = room.ways.map(({ line, to }) => `${line || 'carried on'} → ${atlas.rooms.get(to)?.name ?? 'a room not on the map'}`);
-      make('title', {}, group).textContent = [room.name, room.danger ? 'Dangerous' : '', room.note, ...ways].filter(Boolean).join('\n');
+      make('title', {}, group).textContent = [room.name, abroad ? room.zone : '', room.danger ? 'Dangerous' : '', room.note, ...ways].filter(Boolean).join('\n');
       if (here || room.num === this.picked) make('circle', { cx, cy, r: BOX * 0.95, class: 'ring' }, group);
       make('rect', { x: cx - BOX / 2, y: cy - BOX / 2, width: BOX, height: BOX, rx: 4, class: 'box' }, group);
       if (room.danger) make('path', { d: `M${cx} ${cy - 5}V${cy + 1}M${cx} ${cy + 5}V${cy + 5}`, class: 'danger-mark' }, group);
@@ -574,6 +648,39 @@ export class MapView {
       }
       if (room.exits.u) this.updown(group, cx, cy, 'u', room.exits.u);
       if (room.exits.d) this.updown(group, cx, cy, 'd', room.exits.d);
+    }
+    for (const { text: words, x, y, anchor } of signs(atlas, shown, zone, doors)) {
+      make('text', { x, y, 'text-anchor': anchor, class: 'sign' }, this.layer).textContent = words;
+    }
+  }
+
+  // Draw the level above (1) or below (-1) behind this one: its rooms, a little to the side
+  // so that they do not hide, the ways between them, and the stairs to them from this level.
+  floor(by) {
+    const layer = make('g', { class: 'floor' }, this.layer);
+    const { atlas, part, level } = this;
+    const on = (room, z) => room && room.part === part && room.z === z;
+    const at = (room) => (room.z === level
+      ? [room.x * CELL, room.y * CELL]
+      : [room.x * CELL + by * FLOOR_SHIFT, room.y * CELL - by * FLOOR_SHIFT]);
+    const rooms = [];
+    for (const room of atlas.rooms.values()) {
+      const there = on(room, level + by);
+      if (there) rooms.push(room);
+      if (!there && !on(room, level)) continue;
+      for (const dir of there ? ['n', 'e', 's', 'w'] : ['u', 'd']) {
+        const other = atlas.rooms.get(room.exits[dir]?.to);
+        if (!on(other, level + by)) continue;
+        const from = at(room).join(' ');
+        make('path', { d: `M${from}L${at(other).join(' ')}`, class: there ? 'link' : 'link stairs' }, layer);
+      }
+    }
+    for (const room of rooms) {
+      const [cx, cy] = at(room);
+      const kinds = ['room', room.num === this.here?.num ? 'here' : '', room.danger ? 'danger' : '', room.num === this.picked ? 'picked' : ''];
+      const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, layer);
+      make('title', {}, group).textContent = [room.name, by > 0 ? 'One level up' : 'One level down', room.danger ? 'Dangerous' : '', room.note].filter(Boolean).join('\n');
+      make('rect', { x: cx - FLOOR_BOX / 2, y: cy - FLOOR_BOX / 2, width: FLOOR_BOX, height: FLOOR_BOX, rx: 3, class: 'box' }, group);
     }
   }
 

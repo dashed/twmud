@@ -34,6 +34,9 @@
   --room-edge: light-dark(#877b63, #7a7362);
   --link: light-dark(#877c66, #77705f);
   --stub: light-dark(#877c66, #77705f);
+  --room-abroad: light-dark(#c3dab4, #35543b);
+  --floor: light-dark(#c9d9ee, #24374f);
+  --floor-edge: light-dark(#8fabcd, #5374a0);
   --door: light-dark(#8a6a33, #c0a375);
   --door-closed: light-dark(#b0452c, #e07a5f);
 
@@ -525,6 +528,9 @@ body {
   transition: stroke 150ms var(--ease);
 }
 .room:hover .box { stroke: var(--accent); }
+.room.abroad .box { fill: var(--room-abroad); }
+.floor .box { fill: var(--floor); stroke: var(--floor-edge); }
+.floor .link { stroke: var(--floor-edge); stroke-width: 1.5; }
 .room.here .box { fill: var(--accent); stroke: var(--accent-strong); }
 .ring { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0.45; }
 .room.picked .ring { stroke-dasharray: 4 3; opacity: 1; }
@@ -538,12 +544,23 @@ body {
 .updown { fill: var(--muted); }
 .updown.closed { fill: var(--door-closed); }
 .room.here .updown { fill: var(--accent-ink); }
+.floor .room.picked .box { stroke: var(--accent); }
+/* The outline keeps the words readable over a line. */
+.sign {
+  fill: var(--text);
+  stroke: var(--map-bg);
+  stroke-width: 3;
+  paint-order: stroke;
+  dominant-baseline: central;
+  font: 500 10px/1 var(--ui);
+  pointer-events: none;
+}
 
 .map-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 4px;
   padding: 8px 16px;
   padding-bottom: max(8px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
@@ -553,6 +570,8 @@ body {
   align-items: center;
   gap: 4px;
 }
+.icon svg { fill: var(--surface-2); stroke: currentColor; stroke-width: 1.3; }
+.floors[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .map-level {
   min-width: 56px;
   color: var(--muted);

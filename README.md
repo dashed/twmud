@@ -140,8 +140,14 @@ says, and an arrow one that does not lead back. An exit that ends in a small
 circle leads off the map: to a room you have not been in, or to another level.
 A door is a bar across its exit, red when it is closed. Drag to move the map,
 scroll or pinch to zoom, and ▴ and ▾ show the level above and below; on the
-map, the arrow keys, + and -, Page Up and Page Down do the same. Centre comes
-back to you.
+map, the arrow keys, + and -, Page Up and Page Down do the same. The round
+button at the end comes back to you.
+
+The blue rooms behind the others are the next levels: the one above sits a
+little up and to the right, the one below down and to the left. They can be
+clicked as well, and the button with two squares hides them. The rooms of
+another zone than yours are green, and a sign says where a way leads into it.
+A map from before this learns the zone of each room when you are there again.
 
 Click a room you have been in to walk there, one step at a time, checked on
 each arrival; Escape or a command of your own stops it. The walk opens closed

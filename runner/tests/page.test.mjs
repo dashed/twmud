@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dress, parse, select, Screen } from '../web/text.js';
-import { Atlas, ROOMS_MAX, WAYS_MAX } from '../web/map.js';
+import { Atlas, ROOMS_MAX, WAYS_MAX, signs } from '../web/map.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
@@ -407,6 +407,71 @@ test('lines typed ahead are not taken for a ride', () => {
   assert.equal(trail.moved(atlas, 2, 9), null, 'nor is it here');
   atlas.addWay(2, 'touch mirror', 9);
   assert.equal(trail.moved(atlas, 2, 9), null, 'known already');
+});
+
+// A street of `length` rooms from west to east, from room 1 on, each in the zone that
+// `zones` gives for its number, or in Town.
+function street(length, zones = {}, more = {}) {
+  const atlas = new Atlas();
+  for (let num = 1; num <= length; num++) {
+    const exits = { ...(num > 1 && { w: { to: num - 1 } }), ...(num < length && { e: { to: num + 1 } }), ...more[num] };
+    atlas.enter({ num, name: `R${num}`, zone: { num: 0, name: zones[num] ?? 'Town' }, exits }, num - 1 || null);
+  }
+  return atlas;
+}
+const signsOf = (atlas, zone, taken) => signs(atlas, [...atlas.rooms.values()].filter((room) => room.z === 0), zone, taken);
+
+test('a sign stands where a way leads into another zone', () => {
+  const texts = (...from) => signsOf(...from).map(({ text }) => text);
+  assert.deepEqual(texts(street(4), 'Town'), [], 'no other zone');
+  const atlas = street(4, { 3: 'Forest', 4: 'Forest' });
+  assert.deepEqual(texts(atlas, 'Town'), ['to Forest']);
+  assert.deepEqual(texts(atlas, 'Forest'), ['to Town'], 'read from the other side');
+  assert.deepEqual(texts(street(4, { 3: '' }), ''), [], 'from a room without a zone');
+  assert.deepEqual(texts(street(4, { 3: '' }), 'Town'), [], 'a room from a map without zones');
+  // Between the rows of rooms, over the way.
+  const [sign] = signsOf(atlas, 'Town');
+  assert.deepEqual([sign.x, sign.y, sign.anchor], [44 * 1.5, -22, 'middle']);
+});
+
+test('stairs into another zone have a sign too', () => {
+  const atlas = street(2, {}, { 1: { d: { to: 9 } } });
+  assert.deepEqual(signsOf(atlas, 'Town'), [], 'not been there');
+  atlas.enter({ num: 9, name: 'Cellar', zone: { num: 1, name: 'Caves' }, exits: { u: { to: 1 } } }, 1);
+  assert.deepEqual(signsOf(atlas, 'Town').map(({ text, y }) => [text, y]), [['down to Caves', 22]]);
+});
+
+test('one sign to a zone is enough in a neighbourhood', () => {
+  const every = { 2: 'Forest', 4: 'Forest', 6: 'Forest' };
+  assert.equal(signsOf(street(6, every), 'Town').length, 1);
+  assert.equal(signsOf(street(12, { ...every, 10: 'Forest' }), 'Town').length, 2, 'far from the first');
+  assert.equal(signsOf(street(6, { ...every, 4: 'Hills' }), 'Town').length, 2, 'to different zones');
+});
+
+test('signs keep off doors and each other', () => {
+  const atlas = street(4, { 3: 'Forest', 4: 'Forest' });
+  const over = [60, -28, 72, -16];
+  const under = [60, 16, 72, 28];
+  assert.deepEqual(signsOf(atlas, 'Town', [over]).map(({ y }) => y), [22], 'under the way instead');
+  assert.deepEqual(signsOf(atlas, 'Town', [over, under]), [], 'no space');
+  const both = signsOf(street(5, { 3: 'Mortal/Immortal Dwellings', 5: 'Cemetary & Haunted Castle' }), 'Town');
+  const [a, b] = both.map(({ text, x, y }) => [x - text.length * 2.75, y, x + text.length * 2.75]);
+  assert.equal(both.length, 2);
+  assert.ok(a[1] !== b[1] || a[2] <= b[0] || b[2] <= a[0], 'they do not overlap');
+});
+
+test('a room comes to its zone when it is seen again', () => {
+  const old = JSON.parse(JSON.stringify(street(2)));
+  for (const room of old.rooms) room.length = 8;
+  const atlas = Atlas.fromJSON(old);
+  assert.deepEqual([...atlas.rooms.values()].map((room) => room.zone), ['', '']);
+  atlas.enter(info(1, { e: { to: 2 } }), null);
+  assert.equal(atlas.rooms.get(1).zone, 'Z');
+  assert.equal(Atlas.fromJSON(JSON.parse(JSON.stringify(atlas))).rooms.get(1).zone, 'Z', 'and keeps it');
+  atlas.enter({ num: 1, name: 'R1', zone: { name: `${'x'.repeat(500)}` }, exits: {} }, null);
+  assert.equal(atlas.rooms.get(1).zone.length, 60);
+  atlas.enter({ num: 1, name: 'R1', zone: 'Town', exits: {} }, null);
+  assert.equal(atlas.rooms.get(1).zone, '');
 });
 
 test('a stored map is read back as it was, and nothing else is', () => {
