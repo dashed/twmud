@@ -535,9 +535,10 @@ mod tests {
         symlink(dir.join("lib"), tmp.path().join("lib")).unwrap();
         assert!(refusal("tester", tmp.path()).contains("no game data"));
 
-        let whole = fs::read(&path).unwrap();
-        fs::write(&path, &whole[..whole.len() - 1]).unwrap();
+        // A byte too many. A save that is only cut off would be mended first, as at a start.
+        let grown = [fs::read(&path).unwrap(), vec![0]].concat();
+        fs::write(&path, &grown).unwrap();
         assert!(refusal("tester", &dir).contains("damaged"));
-        assert_eq!(fs::read(&path).unwrap(), whole[..whole.len() - 1]);
+        assert_eq!(fs::read(&path).unwrap(), grown);
     }
 }

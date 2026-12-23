@@ -34,6 +34,24 @@ pub fn copy(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// [`copy`], unless a copy of `file` with the same contents is kept already: then where that is.
+pub fn copy_once(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
+    let bytes = fs::read(file)?;
+    let folder = folder(dir)?;
+    for entry in fs::read_dir(&folder)? {
+        let path = entry?.path();
+        let numbered = path.file_name().and_then(|f| f.to_str()).is_some_and(|f| {
+            f.strip_prefix(name)
+                .and_then(|f| f.strip_prefix('.'))
+                .is_some_and(|n| n.parse::<u64>().is_ok())
+        });
+        if numbered && fs::read(&path)? == bytes {
+            return Ok(path);
+        }
+    }
+    copy(dir, name, file)
+}
+
 /// Move `file`, a save of the character `name`, out of the game data.
 pub fn set_aside(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
     let path = unused(&folder(dir)?, name);
@@ -83,6 +101,25 @@ mod tests {
         for path in [&moved, &dir.join(FOLDER).join("zed.2")] {
             assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), saved_at);
         }
+        // Kept once: the same contents again give the copy that holds them.
+        fs::write(&file, "one").unwrap();
+        assert_eq!(
+            copy_once(dir, "zed", &file).unwrap(),
+            dir.join(FOLDER).join("zed.1")
+        );
+        fs::write(&file, "four").unwrap();
+        assert_eq!(
+            copy_once(dir, "zed", &file).unwrap(),
+            dir.join(FOLDER).join("zed.4")
+        );
+        assert_eq!(
+            copy_once(dir, "zed", &file).unwrap(),
+            dir.join(FOLDER).join("zed.4")
+        );
+        assert_eq!(
+            copy_once(dir, "ze", &file).unwrap(),
+            dir.join(FOLDER).join("ze.1")
+        );
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&dir.join(FOLDER)), 0o700);
         assert_eq!(mode(&dir.join(FOLDER).join("zed.1")), 0o600);

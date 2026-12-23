@@ -22,6 +22,7 @@
 use std::fmt;
 use std::fs;
 use std::io;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -230,17 +231,58 @@ fn player(r: &mut Reader) -> std::result::Result<Fields, RanOffEnd> {
     })
 }
 
+/// The fields of an object before its strings: virtual number, type_flag, and 13 dwords.
+pub(crate) const OBJECT_FIXED: usize = 3 + 13 * 4;
+/// Position, owner and own id: where the object was, which `putobject` numbers as it writes.
+pub(crate) const OBJECT_PLACE: usize = 6;
+
+/// One object as `putobject` writes it. Returns where its [`OBJECT_PLACE`] fields start.
+fn object(r: &mut Reader) -> std::result::Result<usize, RanOffEnd> {
+    r.fields("wb")?; // virtual number, type_flag
+    r.fields("ddddddddddddd")?; // wear_flags, value[4], extra_flags, weight, timer,
+    //                             cost_per_day, level, durability, encumbrance, no_loot
+    r.fields("SSSS")?; // name, short, description, action description
+    let place = r.pos;
+    r.fields("www")?; // position, owner, own id
+    r.fields("wdwdwdwdwd")?; // affected[MAX_OBJ_AFFECT]: location, modifier
+    Ok(place)
+}
+
 /// `putobjects`: a count, then each object as `putobject` writes it.
 fn objects(r: &mut Reader) -> std::result::Result<(), RanOffEnd> {
     for _ in 0..r.word()? {
-        r.fields("wb")?; // virtual number, type_flag
-        r.fields("ddddddddddddd")?; // wear_flags, value[4], extra_flags, weight, timer,
-        //                             cost_per_day, level, durability, encumbrance, no_loot
-        r.fields("SSSS")?; // name, short, description, action description
-        r.fields("www")?; // position, owner, own id
-        r.fields("wdwdwdwdwd")?; // affected[MAX_OBJ_AFFECT]: location, modifier
+        object(r)?;
     }
     Ok(())
+}
+
+/// The `n`th string of an object (0 is its name, 1 its short description), if `object` holds it.
+pub(crate) fn object_string(object: &[u8], n: usize) -> Option<&[u8]> {
+    let mut r = Reader {
+        bytes: object,
+        pos: 0,
+    };
+    r.skip(OBJECT_FIXED).ok()?;
+    for _ in 0..n {
+        r.fields("S").ok()?;
+    }
+    let len = match r.byte().ok()? {
+        255 => r.word().ok()?,
+        len => len.into(),
+    };
+    object.get(r.pos..r.pos + usize::from(len))
+}
+
+/// Where the place fields of an object start: after its strings, at an offset into `object`.
+/// `None` if `object` ends before its strings do.
+pub(crate) fn object_place(object: &[u8]) -> Option<usize> {
+    let mut r = Reader {
+        bytes: object,
+        pos: 0,
+    };
+    r.skip(OBJECT_FIXED).ok()?;
+    r.fields("SSSS").ok()?;
+    Some(r.pos)
 }
 
 /// `putaliases`: a count, then (pattern, alias) string pairs.
@@ -306,6 +348,111 @@ pub fn locate(bytes: &[u8]) -> std::result::Result<Fields, Problem> {
         0 => Ok(fields),
         extra => Err(Problem::Trailing(extra)),
     }
+}
+
+/// A save that was cut off at the end and nothing else: its header is right, its player
+/// section is exact, every object and alias before the cut reads, and the file ends inside
+/// the objects or the aliases. Offsets are into the file.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CutOff {
+    /// Where the objects start. Everything before is kept as it is, header and player section.
+    pub objects_at: usize,
+    /// The number of objects the file gives, unless the cut came before it.
+    pub count: Option<u16>,
+    /// The objects that are whole.
+    pub objects: Vec<Range<usize>>,
+    /// The object that the cut went through, from its start to the end of the file. None if
+    /// the cut came before it or between two objects.
+    pub partial: Option<Range<usize>>,
+    /// Set if the cut is in the aliases.
+    pub aliases: Option<CutAliases>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct CutAliases {
+    /// The number of aliases the file gives, unless the cut came before it.
+    pub count: Option<u8>,
+    /// The aliases that are whole, each a (pattern, alias) pair.
+    pub whole: Vec<Range<usize>>,
+}
+
+/// Whether `bytes` is a save that was cut off and nothing else; see [`CutOff`].
+pub fn cut_off(bytes: &[u8]) -> Option<CutOff> {
+    let header: Vec<i32> = (0..5)
+        .map(|i| {
+            bytes
+                .get(4 * i..4 * i + 4)
+                .map(|b| i32::from_le_bytes(b.try_into().unwrap()))
+        })
+        .collect::<Option<_>>()?;
+    if header[0] != MAGIC || header[1] != VERSION {
+        return None;
+    }
+    let at = |v: i32| usize::try_from(v).ok();
+    let (player_at, objects_at, aliases_at) = (at(header[2])?, at(header[3])?, at(header[4])?);
+    let len = bytes.len();
+    if !(HEADER_LEN <= player_at && player_at <= objects_at && objects_at <= len) {
+        return None;
+    }
+    if objects_at > aliases_at {
+        return None;
+    }
+    let mut r = Reader {
+        bytes,
+        pos: player_at,
+    };
+    player(&mut r).ok()?;
+    if r.pos != objects_at {
+        return None;
+    }
+
+    let mut cut = CutOff {
+        objects_at,
+        count: None,
+        objects: Vec::new(),
+        partial: None,
+        aliases: None,
+    };
+    let Ok(count) = r.word() else {
+        // Cut before the number of objects: so before the aliases too.
+        return (aliases_at > len).then_some(cut);
+    };
+    cut.count = Some(count);
+    for _ in 0..count {
+        let start = r.pos;
+        if object(&mut r).is_err() {
+            // The cut is in the objects. The header must place the aliases after them.
+            if aliases_at <= len {
+                return None;
+            }
+            cut.partial = (start < len).then_some(start..len);
+            return Some(cut);
+        }
+        cut.objects.push(start..r.pos);
+    }
+    // Every object is whole: the cut is in the aliases, which start where they end.
+    if r.pos != aliases_at || aliases_at > len {
+        return None;
+    }
+    let mut aliases = CutAliases {
+        count: None,
+        whole: Vec::new(),
+    };
+    let Ok(count) = r.byte() else {
+        cut.aliases = Some(aliases);
+        return Some(cut);
+    };
+    aliases.count = Some(count);
+    for _ in 0..count {
+        let start = r.pos;
+        if r.fields("ss").is_err() {
+            cut.aliases = Some(aliases);
+            return Some(cut);
+        }
+        aliases.whole.push(start..r.pos);
+    }
+    // Complete, so not cut off: exact, or with bytes after the aliases.
+    None
 }
 
 fn check_file(path: &Path) -> std::result::Result<(), Problem> {
@@ -393,22 +540,22 @@ pub(crate) mod tests {
 
     /// Writes a synthetic save the way src/db.player.c does.
     #[derive(Default)]
-    struct Save(Vec<u8>);
+    pub(crate) struct Save(pub(crate) Vec<u8>);
 
     impl Save {
-        fn b(&mut self, v: u8) -> &mut Self {
+        pub(crate) fn b(&mut self, v: u8) -> &mut Self {
             self.0.push(v);
             self
         }
-        fn w(&mut self, v: u16) -> &mut Self {
+        pub(crate) fn w(&mut self, v: u16) -> &mut Self {
             self.0.extend(v.to_le_bytes());
             self
         }
-        fn d(&mut self, v: i32) -> &mut Self {
+        pub(crate) fn d(&mut self, v: i32) -> &mut Self {
             self.0.extend(v.to_le_bytes());
             self
         }
-        fn s(&mut self, v: &str) -> &mut Self {
+        pub(crate) fn s(&mut self, v: &str) -> &mut Self {
             self.b(v.len() as u8);
             self.0.extend(v.as_bytes());
             self
@@ -426,12 +573,12 @@ pub(crate) mod tests {
             self.0.extend(std::iter::repeat_n(v, count));
             self
         }
-        fn patch(&mut self, at: usize, v: usize) {
+        pub(crate) fn patch(&mut self, at: usize, v: usize) {
             self.0[at..at + 4].copy_from_slice(&(v as i32).to_le_bytes());
         }
     }
 
-    fn player(s: &mut Save, description: &str) {
+    pub(crate) fn player(s: &mut Save, description: &str) {
         s.d(21).n(21, 0).d(0); // tongues, talks, rent
         s.ss("Tester")
             .ss("tester")
@@ -454,15 +601,18 @@ pub(crate) mod tests {
         s.w(10).b(0).b(0).d(0).n(3, 0).n(40, 0).w(0);
     }
 
-    fn object(s: &mut Save, short: &str) {
-        s.w(3010).b(5);
+    /// An object made from the game's object `vnum`, at `position` (-1 if not worn), inside
+    /// the object numbered `owner` (0 for none), numbered `ident`.
+    pub(crate) fn object(s: &mut Save, vnum: u16, short: &str, place: (i16, i16, i16)) {
+        let (position, owner, ident) = place;
+        s.w(vnum).b(5);
         for v in 0..13 {
             s.d(v);
         }
         s.ss("sword").ss(short).ss("A sword lies here.").ss("");
-        s.w(16).w(0).w(1);
-        for _ in 0..5 {
-            s.w(0).d(0);
+        s.w(position as u16).w(owner as u16).w(ident as u16);
+        for a in 0..5 {
+            s.w(a).d(i32::from(a) * 3);
         }
     }
 
@@ -474,8 +624,8 @@ pub(crate) mod tests {
         player(&mut s, description);
         let objects_at = s.0.len();
         s.w(2);
-        object(&mut s, "a short sword");
-        object(&mut s, "a long sword");
+        object(&mut s, 3010, "a short sword", (16, 0, 1));
+        object(&mut s, 3010, "a long sword", (16, 0, 1));
         let aliases_at = s.0.len();
         s.b(2).s("k").s("kill").s("l").s("look");
         s.patch(8, player_at);

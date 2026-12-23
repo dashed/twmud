@@ -135,6 +135,23 @@ pub fn report_recovery(recovery: &Recovery) {
             recovery.removed
         );
     }
+    for m in &recovery.mended {
+        status!(
+            "mended players.d/{}, whose file had been cut off: {}. The damaged file is kept as {}",
+            m.character,
+            m.back,
+            m.kept.display()
+        );
+    }
+    for (name, kept) in &recovery.gods_copies {
+        status!(
+            "WARNING: players.d/{name} was cut off and cannot be played, but gods.d/{name} is \
+             readable, so both are left for you to choose: copy gods.d/{name} over \
+             players.d/{name} to play from it, or delete gods.d/{name} to have the save mended \
+             at the next start. A copy of gods.d/{name} is kept as {}",
+            kept.display()
+        );
+    }
     for name in &recovery.unreadable {
         status!(
             "WARNING: players.d/{name} has no readable save, and no copy of one was found. \

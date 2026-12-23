@@ -22,9 +22,9 @@
 
 use std::ffi::OsStr;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
-use std::io;
+use std::io::{self, Write};
 use std::os::fd::{AsRawFd, RawFd};
-use std::os::unix::fs::{DirBuilderExt, FileExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -366,6 +366,20 @@ pub struct Recovery {
     pub removed: usize,
     /// Characters left with no readable save, because no copy of one was readable.
     pub unreadable: Vec<String>,
+    /// Characters whose save had been cut off, and is mended: see step 4.
+    pub mended: Vec<Mended>,
+    /// Characters whose save had been cut off and is left so, because `gods.d` has a readable
+    /// copy for the owner to choose: (character, where a copy of the god's copy is kept).
+    pub gods_copies: Vec<(String, PathBuf)>,
+}
+
+/// A character whose save is mended.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Mended {
+    pub character: String,
+    pub back: crate::mend::Back,
+    /// Where the damaged file is kept.
+    pub kept: PathBuf,
 }
 
 /// Finish or undo the saves that a server was killed in the middle of, and install the
@@ -384,10 +398,20 @@ pub struct Recovery {
 ///    in particular, a missing `NAME` means the player deleted the character.
 /// 3. A readable `NAME.tmp` is moved to `character-backups`. An unreadable one is
 ///    deleted, unless the character has no readable save left, when it is moved too.
+/// 4. For every character in `players.d`: `NAME` is still unreadable, and only because it
+///    was cut off at the end (see [`crate::mend`]). If `gods.d` has a readable copy, that is
+///    copied to `character-backups`, because a login of the god would copy `NAME` over it,
+///    and `NAME` is left for the owner to choose. Otherwise `NAME` is copied to
+///    `character-backups`, unless the same file is there already, and the mended save is
+///    written to `NAME.mended`, checked, and renamed over `NAME`. A `NAME.mended` left by a
+///    kill is written again; one beside a `NAME` that needs no mending is moved to
+///    `character-backups`. A missing `NAME` stays missing: the player deleted it.
 ///
 /// So no readable save is ever deleted, and a kill after any step leaves files that a
 /// second run finishes. A crash save can be readable and wrong, which no check can
 /// tell, so every one installed is reported with where the save it replaced is kept.
+/// Step 4 reads every save in `players.d`: some 20 to 30 ms for the 1,391 in the repository's
+/// `lib/`, most of it to open the files.
 pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     let lib = dir.join("lib");
     let mut names = std::collections::BTreeSet::new();
@@ -420,7 +444,168 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
             lib.display()
         ))?;
     }
+
+    // Step 4, for every character, after steps 1 to 3 for all.
+    let mut cut = std::collections::BTreeSet::new();
+    let mut letters = entries(&players)?;
+    letters.sort();
+    for letter in letters {
+        let folder = players.join(&letter);
+        if !fs::metadata(&folder).is_ok_and(|m| m.is_dir()) {
+            continue;
+        }
+        for file in entries(&folder)? {
+            if let Some(name) = file.strip_suffix(MENDED) {
+                cut.insert((letter.clone(), name.to_string()));
+            } else if !file.contains('.')
+                // A file that cannot be read cannot be mended either.
+                && save_bytes(&folder.join(&file))
+                    .is_ok_and(|b| b.is_some_and(|b| crate::saves::cut_off(&b).is_some()))
+            {
+                cut.insert((letter.clone(), file));
+            }
+        }
+    }
+    // Gathered before any save is mended, so that a mended one never counts.
+    let mut evidence = None;
+    for (letter, name) in cut {
+        mend_character(dir, &lib, &letter, &name, &mut evidence, &mut recovery).context(
+            format_args!("mending the save of {letter}/{name} in {}", lib.display()),
+        )?;
+    }
     Ok(recovery)
+}
+
+/// Beside `NAME`, where step 4 writes the mended save.
+const MENDED: &str = ".mended";
+
+/// Step 4 of [`recover_saves`] for one character. `evidence` is gathered the first time
+/// that it is needed.
+fn mend_character(
+    dir: &Path,
+    lib: &Path,
+    letter: &str,
+    name: &str,
+    evidence: &mut Option<crate::mend::Evidence>,
+    recovery: &mut Recovery,
+) -> io::Result<()> {
+    let character = format!("{letter}/{name}");
+    let folder = lib.join("players.d").join(letter);
+    let live = folder.join(name);
+    let mended = folder.join(format!("{name}{MENDED}"));
+    let leftover = fs::symlink_metadata(&mended).is_ok();
+    let what = format!("players.d/{character}{MENDED}");
+    let set_aside_leftover = |recovery: &mut Recovery| -> io::Result<()> {
+        if leftover {
+            let kept = crate::backups::set_aside(dir, name, &mended)?;
+            recovery.set_aside.push((what, kept));
+        }
+        Ok(())
+    };
+    let Some(damaged) = save_bytes(&live)? else {
+        // A missing NAME: the player deleted the character.
+        return set_aside_leftover(recovery);
+    };
+    let Some(cut) = crate::saves::cut_off(&damaged) else {
+        // Readable, or damaged in some other way.
+        return set_aside_leftover(recovery);
+    };
+    let gods_copy = lib.join("gods.d").join(letter).join(name);
+    if readable(&gods_copy) {
+        // A login of the god would copy NAME over it, before it refuses NAME.
+        let kept = crate::backups::copy_once(dir, name, &gods_copy)?;
+        recovery.unreadable.retain(|c| *c != character);
+        recovery.gods_copies.push((character, kept));
+        return set_aside_leftover(recovery);
+    }
+    if crate::mend::needs_evidence(&cut) && evidence.is_none() {
+        *evidence = Some(gather_evidence(&lib.join("players.d"))?);
+    }
+    let none = crate::mend::Evidence::default();
+    let Some(mending) = crate::mend::mend(&damaged, &cut, evidence.as_ref().unwrap_or(&none))
+    else {
+        // The mended save would not check, which would be a fault in tw: NAME stays.
+        if !recovery.unreadable.contains(&character) {
+            recovery.unreadable.push(character);
+        }
+        return set_aside_leftover(recovery);
+    };
+
+    // A copy, not a rename: if tw is killed before the rename below, NAME is still there,
+    // and the next start mends it again.
+    let kept = crate::backups::copy_once(dir, name, &live)?;
+    if leftover {
+        fs::remove_file(&mended)?;
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&mended)?;
+    file.set_permissions(fs::metadata(&live)?.permissions())?;
+    file.write_all(&mending.save)?;
+    file.sync_all()?;
+    drop(file);
+    if !readable(&mended) {
+        return Err(io::Error::other(format!(
+            "{} did not check as exact once written",
+            mended.display()
+        )));
+    }
+    fs::rename(&mended, &live)?;
+    // The rename has happened. Failing to flush the directory entry does not undo it.
+    let _ = File::open(&folder).and_then(|f| f.sync_all());
+    recovery.unreadable.retain(|c| *c != character);
+    recovery.mended.push(Mended {
+        character,
+        back: mending.back,
+        kept,
+    });
+    Ok(())
+}
+
+/// The whole objects of every save in `players`, to complete a cut one from.
+fn gather_evidence(players: &Path) -> io::Result<crate::mend::Evidence> {
+    let mut evidence = crate::mend::Evidence::default();
+    for letter in fs::read_dir(players)? {
+        let letter = letter?;
+        if !letter.file_type()?.is_dir() {
+            continue;
+        }
+        for file in fs::read_dir(letter.path())? {
+            let file = file?;
+            if file.file_name().as_encoded_bytes().contains(&b'.') {
+                continue;
+            }
+            if let Some(bytes) = save_bytes(&file.path())? {
+                evidence.add(&bytes);
+            }
+        }
+    }
+    Ok(evidence)
+}
+
+/// The contents of `path` if it is a file, not a link, and no longer than any save.
+/// One open and one fstat(2): step 4 calls this for every save at every start.
+fn save_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let mut file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        // A link.
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > crate::saves::MAX_SAVE_LEN {
+        return Ok(None);
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    io::Read::read_to_end(&mut file, &mut bytes)?;
+    Ok(Some(bytes))
 }
 
 /// The names in `dir` that are valid UTF-8; none if it does not exist.
@@ -688,6 +873,11 @@ mod tests {
         save[..save.len() - 10].to_vec()
     }
 
+    /// Damaged in a way that step 4 does not mend: a byte too many.
+    fn grown(save: &[u8]) -> Vec<u8> {
+        [save, &[0]].concat()
+    }
+
     #[test]
     fn killed_between_the_renames_restores_the_newest_save() {
         let (newer, older) = (save("newer"), save("older"));
@@ -755,8 +945,8 @@ mod tests {
     #[test]
     fn an_unreadable_save_without_a_readable_copy_stays() {
         let x = save("x");
-        let (_tmp, run, r) = recover(&[("alice", &cut(&x)), ("alice.bak", b"junk")]);
-        assert_eq!(players(&run), [file("alice", &cut(&x))]);
+        let (_tmp, run, r) = recover(&[("alice", &grown(&x)), ("alice.bak", b"junk")]);
+        assert_eq!(players(&run), [file("alice", &grown(&x))]);
         assert_eq!(kept(&run), [file("alice.1", b"junk")]);
         assert_eq!(r.unreadable, ["a/alice"]);
     }
@@ -878,6 +1068,158 @@ mod tests {
         assert_eq!(r, Recovery::default());
     }
 
+    /// alice's save cut inside its second object, after "a l" of "a long sword", and what
+    /// step 4 makes of it: the sword back in the inventory, and no aliases.
+    fn cut_and_mended() -> (Vec<u8>, Vec<u8>) {
+        let whole = save("x");
+        let aliases_at = u32::from_le_bytes(whole[16..20].try_into().unwrap()) as usize;
+        let objects = crate::saves::cut_off(&whole[..aliases_at]).unwrap().objects;
+        let second = objects[1].start;
+        let damaged = whole[..second + crate::saves::OBJECT_FIXED + 6 + 4].to_vec();
+        let mut mended = whole[..aliases_at].to_vec();
+        let place = second + crate::saves::object_place(&whole[second..]).unwrap();
+        mended[place..place + 6].copy_from_slice(&[0xff, 0xff, 0, 0, 2, 0]);
+        mended.push(0);
+        assert_eq!(crate::saves::check(&mended), Ok(()));
+        (damaged, mended)
+    }
+
+    /// `recover`, with bob's save in players.d/b to complete alice's sword from, and
+    /// `god` as gods.d/a/alice.
+    fn mend_case(files: &[(&str, &[u8])], god: Option<&[u8]>) -> (TempDir, PathBuf, Recovery) {
+        let tmp = TempDir::new("mend");
+        let run = tmp.path().join("run");
+        let rt = prepare(&source(&tmp), &run, Use::Serve).unwrap();
+        fs::remove_file(rt.lib.join("players.d/a/alice")).unwrap();
+        fs::write(rt.lib.join("players.d/b/bob"), save("bob")).unwrap();
+        for (name, contents) in files {
+            fs::write(rt.lib.join("players.d/a").join(name), contents).unwrap();
+        }
+        if let Some(god) = god {
+            fs::write(rt.lib.join("gods.d/a/alice"), god).unwrap();
+        }
+        let again = prepare(&source(&tmp), &run, Use::Serve).unwrap();
+        (tmp, again.dir, again.recovery)
+    }
+
+    #[test]
+    fn a_cut_off_save_is_mended_and_the_damaged_file_kept() {
+        let (damaged, mended) = cut_and_mended();
+        let (tmp, run, r) = mend_case(&[("alice", &damaged)], None);
+        assert_eq!(players(&run), [file("alice", &mended)]);
+        assert_eq!(kept(&run), [file("alice.1", &damaged)]);
+        let back = crate::mend::Back {
+            objects_were: Some(2),
+            objects_back: 2,
+            completed: Some(crate::mend::Completed {
+                short: "a long sword".to_string(),
+                from: 1,
+            }),
+            aliases_were: None,
+            aliases_back: 0,
+        };
+        let kept_as = run.join("character-backups/alice.1");
+        let expected = [Mended {
+            character: "a/alice".to_string(),
+            back,
+            kept: kept_as,
+        }];
+        assert_eq!(r.mended, expected);
+        assert!(r.unreadable.is_empty() && r.set_aside.is_empty());
+        // Mended once: the next start finds nothing to do.
+        let r = prepare(&source(&tmp), &run, Use::Serve).unwrap().recovery;
+        assert_eq!(r, Recovery::default());
+    }
+
+    #[test]
+    fn a_mending_killed_part_way_is_finished_by_the_next_start() {
+        let (damaged, mended) = cut_and_mended();
+        // Killed after the copy, as NAME.mended was being written.
+        let tmp = TempDir::new("mend-killed");
+        let run = tmp.path().join("run");
+        let rt = prepare(&source(&tmp), &run, Use::Serve).unwrap();
+        let alice = rt.lib.join("players.d/a/alice");
+        fs::write(&alice, &damaged).unwrap();
+        fs::write(rt.lib.join("players.d/b/bob"), save("bob")).unwrap();
+        crate::backups::copy(&rt.dir, "alice", &alice).unwrap();
+        fs::write(alice.with_extension("mended"), &mended[..100]).unwrap();
+        let r = prepare(&source(&tmp), &run, Use::Serve).unwrap().recovery;
+        assert_eq!(players(&rt.dir), [file("alice", &mended)]);
+        // The same copy is not kept twice.
+        assert_eq!(kept(&rt.dir), [file("alice.1", &damaged)]);
+        assert_eq!(r.mended.len(), 1);
+        assert!(r.set_aside.is_empty());
+    }
+
+    #[test]
+    fn a_leftover_mended_file_beside_a_save_that_needs_none_is_set_aside() {
+        let x = save("x");
+        let (_tmp, run, r) = mend_case(&[("alice", &x), ("alice.mended", &x)], None);
+        assert_eq!(players(&run), [file("alice", &x)]);
+        assert_eq!(kept(&run), [file("alice.1", &x)]);
+        assert_eq!(r.set_aside[0].0, "players.d/a/alice.mended");
+        assert!(r.mended.is_empty());
+    }
+
+    #[test]
+    fn a_deleted_character_is_not_mended() {
+        let (damaged, mended) = cut_and_mended();
+        // As a kill while NAME.mended was written leaves it, had the player then deleted the
+        // character: a half-written NAME.mended, itself cut off, and the copy of NAME.
+        let half = &mended[..mended.len() - 5];
+        let tmp = TempDir::new("mend-deleted");
+        let run = tmp.path().join("run");
+        let rt = prepare(&source(&tmp), &run, Use::Serve).unwrap();
+        fs::remove_file(rt.lib.join("players.d/a/alice")).unwrap();
+        fs::write(rt.lib.join("players.d/a/alice.mended"), half).unwrap();
+        let backups = rt.dir.join(crate::backups::FOLDER);
+        fs::create_dir(&backups).unwrap();
+        fs::write(backups.join("alice.1"), &damaged).unwrap();
+        let r = prepare(&source(&tmp), &run, Use::Serve).unwrap().recovery;
+        assert_eq!(players(&rt.dir), []);
+        assert_eq!(
+            kept(&rt.dir),
+            [file("alice.1", &damaged), file("alice.2", half)]
+        );
+        assert!(r.mended.is_empty() && r.unreadable.is_empty());
+        // Nor is a save damaged in another way: here, its version.
+        let mut other = damaged.clone();
+        other[4] = 32;
+        let (_tmp, run, r) = mend_case(&[("alice", &other)], None);
+        assert_eq!(players(&run), [file("alice", &other)]);
+        assert!(r.mended.is_empty() && kept(&run).is_empty());
+    }
+
+    #[test]
+    fn a_readable_copy_comes_first() {
+        let (damaged, _) = cut_and_mended();
+        let older = save("older");
+        let (_tmp, run, r) = mend_case(&[("alice", &damaged), ("alice.bak", &older)], None);
+        assert_eq!(players(&run), [file("alice", &older)]);
+        assert_eq!(kept(&run), [file("alice.1", &damaged)]);
+        assert!(r.mended.is_empty());
+    }
+
+    #[test]
+    fn a_god_whose_copy_in_gods_d_is_readable_is_left_for_the_owner() {
+        let (damaged, _) = cut_and_mended();
+        let god = save("god");
+        let (tmp, run, r) = mend_case(&[("alice", &damaged)], Some(&god));
+        assert_eq!(players(&run), [file("alice", &damaged)]);
+        assert_eq!(kept(&run), [file("alice.1", &god)]);
+        let kept_as = run.join("character-backups/alice.1");
+        assert_eq!(r.gods_copies, [("a/alice".to_string(), kept_as.clone())]);
+        assert!(r.mended.is_empty() && r.unreadable.is_empty());
+        // Said again at each start, with no second copy.
+        let r = prepare(&source(&tmp), &run, Use::Serve).unwrap().recovery;
+        assert_eq!(r.gods_copies, [("a/alice".to_string(), kept_as)]);
+        assert_eq!(kept(&run).len(), 1);
+        // A copy in gods.d that is cut off too does not count.
+        let (_tmp, run, r) = mend_case(&[("alice", &damaged)], Some(&damaged));
+        assert_eq!(r.mended.len(), 1);
+        assert_eq!(fs::read(run.join("lib/gods.d/a/alice")).unwrap(), damaged);
+    }
+
     #[test]
     fn a_run_dir_made_by_an_older_tw_keeps_every_shipped_save() {
         // What tw serve made before recovery existed: lib/ with the shipped players.d and
@@ -905,12 +1247,61 @@ mod tests {
 
         let rt = prepare(Path::new("/nonexistent"), &run, Use::Serve).unwrap();
         assert!(!rt.created);
-        assert_eq!(tree(&rt.lib), before, "every shipped file is as it was");
+        // No assert_eq on saves: a failure would print password hashes.
+        let after = tree(&rt.lib);
+        let changed: Vec<&String> = before
+            .keys()
+            .filter(|f| after.get(*f) != before.get(*f))
+            .collect();
+        let cut = ["players.d/k/krin", "players.d/m/maxx"];
+        assert!(
+            changed == cut && after.len() == before.len(),
+            "changed: {changed:?}"
+        );
         assert!(!bak.exists());
-        assert_eq!(rt.recovery.set_aside.len(), 1);
-        assert_eq!(rt.recovery.set_aside[0].0, format!("{name}.bak"));
-        assert!(rt.recovery.unreadable.is_empty() && rt.recovery.restored.is_empty());
+        let r = &rt.recovery;
+        assert_eq!(r.set_aside.len(), 1);
+        assert_eq!(r.set_aside[0].0, format!("{name}.bak"));
+        assert!(r.unreadable.is_empty() && r.restored.is_empty() && r.gods_copies.is_empty());
         assert!(rt.lib.join("gods.d/z").is_dir() && rt.lib.join("panic.d").is_dir());
+
+        // The two saves that were cut off are mended: exact, and the same up to the cut.
+        let said: Vec<String> = r
+            .mended
+            .iter()
+            .map(|m| format!("{}: {}", m.character, m.back))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "k/krin: 58 of its 67 items are back, 9 items and its aliases are lost. The \
+                 item that the cut went through, a scroll of recall, is completed from the 919 \
+                 whole ones like it",
+                "m/maxx: 45 of its 48 items are back, 3 items and its aliases are lost. The \
+                 item that the cut went through, A Golden crown, is completed from the 1 whole \
+                 one like it",
+            ]
+        );
+        for (m, file) in r.mended.iter().zip(cut) {
+            let (damaged, mended) = (&before[file], &after[file]);
+            assert!(
+                fs::read(&m.kept).unwrap() == *damaged,
+                "{file} is kept as it was"
+            );
+            assert!(crate::saves::check(mended).is_ok(), "{file} is exact");
+            let objects_at = u32::from_le_bytes(damaged[12..16].try_into().unwrap()) as usize;
+            assert!(mended[..16] == damaged[..16], "{file}: header");
+            assert!(
+                mended[20..objects_at] == damaged[20..objects_at],
+                "{file}: player"
+            );
+            let whole = crate::saves::cut_off(damaged).unwrap().objects;
+            let last = whole.last().unwrap().end;
+            assert!(
+                mended[objects_at + 2..last] == damaged[objects_at + 2..last],
+                "{file}"
+            );
+        }
     }
 
     /// Every file under `root`, by path relative to it, with its contents.
