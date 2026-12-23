@@ -2,7 +2,7 @@
 
 | File | What it covers |
 |---|---|
-| `save.spock` | Saving one character: the order of file operations, a crash between any two of them, saves made during a crash, and what `tw` recovers before each start |
+| `save.spock` | Saving one character: the order of file operations, a crash between any two of them, saves made during a crash, and what `tw` recovers or mends before each start |
 | `supervisor.spock` | `tw serve`: one server per directory, restarts, stopping, and the memory limit |
 | `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
@@ -15,6 +15,11 @@ A server that crashes saves everyone from memory that the bug may have damaged. 
 format finds a save that cannot be read, but not one that reads well and is wrong. So `tw` never
 replaces a save with a crash-time one without keeping the previous save. The recovery rule is at
 the top of `save.spock`, and `limit_wrong_save_goes_live` shows why the copy is needed.
+
+A save that was cut off at the end, as two of the historical ones are, is mended only when the
+character has no readable copy, and the damaged file is kept. A god's copy in `gods.d` counts as
+one, and a login of the god would overwrite it with the damaged file: `bug_gods_copy_not_kept`
+and `limit_gods_copy_lost_without_tw` show why `tw` keeps a copy of it too.
 
 ## Check everything
 
@@ -42,6 +47,7 @@ everystate conform -trace RUN.jsonl -config Recording.cfg Login.tla   # in spec/
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.
+`trace_fixed_cut` is for a recording that starts from a save that was cut off.
 A login recording calls its connections `you` and `other`, and its characters `ann` and `bob`.
 
 ## Drive the real `tw` from the model

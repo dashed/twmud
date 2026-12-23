@@ -4,9 +4,9 @@
 // the original source, commit 8ed2c2a, unless they name a Rust file.
 //
 // Four files matter: players.d/x/NAME ("live", the only one a login reads), NAME.tmp, NAME.bak
-// and gods.d/x/NAME. The fixed design adds two that the server never loads: panic.d/NAME
-// ("crash") and the numbered copies in DIR/character-backups ("kept"). Every file operation is
-// one step, and the server can be killed between any two.
+// and gods.d/x/NAME. The fixed design adds three that the server never loads: panic.d/NAME
+// ("crash"), NAME.mended ("mended", see step 4) and the numbered copies in DIR/character-backups
+// ("kept"). Every file operation is one step, and the server can be killed between any two.
 //
 // A crash the server notices (SIGSEGV and friends) is different from a kill: its handler,
 // panic_save (act.other.c:1522), saves everyone again and only then aborts. It saves from memory
@@ -19,6 +19,11 @@
 // wears before it writes, and puts it back afterwards (db.player.c:1249 to :1354), so a crash save
 // of that character would be readable and without its equipment. The fixed panic_save skips it.
 //
+// A save can also be cut off at the end, as k/krin and m/maxx in lib/players.d are: the header
+// and the player section are whole, and the file stops inside the items or the aliases. No login
+// can use it, but most of it can be given back: "mended" below. A mended save is readable, and
+// has lost the items and aliases after the cut. So it may only go live when nothing better exists.
+//
 // The recovery rule that `tw` follows before every start of the server, holding the directory
 // lock, for each character. "Readable" means that it checks as exact.
 //   1. NAME is missing or unreadable, and NAME.tmp, or else NAME.bak, is readable: that one becomes
@@ -29,8 +34,14 @@
 //      Otherwise panic.d/NAME moves to character-backups.
 //   3. A readable NAME.tmp moves to character-backups. An unreadable one is deleted, or moves too if
 //      the character has no readable save.
+//   4. NAME is still unreadable, and only because it was cut off. If gods.d/x/NAME is readable, it
+//      is copied to character-backups and NAME stays as it is: the owner chooses. Otherwise NAME
+//      is copied to character-backups, unless the same file is there already, the mended save is
+//      written to NAME.mended, checked, and renamed over NAME. A NAME.mended that a kill left is
+//      written again; one beside a NAME that needs no mending moves to character-backups.
 // So recovery never deletes a readable save, and it may be killed after any step and run again.
 // In step 2 a missing NAME means that the player deleted the character: it must stay deleted.
+// So it does in step 4, which only ever mends NAME itself.
 // A NAME.bak beside a readable NAME is moved, not deleted: NAME may be what an unpatched server
 // saved in a crash, readable and wrong, and then NAME.bak is the last good save.
 //
@@ -38,8 +49,11 @@
 //   live   SaveChar's two renames, login never writes it, DelChar removes it, recovery replaces it
 //   tmp    SaveChar opens and fills it, a rename consumes it, recovery deletes it
 //   bak    SaveChar's first rename makes it, SaveChar unlinks it twice, recovery consumes it
-//   god    `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it
+//   god    `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it.
+//          LoadChar reads only the player section when the name is typed, so it copies a save
+//          that was cut off too, and only then refuses the login (compat/0015)
 //   crash  only the fixed panic_save, by renaming panic.d/NAME.tmp, recovery consumes it
+//   mended only recovery's step 4, which fills it and renames it over NAME
 //   kept   only recovery, which adds and never removes
 //
 // Left out: panic.d/NAME.tmp, which nothing ever reads, the same interrupted save in the
@@ -47,7 +61,8 @@
 // so a machine that loses power can still lose data that a killed process cannot), a copy that
 // is itself killed, two characters at once (they share no files), eqlist.d, which no login
 // reads, and a kill inside DelChar, which removes the god backup before the live file, so that a
-// character can be left with no backup.
+// character can be left with no backup. What a mending gives back, item by item, is not here:
+// runner/src/mend.rs and its tests check that. Nor is the owner, who may copy files by hand.
 
 // true: rename NAME.tmp over NAME in one step. false: the original order, by way of NAME.bak.
 const ATOMIC_REPLACE: Bool;
@@ -81,6 +96,33 @@ const LEFTOVERS: Bool;
 const GOD: Bool;
 // How many times the character is saved in one run of the model.
 const SAVES: Nat;
+// true: the save may already be cut off at the end when `tw` first sees it.
+const CUT: Bool;
+// true: recovery mends a save that was cut off (step 4).
+const MEND: Bool;
+// How step 4 is done: as `tw` does it, or one deliberate mistake.
+const MENDING: Mending;
+
+type Mending =
+    | Design
+    // NAME is moved to character-backups instead of copied, as step 1 does with an unreadable one.
+    | MoveCut
+    // NAME is not copied at all.
+    | NoCopy
+    // Step 4 comes first, before steps 1 to 3.
+    | First
+    // gods.d/x/NAME is not looked at.
+    | BesideGodsCopy
+    // A readable gods.d/x/NAME is left where it is, and not copied.
+    | GodsCopyNotKept
+    // An interrupted mending is finished from the copy in character-backups, whatever NAME is.
+    | FromKept
+    // The mended save is renamed over NAME unchecked, and the code that writes it is wrong.
+    | Unchecked
+    // The mended save is written to NAME.tmp, as the server writes a save.
+    | InTmp
+    // A copy of NAME in character-backups is taken to mean that the mending is done.
+    | DoneIfKept
 
 type Ver = 0..=SAVES;
 
@@ -99,6 +141,10 @@ type File =
     | Save(Ver)
     // Readable but wrong. The model can tell this from Save. The programs cannot.
     | Wrong(Ver)
+    // Cut off at the end, after the player section: unreadable, and can be mended.
+    | Cut(Ver)
+    // What step 4 makes of Cut(v): readable, without what came after the cut.
+    | Mended(Ver)
 
 // Where the server is. A trace cannot see this, so traces leave it out.
 type Pc =
@@ -122,6 +168,11 @@ type Pc =
     | Restored
     | Kept
     | Settled
+    // Step 3 is over. In step 4: NAME copied aside, NAME.mended opened, and written.
+    | Cleaned
+    | CutKept
+    | MendOpened
+    | MendWritten
     | Ready
 
 struct State {
@@ -149,9 +200,30 @@ struct State {
     #good: File,
     // The last thing that happened was a save that reported success.
     #returned: Bool,
+    mended: File,
+    // The save that was cut off, once character-backups has a copy of it.
+    kept_cut: File,
+    // The save that was cut off, when the character first had it.
+    #cut: File,
+    // A readable gods.d copy beside a save that was cut off, for the owner to choose.
+    #choice: File,
+    // How many times a mended save went live, and whether one ever did where it should not.
+    #mends: 0..=2,
+    #hid: Bool,
+    #counted_whole: Bool,
 }
 
 fn readable(file: File) -> Bool {
+    match file {
+        Save(_) => true,
+        Wrong(_) => true,
+        Mended(_) => true,
+        _ => false,
+    }
+}
+
+// Readable, and nothing lost: what a save of the server is.
+fn intact(file: File) -> Bool {
     match file {
         Save(_) => true,
         Wrong(_) => true,
@@ -159,21 +231,41 @@ fn readable(file: File) -> Bool {
     }
 }
 
+fn is_cut(file: File) -> Bool {
+    match file {
+        Cut(_) => true,
+        _ => false,
+    }
+}
+
+fn is_mended(file: File) -> Bool {
+    match file {
+        Mended(_) => true,
+        _ => false,
+    }
+}
+
+fn version(file: File) -> Int {
+    match file {
+        Save(v) => v,
+        Wrong(v) => v,
+        Cut(v) => v,
+        Mended(v) => v,
+        _ => -1,
+    }
+}
+
 // Whether a readable file was written after another, which the programs tell by the times on the
 // files. Anything readable counts as newer than something unreadable.
 fn newer(file: File, other: File) -> Bool {
+    readable(file) && (!readable(other) || version(file) > version(other))
+}
+
+// What step 4 makes of a save that was cut off.
+fn mend(file: File) -> File {
     match file {
-        Save(a) => match other {
-            Save(b) => a > b,
-            Wrong(b) => a > b,
-            _ => true,
-        },
-        Wrong(a) => match other {
-            Save(b) => a > b,
-            Wrong(b) => a > b,
-            _ => true,
-        },
-        _ => false,
+        Cut(v) => Mended(v),
+        _ => Torn,
     }
 }
 
@@ -210,6 +302,13 @@ impl State {
             #floor: live,
             #good: live,
             #returned: false,
+            mended: Absent,
+            kept_cut: Absent,
+            #cut: Absent,
+            #choice: Absent,
+            #mends: 0,
+            #hid: false,
+            #counted_whole: false,
         }
     }
 
@@ -234,12 +333,28 @@ impl State {
             #floor: Save(0),
             #good: Save(0),
             #returned: false,
+            mended: Absent,
+            kept_cut: Absent,
+            #cut: Absent,
+            #choice: Absent,
+            #mends: 0,
+            #hid: false,
+            #counted_whole: false,
         };
-        let made = one_of(if DAMAGE { {Save(1), Wrong(1), Torn} } else { {Save(1)} });
+        let made = one_of(
+            if DAMAGE && CUT {
+                {Save(1), Wrong(1), Torn, Cut(1)}
+            } else if DAMAGE {
+                {Save(1), Wrong(1), Torn}
+            } else {
+                {Save(1)}
+            },
+        );
         any {
             State {
                 ..whole,
                 live: made,
+                #cut: if is_cut(made) { made } else { Absent },
             },
             State {
                 ..whole,
@@ -249,8 +364,40 @@ impl State {
         }
     }
 
+    // A character whose save was cut off before this `tw` started, as krin and maxx were. A god's
+    // gods.d copy may be cut off too, or have been made before the damage and be readable.
+    action init_cut() -> State {
+        require CUT;
+        let god = one_of(if GOD { {Cut(0), Save(0)} } else { {Absent} });
+        State {
+            live: Cut(0),
+            tmp: Absent,
+            bak: Absent,
+            god,
+            crash: Absent,
+            kept: Absent,
+            pc: Left,
+            ver: 0,
+            panicking: false,
+            interrupted: false,
+            deleted: false,
+            wrong: false,
+            // No save was promised that is still whole.
+            #floor: Absent,
+            #good: Absent,
+            #returned: false,
+            mended: Absent,
+            kept_cut: Absent,
+            #cut: Cut(0),
+            #choice: if intact(god) { god } else { Absent },
+            #mends: 0,
+            #hid: false,
+            #counted_whole: false,
+        }
+    }
+
     action start() -> State {
-        any { State::init(), State::init_leftover() }
+        any { State::init(), State::init_leftover(), State::init_cut() }
     }
 
     // ---- SaveChar -------------------------------------------------------------------------
@@ -538,12 +685,13 @@ impl State {
     // ---- The server dies -------------------------------------------------------------------
 
     fn running(self) -> Bool {
-        !(self.pc in {Dead, Left, Restored, Kept, Settled, Ready})
+        !(self.pc in {Dead, Left, Ready} || self.recovering())
     }
 
-    // SIGKILL: a second Ctrl-C, the memory limit, or the machine. Nothing more runs.
+    // SIGKILL: a second Ctrl-C, the memory limit, or the machine. Nothing more runs. A server
+    // that refuses the character, whose save was cut off, can only be stopped.
     action kill(self) -> State {
-        require self.running();
+        require self.running() || self.pc == Ready && is_cut(self.live);
         Self {
             ..self,
             pc: Dead,
@@ -601,16 +749,19 @@ impl State {
         RESTORE && (if REPLACE_DAMAGED { !readable(self.live) } else { self.live == Absent })
     }
 
-    // Any NAME.bak is left for the next action.
+    // Any NAME.bak is left for the next action. NAME, if there is one, is moved aside first.
     action restore_tmp(self) -> State {
         require self.pc in {Dead, Left};
         require self.needs_restoring();
         require readable(self.tmp);
         Self {
-            ..self,
+            ..self.keep_live_cut(),
             live: self.tmp,
             tmp: Absent,
             pc: Dead,
+            #hid: self.#hid || self.hides(self.tmp),
+            #mends: if is_mended(self.tmp) { self.counted_mending() } else { self.#mends },
+            #counted_whole: self.#counted_whole || is_mended(self.tmp),
         }
     }
 
@@ -626,10 +777,11 @@ impl State {
         require self.pc in {Dead, Left};
         require self.bak_is_needed();
         Self {
-            ..self,
+            ..self.keep_live_cut(),
             live: self.bak,
             bak: Absent,
             pc: Restored,
+            #hid: self.#hid || self.hides(self.bak),
         }
     }
 
@@ -712,10 +864,187 @@ impl State {
     // Step 3.
     action delete_tmp(self) -> State {
         require self.pc == Settled;
-        Self {
+        let after = Self {
             ..self.keep(self.tmp),
             tmp: Absent,
+        };
+        if MEND {
+            Self {
+                ..after,
+                pc: Cleaned,
+            }
+        } else {
+            after.recovered()
+        }
+    }
+
+    // Step 4. NAME was cut off, and gods.d has no readable copy, which the next login of a god
+    // would replace with the mended save.
+    fn wants_mending(self) -> Bool {
+        MEND
+        && MENDING != First
+        && (
+            is_cut(self.live)
+            || MENDING == FromKept && is_cut(self.kept_cut) && !readable(self.live)
+        )
+        && (MENDING == BesideGodsCopy || !(GOD && intact(self.god)))
+    }
+
+    // What is mended: NAME, or in a deliberate mistake the copy of it in character-backups.
+    fn cut_source(self) -> File {
+        if is_cut(self.live) { self.live } else { self.kept_cut }
+    }
+
+    // A copy, unless the same file is there already. A deliberate mistake moves NAME instead.
+    action keep_cut(self) -> State {
+        require self.pc == Cleaned;
+        require self.wants_mending();
+        require is_cut(self.live) && self.kept_cut != self.live;
+        require MENDING != NoCopy;
+        Self {
+            ..self.keep_live_cut(),
+            live: if MENDING == MoveCut { Absent } else { self.live },
+            pc: CutKept,
+        }
+    }
+
+    action skip_keep_cut(self) -> State {
+        require self.pc == Cleaned;
+        require self.wants_mending();
+        require !is_cut(self.live) || self.kept_cut == self.live || MENDING == NoCopy;
+        if MENDING == DoneIfKept && self.kept_cut != Absent {
+            self.recovered()
+        } else {
+            Self {
+                ..self,
+                pc: CutKept,
+            }
+        }
+    }
+
+    // NAME.mended is created, or emptied if a kill left one. A deliberate mistake uses NAME.tmp.
+    action open_mended(self) -> State {
+        require self.pc == CutKept;
+        if MENDING == InTmp {
+            Self {
+                ..self,
+                tmp: Torn,
+                pc: MendOpened,
+            }
+        } else {
+            Self {
+                ..self,
+                mended: Torn,
+                pc: MendOpened,
+            }
+        }
+    }
+
+    // Filled in and flushed to the disk.
+    action write_mended(self) -> State {
+        require self.pc == MendOpened;
+        let made = match self.cut_source() {
+            Cut(v) => if MENDING == Unchecked { Cut(v) } else { Mended(v) },
+            _ => Torn,
+        };
+        if MENDING == InTmp {
+            Self {
+                ..self,
+                tmp: made,
+                pc: MendWritten,
+            }
+        } else {
+            Self {
+                ..self,
+                mended: made,
+                pc: MendWritten,
+            }
+        }
+    }
+
+    // Checked as exact, and renamed over NAME.
+    action use_mended(self) -> State {
+        require self.pc == MendWritten;
+        let file = if MENDING == InTmp { self.tmp } else { self.mended };
+        require MENDING == Unchecked || readable(file);
+        Self {
+            ..self.recovered(),
+            live: file,
+            tmp: if MENDING == InTmp { Absent } else { self.tmp },
+            mended: if MENDING == InTmp { self.mended } else { Absent },
+            #hid: self.#hid || self.hides(file),
+            #mends: self.counted_mending(),
+        }
+    }
+
+    // Nothing to mend. A readable gods.d copy beside a NAME that was cut off is kept first: a
+    // login of the god would replace it with the cut-off save.
+    fn gods_copy_to_keep(self) -> Bool {
+        MEND
+        && MENDING != GodsCopyNotKept
+        && is_cut(self.live)
+        && GOD
+        && intact(self.god)
+        && !good_since(self.kept, self.god)
+    }
+
+    action keep_gods_copy(self) -> State {
+        require self.pc == Cleaned;
+        require !self.wants_mending();
+        require self.gods_copy_to_keep();
+        self.keep(self.god).recovered()
+    }
+
+    action skip_mend(self) -> State {
+        require self.pc == Cleaned;
+        require !self.wants_mending();
+        require !self.gods_copy_to_keep();
+        self.recovered()
+    }
+
+    // A deliberate mistake: step 4, all at once, before step 1.
+    action mend_before_restoring(self) -> State {
+        require MEND && MENDING == First;
+        require self.pc in {Dead, Left};
+        require is_cut(self.live);
+        Self {
+            ..self.keep_live_cut(),
+            live: mend(self.live),
+            #hid: self.#hid || self.hides(mend(self.live)),
+            #mends: self.counted_mending(),
+        }
+    }
+
+    fn recovered(self) -> State {
+        Self {
+            ..self,
             pc: Ready,
+        }
+    }
+
+    fn recovering(self) -> Bool {
+        self.pc in {Restored, Kept, Settled, Cleaned, CutKept, MendOpened, MendWritten}
+    }
+
+    // Whether `file`, going live in step 1 or 4, is a mended save where it should not be: where
+    // NAME was not cut off, or beside something intact that could have been restored instead.
+    fn hides(self, file: File) -> Bool {
+        is_mended(file)
+        && !(
+            is_cut(self.live) && !intact(self.tmp) && !intact(self.bak) && !intact(self.crash)
+            && !(GOD && intact(self.god))
+        )
+    }
+
+    fn counted_mending(self) -> Nat {
+        if self.#mends < 2 { self.#mends + 1 } else { 2 }
+    }
+
+    // NAME, when it was cut off, moves or is copied to character-backups.
+    fn keep_live_cut(self) -> State {
+        Self {
+            ..self,
+            kept_cut: if is_cut(self.live) { self.live } else { self.kept_cut },
         }
     }
 
@@ -733,7 +1062,7 @@ impl State {
 
     // `tw` itself is killed part way through recovery.
     action kill_tw(self) -> State {
-        require self.pc in {Restored, Kept, Settled};
+        require self.recovering();
         Self {
             ..self,
             pc: Dead,
@@ -754,6 +1083,7 @@ impl State {
     // LoadChar opens NAME and nothing else (recept.c:276), and copies a god's file (line 311).
     action login(self) -> State {
         require self.pc == Ready;
+        require !is_cut(self.live);
         let god = if GOD && self.live != Absent { self.live } else { self.god };
         Self {
             ..self,
@@ -765,6 +1095,17 @@ impl State {
                     _ => false,
                 },
             #floor: self.live,
+        }
+    }
+
+    // At the name, LoadChar reads only the player section of a save that was cut off, copies a
+    // god's file, and then the login is refused (compat/0015). Nothing else changes.
+    action login_refused(self) -> State {
+        require self.pc == Ready;
+        require GOD && is_cut(self.live);
+        Self {
+            ..self,
+            god: self.live,
         }
     }
 
@@ -806,9 +1147,18 @@ impl State {
             self.set_crash_save_aside(),
             self.skip_crash_save(),
             self.delete_tmp(),
+            self.keep_cut(),
+            self.skip_keep_cut(),
+            self.open_mended(),
+            self.write_mended(),
+            self.use_mended(),
+            self.keep_gods_copy(),
+            self.skip_mend(),
+            self.mend_before_restoring(),
             self.kill_tw(),
             self.restart(),
             self.login(),
+            self.login_refused(),
             self.second_tw_deletes_tmp(),
         }
     }
@@ -853,6 +1203,43 @@ impl State {
         }
     }
 
+    // A mended save never takes the place of a readable one, or of one that recovery could have
+    // put back: it goes live only where NAME was cut off, and nothing intact was left beside it.
+    fn mending_hides_nothing(self) -> Bool {
+        !self.#hid
+    }
+
+    // The save that was cut off is never lost: it is still NAME, or character-backups has it.
+    fn cut_save_survives(self) -> Bool {
+        self.#cut != Absent ==> self.live == self.#cut || self.kept_cut == self.#cut
+    }
+
+    // A save is mended once at most.
+    fn mended_once(self) -> Bool {
+        self.#mends <= 1
+    }
+
+    // Recovery never takes a mended save for one that the server made, and says so.
+    fn mended_not_counted_as_whole(self) -> Bool {
+        !self.#counted_whole
+    }
+
+    // When recovery is over, a character whose save was cut off has a readable save, unless it
+    // had a readable gods.d copy for the owner to choose. A step property: src/autorun can start
+    // the server after a kill of `tw`, and then nothing is mended until the next `tw`.
+    fn mending_is_finished(self, next: State) -> Bool {
+        self.recovering()
+        && next.pc == Ready
+        && !next.deleted
+        && next.#cut != Absent
+        ==> readable(next.live) || is_cut(next.live) && next.#choice != Absent
+    }
+
+    // That gods.d copy stays where it is, or character-backups has it.
+    fn gods_copy_survives(self) -> Bool {
+        self.#choice != Absent ==> self.god == self.#choice || good_since(self.kept, self.#choice)
+    }
+
     // When a god's save reports success, the backup holds that same save.
     fn god_backup_is_current(self) -> Bool {
         GOD && self.#returned ==> self.god == self.live
@@ -867,7 +1254,7 @@ impl State {
 // ---- The design to ship: both halves ------------------------------------------------------
 
 // C++: rename straight over the live file, copy the god backup afterwards, and keep crash-time
-// saves out of players.d. Rust: the recovery rule at the top of this file.
+// saves out of players.d. Rust: the recovery rule at the top of this file, mending included.
 model fixed {
     const ATOMIC_REPLACE = true;
     const GOD_COPY_LAST = true;
@@ -887,6 +1274,9 @@ model fixed {
     const DIRECT_WRITE = false;
     const GOD = true;
     const SAVES = 3;
+    const CUT = true;
+    const MEND = true;
+    const MENDING = Design;
     init = State::start;
     next = State::next;
     invariants = [
@@ -896,7 +1286,14 @@ model fixed {
         State::good_save_survives,
         State::god_backup_is_current,
         State::deleted_stays_deleted,
+        State::mending_hides_nothing,
+        State::cut_save_survives,
+        State::mended_once,
+        State::mended_not_counted_as_whole,
     ];
+    step_properties = [State::mending_is_finished];
+    // Steps that change no file, and the write of NAME.mended, which `tw` makes with write(2):
+    // the recorder sees only the operations that create, rename or remove a file.
     hidden = [
         State::skip_copy,
         State::skip_unlink_bak,
@@ -905,6 +1302,9 @@ model fixed {
         State::finish_save,
         State::skip_bak,
         State::skip_crash_save,
+        State::skip_keep_cut,
+        State::write_mended,
+        State::skip_mend,
     ];
     deadlock = false;
 }
@@ -920,6 +1320,8 @@ model fixed_cpp_only {
     ..fixed;
     const RESTORE = false;
     const SWEEP_BAK = false;
+    const CUT = false;
+    const MEND = false;
 }
 
 // The C++ half also survives a second `tw` that deletes NAME.tmp under a running server.
@@ -950,6 +1352,8 @@ model bug_cpp_only_after_original {
 // The original save order and startup cleanup, checked one rule at a time.
 model original_loses_character {
     ..fixed;
+    const CUT = false;
+    const MEND = false;
     const ATOMIC_REPLACE = false;
     const GOD_COPY_LAST = false;
     const RESTORE = false;
@@ -963,6 +1367,8 @@ model original_loses_character {
 
 model original_god_backup_is_stale {
     ..fixed;
+    const CUT = false;
+    const MEND = false;
     const ATOMIC_REPLACE = false;
     const GOD_COPY_LAST = false;
     const RESTORE = false;
@@ -1018,11 +1424,24 @@ model trace_original_god {
 model trace_fixed {
     ..fixed_mortal;
     const SAVES = 12;
+    const CUT = false;
 }
 
 model trace_fixed_god {
     ..fixed;
     const SAVES = 12;
+    const CUT = false;
+}
+
+// A recording that starts with a save that was cut off: `tw` mends it, and the server plays it.
+model trace_fixed_cut {
+    ..fixed_mortal;
+    const SAVES = 6;
+}
+
+model trace_fixed_cut_god {
+    ..fixed;
+    const SAVES = 6;
 }
 
 // ---- Half fixes, to show which half does the work --------------------------------------------
@@ -1164,4 +1583,102 @@ model limit_tmp_revives_deleted {
     const STARTS = AsIs;
     invariants = [State::deleted_stays_deleted];
     expect = invariant(State::deleted_stays_deleted);
+}
+
+// ---- Saves that were cut off -----------------------------------------------------------------
+
+// With every start through `tw`, a readable gods.d copy beside a save that was cut off is never
+// lost, although each login that the server refuses copies the cut-off save over it.
+model fixed_gods_copy_is_kept {
+    ..fixed;
+    const STARTS = Recovered;
+    invariants = [State::gods_copy_survives];
+    step_properties = [];
+}
+
+// It is, if src/autorun starts the server after `tw` was killed before it copied the file.
+model limit_gods_copy_lost_without_tw {
+    ..fixed;
+    invariants = [State::gods_copy_survives];
+    step_properties = [];
+    expect = invariant(State::gods_copy_survives);
+}
+
+model bug_gods_copy_not_kept {
+    ..fixed_gods_copy_is_kept;
+    const MENDING = GodsCopyNotKept;
+    expect = invariant(State::gods_copy_survives);
+    step_properties = [];
+}
+
+// Mending before step 1 mends what NAME.bak could replace, and then sets NAME.bak aside.
+model bug_mend_before_restoring {
+    ..fixed_after_original;
+    const MENDING = First;
+    invariants = [State::mending_hides_nothing];
+    expect = invariant(State::mending_hides_nothing);
+    step_properties = [];
+}
+
+// A god's next login copies the mended save over a readable gods.d copy.
+model bug_mend_beside_gods_copy {
+    ..fixed;
+    const MENDING = BesideGodsCopy;
+    invariants = [State::mending_hides_nothing];
+    expect = invariant(State::mending_hides_nothing);
+    step_properties = [];
+}
+
+model bug_cut_save_not_kept {
+    ..fixed_mortal;
+    const MENDING = NoCopy;
+    invariants = [State::cut_save_survives];
+    expect = invariant(State::cut_save_survives);
+    step_properties = [];
+}
+
+// Moved, as step 1 moves an unreadable NAME, a kill before the rename leaves no NAME, and a
+// missing NAME is one that the player deleted.
+model bug_cut_save_moved {
+    ..fixed_mortal;
+    const MENDING = MoveCut;
+    invariants = [];
+    expect = step_property(State::mending_is_finished);
+}
+
+// Finishing an interrupted mending from the copy in character-backups brings back a character
+// that was mended, played and deleted.
+model bug_mend_revives_deleted {
+    ..fixed_mortal;
+    const MENDING = FromKept;
+    invariants = [State::deleted_stays_deleted];
+    expect = invariant(State::deleted_stays_deleted);
+    step_properties = [];
+}
+
+// Without the check, a mended save that is wrong is mended again at the next start.
+model bug_mended_save_not_checked {
+    ..fixed_mortal;
+    const MENDING = Unchecked;
+    invariants = [State::mended_once];
+    expect = invariant(State::mended_once);
+    step_properties = [];
+}
+
+// Written as NAME.tmp and killed before the rename, the mended save is put back by step 1, as a
+// save that the server was making.
+model bug_mended_in_tmp {
+    ..fixed_mortal;
+    const MENDING = InTmp;
+    invariants = [State::mended_not_counted_as_whole];
+    expect = invariant(State::mended_not_counted_as_whole);
+    step_properties = [];
+}
+
+// Killed after the copy, the next start finds the copy and does no more.
+model bug_kept_copy_taken_as_done {
+    ..fixed_mortal;
+    const MENDING = DoneIfKept;
+    invariants = [];
+    expect = step_property(State::mending_is_finished);
 }
