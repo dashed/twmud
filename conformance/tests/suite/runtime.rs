@@ -15,6 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::side_by_side;
 use conformance::playable::{character, named};
+use conformance::save::Save;
 use conformance::{fileops, scratch};
 use ephyra::prelude::*;
 use ephyra::{BoxGen, Source, check_shrinker};
@@ -270,8 +271,10 @@ enum Kept {
     Absent,
     Torn,
     Readable,
+    /// Only the save itself: cut off inside its items, which step 4 of recovery mends.
+    Cut,
 }
-use Kept::{Absent, Readable, Torn};
+use Kept::{Absent, Cut, Readable, Torn};
 
 /// A character's files when `tw` starts.
 #[derive(Clone, Copy, Debug)]
@@ -282,20 +285,27 @@ struct Files {
     crash: Kept,
     /// Whether the crash save is newer than the others.
     crash_is_newer: bool,
+    /// Whether gods.d has a readable copy. Only beside a save that is cut off.
+    god: bool,
 }
 
 impl Files {
     fn all() -> Vec<Files> {
         let mut all = Vec::new();
-        for n in 0..3usize.pow(4) {
-            let copy = |place: u32| [Absent, Torn, Readable][n / 3usize.pow(place) % 3];
-            for crash_is_newer in [false, true] {
+        for n in 0..4 * 3usize.pow(3) {
+            let copy = |place: u32| [Absent, Torn, Readable][n / 4 / 3usize.pow(place - 1) % 3];
+            let live = [Absent, Torn, Readable, Cut][n % 4];
+            for (crash_is_newer, god) in [(false, false), (true, false), (false, true)] {
+                if god && live != Cut {
+                    continue;
+                }
                 all.push(Files {
-                    live: copy(0),
+                    live,
                     tmp: copy(1),
                     bak: copy(2),
                     crash: copy(3),
                     crash_is_newer,
+                    god,
                 });
             }
         }
@@ -314,7 +324,13 @@ impl Files {
         if self.crash == Readable && exists && (found.is_none() || self.crash_is_newer) {
             return Some("crash");
         }
-        found.or((self.live == Torn).then_some("live"))
+        found.or((self.live != Absent).then_some("live"))
+    }
+
+    /// Whether the save that is left is the one that step 4 mends: cut off, with no
+    /// readable copy anywhere.
+    fn mended(self) -> bool {
+        self.winner() == Some("live") && self.live == Cut && !self.god
     }
 }
 
@@ -336,10 +352,23 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
         save.encode()
     };
     let readable: Vec<Vec<u8>> = (0..PLACES.len()).map(save).collect();
+    // The save cut 20 bytes into its last item, and what step 4 makes of it: the items
+    // before, and no aliases. 20 bytes do not say which item it was.
+    let whole = Save::decode(&readable[0]).unwrap();
+    assert!(!whole.objects.is_empty() && !whole.aliases.is_empty());
+    let mended = Save {
+        objects: whole.objects[..whole.objects.len() - 1].to_vec(),
+        aliases: Vec::new(),
+        ..whole.clone()
+    }
+    .encode();
+    let cut = readable[0][..mended.len() - 1 + 20].to_vec();
+    let god = save(9);
     let bytes = |which: usize, copy: Kept| match copy {
         Absent => None,
         Torn => Some(readable[which][..100 + which].to_vec()),
         Readable => Some(readable[which].clone()),
+        Cut => Some(cut.clone()),
     };
     let root = scratch("recover");
     let states = Files::all();
@@ -358,6 +387,10 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
                 file.set_modified(SystemTime::now() - age).unwrap();
             }
         }
+        if files.god {
+            fs::create_dir_all(lib.join("gods.d/p")).unwrap();
+            fs::write(lib.join("gods.d/p").join(NAME), &god).unwrap();
+        }
         fs::write(lib.join("other"), "something else").unwrap();
         // The recorder looks for the character from the current directory.
         let mut command = prepare(&lib, dir, "serve");
@@ -374,11 +407,25 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
             let which = PLACES.iter().position(|(n, _)| *n == name).unwrap();
             bytes(which, copies[which]).unwrap()
         });
+        let winner = if files.mended() {
+            Some(mended.clone())
+        } else {
+            winner
+        };
         for (name, place) in PLACES {
             let expected = if name == "live" { winner.clone() } else { None };
             let found = after.get(place).cloned().flatten();
             assert!(found == expected, "{name} is wrong: {what}");
         }
+        assert!(
+            !after.contains_key(&format!("players.d/p/{NAME}.mended")),
+            "{what}"
+        );
+        let god_copy = after.get(&format!("gods.d/p/{NAME}")).cloned().flatten();
+        assert!(
+            god_copy == files.god.then(|| god.clone()),
+            "gods.d is wrong: {what}"
+        );
         assert_eq!(after["other"].as_deref(), Some(&b"something else"[..]));
         let backups = dir.join("character-backups");
         let kept = if backups.exists() {
@@ -395,6 +442,21 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
                 PLACES[which].0
             );
         }
+        // The file that was cut off is kept too, and so is a copy of the god's.
+        let somewhere = |bytes: &Vec<u8>| {
+            after
+                .values()
+                .chain(kept.values())
+                .any(|f| f.as_ref() == Some(bytes))
+        };
+        assert!(
+            files.live != Cut || somewhere(&cut),
+            "the cut save is lost: {what}"
+        );
+        // When the save is left cut off beside it, which a login of the god would copy over it.
+        let god_kept = kept.values().any(|f| f.as_ref() == Some(&god));
+        let left_cut = files.god && files.winner() == Some("live");
+        assert!(!left_cut || god_kept, "no copy of the god's: {what}");
         killed
     };
     let worker = || {
@@ -402,7 +464,12 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
         while let Some(files) = states.get(next.fetch_add(1, Ordering::Relaxed)) {
             for n in 1.. {
                 let killed = check(*files, &dir, n);
-                for folder in ["lib/players.d/p", "lib/panic.d", "character-backups"] {
+                for folder in [
+                    "lib/players.d/p",
+                    "lib/gods.d/p",
+                    "lib/panic.d",
+                    "character-backups",
+                ] {
                     let _ = fs::remove_dir_all(dir.join(folder));
                 }
                 if !killed {

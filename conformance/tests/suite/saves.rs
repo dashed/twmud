@@ -37,6 +37,82 @@ fn every_truncation_is_reported(input: (Save, u64)) {
     );
 }
 
+/// Cut short after its player section, a file is mended by `tw` to the same character with
+/// the items and aliases before the cut, as the independent decoder reads it. Cut inside the
+/// player section, it is not mended.
+#[ephyra::test(gen = cut_saves(), tests = 5_000)]
+fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
+    let (save, at) = input;
+    let bytes = save.encode();
+    let cut = &bytes[..(at % bytes.len() as u64) as usize];
+    let with = |objects: usize, aliases: usize| {
+        let objects = save.objects[..objects].to_vec();
+        let aliases = save.aliases[..aliases].to_vec();
+        Save {
+            objects,
+            aliases,
+            ..save.clone()
+        }
+    };
+    // Where the objects start, and where the first `n` of them end.
+    let objects_end = |n: usize| with(n, 0).encode().len() - 1;
+    let Some(found) = tw::saves::cut_off(cut) else {
+        assert!(
+            cut.len() < objects_end(0) - 2,
+            "not mended when cut to {}",
+            cut.len()
+        );
+        return;
+    };
+    assert!(
+        cut.len() >= objects_end(0) - 2,
+        "mended when cut to {}",
+        cut.len()
+    );
+    let mending = tw::mend::mend(cut, &found, &tw::mend::Evidence::default()).expect("mended");
+    let back = mending.back;
+    let mended = Save::decode(&mending.save).expect("the second reader reads it");
+
+    // Every whole item, and every whole alias if the cut was in the aliases. None if the cut
+    // came before the number of items.
+    let all = save.objects.len();
+    let kept = (0..=all)
+        .rev()
+        .find(|&n| objects_end(n) <= cut.len())
+        .unwrap_or(0);
+    let in_aliases = kept == all && cut.len() > objects_end(all);
+    let aliases = if in_aliases {
+        let aliases_end = |n: usize| with(all, n).encode().len();
+        (0..=save.aliases.len())
+            .rev()
+            .find(|&n| aliases_end(n) <= cut.len())
+            .unwrap()
+    } else {
+        0
+    };
+    let mut expected = with(kept, aliases);
+    // The item that the cut went through, if this save alone completes it.
+    if back.completed.is_some() {
+        let mut item = save.objects[kept].clone();
+        let next = save.objects[..kept]
+            .iter()
+            .map(|o| o.ident)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        (item.position, item.owner, item.ident) = (-1, 0, next);
+        expected.objects.push(item);
+    }
+    assert!(
+        mended == expected,
+        "cut to {} of {}",
+        cut.len(),
+        bytes.len()
+    );
+    assert_eq!(back.objects_back, expected.objects.len());
+    assert_eq!(back.aliases_back, aliases);
+}
+
 fn cut_saves() -> BoxGen<(Save, u64)> {
     (saves(), gens::int(0u64..=u64::MAX)).boxed()
 }

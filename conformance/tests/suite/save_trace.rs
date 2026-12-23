@@ -18,6 +18,7 @@ use crate::side_by_side;
 use conformance::compile::Build;
 use conformance::fileops;
 use conformance::playable::{PASSWORD, character, named};
+use conformance::save::Save;
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
 use serde_json::{Value, json};
@@ -38,6 +39,9 @@ struct Run {
     name: String,
     build: Build,
     log: PathBuf,
+    /// What the files that a recording starts with are, for one that starts with a save that
+    /// was cut off: (what the recorder gives for the file, the spec's name for it).
+    labels: Vec<(Value, Value)>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -54,18 +58,7 @@ impl Run {
     /// `trust` above 0 makes a god, whose saves are also copied to `gods.d`. `None` starts
     /// without the character.
     fn new(label: &str, build: Build, trust: Option<u8>) -> Run {
-        let world = World::new(label);
-        let run = Run {
-            log: world.root.join("fileops"),
-            lib: world.lib(),
-            name: format!(
-                "prop{}",
-                label.replace(|c: char| !c.is_ascii_lowercase(), "")
-            ),
-            build,
-            world,
-        };
-        assert!(run.name.len() <= 16, "the server refuses {}", run.name);
+        let run = Run::empty(label, build);
         if let Some(trust) = trust {
             let mut save = named(character(&mut Source::new(7, 30)), &run.name);
             save.trust = trust;
@@ -78,6 +71,59 @@ impl Run {
         }
         run.note("start");
         run
+    }
+
+    fn empty(label: &str, build: Build) -> Run {
+        let world = World::new(label);
+        let run = Run {
+            log: world.root.join("fileops"),
+            lib: world.lib(),
+            name: format!(
+                "prop{}",
+                label.replace(|c: char| !c.is_ascii_lowercase(), "")
+            ),
+            build,
+            world,
+            labels: Vec::new(),
+        };
+        assert!(run.name.len() <= 16, "the server refuses {}", run.name);
+        run
+    }
+
+    /// A character whose save was cut off 20 bytes into its last item, as krin's and maxx's
+    /// were further in, and a god's readable copy in gods.d if `god_copy`. Also returns what
+    /// step 4 of recovery makes of the save: the items before the cut, and no aliases.
+    fn cut(label: &str, trust: u8, god_copy: bool) -> (Run, Vec<u8>, Vec<u8>) {
+        let mut run = Run::empty(label, Build::Normal);
+        let mut save = named(character(&mut Source::new(7, 30)), &run.name);
+        save.trust = trust;
+        save.logon -= 60;
+        let whole = save.objects.len().checked_sub(1).expect("an item to cut");
+        let mended = Save {
+            objects: save.objects[..whole].to_vec(),
+            aliases: Vec::new(),
+            ..save.clone()
+        }
+        .encode();
+        let cut = save.encode()[..mended.len() - 1 + 20].to_vec();
+        let describe = |bytes: &[u8]| {
+            let file = run.world.root.join("described");
+            fs::write(&file, bytes).unwrap();
+            fileops::describe(&file)
+        };
+        run.labels = vec![
+            (describe(&cut), json!({"Cut": 0})),
+            (describe(&mended), json!({"Mended": 0})),
+        ];
+        fs::write(run.path("players.d", ""), &cut).unwrap();
+        if god_copy {
+            save.logon -= 60;
+            let copy = save.encode();
+            run.labels.push((describe(&copy), json!({"Save": 0})));
+            fs::write(run.path("gods.d", ""), copy).unwrap();
+        }
+        run.note("start");
+        (run, cut, mended)
     }
 
     fn path(&self, dir: &str, suffix: &str) -> PathBuf {
@@ -101,12 +147,11 @@ impl Run {
             .append(true)
             .open(&self.log)
             .unwrap();
-        writeln!(
-            log,
-            "{}",
-            json!({"op": op, "name": self.name, "files": files})
-        )
-        .unwrap();
+        let mut line = json!({"op": op, "name": self.name, "files": files});
+        if op == "start" && !self.labels.is_empty() {
+            line["labels"] = json!(self.labels);
+        }
+        writeln!(log, "{line}").unwrap();
     }
 
     fn server(&self, fault: Fault) -> Server<'_> {
@@ -230,7 +275,15 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
     let mut about = Vec::new();
     let name = events[0]["name"].as_str().unwrap();
     let mut version = 0;
-    let mut known = HashMap::from([(events[0]["files"]["live"].clone(), 0)]);
+    // The spec's name for each file the recording has seen, by what the recorder gives for it.
+    let mut known = HashMap::from([(events[0]["files"]["live"].clone(), json!({"Save": 0}))]);
+    if let Some(labels) = events[0]["labels"].as_array() {
+        known = labels
+            .iter()
+            .map(|l| (l[0].clone(), l[1].clone()))
+            .collect();
+    }
+
     let (mut flushed, mut written, mut copied, mut replaced) = (false, false, false, false);
     let mut failed = false;
     let (mut recovering, mut cleaned) = (false, false);
@@ -241,6 +294,24 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
         let to = event["b"].as_str().unwrap_or_default();
         let crash_save = from.contains("panic.d/");
         let is = |path: &str, suffix: &str| path.ends_with(&format!("{name}{suffix}"));
+        let kind = |which: &str| {
+            known
+                .get(&event["files"][which])
+                .and_then(|l| l.as_object())
+        };
+        let is_kind = |which: &str, of: &str| kind(which).is_some_and(|l| l.contains_key(of));
+        // Step 4 of recovery comes after step 3, which a recorder does not always see.
+        // A NAME.mended that a kill left is emptied: with the create after it, one step.
+        let emptied = recovering && op == "unlink" && is(from, ".mended");
+        let mending = recovering
+            && !emptied
+            // Step 2 copies NAME there too, while the crash save is still beside it.
+            && ((op == "create" && from.contains("character-backups/") && event["files"]["crash"].is_null())
+                || is(from, ".mended"));
+        let step_3 = mending && !cleaned;
+        if mending {
+            cleaned = true;
+        }
         let action = match op {
             "start" => "init",
             // panic_save writes panic.d/NAME.tmp, and its rename makes the save.
@@ -250,7 +321,7 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             }
             "flush" if crash_save => continue,
             "rename" if crash_save && to.contains("panic.d/") => {
-                let old = known.insert(event["files"]["crash"].clone(), version);
+                let old = known.insert(event["files"]["crash"].clone(), json!({"Save": version}));
                 assert_eq!(old, None, "a crash save with the contents of another");
                 "write_crash_save"
             }
@@ -259,6 +330,13 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 (recovering, cleaned) = (true, false);
                 continue;
             }
+            "create" if mending && is_kind("live", "Cut") && is_kind("god", "Save") => {
+                "keep_gods_copy"
+            }
+            "create" if mending && from.contains("character-backups/") => "keep_cut",
+            "unlink" if emptied => continue,
+            "create" if mending => "open_mended",
+            "rename" if mending => "use_mended",
             "create" if from.contains("character-backups/") => "keep_previous",
             "rename" if crash_save && to.contains("character-backups/") => "set_crash_save_aside",
             "rename" if crash_save => "use_crash_save",
@@ -286,7 +364,7 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             }
             "flush" => {
                 written = true;
-                let old = known.insert(event["files"]["tmp"].clone(), version);
+                let old = known.insert(event["files"]["tmp"].clone(), json!({"Save": version}));
                 assert_eq!(old, None, "two saves with the same contents");
                 "write_tmp"
             }
@@ -321,13 +399,16 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 recovering = false;
                 op
             }
+            // A god's save was cut off: LoadChar copies it over gods.d, then refuses it.
+            "refused" => {
+                recovering = false;
+                "login_refused"
+            }
             _ => panic!("no step for {event}"),
         };
         let file = |which: &str| match &event["files"][which] {
             Value::Null => json!("Absent"),
-            contents => known
-                .get(contents)
-                .map_or(json!("Torn"), |v| json!({"Save": v})),
+            contents => known.get(contents).cloned().unwrap_or(json!("Torn")),
         };
         let mut state = json!({
             "live": file("live"),
@@ -337,6 +418,10 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
         });
         if god {
             state["god"] = file("god");
+        }
+        if step_3 {
+            trace.step("delete_tmp", (), state.clone());
+            about.push(event);
         }
         if action == "init" {
             trace.init(state)
@@ -477,6 +562,69 @@ fn crash_during_a_save() -> Vec<Value> {
     run.finish()
 }
 
+/// A mortal's save was cut off. `tw` is killed before each operation of the mending in turn
+/// (the copy, NAME.mended made, renamed, and made again), and then finishes it. The character
+/// plays.
+fn mended_after_kills() -> Vec<Value> {
+    let (run, cut, mended) = Run::cut("cut", 0, false);
+    for kill in [1, 2, 2, 1] {
+        assert!(run.recover(Some(kill)), "tw did less than expected");
+    }
+    run.recover(None);
+    assert!(fs::read(run.path("players.d", "")).unwrap() == mended);
+    assert!(run.kept() == [cut], "the cut save is kept once");
+    let server = run.server(Fault::default());
+    let mut client = server.connect();
+    assert!(run.find(&mut client), "the character is gone");
+    password(&mut client);
+    play(&mut client);
+    server.stop();
+    run.finish()
+}
+
+fn mortal_mending() -> &'static Vec<Value> {
+    static RECORDING: OnceLock<Vec<Value>> = OnceLock::new();
+    RECORDING.get_or_init(mended_after_kills)
+}
+
+/// A god's save was cut off, and gods.d has a readable copy: `tw` keeps a copy of that and
+/// leaves the choice to the owner. The god's login is refused when it enters the game, but
+/// the name has already copied the cut save over gods.d. The next start mends the save, and
+/// the god plays.
+fn god_beside_a_copy() -> Vec<Value> {
+    let (run, cut, mended) = Run::cut("cutgod", 1, true);
+    let copy = fs::read(run.path("gods.d", "")).unwrap();
+    run.recover(None);
+    assert!(fs::read(run.path("players.d", "")).unwrap() == cut);
+    assert!(run.kept() == [copy.clone()]);
+    let server = run.server(Fault::default());
+    let mut client = server.connect();
+    client.send(&run.name);
+    client.expect("Password: ");
+    password(&mut client);
+    client.send("1");
+    client.expect("file cannot be read.");
+    run.note("refused");
+    assert!(fs::read(run.path("gods.d", "")).unwrap() == cut);
+    run.note("kill");
+    server.signal(libc::SIGKILL);
+    drop(server);
+    run.recover(None);
+    assert!(fs::read(run.path("players.d", "")).unwrap() == mended);
+    let mut kept = run.kept();
+    kept.sort();
+    let mut expected = vec![copy, cut];
+    expected.sort();
+    assert!(kept == expected);
+    let server = run.server(Fault::default());
+    let mut client = server.connect();
+    assert!(run.find(&mut client), "the character is gone");
+    password(&mut client);
+    play(&mut client);
+    server.stop();
+    run.finish()
+}
+
 /// Kill the server before its file operation `n`.
 fn kill_at(build: Build, n: usize, trust: u8) -> Run {
     let letter = |i: usize| (b'a' + i as u8) as char;
@@ -541,7 +689,7 @@ fn killed_at_the_end() -> &'static (Vec<Value>, bool) {
 }
 
 /// Steps that the recordings do not show, and why.
-const NOT_SHOWN: [(&str, &str); 11] = [
+const NOT_SHOWN: [(&str, &str); 12] = [
     ("copy_after_failed_write", "only in the old save order"),
     ("move_live_to_bak", "only in the old save order"),
     ("replace_fails", "only in the old save order"),
@@ -553,6 +701,7 @@ const NOT_SHOWN: [(&str, &str); 11] = [
     ("restore_bak", "`tw` recovers files of the old order"),
     ("sweep_bak", "`tw` recovers files of the old order"),
     ("second_tw_deletes_tmp", "a `tw` without a lock"),
+    ("mend_before_restoring", "only a deliberate mistake"),
 ];
 
 type Job<T> = Box<dyn FnOnce() -> T + Send>;
@@ -606,6 +755,8 @@ fn saves_conform_wherever_the_server_dies() {
             vec![(events.clone(), 0)]
         }),
         Box::new(killed_everywhere),
+        Box::new(|| vec![(mortal_mending().clone(), 0)]),
+        Box::new(|| vec![(god_beside_a_copy(), 1)]),
     ];
     let recordings: Vec<_> = side_by_side(jobs).into_iter().flatten().collect();
     // The last operation is the last: a mortal's rename, and a god's copy after it.
@@ -628,9 +779,13 @@ fn saves_conform_wherever_the_server_dies() {
     );
     let (mut mortal, mut god) = (CoverageSuite::new(), CoverageSuite::new());
     for (events, trust) in recordings {
-        let (model, suite) = match trust {
-            0 => ("trace_fixed", &mut mortal),
-            _ => ("trace_fixed_god", &mut god),
+        // Those that start with a save that was cut off name their files.
+        let cut = events[0].get("labels").is_some();
+        let (model, suite) = match (trust, cut) {
+            (0, false) => ("trace_fixed", &mut mortal),
+            (_, false) => ("trace_fixed_god", &mut god),
+            (0, true) => ("trace_fixed_cut", &mut mortal),
+            (_, true) => ("trace_fixed_cut_god", &mut god),
         };
         let trace = trace(&events, trust > 0);
         let matched = spec(model)
@@ -638,10 +793,18 @@ fn saves_conform_wherever_the_server_dies() {
             .unwrap_or_else(|e| panic!("{e}\n{}", trace.text()));
         suite.record(&matched);
     }
-    // Only a god has a copy in gods.d.
-    assert_eq!(missing(&mortal), ["copy_to_gods"]);
-    // Each save of a god ends with the copy, and the recorded god is never deleted.
-    assert_eq!(missing(&god), ["delete_char", "finish_save"]);
+    // Only a god has a copy in gods.d, which a cut-off save may be beside, and copies a cut-off
+    // save there before its login is refused.
+    assert_eq!(
+        missing(&mortal),
+        ["copy_to_gods", "keep_gods_copy", "login_refused"]
+    );
+    // Each save of a god ends with the copy, and the recorded god is never deleted. Only the
+    // mortal's mending is killed part way, so that the next start finds the copy kept.
+    assert_eq!(
+        missing(&god),
+        ["delete_char", "finish_save", "skip_keep_cut"]
+    );
 }
 
 /// The steps that no recording took, without those in [`NOT_SHOWN`].
@@ -691,6 +854,23 @@ fn wrong_recordings_are_rejected() {
     not_kept.retain(|e| e["op"] != "create");
     let rejected = spec("trace_fixed").assert_diverges(&trace(&not_kept, false));
     assert_eq!(step(&not_kept, &rejected), "use_crash_save");
+
+    let events = mortal_mending();
+    spec("trace_fixed_cut").assert_conforms(&trace(events, false));
+    let is_kept = |e: &Value| e["a"].as_str().unwrap().contains("character-backups/");
+
+    // The save that was cut off is mended without a copy of it.
+    let mut not_kept = events.clone();
+    not_kept.retain(|e| !(e["op"] == "create" && is_kept(e)));
+    let rejected = spec("trace_fixed_cut").assert_diverges(&trace(&not_kept, false));
+    assert_eq!(step(&not_kept, &rejected), "open_mended");
+
+    // What goes over the save is not mended: it is still cut off.
+    let mut unmended = events.clone();
+    let at = unmended.iter().position(|e| e["op"] == "rename").unwrap();
+    unmended[at]["files"]["live"] = events[0]["files"]["live"].clone();
+    let rejected = spec("trace_fixed_cut").assert_diverges(&trace(&unmended, false));
+    assert_eq!(step(&unmended, &rejected), "use_mended");
 }
 
 /// The action on the line that was rejected.
