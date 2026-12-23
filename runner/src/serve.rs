@@ -139,8 +139,14 @@ pub fn report_recovery(recovery: &Recovery) {
         status!(
             "mended players.d/{}, whose file had been cut off: {}. The damaged file is kept as {}",
             m.character,
-            m.back,
+            m.cut,
             m.kept.display()
+        );
+    }
+    for (name, refused) in &recovery.not_mended {
+        status!(
+            "WARNING: players.d/{name} was cut off and cannot be played, and is left as it is: \
+             it could not be mended, because {refused}"
         );
     }
     for (name, kept) in &recovery.gods_copies {

@@ -368,17 +368,21 @@ pub struct Recovery {
     /// Characters left with no readable save, because no copy of one was readable.
     pub unreadable: Vec<String>,
     /// Characters whose save had been cut off, and is mended: see step 4.
-    pub mended: Vec<Mended>,
+    pub mended: Vec<Mending>,
     /// Characters whose save had been cut off and is left so, because `gods.d` has a readable
     /// copy for the owner to choose: (character, where a copy of the god's copy is kept).
     pub gods_copies: Vec<(String, PathBuf)>,
+    /// Characters whose save had been cut off and could not be mended, and why. The save is
+    /// left as it is.
+    pub not_mended: Vec<(String, crate::mend::Refused)>,
 }
 
 /// A character whose save is mended.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Mended {
+pub struct Mending {
     pub character: String,
-    pub back: crate::mend::Back,
+    /// Where its file had been cut, and so what came back.
+    pub cut: crate::mend::Cut,
     /// Where the damaged file is kept.
     pub kept: PathBuf,
 }
@@ -406,7 +410,9 @@ pub struct Mended {
 ///    `character-backups`, unless the same file is there already, and the mended save is
 ///    written to `NAME.mended`, checked, and renamed over `NAME`. A `NAME.mended` left by a
 ///    kill is written again; one beside a `NAME` that needs no mending is moved to
-///    `character-backups`. A missing `NAME` stays missing: the player deleted it.
+///    `character-backups`. A missing `NAME` stays missing: the player deleted it. If the
+///    mended save would not check, which would be a fault of `tw`, `NAME` stays as it is and
+///    the report says why.
 ///
 /// So no readable save is ever deleted, and a kill after any step leaves files that a
 /// second run finishes. A crash save can be readable and wrong, which no check can
@@ -523,13 +529,13 @@ fn mend_character(
         *evidence = Some(gather_evidence(&lib.join("players.d"))?);
     }
     let none = crate::mend::Evidence::default();
-    let Some(mending) = crate::mend::mend(&damaged, &cut, evidence.as_ref().unwrap_or(&none))
-    else {
-        // The mended save would not check, which would be a fault in tw: NAME stays.
-        if !recovery.unreadable.contains(&character) {
-            recovery.unreadable.push(character);
+    let save = match crate::mend::mend(&damaged, &cut, evidence.as_ref().unwrap_or(&none)) {
+        Ok(save) => save,
+        Err(refused) => {
+            recovery.unreadable.retain(|c| *c != character);
+            recovery.not_mended.push((character, refused));
+            return set_aside_leftover(recovery);
         }
-        return set_aside_leftover(recovery);
     };
 
     // A copy, not a rename: if tw is killed before the rename below, NAME is still there,
@@ -544,7 +550,7 @@ fn mend_character(
         .mode(0o600)
         .open(&mended)?;
     file.set_permissions(fs::metadata(&live)?.permissions())?;
-    file.write_all(&mending.save)?;
+    file.write_all(save.bytes())?;
     file.sync_all()?;
     drop(file);
     if !readable(&mended) {
@@ -557,9 +563,9 @@ fn mend_character(
     // The rename has happened. Failing to flush the directory entry does not undo it.
     let _ = File::open(&folder).and_then(|f| f.sync_all());
     recovery.unreadable.retain(|c| *c != character);
-    recovery.mended.push(Mended {
+    recovery.mended.push(Mending {
         character,
-        back: mending.back,
+        cut: save.into_cut(),
         kept,
     });
     Ok(())
@@ -1109,20 +1115,18 @@ mod tests {
         let (tmp, run, r) = mend_case(&[("alice", &damaged)], None);
         assert_eq!(players(&run), [file("alice", &mended)]);
         assert_eq!(kept(&run), [file("alice.1", &damaged)]);
-        let back = crate::mend::Back {
-            objects_were: Some(2),
-            objects_back: 2,
-            completed: Some(crate::mend::Completed {
+        let cut = crate::mend::Cut::InItems {
+            were: 2,
+            whole: 1,
+            through: crate::mend::Through::Completed {
                 short: "a long sword".to_string(),
                 from: 1,
-            }),
-            aliases_were: None,
-            aliases_back: 0,
+            },
         };
         let kept_as = run.join("character-backups/alice.1");
-        let expected = [Mended {
+        let expected = [Mending {
             character: "a/alice".to_string(),
-            back,
+            cut,
             kept: kept_as,
         }];
         assert_eq!(r.mended, expected);
@@ -1189,6 +1193,27 @@ mod tests {
         let (_tmp, run, r) = mend_case(&[("alice", &other)], None);
         assert_eq!(players(&run), [file("alice", &other)]);
         assert!(r.mended.is_empty() && kept(&run).is_empty());
+    }
+
+    /// A mending that [`crate::mend::mend`] refuses leaves the save as it is, says why, and
+    /// keeps no copy. Here the item before the cut has the last number there is, so the item
+    /// that the cut went through cannot have one.
+    #[test]
+    fn a_refused_mending_leaves_the_save_and_says_why() {
+        let (mut damaged, _) = cut_and_mended();
+        let objects_at = u32::from_le_bytes(damaged[12..16].try_into().unwrap()) as usize;
+        let first = objects_at + 2;
+        let ident = first + crate::saves::object_place(&damaged[first..]).unwrap() + 4;
+        damaged[ident..ident + 2].copy_from_slice(&i16::MAX.to_le_bytes());
+        let leftover = b"half a mended save";
+        let files: [(&str, &[u8]); 2] = [("alice", &damaged), ("alice.mended", leftover)];
+        let (_tmp, run, r) = mend_case(&files, None);
+        assert_eq!(players(&run), [file("alice", &damaged)]);
+        assert_eq!(kept(&run), [file("alice.1", leftover)]);
+        let refused = crate::mend::Refused::NoItemNumber;
+        assert_eq!(r.not_mended, [("a/alice".to_string(), refused)]);
+        assert!(r.mended.is_empty() && r.unreadable.is_empty());
+        assert_eq!(r.set_aside[0].0, "players.d/a/alice.mended");
     }
 
     #[test]
@@ -1270,17 +1295,19 @@ mod tests {
         let said: Vec<String> = r
             .mended
             .iter()
-            .map(|m| format!("{}: {}", m.character, m.back))
+            .map(|m| format!("{}: {}", m.character, m.cut))
             .collect();
         assert_eq!(
             said,
             [
-                "k/krin: 58 of its 67 items are back, 9 items and its aliases are lost. The \
-                 item that the cut went through, a scroll of recall, is completed from the 919 \
-                 whole ones like it",
-                "m/maxx: 45 of its 48 items are back, 3 items and its aliases are lost. The \
-                 item that the cut went through, A Golden crown, is completed from the 1 whole \
-                 one like it",
+                "k/krin: 58 of its 67 items are back; 9 items and any aliases it had are lost. \
+                 The item that the cut went through, a scroll of recall, is completed from the \
+                 919 whole items in players.d that begin the same way, and is in the inventory: \
+                 where it was is not known",
+                "m/maxx: 45 of its 48 items are back; 3 items and any aliases it had are lost. \
+                 The item that the cut went through, A Golden crown, is completed from the 1 \
+                 whole item in players.d that begins the same way, and is in the inventory: \
+                 where it was is not known",
             ]
         );
         for (m, file) in r.mended.iter().zip(cut) {

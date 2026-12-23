@@ -3,6 +3,7 @@
 use conformance::save::{Role, Save, encodable, saves, size};
 use ephyra::prelude::*;
 use ephyra::{BoxGen, check_shrinker, gens};
+use tw::mend::{Cut, Through};
 use tw::saves::check as tw_check;
 
 #[test]
@@ -70,8 +71,15 @@ fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
         cut.len()
     );
     let mending = tw::mend::mend(cut, &found, &tw::mend::Evidence::default()).expect("mended");
-    let back = mending.back;
-    let mended = Save::decode(&mending.save).expect("the second reader reads it");
+    let mended = Save::decode(mending.bytes()).expect("the second reader reads it");
+    let said = mending.into_cut();
+    let completed = matches!(
+        said,
+        Cut::InItems {
+            through: Through::Completed { .. },
+            ..
+        }
+    );
 
     // Every whole item, and every whole alias if the cut was in the aliases. None if the cut
     // came before the number of items.
@@ -92,7 +100,7 @@ fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
     };
     let mut expected = with(kept, aliases);
     // The item that the cut went through, if this save alone completes it.
-    if back.completed.is_some() {
+    if completed {
         let mut item = save.objects[kept].clone();
         let next = save.objects[..kept]
             .iter()
@@ -109,8 +117,30 @@ fn a_cut_save_is_mended_to_what_came_before_the_cut(input: (Save, u64)) {
         cut.len(),
         bytes.len()
     );
-    assert_eq!(back.objects_back, expected.objects.len());
-    assert_eq!(back.aliases_back, aliases);
+    // And what `tw` says came back is what did, of what there was.
+    let (items, were) = (expected.objects.len(), save.objects.len());
+    let back = match said {
+        Cut::BeforeItems => (0, None, 0, None),
+        Cut::InItems { were, whole, .. } => {
+            let back = usize::from(whole) + usize::from(completed);
+            (back, Some(usize::from(were)), 0, None)
+        }
+        Cut::BeforeAliases { items } => (usize::from(items), Some(were), 0, None),
+        Cut::InAliases { items, were, whole } => {
+            let aliases = (usize::from(whole), Some(usize::from(were)));
+            (
+                usize::from(items),
+                Some(save.objects.len()),
+                aliases.0,
+                aliases.1,
+            )
+        }
+    };
+    let items_were = (cut.len() >= objects_end(0)).then_some(were);
+    let in_items = items_were.is_some() && kept < were;
+    let aliases_were = in_aliases.then_some(save.aliases.len());
+    assert_eq!(back, (items, items_were, aliases, aliases_were));
+    assert_eq!(matches!(said, Cut::InItems { .. }), in_items);
 }
 
 fn cut_saves() -> BoxGen<(Save, u64)> {

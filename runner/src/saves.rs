@@ -357,23 +357,27 @@ pub fn locate(bytes: &[u8]) -> std::result::Result<Fields, Problem> {
 pub struct CutOff {
     /// Where the objects start. Everything before is kept as it is, header and player section.
     pub objects_at: usize,
-    /// The number of objects the file gives, unless the cut came before it.
-    pub count: Option<u16>,
-    /// The objects that are whole.
+    /// The objects that are whole: all of them if the cut is after the objects.
     pub objects: Vec<Range<usize>>,
-    /// The object that the cut went through, from its start to the end of the file. None if
-    /// the cut came before it or between two objects.
-    pub partial: Option<Range<usize>>,
-    /// Set if the cut is in the aliases.
-    pub aliases: Option<CutAliases>,
+    pub at: CutAt,
 }
 
+/// Where a save was cut off.
 #[derive(Debug, PartialEq, Eq)]
-pub struct CutAliases {
-    /// The number of aliases the file gives, unless the cut came before it.
-    pub count: Option<u8>,
-    /// The aliases that are whole, each a (pattern, alias) pair.
-    pub whole: Vec<Range<usize>>,
+pub enum CutAt {
+    /// Before the number of objects, and so before the aliases too.
+    ObjectCount,
+    /// In the objects, of which the file gives `count`. `partial` is the object that the cut
+    /// went through, from its start to the end of the file: none if the cut fell between two.
+    Objects {
+        count: u16,
+        partial: Option<Range<usize>>,
+    },
+    /// After the last object, before the number of aliases.
+    AliasCount,
+    /// In the aliases, of which the file gives `count`. The `whole` ones are each a (pattern,
+    /// alias) pair.
+    Aliases { count: u8, whole: Vec<Range<usize>> },
 }
 
 /// Whether `bytes` is a save that was cut off and nothing else; see [`CutOff`].
@@ -406,18 +410,22 @@ pub fn cut_off(bytes: &[u8]) -> Option<CutOff> {
         return None;
     }
 
-    let mut cut = CutOff {
-        objects_at,
-        count: None,
-        objects: Vec::new(),
-        partial: None,
-        aliases: None,
+    let cut = |objects, at| {
+        Some(CutOff {
+            objects_at,
+            objects,
+            at,
+        })
     };
     let Ok(count) = r.word() else {
-        // Cut before the number of objects: so before the aliases too.
-        return (aliases_at > len).then_some(cut);
+        // Before the number of objects: the header must place the aliases after the cut.
+        return if aliases_at > len {
+            cut(Vec::new(), CutAt::ObjectCount)
+        } else {
+            None
+        };
     };
-    cut.count = Some(count);
+    let mut objects = Vec::new();
     for _ in 0..count {
         let start = r.pos;
         if object(&mut r).is_err() {
@@ -425,31 +433,25 @@ pub fn cut_off(bytes: &[u8]) -> Option<CutOff> {
             if aliases_at <= len {
                 return None;
             }
-            cut.partial = (start < len).then_some(start..len);
-            return Some(cut);
+            let partial = (start < len).then_some(start..len);
+            return cut(objects, CutAt::Objects { count, partial });
         }
-        cut.objects.push(start..r.pos);
+        objects.push(start..r.pos);
     }
     // Every object is whole: the cut is in the aliases, which start where they end.
     if r.pos != aliases_at || aliases_at > len {
         return None;
     }
-    let mut aliases = CutAliases {
-        count: None,
-        whole: Vec::new(),
-    };
     let Ok(count) = r.byte() else {
-        cut.aliases = Some(aliases);
-        return Some(cut);
+        return cut(objects, CutAt::AliasCount);
     };
-    aliases.count = Some(count);
+    let mut whole = Vec::new();
     for _ in 0..count {
         let start = r.pos;
         if r.fields("ss").is_err() {
-            cut.aliases = Some(aliases);
-            return Some(cut);
+            return cut(objects, CutAt::Aliases { count, whole });
         }
-        aliases.whole.push(start..r.pos);
+        whole.push(start..r.pos);
     }
     // Complete, so not cut off: exact, or with bytes after the aliases.
     None
