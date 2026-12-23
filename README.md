@@ -1,5 +1,7 @@
 # Thieves' World MUD
 
+[![CI](https://github.com/dashed/twmud/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dashed/twmud/actions/workflows/ci.yml)
+
 The `master` branch holds the original source as it was found. The `main`
 branch holds the revival work: compatibility patches in `compat/`, and the `tw`
 tool that builds and runs the game on a current machine.
@@ -355,6 +357,52 @@ no fuzz and no offset. If a hunk does not match, nothing is built, and `tw`
 names the patch, the file and the line. Patches can change files or add new
 ones, but not delete or rename them. Sources are handled as bytes, so
 latin-1 files are fine.
+
+## Continuous integration
+
+GitHub runs [.github/workflows/ci.yml](.github/workflows/ci.yml) on every push
+to `main` and on every pull request, on its Linux machines (Ubuntu 24.04). On
+`main` every run finishes; elsewhere a newer push cancels the run before it.
+Four jobs run side by side:
+
+- **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
+  the tests of `tw`, including the one that checks that FIXES.md lists every
+  patch.
+- **Server on Linux**: `tw build` and `tw build --sanitize` with g++, then the
+  tests in `runner/tests/play.rs`, through `tw serve`. A new character plays,
+  saves, and is found as it was after a restart. An old character logs in
+  with `--no-passwords`. `tw check-saves` finds exactly the two damaged saves,
+  `k/krin` and `m/maxx`.
+- **Models**: `spock fmt --check` and `spock check` on `spec/`, and the login
+  statechart with everystate. `Login.cfg` must hold, and every other
+  configuration must break the rule that its "Breaks" comment names.
+- **Conformance**: the tests in `conformance/` that Linux can run. The job's
+  summary says how many ran, and names each test that was left out, with the
+  reason.
+
+When a job fails, the build logs and the servers' logs are kept for 7 days
+with the run. Saves and recordings never are: logs and files of a run are
+public.
+
+### What only a Mac checks
+
+Linux has no `sandbox-exec`, and time travel and recording need a macOS
+library, so CI does not check:
+
+- the build with Apple's compiler and `libtwtime.dylib`;
+- confinement, time travel, recording and replay: the tests of `tw` for them
+  are built on macOS only;
+- the conformance tests that the CI summary lists as macOS only, among them
+  all of `conformance/tests/suite/timeline.rs`.
+
+Run everything on a Mac before a release, and after a change to
+`runner/native/`, to confinement, time travel, recording or replay in `tw`, to
+`conformance/interpose/`, or to the build settings for macOS:
+
+```sh
+cargo test --workspace                     # tw and the conformance suite
+cargo test -p tw --test play -- --ignored  # a real server through tw serve
+```
 
 ## Event log
 
