@@ -17,7 +17,7 @@ use conformance::save::Save;
 use conformance::server::World;
 use ephyra::Source;
 use serde_json::{Value, json};
-use spock_trace::{CoverageSuite, Spec, Trace};
+use spock_trace::{Coverage, CoverageSuite, Spec, Trace};
 
 use crate::sweep::{ARENA, DUMMY, edit, quiet_world};
 
@@ -404,7 +404,17 @@ fn the_lockstep_is_the_one_in_the_model() {
             refused += 1;
         }
     }
-    assert_eq!(suite.missing_actions(), Vec::<String>::new());
+    // What a recording does not tell, the model fills in as it likes.
+    let told = [
+        "phase",
+        "connecting",
+        "strangers",
+        "sent",
+        "found",
+        "let_in",
+        "heard",
+    ];
+    suite.assert_coverage(&Coverage::new().require_all_actions().require_fields(told));
     assert!(refused > 0, "no recording to change");
 }
 

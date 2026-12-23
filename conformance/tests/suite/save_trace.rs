@@ -22,7 +22,7 @@ use conformance::save::Save;
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
 use serde_json::{Value, json};
-use spock_trace::{CoverageSuite, Rejected, Spec, Trace};
+use spock_trace::{Coverage, CoverageSuite, Rejected, Spec, Trace};
 use std::os::unix::process::ExitStatusExt;
 
 const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/save.spock");
@@ -796,6 +796,10 @@ fn saves_conform_wherever_the_server_dies() {
             .unwrap_or_else(|e| panic!("{e}\n{}", trace.text()));
         suite.record(&matched);
     }
+    // What a recording does not tell, the spec can fill in as it likes.
+    let files = Coverage::new().require_fields(["live", "tmp", "bak", "crash"]);
+    mortal.assert_coverage(&files);
+    god.assert_coverage(&files.require_fields(["god"]));
     // Only a god has a copy in gods.d, which a cut-off save may be beside, and copies a cut-off
     // save there before its login is refused.
     assert_eq!(
@@ -857,6 +861,31 @@ fn wrong_recordings_are_rejected() {
     not_kept.retain(|e| e["op"] != "create");
     let rejected = spec("trace_fixed").assert_diverges(&trace(&not_kept, false));
     assert_eq!(step(&not_kept, &rejected), "use_crash_save");
+
+    // One wrong value told twice: the crash save is said to have left the last save where it was,
+    // and whoever looks at the file later, up to the login, is said to have found that. The
+    // recording agrees with itself, so only the spec can say which step was the first wrong one.
+    let used = events.iter().position(|e| {
+        e["op"] == "rename" && e["a"].as_str().unwrap().contains("panic.d/") && !is_crash_save(e)
+    });
+    let used = used.unwrap();
+    let right = &events[used]["files"]["live"];
+    let wrong = &events[used - 1]["files"]["live"];
+    assert_ne!(right, wrong);
+    let mut lie = events.clone();
+    let mut told = Vec::new();
+    for event in &mut lie[used..] {
+        if event["files"]["live"] == *right {
+            event["files"]["live"] = wrong.clone();
+            told.push(event["op"].as_str().unwrap().to_owned());
+        }
+    }
+    assert!(
+        told[0] == "rename" && told.iter().any(|op| op == "login"),
+        "{told:?}"
+    );
+    let rejected = spec("trace_fixed").assert_diverges(&trace(&lie, false));
+    assert_eq!(step(&lie, &rejected), "use_crash_save");
 
     let events = mortal_mending();
     spec("trace_fixed_cut").assert_conforms(&trace(events, false));

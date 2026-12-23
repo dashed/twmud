@@ -409,33 +409,51 @@ fn wrong_logins_are_rejected() {
         ("Connect", 1),
         ("GiveName", 1),
         ("RightTakeoverPassword", 1),
+        ("LeaveGame", 1),
     ] {
         table.act(action, seat, "ann");
     }
     let real = table.finish();
     server.stop();
-    let check = |trace: &[Value]| conform(&world.root, trace).0;
-    assert_eq!(check(&real), Some(0));
+    // The line that is no step of the spec, counted from 1.
+    let refused = |trace: &[Value]| {
+        let (status, report) = conform(&world.root, trace);
+        assert!([Some(0), Some(20)].contains(&status), "{report}");
+        let line = report.split_once("does not conform to Login: line ");
+        let line = line.map(|(_, rest)| rest.split_once(' ').unwrap().0.parse().unwrap());
+        assert_eq!(status == Some(20), line.is_some(), "{report}");
+        line
+    };
+    assert_eq!(refused(&real), None);
 
-    let last = real.len() - 1;
+    // The same wrong value in every look at the connection from there on: the recording agrees
+    // with itself, and only the spec can say that the takeover was the first wrong step.
+    let takeover = real.len() - 2;
     let mut both_play = real.clone();
-    both_play[last]["state"]["at"]["you"] = json!("playing");
+    for line in &mut both_play[takeover..] {
+        assert_eq!(line["state"]["at"]["you"], "closed");
+        line["state"]["at"]["you"] = json!("playing");
+    }
     assert_eq!(
-        check(&both_play),
-        Some(20),
+        refused(&both_play),
+        Some(takeover + 1),
         "a takeover that leaves both in the game"
     );
     let mut wrong_password = real.clone();
-    wrong_password[last]["action"] = json!("WrongTakeoverPassword");
+    wrong_password[takeover]["action"] = json!("WrongTakeoverPassword");
     assert_eq!(
-        check(&wrong_password),
-        Some(20),
+        refused(&wrong_password),
+        Some(takeover + 1),
         "a wrong password that works"
     );
     let mut no_password = real.clone();
-    no_password.remove(last);
-    no_password[last - 1]["state"]["at"]["other"] = json!("playing");
-    assert_eq!(check(&no_password), Some(20), "a name that is enough");
+    no_password.truncate(takeover);
+    no_password[takeover - 1]["state"]["at"]["other"] = json!("playing");
+    assert_eq!(
+        refused(&no_password),
+        Some(takeover),
+        "a name that is enough"
+    );
     world.delete();
 }
 
