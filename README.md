@@ -114,6 +114,55 @@ the server runs on another port.
 
 Any telnet or MUD client also works: host 127.0.0.1, port 6000.
 
+### Play in a browser
+
+```sh
+cargo run -- web
+```
+
+prints an address such as `http://127.0.0.1:6002/#k=...`: open it in a browser
+on this machine. The page shows the game's text in its colours, a command line
+(Up and Down go back through what you typed; a password is neither shown nor
+kept), your hit points, mana and moves, and a map. `--port` picks the page's
+port and `--game-port` the game's (6000 unless you give another). Ctrl-C stops
+`tw web`; a character in the game stays there as after a dropped line.
+
+The map shows the rooms you have been in and the exits you saw from them, one
+level at a time, with north up. Small triangles in a room are exits up and
+down. A dashed, bent line is an exit that does not lead where its direction
+says, and an arrow one that does not lead back. An exit that ends in a small
+circle leads off the map: to a room you have not been in, or to another level.
+A door is a bar across its exit, red when it is closed. Drag to move the map,
+scroll or pinch to zoom, and Centre comes back to you; on the map, the arrow
+keys, + and - do the same. Click a room you have been in to walk there, one
+step at a time, checked on each arrival; Escape or a command of your own stops
+it.
+
+Rooms are placed as you find them, each one step from the room it is reached
+from, so that the map grows like the paths you walk. The world does not fit a
+grid: where a room's place is taken, it goes to the nearest free one and its
+exit is drawn bent, and a room you reach by magic, with no way known from
+where you were, starts a part of the map of its own. The map knows only what
+the game shows you: a dark room, a secret door, and the rooms of a maze, which
+look alike, are not on it. It is kept in this browser for each character, six
+characters at most.
+
+Only this machine can open the page, and only with the key in its address:
+`tw web` listens on 127.0.0.1, and refuses a request that names another host,
+comes from another site, or lacks the key. Whoever has the address can play,
+and with `--no-passwords` play any character. The page takes the key out of
+the address bar once it has read it.
+
+The game tells the page where you are with GMCP, which other MUD clients
+understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
+sends, and what it keeps from mortals.
+
+Their tests: `cargo test -p tw --test web` for `tw web` itself, `cargo test
+-p tw --test gmcp -- --ignored` for GMCP on the real server (it builds the
+server), `cargo test -p conformance --test suite gmcp::` for a client that
+does not keep up, and `node --test runner/tests/page.test.mjs` for the page's
+own logic, the text and the map. The page as a whole is looked at by hand.
+
 ## Where characters live
 
 Each character is one file, `run/lib/players.d/<first letter>/<name>`.
@@ -367,12 +416,13 @@ Four jobs run side by side:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
   the tests of `tw`, including the one that checks that FIXES.md lists every
-  patch.
+  patch; and the tests of the browser page's own logic, with Node.
 - **Server on Linux**: `tw build` and `tw build --sanitize` with g++, then the
   tests in `runner/tests/play.rs`, through `tw serve`. A new character plays,
   saves, and is found as it was after a restart. An old character logs in
   with `--no-passwords`. `tw check-saves` finds exactly the two damaged saves,
-  `k/krin` and `m/maxx`.
+  `k/krin` and `m/maxx`. Then `runner/tests/gmcp.rs`: what the game tells the
+  browser client, on the real server and through `tw web`.
 - **Models**: `spock fmt --check` and `spock check` on `spec/`, and the login
   statechart with everystate. `Login.cfg` must hold, and every other
   configuration must break the rule that its "Breaks" comment names.
@@ -402,6 +452,7 @@ Run everything on a Mac before a release, and after a change to
 ```sh
 cargo test --workspace                     # tw and the conformance suite
 cargo test -p tw --test play -- --ignored  # a real server through tw serve
+cargo test -p tw --test gmcp -- --ignored  # GMCP, also recorded and replayed
 ```
 
 ## Event log

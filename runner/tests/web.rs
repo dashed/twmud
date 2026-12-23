@@ -1,0 +1,420 @@
+//! `tw web` end to end, between a WebSocket client and a stand-in for the game that speaks
+//! telnet and GMCP as the patched server does.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tungstenite::client::IntoClientRequest;
+use tungstenite::http::HeaderValue;
+use tungstenite::protocol::frame::Frame;
+use tungstenite::protocol::frame::coding::{Data, OpCode};
+use tungstenite::{Message, WebSocket};
+
+const IAC: u8 = 255;
+const WILL: u8 = 251;
+const WONT: u8 = 252;
+const DO: u8 = 253;
+const SB: u8 = 250;
+const SE: u8 = 240;
+const GMCP: u8 = 201;
+const ECHO: u8 = 1;
+
+/// `tw web` on `port`, for a game on `game_port`, and the address it printed.
+struct Web {
+    child: Child,
+    port: u16,
+    token: String,
+}
+
+impl Web {
+    fn start(port: u16, game_port: u16) -> Web {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_tw"))
+            .args(["web", "--port", &port.to_string(), "--game-port"])
+            .arg(game_port.to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let prefix = format!("http://127.0.0.1:{port}/#k=");
+        let token = line
+            .trim()
+            .strip_prefix(&prefix)
+            .unwrap_or_else(|| panic!("printed {line:?}"))
+            .to_owned();
+        assert_eq!(token.len(), 64);
+        Web { child, port, token }
+    }
+
+    /// Send a raw request and return the whole response.
+    fn request(&self, text: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        // A request that is wrongly let through does not hang the test.
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        stream.write_all(text.as_bytes()).unwrap();
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).unwrap();
+        String::from_utf8_lossy(&response).into_owned()
+    }
+
+    fn get(&self, path: &str, headers: &str) -> String {
+        self.request(&format!(
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{headers}\r\n",
+            self.port
+        ))
+    }
+
+    /// Open the game's WebSocket with `origin` and `token`; `Err` holds the status.
+    fn socket(&self, origin: &str, token: &str) -> Result<WebSocket<TcpStream>, u16> {
+        let mut request = format!("ws://127.0.0.1:{}/ws?k={token}", self.port)
+            .into_client_request()
+            .unwrap();
+        request
+            .headers_mut()
+            .insert("Origin", HeaderValue::from_str(origin).unwrap());
+        let stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        match tungstenite::client(request, stream) {
+            Ok((socket, _)) => Ok(socket),
+            Err(tungstenite::HandshakeError::Failure(tungstenite::Error::Http(response))) => {
+                Err(response.status().as_u16())
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    fn origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    fn play(&self) -> WebSocket<TcpStream> {
+        self.socket(&self.origin(), &self.token).unwrap()
+    }
+}
+
+impl Drop for Web {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A stand-in game: a listener, and the connections it takes.
+struct Game {
+    listener: TcpListener,
+}
+
+impl Game {
+    fn new() -> Game {
+        Game {
+            listener: TcpListener::bind("127.0.0.1:0").unwrap(),
+        }
+    }
+
+    fn port(&self) -> u16 {
+        self.listener.local_addr().unwrap().port()
+    }
+
+    fn accept(&self) -> TcpStream {
+        let (stream, _) = self.listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        stream
+    }
+}
+
+/// Read from `stream` until `want` has arrived, and return everything read.
+fn read_until(stream: &mut TcpStream, want: &[u8]) -> Vec<u8> {
+    let mut got = Vec::new();
+    let mut buffer = [0u8; 4096];
+    while !got.windows(want.len()).any(|w| w == want) {
+        let n = stream.read(&mut buffer).expect("the game waited in vain");
+        assert!(n > 0, "closed before {want:?}; got {got:?}");
+        got.extend_from_slice(&buffer[..n]);
+    }
+    got
+}
+
+fn gmcp(message: &str) -> Vec<u8> {
+    let mut wire = vec![IAC, SB, GMCP];
+    wire.extend(message.as_bytes());
+    wire.extend([IAC, SE]);
+    wire
+}
+
+/// The next text message from `tw web`.
+fn next(socket: &mut WebSocket<TcpStream>) -> String {
+    loop {
+        match socket.read().expect("tw web went quiet") {
+            Message::Text(text) => return text.as_str().to_owned(),
+            Message::Close(_) => panic!("closed"),
+            _ => {}
+        }
+    }
+}
+
+/// Read messages until one starts with `kind`, joining game text.
+fn next_of(socket: &mut WebSocket<TcpStream>, kind: char) -> String {
+    let mut text = String::new();
+    loop {
+        let message = next(socket);
+        if message.starts_with(kind) {
+            return message[1..].to_owned();
+        }
+        if let Some(t) = message.strip_prefix('T') {
+            text += t;
+        }
+    }
+}
+
+fn status(response: &str) -> u16 {
+    response
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| panic!("{response:?}"))
+}
+
+fn header<'a>(response: &'a str, name: &str) -> Option<&'a str> {
+    response
+        .lines()
+        .take_while(|l| !l.is_empty())
+        .find_map(|l| {
+            let (n, v) = l.split_once(':')?;
+            n.eq_ignore_ascii_case(name).then(|| v.trim())
+        })
+}
+
+#[test]
+fn the_page_is_served_with_a_strict_policy() {
+    let game = Game::new();
+    let web = Web::start(6561, game.port());
+    for path in [
+        "/",
+        "/app.js",
+        "/map.js",
+        "/text.js",
+        "/style.css",
+        "/icon.svg",
+    ] {
+        let response = web.get(path, "Sec-Fetch-Site: same-origin\r\n");
+        assert_eq!(status(&response), 200, "{path}");
+        let policy = header(&response, "Content-Security-Policy").unwrap();
+        assert!(policy.contains("script-src 'self';"), "{policy}");
+        assert!(!policy.contains("unsafe"), "{policy}");
+        assert_eq!(header(&response, "X-Frame-Options"), Some("DENY"));
+        assert_eq!(header(&response, "X-Content-Type-Options"), Some("nosniff"));
+    }
+    let page = web.get("/", "");
+    assert!(page.contains("<!doctype html>"), "{page}");
+    assert!(!page.contains(&web.token), "the page holds no secret");
+    assert_eq!(status(&web.get("/nothing", "")), 404);
+    assert_eq!(
+        status(&web.request(&format!(
+            "POST / HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: 0\r\n\r\n",
+            web.port
+        ))),
+        405
+    );
+}
+
+#[test]
+fn other_hosts_sites_origins_and_tokens_are_refused() {
+    let game = Game::new();
+    let web = Web::start(6562, game.port());
+    let port = web.port;
+    // DNS rebinding: a page whose own name now points at 127.0.0.1.
+    let rebound = web.request(&format!(
+        "GET / HTTP/1.1\r\nHost: attacker.example:{port}\r\n\r\n"
+    ));
+    assert_eq!(status(&rebound), 403);
+    assert!(!rebound.contains("<html"));
+    assert_eq!(status(&web.request("GET / HTTP/1.1\r\n\r\n")), 403);
+    assert_eq!(status(&web.get("/", "Sec-Fetch-Site: cross-site\r\n")), 403);
+    assert_eq!(
+        status(&web.get("/", "Origin: http://attacker.example\r\n")),
+        403
+    );
+
+    // The WebSocket: another site's page, no Origin, and wrong tokens.
+    assert_eq!(
+        web.socket("http://attacker.example", &web.token).err(),
+        Some(403)
+    );
+    assert_eq!(
+        web.socket(&format!("http://127.0.0.1:{}", port + 1), &web.token)
+            .err(),
+        Some(403)
+    );
+    let other = if web.token.ends_with('0') { '1' } else { '0' };
+    let wrong = format!("{}{other}", &web.token[..63]);
+    assert_eq!(web.socket(&web.origin(), &wrong).err(), Some(403));
+    assert_eq!(web.socket(&web.origin(), "").err(), Some(403));
+    let no_origin = web.request(&format!(
+        "GET /ws?k={} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n\
+         Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+        web.token
+    ));
+    assert_eq!(status(&no_origin), 403);
+
+    // None of these reached the game; the right one does.
+    game.listener.set_nonblocking(true).unwrap();
+    assert!(
+        game.listener.accept().is_err(),
+        "a refused socket reached the game"
+    );
+    game.listener.set_nonblocking(false).unwrap();
+    let _socket = web.play();
+    game.accept();
+}
+
+#[test]
+fn a_game_is_played_through_the_websocket() {
+    let game = Game::new();
+    let web = Web::start(6563, game.port());
+    let mut page = web.play();
+    let mut server = game.accept();
+
+    // The server offers GMCP and asks for a password; tw web accepts GMCP, the page hides
+    // what is typed.
+    server.write_all(b"Welcome to \xe9 Sanctuary\n\r").unwrap();
+    server.write_all(&[IAC, WILL, GMCP]).unwrap();
+    assert_eq!(next_of(&mut page, 'S'), "");
+    read_until(&mut server, &[IAC, DO, GMCP]);
+    page.send(Message::text(r#"GCore.Supports.Set ["Room 1","Char 1"]"#))
+        .unwrap();
+    read_until(
+        &mut server,
+        &gmcp(r#"Core.Supports.Set ["Room 1","Char 1"]"#),
+    );
+
+    server.write_all(b"Password: ").unwrap();
+    server.write_all(&[IAC, WILL, ECHO]).unwrap();
+    assert_eq!(next_of(&mut page, 'E'), "0");
+    page.send(Message::text("Lsecret")).unwrap();
+    read_until(&mut server, b"secret\r\n");
+    server.write_all(&[IAC, WONT, ECHO]).unwrap();
+    assert_eq!(next_of(&mut page, 'E'), "1");
+
+    let room = r#"Room.Info {"num":3001,"name":"The \"Temple\"","exits":{"n":{"to":3002}}}"#;
+    server.write_all(b"\x1b[32mThe Temple\x1b[0m\n\r").unwrap();
+    server.write_all(&gmcp(room)).unwrap();
+    assert_eq!(next_of(&mut page, 'G'), room[..]);
+    // A line is one line: a CR LF typed in it does not become a second command.
+    page.send(Message::text("Lsay hi\r\nquit")).unwrap();
+    read_until(&mut server, b"say hiquit\r\n");
+
+    // Text arrives as the game's Latin-1, colours and all.
+    let mut all = String::new();
+    server.write_all(b"\xff\xff end\n\r").unwrap();
+    while !all.contains("end") {
+        if let Some(text) = next(&mut page).strip_prefix('T') {
+            all += text;
+        }
+    }
+    assert!(all.contains("\u{ff} end"), "{all:?}");
+
+    // The game hangs up: the page is told, and its WebSocket closes.
+    drop(server);
+    let why = next_of(&mut page, 'X');
+    assert!(why.contains("closed"), "{why}");
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        match page.read() {
+            Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed) => break,
+            Err(tungstenite::Error::Io(_)) | Err(tungstenite::Error::Protocol(_)) => break,
+            _ => assert!(Instant::now() < until, "still open"),
+        }
+    }
+}
+
+#[test]
+fn the_page_learns_when_nothing_is_listening() {
+    let unused = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = unused.local_addr().unwrap().port();
+    drop(unused);
+    let web = Web::start(6564, port);
+    let mut page = web.play();
+    let why = next_of(&mut page, 'X');
+    assert!(why.contains("Nothing is listening"), "{why}");
+}
+
+#[test]
+fn messages_and_games_are_limited() {
+    let game = Game::new();
+    let web = Web::start(6565, game.port());
+
+    // A message over 4 KiB ends that game, and only that one: in one frame or in pieces.
+    let mut small = web.play();
+    let mut small_server = game.accept();
+    for in_pieces in [false, true] {
+        let mut big = web.play();
+        let mut big_server = game.accept();
+        if in_pieces {
+            let piece = |data: String, opcode: Data, last: bool| {
+                Message::Frame(Frame::message(data, OpCode::Data(opcode), last))
+            };
+            let _ = big.send(piece(format!("L{}", "x".repeat(1999)), Data::Text, false));
+            let _ = big.send(piece("x".repeat(2000), Data::Continue, false));
+            let _ = big.send(piece("x".repeat(2000), Data::Continue, true));
+        } else {
+            let _ = big.send(Message::text(format!("L{}", "x".repeat(5000))));
+        }
+        let mut buffer = [0u8; 64];
+        assert_eq!(
+            big_server.read(&mut buffer).unwrap(),
+            0,
+            "the game was not closed (in pieces: {in_pieces})"
+        );
+    }
+    small.send(Message::text("Llook")).unwrap();
+    read_until(&mut small_server, b"look\r\n");
+
+    // At most four games at once.
+    let mut open = vec![small];
+    let mut servers = vec![small_server];
+    for _ in 0..3 {
+        // The closed games give their places back as soon as tw web sees them closed.
+        let until = Instant::now() + Duration::from_secs(5);
+        let socket = loop {
+            match web.socket(&web.origin(), &web.token) {
+                Ok(socket) => break socket,
+                Err(503) if Instant::now() < until => thread::sleep(Duration::from_millis(20)),
+                Err(status) => panic!("{status}"),
+            }
+        };
+        open.push(socket);
+        servers.push(game.accept());
+    }
+    assert_eq!(web.socket(&web.origin(), &web.token).err(), Some(503));
+    // Closing one makes room.
+    drop(open.pop());
+    drop(servers.pop());
+    let until = Instant::now() + Duration::from_secs(5);
+    while web.socket(&web.origin(), &web.token).is_err() {
+        assert!(Instant::now() < until, "no room after a game closed");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_port_that_browsers_refuse_is_refused() {
+    let output = Command::new(env!("CARGO_BIN_EXE_tw"))
+        .args(["web", "--port", "6566"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("browsers refuse"));
+}

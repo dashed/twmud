@@ -11,3 +11,11 @@ publish = false
 clap = { version = "4", features = ["derive"] }
 # termios (password echo), signal handlers, kill(2) and poll(2); std has none of these.
 libc = "0.2"
+# `tw web`: the WebSocket to the browser (synchronous, no async runtime), and the
+# parser of the browser's requests that tungstenite's handshake uses as well.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+httparse = "1"
+
+[dev-dependencies]
+# tests/gmcp.rs: the JSON of GMCP messages.
+serde_json = "1"

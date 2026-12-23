@@ -39,6 +39,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test -p tw --locked --no-fail-fast
+      # With the Node that the runner has.
+      - run: node --test runner/tests/page.test.mjs
 
   server:
     name: Server on Linux (build, sanitizer build, play)
@@ -52,6 +54,10 @@ jobs:
       - run: cargo run --locked -- build --sanitize
       - name: Play on the server through tw serve
         run: cargo test -p tw --locked --test play -- --ignored
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - name: GMCP on the server, and through tw web
+        run: cargo test -p tw --locked --test gmcp -- --ignored
         env:
           TMPDIR: ${{ runner.temp }}
       # Not the old character's server log, nor any save: CI logs are public.

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Thieves' World</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#command">Skip to the command line</a>
+<div class="app">
+  <header class="bar">
+    <h1 class="title"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="mark-ground" x="1" y="1" width="30" height="30" rx="8"/><path class="mark-key" d="M16 7.5a5.5 5.5 0 0 0-2.6 10.35L12 24.5h8l-1.4-6.65A5.5 5.5 0 0 0 16 7.5z"/></svg><span class="title-text">Thieves' World</span></h1>
+    <p class="who" id="who" hidden></p>
+    <p class="status" id="status" role="status">Connecting…</p>
+    <div class="bar-tools">
+      <button type="button" class="button" id="reconnect" hidden>Connect again</button>
+      <button type="button" class="button toggle-map" id="toggle-map" aria-controls="side" aria-expanded="true">Map</button>
+      <button type="button" class="button" id="theme" aria-label="Colours: follow the system">◐ Auto</button>
+    </div>
+  </header>
+
+  <section class="vitals" id="vitals" aria-label="Points" hidden>
+    <div class="vital hp" role="meter" aria-label="Hit points" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" id="v-hp">
+      <span class="vital-name">Hits</span><span class="vital-bar"><span class="vital-fill"></span></span><span class="vital-value">–</span>
+    </div>
+    <div class="vital mana" role="meter" aria-label="Mana" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" id="v-mana">
+      <span class="vital-name">Mana</span><span class="vital-bar"><span class="vital-fill"></span></span><span class="vital-value">–</span>
+    </div>
+    <div class="vital move" role="meter" aria-label="Moves" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" id="v-move">
+      <span class="vital-name">Moves</span><span class="vital-bar"><span class="vital-fill"></span></span><span class="vital-value">–</span>
+    </div>
+  </section>
+
+  <main class="game" aria-label="Game">
+    <div class="output-wrap">
+      <div class="output" id="output" role="log" aria-label="Game text" tabindex="0"></div>
+      <button type="button" class="button latest" id="latest" hidden>Latest ↓</button>
+    </div>
+    <form class="prompt" id="prompt" autocomplete="off">
+      <label for="command" class="visually-hidden" id="command-label">Command</label>
+      <span class="prompt-mark" aria-hidden="true">›</span>
+      <input id="command" class="command" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" maxlength="1000">
+      <button type="submit" class="button send">Send</button>
+    </form>
+  </main>
+
+  <aside class="side" id="side" aria-label="Where you are">
+    <div class="place">
+      <p class="place-zone" id="place-zone"></p>
+      <h2 class="place-name" id="place-name">Not in the game</h2>
+      <p class="place-exits" id="place-exits"></p>
+      <p class="place-note" id="place-note" role="status"></p>
+    </div>
+    <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Map of the rooms you have been in. Arrow keys move it, plus and minus zoom, C centres on you.">
+      <svg class="map-svg" id="map-svg" aria-hidden="true"></svg>
+      <p class="map-empty" id="map-empty">The map fills in as you walk.</p>
+    </div>
+    <div class="map-tools">
+      <span class="map-level" id="map-level"></span>
+      <span class="spacer"></span>
+      <button type="button" class="button icon" id="zoom-out" aria-label="Zoom out">−</button>
+      <button type="button" class="button icon" id="zoom-in" aria-label="Zoom in">+</button>
+      <button type="button" class="button" id="centre">Centre</button>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

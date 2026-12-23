@@ -5,7 +5,7 @@
 //! and supplies a telnet client and a player-save checker. The `tw` binary is
 //! [`main`]; the public modules are for tests that check these parts from outside:
 //!
-//! - [`telnet`]: the client's telnet parser and input encoding;
+//! - [`telnet`]: the client's telnet parser and input encoding, GMCP included;
 //! - [`saves`]: the player-save checker;
 //! - [`mend`]: mending a save that was cut off;
 //! - [`runtime`]: the runtime directory, its lock and save recovery;
@@ -46,6 +46,7 @@ mod signals;
 mod term;
 #[cfg(test)]
 mod testutil;
+mod web;
 
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -128,6 +129,15 @@ enum Command {
         /// Port the server listens on.
         #[arg(long, default_value_t = 6000)]
         port: u16,
+    },
+    /// Play in a browser, with a map: serve the page on 127.0.0.1 and join it to the game.
+    Web {
+        /// Port the page is served on, on 127.0.0.1 only.
+        #[arg(long, default_value_t = web::DEFAULT_PORT, value_parser = clap::value_parser!(u16).range(1025..))]
+        port: u16,
+        /// Port of the game on 127.0.0.1, as given to `tw serve --port`.
+        #[arg(long, default_value_t = serve::DEFAULT_PORT)]
+        game_port: u16,
     },
     /// Give a character every god command. The server must be stopped.
     MakeGod {
@@ -330,6 +340,7 @@ pub fn main() -> ExitCode {
             compile::Variant::Normal
         }),
         Command::Connect { host, port } => client::run(&host, port),
+        Command::Web { port, game_port } => web::run(port, game_port),
         Command::MakeGod { name, dir } => characters::make_god(&name, dir),
         Command::SetPassword { name, dir } => characters::set_password(&name, dir),
         Command::CheckSaves { dirs } => saves::run(dirs),
