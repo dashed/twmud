@@ -1,0 +1,176 @@
+//! GMCP (compat/0063-gmcp.patch) to a client that does not keep up. A message that is cut
+//! short would leave the client inside it, taking the game's text for the rest. So the server
+//! keeps what the connection does not take, and writes nothing else to it before that.
+//!
+//! `interpose/slow.c` makes the server's writes to one client stop short.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use conformance::compile::Build;
+use conformance::server::{Client, Server, World};
+use conformance::{insert, interposer};
+use serde_json::{Value, json};
+use tw::telnet::encode_gmcp;
+
+/// Microseconds. The 120 pulses that a client may be stuck are then 3.6 seconds.
+const PULSE: u32 = 30_000;
+const STUCK_PULSES: u32 = 120;
+const PATIENCE: Duration = Duration::from_secs(30);
+
+fn slow_file(world: &World) -> PathBuf {
+    world.root.join("slow")
+}
+
+fn launch(world: &World, build: Build, seed: u64) -> Server<'_> {
+    let mut server = world.launch(build, |command: &mut Command| {
+        World::hurry(command, PULSE);
+        insert(command, &interposer("slow"));
+        command.env("SLOW_FILE", slow_file(world));
+        command.env("SLOW_SEED", seed.to_string());
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    server
+}
+
+/// Put `mode` in force for this client, all at once.
+fn slow_down(world: &World, client: &Client, mode: &str) {
+    let new = world.root.join("slow.new");
+    fs::write(&new, format!("{} {mode}\n", client.port())).unwrap();
+    fs::rename(new, slow_file(world)).unwrap();
+}
+
+/// The messages so far, each of which must be whole: a name that the server uses, and JSON.
+fn messages(client: &Client) -> Vec<(String, Value)> {
+    let read = |message: &Vec<u8>| {
+        let text = String::from_utf8_lossy(message);
+        let (name, body) = text.split_once(' ').unwrap_or((&text, ""));
+        let known = ["Char.Name", "Room.Info", "Char.Vitals"].contains(&name);
+        let body = serde_json::from_str(body).ok().filter(|_| known);
+        (
+            name.to_owned(),
+            body.unwrap_or_else(|| panic!("a broken message: {text:?}")),
+        )
+    };
+    client.gmcp.iter().map(read).collect()
+}
+
+fn room(client: &Client) -> Option<i64> {
+    let all = messages(client);
+    let last = all.iter().rev().find(|(name, _)| name == "Room.Info")?;
+    last.1["num"].as_i64()
+}
+
+fn wait_for_room(client: &mut Client, number: i64) {
+    let start = Instant::now();
+    while room(client) != Some(number) {
+        assert!(!client.closed, "the server closed the connection");
+        assert!(
+            start.elapsed() < PATIENCE,
+            "still in {:?}, not {number}; the game said {:?}",
+            room(client),
+            conformance::server::tail(&client.transcript(), 5)
+        );
+        client.poll();
+    }
+}
+
+/// Fountain Square, and what changes the player's room and ends there. A sleeper is told of
+/// no room, and it costs no movement points. Who wakes is sitting, and cannot walk yet.
+const SQUARE: i64 = 3005;
+const AROUND: [&str; 5] = ["sleep", "wake", "stand", "north", "south"];
+
+fn at_the_square(server: &Server, name: &str) -> Client {
+    let mut client = server.connect_gmcp();
+    client.create(name, "secret1");
+    client.enter_game();
+    for _ in 0..2 {
+        client.send("down");
+    }
+    wait_for_room(&mut client, SQUARE);
+    client
+}
+
+#[test]
+fn a_slow_client_gets_every_message_whole_and_the_newest_last() {
+    let seed = std::env::var("CONFORMANCE_SEED").map_or(1, |s| s.parse().unwrap());
+    let world = World::new("gmcp-slow");
+    let server = launch(&world, Build::Sanitize, seed);
+    // While the client's input waits, only what others do makes the game write to it.
+    let mut talker = at_the_square(&server, "Talker");
+    let mut client = at_the_square(&server, "Slowly");
+    slow_down(&world, &client, "some");
+    let before = client.gmcp.len();
+    for _ in 0..15 {
+        for command in AROUND {
+            client.send(command);
+            talker.send("say hello there");
+        }
+        client.send_raw(&encode_gmcp(b"Core.Supports.Set [\"Room 1\"]"));
+        client.poll();
+        talker.poll();
+    }
+    // The last step: a room where the client has not been, so no older message can be it.
+    client.send("south");
+    client.send("south");
+    wait_for_room(&mut client, SOUTH);
+    assert!(
+        client.gmcp.len() > before + 30,
+        "too few messages to say anything: {}",
+        client.gmcp.len() - before
+    );
+    drop(server);
+    assert_eq!(world.sanitizer_reports(), Vec::<String>::new());
+    world.delete();
+}
+
+/// Two south of [`SQUARE`]: Old Tower Square.
+const SOUTH: i64 = 3025;
+
+#[test]
+fn a_client_that_reads_nothing_is_dropped_and_holds_up_nobody() {
+    let world = World::new("gmcp-stuck");
+    let server = launch(&world, Build::Normal, 1);
+    let mut other = server.connect();
+    other.create("Quickly", "secret1");
+    other.enter_game();
+    let mut stuck = at_the_square(&server, "Stuckly");
+    slow_down(&world, &stuck, "cut");
+    stuck.send("south");
+    let start = Instant::now();
+    let mut slowest = Duration::ZERO;
+    while !stuck.closed {
+        assert!(start.elapsed() < PATIENCE, "never dropped");
+        stuck.poll();
+        let asked = Instant::now();
+        other.send("qqend");
+        other.expect("Wanna try typing that again?");
+        slowest = slowest.max(asked.elapsed());
+    }
+    let waited = start.elapsed();
+    let least = Duration::from_micros(u64::from(PULSE * STUCK_PULSES));
+    assert!(waited >= least, "dropped after {waited:?} already");
+    assert!(slowest < least / 2, "the other player waited {slowest:?}");
+    messages(&stuck);
+
+    // As after any lost line: the character is still there, one step on, and can be taken up.
+    fs::remove_file(slow_file(&world)).unwrap();
+    let mut back = server.connect_gmcp();
+    back.send("Stuckly");
+    back.expect("Password: ");
+    back.send("secret1");
+    let start = Instant::now();
+    while room(&back).is_none() {
+        assert!(start.elapsed() < PATIENCE, "{}", back.transcript());
+        back.poll();
+    }
+    assert_ne!(room(&back), Some(SQUARE), "the step south was taken");
+    assert_eq!(
+        messages(&back).iter().find(|(n, _)| n == "Char.Name"),
+        Some(&("Char.Name".to_owned(), json!({"name": "Stuckly"})))
+    );
+    server.stop();
+    world.delete();
+}

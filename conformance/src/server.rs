@@ -371,8 +371,17 @@ impl Server<'_> {
 
     /// None when nothing answers.
     pub fn try_connect(&self) -> Option<Client> {
+        self.open(Parser::new())
+    }
+
+    /// [`Server::connect`] with a client that takes GMCP: see [`Client::gmcp`].
+    pub fn connect_gmcp(&self) -> Client {
+        self.open(Parser::with_gmcp()).expect("connect")
+    }
+
+    fn open(&self, parser: Parser) -> Option<Client> {
         let _turn = self.connecting.lock().unwrap_or_else(|e| e.into_inner());
-        Client::connect(self.ports.first)
+        Client::open(self.ports.first, parser)
     }
 }
 
@@ -389,6 +398,8 @@ pub struct Client {
     parser: Parser,
     unread: Vec<u8>,
     transcript: Vec<u8>,
+    /// The GMCP messages so far, if this client takes them.
+    pub gmcp: Vec<Vec<u8>>,
     /// The server has asked for typing not to be shown.
     pub hidden: bool,
     pub closed: bool,
@@ -397,21 +408,31 @@ pub struct Client {
 impl Client {
     /// Connect and wait for the greeting. None when nothing answers.
     pub fn connect(port: u16) -> Option<Client> {
+        Client::open(port, Parser::new())
+    }
+
+    fn open(port: u16, parser: Parser) -> Option<Client> {
         let address = SocketAddr::from((HOST, port));
         let stream = TcpStream::connect_timeout(&address, PATIENCE).ok()?;
         stream.set_read_timeout(Some(POLL)).unwrap();
         stream.set_nodelay(true).unwrap();
         let mut client = Client {
             stream,
-            parser: Parser::new(),
+            parser,
             unread: Vec::new(),
             transcript: Vec::new(),
+            gmcp: Vec::new(),
             hidden: false,
             closed: false,
         };
         client
             .wait_for(&["wish to be known? "], PATIENCE)
             .map(|_| client)
+    }
+
+    /// Our end's port, by which the server's side can tell this client from others.
+    pub fn port(&self) -> u16 {
+        self.stream.local_addr().unwrap().port()
     }
 
     pub fn send(&mut self, line: impl AsRef<[u8]>) {
@@ -439,6 +460,7 @@ impl Client {
                 let out = self.parser.feed(&buf[..n]);
                 self.unread.extend(&out.data);
                 self.transcript.extend(&out.data);
+                self.gmcp.extend(out.gmcp);
                 if let Some(echo) = out.local_echo {
                     self.hidden = !echo;
                 }

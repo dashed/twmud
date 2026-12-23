@@ -3,6 +3,7 @@
 
 mod effects;
 mod game;
+mod gmcp;
 mod login;
 mod passwords;
 mod patch;

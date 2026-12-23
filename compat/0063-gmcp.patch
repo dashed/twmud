@@ -1,0 +1,990 @@
+Add GMCP (telnet option 201), so that a client can show where the player is
+and how they are without reading it from the text. `tw web` draws its map
+from it.
+
+Every new connection is offered GMCP (IAC WILL 201). A client that answers
+DO is sent these, each as IAC SB 201 <name> <JSON> IAC SE:
+
+  Char.Name    {"name":"..."}
+  Room.Info    {"num":N,"name":"...","zone":{"num":Z,"name":"..."},
+                "exits":{"n":{"to":N,"door":"...","closed":true},...}}
+  Char.Vitals  {"hp":H,"maxhp":H,"mana":M,"maxmana":M,"move":V,"maxmove":V}
+
+each once the player is in the game, and again whenever it changes. Once a
+pulse, after commands and output and before the prompts, each connection's
+messages are made again and those that differ from the last one sent go
+out. So a new room counts whatever brought the player there: walking,
+fleeing, a teleport, a transfer, recall, death, logging in, a door that
+someone else opens. Core.Supports.Set or .Add from the client has all three
+sent again, at the next pulse however often it asks. A client asks for that
+after tw rewinds the game: the server cannot notice a rewind itself without
+a replay doing something else than the recording did. (`tw web` asks when
+it reads tw's line "*** went back", at most once in 10 seconds, as players
+can write that line too.)
+
+A client that answers DONT, or nothing, is sent nothing more: the three
+bytes of the offer are all that changes for it. No other option is
+answered, as before.
+
+What a mortal is not told is decided from what `look` and `exits` show:
+- asleep, blind, or in a dark room without the sight for it (do_look's
+  tests), Room.Info is {"num":null};
+- a closed exit is listed only when `look <dir>` says "The <door> is
+  closed.": it has a keyword, it is not EX_SECRET and its keyword is not
+  "secret". It is listed as the door, closed, without where it leads;
+- where an exit leads ("to") is given when `exits` names the room there:
+  it exists and is not dark;
+- the number of a room in a maze is not given, nor the "to" of an exit
+  into one: the number would solve the maze. A maze is a group of rooms
+  with the same name and description that lead into each other, where
+  some exit inside the group does not lead back the opposite way, so that
+  a player cannot retrace their steps. The game finds them once, before
+  its loop starts, and logs how many: 527 rooms in 63 mazes (the Astral
+  Plane's 73 rooms are the largest). Rooms that only look alike, such as
+  streets, or the 62 passages of the Cavern Maze, which all lead back,
+  are told as any other. Rooms that gods change or make while the game
+  runs keep the answer of the boot; new rooms are in no maze. HIDE_MAZES
+  in gmcp.c, set to 0, gives every room its number.
+Immortals are told everything, as `look` shows them room numbers.
+
+Input. Telnet commands are now taken out of what is read, as it is read,
+with their state kept from one read to the next. IAC IAC is a 255, which
+the game drops later as before. Before, only bytes that are not printable
+were dropped, so the printable part of a subnegotiation became part of a
+command: a GMCP client's first message would have been one. Up to 512
+bytes of a subnegotiation are kept, and the rest of a longer one skipped.
+What is taken out leaves room in the input buffer, so process_input also
+stops after MAX_STRING_LENGTH bytes read: a client that sends telnet
+commands without end would otherwise keep the game in its loop, and
+nobody else would be served.
+
+Output. write_to_descriptor drops what a full socket does not take. Cut
+short, a GMCP message would leave the client inside IAC SB, swallowing the
+text after it. So the rest of a message that a full socket did not take
+waits in the descriptor (up to 4 KiB), and until it has gone the game does
+nothing for that connection that writes to it: no command (some write
+straight to the connection, such as the echo around a password), no
+output, no prompt. Nobody else waits, as the socket does not block. A
+client that reads nothing for 30 seconds while some of a message waits is
+closed as if its line had dropped: its character is left link-dead, and
+saved, as after any lost connection. Texts in the JSON are escaped byte by byte: quotes and
+backslashes, control bytes (colour codes, the line break in the name of
+room 33249) as \u00XX, and Latin-1 as UTF-8, so no byte of a message is
+255. Each text is cut to a length that keeps every message within 4 KiB.
+
+A door is named as fname names it, by the letters its keyword starts with,
+but into a buffer whose length is checked; fname's own is 100 bytes and
+is not.
+
+diff --git a/src/Makefile b/src/Makefile
+index 537dd50..7750dac 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -75,6 +75,7 @@ HDRS =	\
+ 	events.h \
+ 	fight.h \
+ 	find.h \
++	gmcp.h \
+ 	guilds.h \
+ 	handler.h \
+ 	hash.h \
+@@ -181,6 +182,7 @@ OBJS =	\
+ 	exp.o \
+ 	fight.o \
+ 	find.o \
++	gmcp.o \
+ 	guilds.o \
+ 	handler.o \
+ 	hash.o \
+@@ -307,6 +309,7 @@ SRCS =  \
+ 	exp.$C \
+ 	fight.$C \
+ 	find.$C \
++	gmcp.$C \
+ 	guilds.$C \
+ 	handler.$C \
+ 	hash.$C \
+@@ -616,6 +619,9 @@ fight.o: fight.c config.h system.h s-linux.h structs.h list.h \
+ find.o: find.c config.h system.h s-linux.h structs.h list.h sstring.h \
+  events.h guilds.h utils.h vnum_mob.h limits.h db.h array.h find.h \
+  utility.h util_str.h multiclass.h
++gmcp.o: gmcp.c config.h system.h s-linux.h structs.h list.h sstring.h \
++ events.h guilds.h gmcp.h utils.h vnum_mob.h limits.h db.h array.h \
++ utility.h
+ guilds.o: guilds.c config.h system.h s-linux.h structs.h list.h \
+  sstring.h events.h guilds.h utils.h vnum_mob.h limits.h proto.h \
+  modify.h comm.h find.h recept.h db.h array.h
+diff --git a/src/comm.c b/src/comm.c
+index c0ffc6e..55ff895 100644
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -479,6 +479,7 @@ int new_descriptor(int s)
+   
+     load_next_greet();
+ 
++    gmcp_offer(newd);
+     SEND_TO_Q(greeting, newd);
+     SEND_TO_Q("Please wait", newd);
+     ident_start(newd, sock.sin_addr.s_addr);
+@@ -546,7 +547,7 @@ int write_to_descriptor(int desc, const char *txt)
+ 
+ int process_input(struct descriptor_data *t)
+ {
+-    int sofar, thisround, begin, i, k, flag, failed;
++    int sofar, thisround, begin, i, k, flag, failed, taken;
+     char tmp[MAX_INPUT_LENGTH+2], buffer[MAX_INPUT_LENGTH + 60];
+   
+     sofar = 0;
+@@ -555,11 +556,18 @@ int process_input(struct descriptor_data *t)
+   
+     /* Read in some stuff */
+     flag = 0;
+-    while(!flag && ((begin + sofar) < (MAX_STRING_LENGTH - 1)))
++    /* What gmcp_filter takes out leaves room in buf. So that a client which sends nothing
++       else cannot keep the game here, the rest waits for the next pulse. */
++    taken = 0;
++    while(!flag && ((begin + sofar) < (MAX_STRING_LENGTH - 1)) &&
++	  taken < MAX_STRING_LENGTH)
+     {
+ 	if ((thisround = read(t->descriptor, t->buf + begin + sofar, 
+ 			      MAX_STRING_LENGTH - (begin + sofar) - 1)) > 0)
+ 	{
++	    bytes_read += thisround;
++	    taken += thisround;
++	    thisround = gmcp_filter(t, t->buf + begin + sofar, thisround);
+ 	    for(i = 0 ; i < thisround ; ++i)
+ 		if(ISNEWL(t->buf[begin + sofar + i]))
+ 		{
+@@ -568,7 +576,6 @@ int process_input(struct descriptor_data *t)
+ 		}
+ 	    
+ 	    sofar += thisround;
+-	    bytes_read += thisround;
+ 	}
+ 	else if (thisround < 0)
+ 	{
+@@ -636,7 +643,8 @@ int process_input(struct descriptor_data *t)
+ 		if (flag) {
+ 		    sprintf(buffer, 
+ 			    "Line too long. Truncated to:\n\r%s\n\r", tmp);
+-		    if (write_to_descriptor(t->descriptor, buffer) < 0)
++		    if (!gmcp_busy(t) &&
++			write_to_descriptor(t->descriptor, buffer) < 0)
+ 			return(-1);
+ 	  
+ 		    /* skip the rest of the line */
+diff --git a/src/gmcp.c b/src/gmcp.c
+new file mode 100644
+index 0000000..1a8381c
+--- /dev/null
++++ b/src/gmcp.c
+@@ -0,0 +1,678 @@
++/*
++ * gmcp.c - GMCP (telnet option 201): tell a client, as data beside the text, where its
++ * player is and how they are, so that it can draw a map and show the player's points.
++ *
++ * Added by compat/0063-gmcp.patch, whose header explains what is sent and why. In short:
++ * the server offers GMCP to every connection and sends nothing more to one that does not
++ * accept. To one that does, it sends Char.Name, Room.Info and Char.Vitals whenever they
++ * differ from what it sent last, checked once per pulse, so that every way of changing
++ * room counts. Room.Info tells no more than `look` and `exits` would.
++ */
++
++#include "config.h"
++#include <ctype.h>
++#include <errno.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <unistd.h>
++#include "structs.h"
++#include "utils.h"
++#include "db.h"
++#include "limits.h"
++#include "utility.h"
++#include "constants.h"
++#include "gmcp.h"
++
++/* Telnet commands (RFC 854). */
++enum { T_SE = 240, T_SB = 250, T_WILL = 251, T_WONT = 252, T_DO = 253, T_DONT = 254,
++       T_IAC = 255 };
++
++/* gmcp_state.option */
++enum { GMCP_OFF, GMCP_OFFERED, GMCP_ON };
++
++/* gmcp_state.telnet: where the input stands. */
++enum { IN_DATA, IN_IAC, IN_OPTION, IN_SUB_OPTION, IN_SUB, IN_SUB_IAC };
++
++/* The most bytes of a name that a message carries. Each byte takes at most six in JSON,
++   so a Room.Info with six doors is at most about 3,200 bytes, inside GMCP_MESSAGE_MAX. */
++#define ROOM_NAME_MOST 160
++#define ZONE_NAME_MOST 80
++#define DOOR_NAME_MOST 40
++#define CHAR_NAME_MOST 40
++
++/* ---- Writing to the connection --------------------------------------------------------- */
++
++/*
++ * A message must reach the client whole: a client that has read `IAC SB` takes everything up
++ * to `IAC SE` as part of the message, the game's text too. write_to_descriptor gives up on
++ * what a full socket does not take, which loses text but no more. So the rest of a message
++ * waits here, and the game writes nothing else to the connection until it has gone (main.c
++ * asks gmcp_busy before input is acted on, before output and before the prompt). Input
++ * waits too, as some of what it leads to, such as the echo of a password, is written
++ * straight to the connection. Nobody else waits: the socket does not block. A client that
++ * reads nothing for GMCP_STUCK_PULSES is closed as if its line had dropped.
++ */
++
++static void forget_waiting(struct gmcp_state *g)
++{
++    g->waiting_from = g->waiting_to = 0;
++}
++
++/* Write what waits. Returns -1 when the connection has failed. */
++static int flush_waiting(struct descriptor_data *d)
++{
++    struct gmcp_state *g = &d->gmcp;
++
++    while (g->waiting_from < g->waiting_to) {
++	ssize_t n = write(d->descriptor, g->waiting + g->waiting_from,
++			  g->waiting_to - g->waiting_from);
++	if (n < 0) {
++	    if (errno == EINTR)
++		continue;
++	    if (errno == EWOULDBLOCK || errno == EAGAIN)
++		return 0;
++	    /* The game notices a failed connection when it next reads or writes. */
++	    forget_waiting(g);
++	    return -1;
++	}
++	g->waiting_from += n;
++    }
++    forget_waiting(g);
++    return 0;
++}
++
++int gmcp_busy(struct descriptor_data *d)
++{
++    struct gmcp_state *g = &d->gmcp;
++
++    if (g->waiting_from < g->waiting_to)
++	flush_waiting(d);
++    return g->waiting_from < g->waiting_to;
++}
++
++/* Send `bytes` after whatever waits. Returns 0 when sent or waiting, -1 when there is no
++   room for it to wait, or the connection has failed. */
++static int send_bytes(struct descriptor_data *d, const char *bytes, int n)
++{
++    struct gmcp_state *g = &d->gmcp;
++    int done = 0;
++
++    if (gmcp_busy(d)) {
++	if (g->waiting_from > 0) {
++	    memmove(g->waiting, g->waiting + g->waiting_from,
++		    g->waiting_to - g->waiting_from);
++	    g->waiting_to -= g->waiting_from;
++	    g->waiting_from = 0;
++	}
++	if (n > (int)sizeof(g->waiting) - g->waiting_to)
++	    return -1;
++	memcpy(g->waiting + g->waiting_to, bytes, n);
++	g->waiting_to += n;
++	return 0;
++    }
++    while (done < n) {
++	ssize_t written = write(d->descriptor, bytes + done, n - done);
++	if (written < 0) {
++	    if (errno == EINTR)
++		continue;
++	    if (errno == EWOULDBLOCK || errno == EAGAIN)
++		break;
++	    return -1;
++	}
++	done += written;
++    }
++    if (done < n) {
++	/* n is at most GMCP_MESSAGE_MAX, which fits */
++	memcpy(g->waiting, bytes + done, n - done);
++	g->waiting_from = 0;
++	g->waiting_to = n - done;
++    }
++    return 0;
++}
++
++/* ---- Messages -------------------------------------------------------------------------- */
++
++struct message
++{
++    char text[GMCP_MESSAGE_MAX];
++    int length;
++    int full;			/* something did not fit: the message is not sent */
++};
++
++static void add(struct message *m, const char *bytes, int n)
++{
++    if (m->full || n > (int)sizeof(m->text) - m->length) {
++	m->full = 1;
++	return;
++    }
++    memcpy(m->text + m->length, bytes, n);
++    m->length += n;
++}
++
++static void add_text(struct message *m, const char *text)
++{
++    add(m, text, strlen(text));
++}
++
++static void add_number(struct message *m, long number)
++{
++    char digits[24];
++
++    sprintf(digits, "%ld", number);
++    add_text(m, digits);
++}
++
++/*
++ * A JSON string of at most `most` bytes of `text`. The game's text is bytes, in Latin-1 where
++ * it is not ASCII, so each byte from 128 up is the character of that number, written in
++ * UTF-8. Control characters, colour codes among them, are escaped and so kept. No byte of
++ * the result is 255, the telnet IAC.
++ */
++static void add_string(struct message *m, const char *text, int most)
++{
++    static const char hex[] = "0123456789abcdef";
++    char out[6];
++    int i;
++
++    add(m, "\"", 1);
++    for (i = 0; text && text[i] && i < most; i++) {
++	unsigned char c = text[i];
++	if (c == '"' || c == '\\') {
++	    out[0] = '\\';
++	    out[1] = c;
++	    add(m, out, 2);
++	} else if (c < 0x20 || c == 0x7f) {
++	    out[0] = '\\';
++	    out[1] = 'u';
++	    out[2] = '0';
++	    out[3] = '0';
++	    out[4] = hex[c >> 4];
++	    out[5] = hex[c & 15];
++	    add(m, out, 6);
++	} else if (c >= 0x80) {
++	    out[0] = (char)(0xc0 | (c >> 6));
++	    out[1] = (char)(0x80 | (c & 0x3f));
++	    add(m, out, 2);
++	} else {
++	    out[0] = c;
++	    add(m, out, 1);
++	}
++    }
++    add(m, "\"", 1);
++}
++
++static void begin(struct message *m, const char *package)
++{
++    static const char start[] = { (char)T_IAC, (char)T_SB, (char)TELOPT_GMCP };
++
++    m->length = 0;
++    m->full = 0;
++    add(m, start, 3);
++    add_text(m, package);
++    add(m, " ", 1);
++}
++
++/* IAC SE ends the message. The JSON holds no IAC, so none needs doubling. */
++static void end(struct message *m)
++{
++    static const char finish[] = { (char)T_IAC, (char)T_SE };
++
++    add(m, finish, 2);
++}
++
++/* ---- What the player can know of the room ---------------------------------------------- */
++
++/*
++ * The rule, from what `look` and `exits` show a player (act.info.c):
++ *
++ * - A player who sleeps, is blind, or is in a dark room without the sight for it (do_look's
++ *   tests) learns nothing of the room: Room.Info is {"num":null}.
++ * - A room in a maze is not told apart from the others of its maze: its number is left out,
++ *   and so is the number of an exit that leads into one. A maze is a group of rooms with the
++ *   same name and description that lead into each other, where some exit inside the group
++ *   does not lead back the opposite way, so that a player cannot retrace their steps.
++ *   Rooms that only look alike, such as streets, or a cavern whose passages all lead back,
++ *   are told as any other room.
++ * - An exit is listed when `look` lists it: it leads somewhere and is not closed. A closed
++ *   exit is listed, as a closed door without its destination, when `look <dir>` says
++ *   "The <door> is closed.": it has a keyword, and is neither secret nor named "secret".
++ * - An exit's destination is given when `exits` names it: it exists and is not dark.
++ * - Immortals, who see every room number, get the numbers of every room and exit, and
++ *   closed exits with their destinations, as `exits` shows them.
++ */
++
++/* 1 leaves out the numbers of the rooms in mazes, as above; 0 tells every room's number. */
++#define HIDE_MAZES 1
++
++/* The rooms of the world's mazes, sorted, found once by gmcp_boot. Gods can change rooms
++   while the game runs (`edit`, and `goto` to a room that does not exist makes one): those
++   keep the answer of the boot, and new rooms are in no maze. */
++static room_num *maze_rooms;
++static int maze_count;
++
++static int same_look(struct room_data *a, struct room_data *b)
++{
++    return !strcmp(a->name ? a->name : "", b->name ? b->name : "")
++	&& !strcmp(a->description ? a->description : "",
++		   b->description ? b->description : "");
++}
++
++/* The group of room `i`, for a union-find over the rooms. */
++static int group_of(int *parent, int i)
++{
++    while (parent[i] != i) {
++	parent[i] = parent[parent[i]];
++	i = parent[i];
++    }
++    return i;
++}
++
++/* The room an exit leads to, or -1, as an index into the boot's list of rooms. */
++static int exit_index(struct room_direction_data *exitp, const int *index)
++{
++    if (!exitp || exitp->to_room < 0 || exitp->to_room >= WORLD_SIZE)
++	return -1;
++    return index[exitp->to_room];
++}
++
++void gmcp_boot(void)
++{
++    int *index = (int *)malloc(sizeof(int) * WORLD_SIZE);
++    int *parent = (int *)malloc(sizeof(int) * WORLD_SIZE);
++    int *size = (int *)calloc(WORLD_SIZE, sizeof(int));
++    char *maze = (char *)calloc(WORLD_SIZE, 1);
++    room_num *number = (room_num *)malloc(sizeof(room_num) * WORLD_SIZE);
++    int rooms = 0, mazes = 0, i, j, dir;
++    room_num n;
++    char buf[160];
++
++    if (!HIDE_MAZES || !index || !parent || !size || !maze || !number) {
++	log_msg(HIDE_MAZES ? "GMCP: no memory to find the mazes; every room is numbered"
++		: "GMCP: every room is numbered");
++	goto done;
++    }
++    for (n = 0; n < WORLD_SIZE; n++) {
++	index[n] = -1;
++	if (real_roomp(n)) {
++	    index[n] = rooms;
++	    number[rooms] = n;
++	    parent[rooms] = rooms;
++	    rooms++;
++	}
++    }
++    /* Groups: rooms that look the same, joined by their exits. */
++    for (i = 0; i < rooms; i++) {
++	struct room_data *rp = real_roomp(number[i]);
++	for (dir = 0; dir < NUM_OF_DIRS; dir++)
++	    if ((j = exit_index(rp->dir_option[dir], index)) >= 0 && j != i
++		&& same_look(rp, real_roomp(number[j])))
++		parent[group_of(parent, i)] = group_of(parent, j);
++    }
++    for (i = 0; i < rooms; i++)
++	size[group_of(parent, i)]++;
++    /* A maze: a group of two or more with an exit inside it that does not lead back. */
++    for (i = 0; i < rooms; i++) {
++	struct room_data *rp = real_roomp(number[i]);
++	int group = group_of(parent, i);
++	if (size[group] < 2)
++	    continue;
++	for (dir = 0; dir < NUM_OF_DIRS; dir++) {
++	    struct room_direction_data *back;
++	    if ((j = exit_index(rp->dir_option[dir], index)) < 0
++		|| group_of(parent, j) != group)
++		continue;
++	    back = real_roomp(number[j])->dir_option[rev_dir[dir]];
++	    if (!back || back->to_room != number[i])
++		maze[group] = 1;
++	}
++    }
++    for (i = 0; i < rooms; i++) {
++	if (maze[group_of(parent, i)])
++	    maze_count++;
++	if (group_of(parent, i) == i && maze[i])
++	    mazes++;
++    }
++    maze_rooms = (room_num *)malloc(sizeof(room_num) * (maze_count ? maze_count : 1));
++    if (!maze_rooms) {
++	maze_count = 0;
++	log_msg("GMCP: no memory to find the mazes; every room is numbered");
++	goto done;
++    }
++    for (i = 0, j = 0; i < rooms; i++)	/* in the order of their numbers */
++	if (maze[group_of(parent, i)])
++	    maze_rooms[j++] = number[i];
++    sprintf(buf, "GMCP: %d rooms in %d mazes are not numbered for mortals", maze_count, mazes);
++    log_msg(buf);
++  done:
++    free(index);
++    free(parent);
++    free(size);
++    free(maze);
++    free(number);
++}
++
++static int in_maze(struct room_data *rp)
++{
++    int low = 0, high = maze_count;
++
++    while (low < high) {
++	int mid = low + (high - low) / 2;
++	if (maze_rooms[mid] < rp->number)
++	    low = mid + 1;
++	else
++	    high = mid;
++    }
++    return low < maze_count && maze_rooms[low] == rp->number;
++}
++
++/* do_look's tests, before it shows a room. */
++static int sees_room(struct char_data *ch, struct room_data *rp)
++{
++    if (GET_POS(ch) <= POSITION_SLEEPING || IS_AFFECTED(ch, AFF_BLIND))
++	return 0;
++    return !IS_DARK(rp) || IS_IMMORTAL(ch) || IS_AFFECTED(ch, AFF_GREAT_SIGHT)
++	|| IS_AFFECTED(ch, AFF_TRUE_SIGHT);
++}
++
++/* What `look <dir>` names a door: fname, the letters its keyword starts with. */
++static void door_name(const char *keyword, char *name, int size)
++{
++    int i = 0;
++
++    while (keyword && isalpha((unsigned char)keyword[i]) && i < size - 1) {
++	name[i] = keyword[i];
++	i++;
++    }
++    name[i] = '\0';
++}
++
++static void add_exit(struct message *m, struct char_data *ch, int dir,
++		     struct room_direction_data *exitp, int *count)
++{
++    static const char *const names[] = { "n", "e", "s", "w", "u", "d" };
++    char door[DOOR_NAME_MOST + 1];
++    struct room_data *to;
++    int closed = IS_SET(exitp->exit_info, EX_CLOSED);
++    int immortal = IS_IMMORTAL(ch);
++    int shown_door, known;
++
++    if (exitp->to_room == NOWHERE)
++	return;
++    door_name(exitp->keyword, door, sizeof(door));
++    if (closed && !immortal) {
++	if (!exitp->keyword || !strcmp(door, "secret")
++	    || IS_SET(exitp->exit_info, EX_SECRET))
++	    return;
++	shown_door = 1;
++	known = 0;
++    } else {
++	shown_door = closed || (IS_SET(exitp->exit_info, EX_ISDOOR) && exitp->keyword);
++	to = real_roomp(exitp->to_room);
++	known = to && (immortal || (!IS_DARK(to) && !in_maze(to)));
++    }
++
++    add_text(m, (*count)++ ? ",\"" : "\"");
++    add_text(m, names[dir]);
++    add_text(m, "\":{");
++    if (known) {
++	add_text(m, "\"to\":");
++	add_number(m, exitp->to_room);
++    }
++    if (shown_door) {
++	add_text(m, known ? ",\"door\":" : "\"door\":");
++	add_string(m, door, DOOR_NAME_MOST);
++	if (closed)
++	    add_text(m, ",\"closed\":true");
++    }
++    add_text(m, "}");
++}
++
++static void room_info(struct message *m, struct char_data *ch)
++{
++    struct room_data *rp = real_roomp(ch->in_room);
++    int dir, count = 0;
++
++    begin(m, "Room.Info");
++    if (!rp || !sees_room(ch, rp)) {
++	add_text(m, "{\"num\":null}");
++	end(m);
++	return;
++    }
++    add_text(m, "{\"num\":");
++    if (IS_IMMORTAL(ch) || !in_maze(rp))
++	add_number(m, rp->number);
++    else
++	add_text(m, "null");
++    add_text(m, ",\"name\":");
++    add_string(m, rp->name, ROOM_NAME_MOST);
++    if (rp->zone >= 0 && rp->zone <= top_of_zone_table) {
++	/* the name that `whozone` shows */
++	add_text(m, ",\"zone\":{\"num\":");
++	add_number(m, rp->zone);
++	add_text(m, ",\"name\":");
++	add_string(m, zone_table[rp->zone].name, ZONE_NAME_MOST);
++	add_text(m, "}");
++    }
++    add_text(m, ",\"exits\":{");
++    for (dir = 0; dir < NUM_OF_DIRS; dir++)
++	if (rp->dir_option[dir])
++	    add_exit(m, ch, dir, rp->dir_option[dir], &count);
++    add_text(m, "}}");
++    end(m);
++}
++
++static void char_vitals(struct message *m, struct char_data *ch)
++{
++    begin(m, "Char.Vitals");
++    add_text(m, "{\"hp\":");
++    add_number(m, GET_HIT(ch));
++    add_text(m, ",\"maxhp\":");
++    add_number(m, GET_MAX_HIT(ch));
++    add_text(m, ",\"mana\":");
++    add_number(m, GET_MANA(ch));
++    add_text(m, ",\"maxmana\":");
++    add_number(m, GET_MAX_MANA(ch));
++    add_text(m, ",\"move\":");
++    add_number(m, GET_MOVE(ch));
++    add_text(m, ",\"maxmove\":");
++    add_number(m, GET_MAX_MOVE(ch));
++    add_text(m, "}");
++    end(m);
++}
++
++/* The player's own name, also in a body they switched to: a client keeps its map by it. */
++static void char_name(struct message *m, struct char_data *ch)
++{
++    begin(m, "Char.Name");
++    add_text(m, "{\"name\":");
++    add_string(m, GET_REAL_NAME(ch), CHAR_NAME_MOST);
++    add_text(m, "}");
++    end(m);
++}
++
++static unsigned long long hash(const char *bytes, int n)
++{
++    unsigned long long h = 14695981039346656037ULL;
++    int i;
++
++    for (i = 0; i < n; i++)
++	h = (h ^ (unsigned char)bytes[i]) * 1099511628211ULL;
++    return h | 1;		/* 0 is "nothing sent" */
++}
++
++/* Send `m` unless it is what was sent last. */
++static void send_changed(struct descriptor_data *d, struct message *m, int kind)
++{
++    static int told;
++    struct gmcp_state *g = &d->gmcp;
++    unsigned long long h;
++
++    if (m->full) {		/* never: the names are cut to fit */
++	if (!told++)
++	    log_msg("GMCP message too long, not sent");
++	return;
++    }
++    if (gmcp_busy(d))		/* the next pulse */
++	return;
++    h = hash(m->text, m->length);
++    if (h != g->sent[kind] && send_bytes(d, m->text, m->length) == 0)
++	g->sent[kind] = h;
++}
++
++int gmcp_update(struct descriptor_data *d)
++{
++    struct gmcp_state *g = &d->gmcp;
++    struct char_data *ch = d->character;
++    struct message m;
++
++    if (gmcp_busy(d))
++	/* The client has read nothing for a while. Its player's input waits, and so does
++	   what the game writes to it: after GMCP_STUCK_PULSES, give up on the connection. */
++	return ++g->stuck < GMCP_STUCK_PULSES ? 0 : -1;
++    g->stuck = 0;
++    if (g->option != GMCP_ON)
++	return 0;
++    if (d->connected != CON_PLYNG || !ch) {
++	/* out of the game: everything again when the player comes back */
++	memset(g->sent, 0, sizeof(g->sent));
++	return 0;
++    }
++    char_name(&m, ch);
++    send_changed(d, &m, GMCP_CHAR_NAME);
++    room_info(&m, ch);
++    send_changed(d, &m, GMCP_ROOM_INFO);
++    char_vitals(&m, ch);
++    send_changed(d, &m, GMCP_CHAR_VITALS);
++    return 0;
++}
++
++/* ---- Telnet input ---------------------------------------------------------------------- */
++
++void gmcp_offer(struct descriptor_data *d)
++{
++    static const char offer[] = { (char)T_IAC, (char)T_WILL, (char)TELOPT_GMCP };
++
++    d->gmcp.option = GMCP_OFFERED;
++    send_bytes(d, offer, 3);
++}
++
++/*
++ * The server asks to use GMCP (WILL), and answers only when the client changes its mind
++ * later (RFC 1143), so the two sides cannot loop. Every other option goes unanswered, as
++ * before this patch, so a client that refuses GMCP gets the same bytes as before.
++ */
++static void negotiate(struct descriptor_data *d, int verb, int option)
++{
++    struct gmcp_state *g = &d->gmcp;
++    char reply[3];
++
++    if (option != TELOPT_GMCP || (verb != T_DO && verb != T_DONT))
++	return;
++    reply[0] = (char)T_IAC;
++    reply[2] = (char)TELOPT_GMCP;
++    if (verb == T_DO && g->option != GMCP_ON) {
++	if (g->option == GMCP_OFF) {
++	    reply[1] = (char)T_WILL;
++	    send_bytes(d, reply, 3);
++	}
++	g->option = GMCP_ON;
++	memset(g->sent, 0, sizeof(g->sent));
++    } else if (verb == T_DONT && g->option != GMCP_OFF) {
++	if (g->option == GMCP_ON) {
++	    reply[1] = (char)T_WONT;
++	    send_bytes(d, reply, 3);
++	}
++	g->option = GMCP_OFF;
++    }
++}
++
++/* Whether `input` starts with the message name `name`, in any case. */
++static int named(const char *input, int length, const char *name)
++{
++    int n = strlen(name);
++
++    return length >= n && !strncasecmp(input, name, n)
++	&& (length == n || input[n] == ' ');
++}
++
++/* A client says which packages it wants with Core.Supports.Set or .Add, at the start and
++   when it needs everything again, such as after `tw rewind`. Both get everything again. */
++static void received(struct descriptor_data *d)
++{
++    struct gmcp_state *g = &d->gmcp;
++
++    if (g->option != GMCP_ON || g->input_length < 0)
++	return;
++    if (named(g->input, g->input_length, "Core.Supports.Set")
++	|| named(g->input, g->input_length, "Core.Supports.Add"))
++	memset(g->sent, 0, sizeof(g->sent));
++}
++
++static void keep(struct gmcp_state *g, unsigned char c)
++{
++    if (g->sub != TELOPT_GMCP || g->input_length < 0)
++	return;
++    if (g->input_length < GMCP_INPUT_MAX)
++	g->input[g->input_length++] = c;
++    else
++	g->input_length = -1;
++}
++
++int gmcp_filter(struct descriptor_data *d, char *bytes, int n)
++{
++    struct gmcp_state *g = &d->gmcp;
++    int i, kept = 0;
++
++    for (i = 0; i < n; i++) {
++	unsigned char c = bytes[i];
++	switch (g->telnet) {
++	case IN_DATA:
++	    if (c == T_IAC)
++		g->telnet = IN_IAC;
++	    else
++		bytes[kept++] = c;
++	    break;
++	case IN_IAC:
++	    if (c == T_IAC) {	/* a byte 255, which the game drops later */
++		bytes[kept++] = c;
++		g->telnet = IN_DATA;
++	    } else if (c >= T_WILL) {
++		g->verb = c;
++		g->telnet = IN_OPTION;
++	    } else if (c == T_SB)
++		g->telnet = IN_SUB_OPTION;
++	    else		/* a command of two bytes, such as NOP or GA */
++		g->telnet = IN_DATA;
++	    break;
++	case IN_OPTION:
++	    negotiate(d, g->verb, c);
++	    g->telnet = IN_DATA;
++	    break;
++	case IN_SUB_OPTION:
++	    g->sub = c;
++	    g->input_length = 0;
++	    g->telnet = IN_SUB;
++	    break;
++	case IN_SUB:
++	    if (c == T_IAC)
++		g->telnet = IN_SUB_IAC;
++	    else
++		keep(g, c);
++	    break;
++	case IN_SUB_IAC:
++	    if (c == T_SE) {
++		if (g->sub == TELOPT_GMCP)
++		    received(d);
++		g->telnet = IN_DATA;
++	    } else {		/* IAC IAC is a 255 in the data; others are ignored */
++		if (c == T_IAC)
++		    keep(g, c);
++		g->telnet = IN_SUB;
++	    }
++	    break;
++	}
++    }
++    return kept;
++}
+diff --git a/src/gmcp.h b/src/gmcp.h
+new file mode 100644
+index 0000000..dd35193
+--- /dev/null
++++ b/src/gmcp.h
+@@ -0,0 +1,55 @@
++/*
++ * gmcp.h - GMCP, the Generic MUD Communication Protocol (telnet option 201).
++ *
++ * Added by compat/0063-gmcp.patch, whose header says what the server sends and why.
++ */
++
++#ifndef GMCP_H
++#define GMCP_H
++
++#define TELOPT_GMCP 201
++
++/* The longest message the server sends, with its telnet framing. */
++#define GMCP_MESSAGE_MAX 4096
++/* How much of one message from a client is kept; a longer one is skipped. */
++#define GMCP_INPUT_MAX 512
++/* How long the rest of a message may wait for a client that reads nothing: 30 seconds. */
++#define GMCP_STUCK_PULSES (30 * PULSE_PER_REAL_SEC)
++
++/* The messages the server keeps up to date, in the order it sends them. */
++enum { GMCP_CHAR_NAME, GMCP_ROOM_INFO, GMCP_CHAR_VITALS, GMCP_KINDS };
++
++/* One connection's GMCP. All zero is a connection that was not offered GMCP. */
++struct gmcp_state
++{
++    unsigned char option;	/* GMCP is off, offered, or on */
++    unsigned char telnet;	/* where the input stands within a telnet command */
++    unsigned char verb;		/* WILL, WONT, DO or DONT, waiting for its option */
++    unsigned char sub;		/* the option of the subnegotiation being read */
++    int input_length;		/* the client's message so far; -1 when too long */
++    char input[GMCP_INPUT_MAX];
++    /* a hash of the last message of each kind that was sent, 0 for none */
++    unsigned long long sent[GMCP_KINDS];
++    /* the rest of what a full socket did not take, which goes before anything else */
++    int waiting_from, waiting_to;
++    char waiting[GMCP_MESSAGE_MAX + 64];
++    int stuck;			/* pulses that it has waited */
++};
++
++struct descriptor_data;
++
++/* Offer GMCP to a new connection. */
++void gmcp_offer(struct descriptor_data *d);
++/* Take the telnet commands out of `n` bytes just read, in place, and act on them.
++   Returns how many bytes are left. */
++int gmcp_filter(struct descriptor_data *d, char *bytes, int n);
++/* Send what a full socket left of a message. Nonzero while some of it still waits:
++   then nothing else may be written to the connection. */
++int gmcp_busy(struct descriptor_data *d);
++/* Send what changed since the last call, once per pulse. Returns -1 when the client has
++   read nothing for too long, and should be closed. */
++int gmcp_update(struct descriptor_data *d);
++/* Find the mazes, once the world is loaded. */
++void gmcp_boot(void);
++
++#endif
+diff --git a/src/main.c b/src/main.c
+index 2970a25..f32861a 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -290,6 +290,8 @@ void game_loop(int s)
+     gettimeofday(&next_time, (struct timezone *) 0);
+     next_time = timeadd(&next_time, &opt_time);
+ 
++    gmcp_boot();
++
+     maxdesc = s;
+     /* !! Change if more needed !! */
+     real_avail_descs = getdtablesize() -2; /* I think this is now a
+@@ -392,7 +394,8 @@ void game_loop(int s)
+ 	{
+ 	  STATE1("check line from %s", STATE_NAME(point));
+ 
+-	  if (!waiting_for_ident(point) && (--(point->wait) <= 0) &&
++	  if (!waiting_for_ident(point) && !gmcp_busy(point) &&
++	      (--(point->wait) <= 0) &&
+ 	      get_from_q(&point->input, comm, sizeof(comm)))
+ 	    {
+ 	      if (point->character && point->connected == CON_PLYNG &&
+@@ -449,6 +452,8 @@ void game_loop(int s)
+       STATE0("process output");
+       EACH_DESCRIPTOR(d_iter, point)
+ 	{
++	  if (gmcp_busy(point))
++	    continue;
+ 	  if (FD_ISSET(point->descriptor, &output_set) && point->output.head)
+ 	    if (process_output(point) < 0)
+ 	      close_socket(point, TRUE);
+@@ -457,11 +462,19 @@ void game_loop(int s)
+ 	}
+       END_ITER(d_iter);
+ 
++      STATE0("gmcp");
++      EACH_DESCRIPTOR(d_iter, point)
++	{
++	  if (gmcp_update(point) < 0)
++	    close_socket(point, TRUE);
++	}
++      END_ITER(d_iter);
++
+       STATE0("present prompts");
+       /* give the people some prompts  */
+       EACH_DESCRIPTOR(d_iter, point)
+ 	{
+-	  if (point->prompt_mode) {
++	  if (point->prompt_mode && !gmcp_busy(point)) {
+ 	    if ((point->str || point->sstr) && !point->showstr_point)
+ 	      editor_prompt(point);
+ 	    else if (!point->connected)
+diff --git a/src/structs.h b/src/structs.h
+index d02f82f..c09483e 100644
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1533,9 +1533,12 @@ struct snoop_data
+ };
+ 
+ 
++#include "gmcp.h"
++
+ struct descriptor_data
+ {
+   list_element link;
++  struct gmcp_state gmcp;         /* telnet option 201, gmcp.c  */
+   int descriptor;	          /* file descriptor for socket */
+   char host[MAX_HOST_LENGTH+1];   /* hostname                   */
+   int ident_sock;		  /* socket used by ident       */

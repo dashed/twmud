@@ -124,3 +124,4 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | What it does | Patch |
 |---|---|
 | `tw serve --no-passwords` lets you play any character without its password, and leaves the stored password as it is. It is off unless you ask for it, and it works only on a server that other machines cannot reach. | [0060](compat/0060-no-passwords.patch) |
+| `tw web` plays the game in a browser, with a map. The game offers GMCP to every connection, and tells a client that takes it the room the player is in, its exits and the player's points, but nothing that `look` and `exits` would not show. A client that does not take it gets the same bytes as before but for the three of the offer. Telnet commands that a client sends no longer end up in what it types. | [0063](compat/0063-gmcp.patch) |
