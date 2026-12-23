@@ -22,6 +22,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Typed lines could be up to 1,022 characters, far more than most commands had room for. | Lines are cut at 254 characters, with the same message as before. | [0019](compat/0019-input-line-limit.patch) |
 | An item hardened by magic was listed with 32 "UNDEFINED" flags. | It is listed as "HARDENED" only. | [0051](compat/0051-harden-flag-unsigned.patch) |
 | A new character's first message of the day was full of codes such as `$CM`. | The codes become colour, or are left out where colour is off. | [0073](compat/0073-motd-colour-codes.patch) |
+| `;`, the short form of the gods' `think`, was not found: "Wanna try typing that again?" | It works, for gods only, as `think` does. | [0075](compat/0075-semicolon-think.patch) |
 
 ## Characters and items that could be lost
 

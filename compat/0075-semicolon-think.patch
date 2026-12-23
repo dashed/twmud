@@ -1,0 +1,60 @@
+Let the gods' ";" reach the think channel.
+
+";" is a command of its own, short for "think", and the interpreter and
+the channels know it. But looking it up found nothing: "Wanna try typing
+that again?" The table of commands had a place for characters that are
+not letters or digits and have none of their own, which only ";" used.
+A check for null, added later, answers for the end of a name (0 is null)
+with that same place, and the size of the table is the place of 0: so
+the table lost it. The check also logged "null value passed to
+command_hash" for every name that ended in the table.
+
+";" now has a place of its own, and the end of a name is past the end of
+the table again. Every other character is past it as well, as it has
+been since that check, so nothing else is found that was not before.
+Who may think, and who hears it, is as with "think": only gods.
+
+The table of spells has the same check. No spell has a character there
+that it could lose, so it is left alone.
+
+diff --git a/src/cmdtab.c b/src/cmdtab.c
+index c87a021..48bff9f 100755
+--- a/src/cmdtab.c
++++ b/src/cmdtab.c
+@@ -37,17 +37,10 @@ struct command_info* lookup_command(char* command, int exact)
+   return (struct command_info*) FindParseEntry(parse_commands, command, exact);
+ }
+ 
++/* The place of a character in the table. The end of a name, 0, and what no
++   command begins with are past its end: command_hash(0) is its size. */
+ int command_hash(char data)
+ {
+-  // Solaar: added null condition
+-  if(data == NULL)
+-  {
+-    slog( "ERROR: null value passed to command_hash in cmdtab.c.");
+-    return 41;
+-  }
+-  if(data == 0)
+-    return 42;
+-
+   switch(data)
+   {
+   case 0:	return 42;
+@@ -56,6 +49,7 @@ int command_hash(char data)
+   case ' ':	return 38;
+   case ':':	return 39;
+   case '*':	return 40;
++  case ';':	return 41;
+   default:
+     if(islower(data))
+       return data - 'a';
+@@ -65,7 +59,7 @@ int command_hash(char data)
+     sprintf(buf, "illegal character in hash: %c(%o)", data, data);
+     log(buf);
+ */
+-    return 41;
++    return 42;
+   }
+ }
+ 

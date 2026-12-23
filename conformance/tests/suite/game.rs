@@ -303,3 +303,55 @@ fn the_avatar_of_mallune_takes_her_three_items_or_none() {
     world.shows_commands("game::the_avatar_of_mallune_takes_her_three_items_or_none");
     world.delete();
 }
+
+/// `;` is short for `think`, the gods' channel, with and without a space after it. A mortal
+/// can neither use it nor hear it, and the other two that need no space are as they were.
+#[test]
+fn a_semicolon_thinks_to_the_gods_alone() {
+    const HEARER: &str = "prophearer";
+    let world = quiet_world("semicolon");
+    for name in [GOD, HEARER] {
+        person(&world, name, |save| {
+            save.trust = 9;
+            save.god_info = [1, -1];
+        });
+    }
+    person(&world, MORTAL, |_| {});
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut thinker = enter(&server, GOD);
+    let mut hearer = enter(&server, HEARER);
+    let mut mortal = enter(&server, MORTAL);
+    for (typed, thought) in [
+        ("think of one", "of one"),
+        ("; of two", "of two"),
+        (";of three", "of three"),
+    ] {
+        let echo = shown(&mut thinker, typed);
+        assert!(echo.contains(&format!("You think '{thought}'")), "{echo}");
+        let heard = shown(&mut hearer, "");
+        assert!(heard.contains(&format!("thinks '{thought}'")), "{heard}");
+        let heard = shown(&mut mortal, "");
+        assert!(!heard.contains(thought), "{heard}");
+    }
+    let refused = shown(&mut mortal, "think four");
+    assert_eq!(shown(&mut mortal, "; four"), refused);
+    assert!(!refused.contains("You think"), "{refused}");
+    let heard = shown(&mut hearer, "");
+    assert!(!heard.contains("four"), "{heard}");
+    assert!(shown(&mut thinker, "'five").contains("You say 'five'"));
+    assert!(shown(&mut hearer, "").contains("says 'five'"));
+    assert!(shown(&mut hearer, ":waves").contains("waves"));
+    assert!(shown(&mut thinker, "").contains("waves"));
+    // What no command begins with is still not found.
+    for unknown in ["!six", "?six", "-six"] {
+        assert!(shown(&mut thinker, unknown).contains("Wanna try typing that again?"));
+    }
+    assert!(!world.log().contains("passed to command_hash in cmdtab"));
+    for mut client in [thinker, hearer, mortal] {
+        client.leave();
+    }
+    server.stop();
+    world.shows_commands("game::a_semicolon_thinks_to_the_gods_alone");
+    world.delete();
+}

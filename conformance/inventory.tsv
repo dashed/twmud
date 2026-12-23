@@ -503,7 +503,7 @@ command	ego	496	do_ego_whip	Standing	1	-	eg	-	unobserved	sweep	-
 command	awe	497	do_awe	Fighting	1	-	aw	-	unobserved	sweep	-
 command	spunch	498	do_shield_punch	Fighting	1	-	spu	-	unobserved	sweep	-
 command	listwiz	499	do_wizlist	Dead	0	high	listw	-	unobserved	sweep	-
-command	;	500	do_comm	Resting	0	general	-	-	unobserved	-	selects nothing: issue #7
+command	;	500	do_comm	Resting	0	general	;	-	characterized	game::a_semicolon_thinks_to_the_gods_alone	think, the channel of the gods (compat/0075-semicolon-think.patch)
 command	wizset	501	do_wizset	Resting	0	wizset	wizs	-	unobserved	sweep	-
 command	wizcomm	502	do_wizcomm	Resting	0	wizset	wizc	-	unobserved	sweep	-
 command	quest	503	do_comm	Resting	1	-	que	-	unobserved	-	-
@@ -749,7 +749,7 @@ input	text editor	-	string_add	-	-	-	-	main.c	unobserved	-	-
 input	pager	-	show_string	-	-	-	-	main.c	unobserved	-	-
 input	answer that something waits for	-	input_to	-	-	-	-	comm.c	unobserved	-	never: nothing calls it
 input	frozen character	-	command_interpreter	-	-	-	-	interpreter.c: if(ch->freeze)	unobserved	-	-
-input	' : ; need no space after them	-	command_interpreter	-	-	-	-	interpreter.c: *argument == ';'	unobserved	-	; then selects nothing: issue #7
+input	' : ; need no space after them	-	command_interpreter	-	-	-	-	interpreter.c: *argument == ';'	unobserved	-	for ; see command ; (compat/0075-semicolon-think.patch)
 input	alias	-	command_interpreter	-	-	-	-	interpreter.c: ch->aliases->alias[index]	unobserved	-	one level
 input	room program	-	rprog_command_trigger	-	-	-	-	interpreter.c	unobserved	-	see script word
 input	mob program	-	mprog_command_trigger	-	-	-	-	interpreter.c	unobserved	-	see script word
