@@ -1,0 +1,67 @@
+Keep saved effects working after a login.
+
+Effects from potions and other timed spells are saved with the
+character (spells kept up with mana are not, and still end at logout).
+A login reads the save twice: the player part, which applies the saved
+effects, then, in enter_game, the objects and aliases, or only the
+aliases when the rent ran out. read_player calls reset_char on every
+read, and the second reset_char set armor class, hitroll, damroll, the
+five saving throws, the bare-hand dice, the affect bits and the
+immunities back to their base while the effects stayed listed. The bits
+and immunities came back with the save that enter_game makes next,
+which takes every effect off and puts it back, but the effects that add
+to a number did not: an armor potion took armor class from 200 to 188,
+and after logging back in it was 200 with the spell still listed. When
+the effect wore off, was dispelled, or was removed because the
+character had been away 24 hours, its removal was made from the reset
+value, which left armor class 212 until the next login (with more
+effects also hitroll -3, damroll -4, saving throws 2 to 6 points worse
+and bare hands -1d-1).
+
+read_player now takes the character's effects off before reset_char
+and puts them back after it, as write_player does around a save. The
+first read of a login finds no effects yet, and the other readers of a
+save (boot, laston, chpwd, mail, page, load player, resurrection) start
+from an empty character, so only the later reads of a login change.
+What reset_char resets gets its base and then each effect once; what it
+leaves alone (strength, hit points, mana, and since 0013 the movement
+bonus) comes out as it was, so nothing is doubled. Worn items are
+loaded after the reset and count as before. The base armor class that
+reset_char works out from dexterity no longer includes a saved
+dexterity effect: before, such an effect also improved armor class from
+the login on, and the improvement stayed after the effect wore off,
+until the next login.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 6d40ea8..e7450a6 100644
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1415,6 +1415,7 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+   long	magic;
+   int tongues;
+   int i;
++  struct affected_type* af;
+   FILE *logfile; /* using for testing */
+    
+   status = 0;
+@@ -1431,7 +1432,20 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+ 
+   ch->file_version = file_version;
+     
++  /* A login reads the file twice, and the effects that the first read
++     applied are still on ch for the second.  reset_char sets armor,
++     hitroll, damroll, the saving throws, the bare-hand dice, the affect
++     bits and the immunities back to their base, so take the effects off
++     before it and put them back after, as write_player does around a
++     save.  Each then counts once, and what reset_char leaves alone, such
++     as strength and hit points, comes out as it was. */
++  for(af = ch->affected ; af ; af = af->next)
++    affect_modify(ch, af->location, af->modifier, af->bitvector, FALSE);
++
+   reset_char(ch);
++
++  for(af = ch->affected ; af ; af = af->next)
++    affect_modify(ch, af->location, af->modifier, af->bitvector, TRUE);
+     
+   if(flags & READ_PLAYER)
+   {

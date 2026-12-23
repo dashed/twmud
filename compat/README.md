@@ -58,11 +58,3 @@ committed; with the patches applied some of them move by a few lines.
   it reads a zone's top before checking that the zone exists, so a room above
   the last zone would read one entry past the zone table at boot. The shipped
   world has no such room. Patch 0058 fixes the same check in `create`.
-- **Saved spells lose their effect at login, waiting for the owner's
-  decision.** A login reads the save twice, and every read calls
-  `reset_char` (`db.player.c:1373`). The second read (`interpreter.c:1738`
-  or `1741`) comes after the first has applied the saved spells, and resets
-  armor (`db.player.c:239-242`), the affect bits (`db.player.c:164`)
-  and the saving throws, while the spells stay listed. When one of them wears
-  off, its removal is applied to the reset value: an armor spell saved at
-  armor 200 leaves 212.
