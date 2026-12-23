@@ -129,7 +129,7 @@ jobs:
             echo "### Conformance on Linux"
             echo "$ran tests ran. $(grep -c . <<< "$mac") were left out because they need macOS:"
             echo "$mac"
-            echo "$(grep -c . <<< "$other") more are ignored on every machine:"
+            echo "$(grep -c . <<< "$other") more are ignored here, each for the reason given:"
             echo "$other"
           } | tee -a "$GITHUB_STEP_SUMMARY"
       # Generated characters only, and of those only the servers' logs.
