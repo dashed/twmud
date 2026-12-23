@@ -16,6 +16,11 @@ path = "src/bin/supervisor-driver.rs"
 test = false
 
 [[bin]]
+name = "character-driver"
+path = "src/bin/character-driver.rs"
+test = false
+
+[[bin]]
 name = "position-driver"
 path = "src/bin/position-driver.rs"
 test = false

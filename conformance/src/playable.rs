@@ -15,10 +15,19 @@ const WARRIOR_LEVEL: usize = 2;
 
 /// The hash the server compares: the first 10 characters of crypt(3).
 pub fn hash(password: &str) -> Vec<u8> {
+    crypt(password, b"pr")
+}
+
+/// Whether the server takes `password` for the one with this hash, which begins with its salt.
+pub fn opens(password: &str, hash: &[u8]) -> bool {
+    crypt(password, &hash[..2]) == hash[..10]
+}
+
+fn crypt(password: &str, salt: &[u8]) -> Vec<u8> {
     unsafe extern "C" {
         fn crypt(key: *const c_char, salt: *const c_char) -> *const c_char;
     }
-    let (key, salt) = (CString::new(password).unwrap(), c"pr");
+    let (key, salt) = (CString::new(password).unwrap(), CString::new(salt).unwrap());
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock().unwrap();
     // SAFETY: both arguments are C strings, and the static result is copied under the lock.

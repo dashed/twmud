@@ -7,6 +7,7 @@ use conformance::repo;
 use serde_json::Value;
 
 mod calendar;
+mod character;
 mod compare;
 mod effects;
 mod game;
