@@ -74,7 +74,7 @@ command	give	72	do_give	Resting	0	-	giv	-	characterized	game::a_gift_to_lattimor
 command	quit	73	do_quit	Dead	0	-	quit	-	characterized	effects::saved_effects_count_once_and_end_cleanly	compat/0061-effects-after-menu.patch
 command	stat	74	do_stat	Dead	0	stat	stat	-	characterized	game::a_race_that_is_not_for_players_has_human_limits effects::saved_effects_count_once_and_end_cleanly sweep	no header for a missile weapon: compat/README.md, known and left alone
 command	guard	75	do_guard	Standing	1	-	gu	-	unobserved	sweep	-
-command	time	76	do_time	Dead	0	-	ti	-	unobserved	sweep	-
+command	time	76	do_time	Dead	0	-	ti	-	characterized	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it sweep	-
 command	load	77	do_make	Dead	0	load	loa	-	characterized	game::the_avatar_of_mallune_takes_her_three_items_or_none sweep	-
 command	purge	78	do_purge	Dead	0	purge	pur	-	unobserved	sweep	-
 command	shutdown	79	do_shutdown	Dead	0	shutdown	shutdown	-	unobserved	-	-
@@ -713,7 +713,7 @@ old mob program	greet	-	mprog_greet_trigger	-	-	-	-	2 113 150 699 721-722 1176 3
 old mob program	health	-	mprog_health_trigger	-	-	-	-	4131 14005	unobserved	-	-
 old mob program	rand	-	mprog_random_trigger	-	-	-	-	1 6 150 699 1170 1176 2999-3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3281 3286 4006-4007 5400 5402-5403 5413 5415 5423 5426 9599 11001 14005 18216 21010 25000 30001 30003 30007 30030-30031 30471 32201 32220 32229	unobserved	-	-
 old mob program	speech	-	mprog_speech_trigger	-	-	-	-	161 359 581 699 3015-3016 3074 3160 4008 5400 5402 5408 5415 5417 5421 5426 16700-16701 30007 32200	unobserved	-	-
-old mob program	weather	-	mprog_weather_trigger	-	-	-	-	5408 5447	unobserved	-	-
+old mob program	weather	-	mprog_weather_trigger	-	-	-	-	5408 5447	characterized	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	-
 room program	command	-	rprog_command_trigger	-	-	-	-	1820 33300 33338 33396	unobserved	-	-
 room special	Donation	-	Donation	-	-	-	-	2625	unobserved	-	-
 room special	Fountain	-	Fountain	-	-	-	-	453 1514 1819 3005 3141 3606 5234 8071 10204 10315 10400 10500 11014 13518 35036	unobserved	-	-
@@ -784,7 +784,7 @@ menu	choice 4: change password	-	nanny	-	-	-	-	interpreter.c: case '4':	characte
 menu	choice 5: delete	-	nanny	-	-	-	-	interpreter.c: case '5':	characterized	login::logins_conform	-
 menu	choice 6: enter in a town	-	nanny	-	-	-	-	interpreter.c: case '6':	characterized	effects::coming_back_from_the_menu_is_a_new_login	-
 menu	description, line by line	-	string_add	-	-	-	-	modify.c: d->connected == CON_EXDSCR	unobserved	-	to a line that ends in @
-loop	weather and calendar	-	weather_and_time	-	-	-	-	main.c	unobserved	-	each game hour, 300 pulses
+loop	weather and calendar	-	weather_and_time	-	-	-	-	main.c	characterized	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give	each game hour, 300 pulses (compat/0071-calendar-length.patch)
 loop	healing, hunger, idle players	-	give_regens	-	-	-	-	main.c	unobserved	-	each game hour
 loop	calendar saved	-	update_time	-	-	-	-	main.c	unobserved	-	each game day
 loop	mob fight delay	-	main	-	-	-	-	main.c: mob->fight_delay--	unobserved	-	each pulse

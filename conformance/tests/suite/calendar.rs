@@ -260,6 +260,7 @@ fn every_hour_of_a_year_is_the_one_that_a_start_would_give() {
 fn start_at(world: &World, hour: i64) -> Server<'_> {
     let mut server = world.launch(Build::Normal, |command| {
         World::hurry(command, 10_000);
+        world.watch(command, Build::Normal);
         // Half an hour later, so that a slow start does not come into the next one.
         command.env("PACE_TIME", (EPOCH + hour * HOUR + HOUR / 2).to_string());
     });
@@ -311,5 +312,6 @@ fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     assert_eq!(day(&mut player), "The 1st day of the month of Breen.");
     player.leave();
     server.stop();
+    world.shows_commands("calendar::a_player_sees_the_new_year_and_a_restart_keeps_it");
     world.delete();
 }
