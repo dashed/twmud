@@ -121,10 +121,11 @@ cargo run -- web
 ```
 
 prints an address such as `http://127.0.0.1:6002/#k=...`: open it in a browser
-on this machine. The page shows the game's text in its colours (a character made
-elsewhere may have them off: type `color`), a command line
-(Up and Down go back through what you typed; a password is neither shown nor
-kept), your hit points, mana and moves, and a map. `--port` picks the page's
+on this machine. The page shows the game's text in its colours, and gives some to
+the login screens, which the game sends plain. A character made elsewhere may
+have colour off: type `color`. Below the text is a command line (Up and Down go
+back through what you typed; a password is neither shown nor kept), and beside
+it are your hit points, mana and moves, and a map. `--port` picks the page's
 port and `--game-port` the game's (6000 unless you give another). Ctrl-C stops
 `tw web`; a character in the game stays there as after a dropped line.
 
@@ -170,7 +171,8 @@ reach, and the proxy must replace that header if a browser sends it. `tw web`
 itself still refuses a request for another address, a game opened from another
 site, and a game without the header: if the proxy stops asking people to sign
 in, nobody can play. Up to 16 games run at once. Every player's character still
-has its own password, so do not use `--no-passwords` there.
+has its own password. With `serve --no-passwords`, whoever the proxy lets in can
+play every character, gods too: only for a proxy that lets in nobody else.
 
 #### In containers
 

@@ -1,0 +1,67 @@
+Show a new character the message of the day without its colour codes.
+
+The message is written with codes such as $CM for a colour. A login turns
+them into colour or, for a player who has colour off, takes them out. A
+new character got them as they stand: "$CMFLoWeR $CYhas given us...". Both
+now go through send_motd. A new character sees colour where the client
+can show it (0072), and otherwise the plain text. The room for the result
+is large enough for a message made of nothing but codes.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 5fb18ea..87a8204 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -628,6 +628,18 @@ static int password_state(int state)
+   return 0;
+ }
+ 
++/* The message of the day, or the immortals' own, before the menu. */
++static void send_motd(struct descriptor_data *d, int color)
++{
++  /* a code such as $CM grows from 3 characters to 7 */
++  char text[MAX_STRING_LENGTH * 3];
++  struct char_data *ch = d->character;
++  int immortal = ch->player.trust > 0 && strcmp("Lansing", GET_NAME(ch));
++
++  format_string(immortal ? imotd : motd, text, color);
++  SEND_TO_Q(text, d);
++}
++
+ /* deal with newcomers and other non-playing sockets */
+ void nanny(struct descriptor_data *d, const char *arg)
+ {
+@@ -882,19 +894,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 		mastered ? 'C' : 'c');
+ 	slog(buf);
+ 	WriteToImmort(buf, d->character->invis_level, LOG_CONNECT);
+-	if ((d->character->player.trust > 0) &&
+-		 strcmp("Lansing",GET_NAME(d->character)))
+-	{
+-	  char new_imotd[MAX_STRING_LENGTH];
+-	  format_string(imotd, new_imotd, CheckColor(d->character));
+-	  SEND_TO_Q(new_imotd, d);
+-	}
+-	else
+-        {
+-          char new_motd[MAX_STRING_LENGTH];
+-	  format_string(motd, new_motd, CheckColor(d->character));
+-	  SEND_TO_Q(new_motd, d);
+-	}
++	send_motd(d, CheckColor(d->character));
+ 
+ 	update_hostname(d, d->character);
+ 
+@@ -1546,11 +1546,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	{
+ 	  SaveChar(d->character, AUTO_RENT, FALSE);
+ 
+-          if ((d->character->player.trust > 0) &&
+-			strcmp("Lansing",GET_NAME(d->character)))
+-            SEND_TO_Q(imotd, d);
+-          else
+-            SEND_TO_Q(motd, d);
++	  /* do_start has not chosen for a new character yet */
++	  send_motd(d, gmcp_on(d));
+ 	  SEND_TO_Q("\n\r\n*** PRESS RETURN: ", d);
+ #ifdef SITELOCK
+ 	  STATE(d) = CON_SITELOCK;

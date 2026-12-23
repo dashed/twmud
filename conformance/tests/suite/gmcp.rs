@@ -194,10 +194,15 @@ fn a_new_character_has_colour_where_the_client_can_show_it() {
     page.create("Painter", "secret1");
     page.enter_game();
     assert!(coloured(&mut page), "no colour in a client that takes GMCP");
+    // The message of the day, as a new character gets it: lib/motd says $CMFLoWeR.
+    assert!(page.transcript().contains("\x1b[35;1mFLoWeR"));
+    assert!(!page.transcript().contains("$C"));
     let mut plain = server.connect();
     plain.create("Plain", "secret1");
     plain.enter_game();
     assert!(!coloured(&mut plain), "colour nobody asked for");
+    assert!(plain.transcript().contains("FLoWeR has given us"));
+    assert!(!plain.transcript().contains("$C"));
 
     // The player's own choice stays, whatever they connect with next.
     page.send("color");
