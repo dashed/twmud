@@ -12,6 +12,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | What was wrong | What happens now | Patch |
 |---|---|---|
 | New characters roll a small permanent movement bonus, but a later login wiped it. | The bonus stays. Characters who had already lost it do not get it back, because the old saves do not have it. | [0013](compat/0013-movement-bonus.patch) |
+| The effect of a potion, such as better armor, stopped working at the next login although it was still listed, and left armor and other values worse than normal when it wore off. | It keeps working until it runs out, and leaves nothing behind. Spells that you keep up with mana still end when you log out, as the game intended. | [0059](compat/0059-saved-effects-login.patch) |
 | After answering "n" to deleting your character, the menu appeared but the next choice was read as a character name. | The menu works. | [0016](compat/0016-delete-confirm-menu.patch) |
 | A gift that made the orc lattimore run away changed how the giver looked to others, not the orc. A gift made just after a start was forgotten. | The orc is the one shown running, and it remembers. | [0055](compat/0055-lattimore-give-target.patch) |
 | Typed lines could be up to 1,022 characters, far more than most commands had room for. | Lines are cut at 254 characters, with the same message as before. | [0019](compat/0019-input-line-limit.patch) |
