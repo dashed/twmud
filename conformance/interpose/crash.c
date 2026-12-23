@@ -1,5 +1,5 @@
-/* Loaded into a server that can be replayed (runner/native/timetravel.c), both when it is
- * recorded and when it is replayed, to make it crash as a bug in the game would: SIGSEGV, which
+/* Loaded into a server that can be replayed (runner/native/timetravel.c, so macOS only), both
+ * when it is recorded and when it is replayed (interpose.h), to make it crash as a bug in the game would: SIGSEGV, which
  * the game handles by saving its players and aborting. A test chooses when.
  *
  * CRASH_DIR is a folder. At the start of each pulse, after the sleep and before the game reads
@@ -18,10 +18,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#define INTERPOSE(mine, theirs)                                                       \
-    __attribute__((used, section("__DATA,__interpose"))) static const struct {        \
-        const void *a, *b;                                                            \
-    } interpose_##theirs = {(const void *)mine, (const void *)theirs}
+#include "interpose.h"
 
 static void crash_if_asked(void)
 {
@@ -37,7 +34,7 @@ static void crash_if_asked(void)
 
 static int my_sigsetmask(int mask)
 {
-    int old = sigsetmask(mask);
+    int old = REAL(sigsetmask)(mask);
     if (mask == 0) crash_if_asked();
     return old;
 }

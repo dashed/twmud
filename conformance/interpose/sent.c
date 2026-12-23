@@ -1,5 +1,6 @@
-/* Loaded into the server that `tw serve --record` runs, with DYLD_INSERT_LIBRARIES, to keep
- * what it sends to each player, and each pulse's fingerprint as the recording should have it.
+/* Loaded into the server that `tw serve --record` runs (interpose.h), to keep what it sends to
+ * each player, and each pulse's fingerprint as the recording should have it. Only on macOS,
+ * where `tw` records, so it names the program with BSD's getprogname.
  *
  * The library of `tw` sees each call first and then calls these. For each pulse, a recording
  * holds a hash of all that the game wrote to its players (each write's descriptor and bytes)
@@ -22,10 +23,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#define INTERPOSE(mine, theirs)                                                       \
-    __attribute__((used, section("__DATA,__interpose"))) static const struct {        \
-        const void *a, *b;                                                            \
-    } interpose_##theirs = {(const void *)mine, (const void *)theirs}
+#include "interpose.h"
 
 enum { MAX_FDS = 256 };
 
@@ -57,13 +55,13 @@ static void put(const void *head, size_t head_length, const void *bytes, size_t 
         const char *at = parts[i];
         size_t left = lengths[i];
         while (left > 0) {
-            ssize_t done = write(fd, at, left);
+            ssize_t done = REAL(write)(fd, at, left);
             if (done <= 0) break;
             at += done;
             left -= (size_t)done;
         }
     }
-    close(fd);
+    REAL(close)(fd);
 }
 
 static void hash(const void *bytes, size_t n)
@@ -75,7 +73,7 @@ static void hash(const void *bytes, size_t n)
 
 static int my_accept(int s, struct sockaddr *address, socklen_t *length)
 {
-    int fd = accept(s, address, length);
+    int fd = REAL(accept)(s, address, length);
     if (fd >= 0 && fd < MAX_FDS) connection[fd] = ++accepted;
     return fd;
 }
@@ -87,7 +85,7 @@ static ssize_t my_write(int fd, const void *from, size_t n)
         hash(&fd, sizeof fd);
         hash(from, n);
     }
-    ssize_t done = write(fd, from, n);
+    ssize_t done = REAL(write)(fd, from, n);
     if (ours && done > 0) {
         unsigned char head[9] = {'W'};
         for (int i = 0; i < 4; i++) {
@@ -102,7 +100,7 @@ static ssize_t my_write(int fd, const void *from, size_t n)
 static int my_close(int fd)
 {
     if (fd >= 0 && fd < MAX_FDS) connection[fd] = 0;
-    return close(fd);
+    return REAL(close)(fd);
 }
 
 /* The game sleeps at the end of each pulse in a select with no descriptors. */
@@ -115,19 +113,19 @@ static int my_select(int n, fd_set *in, fd_set *out, fd_set *ex, struct timeval 
         pulse_hash = HASH_START;
         pulse_did_something = 0;
     }
-    return select(n, in, out, ex, wait);
+    return REAL(select)(n, in, out, ex, wait);
 }
 
 static long my_random(void)
 {
     if (log_path()) hash("r", 1);
-    return random();
+    return REAL(random)();
 }
 
 static int my_rand(void)
 {
     if (log_path()) hash("R", 1);
-    return rand();
+    return REAL(rand)();
 }
 
 INTERPOSE(my_accept, accept);
