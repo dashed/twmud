@@ -1,0 +1,123 @@
+Let the running calendar keep the months and years that a start uses.
+
+A server that starts works the date out from the time, with 30 days to a
+month and 12 months to a year (mud_time_passed), and there are 12 names of
+months. A server that ran went on to a 31st day and to a thirteenth month
+(another_hour). So the date fell a day behind with each month that the
+server ran, and jumped at the next start. In the thirteenth month `time` read
+past the end of the names: on Linux it said "the month of Ilsday", which is
+the first day of the week.
+
+Both now take the length of a month and of a year from structs.h. At the end
+of a month the new month and year are worked out before a player outdoors is
+told of the month. Breen, the first month, is now announced, with "A biting
+wind blows", the line that was there for it. Before, the turn of the year
+said nothing, and the thirteenth month said "It is bitterly cold outside",
+which is gone with it.
+
+Midnight is as before: the hour is still 24 and the date still the old one
+when the programs of monsters run, and then the date and the moon move on.
+
+diff --git a/src/act.info.c b/src/act.info.c
+index b79ad0b..9c96995 100755
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -2557,13 +2557,13 @@ void do_time(struct char_data *ch, char *argument, int cmd)
+ 	  ((time_info.hours % 12 == 0) ? 12 : ((time_info.hours) % 12)),
+ 	  ((time_info.hours >= 12) ? "pm" : "am") );
+ 
+-  weekday = ((30*time_info.month)+time_info.day+1) % 7;/* 30 days in a month */
++  weekday = ((DAYS_PER_MUD_MONTH*time_info.month)+time_info.day+1) % 7;
+ 
+   strcat(buf,weekdays[weekday]);
+   strcat(buf,"\n\r");
+   send_to_char(buf,ch);
+ 
+-  day = time_info.day + 1;   /* day in [1..35] */
++  day = time_info.day + 1;   /* day in [1..30] */
+ 
+   if (day == 1)
+     suf = "st";
+diff --git a/src/constants.c b/src/constants.c
+index 19e5ff9..707dfac 100755
+--- a/src/constants.c
++++ b/src/constants.c
+@@ -466,7 +466,7 @@ const char *weekdays[7] =
+   "Anensday",
+   "Shiprisday" };
+ 
+-const char *month_name[12] =
++const char *month_name[MONTHS_PER_MUD_YEAR] =
+ {
+   "Breen",		/* 0 */
+   "Andaria",
+diff --git a/src/structs.h b/src/structs.h
+index c09483e..7ac47d5 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -249,10 +249,14 @@ struct spevent_list {
+ #define SECS_PER_REAL_DAY	(24*SECS_PER_REAL_HOUR)
+ #define SECS_PER_REAL_YEAR	(365*SECS_PER_REAL_DAY)
+ 
++/* The calendar, both of the running game and worked out from a time */
++#define DAYS_PER_MUD_MONTH	30
++#define MONTHS_PER_MUD_YEAR	12
++
+ #define SECS_PER_MUD_HOUR	75
+ #define SECS_PER_MUD_DAY	(24*SECS_PER_MUD_HOUR)
+-#define SECS_PER_MUD_MONTH	(30*SECS_PER_MUD_DAY)
+-#define SECS_PER_MUD_YEAR	(12*SECS_PER_MUD_MONTH)
++#define SECS_PER_MUD_MONTH	(DAYS_PER_MUD_MONTH*SECS_PER_MUD_DAY)
++#define SECS_PER_MUD_YEAR	(MONTHS_PER_MUD_YEAR*SECS_PER_MUD_MONTH)
+ 
+ #define PULSE_PER_REAL_SEC	4
+ #define PULSE_PER_MUD_HOUR	(PULSE_PER_REAL_SEC * SECS_PER_MUD_HOUR)
+diff --git a/src/utility.c b/src/utility.c
+index dd5b635..6c60af4 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -662,10 +662,10 @@ struct time_info_data mud_time_passed(time_t t2, time_t t1)
+     now.hours = (secs/SECS_PER_MUD_HOUR) % 24; /* 0..23 hours */
+     secs -= SECS_PER_MUD_HOUR*now.hours;
+ 
+-    now.day = (secs/SECS_PER_MUD_DAY) % 30; /* 0..29 days  */
++    now.day = (secs/SECS_PER_MUD_DAY) % DAYS_PER_MUD_MONTH; /* 0..29 days  */
+     secs -= SECS_PER_MUD_DAY*now.day;
+ 
+-    now.month = (secs/SECS_PER_MUD_MONTH) % 12; /* 0..11 months */
++    now.month = (secs/SECS_PER_MUD_MONTH) % MONTHS_PER_MUD_YEAR; /* 0..11 months */
+     secs -= SECS_PER_MUD_MONTH*now.month;
+ 
+     now.year = (secs/SECS_PER_MUD_YEAR); /* 0..XX? years */
+diff --git a/src/weather.c b/src/weather.c
+index 9ee1fd0..b12f626 100755
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -554,15 +554,15 @@ send_to_all_formatted("$CgCasino owner$CN shouts, 'I stole gold!! Come and gambl
+ 	if (moontype > 28)
+ 	    moontype = 1;
+ 
+-	if (time_info.day>30)		{
++	if (time_info.day >= DAYS_PER_MUD_MONTH) {
+ 	    time_info.day = 0;
+ 	    time_info.month++;
+-	    GetMonth(time_info.month);
+ 
+-	    if(time_info.month>12)	       	{
++	    if (time_info.month >= MONTHS_PER_MUD_YEAR) {
+ 		time_info.month = 0;
+ 		time_info.year++;
+ 	    }
++	    GetMonth(time_info.month);
+ 	}
+    }
+ }
+@@ -715,8 +715,6 @@ static void GetMonth( int month)
+         send_to_outdoor(" The leaves start to change colors. \n\r");
+    else if (month <= 11)
+         send_to_outdoor(" It starts to get cold \n\r");
+-   else if (month <= 12)
+-        send_to_outdoor(" It is bitterly cold outside \n\r");
+ 
+ }
+ 
