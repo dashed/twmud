@@ -309,6 +309,7 @@ fn the_avatar_of_mallune_takes_her_three_items_or_none() {
 #[test]
 fn a_semicolon_thinks_to_the_gods_alone() {
     const HEARER: &str = "prophearer";
+    const UNKNOWN: &str = "Wanna try typing that again?";
     let world = quiet_world("semicolon");
     for name in [GOD, HEARER] {
         person(&world, name, |save| {
@@ -317,8 +318,7 @@ fn a_semicolon_thinks_to_the_gods_alone() {
         });
     }
     person(&world, MORTAL, |_| {});
-    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
-    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut server = world.start();
     let mut thinker = enter(&server, GOD);
     let mut hearer = enter(&server, HEARER);
     let mut mortal = enter(&server, MORTAL);
@@ -334,9 +334,11 @@ fn a_semicolon_thinks_to_the_gods_alone() {
         let heard = shown(&mut mortal, "");
         assert!(!heard.contains(thought), "{heard}");
     }
-    let refused = shown(&mut mortal, "think four");
-    assert_eq!(shown(&mut mortal, "; four"), refused);
-    assert!(!refused.contains("You think"), "{refused}");
+    for refused in ["think four", "; four"] {
+        let answer = shown(&mut mortal, refused);
+        assert!(answer.contains(UNKNOWN), "{answer}");
+        assert!(!answer.contains("You think"), "{answer}");
+    }
     let heard = shown(&mut hearer, "");
     assert!(!heard.contains("four"), "{heard}");
     assert!(shown(&mut thinker, "'five").contains("You say 'five'"));
@@ -345,7 +347,7 @@ fn a_semicolon_thinks_to_the_gods_alone() {
     assert!(shown(&mut thinker, "").contains("waves"));
     // What no command begins with is still not found.
     for unknown in ["!six", "?six", "-six"] {
-        assert!(shown(&mut thinker, unknown).contains("Wanna try typing that again?"));
+        assert!(shown(&mut thinker, unknown).contains(UNKNOWN));
     }
     assert!(!world.log().contains("passed to command_hash in cmdtab"));
     for mut client in [thinker, hearer, mortal] {
