@@ -394,15 +394,20 @@ fn run(command: &mut Command) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// Where the program has the variable with this name, if it does. The compiler adds to the front
-/// of a name that is not `extern`.
+/// Where the program has the variable with this name, if it does. One that is `static` has more in
+/// front of its name. So has a mark that ASan keeps beside each variable (`__odr_asan.`), and which
+/// of the two `nm` lists first depends on the locale: only the whole name tells them apart.
 fn address(build: Build, name: &str) -> Option<u64> {
     static KNOWN: Mutex<BTreeMap<Build, String>> = Mutex::new(BTreeMap::new());
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     let symbols = known
         .entry(build)
         .or_insert_with(|| run(Command::new("nm").arg(compile::server(build))));
-    let line = symbols.lines().find(|line| line.ends_with(name))?;
+    let internal = format!("_ZL{}{name}", name.len());
+    let line = symbols.lines().find(|line| {
+        let symbol = line.rsplit(' ').next();
+        symbol == Some(name) || symbol == Some(&internal)
+    })?;
     u64::from_str_radix(line.split(' ').next()?, 16).ok()
 }
 
