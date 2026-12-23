@@ -705,7 +705,8 @@ fn a_replay_repeats_a_game_with_a_dropped_connection() {
 }
 
 /// A recording with one byte changed, of what a player typed or of the clock, is not replayed
-/// as if it were the game. Nor is a replay that puts a save aside, from the right recording.
+/// as if it were the game. Nor is a replay that puts a save aside, from the right recording,
+/// or one during which the game's folder or the recording's copy of it changes.
 #[test]
 fn a_changed_recording_or_replay_is_found_out() {
     let world = World::new("replay-changed");
@@ -755,9 +756,13 @@ fn a_changed_recording_or_replay_is_found_out() {
     let clock = entries
         .iter()
         .find(|(tag, _, at)| *tag == b'T' && at.len() == 4);
-    for (run, at, change) in [
-        ("2", typed, b'c' ^ b'x'),
-        ("3", clock.map(|c| c.2.end - 1), 0x40),
+    // While these two are replayed, the test changes a file in the game's folder, and adds
+    // one to the recording's copy of it, as a replay must not.
+    let game_file = world.lib().join("tinyworld.wld");
+    let added = runs.join("3/lib/added");
+    for (run, at, change, folder) in [
+        ("2", typed, b'c' ^ b'x', &game_file),
+        ("3", clock.map(|c| c.2.end - 1), 0x40, &added),
     ] {
         let at = at.expect("the byte to change");
         let status = Command::new("cp")
@@ -770,12 +775,22 @@ fn a_changed_recording_or_replay_is_found_out() {
         let mut changed = recording.clone();
         changed[at] ^= change;
         fs::write(runs.join(run).join("1.rec"), changed).unwrap();
-        compare_replay(&world, &said, run, |_| {});
+        let problems = compare_replay(&world, &said, run, |_| {
+            let mut bytes = fs::read(folder).unwrap_or_default();
+            bytes.push(b'\n');
+            fs::write(folder, bytes).unwrap();
+        });
         let replayed = fs::read_to_string(world.root.join(format!("replayed-{run}"))).unwrap();
         assert!(
             replayed.contains("did something else than the recording")
                 || replayed.contains("is not a recording"),
             "byte {at} of recording {run}:\n{replayed}"
+        );
+        let changed = "the replay changed the game's folder, or the recording's copy of it";
+        assert!(
+            problems.iter().any(|p| p == changed),
+            "{} changed during replay {run}: {problems:?}",
+            folder.strip_prefix(&world.root).unwrap().display()
         );
     }
 
