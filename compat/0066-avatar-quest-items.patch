@@ -1,0 +1,59 @@
+Let the avatar of Mallune look for its three items, and not crash.
+
+A player who gives the avatar the beautiful charming comb is meant to hand
+over two more items with it and to get a mantle in return. The code looked
+only at the first three things the player carried, put the quest items among
+them in an array that it had never cleared, and then used all three entries.
+So the comb without the other two crashed the server, and so did all three
+items when the player carried something else before them.
+
+Now each of the three is looked for among everything carried. If one is
+missing the avatar says so and the player keeps everything. That line is
+new: the original had none for this case. The three items handed over are
+also freed; they were taken from the player and never given back.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+index 17a993e..d35ea0f 100755
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -6694,18 +6694,21 @@ SPECIAL(avatar_mallune) {
+   }
+   
+   // Check that all 3 items are present and store in an array of objects
+-  int i = 0;
+-  for(obj = ch->carrying; obj && i < NUMBER_OF_OBJECTS; obj=obj->next_content, i++) {
+-    
+-    if(obj_index[obj->item_number].virt == 18504 || // Beautiful charming comb
+-       obj_index[obj->item_number].virt == 18507 || // Mirror of regeneration
+-       obj_index[obj->item_number].virt == 18522) { // Fumin Gene Gnome Project Book
+-      
+-      // ensure the same object is not counted twice
+-      if (obj != objects[0] && obj != objects[1]) {
+-	objects[i] = obj;
+-      }
++  const int wanted[NUMBER_OF_OBJECTS] = {
++    18504,  // Beautiful charming comb
++    18507,  // Mirror of regeneration
++    18522   // Fumin Gene Gnome Project Book
++  };
++  int i;
++  for( i = 0; i < NUMBER_OF_OBJECTS; i++ ) {
++    for(obj = ch->carrying; obj; obj=obj->next_content)
++      if(obj_index[obj->item_number].virt == wanted[i])
++	break;
++    if(!obj) {
++      act("$N says 'You do not have everything that I asked for.'", TRUE, ch, 0, mob, TO_CHAR);
++      return TRUE;
+     }
++    objects[i] = obj;
+   }
+   
+   // remove objects from character
+@@ -6717,6 +6720,7 @@ SPECIAL(avatar_mallune) {
+     }
+ 
+     obj_from_char(objects[i]);
++    extract_obj(objects[i]);
+   }
+   
+   // Give new object to player

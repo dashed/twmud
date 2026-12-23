@@ -54,6 +54,12 @@ committed; with the patches applied some of them move by a few lines.
   at `skills.c:2690` within 5 of the largest `int`. The hit point and mana
   checks that follow refuse every such number, so nothing changes in the
   game.
+- **Guilds are switched off** (`db.c:196`): the call that loads
+  `guilds.dat` and `guilds.log` was commented out by the original authors, so
+  the game knows no guild unless a god makes one after each start. If they are
+  ever switched on, `guildlog` (`guilds.c:35`) needs one entry more: the
+  500th deposit or withdrawal is written past its end, over the count of
+  entries.
 - **The world loader looks a zone up in the wrong order** (`db.world.c:146`):
   it reads a zone's top before checking that the zone exists, so a room above
   the last zone would read one entry past the zone table at boot. The shipped
