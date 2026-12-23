@@ -57,3 +57,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  models:
+    name: Models (spock, everystate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm install --global --no-audit --no-fund spock-cli@0.18.0 everystate@0.4.6
+      - run: spock fmt --check spec
+      - run: spock check spec --no-cache --quiet
+      - name: The login model, with the exit codes in spec/README.md
+        working-directory: spec/login
+        run: |
+          everystate -config Login.cfg Login.tla > /dev/null
+          # Each must stop (exit 12) at a rule that its "Breaks" comment names.
+          for cfg in Original.cfg Broken*.cfg; do
+            code=0
+            everystate -config "$cfg" Login.tla > "$RUNNER_TEMP/out" || code=$?
+            rule=$(sed -n 's/^Error: Invariant \(.*\) is violated\.$/\1/p' "$RUNNER_TEMP/out")
+            if [ "$code" != 12 ] || [ -z "$rule" ] || ! grep -q "^\\\\\* .*Breaks.*\b$rule\b" "$cfg"; then
+              cat "$RUNNER_TEMP/out"
+              echo "::error::$cfg: exit $code, broke '${rule:-nothing}', which its Breaks comment does not name"
+              exit 1
+            fi
+            echo "$cfg breaks $rule, as it says"
+          done
