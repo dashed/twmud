@@ -1,0 +1,370 @@
+Keep a flag while something else still gives it.
+
+When an effect ended or an item came off, affect_modify cleared every
+bit it gave: affect flags, resistances, immunities and
+susceptibilities. It did so even when the character's race, another
+effect or another worn item still gave the same bit. A pixie whose fly
+potion wore off, or who took off flying boots, stopped flying until the
+next login. A human wearing flying boots stopped flying when a fly
+spell ended, and taking the boots off while the spell was still on did
+the same. The same happened to every flag that reset_char gives a race:
+sense aura for elves, infravision for drow, dwarves, gnomes and goblins,
+sense life for canis and minotaurs, the giants' fire, cold and energy
+shields, and the others. It also happened to a pixie's own flying when
+the effects of a character away for 24 hours were removed at the login,
+and to a resistance, immunity or susceptibility that two effects or two
+items both gave.
+
+affect_remove, affect_remove_all and unequip_char now look, after the
+removal, at what still gives each bit that the removal cleared: the
+race, the effects that are left, and the items still worn. A bit that
+one of them gives is set again. The race's flags come from
+race_affects, which reset_char now uses too, so they are listed in one
+place. No race gives a resistance, an immunity or a susceptibility. The
+flags follow the race the character has now: after @set race, an effect
+or an item that comes off leaves the flags of the new race, not of the
+old one. A flag that the new race gives appears, and one that the old
+race gave goes away, at the next login, as before.
+
+Only a bit that the removal itself cleared can come back. A flag that
+was already off stays off: appear() takes away invisibility while an
+item of invisibility is still worn, and the end of another effect, or
+another item coming off, does not bring it back.
+
+A save does to the flags what it always did, and write_player is not
+changed. It takes every item and effect off and puts them back, so it
+sets again whatever a worn item gives: a ring of invisibility hides its
+wearer again at the first save after an attack.
+
+Left as they were:
+- Monsters, whose flags come from the world file, have the same fault:
+  a pixie guard that takes off flying boots stops flying. They are not
+  changed.
+- Places that clear a flag directly, without asking what gives it, still
+  do. Dispel magic clears sanctuary, fireshield, haste and the elec,
+  poison, energy, cold and acid shields from anyone, so a fire, frost or
+  storm giant loses its own shield until the next login. appear() and
+  faerie fog clear invisibility. do_start clears the first set of flags
+  of a new character when it first enters the game, so a new pixie does
+  not fly until its next login. Others clear group, hide, sneak,
+  berserk, charm, meditate, and the orc lattimore's flying.
+
+diff --git a/src/db.h b/src/db.h
+index 424a708..557f68a 100644
+--- a/src/db.h
++++ b/src/db.h
+@@ -81,6 +81,7 @@ void renum_zone_table(void);
+ void clear_char(struct char_data *ch);
+ void clear_aliases(struct char_data *ch);
+ void clear_object(struct obj_data *obj);
++void race_affects(int race, unsigned long bits[2]);
+ void reset_char(struct char_data *ch);
+ void free_char(struct char_data *ch);
+ char *fread_string(FILE *fl);
+diff --git a/src/db.player.c b/src/db.player.c
+index e7450a6..ee63049 100644
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -153,10 +153,63 @@ void free_char(struct char_data *ch)
+    ch = NULL;
+ }
+ 
++/* The affect bits a player's race gives: AFF_FLAGS in bits[0] and
++   AFF2_FLAGS in bits[1].  reset_char sets them, and the handler keeps
++   them when an effect or an item that also gives them comes off. */
++void race_affects(int race, unsigned long bits[2])
++{
++    bits[0] = 0;
++    bits[1] = 0;
++
++    switch(race)
++    {
++    case RACE_ELF:
++    case RACE_FOREST_ELF:
++    case RACE_HALF_ELF:
++	bits[0] = AFF_SENSE_AURA;
++	break;
++    case RACE_DROW:
++    case RACE_DWARF:
++    case RACE_GNOME:
++    case RACE_GOBLIN:
++	bits[0] = AFF_INFRAVISION;
++	break;
++    case RACE_PIXIE:
++    case RACE_AVIAN:
++    case RACE_SKEXIE:
++    case RACE_CLOUD_GIANT:
++	bits[0] = AFF_FLYING;
++	break;
++    case RACE_CANIS:
++    case RACE_MINOTAUR:
++	bits[0] = AFF_SENSE_LIFE;
++	break;
++    case RACE_FELIS:
++	bits[0] = AFF_DETECT_INVISIBLE;
++	break;
++    case RACE_REPTILE:
++	bits[0] = AFF_REGENERATE;
++	break;
++    case RACE_CYCLOPS:
++	bits[0] = AFF_TRUE_SIGHT;
++	break;
++    case RACE_FIRE_GIANT:
++	bits[0] = AFF_FIRESHIELD;
++	break;
++    case RACE_FROST_GIANT:
++	bits[1] = AFF2_COLDSHIELD;
++	break;
++    case RACE_STORM_GIANT:
++	bits[1] = AFF2_ENERGYSHIELD;
++	break;
++    }
++}
++
+ /* clear some of the the working variables of a char */
+ void reset_char(struct char_data *ch)
+ {
+     int i;
++    unsigned long bits[2];
+   
+     for (i = 0; i < MAX_WEAR; i++) /* Initializing */
+ 	ch->equipment[i] = 0;
+@@ -175,65 +228,9 @@ void reset_char(struct char_data *ch)
+   
+     if (!GET_RACE(ch))
+ 	GET_RACE(ch) = RACE_HUMAN;
+-    AFF_FLAGS(ch) = 0;
+-    if (GET_RACE(ch) == RACE_ELF) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_SENSE_AURA);
+-    }
+-    if (GET_RACE(ch) == RACE_FOREST_ELF) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_SENSE_AURA);
+-    }
+-    if (GET_RACE(ch) == RACE_DROW) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_INFRAVISION);
+-    }
+-    if (GET_RACE(ch) == RACE_HALF_ELF) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_SENSE_AURA);
+-    }
+-    if (GET_RACE(ch) == RACE_DWARF) {
+-	if (!IS_AFFECTED(ch, AFF_INFRAVISION)) 
+-	    SET_BIT(AFF_FLAGS(ch), AFF_INFRAVISION);
+-    }
+-    if (GET_RACE(ch) == RACE_GNOME) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_INFRAVISION);
+-    }
+-    if (GET_RACE(ch) == RACE_PIXIE) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_FLYING);
+-    }
+-    if (GET_RACE(ch) == RACE_AVIAN) {
+-	    SET_BIT(AFF_FLAGS(ch), AFF_FLYING);
+-    }
+-    if (GET_RACE(ch) == RACE_CANIS) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_SENSE_LIFE);
+-    }
+-    if (GET_RACE(ch) == RACE_FELIS) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_DETECT_INVISIBLE);
+-    }
+-    if (GET_RACE(ch) == RACE_REPTILE) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_REGENERATE);
+-    }
+-    if (GET_RACE(ch) == RACE_GOBLIN) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_INFRAVISION);
+-    }
+-    if (GET_RACE(ch) == RACE_MINOTAUR) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_SENSE_LIFE);
+-    }
+-    if (GET_RACE(ch) == RACE_CYCLOPS) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_TRUE_SIGHT);
+-    }
+-    if (GET_RACE(ch) == RACE_SKEXIE) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_FLYING);
+-    }
+-    if (GET_RACE(ch) == RACE_FROST_GIANT) {
+-            SET_BIT(AFF2_FLAGS(ch), AFF2_COLDSHIELD);
+-    }
+-    if (GET_RACE(ch) == RACE_FIRE_GIANT) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_FIRESHIELD);
+-    }
+-    if (GET_RACE(ch) == RACE_CLOUD_GIANT) {
+-            SET_BIT(AFF_FLAGS(ch), AFF_FLYING);
+-    }
+-    if (GET_RACE(ch) == RACE_STORM_GIANT) {
+-            SET_BIT(AFF2_FLAGS(ch), AFF2_ENERGYSHIELD);
+-    }
++    race_affects(GET_RACE(ch), bits);
++    AFF_FLAGS(ch) = bits[0];
++    SET_BIT(AFF2_FLAGS(ch), bits[1]);
+ 
+     for (i=0;i<MAX_CLASS;i++) {
+ 	if (GET_LEVEL(ch, i) > ABS_MAX_LVL) {
+diff --git a/src/db.relate.c b/src/db.relate.c
+index 15e270e..7a5c85c 100644
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -180,6 +180,7 @@ struct obj_data *unequip_char(struct char_data *ch, int pos)
+     int j;
+     struct obj_data *obj;
+     char buf[150];
++    struct char_bits before;
+   
+     assert(pos>=0 && pos<MAX_WEAR);
+     /* assert(ch->equipment[pos]); */
+@@ -200,9 +201,11 @@ struct obj_data *unequip_char(struct char_data *ch, int pos)
+     obj->equipped_by = 0;
+     obj->eq_pos = -1;
+   
++    get_char_bits(ch, &before);
+     for(j=0; j<MAX_OBJ_AFFECT; j++)
+ 	affect_modify(ch, obj->affected[j].location,
+ 		      obj->affected[j].modifier, 0, FALSE);
++    keep_given_bits(ch, &before);
+   
+     return(obj);
+ }
+diff --git a/src/handler.c b/src/handler.c
+index 69c1c4a..df03455 100644
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -502,6 +502,84 @@ void affect_modify(struct char_data *ch, byte loc, long mod,
+     }
+ }
+ 
++/* The bits that affect_modify sets for one apply, added to b. */
++static void apply_bits(byte loc, long mod, long bitv, struct char_bits* b)
++{
++    switch(loc)
++    {
++    case APPLY_IMMUNE:
++	b->immune |= mod;
++	break;
++    case APPLY_SUSC:
++	b->susc |= mod;
++	break;
++    case APPLY_M_IMMUNE:
++	b->m_immune |= mod;
++	break;
++    case APPLY_SPELL:
++	b->aff |= mod;
++	break;
++    case APPLY_SPELL2:
++	b->aff2 |= mod;
++	break;
++    case APPLY_SEX:
++	break;
++    case APPLY_AFF2:
++	b->aff2 |= bitv;
++	break;
++    default:
++	b->aff |= bitv;
++	break;
++    }
++}
++
++/* The bits that ch has now. */
++void get_char_bits(struct char_data* ch, struct char_bits* b)
++{
++    b->aff = AFF_FLAGS(ch);
++    b->aff2 = AFF2_FLAGS(ch);
++    b->immune = ch->immune;
++    b->m_immune = ch->M_immune;
++    b->susc = ch->susc;
++}
++
++/* When an effect ends or an item comes off, a flag, resistance, immunity
++   or susceptibility that it gave a player stays if the race, another
++   effect or another worn item still gives it.  Call this after the
++   removal, with the bits from before it.  Only the bits that the removal
++   cleared can come back: a flag that was off already, such as
++   invisibility that appear() took away while an item of invisibility is
++   worn, stays off.  Mobs keep their bits as they always have. */
++void keep_given_bits(struct char_data* ch, const struct char_bits* before)
++{
++    struct char_bits given;
++    unsigned long race[2];
++    struct affected_type* af;
++    struct obj_data* obj;
++    int i, j;
++
++    if(IS_NPC(ch))
++	return;
++
++    race_affects(GET_RACE(ch), race);
++    given.aff = race[0];
++    given.aff2 = race[1];
++    given.immune = given.m_immune = given.susc = 0;
++    for(af = ch->affected ; af ; af = af->next)
++	apply_bits(af->location, af->modifier, af->bitvector, &given);
++    for(i = 0 ; i < MAX_WEAR ; ++i)
++	if((obj = ch->equipment[i]))
++	    for(j = 0 ; j < MAX_OBJ_AFFECT ; ++j)
++		apply_bits(obj->affected[j].location,
++			   obj->affected[j].modifier, 0, &given);
++
++    SET_BIT(AFF_FLAGS(ch), before->aff & ~AFF_FLAGS(ch) & given.aff);
++    SET_BIT(AFF2_FLAGS(ch), before->aff2 & ~AFF2_FLAGS(ch) & given.aff2);
++    SET_BIT(ch->immune, before->immune & ~ch->immune & given.immune);
++    SET_BIT(ch->M_immune, before->m_immune & ~ch->M_immune & given.m_immune);
++    SET_BIT(ch->susc, before->susc & ~ch->susc & given.susc);
++}
++
+ /* Insert an affect_type in a char_data structure
+    Automatically sets apropriate bits and apply's */
+ void affect_to_char( struct char_data *ch, struct affected_type *af )
+@@ -535,9 +613,11 @@ void affect_to_char( struct char_data *ch, struct affected_type *af )
+ void affect_remove( struct char_data *ch, struct affected_type *af )
+ {
+   struct affected_type *hjp;
++  struct char_bits before;
+   
+   assert(ch->affected);
+   
++  get_char_bits(ch, &before);
+   affect_modify(ch, af->location, af->modifier,
+ 		af->bitvector, FALSE);
+   
+@@ -557,6 +637,7 @@ void affect_remove( struct char_data *ch, struct affected_type *af )
+     }
+     hjp->next = af->next; /* skip the af element */
+   }
++  keep_given_bits(ch, &before);
+ 
+   event_cancel(&af->timer, 0);
+   if(af->timer.tag)
+@@ -626,7 +707,9 @@ void affect_join( struct char_data *ch, struct affected_type *af,
+ void affect_remove_all(struct char_data* ch)
+ {
+     struct affected_type* aff;
++    struct char_bits before;
+     
++    get_char_bits(ch, &before);
+     while((aff = ch->affected))
+     {
+ 	affect_modify(ch, aff->location, aff->modifier,
+@@ -639,6 +722,7 @@ void affect_remove_all(struct char_data* ch)
+ 	
+ 	FREE(aff);
+     }
++    keep_given_bits(ch, &before);
+ }
+     
+ 
+diff --git a/src/handler.h b/src/handler.h
+index 4618442..8ea0104 100644
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -12,6 +12,14 @@ bool affected_by_spell( struct char_data *ch, short skill );
+ void affect_join( struct char_data *ch, struct affected_type *af,
+                   bool avg_dur, bool avg_mod );
+ void affect_remove_all(struct char_data* ch);
++/* the bits that effects and items give, and the race for the first two */
++struct char_bits
++{
++    unsigned long aff, aff2;
++    unsigned immune, m_immune, susc;
++};
++void get_char_bits(struct char_data* ch, struct char_bits* b);
++void keep_given_bits(struct char_data* ch, const struct char_bits* before);
+ int affect_event(struct affected_type* aff, int now);
+ 
+ /* ******** objects *********** */

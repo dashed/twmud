@@ -64,3 +64,17 @@ committed; with the patches applied some of them move by a few lines.
   it reads a zone's top before checking that the zone exists, so a room above
   the last zone would read one entry past the zone table at boot. The shipped
   world has no such room. Patch 0058 fixes the same check in `create`.
+- **A monster loses a flag of its own with an item or effect that also gives
+  it** (`affect_modify`, `handler.c:34`): a pixie guard that takes off flying
+  boots stops flying. Patch 0062 mends this for players only. The flags of a
+  monster come from the world file and its programs, and nothing keeps what
+  they were.
+- **Some code clears a flag whatever still gives it.** Dispel magic
+  (`magic.c:5870-5936`) clears sanctuary, fireshield, haste and five shields,
+  so a fire, frost or storm giant loses its own shield until the next login.
+  An attack (`appear`, `fight.c:113`) and faerie fog (`magic.c:2925`) clear
+  invisibility although a ring of invisibility is worn; the next save, which
+  takes worn items off and puts them on again, brings it back.
+- **A new character has no flags of its race until its next login**:
+  `do_start` (`act.wizard.c:4489`) clears the first set of flags when a new
+  character first enters the game, so a new pixie does not fly yet.

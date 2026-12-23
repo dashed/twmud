@@ -1907,9 +1907,6 @@ fn a_death_brings_no_effects_back_from_the_menu() {
 /// three sets of resistances, immunities and susceptibilities, in three servers. A flag that
 /// the game takes away on purpose does not come back.
 #[test]
-#[ignore = "an effect that ends or an item that comes off clears its flags, resistances, \
-            immunities and susceptibilities although the race, another effect or another item \
-            still gives them; waiting for patch 0062"]
 fn a_flag_stays_while_something_gives_it() {
     let seed = seed();
     let g = &mut Source::new(seed, 30);
