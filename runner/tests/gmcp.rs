@@ -7,7 +7,7 @@
 //! cargo test -p tw --test gmcp -- --ignored
 //! ```
 //!
-//! They listen on 6570 to 6581, or from `TW_GMCP_PORT` on (each game on two ports: its own
+//! They listen on 6570 to 6583, or from `TW_GMCP_PORT` on (each game on two ports: its own
 //! and the next one, for `whod`). Their characters are new ones.
 
 use std::fs;
@@ -90,6 +90,11 @@ impl Runtime {
 
     /// A server with a god and a mortal, new characters both, to play without passwords.
     fn with_god(&self) -> Serve {
+        self.with_god_in(|world| world)
+    }
+
+    /// The same, in a world that `change` made of the game's.
+    fn with_god_in(&self, change: impl Fn(Vec<u8>) -> Vec<u8>) -> Serve {
         let server = self.serve(&["--no-passwords"]);
         for name in [GOD, MORTAL] {
             let mut player = Telnet::connect(self.port, false);
@@ -103,6 +108,8 @@ impl Runtime {
             .output()
             .unwrap();
         assert!(made.status.success(), "{made:?}");
+        let world = self.dir().join("lib/tinyworld.wld");
+        fs::write(&world, change(fs::read(&world).unwrap())).unwrap();
         self.serve(&["--no-passwords"])
     }
 }
@@ -602,6 +609,88 @@ fn what_the_game_hides_from_a_mortal_is_not_sent() {
     // A name with a line break in it reaches the god whole.
     let room = bring(&mut god, 33249);
     assert_eq!(room["name"], json!("1\n\rA Dark and Wet Passage"));
+}
+
+/// Char.Died comes with every death, after the Room.Info of the room it happened in, and with
+/// nothing else that leads to the menu (spec/death.spock).
+#[test]
+#[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
+fn a_death_is_told_with_its_room() {
+    const PORTAL: i64 = 3001;
+    // One of the world's two death traps. No exit leads there, so the test digs one.
+    const TRAP: i64 = 2634;
+    let runtime = Runtime::new("death", port(12));
+    let _server = runtime.with_god_in(|world| {
+        let find = |text: &str, from: usize| {
+            from + world[from..]
+                .windows(text.len())
+                .position(|w| w == text.as_bytes())
+                .unwrap()
+        };
+        let end = find("\nS\n", find(&format!("\n#{PORTAL}\n"), 0)) + 1;
+        let hole = format!("D2\n~\n~\n0 -1 {TRAP}\n");
+        [&world[..end], hole.as_bytes(), &world[end..]].concat()
+    });
+    let mut god = Telnet::connect(runtime.port, true);
+    god.log_in(GOD);
+    let mut mortal = Telnet::connect(runtime.port, true);
+    mortal.log_in(MORTAL);
+    let bring = |god: &mut Telnet, mortal: &mut Telnet, room: i64| {
+        god.command(&format!("at {room} transfer {}", MORTAL.to_lowercase()));
+        mortal.room(|r| r["num"] == json!(room));
+        mortal.heard.messages.clear();
+    };
+    // What the player was told on the way to the menu, but for their hit points.
+    let told = |mortal: &mut Telnet| -> Vec<(String, Value)> {
+        mortal.expect("Pick one: ");
+        mortal
+            .heard
+            .messages
+            .drain(..)
+            .filter(|(name, _)| name != "Char.Vitals")
+            .collect()
+    };
+    let rooms = |told: &[(String, Value)]| -> Vec<(String, Value)> {
+        told.iter()
+            .map(|(name, body)| (name.clone(), body["num"].clone()))
+            .collect()
+    };
+    let is = |name: &str, num: i64| (name.to_owned(), json!(num));
+
+    // A trap kills in the pulse in which the player walks in.
+    bring(&mut god, &mut mortal, PORTAL);
+    mortal.send("south");
+    let trap = told(&mut mortal);
+    assert_eq!(
+        rooms(&trap),
+        [is("Room.Info", TRAP), is("Char.Died", TRAP)],
+        "{trap:?}"
+    );
+
+    // A fight, with somebody who is asleep and so sees no room.
+    mortal.send("1");
+    mortal.expect("> ");
+    bring(&mut god, &mut mortal, PORTAL);
+    mortal.command("sleep");
+    mortal.room(|r| r.get("name").is_none());
+    mortal.heard.messages.clear();
+    god.command(&format!("goto {PORTAL}"));
+    god.send(&format!("kill {}", MORTAL.to_lowercase()));
+    let fight = told(&mut mortal);
+    assert_eq!(
+        rooms(&fight).last(),
+        Some(&is("Char.Died", PORTAL)),
+        "{fight:?}"
+    );
+
+    // Who quits did not die, whatever they type ahead.
+    mortal.send("1");
+    mortal.expect("> ");
+    mortal.heard.messages.clear();
+    mortal.send("quit");
+    mortal.send("3");
+    let quit = told(&mut mortal);
+    assert!(quit.iter().all(|(name, _)| name != "Char.Died"), "{quit:?}");
 }
 
 #[test]

@@ -1,0 +1,115 @@
+Tell a GMCP client that its character died, and in which room.
+
+The map of `tw web` marks the room of a death as dangerous, and walks
+around it. Nothing told the page of a death, so it guessed: the game's
+menu came up, and the last line typed was not "quit". That marked the
+wrong room in two ways, both found with spec/death.spock:
+- a player who typed "quit" and at once the menu's "1" had not died;
+- a death trap kills within the pulse in which the player walks in, so
+  Room.Info never told of its room, and the one before it was marked.
+And who was stunned before the end sees no room, so that such a death
+was not marked at all.
+
+A death now sends, at once:
+
+  Room.Info    as ever, if it differs from the last one sent
+  Char.Died    {"num":N}
+
+with the number of the room, or null in a maze, where Room.Info gives
+none either (0063). Every death of a player goes through
+extract_dead_char: raw_kill and the death traps. Quitting, renting,
+checking in, a god's purge and a lost connection do not, and in the
+arena nobody really dies.
+
+A client without GMCP gets what it got before.
+
+diff --git a/src/gmcp.c b/src/gmcp.c
+index 67eba3b..79f47d1 100644
+--- a/src/gmcp.c
++++ b/src/gmcp.c
+@@ -429,6 +429,15 @@ static void add_exit(struct message *m, struct char_data *ch, int dir,
+     add_text(m, "}");
+ }
+ 
++/* The number of the room that `ch` is in, or null where it would solve a maze. */
++static void room_number(struct message *m, struct char_data *ch, struct room_data *rp)
++{
++    if (IS_IMMORTAL(ch) || !in_maze(rp))
++	add_number(m, rp->number);
++    else
++	add_text(m, "null");
++}
++
+ static void room_info(struct message *m, struct char_data *ch)
+ {
+     struct room_data *rp = real_roomp(ch->in_room);
+@@ -441,10 +450,7 @@ static void room_info(struct message *m, struct char_data *ch)
+ 	return;
+     }
+     add_text(m, "{\"num\":");
+-    if (IS_IMMORTAL(ch) || !in_maze(rp))
+-	add_number(m, rp->number);
+-    else
+-	add_text(m, "null");
++    room_number(m, ch, rp);
+     add_text(m, ",\"name\":");
+     add_string(m, rp->name, ROOM_NAME_MOST);
+     if (rp->zone >= 0 && rp->zone <= top_of_zone_table) {
+@@ -548,6 +554,24 @@ int gmcp_update(struct descriptor_data *d)
+     return 0;
+ }
+ 
++void gmcp_died(struct char_data *ch)
++{
++    struct descriptor_data *d = ch->desc;
++    struct room_data *rp = real_roomp(ch->in_room);
++    struct message m;
++
++    if (!d || !IS_PC(ch) || !gmcp_on(d) || !rp)
++	return;
++    room_info(&m, ch);
++    send_changed(d, &m, GMCP_ROOM_INFO);
++    begin(&m, "Char.Died");
++    add_text(&m, "{\"num\":");
++    room_number(&m, ch, rp);
++    add_text(&m, "}");
++    end(&m);
++    send_bytes(d, m.text, m.length);
++}
++
+ /* ---- Telnet input ---------------------------------------------------------------------- */
+ 
+ void gmcp_offer(struct descriptor_data *d)
+diff --git a/src/gmcp.h b/src/gmcp.h
+index cdd0b19..0439314 100644
+--- a/src/gmcp.h
++++ b/src/gmcp.h
+@@ -37,6 +37,7 @@ struct gmcp_state
+ };
+ 
+ struct descriptor_data;
++struct char_data;
+ 
+ /* Offer GMCP to a new connection. */
+ void gmcp_offer(struct descriptor_data *d);
+@@ -51,6 +52,8 @@ int gmcp_busy(struct descriptor_data *d);
+ /* Send what changed since the last call, once per pulse. Returns -1 when the client has
+    read nothing for too long, and should be closed. */
+ int gmcp_update(struct descriptor_data *d);
++/* Tell a player who is about to leave the game that they died, and where. */
++void gmcp_died(struct char_data *ch);
+ /* Find the mazes, once the world is loaded. */
+ void gmcp_boot(void);
+ 
+diff --git a/src/recept.c b/src/recept.c
+index 456c32c..8098882 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -321,6 +321,7 @@ void extract_saved_char(struct char_data* ch)
+    saved, and extract_char takes their effects off. */
+ void extract_dead_char(struct char_data* ch)
+ {
++    gmcp_died(ch);
+     if(IS_PC(ch))
+ 	affect_remove_all(ch);
+     SaveChar(ch, AUTO_RENT, TRUE);
