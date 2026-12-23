@@ -100,6 +100,7 @@ Each of these made the server grow a little for as long as it ran.
 | What was left behind | Patch |
 |---|---|
 | A character's password hash and arrival messages, at every logout and every lookup | [0023](compat/0023-player-strings-leak.patch) |
+| A character's saved prompt text, at every logout and every lookup | [0068](compat/0068-prompt-leak.patch) |
 | Variables of monsters' programs | [0024](compat/0024-mobprog-variable-leak.patch) |
 | Actions that a monster saw and did not react to | [0025](compat/0025-mob-act-list-leak.patch) |
 | A label for every spell effect that ended | [0026](compat/0026-affect-timer-tags.patch) |

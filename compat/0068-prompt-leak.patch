@@ -1,0 +1,23 @@
+Free a character's prompt when it is freed.
+
+free_char frees the strings that read_player reads with getstring (0023
+added the password hash and the poofs), but not specials.prompt. No
+command sets or shows it any more, but a save still has it, so every
+logout, every player file read at boot and every lookup of an offline
+player left it behind, and so did coming back from the menu (0061),
+which reads the save into a character of its own. It is the
+character's own: getstring makes it, and nothing else points to it.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index ee63049..2f06faa 100644
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -121,6 +121,8 @@ void free_char(struct char_data *ch)
+ 	FREE(ch->specials.poofin);
+     if(ch->specials.poofout)
+ 	FREE(ch->specials.poofout);
++    if(ch->specials.prompt)
++	FREE(ch->specials.prompt);
+ 
+     /* acts a mob saw but did not get to act on */
+     mprog_free_acts(ch);
