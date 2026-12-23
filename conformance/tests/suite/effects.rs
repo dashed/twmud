@@ -937,8 +937,6 @@ fn run(case: &Case) -> Vec<String> {
 /// Generated effects on many places and with many flags, several at once, on three races,
 /// with and without equipment.
 #[test]
-#[ignore = "saved effects lose what they change at login: the second read of the save \
-            calls reset_char (compat/README.md, waiting for patch 0059)"]
 fn saved_effects_count_once_and_end_cleanly() {
     let seed = seed();
     let cases: Vec<Case> = (0..CASES).map(|i| Case::new(seed + i)).collect();
