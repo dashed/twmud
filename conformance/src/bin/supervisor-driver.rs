@@ -59,9 +59,20 @@ fn need(name: &str) -> PathBuf {
         .into()
 }
 
+/// Whether the process still runs. One that has ended does not, even if nobody has waited for
+/// it: where process 1 does not do that, as in some containers, an orphan stays in the list of
+/// processes, with its files closed.
 fn alive(pid: i32) -> bool {
     // SAFETY: signal 0 only asks whether the process exists.
-    unsafe { libc::kill(pid, 0) == 0 }
+    let listed = unsafe { libc::kill(pid, 0) == 0 };
+    listed && !(cfg!(target_os = "linux") && ended(pid))
+}
+
+/// Linux: whether /proc lists the process as a zombie. Its state follows its name, which is in
+/// parentheses.
+fn ended(pid: i32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/stat"))
+        .is_ok_and(|stat| stat.rsplit(')').next().unwrap().starts_with(" Z"))
 }
 
 /// Ctrl-C for a `tw` that is our own child and has not been waited for.
@@ -130,8 +141,11 @@ impl World {
                 }
                 let start = words.next()?.parse().ok()?;
                 let mut state = words.next()?.to_owned();
-                if !state.starts_with("Ended") && !alive(pid) {
-                    state = "Ended Killed".into();
+                match (state.starts_with("Ended"), alive(pid)) {
+                    (false, false) => state = "Ended Killed".into(),
+                    // It has said so, but until it is gone it holds the lock.
+                    (true, true) => state = "Ending".into(),
+                    _ => {}
                 }
                 Some(Server { pid, start, state })
             })
@@ -307,7 +321,7 @@ impl World {
                 // SAFETY: the process said a moment ago that it is our stand-in.
                 unsafe { libc::kill(old.unwrap().pid, libc::SIGTERM) };
                 self.note(t, "orphan_gets_term");
-                self.wait(|w| !w.server_is(t, &["Booting", "Up"]));
+                self.wait(|w| !w.server_is(t, &["Booting", "Up", "Ending"]));
             }
             _ => unreachable!(),
         }
