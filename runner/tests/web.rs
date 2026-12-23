@@ -1,7 +1,7 @@
 //! `tw web` end to end, between a WebSocket client and a stand-in for the game that speaks
 //! telnet and GMCP as the patched server does.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -342,11 +342,24 @@ fn a_game_is_played_through_the_websocket() {
     }
 }
 
+/// Wait until nothing listens on `port`. A program that another test is just starting holds
+/// a copy of a closed listener for a moment.
+fn until_refused(port: u16) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while !matches!(TcpStream::connect(("127.0.0.1", port)),
+        Err(e) if e.kind() == ErrorKind::ConnectionRefused)
+    {
+        assert!(Instant::now() < end, "{port} still answers");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn the_page_learns_when_nothing_is_listening() {
     let unused = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = unused.local_addr().unwrap().port();
     drop(unused);
+    until_refused(port);
     let web = Web::start(6564, port);
     let mut page = web.play();
     let why = next_of(&mut page, 'X');
@@ -481,8 +494,10 @@ fn behind_a_proxy_whoever_signed_in_plays_and_nobody_else() {
     let mut server = game.accept();
     page.send(Message::text("Llook")).unwrap();
     read_until(&mut server, b"look\r\n");
+    let port = game.port();
     drop((server, game));
     assert_eq!(next_of(&mut page, 'X'), "The game closed the connection.");
+    until_refused(port);
 
     // Players are not told of ports and commands that they cannot see.
     let mut page = open(host, origin, "alice").unwrap();

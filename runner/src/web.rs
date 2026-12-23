@@ -298,12 +298,14 @@ impl Guard {
         )
     }
 
-    /// What a player is told when nothing answers on the game's port.
-    fn no_game(&self, game: SocketAddrV4) -> String {
+    /// What a player is told when the game cannot be reached. A game that is just ending may
+    /// reset a connection instead of refusing it.
+    fn no_game(&self, game: SocketAddrV4, error: &io::Error) -> String {
         match self {
-            Guard::Local { .. } => {
+            Guard::Local { .. } if error.kind() == io::ErrorKind::ConnectionRefused => {
                 format!("Nothing is listening on {game}. Is `tw serve` running?")
             }
+            Guard::Local { .. } => format!("Cannot connect to the game on {game}: {error}"),
             Guard::Proxied(_) => "The game is not running. Try again in a minute.".to_owned(),
         }
     }
@@ -625,8 +627,7 @@ fn play(stream: TcpStream, rest: Vec<u8>, game: SocketAddrV4, guard: &Guard) {
             // The page left: the character stays in the game as after a dropped line.
             Ok(None) | Err(_) => return,
         },
-        Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => guard.no_game(game),
-        Err(e) => format!("Cannot connect to the game on {game}: {e}"),
+        Err(e) => guard.no_game(game, &e),
     };
     page.end(&why);
 }
@@ -939,6 +940,21 @@ mod tests {
 
     const GOOD_SOCKET: &str = "GET /ws?k=abababababababababababababababababababababababababababababababab HTTP/1.1\r\n\
         Host: 127.0.0.1:6552\r\nOrigin: http://127.0.0.1:6552\r\nSec-Fetch-Site: same-origin";
+
+    #[test]
+    fn only_whoever_runs_the_game_is_told_where_it_should_be() {
+        let game = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 6000);
+        for kind in [
+            io::ErrorKind::ConnectionRefused,
+            io::ErrorKind::ConnectionReset,
+            io::ErrorKind::TimedOut,
+        ] {
+            let told = |guard: Guard| guard.no_game(game, &kind.into());
+            assert!(told(guard()).contains("127.0.0.1:6000"), "{kind}");
+            let public = "The game is not running. Try again in a minute.";
+            assert_eq!(told(proxied()), public, "{kind}");
+        }
+    }
 
     #[test]
     fn tokens_are_long_random_and_compared_whole() {
