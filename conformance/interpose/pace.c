@@ -3,7 +3,8 @@
  * game_loop in src/main.c does one pulse of work and then sleeps in select, with no
  * descriptors, until a quarter of a second has passed. This sleeps for PACE_US microseconds
  * instead. With PACE_SEED, the game's random numbers start from that instead of the time.
- * Everything else runs unchanged. */
+ * With PACE_TIME, a Unix time, the server starts at that time, and from there the seconds
+ * pass as they do. Everything else runs unchanged. */
 
 #include <stdlib.h>
 #include <sys/select.h>
@@ -28,5 +29,21 @@ static void my_srandom(unsigned seed)
     REAL(srandom)(fixed ? (unsigned)strtoul(fixed, 0, 10) : seed);
 }
 
+static time_t my_time(time_t *out)
+{
+    static time_t first;
+    const char *start = getenv("PACE_TIME");
+    time_t now = REAL(time)(0);
+
+    if (!first)
+        first = now;
+    if (start)
+        now += atol(start) - first;
+    if (out)
+        *out = now;
+    return now;
+}
+
 INTERPOSE(my_select, select);
 INTERPOSE(my_srandom, srandom);
+INTERPOSE(my_time, time);

@@ -1,6 +1,7 @@
 //! One test program, so that tests waiting for a server and tests that compute run side by
 //! side.
 
+mod calendar;
 mod effects;
 mod game;
 mod gmcp;

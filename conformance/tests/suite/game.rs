@@ -11,7 +11,7 @@ use conformance::save::Save;
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
 
-const GOD: &str = "propgod";
+pub const GOD: &str = "propgod";
 const MORTAL: &str = "propmortal";
 const HUMAN: i16 = 0;
 const ELF: i16 = 1;
@@ -27,14 +27,14 @@ fn person(world: &World, name: &str, change: impl FnOnce(&mut Save)) {
     fs::write(world.save_path(name), save.encode()).unwrap();
 }
 
-fn god(world: &World) {
+pub fn god(world: &World) {
     person(world, GOD, |save| {
         save.trust = 9;
         save.god_info = [1, -1]; // position, and every command group
     });
 }
 
-fn enter(server: &Server, name: &str) -> Client {
+pub fn enter(server: &Server, name: &str) -> Client {
     let mut client = server.connect();
     client.log_in(name, PASSWORD);
     client.enter_game();
@@ -47,7 +47,7 @@ fn race(world: &World, name: &str) -> i16 {
 }
 
 /// What a command shows. `save` comes after it, so its answer marks the end.
-fn shown(client: &mut Client, command: &str) -> String {
+pub fn shown(client: &mut Client, command: &str) -> String {
     client.send(command);
     client.send("save");
     client.expect("Saving.")

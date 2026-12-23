@@ -99,6 +99,28 @@ fn variables(build: Build) -> Vec<String> {
     ]
 }
 
+/// `drive/NAME.c`, a program that calls the server's own functions: linked with the objects
+/// of the server, and with the server's `main.c`, which it includes, for the rest.
+pub fn driver(name: &str, build: Build) -> PathBuf {
+    let server = server(build);
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("drive");
+    let program = crate::scratch_for_process(name).join(name);
+    let path = |name: &str, path: &Path| format!("{name}={}", path.display());
+    let mut make = Command::new("make");
+    make.arg("-f")
+        .arg(sources.join("drive.mk"))
+        .arg("driver")
+        .arg(path("DRIVER", &sources.join(format!("{name}.c"))))
+        .arg(path("PROGRAM", &program))
+        .args(variables(build));
+    if cfg!(target_os = "macos") {
+        // Not TIME_TRAVEL, which is looked for beside the program.
+        make.arg("LIBRARIES=");
+    }
+    run(make.current_dir(server.parent().unwrap()));
+    program
+}
+
 /// The server, built if there is no build of these sources yet.
 pub fn server(build: Build) -> PathBuf {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
