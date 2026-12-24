@@ -581,6 +581,7 @@ spells	live	suite	game::a_staff_and_a_wand_can_have_any_spell	ok	any
 spells	live	suite	game::a_druid_of_a_high_level_can_brew	ok	any
 spells	live	suite	game::only_who_has_lived_can_be_raised	ok	any
 spells	live	suite	game::a_sample_is_of_a_monster_and_leaves_it_one	ok	any
+commands	live	suite	game::a_hide_says_what_it_is_of	ok	any
 spells	live	suite	game::no_spell_goes_on_after_its_caster_has_quit	ok	any
 commands	live	suite	mail::mail_brings_what_was_sent	ok	any
 commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any

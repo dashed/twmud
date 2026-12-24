@@ -759,6 +759,53 @@ fn a_sample_is_of_a_monster_and_leaves_it_one() {
     world.delete();
 }
 
+/// A hide and a ration are called after whom the corpse is of. The server cut that out of the short
+/// name of the corpse by counting letters, and read behind the name of a corpse that says nobody.
+#[test]
+fn a_hide_says_what_it_is_of() {
+    const HIDES: [(i32, &str); 5] = [
+        (6714, "a corpse"),
+        (6049, "A dead deer"),
+        (30200, "a fresh corpse"),
+        (9490, "a frost giant"),
+        (22038, "an elven priest"),
+    ];
+    const RATIONS: [(i32, &str); 2] = [(8020, "A bloated corpse"), (9490, "a frost giant")];
+    let world = quiet_world("hides");
+    person(&world, MORTAL, |save| skilled(save, 0x7ff, 0..11, 50));
+    god(&world);
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut mortal = enter(&server, MORTAL);
+    // Each try takes a corpse, whether it goes well or not.
+    let mut works = |number: i32, command: &str, done: &str| {
+        for _ in 0..40 {
+            for command in ["purge", &format!("load obj {number}"), "drop corpse"] {
+                shown(&mut god, command);
+            }
+            let said = shown(&mut mortal, command);
+            if said.contains(done) {
+                return said + &shown(&mut mortal, "look");
+            }
+        }
+        panic!("40 times {command} have failed");
+    };
+    for (number, of) in HIDES {
+        let said = works(number, "tan helm", "You ply your trade");
+        let hide = format!("the result is a helm made out of {of} hide.");
+        assert!(said.contains(&hide), "{number}: {said}");
+    }
+    for (number, of) in RATIONS {
+        let seen = works(number, "ration corpse", "You carve up a fat ration.");
+        let ration = format!("A a Ration of {of} is lying on the ground.");
+        assert!(seen.contains(&ration), "{number}: {seen}");
+    }
+    drop(server);
+    world.shows_commands("game::a_hide_says_what_it_is_of");
+    world.delete();
+}
+
 /// Whoever quits stays in memory for the menu and is in no room. Their aura, a monk's absorbing of
 /// spells and a druid's forest went on, asked for what is in that room, and the server crashed.
 #[test]
