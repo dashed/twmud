@@ -115,6 +115,7 @@ so whether there were any is not known.
 | Whoever died with more than 30 heads, limbs, corpses and other things that cannot be rented ended the server. From about level 35 on a character can carry that many. | All of them fall to the ground, however many there are. | [0124](compat/0124-many-things-fall-at-death.patch) |
 | A program of a monster, item or room that divided by 0 ended the server, and one that asked whether a text is empty could crash it. No shipped program does, but one letter in a program was enough. | Nothing can be divided by 0: that gives 0, and the log says so. An empty text is false. | [0108](compat/0108-program-values.patch) |
 | A god led a rider and their mount into a room that kills, and both followed the god. The two die together there, but the server still had the second one follow, and crashed. | Whoever is gone follows nobody. | [0142](compat/0142-dead-followers.patch) |
+| A mage who took their group along with `cast 'group astral'` stopped the game for everybody, for good, if one of the group was at that place already. Otherwise only one of the group came along, and all others stayed behind. | All of the group who are in the room come along. | [0150](compat/0150-astral-group.patch) |
 
 ## Crashes at startup, and damaged files
 

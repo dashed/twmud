@@ -26,6 +26,7 @@ pub const CONTAINER: i64 = 15; // ITEM_CONTAINER
 pub const HITNDAM: i64 = 40; // APPLY_HITNDAM
 pub const ARMOR_CLASS: i64 = 17; // APPLY_AC
 pub const FLAGS: i64 = 29; // APPLY_SPELL
+pub const GROUP: i64 = 1 << 8; // AFF_GROUP
 pub const CONTINUAL_DARK: i64 = 1 << 28; // AFF_CONTINUAL_DARK
 pub const CONTINUAL_LIGHT: i64 = 1 << 31; // AFF_CONTINUAL_LIGHT
 pub const SLOT_LIGHT: usize = 0; // WEAR_LIGHT
@@ -300,6 +301,12 @@ impl Server {
 
     pub fn step(&mut self, step: &Step) -> Seen {
         self.ask(&step.to_string())
+    }
+
+    /// Somebody takes their group to the astral plane, which is this room. The server ends if that
+    /// takes longer than ten seconds.
+    pub fn astral(&mut self, who: usize, room: usize) -> Seen {
+        self.ask(&format!("astral {who} {room}"))
     }
 
     fn ask(&mut self, request: &str) -> Seen {

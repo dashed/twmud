@@ -24,6 +24,7 @@
  *   stop C                  stop_follower
  *   mount C MOUNT           what do_mount does when it works
  *   dismount C              Dismount
+ *   astral C ROOM           spell_astral_group, which leads to this room and has ten seconds
  *
  * It answers each with all there is, as JSON on a line: every pointer from both of its ends, and
  * every number that the server keeps besides. It checks none of it, and nothing that a request asks
@@ -36,6 +37,7 @@
 #include "act.h"
 #include "handler.h"
 #include "race.h"
+#include "spells.h"
 #include "spell_util.h"
 #include "utility.h"
 
@@ -49,6 +51,8 @@ void ObjFromCorpse(struct obj_data *c);
 void StuffToRoom(struct char_data *ch, room_num in_room);
 void weight_change_object(struct obj_data *obj, int weight);
 int is_empty(int zone);
+void spell_astral_group(ubyte level, struct char_data *ch, int type, struct char_data *victim,
+                        struct obj_data *obj);
 
 enum { MOST = 4096, FIRST_ROOM = 3001 };
 
@@ -286,6 +290,26 @@ static void put(void)
     else if (!strcmp(place, "worn")) equip_char(who[n], obj, number());
 }
 
+/* Whatever place on the astral plane the spell draws, it is this room. SIGALRM ends a loop that does
+ * not end. */
+static void astral(struct char_data *ch, int room)
+{
+    static const int plane[] = {7601, 7618, 7633, 7650};
+    enum { PLACES = sizeof plane / sizeof *plane };
+
+    for (int i = 0; i < PLACES; i++) room_db[plane[i]] = room_db[room];
+    top_of_world = plane[PLACES - 1];
+    alarm(10);
+    spell_astral_group(50, ch, SPELL_TYPE_SPELL, 0, 0);
+    alarm(0);
+    for (int i = 0; i < PLACES; i++) {
+        room_db[plane[i]] = 0;
+        for (int c = 0; c < characters; c++)
+            if (who[c] && who[c]->in_room == plane[i]) who[c]->in_room = room;
+    }
+    top_of_world = FIRST_ROOM + rooms;
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "new")) begin_again();
@@ -321,6 +345,9 @@ static bool obey(char *kind)
     } else if (!strcmp(kind, "dismount")) {
         struct char_data *ch = who[number()];
         Dismount(ch, MOUNTED(ch), POSITION_STANDING);
+    } else if (!strcmp(kind, "astral")) {
+        struct char_data *ch = who[number()];
+        astral(ch, FIRST_ROOM + number());
     } else return false;
     return true;
 }

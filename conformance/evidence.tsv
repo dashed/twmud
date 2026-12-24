@@ -571,6 +571,8 @@ places	live	suite	places::darkness_takes_in_the_light_that_was_there_before	ok	a
 places	live	suite	places::an_item_that_ends_leaves_no_weight_behind	ok	any
 places	live	suite	places::an_item_that_ends_while_worn_gives_nothing_more	ok	any
 places	live	suite	places::an_item_that_loses_its_darkness_keeps_the_rest	ok	any
+places	live	suite	places::a_group_goes_to_the_astral_plane_together	ok	any
+places	live	suite	places::a_group_meets_one_of_its_own_on_the_astral_plane	ok	any
 places	trace	suite	places::both_do_what_the_specs_say	ok	any
 places	live	suite	places::everything_is_where_it_is_in_the_server	ok	any
 places	live	suite	places::every_slot_has_the_servers_number	ok	any
