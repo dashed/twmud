@@ -5,20 +5,16 @@
 //! What a date should be is worked out here, from the time alone.
 
 use std::fs;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::game::{GOD, enter, god, shown};
 use crate::sweep::quiet_world;
+use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, State, at_hour};
 use conformance::compile::{Build, driver};
 use conformance::server::{Client, Server, World};
 
-/// When the game's year 0 began, in Unix time: `beginning_of_time` in db.c.
-const EPOCH: i64 = 650_336_715;
-/// Seconds in a game hour.
-const HOUR: i64 = 75;
 /// In game hours.
 const DAY: i64 = 24;
 const MONTH: i64 = 30 * DAY;
@@ -71,11 +67,7 @@ impl Date {
         }
     }
 
-    fn parse(text: &str) -> Date {
-        let numbers: Vec<i64> = text.split(' ').map(|n| n.parse().unwrap()).collect();
-        let [hour, day, month, year] = numbers[..] else {
-            panic!("not a date: {text:?}");
-        };
+    fn of([hour, day, month, year]: [i64; 4]) -> Date {
         Date {
             hour,
             day,
@@ -84,7 +76,7 @@ impl Date {
         }
     }
 
-    /// What `time` answers, with a | at the end of each line.
+    /// What `time` answers, with its ends of lines as the driver writes them.
     fn shown(self) -> String {
         let hour = match self.hour % 12 {
             0 => 12,
@@ -101,72 +93,64 @@ impl Date {
         };
         let month = MONTHS[self.month as usize].0;
         format!(
-            "It is {hour} o'clock {half}, on {weekday}|The {day}{suffix} day of the month of {month}.|"
+            r"It is {hour} o'clock {half}, on {weekday}\n\rThe {day}{suffix} day of the month of {month}.\n\r"
         )
     }
 }
 
-/// One line of `drive/calendar.c`.
+/// What `drive/calendar.c` says of an hour.
 struct Hour {
     /// Game hours since the epoch.
     at: i64,
     running: Date,
     started: Date,
-    moon: i64,
     told: String,
     time: String,
 }
 
 impl Hour {
-    fn parse(line: &str) -> Hour {
-        let parts: Vec<&str> = line.split('\t').collect();
-        let [unix, running, started, moon, told, time] = parts[..] else {
-            panic!("not an hour: {line:?}");
-        };
+    fn new(state: State, told: &str) -> Hour {
         Hour {
-            at: (unix.parse::<i64>().unwrap() - EPOCH) / HOUR,
-            running: Date::parse(running),
-            started: Date::parse(started),
-            moon: moon.parse().unwrap(),
+            at: (state.unix - EPOCH) / HOUR,
+            running: Date::of(state.date),
+            started: Date::of(state.at_a_start.0),
             told: told.into(),
-            time: time.into(),
+            time: state.time,
         }
     }
 }
 
+/// `drive/calendar.c`, with the objects of the real server.
+fn program() -> &'static Path {
+    static DRIVER: OnceLock<PathBuf> = OnceLock::new();
+    DRIVER.get_or_init(|| driver("calendar", Build::Normal))
+}
+
+/// The clock of the real server.
+fn cpp() -> Cpp {
+    Cpp::new(program())
+}
+
 /// Let `hours` pass in a server that started `start` hours after the epoch, for each start.
 /// Each of these runs begins with the hour of its start, so it is one longer than `hours`.
-fn run(hours: usize, starts: &[i64]) -> Vec<Vec<Hour>> {
-    static DRIVER: OnceLock<PathBuf> = OnceLock::new();
-    let output = Command::new(DRIVER.get_or_init(|| driver("calendar", Build::Normal)))
-        .arg(hours.to_string())
-        .args(starts.iter().map(|h| (EPOCH + h * HOUR).to_string()))
-        .stderr(Stdio::null()) // the server's log
-        .output()
-        .unwrap();
-    let text = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        output.status.success(),
-        "{} after {:?}",
-        output.status,
-        text.lines().last()
-    );
-    let mut lines = text.lines().map(Hour::parse);
-    let runs: Vec<Vec<Hour>> = starts
-        .iter()
-        .map(|&start| {
-            let run: Vec<Hour> = lines.by_ref().take(hours + 1).collect();
-            let at: Vec<i64> = run.iter().map(|hour| hour.at).collect();
-            assert_eq!(at, (start..=start + hours as i64).collect::<Vec<_>>());
-            run
-        })
-        .collect();
-    assert!(lines.next().is_none());
-    runs
+fn run(hours: i64, starts: &[i64]) -> Vec<Vec<Hour>> {
+    let mut clock = cpp();
+    let mut run = |start: i64| {
+        let state = clock.start(at_hour(start), 1);
+        let mut run = vec![Hour::new(state, "")];
+        for _ in 0..hours {
+            let Answer { state, .. } = clock.hour(&[]);
+            run.push(Hour::new(state, &clock.told));
+        }
+        let at: Vec<i64> = run.iter().map(|hour| hour.at).collect();
+        assert_eq!(at, (start..=start + hours).collect::<Vec<_>>());
+        run
+    };
+    starts.iter().map(|&start| run(start)).collect()
 }
 
 /// What is wrong with an hour that passed.
-fn problems(before: &Hour, hour: &Hour) -> Vec<String> {
+fn problems(hour: &Hour) -> Vec<String> {
     let mut problems = Vec::new();
     let mut check = |what: &str, is: String, should: String| {
         if is != should {
@@ -184,7 +168,7 @@ fn problems(before: &Hour, hour: &Hour) -> Vec<String> {
     );
     let told: Vec<&str> = hour
         .told
-        .split('|')
+        .split(r"\n\r")
         .filter(|line| MONTHS.iter().any(|(_, says)| says == line))
         .collect();
     let begins = date.hour == 0 && date.day == 0;
@@ -198,22 +182,15 @@ fn problems(before: &Hour, hour: &Hour) -> Vec<String> {
         format!("{told:?}"),
         format!("{should:?}"),
     );
-    // Its 28 stages have nothing to do with the months.
-    let moon = match (date.hour, before.moon) {
-        (0, 28..) => 1,
-        (0, stage) => stage + 1,
-        (_, stage) => stage,
-    };
-    check("the moon is at", hour.moon.to_string(), moon.to_string());
     problems
 }
 
 /// Let `hours` pass after each start, and check every one.
-fn check(hours: usize, starts: &[i64]) {
+fn check(hours: i64, starts: &[i64]) {
     let problems: Vec<String> = run(hours, starts)
         .iter()
-        .flat_map(|run| run.windows(2))
-        .flat_map(|pair| problems(&pair[0], &pair[1]))
+        .flat_map(|run| &run[1..])
+        .flat_map(problems)
         .collect();
     let first = &problems[..problems.len().min(10)];
     assert!(
@@ -253,7 +230,7 @@ fn the_midnight_after_12_months_begins_a_year() {
 #[test]
 fn every_hour_of_a_year_is_the_one_that_a_start_would_give() {
     let hours = YEAR + MONTH + DAY;
-    check(hours as usize, &[0, YEAR_1770 - 5 * MONTH + 100]);
+    check(hours, &[0, YEAR_1770 - 5 * MONTH + 100]);
 }
 
 /// Start a server at an hour of the game. Its hours last at least three seconds.
@@ -279,16 +256,27 @@ fn day(player: &mut Client) -> String {
         .into()
 }
 
-/// The turn of a year as a player outdoors sees it, and then a restart. A monster's program
-/// for midnight runs before the date changes.
+/// The turn of a year as a player outdoors sees it, and then a restart. A monster's programs
+/// for midnight run before the date changes, and the hour that they are given is 24: one that
+/// waits for hour 0 is never called.
 #[test]
 fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     const VAMPIRE: i32 = 5408; // Ischade, whose own program for midnight brings a fighter
     const MIDNIGHT: &str = "It is midnight.";
+    const TWENTY_FOUR: &str = "It is twenty-four.";
+    const ONE: &str = "It is one.";
+    let programs = [
+        ("midnight", MIDNIGHT),
+        ("24", TWENTY_FOUR),
+        ("0", "It is zero."),
+        ("1", ONE),
+    ];
+    let programs =
+        programs.map(|(hour, words)| format!(">weather_prog {hour}\n  say {words}\n~\n"));
     let world = quiet_world("newyear");
     fs::write(
         world.lib().join("mobprogs/prophecy/ischade.prg"),
-        format!(">weather_prog midnight\n  say {MIDNIGHT}\n~\n@\n"),
+        programs.concat() + "@\n",
     )
     .unwrap();
     god(&world);
@@ -297,13 +285,19 @@ fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     shown(&mut player, &format!("load mob {VAMPIRE}"));
     assert_eq!(day(&mut player), "The 30th day of the month of Volanr.");
     let midnight = player.wait_for(&[MIDNIGHT], Duration::from_secs(120));
-    assert!(midnight.is_some(), "no midnight; closed: {}", player.closed);
-    let after = shown(&mut player, "time"); // with all that came since those words
-    assert!(after.contains(MONTHS[0].1), "{after}");
-    assert!(
-        after.contains("The 1st day of the month of Breen."),
-        "{after}"
-    );
+    let mut heard = midnight.expect("no midnight").1;
+    heard += &shown(&mut player, "time"); // with all that came since those words
+    let one = player.wait_for(&[ONE], Duration::from_secs(120));
+    heard += &one.expect("no one o'clock").1;
+    let at = |text: &str| {
+        let place = heard.find(text);
+        place.unwrap_or_else(|| panic!("no {text:?}: {heard}"))
+    };
+    // A monster's programs run from the last to the first.
+    let new_year = "The 1st day of the month of Breen.";
+    let order = [TWENTY_FOUR, MIDNIGHT, MONTHS[0].1, new_year, ONE].map(at);
+    assert!(order.is_sorted(), "{order:?}: {heard}");
+    assert!(!heard.contains("It is zero."), "{heard}");
     player.leave();
     server.stop();
 

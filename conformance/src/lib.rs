@@ -1,5 +1,6 @@
 //! Shared parts of the conformance tests. See README.md for what each test shows.
 
+pub mod calendar;
 pub mod compare;
 pub mod compile;
 pub mod evidence;
