@@ -74,7 +74,7 @@ const PLAIN: Actor = Actor {
 };
 
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 14] = [
+const ACTORS: [Actor; 15] = [
     Actor {
         number: 530,
         name: "greeter",
@@ -162,6 +162,13 @@ const ACTORS: [Actor; 14] = [
         number: 549,
         name: "slayer",
         fights: DEADLY,
+        ..PLAIN
+    },
+    // Ends the pal that it sees first.
+    Actor {
+        number: 546,
+        name: "usher",
+        new: ">speech_prog(hush) {\n [\n  mppurge pal\n ]\n}\n",
         ..PLAIN
     },
     // Does what its master says.
@@ -324,6 +331,17 @@ fn until_she_leaves(client: &mut Client, command: &str) {
         if client.wait_for(&["Pick one: "], SOON / 2).is_some() {
             return;
         }
+    }
+}
+
+/// Whether they read these lines, and in this order.
+fn reads(client: &Client, lines: &[&str]) {
+    let all = client.transcript();
+    let mut rest = &*all;
+    for line in lines {
+        let found = rest.find(line);
+        let from = found.unwrap_or_else(|| panic!("no {line:?} then: {}", tail(rest, 25)));
+        rest = &rest[from + line.len()..];
     }
 }
 
@@ -546,6 +564,23 @@ const SCENES: &[Scene] = &[
             god.wait_for(&["is dead!"], SOON);
             shown(anna, "look");
             anna.send("hit slayer");
+            has_left(anna);
+            shown(bella, "look");
+            // As the server said it when it gave the memory of the dead back at once.
+            let called = |name: &str| name[..1].to_uppercase() + &name[1..];
+            let [name, other] = [called(name), called(other)];
+            let ghoul = "A ghoul is dead! R.I.P.";
+            let killed = format!("### {name} was just killed by slayer");
+            let dead = format!("{name} is dead! R.I.P.");
+            let stops = format!("{other} stops following you.");
+            reads(
+                anna,
+                &[ghoul, "You are dead!  Sorry...", &stops, "Pick one: "],
+            );
+            let stop = format!("You stop following {name}.");
+            reads(bella, &[ghoul, &killed, &dead, &stop]);
+            let stops = format!("{other} stops following {name}.");
+            reads(god, &[ghoul, &killed, &dead, &stops]);
         },
         heard: &[
             ("A ghoul is dead!", 1),
@@ -740,17 +775,17 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "an order that ends who follows it",
         room: QUIET_ROOM,
-        actors: &[],
+        actors: &["usher"],
         play: |god, _, _, _, _| {
             for _ in 0..3 {
                 shown(god, &format!("load mob {}", number_of("pal")));
                 shown(god, &format!("force pal follow {GOD}"));
             }
-            // The last to come is the first to follow, and the first pal whom each of them sees.
-            shown(god, "order followers mppurge pal");
+            // The last to come is the first to follow, and the first pal in the room.
+            shown(god, "order followers say hush");
             shown(god, "look");
         },
-        heard: &[("A pal starts following you.", 3), ("pal is here", 0)],
+        heard: &[("A pal says 'hush'", 3), ("pal is here", 0)],
         leaves: false,
     },
     Scene {
