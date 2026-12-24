@@ -87,6 +87,7 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #include "util_str.h"
 #include "char_create.h"
 #include "race.h"
+#include "spells.h"
 
 #ifndef __THROW
 #define __THROW
@@ -390,6 +391,10 @@ static int set(const char *name, const char *what, long value)
         GET_HIT(ch) = value;
     else if (!strcmp(what, "protected"))
         ch->delete_flag = value ? PROTECT : 0;
+    else if (!strcmp(what, "melt")) {   /* how well, as a shapeshifter of the first level */
+        GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 1;
+        ch->skills[SKILL_MELT].learned = value;
+    }
     else
         return 0;
     return 1;

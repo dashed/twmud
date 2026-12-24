@@ -63,6 +63,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | When more than fifty kinds of things lay in a room, `look` left out many of those behind the fiftieth, such as most weapons: it took them for traps that one has to find. | Only a trap has to be found. | [0164](compat/0164-weapons-are-no-traps.patch) |
 | A step into or out of three rooms (944, 8990 and 8999) cost any number of movement points, as their files name no kind of ground that exists. For a god `look` showed garbage or nothing there, and `show rooms` changed the ground of rooms of the desert and the sky until the next start. | A step costs as much as inside a house, `look` says "UNDEFINED", and `show rooms` changes nothing. | [0165](compat/0165-look-inside-the-tables.patch) |
 | `look  at sign` and `look  in bag`, with two spaces, found nothing. | Spaces do not matter. | [0166](compat/0166-spaces-in-front-of-at.patch) |
+| Whoever had melted into a pool seeped through a closed door into any room behind it: into the house of the brotherhood, and into a tunnel that was full. A god whom nobody shall notice came through a door into a room for higher gods. | Behind a closed door they are asked what everybody is asked at an open one. | [0171](compat/0171-behind-a-closed-door.patch) |
 
 ## Characters and items that could be lost
 

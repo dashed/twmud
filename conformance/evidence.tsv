@@ -766,6 +766,7 @@ ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_writ
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
 movement	live	suite	movement::a_god_leads_a_horse_and_its_rider_to_their_end	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any
+movement	live	suite	movement::a_pool_seeps_only_into_rooms_that_are_for_it	ok	any
 movement	proof	kani	game::sight::proofs::whoever_sees_people_sees_things	proved	any
 movement	proof	kani	game::sight::proofs::some_are_never_seen_and_some_always	proved	any
 movement	proof	kani	game::sight::proofs::better_eyes_see_no_less	proved	any
