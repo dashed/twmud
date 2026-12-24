@@ -20,6 +20,9 @@ somebody strikes. All draw as many random numbers as before, but for
 `consider` with such a weapon: no scraps are made then, and none are drawn
 for them.
 
+What `consider` says can be one point of damage higher for it: each of the
+ten times counts what the weapon does as it snaps, and not only the first.
+
 --- a/src/fight.c
 +++ b/src/fight.c
 @@ -2928,10 +2928,11 @@
