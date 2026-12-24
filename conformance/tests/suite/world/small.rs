@@ -155,7 +155,8 @@ fn zones(g: &mut Source, ends: &[i64], rooms: &[i64], monsters: &[i64], items: &
             let (room, other) = (w.one_of(rooms), w.one_of(items));
             match letter {
                 'M' => write!(line, " {monster} {limit} {room}"),
-                'C' => write!(line, " {monster} {limit} {small}"),
+                // Flags, of which the server keeps more bits than the file can have.
+                'C' => write!(line, " {monster} {limit} {}", small - 10),
                 'O' => write!(line, " {item} {limit} {room}"),
                 'P' => write!(line, " {item} {limit} {other}"),
                 'E' => write!(line, " {item} {limit} {small}"),
