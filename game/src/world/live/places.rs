@@ -273,6 +273,10 @@ impl World {
 
     /// The character follows this leader, and nobody else any more. Says whom they followed. Whoever
     /// had charmed them for that one has done so no longer.
+    ///
+    /// They are in no group then, and lead none: their [companions](World::companions) follow them
+    /// still, and are in no group any more. So whom a member follows, follows nobody, and all of a
+    /// group are of one group with each other: `spec/followers.spock`.
     pub fn follow(
         &mut self,
         character: CharacterId,
@@ -287,6 +291,9 @@ impl World {
             self.free(character);
         }
         self.leaves_group(character);
+        for companion in self.companions(character) {
+            self.leaves_group(companion);
+        }
         Ok(before)
     }
 

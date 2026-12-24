@@ -931,6 +931,7 @@ places	live	suite	places::every_slot_has_the_servers_number	ok	any
 places	live	suite	places::every_slot_has_place_for_one	ok	any
 places	live	suite	world::live::what_somebody_had_goes_where_one_says	ok	any
 places	live	suite	world::live::whoever_dies_in_no_room_leaves_no_corpse	ok	any
+followers	live	suite	experience::who_shares_with_somebody_has_a_part_of_theirs	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any

@@ -8,7 +8,8 @@ use std::sync::OnceLock;
 use conformance::combat::{Answer, Event, Server};
 use conformance::compile::{Build, driver};
 use conformance::reward::{
-    Body, LEAST_WORTH, Member, Victim, kill_in_cpp, kill_in_rust, life_in_rust,
+    Body, LEAST_WORTH, Member, Victim, handed_over_in_cpp, handed_over_in_rust, kill_in_cpp,
+    kill_in_rust, life_in_rust,
 };
 use ephyra::Source;
 use game::class::{Class, Levels};
@@ -323,4 +324,19 @@ fn a_group_shares_as_in_the_server() {
         cover(victim.body == Body::Player, MURDER);
         assert!(victim.body == Body::Monster || gains.is_empty());
     });
+}
+
+/// Ann and a pet are in the group of Ben, and then Ben goes over to the group of Cat. Before patch
+/// 0214 Ben still had a part in what Ann killed, and Ann had none in what Ben did.
+#[test]
+fn who_shares_with_somebody_has_a_part_of_theirs() {
+    let mut server = server();
+    let [cat, ben, ann, pet] = [0, 1, 2, 3];
+    let parts = [cat, ben, ann, pet].map(|killer| {
+        let ours = handed_over_in_rust(killer);
+        (ours, handed_over_in_cpp(&mut server, killer))
+    });
+    // What the pet kills is for Ben.
+    let expected = [vec![cat, ben], vec![cat, ben], vec![ann], vec![ben]];
+    assert_eq!(parts, expected.map(|parts| (parts.clone(), parts)));
 }

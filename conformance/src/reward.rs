@@ -2,7 +2,7 @@
 
 use game::class::{Class, Levels};
 use game::world::flags::{AffectFlags, MonsterFlags};
-use game::world::live::{CharacterId, Item, World};
+use game::world::live::{CharacterId, Charm, Item, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use rules::experience::Learned;
 
@@ -170,6 +170,82 @@ pub fn kill_in_cpp(
     server.set(format_args!("be {dead} hit 1"));
     server.set(format_args!("choices{}", " 0".repeat(200)));
     server.does(format_args!("damage {killer} {dead} 100 {TYPE_HIT}"))
+}
+
+/// Cat, Ben, Ann, a pet that obeys Ben, and whom they kill.
+pub const HANDED_OVER: usize = 5;
+const CAT: usize = 0;
+const BEN: usize = 1;
+const ANN: usize = 2;
+const PET: usize = 3;
+const PREY: usize = 4;
+
+/// Ben leads a group with Ann and the pet. Then Ben follows Cat, who takes Ben in. Who has a part in
+/// what one of them kills after it.
+pub fn handed_over_in_rust(killer: usize) -> Vec<usize> {
+    let kinds = (1..=2).map(|number| monster(number, MonsterFlags::default(), 1, 1));
+    let mut world = World::new(small(&kinds.collect::<String>()));
+    let room = world.find_room(RoomNumber(1)).expect("a room");
+    let people: [CharacterId; HANDED_OVER] = std::array::from_fn(|who| match who {
+        CAT | BEN | ANN => player(&mut world, 0, Levels::one(Class::Warrior, 10)),
+        _ => {
+            let made = world.new_monster(MonsterNumber(1), NOW, &mut Lowest);
+            made.unwrap()
+        }
+    });
+    for who in people {
+        let _ = world.enter(who, room).unwrap();
+    }
+    world.follow(people[ANN], people[BEN]).unwrap();
+    let charm = Charm::ForGood;
+    world.charm(people[PET], people[BEN], charm).unwrap();
+    for who in [BEN, ANN, PET] {
+        world.take_in(people[BEN], people[who]).unwrap();
+    }
+    world.follow(people[BEN], people[CAT]).unwrap();
+    for who in [CAT, BEN] {
+        world.take_in(people[CAT], people[who]).unwrap();
+    }
+    let death = world.kill(people[PREY]).expect("it lived");
+    let (death, rewards) = world.reward(death, people[killer]);
+    world.revive(death);
+    let place = |who| people.iter().position(|other| *other == who).unwrap();
+    rewards.iter().map(|reward| place(reward.who)).collect()
+}
+
+/// The same in the server.
+pub fn handed_over_in_cpp(server: &mut Server, killer: usize) -> Vec<usize> {
+    for request in ["new", "room 0 0"] {
+        server.set(request);
+    }
+    for who in 0..HANDED_OVER {
+        server.set("character 0");
+        server.set(format_args!(
+            "be {who} level_{} 10",
+            Class::Warrior as usize
+        ));
+        if who >= PET {
+            server.set(format_args!("be {who} body {}", MonsterFlags::ISNPC.0));
+        }
+    }
+    server.set(format_args!("be {PREY} hit 1"));
+    server.set(format_args!("follow {ANN} {BEN}"));
+    server.set(format_args!("follow {PET} {BEN}"));
+    for who in [BEN, ANN] {
+        server.set(format_args!("be {who} affected {AFF_GROUP}"));
+    }
+    let pet = AffectFlags::CHARM.with(AffectFlags::GROUP);
+    server.set(format_args!("be {PET} affected {}", pet.0));
+    server.set(format_args!("follow {BEN} {CAT}"));
+    for who in [CAT, BEN] {
+        server.set(format_args!("be {who} affected {AFF_GROUP}"));
+    }
+    server.set(format_args!("choices{}", " 0".repeat(200)));
+    let killed = server.does(format_args!("damage {killer} {PREY} 100 {TYPE_HIT}"));
+    let parts = killed.parts("experience").into_iter();
+    parts
+        .map(|part| usize::try_from(part[0]).unwrap())
+        .collect()
 }
 
 /// A kind of monster, as its file has it. The letter N is for those with a number of hit points.
