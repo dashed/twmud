@@ -56,6 +56,7 @@ saves	model	spec/install.spock	bug_bytes_not_flushed	invariant(Disk::whole_after
 saves	model	spec/install.spock	bug_folder_not_flushed	invariant(Disk::told_is_there_after_power_loss)	any
 saves	model	spec/install.spock	bug_leftover_emptied	invariant(Disk::whole_after_a_kill)	any
 saves	model	spec/install.spock	bug_failure_ignored	invariant(Disk::whole_after_a_kill)	any
+saves	model	spec/install.spock	bug_failed_flush_trusted	invariant(Disk::whole_after_power_loss)	any
 saves	model	spec/install.spock	bug_told_first	invariant(Disk::told_is_there)	any
 saves	model	spec/install.spock	bug_leaves_unsaved	step_property(Disk::who_leaves_is_saved)	any
 saves	model	spec/install.spock	trace_install	ok	any
@@ -66,6 +67,7 @@ saves	trace	suite	install::a_save_is_whole_wherever_the_server_dies	ok	linux
 saves	trace	suite	install::a_wrong_order_is_noticed_where_it_happens	ok	linux
 saves	live	suite	install::both_servers_go_on_from_each_other	ok	linux
 saves	live	suite	install::whoever_fails_has_the_save_back	ok	linux
+saves	live	suite	install::a_flush_that_failed_is_not_trusted	ok	linux
 saves	live	suite	keeping::a_death_that_cannot_be_saved_doubles_nothing	ok	any
 saves	live	suite	keeping::a_death_trap_that_cannot_be_saved_doubles_nothing	ok	any
 saves	live	suite	keeping::a_crash_after_a_death_that_cannot_be_saved_gives_nothing_back	ok	any

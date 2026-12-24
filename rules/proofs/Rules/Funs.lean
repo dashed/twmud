@@ -7345,32 +7345,6 @@ impl_def install.Step.Insts.CoreCmpEq : core.cmp.Eq install.Step := {
     install.Step.Insts.CoreCmpEq
 }
 
-/-- [rules::install::put_in_place]:
-
-    Visibility: public -/
-def install.put_in_place
-  {D : Type _} {Clause0_Error : Type _} (DiskInst : install.Disk D
-  Clause0_Error) (disk : D) :
-  Result ((core.result.Result install.Installed (install.Failed Clause0_Error))
-    × D)
-  := do
-  let (r, disk1) ← DiskInst.flush disk
-  match r with
-  | core.result.Result.Ok _ =>
-    let (r1, disk2) ← DiskInst.swap disk1
-    match r1 with
-    | core.result.Result.Ok _ =>
-      let (r2, disk3) ← DiskInst.flush_folder disk2
-      match r2 with
-      | core.result.Result.Ok _ => ok (core.result.Result.Ok (), disk3)
-      | core.result.Result.Err why =>
-        ok (core.result.Result.Err { step := install.Step.FlushFolder, why },
-          disk3)
-    | core.result.Result.Err why =>
-      ok (core.result.Result.Err { step := install.Step.Swap, why }, disk2)
-  | core.result.Result.Err why =>
-    ok (core.result.Result.Err { step := install.Step.Flush, why }, disk1)
-
 /-- [rules::install::install]:
 
     Visibility: public -/
@@ -7385,7 +7359,23 @@ def install.install
   | core.result.Result.Ok _ =>
     let (r1, disk2) ← DiskInst.write disk1 save
     match r1 with
-    | core.result.Result.Ok _ => install.put_in_place DiskInst disk2
+    | core.result.Result.Ok _ =>
+      let (r2, disk3) ← DiskInst.flush disk2
+      match r2 with
+      | core.result.Result.Ok _ =>
+        let (r3, disk4) ← DiskInst.swap disk3
+        match r3 with
+        | core.result.Result.Ok _ =>
+          let (r4, disk5) ← DiskInst.flush_folder disk4
+          match r4 with
+          | core.result.Result.Ok _ => ok (core.result.Result.Ok (), disk5)
+          | core.result.Result.Err why =>
+            ok (core.result.Result.Err
+              { step := install.Step.FlushFolder, why }, disk5)
+        | core.result.Result.Err why =>
+          ok (core.result.Result.Err { step := install.Step.Swap, why }, disk4)
+      | core.result.Result.Err why =>
+        ok (core.result.Result.Err { step := install.Step.Flush, why }, disk3)
     | core.result.Result.Err why =>
       ok (core.result.Result.Err { step := install.Step.Write, why }, disk2)
   | core.result.Result.Err why =>
@@ -9256,56 +9246,47 @@ def recovery.plan (files : recovery.Files) : Result recovery.Plan := do
       | recovery.Found.Exact => ok recovery.Outcome.Unreadable
       | recovery.Found.Cut => ok recovery.Outcome.Unreadable
       | recovery.Found.Damaged => ok recovery.Outcome.Unreadable
-  match outcome with
-  | recovery.Outcome.Readable =>
+  let made ←
+    match restored with
+    | recovery.Restored.Nothing =>
+      match crash with
+      | recovery.CrashSave.Gone =>
+        match outcome with
+        | recovery.Outcome.Readable => ok false
+        | recovery.Outcome.Mended => ok true
+        | recovery.Outcome.LeftForOwner => ok false
+        | recovery.Outcome.Unreadable => ok false
+        | recovery.Outcome.Deleted => ok false
+      | recovery.CrashSave.SetAside =>
+        match outcome with
+        | recovery.Outcome.Readable => ok false
+        | recovery.Outcome.Mended => ok true
+        | recovery.Outcome.LeftForOwner => ok false
+        | recovery.Outcome.Unreadable => ok false
+        | recovery.Outcome.Deleted => ok false
+      | recovery.CrashSave.Used => ok true
+    | recovery.Restored.Tmp => ok true
+    | recovery.Restored.Bak => ok true
+  if files.mended
+  then
     ok
       {
         restored,
         bak := bak1,
         crash,
         tmp := tmp1,
-        outcome := recovery.Outcome.Readable,
-        mended_aside := files.mended
+        outcome,
+        mended_aside := (¬ made)
       }
-  | recovery.Outcome.Mended =>
+  else
     ok
       {
         restored,
         bak := bak1,
         crash,
         tmp := tmp1,
-        outcome := recovery.Outcome.Mended,
+        outcome,
         mended_aside := false
-      }
-  | recovery.Outcome.LeftForOwner =>
-    ok
-      {
-        restored,
-        bak := bak1,
-        crash,
-        tmp := tmp1,
-        outcome := recovery.Outcome.LeftForOwner,
-        mended_aside := files.mended
-      }
-  | recovery.Outcome.Unreadable =>
-    ok
-      {
-        restored,
-        bak := bak1,
-        crash,
-        tmp := tmp1,
-        outcome := recovery.Outcome.Unreadable,
-        mended_aside := files.mended
-      }
-  | recovery.Outcome.Deleted =>
-    ok
-      {
-        restored,
-        bak := bak1,
-        crash,
-        tmp := tmp1,
-        outcome := recovery.Outcome.Deleted,
-        mended_aside := files.mended
       }
 
 /-- [rules::table::{rules::table::Entry<T>}::value]:

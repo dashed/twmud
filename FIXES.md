@@ -114,7 +114,9 @@ Faults that are known and were left as they are, with the reasons, are in
 
 The original start script, `src/autorun`, also deleted every half-finished save when it started,
 which could be the only good copy. `tw` replaces that script, and finishes or undoes such a save
-instead.
+instead. When the disk refused to store what `tw` brought back, `tw` said so, but at the next try it
+took the save for stored, and the character could be gone after a loss of power. Now it writes the save
+anew each time, and says so for as long as the disk refuses.
 
 Two of the saves that came with the game, `k/krin` and `m/maxx`, had been cut off at the end, so
 nobody could play them. No patch changes this: before each start `tw` mends such a save, when

@@ -30,7 +30,7 @@
 //      NAME, after an unreadable NAME has moved to character-backups. With no readable copy, NAME
 //      stays as it is. Any NAME.bak that is left moves to character-backups.
 //   2. panic.d/NAME is readable, NAME exists, and panic.d/NAME is newer or NAME is unreadable:
-//      copy NAME to character-backups, then rename panic.d/NAME over NAME.
+//      copy NAME to character-backups, then panic.d/NAME becomes NAME.
 //      Otherwise panic.d/NAME moves to character-backups.
 //   3. A readable NAME.tmp moves to character-backups. An unreadable one is deleted, or moves too if
 //      the character has no readable save.
@@ -38,7 +38,10 @@
 //      is copied to character-backups and NAME stays as it is: the owner chooses. Otherwise NAME
 //      is copied to character-backups, unless the same file is there already, the mended save is
 //      written to NAME.mended, checked, and renamed over NAME. A NAME.mended that a kill left is
-//      written again; one beside a NAME that needs no mending moves to character-backups.
+//      written again; one that is not needed moves to character-backups.
+// "Becomes NAME": its bytes are written to NAME.mended, which is flushed and renamed to NAME, and then
+// the file goes. A kill in between leaves both, and the next start finds NAME readable. Why it is not
+// just renamed is in install.spock. The steps that make NAME.mended are written out for step 4 only.
 // So recovery never deletes a readable save, and it may be killed after any step and run again.
 // A mending that a kill interrupts is finished in the end, as long as every start goes through `tw`
 // and `tw` is not killed at the same step every time (`fixed_mending_ends`).
@@ -55,7 +58,7 @@
 //          LoadChar reads only the player section when the name is typed, so it copies a save
 //          that was cut off too, and only then refuses the login (compat/0015)
 //   crash  only the fixed panic_save, by renaming panic.d/NAME.tmp, recovery consumes it
-//   mended only recovery's step 4, which fills it and renames it over NAME
+//   mended only recovery, which fills it and renames it over NAME
 //   kept   only recovery, which adds and never removes
 //
 // Left out: panic.d/NAME.tmp, which nothing ever reads, the same interrupted save in the
@@ -166,6 +169,10 @@ type Pc =
     | Dead
     // Dead before this `tw` started, so the next start has to be a new `tw serve`.
     | Left
+    // Recovery has put the save of another file in place, and that file is still there.
+    | TmpInPlace
+    | BakInPlace
+    | CrashInPlace
     // Recovery has dealt with NAME.bak, copied NAME aside, and dealt with panic.d/NAME.
     | Restored
     | Kept
@@ -759,8 +766,7 @@ impl State {
         Self {
             ..self.keep_live_cut(),
             live: self.tmp,
-            tmp: Absent,
-            pc: Dead,
+            pc: TmpInPlace,
             #hid: self.#hid || self.hides(self.tmp),
             #mends: if is_mended(self.tmp) { self.counted_mending() } else { self.#mends },
             #counted_whole: self.#counted_whole || is_mended(self.tmp),
@@ -781,8 +787,7 @@ impl State {
         Self {
             ..self.keep_live_cut(),
             live: self.bak,
-            bak: Absent,
-            pc: Restored,
+            pc: BakInPlace,
             #hid: self.#hid || self.hides(self.bak),
         }
     }
@@ -838,9 +843,34 @@ impl State {
         Self {
             ..self,
             live: self.crash,
-            crash: Absent,
-            pc: Settled,
+            pc: CrashInPlace,
         }
+    }
+
+    // NAME has the same bytes now, and what comes next is as if the file had been renamed.
+    action delete_source(self) -> State {
+        require self.has_source();
+        match self.pc {
+            TmpInPlace => Self {
+                ..self,
+                tmp: Absent,
+                pc: Dead,
+            },
+            BakInPlace => Self {
+                ..self,
+                bak: Absent,
+                pc: Restored,
+            },
+            _ => Self {
+                ..self,
+                crash: Absent,
+                pc: Settled,
+            },
+        }
+    }
+
+    fn has_source(self) -> Bool {
+        self.pc in {TmpInPlace, BakInPlace, CrashInPlace}
     }
 
     action set_crash_save_aside(self) -> State {
@@ -1025,7 +1055,7 @@ impl State {
     }
 
     fn recovering(self) -> Bool {
-        self.pc in {Restored, Kept, Settled, Cleaned, CutKept, MendOpened, MendWritten}
+        self.has_source() || self.pc in {Restored, Kept, Settled, Cleaned, CutKept, MendOpened, MendWritten}
     }
 
     // No server runs: it died, or `tw` is recovering before it starts one.
@@ -1147,6 +1177,7 @@ impl State {
             self.write_crash_save(),
             self.restore_tmp(),
             self.restore_bak(),
+            self.delete_source(),
             self.sweep_bak(),
             self.skip_bak(),
             self.keep_previous(),
@@ -1718,6 +1749,7 @@ model fixed_mending_ends {
     fairness = [
         strongly_fair(fn(s: State) { s.restore_tmp() }),
         strongly_fair(fn(s: State) { s.restore_bak() }),
+        strongly_fair(fn(s: State) { s.delete_source() }),
         strongly_fair(fn(s: State) { s.sweep_bak() }),
         strongly_fair(fn(s: State) { s.skip_bak() }),
         strongly_fair(fn(s: State) { s.keep_previous() }),
@@ -1749,6 +1781,7 @@ model limit_mending_needs_a_whole_recovery {
     fairness = [
         weakly_fair(fn(s: State) { s.restore_tmp() }),
         weakly_fair(fn(s: State) { s.restore_bak() }),
+        weakly_fair(fn(s: State) { s.delete_source() }),
         weakly_fair(fn(s: State) { s.sweep_bak() }),
         weakly_fair(fn(s: State) { s.skip_bak() }),
         weakly_fair(fn(s: State) { s.keep_previous() }),

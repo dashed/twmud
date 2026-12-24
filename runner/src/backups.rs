@@ -15,6 +15,8 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use crate::install::Place;
+
 pub const FOLDER: &str = "character-backups";
 
 /// Keep a copy of `file`, a save of the character `name`, and leave `file` where it is.
@@ -48,9 +50,14 @@ pub fn copy_once(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
                 .is_some_and(|n| n.parse::<u64>().is_ok())
         });
         if numbered && fs::read(&path)? == bytes {
-            // Whoever made it may have been killed before it was on the disk.
-            flush(&path)?;
-            flush(&folder)?;
+            // Whoever made it may have been killed before it was on the disk, or its flush failed. So
+            // it is made again, and then takes its own place.
+            Place {
+                name: path.clone(),
+                new: folder.join(format!("{name}.new")),
+                from: Some(path.clone()),
+            }
+            .install(&bytes)?;
             return Ok(path);
         }
     }
@@ -67,9 +74,9 @@ pub fn set_aside(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// The bytes of a file, or the names in a folder, have reached the disk.
-fn flush(path: &Path) -> io::Result<()> {
-    File::open(path)?.sync_all()
+/// The names in a folder have reached the disk.
+fn flush(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
 }
 
 fn folder(dir: &Path) -> io::Result<PathBuf> {

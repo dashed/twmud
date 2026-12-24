@@ -287,6 +287,8 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
     let (mut flushed, mut written, mut copied, mut replaced) = (false, false, false, false);
     let mut failed = false;
     let (mut recovering, mut cleaned) = (false, false);
+    // The file that recovery has put in place, until it goes.
+    let mut source = None;
     for event in events {
         let op = event["op"].as_str().unwrap();
         let ok = event["ok"] != json!(false);
@@ -300,11 +302,22 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 .and_then(|l| l.as_object())
         };
         let is_kind = |which: &str, of: &str| kind(which).is_some_and(|l| l.contains_key(of));
+        // Each save becomes NAME by way of NAME.mended. In step 4 the others are gone.
+        let of = [
+            ("tmp", "restore_tmp"),
+            ("bak", "restore_bak"),
+            ("crash", "use_crash_save"),
+        ];
+        let restoring = recovering
+            && is(from, ".mended")
+            && of.iter().any(|(file, _)| !event["files"][file].is_null());
+        // A copy in the backups that is made again takes its own place.
+        let again = recovering && is(from, ".new");
         // Step 4 of recovery comes after step 3, which a recorder does not always see.
         // A NAME.mended that a kill left is emptied: with the create after it, one step.
         let emptied = recovering && op == "unlink" && is(from, ".mended");
         let mending = recovering
-            && !emptied
+            && !(emptied || restoring || again)
             // Step 2 copies NAME there too, while the crash save is still beside it.
             && ((op == "create" && from.contains("character-backups/") && event["files"]["crash"].is_null())
                 || is(from, ".mended"));
@@ -329,9 +342,24 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             }
             // `tw`, before it starts a server again.
             "recovery" => {
-                (recovering, cleaned) = (true, false);
+                (recovering, cleaned, source) = (true, false, None);
                 continue;
             }
+            "create" | "unlink" | "rename" if again => continue,
+            "create" | "unlink" if restoring => continue,
+            "rename" if restoring => {
+                // The one that NAME is now. If it is none of them, the spec says so.
+                let files = &event["files"];
+                let there = of.into_iter().filter(|(file, _)| !files[file].is_null());
+                let (file, step) = there
+                    .clone()
+                    .find(|(file, _)| files[file] == files["live"])
+                    .or(there.clone().next())
+                    .unwrap();
+                source = Some(file);
+                step
+            }
+            "unlink" if recovering && source.take().is_some() => "delete_source",
             "create" if mending && is_kind("live", "Cut") && is_kind("god", "Save") => {
                 "keep_gods_copy"
             }
@@ -341,7 +369,6 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             "rename" if mending => "use_mended",
             "create" if from.contains("character-backups/") => "keep_previous",
             "rename" if crash_save && to.contains("character-backups/") => "set_crash_save_aside",
-            "rename" if crash_save => "use_crash_save",
             "unlink" if recovering && is(from, ".tmp") => {
                 cleaned = true;
                 "delete_tmp"
@@ -567,11 +594,11 @@ fn crash_during_a_save() -> Vec<Value> {
 }
 
 /// A mortal's save was cut off. `tw` is killed before each operation of the mending in turn: the
-/// copy is made; once it is there, it is flushed, and its folder, and NAME.mended is taken away, made,
-/// flushed and renamed. Then it finishes. The character plays.
+/// copy is made; once it is there, it is made again in five operations, and NAME.mended is taken away,
+/// made, flushed and renamed. Then it finishes. The character plays.
 fn mended_after_kills() -> Vec<Value> {
     let (run, cut, mended) = Run::cut("cut", 0, false);
-    for kill in [1, 2, 6, 5, 4, 3, 2, 1] {
+    for kill in [1, 2, 9, 8, 7, 6, 5, 4, 3, 2, 1] {
         assert!(run.recover(Some(kill)), "tw did less than expected");
     }
     run.recover(None);
@@ -1016,10 +1043,8 @@ fn wrong_recordings_are_rejected() {
     // One wrong value told twice: the crash save is said to have left the last save where it was,
     // and whoever looks at the file later, up to the login, is said to have found that. The
     // recording agrees with itself, so only the spec can say which step was the first wrong one.
-    let used = events.iter().position(|e| {
-        e["op"] == "rename" && e["a"].as_str().unwrap().contains("panic.d/") && !is_crash_save(e)
-    });
-    let used = used.unwrap();
+    let is_new = |e: &Value| e["op"] == "rename" && e["a"].as_str().unwrap().ends_with(".mended");
+    let used = events.iter().position(is_new).unwrap();
     let right = &events[used]["files"]["live"];
     let wrong = &events[used - 1]["files"]["live"];
     assert_ne!(right, wrong);
@@ -1050,7 +1075,7 @@ fn wrong_recordings_are_rejected() {
 
     // What goes over the save is not mended: it is still cut off.
     let mut unmended = events.clone();
-    let at = unmended.iter().position(|e| e["op"] == "rename").unwrap();
+    let at = unmended.iter().position(is_new).unwrap();
     unmended[at]["files"]["live"] = events[0]["files"]["live"].clone();
     let rejected = spec("trace_fixed_cut").assert_diverges(&trace(&unmended, false));
     assert_eq!(step(&unmended, &rejected), "use_mended");

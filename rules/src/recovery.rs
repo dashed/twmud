@@ -37,11 +37,12 @@ pub struct Files {
     pub crash: Found,
     /// The copy of a god's save in `gods.d`.
     pub gods: Found,
-    /// Whether there is a NAME.mended: a mending that was killed.
+    /// Whether there is a NAME.mended: `tw` was killed while it made a new file for NAME.
     pub mended: bool,
 }
 
-/// Which file becomes NAME, because NAME is not readable. NAME moves to the backups first.
+/// Which save becomes NAME, because NAME is not readable. NAME moves to the backups first. The bytes of
+/// the save are [installed](crate::install), and then the file that they were in goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Restored {
     /// NAME stays, or none of them is readable.
@@ -64,7 +65,7 @@ pub enum Leftover {
 pub enum CrashSave {
     Gone,
     SetAside,
-    /// NAME is copied to the backups, and then the crash save becomes NAME.
+    /// NAME is copied to the backups, and then the crash save becomes NAME, as [`Restored`] says.
     Used,
 }
 
@@ -93,7 +94,7 @@ pub struct Plan {
     pub crash: CrashSave,
     pub tmp: Leftover,
     pub outcome: Outcome,
-    /// NAME.mended moves to the backups, because nothing is to be mended.
+    /// NAME.mended moves to the backups, because no other one was made: nothing became NAME.
     pub mended_aside: bool,
 }
 
@@ -147,17 +148,18 @@ pub fn plan(files: &Files) -> Plan {
             _ => Outcome::Unreadable,
         },
     };
-    let mended_aside = match outcome {
-        Outcome::Mended => false,
-        _ => files.mended,
-    };
+    // Then a new NAME.mended has taken the place of one that was there, and is NAME.
+    let made = matches!(
+        (restored, crash, outcome),
+        (Restored::Tmp | Restored::Bak, _, _) | (_, CrashSave::Used, _) | (_, _, Outcome::Mended)
+    );
     Plan {
         restored,
         bak,
         crash,
         tmp,
         outcome,
-        mended_aside,
+        mended_aside: files.mended && !made,
     }
 }
 
@@ -273,7 +275,10 @@ mod proofs {
         assert!((plan.tmp == Leftover::Gone) == no_tmp);
         assert!((plan.bak == Leftover::Gone) == no_bak);
         assert!((plan.crash == CrashSave::Gone) == (files.crash == Found::Absent));
-        assert!(plan.mended_aside == (files.mended && plan.outcome != Outcome::Mended));
+        let is_new = plan.restored != Restored::Nothing
+            || plan.crash == CrashSave::Used
+            || plan.outcome == Outcome::Mended;
+        assert!(plan.mended_aside == (files.mended && !is_new));
         kani::cover!(plan.tmp == Leftover::Deleted, "half a save goes");
         kani::cover!(plan.tmp == Leftover::SetAside, "one that is kept");
     }

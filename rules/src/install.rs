@@ -6,25 +6,30 @@
 //! done. After a loss of power only what was flushed is sure, so the bytes are flushed before the
 //! file is NAME, and the folder before anybody hears of it. `spec/install.spock` has the model.
 //!
+//! A save that is in a file already, such as one that a server left when it was killed, goes the same
+//! way: whoever has read and checked its bytes installs those. To flush that file and give it the name
+//! would not do. A flush of it can have failed before, and then the system may have lost what it could
+//! not write, and say that the next flush went well. So a file is flushed once, by whoever wrote it.
+//!
 //! What this does not do: keep two of these for one character apart, and tell a disk that lies. The
 //! first is up to whoever has the [`Disk`].
 
-/// The files of one character: NAME, which a login reads, and NAME.tmp beside it, which nobody
-/// reads.
+/// The files of one character: NAME, which a login reads, and a new file beside it, which no login
+/// reads. For a server that is NAME.tmp.
 pub trait Disk {
     type Error;
 
-    /// There is a new and empty NAME.tmp. One that was there is taken away and not emptied: after a
+    /// The new file is there, and empty. One that was there is taken away and not emptied: after a
     /// loss of power it can be the same file as NAME, under another name.
     fn create(&mut self) -> Result<(), Self::Error>;
 
-    /// All of these bytes are in NAME.tmp. After an error there may be some of them.
+    /// All of these bytes are in the new file. After an error there may be some of them.
     fn write(&mut self, save: &[u8]) -> Result<(), Self::Error>;
 
-    /// The bytes of NAME.tmp have reached the disk.
+    /// The bytes of the new file have reached the disk.
     fn flush(&mut self) -> Result<(), Self::Error>;
 
-    /// NAME.tmp is NAME, in one step for whoever looks. After an error it may be so all the same.
+    /// The new file is NAME, in one step for whoever looks. After an error it may be so all the same.
     fn swap(&mut self) -> Result<(), Self::Error>;
 
     /// Which file is NAME has reached the disk.
@@ -42,8 +47,7 @@ pub struct Installed(());
 /// The new save is not surely in place, and what has to be done about it is up to whoever has it.
 ///
 /// Up to [`Step::Flush`] NAME is the last save, as it was. After that it is one of the two, with all
-/// its bytes. In either case the way out is [`install`] again, from the beginning: a system may say
-/// that a second flush of the same file went well, although it has lost what it could not write.
+/// its bytes. In either case the way out is [`install`] again, from the beginning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Failed<E> {
     pub step: Step,
@@ -74,12 +78,6 @@ pub fn install<D: Disk>(disk: &mut D, save: &[u8]) -> Result<Installed, Failed<D
             why,
         });
     }
-    put_in_place(disk)
-}
-
-/// The same for a save that is written already, such as one that a server left when it was killed.
-/// Nobody knows whether its bytes have reached the disk.
-pub fn put_in_place<D: Disk>(disk: &mut D) -> Result<Installed, Failed<D::Error>> {
     if let Err(why) = disk.flush() {
         return Err(Failed {
             step: Step::Flush,
@@ -110,7 +108,19 @@ mod proofs {
     enum Save {
         None,
         Last,
+        /// In the file that the server made.
         New,
+        /// The same bytes, in the file that `tw` made.
+        Copy,
+    }
+
+    #[derive(Clone, Copy)]
+    struct File {
+        /// Whether it is there under its own name, and not as NAME.
+        there: bool,
+        /// Whether it has all its bytes, for whoever looks and on the disk.
+        whole: bool,
+        flushed: bool,
     }
 
     /// A program that is killed at any moment, on a disk of which any operation can fail.
@@ -121,23 +131,36 @@ mod proofs {
         /// What NAME is, for whoever looks, and whether it is that on the disk.
         name: Save,
         name_is_sure: bool,
-        /// Whether NAME.tmp is there.
-        tmp: bool,
-        /// Whether the file of the new save has all its bytes, for whoever looks and on the disk.
-        whole: bool,
-        flushed: bool,
+        /// NAME.tmp, and what `tw` makes. Nobody reads that before it is NAME.
+        new: File,
+        copy: File,
+        /// Whether `tw` runs, and makes the new file.
+        is_tw: bool,
     }
 
     impl Machine {
         fn new(name: Save) -> Machine {
+            let any = || File {
+                there: kani::any(),
+                whole: kani::any(),
+                flushed: false,
+            };
             Machine {
                 left: kani::any(),
                 killed: false,
                 name,
                 name_is_sure: true,
-                tmp: kani::any(),
-                whole: kani::any(),
-                flushed: false,
+                new: any(),
+                copy: any(),
+                is_tw: false,
+            }
+        }
+
+        fn making(&mut self) -> &mut File {
+            if self.is_tw {
+                &mut self.copy
+            } else {
+                &mut self.new
             }
         }
 
@@ -163,20 +186,24 @@ mod proofs {
             let power_is_lost: bool = kani::any();
             if power_is_lost {
                 if !self.name_is_sure && kani::any() {
-                    // The old name comes back, and with it NAME.tmp.
+                    // The old name comes back, and with it the new file beside it.
                     self.name = before;
-                    self.tmp = true;
+                    self.making().there = true;
                 }
-                self.whole = self.flushed || self.whole && kani::any();
-                self.flushed = self.whole;
+                for file in [&mut self.new, &mut self.copy] {
+                    file.whole = file.flushed || file.whole && kani::any();
+                    file.flushed = file.whole;
+                }
                 self.name_is_sure = true;
             }
-            let new = if self.whole {
-                Found::Exact
-            } else if kani::any() {
-                Found::Cut
-            } else {
-                Found::Damaged
+            let found = |file: File| {
+                if file.whole {
+                    Found::Exact
+                } else if kani::any() {
+                    Found::Cut
+                } else {
+                    Found::Damaged
+                }
             };
             let copy = |found| Copy {
                 found,
@@ -186,13 +213,18 @@ mod proofs {
                 live: copy(match self.name {
                     Save::None => Found::Absent,
                     Save::Last => Found::Exact,
-                    Save::New => new,
+                    Save::New => found(self.new),
+                    Save::Copy => found(self.copy),
                 }),
-                tmp: copy(if self.tmp { new } else { Found::Absent }),
+                tmp: copy(if self.new.there {
+                    found(self.new)
+                } else {
+                    Found::Absent
+                }),
                 bak: copy(Found::Absent),
                 crash: Found::Absent,
                 gods: Found::Absent,
-                mended: kani::any(),
+                mended: self.copy.there,
             }
         }
     }
@@ -203,7 +235,11 @@ mod proofs {
         fn create(&mut self) -> Result<(), ()> {
             let (happens, says) = self.operation();
             if happens {
-                (self.tmp, self.whole, self.flushed) = (true, false, false);
+                *self.making() = File {
+                    there: true,
+                    whole: false,
+                    flushed: false,
+                };
             }
             says
         }
@@ -211,21 +247,24 @@ mod proofs {
         fn write(&mut self, _: &[u8]) -> Result<(), ()> {
             let (happens, says) = self.operation();
             if happens {
-                self.whole = says.is_ok() || kani::any();
+                self.making().whole = says.is_ok() || kani::any();
             }
             says
         }
 
         fn flush(&mut self) -> Result<(), ()> {
             let (_, says) = self.operation();
-            self.flushed = says.is_ok() && self.whole;
+            let file = self.making();
+            file.flushed = says.is_ok() && file.whole;
             says
         }
 
         fn swap(&mut self) -> Result<(), ()> {
             let (happens, says) = self.operation();
             if happens {
-                (self.name, self.name_is_sure, self.tmp) = (Save::New, false, false);
+                self.making().there = false;
+                self.name = if self.is_tw { Save::Copy } else { Save::New };
+                self.name_is_sure = false;
             }
             says
         }
@@ -244,12 +283,17 @@ mod proofs {
         let mut machine = Machine::new(before);
         let told = saves(&mut machine);
         let stopped = machine.killed;
+        let mut told_by_tw = false;
         for _ in 0..2 {
             let files = machine.stops(before);
             let plan = plan(&files);
-            assert!(machine.name != Save::New || machine.whole);
+            assert!(machine.name != Save::New || machine.new.whole);
+            assert!(machine.name != Save::Copy || machine.copy.whole);
             if told {
                 assert!(machine.name == Save::New);
+            }
+            if told_by_tw {
+                assert!(machine.name == Save::Copy);
             }
             if machine.name == Save::None {
                 assert!(before == Save::None);
@@ -259,11 +303,15 @@ mod proofs {
             }
             if plan.restored == Restored::Tmp {
                 (machine.left, machine.killed) = (kani::any(), false);
-                let _ = put_in_place(&mut machine);
+                machine.is_tw = true;
+                told_by_tw = install(&mut machine, &[1]).is_ok();
+                // Whatever became of that: the file that `tw` has read is there as it was.
+                assert!(machine.new.there && machine.new.whole);
             }
         }
         kani::cover!(told && before == Save::Last, "the next save");
         kani::cover!(told && before == Save::None, "the first save");
+        kani::cover!(told_by_tw, "the first save, by tw");
         kani::cover!(
             stopped && machine.name == Save::Last,
             "killed, and the last save is there"

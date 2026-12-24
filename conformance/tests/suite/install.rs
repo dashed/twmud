@@ -5,10 +5,13 @@
 //! No test here takes the power away. The recording has each fsync(2) that the program asks for, and
 //! the spec says what may be left after a loss of power at any moment of it.
 
-use std::fs;
+use std::collections::HashMap;
+use std::fs::{self, File, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 use conformance::playable::{character, name, named, plain_character};
 use conformance::save::Save;
@@ -58,6 +61,24 @@ const NONE: Fault = Fault {
     full: false,
 };
 
+#[derive(Debug, PartialEq)]
+enum End {
+    Well,
+    Killed,
+    /// What it said.
+    Failed(String),
+}
+
+impl End {
+    fn killed(self) -> bool {
+        match self {
+            End::Well => false,
+            End::Killed => true,
+            End::Failed(said) => panic!("{said}"),
+        }
+    }
+}
+
 impl Run {
     fn new(root: &Path, label: &str) -> Run {
         let dir = root.join(label);
@@ -91,8 +112,8 @@ impl Run {
         fs::write(&self.log, log).unwrap();
     }
 
-    /// True if it was killed.
-    fn watched(&self, mut command: Command, fault: Fault) -> bool {
+    /// How it ended. It says so itself if something went wrong, or it was killed.
+    fn watched(&self, mut command: Command, fault: Fault) -> End {
         // The recorder looks for the character from the current directory.
         command.current_dir(self.dir.join("lib"));
         fileops::record(&mut command, &self.log);
@@ -108,26 +129,33 @@ impl Run {
             command.env("LIMIT", (whole - 1).to_string());
         }
         let output = command.output().unwrap();
-        let killed = output.status.signal() == Some(libc::SIGKILL);
-        let said = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success() || killed, "{said}");
-        if !killed {
-            self.note("ended");
+        if output.status.signal() == Some(libc::SIGKILL) {
+            return End::Killed;
         }
-        killed
+        self.note("ended");
+        if output.status.success() {
+            return End::Well;
+        }
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(output.status.code(), Some(1), "{said}");
+        End::Failed(said)
     }
 
-    /// The Rust server puts these saves in place, one after the other.
+    /// The Rust server puts these saves in place, one after the other. True if it was killed.
     fn install(&self, saves: &[usize], fault: Fault) -> bool {
         self.note("served");
         let mut command = Command::new(env!("CARGO_BIN_EXE_install-save"));
         command.arg(self.dir.join("lib"));
         command.args(saves.iter().map(|n| &self.saves[*n]));
-        self.watched(command, fault)
+        self.watched(command, fault).killed()
     }
 
-    /// What `tw` does before it starts a server.
+    /// What `tw` does before it starts a server. True if it was killed.
     fn start(&self, fault: Fault) -> bool {
+        self.tw(fault).killed()
+    }
+
+    fn tw(&self, fault: Fault) -> End {
         self.note("start");
         let mut command = Command::new(env!("CARGO_BIN_EXE_prepare"));
         command
@@ -148,6 +176,48 @@ impl Run {
         Some(self.saves.iter().position(is_it).expect("a whole save"))
     }
 
+    /// Whether a loss of power leaves all the bytes of NAME, if the folder is as it is now.
+    fn is_sure(&self) -> bool {
+        self.is_flushed(&format!("players.d/p/{NAME}"))
+    }
+
+    fn is_flushed(&self, path: &str) -> bool {
+        // By number: whether its bytes have reached the disk, and whether a flush has failed.
+        let mut files = Vec::new();
+        let mut names = HashMap::new();
+        for event in self.events() {
+            let name = |which: &str| {
+                let path = event[which].as_str().unwrap_or_default();
+                let folders = ["players.d/", "panic.d/", "character-backups/"];
+                let at = folders.iter().find_map(|folder| path.find(folder));
+                path[at.unwrap_or(0)..].to_owned()
+            };
+            let mut new = || {
+                files.push((false, false));
+                files.len() - 1
+            };
+            match (event["op"].as_str().unwrap(), event["ok"] != json!(false)) {
+                ("create", true) => {
+                    names.insert(name("a"), new());
+                }
+                ("rename", true) => {
+                    let file = names.remove(&name("a")).unwrap_or_else(new);
+                    names.insert(name("b"), file);
+                }
+                // The system may drop what it could not write. Then a second flush of the same file
+                // has nothing to do, and goes well.
+                ("fsync", ok) => {
+                    let file = *names.entry(name("a")).or_insert_with(new);
+                    let (flushed, failed) = &mut files[file];
+                    *flushed |= ok && !*failed;
+                    *failed |= !ok;
+                }
+                _ => {}
+            }
+        }
+        names.get(path).is_some_and(|file| files[*file].0)
+    }
+
     /// Of how many saves somebody was told that they are in place.
     fn told(&self) -> usize {
         self.events().iter().filter(|e| e["op"] == "told").count()
@@ -163,9 +233,11 @@ fn trace(events: &[Value]) -> Trace {
     };
     let trace = Trace::new();
     // What the recorder gives for the contents of a file, and which saves had them. One that is
-    // tried a second time counts as another save, with the same contents.
+    // tried a second time, or that `tw` copies, counts as another save, with the same contents.
     let mut known: Vec<(Value, usize)> = Vec::new();
     let mut count = 0;
+    // The one in NAME.tmp.
+    let mut opened = 0;
     let mut starting = false;
     // `tw` and the server run one after the other, and are one program to the spec.
     let mut running = true;
@@ -175,6 +247,9 @@ fn trace(events: &[Value]) -> Trace {
         let from = event["a"].as_str().unwrap_or_default();
         let to = event["b"].as_str().unwrap_or_default();
         let tmp = from.ends_with(&format!("{NAME}.tmp"));
+        // `tw` puts a NAME.tmp in place by way of a new file with the same bytes.
+        let copy = from.ends_with(&format!("{NAME}.mended"));
+        let new = tmp || copy;
         let folder = is_folder(event);
         let action = match op {
             "begin" => "",
@@ -197,24 +272,31 @@ fn trace(events: &[Value]) -> Trace {
                 "kill"
             }
             // There was none.
-            "unlink" if !ok => continue,
+            "unlink" if !ok || copy => continue,
             "unlink" if tmp => "clear",
             // `tw` keeps a whole one that is not needed.
             "rename" if starting && tmp && to.contains("character-backups/") => "clear",
             "create" | "fsync" if from.contains("character-backups") => continue,
+            "create" if copy => {
+                let tmp = &event["files"]["tmp"];
+                if known.iter().all(|(file, _)| file != tmp) {
+                    known.push((tmp.clone(), opened));
+                }
+                count += 1;
+                "restore"
+            }
             "create" if tmp => {
                 count += 1;
+                opened = count;
                 "open"
             }
-            "fsync" if tmp && ok => {
-                // Also when `tw` does it again, for a first save.
-                known.retain(|(_, n)| *n != count);
+            "fsync" if new && ok => {
                 known.push((event["files"]["tmp"].clone(), count));
                 "flush"
             }
-            "fsync" if tmp => "fail",
-            "rename" if tmp && ok => "swapped",
-            "rename" if tmp => "swap_fails",
+            "fsync" if new => "fail",
+            "rename" if new && ok => "swapped",
+            "rename" if new => "swap_fails",
             "fsync" if folder && ok => "flush_folder",
             "fsync" if folder => "flush_folder_fails",
             "failed" if from == "Write" => "fail",
@@ -238,7 +320,7 @@ fn trace(events: &[Value]) -> Trace {
                 // Which of two tries it is cannot be seen.
                 (Some(_), Some(_)) => continue,
                 // It is being written, or was when the program ended.
-                (None, _) if field == "fresh" => json!(count),
+                (None, _) if field == "fresh" => json!(opened),
                 // Something that is not whole, or was never flushed.
                 (None, _) => json!(-1),
             };
@@ -337,6 +419,112 @@ fn a_save_is_whole_wherever_the_server_dies() {
         .collect();
     missing.sort();
     assert_eq!(missing, ["leave", "lose_power", "play", "tell"]);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A flush that has failed is not made good by a second one of the same file. Whoever wrote the file
+/// is gone, and the next program sees all its bytes, which may be nowhere but in memory.
+#[test]
+fn a_flush_that_failed_is_not_trusted() {
+    let root = scratch("install-again");
+    let fails = |n| Fault {
+        fail: Some(n),
+        ..NONE
+    };
+
+    // The first save of a character is whole but for its flush, and the server is killed.
+    let run = Run::new(&root, "first");
+    let fault = Fault {
+        kill: Some(4),
+        ..fails(3)
+    };
+    assert!(run.install(&[0], fault));
+    let events = run.events();
+    // (A leftover that is looked for and not there is no failure.)
+    let failed = |e: &Value| e["ok"] == json!(false) && (e["op"] == "fsync" || e["op"] == "rename");
+    assert!(events.iter().any(failed));
+    assert_eq!(run.save(), None);
+    run.start(NONE);
+    assert_eq!(run.save(), Some(0));
+    assert!(run.is_sure(), "a loss of power takes the first save");
+    check(&mut CoverageSuite::new(), &run);
+
+    // Or `tw` itself fails, at any of its operations, and is started again.
+    let name = |suffix: &str| format!("players.d/p/{NAME}{suffix}");
+    let mut failures = 0;
+    for from in [name(".tmp"), name(".bak"), format!("panic.d/{NAME}")] {
+        for at in 1.. {
+            let run = Run::new(&root, &format!("{}-{at}", from.replace('/', "-")));
+            let lib = run.dir.join("lib");
+            // A crash save takes the place of an older one.
+            if from.starts_with("panic.d") {
+                fs::copy(&run.saves[1], lib.join(name(""))).unwrap();
+                let old = File::options()
+                    .write(true)
+                    .open(lib.join(name("")))
+                    .unwrap();
+                let hours = Duration::from_secs(7200);
+                old.set_modified(SystemTime::now() - hours).unwrap();
+            }
+            let source = lib.join(&from);
+            fs::copy(&run.saves[0], &source).unwrap();
+            fs::set_permissions(&source, Permissions::from_mode(0o640)).unwrap();
+            let file = File::options().write(true).open(&source).unwrap();
+            let saved_at = SystemTime::now() - Duration::from_secs(3600);
+            file.set_modified(saved_at).unwrap();
+            let end = run.tw(fails(at));
+            assert_ne!(end, End::Killed);
+            run.start(NONE);
+            let what = format!("{from}, after a failure at {at}: {end:?}");
+            assert_eq!(run.save(), Some(0), "{what}");
+            assert!(run.is_sure(), "a loss of power takes NAME: {what}");
+            assert!(!source.exists(), "{what}");
+            // It is that save, and not one of today.
+            let is = fs::metadata(lib.join(name(""))).unwrap();
+            assert_eq!(is.modified().unwrap(), saved_at, "{what}");
+            assert_eq!(is.permissions().mode() & 0o777, 0o640, "{what}");
+            // Whatever fails is said. What cannot be flushed is no reason to go on.
+            let events = run.events();
+            let failed = events.iter().any(failed);
+            assert_eq!(failed, end != End::Well, "{what}");
+            failures += usize::from(failed);
+            if events.iter().all(|e| e["n"].as_u64() < Some(at as u64)) {
+                break;
+            }
+        }
+    }
+    println!("tw failed {failures} times");
+    assert!(failures >= 9, "only {failures}");
+
+    // A NAME that was cut off is mended, and what it was is kept.
+    let (mut failures, mut at) = (0, 1);
+    loop {
+        let run = Run::new(&root, &format!("cut-{at}"));
+        let save = fs::read(&run.saves[0]).unwrap();
+        let cut = &save[..save.len() - 1];
+        fs::write(run.dir.join("lib").join(name("")), cut).unwrap();
+        let end = run.tw(fails(at));
+        run.start(NONE);
+        let what = format!("cut off, after a failure at {at}: {end:?}");
+        assert!(run.is_sure(), "a loss of power takes NAME: {what}");
+        let kept = format!("character-backups/{NAME}.1");
+        assert_eq!(fs::read(run.dir.join(&kept)).unwrap(), cut, "{what}");
+        assert!(
+            run.is_flushed(&kept),
+            "a loss of power takes {kept}: {what}"
+        );
+        failures += usize::from(run.events().iter().any(failed));
+        if run
+            .events()
+            .iter()
+            .all(|e| e["n"].as_u64() < Some(at as u64))
+        {
+            break;
+        }
+        at += 1;
+    }
+    println!("and {failures} times as it mended");
+    assert!(failures >= 5, "only {failures}");
     fs::remove_dir_all(root).unwrap();
 }
 

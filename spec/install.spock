@@ -16,12 +16,13 @@
 // interrupted save needs. What is in a save is not here either: a file has all its bytes or not.
 //
 // Writers of each field:
-//   at        every step
+//   at, restoring   every step
 //   count     beginning a save
 //   live      a rename, and a loss of power
 //   fresh     beginning a save, clearing the leftover of one, a rename, and a loss of power
 //   whole     writing, and a loss of power
 //   flushed   fsync of the file, and a loss of power
+//   lost      an fsync of the file that fails, and a loss of power
 //   live_may, fresh_may   whatever changes a name, fsync of the folder, and a loss of power
 //   told      the end of a save that went well, and a start
 //   playing, changed      the player
@@ -33,6 +34,7 @@ const NEW_FILE: Bool; // true: NAME.tmp is a new file each time. false: one that
 const FAILURES_COUNT: Bool; // true: a write or a flush that fails ends the save
 const TOLD_LAST: Bool; // true: nobody is told of the save before the rename
 const STAYS: Bool; // true: nobody leaves the game before their save is in place
+const COPIES: Bool; // true: `tw` writes what it has read into a new file. false: it flushes that file and renames it
 // What the machine does.
 const POWER_FAILS: Bool;
 // How many saves a search through all states goes to. No rule depends on it.
@@ -50,6 +52,8 @@ type Stage =
     | Swapped
     // No program runs.
     | Down
+    // `tw` runs, and has found a whole NAME.tmp and no NAME.
+    | Found
 
 struct Disk {
     at: Stage,
@@ -61,6 +65,9 @@ struct Disk {
     // The files that have all their bytes, for a program that looks, and on the disk itself.
     whole: Set<Int>,
     flushed: Set<Int>,
+    // Those of which a flush has failed. The system can have dropped what it could not write, and
+    // has nothing left to do at the next flush, which goes well.
+    lost: Set<Int>,
     // Which files NAME and NAME.tmp may be after a loss of power.
     live_may: Set<Int>,
     fresh_may: Set<Int>,
@@ -69,6 +76,8 @@ struct Disk {
     // Whether the player is in the game, and has done something since the last save was begun.
     playing: Bool,
     changed: Bool,
+    // `tw` writes what is in NAME.tmp into a new file, NAME.mended. Nobody else reads that.
+    restoring: Bool,
 }
 
 impl Disk {
@@ -81,12 +90,19 @@ impl Disk {
             fresh: 0,
             whole: {},
             flushed: {},
+            lost: {},
             live_may: {0},
             fresh_may: {0},
             told: 0,
             playing: true,
             changed: true,
+            restoring: false,
         }
+    }
+
+    // The file that is to be NAME.
+    fn new(self) -> Int {
+        if self.restoring { self.count } else { self.fresh }
     }
 
     // ---- The player -----------------------------------------------------------------------
@@ -182,7 +198,7 @@ impl Disk {
         Self {
             ..self,
             at: Filled,
-            whole: self.whole | {self.fresh},
+            whole: self.whole | {self.new()},
         }
     }
 
@@ -191,30 +207,35 @@ impl Disk {
         Self {
             ..self,
             at: Flushed,
-            flushed: self.flushed | {self.fresh},
+            flushed: if self.new() in self.lost { self.flushed } else { self.flushed | {self.new()} },
         }
     }
 
-    // The disk is full or broken. The system may have dropped what it could not write, so that the
-    // next flush of the same file goes well: only a new file helps.
+    // The disk is full or broken. After this only a new file helps.
     action fail(self) -> Disk {
-        require self.at in {Opened, Filled} && self.playing;
+        require self.at in {Opened, Filled} && (self.playing || self.restoring);
+        let after = Self {
+            ..self,
+            lost: self.lost | {self.new()},
+        };
         if FAILURES_COUNT {
-            self.give_up()
+            after.give_up()
         } else {
             Self {
-                ..self,
+                ..after,
                 at: Flushed,
             }
         }
     }
 
-    // NAME.tmp stays until the next save, or until `tw` finds it.
+    // NAME.tmp stays until the next save, or until `tw` finds it. If it is `tw` that fails, it says so
+    // and ends, and somebody has to start it again.
     fn give_up(self) -> Disk {
         Self {
             ..self,
-            at: Rest,
-            changed: true,
+            at: if self.restoring { Found } else { Rest },
+            changed: !self.restoring,
+            restoring: false,
         }
     }
 
@@ -225,19 +246,27 @@ impl Disk {
 
     action swapped(self) -> Disk {
         require self.at == Flushed || self.at == Filled && !FLUSHES_FILE;
-        Self {
+        let after = Self {
             ..self,
             at: Swapped,
-            live: self.fresh,
-            fresh: 0,
-            live_may: self.live_may | {self.fresh},
-            fresh_may: self.fresh_may | {0},
+            live: self.new(),
+            live_may: self.live_may | {self.new()},
+        };
+        // What `tw` has read is still there, and is cleared away after this.
+        if self.restoring {
+            after
+        } else {
+            Self {
+                ..after,
+                fresh: 0,
+                fresh_may: self.fresh_may | {0},
+            }
         }
     }
 
     // The answer is no, and the rename may have happened all the same.
     action swap_fails(self) -> Disk {
-        require self.playing;
+        require self.playing || self.restoring;
         let done = self.swapped();
         any { self.give_up(), done.give_up() }
     }
@@ -251,6 +280,7 @@ impl Disk {
             live_may: {self.live},
             fresh_may: {self.fresh},
             told: self.live,
+            restoring: false,
         }
     }
 
@@ -266,6 +296,7 @@ impl Disk {
             ..self,
             at: Rest,
             told: self.live,
+            restoring: false,
         }
     }
 
@@ -282,6 +313,7 @@ impl Disk {
             at: Down,
             playing: false,
             changed: false,
+            restoring: false,
         }
     }
 
@@ -306,6 +338,7 @@ impl Disk {
             fresh,
             whole,
             flushed: whole,
+            lost: {},
             live_may: {live},
             fresh_may: {fresh},
         }
@@ -318,13 +351,24 @@ impl Disk {
         if self.live == 0 && self.fresh != 0 && self.fresh in self.whole {
             Self {
                 ..self,
-                at: Filled,
+                at: if COPIES { Found } else { Filled },
             }
         } else {
             Self {
                 ..self,
                 at: Rest,
             }
+        }
+    }
+
+    // The new file counts as one more save, with the same bytes.
+    action restore(self) -> Disk {
+        require self.at == Found && self.live == 0;
+        Self {
+            ..self,
+            at: Opened,
+            count: self.count + 1,
+            restoring: true,
         }
     }
 
@@ -346,6 +390,7 @@ impl Disk {
             self.kill(),
             self.lose_power(),
             self.start(),
+            self.restore(),
         }
     }
 
@@ -428,10 +473,16 @@ impl Disk {
                 file == 0 || file in self.flushed
             }
         )
-        && (self.saving() ==> self.live < self.fresh)
-        && (self.at == Opened ==> !(self.fresh in self.whole))
-        && (self.at == Filled ==> self.fresh in self.whole)
-        && (self.at == Flushed ==> self.fresh in self.flushed)
+        && (
+            all file in self.lost {
+                file <= self.count
+            }
+        )
+        && (self.saving() ==> self.live < self.new())
+        && (self.at in {Opened, Filled} ==> !(self.new() in self.lost))
+        && (self.at == Opened ==> !(self.new() in self.whole))
+        && (self.at == Filled ==> self.new() in self.whole)
+        && (self.at == Flushed ==> self.new() in self.flushed)
         && (self.at == Swapped ==> self.live != 0)
     }
 }
@@ -444,6 +495,7 @@ model install {
     const FAILURES_COUNT = true;
     const TOLD_LAST = true;
     const STAYS = true;
+    const COPIES = true;
     init = Disk::init;
     next = Disk::next;
     invariants = [
@@ -487,6 +539,7 @@ model cpp_after_a_kill {
     const FAILURES_COUNT = true;
     const TOLD_LAST = true;
     const STAYS = false;
+    const COPIES = true;
     const POWER_FAILS = false;
     const MOST = 3;
     init = Disk::init;
@@ -542,6 +595,16 @@ model bug_folder_not_flushed {
     invariants = [Disk::told_is_there_after_power_loss];
     step_properties = [];
     expect = invariant(Disk::told_is_there_after_power_loss);
+}
+
+// The flush of a character's first save fails, and the process is killed. `tw` finds the file whole,
+// flushes it once more, which goes well, and gives it the name. A loss of power takes the save.
+model bug_failed_flush_trusted {
+    ..few_saves;
+    const COPIES = false;
+    invariants = [Disk::whole_after_power_loss];
+    step_properties = [];
+    expect = invariant(Disk::whole_after_power_loss);
 }
 
 // After a loss of power NAME and NAME.tmp can be the same file. Whoever empties the one empties the

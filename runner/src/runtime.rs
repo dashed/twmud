@@ -428,7 +428,7 @@ pub struct Mending {
 ///    the last good save, if `NAME` is what an unpatched server wrote as it crashed.
 /// 2. `panic.d/NAME` is readable, `NAME` exists, and `panic.d/NAME` is newer or `NAME`
 ///    is unreadable: `NAME` is copied to `character-backups`, then `panic.d/NAME`
-///    is renamed over it. Otherwise `panic.d/NAME` is moved to `character-backups`;
+///    becomes `NAME`. Otherwise `panic.d/NAME` is moved to `character-backups`;
 ///    in particular, a missing `NAME` means the player deleted the character.
 /// 3. A readable `NAME.tmp` is moved to `character-backups`. An unreadable one is
 ///    deleted, unless the character has no readable save left, when it is moved too.
@@ -438,13 +438,17 @@ pub struct Mending {
 ///    is left for the owner to choose. Otherwise `NAME` is copied to `character-backups`,
 ///    unless the same file is there already, and the mended save is written to
 ///    `NAME.mended`, checked, and renamed over `NAME`. A `NAME.mended` left by a kill is
-///    written again; one beside a `NAME` that needs no mending is moved to
-///    `character-backups`. A missing `NAME` stays missing: the player deleted it. If the
-///    mended save would not check, which would be a fault of `tw`, `NAME` stays as it is and
-///    the report says why.
+///    written again; one that is not needed is moved to `character-backups`. A missing `NAME`
+///    stays missing: the player deleted it. If the mended save would not check, which would be
+///    a fault of `tw`, `NAME` stays as it is and the report says why.
 ///
-/// So no readable save is ever deleted, and a kill after any step leaves files that a
-/// second run finishes. A crash save can be readable and wrong, which no check can
+/// A file becomes `NAME` by way of a new one: its bytes, as they were checked, are written to
+/// `NAME.mended`, dated as the file was, flushed, and renamed to `NAME`, and then the file goes.
+/// To flush it and rename it would not do: a flush of it can have failed before, and then a
+/// second one goes well although the bytes are nowhere but in memory.
+///
+/// So no readable save is ever deleted before it is in another file, and a kill after any step
+/// leaves files that a second run finishes. A crash save can be readable and wrong, which no check can
 /// tell, so every one installed is reported with where the save it replaced is kept.
 /// Finding the saves that were cut off reads every save in `players.d`: some 20 to 30 ms for
 /// the 1,391 in the repository's `lib/`, most of it to open the files.
@@ -507,7 +511,8 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     Ok(recovery)
 }
 
-/// Beside `NAME`, where step 4 writes the mended save.
+/// Beside `NAME`, where `tw` makes each new file that becomes `NAME`: of the mended save in step 4, and
+/// of one that it has found in another file.
 const MENDED: &str = ".mended";
 
 /// A character, by the folder and the name of its save in `players.d`.
@@ -534,7 +539,7 @@ enum Slot {
     Crash,
     /// `gods.d/x/NAME`.
     Gods,
-    /// `players.d/x/NAME.mended`, which only step 4 writes.
+    /// `players.d/x/NAME.mended`, which only recovery writes.
     Mended,
 }
 
@@ -597,6 +602,17 @@ fn found(path: &Path) -> (Found, Option<std::time::SystemTime>) {
     (found, written)
 }
 
+/// A save, and the file that it was read from.
+struct Written {
+    file: PathBuf,
+    save: Vec<u8>,
+}
+
+fn changed(file: &Path) -> io::Error {
+    let what = format!("{} changed while it was being recovered", file.display());
+    io::Error::other(what)
+}
+
 /// Recovery for one character, whose files the [`Plan`](rules::recovery::Plan) is about.
 struct Recovering<'a> {
     dir: &'a Path,
@@ -616,10 +632,11 @@ impl Recovering<'_> {
             Restored::Bak => Some((Slot::Bak, ".bak")),
         };
         if let Some((slot, suffix)) = restored {
+            let save = self.read(slot)?;
             if files.live.found != Found::Absent {
                 self.set_aside(Slot::Live)?;
             }
-            self.becomes_name(slot).put_in_place()?;
+            self.becomes_name(save)?;
             self.recovery.restored.push((self.c.to_string(), suffix));
         }
         self.leftover(plan.bak, Slot::Bak)?;
@@ -628,8 +645,9 @@ impl Recovering<'_> {
             CrashSave::SetAside => self.set_aside(Slot::Crash)?,
             CrashSave::Used => {
                 // A copy, not a rename: if tw is killed before the next step, NAME is still there.
+                let save = self.read(Slot::Crash)?;
                 let previous = backups::copy(self.dir, &self.c.name, &self.path(Slot::Live))?;
-                self.becomes_name(Slot::Crash).put_in_place()?;
+                self.becomes_name(save)?;
                 let installed = (self.c.to_string(), previous);
                 self.recovery.crash_saves.push(installed);
             }
@@ -648,7 +666,7 @@ impl Recovering<'_> {
                 Ok(mended) => {
                     // A copy here too, and then the next start mends NAME again.
                     let kept = backups::copy_once(self.dir, &self.c.name, &self.path(Slot::Live))?;
-                    self.becomes_name(Slot::Mended).install(mended.bytes())?;
+                    self.name(None).install(mended.bytes())?;
                     self.recovery.mended.push(Mending {
                         character: self.c.to_string(),
                         cut: mended.into_cut(),
@@ -672,10 +690,29 @@ impl Recovering<'_> {
         self.c.path(self.lib, slot)
     }
 
-    fn becomes_name(&self, slot: Slot) -> Place {
+    /// The readable save that the plan has found there.
+    fn read(&self, slot: Slot) -> io::Result<Written> {
+        let file = self.path(slot);
+        let save = fs::read(&file)?;
+        match crate::saves::check(&save) {
+            Ok(()) => Ok(Written { file, save }),
+            Err(_) => Err(changed(&file)),
+        }
+    }
+
+    /// Nobody knows whether the file that a save was read from has reached the disk, and to flush it
+    /// would not tell: see [`rules::install`]. So its bytes go into a new one, and then it goes. If
+    /// `tw` is killed before that, the next start sets it aside, as it finds NAME readable.
+    fn becomes_name(&self, Written { file, save }: Written) -> io::Result<()> {
+        self.name(Some(file.clone())).install(&save)?;
+        fs::remove_file(file)
+    }
+
+    fn name(&self, from: Option<PathBuf>) -> Place {
         Place {
             name: self.path(Slot::Live),
-            new: self.path(slot),
+            new: self.path(Slot::Mended),
+            from,
         }
     }
 
@@ -708,10 +745,7 @@ fn mend(
     let damaged = save_bytes(&live)?;
     let Some((damaged, cut)) = damaged.and_then(|d| crate::saves::cut_off(&d).map(|cut| (d, cut)))
     else {
-        return Err(io::Error::other(format!(
-            "{} changed while it was being recovered",
-            live.display()
-        )));
+        return Err(changed(&live));
     };
     if crate::mend::needs_evidence(&cut) && evidence.is_none() {
         *evidence = Some(gather_evidence(&lib.join("players.d"))?);
@@ -1442,6 +1476,8 @@ mod tests {
                 kept.push(at.insert(Slot::Live, absent).unwrap());
             }
             let copy = at.insert(slot, absent).unwrap();
+            // By way of a new NAME.mended, which takes the place of one that was there.
+            at.insert(Slot::Mended, absent);
             at.insert(Slot::Live, copy);
         }
         let aside = |mended| match mended {
@@ -1457,6 +1493,7 @@ mod tests {
             if slot == Slot::Crash && plan.crash == CrashSave::Used {
                 kept.push(at[&Slot::Live]);
                 let crash = at.insert(Slot::Crash, absent).unwrap();
+                at.insert(Slot::Mended, absent);
                 at.insert(Slot::Live, crash);
             }
             if what == Leftover::Gone {

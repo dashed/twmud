@@ -89,8 +89,10 @@ NAME with one rename, and the player is saved after that. Until then another nam
 Nobody is taken out of the game for being idle: that code is a comment.
 
 In `tw`: what it does before a start, `make-god` and `set-password`. In the Rust game:
-`Writable::install`. All of them put a save in place with `rules::install`, which flushes the file
-and the folder.
+`Writable::install`. All of them put a save in place with `rules::install`, which writes a new file
+and flushes it and the folder. `tw` does so also with a save that it finds whole in another file: the
+flush of that file can have failed before, and then a second one says that it went well although the
+bytes are lost (`bug_failed_flush_trusted`).
 
 What `save.spock` leaves out: a loss of power, which is in `install.spock`; a kill inside `DelChar`
 or inside a copy; and two characters at once. `eqlist.d`, mail, boards and corpses are not a

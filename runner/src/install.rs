@@ -1,9 +1,9 @@
 //! The files that [`rules::install`] works on. Nothing else in `tw` writes a save of a player where
 //! a server reads it.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, fchown};
 use std::path::{Path, PathBuf};
 
 use rules::install::{self, Disk, Failed, Installed};
@@ -15,6 +15,9 @@ pub struct Place {
     /// In a folder on the same disk. A save that is made by `tw`, or by the Rust server, is made
     /// right beside NAME.
     pub new: PathBuf,
+    /// Where the bytes were read from, if they are not new: NAME is as old as that file, and belongs
+    /// to whom it belonged. How old a save is decides whether a crash save takes its place.
+    pub from: Option<PathBuf>,
 }
 
 impl Place {
@@ -24,27 +27,45 @@ impl Place {
         Place {
             name: folder.join(name),
             new: folder.join(format!("{name}.tmp")),
+            from: None,
         }
     }
 
     /// `new` holds these bytes, and then it is NAME.
     pub fn install(&mut self, save: &[u8]) -> io::Result<Installed> {
-        self.told(|disk| install::install(disk, save))
-    }
-
-    /// `new` is there already, and becomes NAME.
-    pub fn put_in_place(&mut self) -> io::Result<Installed> {
-        self.told(install::put_in_place)
-    }
-
-    fn told(
-        &mut self,
-        install: impl FnOnce(&mut Place) -> Result<Installed, Failed<io::Error>>,
-    ) -> io::Result<Installed> {
-        install(self).map_err(|Failed { step, why }| {
+        install::install(self, save).map_err(|Failed { step, why }| {
             let what = format!("{step:?} for {}: {why}", self.name.display());
             io::Error::new(why.kind(), what)
         })
+    }
+
+    /// The new file has the permissions of the last one, or all that is known of the one that its
+    /// bytes were in.
+    fn dress(&self, new: &File) -> io::Result<()> {
+        let Some(from) = &self.from else {
+            return match fs::metadata(&self.name) {
+                Ok(last) => new.set_permissions(last.permissions()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e),
+            };
+        };
+        let from = fs::metadata(from)?;
+        give(new, &from)?;
+        new.set_permissions(from.permissions())?;
+        new.set_modified(from.modified()?)
+    }
+}
+
+/// `new` belongs to whom `from` belongs. Only root can give a file away: without that it belongs to
+/// whoever runs `tw`, as does each save that the server writes.
+fn give(new: &File, from: &Metadata) -> io::Result<()> {
+    let own = new.metadata()?;
+    if (own.uid(), own.gid()) == (from.uid(), from.gid()) {
+        return Ok(());
+    }
+    match fchown(new, Some(from.uid()), Some(from.gid())) {
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Ok(()),
+        done => done,
     }
 }
 
@@ -57,23 +78,18 @@ impl Disk for Place {
             _ => {}
         }
         // A save has the hash of a password in it.
-        let file = OpenOptions::new()
+        OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(&self.new)?;
-        match fs::metadata(&self.name) {
-            Ok(last) => file.set_permissions(last.permissions()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        }
+            .open(&self.new)
+            .map(drop)
     }
 
     fn write(&mut self, save: &[u8]) -> io::Result<()> {
-        OpenOptions::new()
-            .write(true)
-            .open(&self.new)?
-            .write_all(save)
+        let mut new = OpenOptions::new().write(true).open(&self.new)?;
+        new.write_all(save)?;
+        self.dress(&new)
     }
 
     fn flush(&mut self) -> io::Result<()> {
