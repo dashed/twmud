@@ -600,22 +600,33 @@ void Dismount(struct char_data *, struct char_data *, int);
 
 /* ---- An hour is the server's own: give_regens ---- */
 
+/* Whose hit points come back: only for them is the most asked with hit_limit. */
+static struct char_data *recovers;
 static int told_limit(struct char_data *ch)
 {
-    int most = hit_limit(ch);
-    event("limit");
-    printf(",%d,%d,%d", character(ch), GET_HIT(ch), most);
-    done();
-    return most;
+    recovers = ch;
+    return hit_limit(ch);
+}
+static int told_come_back(int has, int gain, int hours, int most)
+{
+    if (recovers) {
+        event("limit");
+        printf(",%d,%d,%d", character(recovers), has + gain * hours, most);
+        done();
+        recovers = 0;
+    }
+    return come_back(has, gain, hours, most);
 }
 
 #define hit_limit told_limit
+#define come_back told_come_back
 #define ban_list_element ban_list_element_for_resting
 #define special_affect_type special_affect_type_for_resting
 #define specialaffects specialaffects_for_resting
 #define attack_hit_type attack_hit_type_for_resting
 #include "periodic.c"
 #undef hit_limit
+#undef come_back
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
