@@ -62,3 +62,25 @@ fn a_room_behind_the_last_zone_is_refused() {
     assert!(log.contains("Room 109 is outside of any zone."), "{log}");
     assert!(output.status.success(), "{log}");
 }
+
+/// A `~` ends a text of a monster also when space stands behind it (patch 0086).
+#[test]
+fn space_may_stand_behind_the_end_of_a_text() {
+    let output = load(
+        "#1\nTown~\n9 30 2\nS\n$~\n",
+        ("#4\nwolf~\na wolf~\n", "#4\nwolf~\na wolf~ \n"),
+    );
+    let world = String::from_utf8_lossy(&output.stdout);
+    let field = |monster, name| {
+        let field = format!("first_mob\t{monster}\t{name}\t");
+        world.lines().find_map(|line| line.strip_prefix(&field))
+    };
+    for monster in [3, 4] {
+        assert_eq!(field(monster, "player.short_descr"), Some("a wolf"));
+        assert_eq!(
+            field(monster, "player.long_descr"),
+            Some("A wolf.\\x0a\\x0d")
+        );
+        assert_eq!(field(monster, "unreadable"), None);
+    }
+}

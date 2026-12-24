@@ -1,0 +1,57 @@
+End a monster's text at a ~ with space behind it.
+
+The texts of monsters and items end with a ~ at the end of a line.
+ss_fread did not see one with a space behind it, and took everything up
+to the next ~ into the text. The line after it then was no number, and
+the monster could not be made. A god who loads the receptionist of an
+inn (10210), whose record has "the receptionist~ ", got "Internal Errors
+Occured", and nothing else said why. It is the only such text in the
+shipped files, and no zone brings this monster.
+
+ss_fread now looks past space at the end of a line, as fread_string does
+for the texts of rooms. Every other monster and item is read as before.
+
+diff --git a/src/sstring.c b/src/sstring.c
+index 6c69af9..0f339e9 100755
+--- a/src/sstring.c
++++ b/src/sstring.c
+@@ -6,6 +6,7 @@
+ #endif
+ 
+ #include <string.h>
++#include <ctype.h>
+ 
+ #include "structs.h"
+ #include "utils.h"
+@@ -116,6 +117,7 @@ sstring_t* ss_fread(FILE* fp)
+     int		off;
+     char*	ptr;
+     int		len;
++    int		end;
+     
+     /* each line read grows by up to three bytes ("\n\r" and the
+        terminator), so leave room for them */
+@@ -126,9 +128,12 @@ sstring_t* ss_fread(FILE* fp)
+ 	while((len > 0) && (ptr[--len] == '\n'))
+ 	    ;
+ 
+-	if(ptr[len] == '~')
++	/* space after the '~' does not hide it, as in fread_string */
++	for(end = len ; (end > 0) && isspace((unsigned char) ptr[end]) ; end--)
++	    ;
++	if(ptr[end] == '~')
+ 	{
+-	    ptr[len] = 0;
++	    ptr[end] = 0;
+ 	    break;
+ 	}
+ 
+@@ -148,7 +153,7 @@ sstring_t* ss_fread(FILE* fp)
+ 		n = strlen(rest);
+ 		if((n > 0) && (rest[n - 1] != '\n') && !feof(fp))
+ 		    continue;		/* the middle of a long line */
+-		while((n > 0) && (rest[n - 1] == '\n'))
++		while((n > 0) && isspace((unsigned char) rest[n - 1]))
+ 		    n--;
+ 		if((n > 0) && (rest[n - 1] == '~'))
+ 		    break;
