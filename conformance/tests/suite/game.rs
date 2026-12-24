@@ -794,3 +794,21 @@ fn names_make_no_line_longer_than_there_is_room_for() {
     let test = "game::names_make_no_line_longer_than_there_is_room_for";
     three_in_a_room(test, change, scene);
 }
+
+/// Whoever typed a name of more than 100 words had the server write past the end of its list of
+/// them.
+#[test]
+fn a_name_may_have_as_many_words_as_a_line() {
+    let scene = |_: &mut Client, mortal: &mut Client, hearer: &mut Client| {
+        let many = ["a"; 120].join("-");
+        let seen = shown(mortal, &format!("look {many}"));
+        shown(mortal, "say Still here.");
+        let problems = [
+            lacks("You do not see that here.", &seen),
+            lacks("Still here.", &shown(hearer, "")),
+        ];
+        problems.into_iter().flatten().collect()
+    };
+    let test = "game::a_name_may_have_as_many_words_as_a_line";
+    three_in_a_room(test, |_, _| {}, scene);
+}

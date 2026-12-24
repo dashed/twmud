@@ -1,0 +1,49 @@
+Read no more of a typed name than there is, and all of it.
+
+isname() cuts a name into words and keeps where each begins, for 100 of
+them. A line has room for more: "look a-a-a-a" and so on, 126 times. From
+the 101st on they were written past the end, over whatever was there.
+There is room now for as many words as a text of this length can have. What
+is longer than its buffer, which nobody can type, is cut there.
+
+generic_find() with no word at all looked for the one that was left where it
+keeps them, often that of the command before. "fill" at a fountain, the spell
+"knock" and "noshout" call it so when nothing comes after them, and a god
+could so silence somebody whom they did not name. It finds nothing now.
+
+diff --git a/src/find.c b/src/find.c
+--- a/src/find.c
++++ b/src/find.c
+@@ -372,7 +372,7 @@
+ 	"\n" };
+   
+     int i;
+-    char name[256];
++    char name[256] = "";	/* stays so if there is no word at all */
+     bool found;
+   
+     found = FALSE;
+diff --git a/src/util_str.c b/src/util_str.c
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -235,14 +235,17 @@
+ 
+ int isname(const char *str, const char *namelist)
+ {
+-  char	*argv[100], *xargv[100];
++  /* a word takes two letters, its own and the one after it */
++  char	*argv[MAX_INPUT_LENGTH / 2], *xargv[MAX_INPUT_LENGTH / 2];
+   int	argc, xargc, i,j, exact;
+   static char	buf[MAX_INPUT_LENGTH], names[MAX_INPUT_LENGTH], *s;
+   
+-  strcpy(buf, str);
++  *buf = 0;
++  strncat(buf, str, sizeof(buf) - 1);
+   argc = split_string(buf, "- \t\n\r,", argv);
+   
+-  strcpy(names, namelist);
++  *names = 0;
++  strncat(names, namelist, sizeof(names) - 1);
+   xargc = split_string(names, "- \t\n\r,", xargv);
+   
+   s = argv[argc-1];

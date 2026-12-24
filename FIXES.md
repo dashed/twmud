@@ -152,6 +152,8 @@ them could have caused odd behaviour or a crash.
 | For a room above the last zone of the world files, the server read one place past the end of its list of zones when that was full, as it is with the 150 of the shipped world. No shipped room is there. | [0084](compat/0084-zone-of-a-room.patch) |
 | A corpse, coins and everything else that is made in the game are not in the list of kinds of items. `lock`, `unlock`, the pawnshop, mail and about twenty other places looked there for their number all the same, and read the memory in front of the list. If that was 0, a corpse was the key of any door whose key has the number 0. Now there is an entry that says "of no kind". | [0112](compat/0112-items-of-no-kind.patch) |
 | Before the save that it makes in a crash, the server tried whether the disk had room, and closed the file for that twice, which frees its memory twice. | It closes it once. | [0134](compat/0134-disk-tried-once.patch) |
+| When somebody typed a name of more than 100 words, such as `look a-a-a-a` and so on, the server wrote past the end of its list of words. | [0128](compat/0128-names-read-as-typed.patch) |
+| `fill` at a fountain, the spell `knock` and `noshout` with nothing after them looked for a name that was left in memory, often the one that somebody had typed before. A god could so silence somebody whom they did not name. | [0128](compat/0128-names-read-as-typed.patch) |
 
 ## Memory that was never given back
 
