@@ -3,11 +3,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ephyra::{Config, Source, cover};
+use ephyra::{Config, Source};
 
 use super::scene::{Hints, scene};
 use super::{GUARD, ROOM};
-use crate::reaches;
+use crate::{cover, reaches};
 use conformance::programs::both::both;
 use conformance::programs::host::Reached;
 use conformance::programs::play::{Owner, Request};
