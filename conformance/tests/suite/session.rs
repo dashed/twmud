@@ -34,6 +34,32 @@ fn writing(game: &mut Game, most: usize) -> u32 {
     client
 }
 
+// ---- The rig ----
+
+/// Two servers that begin with the same number go the same way, whenever they are started. Now and then
+/// a thing of a newcomer gets a name by chance.
+#[test]
+fn a_server_goes_the_same_way_at_any_time() {
+    let things = |mut game: Game| {
+        game.start_again(1);
+        let has = ('a'..='h').map(|letter| {
+            let client = game.make(&format!("mirabel{letter}"));
+            game.types(client, "1");
+            game.types(client, "inventory").text()
+        });
+        let has: Vec<String> = has.collect();
+        game.end();
+        has
+    };
+    let first = Game::start(Build::Normal);
+    // The clock of the machine shows another second then.
+    std::thread::sleep(std::time::Duration::from_millis(1_100));
+    let second = Game::start(Build::Normal);
+    let first = things(first);
+    assert!(first.iter().all(|has| has.contains("bread")), "{first:?}");
+    assert_eq!(things(second), first);
+}
+
 // ---- compat/0100 ----
 
 /// Each of these ended the server, or used memory that was not its own.
