@@ -162,7 +162,7 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
         adjusted.push(Adjustment::Trust);
     }
     let is_god = player.is_god();
-    let own = numbers(c, &player.hands, player.limit(c.race));
+    let own = numbers(c, player.limit(c.race));
 
     let (mut hit, mut mana, mut movement) = (c.points.hit, c.points.mana, c.points.movement);
     if hit <= 0 || mana <= 0 || movement <= 0 {
@@ -266,8 +266,8 @@ fn player(save: &Save) -> Player {
 }
 
 /// Their own numbers. Armor comes from the dexterity as it counts, saving throws and bonuses begin at
-/// 0, and the dice of the bare hands are 1 of 2 sides and what is added for good.
-fn numbers(c: &Saved, hands: &Hands, limit: Limit) -> Numbers {
+/// 0, and the dice of bare hands are 1 of 2 sides for everybody: see [`Hands`].
+fn numbers(c: &Saved, limit: Limit) -> Numbers {
     let abilities = &c.abilities;
     let mut numbers = Numbers {
         strength: Strength {
@@ -290,8 +290,8 @@ fn numbers(c: &Saved, hands: &Hands, limit: Limit) -> Numbers {
         hit_bonus: 0,
         damage_bonus: 0,
         saving_throws: [0; 5],
-        dice: 1_i8.wrapping_add(hands.dice as i8),
-        sides: 2_i8.wrapping_add(hands.sides as i8),
+        dice: 1,
+        sides: 2,
         guild: c.guild.number.into(),
     };
     let dexterity = CutAbilities::of(&numbers, limit).dexterity();

@@ -159,5 +159,11 @@ committed; with the patches applied some of them move by a few lines.
   takes another format, which older servers cannot read. And the game would
   have to be balanced for it: with the weight that is meant, the shield punch
   of a giant of level 50 throws 25 dice of up to 2,000 sides.
+- **Hands that a monk trained stay strong until the next login** when the monk
+  gains a level in another class (`advance_level`, `db.player.c:2180`): it
+  clears what the save has of them and not the dice in play. Two can meet
+  this: a monk to whom a god gave a second class, and whoever changes from
+  monk to another class. In the Rust server the dice in play are worked out
+  from what the save has, so there it is over at once, on purpose.
 - **`animate dead` and `possession` raise a corpse that belongs to the world**
   (`magic.c:3955, 4021`), as they never ask whose it is. Only read, not tried.

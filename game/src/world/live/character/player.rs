@@ -6,6 +6,7 @@ use rules::abilities::Limit;
 use super::super::{CharacterId, World};
 use super::Who;
 use crate::class::Class;
+use crate::effects::numbers::Numbers;
 use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth};
 use crate::save::{Aliases, LongText, Private, ShortText, Skills};
 
@@ -69,11 +70,23 @@ pub struct Home {
     pub rent: i32,
 }
 
-/// What is added to the dice of the bare hands and to their sides, for good.
+/// What is added to the dice of the bare hands and to their sides, for good. It counts whenever
+/// somebody asks for their [`Numbers`], so whoever trains them has only this to change.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Hands {
     pub dice: i32,
     pub sides: i32,
+}
+
+impl Hands {
+    /// The numbers of somebody whose hands are trained like this. The sums are bytes in the server.
+    pub(super) fn trained(self, own: Numbers) -> Numbers {
+        Numbers {
+            dice: own.dice.wrapping_add(self.dice as i8),
+            sides: own.sides.wrapping_add(self.sides as i8),
+            ..own
+        }
+    }
 }
 
 /// What players choose for themselves.
