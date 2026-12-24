@@ -29,7 +29,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
 diff --git a/src/db.object.c b/src/db.object.c
 --- a/src/db.object.c
 +++ b/src/db.object.c
-@@ -801,6 +801,7 @@
+@@ -799,6 +799,7 @@
      has_left(obj);
  }
  
@@ -37,7 +37,7 @@ diff --git a/src/db.object.c b/src/db.object.c
  struct obj_data *create_money( int amount )
  {
      struct obj_data *obj;
-@@ -809,7 +810,7 @@
+@@ -807,7 +808,7 @@
    
      if(amount<=0) {
  	log_msg("ERROR: Try to create negative money.");

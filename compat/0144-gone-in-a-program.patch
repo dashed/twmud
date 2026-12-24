@@ -20,10 +20,16 @@ in handler.c). From then on two rules hold.
 
 Who is gone is in nothing. The few functions that put somebody into a room, a
 fight, a group, an effect or a list of those who are hated, or an item into a
-room, an inventory, another item or on a body, do nothing for them. No blow or damage comes from them or
-reaches them, they do no command, and they die no second time. extract_char and
-extract_obj do nothing for them either: before, somebody was counted down and
-freed twice.
+room, an inventory, another item or on a body, do nothing for them. No blow or
+damage comes from them or reaches them, they do no command, and they die no
+second time. extract_char and extract_obj do nothing for them either: before,
+somebody was counted down and freed twice.
+
+Who writes on somebody or something that is gone writes on nothing, and is told
+so at once, as with patch 0121, and not when the memory goes back. A player who
+goes to the menu keeps theirs, and what is written there goes on. What else came
+with the memory is done at once, too: events end, and an item is not counted
+any more. The rest of it nobody sees.
 
 An item for somebody who is gone goes with them (nobody_gets). It was lost
 before, too: whoever comes back from the menu is read from their save again.
@@ -381,10 +387,19 @@ index b3e0416..b543568 100755
  	mob_index[rl].number++;
  
 diff --git a/src/db.object.c b/src/db.object.c
-index c080544..834fd2b 100755
+index c080544..6f06dab 100755
 --- a/src/db.object.c
 +++ b/src/db.object.c
-@@ -779,6 +779,9 @@ void extract_obj(struct obj_data *obj)
+@@ -524,8 +524,6 @@ void free_obj(struct obj_data *obj)
+ {
+     struct extra_descr_data *ptr, *next_one;
+ 
+-    obj_count--;
+-    
+     ss_free(obj->name);
+     ss_free(obj->description);
+     ss_free(obj->short_description);
+@@ -779,6 +777,9 @@ void extract_obj(struct obj_data *obj)
      } else if(obj->in_obj)
  	obj_from_obj(obj);	/* and its weight comes off all around it */
    
@@ -394,7 +409,7 @@ index c080544..834fd2b 100755
      array_delete(&object_list, obj);
  
      if(obj->corpse_timer)
-@@ -795,7 +798,7 @@ void extract_obj(struct obj_data *obj)
+@@ -795,7 +796,7 @@ void extract_obj(struct obj_data *obj)
      for( ; obj->contains; extract_obj(obj->contains)); 
      /* leaves nothing ! */
    
@@ -554,7 +569,7 @@ index 2f4489a..96b9df5 100755
  	       if(w->affected[j].location == APPLY_WEAPON_SPELL) {
  		    struct spell_info* spell;
 diff --git a/src/handler.c b/src/handler.c
-index 5d1fa96..303c9d6 100755
+index 5d1fa96..cab11f8 100755
 --- a/src/handler.c
 +++ b/src/handler.c
 @@ -28,6 +28,9 @@
@@ -587,7 +602,7 @@ index 5d1fa96..303c9d6 100755
    assert(pos>=0 && pos<MAX_WEAR);
    assert(!(ch->equipment[pos]));
    
-@@ -865,6 +874,106 @@ void update_char_objects( struct char_data *ch )
+@@ -865,6 +874,115 @@ void update_char_objects( struct char_data *ch )
  
  
  
@@ -644,19 +659,28 @@ index 5d1fa96..303c9d6 100755
 +{
 +    forget_char(ch);
 +    spevent_remove_all_char(ch);
++    stop_writing_in(ch, sizeof(*ch));
 +    keep_gone(ch, 0);
 +}
 +
 +/* The same for an item. From here on no program holds it. */
 +void has_left(struct obj_data *obj)
 +{
++    struct extra_descr_data *ed;
++
 +    obj->gone = TRUE;
++    obj_count--;
 +    Held::LetGo(obj);
 +
 +    /* what free_obj does about events */
 +    event_cancel(obj->sound_timer, 1);
 +    event_cancel(obj->corpse_timer, 1);
 +    obj->sound_timer = obj->corpse_timer = 0;
++
++    /* and about who writes on it */
++    stop_writing_in(obj, sizeof(*obj));
++    for (ed = obj->ex_description; ed; ed = ed->next)
++	stop_writing_in(ed, sizeof(*ed));
 +    keep_gone(0, obj);
 +}
 +
@@ -694,7 +718,7 @@ index 5d1fa96..303c9d6 100755
  /* Extract a ch completely from the world, and leave his stuff behind */
  void extract_char(struct char_data *ch)
  {
-@@ -874,6 +983,9 @@ void extract_char(struct char_data *ch)
+@@ -874,6 +992,9 @@ void extract_char(struct char_data *ch)
      struct descriptor_data *t_desc;
      int was_in, j;
    
@@ -704,7 +728,7 @@ index 5d1fa96..303c9d6 100755
      if (ch->followers || ch->master)
  	die_follower(ch);
  
-@@ -1009,7 +1121,7 @@ void extract_char(struct char_data *ch)
+@@ -1009,7 +1130,7 @@ void extract_char(struct char_data *ch)
      END_AITER(iter);
  	   
      /* pull the char from the list */
@@ -713,7 +737,7 @@ index 5d1fa96..303c9d6 100755
      
      GET_AC(ch) = 200;
    
-@@ -1022,11 +1134,11 @@ void extract_char(struct char_data *ch)
+@@ -1022,11 +1143,11 @@ void extract_char(struct char_data *ch)
  	if (ch->nr > -1)	/* if mobile */
  	    mob_index[ch->nr].number--;
  	mob_count--;

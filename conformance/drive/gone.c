@@ -8,7 +8,8 @@
  *
  *   come monster|item|player      things have the numbers 0, 1, ... in the order in which they come
  *   leave N                       with the pointer that it was made with, whatever became of it
- *   put N                         into a room, a fight, a group, an inventory and all else that there is
+ *   put N                         into a room, a fight, a group, an inventory and all else that there is, first
+ *                                 through all entrances together, and then each has to refuse by itself
  *   forget N                      the server forgets that it has left: a deliberate mistake
  *   enter N                       a player at the menu plays again
  *   begin new|old                 a program in the newer or older language begins. It gives one
@@ -133,6 +134,73 @@ static int items(void)
     return all;
 }
 
+static bool *is_told(struct thing *it)
+{
+    return it->kind == 'i' ? &((struct obj_data *)it->there)->gone_told
+                           : &((struct char_data *)it->there)->gone_told;
+}
+
+/* The name of the first entrance that does not refuse by itself whoever has left. An entrance
+   refuses if it says so, and nothing changes: nobody is hurt, no number is drawn, and nobody is
+   anywhere. Behind many of them comes another one that refuses, too, so that a gap would not show
+   in what becomes of them all together. */
+static const char *open_entrance(struct thing *it)
+{
+    struct obj_data *obj = (struct obj_data *)it->there, *loaf;
+    struct char_data *ch = (struct char_data *)it->there;
+    struct affected_type effect;
+    char smile[] = "smile";
+    const int before = items();
+    const int hits = herald->points.hit;
+
+#define ASK(entrance)                                                                        \
+    do {                                                                                     \
+        loaf = a_loaf();                                                                     \
+        *is_told(it) = FALSE;                                                                \
+        srandom(1);                                                                          \
+        const long first = random();                                                         \
+        srandom(1);                                                                          \
+        entrance;                                                                            \
+        const bool drew = random() != first;                                                 \
+        if (!loaf->gone) extract_obj(loaf);                                                  \
+        if (!*is_told(it) || drew || items() != before || herald->points.hit != hits || is_inside(it)) \
+            return #entrance;                                                                \
+    } while (0)
+
+    if (it->kind == 'i') {
+        ASK(obj_to_room(obj, ROOM));
+        ASK(obj_to_char(obj, herald));
+        ASK(equip_char(herald, obj, HOLD));
+        ASK(obj_to_obj(obj, loaf));
+        ASK(obj_to_obj(loaf, obj));
+        ASK(extract_obj(obj));
+        return 0;
+    }
+    memset(&effect, 0, sizeof effect);
+    effect.type = SPELL_BLESS;
+    effect.duration = 10;
+    effect.location = APPLY_NONE;
+    ASK(char_to_room(ch, ROOM));
+    ASK(set_fighting(ch, herald));
+    ASK(set_fighting(herald, ch));
+    ASK(hit(ch, herald, TYPE_UNDEFINED));
+    ASK(hit(herald, ch, TYPE_UNDEFINED));
+    ASK(damage(ch, herald, 1, TYPE_HIT));
+    ASK(damage(herald, ch, 1, TYPE_HIT));
+    ASK(add_follower(ch, herald, 0));
+    ASK(add_follower(herald, ch, 0));
+    ASK(AddHated(herald, ch));
+    ASK(AddFeared(herald, ch));
+    ASK(affect_to_char(ch, &effect));
+    ASK(obj_to_char(loaf, ch));
+    ASK(equip_char(ch, loaf, HOLD));
+    ASK(command_interpreter(ch, smile, 0));
+    ASK(die(ch));
+    ASK(extract_char(ch));
+    return 0;
+#undef ASK
+}
+
 /* All that puts somebody or something somewhere, with one who has left. An item that was
    for them goes with them. */
 static void put(struct thing *it)
@@ -168,6 +236,19 @@ static void put(struct thing *it)
         equip_char(ch, a_loaf(), HOLD);
     }
     it->got_items = items() != before;
+
+    const bool is_gone = it->kind == 'i' ? ((struct obj_data *)it->there)->gone
+                                         : ((struct char_data *)it->there)->gone;
+    if (!is_gone) return;
+    /* What the log has said so far is not to be changed by this. */
+    const int said_before = said;
+    const bool told_before = *is_told(it);
+    if (const char *open = open_entrance(it)) {
+        fprintf(stderr, "gone: %s does not refuse whoever has left\n", open);
+        it->got_items = 1;
+    }
+    said = said_before;
+    *is_told(it) = told_before;
 }
 
 static void state(void)

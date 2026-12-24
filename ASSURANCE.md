@@ -39,6 +39,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L3 | L5 | 4 |
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
+| A11 | Whoever has left the game is in nothing, and no program goes on with them | `World`, `game::program` | `programs` | L3 | L3 part | L5 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L3 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
@@ -259,6 +260,30 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 - **Must fail:** a length that is believed; a limit that is checked too late.
 - **Done when:** no reader in `game` indexes into bytes by itself.
 
+### A11 Whoever has left the game is in nothing, and no program goes on with them
+
+- **Ways around it:** in C++, whatever keeps a pointer while a program runs. Until the pulse is over
+  it can still read who is gone. Each function that would put them somewhere refuses and says so in
+  the log, and a pointer that is kept for longer only the sanitizers find. In Rust none into the
+  world: a handle of who is gone finds nothing (A4), and what would put them somewhere gives `Gone`.
+- **Where a handle is held over a step in Rust:** in `game::program` alone. There it is a variable,
+  what a function gives back, the monster or item that a program belongs to, those whom a loop still
+  has to come to, who and what a trigger is about while one program after the other hears of it,
+  and the last deed that a monster has seen. Each time that one of them is used, the world is asked
+  whether they are there. If not, they are nobody, or the trigger is over.
+- **Shown:** `spec/gone.spock` and `spec/programs.spock`, proved for any number of characters and
+  programs. The first drives the C++ server and asks each entrance by itself, the second drives
+  both servers. On a running C++ server 32 scenes take somebody out in the middle of a fight, a
+  spell or a command, and every test on a sanitized one fails on such a line in the log.
+- **Missing:** in Rust, that nobody can forget to ask: the functions of `game::program::World` trust
+  whoever calls them. `World` of the game is not behind that trait yet.
+- **Change:** those functions take a value that only the question gives, and that does not outlive
+  the next change of the world.
+- **How:** the compiler for the question, Lean for the handles (A4).
+- **Must fail:** an entrance that does not refuse; memory that goes back at once; a program that
+  still holds somebody.
+- **Done when:** a program that does not ask does not compile.
+
 ### B1 to B3
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
@@ -284,7 +309,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 2. A1, which is written and compared already.
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
-4. A8 to A10 with the parts that they belong to.
+4. A8 to A11 with the parts that they belong to.
 5. A2 with the program around the game, then B1 to B3.
 
 Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at

@@ -554,6 +554,11 @@ fn programs_stay_inside_their_buffers() {
             &["MPERR: Mob: 3009 missing an else or endif"],
         ),
         (
+            "two ifs without an end",
+            old_guard("if ispc($i)\nif ispc($n)\nsay a\n"),
+            &["MPERR: Mob: 3009 missing an else or endif"],
+        ),
+        (
             "a name later in the alphabet",
             old_guard("if name($n) != bert\nsay not bert\nendif\nsay end\n"),
             &["> say not bert", "> say end"],
