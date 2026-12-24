@@ -109,6 +109,8 @@ pub enum Event {
     /// An item does.
     Lost(Known),
     Move(Known, i64),
+    /// They follow this one from now on, or nobody if it is 0.
+    Follow(Known, Known),
     /// A monster leaves, and another one of its kind comes.
     Again(Known),
     Fire(Fire),
@@ -246,6 +248,7 @@ impl Display for Request {
                     Event::Gone(who) => write!(f, "gone {who}"),
                     Event::Lost(item) => write!(f, "lost {item}"),
                     Event::Move(who, room) => write!(f, "move {who} {room}"),
+                    Event::Follow(who, leader) => write!(f, "follow {who} {leader}"),
                     Event::Again(who) => write!(f, "again {who}"),
                     Event::Fire(fire) => write!(f, "{fire}"),
                 }

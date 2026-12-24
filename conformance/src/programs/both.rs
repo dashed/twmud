@@ -1,6 +1,7 @@
 //! Plays a history on the C++ server and in Rust, and compares.
 
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::ops::{Deref, DerefMut};
+use std::sync::{Condvar, Mutex};
 
 use crate::compile::Build;
 use crate::{repo, world};
@@ -22,12 +23,69 @@ pub struct Both {
     pub problems: Problems,
 }
 
-/// One for the whole suite: the server takes seconds to load.
-pub fn both() -> MutexGuard<'static, Both> {
-    static BOTH: OnceLock<Mutex<Both>> = OnceLock::new();
-    let both = BOTH.get_or_init(|| Mutex::new(Both::start()));
-    // A failed comparison leaves it as it was: each history has a process of its own.
-    both.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+/// So many at most in one run of the suite: a server takes seconds to load, and each has the whole
+/// world in memory.
+const MOST: usize = 3;
+
+struct Pool {
+    free: Vec<Both>,
+    started: usize,
+}
+
+static POOL: Mutex<Pool> = Mutex::new(Pool {
+    free: Vec::new(),
+    started: 0,
+});
+static GIVEN_BACK: Condvar = Condvar::new();
+
+/// One of those that the tests share, until this is dropped.
+pub struct Shared(Option<Both>);
+
+/// Waits until one is free.
+pub fn both() -> Shared {
+    let mut pool = POOL.lock().unwrap();
+    loop {
+        if let Some(both) = pool.free.pop() {
+            return Shared(Some(both));
+        }
+        if pool.started < MOST {
+            pool.started += 1;
+            drop(pool);
+            let mut shared = Shared(None);
+            shared.0 = Some(Both::start());
+            return shared;
+        }
+        pool = GIVEN_BACK.wait(pool).unwrap();
+    }
+}
+
+impl Deref for Shared {
+    type Target = Both;
+
+    fn deref(&self) -> &Both {
+        self.0.as_ref().unwrap()
+    }
+}
+
+impl DerefMut for Shared {
+    fn deref_mut(&mut self) -> &mut Both {
+        self.0.as_mut().unwrap()
+    }
+}
+
+impl Drop for Shared {
+    /// Also after a failed comparison, which leaves it as it was: each history has a process of its
+    /// own.
+    fn drop(&mut self) {
+        let mut pool = POOL.lock().unwrap();
+        match self.0.take() {
+            Some(both) => pool.free.push(both),
+            // It did not start. Nobody has to wait for it.
+            None => pool.started -= 1,
+        }
+        drop(pool);
+        GIVEN_BACK.notify_one();
+    }
 }
 
 impl Both {

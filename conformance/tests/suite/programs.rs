@@ -200,6 +200,26 @@ fn a_program_goes_on_when_somebody_has_left() {
             Request::When(1, Event::Move(2, 3005)),
         ],
     );
+    let to_all_who_follow = r#">speech_prog(any, me=$t, who=$n) {
+ ForEachMobInGroup("other", who) {
+  [
+   say hello $other
+  ]
+ }
+}
+"#;
+    // Both follow anna, and the next one stops as the first is greeted.
+    let mut group = guard(to_all_who_follow);
+    group.splice(
+        3..3,
+        [
+            Request::Mob(OTHER_GUARD, ROOM),
+            Request::Mob(OTHER_GUARD, ROOM),
+            Request::Set(3, "master", "2".into()),
+            Request::Set(4, "master", "2".into()),
+            Request::When(1, Event::Follow(3, 0)),
+        ],
+    );
     let nested = r#">speech_prog(hi, me=$t) {
  [
   say hi
@@ -366,6 +386,11 @@ fn a_program_goes_on_when_somebody_has_left() {
             &["> say hello trandor", "> say hello morgue"],
         ),
         (
+            "the next one follows nobody any more",
+            group,
+            &["> say hello trandor"],
+        ),
+        (
             "a program within a program",
             answers,
             &["> say hi", "heard", "4"],
@@ -409,7 +434,11 @@ fn a_program_ends() {
                   }\n Log(\"after\")\n}\n";
     let grows = ">speech_prog(any, me=$t) {\n %x = \"0123456789\"\n %n = 0\n While(n < 30) {\n  \
                  %x += x\n  %n += 1\n }\n Log(Str(StrLen(x)))\n [\n  say $x\n ]\n}\n";
-    let histories = [recursive, rounds, grows].map(guard);
+    // Each round starts another function, and they do too much only all together.
+    let calls = ">speech_prog(any, me=$t) {\n %i = 0\n While(i < 40) {\n  %i += 1\n  %j = 0\n  \
+                 While(j < 1000) {\n   %j = more(j)\n  }\n }\n Log(\"after\")\n}\n\
+                 >more(n) {\n return n + 1\n}\n";
+    let histories = [recursive, rounds, grows, calls].map(guard);
     rust_does_the_same(histories.iter());
     let mut original = sanitized();
     let mut play = |text: &str| {
@@ -430,6 +459,10 @@ fn a_program_ends() {
             "Over 10000 iterations on a while loop! Check code for logic errors! (speech_prog)",
             "A program and what it started did 100000 steps: they end",
         ]
+    );
+    assert_eq!(
+        play(calls),
+        ["A program and what it started did 100000 steps: they end"]
     );
     let said = play(grows);
     assert_eq!(said[0], "1023");

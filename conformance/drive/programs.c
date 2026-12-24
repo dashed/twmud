@@ -686,6 +686,13 @@ static void vanish(struct char_data *ch)
     forget_who_is_gone();
 }
 
+/* Nobody if there is no leader. */
+static void now_follows(struct char_data *ch, struct char_data *leader)
+{
+    if (ch->master) stop_follower(ch);
+    if (leader) add_follower(ch, leader, 0);
+}
+
 static void happen(char *line)
 {
     char *copy = strdup(line), *before = rest_of_line, *what = strtok_r(copy, " \n", &rest_of_line);
@@ -704,6 +711,9 @@ static void happen(char *line)
             watched(room);
             char_from_room(ch);
             char_to_room(ch, room);
+        } else if (!strcmp(what, "follow")) {
+            struct char_data *leader = character(number_word());
+            now_follows(ch, leader == ch ? 0 : leader);
         } else if (!strcmp(what, "again")) {
             int nr = ch->nr;
             long room = ch->in_room;
@@ -1023,10 +1033,7 @@ static void set_field(struct char_data *ch, const char *what, char *value)
     else if (!strcmp(what, "mpstate")) ch->player.mpstate = n;
     else if (!strcmp(what, "qnum")) ch->player.qnum = n;
     else if (!strcmp(what, "fighting")) ch->specials.fighting = character(n);
-    else if (!strcmp(what, "master")) {
-        if (ch->master) stop_follower(ch);
-        add_follower(ch, character(n), 0);
-    }
+    else if (!strcmp(what, "master")) now_follows(ch, character(n));
     else if (!strcmp(what, "hates")) {
         ch->hatefield |= HATE_RACE;
         ch->hates.race = n;

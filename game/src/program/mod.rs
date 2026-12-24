@@ -25,7 +25,7 @@
 //! Both are counted in one place, in the [`Programs`] themselves, for both languages together. So
 //! there are no two of the same [`Programs`], which would each have a limit of their own:
 //!
-//! ```compile_fail,E0599
+//! ```compile_fail,E0277
 //! # use game::program::Programs;
 //! fn another(programs: &Programs) -> Programs {
 //!     Programs::clone(programs)

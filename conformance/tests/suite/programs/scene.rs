@@ -6,7 +6,7 @@ use ephyra::Source;
 use game::world::template;
 
 use super::{GUARD, OTHER_GUARD, ROOM};
-use conformance::programs::play::{Event, Fire, Known, Owner, Place, Request};
+use conformance::programs::play::{Event, Fire, Hex, Known, Owner, Place, Request};
 use conformance::programs::tables::Tables;
 
 const LOAF: i64 = 3010;
@@ -15,6 +15,10 @@ const LOAF: i64 = 3010;
 #[derive(Clone, Debug, Default)]
 pub struct Hints {
     pub words: Vec<String>,
+    /// What the triggers wait for: the command that somebody has to type, or what they have to say.
+    pub heads: Vec<String>,
+    /// The names of the variables that the programs leave with somebody.
+    pub variables: BTreeSet<String>,
     pub monsters: Vec<i64>,
     pub items: Vec<i64>,
     pub rooms: Vec<i64>,
@@ -45,6 +49,19 @@ impl Hints {
         }
     }
 
+    /// An item that has all these names, as `letter-mr-i-dury`, if there is one.
+    fn called(&mut self, tables: &Tables, names: &str) {
+        let has_all = |item: &str| {
+            let has: BTreeSet<&str> = item.split(' ').collect();
+            names.split('-').all(|name| has.contains(name))
+        };
+        let found = tables
+            .items
+            .iter()
+            .find(|(_, item)| has_all(&String::from_utf8_lossy(item)));
+        self.items.extend(found.map(|(number, _)| *number));
+    }
+
     pub fn script(&mut self, tables: &Tables, script: &template::Script) {
         for function in &script.functions {
             let head = function.parameters.to_string();
@@ -55,9 +72,19 @@ impl Hints {
             let words = head
                 .split(',')
                 .map(|word| word.trim().trim_matches('"').to_owned());
-            self.words
-                .extend(words.filter(|word| !word.contains('=') && !word.is_empty()));
+            let words = words.filter(|word| !word.contains('=') && !word.is_empty());
+            let words: Vec<String> = words.collect();
+            match &*function.name.to_string().to_lowercase() {
+                "give_prog" => words.iter().for_each(|names| self.called(tables, names)),
+                "command_prog" | "speech_prog" => self.heads.extend(words.first().cloned()),
+                _ => {}
+            }
+            self.words.extend(words);
             let code = function.code.to_string();
+            for call in code.split("Var(").skip(1) {
+                let name = call.split('"').nth(1).unwrap_or_default();
+                self.variables.insert(name.to_owned());
+            }
             let texts = code.split('"').skip(1).step_by(2);
             self.words
                 .extend(texts.filter(|text| text.len() < 30).map(String::from));
@@ -190,7 +217,18 @@ pub fn scene(
     ));
     history.push(Request::Pulse(g.int(0..200)));
     for _ in 0..g.int(0..8) {
-        history.push(field(g, &there.characters));
+        history.push(field(g, &there.characters, hints));
+    }
+    for name in &hints.variables {
+        if g.bool_with(0.6) {
+            let who = *g.pick(&there.characters);
+            let value = match g.int(0..4) {
+                0 => format!("0:{}", g.int(0..5)),
+                1 => format!("2:{}", g.pick(&there.characters)),
+                _ => format!("1:{}", Hex(some(g, &hints.words, "red".into()).as_bytes())),
+            };
+            history.push(Request::Variable(format!("c{who}"), name.clone(), value));
+        }
     }
     for _ in 0..g.int(1..5) {
         let at = *g.pick(&[1, 1, 1, 2, 2, 3, 4, 7]);
@@ -204,7 +242,7 @@ pub fn scene(
 }
 
 /// Something that somebody is like.
-fn field(g: &mut Source, characters: &[Known]) -> Request {
+fn field(g: &mut Source, characters: &[Known], hints: &Hints) -> Request {
     let who = *g.pick(characters);
     let (what, value) = match g.int(0..15) {
         0 => ("aff", *g.pick(&[0, 2, 0x4000, 0x20000, 0x40_0000, 1 << 18])),
@@ -220,7 +258,10 @@ fn field(g: &mut Source, characters: &[Known]) -> Request {
         10 => ("qnum", g.int(0..5)),
         11 => ("fighting", *g.pick(characters)),
         12 => ("hunting", g.int(0..2)),
-        13 => ("home", *g.pick(&[3001, 0, 16100])),
+        13 => {
+            let usual = *g.pick(&[3001, 0, 16100]);
+            ("home", some(g, &hints.rooms, usual))
+        }
         _ => {
             let leader = *g.pick(characters);
             if leader == who {
@@ -234,13 +275,23 @@ fn field(g: &mut Source, characters: &[Known]) -> Request {
 
 fn event(g: &mut Source, there: &There, hints: &Hints, room: i64) -> Event {
     let who = *g.pick(&there.characters);
-    match g.int(0..6) {
+    match g.int(0..7) {
         0 => Event::Gone(who),
+        6 => Event::Follow(who, *g.pick(&there.characters)),
         1 if !there.items.is_empty() => Event::Lost(*g.pick(&there.items)),
         2 => Event::Move(who, some(g, &hints.rooms, 3005)),
         3 => Event::Move(who, room),
         4 => Event::Again(there.characters[0]),
         _ => Event::Fire(fire(g, Owner::Mob, there, hints)),
+    }
+}
+
+/// What a player has to say or type for a program to begin, most often.
+fn awaited(g: &mut Source, hints: &Hints) -> String {
+    if hints.heads.is_empty() || g.bool_with(0.4) {
+        words(g, hints)
+    } else {
+        g.pick(&hints.heads).clone()
     }
 }
 
@@ -312,7 +363,7 @@ fn fire(g: &mut Source, owner: Owner, there: &There, hints: &Hints) -> Fire {
             } else {
                 "speech2"
             };
-            Fire::Said(name, who, words(g, hints))
+            Fire::Said(name, who, awaited(g, hints))
         }
         (_, "command_prog") => {
             let name = match owner {
@@ -320,7 +371,7 @@ fn fire(g: &mut Source, owner: Owner, there: &There, hints: &Hints) -> Fire {
                 Owner::Object => "ocommand",
                 _ => "rcommand",
             };
-            Fire::Typed(name, who, words(g, hints), words(g, hints))
+            Fire::Typed(name, who, awaited(g, hints), words(g, hints))
         }
         (Owner::Object, "rand_prog") => Fire::All("orandom"),
         (Owner::Room, _) => Fire::All("rrandom"),
