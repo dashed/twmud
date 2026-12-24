@@ -17,6 +17,7 @@ use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
+use game::world::live::player::Player;
 use game::world::live::{
     Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, ItemId, Newcomer, Place,
     World,
@@ -218,7 +219,8 @@ impl Rust {
             energy: Energy::new(200, 100),
             ..somebody(&mut world)
         };
-        let (who, other) = (world.enter_player(new.clone()), world.enter_player(new));
+        let mut enter = |new| world.enter_player(new, Player::default());
+        let (who, other) = (enter(new.clone()), enter(new));
         let mut new = Rust {
             world,
             who,
@@ -266,10 +268,11 @@ impl Rust {
     pub fn enter(&mut self, left: Left, away: i64) {
         let mut effects = Effects::of_save(&left.effects);
         effects.was_away(away);
-        self.who = self.world.enter_player(Newcomer {
+        let newcomer = Newcomer {
             causes: Causes::new(left.own, left.own_flags, effects),
             ..left.who
-        });
+        };
+        self.who = self.world.enter_player(newcomer, Player::default());
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);

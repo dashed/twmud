@@ -376,7 +376,7 @@ static void state(void)
            (long)ch->points.max_move);
     printf(" %d %d %d", GET_AC(ch), ch->points.hitroll, ch->points.damroll);
     for (int i = 0; i < 5; i++) printf(" %d", ch->specials.apply_saving_throw[i]);
-    printf(" %d %d %d", ch->specials.damnodice, ch->specials.damsizedice, ch->in_guild);
+    printf(" %d %d %d", ch->specials.damnodice, ch->specials.damsizedice, shown_guild(ch));
     printf(" %lu %lu %u %u %u\n", (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
            (unsigned)ch->immune, (unsigned)ch->M_immune, (unsigned)ch->susc);
     printf("skills");

@@ -1,0 +1,143 @@
+//! What only a player has: all that a save holds of them besides what every
+//! [`Character`](super::Character) has.
+
+use super::super::{CharacterId, World};
+use super::Who;
+use crate::class::Class;
+use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth};
+use crate::save::{Aliases, LongText, Private, ShortText, Skills};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Player {
+    /// The name that they log in with. It says whose file a save is, so it is this one that a save has,
+    /// and not the name in [`About`](super::About), which anybody may write. Nothing changes it yet: a
+    /// god can (`do_string` in modify.c), and their old file has to go then.
+    pub name: LongText,
+    pub title: LongText,
+    pub account: Account,
+    pub learned: Learned,
+    pub home: Home,
+    pub hands: Hands,
+    pub settings: Settings,
+    pub guild: GuildRank,
+    pub youth: Youth,
+    /// Of other players, and by them.
+    pub kills: Kills,
+    pub rank: Rank,
+}
+
+/// How somebody comes into the game.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Account {
+    pub password: Private,
+    /// Where they play from.
+    pub host: Private,
+    /// In seconds, up to [`logon`](Account::logon).
+    pub played: i32,
+    /// Since when they play now, or when they were saved for the last time, in seconds since 1970.
+    pub logon: i64,
+    /// How often their line dropped.
+    pub dropped: i32,
+    /// Whether the character may be deleted.
+    pub deletion: i16,
+}
+
+/// What they are and know. Effects and worn items can add to a skill, which is not in here: see
+/// [`skill`](crate::effects::numbers::skill).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Learned {
+    /// A bit for each class.
+    pub classes: u16,
+    /// The highest level that they ever had in each. What they have now is in
+    /// [`Life`](super::Life).
+    pub highest: [u8; 16],
+    /// What a save has as levels of the five classes that there are not.
+    pub of_no_class: [u8; 16 - Class::ALL.len()],
+    pub skills: Skills,
+    /// How often they can still practice.
+    pub practices: i8,
+    pub tongues: Tongues,
+    /// The rule by which hit points grow: 1 or 2.
+    pub hit_point_rule: i32,
+    pub hero: i32,
+    /// The last death, which can be undone.
+    pub death: Option<Death>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Home {
+    /// The number of the town that they come from.
+    pub town: i32,
+    /// Where they left the game: the number of a room, or -2 for no inn.
+    pub room: i32,
+    /// What the inn asked for the last time.
+    pub rent: i32,
+}
+
+/// What is added to the dice of the bare hands and to their sides, for good.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Hands {
+    pub dice: i32,
+    pub sides: i32,
+}
+
+/// What players choose for themselves.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settings {
+    /// `PLR_*` in structs.h.
+    pub flags: u64,
+    pub prompt: ShortText,
+    /// Those that they do not listen to.
+    pub channels: i32,
+    /// The hit points at which they flee.
+    pub wimpy: i16,
+    pub aliases: Aliases,
+}
+
+/// What they are in their guild, which itself is one of their
+/// [`Numbers`](crate::effects::numbers::Numbers).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GuildRank {
+    pub level: i8,
+    pub papers: GuildPapers,
+}
+
+/// What only gods have.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rank {
+    /// 0 for a mortal.
+    pub trust: i8,
+    /// The level from which others see them.
+    pub invisible: i8,
+    pub god: God,
+    /// The kinds of messages that they read.
+    pub log: i64,
+    pub poofs: Poofs,
+}
+
+impl World {
+    /// The server does two things with somebody whom it saves. The time that they have played is
+    /// counted from `now` on, in seconds since 1970. And a flag that something of theirs gives,
+    /// and that was taken away, is back. False if they are gone, or no player.
+    pub(crate) fn was_saved(&mut self, who: CharacterId, now: i64) -> bool {
+        let Some(character) = self.characters.get_mut(who) else {
+            return false;
+        };
+        let Who::Player(player) = &mut character.who else {
+            return false;
+        };
+        let account = &mut player.account;
+        account.played = account.played.wrapping_add((now - account.logon) as i32);
+        account.logon = now;
+        if let Some(mut effects) = self.effects_mut(who) {
+            effects.saved();
+        }
+        true
+    }
+}
+
+impl Player {
+    pub fn is_god(&self) -> bool {
+        self.rank.trust != 0
+    }
+}

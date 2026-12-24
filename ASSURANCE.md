@@ -46,6 +46,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B4 | The date follows from the time alone, so that a restart keeps it | `calendar` | `calendar` | L3 | L5 | L5 | done |
 | B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
+| B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -125,9 +126,14 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 - **Ways around it:** none known in `game::save`: reader and writer go through the file by one
   description, and only a `Writable` has bytes for a file: a save that was read exactly, or whose
-  losses somebody accepted, with the notes in hand. The step from a save to the live character is not
-  there yet; what comes out of the game will have to be a `Writable`, too.
-- **Shown:** Kani proves the lengths and places; generated saves go through both servers.
+  losses somebody accepted, with the notes in hand, or that `game::player` made of somebody in the
+  world. `player::enter` takes the save away, so nobody has an old one while they play, and the name
+  of the file stays with the player, whatever is written into the name that others see. What the
+  compiler does not stop: a new character is made with `World::enter_player`, and so could be a
+  second one of somebody who has a save. Who may come in is for the sessions.
+- **Shown:** Kani proves the lengths and places; generated saves go through both servers, into the
+  game and back. `spec/logins.spock` is proved for any number of items and spells, and spock has both
+  servers do its steps, also one after the other.
 - **Missing:** `read(write(s)) = s` for a save of any size; that `read` ends and never panics,
   whatever the bytes; the way to the live character and back.
 - **Change:** none in `game::save`. The way back from the game gives a `Writable`.
@@ -266,7 +272,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   it can still read who is gone. Each function that would put them somewhere refuses and says so in
   the log, and a pointer that is kept for longer only the sanitizers find. In Rust none into the
   world: a handle of who is gone finds nothing (A4), and what would put them somewhere gives `Gone`.
-- **Where a handle is held over a step in Rust:** in `game::program` alone. There it is a variable,
+- **Where a trigger of `game::program` holds a handle over a step:** in a variable,
   what a function gives back, the monster or item that a program belongs to, those whom a loop still
   has to come to, who and what a trigger is about while one program after the other hears of it,
   and the last deed that a monster has seen. Each time that one of them is used, the world is asked
@@ -284,7 +290,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   still holds somebody.
 - **Done when:** a program that does not ask does not compile.
 
-### B1 to B3
+### B1 to B3, and B7
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
@@ -301,6 +307,18 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   into a room, `AffRoomContDark` in db.relate.c. `World::enter` does not do it yet, and the histories
   keep away from it.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
+- **B7** Only `Zones` makes the timer of a zone, and it takes it back for one turn. It keeps a reset
+  that has begun until it is over: nobody else can have one, and what somebody leaves halfway comes
+  with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
+  and hours, and both servers driven by it; every shipped zone compared, command by command. Kani
+  proves the limit and the clock of one zone on the code.
+  Ways around it: `World::enter` lets a mortal into a swept zone if nobody asks `Zones::visit` first;
+  `World::new_monster` and `making::varied_item` make somebody or something without asking for a
+  limit, beside `newcomers`; and whoever gets a `Waiting` from the heart and drops it takes the zone
+  its timer. Missing for L5: that a zone has one timer or grows, for all zones and any history, on
+  the code; this needs `Timers` in `rules`.
+  The C++ side runs `boot_db` itself up to the last zone, but without players, help, socials and
+  special procedures.
 
 ## Order
 
@@ -310,7 +328,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
 4. A8 to A11 with the parts that they belong to.
-5. A2 with the program around the game, then B1 to B3.
+5. A2 with the program around the game, then B1 to B3, and B7.
 
 Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at
 L4 with Kani for its small rules, and this file says so.

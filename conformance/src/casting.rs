@@ -16,7 +16,9 @@ use game::spells::target::{Aim, Around, Target, Where};
 use game::telling::{Attention, Connections, Noticed};
 use game::world::code::Sex;
 use game::world::flags::{MonsterFlags, RoomFlags};
-use game::world::live::{CharacterId, Counting, Item, ItemId, Life, Newcomer, RoomId, World};
+use game::world::live::{
+    CharacterId, Counting, Item, ItemId, Life, Newcomer, Player, RoomId, World,
+};
 use game::world::number::{ItemNumber, RoomNumber};
 use rules::position::Position;
 use serde_json::Value;
@@ -445,7 +447,7 @@ impl<'a> Ours<'a> {
             let mut one = Newcomer::from(pattern.clone());
             one.about.short_description = name.into();
             one.life = Life::new(1, position.into(), 0, Levels::one(Class::Warrior, 1));
-            let one = world.enter_player(one);
+            let one = world.enter_player(one, Player::default());
             let room = world.find_room(RoomNumber(room)).unwrap();
             world.enter(one, room).unwrap();
             one

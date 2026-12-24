@@ -12,6 +12,7 @@ use game::effects::change::Flags;
 use game::random::Random;
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, RoomFlags};
+use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
 use game::world::live::{CharacterId, Counting, ItemId, RoomId};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
@@ -487,9 +488,8 @@ impl Ours {
             Step::Character { monster, room } => {
                 let mut new = self.world.new_monster(MONSTER, &mut Lowest).unwrap();
                 if !monster {
-                    // Nothing makes a player yet.
                     let (body, _) = self.world.remove_character(new).unwrap();
-                    new = self.world.enter_player(body.into());
+                    new = self.world.enter_player(body.into(), Player::default());
                 }
                 set_flags(&mut self.world, new, AffectFlags::default());
                 if let Some(room) = room {

@@ -1,0 +1,656 @@
+//! A player who logs in, is saved and leaves, in the C++ server and in `game::player`.
+
+use std::fs;
+
+use conformance::compile::{Build, driver};
+use conformance::playable::{character, item, named, plain_character};
+use conformance::players::{Tables, lines};
+use conformance::repo;
+use conformance::save::{Affect, Object, Save};
+use conformance::saved::{Server, plain};
+use conformance::server;
+use conformance::world::files;
+use ephyra::Source;
+use game::effects::change::Flags;
+use game::player::{Adjustment, AnotherName, Departed, Entered, enter, leave, save};
+use game::save::Writable;
+use game::world::flags::AffectFlags;
+use game::world::live::{CharacterId, World};
+use game::world::number::ItemNumber;
+use game::world::template;
+use game::world::text::Text;
+
+use crate::saved::{LEFT, NAME, damage, damaged};
+use crate::world::live::Lowest;
+use crate::{cover, reaches, spock_test};
+
+/// Two logins, in both servers, from the same file: what is in the game after each login and after a
+/// save, in every field, and every byte that is written by the save and when they leave. As the bytes
+/// are the same, each server reads what the other wrote.
+struct Both {
+    files: server::World,
+    server: Server,
+    tables: Tables,
+    /// Nobody and nothing is in it between two cases.
+    world: World,
+}
+
+impl Both {
+    fn start() -> Both {
+        let files_of_server = server::World::new("saved");
+        let mut server = Server::start(&files_of_server, Build::Normal);
+        let tables = Tables::of(&mut server);
+        let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+        Both {
+            files: files_of_server,
+            server,
+            tables,
+            world: World::new(loaded.definitions),
+        }
+    }
+
+    /// What the first login changed. Nothing if the file is refused.
+    fn compare(&mut self, first: &[u8]) -> Option<Vec<Adjustment>> {
+        let (mut file, _) = game::save::read(first).ok()?.accept_losses();
+        fs::write(self.files.save_path(NAME), first).unwrap();
+        let mut adjustments = None;
+        for (cycle, time) in [LEFT.1, LEFT.1 + 1_000].into_iter().enumerate() {
+            let entered = enter(
+                &mut self.world,
+                NAME.as_bytes(),
+                file,
+                &self.tables,
+                &mut Lowest,
+            );
+            let Entered {
+                who,
+                adjustments: now,
+            } = match entered {
+                Ok(entered) => entered,
+                Err(AnotherName) => {
+                    let there = self.server.login(NAME).unwrap();
+                    assert!(there[0].starts_with("refused"), "{there:?}");
+                    return None;
+                }
+            };
+            adjustments.get_or_insert(now);
+            let there = self.server.login(NAME).unwrap();
+            self.is_same(there, who, &format!("login {cycle}"));
+
+            let there = self.server.save(LEFT.0, time).unwrap();
+            let saved = save(&mut self.world, who, LEFT.0, time.into()).unwrap();
+            self.is_same(there, who, &format!("save {cycle}"));
+            self.is_written(&saved.save, &format!("save {cycle}"));
+
+            assert_eq!(self.server.leave(LEFT.0, time).unwrap(), ["left"]);
+            let Departed {
+                saved,
+                followers,
+                rider,
+            } = leave(&mut self.world, who, LEFT.0, time.into()).unwrap();
+            assert_eq!((followers, rider), (Vec::new(), None));
+            self.is_written(&saved.save, &format!("leaving {cycle}"));
+            assert_eq!(
+                self.world.characters().count() + self.world.items().count(),
+                0
+            );
+            assert_eq!(self.world.check(), Vec::<String>::new());
+            file = saved.save;
+        }
+        adjustments
+    }
+
+    fn is_same(&self, there: Vec<String>, who: CharacterId, when: &str) {
+        let here = lines(&self.world, who);
+        assert_eq!(first_other(&there[1..], &here), None, "{when}");
+    }
+
+    fn is_written(&self, save: &Writable, when: &str) {
+        let there = fs::read(self.files.save_path(NAME)).unwrap();
+        let here = save.to_bytes().unwrap();
+        if there != here {
+            let fields = |file| format!("{:#?}", Save::decode(file));
+            let (there, here) = (fields(&there), fields(&here));
+            let other = there.lines().zip(here.lines()).enumerate();
+            let other = other.filter(|(_, (there, here))| there != here);
+            panic!("{when}: {:?}", other.take(9).collect::<Vec<_>>());
+        }
+    }
+
+    /// How many items of this kind each server believes to exist.
+    fn count(&mut self, kind: i32) -> (i32, i32) {
+        let here = self.world.item_count(ItemNumber(kind));
+        (self.server.count(kind), here.unwrap().all())
+    }
+
+    fn stop(self) {
+        drop(self.server);
+        self.files.delete();
+    }
+}
+
+#[test]
+fn a_player_enters_and_leaves_as_in_the_cpp_server() {
+    let mut both = Both::start();
+    let outcomes = ["refused", "changed at the login", "as in the save"];
+    reaches(&outcomes, 300, damaged(), |(save, change)| {
+        let adjustments = both.compare(&damage(&named(save, NAME), change));
+        cover(adjustments.is_none(), "refused");
+        cover(
+            adjustments.as_ref().is_some_and(|all| all.is_empty()),
+            "as in the save",
+        );
+        cover(
+            adjustments.is_some_and(|all| !all.is_empty()),
+            "changed at the login",
+        );
+    });
+    both.stop();
+}
+
+/// Generated characters hardly ever meet each entry of a table, so here is each of them: what an
+/// effect and an item can change, by a little and by more than there is room for, on a strength of
+/// 18, and on people of each sex, race and dexterity; and each place to wear something.
+#[test]
+fn each_table_is_that_of_the_cpp_server() {
+    let mut both = Both::start();
+    let mut same = |change: &dyn Fn(&mut Save)| {
+        let mut save = plain_character(NAME);
+        change(&mut save);
+        both.compare(&save.encode()).unwrap()
+    };
+    for to in 0..=255 {
+        for by in [-3, 200, i32::MIN] {
+            same(&|save| {
+                save.abilities[..2].copy_from_slice(&[18, 40]);
+                save.sex = (by & 1) as u8 + 1;
+                save.skills = vec![(20, 1); 490];
+                let effect = |duration, modifier| Affect {
+                    kind: 7,
+                    duration,
+                    modifier,
+                    location: to,
+                    bitvector: by | 0x40,
+                };
+                save.guild = 7;
+                save.affects = vec![effect(3, by), effect(0, 5), effect(-1, 9)];
+            });
+            same(&|save| {
+                save.abilities[..2].copy_from_slice(&[17, 0]);
+                save.guild = 7;
+                save.objects = vec![item(1, 5), item(2, 6)];
+                save.objects[0].affects[1] = (i16::from(to as i8), by);
+                save.objects[1].affects[4] = (i16::from(to as i8) + 256, by / 2);
+            });
+        }
+    }
+    for race in -1..=127 {
+        same(&|save| {
+            (save.race, save.abilities[4]) = (race, 25);
+            save.objects = vec![item(1, 1)];
+            // All the flags that a race can give.
+            save.objects[0].affects[0] = (29, -1);
+            save.objects[0].affects[1] = (48, -1);
+        });
+    }
+    for dexterity in (0..=30).chain([127, 128, 255]) {
+        for trust in [0, 1, 11, 200] {
+            same(&|save| (save.abilities[4], save.trust) = (dexterity, trust));
+        }
+    }
+    for position in -2..=20 {
+        for kind in [0, 5, 9, 10] {
+            same(&|save| {
+                save.objects = vec![item(1, position), item(2, position), item(3, -1)];
+                save.objects
+                    .iter_mut()
+                    .for_each(|item| item.type_flag = kind);
+            });
+        }
+    }
+    both.stop();
+}
+
+/// `APPLY_GUILD` in structs.h. It says in what guild somebody seems to be.
+const SHOWS_A_GUILD: u8 = 44;
+
+/// Whatever somebody has on them that shows a guild, a save has their own one. So it is in the C++
+/// server since patch 0160. Before, a login could take them out of it, or put them into another.
+#[test]
+fn what_shows_a_guild_changes_none() {
+    let mut both = Both::start();
+    let some: [&[i32]; 4] = [&[], &[0], &[9], &[9, 8]];
+    for case in 0..32 {
+        let (own, effects, items) = ([0, 7][case / 16], some[case / 4 % 4], some[case % 4]);
+        let mut save = plain_character(NAME);
+        save.guild = own;
+        let effect = |&modifier| Affect {
+            kind: 7,
+            duration: 3,
+            modifier,
+            location: SHOWS_A_GUILD,
+            bitvector: 0,
+        };
+        save.affects = effects.iter().map(effect).collect();
+        save.objects = vec![item(1, 5), item(2, 6)];
+        save.objects.truncate(items.len());
+        for (object, guild) in save.objects.iter_mut().zip(items) {
+            object.affects[0] = (SHOWS_A_GUILD.into(), *guild);
+        }
+        both.compare(&save.encode()).unwrap();
+        let there = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap());
+        assert_eq!(there.unwrap().guild, own, "{effects:?} {items:?}");
+    }
+    both.stop();
+}
+
+/// An alias in a damaged file can lack its word or its line, or have one that ends before it
+/// begins. It is none then, from the first login on, and the others stay.
+#[test]
+fn an_alias_has_a_word_and_a_line() {
+    let mut both = Both::start();
+    let texts: [&[u8]; 5] = [b"", b"\0", b"\0look", b"!", b"l"];
+    for word in texts {
+        for line in texts {
+            let mut save = plain_character(NAME);
+            let other = |word: &[u8]| (word.to_vec(), b"north".to_vec());
+            save.aliases = vec![other(b"n"), (word.to_vec(), line.to_vec()), other(b"m")];
+            let file = save.encode();
+            both.compare(&file).unwrap();
+            let reading = game::save::read(&file).unwrap();
+            let is_one = word == b"l" && (line == b"l" || line == b"!");
+            let kept = reading.save().aliases.iter().count();
+            assert_eq!(kept, 2 + usize::from(is_one));
+        }
+    }
+    both.stop();
+}
+
+/// An item can be without any of its texts, and stays so. `getobject` has other words for that
+/// case, but no text is ever missing for it, only empty.
+#[test]
+fn an_item_without_a_name_gets_none() {
+    let mut both = Both::start();
+    let texts: [&[u8]; 3] = [b"", b"\0", b"\0cup"];
+    for missing in 0..16 {
+        for text in texts {
+            let mut save = plain_character(NAME);
+            save.objects = vec![item(1, -1), item(2, 5)];
+            for item in &mut save.objects {
+                let all = [
+                    &mut item.name,
+                    &mut item.short,
+                    &mut item.description,
+                    &mut item.action,
+                ];
+                for (n, one) in all.into_iter().enumerate() {
+                    if missing & (1 << n) != 0 {
+                        *one = text.to_vec();
+                    }
+                }
+            }
+            both.compare(&save.encode()).unwrap();
+        }
+    }
+    both.stop();
+}
+
+/// The number of an item stays, whether the world has such a kind or not, and up to the highest that
+/// 16 bits have room for. The last is that of an item of no kind.
+#[test]
+fn an_item_keeps_any_number() {
+    let mut both = Both::start();
+    let mut save = plain_character(NAME);
+    let numbers = [
+        0, 1, 3_001, 32_767, 32_768, 36_002, 40_001, 40_002, 65_534, 65_535,
+    ];
+    for number in numbers.map(|number: u16| number as i16) {
+        save.objects.push(item(1, -1));
+        save.objects.last_mut().unwrap().vnum = number;
+    }
+    both.compare(&save.encode()).unwrap();
+    both.stop();
+}
+
+/// What needs two hands, what shoots, and what is in neither hand.
+#[test]
+fn hands_hold_what_they_can() {
+    let mut both = Both::start();
+    let kinds = |n: usize, item: &mut Object| match n {
+        0 => (),
+        1 => item.extra_flags = 1 << 29,
+        2 => item.wear_flags = 1,
+        3 => (item.type_flag, item.value[3]) = (5, 12),
+        _ => (item.type_flag, item.value[3], item.wear_flags) = (5, 12, 1),
+    };
+    for (wielded, held) in (0..5).flat_map(|wielded| (0..5).map(move |held| (wielded, held))) {
+        for positions in [[16, 17], [17, 16], [16, 16], [17, 17], [18, 17]] {
+            let mut save = plain_character(NAME);
+            save.objects = vec![item(1, -1), item(2, positions[0]), item(3, positions[1])];
+            kinds(wielded, &mut save.objects[1]);
+            kinds(held, &mut save.objects[2]);
+            both.compare(&save.encode()).unwrap();
+        }
+    }
+    both.stop();
+}
+
+/// Each skill, known better than anybody can, by those of each class at each level that matters.
+#[test]
+fn skills_are_those_of_the_classes() {
+    let mut both = Both::start();
+    for class in 0..12 {
+        for level in [1, 10, 25, 50, 60] {
+            for (bits, trust) in [(1 << class, 0), (512, 0), (1024, 0), (1, 5)] {
+                let mut save = plain_character(NAME);
+                (save.level, save.max_level) = ([0; 16], [0; 16]);
+                let of = if level == 25 {
+                    &mut save.max_level
+                } else {
+                    &mut save.level
+                };
+                of[class] = level;
+                (save.class, save.trust) = (bits, trust);
+                save.skills = (0..490).map(|n| (88 + (n % 11) as u8, 0)).collect();
+                both.compare(&save.encode()).unwrap();
+            }
+        }
+    }
+    both.stop();
+}
+
+/// What a login and a save change of a character that has nothing wrong with it, and why. Anything
+/// else is drift, even if the C++ server had the same.
+const UPDATED: [(&str, &str); 3] = [
+    ("logon", "the time of the save"),
+    ("played", "grows by the time since the last save"),
+    ("armor", "worked out from the dexterity at each login"),
+];
+
+/// One login turns the effects and the items round and changes nothing else but [`UPDATED`], and a
+/// second one turns them back.
+#[test]
+fn two_logins_change_only_what_they_should() {
+    let mut both = Both::start();
+    for seed in 0..300 {
+        let before = named(character(&mut Source::new(seed, 30)), NAME);
+        let mut login = |save: &Save, at: i32| {
+            let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
+            let entered = enter(
+                &mut both.world,
+                NAME.as_bytes(),
+                file,
+                &both.tables,
+                &mut Lowest,
+            );
+            let Entered { who, adjustments } = entered.unwrap();
+            assert_eq!(adjustments, [], "of {seed}");
+            let left = leave(&mut both.world, who, save.in_room, at.into()).unwrap();
+            assert_eq!(left.saved.lost, 0);
+            plain(left.saved.save.save())
+        };
+        let once = login(&before, before.logon + 100);
+        let twice = login(&once, before.logon + 250);
+
+        let turned: Vec<_> = before.affects.iter().rev().cloned().collect();
+        assert_eq!(once.affects, turned, "of {seed}");
+        assert_eq!(once.items(), before.items(), "of {seed}");
+        let without_lists = |save: &Save| Save {
+            objects: Vec::new(),
+            affects: Vec::new(),
+            ..save.clone()
+        };
+        let is_as_before = |before: &Save, after: &Save, online: i32| {
+            assert_eq!(after.logon, before.logon + online, "of {seed}");
+            assert_eq!(after.played, before.played + online, "of {seed}");
+            let is_drift = |field: &str| {
+                let name = field.strip_suffix("#0");
+                !UPDATED.iter().any(|(updated, _)| name == Some(updated))
+            };
+            let mut changed = before.differences(after);
+            changed.retain(|(field, ..)| is_drift(field));
+            assert!(changed.is_empty(), "of {seed}: {changed:?}");
+        };
+        is_as_before(&without_lists(&before), &without_lists(&once), 100);
+        is_as_before(&before, &twice, 250);
+        assert_eq!(twice.points.armor, once.points.armor);
+    }
+    both.stop();
+}
+
+/// What costs less than nothing to keep is in no save, and neither is what is in it, however deep.
+/// What is beside it stays, in its order.
+#[test]
+fn what_no_save_keeps_is_lost_with_all_in_it() {
+    let mut both = Both::start();
+    for unkept in 0..32 {
+        let mut save = plain_character(NAME);
+        save.objects = vec![
+            item(1, 5),
+            item(2, -1),
+            item(3, -1),
+            item(4, -1),
+            item(5, -1),
+        ];
+        // The third is in the second, and the fourth in the third.
+        save.objects[2].owner = 2;
+        save.objects[3].owner = 3;
+        for (n, item) in save.objects.iter_mut().enumerate() {
+            item.cost_per_day = if unkept & (1 << n) != 0 { -1 } else { 0 };
+        }
+        both.compare(&save.encode()).unwrap();
+        let first = fs::read(both.files.save_path(NAME)).unwrap();
+        let kept = Save::decode(&first).unwrap().objects.len();
+        let is_kept = |n: usize| usize::from(unkept & (1 << n) == 0);
+        let inside = is_kept(1) * (1 + is_kept(2) * (1 + is_kept(3)));
+        assert_eq!(kept, is_kept(0) + inside + is_kept(4));
+    }
+    both.stop();
+}
+
+/// Something can take a flag away that a spell still gives. A save has the server take all spells off
+/// and put them on again, so the flag is back after it, though they play on.
+#[test]
+fn a_save_gives_back_a_flag() {
+    const SHOWN: i32 = 1 << 1 | 1 << 3; // AFF_INVISIBLE, AFF_DETECT_INVISIBLE
+    const FLAGS: u64 = SHOWN as u64;
+    let mut both = Both::start();
+    let mut save = plain_character(NAME);
+    save.affects = vec![Affect {
+        kind: 29,
+        duration: 9,
+        modifier: 0,
+        location: 0,
+        bitvector: SHOWN,
+    }];
+    fs::write(both.files.save_path(NAME), save.encode()).unwrap();
+    let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
+    let who = enter(
+        &mut both.world,
+        NAME.as_bytes(),
+        file,
+        &both.tables,
+        &mut Lowest,
+    );
+    let who = who.unwrap().who;
+    let has = |both: &Both| both.world.flags_of(who).unwrap().affected.0 & FLAGS;
+    let there = both.server.login(NAME).unwrap();
+    both.is_same(there, who, "login");
+    assert_eq!(has(&both), FLAGS);
+
+    let there = both.server.clear(SHOWN).unwrap();
+    let mut effects = both.world.effects_mut(who).unwrap();
+    effects.clear(Flags {
+        affected: AffectFlags(FLAGS),
+        ..Flags::default()
+    });
+    both.is_same(there, who, "without the flags");
+    assert_eq!(has(&both), 0);
+
+    let there = both.server.save(LEFT.0, LEFT.1).unwrap();
+    let saved = save_of(&mut both, who);
+    both.is_same(there, who, "after the save");
+    both.is_written(&saved, "the save");
+    assert_eq!(has(&both), FLAGS);
+    both.stop();
+}
+
+/// Anybody may write the name that others see, but no save becomes that of somebody else by it.
+#[test]
+fn a_save_is_theirs_whatever_others_see() {
+    let mut both = Both::start();
+    let file = game::save::read(&plain_character(NAME).encode()).unwrap();
+    let file = file.exact().unwrap();
+    let entered = enter(
+        &mut both.world,
+        NAME.as_bytes(),
+        file,
+        &both.tables,
+        &mut Lowest,
+    );
+    let who = entered.unwrap().who;
+    both.world.about_mut(who).unwrap().name = Text::from(&b"another"[..]);
+    let saved = save_of(&mut both, who);
+    let written = saved.save().character.names.name.as_bytes();
+    assert_eq!(written, plain_character(NAME).name);
+    both.stop();
+}
+
+fn save_of(both: &mut Both, who: CharacterId) -> Writable {
+    save(&mut both.world, who, LEFT.0, LEFT.1.into())
+        .unwrap()
+        .save
+}
+
+/// Items that are in a save count for the zones as those in the game do. So the number of a kind is
+/// the same before somebody comes, while they are there, and after they left.
+#[test]
+fn what_is_in_a_save_still_counts() {
+    let mut both = Both::start();
+    let mut save = plain_character(NAME);
+    save.objects = vec![item(1, 5), item(2, -1), item(3, -1)];
+    save.objects[2].owner = 2;
+    let kind = i32::from(save.objects[0].vnum);
+    let before = both.count(kind);
+    assert_eq!(before.0, before.1);
+    let (file, _) = game::save::read(&save.encode()).unwrap().accept_losses();
+    fs::write(both.files.save_path(NAME), save.encode()).unwrap();
+    both.server.login(NAME).unwrap();
+    let entered = enter(
+        &mut both.world,
+        NAME.as_bytes(),
+        file,
+        &both.tables,
+        &mut Lowest,
+    );
+    let who = entered.unwrap().who;
+    assert_eq!(both.count(kind), before);
+    let here = both.world.item_count(ItemNumber(kind)).unwrap();
+    assert_eq!((here.in_game, here.elsewhere), (3, -3));
+    both.server.leave(LEFT.0, LEFT.1).unwrap();
+    let _ = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+    assert_eq!(both.count(kind), before);
+    both.stop();
+}
+
+/// What the comparison above must notice, also when two logins hide it: something that is lost from
+/// a bag, an effect that lasts an hour longer, and items that are turned round once more at each
+/// login. The bytes of the first save tell each of them, before a second login can turn it back.
+#[test]
+fn the_first_save_tells_what_the_second_login_hides() {
+    let mut both = Both::start();
+    let mut save = plain_character(NAME);
+    save.objects = vec![
+        item(1, 5),
+        item(2, -1),
+        item(3, -1),
+        item(4, -1),
+        item(5, -1),
+    ];
+    // The third and the fourth are in the second.
+    save.objects[2].owner = 2;
+    save.objects[3].owner = 2;
+    let effect = |kind, duration| Affect {
+        kind,
+        duration,
+        modifier: 1,
+        location: 2,
+        bitvector: 0,
+    };
+    save.affects = vec![effect(1, 12), effect(2, 24)];
+    let file = save.encode();
+    both.compare(&file).unwrap();
+
+    // The first save of the C++ server, as the other reader of the format has it.
+    fs::write(both.files.save_path(NAME), &file).unwrap();
+    both.server.login(NAME).unwrap();
+    both.server.save(LEFT.0, LEFT.1).unwrap();
+    let first = fs::read(both.files.save_path(NAME)).unwrap();
+    let first = Save::decode(&first).unwrap();
+    let names = |save: &Save| -> Vec<Vec<u8>> {
+        save.objects.iter().map(|item| item.short.clone()).collect()
+    };
+    let order = |numbers: [u8; 5]| {
+        numbers
+            .map(|n| [b"thing ", &[b'0' + n][..]].concat())
+            .to_vec()
+    };
+    assert_eq!(names(&first), order([1, 5, 2, 4, 3]));
+    let kinds: Vec<i16> = first.affects.iter().map(|effect| effect.kind).collect();
+    assert_eq!(kinds, [2, 1]);
+
+    // And ours, with each of the changes.
+    let mut ours = |change: &dyn Fn(&mut Save)| {
+        let mut save = save.clone();
+        change(&mut save);
+        let (save, _) = game::save::read(&save.encode()).unwrap().accept_losses();
+        let entered = enter(
+            &mut both.world,
+            NAME.as_bytes(),
+            save,
+            &both.tables,
+            &mut Lowest,
+        );
+        let who = entered.unwrap().who;
+        let left = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+        plain(left.saved.save.save())
+    };
+    assert_eq!(ours(&|_| ()), first);
+    let lost = ours(&|save| drop(save.objects.remove(3)));
+    let longer = ours(&|save| save.affects[0].duration += 1);
+    let turned = ours(&|save| save.objects[2..].reverse());
+    for other in [lost, longer, turned] {
+        assert_ne!(other, first);
+    }
+    both.stop();
+}
+
+/// Spock has a character come into the game, get, wear and lose things and spells, be saved and leave,
+/// and compares what they and their save have with the model after each step: in the C++ server, in
+/// Rust, and in the one and then the other at each login.
+#[test]
+fn both_do_what_the_model_of_logins_says() {
+    let entry = concat!("logins-driver=", env!("CARGO_BIN_EXE_logins-driver"));
+    let results = spock_test("spec/logins.spock", |spock| {
+        spock
+            .args(["--entry-bin", entry])
+            .env("SAVE", driver("save", Build::Normal));
+    });
+    let expected = [
+        ("logins_cpp", "ok"),
+        ("logins_rust", "ok"),
+        ("logins_both", "ok"),
+        ("logins_turned", "diverges"),
+    ];
+    let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
+    assert_eq!(results, expected);
+}
+
+/// The first line that is not the same.
+fn first_other(there: &[String], here: &[String]) -> Option<(String, String)> {
+    let end = "the end".to_owned();
+    let longer = there.len().max(here.len());
+    let line = |lines: &[String], n| lines.get(n).unwrap_or(&end).clone();
+    let mut pairs = (0..longer).map(|n| (line(there, n), line(here, n)));
+    pairs.find(|(there, here)| there != here)
+}

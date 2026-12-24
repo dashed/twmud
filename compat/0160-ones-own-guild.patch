@@ -1,0 +1,108 @@
+Keep the own guild apart from the one that somebody seems to be in.
+
+One item of the world makes its wearer look like a member of another guild.
+The server then wrote that guild over their own, and the own one into
+saved_guild, where 0 meant that nothing is kept yet. So it came out wrong:
+
+- What was kept once stayed for good. If a god put somebody into another
+  guild later, the old one came back when they took the item off.
+- Somebody in no guild who wore two such items was saved as a member of the
+  guild of the first.
+- An item that shows guild 0 took them out of their guild for good.
+- A login applies the effects before it reads the guild. An effect that
+  shows one, which only a damaged save has, took them out of their own at
+  the next save, and two put them into the guild of the first.
+
+No zone makes that item and no spell shows a guild, so only a god or a
+damaged save could bring this about.
+
+in_guild is their own guild now, and nothing that they wear or have on them
+changes it. shown_guild looks for the one that they seem to be in, when a
+board of a guild or a god asks for it.
+
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2273,7 +2273,7 @@ void do_stat(struct char_data *ch, char *argument, int cmd)
+     strcat(buf, buf2);
+ 
+     sprintf(buf2,"Align[%d] Guild[%d] GuildLevel[%d]\n\r",
+-	    GET_ALIGNMENT(k), k->in_guild, k->guild_level);
++	    GET_ALIGNMENT(k), shown_guild(k), k->guild_level);
+ 
+     strcat(buf, buf2);
+ 
+--- a/src/board.c
++++ b/src/board.c
+@@ -209,7 +209,7 @@ SPECIAL(board)
+      * other error messages in board_write_msg, etc.  OR we should
+      * move the other code here.  -smw
+      */
+-    if (nb->guild != 0 && (GET_GUILD(ch) != nb->guild) )  /* for clarity */
++    if (nb->guild != 0 && (shown_guild(ch) != nb->guild) )  /* for clarity */
+     {
+ 	send_to_char("This board is all written with a secret code which you can not understand.\n\r", ch);
+ 	return TRUE;
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -510,15 +510,7 @@ void affect_modify(struct char_data *ch, byte loc, long mod,
+ 	        return;
+             break;
+ 
+-	case APPLY_GUILD:
+-	    if (add)
+-	    {
+-		ch->saved_guild = ch->saved_guild ? ch->saved_guild : ch->in_guild;
+-		ch->in_guild = mod;
+-	    }
+-	    else if (mod - ch->in_guild) /* if it is guild currently in */
+-		ch->in_guild = ch->saved_guild;
+-
++	case APPLY_GUILD: /* shown_guild looks for it */
+ 	    break;
+ 	default:
+ 	    {
+@@ -1038,6 +1030,24 @@ void extract_char(struct char_data *ch)
+ }
+ 
+ 
++/* The guild that ch seems to be in: the last one that an effect or a worn
++   item shows, or else their own, which nothing here ever changes. */
++int shown_guild(struct char_data *ch)
++{
++    int guild = ch->in_guild;
++    struct affected_type *af;
++    int i, j;
++
++    for (af = ch->affected; af; af = af->next)
++	if (af->location == APPLY_GUILD)
++	    guild = af->modifier;
++    for (i = 0; i < MAX_WEAR; i++)
++	for (j = 0; ch->equipment[i] && j < MAX_OBJ_AFFECT; j++)
++	    if ((byte)ch->equipment[i]->affected[j].location == APPLY_GUILD)
++		guild = ch->equipment[i]->affected[j].modifier;
++    return guild;
++}
++
+ void AddAffects( struct char_data *ch, struct obj_data *o)
+ {
+     int i;
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -2,6 +2,7 @@
+ #define HANDLER_H
+ 
+ /* handling the affected-structures */
++int shown_guild(struct char_data* ch);
+ void AddAffects(struct char_data* ch, struct obj_data* o);
+ 
+ void affect_modify(struct char_data *ch, byte loc, long mod, long bitv, bool add);
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1295,7 +1295,6 @@ struct char_data
+ #endif
+ 
+     int in_guild;		          /* of which guild are we a member */
+-    int saved_guild;		          /* for items/spies */
+     struct char_ability_data own_str;     /* str and str_add with nothing that changes them */
+     int str_steps;                        /* and how far everything together moves them */
+     byte guild_level;		          /* our status in that guild */

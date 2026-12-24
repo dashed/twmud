@@ -3,9 +3,9 @@
 //! The commands of the zone are carried out one after the other. Some depend on whether an earlier
 //! one did something, most often what a monster gets on whether that monster came.
 //!
-//! [`Reset::advance`] does what comes next in the [`World`], and gives back what the rest of the
-//! game has to do about it before it goes on. That may be anything: also to end the monster that has
-//! just come. What the zone still had for them then goes to nobody.
+//! Each step does what comes next in the [`World`], and gives back what the rest of the game has to
+//! do about it before the reset goes on. That may be anything: also to end the monster that has just
+//! come. What the zone still had for them then goes to nobody.
 
 use std::fmt;
 
@@ -33,6 +33,8 @@ pub enum Start {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use]
 pub enum Event {
+    /// Now the commands of this zone begin.
+    Begins(ZoneNumber, Start),
     /// Somebody new, who is nowhere yet: what a special procedure does at the start comes now.
     Made(CharacterId),
     /// The last one who was made is in their room, before everybody who was there.
@@ -118,6 +120,8 @@ impl fmt::Display for Complaint {
 /// What is left of a command that takes more than one step.
 #[derive(Clone, Copy, Debug)]
 enum Rest {
+    /// All of it.
+    Everything,
     Nothing,
     /// The new monster goes to its room, and is under the charm of this leader.
     Enters {
@@ -127,10 +131,9 @@ enum Rest {
     Follows(CharacterId, MonsterFlags),
 }
 
-/// A reset that is going on. Take [`Event`]s from it until there is none.
+/// A reset that is going on. [`Zones`](super::Zones) has it until it is over.
 #[derive(Debug)]
-#[must_use = "the zone is reset by `advance`"]
-pub struct Reset {
+pub(super) struct Reset {
     zone: ZoneNumber,
     start: Start,
     /// Of each command so far, whether it did something.
@@ -149,18 +152,14 @@ impl Reset {
             zone,
             start,
             worked: Vec::new(),
-            rest: Rest::Nothing,
+            rest: Rest::Everything,
             newest: None,
             leader: None,
         }
     }
 
-    pub fn zone(&self) -> ZoneNumber {
-        self.zone
-    }
-
     /// The next step, and what is to be done about it. None: the reset is over.
-    pub fn advance<T: From<Sounding>>(
+    pub(super) fn advance<T: From<Sounding>>(
         &mut self,
         world: &mut World,
         heart: &mut Heart<T>,
@@ -168,6 +167,7 @@ impl Reset {
     ) -> Option<Event> {
         loop {
             let event = match std::mem::replace(&mut self.rest, Rest::Nothing) {
+                Rest::Everything => Some(Event::Begins(self.zone, self.start)),
                 Rest::Nothing => {
                     let zone = world.zones().get(usize::from(self.zone.0))?;
                     let command = *zone.commands.get(self.worked.len())?;

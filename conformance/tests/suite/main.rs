@@ -39,6 +39,7 @@ mod passwords;
 mod patch;
 mod places;
 mod play;
+mod players;
 mod position;
 mod program_list;
 mod programs;

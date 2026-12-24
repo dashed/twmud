@@ -66,6 +66,11 @@ path = "src/bin/places-driver.rs"
 test = false
 
 [[bin]]
+name = "logins-driver"
+path = "src/bin/logins-driver.rs"
+test = false
+
+[[bin]]
 name = "effects-driver"
 path = "src/bin/effects-driver.rs"
 test = false

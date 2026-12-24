@@ -11,10 +11,23 @@
  *                        "refused 2" with the step
  *   save ROOM TIME       SaveChar at this time, as a character who leaves the game in ROOM does it.
  *                        Answers "saved" and what the server holds then, or "refused"
- *   spells               what the server has to know of spells and skills to read a save: of each
- *                        that has a name its number, 1 if it is a skill, and the least level in
- *                        each class
+ *   leave ROOM TIME      SaveChar and extract_char, as for somebody who quits. Answers "left", or
+ *                        "refused" and they are still there
+ *   count NUMBER         how many items of this number the server believes to exist
  *   races                the best dexterity of each race from -1 to 127
+ *
+ * And what happens to a character in the game, for spec/logins.spock. Items are called by their name,
+ * and spells and skills by their number. Each is answered with "done" and all that the server holds.
+ *
+ *   item NAME KIND RENT BY   a new one, carried, that adds BY to the hit points of whoever wears it
+ *   wear NAME SLOT           equip_char, from wherever it is
+ *   carry NAME               obj_to_char
+ *   inside NAME BAG          obj_to_obj
+ *   gone NAME                extract_obj
+ *   cast SPELL HOURS BY      affect_to_char, with something that adds BY to their hit points
+ *   over SPELL               affect_remove
+ *   hour SPELL               affect_event, as the server does when its hour is over
+ *   clear FLAGS              these of affected_by are taken away, whatever gives them
  *
  * A line of an answer has a tab between a name and its value. Text is as it is in memory, with \xNN
  * for each byte that is not printable ASCII and for the backslash. An item is "item N" and where
@@ -194,8 +207,8 @@ static void print(struct char_data *ch)
     S("poofout", specials.poofout);
     N("delete", delete_flag);
     S("prompt", specials.prompt);
-    N("guild", in_guild);
-    N("saved guild", saved_guild);
+    printf("guild\t%d\n", shown_guild(ch));
+    N("own guild", in_guild);
     N("guild level", guild_level);
     N("channels", channels);
     S("host", specials.hostname);
@@ -242,22 +255,131 @@ static void print(struct char_data *ch)
     for (o = ch->carrying; o; o = o->next_content) print_item(o, "carried");
     rest.carrying = 0;
 
+    /* What the strength is worked out from, which is compared above. */
+    rest.own_str = fresh.own_str;
+    rest.str_steps = fresh.str_steps;
     /* Which version was read, and that all of it was: the test knows both. */
     rest.file_version = fresh.file_version;
     rest.whole = fresh.whole;
     number_of("nothing else", !memcmp(&rest, &fresh, sizeof(rest)));
 }
 
+/* ---- What happens in the game ---- */
+
+extern array_t character_list, object_list;
+struct obj_data *create_object(void);
+int affect_event(struct affected_type *aff, int now);
+
+static struct obj_data *find(struct obj_data *list, const char *name)
+{
+    struct obj_data *found;
+
+    for (; list; list = list->next_content) {
+        if (!strcmp(ss_data(list->name), name)) return list;
+        if ((found = find(list->contains, name))) return found;
+    }
+    return 0;
+}
+
+static struct obj_data *item_of(struct char_data *ch, const char *name)
+{
+    struct obj_data *o = find(ch->carrying, name);
+
+    for (int i = 0; !o && i < MAX_WEAR; i++)
+        if (ch->equipment[i]) {
+            if (!strcmp(ss_data(ch->equipment[i]->name), name)) o = ch->equipment[i];
+            else o = find(ch->equipment[i]->contains, name);
+        }
+    if (!o) exit(3); /* whoever asks knows what is there */
+    return o;
+}
+
+static struct affected_type *spell_of(struct char_data *ch, int type)
+{
+    struct affected_type *a = ch->affected;
+
+    while (a && a->type != type) a = a->next;
+    if (!a) exit(3);
+    return a;
+}
+
+/* The way out of each place that the commands take. */
+static void take_out(struct obj_data *o)
+{
+    if (o->carried_by) obj_from_char(o);
+    else if (o->equipped_by) unequip_char(o->equipped_by, o->eq_pos);
+    else if (o->in_obj) obj_from_obj(o);
+}
+
+static bool happens(struct char_data *ch, const char *line)
+{
+    char name[64], other[64];
+    int a, b, c;
+    struct obj_data *o;
+
+    if (sscanf(line, "item %63s %d %d %d", name, &a, &b, &c) == 4) {
+        o = create_object();
+        o->item_number = -1;
+        o->saved_number = -1;
+        o->in_room = NOWHERE;
+        o->eq_pos = -1;
+        o->name = ss_make(name);
+        o->short_description = ss_make(name);
+        o->description = ss_make(name);
+        o->obj_flags.type_flag = a;
+        o->obj_flags.wear_flags = 1 | 2; /* to take, and for a finger */
+        o->obj_flags.weight = 1;
+        o->obj_flags.cost_per_day = b;
+        o->affected[0].location = APPLY_HIT;
+        o->affected[0].modifier = c;
+        array_insert(&object_list, o);
+        obj_to_char(o, ch);
+    } else if (sscanf(line, "wear %63s %d", name, &a) == 2) {
+        o = item_of(ch, name);
+        take_out(o);
+        equip_char(ch, o, a);
+    } else if (sscanf(line, "carry %63s", name) == 1) {
+        o = item_of(ch, name);
+        take_out(o);
+        obj_to_char(o, ch);
+    } else if (sscanf(line, "inside %63s %63s", name, other) == 2) {
+        o = item_of(ch, name);
+        take_out(o);
+        obj_to_obj(o, item_of(ch, other));
+    } else if (sscanf(line, "gone %63s", name) == 1)
+        extract_obj(item_of(ch, name));
+    else if (sscanf(line, "cast %d %d %d", &a, &b, &c) == 3) {
+        struct affected_type spell;
+        memset(&spell, 0, sizeof(spell));
+        spell.type = a;
+        spell.duration = b;
+        spell.modifier = c;
+        spell.location = APPLY_HIT;
+        affect_to_char(ch, &spell);
+    } else if (sscanf(line, "over %d", &a) == 1)
+        affect_remove(ch, spell_of(ch, a));
+    else if (sscanf(line, "hour %d", &a) == 1) {
+        struct affected_type *spell = spell_of(ch, a);
+        event_cancel(&spell->timer, 0); /* the queue lets go of it and calls this */
+        affect_event(spell, pulse);
+    } else if (sscanf(line, "clear %d", &a) == 1)
+        REMOVE_BIT(ch->specials.affected_by[0], a);
+    else
+        return false;
+    return true;
+}
+
 int main(void)
 {
     static char line[256], name[64];
     struct char_data *ch = 0;
-    long room, at;
+    long room, at, number;
     int i, j;
 
     open_statlog("/dev/null");
     list_init(&descriptor_list, 0);
     array_init(&character_list, 1, 1);
+    array_init(&object_list, 1, 1);
     event_init();
     boot_objects(OBJ_FILE);
     assign_max_race_attributes();
@@ -282,14 +404,21 @@ int main(void)
             now = at;
             puts(SaveChar(ch, room, FALSE) ? "refused" : "saved");
             print(ch);
-        } else if (!strcmp(line, "spells\n")) {
-            for (i = 0; i <= spell_count; i++) {
-                struct spell_info *spell = spell_by_number(i);
-                if (!spell) continue;
-                printf("spell %d\t%d", i, IS_SET(spell->targets, TAR_SKILL) ? 1 : 0);
-                for (j = 0; j <= MAX_LEVEL_IND; j++) printf(" %d", spell->min_level[j]);
-                putchar('\n');
+        } else if (ch && sscanf(line, "leave %ld %ld", &room, &at) == 2) {
+            now = at;
+            if (SaveChar(ch, room, FALSE)) puts("refused");
+            else {
+                array_insert(&character_list, ch); /* as enter_game does */
+                extract_char(ch); /* which frees whoever has no connection */
+                ch = 0;
+                puts("left");
             }
+        } else if (sscanf(line, "count %ld", &number) == 1) {
+            i = real_object(number);
+            printf("count\t%d\n", i < 0 ? -1 : obj_index[i].number);
+        } else if (ch && happens(ch, line)) {
+            puts("done");
+            print(ch);
         } else if (!strcmp(line, "races\n")) {
             static struct char_data one;
             for (i = -1; i <= 127; i++) {
