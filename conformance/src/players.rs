@@ -1,43 +1,15 @@
 //! A player in the world of `game`, as the C++ server (`drive/save.c`) says it.
 
-use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use game::effects::change::Change;
 use game::effects::numbers::skill;
-use game::player::Lore;
 use game::save::Skills;
 use game::slot::Slot;
 use game::world::live::{CharacterId, Conditions, ItemId, Place, World};
 use game::world::number::ItemNumber;
 
-use crate::saved::Server;
-
-/// The tables that the server fills at its start.
-pub struct Tables {
-    pub dexterity: BTreeMap<i16, i8>,
-}
-
-impl Tables {
-    pub fn of(server: &mut Server) -> Tables {
-        let numbers = |line: &str| -> Vec<i32> {
-            let words = line.split([' ', '\t']).skip(1);
-            words.map(|word| word.parse().unwrap()).collect()
-        };
-        let races = server.ask("races").unwrap();
-        let races = races.iter().map(|line| numbers(line));
-        Tables {
-            dexterity: races.map(|line| (line[0] as i16, line[1] as i8)).collect(),
-        }
-    }
-}
-
-impl Lore for Tables {
-    /// A race that nobody can choose is like a human.
-    fn most_dexterity(&self, race: i16) -> i8 {
-        *(self.dexterity.get(&race)).unwrap_or(&self.dexterity[&0])
-    }
-}
+use crate::effects::counted;
 
 #[derive(Default)]
 struct Lines(Vec<String>);
@@ -125,6 +97,9 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     l.number("dexterity", seen.dexterity);
     l.number("constitution", seen.constitution);
     l.number("charisma", seen.charisma);
+    for ability in counted(&world.abilities_of(who).unwrap()) {
+        l.number("as it counts", ability);
+    }
     l.number("mana", energy.mana());
     l.number("most mana", seen.more_mana);
     l.number("hit", life.hit_points());

@@ -19,6 +19,7 @@
 //! What the compiler does not stop: a file in this folder could put a whole part in the place of
 //! another, and a file in `live/` a whole character.
 
+use rules::abilities::Limit;
 use rules::position::Position;
 
 use super::super::code::Coded;
@@ -164,6 +165,14 @@ impl Character {
             energy,
             life,
             money,
+        }
+    }
+
+    /// What their abilities are cut to: see [`World::abilities_of`].
+    pub(super) fn limit(&self) -> Limit {
+        match &self.who {
+            Who::Player(player) => player.limit(self.traits.race),
+            Who::Monster(_) => Limit::GodOrMonster,
         }
     }
 

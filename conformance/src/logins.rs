@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use crate::places::{Lowest, definitions};
 use crate::playable::plain_character;
-use crate::players::{Tables, lines};
+use crate::players::lines;
 use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
@@ -270,7 +270,6 @@ impl Ours {
 pub struct Logins {
     files: server::World,
     server: Server,
-    tables: Tables,
     ours: Ours,
     plays: Plays,
     /// Whether they are, or were the last time, in the Rust one.
@@ -283,12 +282,10 @@ impl Logins {
     /// `start` begins the C++ server (`drive/save.c`) in a folder.
     pub fn new(plays: Plays, start: impl FnOnce(&server::World) -> Server) -> Logins {
         let files = server::World::new("logins");
-        let mut server = start(&files);
-        let tables = Tables::of(&mut server);
+        let server = start(&files);
         let mut new = Logins {
             files,
             server,
-            tables,
             ours: Ours::empty(),
             plays,
             in_rust: false,
@@ -406,7 +403,7 @@ impl Logins {
         let reading = game::save::read(&file).expect("the save of one of the servers");
         let save = reading.exact().expect("nothing to mend");
         let name = NAME.as_bytes();
-        let entered = player::enter(&mut self.ours.world, name, save, &self.tables, &mut Lowest);
+        let entered = player::enter(&mut self.ours.world, name, save, &mut Lowest);
         self.ours.who = Some(entered.expect("their own save").who);
         self.looks()
     }
