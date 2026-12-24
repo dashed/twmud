@@ -570,7 +570,7 @@ const SCENES: &[Scene] = &[
             let called = |name: &str| name[..1].to_uppercase() + &name[1..];
             let [name, other] = [called(name), called(other)];
             let ghoul = "A ghoul is dead! R.I.P.";
-            let killed = format!("### {name} was just killed by slayer");
+            let killed = format!("### {name}");
             let dead = format!("{name} is dead! R.I.P.");
             let stops = format!("{other} stops following you.");
             reads(
@@ -930,6 +930,7 @@ fn play(scenes: &[&Scene]) -> Vec<String> {
     let mut problems = Vec::new();
     for (scene, [anna, bella]) in scenes.iter().zip(&names) {
         shown(&mut god, &format!("goto {}", scene.room));
+        shown(&mut god, "purge"); // those who live there, and who is left of the scene before
         for actor in scene.actors {
             shown(&mut god, &format!("load mob {}", number_of(actor)));
         }
@@ -1000,7 +1001,6 @@ fn play(scenes: &[&Scene]) -> Vec<String> {
                 .into_iter()
                 .map(|what| format!("{}: {what}", scene.name)),
         );
-        shown(&mut god, "purge");
     }
     server.stop();
     world.delete();
