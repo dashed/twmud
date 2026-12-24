@@ -107,6 +107,7 @@ mod proofs {
     fn a_later_reset_does_not_bring_a_second_one() {
         let (limit, count, kind, level) = (kani::any(), kani::any(), kani::any(), kani::any());
         kani::assume(is_unique(limit) && count >= 2);
+        kani::cover!(count == 2, "the first one, and the new one");
         let kind = Coded::<ItemKind>::from_number(kind);
         assert!(!is_item_wanted(
             limit,
