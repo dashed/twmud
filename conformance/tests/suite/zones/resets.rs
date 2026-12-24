@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 use conformance::drive::Program;
+use conformance::waking::Waking;
 use conformance::world::Seeded;
 use conformance::zones::small::{self, ITEM_KINDS, MONSTER_KINDS, ROOMS, Zone, room};
 use conformance::zones::{Game, Mistake, Shape, Step};
@@ -566,4 +567,30 @@ fn both_servers_follow_the_model_of_zones() {
         ]
     );
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
+}
+
+/// `spec/waking.spock` picks who comes to a zone that sleeps, and when: also while its reset or its
+/// sweep goes on. A mortal gets in when the zone is awake, one reset is enough for all of them, and a
+/// god waits for nothing.
+#[test]
+fn the_rust_server_wakes_a_zone_as_the_model_does() {
+    let results = spock_test("spec/waking.spock", |spock| {
+        let driver = env!("CARGO_BIN_EXE_waking-driver");
+        spock.args(["--entry-bin", &format!("waking-driver={driver}")]);
+    });
+    let results: Vec<_> = results
+        .iter()
+        .map(|(name, outcome)| (name.as_str(), outcome.as_str()))
+        .collect();
+    let expected = [("waking_rust", "ok"), ("waking_begins_again", "diverges")];
+    assert_eq!(results, expected);
+}
+
+/// If somebody does not go, everything comes back for them at once. It may be that they cannot: the void
+/// is in the zone that is swept.
+#[test]
+fn no_zone_falls_asleep_around_a_player() {
+    for void in [false, true] {
+        assert_eq!(Waking::sweeps_around_somebody(void), (1, false), "{void}");
+    }
 }

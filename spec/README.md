@@ -16,6 +16,7 @@
 | `timers.spock` | What waits for its pulse or its time: each timer goes off once, not before it is due, not after it was taken back and not for somebody who is gone, the newest first of those that are due together, and in the end if the game goes on. Proved for any number of timers, pulses and seconds |
 | `gone.spock` | Who leaves the game while programs run, and when their memory is given back: once, not before the pulse is over, and never not at all. Whoever has left is in nothing any more, whatever old pointer somebody has, and the log says once for each that somebody used one. Proved for any number of characters and items, and programs of any depth |
 | `zones.spock` | When a zone gets its monsters and items back: each comes again in the end, once for each time that it is too old, not while somebody plays there who should be left alone, with no more monsters than the limit, and what is unique only once. A zone that was swept is filled before a mortal is in it. Proved for any number of zones, players and hours |
+| `waking.spock` | Who comes into a zone that was swept, when a reset takes several steps and others come meanwhile: a mortal is never in one that sleeps, finds everything there, and gets in at last if whoever began the reset takes it to its end. Proved for any number of players and steps, but for the last |
 | `handles.spock` | What a timer or a follower holds of a monster or an item that comes and goes: an old handle never reaches what has taken the place, for any number of places and handles, also when the numbers for handles run out |
 | `casting.spock` | One cast after the other: a spell works once in a cast that ends well and in no other, each end has its price, and it is paid once, with mana or with the page of a book, also when the spell takes the book away. Proved for any price and any mana |
 | `places.spock` | Where every item is, and what it weighs with all that is in it: in one place at most and in the list there, never in itself, nothing lost or counted twice, whoever came last first in the list. Proved for any number of items and of whatever holds them |
@@ -152,7 +153,8 @@ the C++ server, for those in Rust, and for two games with a mistake. Its models 
 `bodies.spock` has three: for the whole C++ server, for Rust, and for one in which whoever ends a shape
 only sends its player back.
 `zones_driven.slow` has three, for a world of five zones and three players: in the C++ server, in
-Rust, and in a game that resets a zone although somebody plays there.
+Rust, and in a game that resets a zone although somebody plays there. `waking.spock` has two: for
+the Rust server, and for one that begins a reset for each who comes.
 `session.spock` has four: for the logins of the C++ server, for `game::session`, and for two that go
 by the name of a character, not by the connection, when an old one ends or still sends a line.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
