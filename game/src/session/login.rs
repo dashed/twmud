@@ -7,7 +7,7 @@ use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside
 use super::password::{Hash, Password, Salt};
 use super::player::{Found, Player, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
-use super::{Busy, Id, Newcomers, Pager, Reader, Sent, Sessions, Site, Stage, decide};
+use super::{Busy, Id, Newcomers, Pager, Reader, Sent, Sessions, Site, Stage, Then, decide};
 use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
 use crate::commands::without_space;
 use crate::random::Random;
@@ -86,6 +86,7 @@ pub(super) struct Answer {
     echo: Vec<u8>,
     /// All other text, which may be empty, or nothing at all.
     text: Option<Vec<u8>>,
+    turned_away: bool,
     others: Vec<Sent>,
 }
 
@@ -95,6 +96,7 @@ impl Answer {
             id,
             echo: Vec::new(),
             text: None,
+            turned_away: false,
             others: Vec::new(),
         }
     }
@@ -105,13 +107,24 @@ impl Answer {
             .extend_from_slice(text.as_ref());
     }
 
-    pub(super) fn finish(mut self, closed: bool) -> Vec<Sent> {
-        if closed || self.text.is_some() || !self.echo.is_empty() {
+    /// The login goes no further. They read why, which nobody does whose connection just ends.
+    fn turn_away<T>(&mut self, why: impl AsRef<[u8]>) -> Option<T> {
+        self.say(why);
+        self.turned_away = true;
+        None
+    }
+
+    pub(super) fn finish(mut self, ends: bool) -> Vec<Sent> {
+        if ends || self.text.is_some() || !self.echo.is_empty() {
+            let text = self.text.unwrap_or_default();
             self.others.push(Sent {
                 to: self.id,
-                echo: self.echo,
-                text: self.text.unwrap_or_default(),
-                closed,
+                at_once: self.echo,
+                then: match (ends, self.turned_away) {
+                    (false, _) => Then::Reads(text),
+                    (true, true) => Then::TurnedAway(text),
+                    (true, false) => Then::Ends,
+                },
             });
         }
         self.others
@@ -287,20 +300,16 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
 
     fn take_over(&mut self, account: Option<Account>, line: &[u8]) -> Option<Stage> {
         if line.is_empty() {
-            self.answer
-                .say("Sorry zero length password is illegal.\n\r");
-            return None;
+            return self
+                .answer
+                .turn_away("Sorry zero length password is illegal.\n\r");
         }
         let account = match account {
             Some(account) => self.read_again(account)?,
-            None => {
-                self.answer.say(texts::NO_PASSWORD);
-                return None;
-            }
+            None => return self.answer.turn_away(texts::NO_PASSWORD),
         };
         if account.password == Password::Missing {
-            self.answer.say(texts::NO_PASSWORD);
-            return None;
+            return self.answer.turn_away(texts::NO_PASSWORD);
         }
         let shown = Player::by_password(account, |salt| self.outside.crypt(line, salt));
         let Shown::Player(player) = shown else {
@@ -345,10 +354,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         }
         match self.load(&account.name) {
             Load::Found(account) => Some(account),
-            Load::Nobody | Load::Unreadable => {
-                self.answer.say(texts::UNREADABLE);
-                None
-            }
+            Load::Nobody | Load::Unreadable => self.answer.turn_away(texts::UNREADABLE),
         }
     }
 
@@ -356,8 +362,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
     fn let_in(&mut self, player: Player) -> Option<Stage> {
         let adrift = self.sessions.adrift.has(player.name());
         if adrift && self.outside.is_denied(player.name()) {
-            self.answer.say(texts::DENIED);
-            return None;
+            return self.answer.turn_away(texts::DENIED);
         }
         let player = match self.sessions.adrift.back(player) {
             Found::Seat(seat) => {
@@ -636,8 +641,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         self.answer
             .say(format!("You have {left} requests remaining.\n\r"));
         if left == 0 {
-            self.answer.say("Goodbye.");
-            return None;
+            return self.answer.turn_away("Goodbye.");
         }
         self.answer.say("Please Wait.\n\r");
         Some(Stage::Approval(newcomer, Asked::Left(left)))
@@ -729,12 +733,10 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         // rent in this connection it is nowhere, so that the time at the menu heals nothing.
         let rested = player.account().room.is_one();
         let Load::Found(account) = self.load(player.name()) else {
-            self.answer.say(texts::UNREADABLE);
-            return None;
+            return self.answer.turn_away(texts::UNREADABLE);
         };
         if account.denied {
-            self.answer.say(texts::DENIED);
-            return None;
+            return self.answer.turn_away(texts::DENIED);
         }
         let room = match room {
             room if room.is_one() && room != LIMBO && self.outside.is_room(room) => room,
@@ -749,8 +751,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             host: self.host,
         };
         let Ok(text) = self.outside.enter(entry) else {
-            self.answer.say(texts::UNREADABLE);
-            return None;
+            return self.answer.turn_away(texts::UNREADABLE);
         };
         self.answer.say(text);
         Some(Stage::Playing(seat, Busy::default()))

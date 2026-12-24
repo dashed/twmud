@@ -1351,25 +1351,27 @@ const OUTCOMES: [&str; 43] = [
     "Refused",
 ];
 
+/// Somebody new comes to the menu, and types these lines there.
+fn comes_new(both: &mut Both, name: &str, more: &[&str]) -> u32 {
+    let client = both.connect("10.0.0.1");
+    both.pulse();
+    let new = ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", ""];
+    for line in [&[name], &new[..], more].concat() {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    client
+}
+
 /// Somebody whom a god loads before they have ever played can die. Then the gold that they were made
 /// with goes to their bank, as with everybody who dies. Where beginners are, they keep it.
 #[test]
 fn whoever_dies_before_they_have_played_has_their_gold_in_the_bank() {
     let mut both = Both::new(Game::start(Build::Normal));
     both.start_again(1);
-    let makes = |both: &mut Both, name: &str, more: &[&str]| {
-        let client = both.connect("10.0.0.1");
-        both.pulse();
-        let new = ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", ""];
-        for line in [&[name], &new[..], more].concat() {
-            both.send(client, line.as_bytes());
-            both.pulse();
-        }
-        client
-    };
-    let god = makes(&mut both, "melkorin", &["1"]);
+    let god = comes_new(&mut both, "melkorin", &["1"]);
     both.make_god(&Name::saved(b"Melkorin".to_vec()));
-    let player = makes(&mut both, "zorbane", &[]);
+    let player = comes_new(&mut both, "zorbane", &[]);
     assert_eq!(both.at(player), Some(At::Menu));
     both.hang_up(player);
     both.pulse();
@@ -1402,13 +1404,7 @@ fn whoever_dies_before_they_have_played_has_their_gold_in_the_bank() {
 fn a_whole_text_leaves_the_pages_of_another() {
     let mut both = Both::new(Game::start(Build::Normal));
     both.start_again(1);
-    let client = both.connect("10.0.0.1");
-    both.pulse();
-    let new = ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", "1"];
-    for line in [&["zorbane"], &new[..]].concat() {
-        both.send(client, line.as_bytes());
-        both.pulse();
-    }
+    let client = comes_new(&mut both, "zorbane", &["1"]);
     assert_eq!(both.at(client), Some(At::Playing));
     let name = Name::saved(b"Zorbane".to_vec());
     let text = |line: &str, lines| line.repeat(lines).into_bytes();
@@ -1424,6 +1420,147 @@ fn a_whole_text_leaves_the_pages_of_another() {
     }
     both.send(client, b"look");
     both.pulse();
+}
+
+/// Every way for a connection in the game to end, with everything that can wait for it then, and with
+/// a word to them behind it in the same pulse. What waits is lost, and nothing comes after the end.
+/// Whoever only leaves the world still reads all of it.
+#[test]
+fn what_waits_is_lost_when_a_connection_ends() {
+    type Waits = fn(&mut Both, &Name, u32);
+    const PAGE: &[u8] = b"a page\n\r";
+    // A text of this, and whether it is there before the pulse, and not the answer to a line.
+    let waits: [(&str, bool, Waits); 7] = [
+        ("", true, |_, _, _| ()),
+        ("one", true, |both, name, _| {
+            both.page(name, b"one\n\rtwo\n\r")
+        }),
+        ("a page", true, |both, name, _| {
+            both.page(name, &PAGE.repeat(60))
+        }),
+        // They have read the first page, and one is left.
+        ("", true, |both, name, _| {
+            both.page(name, &PAGE.repeat(30));
+            both.pulse();
+        }),
+        ("a page", false, |both, name, client| {
+            both.page(name, &PAGE.repeat(60));
+            both.pulse();
+            both.send(client, b"");
+        }),
+        ("", false, |both, name, client| {
+            both.write(name, 100);
+            both.pulse();
+            both.send(client, b"a word");
+        }),
+        ("You are", false, |both, _, client| {
+            both.send(client, b"score")
+        }),
+    ];
+    let mut both = Both::new(Game::start(Build::Normal));
+    let [name, god_is, first_is] =
+        ["Zorbane", "Melkorin", "Korbath"].map(|name| Name::saved(name.as_bytes().to_vec()));
+    // The line of the newest connection is carried out first, and that of the oldest last.
+    for god_is_newer in [false, true] {
+        for (text, is_there, wait) in waits {
+            for end in ["denied", "taken over", "hangs up", "leaves"] {
+                both.start_again(1);
+                let first = comes_new(&mut both, "korbath", &["1"]);
+                both.make_god(&first_is);
+                let [mut god, mut client] = [0; 2];
+                for is_god in [!god_is_newer, god_is_newer] {
+                    if is_god {
+                        god = comes_new(&mut both, "melkorin", &["1"]);
+                        both.make_god(&god_is);
+                    } else {
+                        client = comes_new(&mut both, "zorbane", &["1"]);
+                    }
+                }
+                let other = both.connect("10.0.0.1");
+                both.pulse();
+                both.send(other, b"zorbane");
+                both.pulse();
+                assert_eq!(both.at(other), Some(At::TakeOver));
+
+                wait(&mut both, &name, client);
+                match end {
+                    "denied" => both.send(god, b"deny zorbane"),
+                    "taken over" => both.send(other, PASSWORD.as_bytes()),
+                    "hangs up" => both.hang_up(client),
+                    _ => both.take_out(&name, "gone"),
+                }
+                both.send(first, b"tell zorbane behind it");
+                both.pulse();
+                if end == "hangs up" && both.at(client).is_some() {
+                    // A line of a text that somebody writes has no answer that finds them gone.
+                    both.pulse();
+                }
+                let read = both.seen.clients[&client].text();
+                let what = format!("{text:?}, {end}, {god_is_newer}: {read:?}");
+                if end == "leaves" {
+                    assert_eq!(both.at(client), Some(At::Menu), "{what}");
+                    assert!(!is_there || read.contains(text), "{what}");
+                } else {
+                    assert_eq!(both.at(client), None, "{what}");
+                    assert!(text.is_empty() || !read.contains(text), "{what}");
+                    assert!(!read.contains("behind it"), "{what}");
+                }
+                let read = both.seen.clients[&other].text();
+                assert_eq!(
+                    read.contains("behind it"),
+                    end == "taken over",
+                    "{what}, {read:?}"
+                );
+            }
+        }
+    }
+    both.game.end();
+}
+
+/// Whoever the login turns away reads what still waits, and then why.
+#[test]
+fn whoever_is_turned_away_reads_what_waits() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    for god_is_newer in [false, true] {
+        for last in ["wait  a bit", "yes", "no"] {
+            both.start_again(1);
+            let mut god = comes_new(&mut both, "melkorin", &["1"]);
+            both.make_god(&Name::saved(b"Melkorin".to_vec()));
+            both.send(god, b"auth all ask");
+            both.pulse();
+            let client = comes_new(&mut both, "zorbane", &[]);
+            assert_eq!(both.at(client), Some(At::Approval));
+            if god_is_newer {
+                both.hang_up(god);
+                both.pulse();
+                god = both.connect("10.0.0.1");
+                both.pulse();
+                for line in ["melkorin", PASSWORD] {
+                    both.send(god, line.as_bytes());
+                    both.pulse();
+                }
+                assert_eq!(both.at(god), Some(At::Playing));
+            }
+            let mut read = String::new();
+            for _ in 0..9 {
+                if both.at(client) != Some(At::Approval) {
+                    break;
+                }
+                both.send(god, format!("auth zorbane {last}").as_bytes());
+                both.send(client, b"");
+                both.pulse();
+                read = both.seen.clients[&client].text();
+            }
+            assert_ne!(both.at(client), Some(At::Approval), "{last}: {read:?}");
+            if last.starts_with("wait") {
+                assert_eq!(both.at(client), None);
+                assert!(read.ends_with("Goodbye."), "{read:?}");
+                // What the god of the older connection says comes after the end.
+                assert_eq!(read.contains("a bit"), god_is_newer, "{read:?}");
+            }
+        }
+    }
+    both.game.end();
 }
 
 /// Everything that a god can do to the connections of others, on both servers. In the histories

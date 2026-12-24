@@ -12,7 +12,7 @@ use game::random::Random;
 use game::session::{
     Account, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name,
     Newcomer, Newcomers, News, Outside, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions,
-    Site, Unreadable, Verdict,
+    Site, Unreadable, Verdict, Waiting,
 };
 
 use super::{Client, Game, Seen, hex, unhex};
@@ -301,10 +301,8 @@ struct Line {
 /// What a client is sent in one pulse.
 #[derive(Default)]
 struct Wire {
-    echo: Vec<u8>,
-    text: Option<Vec<u8>>,
+    waits: Waiting,
     typed: bool,
-    closed: bool,
 }
 
 /// A line that was carried out, or not, because its connection is gone.
@@ -611,22 +609,9 @@ impl Both {
     }
 
     fn sent(&mut self, sent: impl IntoIterator<Item = Sent>) {
-        for Sent {
-            to,
-            echo,
-            text,
-            closed,
-        } in sent
-        {
-            let wire = self.wires.entry(self.number(to)).or_default();
-            wire.echo.extend(echo);
-            if closed && text.is_empty() {
-                // What still waited is lost.
-                wire.text = None;
-            } else {
-                wire.text.get_or_insert_default().extend(text);
-            }
-            wire.closed |= closed;
+        for sent in sent {
+            let wire = self.wires.entry(self.number(sent.to)).or_default();
+            wire.waits.add(sent);
         }
     }
 
@@ -655,7 +640,7 @@ impl Both {
         // Until then, or where they are now, they may have heard the world.
         if let Some(number) = self.controller(name) {
             let wire = self.wires.entry(number).or_default();
-            wire.text.get_or_insert_default().extend(WORLD);
+            wire.waits.tell(WORLD);
         }
         if !seen.bodies.iter().any(|body| body.name == plain(name)) {
             self.leaves(name);
@@ -981,7 +966,7 @@ impl Both {
             facts: &mut self.facts,
         };
         self.sessions.lost(id, &mut world);
-        self.wires.entry(number).or_default().closed = true;
+        self.wires.entry(number).or_default().waits.end();
     }
 
     fn carry_out(&mut self, number: u32, seen: &Seen) {
@@ -1022,7 +1007,7 @@ impl Both {
             Heard::Command(name, _) => {
                 self.noise = true;
                 let wire = self.wires.entry(number).or_default();
-                wire.text.get_or_insert_default().extend(WORLD);
+                wire.waits.tell(WORLD);
                 if !seen.bodies.iter().any(|body| body.name == plain(&name)) {
                     self.leaves(&name);
                 } else if self.facts.bodies[&name].account.trust > 0 {
@@ -1094,9 +1079,9 @@ impl Both {
             );
             let gone = self.clients[number].hung_up;
             let wire = self.wires.remove(number).unwrap_or_default();
-            let prompted = wire.typed || wire.text.is_some();
+            let prompted = wire.typed || wire.waits.text().is_some();
             let mut expect = |text: Option<Vec<u8>>| {
-                let mut expected = wire.echo.clone();
+                let mut expected = wire.waits.at_once().to_vec();
                 match text {
                     // The world may have said nothing, and nothing is not framed.
                     Some(text) if text == WORLD => expected.extend(text),
@@ -1105,7 +1090,7 @@ impl Both {
                     }
                     None => (),
                 }
-                if prompted && !wire.closed {
+                if prompted && !wire.waits.has_ended() {
                     match self.sessions.prompt(id) {
                         Prompt::Nothing => (),
                         Prompt::Text(text) => expected.extend(text),
@@ -1114,11 +1099,11 @@ impl Both {
                 }
                 expected
             };
-            let expected = expect(wire.text.clone());
+            let expected = expect(wire.waits.text().map(<[u8]>::to_vec));
             let mut fine = gone || fits(&expected, &theirs.got);
             if at == Some(At::Playing) && self.noise && !fine {
                 // Others are heard too, before what this player is told and after it.
-                let told = wire.text.as_ref();
+                let told = wire.waits.text();
                 let around = expect(told.map(|told| [WORLD, told, WORLD].concat()));
                 let around = [WORLD, &around, WORLD].concat();
                 fine = expected.is_empty() || fits(&around, &theirs.got);

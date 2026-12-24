@@ -244,6 +244,8 @@ login	live	suite	session::whoever_wakes_up_elsewhere_may_read_on	ok	any
 login	live	suite	session::a_copied_save_is_of_whom_its_file_is_named_after	ok	any
 login	live	suite	session::whoever_dies_before_they_have_played_has_their_gold_in_the_bank	ok	any
 login	live	suite	session::a_whole_text_leaves_the_pages_of_another	ok	any
+login	live	suite	session::what_waits_is_lost_when_a_connection_ends	ok	any
+login	live	suite	session::whoever_is_turned_away_reads_what_waits	ok	any
 login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its_own_hash	proved	any
 login	proof	kani	game::session::decide::proofs::comparing_what_there_is_is_noticed	refuted	any
 login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_passwords	proved	any

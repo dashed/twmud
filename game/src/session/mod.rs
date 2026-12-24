@@ -183,33 +183,99 @@ pub struct News {
     pub story: Vec<u8>,
 }
 
-/// What is sent to a connection, and whether that was the last of it.
+/// What is sent to a connection. [`Waiting`] keeps it until the pulse ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use]
 pub struct Sent {
     pub to: Id,
-    /// Whether the client shows what is typed. This goes to it at once, before any text that still
-    /// waits.
-    pub echo: Vec<u8>,
-    pub text: Vec<u8>,
-    /// The connection is closed after the text.
-    pub closed: bool,
+    /// Whether the client shows what is typed, or a last word. This goes to it at once, before any
+    /// text that still waits.
+    pub at_once: Vec<u8>,
+    pub then: Then,
+}
+
+/// What a connection reads at the end of the pulse, and whether it goes on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Then {
+    Reads(Vec<u8>),
+    /// The login turns them away. They read all that still waits, and then this.
+    TurnedAway(Vec<u8>),
+    /// The connection ends for any other reason, and what still waits is lost.
+    Ends,
 }
 
 impl Sent {
     fn text(to: Id, text: impl Into<Vec<u8>>) -> Sent {
         Sent {
             to,
-            echo: Vec::new(),
-            text: text.into(),
-            closed: false,
+            at_once: Vec::new(),
+            then: Then::Reads(text.into()),
         }
     }
 
-    fn end(to: Id, text: impl Into<Vec<u8>>) -> Sent {
+    fn end(to: Id, word: impl Into<Vec<u8>>) -> Sent {
         Sent {
-            closed: true,
-            ..Sent::text(to, text)
+            to,
+            at_once: word.into(),
+            then: Then::Ends,
         }
+    }
+}
+
+/// All that one connection is sent in a pulse. After its end there is nobody to read any more.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Waiting {
+    at_once: Vec<u8>,
+    text: Option<Vec<u8>>,
+    ended: bool,
+}
+
+impl Waiting {
+    pub fn add(&mut self, sent: Sent) {
+        let Some(waits) = self.open() else { return };
+        waits.at_once.extend(sent.at_once);
+        match sent.then {
+            Then::Reads(text) => waits.tell(&text),
+            Then::TurnedAway(text) => {
+                waits.tell(&text);
+                waits.ended = true;
+            }
+            Then::Ends => waits.end(),
+        }
+    }
+
+    /// The world tells them something, too.
+    pub fn tell(&mut self, text: &[u8]) {
+        if let Some(waits) = self.open() {
+            waits.text.get_or_insert_default().extend_from_slice(text);
+        }
+    }
+
+    /// The connection is gone, and what waits is lost.
+    pub fn end(&mut self) {
+        if let Some(waits) = self.open() {
+            waits.text = None;
+            waits.ended = true;
+        }
+    }
+
+    /// This, as long as it has not ended: nothing else changes it.
+    fn open(&mut self) -> Option<&mut Waiting> {
+        (!self.ended).then_some(self)
+    }
+
+    /// What goes to the client before the text.
+    pub fn at_once(&self) -> &[u8] {
+        &self.at_once
+    }
+
+    /// What waits, which may be an empty text. That is not the same as none: a prompt follows it.
+    pub fn text(&self) -> Option<&[u8]> {
+        self.text.as_deref()
+    }
+
+    pub fn has_ended(&self) -> bool {
+        self.ended
     }
 }
 
@@ -695,5 +761,36 @@ impl Stage {
                 | Stage::Deleting(_)
                 | Stage::City(_)
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever is gone reads nothing more, whichever way it ended.
+    #[test]
+    fn nothing_waits_after_the_end() {
+        let to = Id(1);
+        let turned_away = Sent {
+            then: Then::TurnedAway(b"why".to_vec()),
+            ..Sent::end(to, "")
+        };
+        for (end, left) in [
+            (turned_away, Some(&b"one why"[..])),
+            (Sent::end(to, "a word"), None),
+        ] {
+            let mut waits = Waiting::default();
+            waits.tell(b"one ");
+            waits.add(end.clone());
+            assert!(waits.has_ended());
+            assert_eq!(waits.text(), left);
+            let ended = waits.clone();
+            waits.tell(b"two");
+            waits.add(Sent::text(to, "three"));
+            waits.add(end);
+            waits.end();
+            assert_eq!(waits, ended);
+        }
     }
 }
