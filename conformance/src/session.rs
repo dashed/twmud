@@ -294,6 +294,11 @@ impl Game {
         client
     }
 
+    /// The directory with the files of the world and the saves.
+    pub fn lib(&self) -> PathBuf {
+        self.world.lib()
+    }
+
     /// What the save of this character has, by the names that drive/session.c gives them, or
     /// nothing if there is none.
     pub fn saved(&mut self, name: &str) -> BTreeMap<String, String> {
