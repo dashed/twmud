@@ -15,6 +15,7 @@ pub mod pulse;
 pub mod random;
 pub mod save;
 pub mod server;
+pub mod world;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

@@ -1,0 +1,633 @@
+//! The world as `game` has it, in the words of `drive/world.c`: what the two print must be the
+//! same, line for line.
+
+use std::fmt::{Display, Write};
+use std::path::Path;
+use std::{fs, io};
+
+use game::random::Random;
+use game::world::code::Code;
+use game::world::flags::AffectFlags;
+use game::world::live::{Character, Counting, Item, Kind, World};
+use game::world::making::{self, Rolled, Varied};
+use game::world::number::{ItemNumber, MonsterNumber, PerDirection};
+use game::world::template::{
+    Action, Constant, Definitions, Extra, Files, OldProgram, Room, Script, Shop, Table, Target,
+    Trigger, Zone,
+};
+use game::world::text::Text;
+
+/// The names of the world's files in `lib`, and of no other.
+pub fn names(lib: &Path) -> Vec<String> {
+    fn add(names: &mut Vec<String>, dir: &Path, prefix: &str) -> io::Result<()> {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if entry.file_type()?.is_dir() {
+                // Only in these are any.
+                if name.starts_with("progs") || name.starts_with("mobprogs") {
+                    add(names, &entry.path(), &format!("{name}/"))?;
+                }
+            } else if Files::is_wanted(&name) {
+                names.push(name);
+            }
+        }
+        Ok(())
+    }
+    let mut names = Vec::new();
+    add(&mut names, lib, "").unwrap_or_else(|e| panic!("{}: {e}", lib.display()));
+    names
+}
+
+/// The world's files in `lib`. No player's file is opened.
+pub fn files(lib: &Path) -> Files {
+    let mut files = Files::default();
+    for name in names(lib) {
+        let bytes = fs::read(lib.join(&name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        files.insert(name, bytes);
+    }
+    files
+}
+
+/// The random numbers of the server for a seed, from both of its generators, as `drive/world.c`
+/// makes them: `random` of the C library is SplitMix64 there, and the clock with which `init_mm`
+/// begins is the seed.
+pub struct Seeded {
+    seed: u64,
+    /// How often `random` was asked.
+    pub drawn: u32,
+    mitchell_moore: [i32; 55],
+    at: (usize, usize),
+}
+
+impl Seeded {
+    pub fn new(seed: u64) -> Seeded {
+        const BITS_30: i32 = (1 << 30) - 1;
+        let mut state = [1; 55];
+        state[0] = (seed & BITS_30 as u64) as i32;
+        for i in 2..55 {
+            state[i] = (state[i - 1] + state[i - 2]) & BITS_30;
+        }
+        Seeded {
+            seed,
+            drawn: 0,
+            mitchell_moore: state,
+            at: (0, 31),
+        }
+    }
+
+    /// `random` in stdlib.h.
+    fn random(&mut self) -> i64 {
+        self.drawn += 1;
+        self.seed = self.seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let z = (self.seed ^ (self.seed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((z ^ (z >> 31)) >> 33) as i64
+    }
+
+    /// `number_mm` in xrand.c.
+    fn number_mm(&mut self) -> i32 {
+        let (one, other) = self.at;
+        let sum = self.mitchell_moore[one] + self.mitchell_moore[other];
+        self.mitchell_moore[one] = sum & ((1 << 30) - 1);
+        self.at = ((one + 1) % 55, (other + 1) % 55);
+        self.mitchell_moore[one] >> 6
+    }
+}
+
+impl Random for Seeded {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        match i64::from(to) - i64::from(from) + 1 {
+            0 => from,
+            count => (self.random() % count) as i32 + from,
+        }
+    }
+
+    fn number_range(&mut self, from: i32, to: i32) -> i32 {
+        let count = to - from + 1;
+        if count <= 1 {
+            return from;
+        }
+        let mask = (count as u32).next_power_of_two().max(2) as i32 - 1;
+        loop {
+            let number = self.number_mm() & mask;
+            if number < count {
+                return from + number;
+            }
+        }
+    }
+}
+
+/// Lines with a kind of thing, which one it is, the name of a field and its value.
+struct Lines<'a> {
+    text: String,
+    kind: &'a str,
+    which: i64,
+}
+
+impl Lines<'_> {
+    fn put(&mut self, field: &str, value: impl Display) {
+        writeln!(self.text, "{}\t{}\t{field}\t{value}", self.kind, self.which).unwrap();
+    }
+
+    fn text(&mut self, field: &str, text: &Text) {
+        let mut value = String::new();
+        for byte in text.as_bytes() {
+            match byte {
+                b'\\' => value.push_str("\\x5c"),
+                b' '..=b'~' => value.push(char::from(*byte)),
+                _ => write!(value, "\\x{byte:02x}").unwrap(),
+            }
+        }
+        self.put(field, value);
+    }
+
+    fn extras(&mut self, extras: &[Extra]) {
+        for extra in extras {
+            self.text("extra.keyword", &extra.keywords);
+            self.text("extra.description", &extra.description);
+        }
+    }
+
+    fn script(&mut self, script: Option<&Script>) {
+        let Some(script) = script else { return };
+        for function in &script.functions {
+            self.text("program.name", &function.name);
+            self.text("program.arguments", &function.parameters);
+            self.text("program.code", &function.code);
+        }
+        // The server has the last one first.
+        for (which, constant) in script.constants.iter().enumerate().rev() {
+            self.text("define.name", &constant.name);
+            match value(constant, &script.constants[..which]) {
+                Some(number) => self.put("define.number", number),
+                None => self.put(NOT_WORKED_OUT, 1),
+            }
+        }
+    }
+}
+
+/// What the server makes of a `#define` in the shipped programs: a number, or two of them, or
+/// constants from before, with `<<` or `*` between them.
+fn value(constant: &Constant, before: &[Constant]) -> Option<i64> {
+    let text = constant.expression.to_string();
+    let one = |word: &str| {
+        let named = |constant: &Constant| constant.name.as_bytes() == word.trim().as_bytes();
+        let number = word.trim().parse().ok();
+        number.or_else(|| {
+            let which = before.iter().rposition(named)?;
+            value(&before[which], &before[..which])
+        })
+    };
+    let two = |sign: &str, combine: fn(i64, i64) -> i64| {
+        let (left, right) = text
+            .strip_prefix('(')?
+            .strip_suffix(')')?
+            .split_once(sign)?;
+        Some(combine(one(left)?, one(right)?))
+    };
+    let value = one(&text).or_else(|| two("<<", |bit, by| bit << by));
+    value.or_else(|| two("*", |left, right| left * right))
+}
+
+/// The field of a constant with an expression that is not one of the shipped files': working those
+/// out belongs to running programs.
+pub const NOT_WORKED_OUT: &str = "not_worked_out";
+
+/// Everything that the files define, and then, for each seed, copies of every monster and item.
+pub fn describe(world: &Definitions, seeds: &[u64]) -> String {
+    let mut lines = Lines {
+        text: String::new(),
+        kind: "",
+        which: 0,
+    };
+    lines.kind = "zone";
+    for (which, zone) in world.zones.iter().enumerate() {
+        lines.which = which as i64;
+        describe_zone(&mut lines, zone, world);
+    }
+    for (which, zone) in world.zones.iter().enumerate() {
+        lines.which = which as i64;
+        for command in &zone.commands {
+            lines.put("found", found(command.action, world));
+        }
+    }
+    lines.kind = "room";
+    for room in world.rooms.values() {
+        lines.which = room.number().0;
+        describe_room(&mut lines, room, world);
+    }
+    lines.kind = "mob_index";
+    for (place, monster) in world.monsters.iter().enumerate() {
+        lines.which = monster.number.0.into();
+        let programs = world.programs.old.get(&monster.number);
+        let programs = programs.map_or(&[][..], Vec::as_slice);
+        let name = index_name(monster.number.0, &monster.name);
+        let limit = world.limit(Target::Monster(monster.number));
+        describe_kind(&mut lines, place, &name, limit, programs);
+        lines.script(world.programs.monsters.get(&monster.number));
+    }
+    lines.kind = "obj_index";
+    for (place, item) in world.items.iter().enumerate() {
+        lines.which = item.number.0.into();
+        let name = index_name(item.number.0, &item.name);
+        let limit = world.limit(Target::Item(item.number));
+        describe_kind(&mut lines, place, &name, limit, &[]);
+        lines.script(world.programs.items.get(&item.number));
+    }
+    lines.kind = "shop";
+    for (which, shop) in world.shops.iter().enumerate() {
+        lines.which = which as i64;
+        describe_shop(&mut lines, shop, world);
+    }
+    lines.kind = "total";
+    lines.which = 0;
+    let last = world.rooms.keys().next_back();
+    lines.put("top_of_world", last.map_or(0, |last| last.0));
+    for seed in seeds {
+        describe_copies(&mut lines, world, *seed);
+    }
+    lines.text
+}
+
+fn describe_zone(lines: &mut Lines, zone: &Zone, world: &Definitions) {
+    lines.text("name", &zone.name);
+    lines.put("top", zone.last_room);
+    lines.put("lifespan", zone.lifespan);
+    lines.put("reset_mode", zone.reset_mode);
+    lines.put("can_swap", u8::from(zone.can_swap));
+    // Those of a zone that was reset already.
+    lines.put("swapped", 0);
+    lines.put("age", 0);
+    lines.put("reset_cycle", 0);
+    let programs = &world.programs.zones;
+    let script = programs
+        .iter()
+        .find(|(number, _)| lines.which == i64::from(number.0));
+    lines.script(script.map(|(_, script)| script));
+    for command in &zone.commands {
+        let action = command.action;
+        let letter = Text::from(&[action.letter()][..]);
+        let mut value = format!("{letter} {}", command.only_after);
+        for number in numbers(action) {
+            write!(value, " {number}").unwrap();
+        }
+        lines.put("command", value);
+    }
+}
+
+/// The numbers of a command, as the file has them.
+fn numbers(action: Action) -> Vec<i64> {
+    match action {
+        Action::Monster {
+            monster,
+            limit,
+            room,
+        } => vec![monster.0.into(), limit.into(), room.0],
+        Action::Follower {
+            monster,
+            limit,
+            flags,
+        } => vec![monster.0.into(), limit.into(), (flags.0 as i32).into()],
+        Action::Item { item, limit, room } => vec![item.0.into(), limit.into(), room.0],
+        Action::Put { item, limit, into } => vec![item.0.into(), limit.into(), into.0.into()],
+        Action::Give { item, limit } | Action::Limit { item, limit } => {
+            vec![item.0.into(), limit.into()]
+        }
+        Action::Equip { item, limit, at } => vec![item.0.into(), limit.into(), at.into()],
+        Action::Door { room, exit, state } => vec![room.0, exit.into(), state.into()],
+        Action::TakeAway { item, room } => vec![item.0.into(), room.0],
+        Action::Chance { percent } => vec![percent.into()],
+        Action::Hate { what, which } | Action::Fear { what, which } => {
+            vec![what.into(), which.into()]
+        }
+        Action::Unknown { first, second, .. } => vec![first.into(), second.into()],
+    }
+}
+
+/// Which monsters and items a command finds.
+fn found(action: Action, world: &Definitions) -> String {
+    let monster = |number| place(&world.monsters, number, |found| found.number.0);
+    let item = |number| place(&world.items, number, |found| found.number.0);
+    let letter = char::from(action.letter());
+    match action {
+        Action::Monster { monster: kind, .. } | Action::Follower { monster: kind, .. } => {
+            format!("{letter}{}", monster(kind))
+        }
+        Action::Put {
+            item: kind, into, ..
+        } if world.items.find(kind).is_some() => format!("{letter}{}{}", item(kind), item(into)),
+        Action::Put { item: kind, .. }
+        | Action::Limit { item: kind, .. }
+        | Action::Item { item: kind, .. }
+        | Action::Give { item: kind, .. }
+        | Action::Equip { item: kind, .. }
+        | Action::TakeAway { item: kind, .. } => format!("{letter}{}", item(kind)),
+        _ => letter.to_string(),
+    }
+}
+
+fn place<T: game::world::template::Numbered>(
+    table: &Table<T>,
+    number: T::Number,
+    show: impl Fn(&T) -> i32,
+) -> String {
+    let found = table.find(number);
+    found.map_or(" -".to_owned(), |found| format!(" {}", show(found)))
+}
+
+fn describe_room(lines: &mut Lines, room: &Room, world: &Definitions) {
+    lines.text("name", &room.name);
+    lines.text("description", &room.description);
+    lines.put("zone", room.zone);
+    lines.put("room_flags", room.flags.0);
+    lines.put("sector_type", room.sector.number());
+    let teleport = room.teleport;
+    lines.put("tele_time", teleport.map_or(0, |to| to.time));
+    lines.put("tele_targ", teleport.map_or(0, |to| to.to.0));
+    lines.put("tele_mask", teleport.map_or(0, |to| to.flags.0));
+    lines.put("tele_cnt", teleport.map_or(0, |to| to.count));
+    lines.put("river_speed", room.river.map_or(0, |river| river.speed));
+    lines.put("river_dir", room.river.map_or(0, |river| river.direction));
+    lines.put("moblim", room.most_monsters.unwrap_or(0));
+    describe_exits(lines, &room.exits);
+    lines.extras(&room.extras);
+    lines.script(world.programs.rooms.get(&room.number()));
+    lines.put("nothing_else", 1);
+}
+
+fn describe_exits(lines: &mut Lines, exits: &PerDirection<Option<game::world::template::Exit>>) {
+    for (direction, exit) in exits.iter() {
+        let Some(exit) = exit else { continue };
+        lines.put("exit", direction.number());
+        lines.text("exit.description", &exit.description);
+        lines.text("exit.keyword", &exit.keyword);
+        lines.put("exit.info", exit.flags.0);
+        lines.put("exit.key", exit.key);
+        lines.put("exit.to_room", exit.to);
+    }
+}
+
+/// The name in the server's table, which nobody sees. It is read by another function than the
+/// name of the monster or item itself (`fread_string`, and not `ss_fread`): an empty line in it
+/// has one byte less. The server does not look it up for large numbers.
+fn index_name(number: i32, name: &Text) -> Text {
+    if number >= 99_999 {
+        return "omega".into();
+    }
+    match name.as_bytes() {
+        [b'\n', rest @ ..] => rest.into(),
+        _ => name.clone(),
+    }
+}
+
+fn describe_kind(
+    lines: &mut Lines,
+    place: usize,
+    name: &Text,
+    limit: i32,
+    programs: &[OldProgram],
+) {
+    lines.put("place", place);
+    lines.text("name", name);
+    lines.put("limit", limit);
+    lines.put("number", 0);
+    lines.put("loaded", 0);
+    let all = programs.iter().fold(0, |all, one| all | bit(one.trigger));
+    lines.put("progtypes", all);
+    for program in programs {
+        lines.put("old_program.type", bit(program.trigger));
+        lines.text("old_program.arglist", &program.argument);
+        lines.text("old_program.comlist", &program.commands);
+    }
+}
+
+/// The number of a trigger in structs.h.
+fn bit(trigger: Trigger) -> u32 {
+    match trigger {
+        Trigger::Act => 1,
+        Trigger::Speech => 2,
+        Trigger::Rand => 4,
+        Trigger::Fight => 8,
+        Trigger::Death => 16,
+        Trigger::Health => 32,
+        Trigger::Entry => 64,
+        Trigger::Greet => 128,
+        Trigger::AllGreet => 256,
+        Trigger::Give => 512,
+        Trigger::Bribe => 1024,
+        Trigger::Spell => 2048,
+        Trigger::Weather => 4096,
+    }
+}
+
+fn describe_shop(lines: &mut Lines, shop: &Shop, world: &Definitions) {
+    for item in shop.sells {
+        lines.put(
+            "producing",
+            place(&world.items, item, |found| found.number.0),
+        );
+    }
+    lines.put("profit_buy", seventeen_digits(shop.selling_factor));
+    lines.put("profit_sell", seventeen_digits(shop.buying_factor));
+    for kind in shop.buys {
+        lines.put("type", kind.number());
+    }
+    let messages = &shop.messages;
+    lines.text("no_such_item1", &messages.shop_has_no_such_item);
+    lines.text("no_such_item2", &messages.player_has_no_such_item);
+    lines.text("do_not_buy", &messages.does_not_buy_this);
+    lines.text("missing_cash1", &messages.shop_has_no_money);
+    lines.text("missing_cash2", &messages.player_has_no_money);
+    lines.text("message_buy", &messages.sold_to_player);
+    lines.text("message_sell", &messages.bought_from_player);
+    lines.put("temper1", shop.about_poverty);
+    lines.put("temper2", shop.about_attack);
+    let keeper = world.keeper(shop);
+    let keeper = keeper.map_or(" -".to_owned(), |keeper| format!(" {}", keeper.number));
+    lines.put("keeper", keeper);
+    lines.put("with_who", shop.trades_with);
+    lines.put("in_room", shop.room);
+    for (i, hours) in shop.open.iter().enumerate() {
+        lines.put(&format!("open{}", i + 1), hours.from);
+        lines.put(&format!("close{}", i + 1), hours.to);
+    }
+    lines.put("gold", shop.gold);
+    lines.put("deficit_gold", shop.gold / 10);
+}
+
+/// `%.17g` in C.
+fn seventeen_digits(number: f64) -> String {
+    let written = format!("{number:.16e}");
+    let Some((digits, exponent)) = written.split_once('e') else {
+        return number.to_string();
+    };
+    let short = |text: &str| match text.contains('.') {
+        true => text.trim_end_matches('0').trim_end_matches('.').to_owned(),
+        false => text.to_owned(),
+    };
+    let exponent: i32 = exponent.parse().unwrap();
+    if (-4..17).contains(&exponent) {
+        return short(&format!("{number:.*}", (16 - exponent) as usize));
+    }
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{}e{sign}{:02}", short(digits), exponent.abs())
+}
+
+fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
+    let mut world = World::new(definitions.clone());
+    for (place, monster) in definitions.monsters.iter().enumerate() {
+        lines.which = monster.number.0.into();
+        let mut random = Seeded::new(seed.wrapping_add_signed(lines.which));
+        // Neither server finds monster 17001 by its number. The driver has the place of each,
+        // and here is its template.
+        let hidden = definitions.monsters.place(monster.number) != Some(place);
+        let rolled = hidden.then(|| Rolled::new(monster, &mut random));
+        for kind in ["first_mob", "second_mob"] {
+            lines.kind = kind;
+            match rolled {
+                Some(rolled) => {
+                    let made = making::monster(monster, rolled, &mut random);
+                    describe_monster(lines, &made, place);
+                }
+                None => {
+                    let made = world.new_monster(monster.number, &mut random).unwrap();
+                    describe_monster(lines, world.character(made).unwrap(), place);
+                }
+            }
+        }
+        lines.put("drawn", random.drawn);
+        let count = world.monster_count(monster.number).filter(|_| !hidden);
+        lines.put("more", count.map_or(2, |count| count.in_game));
+    }
+    for (place, item) in definitions.items.iter().enumerate() {
+        lines.which = item.number.0.into();
+        let mut random = Seeded::new(seed.wrapping_add_signed(lines.which));
+        let hidden = definitions.items.place(item.number) != Some(place);
+        let in_game = |world: &World| world.item_count(item.number).map(|count| count.in_game);
+        let before = in_game(&world);
+        lines.kind = "exact_obj";
+        let exact = making::exact_item(item, &mut random);
+        describe_item(lines, &exact, place);
+        world.enter_item(exact, Counting::Changes);
+        lines.kind = "varied_obj";
+        let varied = match making::varied_item(item, &mut random) {
+            Varied::Finished(item) => {
+                describe_item(lines, &item, place);
+                lines.put("drawn", random.drawn);
+                item
+            }
+            Varied::WithProperty(item) => {
+                describe_item(lines, &item, place);
+                lines.put(NOT_FINISHED, 1);
+                item
+            }
+        };
+        world.enter_item(varied, Counting::Changes);
+        let more = (in_game(&world).zip(before)).map(|(now, before)| now - before);
+        lines.put("more", more.filter(|_| !hidden).unwrap_or(2));
+    }
+    assert_eq!(world.check(), Vec::<String>::new());
+}
+
+/// The field of an item that gets a random property, which `game` cannot give it yet.
+pub const NOT_FINISHED: &str = "not_finished";
+
+/// `place` is the one in the server's table.
+fn describe_monster(lines: &mut Lines, mob: &Character, place: usize) {
+    assert_eq!(mob.kind(), Kind::Monster(MonsterNumber(lines.which as i32)));
+    lines.text("player.name", &mob.name);
+    lines.text("player.short_descr", &mob.short_description);
+    lines.text("player.long_descr", &mob.long_description);
+    lines.text("player.description", &mob.description);
+    let sounds = mob.sounds.clone();
+    let (here, distant) = sounds.map_or_else(Default::default, |s| (s.in_the_room, s.next_door));
+    lines.text("player.sounds", &here);
+    lines.text("player.distant_snds", &distant);
+    lines.put("nr", place);
+    // The driver prints every number as one with a sign.
+    lines.put("specials.mob_act", mob.flags.0 as i64);
+    // PLR_ECHO, for each monster. `Character` has no flags of players yet.
+    lines.put("specials.flags", 512);
+    lines.put("specials.affected_by[0]", mob.affected_by.0 as i64);
+    // Only effects set these.
+    lines.put("specials.affected_by[1]", AffectFlags::default().0);
+    lines.put("specials.alignment", mob.alignment);
+    lines.put("mult_att", mob.attacks);
+    lines.put("player.level[WARRIOR_LEVEL_IND]", mob.level);
+    // A monster has one class, and its number is 0.
+    lines.put("player.maxlevel", mob.level);
+    lines.put("player.minlevel", mob.level);
+    lines.put("player.sex", mob.sex.number());
+    lines.put("player.clss", 0);
+    lines.put("player.weight", mob.weight);
+    lines.put("player.height", mob.height);
+    lines.put("race", mob.race);
+    lines.put("points.hitroll", mob.hit_bonus);
+    lines.put("points.armor", mob.armor);
+    lines.put("points.hit", mob.hit_points.now);
+    lines.put("points.max_hit", mob.hit_points.most);
+    lines.put("points.mana", mob.mana.now);
+    lines.put("points.max_mana", mob.mana.most);
+    lines.put("points.move", mob.movement.now);
+    lines.put("points.max_move", mob.movement.most);
+    lines.put("points.gold", mob.gold);
+    lines.put("points.exp", mob.experience);
+    lines.put("points.damroll", mob.damage.bonus);
+    lines.put("specials.damnodice", mob.damage.count);
+    lines.put("specials.damsizedice", mob.damage.sides);
+    lines.put("specials.position", mob.position.number());
+    lines.put("specials.default_pos", mob.default_position.number());
+    lines.put("immune", mob.immunity.resistant.0);
+    lines.put("M_immune", mob.immunity.immune.0);
+    lines.put("susc", mob.immunity.susceptible.0);
+    let conditions = mob.conditions;
+    for condition in [conditions.drunk, conditions.full, conditions.thirst] {
+        lines.put("specials.conditions[i]", condition);
+    }
+    for saving_throw in mob.saving_throws {
+        lines.put("specials.apply_saving_throw[i]", saving_throw);
+    }
+    let abilities = mob.abilities;
+    lines.put("abilities.str", abilities.strength);
+    lines.put("abilities.intel", abilities.intelligence);
+    lines.put("abilities.wis", abilities.wisdom);
+    lines.put("abilities.dex", abilities.dexterity);
+    lines.put("abilities.con", abilities.constitution);
+    lines.put("abilities.cha", abilities.charisma);
+    lines.put("specials.tick", mob.beat);
+    // The server starts a timer for one that is heard.
+    lines.put("sound_timer", u8::from(mob.sounds.is_some()));
+    lines.put("nothing_else", 1);
+}
+
+fn describe_item(lines: &mut Lines, item: &Item, place: usize) {
+    assert_eq!(item.number(), ItemNumber(lines.which as i32));
+    lines.text("name", &item.name);
+    lines.text("short_description", &item.short_description);
+    lines.text("description", &item.description);
+    lines.text("action_description", &item.action_description);
+    lines.put("item_number", place);
+    lines.put("obj_flags.type_flag", item.kind.number());
+    lines.put("obj_flags.extra_flags", item.flags.0 as i64);
+    lines.put("obj_flags.wear_flags", item.wear.0);
+    for value in item.values {
+        lines.put("obj_flags.value[i]", value);
+    }
+    lines.put("obj_flags.weight", item.weight);
+    lines.put("obj_flags.cost", item.cost);
+    lines.put("obj_flags.cost_per_day", item.rent);
+    lines.put("obj_flags.level", item.level);
+    lines.put("obj_flags.durability", item.durability);
+    lines.put("obj_flags.encumbrance", item.encumbrance);
+    lines.put("obj_flags.tick", item.beat);
+    for effect in item.effects {
+        lines.put("affected", format!("{} {}", effect.on, effect.by));
+    }
+    lines.extras(&item.extras);
+    // The server starts a timer for one that is heard.
+    let audio = item.kind.known().is_some_and(|kind| kind.number() == 23);
+    lines.put("sound_timer", u8::from(audio && item.values[0] != 0));
+    lines.put("nothing_else", 1);
+    lines.put("other_flags", 0);
+}

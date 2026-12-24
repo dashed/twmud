@@ -1,86 +1,733 @@
-//! What the server has in its memory after it read the files of the world: `drive/world.c` calls
-//! what the server calls at a start, and prints it.
+//! The world that `game` loads must be the one that the C++ server loads: `drive/world.c` calls
+//! what the server calls at a start, and prints all that it then has, and `conformance::world`
+//! prints the same of the one in Rust. On the shipped files, on small worlds that Ephyra makes
+//! up, and on damaged ones, which must give an error that says where, or the same world.
 
-use std::fs;
-use std::process::{Command, Output};
+use std::collections::BTreeMap;
+use std::fmt::Debug;
+use std::fs::{self, File};
+use std::io::Read;
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use conformance::compile::{self, Build};
-use conformance::scratch;
+use conformance::{repo, scratch, world};
+use ephyra::{Source, cover};
+use game::world::code::{Code, Coded, ItemKind, Sector, Sex};
+use game::world::flags::*;
+use game::world::number::RoomNumber;
+use game::world::template::{self, Files, Loaded, Oddity, Problem, Reference};
+use rules::position::Position;
 
-/// A world of two rooms, two kinds of monsters and one kind of item, with these zones, and with
-/// a change.
-fn load(zones: &str, change: (&str, &str)) -> Output {
-    let monster = |number| {
-        format!(
-            "#{number}\nwolf~\na wolf~\nA wolf.\n~\nGrey.\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
-        )
-    };
-    let monsters = format!("{}{}$~\n", monster(3), monster(4));
-    let files = [
-        ("tinyworld.zon", zones),
-        (
-            "tinyworld.wld",
-            "#1\nA~\n~\n0 0 0\nS\n#2\nB~\n~\n0 0 0\nS\n$~\n",
-        ),
-        ("tinyworld.mob", &monsters),
-        (
-            "tinyworld.obj",
-            "#1\nsword~\na sword~\nA sword.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n",
-        ),
-        ("tinyworld.shp", "$~\n"),
-        ("mobprogs/mobprog.ini", "3 none"),
-        ("progs/mobprog.ini", ""),
-        ("progs/objprog.ini", ""),
-        ("progs/roomprog.ini", ""),
-        ("progs/zoneprog.ini", ""),
-    ];
-    let top = scratch("world");
-    for (name, text) in files {
-        let path = top.join("lib").join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text.replace(change.0, change.1)).unwrap();
-    }
-    let output = Command::new(compile::driver("world", Build::Sanitize))
-        .arg("1") // and makes one of each kind of monster
-        .current_dir(top.join("lib"))
-        .env("ASAN_OPTIONS", "detect_leaks=0:alloc_dealloc_mismatch=0")
-        .output()
-        .unwrap();
-    fs::remove_dir_all(top).unwrap();
-    output
+use crate::reaches;
+use small::Lib;
+
+mod live;
+mod small;
+
+/// The driver with the objects of this server.
+fn driver(build: Build) -> &'static Path {
+    static DRIVERS: Mutex<BTreeMap<Build, &'static Path>> = Mutex::new(BTreeMap::new());
+    let mut drivers = DRIVERS.lock().unwrap_or_else(|e| e.into_inner());
+    drivers
+        .entry(build)
+        .or_insert_with(|| Box::leak(compile::driver("world", build).into_boxed_path()))
 }
 
-/// A room that no zone has, in a world with as many zones as the table of the server has room for.
-/// The server looks through the zones, and not behind the table (patch 0084).
+/// What came of a start of the C++ server.
+struct Original {
+    /// What it has, or None if it crashed, ended or never came to an end.
+    world: Option<String>,
+    /// Whether it wrote more than it may.
+    never_ended: bool,
+    /// What it said meanwhile.
+    log: String,
+}
+
+/// Has the C++ server load the world in `lib`, and make copies of everything for these seeds. It
+/// may write so many megabytes: when it never ends, it always writes the same.
+fn original(build: Build, lib: &Path, seeds: &[u64], megabytes: u64) -> Original {
+    let dir = scratch("world");
+    let [out, log] = ["out", "log"].map(|name| dir.join(name));
+    // In blocks of 512 bytes.
+    let status = Command::new("sh")
+        .args(["-c", "ulimit -f $0 && exec \"$@\""])
+        .arg((megabytes * 2048).to_string())
+        .arg(driver(build))
+        .args(seeds.iter().map(u64::to_string))
+        .current_dir(lib)
+        .env("ASAN_OPTIONS", "detect_leaks=0:alloc_dealloc_mismatch=0")
+        .stdin(Stdio::null())
+        .stdout(File::create(&out).unwrap())
+        .stderr(File::create(&log).unwrap())
+        .status()
+        .unwrap();
+    let world = String::from_utf8_lossy(&fs::read(&out).unwrap()).into_owned();
+    let mut beginning = Vec::new();
+    let file = File::open(&log).unwrap();
+    file.take(100_000).read_to_end(&mut beginning).unwrap();
+    // exit(0) is also what it does about a file that it cannot use.
+    let done = status.success() && world.contains("\ntotal\t0\t");
+    let original = Original {
+        world: done.then_some(world),
+        never_ended: status.signal() == Some(libc::SIGXFSZ),
+        log: String::from_utf8_lossy(&beginning).into_owned(),
+    };
+    fs::remove_dir_all(dir).unwrap();
+    original
+}
+
+/// The files of a world, in a directory with the name that the server wants.
+fn write(lib: &Lib) -> PathBuf {
+    let dir = scratch("small-world").join("lib");
+    for (name, bytes) in &lib.0 {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+    // The server opens programs by way of these.
+    for kind in ["mob", "obj", "room", "zone"] {
+        fs::create_dir_all(dir.join(format!("progs/{kind}progs"))).unwrap();
+    }
+    fs::create_dir_all(dir.join("mobprogs")).unwrap();
+    dir
+}
+
+fn delete(lib: PathBuf) {
+    fs::remove_dir_all(lib.parent().unwrap()).unwrap();
+}
+
+fn files(lib: &Lib) -> Files {
+    let mut files = Files::default();
+    for (name, bytes) in &lib.0 {
+        files.insert(name.clone(), bytes.clone());
+    }
+    files
+}
+
+fn shipped() -> PathBuf {
+    repo().join("lib")
+}
+
+fn load(lib: &Path) -> Loaded {
+    template::load(&world::files(lib)).unwrap_or_else(|e| panic!("{}: {e}", lib.display()))
+}
+
+/// A copy of the shipped files without the players, for a driver that may do what it likes.
+fn copy_of_shipped() -> PathBuf {
+    let dir = scratch("shipped-world").join("lib");
+    for name in world::names(&shipped()) {
+        let path = dir.join(&name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(shipped().join(&name), path).unwrap();
+    }
+    dir
+}
+
+/// A random property of an item is not ported yet. `game` says which items get one, and has
+/// everything else of them: only this may differ then.
+const OF_A_PROPERTY: [&str; 6] = [
+    "name",
+    "short_description",
+    "obj_flags.extra_flags",
+    "affected",
+    "drawn",
+    world::NOT_FINISHED,
+];
+
+/// The lines that differ, and how many items were left with a property to come.
+fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
+    /// Lines of the same thing: its name, and each field with its value.
+    fn things(text: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
+        let mut things: Vec<(&str, Vec<(&str, &str)>)> = Vec::new();
+        for line in text.lines() {
+            let which = line.match_indices('\t').nth(1).unwrap().0;
+            let (thing, rest) = (&line[..which], &line[which + 1..]);
+            let field = rest.split_once('\t').unwrap();
+            match things.last_mut() {
+                Some((last, fields)) if *last == thing => fields.push(field),
+                _ => things.push((thing, vec![field])),
+            }
+        }
+        things
+    }
+    let (cpp, rust) = (things(cpp), things(rust));
+    let mut wrong = Vec::new();
+    let mut unfinished = 0;
+    if cpp.len() != rust.len() {
+        wrong.push(format!("{} things, not {}", rust.len(), cpp.len()));
+    }
+    for ((thing, theirs), (same, ours)) in cpp.iter().zip(&rust) {
+        if thing != same {
+            wrong.push(format!("{same}, not {thing}"));
+            break;
+        }
+        if theirs == ours {
+            continue;
+        }
+        let not_finished = ours.iter().any(|(field, _)| *field == world::NOT_FINISHED);
+        unfinished += usize::from(not_finished);
+        let counts = |(field, _): &&(&str, &str)| !not_finished || !OF_A_PROPERTY.contains(field);
+        let mut theirs = theirs.iter().filter(counts);
+        let mut ours = ours.iter().filter(counts);
+        loop {
+            match (theirs.next(), ours.next()) {
+                (None, None) => break,
+                (one, other) if one == other => {}
+                (one, other) => {
+                    wrong.push(format!("{thing}: {other:?}, not {one:?}"));
+                    break;
+                }
+            }
+        }
+    }
+    (wrong, unfinished)
+}
+
+#[track_caller]
+fn assert_same(cpp: &str, rust: &str) -> usize {
+    let (wrong, unfinished) = differences(cpp, rust);
+    let first = &wrong[..wrong.len().min(20)];
+    assert!(wrong.is_empty(), "{} differ: {first:#?}", wrong.len());
+    unfinished
+}
+
+/// Every field of every room, zone, command, shop, program, monster and item, and two monsters
+/// and two items of each kind made with the same random numbers.
+#[test]
+fn the_shipped_world_is_as_in_the_original() {
+    let lib = copy_of_shipped();
+    let seeds = [1, 20_261_224];
+    let cpp = original(Build::Normal, &lib, &seeds, 2_000).world.unwrap();
+    let loaded = load(&lib);
+    let rust = world::describe(&loaded.definitions, &seeds);
+    let unfinished = assert_same(&cpp, &rust);
+    // One in 25 items gets a random property.
+    let made = loaded.definitions.items.len() * seeds.len();
+    assert!(unfinished * 15 < made, "{unfinished} of {made}");
+
+    let world = &loaded.definitions;
+    let commands: usize = world.zones.iter().map(|zone| zone.commands.len()).sum();
+    let programs = &world.programs;
+    let old: usize = programs.old.values().map(Vec::len).sum();
+    assert_eq!(
+        [
+            world.zones.len(),
+            commands,
+            world.rooms.len(),
+            world.monsters.len(),
+            world.items.len(),
+            world.shops.len(),
+            old,
+        ],
+        [150, 17_801, 11_320, 3_148, 2_965, 65, 630]
+    );
+    delete(lib);
+}
+
+/// Numbers that name nothing, lines that say nothing and all else that a builder should look at in
+/// the shipped files. The server does something about each of them, and none is changed.
+#[test]
+fn the_oddities_of_the_shipped_world_are_counted() {
+    let files = world::files(&shipped());
+    let Loaded { definitions, notes } = template::load(&files).unwrap();
+    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+    for note in &notes {
+        let kind = match &note.oddity {
+            Oddity::Dangling(Reference::Key(_), _) => "Dangling key of a door".to_owned(),
+            Oddity::Dangling(Reference::Exit(_), _) => "Dangling exit".to_owned(),
+            Oddity::Dangling(reference, _) => format!("Dangling {reference:?}"),
+            other => format!("{other:?}")
+                .split(['(', ' '])
+                .next()
+                .unwrap()
+                .to_owned(),
+        };
+        *kinds.entry(kind).or_default() += 1;
+    }
+    // Every text is ASCII: there is no NotUtf8.
+    let expected = [
+        ("Again", 2),
+        ("Dangling ContainerKey", 42),
+        ("Dangling ShopSells", 13),
+        ("Dangling Teleport", 3),
+        ("Dangling exit", 50),
+        ("Dangling key of a door", 368),
+        ("LastEntryTwice", 1),
+        ("NeverFound", 1),
+        ("NoGold", 1),
+        ("NoRooms", 1),
+        ("RangedInHand", 1),
+        ("TooBig", 81),
+    ];
+    let expected = expected.map(|(kind, count)| (kind.to_owned(), count));
+    assert_eq!(kinds, BTreeMap::from(expected));
+
+    // What names nothing keeps the number that the file has.
+    let teleport = |room| definitions.rooms[&RoomNumber(room)].teleport.unwrap().to;
+    assert_eq!(
+        [505, 519, 4329].map(teleport),
+        [98, 11_017, 4330].map(RoomNumber)
+    );
+}
+
+/// Each of the 256 numbers that a code can have stays as it is, and is known if and only if
+/// something on the list has it.
+#[test]
+fn a_code_keeps_every_number() {
+    fn check<T: Code + PartialEq + Debug>() {
+        for number in i8::MIN..=i8::MAX {
+            let coded = Coded::<T>::from_number(number);
+            assert_eq!(coded.number(), number);
+            let on_the_list: Vec<T> = (T::ALL.iter().copied())
+                .filter(|known| known.number() == number)
+                .collect();
+            assert!(on_the_list.len() <= 1, "{on_the_list:?} are both {number}");
+            assert_eq!(coded.known(), on_the_list.first().copied());
+        }
+        for &known in T::ALL {
+            assert_eq!(Coded::from(known).known(), Some(known));
+        }
+    }
+    check::<Sector>();
+    check::<ItemKind>();
+    check::<Sex>();
+    check::<Position>();
+}
+
+/// The names and numbers of flags and codes are those of the server's `structs.h`.
+#[test]
+fn flags_and_codes_are_those_of_the_original() {
+    let header = fs::read(repo().join("src/structs.h")).unwrap();
+    let header = String::from_utf8_lossy(&header);
+    // Without underscores, as some names here have others.
+    let plain = |name: &str| name.replace('_', "").to_uppercase();
+    let mut defined: BTreeMap<String, u64> = BTreeMap::new();
+    for line in header.lines() {
+        let mut words = line.split_whitespace();
+        if words.next() != Some("#define") {
+            continue;
+        }
+        let Some(name) = words.next() else { continue };
+        let value: String = words.take_while(|word| !word.starts_with("/*")).collect();
+        let value = value.split("/*").next().unwrap();
+        let value = value.trim_matches(['(', ')']).trim_end_matches(['L', 'U']);
+        let number = if let Some(bit) = value.strip_prefix("1<<") {
+            bit.parse().ok().map(|bit: u32| 1 << bit)
+        } else if let Some(hex) = value.strip_prefix("0x") {
+            u64::from_str_radix(hex, 16).ok()
+        } else {
+            value.parse().ok()
+        };
+        if let Some(number) = number {
+            defined.entry(plain(name)).or_insert(number);
+        }
+    }
+    let mut wrong = Vec::new();
+    let mut compared = 0;
+    let mut compare = |prefix: &str, name: &str, number: u64| {
+        compared += 1;
+        let theirs = defined.get(&plain(&format!("{prefix}{name}")));
+        if theirs != Some(&number) {
+            wrong.push(format!("{prefix}{name}: {number}, not {theirs:?}"));
+        }
+    };
+    macro_rules! flags {
+        ($($set:ident $prefix:literal)*) => {$(
+            for (name, flag) in $set::NAMES {
+                compare($prefix, name, flag.0 as u64);
+            }
+        )*};
+    }
+    flags! {
+        RoomFlags "" DoorFlags "EX_" TeleportFlags "TELE_" MonsterFlags "ACT_"
+        AffectFlags "AFF_" Immunities "IMM_" ItemFlags "ITEM_" WearFlags "ITEM_"
+    }
+    for sector in Sector::ALL {
+        compare("SECT_", &format!("{sector:?}"), sector.number() as u64);
+    }
+    for kind in ItemKind::ALL {
+        let name = match kind {
+            ItemKind::DrinkContainer => "DRINKCON".to_owned(),
+            kind => format!("{kind:?}"),
+        };
+        compare("ITEM_", &name, kind.number() as u64);
+    }
+    assert_eq!(compared, 192);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Two loads give the same world, and files that nobody asked for change nothing.
+#[test]
+fn a_world_is_only_what_its_files_say() {
+    let mut files = world::files(&shipped());
+    let first = template::load(&files).unwrap();
+    files.insert("players.d/somebody", b"no player".to_vec());
+    let second = template::load(&files).unwrap();
+    assert!(first.definitions == second.definitions);
+    assert_eq!(first.notes, second.notes);
+}
+
+// ---- Small worlds ----
+
+/// Small worlds that nobody wrote, with rooms on both sides of each boundary between two zones,
+/// ways across it, numbers that name nothing, numbers of too many bits and bytes that are not
+/// UTF-8: the C++ server and this one make the same of each.
+#[test]
+fn small_worlds_are_as_in_the_original() {
+    reaches(
+        &["two zones", "dangling", "not UTF-8", "too big", "loaded"],
+        60,
+        small::world,
+        |lib| {
+            let dir = write(&lib);
+            let cpp = original(Build::Normal, &dir, &[7], 20);
+            match template::load(&files(&lib)) {
+                Ok(Loaded { definitions, notes }) => {
+                    let rust = world::describe(&definitions, &[7]);
+                    let cpp = cpp.world.as_deref().unwrap_or_else(|| {
+                        panic!("the C++ server ended:\n{}", cpp.log);
+                    });
+                    assert_same(cpp, &rust);
+                    boundaries_hold(&definitions);
+                    cover(true, "loaded");
+                    cover(definitions.zones.len() > 1, "two zones");
+                    let any = |is: fn(&Oddity) -> bool| notes.iter().any(|note| is(&note.oddity));
+                    cover(any(|o| matches!(o, Oddity::Dangling(..))), "dangling");
+                    cover(any(|o| matches!(o, Oddity::NotUtf8(_))), "not UTF-8");
+                    cover(any(|o| matches!(o, Oddity::TooBig { .. })), "too big");
+                }
+                Err(error) => panic!("{error}"),
+            }
+            delete(dir);
+        },
+    );
+}
+
+/// The room at the end of a zone is in it, and the next one in the next.
+fn boundaries_hold(world: &template::Definitions) {
+    for (number, room) in &world.rooms {
+        let zone = room.zone.0 as usize;
+        assert!(number.0 <= world.zones[zone].last_room.0, "{number}");
+        assert!(
+            world.zones[..zone]
+                .iter()
+                .all(|zone| number.0 > zone.last_room.0)
+        );
+    }
+}
+
+/// A world with one damage in one file. Either there is an error that says where, and no world,
+/// or the world is the one that the C++ server makes of it.
+#[test]
+fn a_damaged_file_gives_an_error_or_the_world_of_the_original() {
+    let damaged = |g: &mut Source| {
+        let mut lib = small::world(g);
+        let damage = small::damage(g, &mut lib);
+        (lib, damage)
+    };
+    reaches(&["refused", "compared"], 150, damaged, |(lib, damage)| {
+        match template::load(&files(&lib)) {
+            Err(error) => {
+                cover(true, "refused");
+                says_where(&lib, &damage, &error);
+            }
+            Ok(Loaded { definitions, .. }) => {
+                let world = world::describe(&definitions, &[7]);
+                if world.contains(world::NOT_WORKED_OUT) {
+                    return;
+                }
+                let dir = write(&lib);
+                let cpp = original(Build::Sanitize, &dir, &[7], 20);
+                // What it read past the end of its memory is no reference.
+                let wrong_memory = cpp.log.contains("AddressSanitizer");
+                cover(!wrong_memory, "compared");
+                if !wrong_memory {
+                    let cpp = cpp.world.unwrap_or_else(|| {
+                        panic!("the C++ server ended:\n{}", cpp.log);
+                    });
+                    assert_same(&cpp, &world);
+                }
+                delete(dir);
+            }
+        }
+    });
+}
+
+/// The file and the line of an error are there, and a file that is not there is named.
+fn says_where(lib: &Lib, damage: &small::Damage, error: &template::LoadError) {
+    let place = &error.place;
+    let file = lib.0.iter().find(|(name, _)| *name == place.file);
+    let Some((_, bytes)) = file else {
+        assert_eq!(error.problem, Problem::NoFile, "{error}");
+        assert_eq!(place.file, damage.file, "{error}");
+        return;
+    };
+    let lines = bytes.split_inclusive(|byte| *byte == b'\n').count();
+    assert!(
+        (1..=lines + 1).contains(&place.line),
+        "{error}: {lines} lines"
+    );
+    assert!(
+        error
+            .to_string()
+            .starts_with(&format!("{}:{}", place.file, place.line))
+    );
+}
+
+/// A room that no zone has, in a world with as many zones as the table of the C++ server has room
+/// for. That server finds no zone for it without looking behind the table (patch 0084), and keeps
+/// the half of the room that it has read. Here there is no world.
 #[test]
 fn a_room_behind_the_last_zone_is_refused() {
-    let zones = (0..100).map(|i| format!("#{i}\nZone {i}~\n{} 30 2\nS\n", i + 9));
-    let zones = zones.collect::<String>() + "$~\n";
-    let output = load(&zones, ("#2\n", "#109\n"));
-    let log = String::from_utf8_lossy(&output.stderr);
-    assert!(!log.contains("AddressSanitizer"), "{log}");
-    assert!(log.contains("Room 109 is outside of any zone."), "{log}");
-    assert!(output.status.success(), "{log}");
+    let mut lib = live::lib();
+    for (name, bytes) in &mut lib.0 {
+        if name == "tinyworld.zon" {
+            let zones = (0..100).map(|i| format!("#{i}\nZone {i}~\n{} 30 2\nS\n", i + 9));
+            *bytes = (zones.collect::<String>() + "$~\n").into_bytes();
+        } else if name == "tinyworld.wld" {
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            *bytes = text.replace("#2\n", "#109\n").into_bytes();
+        }
+    }
+    let error = template::load(&files(&lib)).unwrap_err();
+    let place = "tinyworld.wld:10, room 109";
+    assert_eq!(
+        error.to_string(),
+        format!("{place}: it is behind the last zone")
+    );
+    let dir = write(&lib);
+    let cpp = original(Build::Sanitize, &dir, &[], 20);
+    assert!(!cpp.log.contains("AddressSanitizer"), "{}", cpp.log);
+    assert!(
+        cpp.log.contains("Room 109 is outside of any zone."),
+        "{}",
+        cpp.log
+    );
+    let world = cpp.world.unwrap();
+    assert!(world.contains("\nroom\t109\tname\tB\n"), "{world}");
+    delete(dir);
 }
 
-/// A `~` ends a text of a monster also when space stands behind it (patch 0086).
+/// A `~` ends a text of a monster also when space stands behind it (patch 0086), as in the shipped
+/// record of the receptionist 10210.
 #[test]
 fn space_may_stand_behind_the_end_of_a_text() {
-    let output = load(
-        "#1\nTown~\n9 30 2\nS\n$~\n",
-        ("#4\nwolf~\na wolf~\n", "#4\nwolf~\na wolf~ \n"),
-    );
-    let world = String::from_utf8_lossy(&output.stdout);
-    let field = |monster, name| {
-        let field = format!("first_mob\t{monster}\t{name}\t");
-        world.lines().find_map(|line| line.strip_prefix(&field))
-    };
-    for monster in [3, 4] {
-        assert_eq!(field(monster, "player.short_descr"), Some("a wolf"));
-        assert_eq!(
-            field(monster, "player.long_descr"),
-            Some("A wolf.\\x0a\\x0d")
-        );
-        assert_eq!(field(monster, "unreadable"), None);
+    let mut lib = live::lib();
+    for (name, bytes) in &mut lib.0 {
+        if name == "tinyworld.mob" {
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            *bytes = text.replace("a wolf~\n", "a wolf~ \n").into_bytes();
+        }
     }
+    let dir = write(&lib);
+    let cpp = original(Build::Normal, &dir, &[1], 20).world.unwrap();
+    for monster in [3, 4] {
+        let line = format!("\nfirst_mob\t{monster}\tplayer.short_descr\ta wolf\n");
+        assert!(cpp.contains(&line), "{cpp}");
+    }
+    let definitions = template::load(&files(&lib)).unwrap().definitions;
+    assert_same(&cpp, &world::describe(&definitions, &[1]));
+    delete(dir);
+}
+
+/// What the C++ server does about a damaged file.
+#[derive(Debug, PartialEq)]
+enum Does {
+    /// Reads or writes memory that is not its own, or that it gave back.
+    WrongMemory,
+    /// Never comes to an end.
+    NeverEnds,
+    /// Ends, or crashes.
+    Ends,
+    /// Starts with whatever it has by then.
+    GoesOn,
+}
+
+/// Files that the C++ server cannot make sense of. It takes memory that is not its own for more of
+/// the file, never ends, or plays with half a room, and says so in a log if at all. Here each is
+/// an error that says where: "Only in the Rust server" in FIXES.md.
+#[test]
+fn what_the_original_cannot_read_is_an_error_that_says_where() {
+    let long = format!("B~\n{}~\n", "long\n".repeat(1_000));
+    let cases: &[(&str, &str, &str, &str, Does)] = &[
+        (
+            "tinyworld.wld",
+            "#2\n",
+            "#20\n",
+            "10, room 20: it is behind the last zone",
+            Does::GoesOn,
+        ),
+        (
+            "tinyworld.wld",
+            "D0",
+            "D6",
+            "5, room 1: a direction cannot be 6",
+            Does::WrongMemory,
+        ),
+        // The file breaks off in a text, and in a room.
+        (
+            "tinyworld.wld",
+            "B~\n~\n0 0 0\nS\n$~\n",
+            "B",
+            "11, room 2: the file ends in a text",
+            Does::WrongMemory,
+        ),
+        (
+            "tinyworld.wld",
+            "B~\n~\n0 0 0\nS\n$~\n",
+            "B~\n~\n0 0 0\n",
+            "14, room 2: the file ends in a room",
+            Does::GoesOn,
+        ),
+        (
+            "tinyworld.wld",
+            "B~\n~\n0 0 0\n",
+            "B~\n~\n0 0\n",
+            "13, room 2: no number for the sector",
+            Does::GoesOn,
+        ),
+        (
+            "tinyworld.wld",
+            "B~\n~\n",
+            &long,
+            "12, room 2: a text of more than 4096 bytes",
+            Does::Ends,
+        ),
+        // A zone without its S, a command without its last number, a zone without one, and none.
+        (
+            "tinyworld.zon",
+            "M 0 3 2 1\nS\n$~\n",
+            "M 0 3 2 1\n",
+            "5, zone 0: the file ends in the commands of a zone",
+            Does::WrongMemory,
+        ),
+        (
+            "tinyworld.zon",
+            "M 0 3 2 1\n",
+            "M 0 3 2\n",
+            "4, zone 0: no number for the third number of a command",
+            Does::WrongMemory,
+        ),
+        (
+            "tinyworld.zon",
+            "9 30 2\n",
+            "9 30\n",
+            "3, zone 0: no number for the reset mode",
+            Does::GoesOn,
+        ),
+        (
+            "tinyworld.zon",
+            "#1\nTown~\n9 30 2\nM 0 3 2 1\nS\n",
+            "",
+            "1: a zone should be here",
+            Does::GoesOn,
+        ),
+        // A kind of record that does not exist, and dice without a d.
+        (
+            "tinyworld.mob",
+            "0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n#4",
+            "0 0 0 Q\n#4",
+            "8, monster 3: one of the letters S, A, B, N and L should be here",
+            Does::GoesOn,
+        ),
+        (
+            "tinyworld.mob",
+            "1d1+4 1d2+0\n10 50\n8 8 0\n#4",
+            "1 1d2+0\n10 50\n8 8 0\n#4",
+            "9, monster 3: a d should be here",
+            Does::GoesOn,
+        ),
+        // The next item is taken for the last line of this one.
+        (
+            "tinyworld.obj",
+            "0 0 0\n#5",
+            "#5",
+            "9, item 1: no number for the level",
+            Does::GoesOn,
+        ),
+        // The number of what is no kind of item, in a save and in the game.
+        (
+            "tinyworld.obj",
+            "#5\n",
+            "#-1\n",
+            "10, item -1: the number of a kind cannot be -1",
+            Does::GoesOn,
+        ),
+        (
+            "tinyworld.mob",
+            "#4\n",
+            "#-4\n",
+            "12, monster -4: the number of a kind cannot be -4",
+            Does::GoesOn,
+        ),
+        // Shops without an end.
+        (
+            "tinyworld.shp",
+            "$~\n",
+            "",
+            "1: the file ends in a text",
+            Does::NeverEnds,
+        ),
+        (
+            "progs/mobprogs/new.prg",
+            ">rand",
+            "#include new\n>rand",
+            "1: it includes itself",
+            Does::WrongMemory,
+        ),
+        (
+            "mobprogs/mobprog.ini",
+            "3 none",
+            "wolf none",
+            "1: no number for the monster with a program",
+            Does::NeverEnds,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (file, from, to, message, does) in cases {
+        let mut lib = live::lib();
+        let (_, bytes) = lib.0.iter_mut().find(|(name, _)| name == file).unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert_eq!(
+            text.matches(from).count(),
+            1,
+            "{file}: {from:?} in {text:?}"
+        );
+        *bytes = text.replace(from, to).into_bytes();
+        let error = match template::load(&files(&lib)) {
+            Ok(_) => "a world".to_owned(),
+            Err(error) => error.to_string(),
+        };
+        let dir = write(&lib);
+        let cpp = original(Build::Sanitize, &dir, &[], 20);
+        let did = if cpp.never_ended {
+            Does::NeverEnds
+        } else if ["AddressSanitizer", "out of bounds"]
+            .iter()
+            .any(|what| cpp.log.contains(what))
+        {
+            Does::WrongMemory
+        } else if cpp.world.is_none() {
+            Does::Ends
+        } else {
+            Does::GoesOn
+        };
+        delete(dir);
+        if error != format!("{file}:{message}") || did != *does {
+            let log: Vec<&str> = cpp.log.lines().filter(|line| !line.is_empty()).collect();
+            let log = log[..log.len().min(12)].join("\n");
+            wrong.push(format!(
+                "{file}, {from:?} to {to:?}: {error:?}, {did:?}\n{log}"
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }

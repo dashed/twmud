@@ -486,9 +486,8 @@ static void print_shops(void)
         S(shop, message_sell);
         N(shop, temper1);
         N(shop, temper2);
-        /* 0 stands for nobody, and also for the first monster of the file. */
         start("keeper");
-        print_place(mob_index, shop->keeper ? shop->keeper : -1);
+        print_place(mob_index, shop->keeper);
         putchar('\n');
         N(shop, with_who);
         N(shop, in_room);
