@@ -464,6 +464,7 @@ static void saved(const char *name)
     fprintf(answers, "size %d %d\n", ch->player.weight, ch->player.height);
     fprintf(answers, "born %ld\n", (long)ch->player.time.birth);
     fprintf(answers, "gold %d\n", GET_GOLD(ch));
+    fprintf(answers, "bank %d\n", GET_BANK(ch));
     fprintf(answers, "where %ld %ld\n", (long)ch->in_room, (long)GET_HOME(ch));
     fprintf(answers, "may %d %lu\n", ch->player.trust, ch->specials.flags);
     fprintf(answers, "level %d\n", GetMaxLevel(ch));

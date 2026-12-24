@@ -595,6 +595,11 @@ impl Both {
         self.facts.bodies.keys().cloned().collect()
     }
 
+    /// What the save of the C++ server has: see [`Game::saved`].
+    pub fn saved(&mut self, name: &str) -> BTreeMap<String, String> {
+        self.game.saved(name)
+    }
+
     pub fn has_save(&self, name: &str) -> bool {
         let name = Name::saved(name.as_bytes().to_vec());
         self.facts.saves.contains_key(&name)
@@ -796,7 +801,9 @@ impl Both {
                             flags: 0,
                             starts: None,
                         };
-                        self.facts.bodies.insert(name, body);
+                        self.facts.bodies.insert(name.clone(), body);
+                        // From here on the world makes their save, as if they had played.
+                        self.facts.saves.get_mut(&name).unwrap().first = None;
                     }
                     Err(CannotLoad::IsInTheWorld) => reads("They're already playing."),
                     Err(CannotLoad::IsAtTheMenu) => {
