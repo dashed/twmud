@@ -315,6 +315,7 @@ effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
 effects	live	suite	effects::energy::a_skill_costs_its_mana	ok	any
 effects	live	suite	effects::histories::each_spell_and_flag_ends_as_there	ok	any
 effects	live	suite	effects::histories::every_step_does_the_same	ok	any
+effects	live	suite	effects::histories::nobody_susceptible_shakes_off_a_charm	ok	any
 effects	live	suite	effects::histories::who_follows_is_in_no_group_yet	ok	any
 effects	live	suite	effects::specs::both_do_what_the_specs_say	ok	any
 effects	live	suite	effects::tables::armor_counts_where_it_is_worn	ok	any

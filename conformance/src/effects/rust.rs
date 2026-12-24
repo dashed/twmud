@@ -15,14 +15,14 @@ use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::slot::Slot;
 use game::world::code::Coded;
-use game::world::flags::{AffectFlags, MoreAffectFlags};
+use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
 use game::world::live::{
     Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, ItemId, Newcomer, Place,
     World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
-use game::world::template;
+use game::world::template::{self, Immunity};
 
 use super::{Listed, State};
 use crate::places::{Lowest, MONSTER, definitions};
@@ -393,14 +393,32 @@ impl Rust {
         self.lucky && (i32::from(seen) - bonus + self.throws[which]).max(1) < 20
     }
 
+    /// Whether they shake off a charm: `NewSkillSave`, which draws once, twice more for somebody
+    /// immune, once more for whoever resists, and once less for the susceptible. Here every draw
+    /// gives the same, and it does the opposite of what luck does to a saving throw.
+    fn is_freed(&self) -> bool {
+        let Immunity {
+            resistant,
+            immune,
+            susceptible,
+        } = self.flags().immunity;
+        let [resists, is_immune, is_open] =
+            [resistant, immune, susceptible].map(|to| to.has(Immunities::CHARM));
+        let draws = 1 + if is_immune { 2 } else { i32::from(resists) } - i32::from(is_open);
+        draws > 0 && !self.lucky
+    }
+
+    pub fn is_lucky(&self) -> bool {
+        self.lucky
+    }
+
     fn goes_off(&mut self, who: CharacterId, id: EffectId) {
         let this = self.clone();
         let now = self
             .world
             .effect_is_due(who, id, |_, effect| match effect.lasts {
                 Lasts::Rounds => this.saves(0, effect.bonus, &this.changes()),
-                // `NewSkillSave` does the opposite of what luck does to a saving throw.
-                Lasts::Hours | Lasts::Mana { .. } => !this.lucky,
+                Lasts::Hours | Lasts::Mana { .. } => this.is_freed(),
             });
         match now.expect("the loop asks whether it is there") {
             Now::GoesOn(due) => {
