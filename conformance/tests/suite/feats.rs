@@ -4,15 +4,18 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use conformance::spells::{Event, KINDS, Kinds, Person, Place, Scene, Seen};
+use conformance::places::Lowest;
+use conformance::spells::{At, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
+use conformance::world::NOW;
 use ephyra::Source;
-use game::class::Class;
+use game::class::{Class, Levels};
 use game::skills::feats::{Feat, Whom, feat};
-use game::skills::{NOBODY, Refusal, Skill};
+use game::skills::{Known, NOBODY, Refusal, Skill};
 use game::telling::Line;
 use game::world::code::Sector;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
-use game::world::live::Conditions;
+use game::world::live::{Conditions, Slot, World};
+use game::world::number::ItemNumber;
 use rules::position::Position;
 
 use crate::spells::{change, person, rarely, read_in, rig};
@@ -185,6 +188,61 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         kinds: Kinds::Some,
     };
     (scene, format!("{command} {name}"), g.int(0..u64::MAX))
+}
+
+/// A monster that fights begins to know some skills, the better the higher its level is, and it
+/// knows no more than 255 percent of one. Before patch 0223 it began at 0 again there: a monster of
+/// level 62 knew 2 percent, where one of level 61 knew 254.
+#[test]
+fn a_fight_teaches_a_monster_its_moves() {
+    const LEARNS: [Skill; 4] = [Skill::Berserk, Skill::Bash, Skill::Disarm, Skill::Kick];
+    let outcomes = ["armed", "more than there can be"];
+    let fight = |g: &mut Source| {
+        let mut fighter = person(g, &[]);
+        fighter.is_monster = true;
+        fighter.is_god = false;
+        fighter.affected = AffectFlags::default();
+        fighter.under.clear();
+        fighter.hit_points = 100;
+        let level: u8 = g.int(1..=125);
+        fighter.classes.levels = Levels::default();
+        fighter.classes.levels.0[Class::Warrior as usize] = level;
+        let sword = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
+        let scene = Scene {
+            sector: Sector::Field,
+            is_indoors: false,
+            sky: 0,
+            sun: 1,
+            is_dark: false,
+            people: vec![fighter.clone(), fighter],
+            things: g.bool().then_some(sword).into_iter().collect(),
+            kinds: Kinds::Some,
+        };
+        (scene, level, g.int(0..u64::MAX))
+    };
+    let mut server = rig();
+    reaches(&outcomes, 500, fight, |(scene, level, seed)| {
+        scene.enter(&mut server);
+        server.tell(&format!("seed {seed}"));
+        let lines = server.lines("learns 0 1");
+        let theirs = lines.last().unwrap().strip_prefix("learned ").unwrap();
+
+        let is_armed = !scene.things.is_empty();
+        let mut world = World::new(Kinds::Some.known().clone());
+        let id = world.new_monster(KINDS[0].0, NOW, &mut Lowest).unwrap();
+        for which in LEARNS {
+            assert_eq!(world.skill_of(id, which), Some(0));
+            let unarmed = which == Skill::Disarm && !is_armed;
+            let percent = i32::from(level) * 4 + if unarmed { 60 } else { 10 };
+            cover(percent > 255, "more than there can be");
+            world.gets_skill(id, which, Known::percent(percent));
+            // Nobody is taught twice.
+            world.gets_skill(id, which, Known::percent(1));
+        }
+        let ours = LEARNS.map(|which| world.skill_of(id, which).unwrap().to_string());
+        assert_eq!(ours.join(" "), theirs, "level {level}, armed: {is_armed}");
+        cover(is_armed, "armed");
+    });
 }
 
 /// All that somebody can read of a feat.

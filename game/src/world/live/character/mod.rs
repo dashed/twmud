@@ -16,7 +16,7 @@
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Monster`] | here | its name, with [`World::name_monster`] |
-//! | What a player or a monster can do | `knowing` | a special procedure |
+//! | What a player or a monster can do | `knowing` | a special procedure, and what a fight teaches |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
 //! | Who told them something | here | whoever tells them something |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |

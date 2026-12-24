@@ -12,6 +12,13 @@ use crate::world::code::Sex;
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Known(pub u8);
 
+impl Known {
+    /// So many percent. There is no more than 255, and no less than 0: nothing begins at 0 again.
+    pub fn percent(percent: i32) -> Known {
+        Known(percent.clamp(0, u8::MAX.into()) as u8)
+    }
+}
+
 /// What of somebody counts when they use a skill or learn from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Learner {

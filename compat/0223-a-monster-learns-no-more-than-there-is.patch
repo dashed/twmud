@@ -1,0 +1,100 @@
+What a monster learns in a fight stops at the most
+
+A monster that fights as a fighter does begins to know how to go berserk,
+bash, disarm and kick: 10 percent and 4 more for each of its levels, or 60
+percent and 4 more to disarm without a weapon of its own. The number holds no
+more than 255 and began at 0 again above that. So a monster of level 61 knew
+254 percent and one of level 62 knew 2.
+
+None of the monsters that come with the game learns so much: the eight that
+fight in this way have a level of 26 at most. A god can make one of a higher
+level, or a new kind can come.
+
+gets_skill() is the one place that says so now, and that nobody is taught
+twice. A city guard, who learns to rescue in the same way, uses it as well.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -2166,11 +2166,7 @@
+ 		    act("$n yells 'There's no need to fear!  A Cityguard is here!'",
+ 			FALSE, guard, 0, 0, TO_ROOM);
+ 
+-		if (!guard->skills)
+-		    SpaceForSkills(guard);
+-
+-		if (!guard->skills[SKILL_RESCUE].learned)
+-		    guard->skills[SKILL_RESCUE].learned = GetMaxLevel(guard)*3+30;
++		gets_skill(guard, SKILL_RESCUE, GetMaxLevel(guard)*3+30);
+ 		do_rescue(guard, GET_NAME(evil->specials.fighting), 0);
+ 	    }
+ 	}
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1467,37 +1467,42 @@
+ }
+ 
+ 
++/* A monster can do this from now on, so well in percent, if it could not
++   before.  learned holds no more than 255: what is above that is not to
++   begin at 0 again. */
++void gets_skill(struct char_data *ch, int skill, int percent)
++{
++  if (!ch->skills)
++    SpaceForSkills(ch);
++  if (!ch->skills[skill].learned)
++    ch->skills[skill].learned = MIN(percent, 255);
++}
++
++
+ void FighterMove( struct char_data *ch)
+ {
+   int num;
+ 
+-  if (!ch->skills)
+-    SpaceForSkills(ch);
+   num = number(1,4);
+   if (num == 2) {
+-      if (!ch->skills[SKILL_BASH].learned)
+-         ch->skills[SKILL_BASH].learned = 10 + GetMaxLevel(ch)*4;
++      gets_skill(ch, SKILL_BASH, 10 + GetMaxLevel(ch)*4);
+       do_bash(ch, GET_NAME(ch->specials.fighting), 0);
+     } else if (num == 1) {
+       if ((!IS_SET(ch->specials.mob_act,ACT_WIMPY)) ||
+           (number(1,15)==5)) {
+-        if (!ch->skills[SKILL_BERSERK].learned)
+-	   ch->skills[SKILL_BERSERK].learned = 10 + GetMaxLevel(ch)*4;
++	gets_skill(ch, SKILL_BERSERK, 10 + GetMaxLevel(ch)*4);
+ 	do_berserk(ch, "", 0);
+       }
+     } else if (num == 3) {
+       if (ch->equipment[WIELD]) {
+-         if (!ch->skills[SKILL_DISARM].learned)
+-            ch->skills[SKILL_DISARM].learned = 10 + GetMaxLevel(ch)*4;
++         gets_skill(ch, SKILL_DISARM, 10 + GetMaxLevel(ch)*4);
+          do_disarm(ch, GET_NAME(ch->specials.fighting), 0);
+        } else {
+-         if (!ch->skills[SKILL_DISARM].learned)
+-            ch->skills[SKILL_DISARM].learned = 60 + GetMaxLevel(ch)*4;
++         gets_skill(ch, SKILL_DISARM, 60 + GetMaxLevel(ch)*4);
+          do_disarm(ch, GET_NAME(ch->specials.fighting), 0);
+        }
+    } else {
+-      if (!ch->skills[SKILL_KICK].learned)
+-         ch->skills[SKILL_KICK].learned = 10 + GetMaxLevel(ch)*4;
++      gets_skill(ch, SKILL_KICK, 10 + GetMaxLevel(ch)*4);
+       do_kick(ch, GET_NAME(ch->specials.fighting), 0);
+    }
+ }
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -77,6 +77,7 @@
+ 			char* arg, room_num room, int dir, int clss);
+ struct char_data* char_holding(struct obj_data* obj);
+ void FighterMove(struct char_data* ch);
++void gets_skill(struct char_data* ch, int skill, int percent);
+ int CountFollowers(struct char_data* ch);
+ struct time_info_data mud_time_passed(time_t t2, time_t t1);
+ int can_wear_test(struct char_data *ch, struct obj_data *obj);

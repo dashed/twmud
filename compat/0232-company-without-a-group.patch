@@ -9,7 +9,7 @@ before.
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2486,7 +2486,9 @@
+@@ -2491,7 +2491,9 @@
  	  next = need - 1;
  	}
  
@@ -20,7 +20,7 @@ diff --git a/src/utility.c b/src/utility.c
  	  sprintf(buf,"$CwYou get$CG %d$Cw experience.$CN\n\r",again);
  	  send_to_char_formatted(buf,ch);
  	  if (wasted > 0)  {
-@@ -2495,7 +2497,7 @@
+@@ -2500,7 +2502,7 @@
  	    send_to_char_formatted(buf,ch);
  	  }
  	}

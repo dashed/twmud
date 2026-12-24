@@ -2,7 +2,8 @@
 //! same way, and all who ask or write it do so here.
 //!
 //! A player has learned it, and has it in every shape. A monster comes from its file without any. What
-//! its special procedure gives it as it is made is written with [`World::teach`].
+//! its special procedure gives it as it is made, and what it begins to know in a fight, is written with
+//! [`World::teach`] and [`World::gets_skill`].
 
 use super::{CharacterId, Who, World};
 use crate::effects::numbers::skill;
@@ -38,7 +39,15 @@ impl World {
 
     /// From now on they know this so well, whatever they knew before: `init_skills` in enginit.c.
     pub fn teach(&mut self, who: CharacterId, which: Skill, known: Known) {
-        self.write_known(who, which, known);
+        self.write_known(who, which, |_| known);
+    }
+
+    /// They know this so well if they did not know it before: `gets_skill` in utility.c.
+    pub fn gets_skill(&mut self, who: CharacterId, which: Skill, known: Known) {
+        self.write_known(who, which, |before| match before {
+            Known(0) => known,
+            before => before,
+        });
     }
 
     /// Whoever is in a shape knows what they have learned themselves.
@@ -49,7 +58,7 @@ impl World {
         }
     }
 
-    fn write_known(&mut self, who: CharacterId, which: Skill, known: Known) {
+    fn write_known(&mut self, who: CharacterId, which: Skill, new: impl FnOnce(Known) -> Known) {
         let own = self.whose(who);
         let skills = match self.characters.get_mut(own).map(|one| &mut one.who) {
             Some(Who::Player(_, player)) => &mut player.learned.skills,
@@ -58,7 +67,7 @@ impl World {
         };
         let mut all: Vec<_> = (0..Skills::MOST).map(|number| skills.get(number)).collect();
         if let Some(one) = all.get_mut(usize::from(which.number())) {
-            one.learned = known.0;
+            one.learned = new(Known(one.learned)).0;
         }
         *skills = Skills::new(all);
     }

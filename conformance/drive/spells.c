@@ -9,7 +9,7 @@
  * then on. What a spell still shows or tells of them is noted, and nobody reads it.
  *
  * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a request on each line, and all but
- * the last two are answered with "done":
+ * the last three are answered with "done":
  *
  *   scene SECTOR FLAGS SKY SUN DARK
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
@@ -50,7 +50,10 @@
  *                          charge SPELL WHOM
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
- *   types LINE           the first one types this. The answer is the same */
+ *   types LINE           the first one types this. The answer is the same
+ *   learns WHO WHOM      a monster fights somebody with FighterMove until it knows all that this
+ *                        teaches. The last line of the answer is "learned", and how well it can go
+ *                        berserk, bash, disarm and kick */
 
 #define main server_main
 #include "main.c"
@@ -592,6 +595,26 @@ static void types(void)
     state();
 }
 
+static void learns(void)
+{
+    static const int skills[] = {SKILL_BERSERK, SKILL_BASH, SKILL_DISARM, SKILL_KICK};
+    struct char_data *ch = person[word()].ch, *whom = person[word()].ch;
+    bool knows_all = false;
+
+    for (int turns = 0; turns < 2000 && !knows_all; turns++) {
+        GET_HIT(ch) = GET_HIT(whom) = 30000;
+        GET_POS(ch) = GET_POS(whom) = POSITION_STANDING;
+        fights(ch, whom);
+        FighterMove(ch);
+        knows_all = true;
+        for (int i = 0; i < 4; i++) knows_all &= ch->skills && ch->skills[skills[i]].learned;
+    }
+    told();
+    printf("learned");
+    for (int i = 0; i < 4; i++) printf(" %d", ch->skills ? ch->skills[skills[i]].learned : 0);
+    putchar('\n');
+}
+
 int main(int, char **file)
 {
     size_t size = 0;
@@ -613,6 +636,7 @@ int main(int, char **file)
         rest = request;
         if (is_next("spell")) spell();
         else if (is_next("types")) types();
+        else if (is_next("learns")) learns();
         else if (is_next("may")) {
             for (int i = 0; i < persons; i++)
                 printf("%d ", can_pkill(person[0].ch, person[i].ch) != 0);
