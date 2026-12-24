@@ -48,12 +48,15 @@ use() {
 }
 
 # build TOOLS FROM OUT FILE..: FROM/FILE.lean becomes OUT/FILE.olean, with what is in OUT already.
+# The limit is on steps and not on time, and stops only what would never end. It has to be said here:
+# what Lean works out once for a `match` of 60 numbers does not look at `set_option` in the file.
 build() {
   local tools=$1 from=$2 out=$3 file
   shift 3
   for file; do
     mkdir -p "$(dirname "$out/$file")"
-    (cd "$from" && LEAN_PATH="$out:$LEAN_LIBRARIES" use "$tools" lean -o "$out/$file.olean" "$file.lean") >&2 ||
+    (cd "$from" && LEAN_PATH="$out:$LEAN_LIBRARIES" use "$tools" lean -DmaxHeartbeats=4000000 \
+      -o "$out/$file.olean" "$file.lean") >&2 ||
       return 1
   done
 }

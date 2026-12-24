@@ -1,0 +1,11 @@
+--- a/src/effects/mod.rs
++++ b/src/effects/mod.rs
+@@ -214,6 +214,8 @@
+     pub fn end(&mut self, id: EffectId) -> bool {
+         match self.place(id) {
+             Some(place) => {
++                let gone = self.list[place].1.change.flags();
++                self.clear(gone);
+                 self.list.remove(place);
+                 true
+             }

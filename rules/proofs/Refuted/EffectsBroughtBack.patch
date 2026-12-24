@@ -1,0 +1,10 @@
+--- a/src/effects/mod.rs
++++ b/src/effects/mod.rs
+@@ -214,6 +214,7 @@
+     pub fn end(&mut self, id: EffectId) -> bool {
+         match self.place(id) {
+             Some(place) => {
++                self.held_down = Flags::NONE;
+                 self.list.remove(place);
+                 true
+             }
