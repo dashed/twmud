@@ -12,7 +12,7 @@ that moves a group (spell_recall_group).
 diff --git a/src/magic.c b/src/magic.c
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -6121,7 +6121,7 @@
+@@ -6122,7 +6122,7 @@
  void spell_astral_group(ubyte level, struct char_data *ch, int type,
                       struct char_data *victim, struct obj_data *obj)
  {
@@ -21,7 +21,7 @@ diff --git a/src/magic.c b/src/magic.c
    char buf[MAX_STRING_LENGTH];
    struct room_data *rp;
    int rnum;
-@@ -6154,8 +6154,9 @@
+@@ -6155,8 +6155,9 @@
      return;
    }
  

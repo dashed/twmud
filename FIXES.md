@@ -122,6 +122,7 @@ so whether there were any is not known.
 | A mage who took their group along with `cast 'group astral'` stopped the game for everybody, for good, if one of the group was at that place already. Otherwise only one of the group came along, and all others stayed behind. | All of the group who are in the room come along. | [0150](compat/0150-astral-group.patch) |
 | `give 0 coins beggar` ended the server for everybody, and nobody was saved. Any mortal could type it, without a coin of their own. It works with everybody who has a program for gifts of gold: the beggar, the city guards, the janitor and more. | Nothing is given, as with `drop 0 coins`. | [0155](compat/0155-gift-of-nothing.patch) |
 | Some spells went on with a monster that they had just killed, which could end the server: `shocking grasp`, `electrocute` and `call lightning` under water, a scroll with more than one spell, a staff under water, and an item that strikes with several spells. | The spell is over for whoever is dead. A staff also stays in its room when one of those around flees from it into another. | [0135](compat/0135-over-for-the-dead.patch) |
+| Whoever used a staff of creeping doom, such as the Staff of Destruction, ended the server. So did a wand whose spell does not exist, which only a god can make. | The staff works. The wand seems powerless. | [0136](compat/0136-items-with-any-spell.patch) |
 
 ## Crashes at startup, and damaged files
 

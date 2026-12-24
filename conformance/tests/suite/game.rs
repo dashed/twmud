@@ -407,6 +407,17 @@ fn what_is_of_no_kind_is_no_key() {
     world.delete();
 }
 
+/// A scroll, a wand or a staff.
+fn magic(name: &str, type_flag: u8, value: [i32; 4], position: i16) -> Object {
+    Object {
+        type_flag,
+        value,
+        name: name.into(),
+        short: format!("a {name}").into(),
+        ..item(1, position)
+    }
+}
+
 /// Whoever dies of a spell is gone at once, and the spell is over for them. Before compat/0135 the
 /// server went on with memory that it had given back: under water, where such a spell strikes
 /// everybody, with the next bolt; with the next spell of a scroll; and with a staff, whose power
@@ -421,13 +432,6 @@ fn a_spell_is_over_for_whom_it_has_killed() {
         assert!(room.contains(begins), "{room}");
         room.replace(begins, under_water)
     });
-    let magic = |name: &str, type_flag, value, position| Object {
-        type_flag,
-        value,
-        name: name.into(),
-        short: format!("a {name}").into(),
-        ..item(1, position)
-    };
     person(&world, GOD, |save| {
         save.trust = 9;
         save.god_info = [1, -1];
@@ -472,6 +476,42 @@ fn a_spell_is_over_for_whom_it_has_killed() {
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
     world.shows_commands("game::a_spell_is_over_for_whom_it_has_killed");
+    world.delete();
+}
+
+/// A staff of creeping doom, and a wand with a number that is no spell, ended the server before
+/// compat/0136.
+#[test]
+fn a_staff_and_a_wand_can_have_any_spell() {
+    const CREEPING_DOOM: i32 = 127;
+    const NONE: i32 = 142;
+    let world = quiet_world("any_spell");
+    person(&world, GOD, |save| {
+        save.trust = 9;
+        save.god_info = [1, -1];
+        save.objects = vec![
+            magic("staff", 4, [100, 9, 9, CREEPING_DOOM], HOLD),
+            magic("wand", 3, [100, 9, 9, NONE], -1),
+        ];
+    });
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut problems = Vec::new();
+    for (command, answer) in [
+        ("use staff", "A huge swarm of voracious insects"),
+        ("remove staff", "You stop using"),
+        ("hold wand", "You grab onto a wand."),
+        ("use wand me", "The wand seems powerless."),
+    ] {
+        let said = shown(&mut god, command);
+        if !said.contains(answer) {
+            problems.push(format!("{command}: {said}"));
+        }
+    }
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::a_staff_and_a_wand_can_have_any_spell");
     world.delete();
 }
 
