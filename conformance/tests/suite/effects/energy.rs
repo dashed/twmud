@@ -123,8 +123,8 @@ fn a_rest_stops_at_the_most() {
             &format!("rest {} {}", left[0], left[1]),
         );
         let ours = after(left, |world, who| {
-            world.mana_comes_back(who, lines[0][1], lines[0][2]);
-            world.movement_comes_back(who, lines[1][1], lines[1][2]);
+            world.mana_comes_back(who, lines[0][1] as u32, lines[0][2] as i16);
+            world.movement_comes_back(who, lines[1][1] as u32, lines[1][2] as i16);
         });
         assert_eq!(ours, [lines[0][0], lines[1][0]], "{left:?}");
         for (line, left) in lines.iter().zip(left.map(i32::from)) {

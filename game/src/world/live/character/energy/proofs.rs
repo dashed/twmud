@@ -16,23 +16,19 @@ fn nobody_gets_anything_by_paying() {
     kani::cover!(left == had, "it costs nothing, or they are at the least");
 }
 
-/// Whoever had more than they can have has not after an hour, and nobody else gets there. That is
-/// so for a gain that takes nothing, which `recovery::amounts` proves for whoever can have 0 or
-/// more.
+/// Whoever had more than they can have has not after an hour, and nobody else gets there. An hour
+/// takes nothing from anybody else.
 #[kani::proof]
 fn an_hour_leaves_nobody_above_the_most() {
     let left: i16 = kani::any();
-    let gain = kani::any_where(|gain: &i32| *gain >= 0);
-    let most = kani::any_where(|most: &i32| *most >= 0);
-    let after = i32::from(come_back(left, gain, most));
+    let (gain, most) = (kani::any(), kani::any());
+    let after = come_back(left, gain, most);
     kani::cover!(
-        i32::from(left) > most && after == most,
-        "somebody is cut down"
+        left > most && most < 0,
+        "somebody is cut down to less than 0"
     );
     assert!(after <= most);
-    // What comes back takes nothing from whoever has less than they can have.
-    let before = i32::from(left);
-    if before <= most && most <= i16::MAX.into() {
-        assert!(before <= after);
-    }
+    assert!(after >= left || left > most);
+    let all = i64::from(left) + i64::from(gain);
+    assert!(after == most || i64::from(after) == all);
 }

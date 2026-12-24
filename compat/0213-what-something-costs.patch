@@ -127,8 +127,8 @@ diff --git a/src/handler.c b/src/handler.c
 diff --git a/src/limits.c b/src/limits.c
 --- a/src/limits.c
 +++ b/src/limits.c
-@@ -132,6 +132,24 @@
-     return (max);
+@@ -148,6 +148,24 @@
+     return in_a_short(max);
  }
  
 +/* What is left after a cost, whether or not there was so much. Mana and movement have 16 bits: one
@@ -155,10 +155,10 @@ diff --git a/src/limits.c b/src/limits.c
 diff --git a/src/limits.h b/src/limits.h
 --- a/src/limits.h
 +++ b/src/limits.h
-@@ -5,6 +5,8 @@
- int mana_limit(struct char_data* ch);
+@@ -6,6 +6,8 @@
  int hit_limit(struct char_data* ch);
  int move_limit(struct char_data* ch);
+ int come_back(int has, int gain, int hours, int most);
 +void pay_mana(struct char_data *ch, int cost);
 +void pay_move(struct char_data *ch, int cost);
  int graf(int age, int p0, int p1, int p2, int p3, int p4, int p5, int p6);

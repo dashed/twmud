@@ -52,17 +52,29 @@ pub struct Gain {
 
 /// What changes with age: `graf`. From 15 on it goes from one value to the next every 15 years. From
 /// 60 on it goes on for 40 years, and so twice as far as the sixth.
-fn by_age(age: i16, values: [i32; 7]) -> i32 {
+fn by_age(age: i16, values: [u8; 7]) -> u8 {
     let age = i32::from(age);
-    let [young, at_15, at_30, at_45, at_60, at_80, old] = values;
-    match age {
+    let [young, at_15, at_30, at_45, at_60, at_80, old] = values.map(i32::from);
+    let value = match age {
         ..15 => young,
         15..30 => at_15 + (age - 15) * (at_30 - at_15) / 15,
         30..45 => at_30 + (age - 30) * (at_45 - at_30) / 15,
         45..60 => at_45 + (age - 45) * (at_60 - at_45) / 15,
         60..=100 => at_60 + (age - 60) * (at_80 - at_60) / 20,
         _ => old,
-    }
+    };
+    value as u8
+}
+
+/// Mana and movement have 16 bits, so nobody can have more of them than that holds.
+fn that_fits(most: i32) -> i16 {
+    most.clamp(i16::MIN.into(), i16::MAX.into()) as i16
+}
+
+/// What a druid gets back in the wild. Items can take more than all that somebody can have, and then
+/// it is nothing.
+fn a_quarter(most: i16) -> u32 {
+    u32::try_from(most / 4).unwrap_or(0)
 }
 
 impl Body {
@@ -103,7 +115,7 @@ impl Body {
     }
 
     /// `mana_limit`. The first of the classes in this order counts, with its level.
-    pub fn most_mana(&self) -> i32 {
+    pub fn most_mana(&self) -> i16 {
         const MANA: [(Class, i32); 9] = [
             (Class::Mage, 10),
             (Class::Cleric, 8),
@@ -122,7 +134,7 @@ impl Body {
                 break;
             }
         }
-        most + i32::from(self.more_mana)
+        that_fits(most + i32::from(self.more_mana))
     }
 
     /// `hit_limit`: at least 1, whatever they wear. No login cuts what a save has, so it can be the
@@ -133,11 +145,11 @@ impl Body {
         } else {
             0
         };
-        self.most_hit_points.saturating_add(by_age).max(1)
+        self.most_hit_points.saturating_add(by_age.into()).max(1)
     }
 
     /// `move_limit`.
-    pub fn most_movement(&self) -> i32 {
+    pub fn most_movement(&self) -> i16 {
         let mut most = if self.is_played() {
             let mut levels = 0;
             for level in self.classes.levels.0 {
@@ -155,16 +167,16 @@ impl Body {
             ELF => 25,
             _ => 0,
         };
-        most + i32::from(self.more_movement)
+        that_fits(most + i32::from(self.more_movement))
     }
 
     /// `mana_gain`.
-    pub fn mana_gain(&self, random: &mut impl Random) -> i32 {
+    pub fn mana_gain(&self, random: &mut impl Random) -> u32 {
         let is_monster = !self.is_played() && !self.flags.has(MonsterFlags::SHIFTER);
         let by = if is_monster {
-            i32::from(self.level)
+            u32::from(self.level)
         } else {
-            i32::from(self.age)
+            u32::try_from(self.age).unwrap_or(0)
         };
         let mut gain = (by * 3 / 5).max(5);
         if self.is_in(Position::Sleeping) {
@@ -187,13 +199,13 @@ impl Body {
         }
         if self.is_in_the_wild() {
             if self.is(Class::Druid) {
-                gain = self.most_mana() / 4;
+                gain = a_quarter(self.most_mana());
             }
             if self.is(Class::Ranger) {
                 gain += gain >> 3;
             }
         }
-        gain + self.meditated(random)
+        gain + u32::from(self.meditated(random))
     }
 
     /// `hit_gain`.
@@ -202,9 +214,9 @@ impl Body {
             let rested = if self.is_in(Position::Fighting) {
                 0
             } else {
-                by_age(self.age, [2, 5, 10, 18, 6, 4, 2])
+                by_age(self.age, [2, 5, 10, 18, 6, 4, 2]).into()
             };
-            rested + self.more_at_rest(rested)
+            i32::from(rested + self.more_at_rest(rested))
         } else {
             let slowly =
                 self.affected.has(AffectFlags::CHARM) || self.flags.has(MonsterFlags::POLYSELF);
@@ -235,7 +247,7 @@ impl Body {
                 feels_at_home = true;
             }
         }
-        gain += self.meditated(random);
+        gain += i32::from(self.meditated(random));
         if self.affected.has(AffectFlags::REGENERATE) {
             gain *= 2;
         }
@@ -246,8 +258,8 @@ impl Body {
     }
 
     /// `move_gain`.
-    pub fn movement_gain(&self, random: &mut impl Random) -> i32 {
-        let mut gain = if !self.is_played() {
+    pub fn movement_gain(&self, random: &mut impl Random) -> u32 {
+        let mut gain: u32 = if !self.is_played() {
             if self.flags.has(MonsterFlags::STEED) {
                 50
             } else {
@@ -257,9 +269,9 @@ impl Body {
             let rested = if self.is_in(Position::Fighting) {
                 0
             } else {
-                5 + i32::from(self.constitution)
+                5 + u16::from(self.constitution)
             };
-            rested + self.more_at_rest(rested)
+            (rested + self.more_at_rest(rested)).into()
         };
         if self.race == DWARF {
             gain += 8;
@@ -272,16 +284,16 @@ impl Body {
         }
         if self.is_outside {
             if self.is(Class::Druid) {
-                gain = self.most_movement() / 4;
+                gain = a_quarter(self.most_movement());
             }
             if self.is(Class::Ranger) {
                 gain += gain >> 3;
             }
         }
-        gain + self.meditated(random)
+        gain + u32::from(self.meditated(random))
     }
 
-    fn more_at_rest(&self, gain: i32) -> i32 {
+    fn more_at_rest(&self, gain: u16) -> u16 {
         if self.is_in(Position::Sleeping) {
             gain >> 1
         } else if self.is_in(Position::Resting) {
@@ -294,7 +306,7 @@ impl Body {
     }
 
     /// What a psionicist or a monk gets by meditating in the wild: `CheckMeditating`.
-    fn meditated(&self, random: &mut impl Random) -> i32 {
+    fn meditated(&self, random: &mut impl Random) -> u8 {
         let can = self.is(Class::Psionicist) || self.is(Class::Monk);
         let rests = self.is_in(Position::Resting) || self.is_in(Position::Sitting);
         if !can || !self.affected.has(AffectFlags::MEDITATE) || !rests || !self.is_in_the_wild() {
@@ -304,7 +316,7 @@ impl Body {
             return 0;
         }
         let part = if random.number(1, 2) == 2 { 4 } else { 7 };
-        i32::from(self.level) / part
+        self.level / part
     }
 }
 
@@ -364,8 +376,7 @@ mod proofs {
         let recovers = by_age(age, [2, 5, 10, 18, 6, 4, 2]);
         let can_have = by_age(age, [2, 4, 17, 14, 8, 4, 3]);
         kani::cover!(age == 100, "the last year on the slope");
-        assert!((0..=18).contains(&recovers));
-        assert!((0..=17).contains(&can_have));
+        assert!(recovers <= 18 && can_have <= 17);
     }
 
     // Kani shows of each sum and product in these that it does not overflow.
@@ -377,10 +388,8 @@ mod proofs {
         kani::cover!(who.most_hit_points == i32::MAX && most == i32::MAX, "all");
         assert!(most >= 1 && most >= who.most_hit_points);
         assert!(most == 1 || i64::from(most) <= i64::from(who.most_hit_points) + 17);
-        // The most mana can be more than the 16 bits that the server has for what somebody has.
-        assert!(who.most_mana() <= 100 + 10 * 255 + i32::from(i16::MAX));
-        let oldest = 100 + i32::from(i16::MAX) + 11 * 255;
-        assert!(who.most_movement() <= 2 * oldest + 25 + i32::from(i16::MAX));
+        kani::cover!(who.most_mana() < 0, "one whom items take more than all");
+        kani::cover!(who.most_movement() == i16::MAX, "more than fits");
     }
 
     #[kani::proof]
@@ -394,23 +403,19 @@ mod proofs {
         assert!(gain.points >= 0);
     }
 
-    /// And it takes nothing from whoever can have 0 or more.
     #[kani::proof]
     fn every_gain_of_mana_is_a_number() {
         let who = anybody();
         let gain = who.mana_gain(&mut Anything);
         kani::cover!(gain > 30_000, "a very old one");
-        kani::cover!(gain < 0, "a druid who can have less than none");
-        assert!(gain >= 0 || who.most_mana() < 0);
+        kani::cover!(gain == 0 && who.most_mana() < 0, "a druid without any");
     }
 
-    /// The same.
     #[kani::proof]
     fn every_gain_of_movement_is_a_number() {
         let who = anybody();
         let gain = who.movement_gain(&mut Anything);
         kani::cover!(gain > 200, "a druid");
-        kani::cover!(gain < 0, "a druid who can have less than none");
-        assert!(gain >= 0 || who.most_movement() < 0);
+        kani::cover!(gain == 0 && who.most_movement() < 0, "a druid without any");
     }
 }
