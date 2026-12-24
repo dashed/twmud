@@ -129,7 +129,7 @@ fn some(word: &[u8]) -> Option<(u8, &[u8])> {
 
 /// `atoi` for what is nothing but digits, and 0 for no digit at all. What does not fit keeps its low
 /// 32 bits, and what does not fit into 64 bits is the most that does before.
-fn whole_number(digits: &[u8]) -> Option<i32> {
+pub fn whole_number(digits: &[u8]) -> Option<i32> {
     let mut value: i64 = 0;
     for byte in digits {
         if !byte.is_ascii_digit() {

@@ -1004,6 +1004,10 @@ looking	live	suite	elsewhere::nothing_changes_where_somebody_looks_from_afar	ok	
 asking	live	suite	telling::asking::everybody_gets_the_servers_answers	ok	any
 asking	live	suite	telling::asking::every_line_of_the_lists_is_the_servers	ok	any
 asking	live	suite	telling::asking::every_title_is_the_servers	ok	any
+reading	live	suite	telling::reading::a_long_line_stays_a_line	ok	any
+reading	live	suite	telling::reading::small_files_of_texts_are_the_servers	ok	any
+reading	live	suite	telling::reading::the_help_on_every_zone_is_the_servers	ok	any
+reading	live	suite	telling::reading::the_shipped_texts_are_the_servers	ok	any
 play	live	suite	play::generator_and_shrinker_hold	ok	any
 play	live	suite	play::the_server_is_confined	ok	macos
 play	live	play	a_new_character_is_found_as_it_was_after_a_restart	ok	any

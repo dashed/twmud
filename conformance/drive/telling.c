@@ -23,6 +23,7 @@
  *   sky HOUR DAY MONTH SKY CHANGE  what the clock and the weather are
  *   titles                       prints those of each class and level that a mortal can read, for a
  *                                man and a woman: one more line of JSON
+ *   texts DIR                    reads the news, the help and the other files of texts in DIR
  *   next C                       C presses return, for the next page of what is shown to them
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
@@ -80,6 +81,14 @@ static void told_reset(int zone, int)
     new_event("wake", number);
     zone_table[zone].swapped = 0;
 }
+/* What somebody found no help on: the server has a file of its own for it. */
+static void no_help(const char *text)
+{
+    char *line = (char *)malloc(strlen(text) + 32);
+    sprintf(line, "No help on: %s", text);
+    logged(line);
+    free(line);
+}
 /* A mistake in the game's own texts: the server tells its log and its gods. */
 static void reported(const char *text, int = 0) { new_event("mistake", text); }
 
@@ -129,7 +138,9 @@ static void noticed(char *text, struct char_data *mob, struct char_data *ch, str
 #define specialaffects specialaffects_for_info
 #define attack_hit_type attack_hit_type_for_info
 #define slog logged
+#define file_log(text, file) no_help(text)
 #include "act.info.c"
+#undef file_log
 #undef slog
 #undef ban_list_element
 #undef special_affect_type
@@ -425,6 +436,24 @@ static void put_titles(void)
     printf("]\n");
 }
 
+static void read_texts(void)
+{
+    if (chdir(word())) exit(2);
+    file_to_string(NEWS_FILE, news, sizeof(news));
+    file_to_string(POLICY_FILE, policy, sizeof(policy));
+    file_to_string(CREDITS_FILE, credits, sizeof(credits));
+    file_to_string(MOTD_FILE, motd, sizeof(motd));
+    file_to_string(IMOTD_FILE, imotd, sizeof(imotd));
+    file_to_string(HELP_PAGE_FILE, help, sizeof(help));
+    file_to_string(INFO_FILE, info, sizeof(info));
+    file_to_string(TWSTORY_FILE, twstory, sizeof(twstory));
+    if (help_index) delete_help_index();
+    build_help_index();
+    if (zonehelplist.data) destroy_string_block(&zonehelplist);
+    boot_zoneh();
+    puts("done");
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "act")) do_act();
@@ -440,6 +469,7 @@ static bool obey(char *kind)
     }
     else if (!strcmp(kind, "deeds")) read_deeds();
     else if (!strcmp(kind, "titles")) put_titles();
+    else if (!strcmp(kind, "texts")) read_texts();
     else if (!strcmp(kind, "sky")) {
         time_info.hours = number();
         time_info.day = number();

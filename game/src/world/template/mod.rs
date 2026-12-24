@@ -4,8 +4,8 @@
 //! [`load`] reads it all, or gives an error that says where: there is never half a world. What it
 //! can read and is odd is in the [`Note`]s.
 //!
-//! What is read of the things that people do has files of its own: [`Deeds`]. `jan.wld`, which the
-//! server never opens, and the help are not read here.
+//! What is read of the things that people do has files of its own: [`Deeds`]. So have the news, the
+//! help and the like: [`Writings`]. `jan.wld`, which the server never opens, is not read here.
 
 use std::collections::BTreeMap;
 
@@ -21,6 +21,7 @@ mod report;
 mod room;
 mod shop;
 mod table;
+mod writing;
 mod zone;
 
 pub use deed::{Blow, Deed, Deeds, Pose, Posed, Shown, Social, Towards, WithCodes};
@@ -31,6 +32,7 @@ pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Tar
 pub use room::{Exit, LAST_ROOM, River, Room, RoomTraits, Teleport};
 pub use shop::{Hours, Messages, Shop};
 pub use table::{Numbered, Table};
+pub use writing::{Guide, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 
 use reader::{Findings, Reader};
@@ -59,12 +61,14 @@ impl Files {
         Some((name, bytes))
     }
 
-    /// Whether [`load`] or [`Deeds::load`] may want to read a file with this name. Players' files are none of them.
+    /// Whether [`load`], [`Deeds::load`] or [`Writings::load`] may want to read a file with this
+    /// name. Players' files are none of them.
     pub fn is_wanted(name: &str) -> bool {
         let is_program = name.ends_with(".prg") || name.ends_with(".ini");
         let of_programs = name.starts_with("mobprogs/") || name.starts_with("progs/");
         let of_the_world = [ROOMS, ZONES, MONSTERS, ITEMS, SHOPS].contains(&name);
-        of_the_world || deed::FILES.contains(&name) || is_program && of_programs
+        let of_texts = deed::FILES.contains(&name) || writing::FILES.contains(&name);
+        of_the_world || of_texts || is_program && of_programs
     }
 }
 

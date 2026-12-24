@@ -41,6 +41,8 @@ pub enum Record {
     Pose(usize),
     /// By the number of the attack.
     Blow(i32),
+    /// What the help says about a zone, by its number in that file.
+    Guide(i32),
 }
 
 impl fmt::Display for Record {
@@ -54,6 +56,7 @@ impl fmt::Display for Record {
             Record::Social(command) => write!(f, "social {command}"),
             Record::Pose(which) => write!(f, "pose {which}"),
             Record::Blow(attack) => write!(f, "blow {attack}"),
+            Record::Guide(number) => write!(f, "the help on zone {number}"),
         }
     }
 }
@@ -174,6 +177,8 @@ pub enum Oddity {
     ProgramBreaksOff(&'static str),
     /// It leaves out this line that includes a file or defines a constant.
     DirectiveLeftOut(&'static str),
+    /// A text is missing in the help on a zone. The last one is what the next begins with.
+    TakenFromTheNext,
 }
 
 /// Which number names nothing.
@@ -238,6 +243,12 @@ impl fmt::Display for Oddity {
             Oddity::NoProgram(file) => write!(f, "there is no program {file}"),
             Oddity::ProgramBreaksOff(why) => write!(f, "the rest is not read: {why}"),
             Oddity::DirectiveLeftOut(why) => write!(f, "the line is left out: {why}"),
+            Oddity::TakenFromTheNext => {
+                write!(
+                    f,
+                    "a text is missing, and the next entry begins with the last"
+                )
+            }
         }
     }
 }

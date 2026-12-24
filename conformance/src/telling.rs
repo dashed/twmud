@@ -12,6 +12,7 @@ use game::calendar::weather::Sky;
 use game::commands::{Command, Handler};
 use game::looking::{self, Eyes, Face, Form, Habits};
 use game::random::generators::{Generators, Library};
+use game::reading::{self, Help};
 use game::session::{Pager, Reader};
 use game::sight::{Rank, View};
 use game::socials;
@@ -21,7 +22,7 @@ use game::telling::{
 };
 use game::world::live::{CharacterId, ItemId, RoomId, World};
 use game::world::number::ZoneNumber;
-use game::world::template::Deeds;
+use game::world::template::{Deeds, Writings};
 use game::world::text::Text;
 use game::zones::Sweeps;
 use rules::position::Position;
@@ -244,6 +245,11 @@ impl Server {
         self.0.ask(&format!("deeds {}", lib.display()));
     }
 
+    /// Reads the news, the help and the like, until the next ones are read.
+    pub fn read_texts(&mut self, lib: &Path) {
+        self.0.tell(&format!("texts {}", lib.display()));
+    }
+
     /// What random numbers come next: see [`seeded`].
     pub fn seed(&mut self, seed: u32) {
         self.0.tell(&format!("seed {seed}"));
@@ -351,6 +357,7 @@ pub struct Ours<'a> {
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
     pub calendar: Option<&'a Calendar>,
+    pub writings: Option<&'a Writings>,
     pub random: Generators,
 }
 
@@ -366,6 +373,7 @@ impl<'a> Ours<'a> {
                 .collect(),
             deeds: None,
             calendar: None,
+            writings: None,
             random: seeded(0),
         }
     }
@@ -388,6 +396,7 @@ impl<'a> Ours<'a> {
         let who = self.land.characters[does.who];
         let deeds = || self.deeds.expect("the texts of the files");
         let calendar = || self.calendar.expect("a clock");
+        let writings = || self.writings.expect("the news and the help");
         let argument = does.argument.as_bytes();
         let mut random = self.random.clone();
         match does.command.handler() {
@@ -407,6 +416,22 @@ impl<'a> Ours<'a> {
             Handler::Levels => asking::levels(self, who, argument),
             Handler::Commands => asking::commands(self, who),
             Handler::Spells => asking::spells(self, who, does.command.name() == "allskills"),
+            Handler::Help => {
+                let help = Help::new(&writings().help, &writings().topics);
+                reading::help(self, who, argument, &help);
+            }
+            Handler::Helptopics => {
+                let help = Help::new(&writings().help, &writings().topics);
+                reading::topics(self, who, &help);
+            }
+            Handler::Zones => reading::zones(self, who, argument, &writings().guides),
+            Handler::News => reading::read(self, who, &writings().news),
+            Handler::Policy => reading::read(self, who, &writings().policy),
+            Handler::Credits => reading::read(self, who, &writings().credits),
+            Handler::Info => reading::read(self, who, &writings().info),
+            Handler::ReadMotd => reading::read(self, who, &writings().today),
+            Handler::ReadImotd => reading::read(self, who, &writings().today_for_gods),
+            Handler::Twstory => reading::read(self, who, &writings().story),
             other => panic!("nobody does {other:?} here"),
         }
         self.random = random;

@@ -93,7 +93,7 @@ impl<T: Numbered> Table<T> {
 }
 
 /// Where each entry begins, behind its number.
-fn starts<N>(
+pub(super) fn starts<N>(
     file: &mut Reader,
     name: impl Fn(i32) -> (N, Record),
 ) -> Result<Vec<(i32, usize)>, LoadError> {

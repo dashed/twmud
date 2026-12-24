@@ -24,6 +24,7 @@ mod affects;
 mod asking;
 mod crowds;
 mod looking;
+mod reading;
 mod socials;
 
 const STANDING: i64 = 8;

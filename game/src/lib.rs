@@ -20,6 +20,7 @@ pub mod newcomers;
 pub mod player;
 pub mod pulse;
 pub mod random;
+pub mod reading;
 pub mod recovery;
 pub mod save;
 pub mod session;
