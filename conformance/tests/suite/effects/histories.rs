@@ -296,10 +296,11 @@ fn is_of_others(line: &str) -> bool {
 fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
     let before = rust.changes();
     let mut theirs = State::default();
-    let mut text = String::new();
+    let (mut text, mut log) = (String::new(), Vec::new());
     for request in step.to_string().lines() {
         theirs = server.ask(request);
         text += &theirs.text;
+        log.append(&mut theirs.log);
     }
     rust.take(step, &theirs);
 
@@ -308,6 +309,7 @@ fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
         .filter(|line| !is_of_others(line));
     let (read, mana, effects) = rust.listing();
     assert_eq!(read, of_effects.collect::<String>(), "read");
+    assert_eq!(rust.log(), log, "logged");
     assert_eq!((mana, effects), (theirs.mana, theirs.effects.clone()));
     let numbers = (theirs.as_numbers(), theirs.skills.clone());
     assert_eq!(rust.numbers(), numbers);
@@ -390,6 +392,48 @@ fn nobody_susceptible_shakes_off_a_charm() {
             assert_eq!(charmed, stays || lucky, "{changes:?}, {lucky}");
         }
     }
+}
+
+/// The spells and skills of which the server makes effects: what `MakeAffect`, `MakeCharmed`,
+/// `stun_opponent` and `affect_to_char` are called with in its source.
+const MADE: [i16; 79] = [
+    1, 3, 4, 7, 17, 19, 29, 33, 36, 38, 39, 44, 51, 54, 56, 59, 62, 64, 68, 69, 73, 76, 79, 80, 81,
+    84, 86, 92, 93, 94, 96, 102, 105, 106, 107, 108, 121, 125, 130, 131, 133, 136, 139, 140, 141,
+    142, 143, 154, 158, 163, 164, 165, 166, 172, 176, 190, 201, 202, 204, 205, 212, 213, 214, 222,
+    223, 224, 225, 226, 227, 231, 329, 330, 336, 346, 361, 362, 363, 364, 365,
+];
+
+/// Whoever is under an effect that the game makes reads a sentence at its end. No number makes
+/// them read the name of the spell, or that they should report it: that is for the log.
+#[test]
+fn what_wears_off_is_said_in_words() {
+    let (mut server, mut rust) = begin();
+    both(&mut server, &mut rust, &Step::Player(0));
+    let mut said = 0;
+    for of in 1..490 {
+        let cast = Step::Begin(Cast {
+            of,
+            left: 0,
+            change: Change::default(),
+            mana: 0,
+            bonus: 0,
+            by_the_other: false,
+            form: false,
+        });
+        both(&mut server, &mut rust, &cast);
+        both(&mut server, &mut rust, &Step::Pulses(300));
+        let (text, _, left) = rust.listing();
+        assert_eq!(left, [], "{of}");
+        let is_name = text.starts_with(|c: char| c == '!' || c.is_ascii_digit());
+        assert!(!is_name && !text.contains("report"), "{of}: {text:?}");
+        assert_eq!(text.is_empty(), !rust.log().is_empty(), "{of}");
+        assert!(
+            !text.is_empty() || !MADE.contains(&of),
+            "{of} has no sentence"
+        );
+        said += usize::from(!text.is_empty());
+    }
+    assert_eq!(said, 97);
 }
 
 /// What ends effects before their time looks for spells by number and for single flags: each one

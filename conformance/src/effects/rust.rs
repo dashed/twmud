@@ -185,6 +185,7 @@ pub struct Rust {
     /// What the C++ server makes of the best throw against paralysis and against spells.
     throws: [i32; 2],
     text: String,
+    log: Vec<String>,
 }
 
 /// Who is not in the game, with what is in their save.
@@ -231,6 +232,7 @@ impl Rust {
             fights: false,
             throws,
             text: String::new(),
+            log: Vec::new(),
         };
         new.goes_to(who, HERE);
         new.goes_to(other, HERE);
@@ -428,8 +430,10 @@ impl Rust {
                 self.heart.in_pulses(due.pulses(), (who, id));
             }
             Now::Ended(Ended { effect, text, .. }) => {
-                if let Some(text) = text {
-                    self.says(&text);
+                match text {
+                    Some(Ok(text)) => self.says(text),
+                    Some(Err(no_text)) => self.log.push(no_text.to_string()),
+                    None => {}
                 }
                 if effect.lasts == Lasts::Rounds && self.fights {
                     self.fight();
@@ -478,6 +482,7 @@ impl Rust {
     /// lasts, and what it costs, is taken from there.
     pub fn take(&mut self, step: &Step, theirs: &State) {
         self.text.clear();
+        self.log.clear();
         match step {
             Step::Player(race) => self.begin_as(race::flags(*race), false),
             Step::Monster(own) => self.begin_as(*own, true),
@@ -645,6 +650,11 @@ impl Rust {
             .map(|(id, e)| self.listed(*id, e));
         let mana = self.mana_of_the_other();
         (&self.text, mana.into(), effects.collect())
+    }
+
+    /// What the last step gave the log.
+    pub fn log(&self) -> &[String] {
+        &self.log
     }
 
     fn mana_of_the_other(&self) -> i16 {

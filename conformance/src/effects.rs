@@ -69,6 +69,8 @@ impl Listed {
 pub struct State {
     /// What they have read since the last step.
     pub text: String,
+    /// What the log got of effects that wore off.
+    pub log: Vec<String>,
     /// All that an effect can change, in the order in which the driver prints them.
     pub numbers: Vec<i64>,
     /// `AFF_*`, `AFF2_*`, resistances, immunities and susceptibilities.
@@ -146,6 +148,9 @@ impl State {
             let (kind, rest) = line.split_once(' ').unwrap_or((line, ""));
             match kind {
                 "text" => state.text = unhex(rest).into_iter().map(char::from).collect(),
+                "log" => state
+                    .log
+                    .push(unhex(rest).into_iter().map(char::from).collect()),
                 "state" => {
                     // Flags have a bit 63, so they are no i64.
                     let words: Vec<&str> = rest.split(' ').collect();

@@ -36,7 +36,7 @@ fn each_end_is_read() {
     let lines = server.lines("messages");
     assert_eq!(lines.len(), SKILLS);
     for (line, of) in lines.iter().zip(0..) {
-        let text = texts::text(of).map_or("none".to_owned(), |text| hex(&text));
+        let text = texts::text(of).map_or("none".to_owned(), hex);
         assert_eq!(*line, format!("{of} {text}"));
     }
 }

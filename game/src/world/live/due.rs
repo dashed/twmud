@@ -5,11 +5,10 @@
 //! after [`Due::pulses`], for the character and the [`EffectId`]. Nobody has to take a timer back
 //! when an effect ends: it finds nothing then.
 
-use std::borrow::Cow;
-
 use super::{CharacterId, World};
+use crate::effects::EffectId;
 use crate::effects::lasting::{Caster, Due, Effect};
-use crate::effects::{EffectId, texts};
+use crate::effects::texts::{self, NoText};
 
 /// What became of an effect whose hour or round is over.
 #[derive(Clone, Debug)]
@@ -25,9 +24,9 @@ pub struct Ended {
     /// If it was a stun, they fight on with whoever attacks them, if anybody does: `set_fighting`,
     /// even if they fight already. So they come out of hiding, too.
     pub effect: Effect,
-    /// The line that they read. None if another effect of the same spell follows it in the list, or
-    /// after a stun.
-    pub text: Option<Cow<'static, str>>,
+    /// The line that they read, or that the log gets. None if another effect of the same spell
+    /// follows it in the list, or after a stun.
+    pub text: Option<Result<&'static str, NoText>>,
     /// Whom they followed, if it was a charm. They do so no longer, and all three sides read of
     /// that after the text.
     pub followed: Option<CharacterId>,
@@ -63,11 +62,7 @@ impl World {
         }
         let effect = over.effect;
         let is_read = over.is_last_of_its_spell && due == Due::InAnHour && effect.of > 0;
-        let text = if is_read {
-            texts::text(effect.of)
-        } else {
-            None
-        };
+        let text = is_read.then(|| texts::text(effect.of));
         let is_free = is_read && effect.charms();
         let followed = is_free.then(|| self.stop_following(who)).flatten();
         Some(Now::Ended(Ended {

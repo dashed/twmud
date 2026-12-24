@@ -1,0 +1,756 @@
+Say in words what wears off.
+
+When the last effect of a spell or skill is over, the player reads what a
+table has for its number. Where nobody had written anything, the table
+had the name of the spell or a plea to report it, and the player read
+that: "spell 176 please report." when the extra arms of a shifter were
+gone, "214" after a haste and "!Windwalk!" after a flight on the winds.
+The number of a skill without any entry had no text at all, and the
+server would have ended.
+
+Twelve numbers without a sentence are those of effects that there are.
+They have one now. Those that charm somebody, and the stuns that a save
+has made to last for hours, have that of the charm spell and of the stun,
+and haste has what dispel magic says of it. New are those of hypnosis,
+wind walk and the extra arms.
+
+The other entries that were no sentence are empty. If an effect with such
+a number does wear off, as from an old save, the player reads nothing and
+the log asks to report it. tell_wear_off says all of this, also for
+dispel magic, which had a copy.
+
+diff --git a/src/constants.c b/src/constants.c
+index 707dfac..8abc750 100755
+--- a/src/constants.c
++++ b/src/constants.c
+@@ -8,365 +8,367 @@
+ #endif
+ 
+ #ifndef FLEDIT
++/* What somebody reads when the last effect of a spell or skill is over: see tell_wear_off(). An
++   entry is empty if nothing makes such an effect. */
+ const char *spell_wear_off_msg[MAX_SKILLS] =
+ {
+-  "RESERVED DB.C",
++  "", /* RESERVED DB.C */
+   "Your armor spell fades.",
+-  "!Teleport!",
++  "", /* Teleport */
+   "Your bless spell fades .",
+   "You are no longer blind.",
+-  "!Burning Hands!",
+-  "!Call Lightning!",
++  "", /* Burning Hands */
++  "", /* Call Lightning */
+   "You feel more independent.",
+-  "!Chill Touch!",
+-  "!Clone!",
+-  "!Chain Electrocution!",
+-  "!Control Weather!",
+-  "!Create Food!",
+-  "!Create Water!",
+-  "!Cure Blind!",
+-  "!Cure Critic!",
+-  "!Cure Light!",
++  "", /* Chill Touch */
++  "", /* Clone */
++  "", /* Chain Electrocution */
++  "", /* Control Weather */
++  "", /* Create Food */
++  "", /* Create Water */
++  "", /* Cure Blind */
++  "", /* Cure Critic */
++  "", /* Cure Light */
+   "The curse has been removed.",
+-  "!Fire Wind!",
++  "", /* Fire Wind */
+   "Your detect invisibility fades.",
+-  "!Frost Cloud!",
+-  "!Detect Poison!",
+-  "!Harmful Touch!",
+-  "!Earthquake!",
+-  "!Enchant Weapon!",
+-  "!Energy Drain!",
+-  "!Fireball!",
+-  "!Rupture!",
+-  "!Heal",
++  "", /* Frost Cloud */
++  "", /* Detect Poison */
++  "", /* Harmful Touch */
++  "", /* Earthquake */
++  "", /* Enchant Weapon */
++  "", /* Energy Drain */
++  "", /* Fireball */
++  "", /* Rupture */
++  "", /* Heal */
+   "Your invisibility wears off and you feel exposed.",
+-  "!Implode!",
+-  "!Locate object!",
+-  "!Acid Rain!",
++  "", /* Implode */
++  "", /* Locate object */
++  "", /* Acid Rain */
+   "You recover from the poisoning.",
+-  "!Poison Gas!",
+-  "!Remove Curse!",
++  "", /* Poison Gas */
++  "", /* Remove Curse */
+   "The white aura around your body fades.",
+-  "!Shocking Grasp!",
++  "", /* Shocking Grasp */
+   "You feel fully rested after your involuntary sleep.",
+   "Your strength seems to wain.",
+-  "!Summon!",
+-  "!Electrocute!",
+-  "!Word of Recall!",
+-  "!Remove Poison!",
++  "", /* Summon */
++  "", /* Electrocute */
++  "", /* Word of Recall */
++  "", /* Remove Poison */
+   "You feel less aware of your suroundings.",
+   "You feel less sneaky now.",
+   "You don't feel well hidden anymore.",
+-  "!Steal!",
+-  "!Backstab!",
+-  "!Pick Lock!",
+-  "!Kick!",
+-  "!Bash!",
+-  "!Rescue!",
+-  "!Identify!",
++  "", /* Steal */
++  "", /* Backstab */
++  "", /* Pick Lock */
++  "", /* Kick */
++  "Your stunned state wears off.",
++  "", /* Rescue */
++  "", /* Identify */
+   "Your ability to see in the dark wears off.",
+-  "!empty spell!",
++  "", /* empty spell */
+   "The regenerative force surrounding you fades away.",
+-  "!flamestrike!",
+-  "!Electric Fire!",
++  "", /* flamestrike */
++  "", /* Electric Fire */
+   "You feel stronger now.",
+-  "!Dispel Magic!",
+-  "!Knock!",
++  "", /* Dispel Magic */
++  "", /* Knock */
+   "Your perceptiveness of other beings fades.",
+-  "!animate dead!",
++  "", /* animate dead */
+   "You feel freedom of movement.",
+-  "!remove paralysis!",
+-  "!fear!",
+-  "!acid blast!",
++  "", /* remove paralysis */
++  "", /* fear */
++  "", /* acid blast */
+   "You feel a tightness at your throat.",
+   "You feel heavier as your flying ability leaves you.",
+-  "!Decay!",
+-  "!Wind Storm!",
+-  "!Ice Storm!",
++  "", /* Decay */
++  "", /* Wind Storm */
++  "", /* Ice Storm */
+   "Your shield of protection flickers, and then disappears.",
+-  "!Vampyric Touch!",
+-  "!Empathic Heal!",
+-  "!Monsum!",
+-  "!Heat Metal!",
+-  "!Rot!",
++  "", /* Vampyric Touch */
++  "", /* Empathic Heal */
++  "You feel more independent.",
++  "", /* Heat Metal */
++  "", /* Rot */
+   "Your skin loses its petrified properties.",
+   "You no longer blend in with the surrounding foliage.",
+   "The red glow around your body fades.",
+-  "!empty spell!",
+-  "!Cure Serious!",
++  "", /* empty spell */
++  "", /* Cure Serious */
+   "Your fire ward wears off.",
+-  "!Refresh!",
++  "", /* Refresh */
+   "Your cold ward wears off.",
+-  "!Turn!",
+-  "!Succor!",
+-  "!Create Light!",
+-  "!Empty Spell!",
+-  "!Calm!",
++  "", /* Turn */
++  "", /* Succor */
++  "", /* Create Light */
++  "", /* Empty Spell */
++  "", /* Calm */
+   "Your skin returns to normal.",
+-  "!Conjure Elemental!",
++  "You feel more independent.",
+   "You lose your clarity of vision.",
+-  "!Minor Creation!",
++  "", /* Minor Creation */
+   "You don't feel so vulnerable anymore.",
+-  "!Faerie Fog!",
+-  "!Possession!" ,
+-  "!Polymorph!" ,
+-  "!Mana!",
+-  "!Astral Walk!",
+-  "!Resurrection!",
+-  "!Heroes Feast!",
+-  "!Group Fly!",
++  "", /* Faerie Fog */
++  "" /* Possession */ ,
++  "" /* Polymorph */ ,
++  "", /* Mana */
++  "", /* Astral Walk */
++  "You feel more independent.",
++  "", /* Heroes Feast */
++  "", /* Group Fly */
+   "Your electric ward wears off.",
+   "The sticky web around your feet dissolves into an ooze on the ground.",
+   "You lose your minor tracking ability.",
+   "Your major tracking ability fades away.",
+-  "!Disintegrate!",
+-  "!Lava Storm!",
+-  "!Knowledge!",
+-  "!Group Armor!",
+-  "!Group Detect Invis!",
+-  "!Group Invis!",
+-  "!Group Cure Light!",
+-  "!Golem!",
+-  "!Mount!",
+-  "!Group Waterbreath!",
+-  "!Group Recall!",
+-  "!Sunray!",
+-  "!Windwalk!",
+-  "!Moonbeam!",
+-  "!Goodberry!",
+-  "!Tree!",
+-  "!Ansum!",
+-  "!Thorn!",
+-  "!Creeping Doom!",
+-  "!Vine!",
+-  "!Nature Walk!",
+-  "spell 130 please report.",
++  "", /* Disintegrate */
++  "", /* Lava Storm */
++  "", /* Knowledge */
++  "", /* Group Armor */
++  "", /* Group Detect Invis */
++  "", /* Group Invis */
++  "", /* Group Cure Light */
++  "", /* Golem */
++  "", /* Mount */
++  "", /* Group Waterbreath */
++  "", /* Group Recall */
++  "", /* Sunray */
++  "The winds set you back down on the ground.",
++  "", /* Moonbeam */
++  "", /* Goodberry */
++  "", /* Tree */
++  "You feel more independent.",
++  "", /* Thorn */
++  "", /* Creeping Doom */
++  "", /* Vine */
++  "", /* Nature Walk */
++  "The trance lifts, and your mind is your own again.",
+   "Your meditative state wears off.",
+-  "spell 132 please report.",
++  "", /* 132 */
+   "Your adrenalin rush fades away.",
+-  "spell 134 please report.",
+-  "spell 135 please report.",
++  "", /* 134 */
++  "", /* 135 */
+   "You fade back into visibility.",
+-  "spell 137 please report.",
+-  "spell 138 please report.",
++  "", /* 137 */
++  "", /* 138 */
+   "Your shroud of illusion fades away.",
+-  "spell 140 please report.",
++  "You feel more independent.",
+   "Your energy ward wears off.",
+   "Your great sight abandons you.",
+   "Your spell shield wears off.",
+-  "spell 144 please report.",
+-  "spell 145 please report.",
+-  "spell 146 please report.",
+-  "spell 147 please report.",
+-  "spell 148 please report.",
+-  "spell 149 please report.",
+-  "spell 150 please report.",
+-  "spell 151 please report.",
+-  "spell 152 please report.",
+-  "spell 153 please report.",
++  "", /* 144 */
++  "", /* 145 */
++  "", /* 146 */
++  "", /* 147 */
++  "", /* 148 */
++  "", /* 149 */
++  "", /* 150 */
++  "", /* 151 */
++  "", /* 152 */
++  "", /* 153 */
+   "Your stunned state wears off.",
+-  "spell 155 please report.",
+-  "spell 156 please report.",
+-  "spell 157 please report.",
++  "", /* 155 */
++  "", /* 156 */
++  "", /* 157 */
+   "You settle back down to the ground.",
+-  "spell 159 please report.",
+-  "spell 160 please report.",
+-  "spell 161 please report.",
+-  "spell 162 please report.",
++  "", /* 159 */
++  "", /* 160 */
++  "", /* 161 */
++  "", /* 162 */
+   "Your acid ward wears off.",
+   "Your fists return to normal.",
+   "Your arms and hands melt and shift, returning to normal.",
+   "You become visible as your skin returns to normal.",
+-  "spell 167 please report.",
+-  "spell 168 please report.",
++  "", /* 167 */
++  "", /* 168 */
+   "You return to your original form.",
+-  "spell 170 please report.",
+-  "spell 171 please report.",
++  "", /* 170 */
++  "", /* 171 */
+   "Your armor plating returns to normal skin.",
+-  "spell 173 please report.",
+-  "spell 174 please report.",
+-  "spell 175 please report.",
+-  "spell 176 please report.",
+-  "spell 177 please report.",
+-  "spell 178 please report.",
+-  "spell 179 please report.",
+-  "spell 180 please report.",
+-  "spell 181 please report.",
+-  "spell 182 please report.",
+-  "spell 183 please report.",
+-  "spell 184 please report.",
+-  "spell 185 please report.",
+-  "spell 186 please report.",
+-  "spell 187 please report.",
+-  "spell 188 please report.",
+-  "!Quick Draw!",
+-  "!Trip!",
+-  "!Circle!",
+-  "!Search!",
+-  "!Melee1!",
+-  "!Melee2!",
+-  "!Melee3!",
++  "", /* 173 */
++  "", /* 174 */
++  "", /* 175 */
++  "Your extra arms melt back into your body.",
++  "", /* 177 */
++  "", /* 178 */
++  "", /* 179 */
++  "", /* 180 */
++  "", /* 181 */
++  "", /* 182 */
++  "", /* 183 */
++  "", /* 184 */
++  "", /* 185 */
++  "", /* 186 */
++  "", /* 187 */
++  "", /* 188 */
++  "", /* Quick Draw */
++  "Your stunned state wears off.",
++  "", /* Circle */
++  "", /* Search */
++  "", /* Melee1 */
++  "", /* Melee2 */
++  "", /* Melee3 */
+   "The continual light wears off?",
+   "The continual darkness wears off?",
+-  "!Melee4!",
+-  "!Group Astral!",
+-  "!Ray of Purification!",
++  "", /* Melee4 */
++  "", /* Group Astral */
++  "", /* Ray of Purification */
+   "Your wings melt back into your body.",
+   "Your gills dissolve.",
+-  "!Trace!",
++  "", /* Trace */
+   "Your need to sleep dissapates",
+   "You feel as if you could speak again",
+   "You no longer feel afraid",
+   "You drift back down to the ground",
+   "You stop blurring.",
+   "You feel more independent.",
+-  "spell 210 please report.",
++  "", /* 210 */
+   "You feel less motivated.",
+   "Your body returns to its normal speed.",
+   "Your despair falls away.",
+-  "214",
+-  "215",
+-  "216",
+-  "217",
+-  "218",
+-  "219",
+-  "220",
+-  "221",
++  "You don't feel so fast anymore.",
++  "", /* 215 */
++  "", /* 216 */
++  "", /* 217 */
++  "", /* 218 */
++  "", /* 219 */
++  "", /* 220 */
++  "", /* 221 */
+   "Your electric shield fizzles away",
+   "The air around you is warmer",
+   "Your shield of poison faded away",
+   "Your shield of energy dissipates",
+   "Your shield of vampires dissappears",
+   "The collection of mana around you disperses",
+-  "228",
+-  "229",
+-  "230",
++  "", /* 228 */
++  "", /* 229 */
++  "", /* 230 */
+   "Your shield of acid subsides",
+-  "232",
+-  "233",
+-  "234",
+-  "235",
+-  "236",
+-  "237",
+-  "238",
+-  "239",
+-  "240",
+-  "241",
+-  "242",
+-  "243",
+-  "244",
+-  "245",
+-  "246",
+-  "247",
+-  "248",
+-  "249",
+-  "250",
+-  "251",
+-  "252",
+-  "253",
+-  "254",
+-  "255",
+-  "256",
+-  "257",
+-  "258",
+-  "259",
+-  "260",
+-  "261",
+-  "262",
+-  "263",
+-  "264",
+-  "265",
+-  "266",
+-  "267",
+-  "268",
+-  "269",
+-  "270",
+-  "271",
+-  "272",
+-  "273",
+-  "274",
+-  "275",
+-  "276",
+-  "277",
+-  "278",
+-  "279",
+-  "280",
+-  "281",
+-  "282",
+-  "283",
+-  "284",
+-  "285",
+-  "286",
+-  "287",
+-  "288",
+-  "289",
+-  "290",
+-  "291",
+-  "292",
+-  "293",
+-  "294",
+-  "295",
+-  "296",
+-  "297",
+-  "298",
+-  "299",
+-  "300",
+-  "301",
+-  "302",
+-  "303",
+-  "304",
+-  "305",
+-  "306",
+-  "307",
+-  "308",
+-  "309",
+-  "310",
+-  "311",
+-  "312",
+-  "313",
+-  "314",
+-  "315",
+-  "316",
+-  "317",
+-  "318",
+-  "319",
+-  "320",
+-  "321",
+-  "322",
+-  "323",
+-  "324",
+-  "!FLAIL!",
+-  "!DIVERT!",
+-  "!GOUGE!",
+-  "BLIND_FIGHTING!",
++  "", /* 232 */
++  "", /* 233 */
++  "", /* 234 */
++  "", /* 235 */
++  "", /* 236 */
++  "", /* 237 */
++  "", /* 238 */
++  "", /* 239 */
++  "", /* 240 */
++  "", /* 241 */
++  "", /* 242 */
++  "", /* 243 */
++  "", /* 244 */
++  "", /* 245 */
++  "", /* 246 */
++  "", /* 247 */
++  "", /* 248 */
++  "", /* 249 */
++  "", /* 250 */
++  "", /* 251 */
++  "", /* 252 */
++  "", /* 253 */
++  "", /* 254 */
++  "", /* 255 */
++  "", /* 256 */
++  "", /* 257 */
++  "", /* 258 */
++  "", /* 259 */
++  "", /* 260 */
++  "", /* 261 */
++  "", /* 262 */
++  "", /* 263 */
++  "", /* 264 */
++  "", /* 265 */
++  "", /* 266 */
++  "", /* 267 */
++  "", /* 268 */
++  "", /* 269 */
++  "", /* 270 */
++  "", /* 271 */
++  "", /* 272 */
++  "", /* 273 */
++  "", /* 274 */
++  "", /* 275 */
++  "", /* 276 */
++  "", /* 277 */
++  "", /* 278 */
++  "", /* 279 */
++  "", /* 280 */
++  "", /* 281 */
++  "", /* 282 */
++  "", /* 283 */
++  "", /* 284 */
++  "", /* 285 */
++  "", /* 286 */
++  "", /* 287 */
++  "", /* 288 */
++  "", /* 289 */
++  "", /* 290 */
++  "", /* 291 */
++  "", /* 292 */
++  "", /* 293 */
++  "", /* 294 */
++  "", /* 295 */
++  "", /* 296 */
++  "", /* 297 */
++  "", /* 298 */
++  "", /* 299 */
++  "", /* 300 */
++  "", /* 301 */
++  "", /* 302 */
++  "", /* 303 */
++  "", /* 304 */
++  "", /* 305 */
++  "", /* 306 */
++  "", /* 307 */
++  "", /* 308 */
++  "", /* 309 */
++  "", /* 310 */
++  "", /* 311 */
++  "", /* 312 */
++  "", /* 313 */
++  "", /* 314 */
++  "", /* 315 */
++  "", /* 316 */
++  "", /* 317 */
++  "", /* 318 */
++  "", /* 319 */
++  "", /* 320 */
++  "", /* 321 */
++  "", /* 322 */
++  "", /* 323 */
++  "", /* 324 */
++  "", /* FLAIL */
++  "", /* DIVERT */
++  "", /* GOUGE */
++  "", /* BLIND_FIGHTING */
+   "Your psycis shield of tolerance cracks and breaks away!",
+   "The dark clouds seem to have moved on! Feeling a bit better?",
+-  "331",
+-  "332",
+-  "333",
+-  "334",
+-  "335",
++  "", /* 331 */
++  "", /* 332 */
++  "", /* 333 */
++  "", /* 334 */
++  "", /* 335 */
+   "You no longer shimmer!",
+-  "337",
++  "", /* 337 */
+   "Your aura fades!",
+   "Your firey aura fades!",
+   "Your icey aura fades!",
+   "Your aura fades!",
+-  "342",
+-  "343",
+-  "344",
+-  "345",
+-  "346",
+-  "347",
+-  "348",
+-  "349",
+-  "350",
+-  "351",
+-  "352",
+-  "353",
+-  "354",
+-  "355",
+-  "356",
++  "", /* 342 */
++  "", /* 343 */
++  "", /* 344 */
++  "", /* 345 */
++  "Your stunned state wears off.",
++  "", /* 347 */
++  "", /* 348 */
++  "", /* 349 */
++  "", /* 350 */
++  "", /* 351 */
++  "", /* 352 */
++  "", /* 353 */
++  "", /* 354 */
++  "", /* 355 */
++  "", /* 356 */
+   "Your aura fades!",
+   "Your aura fades!",
+   "Your aura fades!",
+@@ -376,7 +378,7 @@ const char *spell_wear_off_msg[MAX_SKILLS] =
+   "You return to your own pink color",
+   "Your coughing starts to dim and the acid vaporize in your mouth",
+   "You are no longer a living powerplant",
+-  "\n"
++  "" /* 366 */
+ };
+ 
+ 
+diff --git a/src/handler.c b/src/handler.c
+index 5d1fa96..509ea8f 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -1062,6 +1062,22 @@ void AddAffects( struct char_data *ch, struct obj_data *o)
+     }
+ }
+ 
++/* The last effect of this spell or skill on them is over. */
++void tell_wear_off(struct char_data *ch, int type)
++{
++  const char *text = type >= 0 && type < MAX_SKILLS ? spell_wear_off_msg[type] : 0;
++  char buf[80];
++
++  if (text && *text)
++  {
++    send_to_char(text, ch);
++    send_to_char("\n\r", ch);
++    return;
++  }
++  sprintf(buf, "Spell %d wore off and has no text for it: please report.", type);
++  log_msg(buf);
++}
++
+ int affect_event(struct affected_type* aff, int now)
+ {
+   if(aff->mana_cost)
+@@ -1101,11 +1117,7 @@ int affect_event(struct affected_type* aff, int now)
+     {
+       if (!aff->next || (aff->next->type != aff->type))
+       {
+-	if (*spell_wear_off_msg[aff->type])
+-	{
+-	  send_to_char(spell_wear_off_msg[aff->type], aff->holder);
+-	  send_to_char("\n\r", aff->holder);
+-	}
++	tell_wear_off(aff->holder, aff->type);
+ 	if(IS_SET(aff->bitvector, AFF_CHARM))
+ 	{
+ 	  struct char_data* holder = aff->holder;
+diff --git a/src/handler.h b/src/handler.h
+index 8ea0104..93d790e 100755
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -9,6 +9,9 @@ void affect_modify(struct char_data *ch, byte loc, long mod, long bitv, bool add
+ void affect_to_char( struct char_data *ch, struct affected_type *af );
+ void affect_remove( struct char_data *ch, struct affected_type *af );
+ void affect_from_char( struct char_data *ch, short skill);
++/* What they read when the last effect of a spell or skill is over. The log hears of one that has no
++   text for that. */
++void tell_wear_off( struct char_data *ch, int type );
+ bool affected_by_spell( struct char_data *ch, short skill );
+ void affect_join( struct char_data *ch, struct affected_type *af,
+                   bool avg_dur, bool avg_mod );
+diff --git a/src/magic.c b/src/magic.c
+index 6f5b3d0..ecdb291 100755
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -5862,13 +5862,7 @@ void spell_dispel_magic(ubyte level, struct char_data *ch, int type,
+            !af->expire_proc_pointer) { 
+ 	    act("Some of the magic around $n's body fades.",
+ 		TRUE,victim,0,0,TO_ROOM);
+-	    if((af->type >= 0) &&
+-	       (af->type < MAX_SKILLS) &&
+-	       spell_wear_off_msg[af->type])
+-	    {
+-		send_to_char(spell_wear_off_msg[af->type], victim);
+-		send_to_char("\n\r", victim);
+-	    }
++	    tell_wear_off(victim, af->type);
+             affect_from_char(victim, af->type);
+ 	}
+     }
