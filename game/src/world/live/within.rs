@@ -141,3 +141,67 @@ where
         gone.map(Id::new).collect()
     }
 }
+
+/// For each thing that can be held, and for each number that a handle can have: what holds it is
+/// read as what it was, so no two have the same [`Holder`].
+#[cfg(kani)]
+mod proofs {
+    use rules::handles::Handles;
+
+    use super::*;
+
+    /// Any handle that an arena can give.
+    fn any_id<T>() -> Id<T> {
+        let in_all = kani::any();
+        kani::assume(in_all > 0);
+        match Handles::limited(in_all).insert(()) {
+            Ok(birth) => Id::new(birth),
+            Err(()) => unreachable!("one can come"),
+        }
+    }
+
+    fn any_place() -> Place {
+        let slot: usize = kani::any();
+        kani::assume(slot < Slot::ALL.len());
+        match kani::any() {
+            0u8 => Place::Room(any_id()),
+            1 => Place::Carried(any_id()),
+            2 => Place::Worn(any_id(), Slot::ALL[slot]),
+            _ => Place::Inside(any_id()),
+        }
+    }
+
+    #[kani::proof]
+    fn every_holder_is_read_as_it_was() {
+        let place = any_place();
+        assert!(Place::read(place.holder()) == place);
+        let leader: CharacterId = any_id();
+        assert!(CharacterId::read(leader.holder()) == leader);
+        let room: RoomId = any_id();
+        assert!(RoomId::read(room.holder()) == room);
+        kani::cover!(matches!(place, Place::Room(_)), "on the floor");
+        kani::cover!(matches!(place, Place::Carried(_)), "carried");
+        kani::cover!(
+            matches!(place, Place::Worn(_, Slot::Light)),
+            "the first slot"
+        );
+        kani::cover!(
+            matches!(place, Place::Worn(_, slot) if slot.number() == Slot::ALL.len() - 1),
+            "the last slot"
+        );
+        kani::cover!(matches!(place, Place::Inside(_)), "in an item");
+    }
+
+    /// The first slot has the number of what is carried here.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn two_places_with_one_number_are_noticed() {
+        let place = any_place();
+        let holder = match place {
+            Place::Worn(who, slot) => Holder::Other(CARRIED + slot as u8, who.birth()),
+            other => other.holder(),
+        };
+        kani::cover!(matches!(place, Place::Worn(..)), "worn");
+        assert!(Place::read(holder) == place);
+    }
+}

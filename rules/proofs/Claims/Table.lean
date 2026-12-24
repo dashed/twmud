@@ -43,11 +43,12 @@ def RemoveChangesOneKey : Prop := ∀ t : Table T, t.Ordered → ∀ key,
     ∀ k, t'.has k = if k = key.val then none else t.has k ⦄
 
 /-- `get_mut` gives what the table has, and what is written there is what the key has from then on. Every
-other key has what it had, and the keys stay in order. -/
+other key has what it had, and the keys stay in order. If there is nothing, nothing changes. -/
 def GetMutChangesOneKey : Prop := ∀ t : Table T, t.Ordered → ∀ key,
   t.get_mut key ⦃ found back => found = t.has key.val ∧
-    ∀ value, t.has key.val ≠ none → (back (some value)).Ordered ∧
-      ∀ k, (back (some value)).has k = if k = key.val then some value else t.has k ⦄
+    (∀ value, t.has key.val ≠ none → (back (some value)).Ordered ∧
+      ∀ k, (back (some value)).has k = if k = key.val then some value else t.has k) ∧
+    (t.has key.val = none → back none = t) ⦄
 
 /-- `at` gives the entries in the order of their keys, and nothing after the last. -/
 def AtGoesThroughAll : Prop := ∀ (t : Table T) place,

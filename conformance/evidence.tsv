@@ -483,6 +483,16 @@ world	proof	lean	rules::table::at_goes_through_all	proved	any
 world	proof	lean	rules::table::before_is_next_to_it	proved	any
 world	proof	lean	rules::table::len_counts_all	proved	any
 world	proof	lean	rules::table::what_comes_after_is_not_found	refuted	any
+world	proof	lean	rules::handles::every_step_is_done	proved	any
+world	proof	lean	rules::handles::what_is_there_is_found	proved	any
+world	proof	lean	rules::handles::nothing_else_is_reached	proved	any
+world	proof	lean	rules::handles::what_is_gone_stays_gone	proved	any
+world	proof	lean	rules::handles::what_is_taken_is_gone	proved	any
+world	proof	lean	rules::handles::handles_are_in_order	proved	any
+world	proof	lean	rules::handles::only_what_is_meant_goes	proved	any
+world	proof	lean	rules::handles::only_the_end_refuses	proved	any
+world	proof	lean	rules::handles::all_are_gone_through	proved	any
+world	proof	lean	rules::handles::a_number_that_is_given_again_is_noticed	refuted	any
 world	live	lean	Vec::remove	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #2	ok	any
@@ -542,6 +552,19 @@ places	model	spec/company.spock	bug_two_ride_one	invariant(Company::one_rider)	a
 places	model	spec/company.spock	bug_joins_at_the_end	step_property(Company::newest_first)	any
 places	model	spec/company.spock	bug_leaves_them_pointing	invariant(Company::only_with_those_there)	any
 places	model	spec/company.spock	bug_stays_in_the_list	invariant(Company::both_ends_agree)	any
+places	live	doc-tests of rules	within::Within #1	ok	any
+places	refused	doc-tests of rules	within::Within - compile fail #1	ok	any
+places	proof	lean	rules::within::every_step_is_done	proved	any
+places	proof	lean	rules::within::both_ends_agree	proved	any
+places	proof	lean	rules::within::nothing_is_in_itself	proved	any
+places	proof	lean	rules::within::one_thing_moves	proved	any
+places	proof	lean	rules::within::what_is_taken_is_nowhere	proved	any
+places	proof	lean	rules::within::clear_takes_all	proved	any
+places	proof	lean	rules::within::every_answer_fits	proved	any
+places	proof	lean	rules::within::who_stays_with_the_old_holder_is_noticed	refuted	any
+places	proof	lean	rules::within::whoever_goes_into_themselves_is_noticed	refuted	any
+places	proof	kani	game::world::live::within::proofs::every_holder_is_read_as_it_was	proved	any
+places	proof	kani	game::world::live::within::proofs::two_places_with_one_number_are_noticed	refuted	any
 places	live	suite	places::a_torch_gives_light_where_it_is_lit	ok	any
 places	live	suite	places::whoever_leaves_takes_only_their_own_light	ok	any
 places	live	suite	places::darkness_takes_in_the_light_that_was_there_before	ok	any

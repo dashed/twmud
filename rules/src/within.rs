@@ -32,6 +32,28 @@ impl Holder {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Circle;
 
+/// Who is with whom. What a member is with, and who the members of a holder are, change in one
+/// call:
+///
+/// ```
+/// use rules::handles::Handles;
+/// use rules::within::{Circle, Holder, Within};
+/// let mut items = Handles::new();
+/// let sack = items.insert("a sack").unwrap();
+/// let torch = items.insert("a torch").unwrap();
+/// let mut within = Within::new();
+/// assert_eq!(within.put(torch, Holder::Member(sack)), Ok(None));
+/// assert_eq!(within.holder(torch), Some(Holder::Member(sack)));
+/// assert_eq!(within.first(Holder::Member(sack)), Some(torch));
+/// assert_eq!(within.put(sack, Holder::Member(torch)), Err(Circle));
+/// ```
+///
+/// Nobody else can write either of them:
+///
+/// ```compile_fail,E0616
+/// let mut within = rules::within::Within::new();
+/// within.seats.clear();
+/// ```
 #[derive(Clone, Debug)]
 pub struct Within {
     /// By member.

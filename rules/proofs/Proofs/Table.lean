@@ -317,7 +317,7 @@ theorem get_mut_changes_one_key : GetMutChangesOneKey T := by
     step as ⟨x, back, hx, hback⟩
     have : x = e := by simp [hx, whole, at_]
     subst this
-    refine ⟨has.symm, fun value _ => ?_⟩
+    refine ⟨has.symm, fun value _ => ?_, fun none => by rw [has] at none; cases none⟩
     have whole' : (back { x with value := value }).val =
         a ++ ([({ x with value := value } : Entry T)] ++ c) := by
       simp [hback, whole, at_]
@@ -421,5 +421,42 @@ theorem before_is_next_to_it : BeforeIsNextToIt T := by
 theorem len_counts_all : LenCountsAll T := by
   intro t
   simp [Table.len, Table.keys]
+
+/-! ## For those who use a table -/
+
+/-- What always answers, answers something. -/
+theorem answer {α : Type} {m : Result α} {p : α → Prop} (h : m ⦃ r => p r ⦄) :
+    ∃ x, m = ok x ∧ p x := by
+  induction m using Result.cases with
+  | ret r => exact ⟨r, rfl, (spec_ok r).mp h⟩
+  | vis e k => exact ((spec_vis e k).mp h).elim
+  | div => exact (spec_div.mp h).elim
+
+theorem has_iff_key {t : Table T} {k : Nat} : k ∈ t.keys ↔ t.has k ≠ none := by
+  simp only [Table.keys, Table.has, List.mem_map, ne_eq, Option.map_eq_none_iff,
+    List.find?_eq_none, not_forall, decide_eq_true_eq, not_not, exists_prop]
+
+/-- A table whose keys are all in a list has no more entries than that. -/
+theorem no_more_than {t : Table T} (ordered : t.Ordered) (keys : List Nat)
+    (mine : ∀ k, t.has k ≠ none → k ∈ keys) : t.entries.length ≤ keys.length := by
+  have nodup : t.keys.Nodup := List.Pairwise.imp (fun h => Nat.ne_of_lt h) ordered
+  have := (List.subperm_of_subset nodup fun k hk => mine k (has_iff_key.mp hk)).length_le
+  simpa [Table.keys] using this
+
+/-- One key more is at most one entry more. -/
+theorem one_more {t t' : Table T} (ordered : t'.Ordered) (key : Nat)
+    (mine : ∀ k, t'.has k ≠ none → k = key ∨ t.has k ≠ none) :
+    t'.entries.length ≤ t.entries.length + 1 := by
+  have := no_more_than ordered (key :: t.keys) fun k hk => by
+    rcases mine k hk with rfl | h
+    · simp
+    · exact List.mem_cons_of_mem _ (has_iff_key.mpr h)
+  simpa [Table.keys] using this
+
+/-- What has no other key has no more entries. -/
+theorem fewer {t t' : Table T} (ordered : t'.Ordered)
+    (mine : ∀ k, t'.has k ≠ none → t.has k ≠ none) : t'.entries.length ≤ t.entries.length := by
+  have := no_more_than ordered t.keys fun k hk => has_iff_key.mpr (mine k hk)
+  simpa [Table.keys] using this
 
 end rules.table

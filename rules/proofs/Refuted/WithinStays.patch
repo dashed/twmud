@@ -1,0 +1,11 @@
+--- a/src/within.rs
++++ b/src/within.rs
+@@ -114,7 +114,7 @@
+         if circle {
+             return Err(Circle);
+         }
+-        let before = self.take(member);
++        let before = self.holder(member);
+         self.holders.insert(member.key(), holder);
+         let key = holder.key();
+         let place = below(&self.seats, key);

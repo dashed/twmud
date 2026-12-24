@@ -1,0 +1,12 @@
+--- a/src/handles.rs
++++ b/src/handles.rs
+@@ -73,6 +73,9 @@
+ 
+     /// Takes something out, for good.
+     pub fn remove(&mut self, birth: Birth) -> Option<T> {
++        if self.next > 0 && birth.0 == self.next - 1 {
++            self.next = birth.0;
++        }
+         self.things.remove(birth.key())
+     }
+ 
