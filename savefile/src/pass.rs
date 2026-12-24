@@ -43,6 +43,42 @@ pub(super) trait Part {
     fn pass<P: Pass>(&mut self, through: &mut P) -> Result<(), P::Stop>;
 }
 
+/// The next field of something, unless one before it could not go on.
+pub(super) fn then<T: Part, P: Pass>(
+    so_far: Result<(), P::Stop>,
+    field: &'static str,
+    part: &mut T,
+    through: &mut P,
+) -> Result<(), P::Stop> {
+    match so_far {
+        Ok(()) => {
+            through.next(field);
+            part.pass(through)
+        }
+        Err(stop) => Err(stop),
+    }
+}
+
+/// These fields of `$it`, one after the other. Each four are a function of their own: the time that
+/// Aeneas needs to read a function grows with the square of the fields in it.
+macro_rules! fields {
+    ($it:ident, $through:ident, $of:ident: $a:ident $b:ident $c:ident $d:ident $($more:ident)+) => {{
+        fn rest<P: Pass>(it: &mut $of, through: &mut P) -> Result<(), P::Stop> {
+            fields!(it, through, $of: $($more)+)
+        }
+        match fields!($it, $through, $of: $a $b $c $d) {
+            Ok(()) => rest($it, $through),
+            Err(stop) => Err(stop),
+        }
+    }};
+    ($it:ident, $through:ident, $of:ident: $($field:ident)+) => {{
+        let so_far = Ok(());
+        $(let so_far = then(so_far, stringify!($field), &mut $it.$field, $through);)+
+        so_far
+    }};
+}
+pub(super) use fields;
+
 /// Declares a struct with its fields in the order of the file, and so also how it is read and
 /// written. With `place`, the file has the [`Place`](super::record::Place) of an item between
 /// the fields before it and those after it.
@@ -56,8 +92,7 @@ macro_rules! record {
 
         impl Part for $name {
             fn pass<P: Pass>(&mut self, through: &mut P) -> Result<(), P::Stop> {
-                $(through.next(stringify!($field)); self.$field.pass(through)?;)*
-                Ok(())
+                fields!(self, through, $name: $($field)*)
             }
         }
     };
@@ -80,11 +115,11 @@ macro_rules! record {
                 place: &mut Place,
                 through: &mut P,
             ) -> Result<P::Mark, P::Stop> {
-                $(through.next(stringify!($field)); self.$field.pass(through)?;)*
+                fields!(self, through, $name: $($field)*)?;
                 through.next("place");
                 let mark = through.here();
                 place.pass(through)?;
-                $(through.next(stringify!($after)); self.$after.pass(through)?;)*
+                fields!(self, through, $name: $($after)*)?;
                 Ok(mark)
             }
         }
@@ -121,9 +156,46 @@ impl Part for bool {
     }
 }
 
+/// Many of the same, one after the other.
+pub(super) trait List {
+    /// The one at `n`, counted from 0. Those before it have passed.
+    fn pass_nth<P: Pass>(&mut self, n: usize, through: &mut P) -> Result<(), P::Stop>;
+}
+
+/// So many of them, up to one that cannot go on.
+pub(super) fn pass_all<L: List, P: Pass>(
+    list: &mut L,
+    count: usize,
+    through: &mut P,
+) -> Result<(), P::Stop> {
+    let mut so_far = Ok(());
+    let mut n = 0;
+    while n < count && so_far.is_ok() {
+        so_far = list.pass_nth(n, through);
+        n += 1;
+    }
+    so_far
+}
+
+impl<T: Part, const N: usize> List for [T; N] {
+    fn pass_nth<P: Pass>(&mut self, n: usize, through: &mut P) -> Result<(), P::Stop> {
+        self[n].pass(through)
+    }
+}
+
 impl<T: Part, const N: usize> Part for [T; N] {
     fn pass<P: Pass>(&mut self, through: &mut P) -> Result<(), P::Stop> {
-        self.iter_mut().try_for_each(|each| each.pass(through))
+        pass_all(self, N, through)
+    }
+}
+
+/// One that comes after the last is new. Those before `n` are there.
+impl<T: Part + Default> List for Vec<T> {
+    fn pass_nth<P: Pass>(&mut self, n: usize, through: &mut P) -> Result<(), P::Stop> {
+        if n == self.len() {
+            self.push(T::default());
+        }
+        self[n].pass(through)
     }
 }
 
@@ -132,9 +204,10 @@ const LENGTH_FOLLOWS: u8 = 255;
 
 /// The byte before a long text of so many bytes.
 pub(super) fn length_byte(length: usize) -> u8 {
-    match u8::try_from(length) {
-        Ok(short) => short,
-        Err(_) => LENGTH_FOLLOWS,
+    if length < LENGTH_FOLLOWS as usize {
+        length as u8
+    } else {
+        LENGTH_FOLLOWS
     }
 }
 
@@ -160,18 +233,18 @@ impl Part for LongText {
 }
 
 fn bounded<const MOST: usize, P: Pass>(
-    text: &mut Bounded<MOST>,
+    it: &mut Bounded<MOST>,
     length: usize,
     through: &mut P,
 ) -> Result<(), P::Stop> {
     let mark = through.here();
-    let mut bytes = text.as_bytes().to_vec();
+    let mut bytes = it.as_bytes().to_vec();
     through.run(length, &mut bytes)?;
-    let (kept, lost) = Bounded::cut(bytes);
+    let (kept, lost) = Bounded::cut(&bytes);
     if lost > 0 {
         through.change(mark, Change::TextCut { lost });
     }
-    *text = kept;
+    *it = kept;
     Ok(())
 }
 

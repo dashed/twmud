@@ -57,7 +57,7 @@ pub mod slot;
 mod text;
 mod write;
 
-pub use items::{Holder, ItemIndex, Items, NotAdded};
+pub use items::{Holder, InOrder, ItemIndex, Items, NotAdded};
 pub use note::{At, Change, Damage, Note, Problem, Section};
 pub use read::read;
 pub use record::{Alias, Aliases, Character, Effect, Effects, Item, Skill, Skills};
@@ -65,7 +65,7 @@ pub use slot::Slot;
 pub use text::{Bounded, LongText, Private, ShortText, Unfit};
 pub use write::{TooLong, write};
 
-use pass::{Part, Pass, record};
+use pass::{Part, Pass, fields, record, then};
 
 /// The most bytes that a save can have. Those of the game have a few thousand.
 pub const LONGEST: usize = 16 << 20;

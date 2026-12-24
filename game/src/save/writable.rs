@@ -72,7 +72,7 @@ impl Writable {
         }
         let mut name = file.as_str().to_owned();
         name[..1].make_ascii_uppercase();
-        let name = LongText::cut(name).0;
+        let name = LongText::cut(name.as_bytes()).0;
         names.short_description = name.clone();
         let other = mem::replace(&mut names.name, name);
         (self, Some(other))

@@ -2,7 +2,7 @@
 //! number has the width that it has there.
 
 use super::note::Change;
-use super::pass::{Part, Pass, record};
+use super::pass::{List, Part, Pass, fields, pass_all, record, then};
 use super::text::{LongText, Private, ShortText};
 
 record! {
@@ -295,15 +295,22 @@ impl Part for Tongues {
         let mark = through.here();
         let mut count = Tongues::IN_FILE as i32;
         count.pass(through)?;
-        let count = usize::try_from(count).map_err(|_| through.below_none(mark, count))?;
-        let known = count.min(Tongues::ALL);
+        if count < 0 {
+            return Err(through.below_none(mark, count));
+        }
+        let count = count as usize;
+        let known = if count < Tongues::ALL {
+            count
+        } else {
+            Tongues::ALL
+        };
         through.bytes(&mut self.0[..known])?;
         let last = through.here();
         let mut others = vec![0; Tongues::IN_FILE - Tongues::ALL];
         through.run(count - known, &mut others)?;
         if count != Tongues::IN_FILE {
             through.change(mark, Change::Tongues { count });
-        } else if others != [0] {
+        } else if others[0] != 0 {
             through.change(last, Change::NoTongue);
         }
         Ok(())
@@ -319,29 +326,56 @@ impl Skills {
     pub const MOST: usize = 490;
 
     pub fn get(&self, number: usize) -> Skill {
-        self.0.get(number).cloned().unwrap_or_default()
-    }
-
-    /// Those that are not 0, with their numbers.
-    pub fn iter(&self) -> impl Iterator<Item = (usize, &Skill)> {
-        let all = self.0.iter().enumerate();
-        all.filter(|(_, skill)| **skill != Skill::default())
+        if number < self.0.len() {
+            self.0[number].clone()
+        } else {
+            Skill::default()
+        }
     }
 }
 
-/// From all of them in order. Those from [`Skills::MOST`] on are left out: there are none.
+/// See [`Skills::new`].
 impl FromIterator<Skill> for Skills {
     fn from_iter<I: IntoIterator<Item = Skill>>(skills: I) -> Skills {
-        let mut skills = Skills(skills.into_iter().take(Skills::MOST).collect());
-        skills.end_with_the_last();
-        skills
+        Skills::new(skills.into_iter().take(Skills::MOST).collect())
     }
 }
 
 impl Skills {
+    /// From all of them in order. Those from [`Skills::MOST`] on are left out: there are none.
+    pub fn new(skills: Vec<Skill>) -> Skills {
+        let mut skills = Skills(skills);
+        skills.end_with_the_last();
+        skills
+    }
+
+    /// Leaves out those that there are no skills for, and then all that are 0 at the end.
     fn end_with_the_last(&mut self) {
-        let last = self.0.iter().rposition(|skill| *skill != Skill::default());
-        self.0.truncate(last.map_or(0, |last| last + 1));
+        let mut length = self.0.len();
+        if length > Skills::MOST {
+            length = Skills::MOST;
+        }
+        while length > 0 && self.0[length - 1].is_none() {
+            length -= 1;
+        }
+        self.0.resize(length, Skill::default());
+    }
+}
+
+impl Skill {
+    fn is_none(&self) -> bool {
+        self.learned == 0 && !self.recognised
+    }
+}
+
+/// Those that there are no skills for are read, and forgotten.
+impl List for Skills {
+    fn pass_nth<P: Pass>(&mut self, n: usize, through: &mut P) -> Result<(), P::Stop> {
+        if n < Skills::MOST {
+            self.0.pass_nth(n, through)
+        } else {
+            Skill::default().pass(through)
+        }
     }
 }
 
@@ -351,18 +385,7 @@ impl Part for Skills {
         let mut count = self.0.len() as u16; // At most Skills::MOST.
         count.pass(through)?;
         let count = usize::from(count);
-        for n in 0..count {
-            match self.0.get_mut(n) {
-                Some(there) => there.pass(through)?,
-                None => {
-                    let mut new = Skill::default();
-                    new.pass(through)?;
-                    if n < Skills::MOST {
-                        self.0.push(new);
-                    }
-                }
-            }
-        }
+        pass_all(self, count, through)?;
         if count > Skills::MOST {
             let count = count - Skills::MOST;
             through.change(mark, Change::LeftOut { count });
@@ -379,30 +402,45 @@ pub struct Effects(pub Vec<Effect>);
 /// A byte before each says that one more comes, and a 0 ends them.
 impl Part for Effects {
     fn pass<P: Pass>(&mut self, through: &mut P) -> Result<(), P::Stop> {
-        for n in 0.. {
-            let mut more = n < self.0.len();
-            more.pass(through)?;
-            if !more {
-                break;
-            }
-            if n == self.0.len() {
-                self.0.push(Effect::default());
-            }
-            self.0[n].pass(through)?;
+        let mut more = Ok(true);
+        let mut n = 0;
+        while let Ok(true) = more {
+            more = self.pass_if_any(n, through);
+            n += 1;
         }
-        Ok(())
+        match more {
+            Ok(_) => Ok(()),
+            Err(stop) => Err(stop),
+        }
+    }
+}
+
+impl Effects {
+    /// Says whether there was one at `n`.
+    fn pass_if_any<P: Pass>(&mut self, n: usize, through: &mut P) -> Result<bool, P::Stop> {
+        let mut any = n < self.0.len();
+        any.pass(through)?;
+        if any {
+            self.0.pass_nth(n, through)?;
+        }
+        Ok(any)
     }
 }
 
 /// A byte before it says whether there is one.
 impl Part for Option<Death> {
     fn pass<P: Pass>(&mut self, through: &mut P) -> Result<(), P::Stop> {
-        let mut any = self.is_some();
+        let (mut any, mut death) = match self {
+            Some(death) => (true, death.clone()),
+            None => (false, Death::default()),
+        };
         any.pass(through)?;
-        match any {
-            true => self.get_or_insert_default().pass(through),
-            false => Ok(()),
+        *self = None;
+        if any {
+            death.pass(through)?;
+            *self = Some(death);
         }
+        Ok(())
     }
 }
 
@@ -416,8 +454,11 @@ pub struct Alias {
 
 impl Alias {
     pub fn new(word: ShortText, line: ShortText) -> Option<Alias> {
-        let is_one = !word.is_empty() && word.as_bytes() != b"!" && !line.is_empty();
-        is_one.then_some(Alias { word, line })
+        let is_the_mark = word.as_bytes().len() == 1 && word.as_bytes()[0] == b'!';
+        if word.is_empty() || is_the_mark || line.is_empty() {
+            return None;
+        }
+        Some(Alias { word, line })
     }
 
     pub fn word(&self) -> &ShortText {
@@ -446,8 +487,33 @@ impl Aliases {
         Ok(())
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &Alias> {
+    pub fn iter(&self) -> std::slice::Iter<'_, Alias> {
         self.0.iter()
+    }
+}
+
+impl List for Aliases {
+    fn pass_nth<P: Pass>(&mut self, n: usize, through: &mut P) -> Result<(), P::Stop> {
+        through.nth(n);
+        let is_new = n >= self.0.len();
+        let mut word = ShortText::default();
+        let mut line = ShortText::default();
+        if !is_new {
+            word = self.0[n].word.clone();
+            line = self.0[n].line.clone();
+        }
+        through.next("word");
+        let mark = through.here();
+        word.pass(through)?;
+        through.next("line");
+        line.pass(through)?;
+        if is_new {
+            match Alias::new(word, line) {
+                Some(alias) => self.0.push(alias),
+                None => through.change(mark, Change::NoAlias),
+            }
+        }
+        Ok(())
     }
 }
 
@@ -458,29 +524,12 @@ impl Part for Aliases {
         let mark = through.here();
         count.pass(through)?;
         let count = usize::from(count);
-        for n in 0..count.min(Aliases::MOST) {
-            through.nth(n);
-            let (mut word, mut line) = match self.0.get(n) {
-                Some(alias) => (alias.word.clone(), alias.line.clone()),
-                None => Default::default(),
-            };
-            through.next("word");
-            let alias = through.here();
-            word.pass(through)?;
-            through.next("line");
-            line.pass(through)?;
-            if n < self.0.len() {
-                continue;
-            }
-            match Alias::new(word, line) {
-                Some(alias) => self.0.push(alias),
-                None => through.change(alias, Change::NoAlias),
-            }
+        if count <= Aliases::MOST {
+            return pass_all(self, count, through);
         }
-        if count > Aliases::MOST {
-            let count = count - Aliases::MOST;
-            through.change(mark, Change::LeftOut { count });
-        }
+        pass_all(self, Aliases::MOST, through)?;
+        let count = count - Aliases::MOST;
+        through.change(mark, Change::LeftOut { count });
         Ok(())
     }
 }

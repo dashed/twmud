@@ -1,9 +1,7 @@
 //! The items of a save: which is worn, carried or in another.
 
-use std::collections::BTreeMap;
-
 use super::note::Change;
-use super::pass::{Part, Pass};
+use super::pass::{List, Part, Pass, pass_all};
 use super::record::{Item, Place};
 use super::slot::Slot;
 
@@ -62,9 +60,28 @@ impl Items {
         self.0.is_empty()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (ItemIndex, Holder, &Item)> {
-        let all = (0..).zip(&self.0);
-        all.map(|(index, (holder, item))| (ItemIndex(index), *holder, item))
+    pub fn iter(&self) -> InOrder<'_> {
+        InOrder { items: self, n: 0 }
+    }
+}
+
+/// The items one after the other, each with its place in the file and who or what has it.
+pub struct InOrder<'a> {
+    items: &'a Items,
+    n: usize,
+}
+
+impl<'a> Iterator for InOrder<'a> {
+    type Item = (ItemIndex, Holder, &'a Item);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.n == self.items.0.len() {
+            return None;
+        }
+        let (holder, item) = &self.items.0[self.n];
+        let index = ItemIndex(self.n as u16); // Below Items::MOST.
+        self.n += 1;
+        Some((index, *holder, item))
     }
 }
 
@@ -73,47 +90,107 @@ const NOT_WORN: i16 = -1;
 
 /// The numbers for the item at `index`, as the server gives them: `putobject` in db.player.c.
 pub(super) fn place(holder: Holder, index: ItemIndex) -> Place {
-    let number = |ItemIndex(index)| index as i16 + 1; // Below Items::MOST.
     let (position, owner) = match holder {
         Holder::Carried => (NOT_WORN, 0),
-        Holder::Worn(slot) => (slot.number() as i16, 0), // Below 19.
-        Holder::In(other) => (NOT_WORN, number(other)),
+        Holder::Worn(worn) => (worn.number() as i16, 0), // Below 19.
+        Holder::In(other) => (NOT_WORN, other.number()),
     };
     Place {
         position,
         owner,
-        own: number(index),
+        own: index.number(),
+    }
+}
+
+impl ItemIndex {
+    /// The one that the server gives it in the file.
+    fn number(self) -> i16 {
+        self.0 as i16 + 1 // Below Items::MOST.
     }
 }
 
 /// Where an item with this number is worn, if that is somewhere.
 pub(super) fn slot(position: i16) -> Option<Slot> {
-    Slot::from_number(position.try_into().ok()?)
+    if position < 0 {
+        return None;
+    }
+    Slot::from_number(position as usize)
 }
 
-/// The items that a file has numbered so far.
+/// The items that a file has numbered so far. At each number is one more than the index of the last
+/// item that had it, or 0.
 #[derive(Default)]
-struct Numbered(BTreeMap<i16, ItemIndex>);
+struct Numbered(Vec<u16>);
 
 impl Numbered {
+    /// Only a number above 0 is one.
+    fn set(&mut self, number: i16, ItemIndex(index): ItemIndex) {
+        if number <= 0 {
+            return;
+        }
+        let number = number as usize;
+        if number >= self.0.len() {
+            self.0.resize(number + 1, 0);
+        }
+        self.0[number] = index + 1; // Below Items::MOST.
+    }
+
+    fn get(&self, number: i16) -> Option<ItemIndex> {
+        if number <= 0 || number as usize >= self.0.len() {
+            return None;
+        }
+        match self.0[number as usize] {
+            0 => None,
+            next => Some(ItemIndex(next - 1)),
+        }
+    }
+
     /// Who has the item at `index`, if the file says this of it: `getobject` in db.player.c. An
     /// item that is worn nowhere and is in nothing is carried.
     fn holder(&mut self, place: &Place, index: ItemIndex) -> (Holder, Option<Change>) {
-        let worn = slot(place.position).map(Holder::Worn);
-        if place.own > 0 {
-            self.0.insert(place.own, index);
+        self.set(place.own, index);
+        if let Some(worn) = slot(place.position) {
+            return (Holder::Worn(worn), None);
         }
-        let other = self.0.get(&place.owner).filter(|other| **other != index);
-        let inside = other.copied().map(Holder::In);
+        let holder = match self.get(place.owner) {
+            Some(other) if other.0 != index.0 => Holder::In(other),
+            _ => Holder::Carried,
+        };
         let position = place.position;
-        let change = if worn.is_none() && position != NOT_WORN {
+        let change = if position != NOT_WORN {
             Some(Change::NoSlot { position })
-        } else if worn.or(inside).is_none() && place.owner != 0 {
+        } else if place.owner != 0 && matches!(holder, Holder::Carried) {
             Some(Change::NoHolder)
         } else {
             None
         };
-        (worn.or(inside).unwrap_or(Holder::Carried), change)
+        (holder, change)
+    }
+}
+
+/// The items while they pass. (Aeneas cannot read a [`List`] that only borrows them.)
+#[derive(Default)]
+struct Passing {
+    all: Vec<(Holder, Item)>,
+    numbered: Numbered,
+}
+
+impl List for Passing {
+    fn pass_nth<P: Pass>(&mut self, n: usize, through: &mut P) -> Result<(), P::Stop> {
+        through.nth(n);
+        let index = ItemIndex(n as u16); // Below Items::MOST.
+        if n == self.all.len() {
+            self.all.push((Holder::Carried, Item::default()));
+        }
+        let mut place = place(self.all[n].0, index);
+        let mark = self.all[n].1.pass_with(&mut place, through)?;
+        // One that is written has the numbers that give the same holder again.
+        let (holder, change) = self.numbered.holder(&place, index);
+        self.all[n].0 = holder;
+        if let Some(change) = change {
+            through.change(mark, change);
+        }
+        Ok(())
     }
 }
 
@@ -123,29 +200,16 @@ impl Part for Items {
         through.next("count");
         let mark = through.here();
         count.pass(through)?;
-        let Ok(items) = u16::try_from(count) else {
+        if count < 0 {
             // The server counts from 0 up to it.
             let count = usize::from(count as u16);
             through.change(mark, Change::LeftOut { count });
             return Ok(());
-        };
-        let mut numbered = Numbered::default();
-        for n in 0..items {
-            through.nth(n.into());
-            let index = ItemIndex(n);
-            if usize::from(n) == self.0.len() {
-                self.0.push(Default::default());
-            }
-            let (holder, item) = &mut self.0[usize::from(n)];
-            let mut place = place(*holder, index);
-            let mark = item.pass_with(&mut place, through)?;
-            // One that is written has the numbers that give the same holder again.
-            let (found, change) = numbered.holder(&place, index);
-            *holder = found;
-            if let Some(change) = change {
-                through.change(mark, change);
-            }
         }
-        Ok(())
+        let mut passing = Passing::default();
+        std::mem::swap(&mut self.0, &mut passing.all);
+        let so_far = pass_all(&mut passing, count as usize, through);
+        std::mem::swap(&mut self.0, &mut passing.all);
+        so_far
     }
 }

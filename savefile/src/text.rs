@@ -34,12 +34,9 @@ impl<const MOST: usize> Bounded<MOST> {
     }
 
     /// What fits of a text, from its beginning, and how many bytes do not.
-    pub fn cut(bytes: impl Into<Vec<u8>>) -> (Self, usize) {
-        let mut bytes = bytes.into();
-        let kept = fitting(&bytes, MOST);
-        let lost = bytes.len() - kept;
-        bytes.truncate(kept);
-        (Bounded(bytes), lost)
+    pub fn cut(bytes: &[u8]) -> (Self, usize) {
+        let kept = fitting(bytes, MOST);
+        (Bounded(bytes[..kept].to_vec()), bytes.len() - kept)
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -53,8 +50,11 @@ impl<const MOST: usize> Bounded<MOST> {
 
 /// How many bytes from the beginning have no 0 among them, up to `most`.
 pub(super) fn fitting(bytes: &[u8], most: usize) -> usize {
-    let within = &bytes[..bytes.len().min(most)];
-    within.iter().position(|b| *b == 0).unwrap_or(within.len())
+    let mut fitting = 0;
+    while fitting < most && fitting < bytes.len() && bytes[fitting] != 0 {
+        fitting += 1;
+    }
+    fitting
 }
 
 /// ASCII as it is, and the rest as escapes.

@@ -372,7 +372,8 @@ pub(crate) const NAME: &str = "propsaved";
 pub(crate) const LEFT: (i32, i32) = (3001, 1_900_000_000);
 
 /// The C++ server reads a file and the mended one alike, or refuses it as we do. If there is another
-/// name in it, that is mended too. What it writes of either is exact for us. Says how it went.
+/// name in it, that is mended too. What it writes then, we read exactly, and write byte for byte the
+/// same. Says how it went.
 fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
     let mut login = |file: &[u8]| {
         fs::write(world.save_path(NAME), file).unwrap();
@@ -396,9 +397,10 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
     assert_eq!(there, mended, "{notes:?}");
 
     server.save(LEFT.0, LEFT.1).unwrap();
-    let written = fs::read(world.save_path(NAME)).unwrap();
-    let written = game::save::read(&written).unwrap();
-    assert!(written.is_exact(), "{:?}", written.notes());
+    let theirs = fs::read(world.save_path(NAME)).unwrap();
+    let ours = game::save::read(&theirs).unwrap();
+    let ours = ours.exact().unwrap_or_else(|r| panic!("{:?}", r.notes()));
+    assert_eq!(ours.to_bytes().unwrap(), theirs);
     match (other, &notes[..]) {
         (Some(_), _) => "another name",
         (None, []) => "exact",

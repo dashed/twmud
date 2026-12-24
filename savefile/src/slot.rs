@@ -51,7 +51,11 @@ impl Slot {
     ];
 
     pub fn from_number(number: usize) -> Option<Slot> {
-        Slot::ALL.get(number).copied()
+        if number < Slot::ALL.len() {
+            Some(Slot::ALL[number])
+        } else {
+            None
+        }
     }
 
     pub fn number(self) -> usize {

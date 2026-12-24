@@ -15,15 +15,15 @@ pub fn write(save: &Save) -> Result<Vec<u8>, TooLong> {
     let mut to = Writer::default();
     // Where the others are is not known yet.
     Header::default().pass(&mut to)?;
-    let character = to.offset();
+    let first = to.offset();
     save.character.pass(&mut to)?;
-    let items = to.offset();
+    let second = to.offset();
     save.items.pass(&mut to)?;
-    let aliases = to.offset();
+    let third = to.offset();
     save.aliases.pass(&mut to)?;
 
     let mut header = Writer::default();
-    Header::new(character, items, aliases).pass(&mut header)?;
+    Header::new(first, second, third).pass(&mut header)?;
     to.file[..header.file.len()].copy_from_slice(&header.file);
     Ok(to.file)
 }
@@ -66,11 +66,11 @@ impl Pass for Writer {
 
     fn here(&self) {}
 
-    fn change(&mut self, (): (), change: Change) {
-        unreachable!("a save holds only what can be written: {change:?}");
+    fn change(&mut self, (): (), _: Change) {
+        unreachable!("a save holds only what can be written");
     }
 
-    fn below_none(&mut self, (): (), count: i32) -> TooLong {
-        unreachable!("a save has {count} of something");
+    fn below_none(&mut self, (): (), _: i32) -> TooLong {
+        unreachable!("a save has less than none of nothing");
     }
 }

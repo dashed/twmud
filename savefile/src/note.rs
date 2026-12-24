@@ -26,13 +26,11 @@ impl At {
         }
     }
 
-    /// One of the five numbers of the header.
-    pub(super) fn header(field: &'static str) -> At {
-        let numbers = ["magic", "version", "character", "items", "aliases"];
-        let before = numbers.iter().take_while(|number| **number != field);
+    /// The number of the header that has so many before it.
+    pub(super) fn header(before: usize, field: &'static str) -> At {
         At {
             field,
-            ..At::start(Section::Header, 4 * before.count())
+            ..At::start(Section::Header, 4 * before)
         }
     }
 }
