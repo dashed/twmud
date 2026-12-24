@@ -71,6 +71,7 @@ so whether there were any is not known.
 | `zexit` without a zone number, `deny` used by a high-level god, and `stats` right after a start read the wrong memory or divided by zero. | They answer normally. | [0030](compat/0030-zexit-zone-number.patch), [0049](compat/0049-deny-level-compare.patch), [0050](compat/0050-stats-uptime-zero.patch) |
 | Saving rooms with long descriptions overflowed a buffer, and an exit with no description was saved with the text of the room before it. | Long descriptions fit, and empty ones stay empty. | [0048](compat/0048-roomsave-buffers.patch) |
 | Whoever bid or sold in another shape and then died, or was in a vote for a hero and left the game, was still paid, handed items or counted after the server had freed that character. That could crash it for everybody. Somebody who changed shape during an auction also lost their price, their item or the bid that came back, and could vote twice. | The auction and the vote remember the player, in whatever shape, and forget whoever leaves the game. | [0080](compat/0080-auction-forgets-the-gone.patch) |
+| A god purged the pier (room 3144) while the pirates were in town. At nine in the evening, when their ship leaves, the server crashed. | The ship leaves all the same. | [0083](compat/0083-pirates-without-a-pier.patch) |
 
 ## Crashes at startup, and damaged files
 

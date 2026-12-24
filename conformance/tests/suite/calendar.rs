@@ -389,3 +389,18 @@ fn what_begins_as_snow_ends_as_snow() {
     // Eight that the weather has by itself, and eight of the spell, of which three are the same.
     assert_eq!(lines.len(), 13, "{lines:#?}");
 }
+
+/// Pirates come at four in the morning, a god purges their pier, and at nine in the evening
+/// there is no way to close.
+#[test]
+fn pirates_leave_a_pier_that_is_gone() {
+    let mut clock = cpp();
+    clock.start(at_hour(3), 1);
+    clock.set_pier(true);
+    clock.order_pirates(1);
+    assert!(clock.hour(&[]).state.way_to_the_ship);
+    clock.set_pier(false);
+    let last = (5..=21).map(|_| clock.hour(&[]).state).last().unwrap();
+    let [.., here, visits] = last.town;
+    assert_eq!((last.date[0], here, visits), (21, 0, 1));
+}

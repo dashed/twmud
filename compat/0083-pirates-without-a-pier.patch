@@ -1,0 +1,24 @@
+Do not crash when the pirates leave and their pier is gone.
+
+At 9pm the way from the pier (room 3144) to the ship of the pirates is closed.
+If a god had purged that room since the pirates came at 4am, the server
+looked for the way in a room that did not exist, and crashed. Now there is
+nothing to close, and the pirates leave all the same. (FREE also clears the
+pointer that it is given.)
+
+diff --git a/src/weather.c b/src/weather.c
+index 6b0f82f..5f9e03d 100755
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -426,8 +426,9 @@ send_to_all_formatted("$CgCasino owner$CN shouts, 'I stole gold!! Come and gambl
+ 		    send_to_all("The Mayor shouts 'Praise the citizens of Sanctuary!'\n\r");
+ 		}
+ 		slog("Deleting pirate ship entrance");
+-		FREE(real_roomp(3144)->dir_option[1]);
+-		real_roomp(3144)->dir_option[1]=0;
++		/* a god may have purged the room meanwhile */
++		if (real_roomp(3144))
++		    FREE(real_roomp(3144)->dir_option[1]);
+ 		PIRATE=0;
+ 		PIRATEQST=0;
+ 		PIRATENUM++;

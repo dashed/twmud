@@ -194,6 +194,7 @@ calendar	live	suite	calendar::every_hour_of_a_year_is_the_one_that_a_start_would
 calendar	live	suite	calendar::the_midnight_after_12_months_begins_a_year	ok	any
 calendar	live	suite	calendar::the_midnight_after_30_days_begins_a_month	ok	any
 calendar	live	suite	calendar::what_begins_as_snow_ends_as_snow	ok	any
+calendar	live	suite	calendar::pirates_leave_a_pier_that_is_gone	ok	any
 commands	live	suite	game::a_gift_to_lattimore_changes_him_and_not_the_giver	ok	any
 commands	live	suite	game::a_god_can_only_set_a_race_that_the_character_can_have	ok	any
 commands	live	suite	game::a_god_creates_rooms_only_inside_the_world	ok	any
