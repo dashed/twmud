@@ -47,8 +47,25 @@ saves	model	spec/save.spock	fixed_mending_ends	ok	any
 saves	model	spec/save.spock	bug_mending_never_ends	property(State::mending_ends)	any
 saves	model	spec/save.spock	limit_mending_needs_a_whole_recovery	property(State::mending_ends)	any
 saves	model	spec/save.spock	limit_autorun_leaves_it_cut	property(State::mending_ends)	any
+saves	model	spec/install.spock	install	proved	any
+saves	model	spec/install.spock	cpp_after_a_kill	ok	any
+saves	model	spec/install.spock	limit_cpp_loses_power	invariant(Disk::whole_after_power_loss)	any
+saves	model	spec/install.spock	limit_cpp_leaves_unsaved	step_property(Disk::who_leaves_is_saved)	any
+saves	model	spec/install.spock	few_saves	ok	any
+saves	model	spec/install.spock	bug_bytes_not_flushed	invariant(Disk::whole_after_power_loss)	any
+saves	model	spec/install.spock	bug_folder_not_flushed	invariant(Disk::told_is_there_after_power_loss)	any
+saves	model	spec/install.spock	bug_leftover_emptied	invariant(Disk::whole_after_a_kill)	any
+saves	model	spec/install.spock	bug_failure_ignored	invariant(Disk::whole_after_a_kill)	any
+saves	model	spec/install.spock	bug_told_first	invariant(Disk::told_is_there)	any
+saves	model	spec/install.spock	bug_leaves_unsaved	step_property(Disk::who_leaves_is_saved)	any
+saves	model	spec/install.spock	trace_install	ok	any
+saves	model	spec/install.spock	trace_cpp	ok	any
 saves	trace	suite	save_trace::saves_conform_wherever_the_server_dies	ok	any
 saves	trace	suite	save_trace::wrong_recordings_are_rejected	ok	any
+saves	trace	suite	install::a_save_is_whole_wherever_the_server_dies	ok	linux
+saves	trace	suite	install::a_wrong_order_is_noticed_where_it_happens	ok	linux
+saves	live	suite	install::both_servers_go_on_from_each_other	ok	linux
+saves	live	suite	install::whoever_fails_has_the_save_back	ok	linux
 saves	live	suite	roundtrip::a_new_character_parses_exact_and_comes_back	ok	any
 saves	live	suite	roundtrip::an_item_unknown_to_the_world_keeps_its_number	ok	any
 saves	live	suite	roundtrip::damaged_saves_do_not_stop_the_server	ok	any
@@ -73,6 +90,15 @@ saves	proof	kani	savefile::proofs::a_sum_that_goes_round_is_no_place	refuted	any
 saves	proof	kani	savefile::proofs::a_length_is_said_once	proved	any
 saves	proof	kani	savefile::proofs::a_text_keeps_all_that_fits	proved	any
 saves	proof	kani	savefile::proofs::a_place_has_one_number	proved	any
+saves	proof	kani	rules::install::proofs::a_whole_save_is_there_whenever_it_stops	proved	any
+saves	proof	kani	rules::install::proofs::a_swap_before_the_flush_is_noticed	refuted	any
+saves	proof	kani	rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted	any
+saves	proof	kani	rules::recovery::proofs::a_readable_save_becomes_name	proved	any
+saves	proof	kani	rules::recovery::proofs::who_was_deleted_stays_deleted	proved	any
+saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed	refuted	any
+saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	any
+saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	any
+saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	any
 saves	live	suite	save_faults::a_damaged_save_does_no_harm	ok	any
 saves	live	suite	save_faults::a_key_opens_its_door_after_a_login	ok	any
 saves	live	suite	save_faults::a_file_that_is_no_save_does_not_stop_the_start	ok	any
@@ -107,6 +133,8 @@ saves	refused	doc-tests of game	save::writable::Writable - compile fail #1	ok	an
 saves	refused	doc-tests of game	save::writable::Writable - compile fail #2	ok	any
 saves	refused	doc-tests of game	save::writable::Writable - compile fail #3	ok	any
 saves	refused	doc-tests of game	player::enter::enter - compile fail #1	ok	any
+saves	refused	doc-tests of game	save::install::Installed - compile fail #1	ok	any
+saves	refused	doc-tests of rules	install::Installed - compile fail #1	ok	any
 logins	model	spec/logins.spock	any_logins	proved	any
 logins	model	spec/logins.spock	logins	ok	any
 logins	model	spec/logins.spock	bug_saves_what_is_seen	invariant(Character::a_save_has_their_own_numbers)	any

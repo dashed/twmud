@@ -314,6 +314,8 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
         }
         let action = match op {
             "start" => "init",
+            // What a loss of power leaves is in spec/install.spock, and not here.
+            "fsync" => continue,
             // panic_save writes panic.d/NAME.tmp, and its rename makes the save.
             "open" if crash_save => {
                 version += 1;
@@ -562,12 +564,12 @@ fn crash_during_a_save() -> Vec<Value> {
     run.finish()
 }
 
-/// A mortal's save was cut off. `tw` is killed before each operation of the mending in turn
-/// (the copy, NAME.mended made, renamed, and made again), and then finishes it. The character
-/// plays.
+/// A mortal's save was cut off. `tw` is killed before each operation of the mending in turn: the
+/// copy is made; once it is there, it is flushed, and its folder, and NAME.mended is taken away, made,
+/// flushed and renamed. Then it finishes. The character plays.
 fn mended_after_kills() -> Vec<Value> {
     let (run, cut, mended) = Run::cut("cut", 0, false);
-    for kill in [1, 2, 2, 1] {
+    for kill in [1, 2, 6, 5, 4, 3, 2, 1] {
         assert!(run.recover(Some(kill)), "tw did less than expected");
     }
     run.recover(None);
@@ -781,6 +783,9 @@ fn saves_conform_wherever_the_server_dies() {
         "a mortal and a god are killed at the last operation"
     );
     let (mut mortal, mut god) = (CoverageSuite::new(), CoverageSuite::new());
+    let mut installs = Installs::default();
+    let kept: usize = recordings.iter().map(|(e, _)| kept_first(e)).sum();
+    assert!(kept > 0);
     for (events, trust) in recordings {
         // Those that start with a save that was cut off name their files.
         let cut = events[0].get("labels").is_some();
@@ -790,12 +795,16 @@ fn saves_conform_wherever_the_server_dies() {
             (0, true) => ("trace_fixed_cut", &mut mortal),
             (_, true) => ("trace_fixed_cut_god", &mut god),
         };
+        if trust == 0 && !cut {
+            installs.check(&events);
+        }
         let trace = trace(&events, trust > 0);
         let matched = spec(model)
             .check(&trace)
             .unwrap_or_else(|e| panic!("{e}\n{}", trace.text()));
         suite.record(&matched);
     }
+    installs.finish();
     // What a recording does not tell, the spec can fill in as it likes.
     let files = Coverage::new().require_fields(["live", "tmp", "bak", "crash"]);
     mortal.assert_coverage(&files);
@@ -812,6 +821,145 @@ fn saves_conform_wherever_the_server_dies() {
         missing(&god),
         ["delete_char", "finish_save", "skip_keep_cut"]
     );
+}
+
+/// What `tw` keeps in `character-backups` is on the disk before something else becomes NAME: also a
+/// loss of power leaves one of the two. How often that came up.
+fn kept_first(events: &[Value]) -> usize {
+    let name = events[0]["name"].as_str().unwrap();
+    let (mut waits, mut count) = (Vec::new(), 0);
+    for event in events {
+        let from = event["a"].as_str().unwrap_or_default();
+        let to = event["b"].as_str().unwrap_or_default();
+        let backups = "character-backups";
+        let is_kept = |path: &str| path.contains(&format!("{backups}/"));
+        match event["op"].as_str().unwrap() {
+            "create" if is_kept(from) => waits.extend([from, backups]),
+            "rename" if is_kept(to) => waits.push(backups),
+            "fsync" if event["ok"] != json!(false) => {
+                let before = waits.len();
+                waits.retain(|path| !from.ends_with(path));
+                count += usize::from(before > 0 && waits.is_empty());
+            }
+            "rename" if to.ends_with(&format!("/{name}")) => {
+                assert!(waits.is_empty(), "{waits:?} may be lost with NAME: {event}");
+            }
+            "recovery" => waits.clear(),
+            _ => {}
+        }
+    }
+    count
+}
+
+/// The same recordings against spec/install.spock, which says what a save survives. The C++ server
+/// keeps one of its two promises: a kill leaves a whole save. It flushes nothing, so that a loss of
+/// power may not.
+#[derive(Default)]
+struct Installs {
+    suite: CoverageSuite,
+    new_characters: usize,
+}
+
+impl Installs {
+    fn spec(model: &'static str) -> Spec<'static> {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/install.spock");
+        Spec::new(file, Some(model))
+    }
+
+    fn check(&mut self, events: &[Value]) {
+        if events.iter().any(|event| event["op"] == "panic") {
+            return;
+        }
+        let trace = Installs::trace(events);
+        let matched = Installs::spec("trace_cpp").check(&trace);
+        self.suite
+            .record(&matched.unwrap_or_else(|e| panic!("{e}\n{}", trace.text())));
+        // The first save of all has to be the server's own.
+        if events[0]["files"]["live"].is_null() {
+            let rejected = Installs::spec("trace_install").assert_diverges(&trace);
+            let line = rejected.line.unwrap() as usize - 1;
+            let line: Value =
+                serde_json::from_str(trace.text().lines().nth(line).unwrap()).unwrap();
+            assert_eq!(line["action"], "swapped", "of a file that was not flushed");
+            self.new_characters += 1;
+        }
+    }
+
+    fn finish(self) {
+        assert!(self.new_characters > 0);
+        let missing = self.suite.missing_actions().join(" ");
+        for step in ["open", "write", "fail", "swapped", "kill", "start", "clear"] {
+            let step = format!("::{step}");
+            assert!(!missing.split(' ').any(|m| m.ends_with(&step)), "{missing}");
+        }
+    }
+
+    /// The operations of the server by the names of that spec, up to the deletion of the character.
+    fn trace(events: &[Value]) -> Trace {
+        let trace = Trace::new();
+        let mut known: Vec<(Value, usize)> = Vec::new();
+        let (mut count, mut flushed) = (0, false);
+        trace.init(json!({"live": 0, "fresh": 0}));
+        let first = &events[0]["files"]["live"];
+        if !first.is_null() {
+            // The save that the test has put there counts as one that went well.
+            count = 1;
+            known.push((first.clone(), count));
+            for step in ["open", "write", "swapped"] {
+                trace.step(step, (), json!({}));
+            }
+        }
+        let mut started = true;
+        for (before, event) in events.iter().zip(&events[1..]) {
+            let from = event["a"].as_str().unwrap_or_default();
+            let ok = event["ok"] != json!(false);
+            let action = match event["op"].as_str().unwrap() {
+                "open" => {
+                    count += 1;
+                    flushed = false;
+                    "open"
+                }
+                "flush" if !ok => "fail",
+                "flush" if !flushed => {
+                    flushed = true;
+                    continue;
+                }
+                "flush" => {
+                    known.push((event["files"]["tmp"].clone(), count));
+                    "write"
+                }
+                "rename" if ok => "swapped",
+                "kill" => {
+                    started = false;
+                    "kill"
+                }
+                // What `tw` does, or the test in its place.
+                "recovery" | "cleanup" | "restart" => {
+                    if !started {
+                        trace.step("start", (), json!({}));
+                        started = true;
+                    }
+                    if event["files"]["tmp"] == before["files"]["tmp"] {
+                        continue;
+                    }
+                    "clear"
+                }
+                "unlink" if from.ends_with(".tmp") => "clear",
+                "unlink" if from.contains("players.d/") => break,
+                "unlink" | "system" | "login" | "fsync" => continue,
+                op => panic!("no step for {op}"),
+            };
+            let file = |file: &Value| {
+                let is_it = known.iter().find(|(known, _)| known == file);
+                // What is not known yet is being written, or was when the server ended.
+                is_it.map_or(if file.is_null() { 0 } else { count }, |(_, n)| *n)
+            };
+            let files = &event["files"];
+            let state = json!({"live": file(&files["live"]), "fresh": file(&files["tmp"])});
+            trace.step(action, (), state);
+        }
+        trace
+    }
 }
 
 /// The steps that no recording took, without those in [`NOT_SHOWN`].

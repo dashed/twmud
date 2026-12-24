@@ -23,15 +23,19 @@
 
 use std::ffi::OsStr;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
-use std::io::{self, Write};
+use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use rules::recovery::{Copy, CrashSave, Files, Found, Leftover, Outcome, Restored, plan};
+
+use crate::backups;
 use crate::error::{Context, Error, Result};
 use crate::events::V;
+use crate::install::Place;
 use crate::own_pid::OwnPid;
 
 pub const LOCK_FILE: &str = "tw.lock";
@@ -414,7 +418,7 @@ pub struct Mending {
 /// Finish or undo the saves that a server was killed in the middle of, install the saves
 /// that it made as it crashed, and mend a save that was cut off at the end. `dir` is the
 /// runtime directory, which the caller has locked. Follows the rule model-checked in
-/// spec/save.spock, which [`plan`] alone decides, for each character that has a `NAME.tmp`,
+/// spec/save.spock, which [`rules::recovery`] alone decides, for each character that has a `NAME.tmp`,
 /// a `NAME.bak`, a crash save in `lib/panic.d`, a `NAME.mended`, or a `NAME` that was cut
 /// off. "Readable" means that `tw check-saves` finds the save exact.
 ///
@@ -488,9 +492,17 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     // Gathered before any save is mended, so that a mended one never counts.
     let mut evidence = None;
     for character in characters {
-        recover_character(dir, &lib, &character, &mut evidence, &mut recovery).context(
-            format_args!("recovering the save of {character} in {}", lib.display()),
-        )?;
+        Recovering {
+            dir,
+            lib: &lib,
+            c: &character,
+            recovery: &mut recovery,
+        }
+        .recover(&mut evidence)
+        .context(format_args!(
+            "recovering the save of {character} in {}",
+            lib.display()
+        ))?;
     }
     Ok(recovery)
 }
@@ -545,56 +557,24 @@ impl Character {
     }
 }
 
-/// What recovery finds in one of a character's files.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Found {
-    Absent,
-    /// A save that checks as exact.
-    Exact,
-    /// A save that was cut off at the end and nothing else, which step 4 can mend.
-    Cut,
-    /// Anything else.
-    Damaged,
-}
-
-/// A character's files as recovery finds them.
-#[derive(Clone, Copy, Debug)]
-struct Files {
-    live: Found,
-    tmp: Found,
-    bak: Found,
-    crash: Found,
-    gods: Found,
-    /// Whether there is a `NAME.mended`, which only a kill of step 4 leaves.
-    mended: bool,
-    /// When `NAME`, `NAME.tmp`, `NAME.bak` and the crash save were written, for step 2.
-    written: [Option<std::time::SystemTime>; 4],
-}
-
-impl Files {
-    fn read(lib: &Path, c: &Character) -> Files {
-        let (live, tmp, bak, crash) = [Slot::Live, Slot::Tmp, Slot::Bak, Slot::Crash]
-            .map(|slot| found(&c.path(lib, slot)))
-            .into();
-        Files {
-            live: live.0,
-            tmp: tmp.0,
-            bak: bak.0,
-            crash: crash.0,
-            gods: found(&c.path(lib, Slot::Gods)).0,
-            mended: fs::symlink_metadata(c.path(lib, Slot::Mended)).is_ok(),
-            written: [live.1, tmp.1, bak.1, crash.1],
+/// The character's files as recovery finds them.
+fn files(lib: &Path, c: &Character) -> Files {
+    let at = |slot| found(&c.path(lib, slot));
+    let (crash, crashed) = at(Slot::Crash);
+    let copy = |slot| {
+        let (found, written) = at(slot);
+        Copy {
+            found,
+            older_than_crash: matches!((crashed, written), (Some(c), Some(w)) if c > w),
         }
-    }
-
-    fn written(&self, slot: Slot) -> Option<std::time::SystemTime> {
-        match slot {
-            Slot::Live => self.written[0],
-            Slot::Tmp => self.written[1],
-            Slot::Bak => self.written[2],
-            Slot::Crash => self.written[3],
-            Slot::Gods | Slot::Mended => None,
-        }
+    };
+    Files {
+        live: copy(Slot::Live),
+        tmp: copy(Slot::Tmp),
+        bak: copy(Slot::Bak),
+        crash,
+        gods: at(Slot::Gods).0,
+        mended: fs::symlink_metadata(c.path(lib, Slot::Mended)).is_ok(),
     }
 }
 
@@ -617,199 +597,105 @@ fn found(path: &Path) -> (Found, Option<std::time::SystemTime>) {
     (found, written)
 }
 
-/// `NAME.tmp` or `NAME.bak`, which step 1 can put back.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Spare {
-    Tmp,
-    Bak,
+/// Recovery for one character, whose files the [`Plan`](rules::recovery::Plan) is about.
+struct Recovering<'a> {
+    dir: &'a Path,
+    lib: &'a Path,
+    c: &'a Character,
+    recovery: &'a mut Recovery,
 }
 
-impl Spare {
-    fn slot(self) -> Slot {
-        match self {
-            Spare::Tmp => Slot::Tmp,
-            Spare::Bak => Slot::Bak,
-        }
-    }
-
-    fn suffix(self) -> &'static str {
-        match self {
-            Spare::Tmp => ".tmp",
-            Spare::Bak => ".bak",
-        }
-    }
-}
-
-/// One step of recovery for a character. A kill after any of them leaves files that the next
-/// start finishes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Op {
-    /// Move the file to `character-backups`.
-    SetAside(Slot),
-    /// Step 1: rename the copy over `NAME`.
-    Restore(Spare),
-    /// Step 2: copy `NAME` to `character-backups`, then rename the crash save over it.
-    UseCrashSave,
-    /// Step 3: delete `NAME.tmp`, an unreadable one beside a readable save.
-    DeleteTmp,
-    /// Step 4: copy `gods.d/x/NAME` to `character-backups`, unless the same file is there.
-    KeepGodsCopy,
-    /// Step 4: copy `NAME` to `character-backups`, unless the same file is there, write the
-    /// mended save to `NAME.mended`, check it, and rename it over `NAME`.
-    Mend,
-}
-
-/// What becomes of a character's save.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Outcome {
-    /// `NAME` is a readable save that the server made: its own, or one put back.
-    Readable,
-    /// `NAME` is mended, unless [`crate::mend::mend`] refuses.
-    Mended,
-    /// `NAME` stays cut off beside a readable `gods.d` copy, for the owner to choose.
-    LeftForOwner,
-    /// `NAME` stays unreadable: no readable copy was found.
-    Unreadable,
-    /// There is no `NAME`, `NAME.tmp` or `NAME.bak`: the player deleted the character.
-    Deleted,
-}
-
-/// What recovery does with a character's files, in order, and what becomes of its save.
-#[derive(Debug, PartialEq, Eq)]
-struct Plan {
-    ops: Vec<Op>,
-    outcome: Outcome,
-}
-
-/// The recovery rule of [`recover_saves`] for one character: which of its copies becomes its
-/// save, and what happens to the others. Nothing else in `tw` decides it.
-fn plan(f: &Files) -> Plan {
-    use Found::*;
-    let mut ops = Vec::new();
-    let mut live = f.live;
-    let mut written = f.written(Slot::Live);
-    let mut tmp = f.tmp;
-    // Step 1.
-    let mut restored = None;
-    if live != Exact {
-        restored = match (f.tmp, f.bak) {
-            (Exact, _) => Some(Spare::Tmp),
-            (_, Exact) => Some(Spare::Bak),
-            _ => None,
+impl Recovering<'_> {
+    /// Each step of the plan. `evidence` is gathered the first time that a mending needs it.
+    fn recover(mut self, evidence: &mut Option<crate::mend::Evidence>) -> io::Result<()> {
+        let files = files(self.lib, self.c);
+        let plan = plan(&files);
+        let restored = match plan.restored {
+            Restored::Nothing => None,
+            Restored::Tmp => Some((Slot::Tmp, ".tmp")),
+            Restored::Bak => Some((Slot::Bak, ".bak")),
         };
-        if let Some(spare) = restored {
-            if live != Absent {
-                ops.push(Op::SetAside(Slot::Live));
+        if let Some((slot, suffix)) = restored {
+            if files.live.found != Found::Absent {
+                self.set_aside(Slot::Live)?;
             }
-            ops.push(Op::Restore(spare));
-            (live, written) = (Exact, f.written(spare.slot()));
-            if spare == Spare::Tmp {
-                tmp = Absent;
-            }
+            self.becomes_name(slot).put_in_place()?;
+            self.recovery.restored.push((self.c.to_string(), suffix));
         }
-    }
-    if f.bak != Absent && restored != Some(Spare::Bak) {
-        ops.push(Op::SetAside(Slot::Bak));
-    }
-    // Step 2.
-    if f.crash != Absent {
-        let newer = matches!((f.written(Slot::Crash), written), (Some(c), Some(l)) if c > l);
-        if f.crash == Exact && live != Absent && (live != Exact || newer) {
-            ops.push(Op::UseCrashSave);
-            live = Exact;
-        } else {
-            ops.push(Op::SetAside(Slot::Crash));
-        }
-    }
-    // Step 3.
-    if tmp != Absent {
-        ops.push(if tmp == Exact || live != Exact {
-            Op::SetAside(Slot::Tmp)
-        } else {
-            Op::DeleteTmp
-        });
-    }
-    // Step 4.
-    let outcome = match live {
-        Exact => Outcome::Readable,
-        Cut if f.gods == Exact => {
-            ops.push(Op::KeepGodsCopy);
-            Outcome::LeftForOwner
-        }
-        Cut => {
-            ops.push(Op::Mend);
-            Outcome::Mended
-        }
-        _ if f.live != Absent || f.tmp != Absent || f.bak != Absent => Outcome::Unreadable,
-        // A crash save alone is not a character: its player may have deleted it.
-        _ => Outcome::Deleted,
-    };
-    if f.mended && outcome != Outcome::Mended {
-        ops.push(Op::SetAside(Slot::Mended));
-    }
-    Plan { ops, outcome }
-}
-
-/// Recovery for one character: [`plan`], then each step. `evidence` is gathered the first
-/// time that a mending needs it.
-fn recover_character(
-    dir: &Path,
-    lib: &Path,
-    c: &Character,
-    evidence: &mut Option<crate::mend::Evidence>,
-    recovery: &mut Recovery,
-) -> io::Result<()> {
-    let files = Files::read(lib, c);
-    let plan = plan(&files);
-    let path = |slot| c.path(lib, slot);
-    for op in plan.ops {
-        match op {
-            Op::SetAside(slot) => {
-                let kept = crate::backups::set_aside(dir, &c.name, &path(slot))?;
-                recovery.set_aside.push((c.file(slot), kept));
-            }
-            Op::Restore(spare) => {
-                fs::rename(path(spare.slot()), path(Slot::Live))?;
-                recovery.restored.push((c.to_string(), spare.suffix()));
-            }
-            Op::UseCrashSave => {
+        self.leftover(plan.bak, Slot::Bak)?;
+        match plan.crash {
+            CrashSave::Gone => {}
+            CrashSave::SetAside => self.set_aside(Slot::Crash)?,
+            CrashSave::Used => {
                 // A copy, not a rename: if tw is killed before the next step, NAME is still there.
-                let previous = crate::backups::copy(dir, &c.name, &path(Slot::Live))?;
-                fs::rename(path(Slot::Crash), path(Slot::Live))?;
-                recovery.crash_saves.push((c.to_string(), previous));
-            }
-            Op::DeleteTmp => {
-                fs::remove_file(path(Slot::Tmp))?;
-                recovery.removed += 1;
-            }
-            Op::KeepGodsCopy => {
-                // A login of the god would copy NAME over it, before it refuses NAME.
-                let kept = crate::backups::copy_once(dir, &c.name, &path(Slot::Gods))?;
-                recovery.gods_copies.push((c.to_string(), kept));
-            }
-            Op::Mend => {
-                let mended = mend(lib, c, evidence)?;
-                match mended {
-                    Ok(mended) => {
-                        let mending = install(dir, lib, c, mended, files.mended)?;
-                        recovery.mended.push(mending);
-                    }
-                    Err(refused) => {
-                        recovery.not_mended.push((c.to_string(), refused));
-                        if files.mended {
-                            let kept =
-                                crate::backups::set_aside(dir, &c.name, &path(Slot::Mended))?;
-                            recovery.set_aside.push((c.file(Slot::Mended), kept));
-                        }
-                    }
-                }
+                let previous = backups::copy(self.dir, &self.c.name, &self.path(Slot::Live))?;
+                self.becomes_name(Slot::Crash).put_in_place()?;
+                let installed = (self.c.to_string(), previous);
+                self.recovery.crash_saves.push(installed);
             }
         }
+        self.leftover(plan.tmp, Slot::Tmp)?;
+        let mut mended_aside = plan.mended_aside;
+        match plan.outcome {
+            Outcome::Readable | Outcome::Deleted => {}
+            Outcome::Unreadable => self.recovery.unreadable.push(self.c.to_string()),
+            Outcome::LeftForOwner => {
+                // A login of the god would copy NAME over it, before it refuses NAME.
+                let kept = backups::copy_once(self.dir, &self.c.name, &self.path(Slot::Gods))?;
+                self.recovery.gods_copies.push((self.c.to_string(), kept));
+            }
+            Outcome::Mended => match mend(self.lib, self.c, evidence)? {
+                Ok(mended) => {
+                    // A copy here too, and then the next start mends NAME again.
+                    let kept = backups::copy_once(self.dir, &self.c.name, &self.path(Slot::Live))?;
+                    self.becomes_name(Slot::Mended).install(mended.bytes())?;
+                    self.recovery.mended.push(Mending {
+                        character: self.c.to_string(),
+                        cut: mended.into_cut(),
+                        kept,
+                    });
+                }
+                Err(refused) => {
+                    let why = (self.c.to_string(), refused);
+                    self.recovery.not_mended.push(why);
+                    mended_aside = files.mended;
+                }
+            },
+        }
+        if mended_aside {
+            self.set_aside(Slot::Mended)?;
+        }
+        Ok(())
     }
-    if plan.outcome == Outcome::Unreadable {
-        recovery.unreadable.push(c.to_string());
+
+    fn path(&self, slot: Slot) -> PathBuf {
+        self.c.path(self.lib, slot)
     }
-    Ok(())
+
+    fn becomes_name(&self, slot: Slot) -> Place {
+        Place {
+            name: self.path(Slot::Live),
+            new: self.path(slot),
+        }
+    }
+
+    fn leftover(&mut self, what: Leftover, slot: Slot) -> io::Result<()> {
+        match what {
+            Leftover::Gone => {}
+            Leftover::SetAside => self.set_aside(slot)?,
+            Leftover::Deleted => {
+                fs::remove_file(self.path(slot))?;
+                self.recovery.removed += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn set_aside(&mut self, slot: Slot) -> io::Result<()> {
+        let kept = backups::set_aside(self.dir, &self.c.name, &self.path(slot))?;
+        self.recovery.set_aside.push((self.c.file(slot), kept));
+        Ok(())
+    }
 }
 
 /// The mended save of `c`, whose `NAME` the plan found cut off.
@@ -836,49 +722,6 @@ fn mend(
         &cut,
         evidence.as_ref().unwrap_or(&none),
     ))
-}
-
-/// Put `mended` in the place of `c`'s save, which was cut off, after keeping that.
-fn install(
-    dir: &Path,
-    lib: &Path,
-    c: &Character,
-    mended: crate::mend::Mended,
-    leftover: bool,
-) -> io::Result<Mending> {
-    let live = c.path(lib, Slot::Live);
-    let path = c.path(lib, Slot::Mended);
-    // A copy, not a rename: if tw is killed before the rename below, NAME is still there,
-    // and the next start mends it again.
-    let kept = crate::backups::copy_once(dir, &c.name, &live)?;
-    if leftover {
-        fs::remove_file(&path)?;
-    }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)?;
-    file.set_permissions(fs::metadata(&live)?.permissions())?;
-    file.write_all(mended.bytes())?;
-    file.sync_all()?;
-    drop(file);
-    if !readable(&path) {
-        return Err(io::Error::other(format!(
-            "{} did not check as exact once written",
-            path.display()
-        )));
-    }
-    fs::rename(&path, &live)?;
-    // The rename has happened. Failing to flush the directory entry does not undo it.
-    if let Some(folder) = live.parent() {
-        let _ = File::open(folder).and_then(|f| f.sync_all());
-    }
-    Ok(Mending {
-        character: c.to_string(),
-        cut: mended.into_cut(),
-        kept,
-    })
 }
 
 /// The whole objects of every save in `players`, to complete a cut one from.
@@ -942,15 +785,11 @@ fn entries(dir: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
-/// Whether `path` is a save that checks as exact.
-fn readable(path: &Path) -> bool {
-    found(path).0 == Found::Exact
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil::TempDir;
+    use rules::recovery::Plan;
 
     fn write(path: &Path, contents: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1100,7 +939,7 @@ mod tests {
     }
 
     fn kept(run: &Path) -> Vec<(String, Vec<u8>)> {
-        contents(&run.join(crate::backups::FOLDER))
+        contents(&run.join(backups::FOLDER))
     }
 
     fn file(name: &str, contents: &[u8]) -> (String, Vec<u8>) {
@@ -1293,7 +1132,7 @@ mod tests {
         fs::write(rt.lib.join("panic.d/alice"), &crash).unwrap();
         dated(&rt.dir, 1000, 2000);
         // Killed after step 2 copied alice aside, before the rename.
-        crate::backups::copy(&rt.dir, "alice", &rt.lib.join("players.d/a/alice")).unwrap();
+        backups::copy(&rt.dir, "alice", &rt.lib.join("players.d/a/alice")).unwrap();
         let r = prepare(&source(&tmp), &run, Use::Serve).unwrap().recovery;
         assert_eq!(players(&rt.dir), [file("alice", &crash)]);
         let kept = kept(&rt.dir);
@@ -1381,7 +1220,7 @@ mod tests {
         let alice = rt.lib.join("players.d/a/alice");
         fs::write(&alice, &damaged).unwrap();
         fs::write(rt.lib.join("players.d/b/bob"), save("bob")).unwrap();
-        crate::backups::copy(&rt.dir, "alice", &alice).unwrap();
+        backups::copy(&rt.dir, "alice", &alice).unwrap();
         fs::write(alice.with_extension("mended"), &mended[..100]).unwrap();
         let r = prepare(&source(&tmp), &run, Use::Serve).unwrap().recovery;
         assert_eq!(players(&rt.dir), [file("alice", &mended)]);
@@ -1412,7 +1251,7 @@ mod tests {
         let rt = prepare(&source(&tmp), &run, Use::Serve).unwrap();
         fs::remove_file(rt.lib.join("players.d/a/alice")).unwrap();
         fs::write(rt.lib.join("players.d/a/alice.mended"), half).unwrap();
-        let backups = rt.dir.join(crate::backups::FOLDER);
+        let backups = rt.dir.join(backups::FOLDER);
         fs::create_dir(&backups).unwrap();
         fs::write(backups.join("alice.1"), &damaged).unwrap();
         let r = prepare(&source(&tmp), &run, Use::Serve).unwrap().recovery;
@@ -1582,9 +1421,9 @@ mod tests {
         use Found::*;
         let leftover = if f.mended { Damaged } else { Absent };
         let mut at: std::collections::HashMap<Slot, (Found, Option<Slot>)> = [
-            (Slot::Live, f.live),
-            (Slot::Tmp, f.tmp),
-            (Slot::Bak, f.bak),
+            (Slot::Live, f.live.found),
+            (Slot::Tmp, f.tmp.found),
+            (Slot::Bak, f.bak.found),
             (Slot::Crash, f.crash),
             (Slot::Gods, f.gods),
             (Slot::Mended, leftover),
@@ -1593,32 +1432,52 @@ mod tests {
         .into();
         let (mut kept, mut deleted) = (Vec::new(), Vec::new());
         let absent = (Absent, None);
-        for op in &plan.ops {
-            match *op {
-                Op::SetAside(slot) => {
-                    assert_ne!(at[&slot].0, Absent, "{op:?} in {plan:?}");
-                    kept.push(at.insert(slot, absent).unwrap());
-                }
-                Op::Restore(spare) => {
-                    // NAME was moved aside first, if there was one.
-                    assert_eq!(at[&Slot::Live].0, Absent, "{plan:?}");
-                    let copy = at.insert(spare.slot(), absent).unwrap();
-                    at.insert(Slot::Live, copy);
-                }
-                Op::UseCrashSave => {
-                    kept.push(at[&Slot::Live]);
-                    let crash = at.insert(Slot::Crash, absent).unwrap();
-                    at.insert(Slot::Live, crash);
-                }
-                Op::DeleteTmp => deleted.push(at.insert(Slot::Tmp, absent).unwrap().0),
-                Op::KeepGodsCopy => kept.push(at[&Slot::Gods]),
-                Op::Mend => {
-                    assert_eq!(at[&Slot::Live].0, Cut, "{plan:?}");
-                    kept.push(at[&Slot::Live]);
-                    at.insert(Slot::Mended, absent);
-                    at.insert(Slot::Live, (Exact, None));
-                }
+        let restored = match plan.restored {
+            Restored::Nothing => None,
+            Restored::Tmp => Some(Slot::Tmp),
+            Restored::Bak => Some(Slot::Bak),
+        };
+        if let Some(slot) = restored {
+            if at[&Slot::Live].0 != Absent {
+                kept.push(at.insert(Slot::Live, absent).unwrap());
             }
+            let copy = at.insert(slot, absent).unwrap();
+            at.insert(Slot::Live, copy);
+        }
+        let aside = |mended| match mended {
+            true => Leftover::SetAside,
+            false => Leftover::Gone,
+        };
+        for (slot, what) in [
+            (Slot::Bak, plan.bak),
+            (Slot::Crash, aside(plan.crash == CrashSave::SetAside)),
+            (Slot::Tmp, plan.tmp),
+            (Slot::Mended, aside(plan.mended_aside)),
+        ] {
+            if slot == Slot::Crash && plan.crash == CrashSave::Used {
+                kept.push(at[&Slot::Live]);
+                let crash = at.insert(Slot::Crash, absent).unwrap();
+                at.insert(Slot::Live, crash);
+            }
+            if what == Leftover::Gone {
+                continue;
+            }
+            let file = at.insert(slot, absent).unwrap();
+            assert_ne!(file.0, Absent, "{slot:?} in {plan:?}");
+            match what {
+                Leftover::Deleted => deleted.push(file.0),
+                _ => kept.push(file),
+            }
+        }
+        match plan.outcome {
+            Outcome::LeftForOwner => kept.push(at[&Slot::Gods]),
+            Outcome::Mended => {
+                assert_eq!(at[&Slot::Live].0, Cut, "{plan:?}");
+                kept.push(at[&Slot::Live]);
+                at.insert(Slot::Mended, absent);
+                at.insert(Slot::Live, (Exact, None));
+            }
+            _ => {}
         }
         (at, kept, deleted)
     }
@@ -1629,7 +1488,6 @@ mod tests {
     #[test]
     fn the_plan_keeps_the_rules_for_every_combination_of_files() {
         use Found::*;
-        let at = |secs| Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs));
         let all = [Absent, Exact, Cut, Damaged];
         let mut checked = 0;
         for (live, tmp, bak, crash) in all.into_iter().flat_map(|live| {
@@ -1641,15 +1499,18 @@ mod tests {
             for gods in [Absent, Exact, Cut] {
                 for mended in [false, true] {
                     // The crash save older than NAME and NAME.tmp, or newer than both.
-                    for crash_written in [1, 30] {
+                    for older_than_crash in [false, true] {
+                        let copy = |found| Copy {
+                            found,
+                            older_than_crash,
+                        };
                         let f = Files {
-                            live,
-                            tmp,
-                            bak,
+                            live: copy(live),
+                            tmp: copy(tmp),
+                            bak: copy(bak),
                             crash,
                             gods,
                             mended,
-                            written: [at(10), at(20), at(5), at(crash_written)],
                         };
                         let plan = plan(&f);
                         let what = format!("{f:?}\n{plan:?}");
@@ -1699,21 +1560,27 @@ mod tests {
                         assert_eq!(plan.outcome, outcome, "{what}");
                         // The next start has nothing left to do but say again that the god's
                         // copy is there, which it does not copy a second time.
-                        let again = Files {
-                            live: live_after.0,
-                            tmp: Absent,
-                            bak: Absent,
+                        let again = super::plan(&Files {
+                            live: copy(live_after.0),
+                            tmp: copy(Absent),
+                            bak: copy(Absent),
                             crash: Absent,
                             mended: false,
                             ..f
+                        });
+                        let nothing = Plan {
+                            restored: Restored::Nothing,
+                            bak: Leftover::Gone,
+                            crash: CrashSave::Gone,
+                            tmp: Leftover::Gone,
+                            outcome: match outcome {
+                                Outcome::Mended => Outcome::Readable,
+                                Outcome::Unreadable if live_after.0 == Absent => Outcome::Deleted,
+                                other => other,
+                            },
+                            mended_aside: false,
                         };
-                        let again = super::plan(&again);
-                        let left = if outcome == Outcome::LeftForOwner {
-                            vec![Op::KeepGodsCopy]
-                        } else {
-                            Vec::new()
-                        };
-                        assert_eq!(again.ops, left, "{what}");
+                        assert_eq!(again, nothing, "{what}");
                         checked += 1;
                     }
                 }

@@ -30,7 +30,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | | Guarantee | Owner in Rust | capability | C++ now | Rust now | Rust goal | Order |
 |---|---|---|---|---|---|---|---|
 | A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L3 part | L5 | 2 |
-| A2 | A save is never lost or half written, whenever the machine stops | to be made | `saves` | L3 | - | L5 | 5 |
+| A2 | A save is never lost or half written, when the process is killed (both servers) and when the power is lost (Rust and `tw` only) | `rules::install` | `saves` | L3 part | L5 part | L5 | 5 |
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
 | A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
@@ -105,6 +105,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 
 | | Proved | Refuted | Refused |
 |---|---|---|---|
+| A2 | `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
 | A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
@@ -147,14 +148,42 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A2 A save is never lost or half written
 
-- **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust nobody writes files yet.
-- **Shown:** `spec/save.spock` with a crash between any two steps; servers killed at every step.
-- **Missing:** the Rust writer.
-- **Change:** the order of steps is a value: `rules` says which step comes next, and one function
-  in the program around the game does it. Nothing else gets the path of a save.
-- **How:** L5 for the choice of the next step; for the disk the tests that kill a server.
-- **Must fail:** renaming before the file is on the disk; writing in place.
-- **Done when:** the kill test of the C++ server runs against the Rust one, with the same model.
+There are two promises. After a **kill** of the process the system goes on, and what a file operation
+has done is done. After a **loss of power** only what was flushed is sure. The C++ server keeps the
+first and flushes nothing, on purpose ([compat/README.md](compat/README.md#known-and-left-alone));
+Rust and `tw` keep both. [spec/README.md](spec/README.md) lists everybody who writes a character's
+file.
+
+A flush can take a tenth of a second, and the game must not stand still for it. So a thread will
+write the saves when the Rust parts become one server (#23). It gets a whole `Writable`, never a
+player who goes on changing, and may promise this and no more:
+
+- Its answer comes after `install` has ended, with an `Installed` or a `NotInstalled` that has the
+  save in it. Until then nobody is told that they are saved, and nobody leaves the world.
+- The saves of one character are installed in the order in which they were given. One that waits may
+  be dropped for a newer one of the same character, which answers for both.
+- It may be killed at any moment: then a save without an answer is there, or the one before it is.
+- A stop of the server waits for every answer.
+
+- **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust, whoever writes there
+  without `rules::install`: no type stops that yet. `Installed` is made there alone, so nobody can
+  say that a save is in place who has not put it there.
+- **Shown, the order of steps (L5):** `install` is five operations on a `Disk`. Kani stops it before,
+  in and after each of them, lets any of them fail, takes the power away or not, and then lets
+  `recovery::plan` and a second stop follow, on the code of both: NAME is the last save or the new
+  one, whole, and the new one if somebody was told so. `spec/install.spock` is proved for any number
+  of saves.
+- **Shown, the files (L3):** the Rust writer and `tw` are killed before each operation, and fail in
+  each. The recordings are behaviors of the model, and a wrong order is refused at the operation that
+  is wrong. The C++ server goes on from what Rust has written, and Rust from what it has.
+- **Missing:** the server around the game, which has to keep two saves of one character apart, and
+  has to keep whoever leaves until there is an `Installed`. A loss of power is only in the model and
+  in the proof: no test takes it away, and a disk that says it has flushed and has not breaks both
+  promises.
+- **How:** Lean for `install`, so that a history has no largest length.
+- **Must fail:** renaming before the file is on the disk; saying so before the folder is; writing in
+  place.
+- **Done when:** nothing but a `Disk` gets the path of a save, and leaving asks for an `Installed`.
 
 ### A3 Each item is in one place
 

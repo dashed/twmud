@@ -1357,6 +1357,7 @@ dependencies = [
  "clap",
  "httparse",
  "libc",
+ "rules",
  "serde_json",
  "tungstenite",
 ]

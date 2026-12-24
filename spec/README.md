@@ -3,6 +3,7 @@
 | File | What it covers |
 |---|---|
 | `save.spock` | Saving one character: the order of file operations, a crash between any two of them, saves made during a crash, and what `tw` recovers or mends before each start |
+| `install.spock` | How a new save takes the place of the last one, by the flushes that make it hold: whenever the process is killed, and whenever the machine loses power, NAME is a whole save, and what somebody was told is saved stays so. Proved for any number of saves. The C++ server keeps only the first of the two promises |
 | `supervisor.spock` | `tw serve`: one server per directory, restarts, stopping, and the memory limit |
 | `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
 | `character.spock` | The copies of one character: the save, the body in the world, and what each connection has read. Nothing the player owned is there twice or gone, and a changed password stays changed, whatever two connections, other players and gods do in between |
@@ -56,6 +57,37 @@ A rewind or an undo always ends with a live server, and no frozen copy outlives 
 its orders. `bug_copies_wait_when_tw_dies` shows why a copy must notice that `tw` is gone: then
 nobody plays, although `game_outlives_tw` holds, since it speaks only of states without a frozen
 copy.
+
+## Who writes a character's file
+
+In C++ every save goes through `save_char` in recept.c: NAME.tmp is written, flushed to the system
+but not to the disk, closed, and renamed to NAME. For a god NAME is then copied to `gods.d`. Whenever
+the process is killed, NAME is the last save or the new one. Nothing is flushed with fsync(2), so
+after a loss of power NAME can be empty, or a save that nobody was told is gone.
+
+| Who saves | When | If the save fails |
+|---|---|---|
+| `do_quit`, the receptionist, a house | quitting, renting | the player stays, and is told in `do_quit` only |
+| `do_save` | the command | the player is told |
+| `do_save(.., 0)` | experience that comes or goes, items given, bought or sold, mail, a stolen thing, a lost link, the void | nobody is told but the log; the next save tries again |
+| `extract_dead_char` | death | **the body goes all the same**, and the save is the one from before. Their things are in it and in the corpse. Nobody is taken out of the game for being idle: that code is a comment |
+| `save_all` | SIGTERM, SIGINT, SIGHUP | only the log says so |
+| `SaveUnplayedChar` | a change to somebody at the menu, or who is not there: password, description, resurrection, gold or an item from an auction | whoever changes their own password or description is told, and who pays for a resurrection. The god who gives a password (`chpwd`) and the winner of an auction are not |
+| `panic_save` | a crash | the last save stays; this one goes to `panic.d/NAME.tmp`, then `panic.d/NAME`, never over NAME |
+
+Others touch the files too. `DelChar` removes the copy in `gods.d`, then NAME: a god who is killed in
+between is there without the copy. `LoadChar` copies NAME of a god over the one in `gods.d` in place,
+so that a kill can leave half of a copy. **A god who renames a player** (`string` in modify.c)
+deletes the old save before there is a new one, and does not look whether somebody has the new name:
+a kill in between loses the player, and the other one is written over.
+
+In `tw`: what it does before a start, `make-god` and `set-password`. In the Rust game:
+`Writable::install`. All of them put a save in place with `rules::install`, which flushes the file
+and the folder.
+
+What `save.spock` leaves out: a loss of power, which is in `install.spock`; a kill inside `DelChar`
+or inside a copy; and two characters at once. `eqlist.d`, mail, boards and corpses are not a
+character's file, and no model has them.
 
 ## Check everything
 

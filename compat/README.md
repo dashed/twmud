@@ -141,6 +141,14 @@ committed; with the patches applied some of them move by a few lines.
   does after 299. A zone gets its monsters back at a pulse from 0 to 300
   (`zone_update`, `db.world.c`), and the first and the last of these are the
   same.
+- **A save is not flushed to the disk** (`save_char`, `recept.c`): no fsync(2)
+  comes before the rename. Whoever kills the process loses nothing, because the
+  system still has what was written. When the machine loses power, the newest
+  saves can be gone, or a file empty. The server does everything in one loop, so
+  all players would wait for each flush. Of 200 saves of a generated character,
+  on a machine with much else to do, half were done in 0.5 ms with a flush and
+  nine in ten in 3.8 ms, and the slowest took 109 ms. Without one, half were
+  done in 0.04 ms. `tw` flushes what it writes, and so does the Rust server.
 - **Text that does not fit into a connection is lost** (`write_to_descriptor`,
   `comm.c`): the server throws the rest away and goes on as if it had been
   sent. Only GMCP messages wait for a client that is slow (patch 0063). In Rust

@@ -7,9 +7,11 @@
 //!
 //! No file is opened here.
 
+mod install;
 mod reading;
 mod writable;
 
+pub use install::{FileName, Installed, NotInstalled, Why};
 pub use reading::{Reading, read};
 pub use savefile::record;
 pub use savefile::{Alias, Aliases, Character, Effect, Effects, Item, Skill, Skills};

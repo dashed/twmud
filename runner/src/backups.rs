@@ -10,7 +10,7 @@
 //!
 //! Callers hold the directory's [`DirLock`](crate::runtime::DirLock).
 
-use std::fs::{self, DirBuilder, OpenOptions};
+use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -22,7 +22,8 @@ pub const FOLDER: &str = "character-backups";
 pub fn copy(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
     let bytes = fs::read(file)?;
     let saved_at = fs::metadata(file)?.modified()?;
-    let path = unused(&folder(dir)?, name);
+    let folder = folder(dir)?;
+    let path = unused(&folder, name);
     let mut copy = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -31,6 +32,7 @@ pub fn copy(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
     copy.write_all(&bytes)?;
     copy.set_modified(saved_at)?;
     copy.sync_all()?;
+    flush(&folder)?;
     Ok(path)
 }
 
@@ -46,17 +48,28 @@ pub fn copy_once(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
                 .is_some_and(|n| n.parse::<u64>().is_ok())
         });
         if numbered && fs::read(&path)? == bytes {
+            // Whoever made it may have been killed before it was on the disk.
+            flush(&path)?;
+            flush(&folder)?;
             return Ok(path);
         }
     }
     copy(dir, name, file)
 }
 
-/// Move `file`, a save of the character `name`, out of the game data.
+/// Move `file`, a save of the character `name`, out of the game data. It has reached its new place
+/// on the disk when this returns.
 pub fn set_aside(dir: &Path, name: &str, file: &Path) -> io::Result<PathBuf> {
-    let path = unused(&folder(dir)?, name);
+    let folder = folder(dir)?;
+    let path = unused(&folder, name);
     fs::rename(file, &path)?;
+    flush(&folder)?;
     Ok(path)
+}
+
+/// The bytes of a file, or the names in a folder, have reached the disk.
+fn flush(path: &Path) -> io::Result<()> {
+    File::open(path)?.sync_all()
 }
 
 fn folder(dir: &Path) -> io::Result<PathBuf> {

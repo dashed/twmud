@@ -1,0 +1,580 @@
+// How a new save takes the place of the last one, whenever the process is killed and whenever the
+// machine loses power. Any number of saves.
+//
+// Those are two different promises. After a kill (SIGKILL, a crash, the memory limit) the system
+// goes on, and every operation that had returned has happened. After a loss of power, or a crash of
+// the system itself, only what was flushed is sure: the bytes of a file since the last fsync(2) of
+// it may be missing, and a name may be again what it was at any moment since the last fsync(2) of
+// its folder.
+//
+// Source: `save_char` in src/recept.c, with the patches in compat/, which flushes nothing, and so
+// keeps only the first promise. In Rust it is `rules::install`, with the files in
+// runner/src/install.rs, and it keeps both. Each file operation is one step.
+//
+// Where other models begin: spec/save.spock has the crash saves, the copies of gods, the damaged
+// files, and what `tw` does with each of them before a start. Here `tw` does only as much as an
+// interrupted save needs. What is in a save is not here either: a file has all its bytes or not.
+//
+// Writers of each field:
+//   at        every step
+//   count     beginning a save
+//   live      a rename, and a loss of power
+//   fresh     beginning a save, clearing the leftover of one, a rename, and a loss of power
+//   whole     writing, and a loss of power
+//   flushed   fsync of the file, and a loss of power
+//   live_may, fresh_may   whatever changes a name, fsync of the folder, and a loss of power
+//   told      the end of a save that went well, and a start
+//   playing, changed      the player
+
+// What the program is built with. The comment gives the right value.
+const FLUSHES_FILE: Bool; // true: the new file is flushed before the rename
+const FLUSHES_FOLDER: Bool; // true: the folder is flushed before anybody is told that it is saved
+const NEW_FILE: Bool; // true: NAME.tmp is a new file each time. false: one that is there is emptied
+const FAILURES_COUNT: Bool; // true: a write or a flush that fails ends the save
+const TOLD_LAST: Bool; // true: nobody is told of the save before the rename
+const STAYS: Bool; // true: nobody leaves the game before their save is in place
+// What the machine does.
+const POWER_FAILS: Bool;
+// How many saves a search through all states goes to. No rule depends on it.
+const MOST: Nat;
+
+type Stage =
+// No save is being made.
+    | Rest
+    // NAME.tmp is there and empty.
+    | Opened
+    // All bytes are written.
+    | Filled
+    | Flushed
+    // The rename has happened.
+    | Swapped
+    // No program runs.
+    | Down
+
+struct Disk {
+    at: Stage,
+    // The saves are numbered from 1, and a file has the number of the save that went into it.
+    count: Int,
+    // Which file NAME is, and NAME.tmp, for a program that looks. 0: there is none.
+    live: Int,
+    fresh: Int,
+    // The files that have all their bytes, for a program that looks, and on the disk itself.
+    whole: Set<Int>,
+    flushed: Set<Int>,
+    // Which files NAME and NAME.tmp may be after a loss of power.
+    live_may: Set<Int>,
+    fresh_may: Set<Int>,
+    // The last save that somebody was told is in place.
+    told: Int,
+    // Whether the player is in the game, and has done something since the last save was begun.
+    playing: Bool,
+    changed: Bool,
+}
+
+impl Disk {
+    // A new character, before the first save.
+    action init() -> Disk {
+        Disk {
+            at: Rest,
+            count: 0,
+            live: 0,
+            fresh: 0,
+            whole: {},
+            flushed: {},
+            live_may: {0},
+            fresh_may: {0},
+            told: 0,
+            playing: true,
+            changed: true,
+        }
+    }
+
+    // ---- The player -----------------------------------------------------------------------
+
+    action play(self) -> Disk {
+        require self.playing && self.at == Rest;
+        Self {
+            ..self,
+            changed: true,
+        }
+    }
+
+    // Quitting, renting, being idle for too long, or dying: the body goes, and the save is all
+    // that is left.
+    action leave(self) -> Disk {
+        require self.playing && self.at == Rest;
+        require STAYS ==> !self.changed && self.told == self.count;
+        Self {
+            ..self,
+            playing: false,
+        }
+    }
+
+    // The login reads NAME. Without one it is a new character of that name.
+    action come(self) -> Disk {
+        require !self.playing && self.at == Rest;
+        Self {
+            ..self,
+            playing: true,
+            changed: self.live == 0,
+        }
+    }
+
+    // ---- One save -------------------------------------------------------------------------
+
+    // NAME.tmp is there because a save failed, or because the process was killed. The next save, or
+    // `tw` before a start, takes it away.
+    action clear(self) -> Disk {
+        require self.at == Rest;
+        require self.fresh != 0;
+        Self {
+            ..self,
+            fresh: 0,
+            fresh_may: self.fresh_may | {0},
+        }
+    }
+
+    action open(self) -> Disk {
+        require self.at == Rest && self.playing;
+        require NEW_FILE ==> self.fresh == 0;
+        let new = self.count + 1;
+        if self.fresh == 0 {
+            Self {
+                ..self,
+                at: Opened,
+                count: new,
+                fresh: new,
+                fresh_may: self.fresh_may | {new},
+                changed: false,
+            }.tell_early()
+        } else {
+            // The same file, now empty, under each name that it has.
+            Self {
+                ..self,
+                at: Opened,
+                count: new,
+                live: self.emptied(self.live),
+                fresh: new,
+                live_may: {self.emptied(file) for file in self.live_may},
+                fresh_may: {self.emptied(file) for file in self.fresh_may},
+                changed: false,
+            }.tell_early()
+        }
+    }
+
+    fn emptied(self, file: Int) -> Int {
+        if file == self.fresh { self.count + 1 } else { file }
+    }
+
+    fn tell_early(self) -> Disk {
+        if TOLD_LAST {
+            self
+        } else {
+            Self {
+                ..self,
+                told: self.count,
+            }
+        }
+    }
+
+    action write(self) -> Disk {
+        require self.at == Opened;
+        Self {
+            ..self,
+            at: Filled,
+            whole: self.whole | {self.fresh},
+        }
+    }
+
+    action flush(self) -> Disk {
+        require self.at == Filled && FLUSHES_FILE;
+        Self {
+            ..self,
+            at: Flushed,
+            flushed: self.flushed | {self.fresh},
+        }
+    }
+
+    // The disk is full or broken. The system may have dropped what it could not write, so that the
+    // next flush of the same file goes well: only a new file helps.
+    action fail(self) -> Disk {
+        require self.at in {Opened, Filled} && self.playing;
+        if FAILURES_COUNT {
+            self.give_up()
+        } else {
+            Self {
+                ..self,
+                at: Flushed,
+            }
+        }
+    }
+
+    // NAME.tmp stays until the next save, or until `tw` finds it.
+    fn give_up(self) -> Disk {
+        Self {
+            ..self,
+            at: Rest,
+            changed: true,
+        }
+    }
+
+    // rename(2). NAME is one file or the other for whoever looks, and never none.
+    action swap(self) -> Disk {
+        self.swapped()
+    }
+
+    action swapped(self) -> Disk {
+        require self.at == Flushed || self.at == Filled && !FLUSHES_FILE;
+        Self {
+            ..self,
+            at: Swapped,
+            live: self.fresh,
+            fresh: 0,
+            live_may: self.live_may | {self.fresh},
+            fresh_may: self.fresh_may | {0},
+        }
+    }
+
+    // The answer is no, and the rename may have happened all the same.
+    action swap_fails(self) -> Disk {
+        require self.playing;
+        let done = self.swapped();
+        any { self.give_up(), done.give_up() }
+    }
+
+    // And somebody is told that the save is in place.
+    action flush_folder(self) -> Disk {
+        require self.at == Swapped && FLUSHES_FOLDER;
+        Self {
+            ..self,
+            at: Rest,
+            live_may: {self.live},
+            fresh_may: {self.fresh},
+            told: self.live,
+        }
+    }
+
+    // A program that looks finds the new save, but nobody can say what a loss of power leaves.
+    action flush_folder_fails(self) -> Disk {
+        require self.at == Swapped && FLUSHES_FOLDER;
+        self.give_up()
+    }
+
+    action tell(self) -> Disk {
+        require self.at == Swapped && !FLUSHES_FOLDER;
+        Self {
+            ..self,
+            at: Rest,
+            told: self.live,
+        }
+    }
+
+    // ---- The end of the process, and of the machine -----------------------------------------
+
+    action kill(self) -> Disk {
+        require self.at != Down;
+        self.stopped()
+    }
+
+    fn stopped(self) -> Disk {
+        Self {
+            ..self,
+            at: Down,
+            playing: false,
+            changed: false,
+        }
+    }
+
+    // Also while no program runs. Whether bytes that were not flushed are there after all is
+    // chance, for each of the two files.
+    action lose_power(self) -> Disk {
+        require POWER_FAILS;
+        let live = one_of(self.live_may);
+        let fresh = one_of(self.fresh_may);
+        let live_is_whole = one_of({true, false});
+        let fresh_is_whole = one_of({true, false});
+        let whole = self.flushed | (if live_is_whole { self.whole & {live} } else { {} }) | (
+            if fresh_is_whole {
+                self.whole & {fresh}
+            } else {
+                {}
+            }
+        );
+        Self {
+            ..self.stopped(),
+            live,
+            fresh,
+            whole,
+            flushed: whole,
+            live_may: {live},
+            fresh_may: {fresh},
+        }
+    }
+
+    // What `tw` does before a start. A character with no NAME and a whole NAME.tmp was killed in
+    // their first save: that is put in place by the same steps.
+    action start(self) -> Disk {
+        require self.at == Down;
+        if self.live == 0 && self.fresh != 0 && self.fresh in self.whole {
+            Self {
+                ..self,
+                at: Filled,
+            }
+        } else {
+            Self {
+                ..self,
+                at: Rest,
+            }
+        }
+    }
+
+    action next(self) -> Disk {
+        any {
+            self.play(),
+            self.leave(),
+            self.come(),
+            self.clear(),
+            self.open(),
+            self.write(),
+            self.flush(),
+            self.fail(),
+            self.swap(),
+            self.swap_fails(),
+            self.flush_folder(),
+            self.flush_folder_fails(),
+            self.tell(),
+            self.kill(),
+            self.lose_power(),
+            self.start(),
+        }
+    }
+
+    // ---- Rules ----------------------------------------------------------------------------
+
+    // Whenever the process is killed, NAME is a whole save.
+    fn whole_after_a_kill(self) -> Bool {
+        self.live != 0 ==> self.live in self.whole
+    }
+
+    // Whenever the machine loses power, NAME is a whole save.
+    fn whole_after_power_loss(self) -> Bool {
+        POWER_FAILS
+        ==> all file in self.live_may {
+            file != 0 ==> file in self.flushed
+        }
+    }
+
+    // Whoever was told that a save is in place finds that one, or a newer one.
+    fn told_is_there(self) -> Bool {
+        self.live >= self.told
+    }
+
+    fn told_is_there_after_power_loss(self) -> Bool {
+        POWER_FAILS
+        ==> all file in self.live_may {
+            file >= self.told
+        }
+    }
+
+    // Whoever leaves takes nothing along that is not in their save.
+    fn who_leaves_is_saved(self, next: Disk) -> Bool {
+        self.playing
+        && !next.playing
+        && next.at == Rest
+        ==> next.live == next.count && !next.changed
+    }
+
+    // For a search through all states.
+    fn few(self) -> Bool {
+        self.count <= MOST
+    }
+
+    // ---- What the proof needs besides ---------------------------------------------------------
+
+    fn saving(self) -> Bool {
+        self.at in {Opened, Filled, Flushed}
+    }
+
+    fn in_order(self) -> Bool {
+        0 <= self.told
+        && self.told <= self.live
+        && self.live <= self.count
+        && 0 <= self.fresh
+        && self.fresh <= self.count
+        && self.live in self.live_may
+        && self.fresh in self.fresh_may
+        && (
+            all file in self.live_may {
+                self.told <= file && file <= self.live
+            }
+        )
+        && (
+            all file in self.fresh_may {
+                0 <= file && file <= self.count
+            }
+        )
+        && (
+            all file in self.whole {
+                0 < file && file <= self.count
+            }
+        )
+        && (
+            all file in self.flushed {
+                file in self.whole
+            }
+        )
+        && (
+            all file in self.live_may {
+                file == 0 || file in self.flushed
+            }
+        )
+        && (self.saving() ==> self.live < self.fresh)
+        && (self.at == Opened ==> !(self.fresh in self.whole))
+        && (self.at == Filled ==> self.fresh in self.whole)
+        && (self.at == Flushed ==> self.fresh in self.flushed)
+        && (self.at == Swapped ==> self.live != 0)
+    }
+}
+
+// Both promises, for any number of saves, on a machine that loses power and on one that does not.
+model install {
+    const FLUSHES_FILE = true;
+    const FLUSHES_FOLDER = true;
+    const NEW_FILE = true;
+    const FAILURES_COUNT = true;
+    const TOLD_LAST = true;
+    const STAYS = true;
+    init = Disk::init;
+    next = Disk::next;
+    invariants = [
+        Disk::whole_after_a_kill,
+        Disk::whole_after_power_loss,
+        Disk::told_is_there,
+        Disk::told_is_there_after_power_loss,
+    ];
+    inductive = [Disk::in_order];
+    step_properties = [Disk::who_leaves_is_saved];
+    deadlock = false;
+}
+
+model few_saves {
+    ..install;
+    const POWER_FAILS = true;
+    const MOST = 3;
+    inductive = [];
+    constraints = [Disk::few];
+}
+
+// For recordings of the real program: nobody sees the bytes being written, nor what players do.
+model trace_install {
+    ..few_saves;
+    const MOST = 2;
+    hidden = [
+        Disk::write,
+        Disk::play,
+        Disk::come,
+    ];
+}
+
+// ---- The first promise alone ---------------------------------------------------------------
+
+// The C++ server: it flushes nothing, empties a NAME.tmp that is there, and lets the dead and the
+// idle go when their save has failed. After a kill NAME is whole, and what it said is there.
+model cpp_after_a_kill {
+    const FLUSHES_FILE = false;
+    const FLUSHES_FOLDER = false;
+    const NEW_FILE = false;
+    const FAILURES_COUNT = true;
+    const TOLD_LAST = true;
+    const STAYS = false;
+    const POWER_FAILS = false;
+    const MOST = 3;
+    init = Disk::init;
+    next = Disk::next;
+    invariants = [
+        Disk::whole_after_a_kill,
+        Disk::told_is_there,
+    ];
+    constraints = [Disk::few];
+    deadlock = false;
+}
+
+model trace_cpp {
+    ..cpp_after_a_kill;
+    hidden = [
+        Disk::tell,
+        Disk::play,
+        Disk::come,
+    ];
+}
+
+// It does not keep the second one.
+model limit_cpp_loses_power {
+    ..cpp_after_a_kill;
+    const POWER_FAILS = true;
+    invariants = [Disk::whole_after_power_loss];
+    expect = invariant(Disk::whole_after_power_loss);
+}
+
+// Whoever dies while the disk is full is gone, and their save is the one from before.
+model limit_cpp_leaves_unsaved {
+    ..cpp_after_a_kill;
+    invariants = [];
+    step_properties = [Disk::who_leaves_is_saved];
+    expect = step_property(Disk::who_leaves_is_saved);
+}
+
+// ---- Deliberate mistakes -------------------------------------------------------------------
+
+// The rename reaches the disk before the bytes do.
+model bug_bytes_not_flushed {
+    ..few_saves;
+    const FLUSHES_FILE = false;
+    invariants = [Disk::whole_after_power_loss];
+    step_properties = [];
+    expect = invariant(Disk::whole_after_power_loss);
+}
+
+// Somebody is told that the save is in place, and a loss of power brings the one from before back.
+model bug_folder_not_flushed {
+    ..few_saves;
+    const FLUSHES_FOLDER = false;
+    invariants = [Disk::told_is_there_after_power_loss];
+    step_properties = [];
+    expect = invariant(Disk::told_is_there_after_power_loss);
+}
+
+// After a loss of power NAME and NAME.tmp can be the same file. Whoever empties the one empties the
+// other.
+model bug_leftover_emptied {
+    ..few_saves;
+    const NEW_FILE = false;
+    invariants = [Disk::whole_after_a_kill];
+    step_properties = [];
+    expect = invariant(Disk::whole_after_a_kill);
+}
+
+// The disk is full, and the half of a save that was written takes the place of the last one.
+model bug_failure_ignored {
+    ..few_saves;
+    const FAILURES_COUNT = false;
+    invariants = [Disk::whole_after_a_kill];
+    step_properties = [];
+    expect = invariant(Disk::whole_after_a_kill);
+}
+
+// "Saved" comes before the save is in place.
+model bug_told_first {
+    ..few_saves;
+    const TOLD_LAST = false;
+    invariants = [Disk::told_is_there];
+    step_properties = [];
+    expect = invariant(Disk::told_is_there);
+}
+
+model bug_leaves_unsaved {
+    ..few_saves;
+    const STAYS = false;
+    invariants = [];
+    expect = step_property(Disk::who_leaves_is_saved);
+}

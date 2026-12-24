@@ -6,7 +6,8 @@
  *   FILEOPS_LOG    append one JSON line per operation to this file
  *   FILEOPS_KILL   SIGKILL this process before operation number N (from 1)
  *   FILEOPS_SIGNAL the signal to use for that instead of SIGKILL
- *   FILEOPS_FAIL   make operation number N, which must be a flush, fail as on a full disk
+ *   FILEOPS_FAIL   make operation number N fail: a flush as on a full disk, and a rename or an
+ *                  fsync as on a broken one, without doing it
  *   FILEOPS_BREAK  before operation number N, which must be the rename that puts a finished
  *                  save in place, rename the last save to NAME.bak, as the original did
  *   FILEOPS_WATCH  LETTER/NAME of a character: only count and record operations on its
@@ -120,6 +121,15 @@ static int begin(const char *a, const char *b)
     return n;
 }
 
+/* Whether this is the operation that is to fail. */
+static int fails(int n)
+{
+    const char *fail_at = getenv("FILEOPS_FAIL");
+    if (!n || !fail_at || atoi(fail_at) != n) return 0;
+    errno = EIO;
+    return 1;
+}
+
 static int end(int n, const char *op, const char *a, const char *b, int result)
 {
     int saved = errno;
@@ -138,7 +148,7 @@ static int my_rename(const char *a, const char *b)
         end(n, "rename", b, bak, REAL(rename)(b, bak));
         n = begin(a, b);
     }
-    return end(n, "rename", a, b, REAL(rename)(a, b));
+    return end(n, "rename", a, b, fails(n) ? -1 : REAL(rename)(a, b));
 }
 INTERPOSE(my_rename, rename);
 
@@ -255,6 +265,33 @@ static int my_open64(const char *path, int flags, ...)
 INTERPOSE(my_open64, open64);
 #endif
 
+#ifdef __linux__
+static int ends_with(const char *path, const char *end)
+{
+    size_t length = strlen(path), tail = strlen(end);
+    return length > tail && !strcmp(path + length - tail, end);
+}
+
+/* Of a file, of the folder that the watched character is in, or of the backups of all. Rust on macOS
+ * uses fcntl. */
+static int my_fsync(int fd)
+{
+    char link[64], path[1024], folder[1024];
+    snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
+    ssize_t len = readlink(link, path, sizeof path - 1);
+    path[len < 0 ? 0 : len] = 0;
+    const char *watch = getenv("FILEOPS_WATCH");
+    int of_it = 0;
+    if (watch) {
+        snprintf(folder, sizeof folder, "/players.d/%.*s", (int)(strrchr(watch, '/') - watch), watch);
+        of_it = ends_with(path, folder) || ends_with(path, "/character-backups");
+    }
+    int n = of_it ? begin(NULL, watch) : begin(path, NULL);
+    return end(n, "fsync", path, NULL, fails(n) ? -1 : REAL(fsync)(fd));
+}
+INTERPOSE(my_fsync, fsync);
+#endif
+
 static FILE *my_fopen(const char *path, const char *mode)
 {
     int n = mode[0] == 'r' ? 0 : begin(path, NULL);
@@ -271,8 +308,7 @@ INTERPOSE(my_fopen, fopen);
 static int my_fflush(FILE *f)
 {
     int n = f && f == writing ? begin(writing_path, NULL) : 0;
-    const char *fail_at = getenv("FILEOPS_FAIL");
-    if (n && fail_at && atoi(fail_at) == n) close(fileno(f)); /* the write gets EBADF */
+    if (fails(n)) close(fileno(f)); /* the write gets EBADF */
     return end(n, "flush", writing_path, NULL, REAL(fflush)(f));
 }
 INTERPOSE(my_fflush, fflush);

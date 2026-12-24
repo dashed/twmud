@@ -7,6 +7,8 @@ description = "Build, run and connect to the Thieves' World MUD on this machine"
 publish = false
 
 [dependencies]
+# How a save takes the place of the last one, and what a start makes of an interrupted one.
+rules = { path = "../rules" }
 # Command-line parsing and --help.
 clap = { version = "4", features = ["derive"] }
 # termios (password echo), signal handlers, kill(2) and poll(2); std has none of these.

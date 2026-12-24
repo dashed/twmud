@@ -6629,6 +6629,292 @@ def handles.Handles.Insts.CoreDefaultDefault (T : Type _) :
   default := handles.Handles.Insts.CoreDefaultDefault.default T
 }
 
+/-- [rules::install::{impl core::fmt::Debug for rules::install::Installed}::fmt]:
+
+    Visibility: public -/
+def install.Installed.Insts.CoreFmtDebug.fmt
+  (self : install.Installed) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUnit) ()
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Installed") dyn
+
+/-- Trait implementation: [rules::install::{impl core::fmt::Debug for rules::install::Installed}]
+ -/
+@[reducible]
+def install.Installed.Insts.CoreFmtDebug : core.fmt.Debug install.Installed
+  := {
+  fmt := install.Installed.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::{impl core::cmp::PartialEq<rules::install::Installed> for rules::install::Installed}::eq]:
+
+    Visibility: public -/
+def install.Installed.Insts.CoreCmpPartialEqInstalled.eq
+  (self : install.Installed) (other : install.Installed) : Result Bool := do
+  core.cmp.impls.PartialEqUnit.eq () ()
+
+/-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::Installed> for rules::install::Installed}]
+ -/
+@[reducible]
+def install.Installed.Insts.CoreCmpPartialEqInstalled : core.cmp.PartialEq
+  install.Installed install.Installed := {
+  eq := install.Installed.Insts.CoreCmpPartialEqInstalled.eq
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::Installed}]
+ -/
+@[reducible]
+def install.Installed.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq install.Installed := {
+}
+
+/-- [rules::install::{impl core::cmp::Eq for rules::install::Installed}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def install.Installed.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : install.Installed) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::install::{impl core::cmp::Eq for rules::install::Installed}]
+ -/
+@[reducible]
+def install.Installed.Insts.CoreCmpEq : core.cmp.Eq install.Installed := {
+  partialEqInst := install.Installed.Insts.CoreCmpPartialEqInstalled
+  assert_fields_are_eq :=
+    install.Installed.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::install::{impl core::clone::Clone for rules::install::Step}::clone]:
+
+    Visibility: public -/
+def install.Step.Insts.CoreCloneClone.clone
+  (self : install.Step) : Result install.Step := do
+  ok self
+
+/-- [rules::install::{impl core::clone::Clone for rules::install::Failed<E>}::clone]:
+
+    Visibility: public -/
+def install.Failed.Insts.CoreCloneClone.clone
+  {E : Type _} (corecloneCloneInst : core.clone.Clone E)
+  (self : install.Failed E) :
+  Result (install.Failed E)
+  := do
+  let s ← install.Step.Insts.CoreCloneClone.clone self.step
+  let t ← corecloneCloneInst.clone self.why
+  ok { step := s, why := t }
+
+/-- Trait implementation: [rules::install::{impl core::clone::Clone for rules::install::Failed<E>}]
+ -/
+@[reducible]
+def install.Failed.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
+  core.clone.Clone E) : core.clone.Clone (install.Failed E) := {
+  clone := install.Failed.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::Copy for rules::install::Failed<E>}]
+ -/
+@[reducible]
+def install.Failed.Insts.CoreMarkerCopy {E : Type _} (coremarkerCopyInst :
+  core.marker.Copy E) : core.marker.Copy (install.Failed E) := {
+  cloneInst := install.Failed.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
+/-- [rules::install::{impl core::fmt::Debug for rules::install::Step}::fmt]:
+
+    Visibility: public -/
+def install.Step.Insts.CoreFmtDebug.fmt
+  (self : install.Step) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.Step.Create =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Create Write Flush Swap FlushFolder") 0#usize
+  | install.Step.Write =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Create Write Flush Swap FlushFolder") 7#usize
+  | install.Step.Flush =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Create Write Flush Swap FlushFolder") 13#usize
+  | install.Step.Swap =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Create Write Flush Swap FlushFolder") 19#usize
+  | install.Step.FlushFolder =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Create Write Flush Swap FlushFolder") 24#usize
+
+/-- Trait implementation: [rules::install::{impl core::fmt::Debug for rules::install::Step}]
+ -/
+@[reducible]
+def install.Step.Insts.CoreFmtDebug : core.fmt.Debug install.Step := {
+  fmt := install.Step.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::{impl core::fmt::Debug for rules::install::Failed<E>}::fmt]:
+
+    Visibility: public -/
+def install.Failed.Insts.CoreFmtDebug.fmt
+  {E : Type _} (corefmtDebugInst : core.fmt.Debug E) (self : install.Failed E)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ install.Step.Insts.CoreFmtDebug self.step
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) self.why
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Failed step why") dyn
+    dyn1
+
+/-- Trait implementation: [rules::install::{impl core::fmt::Debug for rules::install::Failed<E>}]
+ -/
+@[reducible]
+def install.Failed.Insts.CoreFmtDebug {E : Type _} (corefmtDebugInst :
+  core.fmt.Debug E) : core.fmt.Debug (install.Failed E) := {
+  fmt := install.Failed.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::install::{impl core::cmp::PartialEq<rules::install::Step> for rules::install::Step}::eq]:
+
+    Visibility: public -/
+def install.Step.Insts.CoreCmpPartialEqStep.eq
+  (self : install.Step) (other : install.Step) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- [rules::install::{impl core::cmp::PartialEq<rules::install::Failed<E>> for rules::install::Failed<E>}::eq]:
+
+    Visibility: public -/
+def install.Failed.Insts.CoreCmpPartialEqFailed.eq
+  {E : Type _} (corecmpPartialEqInst : core.cmp.PartialEq E E)
+  (self : install.Failed E) (other : install.Failed E) :
+  Result Bool
+  := do
+  let b ← install.Step.Insts.CoreCmpPartialEqStep.eq self.step other.step
+  if b
+  then corecmpPartialEqInst.eq self.why other.why
+  else ok false
+
+/-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::Failed<E>> for rules::install::Failed<E>}]
+ -/
+@[reducible]
+def install.Failed.Insts.CoreCmpPartialEqFailed {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
+  (install.Failed E) (install.Failed E) := {
+  eq := install.Failed.Insts.CoreCmpPartialEqFailed.eq corecmpPartialEqInst
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::Failed<E>}]
+ -/
+@[reducible]
+def install.Failed.Insts.CoreMarkerStructuralPartialEq {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) :
+  core.marker.StructuralPartialEq (install.Failed E) := {
+}
+
+/-- [rules::install::{impl core::cmp::Eq for rules::install::Failed<E>}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def install.Failed.Insts.CoreCmpEq.assert_fields_are_eq
+  {E : Type _} (corecmpEqInst : core.cmp.Eq E) (self : install.Failed E) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [rules::install::{impl core::cmp::Eq for rules::install::Failed<E>}]
+ -/
+@[reducible]
+def install.Failed.Insts.CoreCmpEq {E : Type _} (corecmpEqInst : core.cmp.Eq E)
+  : core.cmp.Eq (install.Failed E) := {
+  partialEqInst := install.Failed.Insts.CoreCmpPartialEqFailed
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := install.Failed.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst
+}
+
+/-- Trait implementation: [rules::install::{impl core::clone::Clone for rules::install::Step}]
+ -/
+@[reducible]
+def install.Step.Insts.CoreCloneClone : core.clone.Clone install.Step := {
+  clone := install.Step.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::Copy for rules::install::Step}]
+ -/
+@[reducible]
+def install.Step.Insts.CoreMarkerCopy : core.marker.Copy install.Step := {
+  cloneInst := install.Step.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::Step> for rules::install::Step}]
+ -/
+@[reducible]
+def install.Step.Insts.CoreCmpPartialEqStep : core.cmp.PartialEq install.Step
+  install.Step := {
+  eq := install.Step.Insts.CoreCmpPartialEqStep.eq
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::Step}]
+ -/
+@[reducible]
+def install.Step.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq install.Step := {
+}
+
+/-- Trait implementation: [rules::install::{impl core::cmp::Eq for rules::install::Step}]
+ -/
+@[reducible]
+impl_def install.Step.Insts.CoreCmpEq : core.cmp.Eq install.Step := {
+  partialEqInst := install.Step.Insts.CoreCmpPartialEqStep
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    install.Step.Insts.CoreCmpEq
+}
+
+/-- [rules::install::put_in_place]:
+
+    Visibility: public -/
+def install.put_in_place
+  {D : Type _} {Clause0_Error : Type _} (DiskInst : install.Disk D
+  Clause0_Error) (disk : D) :
+  Result ((core.result.Result install.Installed (install.Failed Clause0_Error))
+    × D)
+  := do
+  let (r, disk1) ← DiskInst.flush disk
+  match r with
+  | core.result.Result.Ok _ =>
+    let (r1, disk2) ← DiskInst.swap disk1
+    match r1 with
+    | core.result.Result.Ok _ =>
+      let (r2, disk3) ← DiskInst.flush_folder disk2
+      match r2 with
+      | core.result.Result.Ok _ => ok (core.result.Result.Ok (), disk3)
+      | core.result.Result.Err why =>
+        ok (core.result.Result.Err { step := install.Step.FlushFolder, why },
+          disk3)
+    | core.result.Result.Err why =>
+      ok (core.result.Result.Err { step := install.Step.Swap, why }, disk2)
+  | core.result.Result.Err why =>
+    ok (core.result.Result.Err { step := install.Step.Flush, why }, disk1)
+
+/-- [rules::install::install]:
+
+    Visibility: public -/
+def install.install
+  {D : Type _} {Clause0_Error : Type _} (DiskInst : install.Disk D
+  Clause0_Error) (disk : D) (save : Slice Std.U8) :
+  Result ((core.result.Result install.Installed (install.Failed Clause0_Error))
+    × D)
+  := do
+  let (r, disk1) ← DiskInst.create disk
+  match r with
+  | core.result.Result.Ok _ =>
+    let (r1, disk2) ← DiskInst.write disk1 save
+    match r1 with
+    | core.result.Result.Ok _ => install.put_in_place DiskInst disk2
+    | core.result.Result.Err why =>
+      ok (core.result.Result.Err { step := install.Step.Write, why }, disk2)
+  | core.result.Result.Err why =>
+    ok (core.result.Result.Err { step := install.Step.Create, why }, disk1)
+
 /-- [rules::life::{impl core::clone::Clone for rules::life::Life}::clone]:
 
     Visibility: public -/
@@ -7529,6 +7815,911 @@ def position.Condition.Insts.CoreCmpEq : core.cmp.Eq position.Condition := {
   assert_fields_are_eq :=
     position.Condition.Insts.CoreCmpEq.assert_fields_are_eq
 }
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Found}::clone]:
+
+    Visibility: public -/
+def recovery.Found.Insts.CoreCloneClone.clone
+  (self : recovery.Found) : Result recovery.Found := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::Found}]
+ -/
+@[reducible]
+def recovery.Found.Insts.CoreCloneClone : core.clone.Clone recovery.Found := {
+  clone := recovery.Found.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::Found}]
+ -/
+@[reducible]
+def recovery.Found.Insts.CoreMarkerCopy : core.marker.Copy recovery.Found := {
+  cloneInst := recovery.Found.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::Found}::fmt]:
+
+    Visibility: public -/
+def recovery.Found.Insts.CoreFmtDebug.fmt
+  (self : recovery.Found) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | recovery.Found.Absent => core.fmt.Formatter.write_str f (toStr "Absent")
+  | recovery.Found.Exact => core.fmt.Formatter.write_str f (toStr "Exact")
+  | recovery.Found.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
+  | recovery.Found.Damaged => core.fmt.Formatter.write_str f (toStr "Damaged")
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::Found}]
+ -/
+@[reducible]
+def recovery.Found.Insts.CoreFmtDebug : core.fmt.Debug recovery.Found := {
+  fmt := recovery.Found.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Found> for rules::recovery::Found}::eq]:
+
+    Visibility: public -/
+def recovery.Found.Insts.CoreCmpPartialEqFound.eq
+  (self : recovery.Found) (other : recovery.Found) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Found> for rules::recovery::Found}]
+ -/
+@[reducible]
+def recovery.Found.Insts.CoreCmpPartialEqFound : core.cmp.PartialEq
+  recovery.Found recovery.Found := {
+  eq := recovery.Found.Insts.CoreCmpPartialEqFound.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Found}]
+ -/
+@[reducible]
+def recovery.Found.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.Found := {
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::Found}]
+ -/
+@[reducible]
+impl_def recovery.Found.Insts.CoreCmpEq : core.cmp.Eq recovery.Found := {
+  partialEqInst := recovery.Found.Insts.CoreCmpPartialEqFound
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    recovery.Found.Insts.CoreCmpEq
+}
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Copy}::clone]:
+
+    Visibility: public -/
+def recovery.Copy.Insts.CoreCloneClone.clone
+  (self : recovery.Copy) : Result recovery.Copy := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::Copy}]
+ -/
+@[reducible]
+def recovery.Copy.Insts.CoreCloneClone : core.clone.Clone recovery.Copy := {
+  clone := recovery.Copy.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::Copy}]
+ -/
+@[reducible]
+def recovery.Copy.Insts.CoreMarkerCopy : core.marker.Copy recovery.Copy := {
+  cloneInst := recovery.Copy.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::Copy}::fmt]:
+
+    Visibility: public -/
+def recovery.Copy.Insts.CoreFmtDebug.fmt
+  (self : recovery.Copy) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ recovery.Found.Insts.CoreFmtDebug self.found
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.older_than_crash
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Copy found older_than_crash") dyn dyn1
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::Copy}]
+ -/
+@[reducible]
+def recovery.Copy.Insts.CoreFmtDebug : core.fmt.Debug recovery.Copy := {
+  fmt := recovery.Copy.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Copy> for rules::recovery::Copy}::eq]:
+
+    Visibility: public -/
+def recovery.Copy.Insts.CoreCmpPartialEqCopy.eq
+  (self : recovery.Copy) (other : recovery.Copy) : Result Bool := do
+  if self.older_than_crash = other.older_than_crash
+  then recovery.Found.Insts.CoreCmpPartialEqFound.eq self.found other.found
+  else ok false
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Copy> for rules::recovery::Copy}]
+ -/
+@[reducible]
+def recovery.Copy.Insts.CoreCmpPartialEqCopy : core.cmp.PartialEq recovery.Copy
+  recovery.Copy := {
+  eq := recovery.Copy.Insts.CoreCmpPartialEqCopy.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Copy}]
+ -/
+@[reducible]
+def recovery.Copy.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.Copy := {
+}
+
+/-- [rules::recovery::{impl core::cmp::Eq for rules::recovery::Copy}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def recovery.Copy.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : recovery.Copy) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::Copy}]
+ -/
+@[reducible]
+def recovery.Copy.Insts.CoreCmpEq : core.cmp.Eq recovery.Copy := {
+  partialEqInst := recovery.Copy.Insts.CoreCmpPartialEqCopy
+  assert_fields_are_eq := recovery.Copy.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Files}::clone]:
+
+    Visibility: public -/
+def recovery.Files.Insts.CoreCloneClone.clone
+  (self : recovery.Files) : Result recovery.Files := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::Files}]
+ -/
+@[reducible]
+def recovery.Files.Insts.CoreCloneClone : core.clone.Clone recovery.Files := {
+  clone := recovery.Files.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::Files}]
+ -/
+@[reducible]
+def recovery.Files.Insts.CoreMarkerCopy : core.marker.Copy recovery.Files := {
+  cloneInst := recovery.Files.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::Files}::fmt]:
+
+    Visibility: public -/
+def recovery.Files.Insts.CoreFmtDebug.fmt
+  (self : recovery.Files) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ recovery.Copy.Insts.CoreFmtDebug self.live
+  let dyn1 := Dyn.mk _ recovery.Copy.Insts.CoreFmtDebug self.tmp
+  let dyn2 := Dyn.mk _ recovery.Copy.Insts.CoreFmtDebug self.bak
+  let dyn3 := Dyn.mk _ recovery.Found.Insts.CoreFmtDebug self.crash
+  let dyn4 := Dyn.mk _ recovery.Found.Insts.CoreFmtDebug self.gods
+  let dyn5 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.mended
+  let s :=
+    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
+  core.fmt.Formatter.debug_struct_fields_finish f (toStr
+    "Files live tmp bak crash gods mended") s
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::Files}]
+ -/
+@[reducible]
+def recovery.Files.Insts.CoreFmtDebug : core.fmt.Debug recovery.Files := {
+  fmt := recovery.Files.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Files> for rules::recovery::Files}::eq]:
+
+    Visibility: public -/
+def recovery.Files.Insts.CoreCmpPartialEqFiles.eq
+  (self : recovery.Files) (other : recovery.Files) : Result Bool := do
+  if self.mended = other.mended
+  then
+    let b ← recovery.Copy.Insts.CoreCmpPartialEqCopy.eq self.live other.live
+    if b
+    then
+      let b1 ← recovery.Copy.Insts.CoreCmpPartialEqCopy.eq self.tmp other.tmp
+      if b1
+      then
+        let b2 ←
+          recovery.Copy.Insts.CoreCmpPartialEqCopy.eq self.bak other.bak
+        if b2
+        then
+          let b3 ←
+            recovery.Found.Insts.CoreCmpPartialEqFound.eq self.crash
+              other.crash
+          if b3
+          then
+            recovery.Found.Insts.CoreCmpPartialEqFound.eq self.gods other.gods
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Files> for rules::recovery::Files}]
+ -/
+@[reducible]
+def recovery.Files.Insts.CoreCmpPartialEqFiles : core.cmp.PartialEq
+  recovery.Files recovery.Files := {
+  eq := recovery.Files.Insts.CoreCmpPartialEqFiles.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Files}]
+ -/
+@[reducible]
+def recovery.Files.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.Files := {
+}
+
+/-- [rules::recovery::{impl core::cmp::Eq for rules::recovery::Files}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def recovery.Files.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : recovery.Files) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::Files}]
+ -/
+@[reducible]
+def recovery.Files.Insts.CoreCmpEq : core.cmp.Eq recovery.Files := {
+  partialEqInst := recovery.Files.Insts.CoreCmpPartialEqFiles
+  assert_fields_are_eq := recovery.Files.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Restored}::clone]:
+
+    Visibility: public -/
+def recovery.Restored.Insts.CoreCloneClone.clone
+  (self : recovery.Restored) : Result recovery.Restored := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::Restored}]
+ -/
+@[reducible]
+def recovery.Restored.Insts.CoreCloneClone : core.clone.Clone recovery.Restored
+  := {
+  clone := recovery.Restored.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::Restored}]
+ -/
+@[reducible]
+def recovery.Restored.Insts.CoreMarkerCopy : core.marker.Copy recovery.Restored
+  := {
+  cloneInst := recovery.Restored.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::Restored}::fmt]:
+
+    Visibility: public -/
+def recovery.Restored.Insts.CoreFmtDebug.fmt
+  (self : recovery.Restored) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | recovery.Restored.Nothing =>
+    core.fmt.Formatter.write_str f (toStr "Nothing")
+  | recovery.Restored.Tmp => core.fmt.Formatter.write_str f (toStr "Tmp")
+  | recovery.Restored.Bak => core.fmt.Formatter.write_str f (toStr "Bak")
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::Restored}]
+ -/
+@[reducible]
+def recovery.Restored.Insts.CoreFmtDebug : core.fmt.Debug recovery.Restored
+  := {
+  fmt := recovery.Restored.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Restored> for rules::recovery::Restored}::eq]:
+
+    Visibility: public -/
+def recovery.Restored.Insts.CoreCmpPartialEqRestored.eq
+  (self : recovery.Restored) (other : recovery.Restored) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Restored> for rules::recovery::Restored}]
+ -/
+@[reducible]
+def recovery.Restored.Insts.CoreCmpPartialEqRestored : core.cmp.PartialEq
+  recovery.Restored recovery.Restored := {
+  eq := recovery.Restored.Insts.CoreCmpPartialEqRestored.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Restored}]
+ -/
+@[reducible]
+def recovery.Restored.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.Restored := {
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::Restored}]
+ -/
+@[reducible]
+impl_def recovery.Restored.Insts.CoreCmpEq : core.cmp.Eq recovery.Restored := {
+  partialEqInst := recovery.Restored.Insts.CoreCmpPartialEqRestored
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    recovery.Restored.Insts.CoreCmpEq
+}
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Leftover}::clone]:
+
+    Visibility: public -/
+def recovery.Leftover.Insts.CoreCloneClone.clone
+  (self : recovery.Leftover) : Result recovery.Leftover := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::Leftover}]
+ -/
+@[reducible]
+def recovery.Leftover.Insts.CoreCloneClone : core.clone.Clone recovery.Leftover
+  := {
+  clone := recovery.Leftover.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::Leftover}]
+ -/
+@[reducible]
+def recovery.Leftover.Insts.CoreMarkerCopy : core.marker.Copy recovery.Leftover
+  := {
+  cloneInst := recovery.Leftover.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::Leftover}::fmt]:
+
+    Visibility: public -/
+def recovery.Leftover.Insts.CoreFmtDebug.fmt
+  (self : recovery.Leftover) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | recovery.Leftover.Gone => core.fmt.Formatter.write_str f (toStr "Gone")
+  | recovery.Leftover.SetAside =>
+    core.fmt.Formatter.write_str f (toStr "SetAside")
+  | recovery.Leftover.Deleted =>
+    core.fmt.Formatter.write_str f (toStr "Deleted")
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::Leftover}]
+ -/
+@[reducible]
+def recovery.Leftover.Insts.CoreFmtDebug : core.fmt.Debug recovery.Leftover
+  := {
+  fmt := recovery.Leftover.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Leftover> for rules::recovery::Leftover}::eq]:
+
+    Visibility: public -/
+def recovery.Leftover.Insts.CoreCmpPartialEqLeftover.eq
+  (self : recovery.Leftover) (other : recovery.Leftover) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Leftover> for rules::recovery::Leftover}]
+ -/
+@[reducible]
+def recovery.Leftover.Insts.CoreCmpPartialEqLeftover : core.cmp.PartialEq
+  recovery.Leftover recovery.Leftover := {
+  eq := recovery.Leftover.Insts.CoreCmpPartialEqLeftover.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Leftover}]
+ -/
+@[reducible]
+def recovery.Leftover.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.Leftover := {
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::Leftover}]
+ -/
+@[reducible]
+impl_def recovery.Leftover.Insts.CoreCmpEq : core.cmp.Eq recovery.Leftover := {
+  partialEqInst := recovery.Leftover.Insts.CoreCmpPartialEqLeftover
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    recovery.Leftover.Insts.CoreCmpEq
+}
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::CrashSave}::clone]:
+
+    Visibility: public -/
+def recovery.CrashSave.Insts.CoreCloneClone.clone
+  (self : recovery.CrashSave) : Result recovery.CrashSave := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::CrashSave}]
+ -/
+@[reducible]
+def recovery.CrashSave.Insts.CoreCloneClone : core.clone.Clone
+  recovery.CrashSave := {
+  clone := recovery.CrashSave.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::CrashSave}]
+ -/
+@[reducible]
+def recovery.CrashSave.Insts.CoreMarkerCopy : core.marker.Copy
+  recovery.CrashSave := {
+  cloneInst := recovery.CrashSave.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::CrashSave}::fmt]:
+
+    Visibility: public -/
+def recovery.CrashSave.Insts.CoreFmtDebug.fmt
+  (self : recovery.CrashSave) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | recovery.CrashSave.Gone => core.fmt.Formatter.write_str f (toStr "Gone")
+  | recovery.CrashSave.SetAside =>
+    core.fmt.Formatter.write_str f (toStr "SetAside")
+  | recovery.CrashSave.Used => core.fmt.Formatter.write_str f (toStr "Used")
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::CrashSave}]
+ -/
+@[reducible]
+def recovery.CrashSave.Insts.CoreFmtDebug : core.fmt.Debug recovery.CrashSave
+  := {
+  fmt := recovery.CrashSave.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::CrashSave> for rules::recovery::CrashSave}::eq]:
+
+    Visibility: public -/
+def recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave.eq
+  (self : recovery.CrashSave) (other : recovery.CrashSave) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::CrashSave> for rules::recovery::CrashSave}]
+ -/
+@[reducible]
+def recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave : core.cmp.PartialEq
+  recovery.CrashSave recovery.CrashSave := {
+  eq := recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::CrashSave}]
+ -/
+@[reducible]
+def recovery.CrashSave.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.CrashSave := {
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::CrashSave}]
+ -/
+@[reducible]
+impl_def recovery.CrashSave.Insts.CoreCmpEq : core.cmp.Eq recovery.CrashSave
+  := {
+  partialEqInst := recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    recovery.CrashSave.Insts.CoreCmpEq
+}
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Outcome}::clone]:
+
+    Visibility: public -/
+def recovery.Outcome.Insts.CoreCloneClone.clone
+  (self : recovery.Outcome) : Result recovery.Outcome := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::Outcome}]
+ -/
+@[reducible]
+def recovery.Outcome.Insts.CoreCloneClone : core.clone.Clone recovery.Outcome
+  := {
+  clone := recovery.Outcome.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::Outcome}]
+ -/
+@[reducible]
+def recovery.Outcome.Insts.CoreMarkerCopy : core.marker.Copy recovery.Outcome
+  := {
+  cloneInst := recovery.Outcome.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::Outcome}::fmt]:
+
+    Visibility: public -/
+def recovery.Outcome.Insts.CoreFmtDebug.fmt
+  (self : recovery.Outcome) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | recovery.Outcome.Readable =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Readable Mended LeftForOwner Unreadable Deleted") 0#usize
+  | recovery.Outcome.Mended =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Readable Mended LeftForOwner Unreadable Deleted") 9#usize
+  | recovery.Outcome.LeftForOwner =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Readable Mended LeftForOwner Unreadable Deleted") 16#usize
+  | recovery.Outcome.Unreadable =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Readable Mended LeftForOwner Unreadable Deleted") 29#usize
+  | recovery.Outcome.Deleted =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Readable Mended LeftForOwner Unreadable Deleted") 40#usize
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::Outcome}]
+ -/
+@[reducible]
+def recovery.Outcome.Insts.CoreFmtDebug : core.fmt.Debug recovery.Outcome := {
+  fmt := recovery.Outcome.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Outcome> for rules::recovery::Outcome}::eq]:
+
+    Visibility: public -/
+def recovery.Outcome.Insts.CoreCmpPartialEqOutcome.eq
+  (self : recovery.Outcome) (other : recovery.Outcome) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Outcome> for rules::recovery::Outcome}]
+ -/
+@[reducible]
+def recovery.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
+  recovery.Outcome recovery.Outcome := {
+  eq := recovery.Outcome.Insts.CoreCmpPartialEqOutcome.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Outcome}]
+ -/
+@[reducible]
+def recovery.Outcome.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.Outcome := {
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::Outcome}]
+ -/
+@[reducible]
+impl_def recovery.Outcome.Insts.CoreCmpEq : core.cmp.Eq recovery.Outcome := {
+  partialEqInst := recovery.Outcome.Insts.CoreCmpPartialEqOutcome
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    recovery.Outcome.Insts.CoreCmpEq
+}
+
+/-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Plan}::clone]:
+
+    Visibility: public -/
+def recovery.Plan.Insts.CoreCloneClone.clone
+  (self : recovery.Plan) : Result recovery.Plan := do
+  ok self
+
+/-- Trait implementation: [rules::recovery::{impl core::clone::Clone for rules::recovery::Plan}]
+ -/
+@[reducible]
+def recovery.Plan.Insts.CoreCloneClone : core.clone.Clone recovery.Plan := {
+  clone := recovery.Plan.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::Copy for rules::recovery::Plan}]
+ -/
+@[reducible]
+def recovery.Plan.Insts.CoreMarkerCopy : core.marker.Copy recovery.Plan := {
+  cloneInst := recovery.Plan.Insts.CoreCloneClone
+}
+
+/-- [rules::recovery::{impl core::fmt::Debug for rules::recovery::Plan}::fmt]:
+
+    Visibility: public -/
+def recovery.Plan.Insts.CoreFmtDebug.fmt
+  (self : recovery.Plan) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ recovery.Restored.Insts.CoreFmtDebug self.restored
+  let dyn1 := Dyn.mk _ recovery.Leftover.Insts.CoreFmtDebug self.bak
+  let dyn2 := Dyn.mk _ recovery.CrashSave.Insts.CoreFmtDebug self.crash
+  let dyn3 := Dyn.mk _ recovery.Leftover.Insts.CoreFmtDebug self.tmp
+  let dyn4 := Dyn.mk _ recovery.Outcome.Insts.CoreFmtDebug self.outcome
+  let dyn5 :=
+    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.mended_aside
+  let s :=
+    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
+  core.fmt.Formatter.debug_struct_fields_finish f (toStr
+    "Plan restored bak crash tmp outcome mended_aside") s
+
+/-- Trait implementation: [rules::recovery::{impl core::fmt::Debug for rules::recovery::Plan}]
+ -/
+@[reducible]
+def recovery.Plan.Insts.CoreFmtDebug : core.fmt.Debug recovery.Plan := {
+  fmt := recovery.Plan.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Plan> for rules::recovery::Plan}::eq]:
+
+    Visibility: public -/
+def recovery.Plan.Insts.CoreCmpPartialEqPlan.eq
+  (self : recovery.Plan) (other : recovery.Plan) : Result Bool := do
+  if self.mended_aside = other.mended_aside
+  then
+    let b ←
+      recovery.Restored.Insts.CoreCmpPartialEqRestored.eq self.restored
+        other.restored
+    if b
+    then
+      let b1 ←
+        recovery.Leftover.Insts.CoreCmpPartialEqLeftover.eq self.bak other.bak
+      if b1
+      then
+        let b2 ←
+          recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave.eq self.crash
+            other.crash
+        if b2
+        then
+          let b3 ←
+            recovery.Leftover.Insts.CoreCmpPartialEqLeftover.eq self.tmp
+              other.tmp
+          if b3
+          then
+            recovery.Outcome.Insts.CoreCmpPartialEqOutcome.eq self.outcome
+              other.outcome
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Plan> for rules::recovery::Plan}]
+ -/
+@[reducible]
+def recovery.Plan.Insts.CoreCmpPartialEqPlan : core.cmp.PartialEq recovery.Plan
+  recovery.Plan := {
+  eq := recovery.Plan.Insts.CoreCmpPartialEqPlan.eq
+}
+
+/-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Plan}]
+ -/
+@[reducible]
+def recovery.Plan.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq recovery.Plan := {
+}
+
+/-- [rules::recovery::{impl core::cmp::Eq for rules::recovery::Plan}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def recovery.Plan.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : recovery.Plan) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::recovery::{impl core::cmp::Eq for rules::recovery::Plan}]
+ -/
+@[reducible]
+def recovery.Plan.Insts.CoreCmpEq : core.cmp.Eq recovery.Plan := {
+  partialEqInst := recovery.Plan.Insts.CoreCmpPartialEqPlan
+  assert_fields_are_eq := recovery.Plan.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::recovery::plan]:
+
+    Visibility: public -/
+def recovery.plan (files : recovery.Files) : Result recovery.Plan := do
+  let restored ←
+    match files.live.found with
+    | recovery.Found.Absent =>
+      match files.tmp.found with
+      | recovery.Found.Absent =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+      | recovery.Found.Exact => ok recovery.Restored.Tmp
+      | recovery.Found.Cut =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+      | recovery.Found.Damaged =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+    | recovery.Found.Exact => ok recovery.Restored.Nothing
+    | recovery.Found.Cut =>
+      match files.tmp.found with
+      | recovery.Found.Absent =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+      | recovery.Found.Exact => ok recovery.Restored.Tmp
+      | recovery.Found.Cut =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+      | recovery.Found.Damaged =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+    | recovery.Found.Damaged =>
+      match files.tmp.found with
+      | recovery.Found.Absent =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+      | recovery.Found.Exact => ok recovery.Restored.Tmp
+      | recovery.Found.Cut =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+      | recovery.Found.Damaged =>
+        match files.bak.found with
+        | recovery.Found.Absent => ok recovery.Restored.Nothing
+        | recovery.Found.Exact => ok recovery.Restored.Bak
+        | recovery.Found.Cut => ok recovery.Restored.Nothing
+        | recovery.Found.Damaged => ok recovery.Restored.Nothing
+  let (live, b, tmp, bak) ←
+    match restored with
+    | recovery.Restored.Nothing =>
+      ok (files.live.found, files.live.older_than_crash, files.tmp.found,
+        files.bak.found)
+    | recovery.Restored.Tmp =>
+      ok (files.tmp.found, files.tmp.older_than_crash, recovery.Found.Absent,
+        files.bak.found)
+    | recovery.Restored.Bak =>
+      ok (files.bak.found, files.bak.older_than_crash, files.tmp.found,
+        recovery.Found.Absent)
+  let bak1 ←
+    match bak with
+    | recovery.Found.Absent => ok recovery.Leftover.Gone
+    | recovery.Found.Exact => ok recovery.Leftover.SetAside
+    | recovery.Found.Cut => ok recovery.Leftover.SetAside
+    | recovery.Found.Damaged => ok recovery.Leftover.SetAside
+  let crash ←
+    match files.crash with
+    | recovery.Found.Absent => ok recovery.CrashSave.Gone
+    | recovery.Found.Exact =>
+      match live with
+      | recovery.Found.Absent => ok recovery.CrashSave.SetAside
+      | recovery.Found.Exact =>
+        if b
+        then ok recovery.CrashSave.Used
+        else ok recovery.CrashSave.SetAside
+      | recovery.Found.Cut => ok recovery.CrashSave.Used
+      | recovery.Found.Damaged => ok recovery.CrashSave.Used
+    | recovery.Found.Cut => ok recovery.CrashSave.SetAside
+    | recovery.Found.Damaged => ok recovery.CrashSave.SetAside
+  let live1 ←
+    match crash with
+    | recovery.CrashSave.Gone => ok live
+    | recovery.CrashSave.SetAside => ok live
+    | recovery.CrashSave.Used => ok recovery.Found.Exact
+  let tmp1 ←
+    match tmp with
+    | recovery.Found.Absent => ok recovery.Leftover.Gone
+    | recovery.Found.Exact => ok recovery.Leftover.SetAside
+    | recovery.Found.Cut =>
+      match live1 with
+      | recovery.Found.Absent => ok recovery.Leftover.SetAside
+      | recovery.Found.Exact => ok recovery.Leftover.Deleted
+      | recovery.Found.Cut => ok recovery.Leftover.SetAside
+      | recovery.Found.Damaged => ok recovery.Leftover.SetAside
+    | recovery.Found.Damaged =>
+      match live1 with
+      | recovery.Found.Absent => ok recovery.Leftover.SetAside
+      | recovery.Found.Exact => ok recovery.Leftover.Deleted
+      | recovery.Found.Cut => ok recovery.Leftover.SetAside
+      | recovery.Found.Damaged => ok recovery.Leftover.SetAside
+  let outcome ←
+    match live1 with
+    | recovery.Found.Absent =>
+      match files.live.found with
+      | recovery.Found.Absent =>
+        match files.tmp.found with
+        | recovery.Found.Absent =>
+          match files.bak.found with
+          | recovery.Found.Absent => ok recovery.Outcome.Deleted
+          | recovery.Found.Exact => ok recovery.Outcome.Unreadable
+          | recovery.Found.Cut => ok recovery.Outcome.Unreadable
+          | recovery.Found.Damaged => ok recovery.Outcome.Unreadable
+        | recovery.Found.Exact => ok recovery.Outcome.Unreadable
+        | recovery.Found.Cut => ok recovery.Outcome.Unreadable
+        | recovery.Found.Damaged => ok recovery.Outcome.Unreadable
+      | recovery.Found.Exact => ok recovery.Outcome.Unreadable
+      | recovery.Found.Cut => ok recovery.Outcome.Unreadable
+      | recovery.Found.Damaged => ok recovery.Outcome.Unreadable
+    | recovery.Found.Exact => ok recovery.Outcome.Readable
+    | recovery.Found.Cut =>
+      match files.gods with
+      | recovery.Found.Absent => ok recovery.Outcome.Mended
+      | recovery.Found.Exact => ok recovery.Outcome.LeftForOwner
+      | recovery.Found.Cut => ok recovery.Outcome.Mended
+      | recovery.Found.Damaged => ok recovery.Outcome.Mended
+    | recovery.Found.Damaged =>
+      match files.live.found with
+      | recovery.Found.Absent =>
+        match files.tmp.found with
+        | recovery.Found.Absent =>
+          match files.bak.found with
+          | recovery.Found.Absent => ok recovery.Outcome.Deleted
+          | recovery.Found.Exact => ok recovery.Outcome.Unreadable
+          | recovery.Found.Cut => ok recovery.Outcome.Unreadable
+          | recovery.Found.Damaged => ok recovery.Outcome.Unreadable
+        | recovery.Found.Exact => ok recovery.Outcome.Unreadable
+        | recovery.Found.Cut => ok recovery.Outcome.Unreadable
+        | recovery.Found.Damaged => ok recovery.Outcome.Unreadable
+      | recovery.Found.Exact => ok recovery.Outcome.Unreadable
+      | recovery.Found.Cut => ok recovery.Outcome.Unreadable
+      | recovery.Found.Damaged => ok recovery.Outcome.Unreadable
+  match outcome with
+  | recovery.Outcome.Readable =>
+    ok
+      {
+        restored,
+        bak := bak1,
+        crash,
+        tmp := tmp1,
+        outcome := recovery.Outcome.Readable,
+        mended_aside := files.mended
+      }
+  | recovery.Outcome.Mended =>
+    ok
+      {
+        restored,
+        bak := bak1,
+        crash,
+        tmp := tmp1,
+        outcome := recovery.Outcome.Mended,
+        mended_aside := false
+      }
+  | recovery.Outcome.LeftForOwner =>
+    ok
+      {
+        restored,
+        bak := bak1,
+        crash,
+        tmp := tmp1,
+        outcome := recovery.Outcome.LeftForOwner,
+        mended_aside := files.mended
+      }
+  | recovery.Outcome.Unreadable =>
+    ok
+      {
+        restored,
+        bak := bak1,
+        crash,
+        tmp := tmp1,
+        outcome := recovery.Outcome.Unreadable,
+        mended_aside := files.mended
+      }
+  | recovery.Outcome.Deleted =>
+    ok
+      {
+        restored,
+        bak := bak1,
+        crash,
+        tmp := tmp1,
+        outcome := recovery.Outcome.Deleted,
+        mended_aside := files.mended
+      }
 
 /-- [rules::table::{rules::table::Entry<T>}::value]:
 

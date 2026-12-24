@@ -95,6 +95,11 @@ path = "src/bin/telling-driver.rs"
 test = false
 
 [[bin]]
+name = "install-save"
+path = "src/bin/install-save.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false

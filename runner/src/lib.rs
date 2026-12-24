@@ -8,6 +8,7 @@
 //! - [`telnet`]: the client's telnet parser and input encoding, GMCP included;
 //! - [`saves`]: the player-save checker;
 //! - [`mend`]: mending a save that was cut off;
+//! - [`install`]: the files that a save goes through to take the place of the last one;
 //! - [`runtime`]: the runtime directory, its lock and save recovery;
 //! - [`patch`]: strict application of a unified diff to files held in memory;
 //! - [`compile`]: building (or reusing) the patched server binary;
@@ -24,6 +25,7 @@ macro_rules! status {
 
 pub mod compile;
 pub mod error;
+pub mod install;
 pub mod mend;
 pub mod patch;
 pub mod replay;

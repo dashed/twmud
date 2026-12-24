@@ -31,6 +31,8 @@ mod game;
 mod gmcp;
 mod gold;
 mod gone;
+#[cfg(target_os = "linux")]
+mod install;
 mod inventory;
 mod items;
 mod life;

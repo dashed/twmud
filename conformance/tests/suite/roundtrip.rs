@@ -34,14 +34,14 @@ fn seed() -> u64 {
     }
 }
 
-fn load(world: &World, name: &str) -> Save {
+pub fn load(world: &World, name: &str) -> Save {
     let bytes = fs::read(world.save_path(name)).unwrap();
     assert_eq!(tw::saves::check(&bytes), Ok(()), "{name}: tw check-saves");
     Save::decode(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 /// Log every character in and out again, all at the same time.
-fn visit(server: &Server, count: usize) {
+pub fn visit(server: &Server, count: usize) {
     std::thread::scope(|scope| {
         for i in 0..count {
             scope.spawn(move || {
@@ -54,7 +54,7 @@ fn visit(server: &Server, count: usize) {
     });
 }
 
-fn check_updated(before: &Save, after: &Save, who: &str) {
+pub fn check_updated(before: &Save, after: &Save, who: &str) {
     assert!(
         (before.logon..=now()).contains(&after.logon),
         "{who}: logon {}",

@@ -17,7 +17,7 @@
 
 use std::ffi::{CStr, CString, c_char};
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::mem::ManuallyDrop;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,7 @@ use std::process::ExitCode;
 
 use crate::backups;
 use crate::error::{Context, Error, Result};
+use crate::install::Place;
 use crate::repo;
 use crate::runtime::{self, DirLock};
 use crate::saves::{self, Fields};
@@ -122,7 +123,7 @@ impl Character {
 
         let lock = DirLock::acquire(&dir)?;
         serve::report_recovery(&runtime::recover_saves(&dir)?);
-        let path = dir.join("lib/players.d").join(&name[..1]).join(&name);
+        let path = Place::of_player(&dir.join("lib"), &name).name;
         match fs::canonicalize(&path) {
             Ok(real) if real == path && path.is_file() => {}
             Ok(_) => {
@@ -162,23 +163,9 @@ impl Character {
         let backup = backups::copy(&self.dir, &self.name, &self.path)
             .context(format_args!("backing up {}", self.path.display()))?;
 
-        // Written beside the backups, so that a half-written save is never in players.d.
-        let staged = backup.with_file_name(format!("{}.new", self.name));
-        let install = || -> io::Result<()> {
-            let mut file = File::create(&staged)?;
-            file.set_permissions(fs::metadata(&self.path)?.permissions())?;
-            file.write_all(new)?;
-            file.sync_all()?;
-            fs::rename(&staged, &self.path)
-        };
-        if let Err(e) = install() {
-            let _ = fs::remove_file(&staged);
-            return Err(e).context(format_args!("replacing {}", self.path.display()));
-        }
-        // The rename has happened. Failing to flush the directory entry does not undo it.
-        if let Some(folder) = self.path.parent() {
-            let _ = File::open(folder).and_then(|f| f.sync_all());
-        }
+        Place::of_player(&self.dir.join("lib"), &self.name)
+            .install(new)
+            .context(format_args!("replacing {}", self.path.display()))?;
         Ok(backup)
     }
 }

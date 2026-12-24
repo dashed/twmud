@@ -306,6 +306,41 @@ structure handles.Handles (T : Type _) where
   things : table.Table T
   next : Std.U64
 
+/-- Trait declaration: [rules::install::Disk]
+
+    Visibility: public -/
+structure install.Disk (Self : Type _) (Self_Error : Type _) where
+  create : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  write : Self → Slice Std.U8 → Result ((core.result.Result Unit
+    Self_Error) × Self)
+  flush : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  swap : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  flush_folder : Self → Result ((core.result.Result Unit Self_Error) × Self)
+
+/-- [rules::install::Installed]
+
+    Visibility: public -/
+@[reducible]
+def install.Installed := Unit
+
+/-- [rules::install::Step]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.Step where
+| Create : install.Step
+| Write : install.Step
+| Flush : install.Step
+| Swap : install.Step
+| FlushFolder : install.Step
+
+/-- [rules::install::Failed]
+
+    Visibility: public -/
+structure install.Failed (E : Type _) where
+  step : install.Step
+  why : E
+
 /-- [rules::position::Position]
 
     Visibility: public -/
@@ -351,6 +386,83 @@ structure position.Condition where
   hit_points : Std.I32
   paralysed : Bool
   mounted : Bool
+
+/-- [rules::recovery::Found]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive recovery.Found where
+| Absent : recovery.Found
+| Exact : recovery.Found
+| Cut : recovery.Found
+| Damaged : recovery.Found
+
+/-- [rules::recovery::Copy]
+
+    Visibility: public -/
+structure recovery.Copy where
+  found : recovery.Found
+  older_than_crash : Bool
+
+/-- [rules::recovery::Files]
+
+    Visibility: public -/
+structure recovery.Files where
+  live : recovery.Copy
+  tmp : recovery.Copy
+  bak : recovery.Copy
+  crash : recovery.Found
+  gods : recovery.Found
+  mended : Bool
+
+/-- [rules::recovery::Restored]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive recovery.Restored where
+| Nothing : recovery.Restored
+| Tmp : recovery.Restored
+| Bak : recovery.Restored
+
+/-- [rules::recovery::Leftover]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive recovery.Leftover where
+| Gone : recovery.Leftover
+| SetAside : recovery.Leftover
+| Deleted : recovery.Leftover
+
+/-- [rules::recovery::CrashSave]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive recovery.CrashSave where
+| Gone : recovery.CrashSave
+| SetAside : recovery.CrashSave
+| Used : recovery.CrashSave
+
+/-- [rules::recovery::Outcome]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive recovery.Outcome where
+| Readable : recovery.Outcome
+| Mended : recovery.Outcome
+| LeftForOwner : recovery.Outcome
+| Unreadable : recovery.Outcome
+| Deleted : recovery.Outcome
+
+/-- [rules::recovery::Plan]
+
+    Visibility: public -/
+structure recovery.Plan where
+  restored : recovery.Restored
+  bak : recovery.Leftover
+  crash : recovery.CrashSave
+  tmp : recovery.Leftover
+  outcome : recovery.Outcome
+  mended_aside : Bool
 
 /-- [rules::within::Holder]
 
