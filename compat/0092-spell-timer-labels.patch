@@ -1,0 +1,40 @@
+Keep the label of a spell's timer when the spell goes on.
+
+A spell that goes on, such as an inferno, a probe or an enforested room, starts its timer again
+each time that it goes off, some of them in every pulse. `spevent_start` handed in a label each
+time, of which the queue makes a copy, and the copy before it was never freed. The timer keeps its
+label now for as long as the spell lasts.
+
+diff --git a/src/spell_events.c b/src/spell_events.c
+index 0a8bf23..df2abad 100755
+--- a/src/spell_events.c
++++ b/src/spell_events.c
+@@ -25,19 +25,24 @@ void spevent_clear(struct spevent_type *se) {
+ 
+ void spevent_start(struct spevent_type *se) {
+    char buf[80];
+-   
+-   sprintf(buf,"spevent %d", se->type);
++   char *tag = NULL;
++
++   /* One that is started again still has its tag, and the queue would make a new one. */
++   if(!se->timer.tag) {
++      sprintf(buf,"spevent %d", se->type);
++      tag = buf;
++   }
+    
+    if(!se->is_pulse) {
+       event_queue_real((event_t *) se,
+ 		       time(0) + se->duration,
+ 		       (event_func) se->expire_func,
+-		       buf);
++		       tag);
+    } else {
+       event_queue_pulse((event_t *) se,
+ 			(pulse + se->duration)%(PULSE_PER_MUD_HOUR),
+ 			(event_func) se->expire_func,
+-			buf);
++			tag);
+    }
+ }
+ 

@@ -33,7 +33,7 @@ fn beat<H: Heart>(heart: &mut H, unix: i64, mut then: impl FnMut(&mut H, Fired))
     timers
 }
 
-// ---- What patch 0091 mended -----------------------------------------------------------------
+// ---- What patches 0091 and 0092 mended ---------------------------------------------------------
 
 /// A death by one timer takes back the others of whoever died. The one that comes next must not go
 /// off, and those after it must not wait for another hour.
@@ -63,6 +63,13 @@ fn a_timer_that_is_taken_back_does_not_go_off() {
             assert_eq!(heart.waiting(), [vec![6], vec![]], "{kind}, {taken_back:?}");
         }
     }
+}
+
+/// A spell that goes on starts its timer again and again, some of them in every pulse. Its label
+/// was made anew each time, and the old one never given back.
+#[test]
+fn a_spell_that_goes_on_keeps_its_label() {
+    assert_eq!(Cpp::new(program()).labels(100), 1);
 }
 
 /// The same in a game: a room carries a player into a death trap in the very pulse in which their

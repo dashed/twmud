@@ -21,6 +21,8 @@
  *   delay WHO PULSES   the player has to wait before the next command (WAIT_STATE)
  *   stops WHO          the client of this player reads nothing any more,
  *   reads WHO          and now it reads again
+ *   renew TIMES        a spell with a timer starts, and starts it again so many times: answers
+ *                      with how many labels that took (spell_events.c)
  *
  * The answer is `done` if nothing else is said above. The answer to `beat` is what the game is
  * asked for first:
@@ -70,6 +72,7 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone);
 #define main server_main
 #include "main.c"
 #undef main
+#include "spell_events.h"
 #undef gmcp_update
 #undef event_process
 
@@ -325,6 +328,25 @@ static void reads(int who)
         ;
 }
 
+static int renew(int times)
+{
+    struct spevent_type *spell = spevent_new();
+    char *label;
+    int labels = 1;
+
+    spell->is_pulse = 1;
+    spell->duration = 1;
+    spevent_start(spell);
+    for (; times > 0; times--) {
+        label = spell->timer.tag;
+        event_cancel(&spell->timer, 0); /* it goes off */
+        spevent_renew(spell);
+        labels += spell->timer.tag != label;
+    }
+    spevent_destroy(spell);
+    return labels;
+}
+
 /* Do what the lines ask for, until one says this. */
 static void obey(const char *end)
 {
@@ -344,6 +366,10 @@ static void obey(const char *end)
         }
         if (!strcmp(command, "waiting")) {
             print_waiting();
+            continue;
+        }
+        if (!strcmp(command, "renew")) {
+            printf("%d\n", renew(number));
             continue;
         }
         if (!strcmp(command, "queue")) {

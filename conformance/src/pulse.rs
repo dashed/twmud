@@ -64,6 +64,11 @@ impl Cpp {
         Cpp(Program::new(program))
     }
 
+    /// How many labels a spell takes that starts its timer, and starts it again so many times.
+    pub fn labels(&mut self, times: u32) -> i64 {
+        numbers(&self.0.ask(&format!("renew {times}")))[0]
+    }
+
     fn next(&mut self, command: &str) -> Option<Asked> {
         let answer = self.0.ask(command);
         if answer == "over" {
