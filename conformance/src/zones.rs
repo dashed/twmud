@@ -36,7 +36,7 @@ pub struct Script {
 impl Script {
     pub fn new(numbers: &[i64]) -> Script {
         Script {
-            next: numbers.to_vec().into_iter(),
+            next: Vec::from(numbers).into_iter(),
             asked: Vec::new(),
         }
     }
