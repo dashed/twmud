@@ -118,3 +118,15 @@ committed; with the patches applied some of them move by a few lines.
   all text waits (`game::client`), and the connection ends if it waits too long.
 - **The month of the Renegade never comes** (`periodic.c:162, 252, 320`):
   characters would heal faster in month 15, and a year has 12.
+- **A giant weighs 255 pounds at most** (`db.player.c:1260`): the six races of
+  giants are made with 1,500 to 2,200 pounds, and a save has one byte for the
+  weight. What is left is the rest after 256, from 0 to 255: "you are 10' 10"
+  tall, and you weigh 136 lbs". It is so from the first moment in the game,
+  because a new character comes into it out of the save. So giants push others
+  no better than anybody and are pushed as easily (`skills.c:635`), whom they
+  bash or trip is not down for longer (`skills.c:3547`), their shield punch
+  does not hit harder (`skills.c:4776`), and anybody can carry their corpse
+  away. How much they can carry themselves does not depend on it. To mend it
+  takes another format, which older servers cannot read. And the game would
+  have to be balanced for it: with the weight that is meant, the shield punch
+  of a giant of level 50 throws 25 dice of up to 2,000 sides.
