@@ -57,6 +57,14 @@ committed; with the patches applied some of them move by a few lines.
   "(null)" once, which is what the C library writes for it, and nothing ends.
   `who`, `score` and `advance` itself do not use this table. The Rust server
   has the titles up to 126.
+- **Some spells in programs of monsters never come.** `do_cast` refuses every
+  monster without a humanoid shape, and says so only to the monster. So nothing
+  comes of the spells of Thracdanilth (355), the Ravenman Sorcerer (3282) and
+  the Inquisitor (32127), and of a few whom no zone brings. And no spell is
+  called `vamp touch` (`mobprogs/scottish_duncan.prg`), `dispel_magic`
+  (`alkian_master.prg`) or `water breath` (`prophecy/healer.prg`). Mending
+  either makes monsters stronger, so it is for the owner to decide. The Rust
+  server says the misspelt ones when it reads the programs (`Wrong::NoSpell`).
 - **`beg` takes a number from the social before it.** Social 178 in
   `lib/actions` lacks its third number, the lowest position in which it can be
   done to somebody. `boot_social_messages` (`act.social.c:99`) does not look
