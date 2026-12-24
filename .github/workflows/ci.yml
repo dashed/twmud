@@ -4,7 +4,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # A draft shows what is being worked on, and runs nothing. It runs once it is ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +33,7 @@ env:
 jobs:
   rust:
     name: Rust (fmt, clippy, tw tests)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -63,6 +66,7 @@ jobs:
 
   server:
     name: Server on Linux (build, sanitizer build, play)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -102,6 +106,7 @@ jobs:
 
   image:
     name: Container image (build, play)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -144,6 +149,7 @@ jobs:
 
   models:
     name: Models (spock, everystate)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -168,6 +174,7 @@ jobs:
   # What the harnesses in the Rust code say, for every input: see conformance/prove.sh.
   proofs:
     name: Proofs (Kani)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -187,6 +194,7 @@ jobs:
 
   conformance:
     name: Conformance on Linux
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -248,7 +256,7 @@ jobs:
   evidence:
     name: Evidence (what must have run)
     needs: [rust, server, models, proofs, conformance]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

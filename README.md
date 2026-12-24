@@ -518,8 +518,9 @@ latin-1 files are fine.
 ## Continuous integration
 
 GitHub runs [.github/workflows/ci.yml](.github/workflows/ci.yml) on every push
-to `main` and on every pull request, on its Linux machines (Ubuntu 24.04). On
-`main` every run finishes; elsewhere a newer push cancels the run before it.
+to `main` and on every pull request that is no draft, on its Linux machines
+(Ubuntu 24.04). On `main` every run finishes; elsewhere a newer push cancels the
+run before it.
 Five jobs run side by side, and a sixth looks at what they ran:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
