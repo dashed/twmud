@@ -1,0 +1,56 @@
+Let a monster that dies in its turn do nothing more
+
+What a monster does in its turn can be the end of it: its own procedure, a step
+into a room with a script or a trap, or a blow against somebody whose shield
+burns whoever strikes them. mobile_activity asked for that only after the
+programs of the monster. After its procedure the dead monster still had its
+programs run, and the log said that it "is not in not in a valid room". After
+the end of a hunt it went on to look for a way, for somebody to fight and for
+somebody who hears it, and drew random numbers for that.
+
+A hunter and whom it hunts may both be gone after the step that would have
+brought them together. Both are in the room NOWHERE then, which counted as the
+same one, and the dead struck the dead.
+
+MobHunt says now whether the monster has left the game by it, and the procedure
+is asked in the same way. The other steps end the turn anyway.
+
+diff --git a/src/mobact.c b/src/mobact.c
+index 3deace6..e441f85 100755
+--- a/src/mobact.c
++++ b/src/mobact.c
+@@ -167,6 +167,8 @@ void FoundHated (struct char_data *ch, struct char_data *targ)
+   hit (ch, targ, 0);
+ }
+ 
++/* TRUE if ch has left the game by it: a hunter may die where it goes, or by
++   whom it strikes. */
+ int MobHunt(struct char_data *ch)
+ {
+   int res;
+@@ -190,12 +192,16 @@ int MobHunt(struct char_data *ch)
+   if((res = track(ch)) != -1)
+   {
+     go_direction(ch, res, 1);
++    if(ch->gone)
++      return 1;
+     if(vict)
+     {
+       if(vict->in_room == ch->in_room)
+       {
+ 	if(Hates(ch, vict))
+ 	  FoundHated (ch, vict);
++	if(ch->gone)
++	  return 1;
+ 	path_kill(ch->hunt_info);
+ 	ch->hunt_info = 0;
+       }
+@@ -317,7 +323,7 @@ void mobile_activity(struct char_data *ch)
+       REMOVE_BIT(ch->specials.mob_act, ACT_SPEC);
+     } else {
+       STATE1("Calling mob special function: %s", GET_NAME(ch));
+-      if ((*mob_index[ch->nr].func)(ch, 0, 0, "", SPEC_IDLE))
++      if ((*mob_index[ch->nr].func)(ch, 0, 0, "", SPEC_IDLE) || ch->gone)
+ 	return;
+     }
+   }
