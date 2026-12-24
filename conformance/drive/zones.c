@@ -9,6 +9,10 @@
  *                           an item of this kind and level gets a random property (add_random_obj).
  *                           Its name has so many letters, and so many effects are taken
  *
+ *   limits KIND LEVEL       a line for each limit from -3 to 5: whether an item of this kind and level
+ *                           stays (UnderLimit), 100 times for each count of its kind from 0 to 6,
+ *                           first as the server starts and then later
+ *
  * and in a folder with the files of a world
  *
  *   load                    the world, with nobody and nothing in it. What boot_db (db.c) says of
@@ -58,15 +62,12 @@
 
 static time_t the_time = 1, next_time = 1;
 
-/* Whether swap_zone is at work, and not reset_zone. */
-static bool sweeping;
-
 static void note(const char *format, ...);
 static struct char_data *noted_make_mobile(int kind, int type);
-static void noted_char_to_room(struct char_data *ch, room_num room);
+static void noted_char_to_room(const char *by, struct char_data *ch, room_num room);
 static void noted_add_follower(struct char_data *ch, struct char_data *leader, int shadow);
 static void noted_equip_char(struct char_data *ch, struct obj_data *obj, int slot);
-static void noted_extract_obj(struct obj_data *obj);
+static void noted_extract_obj(const char *by, struct obj_data *obj);
 static void noted_purge_char(struct char_data *ch);
 static void noted_send_to_room(const char *text, int room);
 
@@ -77,13 +78,13 @@ static void noted_send_to_room(const char *text, int room);
 #define attack_hit_type attack_hit_type_for_zones
 
 /* Only reset_zone asks for the time here, and it has these two. */
-#define time(out) (sweeping = false, printf("reset %d %d\n", zone, init), the_time)
+#define time(out) (printf("reset %d %d\n", zone, init), the_time)
 #define log_msg(text) note("log %s", text)
 #define make_mobile noted_make_mobile
-#define char_to_room noted_char_to_room
+#define char_to_room(ch, room) noted_char_to_room(__func__, ch, room)
 #define add_follower noted_add_follower
 #define equip_char noted_equip_char
-#define extract_obj noted_extract_obj
+#define extract_obj(obj) noted_extract_obj(__func__, obj)
 #define purge_char noted_purge_char
 #define send_to_room noted_send_to_room
 #include "db.world.c"
@@ -188,9 +189,15 @@ static struct char_data *noted_make_mobile(int kind, int type)
     return mob;
 }
 
-static void noted_char_to_room(struct char_data *ch, room_num room)
+/* A sweep does it, and not a reset. */
+static bool sweeps(const char *function)
 {
-    if (sweeping) note("banishes");
+    return !strcmp(function, "clean_one_room");
+}
+
+static void noted_char_to_room(const char *by, struct char_data *ch, room_num room)
+{
+    if (sweeps(by)) note("banishes");
     else note("arrived %ld", room);
     char_to_room(ch, room);
 }
@@ -219,7 +226,7 @@ static void noted_send_to_char(const char *text, struct char_data *ch)
     int which;
 
     if (!*text) return;
-    for (which = 0; players[which]->character != ch; which++)
+    for (which = 0; !players[which] || players[which]->character != ch; which++)
         ;
     printf("hears %d ", which);
     for (; *text; text++)
@@ -228,9 +235,9 @@ static void noted_send_to_char(const char *text, struct char_data *ch)
     putchar('\n');
 }
 
-static void noted_extract_obj(struct obj_data *obj)
+static void noted_extract_obj(const char *by, struct obj_data *obj)
 {
-    if (sweeping) note("removes %d", obj->item_number < 0 ? -1 : obj_index[obj->item_number].virt);
+    if (sweeps(by)) note("removes %d", obj->item_number < 0 ? -1 : obj_index[obj->item_number].virt);
     extract_obj(obj);
 }
 
@@ -242,7 +249,6 @@ static void noted_purge_char(struct char_data *ch)
 
 static void noted_send_to_room(const char *text, int room)
 {
-    sweeping = true;
     note("cleans %d", room);
     send_to_room(text, room);
 }
@@ -378,6 +384,26 @@ static void property(void)
     print_item(obj);
     printf("drawn %ld\n", drawn);
     free_obj(obj);
+}
+
+static void limits(void)
+{
+    struct index_data kinds[1] = {{0}}, *all = obj_index;
+    int kind = argument(), level = argument(), top = top_of_objt, limit, init, count, i;
+
+    obj_index = kinds;
+    top_of_objt = 0;
+    for (limit = -3; limit <= 5; limit++) {
+        for (init = 1; init >= 0; init--)
+            for (count = 0; count <= 6; count++) {
+                kinds[0].number = count;
+                for (i = 0; i < 100; i++)
+                    putchar(UnderLimit(0, limit, init, level, kind) ? '1' : '0');
+            }
+        putchar('\n');
+    }
+    obj_index = all;
+    top_of_objt = top;
 }
 
 static void load(void)
@@ -528,6 +554,7 @@ static bool obey(char *request)
     if (!strcmp(request, "seed")) begin_seed();
     else if (!strcmp(request, "script")) begin_script();
     else if (!strcmp(request, "property")) property();
+    else if (!strcmp(request, "limits")) limits();
     else if (!strcmp(request, "load")) load();
     else if (!strcmp(request, "time")) next_time = argument();
     else if (!strcmp(request, "start")) start();
@@ -545,6 +572,8 @@ static bool obey(char *request)
     else if (!strcmp(request, "state")) {
         room_iterate((room_iterate_func)print_room, 0);
         print_timers();
+        /* Nothing else shows at once that this generator was asked too often. */
+        printf("next %d\n", number_range(0, 1023));
     }
     else return false;
     return true;
@@ -564,7 +593,6 @@ int main(void)
         char *request = strtok(line, " \n");
 
         noting = request && strcmp(request, "load");
-        sweeping = false;
         if (!request || !obey(request)) {
             fprintf(stderr, "no such request: %s\n", request ? request : "");
             return 2;
