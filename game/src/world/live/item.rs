@@ -6,6 +6,7 @@ use super::super::known::Known;
 use super::super::number::ItemNumber;
 use super::super::template::{Effect, Extra, MOST_EFFECTS};
 use super::super::text::Text;
+use super::kept::Kept;
 
 /// One item in the game. It has everything of its own: two of the same number may differ.
 ///
@@ -35,6 +36,7 @@ pub struct ItemTraits {
     pub effects: [Effect; MOST_EFFECTS],
     /// In the order of the server's list.
     pub extras: Vec<Extra>,
+    pub kept: Kept,
     /// Drawn for each: `tick`, below 200.
     pub beat: u8,
 }
@@ -77,6 +79,7 @@ impl Default for ItemTraits {
             encumbrance: 0,
             effects: [Effect::default(); MOST_EFFECTS],
             extras: Vec::new(),
+            kept: Kept::default(),
             beat: 0,
         }
     }

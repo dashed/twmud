@@ -79,6 +79,20 @@ saves	live	suite	save_faults::a_file_that_is_no_save_does_not_stop_the_start	ok	
 saves	live	suite	save_faults::a_file_with_another_name_is_refused	ok	any
 saves	live	suite	save_faults::an_unknown_item_keeps_its_number	ok	any
 saves	live	suite	save_faults::unalias_leaves_the_others	ok	any
+saves	live	suite	players::a_player_enters_and_leaves_as_in_the_cpp_server	ok	any
+saves	live	suite	players::a_save_gives_back_a_flag	ok	any
+saves	live	suite	players::a_save_is_theirs_whatever_others_see	ok	any
+saves	live	suite	players::an_alias_has_a_word_and_a_line	ok	any
+saves	live	suite	players::an_item_keeps_any_number	ok	any
+saves	live	suite	players::an_item_without_a_name_gets_none	ok	any
+saves	live	suite	players::each_table_is_that_of_the_cpp_server	ok	any
+saves	live	suite	players::hands_hold_what_they_can	ok	any
+saves	live	suite	players::skills_are_those_of_the_classes	ok	any
+saves	live	suite	players::the_first_save_tells_what_the_second_login_hides	ok	any
+saves	live	suite	players::two_logins_change_only_what_they_should	ok	any
+saves	live	suite	players::what_is_in_a_save_still_counts	ok	any
+saves	live	suite	players::what_no_save_keeps_is_lost_with_all_in_it	ok	any
+saves	live	suite	players::who_is_in_no_guild_stays_in_none	ok	any
 saves	live	suite	saved::a_character_is_read_exactly	ok	any
 saves	live	suite	saved::a_note_says_where_the_value_is	ok	any
 saves	live	suite	saved::an_error_says_where_the_file_ends	ok	any
@@ -91,6 +105,7 @@ saves	live	suite	saved::the_cpp_server_treats_each_fault_alike	ok	any
 saves	refused	doc-tests of game	save::writable::Writable - compile fail #1	ok	any
 saves	refused	doc-tests of game	save::writable::Writable - compile fail #2	ok	any
 saves	refused	doc-tests of game	save::writable::Writable - compile fail #3	ok	any
+saves	refused	doc-tests of game	player::enter::enter - compile fail #1	ok	any
 logins	model	spec/logins.spock	any_logins	proved	any
 logins	model	spec/logins.spock	logins	ok	any
 logins	model	spec/logins.spock	bug_saves_what_is_seen	invariant(Character::a_save_has_their_own_numbers)	any
@@ -101,6 +116,7 @@ logins	model	spec/logins.spock	bug_forgets_what_is_inside	step_property(Characte
 logins	model	spec/logins.spock	bug_writes_from_the_end	step_property(Character::a_save_has_the_lists_as_they_are)	any
 logins	model	spec/logins.spock	bug_puts_at_the_end	step_property(Character::a_login_turns_the_lists)	any
 logins	model	spec/logins.spock	bug_costs_an_hour	invariant(Character::two_logins_change_nothing)	any
+logins	trace	suite	players::both_do_what_the_model_of_logins_says	ok	any
 login	model	login	Login.cfg	ok	any
 login	model	login	Original.cfg	invariant(PasswordsStayOutOfLogs)	any
 login	model	login	BrokenMasterPassword.cfg	invariant(PlayersProvedIt)	any

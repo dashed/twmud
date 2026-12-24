@@ -4,10 +4,13 @@ use super::{Note, Reading, Save, TooLong, write};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
 ///
-/// Only this has bytes for a file, and there are two ways to it: a [`Reading`] that is
-/// [exact](Reading::exact), and one whose [losses are accepted](Reading::accept_losses). So whoever has
-/// read a damaged file cannot write what is left of it without the notes in their hands. And there is
-/// no copy of one, which somebody could write later over a newer save.
+/// Only this has bytes for a file, and there are three ways to it: a [`Reading`] that is
+/// [exact](Reading::exact), one whose [losses are accepted](Reading::accept_losses), and a player in
+/// the world, who came into it with one ([`player::save`](crate::player::save)). So whoever has
+/// read a damaged file cannot write what is left of it without the notes in their hands.
+///
+/// There is no copy of one, and [`player::enter`](crate::player::enter) takes it away: while somebody
+/// plays, the world has all that there is of them, and nobody an old save to write over it.
 ///
 /// ```compile_fail,E0423
 /// # let reading = game::save::read(&[]).unwrap();
@@ -27,6 +30,11 @@ use super::{Note, Reading, Save, TooLong, write};
 pub struct Writable(Save);
 
 impl Writable {
+    /// All that the world has of somebody who came into it with their whole save.
+    pub(crate) fn of_the_world(save: Save) -> Writable {
+        Writable(save)
+    }
+
     pub fn save(&self) -> &Save {
         &self.0
     }

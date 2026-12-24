@@ -124,9 +124,14 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 - **Ways around it:** none known in `game::save`: reader and writer go through the file by one
   description, and only a `Writable` has bytes for a file: a save that was read exactly, or whose
-  losses somebody accepted, with the notes in hand. The step from a save to the live character is not
-  there yet; what comes out of the game will have to be a `Writable`, too.
-- **Shown:** Kani proves the lengths and places; generated saves go through both servers.
+  losses somebody accepted, with the notes in hand, or that `game::player` made of somebody in the
+  world. `player::enter` takes the save away, so nobody has an old one while they play, and the name
+  of the file stays with the player, whatever is written into the name that others see. What the
+  compiler does not stop: a new character is made with `World::enter_player`, and so could be a
+  second one of somebody who has a save. Who may come in is for the sessions.
+- **Shown:** Kani proves the lengths and places; generated saves go through both servers, into the
+  game and back. `spec/logins.spock` is proved for any number of items and spells, and spock has both
+  servers do its steps, also one after the other.
 - **Missing:** `read(write(s)) = s` for a save of any size; that `read` ends and never panics,
   whatever the bytes; the way to the live character and back.
 - **Change:** none in `game::save`. The way back from the game gives a `Writable`.

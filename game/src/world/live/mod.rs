@@ -12,19 +12,22 @@ mod arena;
 mod character;
 pub mod due;
 mod item;
+mod kept;
 mod places;
 mod within;
 
+use character::Who;
 use places::Places;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
     About, Buried, Causes, Character, Conditions, Death, Dislikes, EffectsMut, Energy, Feelings,
-    Kind, Life, Money, Newcomer, Reward, Settled, Traits,
+    Kind, Life, Money, Newcomer, Player, Reward, Settled, Traits,
 };
-pub use character::{life, money};
+pub use character::{life, money, player};
 pub use item::{Item, ItemTraits};
+pub use kept::Kept;
 pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place};
 
 pub type RoomId = Id<Room>;
@@ -261,12 +264,13 @@ impl World {
             .get_or_insert_with(|| Rolled::new(template, random));
         let monster = making::monster(template, rolled, random);
         count.in_game += 1;
-        let monster = Character::new(Kind::Monster(template.number), monster);
+        let monster = Character::new(Who::Monster(template.number), monster);
         Ok(enter(&mut self.characters, monster))
     }
 
-    pub fn enter_player(&mut self, player: Newcomer) -> CharacterId {
-        enter(&mut self.characters, Character::new(Kind::Player, player))
+    pub fn enter_player(&mut self, newcomer: Newcomer, player: Player) -> CharacterId {
+        let player = Character::new(Who::Player(Box::new(player)), newcomer);
+        enter(&mut self.characters, player)
     }
 
     /// Takes somebody out of the world: who left, or a monster that is cleaned away. Nothing else
