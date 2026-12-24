@@ -11,9 +11,9 @@ use game::random::Random;
 use game::world::code::Code;
 use game::world::flags::AffectFlags;
 use game::world::live::money::{Coins, MOST, Outside, Purse};
-use game::world::live::{self, Condition, Item, Kind, Newcomer, World};
+use game::world::live::{self, Condition, Item, Kind, Newcomer, STORE, World};
 use game::world::making::{self, Rolled};
-use game::world::number::{PerDirection, RoomNumber};
+use game::world::number::{PerDirection, RoomNumber, ZoneNumber};
 use game::world::template::{
     self, Action, Constant, Definitions, Extra, Files, Function, OldProgram, Room, Script, Shop,
     Table, Target, Trigger, Zone,
@@ -42,7 +42,7 @@ pub(crate) fn body(number: u32) -> String {
 
 /// A world to try things in: rooms enough for a test, two more in two other zones, one kind of item,
 /// and these kinds of monsters, as their file has them. One more is behind them that no test uses,
-/// because no server starts without any.
+/// because no server starts without any. No zone is ever swept.
 pub(crate) fn small(monsters: &str) -> Definitions {
     small_up_to(MORGUE, monsters)
 }
@@ -67,7 +67,7 @@ fn with_rooms(last: usize, monsters: &str, items: &str) -> Definitions {
     for (name, text) in [
         (
             "tinyworld.zon",
-            "#1\nTown~\n999 30 2\nS\n#2\nWood~\n1999 30 2\nS\n#3\nField~\n9999 30 2\nS\n$~\n",
+            "#1\nTown~\n999 30 6\nS\n#2\nWood~\n1999 30 6\nS\n#3\nField~\n9999 30 6\nS\n$~\n",
         ),
         ("tinyworld.wld", &format!("{rooms}$~\n")),
         ("tinyworld.mob", &format!("{monsters}{unused}$~\n")),
@@ -83,6 +83,24 @@ fn with_rooms(last: usize, monsters: &str, items: &str) -> Definitions {
     }
     let loaded = template::load(&files).unwrap_or_else(|e| panic!("{e}"));
     loaded.definitions
+}
+
+/// [`small_up_to`], but these zones sleep as the server starts. The store in which bodies wait is in a
+/// zone of its own, which never sleeps, as that of the game does not.
+pub(crate) fn with_zones_asleep(last_room: usize, monsters: &str, asleep: &[usize]) -> Definitions {
+    let mut small = small_up_to(last_room, monsters);
+    let zones = asleep.iter().map(|zone| zone + 1).max();
+    let zones = small.zones.len().max(zones.unwrap_or(0));
+    let more = small.zones.last().unwrap().clone();
+    small.zones.resize(zones, more);
+    for zone in asleep {
+        small.zones[*zone].can_swap = true;
+    }
+    let store = small.rooms.get_mut(&STORE).expect("a small world has it");
+    store.zone = ZoneNumber(small.zones.len() as u16);
+    small.zones.push(small.zones[0].clone());
+    small.zones.last_mut().unwrap().can_swap = false;
+    small
 }
 
 /// The names of the world's files in `lib`, and of no other.

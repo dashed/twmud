@@ -3,7 +3,8 @@
 use crate::world::live::{Character, CharacterId, ItemId, Place, RoomId, World};
 use crate::world::number::{RoomNumber, ZoneNumber};
 
-/// What the caller has to do before it goes on: until it is done, it is asked for again.
+/// What the caller has to do before it goes on: until it is done, it is asked for again. Only
+/// [`Event::Banishes`] is asked for once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
 pub enum Event {
@@ -16,7 +17,8 @@ pub enum Event {
     Removes(ItemId),
     /// Somebody is still there and goes to the void, room 0: a player without a connection, maybe in
     /// the shape of a monster. That can open the zone of the void, and whoever comes from there to
-    /// the room at that moment goes back with them.
+    /// the room at that moment goes back with them. If they cannot go, because the void is in the zone
+    /// that is swept, they stay, and the zone is reset around them.
     Banishes(CharacterId),
 }
 
@@ -32,9 +34,12 @@ enum Next {
 /// The rooms that are still to be cleared. [`Zones`](super::Zones) has it until it is over.
 #[derive(Debug)]
 pub(super) struct Sweep {
+    zone: ZoneNumber,
     /// The next one is the last here.
     rooms: Vec<RoomId>,
     next: Next,
+    /// Who had to go. So the sweep ends, whoever stays.
+    banished: Vec<CharacterId>,
 }
 
 impl Sweep {
@@ -47,7 +52,16 @@ impl Sweep {
         let mut rooms: Vec<_> = rooms.map(|(id, _)| id).collect();
         rooms.reverse();
         let next = Next::Tell;
-        Sweep { rooms, next }
+        Sweep {
+            zone,
+            rooms,
+            next,
+            banished: Vec::new(),
+        }
+    }
+
+    pub(super) fn zone(&self) -> ZoneNumber {
+        self.zone
     }
 
     pub(super) fn advance(&mut self, world: &World) -> Option<Event> {
@@ -67,9 +81,10 @@ impl Sweep {
                     (item.map(Event::Removes), Next::People)
                 }
                 Next::People => {
-                    let who = world.people(room).next();
-                    if who.is_none() {
-                        self.rooms.pop();
+                    let who = world.people(room).find(|who| !self.banished.contains(who));
+                    match who {
+                        Some(who) => self.banished.push(who),
+                        None => drop(self.rooms.pop()),
                     }
                     (who.map(Event::Banishes), Next::Tell)
                 }

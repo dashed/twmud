@@ -1,7 +1,6 @@
 //! Who reads what: a small land that a test makes, something that is said or done there, and all that
 //! everybody reads of it, in the C++ server (`drive/telling.c`) and in `game::telling`.
 
-use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -30,7 +29,7 @@ use game::world::live::{CharacterId, ItemId, RoomId, Things, World};
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
 use game::world::text::Text;
-use game::zones::Sweeps;
+use game::zones::{Sweeps, wake_for};
 use rules::position::Position;
 use serde_json::Value;
 
@@ -41,6 +40,7 @@ use crate::land::{self, Land, or_none};
 use crate::movement::flag::{ACT_ISNPC, ACT_SHIFTER, CLASS_PALADIN, CLASS_THIEF};
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
 use crate::world::NOW;
+use crate::zones::EmptyZones;
 
 pub const PLR_BRIEF: i64 = 1;
 pub const PLR_CONTINUOUS: i64 = 1 << 1;
@@ -470,10 +470,9 @@ pub struct Ours<'a> {
     scene: &'a Scene,
     pub land: land::Ours<'a>,
     events: Vec<Event>,
-    /// The zones that sleep.
-    swept: BTreeSet<usize>,
     /// Who was away from the keyboard at the beginning, and is back.
     pub(crate) back: Vec<CharacterId>,
+    zones: EmptyZones,
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
     pub calendar: Option<&'a Calendar>,
@@ -492,12 +491,9 @@ impl<'a> Ours<'a> {
         }
         Ours {
             scene,
+            zones: EmptyZones::new(&mut land.world),
             land,
             events: Vec::new(),
-            swept: (scene.land.rooms.iter().enumerate())
-                .filter(|(_, room)| room.is_swept)
-                .map(|(n, room)| room.zone(n))
-                .collect(),
             back: Vec::new(),
             deeds: None,
             calendar: None,
@@ -586,7 +582,9 @@ impl<'a> Ours<'a> {
         }
         for who in [Some(who), mount].into_iter().flatten() {
             let from = self.land.world.room_of(who);
-            let entered = self.land.world.enter(who, self.land.rooms[room]);
+            let to = self.land.rooms[room];
+            wake_for(self, who, to);
+            let entered = self.land.world.enter(who, to);
             assert_eq!(self.arrived(entered.expect("both are there")), from);
         }
         std::mem::take(&mut self.events)
@@ -791,9 +789,8 @@ impl Eyes for Ours<'_> {
 
 impl Sweeps for Ours<'_> {
     fn wake(&mut self, zone: ZoneNumber) {
-        let zone = usize::from(zone.0);
-        if self.swept.remove(&zone) {
-            self.events.push(Event::Wakes(zone));
+        if self.zones.wake(zone, &mut self.land.world) {
+            self.events.push(Event::Wakes(zone.0.into()));
         }
     }
 }

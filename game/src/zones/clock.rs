@@ -18,10 +18,8 @@ pub(super) struct Rules {
 pub(super) enum State {
     /// Its age in hours, since the last reset.
     Grows(i32),
-    /// It has a timer, or is never reset by itself: `ZO_DEAD`.
+    /// It has a timer, or sleeps, or is never reset by itself: `ZO_DEAD`.
     Rests,
-    /// Nobody and nothing is there: `swapped`.
-    Swept,
 }
 
 /// What becomes of a zone that is due.
@@ -36,7 +34,7 @@ impl State {
     /// As the server starts.
     pub fn first(rules: Rules) -> State {
         if rules.can_be_swept {
-            State::Swept
+            State::Rests
         } else {
             State::after_reset(rules)
         }
@@ -64,9 +62,9 @@ impl State {
         }
     }
 
-    /// Its timer has gone off.
-    pub fn when_due(self, rules: Rules, empty: bool) -> Due {
-        if empty && rules.can_be_swept && self != State::Swept {
+    /// Its timer has gone off. `asleep` is whether it has been swept.
+    pub fn when_due(rules: Rules, asleep: bool, empty: bool) -> Due {
+        if empty && rules.can_be_swept && !asleep {
             Due::Sweep
         } else if empty || rules.mode == 2 {
             Due::Reset
@@ -98,8 +96,7 @@ mod proofs {
         kani::cover!(rules.lifespan < 0 && is_due, "a life of less than nothing");
     }
 
-    /// What rests or is swept does not get a second timer, and one that never comes by itself gets
-    /// none.
+    /// What rests does not get a second timer, and one that never comes by itself gets none.
     #[kani::proof]
     fn only_a_zone_that_grows_gets_a_timer() {
         let (rules, state): (Rules, State) = (kani::any(), kani::any());
@@ -121,13 +118,14 @@ mod proofs {
     /// it. A zone in which nobody plays never waits.
     #[kani::proof]
     fn players_are_left_alone() {
-        let (rules, state, empty): (Rules, State, bool) = (kani::any(), kani::any(), kani::any());
-        match state.when_due(rules, empty) {
-            Due::Sweep => assert!(empty && rules.can_be_swept && state != State::Swept),
+        let (rules, asleep, empty): (Rules, bool, bool) = (kani::any(), kani::any(), kani::any());
+        match State::when_due(rules, asleep, empty) {
+            Due::Sweep => assert!(empty && rules.can_be_swept && !asleep),
             Due::Reset => assert!(empty || rules.mode == 2),
             Due::Later => assert!(!empty),
         }
-        kani::cover!(state.when_due(rules, empty) == Due::Sweep, "swept");
-        kani::cover!(state.when_due(rules, empty) == Due::Later, "waits");
+        let due = State::when_due(rules, asleep, empty);
+        kani::cover!(due == Due::Sweep, "swept");
+        kani::cover!(due == Due::Later, "waits");
     }
 }

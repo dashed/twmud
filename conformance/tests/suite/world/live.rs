@@ -9,8 +9,8 @@ use game::random::Random;
 use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{
-    Arena, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove, CharacterId, Full,
-    Gone, Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, World,
+    Arena, CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove,
+    CharacterId, Full, Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, World,
 };
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -142,7 +142,7 @@ fn an_old_handle_does_not_find_the_replacement() {
     // Nobody follows, rides or carries who is gone, or is where they are.
     let town = world.find_room(RoomNumber(1)).unwrap();
     let (old, old_sword) = (holders.timer, holders.wielded);
-    assert_eq!(world.enter(old, town), Err(Gone));
+    assert_eq!(world.enter(old, town), Err(CannotEnter::Gone));
     for (one, other) in [(old, follower), (follower, old)] {
         assert_eq!(world.follow(one, other), Err(CannotFollow::Gone));
         assert_eq!(world.ride(one, other), Err(CannotMount::Gone));
@@ -356,7 +356,7 @@ fn a_number_has_one_room() {
     world.put(sword, Place::Carried(wolf)).unwrap();
     assert_eq!(world.remove_room(id).as_ref(), Ok(&room));
     assert_eq!(world.remove_room(id), Err(CannotRemove::Gone));
-    assert_eq!(world.enter(wolf, id), Err(Gone));
+    assert_eq!(world.enter(wolf, id), Err(CannotEnter::Gone));
     assert_eq!(world.put(sword, Place::Room(id)), Err(CannotPut::Gone));
     assert_eq!(
         (world.find_room(RoomNumber(1)), world.room(id)),

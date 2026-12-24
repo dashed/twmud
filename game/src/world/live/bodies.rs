@@ -57,7 +57,7 @@ use crate::effects::numbers::Numbers;
 use crate::effects::{EffectId, Effects};
 use crate::recovery::amounts;
 use crate::world::flags::MonsterFlags;
-use crate::world::number::RoomNumber;
+use crate::world::number::{RoomNumber, ZoneNumber};
 
 use super::places::Entered;
 use super::within::Within;
@@ -92,6 +92,9 @@ pub enum CannotChange {
     /// They follow somebody, or somebody follows them. All of that ends before they take a shape, and
     /// those who are left read it while everybody still is who they were.
     InCompany,
+    /// Their own body cannot wait in the [`STORE`] before this zone has woken: see
+    /// [`World::sleeps_for`].
+    Asleep(ZoneNumber),
 }
 
 /// Somebody has taken a shape.
@@ -343,14 +346,18 @@ impl World {
         if self.leader(own).is_some() || self.followers(own).next().is_some() {
             return Err(CannotChange::InCompany);
         }
+        let store = self.find_room(STORE);
+        let sleeps = store.and_then(|store| self.sleeps_for(own, store));
+        if let Some(zone) = sleeps {
+            return Err(CannotChange::Asleep(zone));
+        }
         self.goes_into(own, monster)?;
         let effects = self.hand_on(own, monster, Coming::Alive(now));
         if let Some(shape) = self.characters.get_mut(monster) {
             shape.becomes_a_shape_of(&name);
         }
-        let store = self.find_room(STORE);
         let entered = match store {
-            Some(store) => self.enter(own, store).ok(),
+            Some(store) => Some(self.enter(own, store).expect("its zone is awake")),
             None => {
                 self.leave(own);
                 None

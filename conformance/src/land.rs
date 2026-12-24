@@ -18,7 +18,7 @@ use game::world::flags::{
 use game::world::live::player::Player;
 use game::world::live::{
     self, Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Money, Newcomer,
-    OwnFlags, RoomId, Slot, Things, World,
+    OwnFlags, RoomId, STORE, Slot, Things, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Extra, Immunity, Sounds};
@@ -31,7 +31,7 @@ use crate::movement::flag::{
 use crate::places::{Place, give, set_flags, unbound};
 use crate::session::login;
 use crate::shapes::in_shape;
-use crate::world::{NOW, small_up_to};
+use crate::world::{NOW, with_zones_asleep};
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
 
@@ -67,7 +67,8 @@ pub struct Room {
     pub exits: Vec<(Direction, Exit)>,
     pub extras: Vec<Extra>,
     pub zone: u16,
-    /// It has a zone of its own, whatever [`Room::zone`] says, and that was swept.
+    /// It has a zone of its own, whatever [`Room::zone`] says, and that was swept. It does not sleep if
+    /// a mortal player is there.
     pub is_swept: bool,
 }
 
@@ -469,6 +470,13 @@ pub(crate) fn or_none(number: Option<usize>) -> i64 {
     number.map_or(-1, |number| number as i64)
 }
 
+impl Character {
+    /// `IS_PC` and not `IS_IMMORTAL`
+    fn is_mortal_player(&self) -> bool {
+        (self.body & ACT_ISNPC == 0 || self.body & ACT_POLYSELF != 0) && self.trust == 0
+    }
+}
+
 impl Land {
     /// Gives each monster what it has from its kind, so that the server has the same.
     pub fn ask_monsters(&mut self) {
@@ -485,6 +493,20 @@ impl Land {
     /// The number that a room has in the world.
     pub fn number_of(&self, room: usize) -> i64 {
         self.rooms_before + 1 + room as i64
+    }
+
+    /// The rooms whose zone sleeps. The store in which bodies wait never does, as in the game.
+    pub fn asleep(&self) -> impl Iterator<Item = usize> {
+        let swept = self
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, room)| room.is_swept);
+        swept.map(|(n, _)| n).filter(|n| {
+            let mut mortals = self.characters.iter().filter(|who| who.is_mortal_player());
+            let is_store = self.number_of(*n) == STORE.0;
+            !is_store && !mortals.any(|who| who.room == Some(*n))
+        })
     }
 
     /// What a driver is asked for to have it.
@@ -545,7 +567,7 @@ impl Land {
             ask(format!("put {n} {}", item.place));
         }
         // Whoever is there already has not woken it.
-        for (n, _) in self.rooms.iter().enumerate().filter(|(_, is)| is.is_swept) {
+        for n in self.asleep() {
             ask(format!("swept {n}"));
         }
         requests
@@ -617,8 +639,10 @@ impl<'a> Ours<'a> {
             )
         };
         let kinds: String = land.characters.iter().enumerate().map(kind).collect();
+        let asleep = land.asleep().map(|room| land.rooms[room].zone(room));
+        let asleep: Vec<_> = asleep.collect();
         let last_room = land.number_of(land.rooms.len()) as usize;
-        let world = World::new(small_up_to(last_room, &kinds));
+        let world = World::new(with_zones_asleep(last_room, &kinds, &asleep));
         let id = |room| world.find_room(RoomNumber(land.number_of(room)));
         let ids = (0..land.rooms.len()).map(|room| id(room).expect("too many rooms"));
         let ids: Vec<_> = ids.collect();

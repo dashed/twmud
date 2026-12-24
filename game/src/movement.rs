@@ -17,7 +17,7 @@ use crate::skills::Skill;
 use crate::telling::{Act, Attention, Line, Stage, Telling, To};
 use crate::world::code::{ItemKind, Sector};
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
-use crate::world::live::{CharacterId, Condition, Kind, Place, RoomId, World};
+use crate::world::live::{CannotEnter, CharacterId, Condition, Kind, Place, RoomId, World};
 use crate::world::number::{Direction, ZoneNumber};
 use crate::world::template::{Exit, Room};
 use crate::zones::{Sweeps, wake_for};
@@ -652,9 +652,13 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
     if exit.closed && walker.liquid {
         scene.tell(who, b"You seep through the cracks and crevices...\n\r");
     }
-    let mount = scene.world().mount(who);
-    for one in [Some(who), mount].into_iter().flatten() {
-        come_into(scene, one, to);
+    // Whoever cannot come in stays where they are, and has paid for the attempt.
+    come_into(scene, who, to).ok()?;
+    if let Some(mount) = scene.world().mount(who)
+        && come_into(scene, mount, to).is_err()
+    {
+        // The two are in different rooms.
+        scene.world_mut().dismount(who, Position::Standing);
     }
     scene.look(who);
     if there.deadly && !walker.immortal {
@@ -671,14 +675,34 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
     Some(from)
 }
 
-/// Puts somebody into a room, as whoever moves them has to: `char_to_room`. Nothing happens if one
-/// of the two is gone.
+/// Puts somebody into a room, as whoever moves them has to: `char_to_room`. If its zone sleeps, it
+/// wakes for them first.
 ///
 /// Rivers, and rooms that send everybody on, are not here yet: both begin when somebody comes.
-pub fn come_into(scene: &mut impl Scene, who: CharacterId, room: RoomId) {
+///
+/// # Errors
+///
+/// They are where they were. A zone that sleeps even now is a fault of [`Sweeps::wake`]: the log says
+/// so, and nobody asks it again.
+pub fn come_into(
+    scene: &mut impl Scene,
+    who: CharacterId,
+    room: RoomId,
+) -> Result<(), CannotEnter> {
     wake_for(scene, who, room);
-    if let Ok(entered) = scene.world_mut().enter(who, room) {
-        scene.arrived(entered);
+    match scene.world_mut().enter(who, room) {
+        Ok(entered) => {
+            scene.arrived(entered);
+            Ok(())
+        }
+        Err(why) => {
+            if let CannotEnter::Asleep(zone) = why {
+                scene.log(
+                    format!("Zone {} does not wake, and nobody can come in.", zone.0).as_bytes(),
+                );
+            }
+            Err(why)
+        }
     }
 }
 

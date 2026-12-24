@@ -33,7 +33,8 @@ use serde_json::{Map, Value, json};
 use crate::places::{Lowest, bind, give};
 use crate::session::login;
 use crate::shapes::a_warrior_in;
-use crate::world::{NOW, room_number, small};
+use crate::world::{NOW, room_number, with_zones_asleep};
+use crate::zones::EmptyZones;
 
 /// The flags of structs.h that matter here, each with its name there.
 pub mod flag {
@@ -125,7 +126,7 @@ pub struct Land {
     pub mount: Vec<(usize, usize)>,
     /// What a program or a trap does after so many events.
     pub then: Vec<(usize, Then)>,
-    /// The zones that were swept, each once.
+    /// The zones that were swept, each once. One does not sleep if a mortal player is there.
     pub swept: Vec<i64>,
     pub things: Vec<Thing>,
     /// Mazes are looked for, as the server does when it starts.
@@ -304,9 +305,31 @@ impl Character {
             ..Character::default()
         }
     }
+
+    /// No monster has any, and no shape of a player.
+    fn trust(&self) -> i64 {
+        if self.body & ACT_ISNPC == 0 {
+            self.trust
+        } else {
+            0
+        }
+    }
+
+    /// `IS_PC` and not `IS_IMMORTAL`
+    fn is_mortal_player(&self) -> bool {
+        (self.body & ACT_ISNPC == 0 || self.body & ACT_POLYSELF != 0) && self.trust() == 0
+    }
 }
 
 impl Land {
+    /// The zones that sleep.
+    fn asleep(&self) -> impl Iterator<Item = usize> {
+        let mortals = self.characters.iter().filter(|who| who.is_mortal_player());
+        let awake: BTreeSet<_> = mortals.map(|who| self.rooms[who.room].zone).collect();
+        let swept = self.swept.iter().filter(move |zone| !awake.contains(zone));
+        swept.map(|zone| *zone as usize)
+    }
+
     /// The kind of each character, from 1 on, or -1 for a player; and the files of all kinds.
     fn kinds(&self) -> (Vec<i64>, String) {
         let mut kinds = BTreeMap::new();
@@ -376,7 +399,7 @@ impl Land {
             be("body", who.body);
             be("flags", who.flags);
             be("affected", who.affected);
-            be("trust", who.trust);
+            be("trust", who.trust());
             be("all_seeing", who.sees_everybody.into());
             be("invisible", who.invisible);
             be("sees", who.sees);
@@ -428,7 +451,7 @@ impl Land {
                 thing.names
             )
         }));
-        all.extend(self.swept.iter().map(|zone| format!("swept {zone}")));
+        all.extend(self.asleep().map(|zone| format!("swept {zone}")));
         all.extend(self.then.iter().map(|(after, then)| match then {
             Then::Go(who, room) => format!("then {after} go {who} {room}"),
             Then::Gone(who) => format!("then {after} gone {who}"),
@@ -615,8 +638,10 @@ pub(crate) struct Ours<'a> {
     pub(crate) characters: Vec<CharacterId>,
     pub(crate) things: Vec<ItemId>,
     numbers: BTreeMap<CharacterId, usize>,
-    /// The zones that wait for a player.
-    swept: Vec<i64>,
+    zones: EmptyZones,
+    /// Otherwise a zone sleeps on, whoever comes: a fault that must be noticed.
+    wakes: bool,
+    log: Vec<String>,
     in_mazes: BTreeSet<RoomId>,
     mover: usize,
     pub(crate) events: Vec<Event>,
@@ -651,7 +676,9 @@ fn hunts(world: &mut World, who: CharacterId) {
 
 fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
     let (_, monsters) = land.kinds();
-    let mut world = World::new(small(&monsters));
+    let asleep: Vec<_> = land.asleep().collect();
+    let last_room = room_number(land.rooms.len()).0 as usize;
+    let mut world = World::new(with_zones_asleep(last_room, &monsters, &asleep));
     let rooms = (0..land.rooms.len()).map(|room| world.find_room(room_number(room)).unwrap());
     let rooms: Vec<_> = rooms.collect();
     for (room, id) in land.rooms.iter().zip(&rooms) {
@@ -692,7 +719,11 @@ impl Character {
         assert!(!is_monster || self.drunk == 0, "no monster gets drunk");
         let id = match is_monster {
             true => world.new_monster(kind, NOW, &mut Lowest).unwrap(),
-            false => world.enter_player(login("Walker"), self.newcomer(), Player::default()),
+            false => {
+                let mut player = Player::default();
+                player.rank.trust = self.trust as i8;
+                world.enter_player(login("Walker"), self.newcomer(), player)
+            }
         };
         if is_monster && self.body & flag::ACT_POLYSELF != 0 {
             a_warrior_in(world, id, self.level as u8);
@@ -839,11 +870,13 @@ impl<'a> Ours<'a> {
                 true => mazes(&world),
                 false => BTreeSet::new(),
             },
+            zones: EmptyZones::new(&mut world),
+            wakes: true,
+            log: Vec::new(),
             world,
             rooms,
             numbers: characters.iter().copied().zip(0..).collect(),
             characters,
-            swept: land.swept.clone(),
             mover,
             events: Vec::new(),
         }
@@ -861,7 +894,11 @@ impl<'a> Ours<'a> {
                 _ if *after != number => {}
                 Then::Go(who, room) => {
                     let (who, room) = (self.characters[who], self.rooms[room]);
-                    // Nobody goes who is gone. What fades by this is not part of the walk.
+                    // Nobody goes who is gone. What fades by this, and which zone wakes, is not part
+                    // of the walk.
+                    if let Some(zone) = self.world.sleeps_for(who, room) {
+                        self.zones.wake(zone, &mut self.world);
+                    }
                     let _ = self.world.enter(who, room);
                 }
                 Then::Gone(who) => self.gone(self.characters[who]),
@@ -949,7 +986,7 @@ impl View for Ours<'_> {
     fn rank(&self, who: CharacterId) -> Rank {
         let who = &self.land.characters[self.number(who)];
         Rank {
-            trust: who.trust as i32,
+            trust: who.trust() as i32,
             sees_everybody: who.sees_everybody,
             unseen_below: who.invisible as i32,
             sees_unseen: who.sees as i32,
@@ -983,11 +1020,9 @@ impl Sweeps for Ours<'_> {
         };
         let people = self.characters.iter().zip(&self.land.characters);
         let there = people.filter(has_come).count();
-        let zone = i64::from(zone.0);
-        if let Some(place) = self.swept.iter().position(|swept| *swept == zone) {
-            self.swept.remove(place);
+        if !self.wakes || self.zones.wake(zone, &mut self.world) {
             // No program moves or ends somebody here: they are between two rooms.
-            self.events.push(Event::Wake(zone, there));
+            self.events.push(Event::Wake(zone.0.into(), there));
         }
     }
 }
@@ -1092,8 +1127,9 @@ impl Connections for Ours<'_> {
         unreachable!("nobody watches");
     }
 
-    fn log(&mut self, _: &[u8]) {
-        unreachable!("nothing here is for the log");
+    fn log(&mut self, text: &[u8]) {
+        assert!(!self.wakes, "nothing here is for the log");
+        self.log.push(String::from_utf8(text.to_vec()).unwrap());
     }
 }
 
@@ -1106,6 +1142,23 @@ pub fn walked(land: &Land, who: usize, way: usize) -> Walked {
         after: ours.after(),
         events: ours.events,
     }
+}
+
+/// The same in a game where no zone wakes, with what its log says.
+pub fn walked_to_a_zone_that_sleeps_on(
+    land: &Land,
+    who: usize,
+    way: usize,
+) -> (Walked, Vec<String>) {
+    let mut ours = Ours::new(land, who);
+    ours.wakes = false;
+    let who = ours.characters[who];
+    walk(&mut ours, who, Direction::ALL[way]);
+    let walked = Walked {
+        after: ours.after(),
+        events: ours.events,
+    };
+    (walked, ours.log)
 }
 
 /// `game::sight`.

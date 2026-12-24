@@ -147,6 +147,7 @@ static void done(void)
 
 static void told_reset(int zone, int)
 {
+    zone_table[zone].swapped = 0;
     if (by_program) return;
     int there = 0;
     for (int i = 0; i < characters; i++) {
@@ -155,7 +156,6 @@ static void told_reset(int zone, int)
     }
     event("wake", 0);
     printf(",%d,%d]", zone, there);
-    zone_table[zone].swapped = 0;
     events++; /* and nothing comes of it: somebody is between two rooms */
 }
 

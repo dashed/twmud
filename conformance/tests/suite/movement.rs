@@ -9,6 +9,7 @@ use conformance::compile::{Build, driver};
 use conformance::movement::flag::*;
 use conformance::movement::{
     Character, Event, Fate, Land, Leads, Room, Server, Then, Walked, Way, in_mazes, sights, walked,
+    walked_to_a_zone_that_sleeps_on,
 };
 use conformance::repo;
 use conformance::session::{Game, hex};
@@ -122,6 +123,44 @@ fn a_leader_who_dies_of_a_greeting_ends_no_server() {
     land.then = vec![(place_of(&alive, "greet", 0), Then::Gone(2))];
     let walked = both(&mut server, &land, 0, NORTH);
     assert_eq!(walked.after.people, [vec![], vec![1, 3, 0, 4]]);
+}
+
+// ---- A zone that does not wake -------------------------------------------------------------
+
+/// That is a fault of the game. Whoever wants to go there asks once, pays, and stays where they are.
+#[test]
+fn nobody_comes_into_a_zone_that_sleeps_on() {
+    let mut land = street_and_house();
+    land.rooms[1].zone = 1;
+    land.swept = vec![1];
+    land.characters = vec![Character::new(0); 2];
+    land.follow = vec![(1, 0)];
+    let asked = |walked: &Walked| {
+        let asks = |event: &&Event| matches!(event, Event::Wake(1, _));
+        walked.events.iter().filter(asks).count()
+    };
+    let moves = |walked: &Walked, who: usize| walked.after.characters[who].as_ref().unwrap().moves;
+
+    let came = both(&mut Server::new(program()), &land, 0, NORTH);
+    let (stayed, log) = walked_to_a_zone_that_sleeps_on(&land, 0, NORTH);
+    assert_eq!(came.after.people, [vec![], vec![1, 0]]);
+    assert_eq!(stayed.after.people, [vec![1, 0], vec![]]);
+    assert_eq!((asked(&came), asked(&stayed)), (1, 1));
+    assert!(moves(&stayed, 0) < 100);
+    assert_eq!(moves(&stayed, 0), moves(&came, 0));
+    assert_eq!(moves(&stayed, 1), 100);
+    assert_eq!(log, ["Zone 1 does not wake, and nobody can come in."]);
+
+    // A god wakes nobody and comes in, but not the player whose shape they ride.
+    land.characters[0].trust = 9;
+    land.characters[1].body = ACT_ISNPC | ACT_POLYSELF;
+    land.characters[1].kind = 1;
+    land.follow = Vec::new();
+    land.mount = vec![(0, 1)];
+    let (parted, log) = walked_to_a_zone_that_sleeps_on(&land, 0, NORTH);
+    assert_eq!(parted.after.people, [vec![1], vec![0]]);
+    assert_eq!(parted.after.characters[0].as_ref().unwrap().mount, None);
+    assert_eq!(log.len(), 1);
 }
 
 // ---- What patch 0142 mended ----------------------------------------------------------------
@@ -453,7 +492,7 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
     };
     let who = usize::from(land.characters.len() > 1 && g.bool_with(0.3));
     let way = g.int(0..=5);
-    if g.bool_with(0.85) {
+    if g.bool_with(0.95) {
         something_seldom(g, &mut land, who, way);
     }
     (land, who, way)
@@ -472,8 +511,8 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
     walker.affected &= !AFF_CHARM;
     walker.moves = 1000;
     let kind = *g.pick(&[
-        0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4, 5, 5, 5, 6, 6, 7, 8, 9, 10, 10, 11, 11, 11,
-        12, 13, 13, 13, 14, 14, 15, 16, 17,
+        0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 9, 10, 10,
+        11, 11, 11, 12, 13, 13, 13, 14, 14, 15, 16, 17, 18, 18, 18,
     ]);
     let mounted = kind <= 3 && land.characters.len() > 1 && g.bool_with(0.8);
     if mounted {
@@ -606,6 +645,18 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
             walker.has_boat = true;
             there.sector = Sector::WaterNoSwim as usize;
             there.flags = INDOORS;
+        }
+        // Nobody plays where they go, and what belongs there comes back before they do.
+        18 => {
+            walker.trust = 0;
+            for other in &mut land.characters {
+                other.room = room;
+            }
+            for other in &mut land.rooms {
+                other.zone = 0;
+            }
+            land.rooms[to].zone = 1;
+            land.swept = vec![1];
         }
         // A herd follows, and some of them hide, or have another name than their kind.
         _ => {

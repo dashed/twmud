@@ -11,6 +11,7 @@ use crate::calendar::UnixTime;
 use crate::random::Random;
 
 mod arena;
+mod asleep;
 mod away;
 mod bodies;
 mod character;
@@ -23,6 +24,7 @@ mod places;
 pub mod trail;
 mod within;
 
+use asleep::Asleep;
 use away::Away;
 use bodies::Bodies;
 use character::Who;
@@ -46,7 +48,8 @@ pub use perishing::{Perishing, Wear};
 pub(crate) use places::Faded;
 pub use places::Things;
 pub use places::{
-    CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Gone, Here, Left, Light, Place,
+    CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Gone, Here, Left,
+    Light, Place,
 };
 
 pub type RoomId = Id<Room>;
@@ -73,6 +76,7 @@ pub struct World {
     things: Arena<Item>,
     places: Places,
     bodies: Bodies,
+    asleep: Asleep,
     /// Which items count for the save of each player who has left.
     away: Away,
     fights: Fights,
@@ -163,7 +167,7 @@ fn enter<T>(arena: &mut Arena<T>, value: T) -> Id<T> {
 }
 
 impl World {
-    /// A world with all its rooms, and with nobody and nothing in it.
+    /// A world with all its rooms, and with nobody and nothing in it. Each zone sleeps that can.
     pub fn new(definitions: Definitions) -> World {
         let limit = |kind| definitions.limit(kind);
         let monsters = definitions.monsters.clone();
@@ -171,6 +175,7 @@ impl World {
         let items = definitions.items.clone();
         let items = Kinds::new(items, |number| limit(Target::Item(number)));
         let mut world = World {
+            asleep: Asleep::at_the_start(&definitions.zones),
             zones: definitions.zones,
             shops: definitions.shops,
             programs: definitions.programs,
