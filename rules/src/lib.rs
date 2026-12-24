@@ -1,15 +1,27 @@
-//! The rules of the game, ported from the C++ server one at a time.
+//! The rules of the game that everything else rests on.
 //!
-//! A rule decides, and does nothing else: it gets all that it depends on as values, and
-//! answers with a value. It does not know the server's structures, says nothing to a player
-//! and changes nothing. Whoever calls it does that, and turns the server's numbers into the
-//! types here, or refuses them.
+//! There are two kinds. A **rule on values**, such as [`position`], is ported from the C++ server:
+//! it gets all that it depends on, and answers with a value. The server has it decide when it is
+//! built with `tw build --rules rust`, through `bridge/`, and by itself still uses its own. It must
+//! answer as the C++ function that it names does, which the tests in `conformance/` check by
+//! calling both, and by playing on both servers.
 //!
-//! The server has these rules decide when it is built with `tw build --rules rust`, through
-//! `bridge/`, and by itself still uses its own. Each must answer as the C++ function that it names
-//! does, which the tests in `conformance/` check by calling both, and by playing on both servers.
+//! A **core** owns something that must never be wrong: [`table`], [`handles`] and [`within`]. Its
+//! fields are private, so nothing goes around it. `game` gives it types and whatever is
+//! convenient, and has no second copy.
+//!
+//! What is here is proved for every input: with Kani where it is about a few numbers, and in Lean
+//! where there is no largest size (`proofs/`). So it is plain Rust, which the tools can read: no
+//! closures, no iterators, no unsafe code.
 
 #![no_std]
 #![forbid(unsafe_code)]
+// `Option::map` needs a closure.
+#![allow(clippy::manual_map)]
 
+extern crate alloc;
+
+pub mod handles;
 pub mod position;
+pub mod table;
+pub mod within;
