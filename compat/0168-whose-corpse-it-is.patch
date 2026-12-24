@@ -1,0 +1,189 @@
+Know whose corpse it is before it is raised or sampled.
+
+Three things ended the server for everybody:
+
+- "resurrection" on a corpse that belongs to the world. A bloated corpse
+  floats in the river (room 8160), and there are eight more. A cleric can cast
+  it from level 21. A corpse that the clone spell made did the same.
+- "resurrection" on the corpse of a monster with a number above 32767. The
+  corpse kept the number in 16 bits, so that no such monster was found.
+- "sample" on a corpse that belongs to the world. A shifter can from level 30.
+
+Whose corpse it is, was read from value[2]. But there the samples are counted,
+and an item of the world has the number of its key there. So after one sample
+the corpse of a monster was that of a player. Whoever took something out of it,
+and every monster that eats corpses, deleted corpsedata.dat. That file keeps the
+corpse of the player who died last, with all that they had, for the next start.
+"resurrection" deleted it too, before it looked for whom to raise and ended the
+server, so that this player lost everything.
+
+whose_corpse() says it now, by the number of the monster and the name of the
+player, and all ask it. An item of the world and a copy are nobody's: nobody
+raises or samples them.
+
+"shift" took everything with a 4 in value[3] for a sample: whips, because that
+is their kind, and a potion with that spell. Whoever dropped a snake headed
+whip could become a fire elemental. Only what "sample" made is one.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2060,8 +2060,14 @@
+ 
+   if (IS_CORPSE(obj))
+   {
+-    if (obj->char_vnum) {	/* corpse is a npc */
+-      victim = make_mobile(obj->char_vnum, VIRTUAL);
++    if (whose_corpse(obj) == CORPSE_OF_NOBODY) {
++      send_to_char("That's doesn't appear to be a real pc.\n\r", ch);
++    } else if (obj->char_vnum) {	/* corpse is a npc */
++      if (!(victim = make_mobile(obj->char_vnum, VIRTUAL))) {
++	send_to_char("This spell is experiencing technical difficulty.\n\r",
++		     ch);
++	return;
++      }
+ 
+       if(!IS_GOD(ch))
+       {
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -5135,6 +5135,11 @@
+       send_to_char("You can only get samples from corpses.\n\r",ch);
+       return;
+     }
++  if (whose_corpse(corpse) == CORPSE_OF_NOBODY)
++    {
++      send_to_char("There seems to be no more good samples on this corpse.\n\r",ch);
++      return;
++    }
+ 
+   if ( ((GET_LEVEL(ch, SHIFTER_LEVEL_IND) < 40) &&
+ 	(corpse->obj_flags.value[2] > 2)) ||
+@@ -5174,7 +5179,7 @@
+ 
+   charge_mana(ch, SKILL_SAMPLE, TRUE);
+ 
+-  if (!(sample = make_object(544,VIRTUAL|NORAND)))
++  if (!(sample = make_object(VOBJ_SAMPLE,VIRTUAL|NORAND)))
+     {
+       send_to_char("Sorry, I cannot seem to make a sample.\n\r",ch);
+       log_msg("Sample: Couldn't find object 544.");
+@@ -5331,7 +5336,7 @@
+     return;
+   }
+ 
+-  if (!(IS_CORPSE(corpse) || (corpse->obj_flags.value[3] == SAMPLE_CORPSE))) {
++  if (!(IS_CORPSE(corpse) || is_sample(corpse))) {
+     send_to_char("That's not a corpse.\n\r", ch);
+     return;
+   }
+@@ -5344,7 +5349,7 @@
+     return;
+   }
+ 
+-  if (corpse->obj_flags.value[3] == SAMPLE_CORPSE)
++  if (is_sample(corpse))
+     mob=make_mobile(corpse->obj_flags.value[2], VIRTUAL);
+   else
+     mob=make_mobile(corpse->char_vnum,VIRTUAL);
+@@ -5367,7 +5372,7 @@
+     return;
+   }
+ 
+-  if ((corpse->obj_flags.value[3]!= SAMPLE_CORPSE) && (corpse->obj_flags.value[2] >= 3))
++  if (!is_sample(corpse) && (corpse->obj_flags.value[2] >= 3))
+     {
+       send_to_char("It seems that you cannot find enough material to shift into.\n\r",ch);
+       extract_char(mob);
+@@ -7078,7 +7083,8 @@
+   }
+ 
+   for(obj=real_roomp(as->caster->in_room)->contents; obj; obj=obj->next_content) {
+-    if(IS_NPC_CORPSE(obj)) {
++    /* What somebody left who died, as long as it is no player's. */
++    if(IS_CORPSE(obj) && !IS_PC_CORPSE(obj) && obj->obj_flags.value[2] > 0) {
+       toclean[cleancount] = obj;
+       typeclean[cleancount] = 1;
+       cleancount++;
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -438,7 +438,7 @@
+ 	affected[MAX_OBJ_AFFECT];	/* Which abilities in PC to change  */
+ 
+     struct char_data *killer;		/* for use with corpses */
+-    sh_int char_vnum;			/* for ressurection     */
++    int char_vnum;			/* the monster of a corpse, or 0 */
+     sstring_t* name;			/* Title of object :get etc.        */
+     sstring_t* description ;		/* When in room                     */
+     sstring_t* short_description;	/* when worn/carry/in cont.         */
+@@ -867,6 +867,7 @@
+ #define PC_CORPSE 2
+ #define UNDEAD_CORPSE 3
+ #define SAMPLE_CORPSE 4
++#define VOBJ_SAMPLE 544		/* the item that a sample is made of */
+ #define SCRAP_ITEM 5
+ #define HEAD_ITEM 6
+ #define MAX_NPC_CORPSE_TIME 5
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2111,6 +2111,25 @@
+ }
+ 
+ 
++enum whose_corpse whose_corpse(struct obj_data* obj)
++{
++    if(!IS_CORPSE(obj))
++	return NO_CORPSE;
++    if(obj->char_vnum)
++	return CORPSE_OF_MONSTER;
++    return obj->char_name ? CORPSE_OF_PLAYER : CORPSE_OF_NOBODY;
++}
++
++/* A sample that do_sample took from a corpse.  value[3] alone does not say it:
++   it is the kind of a weapon, or the last spell of a potion.  Nor does the
++   type, which a save does not give back. */
++int is_sample(struct obj_data* obj)
++{
++    return obj->item_number >= 0 &&
++	obj_index[obj->item_number].virt == VOBJ_SAMPLE &&
++	obj->obj_flags.value[3] == SAMPLE_CORPSE;
++}
++
+ void ObjFromCorpse( struct obj_data *c)
+ {
+   struct obj_data *jj, *next_thing;
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -81,6 +81,10 @@
+ int CountFollowers(struct char_data* ch);
+ struct time_info_data mud_time_passed(time_t t2, time_t t1);
+ int can_wear_test(struct char_data *ch, struct obj_data *obj);
++/* An item of the world that is called a corpse is nobody's, and so is a copy. */
++enum whose_corpse { NO_CORPSE, CORPSE_OF_NOBODY, CORPSE_OF_MONSTER, CORPSE_OF_PLAYER };
++enum whose_corpse whose_corpse(struct obj_data* obj);
++int is_sample(struct obj_data* obj);
+ void ObjFromCorpse(struct obj_data* c);
+ void gain_exp_regardless(struct char_data* ch, int gain, int clss);
+ void gain_exp(struct char_data* ch, int gain);
+diff --git a/src/utils.h b/src/utils.h
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -314,11 +314,9 @@
+ 			(obj)->obj_flags.value[2] && \
+ 			isname("carcass", OBJ_NAME(obj)))
+ 
+-#define IS_PC_CORPSE(obj) ((IS_CORPSE(obj)) && \
+-                           ((obj)->obj_flags.value[2] == PC_CORPSE))
+-
+-#define IS_NPC_CORPSE(obj) ((IS_CORPSE(obj)) && \
+-                            ((obj)->obj_flags.value[2] == NPC_CORPSE))
++/* Whose corpse it is, value[2] does not say: sampling counts there, and for
++   an item of the world it is the number of a key.  See whose_corpse(). */
++#define IS_PC_CORPSE(obj) (whose_corpse(obj) == CORPSE_OF_PLAYER)
+ 
+ #define EXIT(ch, door)  (real_roomp((ch)->in_room)->dir_option[door])
+ 

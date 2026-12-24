@@ -553,6 +553,156 @@ fn a_druid_of_a_high_level_can_brew() {
     world.delete();
 }
 
+/// The corpse of a player that the server keeps for its next start. This one is made up.
+fn keep_a_corpse(world: &World) -> std::path::PathBuf {
+    let kept = world.lib().join("corpsedata.dat");
+    fs::write(&kept, "of somebody else").unwrap();
+    kept
+}
+
+/// Repeats a command that can fail by chance, until it says one of `ends`.
+fn until(client: &mut Client, command: &str, ends: &[&str]) -> String {
+    let mut said = String::new();
+    for _ in 0..40 {
+        said = shown(client, command);
+        if ends.iter().any(|end| said.contains(end)) {
+            return said;
+        }
+    }
+    panic!("{command}: none of {ends:?}, but {said}")
+}
+
+/// Somebody of these levels who knows all skills and spells well, and has what they cost.
+fn skilled(save: &mut Save, class: i16, levels: std::ops::Range<usize>, level: u8) {
+    save.class = class;
+    save.level = [0; 16];
+    save.level[levels].fill(level);
+    save.max_level = save.level;
+    save.abilities = [18; 7];
+    save.conditions = [0, 24, 24];
+    save.skills = vec![(95, 1); 350];
+    (save.points.max_hit, save.points.hit) = (900, 900);
+    (save.points.max_mana, save.points.mana) = (9_000, 9_000);
+}
+
+/// The items of the shipped world that are called corpses were nobody, and neither was a copy that
+/// the clone spell made. Whoever tried to raise one ended the server, and before that it had deleted
+/// the corpse of a player that it kept for the next start. The same came of a monster whose number
+/// does not fit in 16 bits.
+#[test]
+fn only_who_has_lived_can_be_raised() {
+    const RIVER: i32 = 8160; // with a bloated corpse, from the start
+    const NOBODY: &str = "That's doesn't appear to be a real pc.";
+    const CORPSES: [i32; 9] = [6049, 6824, 8020, 9490, 21101, 21102, 22038, 30200, 30205];
+    let world = quiet_world("raise");
+    person(&world, "propriver", |save| {
+        let cleric = Class::Cleric as usize;
+        skilled(save, 1 << cleric, cleric..cleric + 1, 21);
+        save.home = RIVER;
+        save.in_room = RIVER;
+    });
+    person(&world, MORTAL, |save| {
+        let cleric = Class::Cleric as usize;
+        skilled(save, 1 << cleric, cleric..cleric + 1, 50);
+        save.points.gold = 1_000_000;
+    });
+    god(&world);
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let kept = keep_a_corpse(&world);
+
+    let mut cleric = enter(&server, "propriver");
+    until(&mut cleric, "cast 'resurrection' corpse", &[NOBODY]);
+
+    let mut god = enter(&server, GOD);
+    let mut cleric = enter(&server, MORTAL);
+    for number in CORPSES {
+        for command in ["purge", &format!("load obj {number}"), "drop corpse"] {
+            shown(&mut god, command);
+        }
+        until(&mut cleric, "cast 'resurrection' corpse", &[NOBODY]);
+    }
+    assert!(kept.exists(), "the corpse of a player is gone");
+
+    for command in ["purge", "load mob 35006", "slay mouse"] {
+        shown(&mut god, command);
+    }
+    const LIES_THERE: &str = "The corpse of a baby mouse is lying here.";
+    let mut seen = shown(&mut cleric, "look");
+    assert!(seen.contains(LIES_THERE), "{seen}");
+    for _ in 0..40 {
+        if !seen.contains(LIES_THERE) {
+            break;
+        }
+        shown(&mut cleric, "cast 'resurrection' corpse");
+        seen = shown(&mut cleric, "look");
+    }
+    assert!(!seen.contains("corpse") && seen.contains("mouse"), "{seen}");
+    drop(server);
+    world.shows_commands("game::only_who_has_lived_can_be_raised");
+    world.delete();
+}
+
+/// Sampling counts where the server looked for whose corpse it is. So after one sample the corpse of
+/// a monster was that of a player, and whoever took something out of it deleted the corpse of a
+/// player that the server kept for its next start. Whoever sampled nobody's corpse ended the server,
+/// and any weapon of kind 4 passed for a sample, of the monster that has the number of its damage.
+#[test]
+fn a_sample_is_of_a_monster_and_leaves_it_one() {
+    const WHIP: i32 = 5102;
+    let world = quiet_world("sample");
+    person(&world, MORTAL, |save| skilled(save, 0x7ff, 0..11, 50));
+    god(&world);
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let kept = keep_a_corpse(&world);
+    let mut god = enter(&server, GOD);
+    let mut shifter = enter(&server, MORTAL);
+
+    // Only the first sample made it a player's, whether it went well or not.
+    let mut wafer = false;
+    for _ in 0..40 {
+        for command in ["purge", "load mob 3065", "slay beggar"] {
+            shown(&mut god, command);
+        }
+        wafer |= shown(&mut shifter, "sample corpse").contains("a clean wafer");
+        let got = shown(&mut shifter, "get all corpse");
+        assert!(got.contains("There was"), "{got}");
+        assert!(kept.exists(), "the corpse of a player is gone");
+        if wafer {
+            break;
+        }
+    }
+    assert!(wafer, "40 samples have failed");
+    let seen = shown(&mut shifter, "look");
+    assert!(seen.contains("The corpse of a beggar"), "{seen}");
+    shifter.send("aura decompose");
+    shifter.expect("breaks down all of the dead matter");
+    let seen = shown(&mut shifter, "look");
+    assert!(!seen.contains("The corpse of a beggar"), "{seen}");
+
+    for command in ["purge", &format!("load obj {WHIP}"), "drop whip"] {
+        shown(&mut god, command);
+    }
+    let shifted = shown(&mut shifter, "shift whip");
+    assert!(shifted.contains("That's not a corpse."), "{shifted}");
+
+    for command in ["purge", "load obj 8020", "drop corpse"] {
+        shown(&mut god, command);
+    }
+    let sampled = shown(&mut shifter, "sample corpse");
+    assert!(sampled.contains("no more good samples"), "{sampled}");
+
+    // What was cut out of the beggar is still a sample after another login.
+    shifter.leave();
+    let mut shifter = enter(&server, MORTAL);
+    shown(&mut shifter, "drop sample");
+    until(&mut shifter, "shift sample", &["shifting!", "not powerful"]);
+    drop(server);
+    world.shows_commands("game::a_sample_is_of_a_monster_and_leaves_it_one");
+    world.delete();
+}
+
 /// Before a crash save the server tries whether the disk has room, and must not damage its own
 /// memory by that.
 #[test]

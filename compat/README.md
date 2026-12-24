@@ -145,3 +145,5 @@ committed; with the patches applied some of them move by a few lines.
   takes another format, which older servers cannot read. And the game would
   have to be balanced for it: with the weight that is meant, the shield punch
   of a giant of level 50 throws 25 dice of up to 2,000 sides.
+- **`animate dead` and `possession` raise a corpse that belongs to the world**
+  (`magic.c:3955, 4021`), as they never ask whose it is. Only read, not tried.
