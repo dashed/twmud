@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::sweep::{ARENA, KNOWN_UNDEFINED, QUIET_ROOM, edit, quiet_world};
 use conformance::compile::Build;
-use conformance::playable::{PASSWORD, character, named};
+use conformance::playable::{PASSWORD, character, item, named};
 use conformance::save::{Object, Save};
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
@@ -621,4 +621,171 @@ fn an_alias_works_and_goes_whatever_its_word() {
     }
     server.stop();
     world.delete();
+}
+
+const HEARER: &str = "prophearer";
+
+/// A god, a mortal who sees no colours and one who does, in one room of a server that has the
+/// sanitizers, and what each of them types. Everything that `scene` says and all that the sanitizers
+/// saw is a problem.
+fn three_in_a_room(
+    test: &str,
+    change: impl Fn(&mut Save, &mut Save),
+    scene: impl FnOnce(&mut Client, &mut Client, &mut Client) -> Vec<String>,
+) {
+    const COLORS: i32 = 1 << 12; // PLR_COLOR
+    let world = quiet_world("codes");
+    god(&world);
+    let mut people = [MORTAL, HEARER].map(|name| {
+        person(&world, name, |_| {});
+        Save::decode(&fs::read(world.save_path(name)).unwrap()).unwrap()
+    });
+    let [mortal, hearer] = &mut people;
+    (mortal.flags, hearer.flags) = (0, COLORS);
+    change(mortal, hearer);
+    for (name, save) in [MORTAL, HEARER].iter().zip(&people) {
+        fs::write(world.save_path(name), save.encode()).unwrap();
+    }
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let [mut god, mut mortal, mut hearer] = [GOD, MORTAL, HEARER].map(|n| enter(&server, n));
+    let mut problems = scene(&mut god, &mut mortal, &mut hearer);
+    drop(server);
+    problems.extend(new_reports(&world));
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands(test);
+    world.delete();
+}
+
+/// A problem, unless `wanted` is in what was `seen`.
+fn lacks(wanted: &str, seen: &str) -> Option<String> {
+    (!seen.contains(wanted)).then(|| format!("no {wanted:?} in {seen:?}"))
+}
+
+/// Somebody who typed a `$` and a letter in an order made the server look for a person or an item
+/// that is not there, and that ended it for everybody. What is typed is only text now, and a code
+/// for what is not there means nothing, whoever wrote it.
+#[test]
+fn a_code_for_what_is_not_there_is_shown_as_typed() {
+    let scene = |god: &mut Client, mortal: &mut Client, hearer: &mut Client| {
+        const ITEMS: &str = "$o $O $p $P $a $A $T $F";
+        let typed = &format!("say $n $m $s $e $N $M $S $E {ITEMS} $x 5$");
+        let mut problems = Vec::new();
+
+        shown(mortal, &format!("order followers {typed}"));
+        let order = format!("Propmortal issues the order '{typed}'.");
+        problems.extend(lacks(&order, &shown(hearer, "")));
+
+        shown(god, &format!("force {MORTAL} {typed}"));
+        let told = format!("Propgod has forced you to '{typed}'.");
+        problems.extend(lacks(&told, &shown(mortal, "")));
+
+        // Each `$` takes the room of two until it is shown, and two are shown as one.
+        let line = |start: &str| format!("{start}{}", "$".repeat((254 - start.len()) / 2 * 2));
+        let start = format!("force {MORTAL} say ");
+        shown(god, &line(&start));
+        let told = "$".repeat((254 - start.len()) / 2);
+        let told = format!("Propgod has forced you to 'say {told}'.");
+        problems.extend(lacks(&told, &shown(mortal, "")));
+
+        // The title of a message on a board, which nobody has written on yet.
+        shown(god, "load obj 3096");
+        shown(god, "drop board");
+        mortal.send(format!("write {ITEMS}, $N by $n"));
+        mortal.expect("Write your message.");
+        mortal.send("@");
+        shown(mortal, "read 1");
+        let title = format!("Propmortal/  {ITEMS}, $N by $n.");
+        problems.extend(lacks(&title, &shown(hearer, "")));
+
+        // A program's texts do have codes: this is the text of nobody, and then of somebody.
+        shown(god, "load mob 545");
+        let codes = "she: $n, nobody: $N $M $S $E";
+        shown(god, &format!("force chryseis mpsend here {codes} {ITEMS}"));
+        let seen = format!("She: Chryseis, slave of Agamemnon, nobody: $N $M $S $E {ITEMS}");
+        problems.extend(lacks(&seen, &shown(hearer, "")));
+        let send = format!("mpsend char {HEARER} for $N: {ITEMS}");
+        shown(god, &format!("force chryseis {send}"));
+        let seen = format!("For Prophearer: {ITEMS}");
+        problems.extend(lacks(&seen, &shown(hearer, "")));
+        problems
+    };
+    let test = "game::a_code_for_what_is_not_there_is_shown_as_typed";
+    three_in_a_room(test, |_, _| {}, scene);
+}
+
+/// One `$` at the end of what is read, or a `$C` without its colour, made the server read on in
+/// whatever comes after that in memory.
+#[test]
+fn a_text_that_ends_in_a_dollar_ends_there() {
+    let change = |mortal: &mut Save, hearer: &mut Save| {
+        // Behind a text of fewer than some 24 bytes there is room, with zeros in it.
+        mortal.description = b"Whatever you want to buy, it costs 5$".to_vec();
+        hearer.description = b"Whatever you have read, mind the end$C".to_vec();
+    };
+    let scene = |_: &mut Client, mortal: &mut Client, hearer: &mut Client| {
+        let mut problems = Vec::new();
+        for reader in [mortal, hearer] {
+            let after = |name: &str| format!("look {name}");
+            let costs = shown(reader, &after(MORTAL));
+            problems.extend(lacks("it costs 5$", &costs));
+            let end = shown(reader, &after(HEARER));
+            problems.extend(lacks("mind the end", &end));
+        }
+        problems
+    };
+    three_in_a_room(
+        "game::a_text_that_ends_in_a_dollar_ends_there",
+        change,
+        scene,
+    );
+}
+
+/// There was no end to how long a line becomes when each `$n` in it stands for a name, nor to the
+/// first word of an item's name.
+#[test]
+fn names_make_no_line_longer_than_there_is_room_for() {
+    const LONG: &str = "The Avatar of the antipaladin god Tempest"; // No monster's is longer.
+    let change = |mortal: &mut Save, _: &mut Save| {
+        let mut pie = item(0, -1);
+        pie.type_flag = 19; // ITEM_FOOD
+        pie.name = [&[b'x'; 150][..], b" pie"].concat();
+        let mut harp = item(1, 17); // HOLD
+        harp.vnum = 32_312; // An instrument, by which a bard can suggest something.
+        mortal.objects = vec![pie, harp];
+        mortal.class = 0x7ff;
+        mortal.level[..11].fill(40);
+        mortal.max_level = mortal.level;
+        mortal.skills = vec![(100, 0); 250];
+        (mortal.points.mana, mortal.points.max_mana) = (5_000, 5_000);
+    };
+    let scene = |god: &mut Client, mortal: &mut Client, hearer: &mut Client| {
+        let mut problems = Vec::new();
+        problems.extend(lacks("You taste the xxx", &shown(mortal, "taste pie")));
+
+        // A program's text, in which they do stand for names.
+        shown(god, "load mob 545");
+        shown(god, &format!("string char chryseis short {LONG}"));
+        let codes = "$n".repeat(110);
+        shown(god, &format!("force chryseis mpsend here {codes}"));
+        problems.extend(lacks(&LONG.repeat(90), &shown(hearer, "")));
+
+        // What a mortal types, in which they do not. Now and then, she does not listen.
+        let said = format!("say {}", "$N".repeat(110));
+        let persuaded = (0..20).any(|_| {
+            let answer = shown(mortal, &format!("suggest chryseis {said}"));
+            answer.contains(&format!("{LONG} is persuaded."))
+        });
+        if !persuaded {
+            problems.push(format!("she never listened: {}", mortal.transcript()));
+        }
+        let suggested = format!("Propmortal has suggested that {LONG} should '{said}'.");
+        problems.extend(lacks(&suggested, &shown(hearer, "")));
+        problems
+    };
+    let test = "game::names_make_no_line_longer_than_there_is_room_for";
+    three_in_a_room(test, change, scene);
 }

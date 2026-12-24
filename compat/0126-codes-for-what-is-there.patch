@@ -1,0 +1,478 @@
+Take what somebody types for text, and no code for what is not there.
+
+act() puts names into the game's own sentences: `$n` is who does it, `$N` to
+whom, `$p` with what. Some of its sentences hold what somebody typed, and
+nothing told their `$` from the game's. "order followers say $N", which any
+mortal can type, looked for the name of nobody, and that ended the server
+for everybody if somebody else was in the room. So did "force somebody say
+$o". What a bard suggests, the word after "junk" and the title of a message
+on a board, which stays there, went the same way.
+
+These go through escape() now, as what is said, asked and told already did,
+and are shown as they were typed.
+
+So that the next sentence cannot end the server when this is forgotten,
+act() no longer takes its last argument for whatever a code says: a person
+for an item, or for a text. It knows which of them it was given, and a code
+for something else, or for what is not there, stands for itself. A program
+of a monster no longer gets a text where it expects a person or an item.
+
+Three more things that a text could do:
+
+- A `$` at its end, or a `$C` without its colour, hid the end of the text:
+  act() and format_string() read on in whatever came after it in memory, and
+  copied that, too. Players write their own description.
+- Every `$n` grows to a name, and nobody counted. A line of 250 characters
+  in which nearly all are codes for a name of 41, as the longest monster
+  has, wrote past the 4,096 bytes that there are. It is cut now.
+- fname() writes the first word of a name into 100 bytes, however long the
+  word is. A god or a clan's shop can give an item any name.
+
+diff --git a/src/act.offensive.c b/src/act.offensive.c
+--- a/src/act.offensive.c
++++ b/src/act.offensive.c
+@@ -246,7 +246,7 @@
+ 	 return;
+       }
+       
+-      sprintf(buf, "$N orders you to '%s'", message);
++      sprintf(buf, "$N orders you to '%s'", escape(message));
+       act(buf, FALSE, victim, 0, ch, TO_CHAR);
+       act("$n gives $N an order.", FALSE, ch, 0, victim, TO_ROOM);
+       
+@@ -284,7 +284,7 @@
+ 	 command_interpreter(victim, message, 1);
+       }
+    } else {/* This is order "followers" */
+-      sprintf(buf, "$n issues the order '%s'.", message);
++      sprintf(buf, "$n issues the order '%s'.", escape(message));
+       act(buf, FALSE, ch, 0, victim, TO_ROOM);
+       
+       org_room = ch->in_room;
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -177,14 +177,14 @@
+ 	count++;
+       } else {
+ 	if (count > 1) {
+-	  sprintf(buf, "You junk %s (%d).\n\r", arg, count);
++	  sprintf(buf, "You junk %s (%d).\n\r", escape(arg), count);
+ 	  act(buf, 1, ch, 0, 0, TO_CHAR);
+-	  sprintf(buf, "$n junks %s.\n\r", arg);
++	  sprintf(buf, "$n junks %s.\n\r", escape(arg));
+ 	  act(buf, 1, ch, 0, 0, TO_ROOM);
+ 	} else if (count == 1) {
+-	  sprintf(buf, "You junk %s \n\r", arg);
++	  sprintf(buf, "You junk %s \n\r", escape(arg));
+ 	  act(buf, 1, ch, 0, 0, TO_CHAR);
+-	  sprintf(buf, "$n junks %s.\n\r", arg);
++	  sprintf(buf, "$n junks %s.\n\r", escape(arg));
+ 	  act(buf, 1, ch, 0, 0, TO_ROOM);
+ 	} else {
+ 	  send_to_char("You don't have anything like that\n\r", ch);
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -848,7 +848,7 @@
+ 		    SEND_TO_Q(argument, d);
+ 		    SEND_TO_Q("\n\r", d);
+ 		    sprintf(buf, "do_auth: $n sent $N '%s'",
+-			    argument);
++			    escape(argument));
+ 		    act(buf, TRUE, ch, 0, d->character, TO_LOG);
+ 		}
+ 		else if(flag == NEWBIE_START)
+@@ -3704,7 +3704,7 @@
+ {
+     struct descriptor_data *i;
+     struct char_data *vict;
+-    char name[MAX_INPUT_LENGTH], to_force[MAX_INPUT_LENGTH], buf[MAX_INPUT_LENGTH+40];
++    char name[MAX_INPUT_LENGTH], to_force[MAX_INPUT_LENGTH], buf[2*MAX_INPUT_LENGTH+40];
+ 
+     if (IS_NPC(ch) && (cmd != 0))
+ 	return;
+@@ -3733,7 +3733,7 @@
+ 				}
+ 			    else  /* if (TRUST(ch)... */
+ 				{
+-				    sprintf(buf, "$n has forced you to '%s'.", to_force);
++				    sprintf(buf, "$n has forced you to '%s'.", escape(to_force));
+ 				    act(buf, FALSE, ch, 0, vict, TO_VICT);
+ 				    send_to_char("Ok.\n\r", ch);
+ 				    command_interpreter(vict, to_force, 1);
+@@ -3753,7 +3753,7 @@
+ 						break;
+ 					    if (TRUST(ch) <= TRUST(vict))
+ 						break;
+-					    sprintf(buf, "$n has forced you to '%s'.", to_force);
++					    sprintf(buf, "$n has forced you to '%s'.", escape(to_force));
+ 					    act(buf, FALSE, ch, 0, vict, TO_VICT);
+ 					    command_interpreter(vict, to_force, 1);
+ 					}
+@@ -3774,7 +3774,7 @@
+ 					if (TRUST(ch) <= TRUST(vict))
+ 					    ;
+ 					else {
+-					    sprintf(buf, "$n has forced you to '%s'.", to_force);
++					    sprintf(buf, "$n has forced you to '%s'.", escape(to_force));
+ 					    act(buf, FALSE, ch, 0, vict, TO_VICT);
+ 					    command_interpreter(vict, to_force, 1);
+ 					}
+diff --git a/src/board.c b/src/board.c
+--- a/src/board.c
++++ b/src/board.c
+@@ -417,7 +417,7 @@
+ 
+ int board_display_msg(struct char_data *ch, char *arg, struct Board *b) 
+ {
+-    char buf[512], number[MAX_INPUT_LENGTH], buffer[MAX_STRING_LENGTH];
++    char buf[2*MAX_INPUT_LENGTH+40], number[MAX_INPUT_LENGTH], buffer[MAX_STRING_LENGTH];
+     int msg;
+   
+     one_argument(arg, number);
+@@ -444,7 +444,7 @@
+     }
+   
+     sprintf(buf, "$n reads message %d titled : %s.",
+-	    msg, b->head[msg - 1]);
++	    msg, escape(b->head[msg - 1]));
+     act(buf, TRUE, ch, 0, 0, TO_ROOM); 
+   
+     /* Bad news */
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -1071,50 +1071,57 @@
+ /* Code Modified by Jan Vandenbos (Min) (c) 1996 to support ANSI Color Codes */
+ /* All right reserved */
+ 
++/* What comes after the text that expand_act writes: ANSI_NORMAL, "\n\r" */
++#define ACT_END 8
++
++/* buf has room for MAX_STRING_LENGTH.  The text may hold what a player typed:
++   a code for what is not there stands for itself, and what is too long is cut. */
+ void expand_act(struct char_data* to, const char* str, char* buf,
+-		struct char_data* ch, struct obj_data* obj, void* vict_obj,
+-		int* colorset) {
++		struct char_data* ch, struct obj_data* obj,
++		const act_other &other, int* colorset) {
+   const char* strp;
+   char* point;
+-  char* i;
++  char* end = buf + MAX_STRING_LENGTH - ACT_END;
++  const char* i;
+   char itmp[4];
+   
+   *colorset = 0; /* no colour set */
+ 
+   for (strp = str, point = buf ; *strp ; strp++) {
+     if (*strp == '$') {
++      i = 0;
+       switch(*++strp) {
+       case 'n': i = PERS(ch, to); 
+ 	break;
+-      case 'N': i = PERS((struct char_data *) vict_obj, to); 
++      case 'N': if (other.who) i = PERS(other.who, to);
+ 	break;
+       case 'm': i = HMHR(ch); 
+ 	break;
+-      case 'M': i = HMHR((struct char_data *) vict_obj); 
++      case 'M': if (other.who) i = HMHR(other.who);
+ 	break;
+       case 's': i = HSHR(ch); 
+ 	break;
+-      case 'S': i = HSHR((struct char_data *) vict_obj); 
++      case 'S': if (other.who) i = HSHR(other.who);
+ 	break;
+       case 'e': i = HSSH(ch); 
+ 	break;
+-      case 'E': i = HSSH((struct char_data *) vict_obj); 
++      case 'E': if (other.who) i = HSSH(other.who);
+ 	break;
+-      case 'o': i = OBJN(obj, to); 
++      case 'o': if (obj) i = OBJN(obj, to);
+ 	break;
+-      case 'O': i = OBJN((struct obj_data *) vict_obj, to); 
++      case 'O': if (other.what) i = OBJN(other.what, to);
+ 	break;
+-      case 'p': i = OBJS(obj, to); 
++      case 'p': if (obj) i = OBJS(obj, to);
+ 	break;
+-      case 'P': i = OBJS((struct obj_data *) vict_obj, to); 
++      case 'P': if (other.what) i = OBJS(other.what, to);
+ 	break;
+-      case 'a': i = SANA(obj); 
++      case 'a': if (obj) i = SANA(obj);
+ 	break;
+-      case 'A': i = SANA((struct obj_data *) vict_obj); 
++      case 'A': if (other.what) i = SANA(other.what);
+ 	break;
+-      case 'T': i = (char *) vict_obj; 
++      case 'T': i = other.text;
+ 	break;
+-      case 'F': i = fname((char *) vict_obj); 
++      case 'F': i = fname(other.text);
+ 	break;
+       case '$': i = "$"; 
+ 	break;
+@@ -1182,25 +1189,19 @@
+ 	 else
+ 	   i = "" ; /* sea above */
+ 	break;
+-      default:
+-	{
+-#ifdef JANWORK
+-	  char buf[MAX_STRING_LENGTH];
+-	  sprintf(buf, "Illegal $-code to act(): %c", *strp);
+-	  log_msg(buf);
+-	  log_msg(str);
+-	  i = "";
+-#endif
+-	  sprintf(itmp,"$%c",*strp);
+-	  i = itmp;
+-	}
+-	break;
+       }
+-      
+-      while(*i)
++
++      if (!i) {
++	sprintf(itmp,"$%c",*strp);
++	i = itmp;
++      }
++      if (!*strp)	/* the text ends within the code */
++	strp--;
++
++      while(*i && point < end)
+ 	*point++ = *i++;
+     }
+-    else
++    else if (point < end)
+ #define HAS_ACTPROG(ch)		(IS_NPC(ch) && \
+ 				 (mob_index[(ch)->nr].progtypes & ACT_PROG))
+ 
+@@ -1213,8 +1214,8 @@
+ }
+ 
+ void act_to_char(struct char_data* to, const char* str, int hide_invisible,
+-		 struct char_data* ch, struct obj_data* obj, void* vict_obj,
+-		 int felt)
++		 struct char_data* ch, struct obj_data* obj,
++		 const act_other &other, int felt)
+ {
+     char buf[MAX_STRING_LENGTH];
+     char newtext[MAX_STRING_LENGTH*8];
+@@ -1225,7 +1226,7 @@
+        (!AWAKE(to) && !(felt && to->desc)) || IS_WRITING(to))
+ 	return;
+     
+-    expand_act(to, str, buf, ch, obj, vict_obj, &colorset);
++    expand_act(to, str, buf, ch, obj, other, &colorset);
+ 
+     /* the color SAFETY set */
+     if (colorset) /* color was set (only set if CheckColor was true) */
+@@ -1239,11 +1240,12 @@
+     }
+ 
+     if (MOBTrigger && AWAKE(to))
+-      mprog_act_trigger(buf, to, ch, obj, vict_obj);
++      mprog_act_trigger(buf, to, ch, obj,
++			other.who ? (void*) other.who : (void*) other.what);
+ }
+ 
+ void act(const char *str, int hide_invisible, struct char_data *ch,
+-	 struct obj_data *obj, void *vict_obj, int type)
++	 struct obj_data *obj, const act_other &other, int type)
+ {
+     struct room_data* rp;
+     struct char_data* to;
+@@ -1253,21 +1255,21 @@
+     if(!str || !*str)
+ 	return;
+     
+-    if(ch == (struct char_data*) vict_obj)
++    if(ch == other.who)
+     {
+ 	if(type & (ACT_TO_CHAR|ACT_TO_VICT))
+-	    act_to_char(ch, str, hide_invisible, ch, obj, vict_obj,
++	    act_to_char(ch, str, hide_invisible, ch, obj, other,
+ 			type & ACT_FELT);
+     }
+     else
+     {
+ 	if(type & ACT_TO_CHAR)
+-	    act_to_char(ch, str, hide_invisible, ch, obj, vict_obj,
++	    act_to_char(ch, str, hide_invisible, ch, obj, other,
+ 			type & ACT_FELT);
+ 
+ 	if(type & ACT_TO_VICT)
+-	    act_to_char((struct char_data*) vict_obj, str, hide_invisible,
+-			ch, obj, vict_obj, type & ACT_FELT);
++	    act_to_char(other.who, str, hide_invisible,
++			ch, obj, other, type & ACT_FELT);
+     }
+ 
+     if(type & ACT_TO_ROOM)
+@@ -1281,8 +1283,8 @@
+ 	}
+ 	for(to = rp->people ; to ; to = to->next_in_room)
+ 	{
+-	    if((to != ch) && (to != (struct char_data*) vict_obj))
+-		act_to_char(to, str, hide_invisible, ch, obj, vict_obj);
++	    if((to != ch) && (to != other.who))
++		act_to_char(to, str, hide_invisible, ch, obj, other);
+ 	}
+     }
+ 
+@@ -1303,7 +1305,7 @@
+ 	    {
+ 		/* exclude char and victim, they've already seen it if
+ 		   appropriate */
+-		if((to == ch) || (to == (struct char_data*) vict_obj))
++		if((to == ch) || (to == other.who))
+ 		    continue;
+ 
+ 		/* exclude room, it's already been done if appropriate */
+@@ -1323,13 +1325,13 @@
+ 		continue;
+ 	    
+ 	    /* if we got this far, they might as well see it */
+-	    act_to_char(to, str, hide_invisible, ch, obj, vict_obj);
++	    act_to_char(to, str, hide_invisible, ch, obj, other);
+ 	}
+ 	END_AITER(c_iter);
+     }
+ 
+     if(type & ACT_TO_LOG) {
+-	expand_act(ch, str, buf, ch, obj, vict_obj, &colorset);
++	expand_act(ch, str, buf, ch, obj, other, &colorset);
+ 	if (colorset) /* see above example */
+ 	  strcat(buf,ANSI_NORMAL);
+ 	slog(buf);
+@@ -1714,6 +1716,8 @@
+ 	}
+ 	break;
+       }
++      if (!*strp)	/* the text ends within the code */
++	strp--;
+       
+       while(*i)
+ 	*point++ = *i++;
+diff --git a/src/comm.h b/src/comm.h
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -19,11 +19,26 @@
+                      struct obj_data *obj1, struct obj_data *obj2,
+                      const char *mess, byte mess_type, bool hide);
+ 
++/* Whom or what an act() is about, beside ch and obj: a person, an item, a text
++   or nothing.  It knows which, so that no code in a text can take one of them
++   for another. */
++struct act_other {
++  struct char_data *who;	/* $N $M $S $E */
++  struct obj_data *what;	/* $O $P $A */
++  const char *text;		/* $T $F */
++
++  act_other(struct char_data *person) : who(person), what(0), text(0) {}
++  act_other(struct obj_data *item) : who(0), what(item), text(0) {}
++  act_other(const char *words) : who(0), what(0), text(words) {}
++  act_other(int) : who(0), what(0), text(0) {}		/* 0 */
++  act_other(long) : who(0), what(0), text(0) {}		/* NULL */
++};
++
+ void act(const char *str, int hide_invisible, struct char_data *ch,
+-	 struct obj_data *obj, void *vict_obj, int type);
++	 struct obj_data *obj, const act_other &other, int type);
+ void act_to_char(struct char_data* to, const char* str, int hide_invisible,
+-		 struct char_data* ch, struct obj_data* obj, void* vict_obj,
+-		 int felt = FALSE);
++		 struct char_data* ch, struct obj_data* obj,
++		 const act_other &other, int felt = FALSE);
+ 
+ 
+ #define ACT_TO_CHAR		1
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -6208,7 +6208,7 @@
+   struct command_info* suggest_cmd;
+   struct char_data *vict;
+   char name[MAX_INPUT_LENGTH], to_force[MAX_INPUT_LENGTH],
+-    buf[MAX_INPUT_LENGTH+40],buf2[MAX_INPUT_LENGTH+40];
++    buf[2*MAX_INPUT_LENGTH+40],buf2[MAX_INPUT_LENGTH+40];
+   int itr=0;
+   int suggest_array[278]={1,2,3,4,5,6,7,8,9,17,18,19,22,23,24,25,26,27,
+ 			  28,29,30,31,32,33,34,35,36,37,40,42,43,44,45,46,49,53,75,83,84,86,
+@@ -6302,12 +6302,12 @@
+ 	send_to_char("No-one by that name here..\n\r", ch);
+       else
+ 	{
+-	  sprintf(buf, "$n has suggested that you '%s'.",to_force);
++	  sprintf(buf, "$n has suggested that you '%s'.",escape(to_force));
+ 	  act(buf, FALSE, ch, 0, vict, TO_VICT);
+ 	  send_to_char("Ok.\n\r", ch);
+ 	  command_interpreter(vict, to_force, 1);
+ 	  act("$N is persuaded.",FALSE,ch,0,vict,TO_CHAR);
+-	  sprintf(buf,"$n has suggested that $N should '%s'.",to_force);
++	  sprintf(buf,"$n has suggested that $N should '%s'.",escape(to_force));
+ 	  act(buf,TRUE,ch,0,vict,TO_ROOM);
+ 	}
+     }
+diff --git a/src/spec_utils.c b/src/spec_utils.c
+--- a/src/spec_utils.c
++++ b/src/spec_utils.c
+@@ -132,15 +132,16 @@
+ 	return;
+ 
+     case 'e' :
+-	act(cmd+1, FALSE, npc, (struct obj_data*) *thing, *thing, TO_ROOM);
++	act(cmd+1, FALSE, npc, (struct obj_data*) *thing,
++	    (struct char_data*) *thing, TO_ROOM);
+ 	break;
+ 
+     case 'E' :
+-	act(cmd+1, FALSE, npc, 0, *thing, TO_VICT);
++	act(cmd+1, FALSE, npc, 0, (struct char_data*) *thing, TO_VICT);
+ 	break;
+ 
+     case 'B' :
+-	act(cmd+1, FALSE, npc, 0, *thing, TO_NOTVICT);
++	act(cmd+1, FALSE, npc, 0, (struct char_data*) *thing, TO_NOTVICT);
+ 	break;
+ 
+     case 'm' :
+diff --git a/src/util_str.c b/src/util_str.c
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -275,7 +275,7 @@
+   return 1;
+ }
+ 
+-char *fname(char *namelist)
++char *fname(const char *namelist)
+ {
+   static char holder[100];
+   register char *point;
+@@ -283,7 +283,8 @@
+   if (!namelist)
+     return NULL;
+ 
+-  for (point = holder; isalpha(*namelist); namelist++, point++)
++  for (point = holder; isalpha(*namelist) &&
++       point < holder + sizeof(holder) - 1; namelist++, point++)
+     *point = *namelist;
+   
+   *point = '\0';
+diff --git a/src/util_str.h b/src/util_str.h
+--- a/src/util_str.h
++++ b/src/util_str.h
+@@ -17,7 +17,7 @@
+ char* escape(const char* src);
+ int get_number(char** name);
+ int isname(const char *str, const char *namelist);
+-char *fname(char *namelist);
++char *fname(const char *namelist);
+ int split_string(char *str, char *sep, char **argv);
+ void split_last(const char* src, char* first, char* last);
+ char* one_argument(const char* src, char* buffer);
