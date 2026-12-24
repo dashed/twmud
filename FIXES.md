@@ -35,6 +35,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | When a blow or a trap stunned or killed you, everybody in the room read so except you: the text stopped, or the menu came up without a word. Lightning that killed and a spell that paralyzed were as silent. | You read what hit you, and "You're stunned.", "You are mortally wounded." or "You are dead!" as well, also of blows that hit you while you lie there. | [0079](compat/0079-tell-the-fallen.patch) |
 | The line editor did not do what `help lineeditor` says: `.d`, `.i` and `.r` without a number took the first line and not the last, `.l 4` showed all lines from the fourth on, and `.r 2 3 apples` lost the third line and the 3. | It does. | [0100](compat/0100-line-editor.patch) |
 | Whoever died while writing on a board could not use the menu: each choice went onto the board as another line, until an `@`. The board was blocked for everybody until the next start of the server. After a long text that was not read to its end, the first command in the next game was lost. | Whoever leaves the game is done with writing and reading. What is on the board stays, and others can write. | [0101](compat/0101-stop-writing.patch) |
+| A player whom a god denied could log in again at once and play on, as long as the body was still in the game. One whom a god had deleted with `meteor` was back with everything once the game saved the body that was left behind. | Both stay away. | [0102](compat/0102-gods-verdicts.patch) |
 
 ## Characters and items that could be lost
 

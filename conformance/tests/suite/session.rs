@@ -2,7 +2,7 @@
 //! controls which body.
 
 use conformance::compile::Build;
-use conformance::session::{Game, hex, state, unhex};
+use conformance::session::{Client, Game, PASSWORD, hex, state, unhex};
 
 /// What the server sends before every answer to a line that is not a command.
 const ECHO_ON: &[u8] = b"\xff\xfc\x01\r\n\0";
@@ -199,5 +199,62 @@ fn who_dies_while_writing_or_reading_is_done_with_it() {
     game.types(writer, "1");
     let answer = game.types(writer, "say hi").text();
     assert!(answer.contains("You say 'hi'"), "{answer}");
+    game.end();
+}
+
+// ---- compat/0102 ----
+
+/// Somebody connects and types this name and password.
+fn log_in(game: &mut Game, name: &str) -> (u32, Client) {
+    let (client, _) = game.connect("10.0.0.2");
+    game.see("pulse");
+    game.types(client, name);
+    (client, game.types(client, PASSWORD))
+}
+
+#[test]
+fn whom_a_god_turns_away_stays_away() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let victim = game.make("zorbane");
+    game.types(victim, "1");
+    let god = game.make("melkorin");
+    game.types(god, "1");
+    game.see("set melkorin trust 9");
+    game.see("set melkorin level 60");
+
+    game.send(god, "deny zorbane");
+    let seen = game.see("pulse");
+    assert_eq!(seen.clients[&victim].state, None);
+    let answer = seen.clients[&victim].text();
+    assert!(
+        answer.contains("You have been Denied Access. Bye."),
+        "{answer}"
+    );
+    let denied = "\n\rYou have been denied access.\n\r";
+    let (_, answer) = log_in(&mut game, "zorbane");
+    assert_eq!(
+        (answer.state, answer.got),
+        (None, [ECHO_ON, denied.as_bytes()].concat())
+    );
+    // Without a body it is the save that says so.
+    game.see("gone zorbane");
+    let (client, _) = log_in(&mut game, "zorbane");
+    game.types(client, "");
+    let answer = game.types(client, "1");
+    assert_eq!(
+        (answer.state, answer.got),
+        (None, [ECHO_ON, denied.as_bytes()].concat())
+    );
+
+    let victim = game.make("korbath");
+    game.types(victim, "1");
+    game.types(god, "meteor korbath");
+    let mut seen = game.see("pulse");
+    for _ in 0..12 {
+        seen = game.see("hour");
+    }
+    assert!(seen.bodies.iter().all(|body| body.name != "Korbath"));
+    assert_eq!(game.saved("korbath").len(), 0);
     game.end();
 }

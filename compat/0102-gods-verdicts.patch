@@ -1,0 +1,139 @@
+Let a player whom a god has denied or deleted stay away.
+
+`deny` closes the connection of a player and marks the character. The body
+stays in the game, as whenever a link is lost. A login finds it there and
+goes back into it, and never looked at the mark: the player could play on
+at once. Nobody was told anything either, neither by `deny` nor at the menu:
+the text waited in a queue that is thrown away with the connection.
+
+`meteor` ("this command kills and deletes a PLAYER") closed the connection,
+deleted the save and left the body. The game saves it when it has been
+idle for a while, and the player was back with everything. If somebody had
+typed the name at the login, it could be their connection that was closed;
+then the player played on, without a save.
+
+Who comes back to a body looks at its mark now. `meteor` takes the body out of
+the game. Whoever is turned away reads why.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index aa8885d..15128fb 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -142,7 +142,9 @@ return;
+ if ( !IS_SET( victim->specials.flags, PLR_DENY ) )
+ {
+ SET_BIT( victim->specials.flags, PLR_DENY );
+-send_to_char("You have been Denied Access. Bye.\n\r",victim);
++if(victim->desc)
++  write_to_descriptor(victim->desc->descriptor,
++		      "You have been Denied Access. Bye.\n\r");
+ send_to_char("Character Denied.\n\r",ch);
+ close_socket(victim->desc, TRUE);
+ return;
+@@ -162,7 +164,6 @@ void do_zap(struct char_data *ch, char *arg, int cmd)
+   struct obj_data *crat;
+   struct char_data *victim;
+   char name[300],rmcmd[100];
+-  struct descriptor_data *d;
+   int trust;
+ 
+   arg = one_argument(arg, name);
+@@ -199,15 +200,14 @@ void do_zap(struct char_data *ch, char *arg, int cmd)
+     GET_REAL_NAME(victim));
+   if (victim->specials.fighting) stop_fighting(victim);
+   death_cry(victim);
+-  d=getdescriptor(victim);
+ 
+   strcpy(name,GET_REAL_NAME(victim));
+   trust = TRUST(victim);
+ 
+-  if (d!=NULL)
+-    close_socket(d, TRUE);
+-  else
+-    extract_char(victim);
++  /* the body too: its next save would bring the player back */
++  victim = curr_character(victim);
++  close_socket(victim->desc, TRUE);
++  extract_char(victim);
+ 
+   send_to_all_regardless_formatted("You hear an huge explosion and a faint splat!\n\r");
+   send_to_all_regardless_formatted(rmcmd);
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 3b73fcc..9a5258e 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -43,11 +43,14 @@
+ /* forward declarations */
+ int special(struct char_data *ch, int cmd, char *arg);
+ void enter_game(struct descriptor_data* d, int to_room);
++static void turn_away(struct descriptor_data* d, const char* why);
+ static bool read_or_close(struct descriptor_data* d);
+ 
+ #define UNREADABLE_CHAR \
+ "\n\rThis character's file cannot be read.  Please contact an imp.\n\r"
+ 
++#define DENIED_CHAR "\n\rYou have been denied access.\n\r"
++
+ #ifdef __cplusplus
+ extern "C"
+ {
+@@ -847,6 +850,14 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	  }
+ 	END_AITER(iter);
+ 
++	if(tmp_ch && (IS_SET(tmp_ch->specials.flags, PLR_DENY) ||
++		      IS_SET(curr_character(tmp_ch)->specials.flags,
++			     PLR_DENY)))
++	  {
++	    turn_away(d, DENIED_CHAR);
++	    return;
++	  }
++
+ 	if(tmp_ch)
+ 	  {
+ 	    write(d->descriptor, echo_on, 6);
+@@ -1883,14 +1894,22 @@ bool at_menu(struct descriptor_data* d)
+     }
+ }
+ 
++/* Say why, and close the connection.  That drops what waits in the queue
++   of d, so send it before. */
++static void turn_away(struct descriptor_data* d, const char* why)
++{
++  SEND_TO_Q(why, d);
++  process_output(d);
++  close_socket(d, TRUE);
++}
++
+ /* The save of the character of d is the only copy that counts now
+    (read_again, recept.c).  If it cannot be read, say so and close d. */
+ static bool read_or_close(struct descriptor_data* d)
+ {
+   if(read_again(d->character))
+     return TRUE;
+-  write_to_descriptor(d->descriptor, UNREADABLE_CHAR);
+-  close_socket(d, TRUE);
++  turn_away(d, UNREADABLE_CHAR);
+   return FALSE;
+ }
+ 
+@@ -1917,8 +1936,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+ 
+   if (IS_SET( ch->specials.flags, PLR_DENY ))
+   {
+-    send_to_char("\n\rYou have been denied access.\n\r", ch);
+-    close_socket(ch->desc, TRUE);
++    turn_away(d, DENIED_CHAR);
+     return;
+   } /* maarek */
+ 
+@@ -1932,8 +1950,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+   if(!loaded)
+   {
+     /* do not play on, and save over, a file that was only partly read */
+-    write_to_descriptor(d->descriptor, UNREADABLE_CHAR);
+-    close_socket(d, TRUE);
++    turn_away(d, UNREADABLE_CHAR);
+     return;
+   }
+ 
