@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use conformance::effects::rust::{CHARMS, Cast, DECIDE, Rust, Step, Throws, Worn};
-use conformance::effects::{Listed, Server, State};
+use conformance::effects::{Listed, Server, State, counted};
 use ephyra::Source;
 use game::effects::change::{Change, Flags, On};
 use game::effects::lasting::Joining;
@@ -17,7 +17,7 @@ use super::steps::program;
 use crate::{cover, reaches};
 
 /// What has to happen in some of the histories.
-const OUTCOMES: [&str; 21] = [
+const OUTCOMES: [&str; 22] = [
     "a flag has two givers and one goes",
     "a flag is held down",
     "a save brings a flag back",
@@ -35,6 +35,7 @@ const OUTCOMES: [&str; 21] = [
     "woken by a fight",
     "kept by a login",
     "18 and more",
+    "stronger than the race can be",
     DECIDE[0],
     DECIDE[1],
     DECIDE[2],
@@ -383,6 +384,7 @@ fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
     assert_eq!((mana, effects), (theirs.mana, theirs.effects.clone()));
     let numbers = (theirs.as_numbers(), theirs.skills.clone());
     assert_eq!(rust.numbers(), numbers);
+    assert_eq!(counted(&rust.abilities()), theirs.counted, "as they count");
 
     let (ours, theirs) = (rust.flags(), theirs.as_flags());
     if ours == theirs {
@@ -688,5 +690,10 @@ fn notes(seen: &mut BTreeSet<&'static str>, before: &Rust, step: &Step, after: &
         matches!(step, Step::Login) && count(after) > 0,
         "kept by a login",
     );
-    cover(after.numbers().0.strength.points >= 18, "18 and more");
+    let (strength, counts) = (after.numbers().0.strength.points, after.abilities());
+    cover(strength >= 18, "18 and more");
+    cover(
+        strength > counts.strength() as i8,
+        "stronger than the race can be",
+    );
 }

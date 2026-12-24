@@ -44,6 +44,514 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
   fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
 }
 
+/-- [rules::abilities::MOST]
+ -/
+@[global_simps, irreducible] def abilities.MOST : Std.U8 := 25#u8
+
+/-- [rules::abilities::{impl core::clone::Clone for rules::abilities::Limit}::clone]:
+
+    Visibility: public -/
+def abilities.Limit.Insts.CoreCloneClone.clone
+  (self : abilities.Limit) : Result abilities.Limit := do
+  ok self
+
+/-- Trait implementation: [rules::abilities::{impl core::clone::Clone for rules::abilities::Limit}]
+ -/
+@[reducible]
+def abilities.Limit.Insts.CoreCloneClone : core.clone.Clone abilities.Limit
+  := {
+  clone := abilities.Limit.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::abilities::{impl core::marker::Copy for rules::abilities::Limit}]
+ -/
+@[reducible]
+def abilities.Limit.Insts.CoreMarkerCopy : core.marker.Copy abilities.Limit
+  := {
+  cloneInst := abilities.Limit.Insts.CoreCloneClone
+}
+
+/-- [rules::abilities::{impl core::fmt::Debug for rules::abilities::Limit}::fmt]:
+
+    Visibility: public -/
+def abilities.Limit.Insts.CoreFmtDebug.fmt
+  (self : abilities.Limit) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | abilities.Limit.Mortal __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI16) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Mortal race")
+      __self_01
+  | abilities.Limit.GodOrMonster =>
+    core.fmt.Formatter.write_str f (toStr "GodOrMonster")
+
+/-- Trait implementation: [rules::abilities::{impl core::fmt::Debug for rules::abilities::Limit}]
+ -/
+@[reducible]
+def abilities.Limit.Insts.CoreFmtDebug : core.fmt.Debug abilities.Limit := {
+  fmt := abilities.Limit.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::abilities::{impl core::cmp::PartialEq<rules::abilities::Limit> for rules::abilities::Limit}::eq]:
+
+    Visibility: public -/
+def abilities.Limit.Insts.CoreCmpPartialEqLimit.eq
+  (self : abilities.Limit) (other : abilities.Limit) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | abilities.Limit.Mortal __self_0 =>
+      match other with
+      | abilities.Limit.Mortal __arg1_0 =>
+        lift (core.cmp.impls.PartialEqI16.eq __self_0 __arg1_0)
+      | abilities.Limit.GodOrMonster => ok true
+    | abilities.Limit.GodOrMonster => ok true
+  else ok false
+
+/-- Trait implementation: [rules::abilities::{impl core::cmp::PartialEq<rules::abilities::Limit> for rules::abilities::Limit}]
+ -/
+@[reducible]
+def abilities.Limit.Insts.CoreCmpPartialEqLimit : core.cmp.PartialEq
+  abilities.Limit abilities.Limit := {
+  eq := abilities.Limit.Insts.CoreCmpPartialEqLimit.eq
+}
+
+/-- Trait implementation: [rules::abilities::{impl core::marker::StructuralPartialEq for rules::abilities::Limit}]
+ -/
+@[reducible]
+def abilities.Limit.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq abilities.Limit := {
+}
+
+/-- [rules::abilities::{impl core::cmp::Eq for rules::abilities::Limit}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def abilities.Limit.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : abilities.Limit) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::abilities::{impl core::cmp::Eq for rules::abilities::Limit}]
+ -/
+@[reducible]
+def abilities.Limit.Insts.CoreCmpEq : core.cmp.Eq abilities.Limit := {
+  partialEqInst := abilities.Limit.Insts.CoreCmpPartialEqLimit
+  assert_fields_are_eq := abilities.Limit.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::abilities::{impl core::clone::Clone for rules::abilities::CutAbilities}::clone]:
+
+    Visibility: public -/
+def abilities.CutAbilities.Insts.CoreCloneClone.clone
+  (self : abilities.CutAbilities) : Result abilities.CutAbilities := do
+  ok self
+
+/-- Trait implementation: [rules::abilities::{impl core::clone::Clone for rules::abilities::CutAbilities}]
+ -/
+@[reducible]
+def abilities.CutAbilities.Insts.CoreCloneClone : core.clone.Clone
+  abilities.CutAbilities := {
+  clone := abilities.CutAbilities.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::abilities::{impl core::marker::Copy for rules::abilities::CutAbilities}]
+ -/
+@[reducible]
+def abilities.CutAbilities.Insts.CoreMarkerCopy : core.marker.Copy
+  abilities.CutAbilities := {
+  cloneInst := abilities.CutAbilities.Insts.CoreCloneClone
+}
+
+/-- [rules::abilities::{impl core::fmt::Debug for rules::abilities::CutAbilities}::fmt]:
+
+    Visibility: public -/
+def abilities.CutAbilities.Insts.CoreFmtDebug.fmt
+  (self : abilities.CutAbilities) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.strength
+  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.strength_percent
+  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.dexterity
+  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.constitution
+  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.intelligence
+  let dyn5 := Dyn.mk _ core.fmt.DebugU8 self.wisdom
+  let dyn6 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.charisma
+  let s :=
+    Array.to_slice
+      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
+  core.fmt.Formatter.debug_struct_fields_finish f (toStr
+    "CutAbilities strength strength_percent dexterity constitution intelligence wisdom charisma")
+    s
+
+/-- Trait implementation: [rules::abilities::{impl core::fmt::Debug for rules::abilities::CutAbilities}]
+ -/
+@[reducible]
+def abilities.CutAbilities.Insts.CoreFmtDebug : core.fmt.Debug
+  abilities.CutAbilities := {
+  fmt := abilities.CutAbilities.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::abilities::{impl core::cmp::PartialEq<rules::abilities::CutAbilities> for rules::abilities::CutAbilities}::eq]:
+
+    Visibility: public -/
+def abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities.eq
+  (self : abilities.CutAbilities) (other : abilities.CutAbilities) :
+  Result Bool
+  := do
+  if self.strength = other.strength
+  then
+    if self.strength_percent = other.strength_percent
+    then
+      if self.dexterity = other.dexterity
+      then
+        if self.constitution = other.constitution
+        then
+          if self.intelligence = other.intelligence
+          then
+            if self.wisdom = other.wisdom
+            then ok (self.charisma = other.charisma)
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::abilities::{impl core::cmp::PartialEq<rules::abilities::CutAbilities> for rules::abilities::CutAbilities}]
+ -/
+@[reducible]
+def abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities :
+  core.cmp.PartialEq abilities.CutAbilities abilities.CutAbilities := {
+  eq := abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities.eq
+}
+
+/-- Trait implementation: [rules::abilities::{impl core::marker::StructuralPartialEq for rules::abilities::CutAbilities}]
+ -/
+@[reducible]
+def abilities.CutAbilities.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq abilities.CutAbilities := {
+}
+
+/-- [rules::abilities::{impl core::cmp::Eq for rules::abilities::CutAbilities}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def abilities.CutAbilities.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : abilities.CutAbilities) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::abilities::{impl core::cmp::Eq for rules::abilities::CutAbilities}]
+ -/
+@[reducible]
+def abilities.CutAbilities.Insts.CoreCmpEq : core.cmp.Eq abilities.CutAbilities
+  := {
+  partialEqInst := abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities
+  assert_fields_are_eq :=
+    abilities.CutAbilities.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::abilities::most]:
+ -/
+def abilities.most (race : Std.I16) : Result (Array Std.U8 6#usize) := do
+  match race with
+  | 1#iscalar =>
+    ok (Array.make 6#usize [ 18#u8, 19#u8, 17#u8, 18#u8, 18#u8, 18#u8 ])
+  | 50#iscalar =>
+    ok (Array.make 6#usize [ 18#u8, 19#u8, 15#u8, 18#u8, 18#u8, 19#u8 ])
+  | 29#iscalar =>
+    ok (Array.make 6#usize [ 18#u8, 20#u8, 16#u8, 19#u8, 18#u8, 17#u8 ])
+  | 2#iscalar =>
+    ok (Array.make 6#usize [ 18#u8, 17#u8, 20#u8, 18#u8, 18#u8, 16#u8 ])
+  | 3#iscalar =>
+    ok (Array.make 6#usize [ 17#u8, 19#u8, 18#u8, 18#u8, 17#u8, 18#u8 ])
+  | 4#iscalar =>
+    ok (Array.make 6#usize [ 18#u8, 18#u8, 18#u8, 19#u8, 17#u8, 18#u8 ])
+  | 5#iscalar =>
+    ok (Array.make 6#usize [ 17#u8, 18#u8, 17#u8, 19#u8, 19#u8, 18#u8 ])
+  | 51#iscalar =>
+    ok (Array.make 6#usize [ 19#u8, 18#u8, 17#u8, 16#u8, 18#u8, 16#u8 ])
+  | 22#iscalar =>
+    ok (Array.make 6#usize [ 20#u8, 18#u8, 17#u8, 17#u8, 17#u8, 15#u8 ])
+  | 58#iscalar =>
+    ok (Array.make 6#usize [ 14#u8, 21#u8, 16#u8, 19#u8, 18#u8, 17#u8 ])
+  | 10#iscalar =>
+    ok (Array.make 6#usize [ 15#u8, 20#u8, 17#u8, 19#u8, 19#u8, 17#u8 ])
+  | 7#iscalar =>
+    ok (Array.make 6#usize [ 19#u8, 19#u8, 18#u8, 16#u8, 16#u8, 18#u8 ])
+  | 6#iscalar =>
+    ok (Array.make 6#usize [ 16#u8, 17#u8, 18#u8, 19#u8, 19#u8, 17#u8 ])
+  | 8#iscalar =>
+    ok (Array.make 6#usize [ 19#u8, 20#u8, 17#u8, 16#u8, 16#u8, 16#u8 ])
+  | 23#iscalar =>
+    ok (Array.make 6#usize [ 14#u8, 20#u8, 16#u8, 20#u8, 20#u8, 14#u8 ])
+  | 32#iscalar =>
+    ok (Array.make 6#usize [ 20#u8, 18#u8, 19#u8, 15#u8, 15#u8, 15#u8 ])
+  | 33#iscalar =>
+    ok (Array.make 6#usize [ 20#u8, 15#u8, 20#u8, 15#u8, 15#u8, 15#u8 ])
+  | 36#iscalar =>
+    ok (Array.make 6#usize [ 14#u8, 20#u8, 17#u8, 19#u8, 19#u8, 17#u8 ])
+  | 52#iscalar =>
+    ok (Array.make 6#usize [ 21#u8, 16#u8, 18#u8, 16#u8, 16#u8, 16#u8 ])
+  | _ =>
+    if 53#i16 <= race
+    then
+      if race <= 57#i16
+      then ok (Array.make 6#usize [ 21#u8, 14#u8, 19#u8, 15#u8, 15#u8, 18#u8 ])
+      else ok (Array.repeat 6#usize 18#u8)
+    else ok (Array.repeat 6#usize 18#u8)
+
+/-- [rules::abilities::cut]:
+ -/
+def abilities.cut (ability : Std.I8) (most : Std.U8) : Result Std.U8 := do
+  if ability < 1#i8
+  then ok 1#u8
+  else
+    let i ← lift (IScalar.hcast .U8 ability)
+    if i > most
+    then ok most
+    else ok (IScalar.hcast .U8 ability)
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::of]:
+
+    Visibility: public -/
+def abilities.CutAbilities.of
+  (numbers : effects.numbers.Numbers) (limit : abilities.Limit) :
+  Result abilities.CutAbilities
+  := do
+  let a ←
+    match limit with
+    | abilities.Limit.Mortal race => abilities.most race
+    | abilities.Limit.GodOrMonster => ok (Array.repeat 6#usize abilities.MOST)
+  let strength ← Array.index_usize a 0#usize
+  let dexterity ← Array.index_usize a 1#usize
+  let constitution ← Array.index_usize a 2#usize
+  let intelligence ← Array.index_usize a 3#usize
+  let wisdom ← Array.index_usize a 4#usize
+  let charisma ← Array.index_usize a 5#usize
+  let i ← abilities.cut numbers.strength.points strength
+  let i1 ←
+    if numbers.strength.percent <= 0#i16
+    then ok 0#u8
+    else
+      if 1#i16 <= numbers.strength.percent
+      then
+        if numbers.strength.percent <= 99#i16
+        then ok (IScalar.hcast .U8 numbers.strength.percent)
+        else ok 100#u8
+      else ok 100#u8
+  let i2 ← abilities.cut numbers.dexterity dexterity
+  let i3 ← abilities.cut numbers.constitution constitution
+  let i4 ← abilities.cut numbers.intelligence intelligence
+  let i5 ← abilities.cut numbers.wisdom wisdom
+  let i6 ← abilities.cut numbers.charisma charisma
+  ok
+    {
+      strength := i,
+      strength_percent := i1,
+      dexterity := i2,
+      constitution := i3,
+      intelligence := i4,
+      wisdom := i5,
+      charisma := i6
+    }
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::strength]:
+
+    Visibility: public -/
+def abilities.CutAbilities.impl.strength
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  ok self.strength
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::strength_percent]:
+
+    Visibility: public -/
+def abilities.CutAbilities.impl.strength_percent
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  ok self.strength_percent
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::dexterity]:
+
+    Visibility: public -/
+def abilities.CutAbilities.impl.dexterity
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  ok self.dexterity
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::constitution]:
+
+    Visibility: public -/
+def abilities.CutAbilities.impl.constitution
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  ok self.constitution
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::intelligence]:
+
+    Visibility: public -/
+def abilities.CutAbilities.impl.intelligence
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  ok self.intelligence
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::wisdom]:
+
+    Visibility: public -/
+def abilities.CutAbilities.impl.wisdom
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  ok self.wisdom
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::charisma]:
+
+    Visibility: public -/
+def abilities.CutAbilities.impl.charisma
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  ok self.charisma
+
+/-- [rules::abilities::{rules::abilities::CutAbilities}::strength_step]:
+
+    Visibility: public -/
+def abilities.CutAbilities.strength_step
+  (self : abilities.CutAbilities) : Result Std.U8 := do
+  match self.strength with
+  | 18#uscalar =>
+    if 1#u8 <= self.strength_percent
+    then
+      if self.strength_percent <= 50#u8
+      then ok 26#u8
+      else
+        if 51#u8 <= self.strength_percent
+        then
+          if self.strength_percent <= 75#u8
+          then ok 27#u8
+          else
+            if 76#u8 <= self.strength_percent
+            then
+              if self.strength_percent <= 90#u8
+              then ok 28#u8
+              else
+                if 91#u8 <= self.strength_percent
+                then
+                  if self.strength_percent <= 99#u8
+                  then ok 29#u8
+                  else
+                    if 100#u8 <= self.strength_percent
+                    then ok 30#u8
+                    else ok self.strength
+                else
+                  if 100#u8 <= self.strength_percent
+                  then ok 30#u8
+                  else ok self.strength
+            else
+              if 91#u8 <= self.strength_percent
+              then
+                if self.strength_percent <= 99#u8
+                then ok 29#u8
+                else
+                  if 100#u8 <= self.strength_percent
+                  then ok 30#u8
+                  else ok self.strength
+              else
+                if 100#u8 <= self.strength_percent
+                then ok 30#u8
+                else ok self.strength
+        else
+          if 76#u8 <= self.strength_percent
+          then
+            if self.strength_percent <= 90#u8
+            then ok 28#u8
+            else
+              if 91#u8 <= self.strength_percent
+              then
+                if self.strength_percent <= 99#u8
+                then ok 29#u8
+                else
+                  if 100#u8 <= self.strength_percent
+                  then ok 30#u8
+                  else ok self.strength
+              else
+                if 100#u8 <= self.strength_percent
+                then ok 30#u8
+                else ok self.strength
+          else
+            if 91#u8 <= self.strength_percent
+            then
+              if self.strength_percent <= 99#u8
+              then ok 29#u8
+              else
+                if 100#u8 <= self.strength_percent
+                then ok 30#u8
+                else ok self.strength
+            else
+              if 100#u8 <= self.strength_percent
+              then ok 30#u8
+              else ok self.strength
+    else
+      if 51#u8 <= self.strength_percent
+      then
+        if self.strength_percent <= 75#u8
+        then ok 27#u8
+        else
+          if 76#u8 <= self.strength_percent
+          then
+            if self.strength_percent <= 90#u8
+            then ok 28#u8
+            else
+              if 91#u8 <= self.strength_percent
+              then
+                if self.strength_percent <= 99#u8
+                then ok 29#u8
+                else
+                  if 100#u8 <= self.strength_percent
+                  then ok 30#u8
+                  else ok self.strength
+              else
+                if 100#u8 <= self.strength_percent
+                then ok 30#u8
+                else ok self.strength
+          else
+            if 91#u8 <= self.strength_percent
+            then
+              if self.strength_percent <= 99#u8
+              then ok 29#u8
+              else
+                if 100#u8 <= self.strength_percent
+                then ok 30#u8
+                else ok self.strength
+            else
+              if 100#u8 <= self.strength_percent
+              then ok 30#u8
+              else ok self.strength
+      else
+        if 76#u8 <= self.strength_percent
+        then
+          if self.strength_percent <= 90#u8
+          then ok 28#u8
+          else
+            if 91#u8 <= self.strength_percent
+            then
+              if self.strength_percent <= 99#u8
+              then ok 29#u8
+              else
+                if 100#u8 <= self.strength_percent
+                then ok 30#u8
+                else ok self.strength
+            else
+              if 100#u8 <= self.strength_percent
+              then ok 30#u8
+              else ok self.strength
+        else
+          if 91#u8 <= self.strength_percent
+          then
+            if self.strength_percent <= 99#u8
+            then ok 29#u8
+            else
+              if 100#u8 <= self.strength_percent
+              then ok 30#u8
+              else ok self.strength
+          else
+            if 100#u8 <= self.strength_percent
+            then ok 30#u8
+            else ok self.strength
+  | _ => ok self.strength
+
 /-- [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Flags}::clone]:
 
     Visibility: public -/
