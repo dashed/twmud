@@ -234,6 +234,20 @@ impl World {
         self.live(who, |life, _| life.ended())
     }
 
+    /// They lie stunned by a spell or a blow, and get up with the next change of their hit points
+    /// if they are not paralysed. False if they are gone, or down for their wounds.
+    pub fn stun(&mut self, who: CharacterId) -> bool {
+        let Some(who) = self.characters.get_mut(who) else {
+            return false;
+        };
+        let Some(now) = who.life.now.stunned() else {
+            return false;
+        };
+        who.life.now = now;
+        who.life.as_made = None;
+        true
+    }
+
     /// They sit, sleep, fight or stand. False if they cannot, for their wounds or because they are
     /// gone.
     pub fn take_position(&mut self, who: CharacterId, position: Position) -> bool {

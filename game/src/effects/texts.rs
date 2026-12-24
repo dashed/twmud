@@ -1,148 +1,71 @@
 //! What somebody reads when an effect on them ends: `spell_wear_off_msg` in constants.c.
 
-use std::borrow::Cow;
+use std::fmt;
 
-/// What is read when the last effect of a spell or skill ends, without the end of the line. None
-/// where the server has no text: from 367 on.
-///
-/// Where nobody ever wrote one the server has its number, and that is what is read when the haste
-/// of 214 is over.
-pub fn text(of: i16) -> Option<Cow<'static, str>> {
-    let text = match of {
-        0 => "RESERVED DB.C",
+/// An effect has worn off whose spell or skill makes none, so nobody wrote what is read then. It
+/// may be from an old save. The player reads nothing, and this is for the log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoText(pub i16);
+
+impl fmt::Display for NoText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let NoText(of) = self;
+        write!(
+            f,
+            "Spell {of} wore off and has no text for it: please report."
+        )
+    }
+}
+
+/// What is read when the last effect of a spell or skill ends, without the end of the line.
+pub fn text(of: i16) -> Result<&'static str, NoText> {
+    Ok(match of {
         1 => "Your armor spell fades.",
-        2 => "!Teleport!",
         3 => "Your bless spell fades .",
         4 => "You are no longer blind.",
-        5 => "!Burning Hands!",
-        6 => "!Call Lightning!",
         7 => "You feel more independent.",
-        8 => "!Chill Touch!",
-        9 => "!Clone!",
-        10 => "!Chain Electrocution!",
-        11 => "!Control Weather!",
-        12 => "!Create Food!",
-        13 => "!Create Water!",
-        14 => "!Cure Blind!",
-        15 => "!Cure Critic!",
-        16 => "!Cure Light!",
         17 => "The curse has been removed.",
-        18 => "!Fire Wind!",
         19 => "Your detect invisibility fades.",
-        20 => "!Frost Cloud!",
-        21 => "!Detect Poison!",
-        22 => "!Harmful Touch!",
-        23 => "!Earthquake!",
-        24 => "!Enchant Weapon!",
-        25 => "!Energy Drain!",
-        26 => "!Fireball!",
-        27 => "!Rupture!",
-        28 => "!Heal",
         29 => "Your invisibility wears off and you feel exposed.",
-        30 => "!Implode!",
-        31 => "!Locate object!",
-        32 => "!Acid Rain!",
         33 => "You recover from the poisoning.",
-        34 => "!Poison Gas!",
-        35 => "!Remove Curse!",
         36 => "The white aura around your body fades.",
-        37 => "!Shocking Grasp!",
         38 => "You feel fully rested after your involuntary sleep.",
         39 => "Your strength seems to wain.",
-        40 => "!Summon!",
-        41 => "!Electrocute!",
-        42 => "!Word of Recall!",
-        43 => "!Remove Poison!",
         44 => "You feel less aware of your suroundings.",
         45 => "You feel less sneaky now.",
         46 => "You don't feel well hidden anymore.",
-        47 => "!Steal!",
-        48 => "!Backstab!",
-        49 => "!Pick Lock!",
-        50 => "!Kick!",
-        51 => "!Bash!",
-        52 => "!Rescue!",
-        53 => "!Identify!",
+        51 => "Your stunned state wears off.",
         54 => "Your ability to see in the dark wears off.",
-        55 => "!empty spell!",
         56 => "The regenerative force surrounding you fades away.",
-        57 => "!flamestrike!",
-        58 => "!Electric Fire!",
         59 => "You feel stronger now.",
-        60 => "!Dispel Magic!",
-        61 => "!Knock!",
         62 => "Your perceptiveness of other beings fades.",
-        63 => "!animate dead!",
         64 => "You feel freedom of movement.",
-        65 => "!remove paralysis!",
-        66 => "!fear!",
-        67 => "!acid blast!",
         68 => "You feel a tightness at your throat.",
         69 => "You feel heavier as your flying ability leaves you.",
-        70 => "!Decay!",
-        71 => "!Wind Storm!",
-        72 => "!Ice Storm!",
         73 => "Your shield of protection flickers, and then disappears.",
-        74 => "!Vampyric Touch!",
-        75 => "!Empathic Heal!",
-        76 => "!Monsum!",
-        77 => "!Heat Metal!",
-        78 => "!Rot!",
+        76 => "You feel more independent.",
         79 => "Your skin loses its petrified properties.",
         80 => "You no longer blend in with the surrounding foliage.",
         81 => "The red glow around your body fades.",
-        82 => "!empty spell!",
-        83 => "!Cure Serious!",
         84 => "Your fire ward wears off.",
-        85 => "!Refresh!",
         86 => "Your cold ward wears off.",
-        87 => "!Turn!",
-        88 => "!Succor!",
-        89 => "!Create Light!",
-        90 => "!Empty Spell!",
-        91 => "!Calm!",
         92 => "Your skin returns to normal.",
-        93 => "!Conjure Elemental!",
+        93 => "You feel more independent.",
         94 => "You lose your clarity of vision.",
-        95 => "!Minor Creation!",
         96 => "You don't feel so vulnerable anymore.",
-        97 => "!Faerie Fog!",
-        98 => "!Possession!",
-        99 => "!Polymorph!",
-        100 => "!Mana!",
-        101 => "!Astral Walk!",
-        102 => "!Resurrection!",
-        103 => "!Heroes Feast!",
-        104 => "!Group Fly!",
+        102 => "You feel more independent.",
         105 => "Your electric ward wears off.",
         106 => "The sticky web around your feet dissolves into an ooze on the ground.",
         107 => "You lose your minor tracking ability.",
         108 => "Your major tracking ability fades away.",
-        109 => "!Disintegrate!",
-        110 => "!Lava Storm!",
-        111 => "!Knowledge!",
-        112 => "!Group Armor!",
-        113 => "!Group Detect Invis!",
-        114 => "!Group Invis!",
-        115 => "!Group Cure Light!",
-        116 => "!Golem!",
-        117 => "!Mount!",
-        118 => "!Group Waterbreath!",
-        119 => "!Group Recall!",
-        120 => "!Sunray!",
-        121 => "!Windwalk!",
-        122 => "!Moonbeam!",
-        123 => "!Goodberry!",
-        124 => "!Tree!",
-        125 => "!Ansum!",
-        126 => "!Thorn!",
-        127 => "!Creeping Doom!",
-        128 => "!Vine!",
-        129 => "!Nature Walk!",
+        121 => "The winds set you back down on the ground.",
+        125 => "You feel more independent.",
+        130 => "The trance lifts, and your mind is your own again.",
         131 => "Your meditative state wears off.",
         133 => "Your adrenalin rush fades away.",
         136 => "You fade back into visibility.",
         139 => "Your shroud of illusion fades away.",
+        140 => "You feel more independent.",
         141 => "Your energy ward wears off.",
         142 => "Your great sight abandons you.",
         143 => "Your spell shield wears off.",
@@ -154,21 +77,12 @@ pub fn text(of: i16) -> Option<Cow<'static, str>> {
         166 => "You become visible as your skin returns to normal.",
         169 => "You return to your original form.",
         172 => "Your armor plating returns to normal skin.",
-        189 => "!Quick Draw!",
-        190 => "!Trip!",
-        191 => "!Circle!",
-        192 => "!Search!",
-        193 => "!Melee1!",
-        194 => "!Melee2!",
-        195 => "!Melee3!",
+        176 => "Your extra arms melt back into your body.",
+        190 => "Your stunned state wears off.",
         196 => "The continual light wears off?",
         197 => "The continual darkness wears off?",
-        198 => "!Melee4!",
-        199 => "!Group Astral!",
-        200 => "!Ray of Purification!",
         201 => "Your wings melt back into your body.",
         202 => "Your gills dissolve.",
-        203 => "!Trace!",
         204 => "Your need to sleep dissapates",
         205 => "You feel as if you could speak again",
         206 => "You no longer feel afraid",
@@ -178,6 +92,7 @@ pub fn text(of: i16) -> Option<Cow<'static, str>> {
         211 => "You feel less motivated.",
         212 => "Your body returns to its normal speed.",
         213 => "Your despair falls away.",
+        214 => "You don't feel so fast anymore.",
         222 => "Your electric shield fizzles away",
         223 => "The air around you is warmer",
         224 => "Your shield of poison faded away",
@@ -185,10 +100,6 @@ pub fn text(of: i16) -> Option<Cow<'static, str>> {
         226 => "Your shield of vampires dissappears",
         227 => "The collection of mana around you disperses",
         231 => "Your shield of acid subsides",
-        325 => "!FLAIL!",
-        326 => "!DIVERT!",
-        327 => "!GOUGE!",
-        328 => "BLIND_FIGHTING!",
         329 => "Your psycis shield of tolerance cracks and breaks away!",
         330 => "The dark clouds seem to have moved on! Feeling a bit better?",
         336 => "You no longer shimmer!",
@@ -196,6 +107,7 @@ pub fn text(of: i16) -> Option<Cow<'static, str>> {
         339 => "Your firey aura fades!",
         340 => "Your icey aura fades!",
         341 => "Your aura fades!",
+        346 => "Your stunned state wears off.",
         357 => "Your aura fades!",
         358 => "Your aura fades!",
         359 => "Your aura fades!",
@@ -205,26 +117,6 @@ pub fn text(of: i16) -> Option<Cow<'static, str>> {
         363 => "You return to your own pink color",
         364 => "Your coughing starts to dim and the acid vaporize in your mouth",
         365 => "You are no longer a living powerplant",
-        366 => "\n",
-        130
-        | 132
-        | 134
-        | 135
-        | 137
-        | 138
-        | 140
-        | 144..=153
-        | 155..=157
-        | 159..=162
-        | 167
-        | 168
-        | 170
-        | 171
-        | 173..=188
-        | 210 => return Some(format!("spell {of} please report.").into()),
-        // Those without a text of their own.
-        unnamed if (0..367).contains(&unnamed) => return Some(unnamed.to_string().into()),
-        _ => return None,
-    };
-    Some(text.into())
+        _ => return Err(NoText(of)),
+    })
 }

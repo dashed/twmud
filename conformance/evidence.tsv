@@ -252,6 +252,7 @@ life	proof	kani	rules::life::proofs::an_end_comes_once	proved	any
 life	proof	kani	rules::life::proofs::nobody_lies_down_dead_or_stands_wounded	proved	any
 life	proof	kani	rules::life::proofs::an_hour_is_not_healing	proved	any
 life	proof	kani	rules::life::proofs::only_the_dead_rise	proved	any
+life	proof	kani	rules::life::proofs::a_stun_ends_nobody_and_lifts_nobody	proved	any
 life	model	spec/life.spock	any_lives	proved	any
 life	model	spec/life.spock	lives	ok	any
 life	model	spec/life.spock	deaths_end	ok	any
@@ -270,6 +271,7 @@ life	refused	doc-tests of game	world::live::character::life - compile fail #4	ok
 life	live	suite	life::both_do_what_the_spec_says	ok	any
 life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
+life	live	suite	life::a_spell_that_stuns_saves_nobody	ok	any
 life	live	suite	life::a_cure_wounds_nobody	ok	any
 life	live	suite	life::the_arena_gives_back_one_hit_point	ok	any
 life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
@@ -332,6 +334,7 @@ effects	live	suite	effects::energy::a_skill_costs_its_mana	ok	any
 effects	live	suite	effects::histories::each_spell_and_flag_ends_as_there	ok	any
 effects	live	suite	effects::histories::every_step_does_the_same	ok	any
 effects	live	suite	effects::histories::nobody_susceptible_shakes_off_a_charm	ok	any
+effects	live	suite	effects::histories::what_wears_off_is_said_in_words	ok	any
 effects	live	suite	effects::histories::who_follows_is_in_no_group_yet	ok	any
 effects	live	suite	effects::specs::both_do_what_the_specs_say	ok	any
 effects	live	suite	effects::tables::armor_counts_where_it_is_worn	ok	any

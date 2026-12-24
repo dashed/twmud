@@ -1,0 +1,84 @@
+Let a spell that stuns save nobody who is dying.
+
+A nerve pinch, a stun, the paralysis spell and poison that paralyses put
+somebody into the position of the stunned, whatever their wounds. Somebody who
+lay there incapacitated or mortally wounded was lifted by that, and the next
+hour, which helps the stunned but not the dying, gave them a hit point back.
+So whoever paralysed the dying saved them.
+
+They all call stun() now, which leaves whoever has no hit points as their
+wounds have them. They are paralysed all the same.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -266,6 +266,16 @@
+ #endif
+ }
+ 
++/* They lie stunned by a spell or a blow. Whoever has no hit points left lies as their wounds have it:
++   an hour helps the stunned, and would save who is dying. */
++void stun( struct char_data *victim )
++{
++  if (GET_HIT(victim) > 0)
++    GET_POS(victim) = POSITION_STUNNED;
++  else
++    update_pos(victim);
++}
++
+ 
+ int check_peaceful(struct char_data *ch, const char *msg)
+ {
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -22,6 +22,7 @@
+ void set_fighting(struct char_data* ch, struct char_data* opp);
+ void shoot(struct char_data* ch, struct char_data* victim);
+ void update_pos(struct char_data* vict);
++void stun(struct char_data* victim);
+ void death_cry(struct char_data* ch);
+ void load_messages(void);
+ struct char_data* FindAnAttacker(struct char_data* ch);
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -362,7 +362,7 @@
+ 		   1, 0, FALSE, FALSE, FALSE, NULL);
+ 	act("$CR$n is paralyzed by the poison!$CN",
+ 		           TRUE,victim,0,0,TO_ROOM);
+-	victim->specials.position=POSITION_STUNNED;
++	stun(victim);
+       }
+   }
+   }
+@@ -2835,7 +2835,7 @@
+     stun_opponent(ch, victim, SPELL_PARALYSIS, paraSpellMod);
+     act("Your limbs freeze in place!",FALSE,victim,0,0,TO_CHAR|ACT_FELT);
+     act("$n is paralyzed!",TRUE,victim,0,0,TO_ROOM);
+-    victim->specials.position=POSITION_STUNNED;
++    stun(victim);
+   
+ }
+ 
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -3708,7 +3708,7 @@
+ 	act("$n stuns you with a nerve pinch!",1,ch,0,target,TO_VICT);
+ 	act("You stun $N with a nerve pinch!",1,ch,0,target,TO_CHAR);
+ 	stun_opponent(ch,target,SKILL_PINCH,4);
+-	target->specials.position = POSITION_STUNNED;
++	stun(target);
+ 	if (!ch->specials.fighting)
+ 	  set_fighting(ch,target);
+ 	WAIT_STATE(ch,PULSE_VIOLENCE*2);
+@@ -3827,7 +3827,7 @@
+ 	act("$n stuns you!",1,ch,0,target,TO_VICT);
+ 	act("You stun $N!",1,ch,0,target,TO_CHAR);
+ 	stun_opponent(ch,target,SKILL_STUN,4);
+-	target->specials.position = POSITION_STUNNED;
++	stun(target);
+ 	if (!ch->specials.fighting)
+ 	  set_fighting(ch,target);
+ 	WAIT_STATE(ch,PULSE_VIOLENCE*2);

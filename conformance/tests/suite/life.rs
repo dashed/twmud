@@ -44,9 +44,9 @@ fn both_do_what_the_spec_says() {
 type Choice = (u8, u8, u8);
 
 /// From this kind on, a choice is an hour for all: up to how many hit points is the last number.
-const HOUR: u8 = 19;
+const HOUR: u8 = 21;
 /// Each outcome comes up in 8% of the histories or more, so that 200 of them reach it.
-const KINDS: u8 = 22;
+const KINDS: u8 = 24;
 
 const DIED: &str = "somebody died of a wound";
 const KILLED: &str = "somebody died, and not of a wound";
@@ -55,12 +55,15 @@ const HEALED: &str = "somebody was healed who lay there";
 const LEFT: &str = "somebody left";
 const AS_MADE: &str = "somebody lay there without a wound, and was hurt";
 const PARALYSED: &str = "somebody had hit points again, and could not get up";
+const STUNNED: &str = "somebody was stunned who has hit points";
+const NOT_LIFTED: &str = "somebody was stunned who lay there worse";
 const RESTED: &str = "an hour got somebody up";
 const CUT: &str = "an hour took hit points from somebody";
 const CURED_DOWN: &str = "a cure took what somebody had above their most";
 const BOTH: &str = "a corpse with things that were worn, and things that were carried";
-const OUTCOMES: [&str; 11] = [
-    DIED, KILLED, DOWN, HEALED, LEFT, AS_MADE, PARALYSED, RESTED, CUT, CURED_DOWN, BOTH,
+const OUTCOMES: [&str; 13] = [
+    DIED, KILLED, DOWN, HEALED, LEFT, AS_MADE, PARALYSED, STUNNED, NOT_LIFTED, RESTED, CUT,
+    CURED_DOWN, BOTH,
 ];
 
 /// The step that a choice means now. None if there is nobody for it, or if the C++ server has no
@@ -86,6 +89,7 @@ fn meant(now: &Seen, worn: &[(usize, usize)], (kind, who, more): Choice) -> Opti
         9..=12 => Step::Hurt(who, i32::try_from(more % 18).unwrap()),
         13..=15 => Step::Heal(who),
         16 => Step::End(who),
+        17 | 18 => Step::Stun(who),
         _ => {
             let has = |thing: &Option<Whose>| *thing == Some(Whose::With(who));
             if now.things.iter().any(has) {
@@ -224,6 +228,47 @@ fn a_cure_wounds_nobody() {
     }
 }
 
+/// Whoever is paralysed lies stunned, but a spell does not lift anybody whom their wounds have put
+/// lower: an hour helps the stunned, and would save who is dying.
+#[test]
+fn a_spell_that_stuns_saves_nobody() {
+    let mut theirs = Cpp::new(Server::new(program()), Next::Corpse);
+    let mut ours = Rust::new(Next::Corpse);
+    let positions = POSITIONS.into_iter().flat_map(|position| {
+        // From all their hit points to the last that is no death.
+        (0..=HEALTHY + 10).map(move |wound| (position, wound))
+    });
+    for (who, (position, wound)) in positions.enumerate() {
+        let paralysed = false;
+        let come = Step::Come(Comes {
+            position,
+            paralysed,
+        });
+        for step in [come, Step::Hurt(who, wound)] {
+            assert_eq!(theirs.step(step), ours.step(step));
+        }
+        let before = ours.seen().people[who].expect("nobody dies of 15");
+        theirs.paralyze(who);
+        ours.paralyze(who);
+        let after = theirs.seen().people[who];
+        assert_eq!(after, ours.seen().people[who], "{before:?}, paralysed");
+        let lies = if before.hit_points > 0 {
+            3
+        } else {
+            before.position
+        };
+        let expected = Body {
+            position: lies,
+            ..before
+        };
+        assert_eq!(after, Some(expected), "{before:?}, paralysed");
+        ours.hour(HEALTHY, &theirs.hour(HEALTHY, 0));
+        let later = theirs.seen().people[who];
+        assert_eq!(later, ours.seen().people[who], "{before:?}, an hour later");
+        assert_eq!(theirs.step(Step::Leave(who)), ours.step(Step::Leave(who)));
+    }
+}
+
 /// Wounds decide who is down, and nobody gets up from that by wanting to.
 #[test]
 fn nobody_stands_up_from_their_wounds() {
@@ -266,11 +311,14 @@ fn nobody_stands_up_from_their_wounds() {
 fn came_of(now: &Seen, step: Step, outcome: Outcome) -> Option<&'static str> {
     let was_down = |who: usize| now.people[who].is_some_and(|body| body.hit_points < 1);
     let lies = |who: usize| now.people[who].is_some_and(|body| body.position < 4);
+    let is_worse = |who: usize| now.people[who].is_some_and(|body| body.position < 3);
     match step {
         Step::Hurt(..) if outcome == (Outcome::Done { paid: 1 }) => Some(DIED),
         Step::Hurt(who, by) if by > 0 && was_down(who) => Some(DOWN),
         Step::Hurt(who, _) if lies(who) => Some(AS_MADE),
         Step::Heal(who) if was_down(who) => Some(HEALED),
+        Step::Stun(who) if !lies(who) => Some(STUNNED),
+        Step::Stun(who) if was_down(who) && is_worse(who) => Some(NOT_LIFTED),
         Step::End(_) => Some(KILLED),
         Step::Leave(_) => Some(LEFT),
         _ => None,

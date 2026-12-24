@@ -147,6 +147,20 @@ impl Life {
         }
     }
 
+    /// They lie stunned, by a spell or a blow and not for their wounds, until their next change: who
+    /// is not paralysed gets up with it. Nobody does that by choice, so [`Life::in_position`] does
+    /// not know it. None without a hit point, as then their wounds decide.
+    #[must_use]
+    pub fn stunned(self) -> Option<Life> {
+        if self.is_dead() || self.hit_points < 1 {
+            return None;
+        }
+        Some(Life {
+            hit_points: self.hit_points,
+            position: Position::Stunned,
+        })
+    }
+
     /// The dead are back, with one hit point. Whoever lives stays as they are.
     #[must_use]
     pub fn risen(self, body: Body) -> Life {
@@ -346,6 +360,27 @@ mod proofs {
         }
         kani::cover!(before.in_position(position).is_some(), "they do");
         kani::cover!(before.in_position(position).is_none(), "they cannot");
+    }
+
+    /// It takes nothing but the position, and lasts until the next change for who is not paralysed.
+    #[kani::proof]
+    fn a_stun_ends_nobody_and_lifts_nobody() {
+        let (before, body) = (any_life(), any_body());
+        let Some(after) = before.stunned() else {
+            assert!(before.is_dead() || before.hit_points() < 1);
+            kani::cover!(before.is_dead(), "the dead");
+            kani::cover!(!before.is_dead(), "down for their wounds");
+            return;
+        };
+        assert!(before.position() >= Position::Stunned && before.hit_points() >= 1);
+        assert!(is_sound(after) && after.position() == Position::Stunned);
+        assert!(after.hit_points() == before.hit_points());
+        let (next, outcome) = after.wounded(0, body);
+        assert!(outcome == Outcome::Nothing && next.hit_points() == before.hit_points());
+        assert!((next.position() == Position::Stunned) == body.paralysed);
+        kani::cover!(body.paralysed, "paralysed");
+        kani::cover!(next.position() == Position::Standing, "they get up");
+        kani::cover!(next.position() == Position::Mounted, "on their mount");
     }
 
     #[kani::proof]

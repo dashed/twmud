@@ -33,7 +33,7 @@ const fn second(flags: MoreAffectFlags) -> Flags {
     }
 }
 
-/// The spells that dispel magic ends.
+/// The spells that dispel magic ends. Each has a text for that.
 const DISPELLED: [i16; 42] = [
     1, 3, 4, 17, 19, 29, 33, 36, 39, 44, 54, 56, 59, 62, 68, 69, 73, 81, 222, 225, 231, 223, 224,
     84, 86, 105, 141, 163, 92, 79, 164, 94, 96, 106, 80, 38, 212, 214, 213, 205, 208, 211,
@@ -188,4 +188,16 @@ pub fn dispel(
         }
     }
     dispelled
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_spell_that_is_dispelled_has_a_text() {
+        for of in DISPELLED {
+            assert!(texts::text(of).is_ok(), "{of}");
+        }
+    }
 }

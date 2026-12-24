@@ -51,9 +51,9 @@
  *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
  *                        and the most that they can have
  *
- * The answer to all but the tables and the last four: "text BYTES" if they read something, a line with numbers and
- * flags, and one for each effect of the list, from its head on. Every answer ends with an empty
- * line. */
+ * The answer to all but the tables and the last four: "text BYTES" if they read something, "log
+ * BYTES" for each line that the log got of an effect that wore off, a line with numbers and flags,
+ * and one for each effect of the list, from its head on. Every answer ends with an empty line. */
 
 #define main server_main
 #include "main.c"
@@ -145,6 +145,33 @@ static struct char_data *somebody(const char *name)
     return ch;
 }
 
+/* The server's log, which is stderr, is kept here: each line is "TIME :: TEXT". */
+static char *logged;
+static size_t log_size;
+
+static void keep_the_log(void)
+{
+    stderr = open_memstream(&logged, &log_size);
+    if (!stderr) exit(7);
+}
+
+/* What the log got since the last time of effects that wore off. */
+static void told_the_log(void)
+{
+    static size_t read;
+    fflush(stderr);
+    while (read < log_size) {
+        const char *line = logged + read, *end = strchr(line, '\n');
+        size_t length = end ? end - line : strlen(line);
+        const char *text = strstr(line, ":: Spell ");
+        read += length + 1;
+        if (!text || text > line + length) continue;
+        printf("log ");
+        for (text += 3; text < line + length; text++) printf("%02x", (unsigned char)*text);
+        putchar('\n');
+    }
+}
+
 /* What they have been told since the last time. */
 static void told(void)
 {
@@ -156,6 +183,7 @@ static void told(void)
         for (char *c = text; *c; c++) printf("%02x", (unsigned char)*c);
     }
     if (any) putchar('\n');
+    told_the_log();
 }
 
 static long word(void)
@@ -402,7 +430,7 @@ static void tables(const char *what)
         for (int i = 0; i < MAX_SKILLS; i++) {
             const char *text = spell_wear_off_msg[i];
             printf("%d ", i);
-            if (!text) printf("none");
+            if (!text || !*text) printf("none");
             for (; text && *text; text++) printf("%02x", (unsigned char)*text);
             putchar('\n');
         }
@@ -447,6 +475,7 @@ int main(int argc, char **argv)
     size_t size = 0;
 
     if (argc != 2 || chdir(argv[1])) return 2;
+    keep_the_log();
     list_init(&descriptor_list, 0);
     array_init(&character_list, 16, 16);
     CREATE(mob_index, struct index_data, 2);

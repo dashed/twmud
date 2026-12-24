@@ -1069,16 +1069,23 @@ fn names_make_no_line_longer_than_there_is_room_for() {
         let mut problems = Vec::new();
         problems.extend(lacks("You taste the xxx", &shown(mortal, "taste pie")));
 
+        let comes = |god: &mut Client| {
+            shown(god, "purge");
+            shown(god, "load mob 545");
+            shown(god, &format!("string char chryseis short {LONG}"));
+        };
+
         // A program's text, in which they do stand for names.
-        shown(god, "load mob 545");
-        shown(god, &format!("string char chryseis short {LONG}"));
+        comes(god);
         let codes = "$n".repeat(110);
         shown(god, &format!("force chryseis mpsend here {codes}"));
         problems.extend(lacks(&LONG.repeat(90), &shown(hearer, "")));
 
-        // What a mortal types, in which they do not. Now and then, she does not listen.
+        // What a mortal types, in which they do not. Now and then, she does not listen. One time in
+        // three that makes her angry, and she fights and listens no more, so another one comes.
         let said = format!("say {}", "$N".repeat(110));
         let persuaded = (0..20).any(|_| {
+            comes(god);
             let answer = shown(mortal, &format!("suggest chryseis {said}"));
             answer.contains(&format!("{LONG} is persuaded."))
         });

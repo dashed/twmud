@@ -34,7 +34,7 @@
  *   page NAME BYTES        they are shown this text, page by page (page_string)
  *   write NAME MOST        they write a text of at most so many bytes, as a note is written
  *   tear NAME              what they write on is gone
- *   written NAME           what they have written, of the last text
+ *   written N              what this client has written, of the last text
  *   floor NAME             1 if they see a thing on the floor of their room, or 0
  *   saved NAME             what their save has: see saved() below
  *   spoil NAME             their save cannot be read any more
@@ -626,9 +626,8 @@ static void answer(char *request)
         fprintf(answers, "%d\n", !!thing);
         return;
     } else if (IS("written", 1)) {
-        struct char_data *who = player(word[1]);
-
-        put_text("text", who ? written[client_of(curr_character(who)->desc)] : 0);
+        /* Not by name: whoever has lost their link in this pulse controls nobody any more. */
+        put_text("text", written[atoi(word[1])]);
         return;
     } else if (IS("spoil", 1)) {
         char path[256];

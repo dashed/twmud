@@ -35,9 +35,8 @@ const CASES: u64 = 3;
 /// A pulse of 5 ms: a game hour, after which effects count down, then takes 1.5 seconds.
 const PULSE_US: u32 = 5_000;
 const PATIENCE: Duration = Duration::from_secs(20);
-/// How long effects of up to three game hours may take to end: 6 seconds, but three times that
-/// was seen on a machine with too few processors for the servers that it ran.
-const WEARS_OFF: Duration = Duration::from_secs(60);
+/// In so many hours of the game an effect of up to three has ended.
+const WEARS_OFF: u32 = 6;
 
 const GOD: &str = "propfxgod";
 /// The twin: no effects.
@@ -700,6 +699,52 @@ fn load(world: &World, name: &str) -> Save {
     Save::decode(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
+/// The hours of the game that have begun, by what a god reads. The effects count down with the same
+/// pulses, so a server that gets too little time of a busy machine is not blamed for it.
+struct Hours {
+    hour: u32,
+    begun: u32,
+}
+
+impl Hours {
+    fn from_now(god: &mut Client) -> Hours {
+        let hour = Hours::read(god);
+        Hours { hour, begun: 0 }
+    }
+
+    /// To be asked at least once in each day of the game, which is half a minute here.
+    fn begun(&mut self, god: &mut Client) -> u32 {
+        let hour = Hours::read(god);
+        self.begun += (hour + 24 - self.hour) % 24;
+        self.hour = hour;
+        self.begun
+    }
+
+    fn read(god: &mut Client) -> u32 {
+        god.send("time");
+        let seen = god.wait_for(&["o'clock am, on ", "o'clock pm, on "], PATIENCE);
+        let (half, text) = seen.expect("the time");
+        let number = text.rsplit("It is ").next();
+        let number = number.and_then(|rest| rest.split(' ').next());
+        let number: u32 = number.and_then(|n| n.parse().ok()).expect("an hour");
+        number % 12 + 12 * half as u32
+    }
+}
+
+/// What a god reads of them once no effect is left, or in the end if one never goes.
+fn worn_off(god: &mut Client, name: &str, mut meanwhile: impl FnMut()) -> Stat {
+    let mut hours = Hours::from_now(god);
+    loop {
+        let late = hours.begun(god) > WEARS_OFF;
+        let s = stat(god, name);
+        if s.spells.is_empty() || late {
+            return s;
+        }
+        meanwhile();
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 /// Everything `stat` says about someone. The god's prompt, "R:531 I:0 s> ", ends it.
 fn stat(god: &mut Client, name: &str) -> Stat {
     let mut title = name.to_owned();
@@ -888,17 +933,11 @@ fn run(case: &Case) -> Vec<String> {
 
     // Worn off.
     stir(&mut [&mut twin]);
-    let start = Instant::now();
-    let worn_off = loop {
-        let s = stat(&mut god, SHORT);
-        if s.spells.is_empty() || start.elapsed() > WEARS_OFF {
-            break s;
-        }
+    let s = worn_off(&mut god, SHORT, || {
         short.send("save");
         short.expect("Saving.");
-        std::thread::sleep(Duration::from_millis(500));
-    };
-    problems.same("worn off: stat", worn_off, stat(&mut god, TWIN));
+    });
+    problems.same("worn off: stat", s, stat(&mut god, TWIN));
     short.leave();
     let saved = load(&world, SHORT);
     problems.same(
@@ -1299,16 +1338,9 @@ fn back_from_menu(case: &Case) -> Vec<String> {
     short.send("quit");
     short.expect("Pick one: ");
     short.enter_game();
-    let start = Instant::now();
-    let worn_off = loop {
-        let s = stat(&mut god, SHORT);
-        if s.spells.is_empty() || start.elapsed() > WEARS_OFF {
-            break s;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    };
+    let s = worn_off(&mut god, SHORT, || {});
     let what = "worn off after coming back: stat";
-    problems.same(what, worn_off, stat(&mut god, TWIN));
+    problems.same(what, s, stat(&mut god, TWIN));
     short.leave();
 
     // Time at the menu does not heal, even with a save that says an hour at an inn.
@@ -1862,14 +1894,9 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
     for holder in &mut holders {
         holder.look(&mut god, &mut problems, "with everything");
     }
-    let start = Instant::now();
-    while holders.iter().any(|h| h.step < h.givers.order.len()) {
-        if start.elapsed() > WEARS_OFF {
-            problems
-                .found
-                .push(format!("CONFORMANCE_SEED={seed}: effects did not end"));
-            break;
-        }
+    let mut hours = Hours::from_now(&mut god);
+    'looks: while holders.iter().any(|h| h.step < h.givers.order.len()) {
+        let late = hours.begun(&mut god) > WEARS_OFF;
         for holder in &mut holders {
             let Some(giver) = holder.givers.order.get(holder.step).copied() else {
                 continue;
@@ -1887,6 +1914,10 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
                     holder.look(&mut god, &mut problems, "while effects end");
                     if holder.happened.contains(&giver) {
                         holder.step += 1;
+                    } else if late {
+                        let what = format!("CONFORMANCE_SEED={seed}: {giver:?} did not end");
+                        problems.found.push(what);
+                        break 'looks;
                     }
                 }
             }
@@ -2094,14 +2125,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
     player.expect("You stop using");
     let s = stat(&mut god, name);
     problems.same("another item taken off", seen(&s), sets(0));
-    let start = Instant::now();
-    let s = loop {
-        let s = stat(&mut god, name);
-        if s.spells.is_empty() || start.elapsed() > WEARS_OFF {
-            break s;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    };
+    let s = worn_off(&mut god, name, || {});
     problems.same("another effect ended", seen(&s), sets(0));
     problems.same("another effect ended: effects", s.spells, Vec::new());
     player.send("save");
