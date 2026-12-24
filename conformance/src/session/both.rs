@@ -17,6 +17,9 @@ use game::session::{
 
 use super::{Client, Game, Seen, hex, unhex};
 
+/// What the server asks somebody who has more pages to read.
+const NEXT_PAGE: &[u8] = b"*** Press return to continue / Any other key to exit ***";
+
 /// Any text of the world, or none.
 pub const WORLD: &[u8] = b"\x01the world\x02";
 
@@ -523,23 +526,18 @@ impl Both {
         self.noise = true;
         self.log.push(format!("{how} {}", plain(name)));
         let seen = self.game.see(&format!("{how} {}", plain(name)));
+        // Until then, or where they are now, they may have heard the world.
+        if let Some(number) = self.controller(name) {
+            let wire = self.wires.entry(number).or_default();
+            wire.text.get_or_insert_default().extend(WORLD);
+        }
         if !seen.bodies.iter().any(|body| body.name == plain(name)) {
-            // Until then they may still have heard the world.
-            if let Some(number) = self.controller(name) {
-                let wire = self.wires.entry(number).or_default();
-                wire.text.get_or_insert_default().extend(WORLD);
-            }
             self.leaves(name);
-        } else if self.controlled(name) {
-            // They look around there, and that is a text of one page: whatever they were reading
-            // has no next page any more.
+        } else if self.game.ask(&format!("floor {}", plain(name))) == ["1"] {
+            // They look around there. The server shows each thing on the floor as a text of one page,
+            // and whatever they were reading has no next page any more.
             let reader = reader(self.facts.bodies[name].flags);
-            let page = self.sessions.read(name, Vec::new(), reader);
-            // The world's own words, in its own colors.
-            self.sent(page.map(|page| Sent {
-                text: WORLD.to_vec(),
-                ..page
-            }));
+            self.sessions.read(name, Vec::new(), reader);
         }
     }
 
@@ -972,6 +970,11 @@ impl Both {
                 let around = expect(told.map(|told| [WORLD, told, WORLD].concat()));
                 let around = [WORLD, &around, WORLD].concat();
                 fine = expected.is_empty() || fits(&around, &theirs.got);
+            }
+            // The world may say anything, but whether somebody has pages left is not the world's.
+            if !gone && !theirs.got.is_empty() {
+                let reads_on = self.sessions.prompt(id) == Prompt::Text(NEXT_PAGE.to_vec());
+                fine &= theirs.got.ends_with(NEXT_PAGE) == reads_on;
             }
             assert!(
                 fine,
