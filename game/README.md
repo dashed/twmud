@@ -73,7 +73,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `player` | From a save into the world and back: which rules cut a value at a login, where each item goes and in which order. The character in the world keeps their own numbers, so a save has nothing to take off | `LoadChar`, `read_player`, `reset_char`, `getobject`, `SaveChar`, `write_player`, `extract_char`; `spec/logins.spock` |
 | `newcomers` | New monsters and items for whoever wants one, with all that they need: `make_mobile` and `make_object` | with `zones` |
 | `sounds` | What monsters and items are heard doing by themselves, and who hears it: `mob_sound_proc`, `obj_sound_timer` and `MakeNoise` | with `zones` |
-| `zones` | When a zone gets its monsters and items back and when it is swept, and what a reset does, one command after the other. It asks for its timers itself, and only it can make one, so no zone is forgotten and none comes twice | `spec/zones.spock`, proved for any number of zones and players; and `db.world.c` of the C++ server, on every shipped zone and on generated ones |
+| `zones` | When a zone gets its monsters and items back and when it is swept, and what a reset does, one command after the other. It asks for its timers itself, and only it can make one, so no zone is forgotten and none comes twice; and it keeps what has begun until it is over, so nobody leaves a zone half reset | `spec/zones.spock`, proved for any number of zones and players; and `db.world.c` of the C++ server, on every shipped zone and on generated ones |
 
 ## How a part is shown to be right
 

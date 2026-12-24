@@ -7,7 +7,7 @@ use std::process::Command;
 use conformance::drive::Program;
 use conformance::world::Seeded;
 use conformance::zones::small::{self, ITEM_KINDS, MONSTER_KINDS, ROOMS, Zone, room};
-use conformance::zones::{Game, Step};
+use conformance::zones::{Game, Mistake, Step};
 use ephyra::Source;
 use game::random::Random;
 use game::world::flags::DoorFlags;
@@ -72,6 +72,63 @@ impl Both {
         let all = 0..self.rust.world.zones().len();
         all.map(|zone| ZoneNumber(zone as u16)).collect()
     }
+}
+
+/// Whoever begins a reset and leaves it halfway has not ended it: with the next timer of any zone
+/// comes the rest. No C++ function can stop there, so this is about the Rust server alone.
+#[test]
+fn nobody_ends_a_reset_halfway() {
+    // As small::driven has them. One is swept until somebody comes, and one is always due.
+    let [quiet, stage, open, shut] = [1, 2, 3, 4];
+    let lib = small::write(&small::driven());
+    let new = || {
+        let loaded = template::load(&conformance::world::files(&lib));
+        Game::new(loaded.unwrap_or_else(|e| panic!("{e}")).definitions, 1)
+    };
+    let first = |zone| RoomNumber(room(zone, 0).into());
+    // Characters and items.
+    let there = |game: &Game, zone| {
+        let room = game.world.find_room(first(zone)).unwrap();
+        let items = game.world.items_in(Place::Room(room)).count();
+        (game.world.people(room).count(), items)
+    };
+    let number = |zone| ZoneNumber(zone as u16);
+    let hours = |game: &mut Game| (0..3).for_each(|_| drop(game.does(Step::Hour)));
+
+    let mut game = new();
+    game.does(Step::Start);
+    hours(&mut game);
+    game.does(Step::Gone(first(quiet), 0));
+    game.does(Step::Used(first(quiet), 0));
+    game.mistake = Mistake::StopsHalfway;
+    let (who, god) = (1, false);
+    game.does(Step::Reset(number(quiet)));
+    game.does(Step::Player {
+        who,
+        room: first(stage),
+        god,
+    });
+    assert_eq!((there(&game, quiet), there(&game, stage)), ((0, 0), (1, 0)));
+    game.mistake = Mistake::None;
+    game.does(Step::Fire(number(open)));
+    // The key of the quiet zone comes only once.
+    assert_eq!((there(&game, quiet), there(&game, stage)), ((1, 0), (2, 0)));
+
+    let mut game = new();
+    game.mistake = Mistake::StopsHalfway;
+    game.does(Step::Start);
+    assert_eq!(
+        [quiet, open, shut].map(|zone| there(&game, zone)),
+        [(0, 0); 3]
+    );
+    game.mistake = Mistake::None;
+    hours(&mut game);
+    game.does(Step::Fire(number(open)));
+    assert_eq!(
+        [quiet, open, shut].map(|zone| there(&game, zone)),
+        [(1, 1), (2, 1), (1, 1)]
+    );
+    std::fs::remove_dir_all(lib).unwrap();
 }
 
 /// Every command of every shipped zone, with the same random numbers: as the server starts; again,

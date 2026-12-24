@@ -17,9 +17,8 @@ use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::Definitions;
 use game::world::text::Text;
-use game::zones::reset::{self, Reset};
-use game::zones::sweep::{self, Sweep};
-use game::zones::{Shown, Turn, Waiting, Zones};
+use game::zones::reset::{self, Start};
+use game::zones::{self, Going, Shown, Waiting, Zones, sweep};
 
 use crate::world::Seeded;
 
@@ -135,6 +134,8 @@ pub enum Mistake {
     LooksForNobody,
     /// Nobody asks for a reset before a mortal goes into a zone that was swept.
     OpensNothing,
+    /// Whoever begins something takes one step of it, and leaves the rest.
+    StopsHalfway,
 }
 
 /// A game in which nothing happens but what zones do, and what a [`Step`] says.
@@ -171,14 +172,13 @@ impl Game {
         match step {
             Step::Time(time) => self.now = UnixTime(time),
             Step::Start => {
-                while let Some(zone) = self.starts_with() {
-                    self.resets(zone, true);
-                }
+                let going = self.zones.start();
+                self.goes_on(going);
             }
             Step::Reset(zone) => {
                 let (world, random) = (&self.world, &mut self.random);
                 let reset = self.zones.reset(zone, world, &self.heart, random);
-                self.resets(reset, false);
+                self.goes_on(reset);
             }
             Step::Beat(pulses) => (0..pulses).for_each(|_| self.beat()),
             Step::Hour => self.hour(),
@@ -244,11 +244,6 @@ impl Game {
 
     // ---- What whoever has the zones does with what they say ----
 
-    fn starts_with(&mut self) -> Option<Reset> {
-        let (world, random) = (&self.world, &mut self.random);
-        self.zones.start(world, &self.heart, random)
-    }
-
     fn beat(&mut self) {
         self.heart.begin(self.now);
         while let Some(event) = self.heart.advance(|timer| is_there(&self.world, timer)) {
@@ -290,11 +285,8 @@ impl Game {
         let empty = !self.world.players_in(zone).any(plays);
         let empty = empty || self.mistake == Mistake::LooksForNobody;
         let (world, heart, random) = (&self.world, &mut self.heart, &mut self.random);
-        match self.zones.due(waiting, empty, world, heart, random) {
-            Turn::Reset(reset) => self.resets(reset, false),
-            Turn::Sweep(sweep) => self.sweep(sweep),
-            Turn::Later => {}
-        }
+        let going = self.zones.due(waiting, empty, world, heart, random);
+        self.goes_on(going);
     }
 
     fn player(&mut self, who: usize, room: RoomNumber, god: bool) {
@@ -322,17 +314,27 @@ impl Game {
         if !god && self.mistake != Mistake::OpensNothing {
             let (world, random) = (&self.world, &mut self.random);
             if let Some(reset) = self.zones.visit(zone, world, &self.heart, random) {
-                self.resets(reset, false);
+                self.goes_on(reset);
             }
         }
         self.world.enter(who, room).unwrap();
     }
 
-    fn resets(&mut self, mut reset: Reset, first: bool) {
-        self.noted
-            .push(format!("reset {} {}", reset.zone().0, i32::from(first)));
-        while let Some(event) = reset.advance(&mut self.world, &mut self.heart, &mut self.random) {
-            self.note(self.in_words(&event));
+    fn goes_on(&mut self, going: Going) {
+        loop {
+            let (world, heart) = (&mut self.world, &mut self.heart);
+            match self.zones.advance(&going, world, heart, &mut self.random) {
+                None => return,
+                Some(zones::Event::Reset(reset::Event::Begins(zone, start))) => {
+                    let first = i32::from(start == Start::First);
+                    self.noted.push(format!("reset {} {first}", zone.0));
+                }
+                Some(zones::Event::Reset(event)) => self.note(self.in_words(&event)),
+                Some(zones::Event::Sweep(event)) => self.sweeps(event),
+            }
+            if self.mistake == Mistake::StopsHalfway {
+                return;
+            }
         }
     }
 
@@ -340,6 +342,7 @@ impl Game {
         let kind = |who| self.monster(who).unwrap();
         let item = |item| self.world.item(item).unwrap().number();
         match event {
+            reset::Event::Begins(..) => unreachable!("it has a line of its own"),
             reset::Event::Made(who) => format!("made {}", kind(*who)),
             reset::Event::Arrived(who) => {
                 let room = self.world.room_of(*who).unwrap();
@@ -354,29 +357,27 @@ impl Game {
         }
     }
 
-    fn sweep(&mut self, mut sweep: Sweep) {
-        while let Some(event) = sweep.advance(&self.world) {
-            match event {
-                sweep::Event::Cleans(room) => {
-                    let room = self.world.room(room).unwrap().number();
-                    self.note(format_args!("cleans {room}"));
-                }
-                sweep::Event::Ends(who) => {
-                    self.note(format_args!("ends {}", self.monster(who).unwrap()));
-                    self.ends(who);
-                }
-                sweep::Event::Removes(item) => {
-                    let number = self.world.item(item).unwrap().number();
-                    self.note(format_args!("removes {number}"));
-                    self.world.remove_item(item, Counting::Changes);
-                }
-                sweep::Event::Banishes(who) => {
-                    self.note("log clean_one_room: Sending character to the void");
-                    self.note("banishes");
-                    let void = self.room(RoomNumber(0));
-                    self.world.leave(who);
-                    self.enters(who, void);
-                }
+    fn sweeps(&mut self, event: sweep::Event) {
+        match event {
+            sweep::Event::Cleans(room) => {
+                let room = self.world.room(room).unwrap().number();
+                self.note(format_args!("cleans {room}"));
+            }
+            sweep::Event::Ends(who) => {
+                self.note(format_args!("ends {}", self.monster(who).unwrap()));
+                self.ends(who);
+            }
+            sweep::Event::Removes(item) => {
+                let number = self.world.item(item).unwrap().number();
+                self.note(format_args!("removes {number}"));
+                self.world.remove_item(item, Counting::Changes);
+            }
+            sweep::Event::Banishes(who) => {
+                self.note("log clean_one_room: Sending character to the void");
+                self.note("banishes");
+                let void = self.room(RoomNumber(0));
+                self.world.leave(who);
+                self.enters(who, void);
             }
         }
     }

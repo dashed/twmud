@@ -6,15 +6,16 @@
 //! then nobody and nothing is there until a player comes, and the zone is reset just before they
 //! do. All of these start like that.
 //!
-//! [`Zones`] says what happens when, and gives a [`Reset`] or a [`Sweep`], which does it step by
-//! step. It asks for the timers itself, and only it can make a [`Waiting`], so none is forgotten
-//! and no zone comes twice.
+//! [`Zones`] says what happens when, and does it step by step: [`Zones::advance`]. It asks for the
+//! timers itself, and only it can make a [`Waiting`], so none is forgotten and no zone comes twice.
+//! It also keeps what has begun until it is over, so that nobody can leave a zone half reset.
 //!
 //! `spec/zones.spock` says what must hold of it.
 
 use crate::calendar::UnixTime;
 use crate::pulse::Heart;
 use crate::random::Random;
+use crate::sounds::Sounding;
 use crate::world::live::World;
 use crate::world::number::ZoneNumber;
 use crate::world::template::Zone;
@@ -53,18 +54,42 @@ impl Waiting {
     }
 }
 
-/// What becomes of a zone that was due.
+/// Something has begun, or was already there. Take its [`Event`]s from [`Zones::advance`] until there
+/// is none. Something else can begin in between, and is over before this one goes on.
+///
+/// Whoever throws it away stops nothing: what is left comes with the next timer of any zone. What it
+/// stands for is in [`Zones`], and nobody else can have it:
+///
+/// ```compile_fail,E0603
+/// fn stop_halfway(_: game::zones::reset::Reset) {}
+/// ```
+///
+/// ```compile_fail,E0603
+/// fn stop_halfway(_: game::zones::sweep::Sweep) {}
+/// ```
 #[derive(Debug)]
-#[must_use]
-pub enum Turn {
-    Reset(Reset),
-    Sweep(Sweep),
-    /// Somebody plays there. It is due again in an hour.
-    Later,
+#[must_use = "the zone is reset by `advance`"]
+pub struct Going {
+    /// What lies below this in [`Zones::going`] began earlier.
+    from: usize,
 }
 
-/// How old each zone is. There is one for a [`World`].
-#[derive(Clone, Debug)]
+/// What the rest of the game has to do before the zones go on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Event {
+    Reset(reset::Event),
+    Sweep(sweep::Event),
+}
+
+#[derive(Debug)]
+enum Step {
+    Reset(Reset),
+    Sweep(Sweep),
+}
+
+/// How old each zone is, and what is being done to some. There is one for a [`World`].
+#[derive(Debug)]
 pub struct Zones {
     states: Vec<State>,
     /// For each, until when the server remembers which unique items it has brought. It reads that
@@ -72,6 +97,9 @@ pub struct Zones {
     cycles: Vec<UnixTime>,
     /// How many have had their first reset, or have none.
     started: usize,
+    /// What has begun and is not over. The last one began while the one before it was going on, and
+    /// goes first.
+    going: Vec<Step>,
 }
 
 /// What a god sees of a zone: `show zones`.
@@ -92,31 +120,57 @@ fn rules(zone: &Zone) -> Rules {
 }
 
 impl Zones {
-    /// As the server starts. [`Zones::start`] is next.
+    /// As the server begins. [`Zones::start`] is next.
     pub fn new(world: &World) -> Zones {
         let zones = world.zones();
         Zones {
             states: zones.iter().map(|zone| State::first(rules(zone))).collect(),
             cycles: vec![UnixTime(0); zones.len()],
             started: 0,
+            going: Vec::new(),
         }
     }
 
-    /// The next of the resets with which a server starts, until there is none. A zone that is swept
-    /// waits for a player.
-    pub fn start<T>(
+    /// Every zone gets its first reset, one after the other. One that is swept waits for a player.
+    pub fn start(&mut self) -> Going {
+        Going { from: 0 }
+    }
+
+    /// The next step of what is `going`, and what is to be done about it. None: it is over.
+    pub fn advance<T: From<Sounding>>(
         &mut self,
-        world: &World,
-        heart: &Heart<T>,
+        going: &Going,
+        world: &mut World,
+        heart: &mut Heart<T>,
         random: &mut impl Random,
-    ) -> Option<Reset> {
+    ) -> Option<Event> {
+        loop {
+            while self.going.len() > going.from {
+                let event = match self.going.last_mut()? {
+                    Step::Reset(reset) => reset.advance(world, heart, random).map(Event::Reset),
+                    Step::Sweep(sweep) => sweep.advance(world).map(Event::Sweep),
+                };
+                if event.is_some() {
+                    return event;
+                }
+                self.going.pop();
+            }
+            if going.from > 0 {
+                return None;
+            }
+            let zone = self.next_to_start()?;
+            self.begin(zone, Start::First, world, heart, random);
+        }
+    }
+
+    /// The next one that has had no reset yet and is not swept.
+    fn next_to_start(&mut self) -> Option<ZoneNumber> {
         loop {
             let which = self.started;
-            let state = *self.states.get(which)?;
+            let state = self.states.get(which)?;
             self.started += 1;
-            if state != State::Swept {
-                let zone = ZoneNumber(which as u16);
-                return Some(self.begin(zone, Start::First, world, heart, random));
+            if *state != State::Swept {
+                return Some(ZoneNumber(which as u16));
             }
         }
     }
@@ -143,6 +197,9 @@ impl Zones {
 
     /// Its timer has gone off: `zone_update_proc`. `empty` is whether nobody plays there: a player
     /// who has lost the connection does not count.
+    ///
+    /// No timer goes off while something else is going on. So what somebody has left halfway comes
+    /// now, too.
     pub fn due<T: From<Waiting>>(
         &mut self,
         waiting: Waiting,
@@ -150,21 +207,21 @@ impl Zones {
         world: &World,
         heart: &mut Heart<T>,
         random: &mut impl Random,
-    ) -> Turn {
+    ) -> Going {
         let zone = waiting.0;
         let which = usize::from(zone.0);
         match self.states[which].when_due(rules(&world.zones()[which]), empty) {
-            Due::Reset => Turn::Reset(self.reset(zone, world, heart, random)),
+            Due::Reset => self.begin(zone, Start::Later, world, heart, random),
             Due::Sweep => {
                 self.states[which] = State::Swept;
-                Turn::Sweep(Sweep::new(zone, world))
+                self.going.push(Step::Sweep(Sweep::new(zone, world)));
             }
+            // Somebody plays there. It is due again at the same pulse of the next hour.
             Due::Later => {
-                // The same pulse of the next hour.
                 heart.in_pulses(0, waiting.into());
-                Turn::Later
             }
         }
+        Going { from: 0 }
     }
 
     /// Resets a zone that is not due, because a god wants it.
@@ -174,8 +231,10 @@ impl Zones {
         world: &World,
         heart: &Heart<T>,
         random: &mut impl Random,
-    ) -> Reset {
-        self.begin(zone, Start::Later, world, heart, random)
+    ) -> Going {
+        let from = self.going.len();
+        self.begin(zone, Start::Later, world, heart, random);
+        Going { from }
     }
 
     /// A mortal player is about to get into a room of this zone. If it was swept, it has to be reset
@@ -187,7 +246,7 @@ impl Zones {
         world: &World,
         heart: &Heart<T>,
         random: &mut impl Random,
-    ) -> Option<Reset> {
+    ) -> Option<Going> {
         let is_swept = self.states.get(usize::from(zone.0)) == Some(&State::Swept);
         is_swept.then(|| self.reset(zone, world, heart, random))
     }
@@ -199,7 +258,7 @@ impl Zones {
         world: &World,
         heart: &Heart<T>,
         random: &mut impl Random,
-    ) -> Reset {
+    ) {
         const HOUR: i32 = 3600;
         let which = usize::from(zone.0);
         let now = heart.now();
@@ -208,7 +267,7 @@ impl Zones {
             self.cycles[which] = UnixTime(now.0 + i64::from(more));
         }
         self.states[which] = State::after_reset(rules(&world.zones()[which]));
-        Reset::new(zone, start)
+        self.going.push(Step::Reset(Reset::new(zone, start)));
     }
 
     pub fn show(&self) -> impl Iterator<Item = (ZoneNumber, Shown)> {

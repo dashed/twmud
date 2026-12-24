@@ -593,6 +593,7 @@ zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
 zones	live	suite	zones::every_limit_is_as_in_the_original	ok	any
 zones	live	suite	zones::resets::every_shipped_zone_is_reset_as_in_the_original	ok	any
 zones	live	suite	zones::resets::every_shipped_zone_comes_back	ok	any
+zones	live	suite	zones::resets::nobody_ends_a_reset_halfway	ok	any
 zones	live	suite	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original	ok	any
 zones	live	suite	zones::faults::a_reset_with_numbers_of_nothing_does_nothing	ok	any
 zones	live	suite	zones::faults::a_god_can_reset_the_last_zone	ok	any
@@ -606,6 +607,8 @@ zones	proof	kani	game::zones::limit::proofs::an_item_does_not_stay_over_the_limi
 zones	proof	kani	game::zones::limit::proofs::a_later_reset_does_not_bring_a_second_one	proved	any
 zones	refused	doc-tests of game	zones::Waiting - compile fail #1	ok	any
 zones	refused	doc-tests of game	zones::Waiting - compile fail #2	ok	any
+zones	refused	doc-tests of game	zones::Going - compile fail #1	ok	any
+zones	refused	doc-tests of game	zones::Going - compile fail #2	ok	any
 zones	refused	doc-tests of game	sounds::Sounding - compile fail #1	ok	any
 zones	model	spec/zones.spock	zones	ok	any
 zones	model	spec/zones.spock	zones_open	ok	any

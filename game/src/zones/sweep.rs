@@ -10,7 +10,8 @@ use crate::world::number::{RoomNumber, ZoneNumber};
 pub enum Event {
     /// Whoever is there reads "The world is cleaner."
     Cleans(RoomId),
-    /// This monster goes for good, with all that it has.
+    /// This monster goes for good, with all that it has: `purge_char`. Whoever follows it, or whom it
+    /// follows, reads that this ends.
     Ends(CharacterId),
     /// This item goes for good, with all that is in it.
     Removes(ItemId),
@@ -29,10 +30,9 @@ enum Next {
     People,
 }
 
-/// The rooms that are still to be cleared. Take [`Event`]s from it until there is none.
+/// The rooms that are still to be cleared. [`Zones`](super::Zones) has it until it is over.
 #[derive(Debug)]
-#[must_use = "the zone is swept by `advance`"]
-pub struct Sweep {
+pub(super) struct Sweep {
     /// The next one is the last here.
     rooms: Vec<RoomId>,
     next: Next,
@@ -51,7 +51,7 @@ impl Sweep {
         Sweep { rooms, next }
     }
 
-    pub fn advance(&mut self, world: &World) -> Option<Event> {
+    pub(super) fn advance(&mut self, world: &World) -> Option<Event> {
         loop {
             let room = *self.rooms.last()?;
             let (event, then) = match self.next {
