@@ -49,6 +49,8 @@ jobs:
           mkdir "$RUNNER_TEMP/evidence"
           git describe --always --dirty --abbrev=40 '--exclude=*' > "$RUNNER_TEMP/evidence/commit"
       - run: cargo test -p tw --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/evidence/tw.txt"
+      # What the documentation of the rules shows, and what the compiler must refuse.
+      - run: conformance/doc-tests.sh | tee "$RUNNER_TEMP/evidence/doc-tests.txt"
       # With the Node that the runner has.
       - run: >
           node --test --test-reporter=tap runner/tests/page.test.mjs

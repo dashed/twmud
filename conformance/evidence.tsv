@@ -261,6 +261,7 @@ calendar	proof	kani	game::calendar::proofs::the_moon_has_28_stages	proved	any
 calendar	proof	kani	game::calendar::proofs::a_date_adds_up	proved	any
 calendar	proof	kani	game::calendar::proofs::dates_begin_with_the_epoch	proved	any
 calendar	proof	kani	game::calendar::proofs::one_wrong_number_is_noticed	refuted	any
+calendar	refused	doc-tests of game	calendar::Date - compile fail #1	ok	any
 calendar	model	midnight	Midnight.cfg	ok	any
 calendar	model	midnight	BrokenHour0.cfg	invariant(ProgramsGetTheStroke)	any
 calendar	model	midnight	BrokenMidnight.cfg	invariant(PlayersNeverSee24)	any
@@ -389,6 +390,10 @@ world	proof	kani	game::world::template::reader::proofs::an_i32_has_the_lower_bit
 world	proof	kani	game::world::template::reader::proofs::an_i8_has_the_lower_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::an_i16_has_the_lower_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits	proved	any
+world	refused	doc-tests of game	world::live::arena::Id - compile fail #1	ok	any
+world	refused	doc-tests of game	world::live::arena::Id - compile fail #2	ok	any
+world	refused	doc-tests of game	world::live::arena::Birth - compile fail #1	ok	any
+world	live	doc-tests of game	world::live::arena::Id #1	ok	any
 world	trace	suite	world::live::the_arena_does_what_the_spec_says	ok	any
 world	live	suite	world::live::an_arena_is_as_good_as_a_list_of_all_that_came	ok	any
 world	live	suite	world::live::an_old_handle_does_not_find_the_replacement	ok	any

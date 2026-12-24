@@ -165,7 +165,13 @@ const WEEKDAYS: [&str; 7] = [
     "Shiprisday",
 ];
 
-/// An hour of the game's life, from the first one of the year 0 on.
+/// An hour of the game's life, from the first one of the year 0 on. It comes from the clock, or from
+/// the hour before it, and nobody can write one:
+///
+/// ```compile_fail,E0451
+/// use game::calendar::{Date, GameHours};
+/// let never = Date { hours: GameHours(-1) };
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Date {
     /// Since [`EPOCH`], and never negative.

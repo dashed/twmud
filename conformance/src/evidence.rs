@@ -2,8 +2,8 @@
 //!
 //! A test that is deleted, renamed, ignored or left out of the build does not fail, and nor does a
 //! model that is gone. So the list is compared with the logs of what ran: the output of
-//! `cargo test`, `spock check --json`, `node --test`, spec/check-charts.sh and prove.sh. README.md
-//! explains the columns.
+//! `cargo test`, `spock check --json`, `node --test`, spec/check-charts.sh, prove.sh and
+//! doc-tests.sh. README.md explains the columns.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
@@ -19,6 +19,8 @@ pub const COLUMNS: &str = "capability\tkind\tsource\tname\toutcome\ton";
 const OK: &str = "ok";
 /// The conformance suite, as cargo calls its program.
 const SUITE: &str = "suite";
+/// The examples in a crate's documentation, with the crate behind it.
+const EXAMPLES: &str = "doc-tests of ";
 /// Why a test was ignored, when nobody says.
 const NO_REASON: &str = "no reason";
 /// The file in each folder of logs that says which commit they are about.
@@ -31,6 +33,8 @@ pub enum Kind {
     Model,
     /// Kani showed something of the Rust code itself, for every input.
     Proof,
+    /// The compiler refused what goes around the owner of something.
+    Refused,
     /// Steps of the real programs, recorded or asked for, were compared with a model.
     Trace,
     /// A test of the real programs, with expectations of its own.
@@ -79,7 +83,14 @@ macro_rules! words {
         }
     };
 }
-words!(Kind { Model = "model", Proof = "proof", Trace = "trace", Live = "live", Tool = "tool" });
+words!(Kind {
+    Model = "model",
+    Proof = "proof",
+    Refused = "refused",
+    Trace = "trace",
+    Live = "live",
+    Tool = "tool"
+});
 words!(On { Any = "any", Linux = "linux", Macos = "macos" });
 
 /// What ran: the program, file or folder that has it, and its name there.
@@ -218,7 +229,7 @@ fn cargo(text: &str) -> Result<Ran, String> {
             let file = path.trim_end_matches(')').rsplit('/').next().unwrap();
             program = file.rsplit_once('-').map(|(name, _)| name.to_owned());
         } else if let Some(name) = line.trim_start().strip_prefix("Doc-tests ") {
-            program = Some(format!("doc-tests of {name}"));
+            program = Some(format!("{EXAMPLES}{name}"));
         } else if let Some(count) = line
             .strip_prefix("running ")
             .and_then(|l| l.strip_suffix(" tests").or(l.strip_suffix(" test")))
@@ -246,8 +257,38 @@ fn cargo(text: &str) -> Result<Ran, String> {
     }
     match left {
         Some(_) => Err("it breaks off before the last test".into()),
-        None => Ok(ran),
+        None => numbered(ran),
     }
+}
+
+/// `game/src/save.rs - save::Save (line 9) - compile fail` becomes `save::Save - compile fail #1`:
+/// the line would change with whatever is written above it. So they are counted, and when one of
+/// them is gone, the last number is missing.
+fn numbered(mut ran: Ran) -> Result<Ran, String> {
+    let mut examples = Vec::new();
+    for (at, (id, _)) in ran.iter().enumerate() {
+        let Some(of) = id.source.strip_prefix(EXAMPLES) else {
+            continue;
+        };
+        let parts = || -> Option<(String, usize)> {
+            let (_, rest) = id.name.split_once(" - ")?;
+            let (item, rest) = rest.split_once("(line ")?;
+            let (line, what) = rest.split_once(')')?;
+            let item = if item.is_empty() { of } else { item.trim_end() };
+            Some((format!("{item}{what}"), line.parse().ok()?))
+        };
+        let (name, line) = parts().ok_or_else(|| format!("no line in {id}"))?;
+        examples.push((id.source.clone(), name, line, at));
+    }
+    examples.sort();
+    let mut before: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for (source, name, _, at) in examples {
+        let numbered = format!("{name} #");
+        let count = before.entry((source, name)).or_default();
+        *count += 1;
+        ran[at].0.name = format!("{numbered}{count}");
+    }
+    Ok(ran)
 }
 
 /// `NAME ... RESULT`, but not `NAME has been running for over 60 seconds`.
@@ -415,20 +456,23 @@ pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
         }
     }
 
-    let mut report =
-        String::from("| | models | proofs | traces | live tests |\n|---|---|---|---|---|\n");
+    let mut report = String::from(
+        "| | models | proofs | refused | traces | live tests |\n|---|---|---|---|---|---|\n",
+    );
     for (capability, counts) in &shown {
         let count = |kind| counts.get(&kind).copied().unwrap_or(0);
-        let [models, proofs, traces, live] =
-            [Kind::Model, Kind::Proof, Kind::Trace, Kind::Live].map(count);
-        writeln!(
-            report,
-            "| {capability} | {models} | {proofs} | {traces} | {live} |"
-        )
-        .unwrap();
+        let kinds = [
+            Kind::Model,
+            Kind::Proof,
+            Kind::Refused,
+            Kind::Trace,
+            Kind::Live,
+        ];
+        let counts = kinds.map(|kind| count(kind).to_string()).join(" | ");
+        writeln!(report, "| {capability} | {counts} |").unwrap();
     }
     report += "\nA model says nothing of the programs. A proof is about the Rust code itself, for \
-               every input. A trace compares steps of the real \
+               every input. What is refused does not compile. A trace compares steps of the real \
                programs with a model. A live test runs them with expectations of its own.\n";
     writeln!(report, "\nThe model checkers: {}.", tools.join(", ")).unwrap();
     let mut list = |title: &str, items: &[String]| {

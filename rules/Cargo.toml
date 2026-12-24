@@ -9,7 +9,6 @@ publish = false
 # conformance/ tests it, beside the C++ that each rule comes from.
 [lib]
 test = false
-doctest = false
 
 # The proofs, which only Kani compiles: see conformance/prove.sh.
 [lints.rust]

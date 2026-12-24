@@ -14,7 +14,7 @@ and players have them once that one runs.
 | L1 | It is written down exactly | a model or a theorem that states it |
 | L2 | The model of it is right | `model`: spock or everystate, for a small size or proved for any |
 | L3 | The program did as the model says, or as the other server, in all that was tried | `trace`, `live` |
-| L4 | Wrong code does not compile, or there is one way only | a private field and one owner, and a test that the way around it does not compile |
+| L4 | Wrong code does not compile, or there is one way only | `refused`: an example of the way around it, which the compiler refuses for the reason that is meant |
 | L5 | The program's own code is proved, for every input | `proof`: Kani, or Lean on the translated code |
 | L6 | The code is proved to do no more than the model allows, step by step | `proof` of a refinement |
 
@@ -88,11 +88,23 @@ beside the other. `spock test` drives both servers with the same steps.
 2. No `sorry`, no `native_decide`, and no axiom but those that are listed: CI prints them.
 3. Each theorem has a wrong version of the code that it refuses, for the reason that is meant, and an
    example that shows that what it speaks of can happen.
-4. Each way around an owner has a test that it does not compile.
+4. Each way around an owner has an example in its documentation that does not compile, and that names
+   the error. `conformance/doc-tests.sh` runs them, and makes sure that the error is looked at.
 5. The proved function is the one that runs: a mistake planted in `rules/` fails a test that plays
    on the whole server.
 6. A test reads the table above (`conformance/tests/suite/assurance.rs`). It fails if a level has no
    such evidence, or a guarantee no text.
+
+### What carries level 5
+
+A capability has proofs of many things, so whoever claims L5 says here which are about it: what is
+proved, which wrong rule is refuted, and what the compiler refuses.
+
+| | Proved | Refuted | Refused |
+|---|---|---|---|
+| B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
+| B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
+| B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
 
 ### What is trusted
 

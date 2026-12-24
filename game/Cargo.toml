@@ -9,7 +9,6 @@ publish = false
 # conformance/ tests it, against the C++ server.
 [lib]
 test = false
-doctest = false
 
 [dependencies]
 rules = { path = "../rules" }

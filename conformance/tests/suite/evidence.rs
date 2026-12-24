@@ -116,6 +116,33 @@ fn what_needs_a_mac_is_still_there() {
     assert_eq!(macos, []);
 }
 
+/// An example that is refused for no reason in particular shows nothing: a typo would do.
+#[test]
+fn whatever_must_not_compile_says_why() {
+    let mut examples = 0;
+    let mut folders = vec![repo().join("game/src"), repo().join("rules/src")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            for (at, line) in text.lines().enumerate() {
+                let Some((_, after)) = line.split_once("```compile_fail") else {
+                    continue;
+                };
+                examples += 1;
+                let code = after.strip_prefix(",E").unwrap_or_default();
+                let is_code = code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit());
+                assert!(is_code, "{}:{}: {line}", path.display(), at + 1);
+            }
+        }
+    }
+    assert!(examples > 0, "none found");
+}
+
 /// Every test that `inventory.tsv` names must run too, without a line in `evidence.tsv`.
 #[test]
 fn the_evidence_of_the_inventory_must_run() {
@@ -172,6 +199,29 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 ";
+/// Tests of documentation. Those that must not compile are run by themselves, and not in the order
+/// of their lines.
+const EXAMPLES: &str = "   Doc-tests game
+
+running 1 test
+test game/src/arena.rs - arena::Id (line 42) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 4 tests
+test game/src/arena.rs - arena::Id (line 152) - compile fail ... ok
+test game/src/arena.rs - arena::Id (line 48) - compile fail ... FAILED
+test game/src/arena.rs - arena::Birth (line 18) - compile fail ... ok
+test game/src/lib.rs - (line 3) - compile fail ... ok
+
+failures:
+
+---- game/src/arena.rs - arena::Id (line 48) - compile fail stdout ----
+Some expected error codes were not found: [\"E0451\"]
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+";
 const SPOCK: &str = r#"{"version":1,"spec":"spec/a.spock","model":"design","outcome":{"kind":"ok"},"distinct":3,"trace":[],"expected":"ok","expectation_matched":true,"passed":true}
 {"version":1,"spec":"spec/a.spock","model":"bug_one","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[{"action":null}],"expected":"invariant(State::safe)","expectation_matched":true,"passed":true}
 {"version":1,"spec":"spec/a.spock","model":"bug_two","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[],"expected":"invariant(State::live)","expectation_matched":false,"passed":false}
@@ -196,8 +246,9 @@ ok 4 - never # SKIP
 # tests 4
 ";
 const LINES: &str = "login\tLogin.cfg\tok\nlogin\tBrokenTries.cfg\tinvariant(Tries)\n";
-const LOGS: [(&str, &str); 4] = [
+const LOGS: [(&str, &str); 5] = [
     ("suite.txt", CARGO),
+    ("doc-tests.txt", EXAMPLES),
     ("models.jsonl", SPOCK),
     ("page.test.mjs.tap", NODE),
     ("login.tsv", LINES),
@@ -225,6 +276,11 @@ fn logs_are_read() {
             "suite play::no_reason: ignored: no reason",
             "suite saves::a_new_one: failed: FAILED",
             "suite saves::both_agree: ok",
+            "doc-tests of game arena::Id #1: ok",
+            "doc-tests of game arena::Id - compile fail #2: ok",
+            "doc-tests of game arena::Id - compile fail #1: failed: FAILED",
+            "doc-tests of game arena::Birth - compile fail #1: ok",
+            "doc-tests of game game - compile fail #1: ok",
             "spec/a.spock design: ok",
             "spec/a.spock bug_one: invariant(State::safe)",
             "spec/a.spock bug_two: failed: invariant(State::safe), and the spec expects \
@@ -290,6 +346,11 @@ fn malformed_logs_are_refused() {
             "suite.txt",
             without(CARGO, "test login::logins_conform ... ok"),
             "not all there",
+        ),
+        (
+            "doc-tests.txt",
+            EXAMPLES.replace("(line 18)", ""),
+            "no line in",
         ),
         ("models.jsonl", "[]\n".into(), "no report of a model"),
         (

@@ -347,8 +347,8 @@ must have run, and the job Evidence compares it with the logs of the other jobs 
 | Column | What it says |
 |---|---|
 | `capability` | What it is evidence for. |
-| `kind` | `model`: a model checker went through every state of a small model, or proved it for any size, which says nothing of the programs. `proof`: Kani showed something of the Rust code itself, for every input. `trace`: steps of the real programs, recorded or asked for, were compared with a model. `live`: a test of the real programs with expectations of its own. `tool`: the version of a model checker. |
-| `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login`, `midnight` or `pulse` and a configuration; `kani`, with the crate and its harness; `page.test.mjs`. |
+| `kind` | `model`: a model checker went through every state of a small model, or proved it for any size, which says nothing of the programs. `proof`: Kani showed something of the Rust code itself, for every input. `refused`: an example that goes around the owner of something does not compile, for the reason that it names. `trace`: steps of the real programs, recorded or asked for, were compared with a model. `live`: a test of the real programs with expectations of its own. `tool`: the version of a model checker. |
+| `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login`, `midnight` or `pulse` and a configuration; `kani`, with the crate and its harness; `page.test.mjs`; `doc-tests of` a crate, with the thing that is documented and the how manieth example of it this is. |
 | `outcome` | `ok`; `proved`; `refuted` for a wrong rule that a proof has to notice; or the rule that a broken model breaks, as the spec writes it. |
 | `on` | `linux`, `macos`, or `any` for both. What needs the other system is named in the report as not shown. |
 
@@ -361,7 +361,7 @@ The tests inside `tw` (in `runner/src/`) are not listed: they change with the co
 Neither are the long runs, which are ignored by default.
 
 The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
-each command: `*.txt` from `cargo test` with `2>&1`, `*.jsonl` from `spock check --json`, `*.tap`
+each command: `*.txt` from `cargo test` with `2>&1` and from `doc-tests.sh`, `*.jsonl` from `spock check --json`, `*.tap`
 from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
 those of `spec/check-charts.sh` and `prove.sh`. Anything else in it is an error, and so are logs of two commits.
 

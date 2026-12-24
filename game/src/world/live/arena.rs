@@ -14,6 +14,10 @@ use std::marker::PhantomData;
 
 /// The how manieth thing it is that an [`Arena`] got. No two get the same, and later ones are
 /// above earlier ones.
+///
+/// ```compile_fail,E0423
+/// let one = game::world::live::Birth(7);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Birth(u64);
 
@@ -32,6 +36,23 @@ impl Birth {
 /// else has taken its place.
 ///
 /// Those of one arena are in the order in which their things came.
+///
+/// Only the arena makes one, and only from what it was given:
+///
+/// ```
+/// use game::world::live::Arena;
+/// let mut arena = Arena::default();
+/// let id = arena.insert("a sword").unwrap();
+/// assert_eq!(arena.get(id), Some(&"a sword"));
+/// ```
+/// ```compile_fail,E0451
+/// use game::world::live::{Birth, Id};
+/// let one: Id<u8> = Id { place: 0, birth: Birth::FIRST, of: std::marker::PhantomData };
+/// ```
+/// ```compile_fail,E0624
+/// use game::world::live::{Birth, Id};
+/// let one: Id<u8> = Id::new(0, Birth::FIRST);
+/// ```
 pub struct Id<T> {
     place: u32,
     birth: Birth,

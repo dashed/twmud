@@ -29,32 +29,62 @@ fn level(text: &str) -> Option<u8> {
     }
 }
 
+/// The cells of the lines that begin with `| A1 |`, if there are `N`.
+fn lines<const N: usize>(text: &str) -> Vec<[&str; N]> {
+    text.lines().filter_map(cells).collect()
+}
+
+fn cells<const N: usize>(line: &str) -> Option<[&str; N]> {
+    let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
+    let id = cells.first()?.strip_prefix(['A', 'B', 'C'])?;
+    id.parse::<u8>().ok()?;
+    cells.try_into().ok()
+}
+
 fn rows(text: &str) -> Vec<Row<'_>> {
-    // `| A1 | ..`
-    let guarantee = |line: &&str| {
-        let id = line
-            .strip_prefix("| ")
-            .and_then(|rest| rest.split(' ').next());
-        id.is_some_and(|id| id.starts_with(['A', 'B', 'C']) && id[1..].parse::<u8>().is_ok())
+    let row = |[id, _, _, capability, cpp, rust, goal, order]: [_; 8]| Row {
+        id,
+        capability: capability.trim_matches('`'),
+        now: [level(cpp), level(rust)],
+        goal: level(goal).unwrap(),
+        order,
     };
-    let lines = text.lines().filter(guarantee);
-    let row = |line| {
-        let cells: Vec<_> = str::trim_matches(line, '|')
-            .split('|')
-            .map(str::trim)
-            .collect();
-        let [id, _, _, capability, cpp, rust, goal, order] = cells[..] else {
-            panic!("{line}");
-        };
-        Row {
-            id,
-            capability: capability.trim_matches('`'),
-            now: [level(cpp), level(rust)],
-            goal: level(goal).unwrap(),
-            order,
+    lines(text).into_iter().map(row).collect()
+}
+
+/// What is wrong with the line of the second table that says what carries L5 for `row`.
+fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
+    let lines = lines::<4>(text);
+    let line: Vec<_> = lines.iter().filter(|line| line[0] == row.id).collect();
+    let [[_, proved, refuted, refused]] = line[..] else {
+        return vec![format!("{} lines say what carries it", line.len())];
+    };
+    let names = |cell: &str| -> Vec<String> {
+        let names = cell.split('`').skip(1).step_by(2);
+        names.map(str::to_owned).collect()
+    };
+    let mut wrong = Vec::new();
+    for (cell, kind, outcome) in [
+        (proved, Kind::Proof, "proved"),
+        (refuted, Kind::Proof, "refuted"),
+        (refused, Kind::Refused, "ok"),
+    ] {
+        let names = names(cell);
+        // Where nothing could be written around it, there is a reason in the place of a name.
+        if names.is_empty() && (kind == Kind::Proof || cell.len() < 10) {
+            wrong.push(format!("nothing is {outcome}"));
         }
-    };
-    lines.map(row).collect()
+        for name in names {
+            let is_it = |n: &Need| {
+                (n.id.name.as_str(), n.capability.as_str()) == (name.as_str(), row.capability)
+                    && (n.kind, n.outcome.as_str()) == (kind, outcome)
+            };
+            if !evidence.iter().any(is_it) {
+                wrong.push(format!("{name} is not there as {outcome}"));
+            }
+        }
+    }
+    wrong
 }
 
 /// What is wrong with the claims of `text`.
@@ -64,10 +94,6 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
     for need in evidence {
         kinds.entry(&need.capability).or_default().insert(need.kind);
     }
-    let refuted = |capability| {
-        let mut proofs = evidence.iter().filter(|n| n.kind == Kind::Proof);
-        proofs.any(|n| n.capability == capability && n.outcome == "refuted")
-    };
     let mut ids = BTreeSet::new();
     for row in rows(text) {
         let mut say = |what: &str| wrong.push(format!("{}: {what}", row.id));
@@ -93,9 +119,11 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
             match level {
                 1 | 2 if !there.contains(&Kind::Model) => say("no model"),
                 3.. if !ran => say("nothing ran the program"),
-                4 | 6 => say("say here what shows this level"),
-                5 if !there.contains(&Kind::Proof) => say("no proof"),
-                5 if !refuted(row.capability) => say("no proof that fails when it should"),
+                4 if !there.contains(&Kind::Refused) => say("nothing shows what does not compile"),
+                5 => carried(&row, text, evidence)
+                    .iter()
+                    .for_each(|what| say(what)),
+                6 => say("say here what shows this level"),
                 _ => {}
             }
         }
@@ -118,7 +146,11 @@ fn evidence() -> Vec<Need> {
 #[test]
 fn each_level_has_its_evidence() {
     let text = document();
-    assert!(rows(&text).len() > 10, "the table is not found");
+    let rows = rows(&text);
+    assert!(rows.len() > 10, "the table is not found");
+    // Nor is there anything about a level that nobody claims.
+    let proved = rows.iter().filter(|row| row.now[1] == Some(5)).count();
+    assert_eq!(lines::<4>(&text).len(), proved);
     assert_eq!(problems(&text, &evidence()), Vec::<String>::new());
 }
 
@@ -133,7 +165,37 @@ fn a_claim_too_many_is_noticed() {
     };
     let places = "| `places` | L3 | L3 | L5 | 1 |";
     for (from, to, expected) in [
-        (places, "| `places` | L3 | L5 | L5 | done |", "A3: no proof"),
+        (
+            places,
+            "| `places` | L3 | L4 | L5 | 1 |",
+            "A3: nothing shows what does not compile",
+        ),
+        (
+            places,
+            "| `places` | L3 | L5 | L5 | done |",
+            "A3: 0 lines say what carries it",
+        ),
+        // There are proofs under this name, but none about handles.
+        (
+            "| `world` | - | L3 | L5 | 1 |",
+            "| `world` | - | L5 | L5 | done |",
+            "A4: 0 lines say what carries it",
+        ),
+        (
+            "| B6 | `game::commands::actor::proofs::who_may_use_a_command` |",
+            "| B6 | `game::calendar::proofs::a_date_adds_up` |",
+            "B6: game::calendar::proofs::a_date_adds_up is not there as proved",
+        ),
+        (
+            "| B6 | `game::commands::actor::proofs::who_may_use_a_command` |",
+            "| B6 | by reading |",
+            "B6: nothing is proved",
+        ),
+        (
+            "`calendar::Date - compile fail #1`",
+            "",
+            "B4: nothing is ok",
+        ),
         (
             places,
             "| `places` | L5 | L3 | L5 | 1 |",
@@ -161,7 +223,7 @@ fn a_claim_too_many_is_noticed() {
         .collect();
     let found = problems(&text, &without);
     assert!(
-        found.iter().any(|p| p.contains("fails when it should")),
+        found.iter().any(|p| p.ends_with("is not there as refuted")),
         "{found:?}"
     );
 }
