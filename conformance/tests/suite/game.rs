@@ -4,7 +4,7 @@
 use std::fs;
 use std::time::Duration;
 
-use crate::sweep::{ARENA, QUIET_ROOM, edit, quiet_world};
+use crate::sweep::{ARENA, KNOWN_UNDEFINED, QUIET_ROOM, edit, quiet_world};
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, named};
 use conformance::save::{Object, Save};
@@ -39,6 +39,13 @@ pub fn enter(server: &Server, name: &str) -> Client {
     client.log_in(name, PASSWORD);
     client.enter_game();
     client
+}
+
+/// What the sanitizers saw, but for what is known.
+fn new_reports(world: &World) -> Vec<String> {
+    let mut reports = world.sanitizer_reports();
+    reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+    reports
 }
 
 fn race(world: &World, name: &str) -> i16 {
@@ -220,9 +227,7 @@ fn a_god_creates_rooms_only_inside_the_world() {
     if !room.contains("49999 [49999]") {
         problems.push(format!("no room 49999: {room}"));
     }
-    let mut reports = world.sanitizer_reports();
-    reports.retain(|report| report.contains("AddressSanitizer"));
-    problems.extend(reports);
+    problems.extend(new_reports(&world));
     // Without a limit this goes on for minutes and fills the memory, so wait only briefly.
     god.send("create 1 2000000000");
     if god.wait_for(&[outside], Duration::from_secs(2)).is_none() {
@@ -411,9 +416,7 @@ fn what_is_of_no_kind_is_no_key_and_no_mail() {
         let ended = server.wait(Duration::from_secs(10));
         problems.push(format!("receive: the server ended: {ended:?}"));
     }
-    let mut reports = world.sanitizer_reports();
-    reports.retain(|report| report.contains("AddressSanitizer"));
-    problems.extend(reports);
+    problems.extend(new_reports(&world));
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
     world.shows_commands("game::what_is_of_no_kind_is_no_key_and_no_mail");
