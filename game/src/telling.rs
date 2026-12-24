@@ -12,7 +12,7 @@
 use crate::find::first_letters;
 use crate::sight::{View, can_see, can_see_item};
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, ItemId, RoomId};
+use crate::world::live::{CharacterId, ItemId, RoomId, World};
 
 mod color;
 mod sign;
@@ -48,6 +48,13 @@ pub trait Connections: View {
     fn noticed(&mut self, who: CharacterId, what: Noticed);
     /// A line for the server's log.
     fn log(&mut self, text: &[u8]);
+}
+
+/// All of telling, and the world to change. What is done in the game asks for a trait that is one of
+/// these, with what it needs besides. Whoever only tells or shows something asks for
+/// [`Connections`], and changes nothing.
+pub trait Stage: Connections {
+    fn world_mut(&mut self) -> &mut World;
 }
 
 /// Text for one or many.
