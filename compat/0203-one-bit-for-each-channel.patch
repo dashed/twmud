@@ -1,0 +1,52 @@
+Let each channel be blocked by itself
+
+What somebody has blocked is kept in one word, a bit for each channel. But
+newbie, brujah and vote had three bits each: 0x3200, 0x1600 and 0x6400. Some
+of these were the bits of others:
+
+    0x200   swear, and brujah, newbie
+    0x400   trivia, and brujah, vote
+    0x1000  brujah, newbie
+    0x2000  newbie, vote
+    0x4000  vote
+
+So whoever blocked swear did not hear newbie or brujah either, and "channels"
+said of all three that they were blocked. Whoever blocked newbie blocked swear
+too, and whoever then wanted to hear swear again heard newbie as well.
+
+Each has one bit now, which was one of its own three: brujah 0x1000, newbie
+0x2000 and vote 0x4000. "deafen" was never told of these three, and muted them
+only by the bits that they shared. It names them now.
+
+The word is in the save. Whoever has blocked something there finds this:
+
+    blocked     stays blocked            is heard again
+    swear       swear                    newbie, brujah
+    trivia      trivia                   brujah, vote
+    newbie      newbie, brujah, swear    vote
+    brujah      brujah, swear, trivia    newbie, vote
+    all, with   all but newbie, brujah   newbie, brujah, vote
+    "deafen"    and vote
+
+Nobody hears less than before, and "channels" says what they have. Nothing
+tells an old word from a new one, so it is not guessed what they meant.
+
+diff --git a/src/channels.h b/src/channels.h
+--- a/src/channels.h
++++ b/src/channels.h
+@@ -13,11 +13,11 @@
+ #define COM_SWEAR	0x200
+ #define COM_TRIVIA	0x400
+ #define COM_RPRUMOR	0x800
+-#define COM_BRUJAH	0x1600
+-#define COM_NEWBIE	0x3200
+-#define COM_VOTE	0x6400
++#define COM_BRUJAH	0x1000
++#define COM_NEWBIE	0x2000
++#define COM_VOTE	0x4000
+ 
+-#define COM_DEAF_MASK (COM_SHOUT|COM_AUCTION|COM_RUMOR|COM_GUILD|COM_HOLLER|COM_QUEST|COM_SWEAR|COM_TRIVIA|COM_RPRUMOR)
++#define COM_DEAF_MASK (COM_SHOUT|COM_AUCTION|COM_RUMOR|COM_GUILD|COM_HOLLER|COM_QUEST|COM_SWEAR|COM_TRIVIA|COM_RPRUMOR|COM_BRUJAH|COM_NEWBIE|COM_VOTE)
+ 
+ void do_comm(struct char_data* ch, char* argument, int cmd);
+ void do_channels(struct char_data* ch, char* argument, int cmd);
