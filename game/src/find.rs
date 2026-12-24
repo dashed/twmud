@@ -118,11 +118,10 @@ pub struct Among {
     pub things: Option<Things>,
 }
 
-/// What [`person_or_item`] has found.
+/// What [`person_or_item`] has found. Where an item is, the world knows: `World::place`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Found {
     Person(CharacterId),
-    Worn(ItemId),
     Item(ItemId),
 }
 
@@ -154,7 +153,7 @@ pub fn person_or_item(
     if among.worn
         && let Some(item) = Slot::ALL.iter().find_map(worn)
     {
-        return Some(Found::Worn(item));
+        return Some(Found::Item(item));
     }
     let things = |things| item(view, finder, wanted, things);
     among.things.and_then(things).map(Found::Item)

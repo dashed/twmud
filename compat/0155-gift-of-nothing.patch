@@ -13,7 +13,7 @@ the server: the log says so, and the program does not run.
 diff --git a/src/act.obj1.c b/src/act.obj1.c
 --- a/src/act.obj1.c
 +++ b/src/act.obj1.c
-@@ -875,6 +875,12 @@
+@@ -869,6 +869,12 @@
  	    return;
  	}
  

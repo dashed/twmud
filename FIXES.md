@@ -51,6 +51,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A monster that greets whoever comes in greeted nobody who led a pet or a group: its greeting was for those who were about to leave. When a greeting is a fireball, as from the balrog, and killed the leader, the server crashed. | Everybody in the group walks first, and then whoever led others is greeted where they arrive. | [0107](compat/0107-greet-a-group-that-arrives.patch) |
 | When you looked at somebody on a horse, you read your own name for that of the horse: Ben read "Ann is mounted on Ben." It was the same for the rider when you looked at the horse, and `score` said that you ride on yourself. | You read who rides on what. | [0127](compat/0127-who-rides-whom.patch) |
 | `open the chest` said "I see no chest here", and `look at the chest` and `look in the chest` found nothing: the server looked for something that is called "the". So did a space at the end, and `in`, `on` and `at`. One of two receptionists is called "the": `noshout the bob` silenced them. | "the", "in", "on" and "at" are passed over, and spaces do not matter. | [0152](compat/0152-small-words-around-a-name.patch) |
+| `look in bag` and `examine bag` said "(carried)" also of a bag that lies on the floor. | They say "(here)". | [0153](compat/0153-where-a-thing-was-found.patch) |
 
 ## Characters and items that could be lost
 

@@ -890,3 +890,43 @@ fn small_words_around_a_name_are_passed_over() {
     let test = "game::small_words_around_a_name_are_passed_over";
     three_in_a_room(test, |_, _| {}, scene);
 }
+
+/// Of a bag on the floor "look in" said that it was carried. "put" went by the same answer, which it
+/// took for where the other thing is.
+#[test]
+fn a_bag_on_the_floor_is_not_carried() {
+    let scene = |god: &mut Client, mortal: &mut Client, _: &mut Client| {
+        shown(god, "load obj 3032");
+        shown(god, "drop bag");
+        for (item, word) in [(3032, "bag"), (3011, "danish"), (3011, "danish")] {
+            shown(god, &format!("load obj {item}"));
+            shown(god, &format!("give {word} propmortal"));
+        }
+        let typed = [
+            // What is carried comes first.
+            ("put danish 2.bag", "You put a danish pastry in a bag"),
+            ("look in 2.bag", "bag (here) :"),
+            ("look in 2.bag", "a danish pastry"),
+            ("examine 2.bag", "bag (here) :"),
+            ("inventory", "a danish pastry"),
+            ("put danish bag", "You put a danish pastry in a bag"),
+            ("look in bag", "bag (carried) :"),
+            ("look in bag", "a danish pastry"),
+            ("get danish 2.bag", "You get a danish pastry from a bag"),
+            ("inventory", "a danish pastry"),
+        ];
+        let done = typed.map(|(line, wanted)| lacks(wanted, &shown(mortal, line)));
+        let mut problems: Vec<_> = done.into_iter().flatten().collect();
+        shown(mortal, "put danish 2.bag");
+        // Both are in the bags now, and neither anywhere else.
+        for line in ["inventory", "look"] {
+            let seen = shown(mortal, line);
+            if seen.contains("danish") {
+                problems.push(format!("a pastry is in two places: {seen:?}"));
+            }
+        }
+        problems
+    };
+    let test = "game::a_bag_on_the_floor_is_not_carried";
+    three_in_a_room(test, |_, _| {}, scene);
+}

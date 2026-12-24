@@ -309,12 +309,14 @@ fn some_searches(g: &mut Source) -> (Land, Vec<(Search, Vec<u8>)>) {
     (land, searches)
 }
 
-const OUTCOMES: [&str; 10] = [
+const OUTCOMES: [&str; 12] = [
     "somebody",
     "something",
     "nobody",
     "not the first one",
     "worn",
+    "carried",
+    "on the floor",
     "somebody unseen passed over",
     "somebody elsewhere",
     "by another name than that of the body",
@@ -353,7 +355,9 @@ fn outcomes(ours: &Ours, search: Search, word: &[u8], answer: Answer) -> Vec<&'s
     let who = match answer {
         Answer::Nothing => return vec!["nobody"],
         Answer::Item(_) => return vec!["something"],
-        Answer::WornItem(_) => return vec!["worn"],
+        Answer::Worn(_) => return vec!["worn"],
+        Answer::Carried(_) => return vec!["carried"],
+        Answer::OnTheFloor(_) => return vec!["on the floor"],
         Answer::Person(who) => who,
     };
     let mut outcomes = vec!["somebody"];
@@ -415,13 +419,13 @@ fn no_word_finds_nothing() {
     let ours = Ours::new(&land);
     let search = Search::Either(0, Bits::AtHand);
     let answers = [
-        ("sword", Answer::Item(1)),
+        ("sword", Answer::Carried(1)),
         ("", Answer::Nothing),
         // Wherever they stand, and whoever is called so.
         ("at", Answer::Nothing),
-        ("at the sword in", Answer::Item(1)),
-        ("1.at", Answer::Item(2)),
-        ("sword lamp", Answer::Item(0)),
+        ("at the sword in", Answer::Carried(1)),
+        ("1.at", Answer::Carried(2)),
+        ("sword lamp", Answer::Carried(0)),
     ];
     for (word, answer) in answers {
         assert_eq!(server.find(search, word.as_bytes()), answer, "{word:?}");
