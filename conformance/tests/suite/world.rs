@@ -536,6 +536,31 @@ fn any_text_may_be_empty() {
     }
 }
 
+/// A kind that is not in order in its file, or is there twice, is not found by its number. So no
+/// command of a zone makes one of it or gives it a limit.
+#[test]
+fn what_is_not_found_has_no_limit() {
+    for (file, first, other, hidden) in [
+        ("tinyworld.obj", "#1\n", "#9\n", "obj_index\t5"),
+        ("tinyworld.obj", "#1\n", "#5\n", "obj_index\t5"),
+        ("tinyworld.mob", "#3\n", "#9\n", "mob_index\t4"),
+        ("tinyworld.mob", "#3\n", "#4\n", "mob_index\t4"),
+    ] {
+        let mut lib = live::lib();
+        for (file, from, to) in [
+            (file, first, other),
+            ("tinyworld.zon", "S\n", "O 0 5 6 1\nM 0 4 7 1\nS\n"),
+        ] {
+            let (_, bytes) = lib.0.iter_mut().find(|(name, _)| name == file).unwrap();
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            assert_eq!(text.matches(from).count(), 1, "{from:?} in {text:?}");
+            *bytes = text.replace(from, to).into_bytes();
+        }
+        let world = same_world(&lib);
+        assert!(world.contains(&format!("{hidden}\tlimit\t-1\n")), "{file}");
+    }
+}
+
 /// With another text in one of its files, the world is the one that the C++ server makes of it.
 /// Gives all that is in it.
 fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) -> String {
@@ -545,9 +570,14 @@ fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) -> String
     let other = other(bytes);
     assert_ne!(*bytes, other);
     *bytes = other;
-    let dir = write(&lib);
+    same_world(&lib)
+}
+
+/// What both servers make of these files.
+fn same_world(lib: &Lib) -> String {
+    let dir = write(lib);
     let cpp = original(Build::Normal, &dir, &[1], 20).world.unwrap();
-    let definitions = template::load(&files(&lib)).unwrap().definitions;
+    let definitions = template::load(&files(lib)).unwrap().definitions;
     assert_same(&cpp, &world::describe(&definitions, &[1]));
     delete(dir);
     cpp
