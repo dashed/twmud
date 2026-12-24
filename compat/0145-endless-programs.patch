@@ -1,0 +1,265 @@
+End programs that never end
+
+A function of a program can call itself, and what one monster says can make
+another one answer, which makes the first one answer. Nothing counted this,
+and it ended when the memory for it did, with the server. `While' alone had a
+bound, of 10,000 rounds, but two of them inside each other had 100,000,000,
+and nobody could play meanwhile.
+
+Now 40 programs can run inside each other, with the functions that they call,
+and the first of them and all that it starts can do 100,000 steps: a line of
+the newer language, a round of a While and a command of the older one are a
+step each. Past that they end, and the log says so once.
+
+A program that another one interrupts loses nothing any more. Which functions
+and constants there are was only known of the last program that began. When a
+monster said something, and one that heard it had a program too, the first one
+went on without its functions: calls of them were an error in the log.
+
+Texts are cut at 1,023 letters, like a line that somebody types, and commands
+are, too. `%x += x' in a While doubled a text until the memory was full, and a
+command longer than its buffer was written over what was behind that.
+
+diff --git a/src/mobprog.c b/src/mobprog.c
+index ad3a8fb..d6544db 100755
+--- a/src/mobprog.c
++++ b/src/mobprog.c
+@@ -1796,6 +1796,8 @@ void mprog_process_cmnd( char *cmnd, struct char_data *mob,
+   char *i;
+   char *point;
+   
++  if ( !program_goes_on( NULL ) )
++    return;
+   
+   point   = buf;
+   str     = cmnd;
+@@ -1804,15 +1806,17 @@ void mprog_process_cmnd( char *cmnd, struct char_data *mob,
+     {
+       if ( *str != '$' )
+ 	{
+-	  *point++ = *str++;
++	  if ( point < buf + MOST_TEXT )
++	    *point++ = *str;
++	  str++;
+ 	  continue;
+ 	}
+       str++;
+       mprog_translate( *str, tmp, mob, actor, obj, vo, rndm );
+       i = tmp;
+       ++str;
+-      while ( ( *point = *i ) != '\0' )
+-	++point, ++i;
++      while ( *i != '\0' && point < buf + MOST_TEXT )
++	*point++ = *i++;
+     }
+   *point = '\0';
+ 
+@@ -1850,12 +1854,13 @@ void mprog_driver ( char *com_list, struct char_data *the_mob,
+   
+   if ( !mob || !real_roomp( mob->in_room ) )
+ 		  return;
++  if ( IS_AFFECTED( mob, AFF_CHARM ) )
++		  return;
++  if ( !program_starts( NULL ) )
++		  return;
+   if ( the_vo )
+     vo.HoldSame( the_vo );
+ 
+-  if IS_AFFECTED( mob, AFF_CHARM )
+-		  return;
+-  
+   /* get a random visable mortal player who is in the room with the mob */
+   for ( vch = real_roomp(mob->in_room)->people; vch; vch = vch->next_in_room )
+     if ( IS_PC( vch )
+@@ -1873,7 +1878,6 @@ void mprog_driver ( char *com_list, struct char_data *the_mob,
+   cmnd         = command_list;
+   command_list = mprog_next_command( command_list );
+ 
+-  programs_running++;
+   while ( mob && *cmnd != '\0' )
+     {
+       morebuf = one_argument( cmnd, buf );
+@@ -1887,7 +1891,7 @@ void mprog_driver ( char *com_list, struct char_data *the_mob,
+       cmnd         = command_list;
+       command_list = mprog_next_command( command_list );
+     }
+-  programs_running--;
++  program_ends();
+   
+   return;
+   
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index 1cb5806..ae5dead 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -152,8 +152,41 @@ int People::Here(char_data *ch) {
+    }
+ }
+ 
++static int program_steps;	//since the first one began
++
++int program_starts(Function *F) {
++   if(programs_running >= MOST_PROGRAMS) {
++      mlog(F, "%d programs run inside each other: no more", programs_running);
++      return 0;
++   }
++   if(!programs_running++)
++      program_steps = 0;
++   return 1;
++}
++
++int program_goes_on(Function *F) {
++   if(program_steps >= MOST_STEPS)
++      return 0;
++   if(++program_steps == MOST_STEPS) {
++      mlog(F, "A program and what it started did %d steps: they end", MOST_STEPS);
++      return 0;
++   }
++   return 1;
++}
++
++void program_ends() {
++   programs_running--;
++}
++
+ static Function *TheFuncList=NULL;
+ static Variable *TheVarList=NULL;
++
++//those of the programs that wait for the one that runs
++static struct outer_program {
++   Function *funcs;
++   Variable *vars;
++   outer_program *outer;
++} *Outer=NULL;
+ static int NumFuncs;
+ 
+ extern struct index_data *mob_index;
+@@ -1018,9 +1051,10 @@ void EvalFunc(Function *F, int argn, Variable **Argv, Variable *Passed) {
+       }
+    }
+ 
+-   programs_running++;
++   if(!program_starts(F))
++      return;
+    EvalMultipleLines(F, F->code, &Temp);
+-   programs_running--;
++   program_ends();
+    if(Passed) {
+       Passed->CopyVar(&Temp);
+    }
+@@ -1081,7 +1115,7 @@ int EvalLineType(Function *F, char *ptr) {
+ int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
+    char *ptr3, *ptr2, buf[MAX_STRING_LENGTH];
+    Variable Temp;
+-   int TestRet;
++   int TestRet, Type;
+ 
+    while(*ptr) {
+       CLEARWS(ptr);
+@@ -1093,8 +1127,12 @@ int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
+       buf[ptr2-ptr]=0;
+       ptr=ptr2;
+ 
++      Type = EvalLineType(F, buf);
++      if((Type != 2) && !program_goes_on(F))
++	return 0;
++
+       //if ptr2 is not changed, then it just goes to next line
+-      switch(EvalLineType(F, buf)) {
++      switch(Type) {
+        case 0:			//actions for mob (FINAL)
+ 	 ptr2=GetBtwChars(ptr-1,'[',']',F);
+ 
+@@ -4367,6 +4405,8 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+ 	    mlog(F, "Over 10000 iterations on a while loop! Check code for logic errors! (%s)", F->name);
+ 	    break;
+ 	 }
++	 if(!program_goes_on(F))
++	    break;
+ 	 
+ 	 Suc=EvalExpression(F, expbuf, &Temp);
+ 	 if(!Suc)
+@@ -4412,7 +4452,7 @@ void HandleLiteralCall(Function *F, char *ptr) {
+       ptr3=linebuf;
+       expptr=exprbuf;
+       strcpy(exprbuf, "");
+-      while(*ptr3) {
++      while(*ptr3 && (expptr < exprbuf + MOST_TEXT)) {
+ 	 if(*ptr3 != '$') {
+ 	    *expptr = *ptr3;
+ 	    expptr++;
+@@ -4483,6 +4523,7 @@ void HandleLiteralCall(Function *F, char *ptr) {
+       }
+ 
+       if(*exprbuf) {
++	 exprbuf[MOST_TEXT] = 0;
+ 	 if(F->mob_parent)
+ 	   command_interpreter(F->mob_parent, exprbuf, 1);
+ 	 else
+@@ -4598,8 +4639,12 @@ void ClearParents(Function *F) {
+    F->obj_parent = NULL;
+    F->room_parent = NULL;
+    F->zone_parent = NULL;
+-   TheFuncList = NULL;
+-   TheVarList  = NULL;
++
++   outer_program *outer = Outer;
++   TheFuncList = outer->funcs;
++   TheVarList  = outer->vars;
++   Outer = outer->outer;
++   delete outer;
+ }
+ 
+ void SetParents(Function *F, Variable *V, void *data, int type) {
+@@ -4617,6 +4662,12 @@ void SetParents(Function *F, Variable *V, void *data, int type) {
+       F->zone_parent = (zone_data *) data;
+       break;
+    }
++
++   outer_program *outer = new outer_program;
++   outer->funcs = TheFuncList;
++   outer->vars  = TheVarList;
++   outer->outer = Outer;
++   Outer = outer;
+    TheFuncList = F;
+    TheVarList  = V;
+ }
+diff --git a/src/varfunc.h b/src/varfunc.h
+index 38078ea..4cbd3b2 100755
+--- a/src/varfunc.h
++++ b/src/varfunc.h
+@@ -8,6 +8,20 @@ class Variable;
+ 
+ void mlog(Function *F, char *, ...);
+ 
++/* Programs start programs: a function calls another, and what a program says
++   or does starts those of whoever sees it. So there is a most for how many
++   run inside each other, and for how much all of them together do until the
++   first one ends: lines, rounds of a While and commands. */
++#define MOST_PROGRAMS 40
++#define MOST_STEPS    100000
++int program_starts(Function *F);	//or 0, and then it must not run
++int program_goes_on(Function *F);	//one step more, or 0: it must end
++void program_ends();
++
++/* The most characters of a text, and of a command: as many as a line that
++   somebody types can have. What is too much is left out. */
++#define MOST_TEXT     (MAX_INPUT_LENGTH - 1)
++
+ /* A character or item that something remembers. When it leaves the game,
+    whoever holds it holds nobody from then on: see has_left in handler.c. */
+ class Held {
+@@ -456,9 +470,11 @@ public:
+    void SetData(char *s) {
+       ClearMem();
+ 
+-      data = new char[strlen(s)+1];
+-      strcpy((char*)data, s);
+       size=strlen(s)+1;
++      if(size > MOST_TEXT+1) size = MOST_TEXT+1;
++      data = new char[size];
++      memcpy(data, s, size);
++      ((char*)data)[size-1] = 0;
+       type=1;
+    }
+ 
