@@ -15,10 +15,12 @@ use std::time::{Duration, SystemTime};
 
 use conformance::playable::{character, name, named, plain_character};
 use conformance::save::Save;
+use conformance::saved::to_write;
 use conformance::server::World;
 use conformance::{fileops, scratch};
 use ephyra::Source;
-use game::save::{NotInstalled, Why};
+use game::player::NotInstalled;
+use game::save::Why;
 use rules::install::{Disk, Failed, Step};
 use serde_json::{Value, json};
 use spock_trace::{Coverage, CoverageSuite, Spec, Trace};
@@ -728,7 +730,7 @@ fn whoever_fails_has_the_save_back() {
         save.name = name.into();
         let bytes = save.encode();
         let save = game::save::read(&bytes).unwrap().exact().unwrap();
-        (bytes, save)
+        (bytes, to_write(save))
     };
     for fails in STEPS.map(Some).into_iter().chain([None]) {
         let (bytes, save) = of("Propinstall");

@@ -38,8 +38,8 @@ impl fmt::Debug for FileName {
     }
 }
 
-/// This player's save is the one that was given to [`Writable::install`], and stays so when the
-/// server is killed or the machine loses power. Whoever takes a player out of the world has to have
+/// This player's save is the [`ToWrite`](crate::player::ToWrite) that was installed, and stays so when
+/// the server is killed or the machine loses power. Whoever takes a player out of the world has to have
 /// one of these, since the save is all that is left of them then; no type asks for it yet. Nobody
 /// else can make one:
 ///
@@ -59,15 +59,6 @@ impl Installed {
     }
 }
 
-/// The save comes back, for another try. The last one is as it was, or, after
-/// [`Step::Swap`](rules::install::Step::Swap), this one may be in its place already.
-#[derive(Debug, PartialEq, Eq)]
-#[must_use = "the save is only here"]
-pub struct NotInstalled<E> {
-    pub save: Box<Writable>,
-    pub why: Why<E>,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub enum Why<E> {
     /// The name in the save is none that a file can have.
@@ -77,22 +68,8 @@ pub enum Why<E> {
 }
 
 impl Writable {
-    /// Puts it in the place of the player's last save. `files` has those of a name, and nobody else
-    /// may have them at the same time.
-    pub fn install<D: Disk>(
-        self,
-        files: impl FnOnce(&FileName) -> D,
-    ) -> Result<Installed, NotInstalled<D::Error>> {
-        match self.try_install(files) {
-            Ok(installed) => Ok(installed),
-            Err(why) => Err(NotInstalled {
-                save: Box::new(self),
-                why,
-            }),
-        }
-    }
-
-    fn try_install<D: Disk>(
+    /// See [`ToWrite::install`](crate::player::ToWrite::install), without which nobody gets here.
+    pub(crate) fn install<D: Disk>(
         &self,
         files: impl FnOnce(&FileName) -> D,
     ) -> Result<Installed, Why<D::Error>> {

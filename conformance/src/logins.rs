@@ -9,8 +9,7 @@ use std::fs;
 
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
-use game::player::{self, Entered};
-use game::save::Writable;
+use game::player::{self, Entered, ToWrite};
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::WearFlags;
@@ -539,7 +538,7 @@ impl Logins {
         assert_eq!(self.ours.world.items().count(), 0);
     }
 
-    fn writes(&self, save: &Writable) {
+    fn writes(&self, save: &ToWrite) {
         let mut file = save.to_bytes().unwrap();
         if self.plays == Plays::Turned {
             let mut save = Save::decode(&file).unwrap();

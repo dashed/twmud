@@ -2,7 +2,8 @@
 //!
 //! [`savefile`] knows the format: it makes a [`Save`] of the bytes of a file, and bytes of a [`Save`].
 //! This is the one door to it. [`read`] gives a [`Reading`], which does not let go of the save without
-//! what was lost of the file, and only a [`Writable`] has the bytes for the next one. Clippy refuses
+//! what was lost of the file, and only a [`Writable`] can become the next one, once the world has counted
+//! it ([`player::ToWrite`](crate::player::ToWrite)). Clippy refuses
 //! both functions of [`savefile`] everywhere else: see `clippy.toml`.
 //!
 //! No file is opened here.
@@ -11,7 +12,7 @@ mod install;
 mod reading;
 mod writable;
 
-pub use install::{FileName, Installed, NotInstalled, Why};
+pub use install::{FileName, Installed, Why};
 pub use reading::{Reading, read};
 pub use savefile::record;
 pub use savefile::{Alias, Aliases, Character, Effect, Effects, Item, Skill, Skills};

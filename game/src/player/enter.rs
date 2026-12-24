@@ -92,7 +92,7 @@ const NO_ARMOR: i16 = 200;
 /// # use game::{player::enter, random::Random, save::Writable, session::Arrival, world::live::World};
 /// # fn login(world: &mut World, ann: Arrival, save: Writable, random: &mut impl Random) {
 /// let entered = enter(world, ann, save, random);
-/// save.to_bytes();
+/// save.save();
 /// # }
 /// ```
 pub fn enter(

@@ -207,7 +207,11 @@ counts	trace	suite	players::both_do_what_the_model_of_counts_says	ok	any
 counts	live	doc-tests of game	world::live::World::item_count #1	ok	any
 counts	refused	doc-tests of game	world::live::World::item_count - compile fail #1	ok	any
 counts	refused	doc-tests of game	world::live::World::item_count - compile fail #2	ok	any
+counts	refused	doc-tests of game	player::away::ToWrite - compile fail #1	ok	any
+counts	refused	doc-tests of game	player::away::ToWrite - compile fail #2	ok	any
+counts	refused	doc-tests of game	player::away::ToDelete - compile fail #1	ok	any
 counts	live	suite	players::nothing_that_comes_or_goes_is_miscounted	ok	any
+counts	live	suite	players::the_save_of_whoever_plays_is_no_save_of_somebody_away	ok	any
 counts	live	suite	save_faults::what_no_save_keeps_comes_again	ok	any
 login	model	login	Login.cfg	ok	any
 login	model	login	Original.cfg	invariant(PasswordsStayOutOfLogs)	any

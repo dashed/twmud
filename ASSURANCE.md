@@ -48,7 +48,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
-| B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L3 | L4 | 6 |
+| B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L4 part | L4 | 6 |
 | B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L4 part | L5 | 6 |
 | B10 | A monster remembers whom it hates and fears until it forgives them, a player also while they are away, and forgets nobody else with them | `World` | `feelings` | L3 | L4 | L4 | done |
 | B11 | Whoever is under a charm obeys whom they follow, and nobody else; a group is the same for each who is in it; and both end with the leader | `World`, `game::following` | `followers` | L3 | L3 | L4 | 6 |
@@ -449,12 +449,14 @@ player who goes on changing, and may promise this and no more:
   The C++ side runs `boot_db` itself up to the last zone, but without players, help, socials and
   special procedures.
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
-  What is in a save counts while its owner is away: `player::enter` and `leave` see to that, and
-  whoever writes or deletes the save of somebody who is away has to tell `player::away`, which
-  nothing makes them do yet. To close when the saves are a crate of their own: one function writes a
-  save and one deletes it, both tell the world, and nothing else can do either. Must fail: a save
-  that is written or deleted without the world, which must not compile. Another way around it is
-  that of A3, `*item_mut(id) = other`. Shown:
+  What is in a save counts while its owner is away. `player::enter` and `leave` see to that, and
+  `player::away::write` for a save that is written meanwhile. Only these and `player::save` make a
+  `ToWrite`, and nothing else has the bytes of a file or can be installed, so a save that the world has
+  not counted does not compile. `player::away::delete` takes the count off and gives a `ToDelete`,
+  which nobody else can make; no function of ours deletes the file yet, and the one that will has to
+  ask for it. Ways around it: `savefile::write`, which clippy refuses; whoever hands bytes of their
+  own to `rules::install`, as `tw` does with what it mends before the server starts; and that of A3,
+  `*item_mut(id) = other`. Shown:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).

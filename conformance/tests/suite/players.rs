@@ -16,8 +16,8 @@ use conformance::world::files;
 use ephyra::Source;
 use game::effects::change::Flags;
 use game::effects::saved::Lost;
-use game::player::{Adjustment, Departed, Entered, enter, leave, save};
-use game::save::{FileName, Writable};
+use game::player::{Adjustment, Departed, Entered, ToWrite, away, enter, leave, save};
+use game::save::FileName;
 use game::session::{Name, NotRenamed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
@@ -63,7 +63,7 @@ impl Both {
         let (file, _) = game::save::read(first).ok()?.accept_losses();
         let (mut file, _) = file.out_of(&FileName::of(NAME.as_bytes()).unwrap());
         // Whoever has less than nothing comes into the Rust server as if they had nothing.
-        let mut paid = Save::decode(&file.to_bytes().unwrap()).unwrap();
+        let mut paid = plain(file.save());
         let piles = paid.objects.iter_mut().filter(|o| o.type_flag == MONEY);
         let piles = piles.map(|pile| &mut pile.value[0]);
         let mut owes = false;
@@ -109,7 +109,8 @@ impl Both {
                 0
             );
             assert_eq!(self.world.check(), Vec::<String>::new());
-            file = saved.save;
+            let written = game::save::read(&saved.save.to_bytes().unwrap()).unwrap();
+            file = written.exact().expect("all of it is read again");
         }
         adjustments
     }
@@ -119,7 +120,7 @@ impl Both {
         assert_eq!(first_other(&there[1..], &here), None, "{when}");
     }
 
-    fn is_written(&self, save: &Writable, when: &str) {
+    fn is_written(&self, save: &ToWrite, when: &str) {
         let there = fs::read(self.files.save_path(NAME)).unwrap();
         let here = save.to_bytes().unwrap();
         if there != here {
@@ -206,7 +207,7 @@ fn whoever_comes_in_is_called_after_the_file() {
     both.stop();
 }
 
-/// Without [`Writable::out_of`] a save of somebody else lets nobody in, and nothing of it is in the
+/// Without [`Writable::out_of`](game::save::Writable::out_of) a save of somebody else lets nobody in, and nothing of it is in the
 /// world.
 #[test]
 fn nobody_comes_in_with_a_save_of_somebody_else() {
@@ -722,7 +723,7 @@ fn a_new_name_is_the_same_in_both_servers() {
     both.stop();
 }
 
-fn save_of(both: &mut Both, who: CharacterId) -> Writable {
+fn save_of(both: &mut Both, who: CharacterId) -> ToWrite {
     save(&mut both.world, who, LEFT.0, LEFT.1.into())
         .unwrap()
         .save
@@ -753,6 +754,41 @@ fn what_is_in_a_save_still_counts() {
     let here = both.world.item_count(ItemNumber(kind)).unwrap();
     assert_eq!((here.in_game, here.in_saves), (0, 3));
     both.stop();
+}
+
+/// What somebody has counts in the world as long as they play. Nobody writes their file as if they were
+/// away, however the name in it is written: what they have would count twice.
+#[test]
+fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
+    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+    let mut world = World::new(loaded.definitions);
+    let mut save = plain_character(NAME);
+    save.objects = vec![item(1, 5)];
+    let kind = ItemNumber(i32::from(save.objects[0].vnum));
+    let read = |name: &str| {
+        let save = named(save.clone(), name).encode();
+        game::save::read(&save).unwrap().accept_losses().0
+    };
+    let theirs = arrival(NAME.as_bytes());
+    let who = enter(&mut world, theirs, read(NAME), &mut Lowest);
+    let who = who.unwrap().who;
+    let count = |world: &World| {
+        let count = world.item_count(kind).unwrap();
+        (count.in_game, count.in_saves)
+    };
+    assert_eq!(count(&world), (1, 0));
+    let other_case = NAME.to_ascii_uppercase();
+    for name in [NAME, &other_case] {
+        assert_eq!(away::write(&mut world, read(name)), Err(away::Plays));
+        assert_eq!(count(&world), (1, 0));
+    }
+    let _ = leave(&mut world, who, LEFT.0, LEFT.1.into()).unwrap();
+    assert_eq!(count(&world), (0, 1));
+    // The same save takes the place of the last one, and counts once.
+    for name in [NAME, &other_case] {
+        assert!(away::write(&mut world, read(name)).is_ok());
+        assert_eq!(count(&world), (0, 1));
+    }
 }
 
 /// What the comparison above must notice, also when two logins hide it: something that is lost from

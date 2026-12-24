@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use game::player::{self, away};
-use game::save::Writable;
+use game::player::{self, ToWrite, away};
+use game::save::{FileName, Writable};
 use game::world::live::{CharacterId, ItemId, Place, World};
 use game::world::making;
 use game::world::number::{ItemNumber, RoomNumber};
@@ -191,7 +191,7 @@ impl Rust {
         Some(reading.exact().expect("nothing to mend"))
     }
 
-    fn write(&self, save: &Writable) {
+    fn write(&self, save: &ToWrite) {
         fs::write(&self.file, save.to_bytes().unwrap()).unwrap();
     }
 }
@@ -275,14 +275,16 @@ impl Side for Rust {
     fn delete(&mut self) {
         fs::remove_file(&self.file).unwrap();
         if !self.forgets {
-            away::was_deleted(&mut self.world, NAME.as_bytes());
+            let name = FileName::of(NAME.as_bytes()).unwrap();
+            let gone = away::delete(&mut self.world, name);
+            assert_eq!(gone.of().as_str(), NAME.to_ascii_lowercase());
         }
     }
 
     fn chpwd(&mut self) {
         let save = self.read().unwrap();
+        let save = away::write(&mut self.world, save).unwrap();
         self.write(&save);
-        away::was_written(&mut self.world, &save).unwrap();
     }
 
     fn gift(&mut self, kind: i32, kept: bool) {
@@ -296,7 +298,8 @@ impl Side for Rust {
             fs::write(&self.file, save.encode()).unwrap();
         }
         let save = self.read().unwrap();
-        away::was_written(&mut self.world, &save).unwrap();
+        let save = away::write(&mut self.world, save).unwrap();
+        self.write(&save);
     }
 
     fn restart(&mut self) {

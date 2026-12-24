@@ -9,20 +9,22 @@ use super::{FileName, Items, LongText, Note, Reading, Save, TooLong};
 /// Whether it can be written is not asked here. The types of `savefile` see to that: whatever is in
 /// a [`Save`] is read from its file as it was.
 ///
-/// Only this has bytes for a file, and there are three ways to it: a [`Reading`] that is
+/// Nothing else becomes the bytes of a file, and there are three ways to it: a [`Reading`] that is
 /// [exact](Reading::exact), one whose [losses are accepted](Reading::accept_losses), and a player in
 /// the world, who came into it with one ([`player::save`](crate::player::save)). So whoever has
-/// read a damaged file cannot write what is left of it without the notes in their hands:
+/// read a damaged file cannot write what is left of it without the notes in their hands. The world
+/// has to count it as well, before there are bytes: see [`away::write`](crate::player::away::write).
 ///
 /// ```
+/// use game::player::{ToWrite, away};
 /// use game::save::{Note, read};
+/// use game::world::live::World;
 ///
 /// /// What can go into the file in place of this, and what is lost by that.
-/// fn mended(file: &[u8]) -> Option<(Vec<u8>, Vec<Note>)> {
+/// fn mended(world: &mut World, file: &[u8]) -> Option<(ToWrite, Vec<Note>)> {
 ///     let (save, lost) = read(file).ok()?.accept_losses();
-///     Some((save.to_bytes().ok()?, lost))
+///     Some((away::write(world, save).ok()?, lost))
 /// }
-/// assert!(mended(b"no save at all").is_none());
 /// ```
 ///
 /// There is no copy of one, and [`player::enter`](crate::player::enter) takes it away: while somebody
@@ -81,9 +83,9 @@ impl Writable {
         (self, Some(other))
     }
 
-    /// The bytes of the file.
+    /// See [`ToWrite::to_bytes`](crate::player::ToWrite::to_bytes).
     #[expect(clippy::disallowed_methods, reason = "this is the door")]
-    pub fn to_bytes(&self) -> Result<Vec<u8>, TooLong> {
+    pub(crate) fn to_bytes(&self) -> Result<Vec<u8>, TooLong> {
         savefile::write(&self.0)
     }
 }

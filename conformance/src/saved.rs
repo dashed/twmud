@@ -7,11 +7,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use game::decay::How;
-use game::save::{Holder, ItemIndex, record};
+use game::player::{ToWrite, away};
+use game::save::{Holder, ItemIndex, Writable, record};
 
 use crate::compile::{Build, driver};
+use crate::places::definitions;
 use crate::save::{Affect, Object, Points, Save};
 use crate::server::World;
+
+/// This save, once a small world has counted it.
+pub fn to_write(save: Writable) -> ToWrite {
+    let mut world = game::world::live::World::new(definitions().clone());
+    away::write(&mut world, save).expect("nobody plays")
+}
 
 /// The C++ server, as far as it reads and writes saves. It runs in the folder of a [`World`], and
 /// finds them there. If a request ends it, a new one is there for the next.

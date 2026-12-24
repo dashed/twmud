@@ -10,7 +10,8 @@
 //!
 //! How many there are of a kind of item decides whether a zone makes more of it. The items of somebody
 //! who plays count in the world, and those in the save of somebody who does not count there:
-//! [`enter`] and [`leave`] see to it, and [`away`] is for what happens to a save meanwhile.
+//! [`enter`] and [`leave`] see to it, and [`away`] is for what happens to a save meanwhile. Only from
+//! here comes a [`ToWrite`], without which no file is written.
 //!
 //! Where a rule changed a value on the way, [`enter`] says so in an [`Adjustment`]. The server only
 //! wrote some of them into its log.
@@ -20,5 +21,6 @@ mod enter;
 mod item;
 mod leave;
 
+pub use away::{NotInstalled, ToWrite};
 pub use enter::{Adjustment, Entered, enter};
 pub use leave::{CannotSave, Departed, Saved, leave, save};

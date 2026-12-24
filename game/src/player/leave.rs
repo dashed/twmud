@@ -14,13 +14,12 @@ use crate::world::live::{
     About, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
 };
 
-use super::item;
+use super::{ToWrite, item};
 
 /// What is written down of somebody.
 #[derive(Debug, PartialEq)]
-#[must_use = "it has to go into their file"]
 pub struct Saved {
-    pub save: Writable,
+    pub save: ToWrite,
     /// How many bytes at the ends of texts a save has no room for. They are still in the game.
     pub lost: usize,
 }
@@ -54,10 +53,9 @@ pub enum CannotSave {
 /// Nothing of the character changes, but for two things that the server does at each save: see
 /// `was_saved` in [`live::player`](crate::world::live::player).
 pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<Saved, CannotSave> {
-    if !world.was_saved(who, now) {
-        return Err(CannotSave::NoPlayer);
-    }
-    written(world, who, room, now)
+    let (save, lost) = write_down(world, who, room, now)?;
+    let save = ToWrite::of_who_plays(save);
+    Ok(Saved { save, lost })
 }
 
 /// Writes them down as [`save`] does, and takes them out of the world with all that they own. If they
@@ -71,7 +69,7 @@ pub fn leave(
     room: i32,
     now: i64,
 ) -> Result<Departed, CannotSave> {
-    let saved = save(world, who, room, now)?;
+    let (save, lost) = write_down(world, who, room, now)?;
     let own = world.who_is(who);
     let gone = world.extract_character(own, Things::Go);
     let (_, left) = gone.map_err(|_| CannotSave::NoPlayer)?;
@@ -82,19 +80,27 @@ pub fn leave(
         // It is in the save.
         money: _,
     } = left;
-    let written = saved.save.save();
-    let name = written.character.names.name.as_bytes();
-    world.save_counts(name, item::numbers(&written.items));
+    let save = ToWrite::of_who_is_away(world, save);
     Ok(Departed {
-        saved,
+        saved: Saved { save, lost },
         followers,
         rider,
         attackers,
     })
 }
 
+/// The save, and how much of it is lost.
+type WrittenDown = Result<(Writable, usize), CannotSave>;
+
+fn write_down(world: &mut World, who: CharacterId, room: i32, now: i64) -> WrittenDown {
+    if !world.was_saved(who, now) {
+        return Err(CannotSave::NoPlayer);
+    }
+    written(world, who, room, now)
+}
+
 /// What a save has of somebody, who is only looked at.
-fn written(world: &World, who: CharacterId, room: i32, now: i64) -> Result<Saved, CannotSave> {
+fn written(world: &World, who: CharacterId, room: i32, now: i64) -> WrittenDown {
     let to_save = world.to_save(who, UnixTime(now));
     let to_save = to_save.ok_or(CannotSave::NoPlayer)?;
     let ToSave { login, player, .. } = to_save;
@@ -107,10 +113,7 @@ fn written(world: &World, who: CharacterId, room: i32, now: i64) -> Result<Saved
         items: items(world, to_save.has, &mut lost).map_err(CannotSave::Items)?,
         aliases: player.settings.aliases.clone(),
     };
-    Ok(Saved {
-        save: Writable::of_the_world(save),
-        lost,
-    })
+    Ok((Writable::of_the_world(save), lost))
 }
 
 fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Names {

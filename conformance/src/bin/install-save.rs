@@ -10,7 +10,9 @@
 use std::io::Write;
 use std::path::Path;
 
-use game::save::{NotInstalled, Why, read};
+use conformance::saved::to_write;
+use game::player::NotInstalled;
+use game::save::{Why, read};
 use serde_json::json;
 use tw::install::Place;
 
@@ -27,7 +29,8 @@ fn main() {
     );
     for file in files {
         let save = read(&std::fs::read(file).unwrap()).unwrap();
-        let mut save = save.exact().expect("a save without a fault");
+        let save = save.exact().expect("a save without a fault");
+        let mut save = to_write(save);
         for _ in 0..2 {
             match save.install(place) {
                 Ok(installed) => {

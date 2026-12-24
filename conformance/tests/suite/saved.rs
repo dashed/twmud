@@ -5,7 +5,7 @@ use std::fs;
 use conformance::compile::Build;
 use conformance::playable::{characters, item, named, plain_character};
 use conformance::save::{Field, Role, Save, saves};
-use conformance::saved::{Server, plain};
+use conformance::saved::{Server, plain, to_write};
 use conformance::server::World;
 use ephyra::{BoxGen, Config, GenExt, gens};
 use game::save::{At, Change, FileName, LONGEST, Note, Problem, Section};
@@ -57,7 +57,7 @@ fn a_character_is_read_exactly() {
             let reading = game::save::read(&file).unwrap();
             let reading = reading.exact().unwrap();
             assert_eq!(plain(reading.save()), save);
-            assert_eq!(reading.to_bytes().unwrap(), file);
+            assert_eq!(to_write(reading).to_bytes().unwrap(), file);
             cover(
                 save.objects.iter().any(|item| item.owner != 0),
                 "with items in items",
@@ -89,6 +89,7 @@ fn nothing_is_mended_in_silence() {
             Ok(save) => (save, Vec::new()),
             Err(reading) => reading.accept_losses(),
         };
+        let save = to_write(save);
         let again = save.to_bytes().unwrap();
         assert_eq!(notes.is_empty(), again == file, "{notes:?}");
         assert_eq!(notes.is_empty(), is_exact);
@@ -359,7 +360,7 @@ fn any_bytes_are_refused_or_read() {
             };
             if let Ok(reading) = game::save::read(&file) {
                 let (save, notes) = reading.accept_losses();
-                assert_eq!(notes.is_empty(), save.to_bytes().unwrap() == file);
+                assert_eq!(notes.is_empty(), to_write(save).to_bytes().unwrap() == file);
             }
         },
     )
@@ -393,14 +394,14 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
     let (save, notes) = reading.accept_losses();
     let (save, other) = save.out_of(&FileName::of(NAME.as_bytes()).unwrap());
     assert!(!refused, "{notes:?} {other:?}");
-    let mended = login(&save.to_bytes().unwrap());
+    let mended = login(&to_write(save).to_bytes().unwrap());
     assert_eq!(there, mended, "{notes:?}");
 
     server.save(LEFT.0, LEFT.1).unwrap();
     let theirs = fs::read(world.save_path(NAME)).unwrap();
     let ours = game::save::read(&theirs).unwrap();
     let ours = ours.exact().unwrap_or_else(|r| panic!("{:?}", r.notes()));
-    assert_eq!(ours.to_bytes().unwrap(), theirs);
+    assert_eq!(to_write(ours).to_bytes().unwrap(), theirs);
     match (other, &notes[..]) {
         (Some(_), _) => "another name",
         (None, []) => "exact",
