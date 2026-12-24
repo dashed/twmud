@@ -12,6 +12,7 @@ pub mod lockstep;
 pub mod playable;
 pub mod position;
 pub mod pulse;
+pub mod random;
 pub mod save;
 pub mod server;
 

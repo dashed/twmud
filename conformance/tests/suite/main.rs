@@ -24,6 +24,7 @@ mod patch;
 mod play;
 mod position;
 mod pulse;
+mod random;
 mod replay;
 mod roundtrip;
 mod runtime;

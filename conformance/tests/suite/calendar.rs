@@ -732,6 +732,10 @@ impl Random for Drawn {
     fn number(&mut self, from: i32, to: i32) -> i32 {
         (self.0 % i64::from(to - from + 1)) as i32 + from
     }
+
+    fn number_range(&mut self, _: i32, _: i32) -> i32 {
+        unreachable!("no disaster draws from the other generator")
+    }
 }
 
 /// For each disaster, every number that decides whether it strikes the first character. The C++

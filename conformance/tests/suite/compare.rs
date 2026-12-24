@@ -7,8 +7,8 @@
 #![cfg(target_os = "linux")]
 
 use conformance::compare::{
-    DRAWS, FILES, Finding, History, RUNNING, Record, Reviewed, SAVE, SERVER, Side, TEXT, compare,
-    findings, judge, record, unexplained,
+    DRAWS, FILES, Finding, History, RUNNING, Record, Reviewed, SAVE, SERVER, Side, TEXT,
+    Value as Observed, compare, findings, judge, record, unexplained,
 };
 use conformance::compile::Build;
 use conformance::lockstep::{Calls, Fault, Held, Kind, Outside};
@@ -16,6 +16,7 @@ use conformance::playable::character;
 use conformance::save::{Affect, Save};
 use conformance::server::World;
 use ephyra::Source;
+use game::random::generators::Library;
 use rules_bridge::KEPT;
 use serde_json::{Value, json};
 use spock_trace::{Coverage, CoverageSuite, Spec, Trace};
@@ -215,10 +216,38 @@ fn same(history: &History, test: &str) -> Record {
     if std::env::var_os("COMPARE_CANDIDATE").is_none() {
         same_calls(&reference, &candidate);
     }
+    draws_from_the_library(&reference, history.seed as u32);
     reference.world.shows_commands(test);
     candidate.world.shows_commands(test);
     candidate.world.delete();
     reference
+}
+
+/// `game::random` has the numbers that a whole server drew with `random` and `rand`, one by one.
+/// After a restart the seed is the next one.
+fn draws_from_the_library(record: &Record, seed: u32) {
+    let draws = record
+        .observed
+        .iter()
+        .filter_map(|(at, value)| match value {
+            Ok(Observed::Draws(draws)) => Some(draws.iter().map(move |drawn| (at, drawn))),
+            _ => None,
+        });
+    let (mut library, mut next) = (Library::seeded(seed), seed.wrapping_add(1));
+    let mut count = 0;
+    for (at, drawn) in draws.flatten() {
+        count += 1;
+        if u64::from(library.draw()) != drawn.value {
+            library = Library::seeded(next);
+            next = next.wrapping_add(1);
+            assert_eq!(
+                u64::from(library.draw()),
+                drawn.value,
+                "{at}: number {count}, {drawn}"
+            );
+        }
+    }
+    assert!(count > 1_000, "only {count} numbers");
 }
 
 fn total(calls: &Calls) -> (u64, u64) {

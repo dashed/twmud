@@ -87,6 +87,10 @@ impl Random for World {
             .map(|_| (self.chance.random() % i64::from(sides)) as i32 + 1)
             .sum()
     }
+
+    fn number_range(&mut self, _: i32, _: i32) -> i32 {
+        unreachable!("nothing in weather.c draws from the other generator")
+    }
 }
 
 impl Rust {

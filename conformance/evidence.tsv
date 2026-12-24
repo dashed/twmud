@@ -235,6 +235,13 @@ commands	live	suite	commands::every_command_betrays_whoever_hides_as_in_the_serv
 pulse	live	suite	pulse::a_timer_that_is_taken_back_does_not_go_off	ok	any
 pulse	live	suite	pulse::a_spell_that_goes_on_keeps_its_label	ok	any
 pulse	live	suite	pulse::a_death_ends_the_effects_that_come_next	ok	linux
+random	proof	kani	game::random::generators::proofs::a_number_is_between_its_bounds	proved	any
+random	proof	kani	game::random::generators::proofs::one_too_many_is_noticed	refuted	any
+random	proof	kani	game::random::generators::proofs::every_number_can_come	proved	any
+random	proof	kani	game::random::generators::proofs::the_second_generator_finds_a_number	proved	any
+random	live	suite	random::the_library_draws_the_same_numbers	ok	linux
+random	live	suite	random::the_second_generator_draws_the_same_numbers	ok	linux
+random	live	suite	random::every_draw_is_the_same_in_rust	ok	linux
 commands	live	suite	game::a_gift_to_lattimore_changes_him_and_not_the_giver	ok	any
 commands	live	suite	game::a_god_can_only_set_a_race_that_the_character_can_have	ok	any
 commands	live	suite	game::a_god_creates_rooms_only_inside_the_world	ok	any
