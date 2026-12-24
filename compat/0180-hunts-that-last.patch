@@ -1,0 +1,62 @@
+Let a hunt last, and end where there is no room
+
+A monster hunts for as many turns as its level, and for more the less it cares
+for good and evil: a thousand times its level, divided by its alignment. The
+number is a short. A monster of level 40 with an alignment of 1 got -25,496
+turns in the place of 40,040, and gave up before it had taken a step. It has the
+most that fits now, 32,767. The two monsters of the shipped world with too much
+patience, 323 and 325, only had less of it, 9,539 in the place of 75,075; but an
+alignment changes with whom somebody kills.
+
+A trail is followed to its end, also when the one who is hunted has got past the
+hunter and is behind it. The last step of the trail counts there as well, and if
+that room has an exit in the same direction, the monster takes it. Some exits of
+the shipped world lead to rooms that do not exist: see patch 0191. A monster
+that stays in its zone asked for the zone of that room, and the server crashed.
+It stays where it is now, and has a turn less.
+
+diff --git a/src/skills.c b/src/skills.c
+index 37a8dc2..2a546df 100755
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4498,7 +4498,9 @@ int go_direction(struct char_data *ch, int dir, int tracking)
+     return 0;
+   if (!IS_PC(ch))
+     {
+-      new_room=real_roomp(real_roomp(ch->in_room)->dir_option[dir]->to_room);
++      /* a hunter comes here with an exit whose room does not exist */
++      if (!exit_ok(EXIT(ch, dir), &new_room))
++	return 0;
+       if (!tracking && IS_SET(new_room->room_flags, NO_MOB))
+ 	return 0;
+       if (IS_SET(ch->specials.mob_act, ACT_STAY_ZONE) &&
+diff --git a/src/utility.c b/src/utility.c
+index 05eedf1..22e8580 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1328,7 +1328,7 @@ int IsExtraPlanar( struct char_data *ch)
+ 
+ void SetHunting( struct char_data *ch, struct char_data *tch)
+ {
+-  int dist;
++  int dist, patience;
+   char buf[256];
+   int align;
+ 
+@@ -1352,12 +1352,14 @@ void SetHunting( struct char_data *ch, struct char_data *tch)
+   ch->hunt_info =
+     path_to_char(ch->in_room, tch, dist, HUNT_THRU_DOORS);
+ 
+-  ch->persist =  GetMaxLevel(ch);
++  patience = GetMaxLevel(ch);
+   align = GET_ALIGNMENT(ch);
+   if(align < 0)
+     align = -align;
+   if(align)
+-    ch->persist += ch->persist * 1000 / align;
++    patience += patience * 1000 / align;
++  /* it is a short: more does not fit, and would be less than nothing */
++  ch->persist = MIN(patience, 32767);
+ 
+   if (ch->hunt_info && IS_GOD(tch))
+   {

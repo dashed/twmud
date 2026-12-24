@@ -454,7 +454,7 @@ diff --git a/src/skills.c b/src/skills.c
      if (victim->equipment[WIELD]) {
        w = unequip_char(victim, WIELD);
        act("$n makes an impressive fighting move.", FALSE, ch, 0, 0, TO_ROOM);
-@@ -4657,14 +4657,14 @@
+@@ -4659,14 +4659,14 @@
        return;
      } else {
        WAIT_STATE(ch, PULSE_VIOLENCE*3);
@@ -472,7 +472,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    if (IS_SET(exitp->exit_info, EX_LOCKED) &&
        IS_SET(exitp->exit_info, EX_PICKPROOF)) {
-@@ -4710,11 +4710,11 @@
+@@ -4712,11 +4712,11 @@
  	    return;
  	  }
  	  WAIT_STATE(ch, PULSE_VIOLENCE*3);
@@ -486,7 +486,7 @@ diff --git a/src/skills.c b/src/skills.c
  	  return;
  	}
        }
-@@ -4783,14 +4783,14 @@
+@@ -4785,14 +4785,14 @@
        act(show_dam_check(ch,"$CrPOW!$CN What a $CyPUNCH!$CN",dam),TRUE,ch, 0, vict, TO_CHAR);
        act("$n hits $N with $s shield! $CrPOW!$CN",TRUE, ch, 0, vict, TO_NOTVICT);
        act("$n just $CyPUNCHED$CN you with $s shield! $CrPOW!$CN",TRUE,ch,0,vict, TO_VICT);
@@ -503,7 +503,7 @@ diff --git a/src/skills.c b/src/skills.c
        act(show_dam_check(ch,"$CgYou tried to punch $N with your shield but you failed!$CN",0),FALSE,ch, 0, vict, TO_CHAR);
        act("$Cg$n tried to punch $N with $s shield, but failed!$CN",FALSE,ch, 0, vict, TO_NOTVICT);
        act("$Cg$n just tried to punch YOU!$CN",FALSE, ch, 0, vict, TO_VICT);
-@@ -6339,7 +6339,7 @@
+@@ -6341,7 +6341,7 @@
    enemies=0;
  
    charge_mana(ch, SKILL_BRAINSTORM, TRUE);
@@ -512,7 +512,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    EACH_CHARACTER(iter, vict)
      {
-@@ -6804,7 +6804,7 @@
+@@ -6806,7 +6806,7 @@
      return;
    }
  
@@ -521,7 +521,7 @@ diff --git a/src/skills.c b/src/skills.c
    GET_MANA(ch) = MAX(GET_MANA(ch), 0);
  
    spevent_type *asp;
-@@ -6896,7 +6896,7 @@
+@@ -6898,7 +6898,7 @@
    asex->tic++;
    asex->tic %= 3;
    if(!asex->tic) {
@@ -530,7 +530,7 @@ diff --git a/src/skills.c b/src/skills.c
      GET_MANA(as->caster) = MAX(GET_MANA(as->caster),0);
    }
    return 1;
-@@ -7074,7 +7074,7 @@
+@@ -7076,7 +7076,7 @@
    asex->tic++;
    asex->tic %= 3;
    if(!asex->tic) {

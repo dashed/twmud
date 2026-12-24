@@ -158,7 +158,7 @@ diff --git a/src/skills.c b/src/skills.c
        else
          act("$n picks the lock.",TRUE,ch,0,0,TO_ROOM);
        charge_mana(ch, SKILL_PICK_LOCK, TRUE);
-@@ -4561,14 +4561,9 @@
+@@ -4563,14 +4563,9 @@
        (back = rp->dir_option[rev_dir[dir]]) &&
        (back->to_room == ch->in_room))    {
      REMOVE_BIT(back->exit_info, EX_CLOSED);
@@ -176,7 +176,7 @@ diff --git a/src/skills.c b/src/skills.c
    }
  }
  
-@@ -4694,7 +4689,7 @@
+@@ -4696,7 +4691,7 @@
  	/*
  	  unlock and open the door
  	*/

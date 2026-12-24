@@ -12,7 +12,7 @@ not count a second time.
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -7364,9 +7364,17 @@
+@@ -7366,9 +7366,17 @@
        cprintf(ch, "You can't use probe on other players!\n\r");
        return;
      }
@@ -31,7 +31,7 @@ diff --git a/src/skills.c b/src/skills.c
  		  SPLMOD_INT | SPLMOD_WIS | SPLMOD_SPELLSAVE,
  		  SKILL_PROBE)) {
      cprintf(ch, "You try to probe %s, but fail probe their conscience.\n\r", GET_NAME(vict));
-@@ -7375,12 +7383,6 @@
+@@ -7377,12 +7385,6 @@
    }
  
    if(casters > 0) {

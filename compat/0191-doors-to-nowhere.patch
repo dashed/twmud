@@ -12,7 +12,7 @@ now, as raw_open_door calls it for those on the other side.
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -4606,6 +4606,7 @@
+@@ -4608,6 +4608,7 @@
    struct room_direction_data *exitp;
    int was_in, roll;
    char buf[256], type[MAX_INPUT_LENGTH], direction[MAX_INPUT_LENGTH];
@@ -20,7 +20,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    if (!can_do(ch, SKILL_DOORBASH))
      return;
-@@ -4634,6 +4635,12 @@
+@@ -4636,6 +4637,12 @@
      return;
    }
  
@@ -33,7 +33,7 @@ diff --git a/src/skills.c b/src/skills.c
    if (dir == UP) {
      if (real_roomp(exitp->to_room)->sector_type == SECT_AIR &&
  	!IS_AFFECTED(ch, AFF_FLYING)) {
-@@ -4688,11 +4695,10 @@
+@@ -4690,11 +4697,10 @@
  	/*
  	  unlock and open the door
  	*/

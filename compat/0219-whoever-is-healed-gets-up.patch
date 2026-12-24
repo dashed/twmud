@@ -238,7 +238,7 @@ diff --git a/src/skills.c b/src/skills.c
      }
    }
    WAIT_STATE (ch,PULSE_VIOLENCE*1);
-@@ -7106,8 +7102,7 @@
+@@ -7108,8 +7104,7 @@
        extract_obj(obj);
        break;
      }
@@ -301,7 +301,7 @@ diff --git a/src/spec_obj.c b/src/spec_obj.c
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -1596,7 +1596,7 @@
+@@ -1598,7 +1598,7 @@
  {
  
    GET_MANA(ch) = GET_MAX_MANA(ch);

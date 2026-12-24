@@ -20,7 +20,7 @@ diff --git a/src/skills.c b/src/skills.c
  
  extern void area_affect(int level, int dam, struct char_data *ch, long spell, long imm_type, char mes1[MAX_STRING_LENGTH], char mes2[MAX_STRING_LENGTH]);
  extern int DamageTrivia(struct char_data *ch, struct char_data *vict, int dam, int type);
-@@ -6842,7 +6843,7 @@
+@@ -6844,7 +6845,7 @@
  }
  
  int general_aura_event(struct spevent_type *as, long now) {
@@ -29,7 +29,7 @@ diff --git a/src/skills.c b/src/skills.c
    char buf[MAX_INPUT_LENGTH];
    int dam;
    struct aura_skill_struct *asex = (aura_skill_struct *) as->extra;
-@@ -6865,10 +6866,9 @@
+@@ -6867,10 +6868,9 @@
      return 0;
  
    if(!check_peaceful(as->caster, "")) {

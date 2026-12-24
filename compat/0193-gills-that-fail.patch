@@ -8,7 +8,7 @@ like those of wings that fail.
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -5911,8 +5911,8 @@
+@@ -5913,8 +5913,8 @@
    }
  
    if (ch->skills[SKILL_GILLS].learned < dice (1,101)) {
