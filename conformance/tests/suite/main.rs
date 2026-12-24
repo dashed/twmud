@@ -8,6 +8,7 @@ use conformance::repo;
 use ephyra::{Config, Gen};
 use serde_json::Value;
 
+mod auction;
 mod calendar;
 mod character;
 mod compare;

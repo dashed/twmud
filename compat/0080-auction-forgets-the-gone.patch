@@ -1,0 +1,341 @@
+Let the auction and the vote forget who is gone
+
+The auction kept a pointer to whoever sold and whoever bid, and the vote for
+a hero to its nominees and voters. A player in another shape was remembered
+by that shape, which is freed when they change back in some ways or die: at
+the end of the auction the server then used freed memory. The same happened
+to somebody who had bid, or been nominated, and died after their line had
+dropped, and to a monster that was nominated and killed.
+
+So free_char tells both, whoever calls it, and they let go of that character:
+an auction without its buyer or its seller is cancelled, as when their line
+drops, and a nominee is off the list.
+
+Both also remember the player now, and not the shape:
+- A price, a bid that comes back and an item go to the shape that the player
+  is in when they are due. Before, whoever had changed since lost them.
+- An auction is cancelled when the line of a buyer or seller drops, also if
+  they have changed since. It went on.
+- Nobody votes twice by changing shape.
+
+If every nominee is gone, the vote ends with the message that was always
+there for it. The pointer that it looks at was never set in that case.
+
+When the seller is gone, whoever made the last bid gets it back, as when a god
+stops the auction. It was lost. Who drops their own line after a bid still
+loses it: otherwise anybody could call off an auction for nothing.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+index e08ff87..c1e0dd2 100755
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1013,7 +1013,7 @@ ACMD(do_nominate) {
+     return;
+   } else {
+     // If char is present in the world
+-    if (vict = get_char(arg1)) {
++    if (vict = real_character(get_char(arg1))) {
+ 
+       // Check that char is not already nominated
+       for (i = 0; i < vote->total_nominees; i++) {
+@@ -1151,7 +1151,7 @@ ACMD(do_vote) {
+ 
+     // If char has already voted, reject vote
+     for(j = 0; j < vote->total_votes; j++) {
+-      if (vote->voters[j] == ch) {
++      if (vote->voters[j] == real_character(ch)) {
+ 	send_to_char_formatted("Oh no you don't, you have already voted once!\r\n", ch);
+ 	return;
+       }
+@@ -1159,10 +1159,10 @@ ACMD(do_vote) {
+ 
+     // Add vote
+     for (i = 0; i < vote->total_nominees; i++) {
+-      if (get_char(arg1) == vote->nominees[i]->nominee) {
++      if (real_character(get_char(arg1)) == vote->nominees[i]->nominee) {
+ 
+ 	// Make sure you cannot vote for yourself
+-	if(vote->nominees[i]->nominee == ch) {
++	if(vote->nominees[i]->nominee == real_character(ch)) {
+ 	  send_to_char_formatted("You cannot vote for yourself!\r\n", ch);
+ 	  return;
+ 	}
+@@ -1175,7 +1175,7 @@ ACMD(do_vote) {
+ 
+     // Add voter to list of people who have already voted
+     if (vote_given) {
+-      vote->voters[vote->total_votes] = ch;
++      vote->voters[vote->total_votes] = real_character(ch);
+       vote->total_votes++;
+     }
+ 
+@@ -1205,12 +1205,21 @@ void clear_voting() {
+   return;
+ }
+ 
++/* The auction and the vote outlast what players do meanwhile, so they
++   remember a player's own character (real_character) and not the shape that
++   it has now, which is freed when the player changes back or dies.  Whoever
++   frees a character calls forget_char first.  For what players see and get,
++   curr_character finds the shape that they are in by then. */
++
+ /* Pay somebody who bid or sold, or hand them an item.  They may have died
+    since, and be at the menu. */
+-void give_from_auction(struct char_data* ch, int gold, struct obj_data* item)
++static void give_from_auction(struct char_data* ch, int gold,
++			      struct obj_data* item)
+ {
+-  struct char_data* counts = copy_that_counts(ch);
++  struct char_data* counts;
+ 
++  ch = curr_character(ch);
++  counts = copy_that_counts(ch);
+   if (counts == NULL) {
+     if (item != NULL)
+       extract_obj(item);
+@@ -1222,6 +1231,70 @@ void give_from_auction(struct char_data* ch, int gold, struct obj_data* item)
+   keep_change(ch, counts);
+ }
+ 
++/* The auction is called off, but not by who made the last bid. */
++static void return_bid(void)
++{
++  if (auction->buyer == NULL)
++    return;
++  give_from_auction(auction->buyer, auction->bet, NULL);
++  send_to_char_formatted ("$CcYour money has been returned.\n\r",
++			  curr_character(auction->buyer));
++}
++
++/* The connection of a player is closed, or the character is gone: the
++   auction cannot go on without its buyer or seller. */
++void leave_auction(struct char_data* ch)
++{
++  struct char_data* seller;
++
++  if (auction->item == NULL)
++    return;
++  ch = real_character(ch);
++
++  if (ch == auction->buyer) { /* buyer disappeared */
++    seller = curr_character(auction->seller);
++    talk_auction("Auction cancelled by the strange disappearance of the buyer!\n\r");
++    talk_auction("Item returned to seller.\n\r");
++    act("The auctioneer appears before you to return $p to you.\n\r",
++	TRUE,seller,auction->item,NULL,TO_CHAR);
++    act("The auctioneer appears before $n to return $p to $m.\n\r",
++	TRUE,seller,auction->item,NULL,TO_ROOM);
++    give_from_auction(seller, 0, auction->item);
++  } else if (ch == auction->seller) { /* seller disappeared */
++    talk_auction("Auction cancelled...  Someone stole the seller!\n\r");
++    talk_auction("Item kept by Auction Inc.\n\r");
++    extract_obj(auction->item);
++    return_bid();
++  } else
++    return;
++
++  auction->item = NULL;
++  auction->buyer = NULL;
++  auction->seller = NULL;
++}
++
++/* ch is about to be freed. */
++void forget_char(struct char_data* ch)
++{
++  int i, kept;
++
++  if (auction == NULL || vote == NULL) /* while the server starts */
++    return;
++  leave_auction(ch);
++
++  for (i = 0, kept = 0; i < vote->total_nominees; i++) {
++    if (vote->nominees[i]->nominee == ch)
++      FREE(vote->nominees[i]);
++    else
++      vote->nominees[kept++] = vote->nominees[i];
++  }
++  vote->total_nominees = kept;
++
++  for (i = 0; i < vote->total_votes; i++)
++    if (vote->voters[i] == ch)
++      vote->voters[i] = NULL; /* the vote still counts */
++}
++
+ /* put an item on auction, or see the stats on the current item or bet */
+ ACMD(do_auction) {
+   OBJ_DATA *obj;
+@@ -1264,10 +1337,7 @@ ACMD(do_auction) {
+       talk_auction (buf);
+       obj_to_char (auction->item, ch);
+       auction->item = NULL;
+-      if (auction->buyer != NULL) { /* return money to the buyer */
+-	give_from_auction(auction->buyer, auction->bet, NULL);
+-	send_to_char_formatted ("$CcYour money has been returned.\n\r",auction->buyer);
+-      }
++      return_bid();
+       return;
+     }
+ 
+@@ -1302,7 +1372,7 @@ ACMD(do_auction) {
+     if (auction->item != NULL) {
+       int newbet;
+ 
+-      if (auction->seller == ch) { /* seller cant be buyer */
++      if (auction->seller == real_character(ch)) { /* seller cant be buyer */
+ 	send_to_char_formatted("$CcSure Sure... try and bid on your own item!\n\r",ch);
+ 	return;
+       }
+@@ -1345,7 +1415,7 @@ ACMD(do_auction) {
+ 	give_from_auction(auction->buyer, auction->bet, NULL);
+ 
+       GET_GOLD(ch) -= newbet; /* substract the gold - important :) */
+-      auction->buyer = ch;
++      auction->buyer = real_character(ch);
+       auction->bet   = newbet;
+       auction->going = 0;
+       auction->pulse = PULSE_AUCTION; /* start the auction over again */
+@@ -1407,7 +1477,7 @@ ACMD(do_auction) {
+ 	auction->item = obj;
+ 	auction->bet = minbet;
+ 	auction->buyer = NULL;
+-	auction->seller = ch;
++	auction->seller = real_character(ch);
+ 	auction->pulse = PULSE_AUCTION;
+ 	auction->going = 0;
+ 
+@@ -1429,7 +1499,7 @@ void vote_update (void)
+ {
+   char buf[MAX_STRING_LENGTH];
+   int i, max_votes;
+-  struct char_data *winner, *counts;
++  struct char_data *winner = NULL, *counts;
+   int tie = 0;
+   int rand_number;
+ 
+@@ -1530,7 +1600,7 @@ void vote_update (void)
+ void auction_update (void)
+ {
+   char buf[MAX_STRING_LENGTH];
+-  struct char_data *shopkeeper;
++  struct char_data *shopkeeper, *buyer;
+ 
+   if (auction->item != NULL)
+     {
+@@ -1555,16 +1625,17 @@ void auction_update (void)
+ 
+ 	      if ((auction->bet > 0) && (auction->buyer)) /* FIXED */
+ 		{
++		  buyer = curr_character(auction->buyer);
+ 		  sprintf (buf, "$CG%s $Ccsold to %s for $CY%d.\n\r",
+ 			   ss_data(auction->item->short_description),
+-			   IS_NPC(auction->buyer) ? ss_data(auction->buyer->player.short_descr) : ss_data(auction->buyer->player.name),
++			   IS_NPC(buyer) ? ss_data(buyer->player.short_descr) : ss_data(buyer->player.name),
+ 			   auction->bet);
+ 		  talk_auction(buf);
+ 		  act ("$CBThe auctioneer appears before you in a puff of smoke and hands you $p.\n\r",
+-		       TRUE,auction->buyer,auction->item,NULL,TO_CHAR);
++		       TRUE,buyer,auction->item,NULL,TO_CHAR);
+ 		  act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
+-		       auction->buyer,auction->item,NULL,TO_ROOM);
+-		  give_from_auction(auction->buyer, 0, auction->item);
++		       buyer,auction->item,NULL,TO_ROOM);
++		  give_from_auction(buyer, 0, auction->item);
+ 
+ 		  talk_auction("$CCAuction Concluded.\n\r");
+ 		  give_from_auction(auction->seller, auction->bet, NULL);
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 670f0db..aa8885d 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -3650,13 +3650,6 @@ void do_return(struct char_data *ch, char *argument, int cmd)
+     send_to_char("Arglebargle, glop-glyf!?!\n\r", ch);
+     return;
+   }
+-  if(auction->item != NULL)
+-  {
+-     if(ch==auction->buyer)
+-         auction->buyer = per;
+-     if(ch== auction->seller)
+-         auction->seller = per;
+-  }
+ 
+   if (cmd>=0) {
+     if (mob_index[ch->nr].func == liquid_proc)
+diff --git a/src/comm.c b/src/comm.c
+index 4fe901c..8eeb148 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -718,31 +718,7 @@ void close_socket(struct descriptor_data *d, int show_msg)
+ 	   I added this code to just trash the auction in the case that the seller
+ 	   or buyer vanishes. */
+ 	
+-	 if (auction->item != NULL) {
+-	    if (d->character == auction->buyer) { /* buyer disappeared */
+-	       talk_auction("Auction cancelled by the strange disappearance of the buyer!\n\r");
+-	       talk_auction("Item returned to seller.\n\r");
+-	       act("The auctioneer appears before you to return $p to you.\n\r",
+-		   TRUE,auction->seller,auction->item,NULL,TO_CHAR);
+-	       act("The auctioneer appears before $n to return $p to $m.\n\r",
+-		   TRUE,auction->seller,auction->item,NULL,TO_ROOM);
+-	       give_from_auction(auction->seller, 0, auction->item);
+-	       auction->item=NULL;
+-	       auction->buyer=NULL;
+-	       auction->seller=NULL;
+-	    }
+-	    
+-	    if (d->character == auction->seller) { /* seller disappeared */
+-	       talk_auction("Auction cancelled...  Someone stole the seller!\n\r");
+-	       talk_auction("Item kept by Auction Inc.\n\r");
+-	       if (auction->item)
+-		 extract_obj(auction->item);
+-	       auction->item = NULL;
+-	       auction->seller = NULL;
+-	       auction->buyer = NULL;
+-	    }
+-	    
+-	 }
++	 leave_auction(d->character);
+ 	 
+ 	 
+ 	 if (d->connected == CON_PLYNG)	{
+diff --git a/src/db.player.c b/src/db.player.c
+index 063def9..721535a 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -154,6 +154,7 @@ void empty_char(struct char_data *ch)
+ /* release memory allocated for a char struct */
+ void free_char(struct char_data *ch)
+ {
++    forget_char(ch);
+     empty_char(ch);
+     FREE(ch);
+ }
+diff --git a/src/db.stubs.c b/src/db.stubs.c
+index ab54375..d5f280d 100755
+--- a/src/db.stubs.c
++++ b/src/db.stubs.c
+@@ -137,6 +137,10 @@ struct spell_info* spell_by_number(int spellNo)
+     return NULL;
+ }
+ 
++void forget_char(struct char_data* ch)
++{
++}
++
+ struct char_data* pop_character(struct char_data* ch)
+ {
+     return NULL;
+diff --git a/src/proto.h b/src/proto.h
+index c8ee1cc..68c9739 100755
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -20,7 +20,8 @@ int ValidMove( struct char_data *ch, int cmd);
+ /* act.obj1.c */
+ void throw_weapon(struct obj_data *o, int dir, struct char_data *targ,
+                   struct char_data *ch, int att_type);
+-void give_from_auction(struct char_data* ch, int gold, struct obj_data* item);
++void leave_auction(struct char_data* ch);
++void forget_char(struct char_data* ch);
+ 
+ /* act.obj2.c */
+ int IsRestricted(int Mask, int Class);

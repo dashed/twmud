@@ -50,6 +50,7 @@ maxx's Golden crown, like the one other. What the cut took of it is inferred fro
 goes to the inventory, because where it was is not known. krin got back 58 of 67 items and maxx
 45 of 48. The items after the cut are lost, and so are any aliases: both files stop before them,
 so whether there were any is not known.
+| When the line of a seller dropped, the auction ended and whoever had made the last bid lost that gold. | They get it back. Somebody whose own line drops still loses their bid. | [0080](compat/0080-auction-forgets-the-gone.patch) |
 
 ## Crashes and hangs that a player or a god could cause
 
@@ -67,6 +68,7 @@ so whether there were any is not known.
 | `create 1 2000000000` kept the server busy without end, answering nobody. | `create` stays inside the world, and makes at most 13,500 rooms at a time. | [0058](compat/0058-create-room-range.patch) |
 | `zexit` without a zone number, `deny` used by a high-level god, and `stats` right after a start read the wrong memory or divided by zero. | They answer normally. | [0030](compat/0030-zexit-zone-number.patch), [0049](compat/0049-deny-level-compare.patch), [0050](compat/0050-stats-uptime-zero.patch) |
 | Saving rooms with long descriptions overflowed a buffer, and an exit with no description was saved with the text of the room before it. | Long descriptions fit, and empty ones stay empty. | [0048](compat/0048-roomsave-buffers.patch) |
+| Whoever bid or sold in another shape and then died, or was in a vote for a hero and left the game, was still paid, handed items or counted after the server had freed that character. That could crash it for everybody. Somebody who changed shape during an auction also lost their price, their item or the bid that came back, and could vote twice. | The auction and the vote remember the player, in whatever shape, and forget whoever leaves the game. | [0080](compat/0080-auction-forgets-the-gone.patch) |
 
 ## Crashes at startup, and damaged files
 
