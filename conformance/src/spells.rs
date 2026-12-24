@@ -985,8 +985,11 @@ impl View for Ours<'_> {
 
     fn rank(&self, who: CharacterId) -> Rank {
         let person = self.person(who);
+        let is_purely = |class| person.classes.is_pure() && person.classes.set.has(class);
         Rank {
             trust: person.is_god.into(),
+            pure_thief: is_purely(Class::Thief),
+            pure_psionicist: is_purely(Class::Psionicist),
             ..Rank::default()
         }
     }
