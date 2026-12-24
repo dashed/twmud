@@ -216,8 +216,13 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 - **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust only
   `game::session` says who controls whom, but any code in it can still let somebody in.
-- **Shown:** `spec/session.spock`, proved for any number of connections and characters; it and the
-  charts in `spec/login` and `spec/body` drive both servers; generated logins are the same on both.
+- **Shown, one player:** `spec/session.spock`, proved for any number of connections and characters,
+  which drives both servers. Walks through `spec/body` run on both at once: who controls the body
+  and where it starts is compared, and the void, idle hours and unsaved work are the C++ server's
+  alone. `spec/login` drives only the C++ server.
+- **Shown, the password:** in the model a wrong password is only the end of a connection. That Rust
+  lets in whoever the C++ server does rests on generated logins, which are the same on both, and on
+  a test of the kinds of hashes that a save can have.
 - **Missing:** a proof of the decisions in the code; the program around the game, so that somebody
   can log in to the Rust server at all.
 - **Change:** the body in the world can only be entered with a value that the password check gives.
