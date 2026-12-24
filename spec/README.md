@@ -22,6 +22,7 @@
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
+| `body/Body.tla` | What becomes of a character's body when its player loses the link, says nothing for hours, comes back, is taken over, rents, quits or dies, and where the character starts the next time. It begins where `login/Login.tla` ends: whoever comes has the password |
 | `midnight/Midnight.tla` | In which order things happen as an hour begins, above all at midnight: the programs of monsters see hour 24 of the old day, then the date moves on, then players are told of the month, then the weather changes |
 | `pulse/Pulse.tla` | What a pulse is for the players: their commands, the text, the prompt, then the world. Whoever reads has a turn in each pulse, whatever the clients of others do. A client that does not read has none, gets its text whole when it reads again, and is given up after 30 seconds |
 
@@ -67,9 +68,10 @@ model that is deleted, or that comes to break another rule, needs a change there
 
 `login/Login.mmd` is the login chart, drawn from `Chart.cfg` with `view.py` by the `statechart`
 skill's script, with `--engine everystate`. Arrows from a box apply to every state inside it. A
-first or second wrong password asks again, and the chart does not draw that. `midnight/Midnight.mmd`
-is made in the same way. It draws an hour that does not end a day as a single box. So is
-`pulse/Pulse.mmd`, for one player.
+first or second wrong password asks again, and the chart does not draw that. `body/Body.mmd` is
+about the character, whoever has it, and leaves out lines and hours that change nothing.
+`midnight/Midnight.mmd` is made in the same way. It draws an hour that does not end a day as a
+single box. So is `pulse/Pulse.mmd`, for one player.
 
 ## Check a recording of the real programs
 
@@ -97,6 +99,8 @@ has three: for the C++ server's clock, for the one in Rust, and for that one in 
 programs hour 0 at midnight, which must be noticed. `timers_driven.slow` has four: for the timers of
 the C++ server, for those in Rust, and for two games with a mistake. Its models are those of
 `timers.spock` with an hour as it is and a game without end, too large to check in full.
+`session.spock` has four: for the logins of the C++ server, for `game::session`, and for two that go
+by the name of a character, not by the connection, when an old one ends or still sends a line.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
 for one that looks at the place alone, which must be noticed. `places.spock` and `company.spock`
 have five each: for the C++ server and for Rust, each with items and with characters or with

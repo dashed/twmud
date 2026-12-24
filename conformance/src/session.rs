@@ -1,10 +1,13 @@
 //! Connections to the C++ server, one pulse at a time: the other end of `drive/session.c`,
 //! which has the whole server in it, and says what its requests and answers are.
 
+pub mod both;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use crate::compile::{Build, driver};
@@ -44,8 +47,13 @@ impl Client {
 pub struct Body {
     pub name: String,
     pub room: i64,
+    /// The room that it was pulled from into the void.
+    pub pulled_from: Option<i64>,
     /// The client that controls it.
     pub by: Option<u32>,
+    pub title: Vec<u8>,
+    /// `PLR_` in `structs.h`.
+    pub flags: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -57,6 +65,7 @@ pub struct Seen {
 
 /// The server.
 pub struct Game {
+    program: PathBuf,
     world: World,
     process: Child,
     requests: ChildStdin,
@@ -87,8 +96,27 @@ pub fn unhex(hex: &str) -> Vec<u8> {
 
 impl Game {
     pub fn start(build: Build) -> Game {
-        let program = driver("session", build);
+        Game::of(driver("session", build))
+    }
+
+    /// With drive/session.c built before.
+    pub fn of(program: PathBuf) -> Game {
         let world = World::new("session");
+        let (process, requests, answers) = Game::launch(&program, &world);
+        let mut game = Game {
+            program,
+            world,
+            process,
+            requests,
+            answers,
+            offers: BTreeMap::new(),
+            last: 0,
+        };
+        assert_eq!(game.answer(), ["ready"]);
+        game
+    }
+
+    fn launch(program: &Path, world: &World) -> (Child, ChildStdin, BufReader<ChildStdout>) {
         let output = fs::File::create(world.root.join("output")).unwrap();
         let mut process = Command::new(program)
             .current_dir(world.lib())
@@ -106,16 +134,7 @@ impl Game {
             .expect("start the driver");
         let requests = process.stdin.take().unwrap();
         let answers = BufReader::new(process.stdout.take().unwrap());
-        let mut game = Game {
-            world,
-            process,
-            requests,
-            answers,
-            offers: BTreeMap::new(),
-            last: 0,
-        };
-        assert_eq!(game.answer(), ["ready"]);
-        game
+        (process, requests, answers)
     }
 
     fn answer(&mut self) -> Vec<String> {
@@ -125,8 +144,9 @@ impl Game {
             if self.answers.read_line(&mut line).unwrap() == 0 {
                 let end = self.process.wait().unwrap();
                 panic!(
-                    "the server ended, {end}, after {lines:?}:\n{}",
-                    tail(&self.world.log(), 30)
+                    "the server ended, {end}, after {lines:?}:\n{}\n{}",
+                    tail(&self.world.log(), 30),
+                    tail(&self.output(), 20)
                 );
             }
             match line.trim_end_matches('\n') {
@@ -168,10 +188,13 @@ impl Game {
                     };
                     seen.clients.insert(number, Client { state, got });
                 }
-                ["body", name, room, by] => seen.bodies.push(Body {
+                ["body", name, room, from, by, flags, title] => seen.bodies.push(Body {
                     name: name.to_owned(),
                     room: room.parse().unwrap(),
+                    pulled_from: Some(from.parse().unwrap()).filter(|room| *room != -1),
+                    title: unhex(title),
                     by: Some(by.parse().unwrap()).filter(|by| *by != 0),
+                    flags: flags.parse().unwrap(),
                 }),
                 _ => panic!("{request}: {line}"),
             }
@@ -179,9 +202,29 @@ impl Game {
         seen
     }
 
-    /// Nobody is connected, and nobody has a character.
+    /// What it has written besides its log.
+    fn output(&self) -> String {
+        let output = fs::read(self.world.root.join("output")).unwrap();
+        String::from_utf8_lossy(&output).into_owned()
+    }
+
+    /// Nobody is connected, and nobody has a character. A server that has ended is started again,
+    /// so that a shorter history can be looked for that ends it.
     pub fn start_again(&mut self, seed: u64) {
+        if self.process.try_wait().unwrap().is_some() {
+            *self = Game::of(self.program.clone());
+        }
         self.ask(&format!("new {seed}"));
+        self.offers.clear();
+        self.last = 0;
+    }
+
+    /// The server is gone at once, and one like it starts with the saves that there are.
+    pub fn crash(&mut self) {
+        self.process.kill().unwrap();
+        self.process.wait().unwrap();
+        (self.process, self.requests, self.answers) = Game::launch(&self.program, &self.world);
+        assert_eq!(self.answer(), ["ready"]);
         self.offers.clear();
         self.last = 0;
     }

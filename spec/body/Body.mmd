@@ -1,0 +1,64 @@
+---
+title: "What becomes of a character in Thieves' World when its player goes away"
+---
+stateDiagram-v2
+  state "The character is not in the game" as s0 {
+    s1: The save says to start at home
+    s2: A player is at the menu, and 1 starts at home
+    s3: The save says to start at the inn
+    s4: A player is at the menu, and 1 starts at the inn
+  }
+  state "A player controls the body" as s5 {
+    s6: The player plays, and an old client of the character is still open
+    s7: The player plays
+    s8: It is in the void, and the server remembers from where
+    s9: It is in the void, and the only way out is to walk up
+  }
+  state "The body is in the game and nobody controls it" as s10 {
+    s11: It is where its player left it, without a link
+    s12: It is in the void, and the server remembers from where, without a link
+    s13: It is in the void, and the only way out is to walk up, without a link
+  }
+  [*] --> s1
+  s1 --> s2: a player logs in with the password
+  s2 --> s1: the server crashes and starts again or the player leaves
+  s2 --> s3: the server crashes and starts again or the player leaves
+  s2 --> s6: the player chooses 1 (starts at home) or the player chooses 6 (starts in a city)
+  s2 --> s7: the player chooses 1 (starts at home) or the player chooses 6 (starts in a city)
+  s2 --> s4: a player logs in again elsewhere
+  s3 --> s4: a player logs in with the password
+  s6 --> s2: the player rents a room at an inn
+  s6 --> s7: the old client hangs up (nothing else changes)
+  s6 --> s11: the player loses the link (the server saves)
+  s6 --> s8: nine hours of the game go by without a line
+  s7 --> s2: the player rents a room at an inn
+  s7 --> s6: a player logs in elsewhere and takes over
+  s7 --> s11: the player loses the link (the server saves)
+  s7 --> s8: nine hours of the game go by without a line
+  s4 --> s3: the server crashes and starts again or the player leaves
+  s4 --> s6: the player chooses 1 (starts at the inn)
+  s4 --> s7: the player chooses 1 (starts at the inn)
+  s11 --> s6: a player logs in with the password
+  s11 --> s7: a player logs in with the password
+  s11 --> s12: nine hours of the game go by without a line
+  s8 --> s6: a player logs in elsewhere and takes over
+  s8 --> s9: the player types a line
+  s8 --> s12: the player loses the link (the server saves)
+  s9 --> s6: the player walks up
+  s9 --> s7: the player walks up
+  s9 --> s13: the player loses the link (the server saves)
+  s12 --> s6: a player logs in with the password
+  s12 --> s7: a player logs in with the password
+  s13 --> s9: a player logs in with the password
+  s5 --> s1: the server crashes and starts again
+  s5 --> s2: the character dies or the player quits
+  s10 --> s1: the server crashes and starts again or the character dies
+  classDef yellow fill:#f0dcbf
+  classDef teal fill:#bfe3df
+  class s6 teal
+  class s7 teal
+  class s8 teal
+  class s9 teal
+  class s11 yellow
+  class s12 yellow
+  class s13 yellow

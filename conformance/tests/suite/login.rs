@@ -352,7 +352,7 @@ fn walks() -> Vec<Vec<Value>> {
 }
 
 /// Every step of the spec but two: the patched server has no master password to use, and
-/// `IdleBodyLeaves` takes longer than a walk.
+/// `FreeBodyLeaves` needs somebody who kills a body or takes it out.
 const ACTIONS: [&str; 18] = [
     "AskDelete",
     "AskNewPassword",

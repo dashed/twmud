@@ -437,6 +437,45 @@ model control_of_any {
     deadlock = false;
 }
 
+// ---- The real servers, driven by spock ---------------------------------------------------------------
+//
+// conformance/tests/suite/session.rs runs these. After each step the driver says what every connection
+// is in the middle of, whose bodies are in the world, who controls them, and whose command each save
+// has. In `take_the_body` the old connection has also sent a line, if it is the one whose lines are
+// done last: too late, so it must go nowhere.
+
+test control_cpp {
+    model = control;
+    mode = drive;
+    runtime = exec;
+    entry = "session-driver";
+    args = ["--cpp"];
+    seeds = 80;
+    steps = 60;
+    disabled_every = 4;
+}
+
+test control_rust {
+    ..control_cpp;
+    args = ["--rust"];
+    seeds = 200;
+}
+
+// The Rust one, in which the end of a connection counts for whoever controls the character that it
+// once had: the old one closes late, and the new one loses the body.
+test control_ends_by_name {
+    ..control_cpp;
+    args = ["--end-by-name"];
+    expect = diverges;
+}
+
+// The same for a line that the old one still sends.
+test control_does_lines_by_name {
+    ..control_cpp;
+    args = ["--line-by-name"];
+    expect = diverges;
+}
+
 // ---- Deliberate mistakes ---------------------------------------------------------------------------
 
 // Whoever takes over leaves the other connection open.

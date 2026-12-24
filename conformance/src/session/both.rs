@@ -1,0 +1,887 @@
+//! The same connections to the C++ server and to `game::session`: what each client receives, what
+//! its connection is in the middle of, who controls which body, and what the saves have.
+//!
+//! [`World`] stands for the saves and the world, which are not in Rust yet. The C++ server answers
+//! what they alone decide, and what they tell a player is not compared: it is [`WORLD`] here.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use game::calendar::UnixTime;
+use game::commands::{Typed, Typing};
+use game::random::Random;
+use game::session::{
+    Account, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer, Newcomers,
+    News, Outside, Prompt, Reader, Room, Sent, Sessions, Site, Unreadable,
+};
+
+use super::{Game, Seen, hex, unhex};
+
+/// Any text of the world, or none.
+pub const WORLD: &[u8] = b"\x01the world\x02";
+
+/// The time in the C++ server.
+const NOW: i64 = 1_000_000_000;
+
+// structs.h
+pub const COMPACT: u64 = 1 << 2;
+pub const CONTINUOUS: u64 = 1 << 1;
+pub const COLOR: u64 = 1 << 12;
+pub const DENIED: u64 = 1 << 25;
+
+struct Save {
+    account: Account,
+    /// If nothing but the first save has been made.
+    first: Option<(Newcomer, Vec<u8>)>,
+    readable: bool,
+}
+
+struct Body {
+    account: Account,
+    flags: u64,
+    /// The room that they come into, until it has been compared.
+    starts: Option<Room>,
+}
+
+/// What the C++ server knows, and what the saves should have.
+#[derive(Default)]
+struct Facts {
+    saves: BTreeMap<Name, Save>,
+    bodies: BTreeMap<Name, Body>,
+}
+
+struct World<'a> {
+    game: &'a mut Game,
+    facts: &'a mut Facts,
+}
+
+fn reader(flags: u64) -> Reader {
+    Reader {
+        colors: flags & COLOR != 0,
+        pages: flags & CONTINUOUS == 0,
+        compact: flags & COMPACT != 0,
+    }
+}
+
+impl World<'_> {
+    fn yes(&mut self, question: &str) -> bool {
+        self.game.ask(question) == ["1"]
+    }
+
+    /// The save has what the body has.
+    fn save(&mut self, name: &Name) {
+        let mut account = self.facts.bodies[name].account.clone();
+        account.room = Room::AUTO_SAVED;
+        let save = Save {
+            account,
+            first: None,
+            readable: true,
+        };
+        self.facts.saves.insert(name.clone(), save);
+    }
+}
+
+fn plain(name: &Name) -> String {
+    String::from_utf8(name.as_bytes().to_vec()).unwrap()
+}
+
+impl Outside for World<'_> {
+    fn load(&mut self, name: &Name) -> Load {
+        match self.facts.saves.get(name) {
+            None => Load::Nobody,
+            Some(save) if !save.readable => Load::Unreadable,
+            Some(save) => Load::Found(save.account.clone()),
+        }
+    }
+
+    fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
+        let account = Account {
+            name: newcomer.name.clone(),
+            hash: Some(newcomer.hash.clone()),
+            trust: 0,
+            level: 0,
+            denied: false,
+            protected: false,
+            reader: reader(0),
+            room: Room::AUTO_SAVED,
+            home: Room(0),
+            host: Some(host.to_vec()),
+            // A save has an empty text for none.
+            description: Some(Vec::new()),
+        };
+        let save = Save {
+            account,
+            first: Some((newcomer.clone(), host.to_vec())),
+            readable: true,
+        };
+        self.facts.saves.insert(newcomer.name.clone(), save);
+    }
+
+    fn change(&mut self, name: &Name, change: Change<'_>) -> bool {
+        let Some(save) = self.facts.saves.get_mut(name).filter(|save| save.readable) else {
+            return false;
+        };
+        match change {
+            Change::Password(hash) => save.account.hash = Some(hash.clone()),
+            Change::Description(text) => save.account.description = Some(text.to_vec()),
+        }
+        save.first = None;
+        true
+    }
+
+    fn delete(&mut self, account: &Account) {
+        self.facts.saves.remove(&account.name);
+    }
+
+    fn crypt(&mut self, typed: &[u8], salt: &[u8]) -> Vec<u8> {
+        let question = format!("hash {} {}", hex(typed), hex(salt));
+        self.game.ask(&question)[0].clone().into_bytes()
+    }
+
+    fn now(&mut self) -> UnixTime {
+        UnixTime(NOW)
+    }
+
+    fn is_monster(&mut self, name: &Name) -> bool {
+        self.yes(&format!("monster {}", plain(name)))
+    }
+
+    fn is_room(&mut self, room: Room) -> bool {
+        self.yes(&format!("room {}", room.0))
+    }
+
+    fn help(&mut self, _: &[u8]) -> Help {
+        Help::Short(WORLD.to_vec())
+    }
+
+    fn reader(&mut self, body: &Name) -> Reader {
+        reader(self.facts.bodies[body].flags)
+    }
+
+    fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
+        let mut account = self.facts.saves[entry.name].account.clone();
+        account.host = Some(entry.host.to_vec());
+        let body = Body {
+            account,
+            flags: 0,
+            starts: Some(entry.room),
+        };
+        let old = self.facts.bodies.insert(entry.name.clone(), body);
+        assert!(old.is_none(), "{:?} is in the world twice", entry.name);
+        self.save(entry.name);
+        Ok(WORLD.to_vec())
+    }
+
+    fn is_denied(&mut self, body: &Name) -> bool {
+        self.facts.bodies[body].flags & DENIED != 0
+    }
+
+    fn lost_link(&mut self, body: &Name, _: bool) {
+        self.save(body);
+    }
+
+    fn back(&mut self, body: &Name, host: &[u8]) -> Back {
+        let body = self.facts.bodies.get_mut(body).unwrap();
+        // A god may have pages waiting.
+        let told = if body.account.trust > 0 { WORLD } else { b"" };
+        Back {
+            told: told.to_vec(),
+            host: body.account.host.replace(host.to_vec()),
+        }
+    }
+}
+
+/// The generator of drive/session.c.
+struct Stream(u64);
+
+impl Stream {
+    fn new(seed: u64, client: u32, line: u64) -> Stream {
+        let client = u64::from(client).wrapping_mul(1_000_003);
+        Stream(seed.wrapping_add(client).wrapping_add(line * 7919))
+    }
+}
+
+impl Random for Stream {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        let state = self.0.wrapping_mul(6_364_136_223_846_793_005);
+        self.0 = state.wrapping_add(1_442_695_040_888_963_407);
+        let drawn = i64::try_from(self.0 >> 33).unwrap() % i64::from(to - from + 1);
+        i32::try_from(drawn).unwrap() + from
+    }
+
+    fn number_range(&mut self, from: i32, to: i32) -> i32 {
+        panic!("the login draws from {from} to {to} from the other generator")
+    }
+}
+
+/// A client as this side sees it.
+struct Line {
+    id: Id,
+    host: String,
+    /// Sent since the last pulse.
+    new: Vec<u8>,
+    typing: Typing,
+    /// Read, and not carried out.
+    typed: VecDeque<Vec<u8>>,
+    hung_up: bool,
+    /// How many lines the login has answered.
+    answered: u64,
+}
+
+/// What a client is sent in one pulse.
+#[derive(Default)]
+struct Wire {
+    echo: Vec<u8>,
+    text: Option<Vec<u8>>,
+    typed: bool,
+    closed: bool,
+}
+
+/// A line that was carried out, or not, because its connection is gone.
+pub struct Step {
+    pub client: u32,
+    pub line: Vec<u8>,
+    pub before: Option<At>,
+    pub after: Option<At>,
+}
+
+pub struct Both {
+    pub game: Game,
+    seed: u64,
+    sessions: Sessions,
+    facts: Facts,
+    clients: BTreeMap<u32, Line>,
+    wires: BTreeMap<u32, Wire>,
+    sites: Vec<String>,
+    /// Somebody new who is let in in the next pulse, with the greeting.
+    comes: Option<(u32, String, Vec<u8>)>,
+    /// In this pulse the world may have told anybody anything.
+    noise: bool,
+    /// What was done in the last pulse.
+    pub steps: Vec<Step>,
+    /// What has happened, for whoever has to find out why the two differ.
+    log: Vec<String>,
+    /// What the C++ server has answered to the last pulse.
+    pub seen: Seen,
+}
+
+/// `CON_` in `structs.h`. Two of them mean that the next line ends the connection.
+fn numbers(at: At) -> &'static [u8] {
+    match at {
+        At::Playing => &[0],
+        At::Name => &[1],
+        At::NewName => &[2],
+        At::Password => &[3],
+        At::NewPassword => &[4],
+        At::Retype => &[5],
+        At::Sex => &[6],
+        At::News => &[7],
+        At::Menu => &[8],
+        At::Describing => &[9],
+        At::Class => &[10],
+        At::ChangePassword => &[12],
+        At::RetypeChange => &[13],
+        At::Race => &[15],
+        At::Approval => &[17],
+        At::City => &[18],
+        At::Behavior => &[21],
+        At::TakeOver => &[32],
+        At::Deleting => &[33],
+        At::Refused => &[14, 26],
+    }
+}
+
+/// Whether `got` is `expected`, in which each [`WORLD`] can be anything.
+fn fits(expected: &[u8], got: &[u8]) -> bool {
+    let at = |text: &[u8], part: &[u8]| text.windows(part.len()).position(|w| w == part);
+    let Some(first) = at(expected, WORLD) else {
+        return expected == got;
+    };
+    let (start, mut rest) = (&expected[..first], &expected[first + WORLD.len()..]);
+    let Some(mut got) = got.strip_prefix(start) else {
+        return false;
+    };
+    while let Some(next) = at(rest, WORLD) {
+        if next > 0 {
+            let Some(found) = at(got, &rest[..next]) else {
+                return false;
+            };
+            got = &got[found + next..];
+        }
+        rest = &rest[next + WORLD.len()..];
+    }
+    got.ends_with(rest)
+}
+
+impl Both {
+    pub fn new(mut game: Game) -> Both {
+        let news = Both::news(&mut game);
+        let mut both = Both {
+            game,
+            seed: 0,
+            sessions: Sessions::new(Both::open(), news),
+            facts: Facts::default(),
+            clients: BTreeMap::new(),
+            wires: BTreeMap::new(),
+            sites: Vec::new(),
+            comes: None,
+            noise: false,
+            steps: Vec::new(),
+            log: Vec::new(),
+            seen: Seen::default(),
+        };
+        both.start_again(0);
+        both
+    }
+
+    fn open() -> Door {
+        Door {
+            locked: false,
+            newcomers: Newcomers::Welcome,
+            nobody_yet: false,
+            passwords: true,
+        }
+    }
+
+    fn news(game: &mut Game) -> News {
+        let texts = game.ask("texts").into_iter();
+        let mut texts = texts.map(|line| unhex(line.split_once(' ').unwrap().1));
+        News {
+            today: texts.next().unwrap(),
+            for_gods: texts.next().unwrap(),
+            story: texts.next().unwrap(),
+        }
+    }
+
+    pub fn start_again(&mut self, seed: u64) {
+        self.game.start_again(seed);
+        self.seed = seed;
+        self.facts = Facts::default();
+        self.sites.clear();
+        self.log.clear();
+        self.nobody_is_connected();
+    }
+
+    fn nobody_is_connected(&mut self) {
+        let news = Both::news(&mut self.game);
+        self.sessions = Sessions::new(Both::open(), news);
+        self.facts.bodies.clear();
+        self.clients.clear();
+        self.wires.clear();
+        self.comes = None;
+        self.noise = false;
+        self.steps.clear();
+        self.seen = Seen::default();
+    }
+
+    /// The server is gone at once, and one like it starts with the saves that there are.
+    pub fn crash(&mut self) {
+        self.log.push("the server crashes".to_owned());
+        self.game.crash();
+        self.nobody_is_connected();
+    }
+
+    pub fn door(&mut self, door: Door) {
+        let newcomers = match door.newcomers {
+            Newcomers::Welcome => 0,
+            Newcomers::Asked => 1,
+            Newcomers::Refused => -1,
+        };
+        self.log.push(format!("{door:?}"));
+        for (what, value) in [
+            ("locked", door.locked.into()),
+            ("newcomers", newcomers),
+            ("players", i32::from(!door.nobody_yet)),
+            ("passwords", door.passwords.into()),
+        ] {
+            self.game.ask(&format!("door {what} {value}"));
+        }
+        self.sessions.door = door;
+    }
+
+    /// Nobody makes a character from here any more (`BAN_NEW`).
+    pub fn ban(&mut self, site: &str) {
+        self.log.push(format!("{site} is banned"));
+        self.game.ask(&format!("ban {site} 2"));
+        self.sites.push(site.to_owned());
+    }
+
+    /// Somebody new, after the next pulse.
+    pub fn connect(&mut self, host: &str) -> u32 {
+        if self.comes.is_some() {
+            self.pulse();
+        }
+        let (client, greeting) = self.game.connect(host);
+        self.log.push(format!("{client} comes from {host}"));
+        self.comes = Some((client, host.to_owned(), greeting));
+        client
+    }
+
+    /// This client sends a line. Each pulse carries out one.
+    pub fn send(&mut self, client: u32, line: &[u8]) {
+        assert!(!line.contains(&b'\n'));
+        self.game
+            .ask(&format!("send {client} {}", hex(&[line, b"\n"].concat())));
+        if let Some(line_of) = self.clients.get_mut(&client).filter(|c| !c.hung_up) {
+            line_of.new.extend([line, b"\n"].concat());
+        }
+    }
+
+    pub fn hang_up(&mut self, client: u32) {
+        self.log.push(format!("{client} hangs up"));
+        self.game.ask(&format!("hangup {client}"));
+        if let Some(client) = self.clients.get_mut(&client) {
+            client.hung_up = true;
+        }
+    }
+
+    pub fn at(&self, client: u32) -> Option<At> {
+        self.sessions.at(self.clients.get(&client)?.id)
+    }
+
+    /// Whether something that this client has sent still waits.
+    pub fn waits(&self, client: u32) -> bool {
+        let line = self.clients.get(&client);
+        line.is_some_and(|line| !line.new.is_empty() || !line.typed.is_empty())
+    }
+
+    pub fn clients(&self) -> Vec<u32> {
+        let there = self.clients.iter().filter(|(_, client)| !client.hung_up);
+        there.map(|(number, _)| *number).collect()
+    }
+
+    pub fn bodies(&self) -> Vec<Name> {
+        self.facts.bodies.keys().cloned().collect()
+    }
+
+    pub fn has_save(&self, name: &str) -> bool {
+        let name = Name::saved(name.as_bytes().to_vec());
+        self.facts.saves.contains_key(&name)
+    }
+
+    fn number(&self, id: Id) -> u32 {
+        let mut clients = self.clients.iter();
+        *clients.find(|(_, client)| client.id == id).unwrap().0
+    }
+
+    fn sent(&mut self, sent: impl IntoIterator<Item = Sent>) {
+        for Sent {
+            to,
+            echo,
+            text,
+            closed,
+        } in sent
+        {
+            let wire = self.wires.entry(self.number(to)).or_default();
+            wire.echo.extend(echo);
+            if closed && text.is_empty() {
+                // What still waited is lost.
+                wire.text = None;
+            } else {
+                wire.text.get_or_insert_default().extend(text);
+            }
+            wire.closed |= closed;
+        }
+    }
+
+    /// The character leaves the world, but the connection stays.
+    fn leaves(&mut self, name: &Name) {
+        let Body { mut account, .. } = self.facts.bodies.remove(name).unwrap();
+        account.room = Room::NOWHERE;
+        let sent = self.sessions.left_the_world(account);
+        self.sent(sent);
+    }
+
+    /// The character dies, or a god takes them out of the world. The dead do not always leave it:
+    /// a beginner may only find themselves elsewhere.
+    pub fn take_out(&mut self, name: &Name, how: &str) {
+        self.noise = true;
+        self.log.push(format!("{how} {}", plain(name)));
+        let seen = self.game.see(&format!("{how} {}", plain(name)));
+        if !seen.bodies.iter().any(|body| body.name == plain(name)) {
+            self.leaves(name);
+        } else if self.controlled(name) {
+            // They look around there, and that is a text of one page: whatever they were reading
+            // has no next page any more.
+            let reader = reader(self.facts.bodies[name].flags);
+            let page = self.sessions.read(name, Vec::new(), reader);
+            // The world's own words, in its own colors.
+            self.sent(page.map(|page| Sent {
+                text: WORLD.to_vec(),
+                ..page
+            }));
+        }
+    }
+
+    /// The player gets a long text to read.
+    pub fn page(&mut self, name: &Name, text: &[u8]) {
+        self.log
+            .push(format!("{} reads {} bytes", plain(name), text.len()));
+        self.game
+            .ask(&format!("page {} {}", plain(name), hex(text)));
+        let reader = reader(self.facts.bodies[name].flags);
+        let sent = self.sessions.read(name, text.to_vec(), reader);
+        self.sent(sent);
+    }
+
+    pub fn write(&mut self, name: &Name, most: usize) {
+        self.log
+            .push(format!("{} writes up to {most} bytes", plain(name)));
+        self.game.ask(&format!("write {} {most}", plain(name)));
+        self.sessions.write(name, Vec::new(), most);
+    }
+
+    pub fn controlled(&self, name: &Name) -> bool {
+        self.controller(name).is_some()
+    }
+
+    /// The client that plays them.
+    pub fn controller(&self, name: &Name) -> Option<u32> {
+        self.sessions.controller(name).map(|id| self.number(id))
+    }
+
+    /// `PLR_` in `structs.h`, of a body.
+    pub fn set_flags(&mut self, name: &Name, flags: u64) {
+        self.log
+            .push(format!("{} has the flags {flags:#x}", plain(name)));
+        self.game.ask(&format!("set {} flags {flags}", plain(name)));
+        let body = self.facts.bodies.get_mut(name).unwrap();
+        body.flags = flags;
+        body.account.denied = flags & DENIED != 0;
+        body.account.reader = reader(flags);
+    }
+
+    /// The save of this character cannot be read any more, if it has one and is not in the world,
+    /// which would soon save it again.
+    pub fn spoil(&mut self, name: &str) {
+        let known = Name::saved(name.as_bytes().to_vec());
+        if self.facts.bodies.contains_key(&known) {
+            return;
+        }
+        if let Some(save) = self.facts.saves.get_mut(&known) {
+            save.readable = false;
+            self.log.push(format!("the save of {name} is damaged"));
+            self.game.ask(&format!("spoil {name}"));
+        }
+    }
+
+    /// One pulse on both sides, and what came of it is the same.
+    ///
+    /// # Panics
+    ///
+    /// If it is not.
+    pub fn pulse(&mut self) {
+        self.goes_by("pulse");
+    }
+
+    /// The pulse in which an hour of the game begins.
+    pub fn hour(&mut self) {
+        self.log.push("an hour begins".to_owned());
+        self.noise = true;
+        self.goes_by("hour");
+    }
+
+    /// They are in this room now.
+    pub fn place(&mut self, name: &Name, room: i64) {
+        self.log.push(format!("{} is in {room}", plain(name)));
+        self.game.ask(&format!("place {} {room}", plain(name)));
+    }
+
+    fn goes_by(&mut self, pulse: &str) {
+        let seen = self.game.see(pulse);
+        let known: Vec<u32> = self.clients.keys().rev().copied().collect();
+        let mut newest = None;
+        if let Some((number, host, greeting)) = self.comes.take() {
+            let sent = self.sessions.connect(host.clone().into_bytes(), &greeting);
+            let line = Line {
+                id: sent.to,
+                host,
+                new: Vec::new(),
+                typing: Typing::default(),
+                typed: VecDeque::new(),
+                hung_up: false,
+                answered: 0,
+            };
+            self.clients.insert(number, line);
+            self.sent([sent]);
+            newest = Some(number);
+        }
+        self.steps.clear();
+        // Input, and then a line of each, the newest connection first.
+        for number in &known {
+            let client = self.clients.get_mut(number).unwrap();
+            if client.new.is_empty() && client.hung_up {
+                self.lose(*number);
+            } else {
+                let room = client.typing.room().min(client.new.len());
+                for typed in client.typing.receive(&client.new[..room]) {
+                    let Typed::Line(line) = typed else {
+                        panic!("{typed:?} is not for this test")
+                    };
+                    client.typed.push_back(line);
+                }
+                client.new.drain(..room);
+            }
+        }
+        for number in &known {
+            self.carry_out(*number, &seen);
+        }
+        // A client that is gone takes no text, and that ends it too. Who has had their text by then
+        // reads of it in the next pulse.
+        let before = std::mem::take(&mut self.noise);
+        for number in &known {
+            if self.clients[number].hung_up && seen.clients[number].state.is_none() {
+                self.lose(*number);
+            }
+        }
+        let still = self.noise;
+        self.noise = before || still;
+        // Somebody new gets their first text in the next pulse.
+        let later = newest.and_then(|number| self.wires.remove_entry(&number));
+        self.compare(&seen);
+        self.wires.clear();
+        self.wires.extend(later);
+        self.noise = still;
+        let over = |client: &u32| seen.clients.get(client).is_some_and(|c| c.state.is_none());
+        self.clients.retain(|number, _| !over(number));
+        self.seen = seen;
+    }
+
+    fn lose(&mut self, number: u32) {
+        let id = self.clients[&number].id;
+        if self.sessions.at(id) == Some(At::Playing) {
+            self.noise = true;
+        }
+        let mut world = World {
+            game: &mut self.game,
+            facts: &mut self.facts,
+        };
+        self.sessions.lost(id, &mut world);
+        self.wires.entry(number).or_default().closed = true;
+    }
+
+    fn carry_out(&mut self, number: u32, seen: &Seen) {
+        let client = self.clients.get_mut(&number).unwrap();
+        let id = client.id;
+        let at = self.sessions.at(id);
+        let Some(line) = client.typed.pop_front() else {
+            return;
+        };
+        let mut random = Stream::new(self.seed, number, client.answered);
+        if !matches!(at, None | Some(At::Playing | At::Describing)) {
+            client.answered += 1;
+        }
+        let site = if self.sites.iter().any(|site| client.host.contains(site)) {
+            Site::NoNewcomers
+        } else {
+            Site::Open
+        };
+        let mut world = World {
+            game: &mut self.game,
+            facts: &mut self.facts,
+        };
+        let heard = self.sessions.line(id, &line, site, &mut world, &mut random);
+        self.wires.entry(number).or_default().typed = true;
+        match heard {
+            Heard::Done(sent) | Heard::Written { sent, .. } => {
+                // Others read that somebody comes or goes.
+                self.noise |= sent.len() > 1 || self.sessions.at(id) == Some(At::Playing);
+                self.sent(sent);
+            }
+            Heard::Command(name, _) => {
+                self.noise = true;
+                let wire = self.wires.entry(number).or_default();
+                wire.text.get_or_insert_default().extend(WORLD);
+                if !seen.bodies.iter().any(|body| body.name == plain(&name)) {
+                    self.leaves(&name);
+                }
+            }
+        }
+        let after = self.sessions.at(id);
+        let shown = String::from_utf8_lossy(&line);
+        self.log
+            .push(format!("  {number} {at:?}, {shown:?}: {after:?}"));
+        self.steps.push(Step {
+            client: number,
+            line,
+            before: at,
+            after,
+        });
+    }
+
+    /// The last things that happened.
+    pub fn story(&self) -> String {
+        let last = self.log.len().saturating_sub(25);
+        self.log[last..].join("\n")
+    }
+
+    fn compare(&mut self, seen: &Seen) {
+        // What the world has made of them.
+        for body in &seen.bodies {
+            let name = Name::saved(body.name.clone().into_bytes());
+            let story = self.story();
+            let ours = self.facts.bodies.get_mut(&name);
+            let ours = ours.unwrap_or_else(|| {
+                panic!("{story}\n\n{body:?} is only in C++: {:?}", seen.clients)
+            });
+            ours.flags = body.flags;
+            ours.account.denied = body.flags & DENIED != 0;
+            ours.account.reader = reader(body.flags);
+            if let Some(room) = ours.starts.take() {
+                assert_eq!(
+                    room,
+                    Room(body.room),
+                    "{story}\n\nthey start in Rust and C++"
+                );
+            }
+        }
+        let mut world = World {
+            game: &mut self.game,
+            facts: &mut self.facts,
+        };
+        for (number, theirs) in &seen.clients {
+            let id = self.clients[number].id;
+            let at = self.sessions.at(id);
+            let same = match (at, theirs.state) {
+                (None, None) => true,
+                (Some(at), Some(state)) => numbers(at).contains(&state),
+                _ => false,
+            };
+            assert!(
+                same,
+                "{}\n\nclient {number}: {at:?} in Rust, {:?} in C++, which says {:?}",
+                self.story(),
+                theirs.state,
+                theirs.text()
+            );
+            let gone = self.clients[number].hung_up;
+            let wire = self.wires.remove(number).unwrap_or_default();
+            let mut expected = wire.echo;
+            let prompted = wire.typed || wire.text.is_some();
+            match wire.text {
+                // The world may have said nothing, and nothing is not framed.
+                Some(text) if text == WORLD => expected.extend(text),
+                Some(text) => {
+                    expected.extend(self.sessions.framed(id, wire.typed, text, &mut world));
+                }
+                None => (),
+            }
+            if prompted && !wire.closed {
+                match self.sessions.prompt(id) {
+                    Prompt::Nothing => (),
+                    Prompt::Text(text) => expected.extend(text),
+                    Prompt::Game(_) => expected.extend(WORLD),
+                }
+            }
+            let playing = at == Some(At::Playing);
+            let mut fine = gone || fits(&expected, &theirs.got);
+            if playing && self.noise && !fine {
+                let anywhere = [WORLD, &expected, WORLD].concat();
+                fine = expected.is_empty() || fits(&anywhere, &theirs.got);
+            }
+            assert!(
+                fine,
+                "{}\n\nclient {number}, {at:?}:\n   C++ {:?}\n  Rust {:?}",
+                self.story(),
+                String::from_utf8_lossy(&theirs.got),
+                String::from_utf8_lossy(&expected)
+            );
+        }
+        let bodies =
+            |all: Vec<(String, Option<u32>)>| -> BTreeMap<_, _> { all.into_iter().collect() };
+        let ours = self.sessions.bodies().into_iter();
+        let ours = ours.map(|(name, id)| (plain(name), id.map(|id| self.number(id))));
+        let theirs = seen.bodies.iter().map(|body| (body.name.clone(), body.by));
+        assert_eq!(
+            bodies(ours.collect()),
+            bodies(theirs.collect()),
+            "{}",
+            self.story()
+        );
+    }
+
+    /// The saves have what they should, of all those that were ever made.
+    ///
+    /// # Panics
+    ///
+    /// If they do not.
+    pub fn compare_saves(&mut self, names: &[&str]) {
+        let story = self.story();
+        for name in names {
+            let theirs = self.game.saved(name);
+            let name = Name::saved(name.as_bytes().to_vec());
+            let ours = self.facts.saves.get_mut(&name);
+            let Some(ours) = ours.filter(|save| save.readable) else {
+                assert!(
+                    theirs.is_empty(),
+                    "{story}\n\n{name:?} has a save in C++: {theirs:?}"
+                );
+                continue;
+            };
+            assert!(!theirs.is_empty(), "{story}\n\n{name:?} has no save in C++");
+            let account = &mut ours.account;
+            assert_eq!(theirs["name"].as_bytes(), account.name.as_bytes());
+            let hash = Hash(theirs["hash"].clone().into_bytes());
+            assert_eq!(Some(&hash), account.hash.as_ref(), "{story}");
+            let description = theirs.get("description").map(|text| unhex(text));
+            assert_eq!(description, account.description, "{story}");
+            if let Some((made, host)) = &ours.first {
+                assert_eq!(theirs_is(&theirs), newcomer(made), "{story}");
+                assert_eq!(unhex(&theirs["host"]), *host);
+            }
+            // The rest is the business of the world and the saves.
+            let numbers = |what: &str| -> Vec<i64> {
+                let words = theirs[what].split(' ');
+                words.map(|word| word.parse().unwrap()).collect()
+            };
+            let account = &mut ours.account;
+            account.room = Room(numbers("where")[0]);
+            account.home = Room(numbers("where")[1]);
+            account.level = numbers("level")[0].try_into().unwrap();
+            account.trust = numbers("may")[0].try_into().unwrap();
+            let flags = numbers("may")[1].try_into().unwrap();
+            account.denied = flags & DENIED != 0;
+            account.reader = reader(flags);
+            account.host = Some(unhex(&theirs["host"])).filter(|host| !host.is_empty());
+            if let Some(body) = self.facts.bodies.get_mut(&name) {
+                body.account.level = account.level;
+                body.account.home = account.home;
+                body.account.trust = account.trust;
+            }
+        }
+    }
+}
+
+const MADE: [&str; 5] = ["is", "has", "size", "born", "gold"];
+
+fn theirs_is(save: &BTreeMap<String, String>) -> Vec<String> {
+    MADE.iter().map(|part| save[*part].clone()).collect()
+}
+
+/// As drive/session.c shows a save.
+fn newcomer(made: &Newcomer) -> Vec<String> {
+    let [
+        strength,
+        intelligence,
+        wisdom,
+        dexterity,
+        constitution,
+        charisma,
+    ] = made.scores;
+    // The save has one byte for the weight, as the C++ server reads it again.
+    vec![
+        format!(
+            "{} {} {} {}",
+            if made.female { 2 } else { 1 },
+            made.race.number,
+            made.classes.0,
+            made.alignment
+        ),
+        format!(
+            "{strength} {} {intelligence} {wisdom} {dexterity} {constitution} {charisma}",
+            made.more_strength
+        ),
+        format!("{} {}", made.weight % 256, made.height),
+        format!("{}", made.born.0),
+        format!("{}", made.gold),
+    ]
+}

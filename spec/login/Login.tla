@@ -18,7 +18,7 @@
 (*   proved  the three password steps and FinishMaking; GiveName clears it  *)
 (*   holds   KeepCharacter sets it; GiveName clears it when it loads a save *)
 (*   tries   GiveName resets it, WrongPassword counts                       *)
-(*   bodies  EnterGame, LeaveGame, IdleBodyLeaves                           *)
+(*   bodies  EnterGame, LeaveGame, FreeBodyLeaves                           *)
 (*   saved   FinishMaking, EnterGame, LeaveGame, DeleteCharacter            *)
 (*                                                                          *)
 (* Left out: ident lookups (off by default, they end at the name prompt),   *)
@@ -246,8 +246,9 @@ LeaveGame(c) ==
   /\ saved' = saved \cup {name[c]}
   /\ UNCHANGED <<name, proved, holds, tries>>
 
-\* A body without a link is saved and removed after a while (comm.c:1554).
-IdleBodyLeaves(n) ==
+\* A body without a link dies or a god takes it out. Hours alone do not end it:
+\* that code is commented out (comm.c:1478), as ../body/Body.tla has it.
+FreeBodyLeaves(n) ==
   /\ FreeBody(n)
   /\ bodies' = [bodies EXCEPT ![n] = @ - 1]
   /\ UNCHANGED <<at, name, proved, holds, tries, saved>>
@@ -318,7 +319,7 @@ Next ==
        \/ DeleteCharacter(c)
        \/ KeepCharacter(c)
        \/ HangUp(c)
-  \/ \E n \in Names : IdleBodyLeaves(n)
+  \/ \E n \in Names : FreeBodyLeaves(n)
 
 Spec == Init /\ [][Next]_vars
 

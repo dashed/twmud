@@ -19,8 +19,9 @@
  *   clock SECONDS          so much time passes
  *   connect ADDRESS        somebody new, who gets the next number, from 1 on, and is let in in the
  *                          next pulse. Answers with the greeting that they will be sent.
- *   send CLIENT BYTES      from this client
- *   hangup CLIENT          the client closes the connection
+ *   see                    nothing happens
+ *   send CLIENT BYTES      from this client, also if the server has closed the connection
+ *   hangup CLIENT          the client closes its end, also after the server has
  *   pulse                  a pulse of the game, and never one in which an hour begins
  *   hour                   the pulse in which an hour of the game begins
  *   do NAME LINE           this character does what the line says (command_interpreter), wherever
@@ -35,13 +36,18 @@
  *   saved NAME             what their save has: see saved() below
  *   spoil NAME             their save cannot be read any more
  *   hash TYPED SALT        what the C library makes of a password
+ *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
+ *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
  *
  * `connect` to `write` have the answer
  *
  *   client N STATE BYTES   for each client that was connected before: what the connection is in the
  *                          middle of (CON_ in structs.h), or `closed`; and what was received
- *   body NAME ROOM N       for each player's character in the world: the room, and the client that
- *                          controls it, or 0. For one in another shape, those of the shape.
+ *   body NAME ROOM FROM N FLAGS TITLE
+ *                          for each player's character in the world: the room, the one that it was
+ *                          pulled from into the void or -1, the client that controls it or 0, PLR_
+ *                          in structs.h, and its title. For one in another shape, the first four
+ *                          are those of the shape.
  */
 
 #include <arpa/inet.h>
@@ -149,7 +155,8 @@ int getpeername(int fd, struct sockaddr *address, socklen_t *size) __THROW
     struct sockaddr_in *in = (struct sockaddr_in *)address;
     int i;
 
-    for (i = 1; i <= last; i++)
+    /* The newest first: one that is gone may have had the same number. */
+    for (i = last; i > 0; i--)
         if (clients[i].served == fd) {
             memset(in, 0, *size);
             in->sin_family = AF_INET;
@@ -293,9 +300,7 @@ static void report(void)
             fprintf(answers, "client %d %d ", i, d->connected);
         else {
             fprintf(answers, "client %d closed ", i);
-            clients[i].gone = 1;
-            if (clients[i].fd >= 0)
-                close(clients[i].fd);
+            clients[i].gone = 1; /* the client keeps its end until `hangup` */
         }
         put_hex(got, n);
         fputc('\n', answers);
@@ -303,8 +308,12 @@ static void report(void)
     EACH_CHARACTER(iter, ch)
         if (IS_PC(ch) && !ch->orig) {
             shape = curr_character(ch);
-            fprintf(answers, "body %s %ld %d\n", GET_REAL_NAME(ch), (long)shape->in_room,
-                    client_of(shape->desc));
+            fprintf(answers, "body %s %ld %ld %d %lu ", GET_REAL_NAME(ch), (long)shape->in_room,
+                    (long)shape->specials.was_in_room, client_of(shape->desc),
+                    shape->specials.flags);
+            put_hex(ch->player.title ? ss_data(ch->player.title) : "",
+                    ch->player.title ? strlen(ss_data(ch->player.title)) : 0);
+            fputc('\n', answers);
         }
     END_AITER(iter);
 }
@@ -329,7 +338,7 @@ static void start_again(void)
             extract_char(ch);
     END_AITER(iter);
     for (i = 1; i <= last; i++) {
-        if (!clients[i].gone && clients[i].fd >= 0)
+        if (clients[i].fd >= 0)
             close(clients[i].fd);
         if (!clients[i].accepted)
             close(clients[i].served);
@@ -394,8 +403,10 @@ static void saved(const char *name)
     fprintf(answers, "where %ld %ld\n", (long)ch->in_room, (long)GET_HOME(ch));
     fprintf(answers, "may %d %lu\n", ch->player.trust, ch->specials.flags);
     fprintf(answers, "level %d\n", GetMaxLevel(ch));
-    put_text("description",
-             ch->player.description ? ss_data(ch->player.description) : 0);
+    if (ch->player.title)
+        put_text("title", ss_data(ch->player.title));
+    if (ch->player.description)
+        put_text("description", ss_data(ch->player.description));
     put_text("host", ch->specials.hostname);
     count_objects = FALSE;
     free_char(ch);
@@ -459,7 +470,7 @@ static void making(void)
     }
 }
 
-static char *written;
+static char *written[MOST_CLIENTS + 1]; /* by each client */
 
 static void answer(char *request)
 {
@@ -530,6 +541,16 @@ static void answer(char *request)
         strcpy(typed, unhex(word[1]));
         fprintf(answers, "%s\n", crypt(typed, unhex(word[2])));
         return;
+    } else if (IS("monster", 1)) {
+        int i, found = 0;
+
+        for (i = 0; i <= top_of_mobt; i++)
+            found |= isname(word[1], mob_index[i].name);
+        fprintf(answers, "%d\n", !!found);
+        return;
+    } else if (IS("room", 1)) {
+        fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
+        return;
     } else if (IS("saved", 1)) {
         saved(word[1]);
         return;
@@ -544,15 +565,17 @@ static void answer(char *request)
         int i = atoi(word[1]);
         char *text = unhex(word[2]);
 
-        if (clients[i].fd >= 0 && !clients[i].gone)
-            if (send(clients[i].fd, text, strlen(text), MSG_NOSIGNAL) < 0)
+        if (clients[i].fd >= 0)
+            if (send(clients[i].fd, text, strlen(text), MSG_NOSIGNAL) < 0 && !clients[i].gone)
                 perror("send");
     } else if (IS("hangup", 1)) {
         int i = atoi(word[1]);
 
-        if (clients[i].fd >= 0 && !clients[i].gone)
+        if (clients[i].fd >= 0)
             close(clients[i].fd);
         clients[i].fd = -1;
+    } else if (IS("see", 0)) {
+        /* Only the answer. */
     } else if (IS("pulse", 0)) {
         /* 1 and 2 are pulses in which nothing is due but timers. */
         pulse = 1;
@@ -579,11 +602,14 @@ static void answer(char *request)
     } else if (IS("page", 2)) {
         page_string(curr_character(ch)->desc, unhex(word[2]), 1);
     } else if (IS("write", 2)) {
-        if (written)
-            FREE(written);
-        written = 0;
-        curr_character(ch)->desc->str = &written;
-        curr_character(ch)->desc->max_str = atoi(word[2]);
+        struct descriptor_data *d = curr_character(ch)->desc;
+        char **text = &written[client_of(d)];
+
+        if (*text)
+            FREE(*text);
+        *text = 0;
+        d->str = text;
+        d->max_str = atoi(word[2]);
     } else {
         fprintf(stderr, "session: what is %s?\n", word[0]);
         exit(2);

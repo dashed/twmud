@@ -56,6 +56,11 @@ path = "src/bin/effects-driver.rs"
 test = false
 
 [[bin]]
+name = "session-driver"
+path = "src/bin/session-driver.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false

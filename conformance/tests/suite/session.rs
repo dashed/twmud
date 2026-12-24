@@ -1,8 +1,18 @@
 //! What a connection is in the middle of, from the greeting to the menu and back, and who
 //! controls which body.
 
-use conformance::compile::Build;
+// ephyra passes a reference to the generated type, which is a Vec here.
+#![allow(clippy::ptr_arg)]
+
+use std::collections::BTreeMap;
+
+use conformance::compile::{self, Build};
+use conformance::session::both::{Both, COLOR, COMPACT, CONTINUOUS, DENIED, Step};
 use conformance::session::{Client, Game, PASSWORD, hex, state, unhex};
+use ephyra::{cover, gens};
+use game::session::{At, CLASSES, Choice, Door, Newcomers, RACES, Size};
+
+use crate::{reaches, spock_test};
 
 /// What the server sends before every answer to a line that is not a command.
 const ECHO_ON: &[u8] = b"\xff\xfc\x01\r\n\0";
@@ -365,4 +375,357 @@ fn whoever_takes_over_can_be_beside_somebody_without_a_name() {
         }
     }
     game.end();
+}
+
+// ---- game::session ----
+
+/// Entry by entry, in the same order: what each race asks for, changes and can be, and what each
+/// class asks for.
+#[test]
+fn the_tables_of_new_characters_are_the_servers() {
+    let mut game = Game::start(Build::Normal);
+    let theirs = game.ask("making");
+    game.end();
+    let words =
+        |numbers: &[i32]| -> String { numbers.iter().map(|number| format!(" {number}")).collect() };
+    let mut ours = Vec::new();
+    for race in &RACES {
+        let rolls: Vec<i32> = race.rolls.iter().flat_map(|(a, b)| [*a, *b]).collect();
+        let sizes = race.sizes.iter().flat_map(|Size(a, b, c)| [*a, *b, *c]);
+        ours.push(format!(
+            "race {} {}{}{} {}{}",
+            race.number,
+            hex(race.name.as_bytes()),
+            words(&rolls),
+            words(&race.changes),
+            race.alignments,
+            words(&sizes.collect::<Vec<_>>()),
+        ));
+        for Choice(name, classes) in race.classes {
+            ours.push(format!("may-be {} {}", classes.0, hex(name.as_bytes())));
+        }
+    }
+    for needs in &CLASSES {
+        ours.push(format!("class {}{} {}", needs.0, words(&needs.1), needs.2));
+    }
+    assert_eq!(ours, theirs);
+}
+
+/// The players of a history, and what they know.
+struct Players {
+    both: Both,
+    /// The password that opens each character.
+    opens: BTreeMap<String, &'static str>,
+    /// What each client has typed as a name, and as a new password.
+    typed: BTreeMap<u32, (String, &'static str)>,
+}
+
+const NAMES: [&str; 4] = ["zorbane", "MELKORIN", "q", "korbathxyzabcdef"];
+const PASSWORDS: [&str; 3] = ["secret", "a", "tenletters"];
+/// What fits nowhere in particular, or somewhere by chance.
+const ODD: [&str; 24] = [
+    "",
+    " ",
+    "y",
+    "N",
+    "?",
+    "r",
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "99",
+    "4294967297",
+    "1.5",
+    ".",
+    "elevenchars",
+    "GET / HTTP/1.1",
+    "ann",
+    "Zorbane",
+    "zorbane2",
+    "seventeenletterss",
+];
+const WRITTEN: [&str; 16] = [
+    "a line",
+    "",
+    "more@",
+    "@",
+    ".l",
+    ".l 2",
+    ".p",
+    ".v 1 2",
+    ".d",
+    ".d 1",
+    ".i 1 first",
+    ".r 2 other",
+    ".m",
+    ".s",
+    ".x",
+    "twenty letters of it, and as many again, and then as many as before to fill it",
+];
+/// A room with a receptionist.
+const INN: i64 = 3008;
+const HOSTS: [&str; 3] = ["10.0.0.1", "10.0.0.2", "192.168.7.7"];
+
+/// What leads on, and nothing odd.
+const STRAIGHT_ON: u8 = 255;
+
+/// One step of a history: what happens, to whom, and two numbers more.
+type Act = (u8, u8, u8, u8);
+
+impl Players {
+    fn new(both: Both) -> Players {
+        Players {
+            both,
+            opens: BTreeMap::new(),
+            typed: BTreeMap::new(),
+        }
+    }
+
+    /// A new world, and up to two characters that are made and led into it.
+    fn start_again(&mut self, seed: u64) {
+        self.both.start_again(seed);
+        self.opens.clear();
+        self.typed.clear();
+        for made in 0..(seed % 3) as u8 {
+            self.both.connect(HOSTS[0]);
+            self.pulse();
+            let client = u32::from(made) + 1;
+            for _ in 0..20 {
+                if matches!(self.both.at(client), Some(At::Playing) | None) {
+                    break;
+                }
+                let line = self.line(client, STRAIGHT_ON, made);
+                self.both.send(client, &line);
+                self.pulse();
+            }
+        }
+    }
+
+    /// What this client types: mostly what leads on.
+    fn line(&mut self, client: u32, a: u8, b: u8) -> Vec<u8> {
+        let pick = |from: &[&'static str]| from[usize::from(b) % from.len()];
+        let typed = self.typed.entry(client).or_default();
+        let line: &str = match self.both.at(client) {
+            Some(At::Describing) => pick(&WRITTEN),
+            _ if a < 40 => pick(&ODD),
+            Some(At::Name) => pick(&NAMES),
+            // Some never know the password.
+            Some(At::Password) if client % 4 == 3 || a < 70 => "wrong",
+            Some(At::Password | At::TakeOver) => {
+                let name = typed.0.to_ascii_lowercase();
+                self.opens.get(&name).copied().unwrap_or("wrong")
+            }
+            Some(At::NewName | At::Deleting) => "y",
+            Some(At::NewPassword | At::ChangePassword) => pick(&PASSWORDS),
+            Some(At::Retype | At::RetypeChange) => typed.1,
+            Some(At::Race | At::Class | At::Behavior) => pick(&["1", "2", "3", "4", "5"]),
+            Some(At::Sex) => pick(&["m", "F"]),
+            Some(At::Menu) => pick(&["1", "1", "1", "2", "3", "4", "5", "5", "6", "6", "0"]),
+            Some(At::City) => pick(&["1", "2", "1", "3"]),
+            Some(At::Playing) => pick(&["say hi", "quit", "", "look", ".l", "@"]),
+            Some(At::Approval | At::News | At::Refused) | None => "",
+        };
+        line.as_bytes().to_vec()
+    }
+
+    fn act(&mut self, (what, who, a, b): Act) {
+        let clients = self.both.clients();
+        let client = clients
+            .get(usize::from(who) % clients.len().max(1))
+            .copied();
+        let bodies = self.both.bodies();
+        let body = bodies.get(usize::from(who) % bodies.len().max(1));
+        match what {
+            0..25 => {
+                let host = HOSTS[usize::from(a) % HOSTS.len()];
+                self.both.connect(host);
+            }
+            25..210 => {
+                let Some(client) = client else { return };
+                let line = self.line(client, a, b);
+                self.both.send(client, &line);
+                // Now and then somebody else does something in the same pulse.
+                if what < 50 {
+                    return;
+                }
+            }
+            210..220 => {
+                let Some(client) = client else { return };
+                self.both.hang_up(client);
+                cover(self.both.waits(client), "gone with a line");
+            }
+            220..225 => {
+                let Some(body) = body else { return };
+                self.both
+                    .take_out(body, if a < 128 { "kill" } else { "gone" });
+            }
+            225..232 => {
+                let Some(body) = body.filter(|body| self.both.controlled(body)) else {
+                    return;
+                };
+                if a < 128 {
+                    let lines = "$CRa line of it\n\r".repeat(usize::from(b));
+                    self.both.page(body, lines.as_bytes());
+                    cover(true, "has pages to read");
+                } else {
+                    self.both.write(body, usize::from(b) * 2);
+                    cover(true, "writes in the game");
+                }
+            }
+            232..236 => {
+                let Some(body) = body else { return };
+                let Some(client) = self.both.controller(body) else {
+                    return;
+                };
+                self.both.place(body, INN);
+                self.both.send(client, b"rent");
+            }
+            236..240 => {
+                let Some(body) = body else { return };
+                let of = [COLOR, COMPACT, CONTINUOUS, DENIED, 0, COLOR | COMPACT];
+                self.both.set_flags(body, of[usize::from(a) % of.len()]);
+            }
+            240..244 => {
+                // Rather that of somebody at the menu, who will want to play.
+                let clients = self.both.clients().into_iter();
+                let mut at_menu = clients.filter(|client| self.both.at(*client) == Some(At::Menu));
+                if let Some(client) = at_menu.next_back() {
+                    self.both.spoil(&self.typed[&client].0);
+                    self.both.send(client, b"1");
+                } else {
+                    self.both.spoil(NAMES[usize::from(who) % NAMES.len()]);
+                }
+            }
+            244..250 => {
+                let newcomers = [Newcomers::Welcome, Newcomers::Asked, Newcomers::Refused];
+                self.both.door(Door {
+                    locked: a % 4 == 3,
+                    newcomers: newcomers[usize::from(b) % 3],
+                    nobody_yet: a % 16 == 1,
+                    passwords: b % 8 != 7,
+                });
+            }
+            250 => self.both.ban("192.168"),
+            _ => (),
+        }
+        self.pulse();
+    }
+
+    fn pulse(&mut self) {
+        self.both.pulse();
+        self.both.compare_saves(&NAMES);
+        for step in std::mem::take(&mut self.both.steps) {
+            self.note(&step);
+        }
+    }
+
+    /// What it means for what the players know that this line was answered.
+    fn note(&mut self, step: &Step) {
+        let (before, after) = (step.before, step.after);
+        let line = String::from_utf8(step.line.clone()).unwrap();
+        let line = line.trim_start();
+        let typed = self.typed.entry(step.client).or_default();
+        let name = typed.0.to_ascii_lowercase();
+        if let Some(at) = after {
+            cover(true, format!("{at:?}"));
+        }
+        if before.is_none() {
+            cover(true, "a line of a connection that is gone");
+        }
+        match (before, after) {
+            (Some(At::Name), _) => line.clone_into(&mut typed.0),
+            (Some(At::NewPassword | At::ChangePassword), _) => {
+                let known = PASSWORDS.iter().chain(&ODD).find(|p| **p == line);
+                typed.1 = known.copied().unwrap_or("");
+            }
+            (Some(At::Approval), Some(At::News)) => {
+                self.opens.insert(name, typed.1);
+            }
+            (Some(At::RetypeChange), Some(At::Menu)) => {
+                cover(true, "another password");
+                self.opens.insert(name, typed.1);
+            }
+            (Some(At::TakeOver), Some(At::Playing)) => cover(true, "takes over a body"),
+            (Some(At::TakeOver), Some(At::News)) => cover(true, "takes over a login"),
+            (Some(At::Password), Some(At::Playing)) => cover(true, "back to a body"),
+            (Some(At::Deleting), None) => cover(true, "deleted"),
+            (Some(At::Password), Some(At::Refused)) => cover(true, "too many wrong passwords"),
+            (Some(At::Menu), None) if line == "1" => cover(true, "is not let in"),
+            (Some(At::City), Some(At::Playing)) => cover(true, "starts elsewhere"),
+            (Some(At::Menu), Some(At::Playing)) => {
+                let mut bodies = self.both.seen.bodies.iter();
+                let body = bodies.find(|body| body.by == Some(step.client));
+                cover(
+                    body.is_some_and(|body| body.room == INN),
+                    "starts at an inn",
+                );
+            }
+            _ => (),
+        }
+    }
+}
+
+/// What a history gets to, besides each of the stages.
+const OUTCOMES: [&str; 14] = [
+    "gone with a line",
+    "a line of a connection that is gone",
+    "has pages to read",
+    "writes in the game",
+    "another password",
+    "takes over a body",
+    "takes over a login",
+    "back to a body",
+    "deleted",
+    "too many wrong passwords",
+    "is not let in",
+    "starts elsewhere",
+    "starts at an inn",
+    "Playing",
+];
+
+/// Up to three clients or more do what players do, right and wrong, lose their links, take over
+/// from each other, die, and gods turn them away, on both servers. Each client receives the same
+/// bytes, each connection is in the middle of the same, the same one controls each body, and the
+/// saves have the same.
+#[test]
+fn logins_go_the_same_way() {
+    let mut players = Players::new(Both::new(Game::start(Build::Normal)));
+    let byte = || gens::int(0u8..=255);
+    let acts = gens::vec((byte(), byte(), byte(), byte())).len(40..=160);
+    let histories = (gens::int(1u64..=1 << 40), acts);
+    reaches(&OUTCOMES, 60, histories, |(seed, acts)| {
+        players.start_again(seed);
+        for act in acts.iter() {
+            players.act(*act);
+        }
+    });
+}
+
+// ---- Who controls whom ----
+
+/// The C++ server and `game::session` do what the model `control` says, and two mistakes are
+/// noticed: the late end of an old connection that counts for the new one, and its late line.
+#[test]
+fn both_control_bodies_as_the_spec_says() {
+    let driver = concat!("session-driver=", env!("CARGO_BIN_EXE_session-driver"));
+    let results = spock_test("spec/session.spock", |spock| {
+        spock
+            .args(["--entry-bin", driver])
+            .env("SESSION", compile::driver("session", Build::Normal));
+    });
+    let expected = [
+        ("control_cpp", "ok"),
+        ("control_rust", "ok"),
+        ("control_ends_by_name", "diverges"),
+        ("control_does_lines_by_name", "diverges"),
+    ];
+    assert_eq!(
+        results,
+        expected.map(|(name, result)| (name.into(), result.into()))
+    );
 }
