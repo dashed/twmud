@@ -192,6 +192,10 @@ impl<W: World + ?Sized> Frame<'_, W> {
     // ---- Lines ----
 
     fn lines(&mut self, lines: &Lines, result: &mut ValueIn<W>) -> Flow {
+        let Some(_level) = self.running.goes_in() else {
+            self.complain(Wrong::TooManyLevels);
+            return Flow::On;
+        };
         for line in &lines.0 {
             self.line = line.number;
             if !self.step() {
@@ -317,6 +321,10 @@ impl<W: World + ?Sized> Frame<'_, W> {
 
     /// Puts a value into `into`. Without one, that often keeps what it had, and this is false.
     fn expression(&mut self, expression: &Expression, into: &mut ValueIn<W>) -> bool {
+        let Some(_level) = self.running.goes_in() else {
+            self.complain(Wrong::TooManyLevels);
+            return false;
+        };
         let (first, operator, rest) = match expression {
             Expression::Empty => return false,
             Expression::Unreadable(wrong) => {

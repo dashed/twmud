@@ -469,6 +469,138 @@ fn a_program_ends() {
     assert_eq!(said[1].len(), "> ".len() + 1023);
 }
 
+/// Up to the 15th room in a line, with the one where it begins, and no further.
+#[test]
+fn a_program_looks_fifteen_rooms_far() {
+    const FROM: i64 = 3005;
+    const SOUTH: i64 = 2;
+    let text = format!(
+        ">speech_prog(any, me=$t) {{\n ForEachMobInDir(\"other\", {FROM}, {SOUTH}) {{\n  \
+         Log(GetName(other))\n }}\n}}\n"
+    );
+    // The 15th to the 17th room to the south.
+    for (room, is_seen) in [(35006, true), (35007, false), (3165, false)] {
+        let mut history = guard(&text);
+        history.insert(3, Request::Mob(OTHER_GUARD, room));
+        both::both().same(1, &history);
+        let said = said(&sanitized().play(1, &history));
+        assert_eq!(said.len(), usize::from(is_seen), "{room}: {said:?}");
+    }
+}
+
+/// `inner` in so many parts of a function, one inside the other: all ways in which one can be.
+fn nested(way: &str, count: usize, inner: &str) -> String {
+    let (open, close) = match way {
+        "(" => ("(", ")"),
+        "-" => ("-", ""),
+        "+" => ("1 + ", ""),
+        "!" => ("!(", ")"),
+        "a function" => ("same(", ")"),
+        "a function of the game" => ("Str(", ")"),
+        "if" => ("if(1){\n", "}\n"),
+        "else" => ("if(0){\n}\nelse{\n", "}\n"),
+        "While" => ("While(1){\n", "break\n}\n"),
+        "DoWith" => ("DoWith(me){\n", "}\n"),
+        _ => panic!("{way}"),
+    };
+    let nested = open.repeat(count) + inner + &close.repeat(count);
+    if open.ends_with('\n') {
+        nested
+    } else {
+        format!("%a = {nested}\n Log(Str(a))\n")
+    }
+}
+
+/// Patch 0209. Without it both servers end at the last ones of each, also the one without the
+/// sanitizers.
+#[test]
+fn parts_of_programs_are_only_so_deep_in_each_other() {
+    const TOO_MANY: &str = "Parts of programs are 100 deep inside each other: no more";
+    let mut both = both::both();
+    let mut original = sanitized();
+    let mut play = |history: &[Request]| {
+        both.same(1, history);
+        let lines = original.play(1, history);
+        assert_eq!(lines.last().unwrap(), "over", "{history:?}");
+        said(&lines)
+    };
+    let speech = |lines: &str| {
+        format!(
+            ">speech_prog(any, me=$t) {{\n{lines} Log(\"after\")\n}}\n>same(x) {{\n return x\n}}\n"
+        )
+    };
+    // How many of each fit into the code of a function, and how many are not too deep.
+    let ways = [
+        ("(", 2_020, 98),
+        ("-", 4_000, 98),
+        ("+", 1_000, 98),
+        ("!", 1_340, 49),
+        ("a function", 670, 97),
+        ("a function of the game", 800, 98),
+        ("if", 400, 98),
+        ("else", 200, 98),
+        ("While", 200, 98),
+        ("DoWith", 260, 98),
+    ];
+    for (way, most, fits) in ways {
+        let is_line = nested(way, 1, "").ends_with("}\n");
+        let inner = if is_line { "Log(\"in\")\n" } else { "1" };
+        for count in [1, 2, 10, fits - 1, fits, fits + 1, fits + 2, most] {
+            let said = play(&guard(&speech(&nested(way, count, inner))));
+            let is_too_deep = said.iter().any(|line| line == TOO_MANY);
+            assert_eq!(is_too_deep, count > fits, "{count} of {way}: {said:#?}");
+            assert_eq!(said.last().unwrap(), "after", "{count} of {way}: {said:#?}");
+        }
+    }
+    // Each of them has few, but there are many: a function that calls itself, and two who answer
+    // each other.
+    let answers = |place| {
+        let who = 1 + place as i64 % 2;
+        Request::When(place, Event::Fire(Fire::Said("speech2", who, "x".into())))
+    };
+    for (way, most, _) in ways {
+        let is_line = nested(way, 1, "").ends_with("}\n");
+        for count in [1, 3, 8, 50, most.min(110)] {
+            let again = nested(way, count, if is_line { "again()\n" } else { "again()" });
+            let code = format!(" again()\n Log(\"after\")\n}}\n>again() {{\n{again}}}\n");
+            let code = format!(">speech_prog(any, me=$t) {{\n{code}>same(x) {{\n return x\n}}\n");
+            let said = play(&guard(&code));
+            assert!(
+                said.contains(&"after".to_owned()),
+                "{count} of {way}: {said:#?}"
+            );
+            if is_line {
+                let text = speech(&nested(way, count, "[\n say x\n]\n"));
+                let mut history = vec![
+                    Request::Program(Owner::Mob, GUARD, text.clone()),
+                    Request::Program(Owner::Mob, OTHER_GUARD, text),
+                    Request::Mob(GUARD, ROOM),
+                    Request::Mob(OTHER_GUARD, ROOM),
+                    anna(),
+                ];
+                history.extend((1..=60).map(answers));
+                history.push(says(3, "hi"));
+                let said = play(&history);
+                assert!(
+                    said.contains(&"after".to_owned()),
+                    "{count} of {way}: {said:#?}"
+                );
+            }
+        }
+    }
+    // The older language, in which only an if has anything inside it.
+    for count in [1, 99, 100, 101, 102, 200] {
+        let ifs = "if isnpc($i)\n".repeat(count);
+        let code = format!("{ifs}say in\n{}say after\n", "endif\n".repeat(count));
+        let expected = if count > 100 {
+            vec![TOO_MANY]
+        } else {
+            vec!["> say in", "> say after"]
+        };
+        assert_eq!(play(&old_guard(&code)), expected);
+    }
+}
+
 /// Patch 0146.
 #[test]
 fn programs_stay_inside_their_buffers() {

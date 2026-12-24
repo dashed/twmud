@@ -6,6 +6,7 @@
 //! file and line, and it also stays in the tree, where the server does what it always did: it
 //! logs the line, and goes on with the next one or leaves the lines that belong together.
 
+use super::MOST_LEVELS;
 use super::builtin::{Block as BlockName, Builtin};
 use super::text::{is_space, is_word, number, without_space};
 use super::trigger::{Trigger, wrong_head};
@@ -476,6 +477,8 @@ struct Reader<'a> {
     functions: &'a [Source<'a>],
     constants: &'a [(Vec<u8>, Literal)],
     problems: Vec<Problem>,
+    /// How many parts of the function are open, one inside the other.
+    level: u32,
     /// Names that something in this function gives a value.
     variables: Vec<Vec<u8>>,
     /// Names that are only right if they are among those.
@@ -493,6 +496,7 @@ impl<'a> Reader<'a> {
             functions,
             constants,
             problems: Vec::new(),
+            level: 0,
             variables: Vec::new(),
             unknown: Vec::new(),
         }
@@ -593,7 +597,23 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// Reads what is one level further inside. The server never comes so far that there are too many.
+    fn inside<T>(&mut self, part: Part<'a>, read: impl FnOnce(&mut Self) -> T) -> Result<T, Wrong> {
+        if self.level == MOST_LEVELS {
+            return Err(self.report(part, Wrong::TooManyLevels));
+        }
+        self.level += 1;
+        let result = read(self);
+        self.level -= 1;
+        Ok(result)
+    }
+
     fn lines(&mut self, code: Part<'a>) -> Lines {
+        let lines = self.inside(code, |reader| reader.lines_inside(code));
+        lines.unwrap_or_default()
+    }
+
+    fn lines_inside(&mut self, code: Part<'a>) -> Lines {
         let mut lines = Vec::new();
         let mut rest = code;
         while rest.first().is_some() {
@@ -913,6 +933,11 @@ impl<'a> Reader<'a> {
 
     /// `EvalExpression`
     fn expression(&mut self, text: Part<'a>) -> Expression {
+        let value = self.inside(text, |reader| reader.expression_inside(text));
+        value.unwrap_or_else(Expression::Unreadable)
+    }
+
+    fn expression_inside(&mut self, text: Part<'a>) -> Expression {
         if text.first().is_none() {
             self.report(text, Wrong::Empty);
             return Expression::Empty;

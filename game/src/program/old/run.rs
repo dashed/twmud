@@ -177,6 +177,11 @@ impl<W: World + ?Sized> Run<'_, W> {
                     then,
                     otherwise,
                 } => {
+                    let Some(_level) = self.running.goes_in() else {
+                        let wrong = wrong::Wrong::TooManyLevels;
+                        complain(self.world, self.cast.monster, self.line, &wrong);
+                        return Flow::End;
+                    };
                     let mut is_true = false;
                     for check in checks {
                         match self.check(check) {

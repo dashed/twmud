@@ -164,6 +164,9 @@ impl Log<'_> {
                 self.one_bare(&["A program and what it started did 100000 steps: they end*"])
             }
             Wrong::TooDeep => self.one_bare(&["40 programs run inside each other: no more*"]),
+            Wrong::TooManyLevels => {
+                self.one_bare(&["Parts of programs are 100 deep inside each other: no more*"])
+            }
             // Only said when a script is read, or in no way of the server.
             Wrong::Head
             | Wrong::Empty
@@ -307,6 +310,9 @@ impl Log<'_> {
             old::Wrong::SecondElse => &["MPERR: Mob: * found else in an else section"],
             old::Wrong::Variable(_) => &["MPERR: Mob: * bad $var"],
             old::Wrong::UnknownCheck(_) => &["MPERR: Mob: * unknown ifchck *"],
+            old::Wrong::TooManyLevels => {
+                &["Parts of programs are 100 deep inside each other: no more*"]
+            }
             old::Wrong::Stray(_) => return None,
         })
     }

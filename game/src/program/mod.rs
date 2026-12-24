@@ -19,11 +19,12 @@
 //!
 //! A program can call itself, wait for something that never comes, or say what another one answers,
 //! which says what this one answers. So [`MOST_PROGRAMS`] is how many can run inside each other,
-//! and [`MOST_STEPS`] how much the first of them and all that it starts can do. Past that they end,
-//! and the log has it. No shipped program comes near: in 16 generated scenes for each owner of
-//! programs, they came to 4 inside each other and to 65 steps.
+//! [`MOST_LEVELS`] how many of their parts can, and [`MOST_STEPS`] how much the first of them and
+//! all that it starts can do. Past that they end, and the log has it. No shipped program comes near:
+//! in 16 generated scenes for each owner of programs, they came to 4 programs inside each other, to
+//! LEVELS levels and to 65 steps.
 //!
-//! Both are counted in one place, in the [`Programs`] themselves, for both languages together. So
+//! All are counted in one place, in the [`Programs`] themselves, for both languages together. So
 //! there are no two of the same [`Programs`], which would each have a limit of their own:
 //!
 //! ```compile_fail,E0277
@@ -60,6 +61,10 @@ pub use wrong::{Problem, Wrong};
 
 /// How many programs can run inside each other, with the functions that they call.
 pub const MOST_PROGRAMS: u32 = 40;
+/// How many parts of programs can be inside each other, in all programs that run together: the lines
+/// between two braces, and a value in parentheses, among arguments or behind an operator. Each takes
+/// room on the stack. No function is read any deeper than this either.
+pub const MOST_LEVELS: u32 = 100;
 /// How many steps a program can do, and all that it starts: a line, a round of a `While` and a
 /// command are one each.
 pub const MOST_STEPS: u32 = 100_000;

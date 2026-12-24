@@ -7,6 +7,7 @@
 
 use std::fmt;
 
+use super::MOST_LEVELS;
 use super::text::{first_word, small_number, without_space};
 use super::world::{CharacterNumber, ItemNumber, Pronoun};
 use crate::world::template::{self, Trigger};
@@ -201,6 +202,8 @@ pub enum Wrong {
     UnknownCheck(Vec<u8>),
     /// `or`, `else` or `endif` where there is no `if` for it. The monster gives it as a command.
     Stray(Vec<u8>),
+    /// [`MOST_LEVELS`] ifs are inside each other.
+    TooManyLevels,
 }
 
 impl fmt::Display for Wrong {
@@ -224,6 +227,7 @@ impl fmt::Display for Wrong {
             Wrong::Variable(None) => write!(f, "a $ without a letter"),
             Wrong::UnknownCheck(name) => write!(f, "there is no check {}", text(name)),
             Wrong::Stray(word) => write!(f, "{} without an if", text(word)),
+            Wrong::TooManyLevels => write!(f, "too many ifs are inside each other"),
         }
     }
 }
@@ -235,6 +239,7 @@ impl OldProgram {
             at: 0,
             first: program.at.line as u32 + 1,
             file: &program.at.file,
+            level: 0,
             problems: Vec::new(),
         };
         let steps = reader.program();
@@ -304,6 +309,8 @@ struct Reader<'a> {
     /// The number of the first line in the file.
     first: u32,
     file: &'a str,
+    /// How many ifs are open, one inside the other.
+    level: u32,
     problems: Vec<Problem>,
 }
 
@@ -385,8 +392,21 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// `mprog_process_if`, from behind the first check on to behind the `endif`.
+    /// An `if` that is not too far inside others. The server never comes to one that is.
     fn conditional(&mut self, check: &[u8]) -> Step {
+        if self.level == MOST_LEVELS {
+            let wrong = self.report(Wrong::TooManyLevels);
+            self.skip();
+            return Step::Stuck(wrong);
+        }
+        self.level += 1;
+        let step = self.conditional_inside(check);
+        self.level -= 1;
+        step
+    }
+
+    /// `mprog_process_if`, from behind the first check on to behind the `endif`.
+    fn conditional_inside(&mut self, check: &[u8]) -> Step {
         let start = self.at;
         let mut checks = vec![self.check(check)];
         let first = loop {

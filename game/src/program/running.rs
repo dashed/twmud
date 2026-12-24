@@ -2,10 +2,10 @@
 
 use std::cell::Cell;
 
-use super::{MOST_PROGRAMS, MOST_STEPS};
+use super::{MOST_LEVELS, MOST_PROGRAMS, MOST_STEPS};
 
-/// How many programs run inside each other, and how much they have done since the first of them
-/// began.
+/// How many programs run inside each other, how many of their parts do, and how much they have done
+/// since the first of them began.
 ///
 /// There is one for all programs of the game, in [`super::Programs`], and it never leaves this
 /// part. So whatever a program starts, by whatever way, counts for the same limit, and nothing
@@ -13,6 +13,7 @@ use super::{MOST_PROGRAMS, MOST_STEPS};
 #[derive(Debug, Default)]
 pub(super) struct Running {
     depth: Cell<u32>,
+    levels: Cell<u32>,
     steps: Cell<u32>,
 }
 
@@ -23,6 +24,16 @@ pub(super) struct Turn<'a>(&'a Running);
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
         self.0.depth.set(self.0.depth.get() - 1);
+    }
+}
+
+/// A part of a program that is carried out inside another one. It is through when this is dropped.
+#[must_use]
+pub(super) struct Level<'a>(&'a Running);
+
+impl Drop for Level<'_> {
+    fn drop(&mut self) {
+        self.0.levels.set(self.0.levels.get() - 1);
     }
 }
 
@@ -46,6 +57,16 @@ impl Running {
         }
         self.depth.set(depth + 1);
         Some(Turn(self))
+    }
+
+    /// One level more, if there can be so many.
+    pub fn goes_in(&self) -> Option<Level<'_>> {
+        let levels = self.levels.get();
+        if levels >= MOST_LEVELS {
+            return None;
+        }
+        self.levels.set(levels + 1);
+        Some(Level(self))
     }
 
     /// Counts one more step. Without one left, whatever runs ends.
@@ -74,6 +95,19 @@ mod tests {
         assert_eq!(turns.len(), MOST_PROGRAMS as usize);
         drop(turns);
         assert!(running.starts().is_some());
+    }
+
+    #[test]
+    fn only_so_many_parts_are_inside_each_other() {
+        let running = Running::default();
+        let _first = running.starts();
+        let mut levels: Vec<_> = (1..MOST_LEVELS).map_while(|_| running.goes_in()).collect();
+        // A program that is started meanwhile goes on from there.
+        let _second = running.starts();
+        levels.extend(std::iter::from_fn(|| running.goes_in()));
+        assert_eq!(levels.len(), MOST_LEVELS as usize);
+        levels.pop();
+        assert!(running.goes_in().is_some());
     }
 
     #[test]

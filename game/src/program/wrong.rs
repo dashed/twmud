@@ -100,6 +100,8 @@ pub enum Wrong {
     TooManySteps,
     /// [`super::MOST_PROGRAMS`] run inside each other.
     TooDeep,
+    /// [`super::MOST_LEVELS`] are inside each other.
+    TooManyLevels,
 }
 
 impl fmt::Display for Wrong {
@@ -163,6 +165,7 @@ impl fmt::Display for Wrong {
             Wrong::TooManyRounds => write!(f, "a While does not end"),
             Wrong::TooManySteps => write!(f, "the program does not end"),
             Wrong::TooDeep => write!(f, "too many programs run inside each other"),
+            Wrong::TooManyLevels => write!(f, "too many parts are inside each other"),
         }
     }
 }
