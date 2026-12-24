@@ -36,7 +36,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | to be made | `position` | L3 part | - | L5 | 3 |
 | A7 | Experience and levels are neither lost nor doubled | to be made | `copies` | L3 part | - | L5 | 3 |
-| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | - | L5 | 4 |
+| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L3 | L5 | 4 |
 | A9 | What a player types is text, and never a code | `game::telling` | `client` | - | - | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
@@ -200,10 +200,12 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 ### A8 A character is played by one player, who gave the password
 
-- **Ways around it:** in C++, a hash that begins with `$1$` lets everybody in; the server never writes
-  one. In Rust the login is in review.
-- **Shown:** `spec/login` and `spec/character.spock`; logins of both kinds on the C++ server.
-- **Missing:** the Rust part on `main`; a proof of its decisions.
+- **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust only
+  `game::session` says who controls whom, but any code in it can still let somebody in.
+- **Shown:** `spec/session.spock`, proved for any number of connections and characters; it and the
+  charts in `spec/login` and `spec/body` drive both servers; generated logins are the same on both.
+- **Missing:** a proof of the decisions in the code; the program around the game, so that somebody
+  can log in to the Rust server at all.
 - **Change:** the body in the world can only be entered with a value that the password check gives.
 - **How:** `spock test` on both; Kani or Lean for each decision. `crypt` itself is trusted.
 - **Must fail:** an empty hash that matches; two connections with one body.
