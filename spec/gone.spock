@@ -2,23 +2,24 @@
 //
 // Source: extract_char and extract_obj, which take a character or an item out of the game, and
 // has_left and free_the_gone in src/handler.c of the C++ server with patch 0144. What a program
-// says or does can make anybody leave, and the code that had started the program still has plain
-// pointers to them. So while a program runs, whoever leaves is kept in a list, and the end of the
-// pulse gives back the memory of all who are in it. Without a program it is given back at once. The
-// memory of a player belongs to their connection: they are at the menu then, and may come back.
+// says or does can make anybody leave, and so can a blow, and the code that brought it about still
+// has plain pointers to them. So whoever leaves is kept in a list, and the end of the pulse gives
+// back the memory of all who are in it. The memory of a player belongs to their connection: they are
+// at the menu then, and may come back.
 //
 // Whoever has an old pointer may also put them somewhere again: into a room, a fight, a group, an
 // effect or an inventory. The functions of the server that do that refuse it for who has left, so
-// that a loop which goes on with them does nothing.
+// that a loop which goes on with them does nothing. The log says so, once for each who has left.
 //
 // Writers of each field:
 //   here    come and enter; leave takes out of it
 //   inside  come, enter and put_back; leave takes out of it
 //   kept    leave; the end of the pulse empties it
-//   freed   leave, and the end of the pulse
+//   freed   the end of the pulse
 //   menu    leave; enter takes out of it
 //   depth   begin and finish
 //   said    the step that was just done
+//   told    leave_again and put_back; enter takes out of it
 //
 // Left out: what the programs hold themselves, which is in programs.spock, and a pointer that is
 // used in a later pulse. Nothing in the server finds that one, only the sanitizers of the tests.
@@ -30,7 +31,7 @@ const PLAYERS: Set<Thing>;
 const DEEPEST: Nat; // how many programs run inside each other
 // What the server is built with. The comment gives the right value.
 const GUARDED: Bool; // true: whoever has left cannot leave again
-const KEEPS: Bool; // true: nobody's memory is given back while a program runs
+const KEEPS: Bool; // true: nobody's memory is given back before the pulse is over
 const CLOSED: Bool; // true: whoever has left gets into nothing any more
 const EMPTIES: Bool; // true: the end of the pulse forgets whom it has freed
 const FREES: Bool; // true: there is an end of the pulse that frees them
@@ -45,10 +46,12 @@ struct Game {
     freed: Map<Thing, Nat>,
     menu: Set<Thing>,
     depth: 0..=DEEPEST,
-    // The log says that somebody was taken out who had left before.
+    // The log says in this step that somebody who has left would leave again, or get into something.
     said: Bool,
-    // How many of the programs that ran when this one left are not through yet.
-    #waiting: Map<Thing, Nat>,
+    // Of whom it has said so.
+    told: Set<Thing>,
+    // Who left in this pulse: anybody in the server may still have a pointer to them.
+    #known: Set<Thing>,
 }
 
 impl Game {
@@ -61,7 +64,8 @@ impl Game {
             menu: {},
             depth: 0,
             said: false,
-            #waiting: {t -> 0 for t: Thing},
+            told: {},
+            #known: {},
         }
     }
 
@@ -88,7 +92,8 @@ impl Game {
             inside: self.inside | {t},
             menu: self.menu - {t},
             said: false,
-            #waiting: self.#waiting.update(t, 0),
+            told: self.told - {t},
+            #known: self.#known - {t},
         }
     }
 
@@ -103,13 +108,10 @@ impl Game {
 
     action finish(self) -> Game {
         require self.depth > 0;
-        let left = (self.depth - 1).to_nat();
         Self {
             ..self,
-            depth: left,
+            depth: (self.depth - 1).to_nat(),
             said: false,
-            #waiting:
-                {t -> if self.#waiting[t] < left { self.#waiting[t] } else { left } for t: Thing},
         }
     }
 
@@ -121,12 +123,11 @@ impl Game {
     }
 
     // What becomes of the memory of `t`.
-    action release(self, t: Thing) -> Game {
-        let keeps = self.depth > 0 && KEEPS;
+    fn release(self, t: Thing) -> Game {
         Self {
             ..self,
-            kept: if keeps { self.kept.update(t, self.kept[t] + 1) } else { self.kept },
-            freed: if keeps { self.freed } else { self.freed.update(t, self.freed[t] + 1) },
+            kept: if KEEPS { self.kept.update(t, self.kept[t] + 1) } else { self.kept },
+            freed: if KEEPS { self.freed } else { self.freed.update(t, self.freed[t] + 1) },
         }
     }
 
@@ -139,9 +140,18 @@ impl Game {
             inside: self.inside - {t},
             menu: if t in PLAYERS { self.menu | {t} } else { self.menu },
             said: false,
-            #waiting: self.#waiting.update(t, self.depth),
+            #known: self.#known | {t},
         };
         if t in PLAYERS { gone } else { gone.release(t) }
+    }
+
+    // The log says of `t`, who has left, that they would do something: once.
+    fn tell(self, t: Thing) -> Game {
+        Self {
+            ..self,
+            said: !(t in self.told),
+            told: self.told | {t},
+        }
     }
 
     // So is somebody who has left before, by code that has an old pointer to them. Their memory is
@@ -149,10 +159,7 @@ impl Game {
     action leave_again(self, t: Thing) -> Game {
         require self.kept[t] > 0 || t in self.menu;
         if GUARDED {
-            Self {
-                ..self,
-                said: true,
-            }
+            self.tell(t)
         } else if t in PLAYERS {
             Self {
                 ..self,
@@ -170,14 +177,19 @@ impl Game {
     // Somebody who has left is put into something, by code that has an old pointer to them.
     action put_back(self, t: Thing) -> Game {
         require self.kept[t] > 0 || t in self.menu;
-        Self {
-            ..self,
-            inside: if CLOSED { self.inside } else { self.inside | {t} },
-            said: false,
+        if CLOSED {
+            self.tell(t)
+        } else {
+            Self {
+                ..self,
+                inside: self.inside | {t},
+                said: false,
+            }
         }
     }
 
-    // The main loop is through with everybody, and no program runs.
+    // The main loop is through with everybody, no program runs, and nothing has a pointer to who has
+    // left.
     action pulse_ends(self) -> Game {
         require self.depth == 0 && FREES;
         Self {
@@ -185,6 +197,7 @@ impl Game {
             kept: if EMPTIES { {t -> 0 for t: Thing} } else { self.kept },
             freed: {t -> self.freed[t] + self.kept[t] for t: Thing},
             said: false,
+            #known: {},
         }
     }
 
@@ -216,10 +229,17 @@ impl Game {
         self.inside <= self.here
     }
 
-    // Whoever started a program can still look at everybody who was there when it began.
+    // Whoever has a pointer can still look at everybody who was there when the pulse began.
     fn never_freed_too_early(self) -> Bool {
         all t: Thing {
-            self.freed[t] > 0 ==> self.#waiting[t] == 0
+            t in self.#known ==> self.freed[t] == 0
+        }
+    }
+
+    // Nothing is said of anybody who has not left.
+    fn only_the_gone_are_told_of(self) -> Bool {
+        all t: Thing {
+            t in self.told ==> !(t in self.here) && !self.is_new(t)
         }
     }
 
@@ -244,18 +264,12 @@ impl Game {
 
     fn all_are_counted(self) -> Bool {
         all t: Thing {
-            t in self.kept.keys() && t in self.freed.keys() && t in self.#waiting.keys()
+            t in self.kept.keys() && t in self.freed.keys()
         }
     }
 
     fn only_players_are_at_the_menu(self) -> Bool {
         self.menu <= PLAYERS
-    }
-
-    fn none_wait_for_more_than_run(self) -> Bool {
-        all t: Thing {
-            self.#waiting[t] <= self.depth
-        }
     }
 }
 
@@ -275,6 +289,7 @@ model gone {
         Game::never_freed_too_early,
         Game::gone_are_in_nothing,
         Game::in_one_place,
+        Game::only_the_gone_are_told_of,
     ];
     deadlock = false;
 }
@@ -305,15 +320,16 @@ model gone_of_any_number {
         Game::never_freed_too_early,
         Game::gone_are_in_nothing,
         Game::in_one_place,
+        Game::only_the_gone_are_told_of,
     ];
     inductive = [
         Game::freed_once,
         Game::never_freed_too_early,
         Game::gone_are_in_nothing,
         Game::in_one_place,
+        Game::only_the_gone_are_told_of,
         Game::all_are_counted,
         Game::only_players_are_at_the_menu,
-        Game::none_wait_for_more_than_run,
     ];
     deadlock = false;
 }

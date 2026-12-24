@@ -2,7 +2,7 @@
  * server's own objects (compile::driver) and takes people and items out of the game with the
  * server's own functions, while the server's own programs run. In handler.c, which it includes,
  * only what gives memory back and what writes the log has another name, to count it. The list of
- * those whose memory is kept is static there. src/bin/gone-driver.rs reads it.
+ * those whose memory is still to be given back is static there. src/bin/gone-driver.rs reads it.
  *
  * Each line of its input is a step:
  *
@@ -18,8 +18,8 @@
  *   end                           all is over, and the next line is about an empty game
  *
  * and it answers `end' with "over", and each other step with a line: how many programs run, 1 if the log says that
- * somebody left again, and for each thing 1 if it is in the game, 1 if it is in anything there, how
- * often it is in the list, and how often its memory was given back. */
+ * somebody who has left would do something, and for each thing 1 if it is in the game, 1 if it is in anything there, how
+ * often it is in the list, how often its memory was given back, and 1 if the log has said that of it. */
 
 #include "programs.h"
 
@@ -27,13 +27,24 @@
 #include <sys/wait.h>
 
 enum { MOST = 100, HERALD = 3009, MONSTER = 3010, LOAF = 3010, ROOM = 3001, NO_MORE = 2 };
-static struct thing { char kind; void *there; int freed, got_items; } things[MOST];
-static int count, said;
+static struct thing { char kind; void *there; int freed, got_items, told; } things[MOST];
+static int count, said, running;
 
+/* Whether the log has said of it that it would do something. Its memory may be gone. */
+static int told(struct thing *it)
+{
+    if (!it->freed)
+        it->told = it->kind == 'i' ? ((struct obj_data *)it->there)->gone_told
+                                   : ((struct char_data *)it->there)->gone_told;
+    return it->told;
+}
 static void gave_back(const void *memory)
 {
     for (int i = 0; i < count; i++)
-        if (things[i].there == memory) things[i].freed++;
+        if (things[i].there == memory) {
+            told(&things[i]);
+            things[i].freed++;
+        }
 }
 static void counted_free_char(struct char_data *ch)
 {
@@ -47,7 +58,7 @@ static void counted_free_obj(struct obj_data *obj)
 }
 static void noted(const char *format, ...)
 {
-    if (strstr(format, "taken out of it again")) said = 1;
+    if (strstr(format, "has left the game, and would")) said = 1;
 }
 
 static void given(struct char_data *ch, char *line, int force);
@@ -161,7 +172,7 @@ static void put(struct thing *it)
 
 static void state(void)
 {
-    printf("%d %d", programs_running, said);
+    printf("%d %d", running, said);
     for (int i = 0; i < count; i++) {
         int here = 0, kept = 0, inside = is_inside(&things[i]);
         struct char_data *ch;
@@ -176,7 +187,7 @@ static void state(void)
         }
         for (struct gone_data *one = the_gone; one; one = one->next)
             kept += (one->ch ? (void *)one->ch : (void *)one->obj) == things[i].there;
-        printf(" %d %d %d %d", here, inside, kept, things[i].freed);
+        printf(" %d %d %d %d %d", here, inside, kept, things[i].freed, told(&things[i]));
     }
     putchar('\n');
     fflush(stdout);
@@ -227,7 +238,7 @@ static void steps(void)
         } else if (!strcmp(what, "enter")) {
             /* as do_enter_game in interpreter.c does it, but for the save */
             struct char_data *ch = (struct char_data *)it->there;
-            ch->gone = FALSE;
+            ch->gone = ch->gone_told = FALSE;
             ch->desc->connected = CON_PLYNG;
             connected++;
             array_insert(&character_list, ch);
@@ -244,8 +255,10 @@ static void steps(void)
 /* The one command of a program. */
 static void given(struct char_data *, char *, int)
 {
+    running++;
     state(); /* the answer to `begin' */
     steps();
+    running--;
 }
 
 int main()

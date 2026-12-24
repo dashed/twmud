@@ -152,10 +152,10 @@ index d6544db..92057a1 100755
    MPROG_DATA *mprg;
    char       *list;
 diff --git a/src/mobprog2.c b/src/mobprog2.c
-index ae5dead..dff95fd 100755
+index 788ac32..c0972d5 100755
 --- a/src/mobprog2.c
 +++ b/src/mobprog2.c
-@@ -382,7 +382,7 @@ void ReadSingleMobprog(char *filename, long vnum, int reload, int depth, char lo
+@@ -383,7 +383,7 @@ void ReadSingleMobprog(char *filename, long vnum, int reload, int depth, char lo
     //find the char
     rnum=real_mobile(vnum);
     if(rnum < 0) {
@@ -164,7 +164,7 @@ index ae5dead..dff95fd 100755
        return;
     }
     
-@@ -478,7 +478,7 @@ void ReadSingleObjprog(char *filename, long vnum, int reload, int depth, char lo
+@@ -479,7 +479,7 @@ void ReadSingleObjprog(char *filename, long vnum, int reload, int depth, char lo
     //find the obj
     rnum=real_object(vnum);
     if(rnum < 0) {
@@ -173,7 +173,7 @@ index ae5dead..dff95fd 100755
        return;
     }
  
-@@ -573,7 +573,7 @@ void ReadSingleRoomprog(char *filename, long vnum, int reload, int depth, char l
+@@ -574,7 +574,7 @@ void ReadSingleRoomprog(char *filename, long vnum, int reload, int depth, char l
     //find the char
     curroom=real_roomp(vnum);
     if(!curroom) {
@@ -182,7 +182,7 @@ index ae5dead..dff95fd 100755
        return;
     }
  
-@@ -856,6 +856,11 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
+@@ -857,6 +857,11 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
         	 break;
        }
  
@@ -194,7 +194,7 @@ index ae5dead..dff95fd 100755
        strncpy(namebuf, ptr2, ptr-ptr2);
        namebuf[ptr-ptr2]=0;
  
-@@ -872,6 +877,11 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
+@@ -873,6 +878,11 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
         	 break;
        }
  
@@ -206,7 +206,7 @@ index ae5dead..dff95fd 100755
        strncpy(argbuf, ptr2+1, ptr-ptr2-2);
        argbuf[ptr-ptr2-2]=0;
  
-@@ -888,6 +898,12 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
+@@ -889,6 +899,12 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
        	 break;
        }
  
@@ -219,7 +219,7 @@ index ae5dead..dff95fd 100755
        if(!Restricted_FuncName(namebuf) &&
        	 GetFunc(namebuf)) {
  	 mlog(NULL, "Duplicate function name! (%s)", namebuf);
-@@ -913,6 +929,11 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
+@@ -914,6 +930,11 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
         	 if(!*ptr2)
  	   break;
  
@@ -231,7 +231,7 @@ index ae5dead..dff95fd 100755
         	 ptr3=ptr2;
  	 CLEARCHAR(ptr3, ',');
  
-@@ -942,7 +963,7 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
+@@ -943,7 +964,7 @@ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
         	       buf[ptr3-ptr2]=0;
  
         	       TheFunc->InitArg[TheFunc->NumArgs] = TRUE;
@@ -240,7 +240,7 @@ index ae5dead..dff95fd 100755
  	       	  TheFunc->Arg[TheFunc->NumArgs].SetData(tmp);
  	       	  TheFunc->NumArgs++;
  	       } else {
-@@ -1000,6 +1021,8 @@ char *GetBtwChars(char *ptr, char b, char e, Function *F) {
+@@ -1001,6 +1022,8 @@ char *GetBtwChars(char *ptr, char b, char e, Function *F) {
        } else if(*ptr == '/') {
         	 if(*(ptr+1) == '/')
         	   CLEARCHAR2(ptr,'\n','\r');	//comment
@@ -249,7 +249,7 @@ index ae5dead..dff95fd 100755
        }
        ptr++;
     }
-@@ -1406,7 +1429,7 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1407,7 +1430,7 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
     NumArgs=0;
     ptr=argbuf;
     while(*ptr) {
@@ -258,7 +258,7 @@ index ae5dead..dff95fd 100755
        
        CLEARWS(ptr);
        
-@@ -1421,15 +1444,19 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1422,15 +1445,19 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
        strncpy(buf, ptr, ptr2-ptr);
        buf[ptr2-ptr]=0;
  
@@ -285,7 +285,7 @@ index ae5dead..dff95fd 100755
  
        ptr=ptr2;
        
-@@ -1466,7 +1493,7 @@ void HandleReturnCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1467,7 +1494,7 @@ void HandleReturnCall(Function *F, char *ptr, Variable *Passed) {
  void HandleAssignCall(Function *F, char *ptr) {
     char buf[MAX_STRING_LENGTH], *ptr2;
     char namebuf[MAX_STRING_LENGTH];
@@ -294,7 +294,7 @@ index ae5dead..dff95fd 100755
     Variable Temp, *fnd;
     int Suc;
  
-@@ -1534,6 +1561,7 @@ char *HandleIfCall(Function *F, char *ptr, Variable *Passed, int *Res) {
+@@ -1535,6 +1562,7 @@ char *HandleIfCall(Function *F, char *ptr, Variable *Passed, int *Res) {
     int R, Suc;
     Variable Temp;
  
@@ -302,7 +302,7 @@ index ae5dead..dff95fd 100755
     ptr2=ptr;
     CLEARNWS(ptr2);
  
-@@ -1713,7 +1741,7 @@ char *HandleEmbeddedCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1714,7 +1742,7 @@ char *HandleEmbeddedCall(Function *F, char *ptr, Variable *Passed) {
     NumArgs=0;
     ptr=argbuf;
     while(*ptr) {
@@ -311,7 +311,7 @@ index ae5dead..dff95fd 100755
  
        CLEARWS(ptr);
  
-@@ -1842,7 +1870,8 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -1843,7 +1871,8 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
  	 rnum = VarList[1].Value();
        }
  
@@ -321,7 +321,7 @@ index ae5dead..dff95fd 100755
        
        return;
     }
-@@ -2072,7 +2101,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -2073,7 +2102,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
  	     case 2:
  	       if((VarList[2].Value() < 0) ||
  		  (VarList[2].Value() >= NUM_OF_DIRS)) {
@@ -330,7 +330,7 @@ index ae5dead..dff95fd 100755
  		  break;
  	       }
  	       if(!rtmp->dir_option[VarList[2].Value()]) {
-@@ -2158,7 +2187,11 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -2159,7 +2188,11 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
  	 char_data *mtmp;
  	 mtmp = (char_data *)VarList[0].Value();
  	 if(mtmp) {
@@ -343,7 +343,7 @@ index ae5dead..dff95fd 100755
  	 } else {
  	    Passed->SetData("");
  	 }
-@@ -2880,8 +2913,10 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -2881,8 +2914,10 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
        }
  
        ptr = VarList[0].CValue();
@@ -356,7 +356,7 @@ index ae5dead..dff95fd 100755
        Passed->SetData(bptr);
        
        return;
-@@ -3069,11 +3104,13 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -3070,11 +3105,13 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
        if(VarList[1].Value() < 0) {
  	 Passed->SetData("<illegal arg>");
  	 mlog(F, "'Right' length argument was negative! (%s)", F->name);
@@ -372,7 +372,7 @@ index ae5dead..dff95fd 100755
        Passed->SetData(bptr);
        
        return;
-@@ -3136,7 +3173,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -3137,7 +3174,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
        
        char_data *mtmp;
        mtmp = (char_data *)VarList[0].Value();
@@ -381,7 +381,7 @@ index ae5dead..dff95fd 100755
  	 char_from_room(mtmp);
  	 char_to_room(mtmp, rnum);
        }
-@@ -3453,7 +3490,11 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -3454,7 +3491,11 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
  	     case 2:
  	       if((VarList[3].Value() < 0) ||
  		  (VarList[3].Value() >= NUM_OF_DIRS)) {
@@ -394,7 +394,7 @@ index ae5dead..dff95fd 100755
  		  break;
  	       }
  	       rtmp->dir_option[VarList[3].Value()]->to_room = VarList[2].Value();
-@@ -3635,7 +3676,9 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -3636,7 +3677,9 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
  	 room_data *rtmp;
  	 rtmp = (room_data *) VarList[0].Value();
  	 if(rtmp) {
@@ -405,7 +405,7 @@ index ae5dead..dff95fd 100755
  	 }
        }
        
-@@ -3724,7 +3767,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -3725,7 +3768,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
  	    next = rtmp->vars;
  	    break;
  	 }
@@ -414,7 +414,7 @@ index ae5dead..dff95fd 100755
  	    if(!strcasecmp(vtmp->name, VarList[1].CValue())) {
  	       found = vtmp;
  	       break;
-@@ -3802,7 +3845,8 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -3803,7 +3846,8 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
        mtmp=(char_data *) VarList[0].Value();
        if(mtmp) {
  	 DeleteHatreds(mtmp);
@@ -424,7 +424,7 @@ index ae5dead..dff95fd 100755
  	 stop_fighting(mtmp);
  	 stop_opponents(mtmp, mtmp->in_room);
        }
-@@ -4748,7 +4792,7 @@ void mprog_weather_trigger2( struct char_data *mob, int timeofday) {
+@@ -4749,7 +4793,7 @@ void mprog_weather_trigger2( struct char_data *mob, int timeofday) {
  	continue;
        
        if(mprg->Arg[0].type > 1) {
@@ -433,7 +433,7 @@ index ae5dead..dff95fd 100755
  	 continue;
        }
        
-@@ -4904,7 +4948,7 @@ void mprog_give_trigger2(char_data *mob, char_data *ch, obj_data *obj) {
+@@ -4905,7 +4949,7 @@ void mprog_give_trigger2(char_data *mob, char_data *ch, obj_data *obj) {
        
        Found=0;
        if(mprg->Arg[0].type == 0) {
@@ -442,7 +442,7 @@ index ae5dead..dff95fd 100755
  	    if(mprg->Arg[i].type != 1) {
  	       mlog(NULL, "Mob %d - Improper type for object name in give_prog: %d (Arg #%d)", GET_MOB_VNUM(mob), mprg->Arg[i].type, i+1);
  	       mlog(NULL, "Syntax: (num_items_in_list, item1, item2, item3...)");
-@@ -4978,7 +5022,7 @@ void mprog_speech_trigger2(char *txt, char_data *ch) {
+@@ -4979,7 +5023,7 @@ void mprog_speech_trigger2(char *txt, char_data *ch) {
  	 
  	 Match = -1;
  	 if(mprg->Arg[0].type == 0) {
@@ -451,7 +451,7 @@ index ae5dead..dff95fd 100755
  	       if(mprg->Arg[i].type != 1) {
  		  mlog(NULL, "Mob %d - Wrong argument type in speech_prog: %d (arg %d)", GET_MOB_VNUM(mob), mprg->Arg[i].type, i+1);
  		  continue;
-@@ -5004,7 +5048,7 @@ void mprog_speech_trigger2(char *txt, char_data *ch) {
+@@ -5005,7 +5049,7 @@ void mprog_speech_trigger2(char *txt, char_data *ch) {
  	       }
  	       
  	       Miss = 0;
@@ -460,7 +460,7 @@ index ae5dead..dff95fd 100755
  		  if(mprg->Arg[i].type != 1) {
  		     mlog(NULL, "Mob %d - Wrong argument type in speech_prog: %d (arg %i)", GET_MOB_VNUM(mob), mprg->Arg[i].type, i+1);
  		     continue;
-@@ -5222,9 +5266,9 @@ int mprog_command_trigger(char *txt, char *arg, char_data *ch) {
+@@ -5223,9 +5267,9 @@ int mprog_command_trigger(char *txt, char *arg, char_data *ch) {
        
  	 Match = -1;
  	 if(mprg->Arg[0].type == 0) {
@@ -472,7 +472,7 @@ index ae5dead..dff95fd 100755
  		  continue;
  	       }
  	    
-@@ -5235,18 +5279,18 @@ int mprog_command_trigger(char *txt, char *arg, char_data *ch) {
+@@ -5236,18 +5280,18 @@ int mprog_command_trigger(char *txt, char *arg, char_data *ch) {
  	    }
  	 } else {
  	    if(mprg->Arg[0].type != 1) {
@@ -495,7 +495,7 @@ index ae5dead..dff95fd 100755
  		     continue;
  		  }
  		  if(!is_abbrev(txt, mprg->Arg[i].CValue())) {
-@@ -5520,7 +5564,7 @@ void oprog_random_trigger() {
+@@ -5521,7 +5565,7 @@ void oprog_random_trigger() {
     	    continue;
           }
  	 
@@ -504,7 +504,7 @@ index ae5dead..dff95fd 100755
  	    if((objtick % oprg->Arg[1].Value()) != (tick % oprg->Arg[1].Value()))
  	      continue;
  	 } else if((objtick % MOB_DIVISOR) != (tick % MOB_DIVISOR)) {
-@@ -5579,7 +5623,7 @@ int check_oprog_command(obj_data *obj, char *txt, char *arg, char_data *ch) {
+@@ -5580,7 +5624,7 @@ int check_oprog_command(obj_data *obj, char *txt, char *arg, char_data *ch) {
        
        Match = -1;
        if(oprg->Arg[0].type == 0) {
@@ -513,7 +513,7 @@ index ae5dead..dff95fd 100755
  	    if(oprg->Arg[i].type != 1) {
  	       mlog(NULL, "Obj %d - Wrong argument type in command_prog: %d (arg %d)", obj_index[obj->item_number].virt, oprg->Arg[i].type, i+1);
  	       continue;
-@@ -5603,7 +5647,7 @@ int check_oprog_command(obj_data *obj, char *txt, char *arg, char_data *ch) {
+@@ -5604,7 +5648,7 @@ int check_oprog_command(obj_data *obj, char *txt, char *arg, char_data *ch) {
  	    }
  	    
  	    Match = 0;
@@ -522,7 +522,7 @@ index ae5dead..dff95fd 100755
  	       if(oprg->Arg[i].type != 1) {
  		  mlog(NULL, "Obj %d - Wrong argument type in command_prog: %d (arg %i)", obj_index[obj->item_number].virt, oprg->Arg[i].type, i+1);
  		  continue;
-@@ -5718,7 +5762,7 @@ void rprog_speech_trigger(char *txt, char_data *ch) {
+@@ -5719,7 +5763,7 @@ void rprog_speech_trigger(char *txt, char_data *ch) {
  	 
        Match = -1;
        if(rprg->Arg[0].type == 0) {
@@ -531,7 +531,7 @@ index ae5dead..dff95fd 100755
  	    if(rprg->Arg[i].type != 1) {
  	       mlog(NULL, "Room %ld - Wrong argument type in speech_prog: %d (arg %d)", rm->number, rprg->Arg[i].type, i+1);
  	       continue;
-@@ -5744,7 +5788,7 @@ void rprog_speech_trigger(char *txt, char_data *ch) {
+@@ -5745,7 +5789,7 @@ void rprog_speech_trigger(char *txt, char_data *ch) {
  	    }
  	    
  	    Miss = 0;
@@ -540,7 +540,7 @@ index ae5dead..dff95fd 100755
  	       if(rprg->Arg[i].type != 1) {
  		  mlog(NULL, "Room %ld - Wrong argument type in speech_prog: %d (arg %i)", rm->number, rprg->Arg[i].type, i+1);
  		  continue;
-@@ -5811,7 +5855,7 @@ int rprog_command_trigger(char *txt, char *arg, char_data *ch) {
+@@ -5812,7 +5856,7 @@ int rprog_command_trigger(char *txt, char *arg, char_data *ch) {
        
        Match = -1;
        if(rprg->Arg[0].type == 0) {
@@ -549,7 +549,7 @@ index ae5dead..dff95fd 100755
  	    if(rprg->Arg[i].type != 1) {
  	       mlog(NULL, "Room %ld - Wrong argument type in command_prog: %d (arg %d)", rm->number, rprg->Arg[i].type, i+1);
  	       continue;
-@@ -5835,7 +5879,7 @@ int rprog_command_trigger(char *txt, char *arg, char_data *ch) {
+@@ -5836,7 +5880,7 @@ int rprog_command_trigger(char *txt, char *arg, char_data *ch) {
  	    }
  	    
  	    Match = 0;
@@ -558,7 +558,7 @@ index ae5dead..dff95fd 100755
  	       if(rprg->Arg[i].type != 1) {
  		  mlog(NULL, "Room %ld - Wrong argument type in command_prog: %d (arg %i)", rm->number, rprg->Arg[i].type, i+1);
  		  continue;
-@@ -5903,11 +5947,11 @@ void rprog_random_trigger() {
+@@ -5904,11 +5948,11 @@ void rprog_random_trigger() {
    	   continue;
  
           if(rprg->Arg[0].type != 0) {

@@ -21,7 +21,7 @@ are, too. `%x += x' in a While doubled a text until the memory was full, and a
 command longer than its buffer was written over what was behind that.
 
 diff --git a/src/mobprog.c b/src/mobprog.c
-index ad3a8fb..d6544db 100755
+index e020679..d6544db 100755
 --- a/src/mobprog.c
 +++ b/src/mobprog.c
 @@ -1796,6 +1796,8 @@ void mprog_process_cmnd( char *cmnd, struct char_data *mob,
@@ -71,31 +71,23 @@ index ad3a8fb..d6544db 100755
    /* get a random visable mortal player who is in the room with the mob */
    for ( vch = real_roomp(mob->in_room)->people; vch; vch = vch->next_in_room )
      if ( IS_PC( vch )
-@@ -1873,7 +1878,6 @@ void mprog_driver ( char *com_list, struct char_data *the_mob,
-   cmnd         = command_list;
-   command_list = mprog_next_command( command_list );
- 
--  programs_running++;
-   while ( mob && *cmnd != '\0' )
-     {
-       morebuf = one_argument( cmnd, buf );
-@@ -1887,7 +1891,7 @@ void mprog_driver ( char *com_list, struct char_data *the_mob,
+@@ -1886,6 +1891,7 @@ void mprog_driver ( char *com_list, struct char_data *the_mob,
        cmnd         = command_list;
        command_list = mprog_next_command( command_list );
      }
--  programs_running--;
 +  program_ends();
    
    return;
    
 diff --git a/src/mobprog2.c b/src/mobprog2.c
-index 1cb5806..ae5dead 100755
+index 61274c1..788ac32 100755
 --- a/src/mobprog2.c
 +++ b/src/mobprog2.c
-@@ -152,8 +152,41 @@ int People::Here(char_data *ch) {
+@@ -152,8 +152,42 @@ int People::Here(char_data *ch) {
     }
  }
  
++static int programs_running;	//one inside the other
 +static int program_steps;	//since the first one began
 +
 +int program_starts(Function *F) {
@@ -134,20 +126,18 @@ index 1cb5806..ae5dead 100755
  static int NumFuncs;
  
  extern struct index_data *mob_index;
-@@ -1018,9 +1051,10 @@ void EvalFunc(Function *F, int argn, Variable **Argv, Variable *Passed) {
+@@ -1018,7 +1052,10 @@ void EvalFunc(Function *F, int argn, Variable **Argv, Variable *Passed) {
        }
     }
  
--   programs_running++;
 +   if(!program_starts(F))
 +      return;
     EvalMultipleLines(F, F->code, &Temp);
--   programs_running--;
 +   program_ends();
     if(Passed) {
        Passed->CopyVar(&Temp);
     }
-@@ -1081,7 +1115,7 @@ int EvalLineType(Function *F, char *ptr) {
+@@ -1079,7 +1116,7 @@ int EvalLineType(Function *F, char *ptr) {
  int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
     char *ptr3, *ptr2, buf[MAX_STRING_LENGTH];
     Variable Temp;
@@ -156,7 +146,7 @@ index 1cb5806..ae5dead 100755
  
     while(*ptr) {
        CLEARWS(ptr);
-@@ -1093,8 +1127,12 @@ int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
+@@ -1091,8 +1128,12 @@ int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
        buf[ptr2-ptr]=0;
        ptr=ptr2;
  
@@ -170,7 +160,7 @@ index 1cb5806..ae5dead 100755
         case 0:			//actions for mob (FINAL)
  	 ptr2=GetBtwChars(ptr-1,'[',']',F);
  
-@@ -4367,6 +4405,8 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+@@ -4365,6 +4406,8 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
  	    mlog(F, "Over 10000 iterations on a while loop! Check code for logic errors! (%s)", F->name);
  	    break;
  	 }
@@ -179,7 +169,7 @@ index 1cb5806..ae5dead 100755
  	 
  	 Suc=EvalExpression(F, expbuf, &Temp);
  	 if(!Suc)
-@@ -4412,7 +4452,7 @@ void HandleLiteralCall(Function *F, char *ptr) {
+@@ -4410,7 +4453,7 @@ void HandleLiteralCall(Function *F, char *ptr) {
        ptr3=linebuf;
        expptr=exprbuf;
        strcpy(exprbuf, "");
@@ -188,7 +178,7 @@ index 1cb5806..ae5dead 100755
  	 if(*ptr3 != '$') {
  	    *expptr = *ptr3;
  	    expptr++;
-@@ -4483,6 +4523,7 @@ void HandleLiteralCall(Function *F, char *ptr) {
+@@ -4481,6 +4524,7 @@ void HandleLiteralCall(Function *F, char *ptr) {
        }
  
        if(*exprbuf) {
@@ -196,7 +186,7 @@ index 1cb5806..ae5dead 100755
  	 if(F->mob_parent)
  	   command_interpreter(F->mob_parent, exprbuf, 1);
  	 else
-@@ -4598,8 +4639,12 @@ void ClearParents(Function *F) {
+@@ -4596,8 +4640,12 @@ void ClearParents(Function *F) {
     F->obj_parent = NULL;
     F->room_parent = NULL;
     F->zone_parent = NULL;
@@ -211,7 +201,7 @@ index 1cb5806..ae5dead 100755
  }
  
  void SetParents(Function *F, Variable *V, void *data, int type) {
-@@ -4617,6 +4662,12 @@ void SetParents(Function *F, Variable *V, void *data, int type) {
+@@ -4615,6 +4663,12 @@ void SetParents(Function *F, Variable *V, void *data, int type) {
        F->zone_parent = (zone_data *) data;
        break;
     }

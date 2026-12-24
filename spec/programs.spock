@@ -30,7 +30,7 @@ const DEEPEST: Nat; // how many programs run inside each other: 40 in both serve
 const MOST: Nat; // how many steps the first one and all that it starts can do: 100,000
 // What the servers are built with. The comment gives the right value.
 const FORGETS: Bool; // true: who has left is nobody for every program from then on
-const KEPT: Bool; // true: the memory of who has left stays until no program runs
+const KEPT: Bool; // true: the memory of who has left stays at least until no program runs
 const BOUNDED: Bool; // true: after MOST steps programs can only end
 
 // The one in lib/progs, and the one in lib/mobprogs.

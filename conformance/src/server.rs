@@ -19,6 +19,10 @@ use crate::compile::{self, Build};
 use crate::repo;
 use tw::telnet::{Parser, encode_input};
 
+/// In the log: somebody who has left the game would do something still, or something would be done
+/// to them. Whoever has left stays in memory until the pulse is over, for whoever has a pointer to
+/// them, and the server refuses this.
+pub const WOULD: &str = " has left the game, and would ";
 const PARALLEL: usize = 8;
 const PORTS: std::ops::Range<u16> = 6800..6900;
 const HOST: Ipv4Addr = Ipv4Addr::LOCALHOST;
@@ -247,13 +251,19 @@ impl World {
         command.env("PACE_US", microseconds.to_string());
     }
 
-    /// The first line of each sanitizer report so far, without addresses, each kind once.
+    /// The first line of each sanitizer report so far, without addresses, each kind once. With them
+    /// what the log says of old pointers, which the sanitizers do not see: see [`WOULD`].
     pub fn sanitizer_reports(&self) -> Vec<String> {
         let mut reports: Vec<String> = self
             .log()
             .lines()
-            .filter(|l| l.starts_with("SUMMARY: ") || l.contains(": runtime error: "))
-            .map(|l| l.rsplit('/').next().unwrap().to_owned())
+            .filter(|l| {
+                l.starts_with("SUMMARY: ") || l.contains(": runtime error: ") || l.contains(WOULD)
+            })
+            .map(|l| {
+                let line = l.rsplit('/').next().unwrap();
+                line.rsplit(" :: ").next().unwrap().to_owned()
+            })
             .collect();
         reports.sort();
         reports.dedup();

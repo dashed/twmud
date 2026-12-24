@@ -46,6 +46,7 @@ struct Actor {
     flags: u32,
     /// `AFF_*`.
     affected: u32,
+    race: i32,
     /// Its level, the roll it needs to hit, its armor, hit points and blows.
     fights: &'static str,
     /// Its programs in the newer language and in the older one.
@@ -56,129 +57,119 @@ struct Actor {
 const STEED: u32 = 1 << 21;
 const WIMPY: u32 = 1 << 7;
 const CHARMED: u32 = 1 << 22;
+const UNDEAD: i32 = 25;
 const HARMLESS: &str = "10 20 -30 30000 1d1+0";
 const WEAK: &str = "1 20 10 1 1d1+0";
 const DEADLY: &str = "50 -20 -30 30000 50d50+500";
+const PLAIN: Actor = Actor {
+    number: 0,
+    name: "",
+    flags: 0,
+    affected: 0,
+    race: 0,
+    fights: HARMLESS,
+    new: "",
+    old: "",
+};
 
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 12] = [
+const ACTORS: [Actor; 13] = [
     Actor {
         number: 530,
         name: "greeter",
-        flags: 0,
-        affected: 0,
-        fights: HARMLESS,
         new: ">greet_prog(100, who=$n) {\n SendToRoom(\"Welcome.\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n}\n",
         old: ">greet_prog 101\nsay Welcome.\nmpforce $n quit\n~\n",
+        ..PLAIN
     },
     Actor {
         number: 533,
         name: "listener",
-        flags: 0,
-        affected: 0,
-        fights: HARMLESS,
         new: ">speech_prog(hush, who=$n) {\n SendToRoom(\"Silence!\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n}\n",
         old: ">speech_prog hush\nsay Silence!\nmpforce $n quit\n~\n",
+        ..PLAIN
     },
     Actor {
         number: 534,
         name: "doorman",
-        flags: 0,
-        affected: 0,
-        fights: HARMLESS,
         new: ">command_prog(wave, who=$n) {\n SendToRoom(\"Not here.\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n \
               return 0\n}\n",
-        old: "",
+        ..PLAIN
     },
     Actor {
         number: 535,
         name: "coward",
-        flags: 0,
-        affected: 0,
-        fights: HARMLESS,
         new: ">fight_prog(100, me=$t) {\n SendToRoom(\"Not me.\", GetInRoom(me))\n [\n  mppurge coward\n  say Still.\n \
               ]\n}\n",
-        old: "",
+        ..PLAIN
     },
     Actor {
         number: 536,
         name: "bouncer",
-        flags: 0,
-        affected: 0,
-        fights: HARMLESS,
         new: ">fight_prog(100, who=$n) {\n SendToRoom(\"Enough.\", GetInRoom(who))\n [\n  mpset fighting $who\n  \
               mpforce $who quit\n ]\n}\n",
-        old: "",
+        ..PLAIN
     },
     Actor {
         number: 537,
         name: "martyr",
-        flags: 0,
-        affected: 0,
         fights: WEAK,
         new: ">death_prog(100, who=$n) {\n SendToRoom(\"Follow me.\", GetInRoom(who))\n [\n  mpset fighting $who\n  \
               mpforce $who quit\n ]\n}\n",
-        old: "",
+        ..PLAIN
     },
     Actor {
         number: 538,
         name: "ghost",
-        flags: 0,
-        affected: 0,
         fights: WEAK,
         new: ">death_prog(100, me=$t) {\n SendToRoom(\"Nothing stays.\", GetInRoom(me))\n [\n  mppurge ghost\n ]\n}\n",
-        old: "",
+        ..PLAIN
     },
     // Whoever it kills dies in its program, before the server is through with that.
     Actor {
         number: 539,
         name: "killer",
-        flags: 0,
-        affected: 0,
         fights: DEADLY,
         new: ">kill_prog(100, who=$n) {\n SendToRoom(\"Mine.\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n}\n",
-        old: "",
+        ..PLAIN
     },
     Actor {
         number: 540,
         name: "horse",
         flags: STEED,
-        affected: 0,
-        fights: HARMLESS,
         new: ">command_prog(bow, who=$n) {\n SendToRoom(\"Gone.\", GetInRoom(who))\n [\n  mppurge horse\n ]\n return \
               0\n}\n",
-        old: "",
+        ..PLAIN
     },
     Actor {
         number: 541,
         name: "boxer",
-        flags: 0,
-        affected: 0,
-        fights: HARMLESS,
-        new: "",
-        old: "",
+        ..PLAIN
     },
     // Runs away from the first blow, and is nowhere then.
     Actor {
         number: 542,
         name: "hare",
         flags: WIMPY,
-        affected: 0,
         fights: "1 20 10 30000 1d1+0",
         new: ">speech_prog(weak, me=$t) {\n SetFlags(me, \"Hp\", 1000)\n SendToRoom(\"It trembles.\", \
               GetInRoom(me))\n}\n>entry_prog(100, me=$t) {\n SendToRoom(\"Away.\", GetInRoom(me))\n [\n  \
               mppurge hare\n ]\n}\n",
-        old: "",
+        ..PLAIN
     },
     // Does what its master says.
     Actor {
         number: 544,
         name: "pal",
-        flags: 0,
         affected: CHARMED,
-        fights: HARMLESS,
-        new: "",
-        old: "",
+        ..PLAIN
+    },
+    // What a god destroys.
+    Actor {
+        number: 545,
+        name: "ghoul",
+        race: UNDEAD,
+        fights: WEAK,
+        ..PLAIN
     },
 ];
 
@@ -227,14 +218,16 @@ fn stage() -> World {
             name,
             flags,
             affected,
+            race,
             fights,
             ..
         } = actor;
         let flags = flags | 2; // stays where it is
+        let alignment = if *race == UNDEAD { -1000 } else { 0 };
         edit(&world, "tinyworld.mob", *number, |_| {
             format!(
                 "#{number}\n{name}~\na {name}~\nA {name} is here.\n~\nNobody looks at it.\n~\n\
-                 {flags} {affected} 0 A 1\n{fights}\n0 1\n8 8 1 0 0 0\n"
+                 {flags} {affected} {alignment} A 1\n{fights}\n-1 0 1 {race}\n8 8 1 0 0 0\n"
             )
         });
         if !actor.new.is_empty() {
@@ -309,6 +302,18 @@ const SOON: Duration = Duration::from_secs(20);
 fn ends_with(received: &[u8], text: &str) -> bool {
     let received = received.trim_ascii_end();
     received.ends_with(text.trim_end().as_bytes())
+}
+
+/// A skill can fail: nobody is better at any than 90 in 100.
+const TRIES: usize = 10;
+
+fn until_she_leaves(client: &mut Client, command: &str) {
+    for _ in 0..TRIES {
+        client.send(command);
+        if client.wait_for(&["Pick one: "], SOON / 2).is_some() {
+            return;
+        }
+    }
 }
 
 fn has_left(client: &mut Client) -> bool {
@@ -394,7 +399,7 @@ const SCENES: &[Scene] = &[
         name: "a spell on all",
         room: QUIET_ROOM,
         actors: &["martyr", "martyr", "martyr"],
-        play: |_, anna, _, _, _| anna.send("cast 'earthquake'"),
+        play: |_, anna, _, _, _| until_she_leaves(anna, "cast 'earthquake'"),
         heard: &[("Follow me.", 1)],
         leaves: true,
     },
@@ -402,7 +407,7 @@ const SCENES: &[Scene] = &[
         name: "brainstorm",
         room: QUIET_ROOM,
         actors: &["martyr", "martyr", "martyr"],
-        play: |_, anna, _, _, _| anna.send("brainstorm"),
+        play: |_, anna, _, _, _| until_she_leaves(anna, "brainstorm"),
         heard: &[("Follow me.", 1)],
         leaves: true,
     },
@@ -410,9 +415,26 @@ const SCENES: &[Scene] = &[
         name: "explode",
         room: QUIET_ROOM,
         actors: &["martyr", "martyr", "martyr"],
-        play: |_, anna, _, _, _| anna.send("explode"),
+        play: |_, anna, _, _, _| until_she_leaves(anna, "explode"),
         heard: &[("Follow me.", 1)],
         leaves: true,
+    },
+    Scene {
+        name: "turn",
+        room: QUIET_ROOM,
+        actors: &["ghoul"],
+        play: |god, anna, _, _, _| {
+            for _ in 0..TRIES {
+                anna.send("cast 'turn' ghoul");
+                if god.wait_for(&["is dead!"], SOON / 4).is_some() {
+                    break;
+                }
+            }
+            // What was told to it, if anything, has been.
+            god.wait_for(&["and they answer!"], SOON);
+        },
+        heard: &[("is dead!", 1)],
+        leaves: false,
     },
     Scene {
         name: "flail",
@@ -421,7 +443,7 @@ const SCENES: &[Scene] = &[
         play: |god, anna, _, name, _| {
             receive(god, name, CLUB);
             shown(anna, "wield club");
-            anna.send("flail");
+            until_she_leaves(anna, "flail");
         },
         heard: &[("Follow me.", 1)],
         leaves: true,
@@ -559,8 +581,13 @@ const SCENES: &[Scene] = &[
         room: ARENA,
         actors: &["martyr"],
         play: |god, anna, _, name, _| {
-            give_a_knife(god, name);
-            anna.send("throw dagger martyr north");
+            for _ in 0..TRIES {
+                give_a_knife(god, name);
+                anna.send("throw dagger martyr north");
+                if anna.wait_for(&["Pick one: "], SOON / 2).is_some() {
+                    break;
+                }
+            }
         },
         heard: &[("hits a martyr!", 1)],
         leaves: true,
@@ -585,7 +612,7 @@ const SCENES: &[Scene] = &[
         name: "an aura ends with who has it",
         room: QUIET_ROOM,
         actors: &["martyr"],
-        play: |_, anna, _, _, _| anna.send("aura fire"),
+        play: |_, anna, _, _, _| until_she_leaves(anna, "aura fire"),
         heard: &[("Follow me.", 1)],
         leaves: true,
     },
@@ -602,14 +629,18 @@ fn things(god: &mut Client, anna: &mut Client, name: &str) -> (String, bool) {
 /// Throws knives from the quiet room at hares in the arena, until one flees from the blow. The
 /// others come for the archer.
 fn throw_until_one_flees(god: &mut Client, anna: &mut Client, name: &str) {
-    for _ in 0..12 {
+    for _ in 0..TRIES {
         give_a_knife(god, name);
         shown(god, &format!("load mob {}", number_of("hare")));
-        assert!(shown(god, "say weak").contains("It trembles."));
+        let heard = shown(god, "say weak");
+        assert!(heard.contains("It trembles."), "{heard}");
         let before = god.received().len();
         anna.send("throw dagger hare north");
-        assert!(anna.wait_for(&["Away."], SOON).is_some(), "it stays");
-        shown(god, "save");
+        if anna.wait_for(&["Away."], SOON).is_none() {
+            shown(god, "purge"); // the throw has failed
+            continue;
+        }
+        shown(god, "look");
         let seen = String::from_utf8_lossy(&god.received()[before..]).into_owned();
         if seen.contains("attempts to flee") {
             assert!(!seen.contains("charges!"), "{seen}");
@@ -680,6 +711,7 @@ fn programs_take_people_out_of_a_running_server() {
             shown(&mut god, &format!("load mob {}", number_of(actor)));
         }
         let mut players = [anna, bella].map(|name| enter(&server, name));
+        let reported = new_reports(&world);
         let before = god.received().len();
         let arrived = players[0].received().len();
         let [first, second] = &mut players;
@@ -724,6 +756,11 @@ fn programs_take_people_out_of_a_running_server() {
                 first.leave();
             }
         }
+        wrong.extend(
+            new_reports(&world)
+                .into_iter()
+                .filter(|r| !reported.contains(r)),
+        );
         problems.extend(
             wrong
                 .into_iter()
@@ -732,12 +769,6 @@ fn programs_take_people_out_of_a_running_server() {
         shown(&mut god, "purge");
     }
     server.stop();
-    problems.extend(new_reports(&world));
-    let log = world.log();
-    let again = log
-        .lines()
-        .filter(|line| line.contains("is taken out of it again"));
-    problems.extend(again.map(str::to_owned));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     world.delete();
 }

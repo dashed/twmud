@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use crate::compile::{self, Build};
+use crate::server::WOULD;
 use crate::{repo, scratch_for_process};
 
 /// A character or an item, by the how manieth it is in its history.
@@ -325,5 +326,11 @@ impl Drop for Original {
     fn drop(&mut self) {
         let _ = self.server.kill();
         let _ = self.server.wait();
+        // Nothing in the server may go on with somebody who has left, as if they were there.
+        if !std::thread::panicking() {
+            let said = self.said();
+            let late: Vec<_> = said.lines().filter(|line| line.contains(WOULD)).collect();
+            assert!(late.is_empty(), "{}", late.join("\n"));
+        }
     }
 }
