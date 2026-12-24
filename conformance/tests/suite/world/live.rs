@@ -8,7 +8,7 @@ use game::world::live::{
     Arena, CannotFollow, CannotMount, CannotPut, CannotRemove, CharacterId, Counting, Full, Gone,
     Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, World,
 };
-use game::world::making::{self, Varied};
+use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template;
 
@@ -405,7 +405,6 @@ fn the_arena_does_what_the_spec_says() {
 fn everything_of_the_shipped_world_can_be_made() {
     let definitions = super::load(&super::shipped()).definitions;
     let mut world = World::new(definitions.clone());
-    let mut unfinished = 0;
     for kind in definitions.monsters.iter() {
         // One is never found, as the file is not in order.
         if definitions.monsters.find(kind.number).is_some() {
@@ -417,19 +416,12 @@ fn everything_of_the_shipped_world_can_be_made() {
         }
     }
     for kind in definitions.items.iter() {
-        let item = match making::varied_item(kind, &mut Lowest) {
-            Varied::Finished(item) => item,
-            Varied::WithProperty(item) => {
-                unfinished += 1;
-                item
-            }
-        };
+        let item = making::varied_item(kind, &mut Lowest);
         let id = world.enter_item(item, Counting::Changes);
         assert_eq!(world.item(id).unwrap().number(), kind.number);
     }
     assert_eq!(world.rooms().count(), 11_320);
     assert_eq!(world.characters().count(), 3_147);
     assert_eq!(world.items().count(), 2_965);
-    let _ = unfinished;
     fits(&world);
 }

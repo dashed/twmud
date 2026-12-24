@@ -9,7 +9,7 @@ use game::random::Random;
 use game::world::code::Code;
 use game::world::flags::AffectFlags;
 use game::world::live::{Counting, Item, Kind, Newcomer, World};
-use game::world::making::{self, Rolled, Varied};
+use game::world::making::{self, Rolled};
 use game::world::number::{ItemNumber, PerDirection};
 use game::world::template::{
     Action, Constant, Definitions, Extra, Files, OldProgram, Room, Script, Shop, Table, Target,
@@ -513,27 +513,15 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         describe_item(lines, &exact, place);
         world.enter_item(exact, Counting::Changes);
         lines.kind = "varied_obj";
-        let varied = match making::varied_item(item, &mut random) {
-            Varied::Finished(item) => {
-                describe_item(lines, &item, place);
-                lines.put("drawn", random.drawn);
-                item
-            }
-            Varied::WithProperty(item) => {
-                describe_item(lines, &item, place);
-                lines.put(NOT_FINISHED, 1);
-                item
-            }
-        };
+        let varied = making::varied_item(item, &mut random);
+        describe_item(lines, &varied, place);
+        lines.put("drawn", random.drawn);
         world.enter_item(varied, Counting::Changes);
         let more = (in_game(&world).zip(before)).map(|(now, before)| now - before);
         lines.put("more", more.filter(|_| !hidden).unwrap_or(2));
     }
     assert_eq!(world.check(), Vec::<String>::new());
 }
-
-/// The field of an item that gets a random property, which `game` cannot give it yet.
-pub const NOT_FINISHED: &str = "not_finished";
 
 /// `place` is the one in the server's table.
 fn describe_monster(lines: &mut Lines, mob: &Newcomer, place: usize) {
