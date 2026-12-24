@@ -92,7 +92,7 @@ saves	live	suite	players::the_first_save_tells_what_the_second_login_hides	ok	an
 saves	live	suite	players::two_logins_change_only_what_they_should	ok	any
 saves	live	suite	players::what_is_in_a_save_still_counts	ok	any
 saves	live	suite	players::what_no_save_keeps_is_lost_with_all_in_it	ok	any
-saves	live	suite	players::who_is_in_no_guild_stays_in_none	ok	any
+saves	live	suite	players::what_shows_a_guild_changes_none	ok	any
 saves	live	suite	saved::a_character_is_read_exactly	ok	any
 saves	live	suite	saved::a_note_says_where_the_value_is	ok	any
 saves	live	suite	saved::an_error_says_where_the_file_ends	ok	any

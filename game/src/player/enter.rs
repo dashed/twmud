@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use rules::position::Position;
 
 use crate::class::Levels;
-use crate::effects::change::{Change, On};
+use crate::effects::change::Change;
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::{Effects, Kept, race};
 use crate::random::Random;
@@ -61,9 +61,6 @@ pub enum Adjustment {
     GodGold,
     /// The class that lost a level at the last death does not exist.
     Death,
-    /// An effect says what guild they seem to be in, which only an item does in the game. They are
-    /// in none any more.
-    Guild,
     /// An item cannot be worn where it was, and is carried.
     TakenOff(Slot),
     /// A weapon that shoots was marked as one to wield or hold.
@@ -161,12 +158,7 @@ fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (
     } else {
         lore.most_dexterity(c.race)
     };
-    let mut own = numbers(c, &player.hands, c.abilities.dexterity.min(most).max(1));
-    let changes_guild = |e: &Effect| e.duration != 0 && On::of(e.applies_to) == On::Guild;
-    if own.guild != 0 && c.effects.0.iter().any(changes_guild) {
-        own.guild = 0;
-        adjusted.push(Adjustment::Guild);
-    }
+    let own = numbers(c, &player.hands, c.abilities.dexterity.min(most).max(1));
 
     let (mut hit, mut mana, mut movement) = (c.points.hit, c.points.mana, c.points.movement);
     if hit <= 0 || mana <= 0 || movement <= 0 {

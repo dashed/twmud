@@ -6,7 +6,7 @@
 
 use conformance::effects::{Server, State};
 use ephyra::gens;
-use game::effects::change::{Change, Flags, On};
+use game::effects::change::{Change, Flags};
 use game::effects::numbers::{Numbers, skill};
 
 use super::steps::program;
@@ -104,13 +104,6 @@ fn only_what_is_there_counts() {
                 let which = which as usize;
                 // Often the strength, which goes up and down by steps of its own.
                 let on = on.max(1);
-                // One guild at a time: the game has only one item that gives one.
-                let there = worn.iter().flatten().chain(&cast_on);
-                let a_guild = by == 0 || there.clone().any(|change| On::of(change.on) == On::Guild);
-                let on = match On::of(on as i8) {
-                    On::Guild if a_guild => 0,
-                    _ => on,
-                };
                 let change = Change {
                     on: on as i8,
                     by,
@@ -133,7 +126,8 @@ fn only_what_is_there_counts() {
                     cast_on.insert(0, change);
                     server.ask(&cast(change))
                 };
-                let all: Vec<Change> = worn.iter().flatten().chain(&cast_on).copied().collect();
+                let all = cast_on.iter().chain(worn.iter().flatten());
+                let all: Vec<Change> = all.copied().collect();
                 let expected = expect(&own, &all);
                 assert_eq!(seen(&state), expected);
 
@@ -154,8 +148,8 @@ fn only_what_is_there_counts() {
     );
 }
 
-/// The one thing that is not as in the C++ server: that remembers the guild that somebody was in
-/// when they first put on a ring of another guild.
+/// Whoever takes a ring of another guild off is in their own again, also if a god has put them into
+/// another one since the first time.
 #[test]
 fn the_own_guild_is_kept() {
     let mut server = Server::new(program());
@@ -173,5 +167,5 @@ fn the_own_guild_is_kept() {
         after.push(server.ask("take 1").as_numbers().guild);
         assert_eq!(own.changed(&[]).guild, guild);
     }
-    assert_eq!(after, [5, 5]);
+    assert_eq!(after, [5, 7]);
 }

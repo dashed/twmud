@@ -39,17 +39,6 @@ impl Lore for Tables {
     }
 }
 
-/// The lines of a login or a save, without the first, which says how it went.
-///
-/// One of them the world does not have: where the server keeps the guild of somebody while an item
-/// shows another. The world has their own one, and works out the other.
-pub fn comparable(answer: Vec<String>) -> Vec<String> {
-    let lines = answer.into_iter().skip(1);
-    lines
-        .filter(|line| !line.starts_with("saved guild\t"))
-        .collect()
-}
-
 #[derive(Default)]
 struct Lines(Vec<String>);
 
@@ -201,6 +190,7 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     l.number("delete", p.account.deletion);
     l.text("prompt", p.settings.prompt.as_bytes());
     l.number("guild", seen.guild);
+    l.number("own guild", c.causes().own().guild);
     l.number("guild level", p.guild.level);
     l.number("channels", p.settings.channels);
     l.text("host", p.account.host.0.as_bytes());

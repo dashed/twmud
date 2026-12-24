@@ -4,7 +4,7 @@ use std::fs;
 
 use conformance::compile::{Build, driver};
 use conformance::playable::{character, item, named, plain_character};
-use conformance::players::{Tables, comparable, lines};
+use conformance::players::{Tables, lines};
 use conformance::repo;
 use conformance::save::{Affect, Object, Save};
 use conformance::saved::{Server, plain};
@@ -102,7 +102,7 @@ impl Both {
 
     fn is_same(&self, there: Vec<String>, who: CharacterId, when: &str) {
         let here = lines(&self.world, who);
-        assert_eq!(first_other(&comparable(there), &here), None, "{when}");
+        assert_eq!(first_other(&there[1..], &here), None, "{when}");
     }
 
     fn is_written(&self, save: &Writable, when: &str) {
@@ -172,10 +172,8 @@ fn each_table_is_that_of_the_cpp_server() {
                     location: to,
                     bitvector: by | 0x40,
                 };
+                save.guild = 7;
                 save.affects = vec![effect(3, by), effect(0, 5), effect(-1, 9)];
-                if to == SHOWS_A_GUILD {
-                    save.affects.pop();
-                }
             });
             same(&|save| {
                 save.abilities[..2].copy_from_slice(&[17, 0]);
@@ -216,33 +214,33 @@ fn each_table_is_that_of_the_cpp_server() {
 /// `APPLY_GUILD` in structs.h. It says in what guild somebody seems to be.
 const SHOWS_A_GUILD: u8 = 44;
 
-/// Whoever is in no guild, and has two things that show one, joins that of the first in the C++ server
-/// as soon as they are saved: `affect_modify` in handler.c takes 0 for "not kept yet". Here they stay
-/// in none. Only one item of the world shows a guild, and no zone makes it.
+/// Whatever somebody has on them that shows a guild, a save has their own one. So it is in the C++
+/// server since patch 0160. Before, a login could take them out of it, or put them into another.
 #[test]
-fn who_is_in_no_guild_stays_in_none() {
+fn what_shows_a_guild_changes_none() {
     let mut both = Both::start();
-    let mut save = plain_character(NAME);
-    save.guild = 0;
-    save.objects = vec![item(1, 5), item(2, 6)];
-    for object in &mut save.objects {
-        object.affects[0] = (SHOWS_A_GUILD.into(), 9);
+    let some: [&[i32]; 4] = [&[], &[0], &[9], &[9, 8]];
+    for case in 0..32 {
+        let (own, effects, items) = ([0, 7][case / 16], some[case / 4 % 4], some[case % 4]);
+        let mut save = plain_character(NAME);
+        save.guild = own;
+        let effect = |&modifier| Affect {
+            kind: 7,
+            duration: 3,
+            modifier,
+            location: SHOWS_A_GUILD,
+            bitvector: 0,
+        };
+        save.affects = effects.iter().map(effect).collect();
+        save.objects = vec![item(1, 5), item(2, 6)];
+        save.objects.truncate(items.len());
+        for (object, guild) in save.objects.iter_mut().zip(items) {
+            object.affects[0] = (SHOWS_A_GUILD.into(), *guild);
+        }
+        both.compare(&save.encode()).unwrap();
+        let there = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap());
+        assert_eq!(there.unwrap().guild, own, "{effects:?} {items:?}");
     }
-    fs::write(both.files.save_path(NAME), save.encode()).unwrap();
-    both.server.login(NAME).unwrap();
-    both.server.save(LEFT.0, LEFT.1).unwrap();
-    let there = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap());
-    let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
-    let who = enter(
-        &mut both.world,
-        NAME.as_bytes(),
-        file,
-        &both.tables,
-        &mut Lowest,
-    );
-    let here = save_of(&mut both, who.unwrap().who);
-    let here = Save::decode(&here.to_bytes().unwrap());
-    assert_eq!((there.unwrap().guild, here.unwrap().guild), (9, 0));
     both.stop();
 }
 

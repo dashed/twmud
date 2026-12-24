@@ -92,8 +92,7 @@ fn second_flag(g: &mut Source) -> u64 {
     }
 }
 
-/// What an effect or an item changes. No guild: only one item of the game gives one, and
-/// `numbers::the_own_guild_is_kept` has it.
+/// What an effect or an item changes.
 fn change(g: &mut Source) -> Change {
     if g.bool_with(0.05) {
         // Enough to be stronger than 18, where each step has a percent.
@@ -112,7 +111,6 @@ fn change(g: &mut Source) -> Change {
         On::Affected => first_flag(g) as i64,
         On::More => second_flag(g) as i64,
         On::Resistant | On::Immune | On::Susceptible => 1 << g.int(0..4u32),
-        On::Guild => return Change::default(),
         _ => g.int(-3..=3i64),
     };
     let flags = match On::of(on) {
