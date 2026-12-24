@@ -13,7 +13,7 @@ use super::working::{
     show, show_actor,
 };
 use crate::class::Class;
-use crate::effects::change::Change;
+use crate::effects::change::{Change, Flags};
 use crate::effects::lasting::{Effect, Joining, Lasts};
 use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill, Stun};
@@ -73,6 +73,13 @@ pub enum If {
     ByLevel(Who),
     /// A song needs an instrument, and the caster has none that anybody can play. They have read so.
     NoInstrument,
+    Rides(Who),
+    /// They are hungry or thirsty, or have drunk too much.
+    Needy(Who),
+    /// They have less movement left than this.
+    Tired(Who, i16),
+    /// Whom they fight is not in this room any more.
+    Escaped(Who),
 }
 
 /// How a potion differs from the same spell when it is cast.
@@ -132,6 +139,14 @@ pub enum Step {
     Poison,
     /// No thing that they wear or carry is cursed any more.
     Purify,
+    /// They have this flag from now on, and no effect that could end gives it.
+    Sets(Who, AffectFlags),
+    /// They have it no more, whatever gives it.
+    Clears(Who, AffectFlags),
+    /// The actor sits down to rest.
+    Rests,
+    /// It takes so much of the actor's movement.
+    Tires(i32),
 }
 
 /// Something that somebody is under from now on.
@@ -173,7 +188,7 @@ pub enum By {
 }
 
 /// `APPLY_*` in structs.h.
-mod on {
+pub(crate) mod on {
     pub const NOTHING: i8 = 0;
     pub const STRENGTH: i8 = 1;
     pub const ARMOR: i8 = 17;
@@ -192,7 +207,7 @@ mod on {
 
 const NOBODY_ELSE: By = By::Level(|_| 0);
 
-const GIFT: Gift = Gift {
+pub(crate) const GIFT: Gift = Gift {
     to: Who::Target,
     of: None,
     on: on::NOTHING,
@@ -203,12 +218,12 @@ const GIFT: Gift = Gift {
     is_another: false,
 };
 
-const fn tell(who: Who, text: &'static str) -> Step {
+pub(crate) const fn tell(who: Who, text: &'static str) -> Step {
     Step::Tell(who, text)
 }
 
 /// Whoever does not see them reads nothing.
-const fn seen(of: Who, text: &'static str) -> Step {
+pub(crate) const fn seen(of: Who, text: &'static str) -> Step {
     Step::Around {
         of,
         text,
@@ -233,14 +248,14 @@ const fn finds(text: &'static str) -> Step {
     }
 }
 
-const fn affected(flags: AffectFlags) -> Gift {
+pub(crate) const fn affected(flags: AffectFlags) -> Gift {
     Gift {
         flags: flags.0 as i64,
         ..GIFT
     }
 }
 
-const fn more(flags: MoreAffectFlags) -> Gift {
+pub(crate) const fn more(flags: MoreAffectFlags) -> Gift {
     Gift {
         on: on::MORE_FLAGS,
         flags: flags.0 as i64,
@@ -1426,6 +1441,39 @@ pub(super) fn carry_out(
     let _: Goes = go_through(stage, &both, gives.potion, gives.steps);
 }
 
+/// Whether these only say something, whatever is so.
+pub(crate) const fn change_nothing(steps: &[Step]) -> bool {
+    let mut place = 0;
+    while place < steps.len() {
+        let says = match &steps[place] {
+            Step::When(_, steps) | Step::Stop(_, steps) | Step::All(steps) => change_nothing(steps),
+            Step::Needs(_)
+            | Step::Tell(..)
+            | Step::Show(..)
+            | Step::Feels(..)
+            | Step::Around { .. }
+            | Step::Between { .. } => true,
+            _ => false,
+        };
+        if !says {
+            return false;
+        }
+        place += 1;
+    }
+    true
+}
+
+/// Some of the steps of a skill. False if one of them ends it.
+pub(crate) fn go_on(
+    stage: &mut impl Magic,
+    working: Working,
+    target: CharacterId,
+    steps: &[Step],
+) -> bool {
+    let both = Both::new(working, target, Potion::Same);
+    go_through(stage, &both, Potion::Same, steps) == Goes::On
+}
+
 fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
     let world = stage.world();
     let flags = |who| world.flags_of(both.who(who)).unwrap_or_default();
@@ -1464,6 +1512,19 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         }
         If::Unlucky(one_in) => stage.random().number(1, one_in) != 1,
         If::NoInstrument => !has_instrument(stage, both.working.caster),
+        If::Rides(who) => world.mount(both.who(who)).is_some(),
+        If::Needy(who) => world.character(both.who(who)).is_some_and(|one| {
+            let now = one.about().conditions;
+            now.full == 0 || now.thirst == 0 || now.drunk > 7
+        }),
+        If::Tired(who, least) => {
+            let one = world.character(both.who(who));
+            one.is_none_or(|one| one.energy().movement() < least)
+        }
+        If::Escaped(who) => {
+            let other = world.opponent(both.who(who));
+            other.is_some_and(|other| world.room_of(other) != world.room_of(both.who(who)))
+        }
     }
 }
 
@@ -1535,6 +1596,20 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         Step::Peace => stage.leaves_the_fight(both.target),
         Step::Hates => stage.hates(both.target, caster),
         Step::StrikesBack => stage.strikes_back(both.target, caster),
+        Step::Sets(who, flag) => {
+            if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
+                effects.set(Flags::affected(flag));
+            }
+        }
+        Step::Clears(who, flag) => {
+            if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
+                effects.clear(Flags::affected(flag));
+            }
+        }
+        Step::Rests => {
+            stage.world_mut().take_position(caster, Position::Resting);
+        }
+        Step::Tires(movement) => stage.world_mut().pay_movement(caster, movement),
     }
     Goes::On
 }

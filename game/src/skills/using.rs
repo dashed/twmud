@@ -51,7 +51,7 @@ use super::table::{Skill, Targets, Terms};
 use crate::class::Classes;
 use crate::commands::{Call, first_that_counts};
 use crate::random::Random;
-use crate::spells::target::{self, Around, Target};
+use crate::spells::target::{self, Around, NoTarget, Target};
 use crate::telling::{Connections, Line, Telling};
 use crate::world::live::CharacterId;
 
@@ -243,7 +243,8 @@ impl<'a> Able<'a> {
                 }
                 Line::Colored(b"$CrYour victim is no longer here.$CN\n\r")
             }
-            Ok(_) => unreachable!("{:?} is done to somebody", self.skill),
+            // The skill is for no person. No entry in the table of feats is like that.
+            Ok(_) => Line::Plain(NoTarget::Who.text().as_bytes()),
             Err(why) => Line::Plain(why.text().as_bytes()),
         };
         scene.tell(me, why);
@@ -256,16 +257,17 @@ impl<'a> Able<'a> {
         self.end(scene, trial, drawn)
     }
 
-    /// The same for a skill that draws before it looks at what keeps them from it. None if
-    /// something does and the draw went well, and then it has cost nothing.
+    /// The same for a skill that draws before it asks what keeps them from it, and asks only if the
+    /// draw went well. None if something does. Then it has cost nothing.
     pub fn draw_first<S: Scene>(
         self,
         scene: &mut S,
         trial: &Trial,
-        is_kept: bool,
+        is_kept: impl FnOnce(&mut S) -> bool,
     ) -> Option<Drawn> {
         let drawn = self.number(scene, trial.draw);
-        (drawn == Drawn::Badly || !is_kept).then(|| self.end(scene, trial, drawn))
+        let goes_on = drawn == Drawn::Badly || !is_kept(scene);
+        goes_on.then(|| self.end(scene, trial, drawn))
     }
 
     fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {

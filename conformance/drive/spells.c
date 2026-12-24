@@ -1,5 +1,6 @@
-/* What the spells of the server do: this program is linked with the server's own objects
- * (compile::driver) and has a scene of its own in which a spell goes off.
+/* What the spells and the skills of the server do: this program is linked with the server's own
+ * objects (compile::driver) and has a scene of its own in which a spell goes off, or somebody types
+ * a command for a skill.
  *
  * The functions of the spells and all that they reckon with are the server's: who is around, who
  * is saved, effects, the dice, and what everybody reads. What they ask the fight and the programs
@@ -36,11 +37,12 @@
  *                          strikes WHO WHOM, if they still can
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS (TYPE HOURS BY ON FLAGS MANA CASTER)...
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE (TYPE HOURS BY ON FLAGS MANA CASTER)...
  *                          thing FLAGS POISON
  *                          charge SPELL WHOM
  *                          drawn N
- *                        and an empty line. A text is in hexadecimal */
+ *                        and an empty line. A text is in hexadecimal
+ *   types LINE           the first one types this. The answer is the same */
 
 #define main server_main
 #include "main.c"
@@ -60,18 +62,23 @@
 #include "limits.h"
 #include "magicutils.h"
 #include "multiclass.h"
+#include "modify.h"
 #include "newsaves.h"
 #include "opinion.h"
+#include "parse.h"
 #include "periodic.h"
 #include "proto.h"
 #include "race.h"
 #include "recept.h"
+#include "skills.h"
+#include "spec.h"
 #include "spell_events.h"
 #include "spell_procs.h"
 #include "spell_util.h"
 #include "spells.h"
 #include "spelltab.h"
 #include "statistic.h"
+#include "track.h"
 #include "trap.h"
 #include "util_str.h"
 #include "utility.h"
@@ -276,6 +283,15 @@ void note_peace(struct char_data *ch, int room)
 #undef special_affect_type
 #undef specialaffects
 #undef attack_hit_type
+#define ban_list_element ban_list_element_for_skills
+#define special_affect_type special_affect_type_for_skills
+#define specialaffects specialaffects_for_skills
+#define attack_hit_type attack_hit_type_for_skills
+#include "skills.c"
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
 #undef send_to_char
 #undef send_to_char_formatted
 #undef act
@@ -383,6 +399,10 @@ static void be(struct person *one)
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
     else if (is_next("more")) AFF2_FLAGS(ch) = word();
     else if (is_next("mana")) GET_MANA(ch) = word();
+    else if (is_next("moves")) GET_MOVE(ch) = word();
+    else if (is_next("position")) GET_POS(ch) = word();
+    else if (is_next("conditions"))
+        for (int kind = 0; kind < 3; kind++) ch->specials.conditions[kind] = word();
     else if (is_next("follows")) {
         /* As add_follower does, and nobody reads it. */
         struct follow_type *one;
@@ -476,10 +496,11 @@ static void state(void)
 {
     for (int i = 0; i < persons; i++) {
         struct char_data *ch = person[i].ch;
-        printf("person %ld %d %lu %lu %lu %lu %d %d", (long)ch->in_room, GET_POS(ch),
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d", (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
-               IS_NPC(ch) ? (int)ch->fight_delay : (int)person[i].line.wait);
+               IS_NPC(ch) ? (int)ch->fight_delay : (int)person[i].line.wait,
+               (int)GET_MOVE(ch), GET_HIT(ch));
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d", af->type, af->duration, (long)af->modifier,
                    af->location, (long)af->bitvector, af->mana_cost, number_of(af->caster));
@@ -503,6 +524,16 @@ static void spell(void)
     state();
 }
 
+/* ---- A skill ---- */
+
+static void types(void)
+{
+    drawn = 0;
+    command_interpreter(person[0].ch, rest + 1, TRUE);
+    told();
+    state();
+}
+
 int main(void)
 {
     size_t size = 0;
@@ -518,12 +549,14 @@ int main(void)
     mob_index[0].virt = obj_index[0].virt = -1;
     top_of_world = FAR + 1;
     assign_spell_pointers();
+    assign_command_pointers();
     assign_max_race_attributes();
 
     while (getline(&request, &size, stdin) > 0) {
         request[strcspn(request, "\n")] = 0;
         rest = request;
         if (is_next("spell")) spell();
+        else if (is_next("types")) types();
         else if (is_next("may")) {
             for (int i = 0; i < persons; i++)
                 printf("%d ", can_pkill(person[0].ch, person[i].ch) != 0);
