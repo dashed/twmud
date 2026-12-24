@@ -1,0 +1,331 @@
+/* Who and what is where, as the C++ server has it: this program is linked with the server's own
+ * objects (compile::driver) and moves nobody and nothing itself. It has rooms, characters and
+ * items that it makes on request, and calls what the server's commands call: char_to_room,
+ * obj_from_obj, extract_char and so on.
+ *
+ * Its input is a request on each line, with numbers. Rooms count from 0, characters and items in
+ * the order in which they came; no number is given twice.
+ *
+ *   new FLAGS...            start again with so many rooms. 1: ROOM_DARK, 2: it is night there
+ *   character KIND ROOM     KIND 0 is a player whose line is gone, 1 a monster. ROOM -1 is none
+ *   item WEIGHT TYPE V2 [ON BY]...   its value[2] says how long a light burns; its effects
+ *   flags C BITS            AFF_FLAGS, as a spell or the file of monsters sets them
+ *   go C ROOM               char_from_room, if they are in one, and char_to_room; -1: only the first
+ *   put I room|carried|inside N      out of where it is, by the function for that, and in there
+ *   put I worn N SLOT       with equip_char
+ *   put I nowhere 0
+ *   weigh I BY              weight_change_object
+ *   used I                  extract_obj
+ *   dissolve I              ObjFromCorpse: what is in it stays where it was
+ *   drop C ROOM             StuffToRoom
+ *   gone C                  extract_char
+ *   follow C LEADER         add_follower
+ *   stop C                  stop_follower
+ *   mount C MOUNT           what do_mount does when it works
+ *   dismount C              Dismount
+ *
+ * It answers each with all there is, as JSON on a line: every pointer from both of its ends, and
+ * every number that the server keeps besides. It checks none of it, and nothing that a request asks
+ * for: whether it makes sense is up to whoever asks, as it is up to the callers in the server. */
+
+#define main server_main
+#include "main.c"
+#undef main
+
+#include "act.h"
+#include "handler.h"
+#include "race.h"
+#include "spell_util.h"
+#include "utility.h"
+
+extern struct room_data *room_db[];
+extern struct index_data *mob_index, *obj_index;
+extern int top_of_mobt, top_of_objt;
+extern struct zone_data *zone_table;
+extern array_t character_list, object_list;
+struct obj_data *create_object(void);
+void ObjFromCorpse(struct obj_data *c);
+void StuffToRoom(struct char_data *ch, room_num in_room);
+void weight_change_object(struct obj_data *obj, int weight);
+
+enum { MOST = 4096, FIRST_ROOM = 3001 };
+
+static int rooms, characters, items;
+static struct char_data *who[MOST];
+static struct obj_data *what[MOST];
+
+static long number(void)
+{
+    char *word = strtok(0, " \n");
+    if (!word) {
+        fprintf(stderr, "a number is missing\n");
+        exit(2);
+    }
+    return atol(word);
+}
+
+/* ---- What there is ---- */
+
+/* The server frees what is gone, so only its lists say who still is there. */
+static bool is_in(array_t *list, void *thing)
+{
+    for (int i = list->first; i < list->last; i++)
+        if (thing && list->elements[i] == thing) return true;
+    return false;
+}
+
+static void forget_the_gone(void)
+{
+    for (int i = 0; i < characters; i++)
+        if (!is_in(&character_list, who[i])) who[i] = 0;
+    for (int i = 0; i < items; i++)
+        if (!is_in(&object_list, what[i])) what[i] = 0;
+}
+
+/* -1 is none. Whoever is gone and still pointed to is -2. */
+static int character(struct char_data *ch)
+{
+    if (!ch) return -1;
+    for (int i = 0; i < characters; i++)
+        if (who[i] == ch) return i;
+    return -2;
+}
+
+static int item(struct obj_data *obj)
+{
+    if (!obj) return -1;
+    for (int i = 0; i < items; i++)
+        if (what[i] == obj) return i;
+    return -2;
+}
+
+static long room(room_num number) { return number == NOWHERE ? -1 : number - FIRST_ROOM; }
+
+static void list_items(const char *name, struct obj_data *first)
+{
+    int length = 0;
+    printf(",\"%s\":[", name);
+    for (; first && length < MOST; first = first->next_content) {
+        int n = item(first);
+        printf(length++ ? ",%d" : "%d", n);
+        if (n == -2) break; /* and what comes after is not to be read */
+    }
+    putchar(']');
+}
+
+static void everything(void)
+{
+    int length;
+
+    printf("{\"rooms\":[");
+    for (int r = 0; r < rooms; r++) {
+        struct room_data *rp = room_db[FIRST_ROOM + r];
+        printf(r ? ",{\"people\":[" : "{\"people\":[");
+        length = 0;
+        for (struct char_data *ch = rp->people; ch && length < MOST; ch = ch->next_in_room) {
+            int n = character(ch);
+            printf(length++ ? ",%d" : "%d", n);
+            if (n == -2) break;
+        }
+        putchar(']');
+        list_items("items", rp->contents);
+        /* what the macros say that most of the server asks */
+        printf(",\"dark\":%s,\"bright\":%s}", IS_DARK(rp) ? "true" : "false",
+               IS_LIGHT(rp) ? "true" : "false");
+    }
+    printf("],\"characters\":{");
+    length = 0;
+    for (int c = 0; c < characters; c++) {
+        struct char_data *ch = who[c];
+        int worn = 0;
+        if (!ch) continue;
+        printf(length++ ? ",\"%d\":{" : "\"%d\":{", c);
+        printf("\"room\":%ld", room(ch->in_room));
+        list_items("carried", ch->carrying);
+        printf(",\"worn\":[");
+        for (int slot = 0; slot < MAX_WEAR; slot++)
+            if (ch->equipment[slot])
+                printf(worn++ ? ",[%d,%d]" : "[%d,%d]", slot, item(ch->equipment[slot]));
+        printf("],\"weight\":%d,\"count\":%d,\"leader\":%d,\"followers\":[", IS_CARRYING_W(ch),
+               IS_CARRYING_N(ch), character(ch->master));
+        worn = 0;
+        for (struct follow_type *f = ch->followers; f; f = f->next)
+            printf(worn++ ? ",%d" : "%d", character(f->follower));
+        printf("],\"mount\":%d,\"rider\":%d,\"flags\":%lu,\"armor\":%d,\"hitroll\":%d,"
+               "\"position\":%d}", character(MOUNTED(ch)), character(RIDDEN(ch)), AFF_FLAGS(ch),
+               GET_AC(ch), GET_HITROLL(ch), GET_POS(ch));
+    }
+    printf("},\"items\":{");
+    length = 0;
+    for (int i = 0; i < items; i++) {
+        struct obj_data *obj = what[i];
+        if (!obj) continue;
+        printf(length++ ? ",\"%d\":{" : "\"%d\":{", i);
+        printf("\"room\":%ld,\"carried_by\":%d,\"worn_by\":%d,\"slot\":%d,\"inside\":%d",
+               room(obj->in_room), character(obj->carried_by), character(obj->equipped_by),
+               obj->eq_pos, item(obj->in_obj));
+        list_items("items", obj->contains);
+        printf(",\"own_weight\":%d,\"weight\":%d,\"effects\":[", obj->obj_flags.weight,
+               GET_OBJ_WEIGHT(obj));
+        for (int j = 0; j < MAX_OBJ_AFFECT; j++)
+            printf(j ? ",[%d,%ld]" : "[%d,%ld]", obj->affected[j].location,
+                   (long)obj->affected[j].modifier);
+        printf("]}");
+    }
+    printf("}}\n");
+}
+
+/* ---- The requests ---- */
+
+static void begin_again(void)
+{
+    /* Nothing of the last time is given back: the server's own lists may be what is broken. */
+    character_list.first = character_list.last = 0;
+    object_list.first = object_list.last = 0;
+    rooms = characters = items = 0;
+    for (char *word; (word = strtok(0, " \n")); rooms++) {
+        struct room_data *rp = room_db[FIRST_ROOM + rooms];
+        if (!rp) {
+            CREATE(rp, struct room_data, 1);
+            room_db[FIRST_ROOM + rooms] = rp;
+        }
+        memset(rp, 0, sizeof *rp);
+        rp->number = FIRST_ROOM + rooms;
+        rp->name = strdup("A room");
+        rp->room_flags = atol(word) & 1 ? DARK : 0;
+        rp->dark = (atol(word) & 2) != 0;
+    }
+    top_of_world = FIRST_ROOM + rooms;
+}
+
+static void new_character(void)
+{
+    struct char_data *ch;
+    long kind = number(), where = number();
+
+    CREATE(ch, struct char_data, 1);
+    clear_char(ch);
+    ch->player.name = ss_make("somebody");
+    ch->player.short_descr = ss_make("somebody");
+    ch->nr = kind ? 1 : -1;
+    if (kind) ch->specials.mob_act = ACT_ISNPC;
+    if (kind) mob_index[1].number++;
+    ch->abilities.str = ch->abilities.dex = 12;
+    GET_RACE(ch) = RACE_HUMAN;
+    GET_HIT(ch) = ch->points.max_hit = 100;
+    ch->specials.damnodice = ch->specials.damsizedice = 1;
+    array_insert(&character_list, ch);
+    who[characters++] = ch;
+    if (where >= 0) char_to_room(ch, FIRST_ROOM + where);
+}
+
+static void new_item(void)
+{
+    struct obj_data *obj = create_object();
+    char *word;
+
+    /* what parse_object makes of the numbers of a file */
+    obj->item_number = -1;
+    obj->in_room = NOWHERE;
+    obj->eq_pos = -1;
+    obj->name = ss_make("thing");
+    obj->short_description = ss_make("a thing");
+    obj->description = ss_make("A thing is here.");
+    obj->obj_flags.weight = number();
+    obj->obj_flags.type_flag = number();
+    obj->obj_flags.value[2] = number();
+    for (int j = 0; j < MAX_OBJ_AFFECT && (word = strtok(0, " \n")); j++) {
+        obj->affected[j].location = atol(word);
+        obj->affected[j].modifier = number();
+    }
+    array_insert(&object_list, obj); /* as make_object does */
+    what[items++] = obj;
+}
+
+/* The way out of each place that the commands take: get, drop, remove, get from a bag. */
+static void take_out(struct obj_data *obj)
+{
+    if (obj->in_room != NOWHERE) obj_from_room(obj);
+    else if (obj->carried_by) obj_from_char(obj);
+    else if (obj->equipped_by) unequip_char(obj->equipped_by, obj->eq_pos);
+    else if (obj->in_obj) obj_from_obj(obj);
+}
+
+static void put(void)
+{
+    struct obj_data *obj = what[number()];
+    char *place = strtok(0, " \n");
+    long n = number();
+
+    take_out(obj);
+    if (!strcmp(place, "room")) obj_to_room(obj, FIRST_ROOM + n);
+    else if (!strcmp(place, "carried")) obj_to_char(obj, who[n]);
+    else if (!strcmp(place, "inside")) obj_to_obj(obj, what[n]);
+    else if (!strcmp(place, "worn")) equip_char(who[n], obj, number());
+}
+
+static bool obey(char *kind)
+{
+    if (!strcmp(kind, "new")) begin_again();
+    else if (!strcmp(kind, "character")) new_character();
+    else if (!strcmp(kind, "item")) new_item();
+    else if (!strcmp(kind, "put")) put();
+    else if (!strcmp(kind, "flags")) {
+        struct char_data *ch = who[number()];
+        AFF_FLAGS(ch) = number();
+    } else if (!strcmp(kind, "go")) {
+        struct char_data *ch = who[number()];
+        long where = number();
+        if (ch->in_room != NOWHERE) char_from_room(ch);
+        if (where >= 0) char_to_room(ch, FIRST_ROOM + where);
+    } else if (!strcmp(kind, "weigh")) {
+        struct obj_data *obj = what[number()];
+        weight_change_object(obj, number());
+    } else if (!strcmp(kind, "used")) extract_obj(what[number()]);
+    else if (!strcmp(kind, "dissolve")) ObjFromCorpse(what[number()]);
+    else if (!strcmp(kind, "drop")) {
+        struct char_data *ch = who[number()];
+        StuffToRoom(ch, FIRST_ROOM + number());
+    } else if (!strcmp(kind, "gone")) extract_char(who[number()]);
+    else if (!strcmp(kind, "follow")) {
+        struct char_data *ch = who[number()];
+        add_follower(ch, who[number()], 0);
+    } else if (!strcmp(kind, "stop")) stop_follower(who[number()]);
+    else if (!strcmp(kind, "mount")) {
+        struct char_data *ch = who[number()], *mount = who[number()];
+        MOUNTED(ch) = mount;
+        RIDDEN(mount) = ch;
+        GET_POS(ch) = POSITION_MOUNTED;
+    } else if (!strcmp(kind, "dismount")) {
+        struct char_data *ch = who[number()];
+        Dismount(ch, MOUNTED(ch), POSITION_STANDING);
+    } else return false;
+    return true;
+}
+
+int main(void)
+{
+    char *request = 0;
+    size_t size = 0;
+
+    list_init(&descriptor_list, 0);
+    array_init(&character_list, 1, 1);
+    array_init(&object_list, 1, 1);
+    CREATE(mob_index, struct index_data, 2);
+    CREATE(obj_index, struct index_data, 2);
+    top_of_mobt = top_of_objt = 1;
+    CREATE(zone_table, struct zone_data, 1);
+
+    while (getline(&request, &size, stdin) > 0) {
+        char *kind = strtok(request, " \n");
+        if (!kind || !obey(kind)) {
+            fprintf(stderr, "no such request: %s\n", kind ? kind : "");
+            return 2;
+        }
+        if (characters == MOST || items == MOST) return 3;
+        forget_the_gone();
+        everything();
+        fflush(stdout);
+    }
+    return 0;
+}

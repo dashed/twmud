@@ -9,6 +9,7 @@ pub mod evidence;
 pub mod fileops;
 pub mod inventory;
 pub mod lockstep;
+pub mod places;
 pub mod playable;
 pub mod position;
 pub mod program_list;

@@ -1,0 +1,194 @@
+Work out the light of a room from who is there.
+
+A room counted the lights in it, and the count went wrong. The torch that a
+zone gives a monster and an item with continual light that somebody put on
+were not counted, but taken off when whoever had them left. So a room went
+dark although somebody still had a lantern, and one whose light had burned
+out in the room left it lit. After continual darkness had left, the torches
+that it had taken in stayed out until their bearers came in again. Now
+nothing is counted: is_lit looks at who is there. Continual darkness takes in
+the light of all who came before it, as it did. What is worn or taken off in
+the room, or burns out there, counts at once.
+
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+index 1f03642..39c9e90 100755
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -755,16 +755,7 @@ void wear(struct char_data *ch, struct obj_data *obj_object, int keyword)
+     else if(!StrCanHold(obj_object, ch))
+       send_to_char("It is too heavy for you to use.\n\r",ch);
+     else
+-    {
+-      if (obj_object->obj_flags.type_flag == ITEM_LIGHT &&
+-	  obj_object->obj_flags.value[2])
+-      {
+-	if (real_roomp(ch->in_room)->light < 0)
+-	  real_roomp(ch->in_room)->light=0; 
+-	real_roomp(ch->in_room)->light++;
+-      }
+       goto equip;
+-    }
+     break;
+     
+   case WEAR_FINGER_R:
+@@ -1276,15 +1267,6 @@ int remove_equip(struct char_data* ch, int index, int verbose)
+   
+     obj_to_char(unequip_char(ch, index), ch);
+ 	  
+-    if (index == WEAR_LIGHT &&
+-	obj_object->obj_flags.type_flag == ITEM_LIGHT &&
+-	obj_object->obj_flags.value[2])
+-    {
+-      if(real_roomp(ch->in_room)->light < 0)
+-	real_roomp(ch->in_room)->light=0;
+-      real_roomp(ch->in_room)->light--;
+-    }
+-
+     if(verbose)
+     {
+ 	act("You stop using $p.",FALSE,ch,obj_object,0,TO_CHAR);
+diff --git a/src/db.relate.c b/src/db.relate.c
+index 7a5c85c..2d1aaef 100755
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -211,6 +211,30 @@ struct obj_data *unequip_char(struct char_data *ch, int pos)
+ }
+ 
+ 
++/* Whether somebody gives light to the room.  Continual darkness takes in
++   the light of all who were there before it; people has the last to come
++   first. */
++int is_lit(struct room_data* room)
++{
++    struct char_data* ch;
++    struct obj_data* obj;
++
++    for(ch = room->people ; ch ; ch = ch->next_in_room)
++    {
++	if(IS_AFFECTED(ch, AFF_CONTINUAL_DARK))
++	    return FALSE;
++
++	obj = ch->equipment[WEAR_LIGHT];
++	if(IS_AFFECTED(ch, AFF_CONTINUAL_LIGHT) ||
++	   (obj && GET_ITEM_TYPE(obj) == ITEM_LIGHT &&
++	    obj->obj_flags.value[2]))
++	    return TRUE;
++    }
++
++    return FALSE;
++}
++
++
+ /* move a player out of a room */
+ void char_from_room(struct char_data *ch)
+ {
+@@ -231,23 +255,6 @@ void char_from_room(struct char_data *ch)
+ 	return;
+     }
+   
+-    if (ch->equipment[WEAR_LIGHT])
+-	if (ch->equipment[WEAR_LIGHT]->obj_flags.type_flag == ITEM_LIGHT)
+-	    if (ch->equipment[WEAR_LIGHT]->obj_flags.value[2]) {
+-		/* Light is ON */
+-		rp->light--;
+-		if(rp->light < 0)
+-		    rp->light = 0;
+-	    }
+-
+-      
+-    if(IS_AFFECTED(ch, AFF_CONTINUAL_LIGHT))
+-    {
+-      rp->light--;
+-      if(rp->light < 0)
+-	rp->light=0;
+-    }
+- 
+     if (ch == rp->people)	/* head of list */
+ 	rp->people = ch->next_in_room;
+   
+@@ -504,12 +511,6 @@ void AffRoomContLight(struct char_data *ch, struct room_data *rp)
+       
+   if(killaffect)
+     KillAffectObjOnChar(ch, AFF_CONTINUAL_LIGHT);
+-  else if (rp)
+-  {
+-    if(rp->light < 0)
+-      rp->light=0;
+-    rp->light++;
+-  }
+ }
+ 
+ void AffRoomContDark(struct char_data *ch, struct room_data *rp)
+@@ -539,8 +540,6 @@ void AffRoomContDark(struct char_data *ch, struct room_data *rp)
+       
+   if(killaffect)
+     KillAffectObjOnChar(ch, AFF_CONTINUAL_DARK);
+-  else if(rp)
+-    rp->light=0;
+ }
+ 
+ /* place a character in a room */
+@@ -580,15 +579,6 @@ stat_log(buf,0);
+   rp->people = ch;
+   ch->in_room = room;
+   
+-  if (ch->equipment[WEAR_LIGHT])
+-    if (ch->equipment[WEAR_LIGHT]->obj_flags.type_flag == ITEM_LIGHT)
+-      if (ch->equipment[WEAR_LIGHT]->obj_flags.value[2]) {
+-	/* Light is ON */
+-	if(rp->light<0)
+-	  rp->light=0;
+-	rp->light++;
+-      }
+- 
+   if(IS_AFFECTED(ch, AFF_CONTINUAL_DARK))
+     AffRoomContDark(ch,rp);
+ 
+diff --git a/src/db.world.c b/src/db.world.c
+index 00707bb..7c36f7f 100755
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -192,7 +192,6 @@ int load_one_room(FILE *fl, struct room_data *rp)
+     rp->tele_event = 0;
+     
+     rp->funct = 0;
+-    rp->light = 0;		/* Zero light sources */
+    
+     rp->roomprogs2 = NULL;
+     
+diff --git a/src/structs.h b/src/structs.h
+index 60c151a..2f85297 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -561,7 +561,6 @@ struct room_data
+     struct extra_descr_data *ex_description; /* for examine/look        */
+     struct room_direction_data *dir_option[NUM_OF_DIRS]; /* Directions  */
+     long room_flags;		  /* DEATH,DARK ... etc                 */
+-    byte light;			  /* Number of lightsources in room     */
+     byte dark;
+     spec_proc_func funct;         /* special procedure                  */
+ 
+diff --git a/src/utils.h b/src/utils.h
+index 3436d1a..03ac3c0 100755
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -87,16 +87,11 @@ do { \
+ #define IS_AFFECTED(ch,skill)	(IS_SET(AFF_FLAGS(ch), (skill)))
+ #define IS_AFFECTED2(ch,skill)	(IS_SET(AFF2_FLAGS(ch), (skill)))
+ 
+-/*
+-#define IS_DARK(room)  ((real_roomp(room)->light<=0) && ((IS_SET(real_roomp(room)->room_flags, DARK)) || (real_roomp(room)->dark)))
+-
+-#define IS_LIGHT(room)  (real_roomp(room)->light>0 || (!IS_SET(real_roomp(room)->room_flags, DARK) || !real_roomp(room)->dark))
+-*/
++int is_lit(struct room_data* room);
+ 
+-/* faster version */
+-#define IS_DARK(room)  (((room)->light<=0) && ((IS_SET((room)->room_flags, DARK)) || ((room)->dark)))
++#define IS_DARK(room)  ((IS_SET((room)->room_flags, DARK) || (room)->dark) && !is_lit(room))
+ 
+-#define IS_LIGHT(room)  ((room)->light>0 || (!IS_SET((room)->room_flags, DARK) || !(room)->dark))
++#define IS_LIGHT(room)  (!IS_SET((room)->room_flags, DARK) || !(room)->dark || is_lit(room))
+ 
+ #define IS_TEMPLE(room) (IS_SET((room)->room_flags,TEMPLE))
+ 

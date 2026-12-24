@@ -22,6 +22,7 @@ mod inventory;
 mod login;
 mod passwords;
 mod patch;
+mod places;
 mod play;
 mod position;
 mod program_list;

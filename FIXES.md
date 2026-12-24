@@ -38,6 +38,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A player whom a god denied could log in again at once and play on, as long as the body was still in the game. One whom a god had deleted with `meteor` was back with everything once the game saved the body that was left behind. | Both stay away. | [0102](compat/0102-gods-verdicts.patch) |
 | A character whose name has one letter could not get a password: "Passwords don't match." came for ever. | It can. | [0103](compat/0103-dead-ends-at-login.patch) |
 | Choice 6 of the menu, another place to start from, told whoever had been auto-saved that it is only for those who have been auto-saved. | It works for them, and still not for those who have rented a room. | [0103](compat/0103-dead-ends-at-login.patch) |
+| A room counted the lights in it, and the count went wrong. It went dark although somebody there still had a burning lantern, when a monster with a torch or somebody with a glowing helmet left. After continual darkness had passed through, torches gave no light until their bearers came in again. | Whatever burns or glows on somebody in the room gives light, from when they put it on until it burns out or they leave. Continual darkness still takes in the light of all who came before it, and gives it back when it leaves. | [0104](compat/0104-light-of-a-room.patch) |
 
 ## Characters and items that could be lost
 

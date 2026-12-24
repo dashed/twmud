@@ -412,7 +412,6 @@ int main(int argc, char **argv)
     for (int i = 0; i <= OWNERS; i++) mob_index[i].virt = obj_index[i].virt = i;
     for (int i = 0; i < ROOMS; i++) {
         rooms[i].number = FIRST_ROOM + i;
-        rooms[i].light = 1;
         room_db[FIRST_ROOM + i] = &rooms[i];
     }
     top_of_world = FIRST_ROOM + ROOMS;
