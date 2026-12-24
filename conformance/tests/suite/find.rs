@@ -142,8 +142,9 @@ fn numbers_and_amounts_are_read_as_the_server_does() {
             ephyra::cover(ours.0 == what, what);
         }
         ephyra::cover(ours.0.parse::<u8>().is_ok(), "some");
-        // Nobody can type a space, with which scanf begins and ends a word.
-        if !word.iter().any(u8::is_ascii_whitespace) {
+        // Nobody can type what `scanf` begins and ends a word with. Rust has no name for all of it.
+        let is_space = |byte: &u8| matches!(byte, b' ' | b'\t'..=b'\r');
+        if !word.iter().any(is_space) {
             assert_eq!(ours, server.asked(&word));
         }
         let (number, name) = server.number(&word);
