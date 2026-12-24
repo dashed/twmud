@@ -52,10 +52,13 @@
  *   drain LEFT           what is left to them of LEFT mana after do_drain_mana
  *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
  *                        and the most that they can have
+ *   abilities KIND RACE STR ADD DEX CON INT WIS CHA
+ *                        what these count for a mortal (0), a god (1) or a monster (2) of this race
  *
- * The answer to all but the tables and the last four: "text BYTES" if they read something, "log
+ * The answer to all but the tables and the last five: "text BYTES" if they read something, "log
  * BYTES" for each line that the log got of an effect that wore off, a line with numbers and flags,
- * and one for each effect of the list, from its head on. Every answer ends with an empty line. */
+ * "counts" with the abilities as they count, and a line for each effect of the list, from its head
+ * on. Every answer ends with an empty line. */
 
 #define main server_main
 #include "main.c"
@@ -398,6 +401,13 @@ static void other_shape(void)
 
 /* ---- The answers ---- */
 
+/* The abilities as they count. */
+static void counts(struct char_data *ch)
+{
+    printf("counts %d %d %d %d %d %d %d %d\n", GET_STR(ch), GET_ADD(ch), GET_DEX(ch), GET_CON(ch),
+           GET_INT(ch), GET_WIS(ch), GET_CHA(ch), STRENGTH_APPLY_INDEX(ch));
+}
+
 static void state(void)
 {
     struct char_data *ch = hero;
@@ -414,6 +424,7 @@ static void state(void)
     printf(" %d %d %d", ch->specials.damnodice, ch->specials.damsizedice, shown_guild(ch));
     printf(" %lu %lu %u %u %u\n", (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
            (unsigned)ch->immune, (unsigned)ch->M_immune, (unsigned)ch->susc);
+    counts(ch);
     printf("skills");
     for (int i = 0; i < MAX_SKILLS; i++)
         if (ch->skills[i].learned) printf(" %d %d", i, ch->skills[i].learned);
@@ -455,6 +466,24 @@ static void tables(const char *what)
         }
         drawn = hero->M_immune = 0;
     }
+}
+
+/* The same for anybody. */
+static void abilities(void)
+{
+    static struct char_data who;
+    int kind = word();
+    who.player.trust = kind == 1 ? 9 : 0;
+    who.specials.mob_act = kind == 2 ? ACT_ISNPC : 0;
+    who.race = word();
+    who.abilities.str = word();
+    who.abilities.str_add = word();
+    who.abilities.dex = word();
+    who.abilities.con = word();
+    who.abilities.intel = word();
+    who.abilities.wis = word();
+    who.abilities.cha = word();
+    counts(&who);
 }
 
 /* Mana and movement. The other one knows every skill, and has mana for it. */
@@ -566,6 +595,7 @@ int main(int argc, char **argv)
         else if (!strcmp(what, "charge") || !strcmp(what, "gouge") || !strcmp(what, "drain") ||
                  !strcmp(what, "rest"))
             table = true, energy(what);
+        else if (!strcmp(what, "abilities")) table = true, abilities();
         else return 7;
         if (!table) state();
         putchar('\n');

@@ -25,6 +25,7 @@ use game::world::live::{
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
+use rules::abilities::{CutAbilities, Limit};
 
 use super::{Listed, State, numbers};
 use crate::places::{Lowest, MONSTER, definitions};
@@ -286,10 +287,12 @@ impl Rust {
     }
 
     /// They are somebody else now, who has these flags and nothing else.
-    fn begin_as(&mut self, own_flags: Flags, is_monster: bool) {
+    /// A player has a race here.
+    fn begin_as(&mut self, own_flags: Flags, race: Option<i16>) {
         assert_eq!(self.effects().list().len(), 0);
-        self.is_monster = is_monster;
+        self.is_monster = race.is_none();
         let mut left = self.leave();
+        left.who.traits.race = race.unwrap_or(0);
         left.own_flags = own_flags;
         self.enter(left, 0);
     }
@@ -551,8 +554,8 @@ impl Rust {
         self.text.clear();
         self.log.clear();
         match step {
-            Step::Player(race) => self.begin_as(race::flags(*race), false),
-            Step::Monster(own) => self.begin_as(*own, true),
+            Step::Player(race) => self.begin_as(race::flags(*race), Some(*race)),
+            Step::Monster(own) => self.begin_as(*own, None),
             Step::On(first, second) => {
                 let flags = Flags::affected(AffectFlags(*first))
                     .with(Flags::more(MoreAffectFlags(*second)));
@@ -746,6 +749,16 @@ impl Rust {
             self.world.numbers_of(self.who).expect("they are there"),
             skills,
         )
+    }
+
+    /// As they count. Nobody here is a god.
+    pub fn abilities(&self) -> CutAbilities {
+        let race = self.character().traits().race;
+        let limit = match self.is_monster {
+            true => Limit::GodOrMonster,
+            false => Limit::Mortal { race },
+        };
+        CutAbilities::of(&self.numbers().0, limit)
     }
 
     fn listed(&self, id: EffectId, effect: &Effect) -> Listed {

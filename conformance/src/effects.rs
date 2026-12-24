@@ -12,6 +12,7 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::template::Immunity;
 
 use crate::drive::{Program, numbers};
+use rules::abilities::CutAbilities;
 
 /// An effect that is in the list of a character.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +74,8 @@ pub struct State {
     pub log: Vec<String>,
     /// All that an effect can change, in the order in which the driver prints them.
     pub numbers: Vec<i64>,
+    /// The abilities as they count: see [`counted`].
+    pub counted: [u8; 8],
     /// `AFF_*`, `AFF2_*`, resistances, immunities and susceptibilities.
     pub flags: [u64; 5],
     /// What each skill has been learned to, for those that are not 0.
@@ -86,11 +89,31 @@ pub struct State {
 /// How many [`State::numbers`] there are.
 const NUMBERS: usize = 25;
 
+/// The abilities as they count, in the order in which the driver prints them.
+pub fn counted(who: &CutAbilities) -> [u8; 8] {
+    [
+        who.strength(),
+        who.strength_percent(),
+        who.dexterity(),
+        who.constitution(),
+        who.intelligence(),
+        who.wisdom(),
+        who.charisma(),
+        who.strength_step(),
+    ]
+}
+
 fn unhex(hex: &str) -> Vec<u8> {
     let digits = hex.strip_prefix('-').unwrap_or(hex).as_bytes().chunks(2);
     digits
         .map(|two| u8::from_str_radix(std::str::from_utf8(two).unwrap(), 16).unwrap())
         .collect()
+}
+
+/// What the driver says after `counts`.
+pub fn read_counted(line: &str) -> [u8; 8] {
+    let numbers: Vec<u8> = line.split(' ').map(|n| n.parse().unwrap()).collect();
+    numbers.try_into().unwrap()
 }
 
 impl State {
@@ -159,6 +182,7 @@ impl State {
                     let flags: Vec<u64> = flags.iter().map(|bits| bits.parse().unwrap()).collect();
                     state.flags = flags.try_into().unwrap();
                 }
+                "counts" => state.counted = read_counted(rest),
                 "skills" => {
                     let all = numbers(rest);
                     let skill = |two: &[i64]| (two[0] as usize, u8::try_from(two[1]).unwrap());

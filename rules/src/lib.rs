@@ -4,7 +4,8 @@
 //! it gets all that it depends on, and answers with a value. The server has it decide when it is
 //! built with `tw build --rules rust`, through `bridge/`, and by itself still uses its own. It must
 //! answer as the C++ function that it names does, which the tests in `conformance/` check by
-//! calling both, and by playing on both servers.
+//! calling both, and by playing on both servers. [`abilities`] is only for the server in Rust, and
+//! compared by calling both.
 //!
 //! A **core** owns something that must never be wrong: [`table`], [`handles`], [`within`] and
 //! [`effects`]. Its fields are private, so nothing goes around it. `game` gives it types and whatever
@@ -21,6 +22,7 @@
 
 extern crate alloc;
 
+pub mod abilities;
 pub mod effects;
 pub mod experience;
 pub mod flags;

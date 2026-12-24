@@ -90,7 +90,10 @@ impl World {
         }))
     }
 
-    /// The numbers that count for somebody now. None if they are gone.
+    /// The numbers of somebody now. None if they are gone.
+    ///
+    /// Their abilities are not cut yet to what their race can have. What asks how good somebody is
+    /// at something wants [`CutAbilities`](rules::abilities::CutAbilities).
     pub fn numbers_of(&self, character: CharacterId) -> Option<Numbers> {
         let causes = self.character(character)?.causes();
         let changes = causes.effects.changes(&self.worn_changes(character));
