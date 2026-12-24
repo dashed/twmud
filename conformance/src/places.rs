@@ -374,35 +374,39 @@ pub(crate) const MONSTER: MonsterNumber = MonsterNumber(1);
 pub(crate) fn definitions() -> &'static Definitions {
     static DEFINITIONS: OnceLock<Definitions> = OnceLock::new();
     DEFINITIONS.get_or_init(|| {
-        let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
-        let rooms: String = (1..=8).chain([1000]).map(room).collect();
-        let mut files = Files::default();
-        for (name, text) in [
-            (
-                "tinyworld.zon",
-                "#1\nTown~\n999 30 2\nS\n#2\nWood~\n1999 30 2\nS\n$~\n",
-            ),
-            ("tinyworld.wld", &format!("{rooms}$~\n")),
-            (
-                "tinyworld.mob",
-                "#1\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n$~\n",
-            ),
-            (
-                "tinyworld.obj",
-                "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n",
-            ),
-            ("tinyworld.shp", "$~\n"),
-            ("mobprogs/mobprog.ini", "1 none"),
-            ("progs/mobprog.ini", ""),
-            ("progs/objprog.ini", ""),
-            ("progs/roomprog.ini", ""),
-            ("progs/zoneprog.ini", ""),
-        ] {
-            files.insert(name, text.into());
-        }
-        let loaded = template::load(&files).unwrap_or_else(|e| panic!("{e}"));
-        loaded.definitions
+        definitions_with(
+            "#1\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n",
+        )
     })
+}
+
+/// The same with these kinds of monsters, as their file has them.
+pub(crate) fn definitions_with(monsters: &str) -> Definitions {
+    let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
+    let rooms: String = (1..=8).chain([1000]).map(room).collect();
+    let mut files = Files::default();
+    for (name, text) in [
+        (
+            "tinyworld.zon",
+            "#1\nTown~\n999 30 2\nS\n#2\nWood~\n1999 30 2\nS\n$~\n",
+        ),
+        ("tinyworld.wld", &format!("{rooms}$~\n")),
+        ("tinyworld.mob", &format!("{monsters}$~\n")),
+        (
+            "tinyworld.obj",
+            "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n",
+        ),
+        ("tinyworld.shp", "$~\n"),
+        ("mobprogs/mobprog.ini", "1 none"),
+        ("progs/mobprog.ini", ""),
+        ("progs/objprog.ini", ""),
+        ("progs/roomprog.ini", ""),
+        ("progs/zoneprog.ini", ""),
+    ] {
+        files.insert(name, text.into());
+    }
+    let loaded = template::load(&files).unwrap_or_else(|e| panic!("{e}"));
+    loaded.definitions
 }
 
 /// Always the lowest number.
@@ -423,7 +427,7 @@ impl Random for Lowest {
 }
 
 /// They have just these flags, whatever gives them others.
-fn set_flags(world: &mut World, who: CharacterId, flags: AffectFlags) {
+pub(crate) fn set_flags(world: &mut World, who: CharacterId, flags: AffectFlags) {
     let mut effects = world.effects_mut(who).expect("somebody");
     effects.clear(Flags::affected(AffectFlags(u64::MAX)));
     effects.set(Flags::affected(flags));

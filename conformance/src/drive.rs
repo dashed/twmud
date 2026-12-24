@@ -57,6 +57,17 @@ impl Program {
     pub fn tell(&mut self, command: &str) {
         assert_eq!(self.ask(command), "done", "{command:?}");
     }
+
+    /// Many of these, without a wait after each. Together they have to fit into a pipe.
+    pub fn tell_all(&mut self, commands: &[String]) {
+        let mut text = commands.join("\n");
+        text.push('\n');
+        assert!(text.len() < 60_000, "{} bytes", text.len());
+        self.input.write_all(text.as_bytes()).unwrap();
+        for command in commands {
+            assert_eq!(self.line(command), "done", "{command:?}");
+        }
+    }
 }
 
 impl Drop for Program {

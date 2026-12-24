@@ -19,6 +19,7 @@ mod commands;
 mod compare;
 mod effects;
 mod evidence;
+mod find;
 mod game;
 mod gmcp;
 mod inventory;
