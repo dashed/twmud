@@ -56,10 +56,16 @@
  *                        has who had HAD, and the most that this one can have
  *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
  *                        and the most that they can have
+ *   another HIT MOST THERE YEARS MANA MOVEMENT ALIGNMENT DRUNK FULL THIRST GOLD LOSES FIGHTS FOUGHT
+ *                        they have these numbers, and are so many years old. They go into a body that
+ *                        can have THERE hit points, as polymorph does it. It loses so many percent of
+ *                        its life, fights the other one and is fought by them, or not, and goes back
+ *                        (do_return). For the new body, and then for the old one: hit points, mana,
+ *                        movement, alignment, the three conditions, gold, and the two of the fight
  *   abilities KIND RACE STR ADD DEX CON INT WIS CHA
  *                        what these count for a mortal (0), a god (1) or a monster (2) of this race
  *
- * The answer to all but the tables and the last five: "text BYTES" if they read something, "log
+ * The answer to all but the tables and the last six: "text BYTES" if they read something, "log
  * BYTES" for each line that the log got of an effect that wore off, a line with numbers and flags,
  * "counts" with the abilities as they count, and a line for each effect of the list, from its head
  * on. Every answer ends with an empty line. */
@@ -106,6 +112,9 @@ void charge_mana(struct char_data *ch, int skill, int success);
 void TrapSleep(struct char_data *v);
 void SwitchStuff(struct char_data *giver, struct char_data *taker);
 void stop_follower(struct char_data *ch);
+void push_character(struct char_data *ch, struct char_data *new_ch);
+void becomes_a_shape(struct char_data *ch);
+void do_return(struct char_data *ch, char *argument, int cmd);
 void add_follower(struct char_data *ch, struct char_data *leader, int stealth);
 void MakeCharmed(struct char_data *caster, struct char_data *victim, int level, int spell_type,
                  int bonus);
@@ -522,6 +531,51 @@ static void energy(const char *what)
     }
 }
 
+static void theirs(struct char_data *who)
+{
+    printf("%d %d %d %d ", GET_HIT(who), GET_MANA(who), GET_MOVE(who), GET_ALIGNMENT(who));
+    printf("%d %d %d ", GET_COND(who, DRUNK), GET_COND(who, FULL), GET_COND(who, THIRST));
+    printf("%d %d %d\n", GET_GOLD(who), who->specials.fighting == other,
+           other->specials.fighting == who);
+}
+
+static void another_body(void)
+{
+    char nothing[] = "";
+    struct char_data *shape = somebody("Shape");
+
+    shape->specials.mob_act = ACT_ISNPC;
+    shape->nr = 1;
+    mob_index[1].number = 1;
+    GET_HIT(hero) = word();
+    hero->points.max_hit = word();
+    shape->points.max_hit = word();
+    hero->player.time.birth = time(0) - word() * SECS_PER_MUD_YEAR;
+    GET_MANA(hero) = word();
+    GET_MOVE(hero) = word();
+    GET_ALIGNMENT(hero) = word();
+    GET_COND(hero, DRUNK) = word();
+    GET_COND(hero, FULL) = word();
+    GET_COND(hero, THIRST) = word();
+    GET_GOLD(hero) = word();
+
+    char_to_room(shape, HERE);
+    SwitchStuff(hero, shape);
+    char_from_room(hero);
+    char_to_room(hero, ELSEWHERE);
+    push_character(hero, shape);
+    becomes_a_shape(shape);
+    theirs(shape);
+
+    GET_HIT(shape) -= GET_HIT(shape) * word() / 100;
+    if (word()) set_fighting(shape, other);
+    if (word()) set_fighting(other, shape);
+    do_return(shape, nothing, 0);
+    theirs(hero);
+    if (hero->specials.fighting) stop_fighting(hero);
+    if (other->specials.fighting) stop_fighting(other);
+}
+
 int main(int argc, char **argv)
 {
     char *request = 0;
@@ -603,6 +657,7 @@ int main(int argc, char **argv)
                  !strcmp(what, "rest"))
             table = true, energy(what);
         else if (!strcmp(what, "abilities")) table = true, abilities();
+        else if (!strcmp(what, "another")) table = true, another_body();
         else return 7;
         if (!table) state();
         putchar('\n');

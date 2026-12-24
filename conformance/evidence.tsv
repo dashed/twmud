@@ -1002,6 +1002,7 @@ bodies	model	spec/bodies.spock	bug_takes_a_body_without_a_link	invariant(Bodies:
 bodies	model	spec/bodies.spock	bug_takes_a_second_shape	invariant(Bodies::one_in_one)	any
 bodies	model	spec/bodies.spock	bug_the_god_goes_with_the_monster	step_property(Bodies::nobody_else_goes)	any
 bodies	model	spec/bodies.spock	bug_a_copy_stays	invariant(Bodies::theirs_is_in_one_place)	any
+bodies	live	suite	effects::bodies::a_body_has_what_the_other_one_had	ok	any
 bodies	live	suite	shapes::a_borrowed_monster_ends_without_the_god	ok	any
 bodies	live	suite	shapes::a_charm_ends_with_the_shape	ok	any
 bodies	live	suite	shapes::a_save_in_another_body_is_the_same	ok	any
@@ -1011,6 +1012,7 @@ bodies	live	suite	shapes::a_shifter_without_a_link_has_one_shape	ok	any
 bodies	live	suite	shapes::both_are_in_the_bodies_that_the_spec_says	ok	any
 bodies	live	suite	shapes::nobody_comes_out_of_a_shape_in_company	ok	any
 bodies	live	suite	shapes::nobody_gets_into_the_shape_of_a_player	ok	any
+bodies	live	suite	shapes::whoever_dies_in_a_shape_dies_as_in_their_own_body	ok	any
 bodies	live	suite	shapes::whoever_is_ended_in_the_store_leaves_the_game	ok	any
 bodies	live	suite	shapes::whoever_is_ended_while_they_are_away_leaves_the_game	ok	any
 bodies	refused	doc-tests of game	world::live::bodies - compile fail #1	ok	any

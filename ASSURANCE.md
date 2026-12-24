@@ -367,7 +367,9 @@ player who goes on changing, and may promise this and no more:
   one in it, no shape is empty, and what is theirs is in one place. Both servers driven by it, with
   deaths, purges, lost links and logins. That what is put into a body leaves the other one, by the
   proofs of `rules::within` (A3). In the whole C++ server, a save in another shape is the same byte for
-  byte, also when the server crashes.
+  byte, also when the server crashes, and whoever dies in one leaves the same corpse and the same
+  save as in their own body. How much of their life goes along, their strength, gold and fights, are
+  those of the C++ functions in 4,000 generated cases.
 - **Missing:** a proof of `game::world::live` itself. Its parts are proved, and that a change of body
   uses them all is shown by the tests.
 

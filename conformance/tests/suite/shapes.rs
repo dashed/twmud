@@ -2,6 +2,7 @@
 //! server, and for the scenes of other tests.
 
 use std::fs;
+use std::path::PathBuf;
 
 use conformance::compile::{self, Build};
 use conformance::effects::rust::somebody;
@@ -96,6 +97,10 @@ pub fn waits(characters: &[Character], who: usize) -> bool {
 const ROOM: u32 = 1531;
 const STORE: u32 = 3;
 const HORSE: u32 = 3667;
+/// Where the corpses of players are taken.
+const MORGUE: u32 = 3032;
+/// A long sword.
+const SWORD: u32 = 3022;
 /// Nobody but polymorph makes this kind of wolf.
 const WOLF: u32 = 60;
 
@@ -162,11 +167,62 @@ impl Play {
         (counted.parse().unwrap(), there.parse().unwrap())
     }
 
+    /// The file with what is kept of the other one.
+    fn save(&self) -> PathBuf {
+        self.0.lib().join("players.d/m").join(OTHER)
+    }
+
+    /// Whether they still have a link.
+    fn is_linked(&mut self, client: u32) -> bool {
+        self.0.see("see").clients.contains_key(&client)
+    }
+
     fn end(self) {
         let mut reports = self.0.sanitizer_reports();
         reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
         assert_eq!(reports, Vec::<String>::new());
         self.0.end();
+    }
+}
+
+/// Whoever dies in the shape of a wolf, or falls into a trap as one, leaves the same corpse, the same
+/// things in it or on the floor, and the same save as in their own body.
+#[test]
+fn whoever_dies_in_a_shape_dies_as_in_their_own_body() {
+    for way in ["die", "kill", "trap"] {
+        let [own, shape] = [OTHER, "wolf"].map(|dies| {
+            let mut play = Play::new(0);
+            play.see(&format!("set {OTHER} gold 777"));
+            play.see(&format!("give {OTHER} {SWORD}"));
+            // The first time costs mana.
+            play.see(&format!("shape {OTHER} {WOLF}"));
+            play.does(OTHER, "return");
+            if dies != OTHER {
+                play.see(&format!("comes {dies} {WOLF} {ROOM}"));
+                play.see(&format!("becomes {OTHER} {dies}"));
+            }
+            play.see(&format!("ends {dies} {way}"));
+            play.see("pulse");
+            let save = Save::decode(&fs::read(play.save()).unwrap()).expect("a whole save");
+            // Whoever falls into a trap leaves things on the floor, and the others a corpse.
+            let look = [ROOM, MORGUE].map(|room| {
+                play.see(&format!("place {GOD} {room}"));
+                ["look", "look in corpse"].map(|line| {
+                    let seen = play.does(GOD, line);
+                    // By chance the head of the body that died falls down, which is the wolf's in a trap.
+                    let lines = seen
+                        .lines()
+                        .filter(|line| !line.contains("the bloody head of"));
+                    lines.collect::<Vec<_>>().join("\n")
+                })
+            });
+            assert_eq!(play.kind(WOLF), (0, 0), "{way}");
+            play.end();
+            (save, look)
+        });
+        let is_there = own.1.as_flattened().concat().contains("long sword");
+        assert!(is_there, "{way}: {:?}", own.1);
+        assert_eq!(shape, own, "{way}");
     }
 }
 
@@ -185,6 +241,8 @@ fn whoever_is_ended_while_they_are_away_leaves_the_game() {
             play.see("pulse");
         }
         assert_eq!(play.body(OTHER), None, "{ends}");
+        // Whoever is purged is thrown out, and the dead stand at the menu.
+        assert_eq!(play.is_linked(2), ends == "kill");
         play.does(GOD, &format!("{ends} horse"));
         assert_eq!(play.kind(HORSE), horses, "{ends}");
         play.end();
@@ -205,6 +263,7 @@ fn whoever_is_ended_in_the_store_leaves_the_game() {
         }
         assert_eq!(play.body(OTHER), None, "{ends}");
         assert_eq!(play.kind(WOLF), (0, 0), "{ends}");
+        assert_eq!(play.is_linked(2), ends == "kill");
         play.see(&format!("place {GOD} {ROOM}"));
         let read = play.does(GOD, "look");
         assert!(!read.to_lowercase().contains("wolf"), "{ends}: {read:?}");
@@ -281,8 +340,8 @@ fn a_borrowed_monster_ends_without_the_god() {
 /// byte for byte, also when the server crashes. So is that of a god who is in a horse then.
 #[test]
 fn a_save_in_another_body_is_the_same() {
-    /// A bottle and a sword.
-    const THINGS: [u32; 2] = [3001, 3022];
+    /// A bottle, too.
+    const THINGS: [u32; 2] = [3001, SWORD];
     for is_shape in [true, false] {
         let mut play = Play::new(if is_shape { 0 } else { 5 });
         play.see(&format!("set {OTHER} gold 777"));
@@ -293,7 +352,7 @@ fn a_save_in_another_body_is_the_same() {
         play.see(&format!("shape {OTHER} {WOLF}"));
         play.does(OTHER, "return");
         play.does(OTHER, "save");
-        let file = play.0.lib().join("players.d/m").join(OTHER);
+        let file = play.save();
         let before = fs::read(&file).unwrap();
         if is_shape {
             play.see(&format!("shape {OTHER} {WOLF}"));

@@ -42,7 +42,7 @@
  *   comes NAME KIND ROOM   a new monster of this kind, whose only word is its name
  *   becomes NAME MONSTER   as `shape`, for one that is there
  *   ends NAME WAY          that very body, whoever is in it: extract (extract_char), die, kill
- *                          (raw_kill) or purge (purge_char)
+ *                          (raw_kill), trap (do_death_trap) or purge (purge_char)
  *   does NAME LINE         that very body does it, also if nobody is connected to it, as when a god
  *                          forces them
  *   empties NAME           nothing is left of what they carry, in the body in which they act
@@ -124,6 +124,7 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #include "spells.h"
 #include "magicutils.h"
 #include "spell_procs.h"
+#include "trap.h"
 
 #ifndef __THROW
 #define __THROW
@@ -470,6 +471,8 @@ static void ends(struct char_data *who, const char *way)
         die(who);
     else if (!strcmp(way, "kill"))
         raw_kill(who);
+    else if (!strcmp(way, "trap"))
+        do_death_trap(who);
     else if (!strcmp(way, "purge"))
         purge_char(who);
     else
@@ -972,7 +975,7 @@ static void answer(char *request)
         while (acts->carrying)
             extract_obj(acts->carrying);
     } else if (IS("give", 2))
-        obj_to_char(make_object(atoi(word[2]), VIRTUAL), curr_character(ch));
+        obj_to_char(make_object(atoi(word[2]), VIRTUAL | NORAND), curr_character(ch));
     else if (IS("place", 2)) {
         char_from_room(ch);
         char_to_room(ch, atoi(word[2]));
