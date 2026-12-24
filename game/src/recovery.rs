@@ -83,6 +83,12 @@ fn one(game: &mut impl Scene, who: CharacterId, random: &mut impl Random) {
     }
 }
 
+/// The most that they can have: `hit_limit` in limits.c, which is also `GET_MAX_HIT`. 0 for whoever is
+/// gone or nowhere.
+pub fn most_hit_points(game: &impl Scene, who: CharacterId) -> i32 {
+    body(game, who).map_or(0, |body| body.most_hit_points())
+}
+
 fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
     Some(world.room(world.room_of(who)?)?.zone)
 }

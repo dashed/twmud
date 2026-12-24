@@ -11,6 +11,7 @@ pub mod decay;
 pub mod effects;
 pub mod find;
 pub mod following;
+pub mod lightning;
 pub mod looking;
 pub mod map;
 pub mod movement;

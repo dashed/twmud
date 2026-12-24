@@ -759,6 +759,7 @@ world	live	suite	world::live::everything_of_the_shipped_world_can_be_made	ok	any
 world	live	suite	world::history::who_comes_and_goes_is_met_in_the_same_order	ok	any
 world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_is	ok	any
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
+lightning	live	suite	recovery::lightning_strikes_the_same_people	ok	any
 recovery	live	suite	recovery::an_hour_does_the_same_to_everybody	ok	any
 recovery	live	suite	recovery::as_much_comes_back_as_in_the_original	ok	any
 recovery	live	suite	recovery::age_and_level_count_as_in_the_original	ok	any

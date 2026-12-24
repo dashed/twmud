@@ -4,15 +4,19 @@
 use std::path::Path;
 
 use game::calendar::UnixTime;
+use game::calendar::weather::Sky;
 use game::decay::{self, Decaying, How};
+use game::effects::change::Flags;
+use game::lightning::{self, Lightning};
 use game::pulse::{Event as Beat, Heart, PULSES_IN_AN_HOUR, Phase};
 use game::random::Random;
 use game::recovery;
 use game::sight::{Rank, View};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::Coded;
-use game::world::live::{CharacterId, Condition, Place, RoomId, World};
+use game::world::live::{CharacterId, Condition, Place, RoomId, Settled, World};
 use game::world::number::ZoneNumber;
+use rules::flags::{Immunities, Immunity};
 
 use crate::commands::hex;
 use crate::drive::Program;
@@ -29,7 +33,39 @@ pub struct Scene {
     pub things: Vec<Thing>,
     /// Who follows whom.
     pub follows: Vec<(usize, usize)>,
+    /// How each character stands lightning.
+    pub shields: Vec<Shield>,
     pub seed: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shield {
+    None,
+    Resists,
+    IsImmune,
+}
+
+impl Shield {
+    /// What does nothing to them, and what only half.
+    fn flags(self) -> (Immunities, Immunities) {
+        let has = |shield| {
+            if self == shield {
+                Immunities::ELEC
+            } else {
+                Immunities::default()
+            }
+        };
+        (has(Shield::IsImmune), has(Shield::Resists))
+    }
+}
+
+/// A moment in which lightning may strike.
+#[derive(Clone, Copy, Debug)]
+pub struct Storm {
+    pub seed: u64,
+    pub sky: Sky,
+    /// There are peaceful rooms.
+    pub peace: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +102,10 @@ impl Server {
         for (who, leader) in &scene.follows {
             requests.push(format!("follow {who} {leader}"));
         }
+        for (who, shield) in scene.shields.iter().enumerate() {
+            let (immune, resists) = shield.flags();
+            requests.push(format!("shield {who} {} {}", immune.0, resists.0));
+        }
         for who in scene.listeners.connections.iter().flatten() {
             requests.push(format!("connect {who}"));
         }
@@ -75,6 +115,18 @@ impl Server {
 
     pub fn hour(&mut self) -> Vec<String> {
         self.0.lines("hour")
+    }
+
+    pub fn storm(&mut self, storm: Storm) -> Vec<String> {
+        self.0.tell(&format!("seed {}", storm.seed));
+        let sky = match storm.sky {
+            Sky::Cloudless => 0,
+            Sky::Cloudy => 1,
+            Sky::Raining => 2,
+            Sky::Lightning => 3,
+        };
+        self.0
+            .lines(&format!("storm {} {sky}", i32::from(storm.peace)))
     }
 }
 
@@ -104,7 +156,10 @@ pub struct Ours<'a> {
     inner: telling::Ours<'a>,
     random: Seeded,
     heart: Heart<Decaying>,
-    idle: Vec<usize>,
+    lightning: Lightning,
+    peace: bool,
+    /// Who idles or dies.
+    noted: Vec<String>,
 }
 
 impl<'a> Ours<'a> {
@@ -131,12 +186,25 @@ impl<'a> Ours<'a> {
             let (who, leader) = (land.characters[who], land.characters[leader]);
             land.world.follow(who, leader).unwrap();
         }
+        for (&who, shield) in land.characters.iter().zip(&scene.shields) {
+            let (immune, resistant) = shield.flags();
+            land.world.effects_mut(who).unwrap().set(Flags {
+                immunity: Immunity {
+                    immune,
+                    resistant,
+                    ..Immunity::default()
+                },
+                ..Flags::default()
+            });
+        }
         Ours {
             scene,
             inner,
             random: Seeded::new(scene.seed),
             heart,
-            idle: Vec::new(),
+            lightning: Lightning::default(),
+            peace: true,
+            noted: Vec::new(),
         }
     }
 
@@ -145,11 +213,21 @@ impl<'a> Ours<'a> {
         let mut heart = std::mem::replace(&mut self.heart, Heart::start(NOW));
         an_hour(self, &mut heart, &mut random);
         self.heart = heart;
-        let mut lines: Vec<_> = self
-            .idle
-            .drain(..)
-            .map(|who| format!("idles {who}"))
-            .collect();
+        self.lines(random)
+    }
+
+    pub fn storm(&mut self, storm: Storm) -> Vec<String> {
+        self.peace = storm.peace;
+        let mut random = Seeded::new(storm.seed);
+        let mut lightning = self.lightning;
+        lightning.may_strike(storm.sky, self, &mut random);
+        self.lightning = lightning;
+        self.lines(random)
+    }
+
+    /// How all is now, and what was read since the last time.
+    fn lines(&mut self, mut random: Seeded) -> Vec<String> {
+        let mut lines = std::mem::take(&mut self.noted);
         let read = self.inner.happened();
         let land = &self.inner.land;
         for (n, &id) in land.characters.iter().enumerate() {
@@ -266,6 +344,20 @@ impl recovery::Scene for Ours<'_> {
     }
 
     fn idles(&mut self, who: CharacterId) {
-        self.idle.push(self.inner.land.number(who));
+        let who = self.inner.land.number(who);
+        self.noted.push(format!("idles {who}"));
+    }
+}
+
+impl lightning::Scene for Ours<'_> {
+    fn has_peace(&self) -> bool {
+        self.peace
+    }
+
+    /// They are there again with one hit point, as in the driver.
+    fn dies(&mut self, death: Settled) {
+        let who = self.inner.land.number(death.who());
+        self.noted.push(format!("dies {who}"));
+        self.inner.land.world.revive(death);
     }
 }
