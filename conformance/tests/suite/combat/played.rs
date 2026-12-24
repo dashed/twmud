@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use conformance::combat::number::{ITEM_TAKE, ITEM_THROW, ITEM_WEAPON};
+use conformance::combat::number::{ITEM_NODROP, ITEM_TAKE, ITEM_THROW, ITEM_WEAPON, MAX_WEAR};
 use conformance::compile::Build;
 use conformance::playable::item;
 use conformance::save::{Object, Save};
@@ -14,6 +14,8 @@ use crate::sweep::{ARENA, DUMMY, QUIET_ROOM, edit, quiet_world, toughen};
 
 /// A server with the sanitizers is slow, and a round takes 12 pulses.
 const PATIENCE: Duration = Duration::from_secs(60);
+/// Where the corpses of players go (RM_MORGUE_HOLDING).
+const MORGUE: i32 = 3032;
 const SKILL_THROW: usize = 135;
 
 fn start(world: &World) -> Server<'_> {
@@ -151,4 +153,67 @@ fn a_monster_comes_for_those_who_throw_at_it() {
     drop(god);
     server.stop();
     close(world);
+}
+
+// ---- Patch 0123 ----------------------------------------------------------------------------
+
+const KILLER: &str = "propckiller";
+const VICTIM: &str = "propcvictim";
+
+/// `hit` and most skills refuse to fight players, but not to throw at them. The victim wears
+/// something cursed in each place, so whatever is drawn, the killer takes nothing.
+#[test]
+fn a_killer_leaves_what_is_cursed_in_the_corpse() {
+    let world = quiet_world("loot");
+    join(&world);
+    god(&world);
+    person(&world, KILLER, |save| thrower(save, [0, 100, 0, 0]));
+    let last = MAX_WEAR as i16;
+    person(&world, VICTIM, |save| {
+        fighter(save);
+        // Easy to hit: of no armor, and not nimble.
+        save.points.armor = 100;
+        save.abilities[4] = 12;
+        save.home = ARENA;
+        (save.points.hit, save.points.max_hit) = (1, 10);
+        let mut worn: Vec<_> = (0..last).map(|place| item(place + 1, place)).collect();
+        for thing in &mut worn {
+            thing.extra_flags = ITEM_NODROP as i32;
+            thing.value = [0; 4];
+        }
+        // The first that the victim carries was taken for one in the place after the last.
+        worn.push(item(last + 1, -1));
+        save.objects = worn;
+    });
+    let server = start(&world);
+    let mut god = enter(&server, GOD);
+    let mut victim = enter(&server, VICTIM);
+    let mut killer = enter(&server, KILLER);
+    loop {
+        killer.send(format!("throw thing {VICTIM} south"));
+        let hits = throws(&mut killer) && first(&mut killer, &["R.I.P.", "You missed"]) == 0;
+        if hits {
+            break;
+        }
+    }
+    first(&mut victim, &["Pick one: "]);
+    let had = shown(&mut killer, "inventory");
+    let taken = (1..=last + 1).find(|number| lists(&had, *number));
+    assert_eq!(taken, None, "{had}");
+
+    shown(&mut god, &format!("goto {MORGUE}"));
+    let corpse = shown(&mut god, "look in corpse");
+    for number in 1..=last + 1 {
+        assert!(lists(&corpse, number), "no thing {number} in {corpse}");
+    }
+    drop((god, victim, killer));
+    server.stop();
+    close(world);
+}
+
+/// Whether a list shows this thing, as `[ 1] thing 20 (excellent condition)`.
+fn lists(shown: &str, number: i16) -> bool {
+    let words: Vec<&str> = shown.split_whitespace().collect();
+    let number = number.to_string();
+    words.windows(2).any(|two| two == ["thing", &number])
 }

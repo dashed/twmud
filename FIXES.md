@@ -111,6 +111,7 @@ so whether there were any is not known.
 | A player's description that ends in `$` showed whoever looked at the player what came after it in the server's memory. | It ends where it ends. | [0126](compat/0126-codes-for-what-is-there.patch) |
 | A line full of `$n`, each of which becomes a name, wrote past the end of a buffer and ended the game if the name was long. So did the first word of an item's name when it had 100 letters or more, though without a crash that we saw. | The line and the word are cut to fit. | [0126](compat/0126-codes-for-what-is-there.patch) |
 | Two archers who hit or missed the same monster before the next round ended the server. So could a monster that was shot at and left the game before it came: killed by somebody else, or purged. When the archer left first, the monster looked for somebody who was no longer there. | It comes for the last one who shot at it. Whoever is gone comes for nobody, and nobody comes for them. | [0122](compat/0122-who-charges-whom.patch) |
+| When a player killed another outside of the arena, as with something thrown, the killer's loot ended the server if what was drawn was cursed, and once in twenty draws if the victim carried anything at all. | The loot comes only from what the victim wears. What is cursed stays with them, and is in the corpse. | [0123](compat/0123-loot-from-the-slots.patch) |
 
 ## Crashes at startup, and damaged files
 

@@ -6,8 +6,10 @@ mod played;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use conformance::combat::number::{ACT_ISNPC, ITEM_WEAPON};
-use conformance::combat::{Answer, Server};
+use conformance::combat::number::{
+    ACT_ISNPC, ITEM_ARMOR, ITEM_NODROP, ITEM_WEAPON, MAX_WEAR, TYPE_HIT, WEAR_BODY, WEAR_HEAD,
+};
+use conformance::combat::{Answer, Event, Server};
 use conformance::compile::{Build, driver};
 
 /// Memory that is not the server's own any more ends it.
@@ -91,4 +93,77 @@ fn who_is_gone_is_not_charged_and_does_not_charge() {
     let gone = server.does("leave 0").seen;
     assert_eq!(gone.charging, []);
     assert_eq!(gone.body(2).charges, None);
+}
+
+// ---- What patch 0123 mended ----------------------------------------------------------------
+
+/// The draw for what a player takes from a player whom they have killed.
+fn slot_drawn(event: &Event) -> Option<(i64, i64)> {
+    match event {
+        // The one for the slot is the only one of its bounds.
+        Event::Drew(how, [0, to], slot) if how == "number" && (18..=19).contains(to) => {
+            Some((*to, *slot))
+        }
+        _ => None,
+    }
+}
+
+/// A player, 0, kills another, 1, who wears a thing on the body, 0, and one on the head, 1, which
+/// may be cursed, and carries a third, 2. `slots` are drawn for what is taken.
+fn kill_and_loot(cursed: bool, slots: [i64; 2]) -> Answer {
+    let mut server = Server::new(program());
+    server.set("room 0 0");
+    server.set("character 0");
+    server.set("character 0");
+    server.set("be 1 hit 1");
+    let extra = if cursed { ITEM_NODROP } else { 0 };
+    for extra in [0, extra, 0] {
+        server.set(format_args!("item {ITEM_ARMOR} 0 0 0 0 {extra} 10 1"));
+    }
+    server.set(format_args!("wear 0 1 {WEAR_BODY}"));
+    server.set(format_args!("wear 1 1 {WEAR_HEAD}"));
+    server.set("carry 2 1");
+    // What is drawn before it: tired, the wound and the shields, and the announcement.
+    let before = "0 ".repeat(12);
+    server.set(format_args!("choices {before} {} {}", slots[0], slots[1]));
+    let killed = server.does(format_args!("damage 0 1 60 {TYPE_HIT}"));
+    assert_eq!(killed.answer, 1, "1 is dead");
+    let drawn: Vec<_> = killed.events.iter().filter_map(slot_drawn).collect();
+    assert_eq!(drawn.len(), 2, "{killed:?}");
+    assert_eq!(
+        drawn[0].1, slots[0],
+        "the first draw is where the test takes it to be"
+    );
+    killed
+}
+
+#[test]
+fn a_killer_takes_what_the_victim_wears() {
+    let killed = kill_and_loot(false, [WEAR_BODY, WEAR_HEAD]).seen;
+    assert_eq!(killed.body(0).carried, [1, 0]);
+    // What is left is in the corpse.
+    let corpse = killed.thing(2).within;
+    assert_eq!(
+        killed.thing(corpse.expect("a corpse")).short,
+        "the corpse of Body1"
+    );
+}
+
+#[test]
+fn a_killer_draws_among_the_slots_there_are() {
+    let killed = kill_and_loot(false, [0, MAX_WEAR - 1]);
+    let drawn: Vec<_> = killed.events.iter().filter_map(slot_drawn).collect();
+    assert_eq!(drawn, [(MAX_WEAR - 1, 0), (MAX_WEAR - 1, MAX_WEAR - 1)]);
+    assert!(killed.seen.body(0).carried.is_empty());
+}
+
+#[test]
+fn a_killer_does_not_get_what_is_cursed() {
+    let killed = kill_and_loot(true, [WEAR_HEAD, WEAR_BODY]).seen;
+    assert_eq!(killed.body(0).carried, [0]);
+    // It has one place.
+    let cursed = killed.thing(1);
+    assert_eq!((cursed.by, cursed.on, cursed.room), (None, None, None));
+    let corpse = killed.thing(cursed.within.expect("a corpse"));
+    assert!(corpse.items.contains(&1) && !corpse.items.contains(&0));
 }

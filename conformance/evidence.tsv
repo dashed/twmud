@@ -294,6 +294,10 @@ auction	live	suite	auction::a_nominee_who_is_gone_cannot_win_the_vote	ok	any
 combat	live	suite	combat::a_monster_charges_the_last_who_shot_at_it	ok	any
 combat	live	suite	combat::who_is_gone_is_not_charged_and_does_not_charge	ok	any
 combat	live	suite	combat::played::a_monster_comes_for_those_who_throw_at_it	ok	any
+combat	live	suite	combat::a_killer_takes_what_the_victim_wears	ok	any
+combat	live	suite	combat::a_killer_draws_among_the_slots_there_are	ok	any
+combat	live	suite	combat::a_killer_does_not_get_what_is_cursed	ok	any
+combat	live	suite	combat::played::a_killer_leaves_what_is_cursed_in_the_corpse	ok	any
 calendar	live	suite	calendar::a_midnight_inside_a_month_begins_a_day	ok	any
 calendar	live	suite	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	ok	any
 calendar	live	suite	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give	ok	any

@@ -1,0 +1,41 @@
+Take from a killed player only what is in a slot and comes off.
+
+A player who kills a player outside of the arena gets up to two of the
+things that the victim wears, each from a slot that is drawn. The draw
+went from 0 to MAX_WEAR, but the last slot is MAX_WEAR - 1. What is behind
+the slots in struct char_data is the first thing that the victim carries:
+if there was one, the server took it for a worn one, and an assert in
+unequip_char ended the server. That was one draw in twenty.
+
+And nobody looked at what remove_equip answers. It refuses a cursed thing,
+and anything if the victim already carries as much as they can. The thing
+stayed on the victim, obj_from_char took it from nobody, and the server
+crashed.
+
+The draw is among the slots that there are. What does not come off stays
+with the victim, and goes into the corpse; the draw is used up, as one for
+an empty slot is.
+
+diff --git a/src/fight.c b/src/fight.c
+index 31b445f..bdf8448 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2531,14 +2531,16 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+ 		if(!victim->equipment[a]->obj_flags.no_loot)
+ 		    numeq++;
+         for(a=0;a<MIN(2,numeq);a++) {
+-            pos = number(0, MAX_WEAR);
++            pos = number(0, MAX_WEAR-1);
+             obj = victim->equipment[pos];
+             if(obj) {
+                 if ((1+IS_CARRYING_N(ch)) > CAN_CARRY_N(ch)) {
+                     send_to_char("You seem to have your hands full.\n\r", ch);
+                     break;
+                 } else if (!obj->obj_flags.no_loot) {
+-		    remove_equip(victim, pos, FALSE);
++		    /* a cursed one stays with them */
++		    if (!remove_equip(victim, pos, FALSE))
++			continue;
+ 	            obj_from_char(obj);
+ 		    obj_to_char(obj, ch);
+                     sprintf(buf, "You take $p from %s's dead corpse.\n\r",
