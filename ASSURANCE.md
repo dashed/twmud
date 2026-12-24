@@ -153,8 +153,9 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 ### A4 A handle finds what it was made for, or nothing
 
-- **Ways around it:** none: only `Arena` makes an `Id`. `*character_mut(id) = other` puts somebody
-  else behind it.
+- **Ways around it:** only `Arena` makes an `Id`. For characters none from outside: nobody gets a
+  `&mut Character`, but a file in `live/` could put somebody else behind an `Id`.
+  `*item_mut(id) = other` puts another item there.
 - **Shown:** `spec/handles.spock`, proved for any number; the code driven by it.
 - **Missing:** a proof of the code itself.
 - **Change:** `Arena` moves to `rules`; nobody gets a `&mut` to a whole character or item.
@@ -164,8 +165,8 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 ### A5 Gold only moves
 
-- **Ways around it:** everywhere. 84 lines of the C++ server write somebody's gold, and in Rust
-  `Character.gold` is a public field.
+- **Ways around it:** everywhere. 84 lines of the C++ server write somebody's gold. In Rust only
+  `live/character/money.rs` can, but its `World::set_money` takes any number until `Purse` is there.
 - **Shown:** `spec/character.spock` for logins; tests of the auction and of resurrection. Shops,
   banks, rent, loot and mail are not shown.
 - **Missing:** an owner, a model of all that moves gold, and a proof.
@@ -177,8 +178,9 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 ### A6 Wounds decide who lies and who dies, and nobody dies twice
 
-- **Ways around it:** the rule for positions is proved, but nobody has to call it: `hit_points` and
-  `position` are public fields. In C++, `explode` has a rule of its own.
+- **Ways around it:** the rule for positions is proved, but nobody has to call it: only
+  `live/character/life.rs` writes hit points and position, but its `World::set_life` takes any until
+  the rules are there. In C++, `explode` has a rule of its own.
 - **Shown:** `rules::position`, for every input; the C++ server agrees in every case that was made.
   Nothing shows yet that nobody dies twice.
 - **Missing:** an owner of life and death.
@@ -190,7 +192,7 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 ### A7 Experience and levels are neither lost nor doubled
 
-- **Ways around it:** `experience` is a public field. In C++, a group's share can overflow.
+- **Ways around it:** `World::set_life`, as for A6. In C++, a group's share can overflow.
 - **Shown:** `spec/character.spock` for logins.
 - **Missing, change, how:** as A5 and A6, with the same owner as A6.
 - **Must fail:** a loss counted twice for one death; a share that goes round the end of the number.
@@ -230,8 +232,12 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 ### B1 to B3
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
-- **B2** Numbers and flags are worked out from their causes. To prove: the order does not matter, and
-  nothing stays when a cause is gone. In C++ the tests cover what 0062 and the patches after it mended.
+- **B2** Numbers and flags are worked out from their causes, which only `live/character/causes.rs`
+  writes; a file in `live/` could still put a whole character in the place of another. Shown:
+  `spec/flags.spock` and `spec/effects.spock`, proved for any number of items and effects; both
+  servers driven by them, and compared after each step of generated histories. To prove of the code
+  itself: the order does not matter, and nothing stays when a cause is gone. In C++ the tests cover
+  what 0062 and the patches after it mended.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
 
 ## Order
