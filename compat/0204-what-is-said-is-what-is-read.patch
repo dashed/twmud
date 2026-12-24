@@ -1,0 +1,90 @@
+Let people read what was said
+
+- "log TEXT" of a god told the other gods "[Zeus ]", without the text. The
+  words of a channel are the third thing in its format, and this one had room
+  for two. The second is empty for a player.
+- Whoever whispers or asks something reads it themselves, if they have echo on.
+  A $ in it was doubled there, which is how act takes one as it is, but this is
+  not told by act: "You whisper to Ann, 'it costs 5$$'".
+- "write PAPER PEN" without such a pen said that you have no paper.
+- "You are charmed!", "You've been noshouted, remember?" and "Channels are
+  experiencing technical difficulty." had no end of the line, so the prompt
+  stood behind them.
+- "channels" listed think twice for a god, once for each of its two commands.
+
+diff --git a/src/act.comm.c b/src/act.comm.c
+--- a/src/act.comm.c
++++ b/src/act.comm.c
+@@ -287,7 +287,7 @@
+ 	    send_to_char(buf, ch);
+ 	}
+ 	else if (IS_SET(ch->specials.flags, PLR_ECHO)) {
+-    sprintf(buf,"You whisper to %s, '%s'\n\r", GET_NAME(vict), mess);
++    sprintf(buf,"You whisper to %s, '%s'\n\r", GET_NAME(vict), message);
+ 	    send_to_char(buf, ch);
+ 	}
+ 	act("$n whispers something to $N.", FALSE, ch, 0, vict, TO_NOTVICT);
+@@ -333,7 +333,7 @@
+ 	}
+ 	else if(IS_SET(ch->specials.flags, PLR_ECHO))
+ 	{
+-	    sprintf(buf,"You ask %s, '%s'\n\r", GET_NAME(vict), mess);
++	    sprintf(buf,"You ask %s, '%s'\n\r", GET_NAME(vict), message);
+ 	    send_to_char(buf, ch);
+ 	}
+ 	act("$n asks $N a question.",FALSE,ch,0,vict,TO_NOTVICT);
+@@ -370,7 +370,7 @@
+ 	return;
+     }
+     if (!(pen = get_obj_in_list_vis(ch, penname, ch->carrying)))	{
+-	sprintf(buf, "You have no %s.\n\r", papername);
++	sprintf(buf, "You have no %s.\n\r", penname);
+ 	send_to_char(buf, ch);
+ 	return;
+     }
+diff --git a/src/channels.c b/src/channels.c
+--- a/src/channels.c
++++ b/src/channels.c
+@@ -64,7 +64,7 @@
+ 	  "auction", 1, COM_AUCTION},
+     { 416, flt_rumor,   0, "%s%s $Cmrumors $CN'%s'\n\r",
+ 	  "rumor",   1, COM_RUMOR},
+-    { 346, flt_think,   0, "[%s %s]\n\r",
++    { 346, flt_think,   0, "[%s%s %s]\n\r",
+ 	  "log",     1, COM_LOG},
+     { 441, flt_guild,   0, "%s%s guild speaks '%s'\n\r",
+ 	  "gcomm",     1, COM_GUILD},
+@@ -255,12 +255,12 @@
+     
+   if (ch->master && IS_AFFECTED(ch, AFF_CHARM))
+   {
+-    send_to_char("You are charmed!", ch);
++    send_to_char("You are charmed!\n\r", ch);
+     return;
+   }
+   if(IS_SET(ch->specials.flags, PLR_NOSHOUT))
+   {
+-    send_to_char("You've been noshouted, remember?", ch);
++    send_to_char("You've been noshouted, remember?\n\r", ch);
+     return;
+   }
+     
+@@ -270,7 +270,7 @@
+   {
+     sprintf(buf, "illegal cmd (%d) calling comm function", cmd);
+     log_msg(buf);
+-    send_to_char("Channels are experiencing technical difficulty.", ch);
++    send_to_char("Channels are experiencing technical difficulty.\n\r", ch);
+     return;
+   }
+ 
+@@ -422,6 +422,9 @@
+ 
+     for(channel = channels ; channel->cmd_no ; channel++)
+     {
++	/* Two commands may speak on one channel, one after the other here. */
++	if(channel != channels && channel[-1].flag == channel->flag)
++	    continue;
+ 	if(channel->filter_proc(ch, ch))
+ 	{
+ 	    sprintf(buf, "%-15s %s\n\r", channel->channel_name,
