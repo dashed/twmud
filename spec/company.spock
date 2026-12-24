@@ -1,0 +1,480 @@
+// Who follows whom, and who rides whom: two chains of characters with the same rules, but that a
+// leader can have any number of followers and a mount has one rider.
+//
+// Source: add_follower, stop_follower, die_follower and circle_follow in src/spell_parser.c, do_mount
+// and Dismount in src/act.other.c, and extract_char in src/handler.c, of the patched source. A
+// follower points to the leader, who has a list of followers. A rider and a mount point to each other.
+//
+// Writers of each field:
+//   there   come and go
+//   all the others  join, part and go
+//
+// Left out: in which room they are, which is as with items on a floor (places.spock); who may follow or
+// ride whom, by skill, charm or kind; and the flags of a group.
+
+// A proof leaves open how many there are.
+type Body;
+
+// Riding, where whoever has one has no place for another.
+const ONE_EACH: Bool;
+
+type Mistake =
+    | NoMistake
+    // Nobody looks whether whom somebody joins is with them already, over any number of others.
+    | JoinsInACircle
+    // Nobody looks whether they are with somebody already.
+    | StaysWithTheFirst
+    // Nobody looks whether somebody rides the mount already.
+    | TwoRideOne
+    // What comes last is last in the list.
+    | JoinsAtTheEnd
+    // Who is gone still has those that were with them.
+    | LeavesThemPointing
+    // Who parts from somebody stays in the list there.
+    | StaysInTheList
+
+const MISTAKE: Mistake;
+
+struct Company {
+    there: Set<Body>,
+    // Those who are with somebody.
+    joined: Set<Body>,
+    // The pointer, from the follower to the leader or from the rider to the mount: master, riding.
+    with: Set<(Body, Body)>,
+    // The other end, from the leader or the mount: followers, ridden_by.
+    has: Set<(Body, Body)>,
+    // The first is nearer the head of the list that both are in.
+    before: Set<(Body, Body)>,
+    // The first is with the second, over any number of others: what circle_follow finds.
+    under: Set<(Body, Body)>,
+}
+
+impl Company {
+    action init() -> Company {
+        Company { there: {}, joined: {}, with: {}, has: {}, before: {}, under: {} }
+    }
+
+    fn up_to(self, x: Body, b: Body) -> Bool {
+        x == b || (x, b) in self.under
+    }
+
+    fn from(self, b: Body, y: Body) -> Bool {
+        b == y || (b, y) in self.under
+    }
+
+    action come(self, b: Body) -> Company {
+        require !(b in self.there);
+        Company {
+            ..self,
+            there: self.there | {b},
+        }
+    }
+
+    // add_follower, and what do_mount does when all is well.
+    action join(self, b: Body, l: Body) -> Company {
+        require b in self.there;
+        require l in self.there;
+        require !(b in self.joined) || MISTAKE == StaysWithTheFirst;
+        require !self.up_to(l, b) || MISTAKE == JoinsInACircle;
+        require !ONE_EACH
+        || MISTAKE == TwoRideOne
+        || (
+            all x: Body {
+                !((l, x) in self.has)
+            }
+        );
+        Company {
+            ..self,
+            joined: self.joined | {b},
+            with: self.with | {(b, l)},
+            has: self.has | {(l, b)},
+            before:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.before
+                    || (
+                        if MISTAKE != JoinsAtTheEnd {
+                            x == b && (l, y) in self.has
+                        } else {
+                            y == b && (l, x) in self.has
+                        }
+                    )
+                },
+            under:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.under || self.up_to(x, b) && self.from(l, y)
+                },
+        }
+    }
+
+    // stop_follower and Dismount.
+    action part(self, b: Body, l: Body) -> Company {
+        require (b, l) in self.with;
+        Company {
+            ..self,
+            joined: self.joined - {b},
+            with: self.with - {(b, l)},
+            has: if MISTAKE == StaysInTheList { self.has } else { self.has - {(l, b)} },
+            before: {(x, y) for x: Body, y: Body if (x, y) in self.before && x != b && y != b},
+            under:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.under && !(self.up_to(x, b) && self.from(l, y))
+                },
+        }
+    }
+
+    // extract_char: they part from whom they were with, and all who were with them part from them.
+    action go(self, b: Body) -> Company {
+        require b in self.there;
+        Company {
+            there: self.there - {b},
+            joined:
+                {
+                    x for x: Body if x in self.joined
+                    && x != b
+                    && (MISTAKE == LeavesThemPointing || !((x, b) in self.with))
+                },
+            with:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.with
+                    && x != b
+                    && (MISTAKE == LeavesThemPointing || y != b)
+                },
+            has: {(y, x) for y: Body, x: Body if (y, x) in self.has && x != b && y != b},
+            before:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.before && x != b && y != b && !((x, b) in self.with)
+                },
+            under:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.under && !(self.up_to(x, b) && self.from(b, y))
+                },
+        }
+    }
+
+    action next(self) -> Company {
+        any b: Body { self.come(b), self.go(b), any l: Body { self.join(b, l), self.part(b, l) }, }
+    }
+
+    // ---- What must hold ----
+
+    fn with_one_at_most(self) -> Bool {
+        all b: Body,
+        l: Body,
+        m: Body {
+            (b, l) in self.with && (b, m) in self.with ==> l == m
+        }
+    }
+
+    fn only_with_those_there(self) -> Bool {
+        all b: Body,
+        l: Body {
+            (b, l) in self.with ==> b in self.there && l in self.there && b in self.joined
+        }
+    }
+
+    fn both_ends_agree(self) -> Bool {
+        all b: Body,
+        l: Body {
+            ((l, b) in self.has) == ((b, l) in self.with)
+        }
+    }
+
+    fn one_rider(self) -> Bool {
+        ONE_EACH
+        ==> (
+            all a: Body,
+            b: Body,
+            m: Body {
+                (a, m) in self.with && (b, m) in self.with ==> a == b
+            }
+        )
+    }
+
+    // Nobody is with themselves, over any number of others.
+    fn no_circle(self) -> Bool {
+        all b: Body {
+            !((b, b) in self.under)
+        }
+    }
+
+    // `under` is what one finds from pointer to pointer, and nothing else.
+    fn under_is_the_way_up(self) -> Bool {
+        (
+            all b: Body,
+            l: Body {
+                (b, l) in self.with ==> (b, l) in self.under
+            }
+        )
+        && (
+            all a: Body,
+            b: Body,
+            c: Body {
+                (a, b) in self.under && (b, c) in self.under ==> (a, c) in self.under
+            }
+        )
+        && (
+            all b: Body,
+            l: Body,
+            y: Body {
+                (b, l) in self.with && (b, y) in self.under ==> l == y || (l, y) in self.under
+            }
+        )
+        && (
+            all b: Body,
+            y: Body {
+                (b, y) in self.under ==> b in self.joined && y in self.there
+            }
+        )
+    }
+
+    fn lists_have_an_order(self) -> Bool {
+        (
+            all x: Body,
+            y: Body {
+                !((x, y) in self.before && (y, x) in self.before)
+            }
+        )
+        && (
+            all x: Body,
+            y: Body,
+            z: Body {
+                (x, y) in self.before && (y, z) in self.before ==> (x, z) in self.before
+            }
+        )
+        && (
+            all x: Body,
+            y: Body,
+            l: Body {
+                (x, l) in self.with
+                && (y, l) in self.with
+                && x != y
+                ==> (x, y) in self.before || (y, x) in self.before
+            }
+        )
+        && (
+            all x: Body,
+            y: Body,
+            l: Body {
+                (x, y) in self.before ==> ((x, l) in self.with) == ((y, l) in self.with)
+            }
+        )
+        && (
+            all x: Body,
+            y: Body {
+                (x, y) in self.before ==> x in self.joined && y in self.joined
+            }
+        )
+    }
+
+    // Whoever joins is first in the list, and the others keep their order.
+    fn newest_first(self, after: Company) -> Bool {
+        (
+            all b: Body,
+            x: Body,
+            l: Body {
+                b != x
+                && (b, l) in after.with
+                && !((b, l) in self.with)
+                && (x, l) in after.with
+                ==> (b, x) in after.before
+            }
+        )
+        && (
+            all x: Body,
+            y: Body,
+            l: Body {
+                (x, y) in self.before
+                && (x, l) in after.with
+                && (y, l) in after.with
+                ==> (x, y) in after.before
+            }
+        )
+    }
+
+    // Whoever parts from somebody does it themselves, or one of the two is gone; and who is with
+    // somebody is with one who can be named.
+    fn nobody_is_forgotten(self, after: Company) -> Bool {
+        (
+            all b: Body,
+            l: Body {
+                (b, l) in self.with
+                && l in after.there
+                && b in after.there
+                ==> (b, l) in after.with || !(b in after.joined)
+            }
+        )
+        && (
+            all b: Body {
+                b in after.joined
+                && !(b in self.joined)
+                ==> (
+                    exists l: Body {
+                        (b, l) in after.with
+                    }
+                )
+            }
+        )
+    }
+
+    // ---- What the proof needs besides ----
+
+    fn one_way_up(self) -> Bool {
+        all x: Body,
+        y: Body,
+        z: Body {
+            (x, y) in self.under
+            && (x, z) in self.under
+            ==> y == z || (y, z) in self.under || (z, y) in self.under
+        }
+    }
+}
+
+// Any number of characters, following or riding.
+model any_company {
+    const MISTAKE = NoMistake;
+    init = Company::init;
+    next = Company::next;
+    inductive = [
+        Company::with_one_at_most,
+        Company::only_with_those_there,
+        Company::both_ends_agree,
+        Company::one_rider,
+        Company::no_circle,
+        Company::under_is_the_way_up,
+        Company::lists_have_an_order,
+        Company::one_way_up,
+    ];
+    step_properties = [
+        Company::newest_first,
+        Company::nobody_is_forgotten,
+    ];
+    deadlock = false;
+}
+
+model following {
+    ..any_company;
+    type Body = {ann, ben, cat, dog};
+    const ONE_EACH = false;
+    inductive = [];
+    invariants = [
+        Company::with_one_at_most,
+        Company::only_with_those_there,
+        Company::both_ends_agree,
+        Company::one_rider,
+        Company::no_circle,
+        Company::under_is_the_way_up,
+        Company::lists_have_an_order,
+        Company::one_way_up,
+    ];
+}
+
+model riding {
+    ..following;
+    const ONE_EACH = true;
+}
+
+// ---- The real servers, driven by spock ----
+//
+// See places.spock: a refusal shows something only of the Rust table.
+
+test following_cpp {
+    model = following;
+    mode = drive;
+    runtime = exec;
+    entry = "places-driver";
+    args = ["--cpp", "--following"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test following_rust {
+    ..following_cpp;
+    args = ["--rust", "--following"];
+}
+
+test riding_cpp {
+    ..following_cpp;
+    model = riding;
+    args = ["--cpp", "--riding"];
+}
+
+test riding_rust {
+    ..riding_cpp;
+    args = ["--rust", "--riding"];
+}
+
+// The Rust one, in which whoever joins is last in the list.
+test following_at_the_end {
+    ..following_cpp;
+    args = ["--at-the-end", "--following"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+// Without circle_follow a group goes round in a ring, and so does whoever looks for its head.
+model bug_joins_in_a_circle {
+    ..following;
+    const MISTAKE = JoinsInACircle;
+    invariants = [Company::no_circle];
+    step_properties = [];
+    expect = invariant(Company::no_circle);
+}
+
+// do_mount looks only at the two, whether the one rides and whether the other is ridden, and not for
+// this. It needs no more there: only a monster can be ridden, and one that tries to ride always falls,
+// since it has learned nothing (RideCheck).
+model bug_ride_each_other {
+    ..riding;
+    const MISTAKE = JoinsInACircle;
+    invariants = [Company::no_circle];
+    step_properties = [];
+    expect = invariant(Company::no_circle);
+}
+
+model bug_stays_with_the_first {
+    ..following;
+    const MISTAKE = StaysWithTheFirst;
+    invariants = [Company::with_one_at_most];
+    step_properties = [];
+    expect = invariant(Company::with_one_at_most);
+}
+
+model bug_two_ride_one {
+    ..riding;
+    const MISTAKE = TwoRideOne;
+    invariants = [Company::one_rider];
+    step_properties = [];
+    expect = invariant(Company::one_rider);
+}
+
+model bug_joins_at_the_end {
+    ..following;
+    const MISTAKE = JoinsAtTheEnd;
+    invariants = [];
+    step_properties = [Company::newest_first];
+    expect = step_property(Company::newest_first);
+}
+
+model bug_leaves_them_pointing {
+    ..following;
+    const MISTAKE = LeavesThemPointing;
+    invariants = [Company::only_with_those_there];
+    step_properties = [];
+    expect = invariant(Company::only_with_those_there);
+}
+
+model bug_stays_in_the_list {
+    ..following;
+    const MISTAKE = StaysInTheList;
+    invariants = [Company::both_ends_agree];
+    step_properties = [];
+    expect = invariant(Company::both_ends_agree);
+}
