@@ -13,6 +13,7 @@ use crate::find::first_letters;
 use crate::sight::{View, can_see, can_see_item};
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, RoomId, World};
+use crate::world::template::WithCodes;
 
 mod color;
 mod sign;
@@ -130,9 +131,8 @@ pub enum Audience {
 /// let phrase = Phrase::from(typed.as_bytes());
 /// ```
 ///
-/// The files of the world have such texts, too: the socials, and what is read in a fight. Nothing
-/// loads them yet. What does will have to give them a type that nobody else can make, and that
-/// type becomes a phrase.
+/// The files of the world have such texts, too: the socials, and what is read in a fight. They are
+/// [`WithCodes`], which only the readers of these files make.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Phrase(Vec<Part>);
 
@@ -140,6 +140,8 @@ pub struct Phrase(Vec<Part>);
 enum Part {
     /// From the game: its codes are read.
     Coded(&'static [u8]),
+    /// From the files of the world: the same.
+    Loaded(WithCodes),
     /// From a player: it is what it is.
     Typed(Vec<u8>),
 }
@@ -147,6 +149,12 @@ enum Part {
 impl From<&'static str> for Phrase {
     fn from(text: &'static str) -> Phrase {
         Phrase(vec![Part::Coded(text.as_bytes())])
+    }
+}
+
+impl From<&WithCodes> for Phrase {
+    fn from(text: &WithCodes) -> Phrase {
+        Phrase(vec![Part::Loaded(text.clone())])
     }
 }
 
@@ -167,6 +175,7 @@ impl Phrase {
     fn is_empty(&self) -> bool {
         self.0.iter().all(|part| match part {
             Part::Coded(text) => text.is_empty(),
+            Part::Loaded(text) => text.as_bytes().is_empty(),
             Part::Typed(text) => text.is_empty(),
         })
     }
@@ -424,6 +433,7 @@ fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
     for part in &act.text.0 {
         let text = match part {
             Part::Coded(text) => *text,
+            Part::Loaded(text) => text.as_bytes(),
             Part::Typed(words) => {
                 out.extend_from_slice(words);
                 continue;

@@ -257,9 +257,10 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   keeps what is typed apart from what our source says, and other text does not compile as codes.
   Both servers tell the same in generated scenes in which people type codes; Kani proves that a text
   is read sign by sign to its end and not past it.
-- **Missing:** the commands themselves, which are not in Rust yet, and the texts with codes that come
-  from files: socials, and what is read in a fight.
-- **Change:** those texts get a type that `game::world` alone makes.
+  The texts with codes that come from files, for socials and fights, are `WithCodes`, which only the
+  readers of these files make.
+- **Missing:** the commands that tell what somebody typed. Of those with text only the socials are in
+  Rust.
 - **How:** Lean: what a reader gets of any typed words is those words.
 - **Must fail:** a typed part whose `$` is read.
 - **Done when:** proved for a text of any length, and `Phrase` has no other door.

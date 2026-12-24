@@ -7,6 +7,7 @@ pub mod commands;
 pub mod compare;
 pub mod compile;
 pub mod counts;
+pub mod deeds;
 pub mod drive;
 pub mod effects;
 pub mod evidence;

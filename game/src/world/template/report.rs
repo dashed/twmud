@@ -35,6 +35,12 @@ pub enum Record {
     Zone(ZoneNumber),
     /// Counted from 0.
     Shop(usize),
+    /// By the number of its command.
+    Social(i32),
+    /// Counted from 0.
+    Pose(usize),
+    /// By the number of the attack.
+    Blow(i32),
 }
 
 impl fmt::Display for Record {
@@ -45,6 +51,9 @@ impl fmt::Display for Record {
             Record::Item(number) => write!(f, "item {number}"),
             Record::Zone(number) => write!(f, "zone {number}"),
             Record::Shop(which) => write!(f, "shop {which}"),
+            Record::Social(command) => write!(f, "social {command}"),
+            Record::Pose(which) => write!(f, "pose {which}"),
+            Record::Blow(attack) => write!(f, "blow {attack}"),
         }
     }
 }
@@ -78,6 +87,8 @@ pub enum Problem {
     Expected(&'static str),
     /// The text does not end within as many bytes as the server has room for.
     TextTooLong(usize),
+    /// The server has no room for more of these.
+    TooMany(usize),
     /// Nothing can have this number.
     Impossible(&'static str, i64),
     /// The room is behind the last room of the last zone.
@@ -97,6 +108,7 @@ impl fmt::Display for Problem {
             Problem::NoNumber(what) => write!(f, "no number for {what}"),
             Problem::Expected(what) => write!(f, "{what} should be here"),
             Problem::TextTooLong(most) => write!(f, "a text of more than {most} bytes"),
+            Problem::TooMany(most) => write!(f, "more than {most} of them"),
             Problem::Impossible(what, number) => write!(f, "{what} cannot be {number}"),
             Problem::OutsideOfAnyZone => write!(f, "it is behind the last zone"),
             Problem::RunsIntoTheNext => write!(f, "it goes on where the next one begins"),
@@ -151,6 +163,8 @@ pub enum Oddity {
     SexMended(i64),
     /// The shop ends in front of the number for its gold: it has none.
     NoGold,
+    /// A social without a position: the server keeps that of the one before.
+    PositionOfTheLast(i32),
     /// The list of the old programs ends with a new line, and the server then takes its last entry
     /// once more.
     LastEntryTwice,
@@ -212,6 +226,12 @@ impl fmt::Display for Oddity {
             }
             Oddity::SexMended(number) => write!(f, "sex {number} was made neutral"),
             Oddity::NoGold => write!(f, "nothing says how much gold it has"),
+            Oddity::PositionOfTheLast(position) => {
+                write!(
+                    f,
+                    "it has no position, and gets {position} from the one before"
+                )
+            }
             Oddity::LastEntryTwice => write!(f, "the last entry counts twice"),
             Oddity::NoProgram(file) => write!(f, "there is no program {file}"),
             Oddity::ProgramBreaksOff(why) => write!(f, "the rest is not read: {why}"),

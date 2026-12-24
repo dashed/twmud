@@ -4,14 +4,15 @@
 //! [`load`] reads it all, or gives an error that says where: there is never half a world. What it
 //! can read and is odd is in the [`Note`]s.
 //!
-//! These files are not part of it: `jan.wld`, which the server never opens, the help, the
-//! messages and the socials.
+//! What is read of the things that people do has files of its own: [`Deeds`]. `jan.wld`, which the
+//! server never opens, and the help are not read here.
 
 use std::collections::BTreeMap;
 
 use super::number::{RoomNumber, ZoneNumber};
 use super::text::Text;
 
+mod deed;
 mod item;
 mod monster;
 mod program;
@@ -22,6 +23,7 @@ mod shop;
 mod table;
 mod zone;
 
+pub use deed::{Blow, Deed, Deeds, Pose, Posed, Shown, Social, Towards, WithCodes};
 pub use item::{Effect, ItemTemplate, MOST_EFFECTS};
 pub use monster::{Dice, HitPoints, Immunity, MonsterTemplate, Sounds};
 pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger};
@@ -57,11 +59,12 @@ impl Files {
         Some((name, bytes))
     }
 
-    /// Whether [`load`] may want to read a file with this name. Players' files are none of them.
+    /// Whether [`load`] or [`Deeds::load`] may want to read a file with this name. Players' files are none of them.
     pub fn is_wanted(name: &str) -> bool {
         let is_program = name.ends_with(".prg") || name.ends_with(".ini");
         let of_programs = name.starts_with("mobprogs/") || name.starts_with("progs/");
-        [ROOMS, ZONES, MONSTERS, ITEMS, SHOPS].contains(&name) || is_program && of_programs
+        let of_the_world = [ROOMS, ZONES, MONSTERS, ITEMS, SHOPS].contains(&name);
+        of_the_world || deed::FILES.contains(&name) || is_program && of_programs
     }
 }
 

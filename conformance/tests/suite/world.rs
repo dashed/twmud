@@ -24,6 +24,7 @@ use rules::position::Position;
 use crate::{cover, reaches};
 use small::Lib;
 
+mod deeds;
 mod history;
 pub(crate) mod live;
 mod small;

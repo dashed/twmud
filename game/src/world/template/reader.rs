@@ -257,6 +257,18 @@ impl<'a, 'f> Reader<'a, 'f> {
         Ok(self.read(text))
     }
 
+    /// A line that is a text, without its end, or nothing for one that begins with a `#`:
+    /// `fread_action`.
+    pub fn text_line(&mut self) -> Result<Option<Text>, LoadError> {
+        self.began = self.at;
+        match self.gets(TEXT) {
+            Some([b'#', .., b'\n']) => Ok(None),
+            Some([text @ .., b'\n']) => Ok(Some(self.read(text.to_vec()))),
+            Some(text) if text.len() == TEXT - 1 => Err(self.error(Problem::TextTooLong(TEXT))),
+            _ => Err(self.error(Problem::EndsIn("a text"))),
+        }
+    }
+
     /// Goes behind such a text. What is odd about it is not noted.
     pub fn skip_text(&mut self) -> Result<(), LoadError> {
         self.raw_text().map(drop)
@@ -378,6 +390,13 @@ impl<'a, 'f> Reader<'a, 'f> {
     /// Whether this byte comes next, after any space.
     pub fn scan_is(&mut self, byte: u8) -> bool {
         self.scan_from().first() == Some(&byte)
+    }
+
+    /// Whether a number comes next, after any space. A sign with nothing behind it is one, too,
+    /// which cannot be read.
+    pub fn scan_has_number(&mut self) -> bool {
+        let first = self.scan_from().first();
+        first.is_some_and(|byte| byte.is_ascii_digit() || b"+-".contains(byte))
     }
 
     /// Whether there is nothing but space any more.

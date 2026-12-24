@@ -44,6 +44,15 @@ committed; with the patches applied some of them move by a few lines.
   `int`, so the last room is 0. It is left for the port of the commands of
   gods: once it works, rooms really go, and whatever else points to one has to
   be looked at first.
+- **`beg` takes a number from the social before it.** Social 178 in
+  `lib/actions` lacks its third number, the lowest position in which it can be
+  done to somebody. `boot_social_messages` (`act.social.c:99`) does not look
+  whether there was one, and keeps that of the social before, 176, which is 0.
+  So anybody can be begged for money, also while they sleep, as with 159 other
+  socials, and a player notices nothing. But whoever changes 176, or puts
+  another social between the two, changes `beg`. A number in the file would
+  mend it, and `lib/` stays as it was found. The Rust server reads the same,
+  and has a note about it (`Oddity::PositionOfTheLast`).
 - **`GCMD_WIZSET`** (`structs.h:942`) is `(1 << 31)`, a negative `int`. In the
   64-bit `cmdset` it sets bits 31 to 63, and `HAS_GCMD` tests the same
   sign-extended value. Saves keep 32 bits, which still hold bit 31, and no
