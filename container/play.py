@@ -17,6 +17,7 @@ import time
 HOST = "mud.example.org"
 NAME, PASSWORD = "Dockhand", "secret1"
 PATIENCE = 30
+TRIES = 10
 
 
 # What a browser, Traefik and Authentik send besides: many headers, some of them long.
@@ -95,6 +96,16 @@ class Page:
         clock = ("You have been alive for", "It's your birthday")
         return [line for line in lines if line and not line.startswith(clock)]
 
+    def steady(self, command):
+        """What a command shows twice in a row. Somebody may shout or come in while one is read."""
+        before = None
+        for _ in range(TRIES):
+            now = self.shown(command)
+            if now == before:
+                return now
+            before = now
+        raise AssertionError(f"{command!r} shows something else each time: {now}")
+
     def answer(self, *steps):
         for prompt, line in steps:
             self.expect(prompt)
@@ -118,7 +129,7 @@ def main():
         for command in ["put bread bag", "wear helmet", "wear shield", "alias hail say Well met", "alias bye wave"]:
             page.shown(command)
     commands = ["attribute", "inventory", "equipment", "look in bag", "alias"]
-    now = {command: page.shown(command) for command in commands}
+    now = {command: page.steady(command) for command in commands}
     # What they carry turns around with each login.
     for command in ["inventory", "look in bag"]:
         now[command] = sorted(re.sub(r"^\[ *\d+\] ", "", line) for line in now[command])
