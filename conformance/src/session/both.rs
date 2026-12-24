@@ -1155,7 +1155,12 @@ impl Both {
             let [his, her] = LINK_LOST;
             for (says, taken_over) in [(his, false), (her, false), (TAKEN_OVER, true)] {
                 let says = format!("{}{says}", plain(&name));
-                if !texts.iter().any(|text| text.contains(&says)) {
+                // The names of others end like this one, too: "Melkorin" and "N".
+                let of_them = |text: &String| {
+                    text.match_indices(&says)
+                        .any(|(at, _)| !text[..at].ends_with(char::is_alphabetic))
+                };
+                if !texts.iter().any(of_them) {
                     continue;
                 }
                 let mut all = self.facts.left_alone.iter().flatten();
