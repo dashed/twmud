@@ -321,7 +321,7 @@ fn called(block: Block) -> &'static str {
 }
 
 /// Those that say in a second line what they take.
-const SAYS_WHAT_IT_WANTS: [Builtin; 25] = [
+const SAYS_WHAT_IT_WANTS: [Builtin; 26] = [
     Builtin::Dice,
     Builtin::GetChar,
     Builtin::GetCharInRoom,
@@ -347,4 +347,5 @@ const SAYS_WHAT_IT_WANTS: [Builtin; 25] = [
     Builtin::SetName,
     Builtin::SetShort,
     Builtin::SetVar,
+    Builtin::SetWaitState,
 ];
