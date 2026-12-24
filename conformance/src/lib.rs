@@ -5,6 +5,7 @@ pub mod commands;
 pub mod compare;
 pub mod compile;
 pub mod drive;
+pub mod effects;
 pub mod evidence;
 pub mod fileops;
 pub mod inventory;

@@ -1,0 +1,97 @@
+Give back the strength that an effect or an item took.
+
+Strength goes up and down by ones, but between 18 and 19 there are ten
+steps, which str_add counts. The way back is the way there only for
+somebody with 19 or more who has the 100 that belong to it. No monster
+has: SetAbilities gives them up to 25, and str_add is 0. A strength of
+19 went down by 3 to 16 and came back to 18 and 10 percent. So the
+weakness spell, or the cold, made a strong monster weak for good. With
+@remort, which leaves a strength of 9 and a str_add of 1, it could also
+go the other way: a strong spell left one point when it ended.
+
+A character has in own_str what they had before anything changed it, and
+in str_steps how far everything together moves that now. The strength
+is worked out from these, in steps as before, so it is the same while
+something changes it, and what it was when nothing does. Where other
+code sets the strength in between, that is taken as the new one.
+
+diff --git a/src/structs.h b/src/structs.h
+index 60c151a..74af15f 100644
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1292,6 +1292,8 @@ struct char_data
+ 
+     int in_guild;		          /* of which guild are we a member */
+     int saved_guild;		          /* for items/spies */
++    struct char_ability_data own_str;     /* str and str_add with nothing that changes them */
++    int str_steps;                        /* and how far everything together moves them */
+     byte guild_level;		          /* our status in that guild */
+ 
+     byte file_version;
+diff --git a/src/handler.c b/src/handler.c
+index a12d6f7..629f534 100644
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -31,6 +31,42 @@
+ 
+ int affect_event(struct affected_type* aff, int now);
+ 
++/* Move a strength by so many steps: ones, but tens of percent from 18 to 19. */
++static void step_strength(struct char_ability_data* a, int steps)
++{
++    for(; steps > 0; steps--)
++	if((a->str != 18) || (a->str_add >= 100))
++	    a->str++;
++	else
++	    a->str_add += 10;
++    for(; steps < 0; steps++)
++	if((a->str != 18) || (a->str_add <= 0))
++	    a->str--;
++	else
++	    a->str_add -= 10;
++}
++
++/* Something begins or ends to change the strength of ch by so many steps.
++   The way down from above 18 is not always the way back, so the strength
++   is worked out anew from what it is with nothing that changes it. */
++static void change_strength(struct char_data* ch, int steps)
++{
++    struct char_ability_data seen = ch->own_str;
++
++    step_strength(&seen, ch->str_steps);
++    if((seen.str != ch->abilities.str) || (seen.str_add != ch->abilities.str_add))
++    {
++	/* something else has set it since: go on from there */
++	ch->own_str = ch->abilities;
++	step_strength(&ch->own_str, -ch->str_steps);
++    }
++    ch->str_steps += steps;
++    seen = ch->own_str;
++    step_strength(&seen, ch->str_steps);
++    ch->abilities.str = seen.str;
++    ch->abilities.str_add = seen.str_add;
++}
++
+ void affect_modify(struct char_data *ch, byte loc, long mod,
+ 		   long bitv, bool add)
+ {
+@@ -113,18 +149,7 @@ void affect_modify(struct char_data *ch, byte loc, long mod,
+ 	    mod = 128;
+ 	  else if(mod < -128)
+ 	    mod = -128;
+-	  if(mod > 0)
+-	    for (i = 0; i < mod; i++)
+-	      if ((ch->abilities.str != 18) || (ch->abilities.str_add >= 100))
+-		ch->abilities.str++;
+-	      else
+-		ch->abilities.str_add += 10;
+-	  else
+-	    for (i = mod; i < 0; i++)
+-	      if ((ch->abilities.str != 18) || (ch->abilities.str_add <= 0))
+-		ch->abilities.str--;
+-	      else
+-		ch->abilities.str_add -= 10;
++	  change_strength(ch, mod);
+ 	  break;
+ 
+ 	case APPLY_DEX:

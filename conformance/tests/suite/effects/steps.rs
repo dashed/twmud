@@ -1,0 +1,53 @@
+//! Faults of the original in what effects and worn items do to a character, each step by step in the
+//! server's own functions (`drive/effects.c`).
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use conformance::compile::{Build, driver};
+use conformance::effects::Server;
+
+pub fn program() -> &'static Path {
+    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+    PROGRAM.get_or_init(|| driver("effects", Build::Normal))
+}
+
+/// Between 18 and 19 there are ten steps, but a strong monster has none of their percents, and a
+/// player has one of them after a remort. What changes their strength leaves nothing behind.
+#[test]
+fn strength_comes_back() {
+    let mut server = Server::new(program());
+    let mut seen_with = |points: i64, percent: i64, by: i64| {
+        server.ask("monster 0 0 0 0 0");
+        server.ask(&format!("set strength {points}"));
+        let own = server.ask(&format!("set more {percent}"));
+        let changed = server.ask(&format!("effect 59 5 {by} 1 0 0 0 0 0"));
+        // Something else on top of it, which goes first.
+        server.ask(&format!("wear 5 11 0 1 1 {by}"));
+        assert_eq!(server.ask("take 5").numbers, changed.numbers);
+        let after = server.ask("end 0");
+        assert_eq!(after.numbers, own.numbers, "{points}/{percent} by {by}");
+        [changed.numbers[0], changed.numbers[1]]
+    };
+    for points in 1..=25 {
+        for by in -12..=12 {
+            for percent in [0, 1, 100] {
+                seen_with(points, percent, by);
+            }
+        }
+    }
+    // While it lasts it does what it always did.
+    assert_eq!(seen_with(19, 0, -3), [16, 0]);
+    assert_eq!(seen_with(9, 1, 10), [18, 11]);
+    assert_eq!(seen_with(17, 0, 3), [18, 20]);
+}
+
+/// A strength that is set while something changes it is the new one.
+#[test]
+fn a_strength_that_is_set_counts() {
+    let mut server = Server::new(program());
+    server.ask("monster 0 0 0 0 0");
+    server.ask("effect 59 5 -3 1 0 0 0 0 0");
+    server.ask("set strength 12");
+    assert_eq!(server.ask("end 0").numbers[..2], [15, 0]);
+}

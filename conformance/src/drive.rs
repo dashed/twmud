@@ -1,5 +1,5 @@
 //! A program from `drive/`, built with [`crate::compile::driver`], that reads a command from each
-//! line and answers with one line.
+//! line and answers with one line, or with some and an empty one.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -13,12 +13,17 @@ pub struct Program {
 
 impl Program {
     pub fn new(program: &Path) -> Program {
-        let mut child = Command::new(program)
+        Program::start(&mut Command::new(program))
+    }
+
+    /// One that wants arguments.
+    pub fn start(command: &mut Command) -> Program {
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null()) // the server's log
             .spawn()
-            .unwrap_or_else(|e| panic!("{}: {e}", program.display()));
+            .unwrap_or_else(|e| panic!("{command:?}: {e}"));
         Program {
             input: child.stdin.take().unwrap(),
             output: BufReader::new(child.stdout.take().unwrap()),
@@ -28,6 +33,17 @@ impl Program {
 
     pub fn ask(&mut self, command: &str) -> String {
         writeln!(self.input, "{command}").unwrap();
+        self.line(command)
+    }
+
+    /// The lines of an answer that ends with an empty line.
+    pub fn lines(&mut self, command: &str) -> Vec<String> {
+        writeln!(self.input, "{command}").unwrap();
+        let line = || Some(self.line(command)).filter(|line| !line.is_empty());
+        std::iter::from_fn(line).collect()
+    }
+
+    fn line(&mut self, command: &str) -> String {
         let mut line = String::new();
         if self.output.read_line(&mut line).unwrap() == 0 {
             let status = self.child.wait().unwrap();

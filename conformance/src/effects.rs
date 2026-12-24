@@ -1,0 +1,145 @@
+//! What effects and worn items do to a character in the C++ server, step by step, through
+//! `drive/effects.c`. The head of that file has the requests.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::drive::{Program, numbers};
+
+/// An effect that is in the list of a character.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    /// The number of the spell or skill.
+    pub of: i16,
+    pub hours: i16,
+    pub by: i64,
+    /// `APPLY_*` in structs.h.
+    pub on: i8,
+    pub flags: i64,
+    pub mana: i32,
+    pub bonus: i32,
+    pub caster: bool,
+    /// A procedure ends it, and not the time.
+    pub until_ended: bool,
+    /// Pulses until its timer goes off.
+    pub due: u32,
+}
+
+impl Listed {
+    fn read(words: &[i64]) -> Listed {
+        let &[
+            of,
+            hours,
+            by,
+            on,
+            flags,
+            mana,
+            bonus,
+            caster,
+            until_ended,
+            due,
+        ] = words
+        else {
+            panic!("an effect of {words:?}");
+        };
+        Listed {
+            of: of.try_into().unwrap(),
+            hours: hours.try_into().unwrap(),
+            by,
+            on: on.try_into().unwrap(),
+            flags,
+            mana: mana.try_into().unwrap(),
+            bonus: bonus.try_into().unwrap(),
+            caster: caster != 0,
+            until_ended: until_ended != 0,
+            due: due.try_into().unwrap(),
+        }
+    }
+}
+
+/// The character after a step.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct State {
+    /// What they have read since the last step.
+    pub text: String,
+    /// All that an effect can change, in the order in which the driver prints them.
+    pub numbers: Vec<i64>,
+    /// `AFF_*`, `AFF2_*`, resistances, immunities and susceptibilities.
+    pub flags: [u64; 5],
+    /// What each skill has been learned to, for those that are not 0.
+    pub skills: Vec<(usize, u8)>,
+    /// Of the other one, who pays for spells.
+    pub mana: i64,
+    /// From the head of the list.
+    pub effects: Vec<Listed>,
+}
+
+/// How many [`State::numbers`] there are.
+const NUMBERS: usize = 25;
+
+fn unhex(hex: &str) -> Vec<u8> {
+    let digits = hex.strip_prefix('-').unwrap_or(hex).as_bytes().chunks(2);
+    digits
+        .map(|two| u8::from_str_radix(std::str::from_utf8(two).unwrap(), 16).unwrap())
+        .collect()
+}
+
+impl State {
+    fn read(lines: &[String]) -> State {
+        let mut state = State::default();
+        for line in lines {
+            let (kind, rest) = line.split_once(' ').unwrap_or((line, ""));
+            match kind {
+                "text" => state.text = unhex(rest).into_iter().map(char::from).collect(),
+                "state" => {
+                    // Flags have a bit 63, so they are no i64.
+                    let words: Vec<&str> = rest.split(' ').collect();
+                    let (first, flags) = words.split_at(NUMBERS);
+                    state.numbers = numbers(&first.join(" "));
+                    let flags: Vec<u64> = flags.iter().map(|bits| bits.parse().unwrap()).collect();
+                    state.flags = flags.try_into().unwrap();
+                }
+                "skills" => {
+                    let all = numbers(rest);
+                    let skill = |two: &[i64]| (two[0] as usize, u8::try_from(two[1]).unwrap());
+                    state.skills = all.chunks(2).map(skill).collect();
+                }
+                "mana" => state.mana = rest.parse().unwrap(),
+                "effect" => state.effects.push(Listed::read(&numbers(rest))),
+                _ => panic!("what is {line}?"),
+            }
+        }
+        state
+    }
+}
+
+/// The C++ server's own functions, with one character and another who casts on them.
+pub struct Server {
+    program: Program,
+    folder: PathBuf,
+}
+
+impl Server {
+    /// `program` is `drive/effects.c`, built.
+    pub fn new(program: &Path) -> Server {
+        let folder = crate::scratch("effects");
+        let program = Program::start(Command::new(program).arg(&folder));
+        Server { program, folder }
+    }
+
+    /// The lines of an answer.
+    pub fn lines(&mut self, request: &str) -> Vec<String> {
+        self.program.lines(request)
+    }
+
+    /// Do this, and say what the character is like then.
+    pub fn ask(&mut self, request: &str) -> State {
+        State::read(&self.lines(request))
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}

@@ -10,6 +10,7 @@
 //! each effect was there exactly once.
 
 mod resurrection;
+mod steps;
 
 use std::collections::BTreeSet;
 use std::fs;
