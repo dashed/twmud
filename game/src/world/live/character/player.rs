@@ -65,8 +65,6 @@ pub struct Learned {
 pub struct Home {
     /// The number of the town that they come from.
     pub town: i32,
-    /// Where they left the game: the number of a room, or -2 for no inn.
-    pub room: i32,
     /// What the inn asked for the last time.
     pub rent: i32,
 }

@@ -34,6 +34,9 @@ use super::item;
 #[must_use = "the next save has what the rules made of the last one"]
 pub struct Entered {
     pub who: CharacterId,
+    /// Where they left the game: the number of a room, or -2 for no inn. Only their save knows it, and
+    /// each new save is told anew.
+    pub room: i32,
     pub adjustments: Vec<Adjustment>,
 }
 
@@ -110,7 +113,11 @@ pub fn enter(
     let (newcomer, player) = character(save, &mut adjustments);
     let who = world.enter_player(login, newcomer, player);
     bring_items(world, who, &save.items, random, &mut adjustments);
-    Ok(Entered { who, adjustments })
+    Ok(Entered {
+        who,
+        room: save.character.room,
+        adjustments,
+    })
 }
 
 /// The character by themselves: `read_player` and `reset_char` in db.player.c.
@@ -229,7 +236,6 @@ fn player(save: &Save) -> Player {
         },
         home: Home {
             town: c.home,
-            room: c.room,
             rent: c.rent,
         },
         hands: Hands {

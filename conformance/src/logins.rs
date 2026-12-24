@@ -9,7 +9,7 @@ use std::fs;
 
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
-use game::player;
+use game::player::{self, Entered};
 use game::save::Writable;
 use game::slot::Slot;
 use game::world::code::Coded;
@@ -238,19 +238,23 @@ pub enum Plays {
 
 struct Ours {
     world: World,
-    who: Option<CharacterId>,
+    came: Option<Entered>,
 }
 
 impl Ours {
     fn empty() -> Ours {
         Ours {
             world: World::new(definitions().clone()),
-            who: None,
+            came: None,
         }
     }
 
+    fn came(&self) -> &Entered {
+        self.came.as_ref().expect("somebody plays")
+    }
+
     fn who(&self) -> CharacterId {
-        self.who.expect("somebody plays")
+        self.came().who
     }
 
     fn item(&self, name: &str) -> ItemId {
@@ -388,7 +392,8 @@ impl Logins {
 
     /// What they have now in the Rust one.
     fn looks(&mut self) -> bool {
-        self.live = Some(Things::seen(&lines(&self.ours.world, self.ours.who())));
+        let &Entered { who, room, .. } = self.ours.came();
+        self.live = Some(Things::seen(&lines(&self.ours.world, who, room)));
         true
     }
 
@@ -405,7 +410,7 @@ impl Logins {
         let save = reading.exact().expect("nothing to mend");
         let theirs = arrival(NAME.as_bytes());
         let entered = player::enter(&mut self.ours.world, theirs, save, &mut Lowest);
-        self.ours.who = Some(entered.expect("their own save").who);
+        self.ours.came = Some(entered.expect("their own save"));
         self.looks()
     }
 
@@ -530,7 +535,7 @@ impl Logins {
         let who = self.ours.who();
         let gone = player::leave(&mut self.ours.world, who, ROOM, NOW.into()).unwrap();
         self.writes(&gone.saved.save);
-        self.ours.who = None;
+        self.ours.came = None;
         assert_eq!(self.ours.world.items().count(), 0);
     }
 
