@@ -3,7 +3,7 @@
 # Another file of the server that DRIVER includes is left out of them.
 include Makefile
 
-INCLUDED = $(patsubst %.c,%.o,$(shell sed -n 's/^\#include "\([a-z0-9_.]*\.c\)"$$/\1/p' $(DRIVER)))
+INCLUDED = $(patsubst %.c,%.o,$(shell sed -n 's/^\#include "\([A-Za-z0-9_.]*\.c\)"$$/\1/p' $(DRIVER)))
 
 driver:
 	$(CC) $(CFLAGS) -I. -c -o $(PROGRAM).o $(DRIVER)
