@@ -195,6 +195,7 @@ effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any
 effects	live	suite	effects::steps::a_strength_that_is_set_counts	ok	any
 effects	live	suite	effects::steps::strength_comes_back	ok	any
+effects	live	suite	effects::steps::who_is_neither_stays_so	ok	any
 deaths	model	spec/death.spock	told	ok	any
 deaths	model	spec/death.spock	original_typed_ahead	invariant(Deaths::marks_only_deaths)	any
 deaths	model	spec/death.spock	original_trap	invariant(Deaths::marks_only_deaths)	any

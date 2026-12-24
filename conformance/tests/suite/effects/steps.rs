@@ -51,3 +51,15 @@ fn a_strength_that_is_set_counts() {
     server.ask("set strength 12");
     assert_eq!(server.ask("end 0").numbers[..2], [15, 0]);
 }
+
+/// What changes the sex does nothing to whoever is neither male nor female.
+#[test]
+fn who_is_neither_stays_so() {
+    let mut server = Server::new(program());
+    for (sex, seen) in [(0, 0), (1, 2), (2, 1), (3, 3)] {
+        server.ask("monster 0 0 0 0 0");
+        server.ask(&format!("set sex {sex}"));
+        assert_eq!(server.ask("wear 5 11 0 1 6 2").numbers[7], seen);
+        assert_eq!(server.ask("take 5").numbers[7], sex);
+    }
+}
