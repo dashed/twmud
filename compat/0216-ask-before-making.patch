@@ -1,0 +1,61 @@
+Ask first, then make what a spell brings.
+
+A bard without an instrument got no light from "create light", but one was
+made before it was asked, and stayed in the game, nowhere. "polymorph self"
+and "tree" made the new body before spell_poly_self saw that nobody is
+connected to the caster, and that body stayed as well. It takes an order or a
+god to have somebody cast who has lost their link.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -445,9 +445,14 @@
+                  struct char_data *victim,  struct obj_data *obj)
+ {
+   struct obj_data *tmp_obj;
++  int is_sung;
+ 
+   assert(ch);
+ 
++  is_sung = HasClass(ch,CLASS_BARD);
++  if (is_sung && !is_hold_instrument(ch,SPELL_LIGHT))
++    return;
++
+   /*  if (!(tmp_obj = make_object(BALL_OF_LIGHT, NORAND))) {*/
+   if (!(tmp_obj = make_object(BALL_OF_LIGHT, VIRTUAL|NORAND))) {
+     log_msg("screwup in create light spell.");
+@@ -455,10 +460,7 @@
+     return;
+   }
+ 
+-  if (HasClass(ch,CLASS_BARD)) {
+-    if (!is_hold_instrument(ch,SPELL_LIGHT)) {
+-      return;
+-    }
++  if (is_sung) {
+     act("$n's song takes on solidarity and form - it colasces into $p.",TRUE,ch,tmp_obj,0,TO_ROOM);
+     act("Your song becomes solid, and colasces into $p.",
+          FALSE,ch,tmp_obj,0,TO_CHAR);
+diff --git a/src/spells.c b/src/spells.c
+--- a/src/spells.c
++++ b/src/spells.c
+@@ -638,6 +638,9 @@
+     return;
+   }
+ 
++  if (!ch->desc)
++    return;                     /* spell_poly_self needs their connection */
++
+   if(!(vnum = FindPoly(PolyList, buffer, GetMaxLevel(ch))))
+   {
+     send_to_char("Could not find anything like that.\n\r", ch);
+@@ -682,6 +685,9 @@
+     return;
+   }
+ 
++  if (!ch->desc)
++    return;                     /* spell_poly_self needs their connection */
++
+   if (!(mob=make_mobile(VMOB_DRUID_TREE, VIRTUAL))) {
+     log_msg("screwup in tree spell.");
+     send_to_char("This spell is experiencing technical difficulty.\n\r", ch);

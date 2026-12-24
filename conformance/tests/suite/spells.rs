@@ -3,13 +3,13 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use conformance::spells::{
-    Cast, Event, KINDS, On, Person, Place, Scene, Seen, Thing, against_poison,
+    At, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, against_poison, start,
 };
 use ephyra::Source;
 use game::class::{Class, Classes};
@@ -19,18 +19,18 @@ use game::slot::Slot;
 use game::spells::gives::Step;
 use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
 use game::spells::working::{self, Doing};
-use game::world::code::{Coded, ItemKind, Sector};
+use game::world::code::{Code as _, Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags};
 use game::world::live::Conditions;
 use game::world::number::ItemNumber;
-use game::world::template::Immunity;
+use game::world::template::{Effect as Property, Immunity, MOST_EFFECTS};
 use rules::position::Position;
 
 use crate::{cover, reaches};
 
-pub(super) fn program() -> &'static Path {
+pub(super) fn rig() -> Program {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();
-    DRIVER.get_or_init(|| driver("spells", Build::Normal))
+    start(DRIVER.get_or_init(|| driver("spells", Build::Normal)))
 }
 
 /// Neither hungry nor thirsty nor drunk.
@@ -86,6 +86,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
     Person {
         place,
         is_monster: rarely(g, 2),
+        is_away: rarely(g, 12),
         is_god: rarely(g, 10),
         classes: classes(g),
         constitution: *g.pick(&[3, 10, 18]),
@@ -137,6 +138,17 @@ fn takes_things(spell: Skill) -> bool {
     [Targets::OBJ_INV, Targets::OBJ_ROOM, Targets::OBJ_EQUIP]
         .into_iter()
         .any(|things| targets.has(things))
+}
+
+/// Whether the first one can cast the spell at something that is there.
+fn can_be_aimed_at(spell: Skill, at: At) -> bool {
+    let targets = spell.terms().targets;
+    match at {
+        At::Carried(0) => targets.has(Targets::OBJ_INV),
+        At::Worn(0, _) => targets.has(Targets::OBJ_EQUIP),
+        At::OnTheFloor(Place::Here) => targets.has(Targets::OBJ_ROOM),
+        _ => false,
+    }
 }
 
 /// What a cure takes away, by magic.c, with the flag that it gives. The table of `game` is no help
@@ -223,34 +235,70 @@ const INSTRUMENTS: [i32; 10] = [
     32311, 32312, 32313, 32314, 32315, 32316, 6705, 6720, 6722, 6778,
 ];
 
-/// What they have. The first one holds something, but for one time in six.
-fn things(g: &mut Source, people: usize) -> Vec<Thing> {
+/// One of the shipped file of any of these kinds.
+fn number(g: &mut Source, kinds: &[ItemKind]) -> ItemNumber {
+    let kind = *g.pick(kinds);
+    let all = Kinds::Some.known().items.iter();
+    let all: Vec<_> = all.filter(|one| one.kind == kind.into()).collect();
+    g.pick(&all).number
+}
+
+/// What there is. The first one holds something, but for one time in six. In this spell some kinds
+/// are more likely than others.
+fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
+    let likely: &[ItemKind] = match spell {
+        Skill::EnchantWeapon => &[ItemKind::Weapon],
+        Skill::HardenWeapon => &[ItemKind::FireWeapon],
+        Skill::Poison | Skill::RemovePoison | Skill::DetectPoison => {
+            &[ItemKind::Food, ItemKind::DrinkContainer]
+        }
+        _ => ItemKind::ALL,
+    };
     let mut all: Vec<Thing> = Vec::new();
     for _ in 0..*g.weighted(&[(1, 0), (3, 1), (3, 3), (1, 6)]) {
-        let is_first = all.is_empty();
-        let mut one = Thing {
-            whose: if is_first { 0 } else { g.int(0..people) },
-            worn: match is_first {
-                true => Some(Slot::Held),
-                false => rarely(g, 2).then(|| *g.pick(&Slot::ALL)),
+        let whose = g.int(0..people);
+        let at = match all.len() {
+            0 => At::Worn(0, Slot::Held),
+            before => match g.weighted(&[(4, 0), (3, 1), (1, 2), (1, 3)]) {
+                0 => At::Carried(whose),
+                1 => At::Worn(whose, *g.pick(&Slot::ALL)),
+                2 => At::OnTheFloor(*g.pick(&[Place::Here, Place::Near, Place::Far])),
+                _ => At::Inside(g.int(0..before)),
             },
-            number: ItemNumber(match rarely(g, 6) {
-                true => *g.pick(&[1, -1]),
-                false => *g.pick(&INSTRUMENTS),
-            }),
-            kind: *g.pick(&[ItemKind::Food, ItemKind::DrinkContainer, ItemKind::Light]),
-            flags: ItemFlags::default(),
-            poison: g.int(0..2),
         };
-        for flag in [ItemFlags::NODROP, ItemFlags::INVISIBLE] {
-            if rarely(g, 3) {
-                one.flags = one.flags.with(flag);
-            }
+        let is_taken = matches!(at, At::Worn(..)) && all.iter().any(|other| other.at == at);
+        if is_taken {
+            continue;
         }
-        let is_taken = |other: &Thing| other.whose == one.whose && other.worn == one.worn;
-        if one.worn.is_none() || !all.iter().any(is_taken) {
-            all.push(one);
+        let number = match (at, rarely(g, 6)) {
+            (_, true) => ItemNumber::NONE,
+            (At::Worn(_, Slot::Held), false) => ItemNumber(*g.pick(&INSTRUMENTS)),
+            _ => match rarely(g, 4) {
+                false => number(g, likely),
+                true => number(g, ItemKind::ALL),
+            },
+        };
+        let mut one = Thing::new(at, number);
+        for flag in [
+            ItemFlags::NODROP,
+            ItemFlags::INVISIBLE,
+            ItemFlags::MAGIC,
+            ItemFlags::HARDEN,
+        ] {
+            one.flags = match g.weighted(&[(3, 0), (1, 1), (4, 2)]) {
+                0 => one.flags.without(flag),
+                1 => one.flags.with(flag),
+                _ => one.flags,
+            };
         }
+        // Of a meal, whether it is poisoned.
+        if rarely(g, 2) {
+            one.values[3] = g.int(0..2);
+        }
+        if rarely(g, 5) && !matches!(at, At::Worn(..)) {
+            one.effects = [(); MOST_EFFECTS].map(|()| Property { on: 18, by: 1 });
+        }
+        all.push(one);
     }
     all
 }
@@ -311,14 +359,15 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
         (2, working::Source::Staff),
         (1, working::Source::Scroll),
     ]);
-    let things = things(g, people.len());
+    let things = things(g, people.len(), spell);
+    let within_reach: Vec<usize> = (0..things.len())
+        .filter(|place| can_be_aimed_at(spell, things[*place].at))
+        .collect();
     // A staff is for nobody in particular.
     let on = match source {
         working::Source::Staff => None,
         _ if rarely(g, 6) => None,
-        _ if takes_things(spell) && !things.is_empty() && rarely(g, 2) => {
-            Some(On::Thing(g.int(0..things.len())))
-        }
+        _ if !within_reach.is_empty() && rarely(g, 2) => Some(On::Thing(*g.pick(&within_reach))),
         _ => Some(On::Person(g.int(0..people.len()))),
     };
     let own = people[0].level();
@@ -339,10 +388,19 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
         is_dark: rarely(g, 8),
         people,
         things,
+        kinds: match rarely(g, 12) {
+            true => Kinds::None,
+            false => Kinds::Some,
+        },
     };
     let cast = Cast {
         spell,
-        level: if rarely(g, 4) { g.int(1..126) } else { own },
+        level: match g.weighted(&[(6, 0), (1, 1), (1, 2)]) {
+            0 => own,
+            1 => g.int(1..126),
+            // Of those who know little some spells do less.
+            _ => g.int(1..6),
+        },
         source,
         on,
         seed: g.int(0..u64::MAX),
@@ -489,7 +547,7 @@ fn a_gust_lifts_nobody() {
         on: Some(On::Person(1)),
         seed: 7,
     };
-    let (seen, said) = scene.server(&mut Program::new(program()), &gust);
+    let (seen, said) = scene.server(&mut rig(), &gust);
     let lie: Vec<_> = seen.people.iter().map(|person| person.position).collect();
     let numbers = [
         Position::Standing,
@@ -543,6 +601,40 @@ fn spells_do_to_things_what_they_do_in_the_server() {
     agree(6_000, &spells, &outcomes, |_, _| ());
 }
 
+/// Whoever has lost their link can still be made to cast a spell, by an order or by a god. They
+/// do not turn into somebody else then, and nobody is made for it whom no room has. No light is
+/// made for a bard without an instrument either. Before compat/0216 there was a new one each time.
+#[test]
+fn nothing_is_made_for_who_may_not() {
+    let mut server = rig();
+    let mut scene = in_a_field(vec![somebody()]);
+    scene.people[0].classes.set.0 = 1 << Class::Bard as u16;
+    let cast = Cast {
+        spell: Skill::CreateLight,
+        level: 100,
+        source: working::Source::Spell,
+        on: None,
+        seed: 7,
+    };
+    let (seen, _) = scene.server(&mut server, &cast);
+    assert_eq!((seen.things.as_slice(), seen.drawn), (&[][..], 0));
+
+    for spell in [Skill::PolymorphSelf, Skill::Tree] {
+        let mut scene = in_a_field(vec![somebody()]);
+        scene.people[0].is_away = true;
+        scene.people[0].classes.levels.0 = [100; 11];
+        let cast = Cast {
+            spell,
+            level: 100,
+            source: working::Source::Spell,
+            on: None,
+            seed: 7,
+        };
+        let (seen, said) = scene.server(&mut server, &cast);
+        assert_eq!((seen.newcomers, seen.drawn), (0, 0), "{spell:?}: {said:?}");
+    }
+}
+
 /// A song, on everything that somebody could think of as an instrument.
 #[test]
 fn songs_need_an_instrument_as_in_the_server() {
@@ -559,18 +651,11 @@ fn songs_need_an_instrument_as_in_the_server() {
 /// first of the list and on the last. Before compat/0207 nobody could play these two.
 #[test]
 fn every_instrument_can_be_played() {
-    let mut server = Program::new(program());
+    let mut server = rig();
     for number in INSTRUMENTS {
         for spell in [Skill::Blur, Skill::Unweave] {
             let mut scene = in_a_field(vec![somebody(); 2]);
-            scene.things = vec![Thing {
-                whose: 0,
-                worn: Some(Slot::Held),
-                number: ItemNumber(number),
-                kind: ItemKind::Treasure,
-                flags: ItemFlags::default(),
-                poison: 0,
-            }];
+            scene.things = vec![Thing::new(At::Worn(0, Slot::Held), ItemNumber(number))];
             let cast = Cast {
                 spell,
                 level: 100,
@@ -620,7 +705,7 @@ fn songs_sleep_and_paralysis_take_hold_as_in_the_server() {
             singer.classes.set.0 |= 1 << Class::Bard as u16;
         }
         for thing in &mut scene.things {
-            if thing.worn == Some(Slot::Held) && thing.whose == 0 && !rarely(g, 4) {
+            if thing.at == At::Worn(0, Slot::Held) && !rarely(g, 4) {
                 thing.number = ItemNumber(32312);
             }
         }
@@ -739,7 +824,7 @@ fn what_others_have_put_up_ends_as_in_the_server() {
 /// for 13 spells.
 #[test]
 fn no_spell_misses_what_it_is_for() {
-    let mut server = Program::new(program());
+    let mut server = rig();
     let mut gone = Vec::new();
     let scene = in_a_field(vec![somebody(); 3]);
     let spells = Skill::ALL.iter().filter(|spell| spell.terms().is_cast);
@@ -760,7 +845,7 @@ fn no_spell_misses_what_it_is_for() {
             let done = catch_unwind(AssertUnwindSafe(|| scene.server(&mut server, &cast)));
             if done.is_err() {
                 gone.push((spell, source));
-                server = Program::new(program());
+                server = rig();
             }
         }
     }
@@ -772,6 +857,7 @@ fn somebody() -> Person {
     Person {
         place: Place::Here,
         is_monster: false,
+        is_away: false,
         is_god: false,
         classes: Classes::default(),
         constitution: 10,
@@ -807,6 +893,7 @@ fn in_a_field(people: Vec<Person>) -> Scene {
         is_dark: false,
         people,
         things: Vec::new(),
+        kinds: Kinds::Some,
     }
 }
 
@@ -814,7 +901,7 @@ fn in_a_field(people: Vec<Person>) -> Scene {
 /// reads each of its texts. Among many spells a text of one comes up seldom, so those with a text
 /// that nobody has read by then are cast again.
 fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Source, &mut Scene)) {
-    let mut server = Program::new(program());
+    let mut server = rig();
     let mut texts = BTreeMap::new();
     for spell in spells {
         texts.extend(
@@ -947,6 +1034,13 @@ fn noted(
         for ((spell, known), times) in &mut *texts {
             *times += u32::from(*spell == cast.spell && text == known);
         }
+    }
+    // What `said` has is not filled in yet, and only from magic.c.
+    let read = seen.events.iter().filter_map(|event| match event {
+        Event::Reads { text, .. } => Some(text),
+        _ => None,
+    });
+    for text in said.iter().chain(read) {
         for (outcome, part) in [
             ("cold", "You are frozen"),
             ("thrown down", "knocked to the ground"),
@@ -977,6 +1071,33 @@ fn noted(
             ("a bolt", "hit with a bolt"),
             ("wind nearby", "gust of wind nearby"),
             ("a god", "Some puny mortal"),
+            ("shines", "flares and shines"),
+            ("goes black", "everything goes black"),
+            ("takes no spell", "This item will not accept"),
+            ("enchanted by somebody good", "with a light aura"),
+            ("enchanted by somebody evil", "with a dark aura"),
+            ("enchanted", "for a brief moment"),
+            ("no weapon", "You can't enchant that"),
+            ("enchanted before", "already enchanted"),
+            ("does too much", "already has too many effects"),
+            ("hardened", "becomes stronger"),
+            ("hard before", "already hard enough"),
+            ("nothing to harden", "make that any harder"),
+            ("informed", "You feel informed"),
+            ("appears", "suddenly appears"),
+            ("appears by a song", "Your song becomes solid"),
+            ("a berry", "receive a special berry"),
+            ("no berry", "not near any fruit"),
+            ("a lantern", "creates a lantern"),
+            ("indoors", "You must be outdoors"),
+            ("by day", "The moon is not out"),
+            ("beyond their powers", "beyond your powers"),
+            ("no such kind", "technical difficulty"),
+            ("carried", " carried by "),
+            ("worn", " equipped by "),
+            ("somewhere", " in "),
+            ("confused", "You are very confused"),
+            ("no such object", "No such object"),
         ] {
             if text.contains(part) && !outcomes.contains(&outcome) {
                 outcomes.push(outcome);

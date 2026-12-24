@@ -43,6 +43,14 @@ pub(crate) fn body(number: u32) -> String {
 /// and these kinds of monsters, as their file has them. One more is behind them that no test uses,
 /// because no server starts without any.
 pub(crate) fn small(monsters: &str) -> Definitions {
+    small_with(
+        monsters,
+        "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n",
+    )
+}
+
+/// The same with these kinds of items.
+pub(crate) fn small_with(monsters: &str, items: &str) -> Definitions {
     let unused = body(9_999);
     let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
     let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..=MORGUE);
@@ -55,10 +63,7 @@ pub(crate) fn small(monsters: &str) -> Definitions {
         ),
         ("tinyworld.wld", &format!("{rooms}$~\n")),
         ("tinyworld.mob", &format!("{monsters}{unused}$~\n")),
-        (
-            "tinyworld.obj",
-            "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n",
-        ),
+        ("tinyworld.obj", &format!("{items}$~\n")),
         ("tinyworld.shp", "$~\n"),
         ("mobprogs/mobprog.ini", "1 none"),
         ("progs/mobprog.ini", ""),

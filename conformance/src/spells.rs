@@ -2,7 +2,12 @@
 //! `game::spells::working` and `game::skills::feats`: who is around, and all that comes of it, from
 //! both ends.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::fs;
+use std::iter;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::OnceLock;
 
 use game::class::{Class, Classes};
@@ -19,21 +24,23 @@ use game::skills::{Played, Skill};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
-use game::world::code::{Coded, ItemKind, Sector};
+use game::world::code::{Coded, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::{
     Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, World};
+use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
-use game::world::template::{Definitions, Immunity};
+use game::world::template::{Definitions, Effect as Property, Immunity, MOST_EFFECTS};
 use rules::position::Position;
 
 use crate::drive::{Program, numbers};
 use crate::places::{Lowest, MONSTER};
+use crate::repo;
 use crate::session::login;
 use crate::typed::{somebody, types};
-use crate::world::{NOW, Seeded, small};
+use crate::world::{NOW, Seeded, small_with};
 
 /// Where somebody is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +67,8 @@ impl Place {
 pub struct Person {
     pub place: Place,
     pub is_monster: bool,
+    /// Nobody is connected to them: a player who has lost their link, or a monster like any other.
+    pub is_away: bool,
     pub is_god: bool,
     pub classes: Classes,
     pub constitution: i8,
@@ -100,18 +109,59 @@ pub struct Person {
     pub under: Vec<(Skill, u8, Change)>,
 }
 
-/// Something that somebody has.
+/// Where something is. Persons and things are numbers in [`Scene::people`] and [`Scene::things`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum At {
+    Carried(usize),
+    Worn(usize, Slot),
+    OnTheFloor(Place),
+    /// In a thing that came before it.
+    Inside(usize),
+}
+
+/// Something that is around.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Thing {
-    /// A number in [`Scene::people`].
-    pub whose: usize,
-    /// Where they wear it. They carry it if there is none.
-    pub worn: Option<Slot>,
+    pub at: At,
+    /// One of [`Kinds::Some`], or [`ItemNumber::NONE`] for what no file describes.
     pub number: ItemNumber,
-    pub kind: ItemKind,
     pub flags: ItemFlags,
-    /// The last of its values, which says of food whether it is poisoned.
-    pub poison: i32,
+    pub values: [i32; 4],
+    pub effects: [Property; MOST_EFFECTS],
+}
+
+impl Thing {
+    /// Like all of its kind. What somebody wears here does nothing for them, and gives no light.
+    pub fn new(at: At, number: ItemNumber) -> Thing {
+        let mut thing = Thing {
+            at,
+            number,
+            flags: ItemFlags::default(),
+            values: [0; 4],
+            effects: [Property::default(); MOST_EFFECTS],
+        };
+        let is_worn = matches!(at, At::Worn(..));
+        if let Some(kind) = Kinds::Some.known().items.find(number).filter(|_| !is_worn) {
+            thing.flags = kind.flags;
+            thing.values = kind.values;
+            for (place, effect) in thing.effects.iter_mut().zip(&kind.effects) {
+                *place = *effect;
+            }
+        }
+        thing
+    }
+}
+
+/// Which kinds of items the game knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kinds {
+    /// Only the first of the shipped file.
+    None,
+    /// Some of each kind of the shipped file, with all that spells make or ask for. The server knows
+    /// the others as well.
+    Some,
+    /// All of the shipped file.
+    All,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +176,7 @@ pub struct Scene {
     pub is_dark: bool,
     pub people: Vec<Person>,
     pub things: Vec<Thing>,
+    pub kinds: Kinds,
 }
 
 /// Something that the spell has done, or had done. Persons are numbers.
@@ -172,8 +223,10 @@ pub enum Event {
 pub struct Seen {
     pub events: Vec<Event>,
     pub people: Vec<After>,
-    /// The flags of each thing, and its last value.
-    pub things: Vec<(ItemFlags, i64)>,
+    /// All in the game, the oldest first.
+    pub things: Vec<ThingAfter>,
+    /// How many are in the game who were not there before.
+    pub newcomers: i64,
     /// What is left around the caster: of which spell, and on whom it was cast.
     pub charges: Vec<(i64, i64)>,
     pub drawn: u32,
@@ -199,6 +252,23 @@ pub struct After {
     pub effects: Vec<[i64; 9]>,
 }
 
+/// Something afterwards.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThingAfter {
+    /// Where, as `drive/spells.c` says it, and whose, or in which room or thing.
+    pub at: [i64; 2],
+    pub number: i64,
+    pub kind: i64,
+    pub flags: ItemFlags,
+    pub values: Vec<i64>,
+    pub beat: i64,
+    /// For each of five places what it changes, and by how much.
+    pub effects: Vec<[i64; 2]>,
+}
+
+/// Nowhere, or left by somebody who is dead.
+pub const LOST: [i64; 2] = [-4, -1];
+
 const DEAD: After = After {
     room: None,
     position: 0,
@@ -221,17 +291,67 @@ pub const KINDS: [(MonsterNumber, u8); 4] = [
     (MonsterNumber(4), 125),
 ];
 
-fn kinds() -> &'static Definitions {
-    static KNOWN: OnceLock<Definitions> = OnceLock::new();
-    KNOWN.get_or_init(|| {
-        let kind = |(MonsterNumber(number), level): (MonsterNumber, u8)| {
-            format!(
-                "#{number}\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n{level} 20 10 1d1+400 1d2+0\n\
+/// The file that both servers have the kinds of items from.
+fn items_file() -> PathBuf {
+    repo().join("lib/tinyworld.obj")
+}
+
+/// This program, which is `drive/spells.c`, with all kinds of items and monsters that there are.
+pub fn start(program: &Path) -> Program {
+    let monsters = repo().join("lib/tinyworld.mob");
+    Program::start(Command::new(program).arg(items_file()).arg(monsters))
+}
+
+/// The kinds of items that a spell makes, or asks for.
+const WANTED: [i32; 20] = [
+    20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314, 32315,
+    32316, 6705, 6720, 6722, 6778,
+];
+
+/// How many of each kind of the shipped file are among [`Kinds::Some`].
+const OF_EACH: usize = 6;
+
+impl Kinds {
+    /// All that the game knows then.
+    pub fn known(self) -> &'static Definitions {
+        static KNOWN: [OnceLock<Definitions>; 3] = [const { OnceLock::new() }; 3];
+        KNOWN[self as usize].get_or_init(|| self.load())
+    }
+
+    fn load(self) -> Definitions {
+        let file = fs::read_to_string(items_file()).unwrap();
+        // Each entry begins with # and its number. The file has nothing behind the last one.
+        let starts = file.match_indices("\n#").map(|(at, _)| at + 1);
+        let ends: Vec<usize> = (iter::once(0).chain(starts)).chain([file.len()]).collect();
+        let entries = ends.windows(2).map(|ends| &file[ends[0]..ends[1]]);
+        match self {
+            // No server starts without any.
+            Kinds::None => with_items(entries.clone().next().unwrap()),
+            Kinds::All => with_items(&file),
+            Kinds::Some => {
+                let mut left = BTreeMap::new();
+                let is_among = |entry: &&str| {
+                    let number = entry[1..].lines().next().unwrap().trim().parse().unwrap();
+                    let kind = Kinds::All.known().items.find(ItemNumber(number));
+                    let left = left.entry(kind.unwrap().kind.number()).or_insert(OF_EACH);
+                    let is_one = *left > 0;
+                    *left = left.saturating_sub(1);
+                    is_one || WANTED.contains(&number)
+                };
+                with_items(&entries.filter(is_among).collect::<String>())
+            }
+        }
+    }
+}
+
+fn with_items(items: &str) -> Definitions {
+    let kind = |(MonsterNumber(number), level): (MonsterNumber, u8)| {
+        format!(
+            "#{number}\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n{level} 20 10 1d1+400 1d2+0\n\
                  10 50\n8 8 0\n"
-            )
-        };
-        small(&KINDS.map(kind).concat())
-    })
+        )
+    };
+    small_with(&KINDS.map(kind).concat(), items)
 }
 
 /// `RACE_UNDEAD` in race.h.
@@ -240,7 +360,7 @@ const UNDEAD: i16 = 25;
 impl Person {
     /// The same, but as a monster of this kind.
     pub fn of_kind(self, kind: MonsterNumber) -> Person {
-        let mut world = World::new(kinds().clone());
+        let mut world = World::new(Kinds::None.known().clone());
         let one = world.new_monster(kind, NOW, &mut Lowest).unwrap();
         let numbers = world.numbers_of(one).unwrap();
         let flags = world.flags_of(one).unwrap();
@@ -249,6 +369,7 @@ impl Person {
         let classes = world.classes_of(one).unwrap();
         Person {
             is_monster: true,
+            is_away: false,
             is_god: false,
             classes,
             constitution: numbers.constitution,
@@ -350,6 +471,7 @@ impl Scene {
                 ("life", person.hit_points.into()),
                 ("colors", person.sees_colors.into()),
                 ("flees", person.flees.into()),
+                ("away", person.is_away.into()),
                 ("affected", person.affected.0.cast_signed()),
                 ("more", person.more.0.cast_signed()),
                 ("mana", person.mana.into()),
@@ -381,20 +503,22 @@ impl Scene {
             }
         }
         for thing in &self.things {
-            let Thing {
-                whose,
-                worn,
-                number,
-                kind,
-                flags,
-                poison,
-            } = thing;
-            let place = worn.map_or(-1, |slot| slot.number() as i64);
-            all.push(format!(
-                "thing {whose} {place} {} {} {} {poison}",
-                number.0, *kind as i32, flags.0
-            ));
+            let (place, whose) = match thing.at {
+                At::Worn(who, slot) => (slot.number() as i64, who as i64),
+                At::Carried(who) => (-1, who as i64),
+                At::OnTheFloor(place) => (-2, place.room().0),
+                At::Inside(what) => (-3, what as i64),
+            };
+            let mut line = format!("thing {place} {whose} {} {}", thing.number.0, thing.flags.0);
+            for value in thing.values {
+                write!(line, " {value}").unwrap();
+            }
+            for Property { on, by } in thing.effects {
+                write!(line, " {on} {by}").unwrap();
+            }
+            all.push(line);
         }
+        all.push(format!("unknown {}", u8::from(self.kinds == Kinds::None)));
         server.tell_all(&all);
         numbers(&server.ask("may"))
             .iter()
@@ -407,13 +531,13 @@ impl Scene {
         self.enter(server);
         server.tell(&format!("seed {}", spell.seed));
         let place = |place: usize| i64::try_from(place).unwrap();
-        let (who, what) = match spell.on {
-            Some(On::Person(who)) => (place(who), -1),
-            Some(On::Thing(what)) => (-1, place(what)),
-            None => (-1, -1),
+        let (who, what, words) = match &spell.on {
+            Some(On::Person(who)) => (place(*who), -1, ""),
+            Some(On::Thing(what)) => (-1, place(*what), ""),
+            None => (-1, -1, ""),
         };
         Seen::read(&server.lines(&format!(
-            "spell {} {} {} {who} {what}",
+            "spell {} {} {} {who} {what} {words}",
             spell.spell.number(),
             spell.level,
             spell.source as i32,
@@ -458,9 +582,9 @@ impl Scene {
             level: spell.level,
             source: spell.source,
             caster: ours.ids[0],
-            on: spell.on.map(|on| match on {
-                On::Person(who) => Goal::Somebody(ours.ids[who]),
-                On::Thing(what) => Goal::Something(ours.things[what]),
+            on: spell.on.as_ref().map(|on| match on {
+                On::Person(who) => Goal::Somebody(ours.ids[*who]),
+                On::Thing(what) => Goal::Something(ours.things[*what]),
             }),
         };
         let fate = work(&mut ours, working).unwrap_or_else(|missing| panic!("{missing:?}"));
@@ -474,7 +598,7 @@ impl Scene {
 }
 
 /// What it is for: a number in [`Scene::people`] or [`Scene::things`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum On {
     Person(usize),
     Thing(usize),
@@ -506,6 +630,7 @@ impl Seen {
             events: Vec::new(),
             people: Vec::new(),
             things: Vec::new(),
+            newcomers: 0,
             charges: Vec::new(),
             drawn: 0,
         };
@@ -555,10 +680,18 @@ impl Seen {
                     whom: number(1),
                 }),
                 "peace" => seen.events.push(Event::Peace { who: number(0) }),
-                "thing" => {
-                    let flags = ItemFlags(words[0].parse().unwrap());
-                    seen.things.push((flags, number(1)));
-                }
+                "thing" => seen.things.push(ThingAfter {
+                    at: [number(0), number(1)],
+                    number: number(2),
+                    kind: number(3),
+                    flags: ItemFlags(words[4].parse().unwrap()),
+                    values: (5..9).map(number).collect(),
+                    beat: number(9),
+                    effects: (10..words.len())
+                        .step_by(2)
+                        .map(|on| [number(on), number(on + 1)])
+                        .collect(),
+                }),
                 "person" if number(0) < 0 => seen.people.push(DEAD),
                 "person" => seen.people.push(After {
                     room: Some(number(0)),
@@ -577,6 +710,7 @@ impl Seen {
                         .collect(),
                 }),
                 "charge" => seen.charges.push((number(0), number(1))),
+                "newcomers" => seen.newcomers = number(0),
                 "drawn" => seen.drawn = number(0).try_into().unwrap(),
                 _ => panic!("what is {line}?"),
             }
@@ -591,6 +725,7 @@ struct Ours<'a> {
     world: World,
     ids: Vec<CharacterId>,
     things: Vec<ItemId>,
+    corpses: Vec<ItemId>,
     /// What each has read since the last event.
     read: Vec<String>,
     flees: Vec<bool>,
@@ -603,7 +738,7 @@ struct Ours<'a> {
 
 impl<'a> Ours<'a> {
     fn new(scene: &'a Scene, seed: u64, may_fight: Vec<bool>) -> Ours<'a> {
-        let mut world = World::new(kinds().clone());
+        let mut world = World::new(scene.kinds.known().clone());
         let room = |world: &World, place: Place| world.find_room(place.room()).unwrap();
         let here = room(&world, Place::Here);
         let here = world.room_mut(here).unwrap();
@@ -690,26 +825,33 @@ impl<'a> Ours<'a> {
         }
         let mut things = Vec::new();
         for thing in &scene.things {
-            let name = format!("thing{}", things.len());
-            let whose = ids[thing.whose];
-            let place = match thing.worn {
-                Some(slot) => ItemPlace::Worn(whose, slot),
-                None => ItemPlace::Carried(whose),
+            let place = match thing.at {
+                At::Worn(who, slot) => ItemPlace::Worn(ids[who], slot),
+                At::Carried(who) => ItemPlace::Carried(ids[who]),
+                At::OnTheFloor(place) => ItemPlace::Room(room(&world, place)),
+                At::Inside(what) => ItemPlace::Inside(things[what]),
             };
-            let id = world.add_item(Item::new(thing.number), place).unwrap();
-            let about = world.item_mut(id).unwrap();
-            about.name = name.as_str().into();
-            about.short_description = name.as_str().into();
-            about.kind = thing.kind.into();
-            about.flags = thing.flags;
-            about.values[3] = thing.poison;
-            things.push(id);
+            // Also where the game knows no kinds, it has things.
+            let kind = Kinds::All.known().items.find(thing.number);
+            let mut item = match kind {
+                Some(kind) => making::exact_item(kind, &mut Lowest),
+                None => Item::new(ItemNumber::NONE),
+            };
+            if kind.is_none() {
+                item.name = "something".into();
+                item.short_description = "something".into();
+            }
+            item.flags = thing.flags;
+            item.values = thing.values;
+            item.effects = thing.effects;
+            things.push(world.add_item(item, place).unwrap());
         }
         Ours {
             scene,
             world,
             ids,
             things,
+            corpses: Vec::new(),
             read: vec![String::new(); scene.people.len()],
             flees: scene.people.iter().map(|person| person.flees).collect(),
             waits: vec![0; scene.people.len()],
@@ -794,13 +936,37 @@ impl<'a> Ours<'a> {
             }
         };
         assert_eq!(self.world.check(), Vec::<String>::new());
-        let thing = |id: &ItemId| {
-            let item = self.world.item(*id).unwrap();
-            (item.flags, item.values[3].into())
+        let whose = |who: &CharacterId| self.ids.iter().position(|id| id == who).unwrap() as i64;
+        let thing = |(id, item): (ItemId, &Item)| ThingAfter {
+            at: match self.world.place(id) {
+                Some(ItemPlace::Carried(who)) => [-1, whose(&who)],
+                Some(ItemPlace::Worn(who, slot)) => [slot.number() as i64, whose(&who)],
+                Some(ItemPlace::Room(room)) => [-2, self.world.room(room).unwrap().number().0],
+                Some(ItemPlace::Inside(other)) => {
+                    let place = self.things.iter().position(|id| *id == other);
+                    place.map_or(LOST, |place| [-3, place as i64])
+                }
+                None => LOST,
+            },
+            number: item.number().0.into(),
+            kind: item.kind.number().into(),
+            flags: item.flags,
+            values: item.values.map(i64::from).to_vec(),
+            beat: item.beat.into(),
+            effects: (item.effects.iter())
+                .map(|effect| [effect.on.into(), effect.by])
+                .collect(),
         };
+        let items: Vec<_> = self.world.items().collect();
+        let items = items.into_iter().rev();
         Seen {
-            things: self.things.iter().map(thing).collect(),
+            things: (items.filter(|(id, _)| !self.corpses.contains(id)))
+                .map(thing)
+                .collect(),
             people: self.ids.iter().map(after).collect(),
+            newcomers: (self.world.characters())
+                .filter(|(id, _)| !self.ids.contains(id))
+                .count() as i64,
             events: self.events,
             charges: self.charges,
             drawn: self.random.drawn,
@@ -827,8 +993,11 @@ impl View for Ours<'_> {
 }
 
 impl Connections for Ours<'_> {
-    fn attention(&self, _: CharacterId) -> Attention {
-        Attention::Reads
+    fn attention(&self, who: CharacterId) -> Attention {
+        match self.person(who).is_away {
+            true => Attention::Away,
+            false => Attention::Reads,
+        }
     }
 
     fn sees_colors(&self, who: CharacterId) -> bool {
@@ -836,7 +1005,8 @@ impl Connections for Ours<'_> {
     }
 
     fn playing(&self) -> Vec<CharacterId> {
-        self.ids.iter().rev().copied().collect()
+        let all = self.ids.iter().rev().copied();
+        all.filter(|who| !self.person(*who).is_away).collect()
     }
 
     fn send(&mut self, who: CharacterId, text: &[u8]) {
@@ -942,9 +1112,10 @@ impl Magic for Ours<'_> {
     }
 
     fn waits(&mut self, who: CharacterId, pulses: u8) {
-        // Nobody here is under a charm.
+        // Nobody here is under a charm. For a player it is the connection that waits.
         let place = self.place(who);
-        if !self.scene.people[place].is_god {
+        let person = &self.scene.people[place];
+        if !person.is_god && (person.is_monster || !person.is_away) {
             self.waits[place] = pulses.into();
         }
     }
@@ -959,7 +1130,7 @@ impl Magic for Ours<'_> {
         if let Some(death) = self.world.hurt(who, points) {
             let corpse = Item::new(ItemNumber::NONE);
             let buried = self.world.bury(death.unrewarded(), corpse);
-            assert!(buried.is_some(), "they died twice");
+            self.corpses.extend(buried.expect("they die once").corpse);
             return Fate::Died;
         }
         let place = self.place(who);

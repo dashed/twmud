@@ -4,8 +4,7 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use conformance::drive::Program;
-use conformance::spells::{Event, Person, Place, Scene, Seen};
+use conformance::spells::{Event, Kinds, Person, Place, Scene, Seen};
 use ephyra::Source;
 use game::class::Class;
 use game::skills::feats::{Feat, Whom, feat};
@@ -16,7 +15,7 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::Conditions;
 use rules::position::Position;
 
-use crate::spells::{change, person, program, rarely, read_in};
+use crate::spells::{change, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
 /// All that are in the table, with their commands.
@@ -156,6 +155,7 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         is_dark: rarely(g, 10),
         people,
         things: Vec::new(),
+        kinds: Kinds::Some,
     };
     (scene, format!("{command} {name}"), g.int(0..u64::MAX))
 }
@@ -218,7 +218,7 @@ fn both_do_the_same(
     cases: u64,
     outcomes: &mut BTreeMap<&'static str, u64>,
 ) {
-    let mut server = Program::new(program());
+    let mut server = rig();
     let mut texts: BTreeMap<&str, u32> = texts_of(feat).into_iter().map(|text| (text, 0)).collect();
     let mut done = 0;
     let scenes = move |g: &mut Source| scene(g, skill, feat, command);

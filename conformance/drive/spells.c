@@ -8,7 +8,8 @@
  * Whoever is hurt loses hit points here, and update_pos says how they lie. The dead are nowhere from
  * then on. What a spell still shows or tells of them is noted, and nobody reads it.
  *
- * Its input is a request on each line, and all but the last two are answered with "done":
+ * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a request on each line, and all but
+ * the last two are answered with "done":
  *
  *   scene SECTOR FLAGS SKY SUN DARK
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
@@ -19,15 +20,19 @@
  *                        they are under an effect
  *   fights WHO WHOM      they fight somebody already
  *   rides WHO WHOM       they ride somebody
- *   thing WHO PLACE NUMBER KIND FLAGS POISON
- *                        they have something: thing 0, 1 and so on. They wear it, or carry it if
- *                        PLACE is -1. NUMBER is the one of the files, or -1. POISON is its last value
+ *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
+ *                        there is something: thing 0, 1 and so on. It is as the file has this
+ *                        NUMBER, or of no kind for -1, but for what comes behind it. Of PLACE: from
+ *                        0 on WHERE wears it there, at -1 they carry it, at -2 it lies in the room
+ *                        WHERE, and at -3 it is in the thing WHERE
+ *   unknown N            whether the server knows no kind of thing any more
  *   seed N               the random numbers start again from here
  *   may N                can_pkill, of the first one against each
- *   spell NUMBER LEVEL TYPE WHO WHAT
+ *   spell NUMBER LEVEL TYPE WHO WHAT WORDS
  *                        the first one lets out this spell, as SPELL_TYPE_* says. WHO is -1 for
- *                        nobody, and WHAT for nothing. The answer is a line for each thing that was
- *                        asked for, in order, and then how it all is:
+ *                        nobody, and WHAT for nothing. If it is -2, it is for the WORDS that somebody
+ *                        typed. The answer is a line for each thing that was asked for, in order, and
+ *                        then how it all is:
  *                          said TEXT, as it stands in magic.c
  *                          late TEXT, the same, but for somebody dead, or about them
  *                          tell WHO TEXT, as they read it
@@ -38,7 +43,10 @@
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
  *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE (TYPE HOURS BY ON FLAGS MANA CASTER)...
- *                          thing FLAGS POISON
+ *                          thing PLACE WHERE NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT (ON BY)x5
+ *                          for all things in the game, the oldest first. PLACE is -4 for one that is
+ *                          nowhere, or was somebody's who is dead
+ *                          newcomers N, who are in the game now and were not before
  *                          charge SPELL WHOM
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
@@ -335,19 +343,23 @@ static void new_room(int number, int zone, int sector, long flags)
     CREATE(rp, struct room_data, 1);
     rp->number = number;
     rp->zone = zone;
-    rp->name = (char *)"Room";
+    rp->name = (char *)"A room";
     rp->sector_type = sector;
     rp->room_flags = flags;
     room_db[number] = rp;
 }
 
 /* Nothing of the last scene is given back. */
+/* How many kinds of things there are. */
+static int kinds;
+
 static void scene(void)
 {
     int sector = word();
     long flags = word();
     event_init();
     character_list.first = character_list.last = 0;
+    object_list.first = object_list.last = 0;
     /* Where the server puts whoever would be nowhere. */
     new_room(0, 0, SECT_INSIDE, 0);
     new_room(HERE, 0, sector, flags);
@@ -358,6 +370,7 @@ static void scene(void)
     room_db[HERE]->dark = word();
     memset(person, 0, sizeof person);
     persons = things = 0;
+    top_of_objt = kinds;
 }
 
 static void be(struct person *one)
@@ -396,6 +409,7 @@ static void be(struct person *one)
     }
     else if (is_next("life")) GET_HIT(ch) = word();
     else if (is_next("flees")) one->flees = word();
+    else if (is_next("away")) { if (word()) ch->desc = 0; }
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
     else if (is_next("more")) AFF2_FLAGS(ch) = word();
@@ -461,32 +475,35 @@ static void under(void)
     affect_to_char(ch, &af);
 }
 
+enum { CARRIED = -1, ON_THE_FLOOR = -2, INSIDE = -3, NOWHERE_AT_ALL = -4 };
+
 static void new_thing(void)
 {
-    static sstring_t *names[MOST];
-    struct char_data *ch = person[word()].ch;
-    int place = word();
+    int place = word(), where = word(), number = word();
     struct obj_data *obj;
-    if (!names[things]) {
-        char name[16];
-        sprintf(name, "thing%d", things);
-        names[things] = ss_make(name);
-    }
-    CREATE(obj, struct obj_data, 1);
-    clear_object(obj);
-    obj->name = obj->short_description = names[things];
-    /* A kind of its own, as the files have it. */
-    obj->item_number = things;
-    obj_index[things].virt = word();
+    if (number < 0) {
+        static sstring_t *name;
+        if (!name) name = ss_make("something");
+        CREATE(obj, struct obj_data, 1);
+        clear_object(obj);
+        obj->name = obj->short_description = name;
+        obj->item_number = -1;
+    } else obj = read_object(real_object(number));
+    enter_object(obj);
     thing[things++] = obj;
-    obj->obj_flags.type_flag = word();
     obj->obj_flags.extra_flags = word();
-    obj->obj_flags.value[3] = word();
-    if (place < 0) obj_to_char(obj, ch);
+    for (int i = 0; i < 4; i++) obj->obj_flags.value[i] = word();
+    for (int i = 0; i < MAX_OBJ_AFFECT; i++) {
+        obj->affected[i].location = word();
+        obj->affected[i].modifier = word();
+    }
+    if (place == CARRIED) obj_to_char(obj, person[where].ch);
+    else if (place == ON_THE_FLOOR) obj_to_room(obj, where);
+    else if (place == INSIDE) obj_to_obj(obj, thing[where]);
     else {
         /* Nothing else of what equip_char does is asked for. */
-        ch->equipment[place] = obj;
-        obj->equipped_by = ch;
+        person[where].ch->equipment[place] = obj;
+        obj->equipped_by = person[where].ch;
         obj->eq_pos = place;
     }
 }
@@ -508,9 +525,32 @@ static void state(void)
                    af->save_bonus, af->timer.proc == (event_func)stun_event);
         putchar('\n');
     }
-    for (int i = 0; i < things; i++)
-        printf("thing %lu %d\n", (unsigned long)thing[i]->obj_flags.extra_flags,
-               thing[i]->obj_flags.value[3]);
+    struct obj_data *obj;
+    AITER_F(each, obj, struct obj_data *, &object_list) {
+        struct char_data *owner = obj->carried_by ? obj->carried_by : obj->equipped_by;
+        int place = NOWHERE_AT_ALL, where = -1;
+        /* What becomes of the things of the dead is not asked. */
+        if (owner && owner->in_room != NOWHERE)
+            place = obj->carried_by ? CARRIED : obj->eq_pos, where = number_of(owner);
+        else if (obj->in_obj) {
+            place = INSIDE;
+            for (int i = 0; i < things; i++)
+                if (thing[i] == obj->in_obj) where = i;
+        } else if (obj->in_room != NOWHERE) place = ON_THE_FLOOR, where = obj->in_room;
+        printf("thing %d %d %d %d %lu", place, where, obj_index[obj->item_number].virt,
+               obj->obj_flags.type_flag, (unsigned long)obj->obj_flags.extra_flags);
+        for (int i = 0; i < 4; i++) printf(" %d", obj->obj_flags.value[i]);
+        printf(" %d", obj->obj_flags.tick);
+        for (int i = 0; i < MAX_OBJ_AFFECT; i++)
+            printf(" %d %ld", obj->affected[i].location, (long)obj->affected[i].modifier);
+        putchar('\n');
+    }
+    END_AITER(each)
+    struct char_data *ch;
+    int newcomers = 0;
+    AITER_F(each, ch, struct char_data *, &character_list) newcomers += number_of(ch) < 0;
+    END_AITER(each)
+    printf("newcomers %d\n", newcomers);
     for (struct spevent_list *all = person[0].ch->sp_list; all; all = all->next)
         printf("charge %d %d\n", all->sp_event->type, number_of(all->sp_event->victim));
     printf("drawn %ld\n", drawn);
@@ -519,9 +559,15 @@ static void state(void)
 static void spell(void)
 {
     int number = word(), level = word(), type = word(), who = word(), what = word();
+    struct obj_data *obj = what < 0 ? 0 : thing[what];
+    if (what == -2 && IS_SET(spell_list[number].targets, TAR_NAME)) {
+        /* As do_cast has it. */
+        CREATE(obj, struct obj_data, 1);
+        obj->name = ss_make(rest + 1);
+    }
     drawn = 0;
-    spell_list[number].spell_pointer(level, person[0].ch, (char *)"", type,
-                                     who < 0 ? 0 : person[who].ch, what < 0 ? 0 : thing[what]);
+    spell_list[number].spell_pointer(level, person[0].ch, what == -2 ? rest : (char *)"", type,
+                                     who < 0 ? 0 : person[who].ch, obj);
     told();
     state();
 }
@@ -536,19 +582,17 @@ static void types(void)
     state();
 }
 
-int main(void)
+int main(int, char **file)
 {
     size_t size = 0;
     char *request = 0;
 
     list_init(&descriptor_list, 0);
     array_init(&character_list, 64, 64);
-    array_init(&object_list, 64, 64);
     CREATE(zone_table, struct zone_data, 2);
-    /* No kind of monster and no kind of thing, so none can be made. */
-    CREATE(mob_index, struct index_data, 1);
-    CREATE(obj_index, struct index_data, MOST);
-    mob_index[0].virt = obj_index[0].virt = -1;
+    boot_objects(file[1]);
+    boot_mobiles(file[2]);
+    kinds = top_of_objt;
     top_of_world = FAR + 1;
     assign_spell_pointers();
     assign_command_pointers();
@@ -575,6 +619,7 @@ int main(void)
                 ch->specials.mounted_on = person[word()].ch;
                 ch->specials.mounted_on->specials.ridden_by = ch;
             }
+            else if (is_next("unknown")) top_of_objt = word() ? -1 : kinds;
             else if (is_next("seed")) {
                 seed = strtoull(rest, 0, 10);
                 init_mm();
