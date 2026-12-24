@@ -78,6 +78,11 @@ impl<T> Timers<T> {
         }
     }
 
+    pub(super) fn rename(&mut self, name: impl FnMut(&mut T)) {
+        let all = self.pulses.values_mut().chain(self.times.values_mut());
+        all.for_each(name);
+    }
+
     /// The next one that goes off in this pulse. It waits no more. Those for what is no longer
     /// there are forgotten on the way.
     pub(super) fn next(

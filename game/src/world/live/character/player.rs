@@ -128,7 +128,9 @@ impl World {
     /// counted from `now` on, in seconds since 1970. And a flag that something of theirs gives,
     /// and that was taken away, is back. False if they are gone, or no player.
     pub(crate) fn was_saved(&mut self, who: CharacterId, now: i64) -> bool {
-        let Some(character) = self.characters.get_mut(who) else {
+        let own = self.who_is(who);
+        let has = self.has_theirs(own);
+        let Some(character) = self.characters.get_mut(own) else {
             return false;
         };
         let Who::Player(_, player) = &mut character.who else {
@@ -137,7 +139,7 @@ impl World {
         let account = &mut player.account;
         account.played = account.played.wrapping_add((now - account.logon) as i32);
         account.logon = now;
-        if let Some(mut effects) = self.effects_mut(who) {
+        if let Some(mut effects) = self.effects_mut(has) {
             effects.saved();
         }
         true

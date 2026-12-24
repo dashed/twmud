@@ -7,7 +7,7 @@ use crate::pulse::Heart;
 use crate::random::Random;
 use crate::sight::{View, is_immortal};
 use crate::world::code::ItemKind;
-use crate::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
+use crate::world::flags::{AffectFlags, RoomFlags};
 use crate::world::live::{Character, CharacterId, Item, ItemId, Kind, RoomId, World};
 use crate::world::number::Direction;
 use rules::position::Position;
@@ -234,10 +234,7 @@ fn spread(world: &World, room: RoomId, near: &[u8], far: &[u8]) -> Vec<Heard> {
         };
         for by in world.people(next) {
             // Here a player in the shape of a monster hears it, too.
-            let plays = |who: &Character| {
-                who.kind() == Kind::Player || who.traits().flags.has(MonsterFlags::POLYSELF)
-            };
-            if world.character(by).is_some_and(plays) && hears(by) {
+            if world.character(by).is_some_and(Character::is_player) && hears(by) {
                 all.push(Heard {
                     by,
                     text: far.to_vec(),

@@ -3,7 +3,7 @@
 
 use conformance::land::{Character, Exit, Land, Room, Vitals};
 use conformance::monsters::{self, Happens};
-use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF, ACT_STAY_ZONE};
+use conformance::movement::flag::{ACT_ISNPC, ACT_STAY_ZONE};
 use conformance::telling::Scene;
 use conformance::trails::{Goal, Ours, Server};
 use ephyra::Source;
@@ -13,6 +13,7 @@ use game::world::live::trail::{Range, Ways};
 use game::world::number::Direction;
 
 use crate::feelings::{of_race, program};
+use crate::shapes::takes_shape;
 use crate::{cover, reaches, spock_test};
 
 const OPEN: DoorFlags = DoorFlags(0);
@@ -355,18 +356,21 @@ fn a_way_that_leads_nowhere_ends_a_hunt() {
 
 #[test]
 fn who_is_humanoid_is_as_in_the_server() {
-    let bodies = [ACT_ISNPC, ACT_ISNPC | ACT_POLYSELF, 0];
-    let races = -1..=62;
-    let all = races.flat_map(|race| bodies.map(|body| (race, body)));
+    // Of each race a player, a monster, and a monster whose shape the player has taken.
+    let all = (-1..=62).flat_map(|race| [0, ACT_ISNPC, ACT_ISNPC].map(|body| (race, body)));
     let characters = all.map(|(race, body)| Character {
         vitals: able_to_walk(race),
         body,
         classes: i64::from(body == 0),
         ..monster("somebody", 0)
     });
+    let mut characters: Vec<_> = characters.collect();
+    for own in (0..characters.len()).step_by(3) {
+        takes_shape(&mut characters, own, own + 2, None);
+    }
     let scene = Scene {
         land: Land {
-            characters: characters.collect(),
+            characters,
             ..rooms(1)
         },
         ..Scene::default()

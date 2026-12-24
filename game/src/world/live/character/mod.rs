@@ -41,6 +41,7 @@ pub mod company;
 mod conditions;
 mod energy;
 mod feelings;
+mod goes_along;
 mod hunt;
 pub mod life;
 mod login;
@@ -143,11 +144,14 @@ pub struct Traits {
     pub beat: u8,
 }
 
-/// Which of the two it is, for good, with what the other one does not have.
+/// Which of these it is, with what the others do not have. It is so for good, but that a monster can
+/// become the shape of a player.
 #[derive(Debug, PartialEq)]
 pub(super) enum Who {
     Player(Login, Box<Player>),
     Monster(Monster),
+    /// [`World::take_shape`] makes these. Whose it is, only `live/bodies.rs` knows.
+    Shape(Monster),
 }
 
 /// What only a monster has.
@@ -163,11 +167,12 @@ impl Clone for Who {
         match self {
             Who::Player(login, player) => Who::Player(login.of_a_copy(), player.clone()),
             Who::Monster(monster) => Who::Monster(monster.clone()),
+            Who::Shape(monster) => Who::Shape(monster.clone()),
         }
     }
 }
 
-/// Which of the two somebody is.
+/// What kind of body it is. The shape of a player is a monster here: see [`Character::is_player`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Player,
@@ -186,6 +191,9 @@ impl Character {
             life,
             money,
         } = newcomer;
+        // Only a shape has it, and nobody comes as one: no file of monsters and no save can say so.
+        let flags = traits.flags.without(MonsterFlags::POLYSELF);
+        let traits = Traits { flags, ..traits };
         Character {
             who,
             about,
@@ -211,23 +219,16 @@ impl Character {
     pub(super) fn limit(&self) -> Limit {
         match &self.who {
             Who::Player(_, player) => player.limit(self.traits.race),
-            Who::Monster(_) => Limit::GodOrMonster,
-        }
-    }
-
-    /// What classes they have, with their level in each: see [`World::classes_of`].
-    pub(super) fn classes(&self) -> Classes {
-        let bits = self.player().map_or(0, |player| player.learned.classes);
-        Classes {
-            set: ClassSet(bits),
-            levels: self.life.levels(),
+            Who::Monster(_) | Who::Shape(_) => Limit::GodOrMonster,
         }
     }
 
     pub fn kind(&self) -> Kind {
         match self.who {
             Who::Player(..) => Kind::Player,
-            Who::Monster(Monster { number, .. }) => Kind::Monster(number),
+            Who::Monster(Monster { number, .. }) | Who::Shape(Monster { number, .. }) => {
+                Kind::Monster(number)
+            }
         }
     }
 
@@ -235,29 +236,48 @@ impl Character {
     pub fn name(&self) -> &[u8] {
         match &self.who {
             Who::Player(login, _) => login.name().as_bytes(),
-            Who::Monster(monster) => monster.name.as_bytes(),
+            Who::Monster(monster) | Who::Shape(monster) => monster.name.as_bytes(),
         }
     }
 
-    /// Whose character it is. None for a monster.
+    /// Whose character it is. None for a monster, and for the shape of a player.
     pub fn login(&self) -> Option<&Login> {
         match &self.who {
             Who::Player(login, _) => Some(login),
-            Who::Monster(_) => None,
+            Who::Monster(_) | Who::Shape(_) => None,
         }
     }
 
-    /// What else only a player has. None for a monster.
+    /// What else only a player has. None for a monster, and for the shape of a player: see
+    /// [`World::player_of`].
     pub fn player(&self) -> Option<&Player> {
         match &self.who {
             Who::Player(_, player) => Some(player),
-            Who::Monster(_) => None,
+            Who::Monster(_) | Who::Shape(_) => None,
         }
     }
 
-    /// A player, also in the shape of a monster: `IS_PC`.
+    /// The body of a player, also in the shape of a monster: `IS_PC`. A monster that a god has
+    /// borrowed is a monster.
     pub fn is_player(&self) -> bool {
-        self.player().is_some() || self.traits.flags.has(MonsterFlags::POLYSELF)
+        self.player().is_some() || self.is_shape()
+    }
+
+    /// The shape that a player has taken: `ACT_POLYSELF`.
+    pub fn is_shape(&self) -> bool {
+        matches!(self.who, Who::Shape(_))
+    }
+
+    /// A monster is the shape of the player with this name from now on, and both names mean it.
+    pub(super) fn becomes_a_shape_of(&mut self, player: &[u8]) {
+        if let Who::Monster(Monster { number, name }) = &self.who {
+            let name = [name.as_bytes(), player].join(&b' ');
+            self.who = Who::Shape(Monster {
+                number: *number,
+                name: Text::from(name),
+            });
+            self.traits.flags = self.traits.flags.with(MonsterFlags::POLYSELF);
+        }
     }
 
     /// Whether they have hands, and a mouth to speak with: `IsHumanoid`. Whoever has the body of a
@@ -316,7 +336,11 @@ impl World {
     /// No monster comes with a class: the server drops what a file says of it, so that `HasClass` says
     /// no to each. Yet they have their level as that of a warrior.
     pub fn classes_of(&self, who: CharacterId) -> Option<Classes> {
-        Some(self.character(who)?.classes())
+        let bits = self.player_of(who).map_or(0, |is| is.learned.classes);
+        Some(Classes {
+            set: ClassSet(bits),
+            levels: self.character(who)?.life.levels(),
+        })
     }
 
     /// What anybody may write.
@@ -333,7 +357,7 @@ impl World {
     /// a save is depends on their name.
     pub fn name_monster(&mut self, id: CharacterId, name: Text) -> bool {
         match self.characters.get_mut(id).map(|one| &mut one.who) {
-            Some(Who::Monster(monster)) => {
+            Some(Who::Monster(monster) | Who::Shape(monster)) => {
                 monster.name = name;
                 true
             }
@@ -348,8 +372,10 @@ impl World {
         }
     }
 
-    /// A monster behaves in these ways as well from now on. False if they are gone.
+    /// A monster behaves in these ways as well from now on. False if they are gone. That it is the
+    /// shape of a player is no such way: only [`World::take_shape`] makes one.
     pub fn takes_on(&mut self, id: CharacterId, ways: MonsterFlags) -> bool {
+        let ways = ways.without(MonsterFlags::POLYSELF);
         let who = self.characters.get_mut(id);
         who.map(|who| who.traits.flags = who.traits.flags.with(ways))
             .is_some()

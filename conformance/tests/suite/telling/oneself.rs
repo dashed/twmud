@@ -14,6 +14,7 @@ use game::world::template::Immunity;
 
 use super::looking::{does as asks, shown};
 use super::*;
+use crate::shapes::takes_shape;
 
 /// As in `structs.h`.
 const CLASS_WARRIOR: i64 = 4;
@@ -111,7 +112,7 @@ fn some_name(g: &mut Source) -> String {
 }
 
 fn some_case(g: &mut Source) -> Case {
-    let body = *g.pick(&[0, 0, 0, ACT_ISNPC, ACT_ISNPC | ACT_POLYSELF]);
+    let body = *g.pick(&[0, 0, 0, ACT_ISNPC, ACT_ISNPC]);
     let is_player = body == 0;
     let trusts: &[i64] = if is_player {
         &[0, 0, 0, 1, 2, 5, 6, 8, 9, 10]
@@ -146,15 +147,18 @@ fn some_case(g: &mut Source) -> Case {
         ..somebody("Alia")
     };
     let mut characters = vec![who, somebody("Borin")];
-    let behind = body & ACT_POLYSELF != 0;
+    let behind = !is_player && g.bool();
     if behind {
+        // A shape has the classes, the level and the alignment of theirs.
         characters.push(Character {
-            room: None,
+            classes: *g.pick(&[0, CLASS_WARRIOR, CLASS_PSI, both]),
+            level: characters[0].level,
+            alignment: characters[0].alignment,
             own: Some(some_own(g)),
             ..somebody("Cora")
         });
         characters.swap(0, 2);
-        characters[2].shape_of = Some(0);
+        takes_shape(&mut characters, 0, 2, None);
     }
     let who = if behind { 2 } else { 0 };
     let mut scene = scene(characters);

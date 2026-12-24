@@ -5,12 +5,11 @@ use crate::calendar::{Played, Span, UnixTime};
 use crate::class::{Class, Levels};
 use crate::commands::without_space;
 use crate::effects::race;
-use crate::find::unseen::Bodies;
 use crate::sight::View;
 use crate::skills::{Skill, Targets};
 use crate::spells::saving::{Saving, best_throw};
 use crate::telling::{Connections, Line, Stage, Telling};
-use crate::world::flags::{MonsterFlags, Worded};
+use crate::world::flags::Worded;
 use crate::world::live::CharacterId;
 use crate::world::text::Text;
 
@@ -124,7 +123,7 @@ fn describe(game: &impl View, who: CharacterId, now: UnixTime) -> Option<Pieces>
         "$CWYou are$Cc {} years$CW and$Cc {} months old.$CN\n\r{birthday}",
         age.years, age.months
     ));
-    if they.player().is_some() || !they.traits().flags.has(MonsterFlags::POLYSELF) {
+    if !they.is_shape() {
         pieces.colored("$CWYou are of the$Cc ");
         pieces.colored(race::name(they.traits().race));
         pieces.colored(format!(
@@ -205,14 +204,14 @@ fn throws(levels: &Levels, more: &[i16; 5]) -> String {
 }
 
 /// How near they are to be a hero: `assign_hero_status` in hero.c.
-pub fn points(game: &mut (impl Connections + Bodies), who: CharacterId, now: UnixTime) {
+pub fn points(game: &mut impl Connections, who: CharacterId, now: UnixTime) {
     if let Some(points) = hero_points(game, who, now) {
         let text = format!("You have {points} hero points\r\n");
         game.tell(who, Line::Colored(text.as_bytes()));
     }
 }
 
-fn hero_points(game: &impl Bodies, who: CharacterId, now: UnixTime) -> Option<i32> {
+fn hero_points(game: &impl View, who: CharacterId, now: UnixTime) -> Option<i32> {
     let world = game.world();
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
     let gold = they.money().in_hand().wrapping_add(they.money().in_bank());
@@ -221,7 +220,7 @@ fn hero_points(game: &impl Bodies, who: CharacterId, now: UnixTime) -> Option<i3
         gold => 2 + gold / 500_000_000,
     };
     let given = they.player().map_or(0, |player| player.learned.hero);
-    let behind = world.character(game.behind(who))?;
+    let behind = world.character(world.who_is(who))?;
     let since = match behind.player() {
         Some(player) => player.account.logon,
         None => behind.causes().own().born,

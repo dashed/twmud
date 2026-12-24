@@ -29,6 +29,7 @@ use game::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
 
 use rules::position::Position;
 
+use crate::shapes::{some_in_another_body, waits};
 use crate::{cover, reaches};
 
 fn program() -> &'static Path {
@@ -290,12 +291,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         let picked = flags.iter().filter(|_| g.bool_with(often));
         picked.fold(0, |all, flag| all | flag.cast_signed())
     };
-    let shape = *g.pick(&[
-        0,
-        0,
-        MonsterFlags::ISNPC.0,
-        MonsterFlags::ISNPC.0 | MonsterFlags::POLYSELF.0,
-    ]);
+    let shape = *g.pick(&[0, MonsterFlags::ISNPC.0]);
     let more = [MonsterFlags::IT, MonsterFlags::STEED, MonsterFlags::SHIFTER];
     let affects = [
         AffectFlags::POISON,
@@ -334,10 +330,18 @@ fn some_scene(g: &mut Source) -> Scene {
     let mut characters: Vec<_> = (0..g.int(1..=5))
         .map(|n| some_character(g, n, rooms))
         .collect();
+    // Whoever has a shape waits in one room more.
+    some_in_another_body(g, &mut characters, 0.6, Some(rooms));
     let count = characters.len();
+    let acts: Vec<usize> = (0..count).filter(|who| !waits(&characters, *who)).collect();
+    let rooms = rooms + usize::from(acts.len() < count);
     // Nobody follows somebody who came later, so that there is no circle.
-    let follows = (1..count).filter(|_| g.bool_with(0.7)).collect::<Vec<_>>();
-    let follows = follows.into_iter().map(|who| (who, g.int(0..=who - 1)));
+    let follows = acts.iter().skip(1).copied();
+    let follows: Vec<_> = follows.filter(|_| g.bool_with(0.7)).collect();
+    let before = |who: usize| acts.iter().filter(move |other| **other < who).copied();
+    let follows = follows
+        .into_iter()
+        .map(|who| (who, *g.pick(&before(who).collect::<Vec<_>>())));
     let follows: Vec<_> = follows.collect();
     for (who, _) in &follows {
         if g.bool() {
@@ -347,7 +351,7 @@ fn some_scene(g: &mut Source) -> Scene {
     let mut taken = Vec::new();
     let items: Vec<_> = (0..g.int(0..=6))
         .map(|n| {
-            let who = g.int(0..=count - 1);
+            let who = *g.pick(&acts);
             let slot = if g.bool() { 0 } else { g.int(1..=5) };
             let place = match g.int(0..=9) {
                 0 => Place::Room(g.int(0..=rooms - 1)),
@@ -376,7 +380,8 @@ fn some_scene(g: &mut Source) -> Scene {
     });
     let things = things.collect();
     let is_monster = |who: &usize| characters[*who].body & ACT_ISNPC != 0;
-    let connections = (0..count).filter(|who| !is_monster(who) || g.bool_with(0.5));
+    let connections = acts.iter().copied();
+    let connections = connections.filter(|who| !is_monster(who) || g.bool_with(0.5));
     let connections = connections.map(Some).collect();
     let zone = |g: &mut Source, room: usize| if g.bool_with(0.8) { room as u16 % 2 } else { 0 };
     let lies = (0..rooms).map(|room| (zone(g, room), g.int(-1..=12)));
@@ -417,9 +422,9 @@ fn some_remains(g: &mut Source) -> Scene {
         land.rooms_before = BEFORE;
         land.rooms.resize(MORGUE + 1, Room::default());
         scene.lies.resize(MORGUE + 1, (0, 0));
-        for who in &mut land.characters {
-            if g.bool() {
-                who.room = Some(MORGUE);
+        for who in 0..land.characters.len() {
+            if g.bool() && !waits(&land.characters, who) {
+                land.characters[who].room = Some(MORGUE);
             }
         }
         for thing in &mut land.items {

@@ -45,7 +45,8 @@ impl World {
     ) -> Option<Now> {
         let effect = self.character(who)?.causes().effects().get(id)?;
         let zone = |who| self.room(self.room_of(who)?).map(|room| room.zone);
-        let caster = effect.caster.and_then(|caster| {
+        let caster = effect.caster.map(|caster| self.has_theirs(caster));
+        let caster = caster.and_then(|caster| {
             let is_near = zone(caster).is_some() && zone(caster) == zone(who);
             let mana = self.character(caster)?.energy().mana();
             Some((caster, Caster { mana, is_near }))

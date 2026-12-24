@@ -259,6 +259,12 @@ impl<T> Heart<T> {
         self.timers.cancel(timer)
     }
 
+    /// What timers are for has another name now, as an effect has that went along into another body.
+    /// They go off when they would have.
+    pub fn rename(&mut self, name: impl FnMut(&mut T)) {
+        self.timers.rename(name);
+    }
+
     /// The timers that wait.
     pub fn timers(&self) -> &Timers<T> {
         &self.timers

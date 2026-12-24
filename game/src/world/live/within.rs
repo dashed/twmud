@@ -105,6 +105,13 @@ where
         members.map(|entry| Id::new(*entry.value()))
     }
 
+    /// All who are with some holder, and whose they are.
+    pub(super) fn all(&self) -> impl Iterator<Item = (Id<T>, H)> {
+        let seats = self.all.all().iter();
+        let members = seats.map(|entry| Id::new(*entry.value()));
+        members.filter_map(|member| Some((member, self.holder(member)?)))
+    }
+
     /// The last who came to this holder.
     pub(super) fn first(&self, holder: H) -> Option<Id<T>> {
         self.all.first(holder.holder()).map(Id::new)

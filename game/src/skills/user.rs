@@ -20,9 +20,6 @@ pub trait Played: Magic {
     /// Whose line it is.
     fn player(&self) -> CharacterId;
 
-    /// A god has left their own body to be in this one.
-    fn is_a_gods(&self) -> bool;
-
     /// What they do shows where they hide: they do not any more, whatever helped them to it.
     /// `game::commands` says when, for [`Scene::betray`](crate::commands::Scene::betray).
     fn come_out(&mut self)
@@ -98,9 +95,11 @@ impl<S: Played> Scene for S {
         let is = world.character(me);
         let flags = world.flags_of(me).unwrap_or_default();
         let room = world.room_of(me).and_then(|room| world.room(room));
+        let own = world.who_is(me);
+        let is_a_god = |who| is_immortal(who, &self.rank(own));
         User {
             is_charmed: flags.affected.has(AffectFlags::CHARM),
-            is_a_gods: self.is_a_gods(),
+            is_a_gods: own != me && world.character(own).is_some_and(is_a_god),
             is_monster: is.is_none_or(|is| !is_player(is)),
             classes: world.classes_of(me).unwrap_or_default(),
             mana: is.map_or(0, |is| is.energy().mana().into()),

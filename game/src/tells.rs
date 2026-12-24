@@ -2,12 +2,10 @@
 //! of act.comm.c.
 
 use crate::commands::{halves, without_space};
-use crate::find::unseen::{self, Bodies};
-use crate::find::{self, People, Wanted};
+use crate::find::{self, People, Wanted, unseen};
 use crate::sight::trust;
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Attention, GREEN, NORMAL, Other, RED, Stage, Telling, To};
-use crate::world::flags::MonsterFlags;
 use crate::world::live::{CharacterId, Kind};
 use crate::world::text::Text;
 use rules::position::Position;
@@ -31,7 +29,7 @@ pub struct Manners {
 }
 
 /// What this needs besides telling and the world.
-pub trait Talking: Stage + Bodies {
+pub trait Talking: Stage {
     fn manners(&self, who: CharacterId) -> Manners;
 }
 
@@ -211,9 +209,7 @@ fn heard(
         let is = world.character(who);
         is.map_or(&b""[..], |is| is.about().short_description.as_bytes())
     };
-    let is_shape = world
-        .character(who)
-        .is_some_and(|is| is.traits().flags.has(MonsterFlags::POLYSELF));
+    let is_shape = world.character(who).is_some_and(|is| is.is_shape());
     let [red, green, normal] = match game.sees_colors(other) {
         true => [RED, GREEN, NORMAL].map(str::as_bytes),
         false => [&b""[..]; 3],
@@ -224,7 +220,7 @@ fn heard(
     };
     let mut text = [red, name(who), b" "].concat();
     if is_shape {
-        text.extend([b"(", name(game.behind(who)), b") "].concat());
+        text.extend([b"(", name(world.who_is(who)), b") "].concat());
     }
     text.extend([green, b"tells ", whom, b" '", words, b"'", normal, b"\n\r"].concat());
     text

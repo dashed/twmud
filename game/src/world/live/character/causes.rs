@@ -139,6 +139,8 @@ pub struct EffectsMut<'a> {
     causes: &'a mut Causes,
     own: Flags,
     worn: Vec<Change>,
+    /// Every shape, and whose it is.
+    shapes: Vec<(CharacterId, CharacterId)>,
 }
 
 impl World {
@@ -192,18 +194,45 @@ impl World {
     pub fn skill_of(&self, character: CharacterId, which: Skill) -> Option<u8> {
         let who = self.character(character)?;
         let number = usize::from(which.number());
-        let learned = who.player()?.learned.skills.get(number).learned;
+        let learned = &self.player_of(character)?.learned.skills;
+        let learned = learned.get(number).learned;
         let changes = who.causes().effects.changes(&self.worn_changes(character));
         Some(skill(number, learned, &changes))
     }
 
     /// To change what somebody is under. None if they are gone.
     pub fn effects_mut(&mut self, character: CharacterId) -> Option<EffectsMut<'_>> {
-        let worn = self.worn_changes(character);
+        let (worn, shapes) = (self.worn_changes(character), self.shapes());
         let who = self.characters.get_mut(character)?;
         let own = who.own_flags();
         let causes = &mut who.causes;
-        Some(EffectsMut { causes, own, worn })
+        Some(EffectsMut {
+            causes,
+            own,
+            worn,
+            shapes,
+        })
+    }
+
+    /// All that somebody is under goes along into another body, and is before all that this one was
+    /// under: `trans_affects` in magicutils.c. The forms of a shifter go along, too: `shifter_normalize`
+    /// only takes the kind of blows back that they gave. What each was called, and is called now.
+    pub(in super::super) fn effects_go_along(
+        &mut self,
+        from: CharacterId,
+        to: CharacterId,
+    ) -> Vec<(EffectId, EffectId)> {
+        let Some(from) = self.characters.get_mut(from) else {
+            return Vec::new();
+        };
+        let effects = &mut from.causes.effects;
+        let all: Vec<_> = effects.list().iter().rev().copied().collect();
+        effects.end_all();
+        let Some(to) = self.characters.get_mut(to) else {
+            return Vec::new();
+        };
+        let named = |(id, effect)| (id, to.causes.effects.begin(effect));
+        all.into_iter().map(named).collect()
     }
 
     /// An item is put on: whoever wears it has the flags that it gives.
@@ -249,11 +278,24 @@ impl World {
 
 impl EffectsMut<'_> {
     pub fn begin(&mut self, effect: Effect) -> EffectId {
+        let effect = self.of_its_caster(effect);
         self.causes.effects.begin(effect)
     }
 
     pub fn join(&mut self, effect: Effect, joining: Joining) -> EffectId {
+        let effect = self.of_its_caster(effect);
         self.causes.effects.join(effect, joining)
+    }
+
+    /// Whoever casts in another shape has cast it themselves, and still has when that shape is gone.
+    fn of_its_caster(&self, effect: Effect) -> Effect {
+        let own = |caster| {
+            let mut shapes = self.shapes.iter();
+            let is = shapes.find(|(shape, _)| Some(*shape) == caster);
+            is.map(|(_, own)| *own).or(caster)
+        };
+        let caster = own(effect.caster);
+        Effect { caster, ..effect }
     }
 
     pub fn end(&mut self, id: EffectId) -> bool {

@@ -63,7 +63,7 @@ use rules::position::Position;
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
-use super::super::{Item, ItemId, Place, Things};
+use super::super::{Back, Item, ItemId, Place, Things};
 use super::{Character, CharacterId, Player, World};
 use crate::class::Levels;
 
@@ -96,10 +96,14 @@ pub struct Settled {
 
 /// What somebody leaves who died.
 #[must_use = "somebody has to see to each of these"]
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Buried {
-    /// They have paid with experience. Their gold is still with them.
+    /// They have paid with experience. Their gold is still with them. Whoever dies in a shape does it in
+    /// their own body.
     pub character: Character,
+    /// What they came back from, before they died: a shape, or if this is a monster, the god who had
+    /// borrowed it.
+    pub back: Option<Back>,
     /// It is in the room in which they died; none if that was in no room. What they carried is in
     /// it, and what they wore, the last slot and the last thing first.
     pub corpse: Option<ItemId>,
@@ -311,8 +315,11 @@ impl World {
     /// their corpse, which lies where they died. Whoever died in no room leaves no corpse, and what
     /// they had goes with them. None if they died in another world than this.
     pub fn bury(&mut self, death: Settled, corpse: Item) -> Option<Buried> {
-        let who = death.who;
-        self.character(who)?;
+        let died = death.who;
+        self.character(died)?;
+        // Whoever comes back out of a shape is not dead in their own body.
+        self.revive(death);
+        let (who, back) = self.come_back_to_go(died, true);
         let floor = self.room_of(who).map(Place::Room);
         let corpse = floor.map(|floor| self.add_item(corpse, floor));
         let corpse = corpse.map(|corpse| corpse.expect("somebody was in that room"));
@@ -326,11 +333,11 @@ impl World {
             let levels = who.life.levels.learner();
             who.life.experience = experience::after_death(who.life.experience, levels);
         }
-        self.revive(death);
         let gone = self.extract_character(who, things);
         let (character, left) = gone.expect("they are there, and a new corpse is in nothing");
         Some(Buried {
             character,
+            back,
             corpse,
             followers: left.followers,
             rider: left.rider,
@@ -346,6 +353,31 @@ impl World {
         };
         is.life.position().number() > Coded::from(Position::Sleeping).number()
             && !flags.affected.has(AffectFlags::PARALYSIS)
+    }
+
+    /// Their experience goes along into another body, and their levels into a shape, which has none of
+    /// its own that count. So many hit points they have there, and none is less than one. Nobody dies of
+    /// it, and nobody gets up or lies down.
+    pub(in super::super) fn life_goes_along(
+        &mut self,
+        from: CharacterId,
+        to: CharacterId,
+        hit_points: Option<i32>,
+    ) {
+        let body = self.body(to);
+        let Some(life) = self.characters.get(from).map(|from| from.life) else {
+            return;
+        };
+        let Some(to) = self.characters.get_mut(to) else {
+            return;
+        };
+        to.life.experience = life.experience;
+        if to.player().is_none() {
+            to.life.levels = life.levels;
+        }
+        if let Some(hit_points) = hit_points {
+            (to.life.now, _) = to.life.now.with(hit_points.max(1), body);
+        }
     }
 
     fn live(

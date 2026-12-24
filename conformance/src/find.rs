@@ -283,12 +283,14 @@ pub fn found(ours: &Ours, search: Search, word: &[u8]) -> Answer {
                 }
             })
         }
-        Search::PersonIn(room) => unseen::person_in(ours, ours.rooms[room], wanted)
+        Search::PersonIn(room) => unseen::person_in(&ours.world, ours.rooms[room], wanted)
             .map(|who| Answer::Person(ours.number(who))),
         Search::Person => {
             unseen::person(&ours.world, wanted).map(|who| Answer::Person(ours.number(who)))
         }
-        Search::Player => unseen::player(ours, word).map(|who| Answer::Person(ours.number(who))),
+        Search::Player => {
+            unseen::player(&ours.world, word).map(|who| Answer::Person(ours.number(who)))
+        }
         Search::ItemIn(at) => unseen::item_in(&ours.world, ours.place(at), wanted)
             .map(|item| Answer::Item(ours.item_number(item))),
         Search::Item => {
@@ -300,5 +302,5 @@ pub fn found(ours: &Ours, search: Search, word: &[u8]) -> Answer {
 
 /// The same as [`Server::number_of`].
 pub fn number_of(ours: &Ours, who: usize) -> i64 {
-    unseen::number_of(ours, ours.characters[who]).map_or(0, i64::from)
+    unseen::number_of(&ours.world, ours.characters[who]).map_or(0, i64::from)
 }

@@ -1,5 +1,6 @@
 //! From the world into a save: `SaveChar` in recept.c and `write_player` in db.player.c.
 
+use crate::calendar::UnixTime;
 use crate::class::Class;
 use crate::effects::Kept;
 use crate::save::record::Times;
@@ -12,7 +13,7 @@ use crate::save::{
 use crate::slot::Slot;
 use crate::world::live::player::Player;
 use crate::world::live::{
-    Character, CharacterId, Condition, ItemId, Left, Login, Place, Things, World,
+    Character, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
 };
 
 use super::item;
@@ -42,14 +43,15 @@ pub struct Departed {
 /// Why nothing can be written down. The save that is there must stay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CannotSave {
-    /// They are not in the world any more, or are a monster.
+    /// They are not in the world any more, or are a monster with nobody in it.
     NoPlayer,
     /// They own more than a save has room for.
     Items(NotAdded),
 }
 
 /// Writes down a player as they are at the time `now`, in seconds since 1970, if they are to be
-/// found in `room` the next time. They play on.
+/// found in `room` the next time. They play on. Whoever is in another body is written down as they
+/// would be in their own one, and any of the two can be asked for.
 ///
 /// Nothing of the character changes, but for two things that the server does at each save: see
 /// `was_saved` in [`live::player`](crate::world::live::player).
@@ -57,7 +59,7 @@ pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<
     if !world.was_saved(who, now) {
         return Err(CannotSave::NoPlayer);
     }
-    written(world, who, room)
+    written(world, who, room, now)
 }
 
 /// Writes them down as [`save`] does, and takes them out of the world with all that they own. If they
@@ -72,7 +74,8 @@ pub fn leave(
     now: i64,
 ) -> Result<Departed, CannotSave> {
     let saved = save(world, who, room, now)?;
-    let gone = world.extract_character(who, Things::Go);
+    let own = world.who_is(who);
+    let gone = world.extract_character(own, Things::Go);
     let (_, left) = gone.map_err(|_| CannotSave::NoPlayer)?;
     let Left {
         followers,
@@ -92,19 +95,17 @@ pub fn leave(
 }
 
 /// What a save has of somebody, who is only looked at.
-fn written(world: &World, who: CharacterId, room: i32) -> Result<Saved, CannotSave> {
-    let character = world.character(who).ok_or(CannotSave::NoPlayer)?;
-    let (login, player) = character
-        .login()
-        .zip(character.player())
-        .ok_or(CannotSave::NoPlayer)?;
+fn written(world: &World, who: CharacterId, room: i32, now: i64) -> Result<Saved, CannotSave> {
+    let to_save = world.to_save(who, UnixTime(now));
+    let to_save = to_save.ok_or(CannotSave::NoPlayer)?;
+    let ToSave { login, player, .. } = to_save;
     let mut lost = 0;
-    let names = names(character, login, player, &mut lost);
+    let names = names(to_save.own, login, player, &mut lost);
     let (password, more) = ShortText::cut(login.password().as_bytes());
     lost += more;
     let save = Save {
-        character: numbers(character, player, names, Private(password), room),
-        items: items(world, who, &mut lost).map_err(CannotSave::Items)?,
+        character: numbers(&to_save, names, Private(password), room),
+        items: items(world, to_save.has, &mut lost).map_err(CannotSave::Items)?,
         aliases: player.settings.aliases.clone(),
     };
     Ok(Saved {
@@ -164,17 +165,17 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
 }
 
 /// The numbers as they are. Those that are wider in the game lose what a save has no room for.
-fn numbers(
-    character: &Character,
-    player: &Player,
-    names: Names,
-    password: Private,
-    room: i32,
-) -> Written {
+fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Written {
+    let ToSave {
+        player,
+        own: character,
+        acting,
+        ..
+    } = to_save;
     let own = character.causes().own();
-    let (energy, life, money) = (character.energy(), character.life(), character.money());
-    let conditions = character.conditions();
-    let kept = character.causes().effects().kept();
+    let (energy, life) = (acting.energy(), acting.life());
+    let conditions = acting.conditions();
+    let kept = acting.causes().effects().kept();
     let (account, learned, rank) = (&player.account, &player.learned, &player.rank);
     Written {
         tongues: learned.tongues,
@@ -196,7 +197,8 @@ fn numbers(
         classes: learned.classes,
         levels: Levels {
             now: std::array::from_fn(|n| match n.checked_sub(Class::ALL.len()) {
-                None => life.levels().0[n],
+                // What a shape has is a copy.
+                None => character.life().levels().0[n],
                 Some(n) => learned.of_no_class[n],
             }),
             highest: learned.highest,
@@ -214,13 +216,13 @@ fn numbers(
         points: Points {
             mana: energy.mana(),
             more_mana: own.more_mana,
-            hit: life.hit_points(),
+            hit: to_save.hit_points,
             most_hit: own.most_hit_points,
             movement: energy.movement(),
             more_movement: own.more_movement,
             armor: own.armor,
-            gold: money.in_hand(),
-            bank: money.in_bank(),
+            gold: acting.money().in_hand(),
+            bank: character.money().in_bank(),
             experience: life.experience() as u32,
             hit_bonus: own.hit_bonus,
             damage_bonus: own.damage_bonus,
@@ -228,7 +230,7 @@ fn numbers(
             hand_dice: player.hands.dice,
             hero: learned.hero,
         },
-        alignment: character.traits().alignment,
+        alignment: acting.traits().alignment,
         practices: learned.practices,
         flags: player.settings.flags as u32,
         invisible: rank.invisible,

@@ -32,6 +32,7 @@ use serde_json::{Map, Value, json};
 
 use crate::places::{Lowest, bind, give};
 use crate::session::login;
+use crate::shapes::a_warrior_in;
 use crate::world::{NOW, room_number, small};
 
 /// The flags of structs.h that matter here, each with its name there.
@@ -693,6 +694,9 @@ impl Character {
             true => world.new_monster(kind, NOW, &mut Lowest).unwrap(),
             false => world.enter_player(login("Walker"), self.newcomer(), Player::default()),
         };
+        if is_monster && self.body & flag::ACT_POLYSELF != 0 {
+            a_warrior_in(world, id, self.level as u8);
+        }
         // Before they have light or darkness, so that those who start together keep theirs.
         let _ = world.enter(id, room).unwrap();
         // Which monsters are told of as one depends on it.

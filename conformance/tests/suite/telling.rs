@@ -7,9 +7,9 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::land::{Character, Land, Room, Thing};
 use conformance::movement::flag::{
-    ACT_IMMORTAL, ACT_ISNPC, ACT_POLYSELF, AFF_BLIND, AFF_DETECT_INVISIBLE, AFF_GREAT_SIGHT,
-    AFF_HIDE, AFF_INFRAVISION, AFF_INVISIBLE, AFF_PARALYSIS, AFF_TRUE_SIGHT, CLASS_PSI,
-    CLASS_THIEF, DARK, INDOORS, PLR_MASK,
+    ACT_IMMORTAL, ACT_ISNPC, AFF_BLIND, AFF_DETECT_INVISIBLE, AFF_GREAT_SIGHT, AFF_HIDE,
+    AFF_INFRAVISION, AFF_INVISIBLE, AFF_PARALYSIS, AFF_TRUE_SIGHT, CLASS_PSI, CLASS_THIEF, DARK,
+    INDOORS, PLR_MASK,
 };
 use conformance::places::Place;
 use conformance::telling::{Act, Event, How, Other, Ours, PLR_COLOR, Part, Say, Scene, Server};
@@ -18,6 +18,7 @@ use game::sight;
 use game::telling::{To, colored};
 use game::world::text::Text;
 
+use crate::shapes::some_in_another_body;
 use crate::{cover, reaches, spock_test};
 
 mod affects;
@@ -235,7 +236,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         words: "nobody".into(),
         name: NAMES[n].into(),
         body: match monster {
-            true => ACT_ISNPC | some_of(g, &[ACT_POLYSELF, ACT_IMMORTAL], 0.1),
+            true => ACT_ISNPC | some_of(g, &[ACT_IMMORTAL], 0.1),
             false => 0,
         },
         flags: some_of(g, &[PLR_COLOR], 0.5) | some_of(g, &[PLR_MASK], 0.05),
@@ -259,9 +260,9 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
 
 fn some_scene(g: &mut Source) -> Scene {
     let rooms = g.int(1..=3);
-    let characters: Vec<_> = (0..g.int(2..=NAMES.len()))
-        .map(|n| some_character(g, n, rooms))
-        .collect();
+    let characters = (0..g.int(2..=NAMES.len())).map(|n| some_character(g, n, rooms));
+    let mut characters: Vec<_> = characters.collect();
+    some_in_another_body(g, &mut characters, 0.2, None);
     let mut connections = vec![];
     for (n, who) in characters.iter().enumerate() {
         // A monster has somebody in it now and then.

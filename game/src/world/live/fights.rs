@@ -182,6 +182,26 @@ impl World {
         Ok(())
     }
 
+    /// Somebody goes on fighting in another body, and whoever fights them fights that one, from the
+    /// newest in the game to the oldest: `trans_fights` in act.wizard.c.
+    pub(super) fn fights_go_along(&mut self, from: CharacterId, to: CharacterId) {
+        // Whoever cannot begin has stopped, as in the C++ server.
+        if let Some(whom) = self.stop_fight(from) {
+            let _ = self.start_fight(to, whom);
+        }
+        for who in self.attackers_by_age(from) {
+            self.stop_fight(who);
+            let _ = self.start_fight(who, to);
+        }
+    }
+
+    /// Those who fight somebody, from the newest in the game to the oldest.
+    fn attackers_by_age(&self, whom: CharacterId) -> Vec<CharacterId> {
+        let mut attackers: Vec<CharacterId> = self.attackers(whom).collect();
+        attackers.sort_unstable_by(|one, other| other.cmp(one));
+        attackers
+    }
+
     /// The dead neither fight nor charge.
     pub(super) fn disarm(&mut self, dead: CharacterId) {
         self.fights.fights.stop(dead.birth());
@@ -195,8 +215,7 @@ impl World {
         while let Some(who) = self.fights.charges.last_at(gone.birth()) {
             self.fights.charges.stop(who);
         }
-        let mut attackers: Vec<CharacterId> = self.attackers(gone).collect();
-        attackers.sort_unstable_by(|one, other| other.cmp(one));
+        let attackers = self.attackers_by_age(gone);
         for who in &attackers {
             self.stop_fight(*who);
         }

@@ -1044,10 +1044,6 @@ impl Played for Ours<'_> {
     fn player(&self) -> CharacterId {
         self.ids[0]
     }
-
-    fn is_a_gods(&self) -> bool {
-        false
-    }
 }
 
 impl Stage for Ours<'_> {

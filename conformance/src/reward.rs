@@ -10,6 +10,7 @@ use crate::combat::number::{AFF_GROUP, TYPE_HIT};
 use crate::combat::{Answer, Server};
 use crate::life::{god, player};
 use crate::places::{Lowest, set_flags};
+use crate::shapes::somebody_in;
 use crate::world::{NOW, small};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +83,11 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
             Body::Shape | Body::Monster => {
                 let number = i32::try_from(2 + who).unwrap();
                 let made = world.new_monster(MonsterNumber(number), NOW, &mut Lowest);
-                made.unwrap()
+                let made = made.unwrap();
+                if one.body == Body::Shape {
+                    somebody_in(&mut world, made, one.levels);
+                }
+                made
             }
         };
         let _ = world.enter(id, rooms[usize::from(!one.is_there)]).unwrap();

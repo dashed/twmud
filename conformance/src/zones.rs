@@ -13,7 +13,7 @@ use game::pulse::{Event, Heart, Phase};
 use game::random::Random;
 use game::sounds::{self, Heard, Sounding, Source};
 use game::world::code::Coded;
-use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
+use game::world::flags::{AffectFlags, DoorFlags};
 use game::world::live::player::Player as Saved;
 use game::world::live::{
     CharacterId, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
@@ -29,6 +29,7 @@ use rules::position::Position;
 
 use crate::places::unbound;
 use crate::session::login;
+use crate::shapes::a_warrior_in;
 use crate::world::{NOW, Seeded};
 
 pub mod small;
@@ -378,7 +379,7 @@ impl Game {
         let position = Coded::from_number(position).known().unwrap();
         assert!(self.world.take_position(who, position));
         if is_player {
-            self.world.takes_on(who, MonsterFlags::POLYSELF);
+            a_warrior_in(&mut self.world, who, 1);
         }
         who
     }

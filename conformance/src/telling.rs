@@ -622,7 +622,8 @@ impl<'a> Ours<'a> {
                         Lasts::Hours | Lasts::Rounds => 0,
                     },
                     bonus: effect.bonus.into(),
-                    caster: effect.caster.map(number),
+                    // The server has the body that acts there, and here it is always their own one.
+                    caster: effect.caster.map(|who| number(world.body_of(who))),
                 });
             Some(Company {
                 leader: world.leader(*who).map(number),

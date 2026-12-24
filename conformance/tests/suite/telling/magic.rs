@@ -7,6 +7,7 @@ use conformance::telling::Way;
 use game::sight::View;
 
 use super::*;
+use crate::shapes::waits;
 
 const BOTH: i64 = CONTINUAL_LIGHT | CONTINUAL_DARK;
 /// APPLY_SPELL2: flags of the other word, where the same bits mean something else.
@@ -197,7 +198,12 @@ fn some_people(g: &mut Source) -> (Scene, bool) {
         .connections
         .retain(|who| who.is_none_or(|who| who < count));
     scene.watching.retain(|who| *who < count);
+    let waits: Vec<_> = (0..count).map(|n| waits(&land.characters, n)).collect();
     for (n, who) in land.characters.iter_mut().enumerate() {
+        // Whoever has another shape has everything there.
+        if waits[n] {
+            continue;
+        }
         // Those who are nowhere come later.
         who.affected |= some_of(g, &[CONTINUAL_LIGHT, CONTINUAL_DARK], 0.2);
         for place in PLACES {
@@ -280,13 +286,15 @@ fn everybody_reads_what_fades() {
         let (scene, is_last_light) = some_people(g);
         let (people, rooms) = (scene.land.characters.len(), scene.land.rooms.len());
         let god = scene.land.characters[people - 1].room.unwrap();
+        let acts = |who: &usize| !waits(&scene.land.characters, *who);
+        let acts: Vec<_> = (0..people).filter(acts).collect();
         let mut comes = |_| {
             let way = *g.pick(&WAYS);
             let room = match way {
                 Way::Summon => god,
                 _ => g.int(0..=rooms - 1),
             };
-            (way, g.int(0..=people - 1), room)
+            (way, *g.pick(&acts), room)
         };
         let mut steps: Vec<_> = (0..6).map(&mut comes).collect();
         // They ride at first, while there is something left to fade.

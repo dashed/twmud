@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
+use conformance::movement::flag::ACT_POLYSELF;
 use conformance::telling::PLR_CONTINUOUS;
 use conformance::{repo, scratch, world};
 use game::world::template::{Files, Oddity, Problem, Record, Topic, Writings};
@@ -16,17 +17,27 @@ const TEXTS: [&str; 7] = [
     "news", "policy", "credits", "info", "motd", "imotd", "twstory",
 ];
 
-/// One who reads all at once, one who reads page by page, and one in the body of a monster.
+/// One who reads all at once, one who reads page by page, and one in the shape of a monster.
+const READERS: [usize; 3] = [0, 1, 3];
+
+/// The [`READERS`], and the own body of the last one, which waits somewhere.
 fn readers() -> Scene {
     let whole = Character {
         flags: PLR_CONTINUOUS,
         ..somebody("Alia")
     };
-    let monster = Character {
-        body: ACT_ISNPC | ACT_POLYSELF,
+    let waits = Character {
+        room: None,
         ..somebody("Cale")
     };
-    scene(vec![whole, somebody("Borin"), monster])
+    let shape = Character {
+        body: ACT_ISNPC | ACT_POLYSELF,
+        shape_of: Some(2),
+        ..somebody("the wolf")
+    };
+    let mut scene = scene(vec![whole, somebody("Borin"), waits, shape]);
+    scene.connections = READERS.map(Some).to_vec();
+    scene
 }
 
 fn texts(events: &[Event]) -> String {
@@ -71,7 +82,7 @@ fn the_shipped_texts_are_the_servers() {
     let mut ours = Ours::new(&scene);
     ours.writings = Some(&writings);
     for command in TEXTS.iter().chain(&["help", "helptopics"]) {
-        for who in 0..3 {
+        for who in READERS {
             shown(&mut server, &mut ours, &asks(who, command, ""));
         }
     }
@@ -338,7 +349,7 @@ fn some_case(g: &mut Source) -> Case {
             "\"to",
             " to be",
         ]);
-        (g.index(3), command, argument.to_string())
+        (*g.pick(&READERS), command, argument.to_string())
     };
     Case {
         news: lines(g),

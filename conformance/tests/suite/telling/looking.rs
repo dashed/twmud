@@ -586,7 +586,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         MoreAffectFlags::HASTE,
     ];
     let shields = shields.map(|flag| flag.0.cast_signed());
-    let monsters = [ACT_POLYSELF, ACT_IMMORTAL, MonsterFlags::IT.0 as i64];
+    let monsters = [ACT_IMMORTAL, MonsterFlags::IT.0 as i64];
     let skills = [
         Skill::Form,
         Skill::Plate,
@@ -680,8 +680,13 @@ fn some_company(g: &mut Source, characters: &mut [Character]) {
 fn pair_up(g: &mut Source, characters: &mut [Character]) {
     let count = characters.len();
     let mut ridden = vec![false; count];
+    let is_there: Vec<_> = characters.iter().map(|who| who.room.is_some()).collect();
     for (n, who) in characters.iter_mut().enumerate() {
         let other = g.int(0..=count - 1);
+        // Nobody rides or fights a body that waits, and it does neither.
+        if !is_there[n] || !is_there[other] {
+            continue;
+        }
         if who.position == 7 && g.bool_with(0.8) && other != n {
             who.opponent = Some(other);
         }
@@ -783,13 +788,15 @@ fn some_sight(g: &mut Source) -> Scene {
     let mut characters: Vec<_> = (0..count).map(|n| some_character(g, n, rooms)).collect();
     if count <= PEOPLE.len() {
         some_company(g, &mut characters);
+        some_in_another_body(g, &mut characters, 0.2, None);
     }
     pair_up(g, &mut characters);
     let many = g.bool_with(0.13);
     let count = if many { g.int(52..=70) } else { g.int(0..=14) };
     let mut items: Vec<_> = (0..count).map(|n| some_thing(g, n, many)).collect();
     put_away(g, &mut items, characters.len(), rooms);
-    let here = |n: &usize| *n == 0 || g.bool_with(0.7);
+    // Whose own body waits somewhere reads what the shape does.
+    let here = |n: &usize| *n == 0 || characters[*n].room.is_some() && g.bool_with(0.7);
     let connections: Vec<_> = (0..characters.len()).filter(here).map(Some).collect();
     let writing = (0..characters.len())
         .filter(|_| g.bool_with(0.08))

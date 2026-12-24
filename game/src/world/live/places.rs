@@ -21,7 +21,7 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{CharacterId, ItemId, Kind, RoomId, World};
+use super::{CharacterId, ItemId, RoomId, World};
 use crate::effects::cuts;
 use crate::slot::Slot;
 
@@ -184,6 +184,19 @@ pub struct Left {
     pub attackers: Vec<CharacterId>,
 }
 
+impl Left {
+    /// With what the shape leaves behind that they had, which was there first.
+    pub(super) fn with(self, shape: Option<Left>) -> Left {
+        let Some(mut all) = shape else {
+            return self;
+        };
+        all.followers.extend(self.followers);
+        all.rider = all.rider.or(self.rider);
+        all.attackers.extend(self.attackers);
+        all
+    }
+}
+
 /// See the head of this module.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Places {
@@ -234,12 +247,12 @@ impl World {
         self.places.people.take(character)
     }
 
-    /// The players in the rooms of a zone. The server asks of those who are playing alone, which
-    /// whoever has the connections knows: `is_empty`.
+    /// The bodies in which players act in the rooms of a zone. The server asks of those who are playing
+    /// alone, which whoever has the connections knows: `is_empty`.
     pub fn players_in(&self, zone: ZoneNumber) -> impl Iterator<Item = CharacterId> {
         let players = self
             .characters()
-            .filter(|(_, one)| one.kind() == Kind::Player);
+            .filter(|(id, _)| self.player_in(*id).is_some());
         let there = move |id: &CharacterId| {
             let room = self.room_of(*id).and_then(|room| self.room(room));
             room.is_some_and(|room| room.zone == zone)
@@ -394,8 +407,8 @@ impl World {
         }
     }
 
-    /// All that somebody has goes to this place, or none of it does.
-    pub(super) fn hand_over(&mut self, who: CharacterId, to: Place) -> Result<(), CannotPut> {
+    /// Whether all that somebody has can go to this place.
+    pub(super) fn can_hand_over(&self, who: CharacterId, to: Place) -> Result<(), CannotPut> {
         self.has_room_for_one(to)?;
         if matches!(to, Place::Worn(..)) {
             return Err(CannotPut::SlotTaken);
@@ -405,6 +418,12 @@ impl World {
         {
             return Err(CannotPut::InItself);
         }
+        Ok(())
+    }
+
+    /// All that somebody has goes to this place, or none of it does.
+    pub(super) fn hand_over(&mut self, who: CharacterId, to: Place) -> Result<(), CannotPut> {
+        self.can_hand_over(who, to)?;
         for item in self.belongings(who) {
             let put = self.put(item, to);
             put.expect("the place is there, and not in what they have");

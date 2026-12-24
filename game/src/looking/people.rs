@@ -161,7 +161,7 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
             line.push(b' ');
             line.extend_from_slice(face.title.as_bytes());
         }
-        let polymorphed = sight.is.traits().flags.has(MonsterFlags::POLYSELF);
+        let polymorphed = sight.is.is_shape();
         let level = format!(" (I: {})", rank.unseen_below);
         for (shown, mark) in [
             (sight.has(AffectFlags::INVISIBLE), " (invisible)"),

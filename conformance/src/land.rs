@@ -7,7 +7,6 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
-use game::find::unseen::Bodies;
 use game::save::Skill;
 use game::sight::{Rank, View};
 use game::skills::Skill::Meditate;
@@ -17,17 +16,20 @@ use game::world::flags::{
 };
 use game::world::live::player::Player;
 use game::world::live::{
-    self, Causes, CharacterId, Conditions, Energy, Item, ItemId, Life, Money, Newcomer, OwnFlags,
-    RoomId, Slot, Things, World,
+    self, Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Money, Newcomer,
+    OwnFlags, RoomId, Slot, Things, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Extra, Immunity};
 use game::world::text::Text;
 
 use crate::commands::hex;
-use crate::movement::flag::{ACT_ISNPC, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH};
+use crate::movement::flag::{
+    ACT_ISNPC, ACT_POLYSELF, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH,
+};
 use crate::places::{Lowest, Place, give, set_flags, unbound};
 use crate::session::login;
+use crate::shapes::in_shape;
 use crate::world::{NOW, small_up_to};
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
@@ -105,7 +107,9 @@ pub struct Character {
     pub level: i64,
     pub position: i64,
     pub sex: i64,
-    /// This is only a body, and one of those before is in it.
+    /// This is a monster, and one of the players before is in it. If it is [`ACT_POLYSELF`] it is the
+    /// shape of theirs, and has what goes along with them. Their own body is under nothing then, and in
+    /// a room in which nobody else is but others who wait, or in none. Otherwise they have borrowed it.
     pub shape_of: Option<usize>,
     /// This is a monster of the same kind as an earlier one, and has the same level, body, sex,
     /// alignment, hit points and positions. All others are of a kind of their own.
@@ -375,9 +379,11 @@ impl Vitals {
     /// A monster has its race and hit points from its kind, and the rest like any other in the
     /// game: from effects, and from what it did.
     fn give_monster(&self, world: &mut World, who: CharacterId) {
-        let never = (self.drunk, self.full, self.quenched) == (-1, -1, -1);
-        assert!(never, "no monster is ever hungry, thirsty or drunk");
         let is = world.character(who).expect("it has just come");
+        let feels = [Condition::Drunk, Condition::Full, Condition::Quenched];
+        let feels = feels.map(|which| is.conditions().of(which));
+        // No monster is ever hungry, thirsty or drunk, but for a shape.
+        assert_eq!(feels, [self.drunk, self.full, self.quenched]);
         let has = *is.causes().own();
         let (mana, movement) = (is.energy().mana(), is.energy().movement());
         let years = (has.born - self.birth) / SECONDS_IN_A_YEAR;
@@ -621,6 +627,7 @@ impl<'a> Ours<'a> {
         for thing in &land.items {
             ours.enter_item(thing);
         }
+        assert_eq!(ours.world.check(), Vec::<String>::new());
         ours
     }
 
@@ -649,6 +656,18 @@ impl<'a> Ours<'a> {
             }
             id = world.enter_player(login(is.words.as_bytes()), player, is.player());
         } else {
+            if let Some(own) = is.shape_of.map(|own| self.characters[own]) {
+                match is.body & ACT_POLYSELF {
+                    0 => world.borrow(own, id).expect("both are free"),
+                    _ => {
+                        in_shape(world, own, id);
+                        let waits = is.shape_of.and_then(|own| self.land.characters[own].room);
+                        if let Some(room) = waits {
+                            let _ = world.enter(own, self.rooms[room]).unwrap();
+                        }
+                    }
+                }
+            }
             assert!(world.name_monster(id, is.words.clone()));
             if let Some(vitals) = &is.vitals {
                 vitals.give_monster(world, id);
@@ -762,15 +781,5 @@ impl View for Ours<'_> {
     fn night(&self, room: RoomId) -> bool {
         let room = self.rooms.iter().position(|id| *id == room);
         room.is_some_and(|room| self.land.rooms[room].night)
-    }
-}
-
-impl Bodies for Ours<'_> {
-    fn behind(&self, body: CharacterId) -> CharacterId {
-        let mut who = self.number(body);
-        while let Some(behind) = self.land.characters[who].shape_of {
-            who = behind;
-        }
-        self.characters[who]
     }
 }

@@ -253,7 +253,7 @@ impl World {
             race: them.traits.race.into(),
             sex: self.numbers_of(whom)?.sex.into(),
             alignment: them.traits.alignment,
-            classes: them.classes().set,
+            classes: self.classes_of(whom)?.set,
             kind: match them.kind() {
                 Kind::Monster(number) => Some(number),
                 Kind::Player => None,

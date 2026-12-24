@@ -9,17 +9,16 @@ use conformance::compile::{Build, driver};
 use conformance::find::{Answer, Bits, Search, Server, asked, found, number_of};
 use conformance::land::{Character, Land, Ours, Room, Thing};
 use conformance::movement::flag::{
-    ACT_IMMORTAL, ACT_ISNPC, ACT_POLYSELF, AFF_BLIND, AFF_DETECT_INVISIBLE, AFF_GREAT_SIGHT,
-    AFF_HIDE, AFF_INFRAVISION, AFF_INVISIBLE, AFF_TRUE_SIGHT, CLASS_PSI, CLASS_THIEF, DARK,
-    PLR_MASK,
+    ACT_IMMORTAL, ACT_ISNPC, AFF_BLIND, AFF_DETECT_INVISIBLE, AFF_GREAT_SIGHT, AFF_HIDE,
+    AFF_INFRAVISION, AFF_INVISIBLE, AFF_TRUE_SIGHT, CLASS_PSI, CLASS_THIEF, DARK, PLR_MASK,
 };
 use conformance::places::Place;
 use ephyra::Source;
-use game::find::unseen::Bodies;
 use game::find::{Wanted, first_letters, is_named};
 use game::sight;
 use game::world::text::Text;
 
+use crate::shapes::some_in_another_body;
 use crate::{cover, reaches};
 
 const STANDING: i64 = 8;
@@ -178,7 +177,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         words: some_names(g),
         name: "somebody".into(),
         body: match monster {
-            true => ACT_ISNPC | some_of(g, &[ACT_POLYSELF, ACT_IMMORTAL], 0.1),
+            true => ACT_ISNPC | some_of(g, &[ACT_IMMORTAL], 0.1),
             false => 0,
         },
         flags: some_of(g, &[PLR_MASK], 0.05),
@@ -193,7 +192,6 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         level: *g.pick(&[1, 40, 40, 71]),
         position: STANDING,
         sex: 0,
-        shape_of: (n > 0 && g.bool_with(0.15)).then(|| g.int(0..=n - 1)),
         ..Character::default()
     }
 }
@@ -220,9 +218,9 @@ fn some_place(g: &mut Source, n: usize, characters: usize, rooms: usize) -> Plac
 
 fn some_land(g: &mut Source) -> Land {
     let rooms = g.int(2..=3);
-    let characters: Vec<_> = (0..g.int(2..=8))
-        .map(|n| some_character(g, n, rooms))
-        .collect();
+    let characters = (0..g.int(2..=8)).map(|n| some_character(g, n, rooms));
+    let mut characters: Vec<_> = characters.collect();
+    some_in_another_body(g, &mut characters, 0.5, None);
     let items = (0..g.int(3..=12)).map(|n| Thing {
         place: some_place(g, n, characters.len(), rooms),
         invisible: g.bool_with(0.25),
@@ -389,7 +387,8 @@ fn outcomes(ours: &Ours, search: Search, word: &[u8], answer: Answer) -> Vec<&'s
         Search::Player => outcomes.push("a player"),
         _ => {}
     }
-    let names = ours.real_names(ours.characters[who]);
+    let behind = ours.world.who_is(ours.characters[who]);
+    let names = ours.world.name_of(behind).expect("they are there");
     let by_another = !is_named(wanted.name(), characters[who].words.as_bytes());
     if matches!(search, Search::PersonIn(_) | Search::Player) && by_another {
         assert!(is_named(wanted.name(), names));

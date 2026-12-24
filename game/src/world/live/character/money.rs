@@ -31,4 +31,14 @@ impl World {
         let who = self.characters.get_mut(who);
         who.map(|who| who.money = money).is_some()
     }
+
+    /// What they have in hand goes along into another body, whatever that had. The bank knows only
+    /// their own.
+    pub(in super::super) fn gold_goes_along(&mut self, from: CharacterId, to: CharacterId) {
+        let from = self.characters.get_mut(from);
+        let gold = from.map(|from| std::mem::take(&mut from.money.in_hand));
+        if let (Some(gold), Some(to)) = (gold, self.characters.get_mut(to)) {
+            to.money.in_hand = gold;
+        }
+    }
 }

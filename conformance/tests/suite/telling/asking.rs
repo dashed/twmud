@@ -10,6 +10,7 @@ use game::telling::{Attention, Connections};
 
 use super::looking::{does as asks, in_one, shown};
 use super::*;
+use crate::shapes::takes_shape;
 
 /// Up to that of the level behind the last one.
 #[test]
@@ -84,9 +85,16 @@ struct Case {
     asks: Vec<Say>,
 }
 
+/// The one who asks. The other one waits somewhere if it is their shape.
+const ASKS: usize = 1;
+
 fn some_case(g: &mut Source) -> Case {
+    let is_shape = g.bool_with(0.15);
     let who = Character {
-        body: *g.pick(&[0, 0, 0, ACT_ISNPC, ACT_ISNPC | ACT_POLYSELF, ACT_SHIFTER]),
+        body: match is_shape {
+            true => ACT_ISNPC,
+            false => *g.pick(&[0, 0, 0, ACT_ISNPC, ACT_SHIFTER]),
+        },
         trust: *g.pick(&[0, 0, 0, 1, 10]),
         flags: some_of(g, &[PLR_COLOR, PLR_CONTINUOUS], 0.5),
         level: g.int(1..=125),
@@ -94,14 +102,22 @@ fn some_case(g: &mut Source) -> Case {
         position: g.int(0..=9),
         ..somebody("Alia")
     };
-    let mut scene = scene(vec![who, somebody("Borin")]);
+    let other = Character {
+        level: who.level,
+        ..somebody("Borin")
+    };
+    let mut scene = scene(vec![other, who]);
+    if is_shape {
+        takes_shape(&mut scene.land.characters, 0, ASKS, None);
+        scene.connections = vec![Some(ASKS)];
+    }
     scene.land.rooms = vec![Room {
         flags: some_of(g, &[INDOORS], 0.35),
         sector: *g.pick(&[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 34]),
         ..Room::default()
     }];
     if g.bool_with(0.1) {
-        scene.connections = vec![Some(1)];
+        scene.connections.retain(|who| *who != Some(ASKS));
     }
     let ask = |g: &mut Source| {
         let command = *g.pick(&[
@@ -117,7 +133,7 @@ fn some_case(g: &mut Source) -> Case {
             "allskills",
         ]);
         let argument = *g.pick(&["", " ", " c", "  Knight", " x", " $CRyou", "9"]);
-        asks(0, command, argument)
+        asks(ASKS, command, argument)
     };
     Case {
         scene,
@@ -145,7 +161,7 @@ fn answered(server: &mut Server, ours: &mut Ours, ask: &Say) -> Vec<Text> {
     let (logs, our): (Vec<_>, Vec<_>) = our.into_iter().partition(is_log);
     assert_eq!(our, theirs, "{ask:?} {:#?}", ours.land.land);
     let texts = our.into_iter().map(|event| match event {
-        Event::Read(0, text) => text,
+        Event::Read(ASKS, text) => text,
         other => panic!("{other:?} is for nobody else"),
     });
     let texts: Vec<_> = texts.collect();
@@ -155,7 +171,7 @@ fn answered(server: &mut Server, ours: &mut Ours, ask: &Say) -> Vec<Text> {
         false => vec![],
     };
     // Whoever is not connected reads nothing of it.
-    let away = ours.attention(ours.land.characters[0]) == Attention::Away;
+    let away = ours.attention(ours.land.characters[ASKS]) == Attention::Away;
     assert!(logs == logged || away, "{logs:?}");
     texts
 }
@@ -170,7 +186,7 @@ fn everybody_gets_the_servers_answers() {
         server.begin(&calendar);
         let mut ours = Ours::new(&case.scene);
         ours.calendar = Some(&calendar);
-        let who = &case.scene.land.characters[0];
+        let who = &case.scene.land.characters[ASKS];
         cover(who.trust > 0, "a god");
         cover(who.body & ACT_POLYSELF != 0, "in another form");
         for ask in &case.asks {

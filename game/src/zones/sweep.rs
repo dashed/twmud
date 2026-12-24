@@ -1,7 +1,6 @@
 //! Clearing a zone that nobody plays in: `clean_one_room` in db.world.c.
 
-use crate::world::flags::MonsterFlags;
-use crate::world::live::{Character, CharacterId, ItemId, Kind, Place, RoomId, World};
+use crate::world::live::{Character, CharacterId, ItemId, Place, RoomId, World};
 use crate::world::number::{RoomNumber, ZoneNumber};
 
 /// What the caller has to do before it goes on: until it is done, it is asked for again.
@@ -84,7 +83,5 @@ impl Sweep {
 }
 
 fn is_player(who: CharacterId, world: &World) -> bool {
-    let in_shape = |who: &Character| who.traits().flags.has(MonsterFlags::POLYSELF);
-    let who = world.character(who);
-    who.is_some_and(|who| who.kind() == Kind::Player || in_shape(who))
+    world.character(who).is_some_and(Character::is_player)
 }

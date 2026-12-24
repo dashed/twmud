@@ -6,7 +6,6 @@ use game::commands::{
     Watched, Words, interpret,
 };
 use game::effects::change::Flags;
-use game::find::unseen::Bodies;
 use game::following::{self, Manner, Obeying};
 use game::sight::View;
 use game::telling::{Act, Attention, Connections, Stage, Telling, To};
@@ -52,12 +51,6 @@ pub(crate) fn obey(
     true
 }
 
-impl Bodies for Ours<'_> {
-    fn behind(&self, body: CharacterId) -> CharacterId {
-        self.land.behind(body)
-    }
-}
-
 impl Talking for Ours<'_> {
     fn manners(&self, who: CharacterId) -> Manners {
         let has = |flag| self.land.about(who).flags & flag != 0;
@@ -90,7 +83,7 @@ impl commands::Scene for Body<'_, '_> {
         let world = self.ours.world();
         let is = world.character(self.who)?;
         let flags = world.flags_of(self.who)?.affected;
-        let behind = self.ours.behind(self.who);
+        let behind = world.who_is(self.who);
         let real = self.ours.rank(behind);
         let groups = match real.sees_everybody {
             true => 1 << Group::High as u32,

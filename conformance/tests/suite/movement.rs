@@ -355,7 +355,17 @@ fn some_room(g: &mut Source, rooms: usize) -> Room {
 /// They end each other when they meet.
 const GLOWS: [i64; 2] = [AFF_CONTINUAL_DARK, AFF_CONTINUAL_LIGHT];
 
+/// The file of a monster may say that it is made dead or stunned. Nobody takes the shape of one and is:
+/// they have hit points in it.
+fn possible_position(body: i64, position: i64) -> i64 {
+    match body & ACT_ISNPC != 0 && body & ACT_POLYSELF != 0 {
+        true => position.max(Position::Sleeping as i64),
+        false => position,
+    }
+}
+
 fn some_character(g: &mut Source, rooms: usize) -> Character {
+    let rarely = 0.06;
     // Most stand where the first does.
     let room = if g.bool_with(0.7) {
         0
@@ -364,12 +374,12 @@ fn some_character(g: &mut Source, rooms: usize) -> Character {
     };
     let position = if g.bool_with(0.8) { 8 } else { g.int(0..=10) };
     let monster = if g.bool_with(0.4) { ACT_ISNPC } else { 0 };
+    let body = monster | some_of(g, &BODY[1..], rarely);
     let level = |g: &mut Source| if g.bool_with(0.85) { 0 } else { g.int(1..=10) };
-    let rarely = 0.06;
     Character {
         room,
-        position,
-        body: monster | some_of(g, &BODY[1..], rarely),
+        position: possible_position(body, position),
+        body,
         flags: some_of(g, &PLAYER, rarely) | some_of(g, &[PLR_COLOR], 0.3),
         affected: some_of(g, &AFFECTED, 0.12) | some_of(g, &GLOWS, 0.1),
         trust: level(g),
@@ -833,7 +843,7 @@ fn everybody_sees_whom_they_see_in_the_server() {
                         invisible,
                         sees,
                         sees_everybody,
-                        position: land.characters.len() as i64 % 11,
+                        position: possible_position(body, land.characters.len() as i64 % 11),
                         ..Character::new(0)
                     });
                 }

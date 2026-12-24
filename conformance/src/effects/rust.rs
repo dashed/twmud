@@ -172,7 +172,8 @@ impl fmt::Display for Step {
             Step::Peace => write!(f, "peace"),
             Step::Fog => write!(f, "fog"),
             Step::Dispel(level) => write!(f, "dispel {level}"),
-            Step::Shape => write!(f, "shape"),
+            // Whoever takes a shape follows nobody any more.
+            Step::Shape => write!(f, "free\nshape"),
             Step::Save => write!(f, "save"),
             Step::Login => write!(f, "login"),
         }
@@ -302,6 +303,30 @@ impl Rust {
         left.who.traits.race = race;
         left.own_flags = own_flags;
         self.enter(left, 0);
+    }
+
+    /// They take the shape of a monster and come back at once, and put on again what they wore.
+    fn is_another_for_a_while(&mut self) {
+        let new = self.world.new_monster(MONSTER, NOW, &mut Lowest);
+        let shape = new.expect("a kind");
+        let room = self.world.room_of(self.who).expect("they are somewhere");
+        // The room is as it was before when they are back in it, and what is read is not of here.
+        let _ = self.world.enter(shape, room).expect("both are there");
+        self.world.stop_following(self.who);
+        let worn = Slot::ALL.map(|slot| self.world.worn(self.who, slot));
+        let into = self.world.take_shape(self.who, shape, NOW);
+        let into = into.expect("both are free").effects;
+        self.heart.rename(|effect| *effect = into.now(*effect));
+        let back = self.world.come_back(shape, NOW).expect("they are in it");
+        let back = back.from.expect("the shape has gone").effects;
+        self.heart.rename(|effect| *effect = back.now(*effect));
+        for (slot, item) in Slot::ALL.into_iter().zip(worn) {
+            if let Some(item) = item {
+                let put = self.world.put(item, Place::Worn(self.who, slot));
+                put.expect("it is free");
+            }
+        }
+        assert_eq!(self.world.check(), Vec::<String>::new());
     }
 
     /// They leave the game, and this is saved.
@@ -726,7 +751,8 @@ impl Rust {
                     self.fight();
                 }
             }
-            Step::Shape | Step::Save => {
+            Step::Shape => self.is_another_for_a_while(),
+            Step::Save => {
                 self.effects_mut().saved();
             }
             Step::Login => {

@@ -8,8 +8,7 @@ use conformance::compile::{Build, driver};
 use conformance::following::{AFF_GROUP, PLR_AFK, PLR_ECHO, PLR_NOSHOUT, PLR_NOTELL};
 use conformance::land::{Character, Land, Room};
 use conformance::movement::flag::{
-    ACT_IMMORTAL, ACT_ISNPC, ACT_POLYSELF, AFF_CHARM, AFF_DETECT_INVISIBLE, AFF_HIDE,
-    AFF_INVISIBLE, PLR_STEALTH,
+    ACT_IMMORTAL, ACT_ISNPC, AFF_CHARM, AFF_DETECT_INVISIBLE, AFF_HIDE, AFF_INVISIBLE, PLR_STEALTH,
 };
 use conformance::server::{self, Client, QUICK, World, tail};
 use conformance::telling::{Company, Does, Event, Magic, Ours, PLR_COLOR, Say, Scene, Server};
@@ -18,6 +17,7 @@ use game::commands::Command;
 use game::world::text::Text;
 
 use crate::game::{GOD, enter, god, new_reports, person, shown};
+use crate::shapes::takes_shape;
 use crate::sweep::{QUIET_ROOM, commands, edit, quiet_world, report};
 use crate::{cover, reaches, side_by_side, spock_test};
 
@@ -409,28 +409,30 @@ fn some_scene(g: &mut Source) -> Scene {
     // Ben has taken the shape of a rat.
     let is_shape = characters.len() > RAT && g.bool_with(0.15);
     if is_shape {
-        characters[RAT].body |= ACT_POLYSELF;
+        takes_shape(&mut characters, 1, RAT, None);
         characters[RAT].flags = characters[1].flags;
-        characters[RAT].shape_of = Some(1);
-        characters[1].room = None;
     }
+    // Whoever waits for the way back follows nobody, and nobody them.
+    let waits = |who: usize| is_shape && who == 1;
     // Who follows somebody follows one before them, so there is no circle.
     let mut follows = Vec::new();
     for who in 1..characters.len() {
-        if g.bool_with(0.6) {
+        if !waits(who) && g.bool_with(0.6) {
             let leader = if g.bool_with(0.7) {
                 0
             } else {
                 g.int(0..=who - 1)
             };
-            follows.push((who, leader));
+            if !waits(leader) {
+                follows.push((who, leader));
+            }
         }
     }
     let all = 0..characters.len();
     let connections = all
         .clone()
         .filter(|who| g.bool_with(if *who < RAT { 0.95 } else { 0.6 }));
-    let connections = connections.filter(|who| !(is_shape && *who == 1));
+    let connections = connections.filter(|who| !waits(*who));
     let connections = connections.map(Some).collect();
     let writing = all.filter(|_| g.bool_with(0.05)).collect();
     let room = |g: &mut Source| Room {
@@ -532,9 +534,9 @@ enum Deed {
     Leaves,
 }
 
-fn some_deed(g: &mut Source, people: usize, may_leave: bool) -> Deed {
+fn some_deed(g: &mut Source, people: &[Character], may_leave: bool) -> Deed {
     match g.int(0..=19) {
-        0..=2 => Deed::IsCharmedBy(g.int(0..=people - 1)),
+        0..=2 => Deed::IsCharmedBy(somebody(g, people)),
         3 if may_leave => Deed::Leaves,
         _ => {
             let (command, argument) = some_command(g, 0);
@@ -625,7 +627,7 @@ fn commands_about_company_are_the_servers() {
             } else {
                 somebody(g, people)
             };
-            vec![(who, some_deed(g, people.len(), may_leave))]
+            vec![(who, some_deed(g, people, may_leave))]
         });
         let steps: Vec<_> = steps.collect();
         (scene, steps)

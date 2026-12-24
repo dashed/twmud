@@ -1,0 +1,468 @@
+//! Who is in whose body: players who have taken the shape of a monster, and gods who act in a
+//! monster that they have borrowed.
+//!
+//! The C++ server has it in two pointers of each body, `orig` to the one before and `curr` to the
+//! next, moves the connection from body to body, and asks a flag, `ACT_POLYSELF`, whether a body is a
+//! shape. Here it is written down once, as who is [`Within`] which body, and only this file writes it.
+//! Everybody else asks one of three questions: [`World::who_is`], [`World::body_of`] and
+//! [`World::player_in`].
+//!
+//! A player is in their own body or in one other, and goes from there to a third only through their
+//! own: `do_switch` refuses whoever is in a monster already, and a shifter comes back before the next
+//! shape. The body that they are in acts, and their own one waits meanwhile. What is theirs is with
+//! the shape or with the own body, and never with a borrowed monster, which keeps what it has.
+//!
+//! Whoever leaves the game or dies comes back first. So no body waits for somebody who is gone, and
+//! no shape is left with nobody in it.
+//!
+//! `spec/bodies.spock` says what must hold for any number of bodies, and conformance/ plays its steps
+//! in this world and in the C++ server.
+//!
+//! ```
+//! use game::calendar::UnixTime;
+//! use game::world::live::{Character, CharacterId, Things, World};
+//!
+//! /// Whichever of their two bodies is named, it is their own one that comes out, with all that was
+//! /// theirs, and no other is left.
+//! fn leave(world: &mut World, body: CharacterId, now: UnixTime) -> Option<Character> {
+//!     let saved = world.to_save(body, now)?;
+//!     println!("{:?} would have {} hit points", saved.login.name(), saved.hit_points);
+//!     let (own, _left) = world.extract_character(body, Things::Go).ok()?;
+//!     Some(own)
+//! }
+//! ```
+//!
+//! From outside, nobody can say who is in which body,
+//!
+//! ```compile_fail,E0616
+//! use game::world::live::{CharacterId, World};
+//! fn into(world: &World, own: CharacterId, monster: CharacterId) {
+//!     world.bodies.within.put(own, monster);
+//! }
+//! ```
+//!
+//! nor put a save together out of what one body has and another one is.
+//!
+//! ```compile_fail,E0639
+//! use game::world::live::{Character, CharacterId, Login, Player, ToSave};
+//! fn to_save<'a>(login: &'a Login, player: &'a Player, own: &'a Character) -> ToSave<'a> {
+//!     let has: CharacterId = todo!();
+//!     ToSave { login, player, own, has, acting: own, hit_points: 1 }
+//! }
+//! ```
+
+use crate::calendar::{Span, UnixTime};
+use crate::effects::EffectId;
+use crate::recovery::amounts;
+use crate::world::flags::MonsterFlags;
+use crate::world::number::RoomNumber;
+
+use super::places::Entered;
+use super::within::Within;
+use super::{Character, CharacterId, Kind, Left, Login, Place, Player, World};
+
+/// Where the own body of a player waits while they have another shape.
+pub const STORE: RoomNumber = RoomNumber(3);
+
+/// See the head of this module.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Bodies {
+    /// The own body of whoever is in another one, by that one.
+    within: Within<CharacterId, CharacterId>,
+}
+
+/// Why somebody stays in the body that they are in. Nothing has changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotChange {
+    /// One of the two is not there any more.
+    Gone,
+    /// One of the two is dead, and somebody has to see to that first.
+    Dead,
+    /// This is no player's own body. Whoever is in another one has to come back first.
+    NotTheirOwn,
+    /// It is theirs, and they are not in it.
+    Away,
+    /// Somebody is in the other body, or it is a player's.
+    Taken,
+    /// They follow somebody, or somebody follows them. All of that ends before they take a shape, and
+    /// those who are left read it while everybody still is who they were.
+    InCompany,
+}
+
+/// Somebody has taken a shape.
+#[must_use = "somebody has to see to each of these"]
+#[derive(Debug)]
+pub struct Shaped {
+    /// The own body has come into the [`STORE`]. None if there is no such room: then it is in none.
+    pub entered: Option<Entered>,
+    pub effects: Moved,
+}
+
+/// Somebody is back in the body in which they were before.
+#[must_use = "somebody has to see to each of these"]
+#[derive(Debug)]
+pub struct Back {
+    /// The one that they act in now.
+    pub body: CharacterId,
+    /// None if they were in a borrowed monster, which goes on by itself.
+    pub from: Option<Reformed>,
+}
+
+/// The shape that somebody had is gone, and all that it had is theirs.
+#[must_use = "somebody has to see to each of these"]
+#[derive(Debug)]
+pub struct Reformed {
+    pub shape: Character,
+    /// Who followed the shape, rode it or fought it. Whoever fought it fights the own body now, unless
+    /// it died.
+    pub left: Left,
+    /// They are where the shape was.
+    pub entered: Option<Entered>,
+    pub effects: Moved,
+}
+
+/// These effects are on another body now, where each has another name. Their timers go on: see
+/// [`Heart::rename`](crate::pulse::Heart::rename).
+///
+/// ```
+/// use game::effects::EffectId;
+/// use game::pulse::Heart;
+/// use game::world::live::{CharacterId, Moved};
+/// fn follow(heart: &mut Heart<(CharacterId, EffectId)>, moved: &Moved) {
+///     heart.rename(|effect| *effect = moved.now(*effect));
+/// }
+/// ```
+#[must_use = "their timers have to know"]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moved {
+    from: CharacterId,
+    to: CharacterId,
+    names: Vec<(EffectId, EffectId)>,
+}
+
+impl Moved {
+    /// What an effect is called now that was called this. All others keep their name.
+    pub fn now(&self, (who, effect): (CharacterId, EffectId)) -> (CharacterId, EffectId) {
+        let mut names = self.names.iter();
+        match names.find(|(before, _)| who == self.from && effect == *before) {
+            Some((_, now)) => (self.to, *now),
+            None => (who, effect),
+        }
+    }
+}
+
+/// What a save is made of. Nobody puts this together but [`World::to_save`].
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct ToSave<'a> {
+    pub login: &'a Login,
+    pub player: &'a Player,
+    /// The own body, with all that no shape changes.
+    pub own: &'a Character,
+    /// The body that has what is theirs: the things, the gold, the effects, and what is left of their
+    /// strength. It is the own one, or the shape.
+    pub has: CharacterId,
+    pub acting: &'a Character,
+    /// What they would have in their own body.
+    pub hit_points: i32,
+}
+
+/// What becomes of somebody who goes from one body into another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Coming {
+    /// They live on in it.
+    Alive(UnixTime),
+    /// The shape has died, and they die where it did.
+    Dying,
+    /// They leave the game, and their own body goes from where it waits.
+    Leaving,
+}
+
+// ---- Who is where ----
+
+impl World {
+    /// Whose body this is: the own body of the player who has taken this shape, or of the god who has
+    /// borrowed this monster, and everybody else themselves. `real_character`, whose name is
+    /// `GET_REAL_NAME`.
+    pub fn who_is(&self, body: CharacterId) -> CharacterId {
+        self.bodies.within.first(body).unwrap_or(body)
+    }
+
+    /// The body in which they act now: `curr_character`. For whoever is in no other body it is the one
+    /// that was asked for.
+    ///
+    /// Both bodies of a player have the same answer here, as they have with [`World::who_is`]:
+    /// `body_of(who_is(b)) == body_of(b)` for any body.
+    pub fn body_of(&self, who: CharacterId) -> CharacterId {
+        self.bodies.within.holder(who).unwrap_or(who)
+    }
+
+    /// The player who types and reads in this body now, by their own body, whether their connection
+    /// is there or not.
+    ///
+    /// This is so for exactly one body of each player, the one that acts. None for an own body that
+    /// waits, and for a monster with nobody in it.
+    pub fn player_in(&self, body: CharacterId) -> Option<CharacterId> {
+        let who = self.who_is(body);
+        let plays = self
+            .character(who)
+            .is_some_and(|who| who.player().is_some());
+        (plays && self.body_of(who) == body).then_some(who)
+    }
+
+    /// Whether a god has borrowed this monster.
+    pub fn is_borrowed(&self, body: CharacterId) -> bool {
+        self.bodies.within.first(body).is_some() && !self.is_shape(body)
+    }
+
+    /// What only a player has, also while they have another shape. None for a monster, whoever is in
+    /// it.
+    pub fn player_of(&self, body: CharacterId) -> Option<&Player> {
+        self.character(self.whose(body))?.player()
+    }
+
+    fn is_shape(&self, body: CharacterId) -> bool {
+        self.character(body).is_some_and(Character::is_shape)
+    }
+
+    /// The own body of whoever has this shape, and otherwise the body itself. Unlike
+    /// [`World::who_is`], a borrowed monster is nobody but itself.
+    pub(super) fn whose(&self, body: CharacterId) -> CharacterId {
+        match self.bodies.within.first(body) {
+            Some(own) if self.is_shape(body) => own,
+            _ => body,
+        }
+    }
+
+    /// The body that has what is theirs: the shape that they have taken, or their own.
+    pub(super) fn has_theirs(&self, own: CharacterId) -> CharacterId {
+        match self.bodies.within.holder(own) {
+            Some(shape) if self.is_shape(shape) => shape,
+            _ => own,
+        }
+    }
+
+    /// Every shape, with the own body of whoever has it.
+    pub(super) fn shapes(&self) -> Vec<(CharacterId, CharacterId)> {
+        let bodies = self.bodies.within.all().map(|(own, body)| (body, own));
+        bodies.filter(|(body, _)| self.is_shape(*body)).collect()
+    }
+
+    /// What a save has of whoever is in this body, or waits in it for the way back. None for a monster
+    /// with nobody in it. A god is saved as they are in their own body: what a monster has that they
+    /// have borrowed is not theirs.
+    pub fn to_save(&self, who: CharacterId, now: UnixTime) -> Option<ToSave<'_>> {
+        let id = self.who_is(who);
+        let own = self.character(id)?;
+        let (login, player) = own.login().zip(own.player())?;
+        let has = self.has_theirs(id);
+        let acting = self.character(has)?;
+        let hit_points = match has == id {
+            true => own.life().hit_points(),
+            false => self.hit_points_in(has, id, now),
+        };
+        Some(ToSave {
+            login,
+            player,
+            own,
+            has,
+            acting,
+            hit_points,
+        })
+    }
+
+    /// The most hit points that somebody can have: `hit_limit` in limits.c.
+    fn most_hit_points(&self, who: CharacterId, now: UnixTime) -> i32 {
+        let (Some(is), Some(numbers)) = (self.character(who), self.numbers_of(who)) else {
+            return 1;
+        };
+        let age = Span::between(UnixTime(numbers.born), now).years;
+        let ages = is.kind() == Kind::Player;
+        amounts::most_hit_points(numbers.most_hit_points, ages.then_some(age))
+    }
+
+    /// The hit points that somebody will have in another body: the same part of the most that they can
+    /// have there, and at least one.
+    fn hit_points_in(&self, from: CharacterId, to: CharacterId, now: UnixTime) -> i32 {
+        let left = self.character(from).map_or(0, |is| is.life().hit_points());
+        let [most, most_there] = [from, to].map(|who| f64::from(self.most_hit_points(who, now)));
+        let part = (f64::from(left) / most).min(1.0);
+        ((part * most_there) as i32).max(1)
+    }
+}
+
+// ---- Going from body to body ----
+
+impl World {
+    /// A god goes on into a monster, and acts in it from now on. Both stay where they are, with what
+    /// they have. `do_switch` in act.wizard.c, once it has asked who may.
+    pub fn borrow(&mut self, own: CharacterId, monster: CharacterId) -> Result<(), CannotChange> {
+        self.goes_into(own, monster)
+    }
+
+    /// A player takes the shape of a monster, which stands with them and has nobody in it. All that is
+    /// theirs is with the shape from now on: `SwitchStuff` in magicutils.c. Their own body waits in the
+    /// [`STORE`] until they [come back](World::come_back).
+    ///
+    /// Nobody follows them by then, and they nobody: [`CannotChange::InCompany`]. A mount or a rider
+    /// stays with the own body. Who sees it has to be told now.
+    pub fn take_shape(
+        &mut self,
+        own: CharacterId,
+        monster: CharacterId,
+        now: UnixTime,
+    ) -> Result<Shaped, CannotChange> {
+        let name = self.name_of(own).ok_or(CannotChange::Gone)?.to_vec();
+        if self.leader(own).is_some() || self.followers(own).next().is_some() {
+            return Err(CannotChange::InCompany);
+        }
+        self.goes_into(own, monster)?;
+        let effects = self.hand_on(own, monster, Coming::Alive(now));
+        if let Some(shape) = self.characters.get_mut(monster) {
+            shape.becomes_a_shape_of(&name);
+        }
+        let store = self.find_room(STORE);
+        let entered = match store {
+            Some(store) => self.enter(own, store).ok(),
+            None => {
+                self.leave(own);
+                None
+            }
+        };
+        Ok(Shaped { entered, effects })
+    }
+
+    /// Whoever acts in this body, which is not their own, goes back into that. None, and nothing
+    /// changes, for everybody else and for the dead.
+    ///
+    /// A borrowed monster stays as it is. A shape is gone: the own body comes to where it was, has all
+    /// that it had, and fights whom it fought. `do_return` in act.wizard.c, which saves them then.
+    pub fn come_back(&mut self, body: CharacterId, now: UnixTime) -> Option<Back> {
+        if self.character(body)?.life().is_dead() {
+            return None;
+        }
+        self.step_back(body, Coming::Alive(now))
+    }
+
+    fn goes_into(&mut self, own: CharacterId, monster: CharacterId) -> Result<(), CannotChange> {
+        let (Some(is), Some(other)) = (self.character(own), self.character(monster)) else {
+            return Err(CannotChange::Gone);
+        };
+        if is.life().is_dead() || other.life().is_dead() {
+            return Err(CannotChange::Dead);
+        }
+        if is.player().is_none() {
+            return Err(CannotChange::NotTheirOwn);
+        }
+        if self.body_of(own) != own {
+            return Err(CannotChange::Away);
+        }
+        if other.is_player() || self.who_is(monster) != monster {
+            return Err(CannotChange::Taken);
+        }
+        let put = self.bodies.within.put(own, monster);
+        put.map(|_| ()).map_err(|_| CannotChange::Taken)
+    }
+
+    fn step_back(&mut self, body: CharacterId, coming: Coming) -> Option<Back> {
+        let own = self.bodies.within.first(body)?;
+        let is_shape = self.is_shape(body);
+        let from = is_shape.then(|| self.reform(body, own, coming));
+        self.bodies.within.take(own);
+        Some(Back { body: own, from })
+    }
+
+    /// The shape is gone, and whoever had it is in their own body. They follow nobody any more, so
+    /// what had charmed them has ended: it does not come along.
+    fn reform(&mut self, shape: CharacterId, own: CharacterId, coming: Coming) -> Reformed {
+        let entered = match (coming, self.room_of(shape)) {
+            (Coming::Leaving, _) => None,
+            (_, Some(room)) => self.enter(own, room).ok(),
+            (_, None) => {
+                self.leave(own);
+                None
+            }
+        };
+        self.stop_following(shape);
+        let effects = self.hand_on(shape, own, coming);
+        if let Coming::Alive(_) = coming {
+            self.fights_go_along(shape, own);
+        }
+        self.bodies.within.take(own);
+        let gone = self.end_character(shape);
+        let (shape, left) = gone.expect("the shape was there");
+        Reformed {
+            shape,
+            left,
+            entered,
+            effects,
+        }
+    }
+
+    /// All that is theirs goes from one body to another: `SwitchStuff` in magicutils.c. What they wear
+    /// is carried then.
+    fn hand_on(&mut self, from: CharacterId, to: CharacterId, coming: Coming) -> Moved {
+        let handed = self.hand_over(from, Place::Carried(to));
+        handed.expect("the other body is there, and nobody carries somebody");
+        // By now it has nothing on, but all effects.
+        let hit_points = match coming {
+            Coming::Alive(now) => Some(self.hit_points_in(from, to, now)),
+            Coming::Dying => Some(1),
+            // Nobody asks any more.
+            Coming::Leaving => None,
+        };
+        self.life_goes_along(from, to, hit_points);
+        self.traits_go_along(from, to);
+        self.gold_goes_along(from, to);
+        let names = self.effects_go_along(from, to);
+        Moved { from, to, names }
+    }
+}
+
+/// For the owner of the characters alone.
+impl World {
+    /// Whoever dies or leaves does it in their own body, with all that is theirs, whichever of their
+    /// bodies was named. A borrowed monster goes itself, and the god is back before. Who goes, and what
+    /// they came back from.
+    pub(super) fn come_back_to_go(
+        &mut self,
+        body: CharacterId,
+        dies: bool,
+    ) -> (CharacterId, Option<Back>) {
+        let goes = self.whose(body);
+        // A body that waits has not died where the shape is.
+        let coming = match dies && goes != body {
+            true => Coming::Dying,
+            false => Coming::Leaving,
+        };
+        (goes, self.step_back(self.body_of(goes), coming))
+    }
+
+    /// What does not fit, for [`World::check`].
+    pub(super) fn check_bodies(&self) -> Vec<String> {
+        let is_there = |id| self.character(id).is_some();
+        let mut wrong = Vec::new();
+        if !self.bodies.within.check(is_there, is_there) {
+            wrong.push("somebody is in a body that is gone, or the other way round".to_owned());
+        }
+        for (id, is) in self.characters() {
+            let before = self.bodies.within.first(id);
+            let is_a_players = is.player().is_some();
+            let own = before.and_then(|before| self.character(before));
+            let plays = own.is_some_and(|own| own.player().is_some());
+            if is.is_shape() && !plays {
+                wrong.push(format!("{id:?} is a shape with nobody in it"));
+            }
+            if is_a_players && before.is_some() {
+                wrong.push(format!("somebody is in {id:?}, who is a player"));
+            }
+            if self.bodies.within.members(id).nth(1).is_some() {
+                wrong.push(format!("two are in {id:?}"));
+            }
+            if is.traits().flags.has(MonsterFlags::POLYSELF) != is.is_shape() {
+                wrong.push(format!("{id:?} has the flag of a shape, or lacks it"));
+            }
+        }
+        wrong
+    }
+}

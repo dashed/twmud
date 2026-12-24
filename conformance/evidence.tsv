@@ -994,6 +994,9 @@ followers	live	suite	following::a_hound_attacks_whom_its_master_may_not	ok	any
 followers	live	suite	following::a_tell_takes_no_memory	ok	any
 followers	live	suite	experience::who_shares_with_somebody_has_a_part_of_theirs	ok	any
 followers	trace	suite	following::both_do_what_the_model_says	ok	any
+bodies	live	suite	shapes::nobody_comes_out_of_a_shape_in_company	ok	any
+bodies	refused	doc-tests of game	world::live::bodies - compile fail #1	ok	any
+bodies	refused	doc-tests of game	world::live::bodies - compile fail #2	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::nobody_takes_off_what_is_at_no_place	ok	any
 ends	live	suite	ends::the_number_behind_the_last_guild_is_none	ok	any

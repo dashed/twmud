@@ -11,6 +11,7 @@ use crate::random::Random;
 
 mod arena;
 mod away;
+mod bodies;
 mod character;
 pub mod due;
 mod fights;
@@ -21,12 +22,14 @@ pub mod trail;
 mod within;
 
 use away::Away;
+use bodies::Bodies;
 use character::Who;
 use fights::Fights;
 use places::Places;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
+pub use bodies::{Back, CannotChange, Moved, Reformed, STORE, Shaped, ToSave};
 pub use character::{
     About, AnotherName, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions,
     Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login,
@@ -65,6 +68,7 @@ pub struct World {
     characters: Arena<Character>,
     things: Arena<Item>,
     places: Places,
+    bodies: Bodies,
     /// Which items count for the save of each player who has left.
     away: Away,
     fights: Fights,
@@ -168,6 +172,7 @@ impl World {
             characters: Arena::default(),
             things: Arena::default(),
             places: Places::default(),
+            bodies: Bodies::default(),
             away: Away::default(),
             fights: Fights::default(),
         };
@@ -293,24 +298,42 @@ impl World {
     /// Takes somebody out of the world: who left, or a monster that is cleaned away. What they had
     /// goes where `things` says. Nothing else has to be told. The dead leave with [`World::bury`],
     /// once, whoever else wants them away.
+    ///
+    /// A player leaves with both bodies, whichever of them is named, and it is the own one that comes
+    /// out. A monster that a god has borrowed leaves by itself: the god is back in their own body.
     pub fn extract_character(
         &mut self,
         id: CharacterId,
         things: Things,
     ) -> Result<(Character, Left), CannotLeave> {
-        let character = self.character(id).ok_or(CannotLeave::Gone)?;
-        if character.life().is_dead() {
+        self.character(id).ok_or(CannotLeave::Gone)?;
+        let own = self.whose(id);
+        let mut bodies = vec![self.has_theirs(own), own];
+        bodies.dedup();
+        let is_dead = |id: &CharacterId| self.character(*id).is_some_and(|is| is.life().is_dead());
+        if bodies.iter().any(is_dead) {
             return Err(CannotLeave::Dead);
         }
-        match things {
-            Things::To(place) => self.hand_over(id, place).map_err(CannotLeave::Things)?,
-            Things::Go => {
-                for item in self.belongings(id) {
-                    self.remove_item(item);
+        if let Things::To(place) = things {
+            for body in &bodies {
+                let can = self.can_hand_over(*body, place);
+                can.map_err(CannotLeave::Things)?;
+            }
+        }
+        for body in bodies {
+            match things {
+                Things::To(place) => self.hand_over(body, place).map_err(CannotLeave::Things)?,
+                Things::Go => {
+                    for item in self.belongings(body) {
+                        self.remove_item(item);
+                    }
                 }
             }
         }
-        self.end_character(id).ok_or(CannotLeave::Gone)
+        let (own, back) = self.come_back_to_go(own, false);
+        let (character, left) = self.end_character(own).ok_or(CannotLeave::Gone)?;
+        let shape = back.and_then(|back| back.from).map(|from| from.left);
+        Ok((character, left.with(shape)))
     }
 
     /// Takes somebody out of the world, and what they had is still there and nowhere. None if they
@@ -498,6 +521,7 @@ impl World {
         }
         wrong.extend(self.check_saves());
         wrong.extend(self.check_places());
+        wrong.extend(self.check_bodies());
         wrong.extend(self.check_fights());
         wrong
     }

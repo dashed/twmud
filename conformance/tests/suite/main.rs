@@ -67,6 +67,7 @@ mod saved;
 mod saves;
 mod scratch;
 mod session;
+mod shapes;
 mod skills;
 mod spells;
 mod supervisor;
