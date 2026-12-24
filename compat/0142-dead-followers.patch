@@ -1,0 +1,113 @@
+Let nobody follow who has just died.
+
+A group moves by a loop over the leader's followers, which kept a pointer
+to the next one while the present one moved. In a room that kills, a mount
+and its rider die together, whichever of them comes in. When both follow
+the same leader, and that leader is a god and lives, the next follower was
+one who had just been freed, and the server crashed or went on with
+whatever was there by then.
+
+A trap on the way can end others, too, if it takes everybody in the room: a
+mount that has come already ends with a rider who is thrown into a room that
+kills. It was then told of as having arrived, or its own followers were looked
+up in it, after it was freed. No trap of the shipped world does that.
+
+Now the loop has its own list of those who follow, and each is looked for
+again before their turn. It stops when the leader is gone, and nobody is
+told of who is.
+
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -1,5 +1,6 @@
+ #include "config.h"
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include "structs.h"
+ #include "utils.h"
+@@ -424,6 +425,19 @@
+   return FALSE;
+ }
+ 
++/* Leaves out of those who have come whoever has ended since. How many are left. */
++static int only_the_living(struct char_data **heap, int *total, int top)
++{
++  int i, left = 0;
++
++  for (i = 0; i < top; i++)
++    if (still_here(heap[i])) {
++      heap[left] = heap[i];
++      total[left++] = total[i];
++    }
++  return left;
++}
++
+ /* The programs for somebody who has come into a room: their own, and those of whoever greets them.
+    Any of them can end `ch`. */
+ static void Arrive(struct char_data *ch)
+@@ -462,8 +476,10 @@
+ {
+     struct char_data *heap_ptr[50];
+     int i, heap_top = 0, heap_tot[50];
++    int count = 0, next;
+     room_num was_in;
+-    struct follow_type *k, *next_dude;
++    struct follow_type *k;
++    struct char_data **all, *one;
+   
+     /*
+ 	*   move the leader. (leader never duplicates)
+@@ -476,28 +492,41 @@
+ 	    led->who[led->count++] = ch;
+ 	if (ch->followers) {
+ 	    heap_top = 0;
+-	    for(k = ch->followers; k; k = next_dude) {
+-		next_dude = k->next;
++	    for(k = ch->followers; k; k = k->next)
++		count++;
++	    CREATE(all, struct char_data *, count);
++	    for(count = 0, k = ch->followers; k; k = k->next)
++		all[count++] = k->follower;
++	    /* A room that kills, or a trap, can also end the leader, those who have come, and those
++	       whose turn is still to come. */
++	    for(next = 0; next < count && still_here(ch); next++) {
++		for(k = ch->followers; k && k->follower != all[next]; k = k->next)
++		    ;
++		if(!k)
++		    continue;
++		one = all[next];	/* k goes with either of them */
+ 		/*
+ 		    *  compose a list of followers, w/heaping
+ 			*/
+-		if ((was_in == k->follower->in_room) &&
+-		    (GET_POS(k->follower) >= POSITION_STANDING)) {
+-                    hide_test(k->follower, 0);
+-		    act("$CwYou follow $N.$CN", FALSE, k->follower, 0, ch, TO_CHAR);
++		if ((was_in == one->in_room) &&
++		    (GET_POS(one) >= POSITION_STANDING)) {
++                    hide_test(one, 0);
++		    act("$CwYou follow $N.$CN", FALSE, one, 0, ch, TO_CHAR);
+       
+-		    if (k->follower->followers) {
+-			MoveFollowers(k->follower, dir, led);
++		    if (one->followers) {
++			MoveFollowers(one, dir, led);
+ 		    } else {
+-			if (RawMove(k->follower, dir) &&
++			if (RawMove(one, dir) && still_here(one) &&
+ 			    !AddToCharHeap(heap_ptr, &heap_top,
+-					   heap_tot, k->follower))
++					   heap_tot, one))
+ 			{
+-			    DisplayOneMove(k->follower, dir, was_in);
++			    DisplayOneMove(one, dir, was_in);
+ 			}
+ 		    }
++		    heap_top = only_the_living(heap_ptr, heap_tot, heap_top);
+ 		}
+ 	    }
++	    FREE(all);
+ 	}
+ 	/*
+ 	    *  now, print out the heaped display message

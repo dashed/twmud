@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
+use conformance::movement::flag::{ACT_ISNPC, DEATH};
 use conformance::movement::{Character, Event, Land, Leads, Room, Server, Then, Walked, Way};
+use conformance::session::{Game, hex};
 
 const NORTH: usize = 0;
 const SOUTH: usize = 2;
@@ -101,4 +103,112 @@ fn a_leader_who_dies_of_a_greeting_ends_no_server() {
     land.then = vec![(place_of(&alive, "greet", 0), Then::Gone(2))];
     let walked = walk(&mut server, &land, 0, NORTH);
     assert_eq!(walked.after.people, [vec![], vec![1, 3, 0, 4]]);
+}
+
+// ---- What patch 0142 mended ----------------------------------------------------------------
+
+/// A god (0) goes into a room that kills. With them go a mount (1) and its rider (2), who end
+/// together there, and one more (3). Only the god is told to go.
+fn into_death(follow: &[(usize, usize)]) -> Land {
+    let mut land = street_and_house();
+    land.rooms[1].flags = DEATH;
+    land.characters = vec![Character::new(0); 4];
+    land.characters[0].trust = 9;
+    land.characters[1].body = ACT_ISNPC;
+    land.characters[1].kind = 1;
+    land.mount = vec![(2, 1)];
+    land.follow = follow.to_vec();
+    land
+}
+
+/// The server with the sanitizers, which stops at the first use of what is gone. Without them the
+/// original crashed in some of these cases and went on with the wrong ones in others.
+fn walk_sanitized(land: &Land) -> Walked {
+    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+    let program = PROGRAM.get_or_init(|| driver("movement", Build::Sanitize));
+    walk(&mut Server::new(program), land, 0, NORTH)
+}
+
+/// Whichever of the two has the first turn to follow, the other is gone when theirs comes.
+#[test]
+fn a_mount_and_its_rider_who_die_together_follow_no_more() {
+    for order in [[1, 2, 3], [2, 1, 3], [3, 2, 1], [3, 1, 2]] {
+        let walked = walk_sanitized(&into_death(&order.map(|who| (who, 0))));
+        assert_eq!(walked.after.people, [vec![], vec![0]], "{order:?}");
+    }
+}
+
+/// A trap that one of them springs can be the end of somebody who is there already, and about to be
+/// told of.
+#[test]
+fn whoever_has_come_can_still_end() {
+    let mut land = street_and_house();
+    land.characters = vec![Character::new(0); 4];
+    land.follow = vec![(1, 0), (2, 0), (3, 0)];
+    let all_live = walk_sanitized(&land);
+    assert_eq!(all_live.after.people, [vec![], vec![1, 2, 3, 0]]);
+    land.then = vec![(place_of(&all_live, "trap", 2), Then::Gone(3))];
+    let walked = walk_sanitized(&land);
+    assert_eq!(walked.after.people, [vec![], vec![1, 2, 0]]);
+}
+
+/// It can be the end of the one whom they all follow. Whoever has yet to go then stays.
+#[test]
+fn whoever_leads_can_end_before_all_have_come() {
+    let mut land = street_and_house();
+    land.characters = vec![Character::new(0); 4];
+    land.follow = vec![(1, 0), (2, 1), (3, 1)];
+    let all_live = walk_sanitized(&land);
+    assert_eq!(all_live.after.people, [vec![], vec![2, 3, 1, 0]]);
+    land.then = vec![(place_of(&all_live, "trap", 3), Then::Gone(1))];
+    let walked = walk_sanitized(&land);
+    assert_eq!(walked.after.people, [vec![2], vec![3, 0]]);
+}
+
+/// The whole game, with its own death trap: east of room 373 is one that kills.
+#[test]
+fn a_god_leads_a_horse_and_its_rider_to_their_end() {
+    let mut game = Game::start(Build::Sanitize);
+    let before = game.sanitizer_reports();
+    for horse_first in [true, false] {
+        game.start_again(1);
+        let clients = ["zorbane", "mirabel"].map(|name| {
+            let client = game.make(name);
+            game.types(client, "1");
+            game.see(&format!("place {name} 373"));
+            client
+        });
+        game.see("set zorbane trust 9");
+        game.see("set mirabel level 30");
+        let mut does = |who: &str, line: &str| {
+            game.see(&format!("do {who} {}", hex(line.as_bytes())));
+            // Now they read what came of it.
+            let mut seen = game.see("pulse");
+            let read = clients.map(|client| seen.clients.remove(&client).unwrap().text());
+            let bodies = seen.bodies.into_iter().map(|body| (body.name, body.room));
+            (read, bodies.collect::<Vec<_>>())
+        };
+        does("zorbane", "load mob 13715");
+        let mut follow = [
+            ("zorbane", "force horse follow zorbane"),
+            ("mirabel", "follow zorbane"),
+        ];
+        if !horse_first {
+            follow.reverse();
+        }
+        for (who, line) in follow {
+            let (read, _) = does(who, line);
+            assert!(read[0].contains("starts following you"), "{line}: {read:?}");
+        }
+        // Whoever has never learned it falls off as often as not.
+        let rides = (0..40).any(|_| {
+            does("mirabel", "stand");
+            does("mirabel", "mount horse").0[1].contains("You hop on")
+        });
+        assert!(rides);
+        let (read, bodies) = does("zorbane", "east");
+        assert_eq!(bodies, [("Zorbane".to_string(), 374)], "{read:?}");
+    }
+    assert_eq!(game.sanitizer_reports(), before);
+    game.end();
 }

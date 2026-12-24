@@ -114,6 +114,7 @@ so whether there were any is not known.
 | When a player killed another outside of the arena, as with something thrown, the killer's loot ended the server if what was drawn was cursed, and once in twenty draws if the victim carried anything at all. | The loot comes only from what the victim wears. What is cursed stays with them, and is in the corpse. | [0123](compat/0123-loot-from-the-slots.patch) |
 | Whoever died with more than 30 heads, limbs, corpses and other things that cannot be rented ended the server. From about level 35 on a character can carry that many. | All of them fall to the ground, however many there are. | [0124](compat/0124-many-things-fall-at-death.patch) |
 | A program of a monster, item or room that divided by 0 ended the server, and one that asked whether a text is empty could crash it. No shipped program does, but one letter in a program was enough. | Nothing can be divided by 0: that gives 0, and the log says so. An empty text is false. | [0108](compat/0108-program-values.patch) |
+| A god led a rider and their mount into a room that kills, and both followed the god. The two die together there, but the server still had the second one follow, and crashed. | Whoever is gone follows nobody. | [0142](compat/0142-dead-followers.patch) |
 
 ## Crashes at startup, and damaged files
 
