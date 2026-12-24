@@ -267,6 +267,9 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   names that the specs have: `the_flag_has_a_cause`, `whoever_goes_takes_only_their_own` for flags and
   numbers, `what_has_ended_does_nothing` and `each_effect_counts_once`; and that no order of the
   changes matters for a number. In C++ the tests cover what 0062 and the patches after it mended.
+  Missing in Rust: continual light and continual darkness take each other away when somebody comes
+  into a room, `AffRoomContDark` in db.relate.c. `World::enter` does not do it yet, and the histories
+  keep away from it.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
 
 ## Order

@@ -247,6 +247,14 @@ fn fitting(step: Step, now: &Rust) -> Option<Step> {
             let alone = given.without(now.by_hand()) == given;
             alone.then_some(step)
         }
+        // Whoever comes into a room with both loses both, which `World::enter` does not know yet.
+        // The other one has neither. This goes when it does.
+        Step::Login => {
+            let given = now.given().affected;
+            let both =
+                given.has(AffectFlags::CONTINUAL_LIGHT) && given.has(AffectFlags::CONTINUAL_DARK);
+            (!both).then_some(step)
+        }
         step => Some(step),
     }
 }
