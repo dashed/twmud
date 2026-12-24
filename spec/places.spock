@@ -746,7 +746,7 @@ model people {
 // conformance/tests/suite/places.rs runs these. The driver is told to do each step, and says where
 // everybody and everything is after it, from both ends. The C++ functions do not look whether what they
 // are asked for makes sense, as their callers have to. So where a step must be refused, the C++ driver
-// refuses it itself, and only of the Rust table does a refusal show anything.
+// refuses it itself, and only of the Rust world does a refusal show anything.
 
 test places_cpp {
     model = places;

@@ -381,7 +381,7 @@ model riding {
 
 // ---- The real servers, driven by spock ----
 //
-// See places.spock: a refusal shows something only of the Rust table.
+// See places.spock: a refusal shows something only of the Rust world.
 
 test following_cpp {
     model = following;

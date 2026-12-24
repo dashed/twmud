@@ -1,12 +1,20 @@
-//! Who and what is where, in the C++ server (`drive/places.c`): what a test has happen, and all
-//! that there is after it, from both ends.
+//! Who and what is where, in the C++ server (`drive/places.c`) and in `game::world::live`: what a test
+//! has happen, and all that there is after it, from both ends.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::OnceLock;
 
+use game::random::Random;
+use game::world::code::Coded;
+use game::world::flags::{AffectFlags, RoomFlags};
+use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
+use game::world::live::{CharacterId, Counting, ItemId, RoomId};
+use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
+use game::world::template::{self, Definitions, Files};
 use serde_json::Value;
 
 // structs.h
@@ -111,6 +119,8 @@ pub struct RoomSeen {
     pub dark: bool,
     /// `IS_LIGHT`: what lies there is seen. In a room that is always dark, both hold by day.
     pub bright: bool,
+    /// `is_empty`: no player is in its zone. Every second room is in the same one.
+    pub empty: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -135,6 +145,8 @@ pub struct CharacterSeen {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemSeen {
     pub place: Place,
+    /// The room that it is in, over whatever and whoever has it.
+    pub around: Option<usize>,
     pub items: Vec<usize>,
     pub own_weight: i64,
     /// With all that is inside.
@@ -161,6 +173,7 @@ impl RoomSeen {
             items: numbers(&room["items"]),
             dark: room["dark"].as_bool().unwrap(),
             bright: room["bright"].as_bool().unwrap(),
+            empty: room["empty"].as_bool().unwrap(),
         }
     }
 }
@@ -211,6 +224,7 @@ impl ItemSeen {
         }
         ItemSeen {
             place: places.first().copied().unwrap_or(Place::Nowhere),
+            around: one(&item["around"]),
             items: numbers(&item["items"]),
             own_weight: item["own_weight"].as_i64().unwrap(),
             weight: item["weight"].as_i64().unwrap(),
@@ -302,5 +316,337 @@ impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
+    }
+}
+
+/// The same in Rust: a `World` with these rooms, characters and items.
+pub struct Ours {
+    pub world: World,
+    /// Each with whether it is night there.
+    rooms: Vec<(RoomId, bool)>,
+    /// Those who are there.
+    pub characters: BTreeMap<usize, CharacterId>,
+    pub items: BTreeMap<usize, ItemId>,
+    /// How many ever came.
+    came: (usize, usize),
+}
+
+/// Whether the step makes sense, which the C++ functions leave to their callers: `do_put`,
+/// `circle_follow`, `wear` and `do_mount`. `World` has to refuse those steps that do not.
+pub fn makes_sense(seen: &Seen, step: &Step) -> bool {
+    match *step {
+        Step::Put(what, Place::Inside(container)) => {
+            let around = std::iter::successors(Some(container), |c| match seen.items[c].place {
+                Place::Inside(next) => Some(next),
+                _ => None,
+            });
+            !around.into_iter().any(|c| c == what)
+        }
+        Step::Put(what, Place::Worn(who, slot)) => {
+            let worn = seen.characters[&who].worn.get(&slot);
+            worn.is_none_or(|i| *i == what)
+        }
+        Step::Follow(who, leader) => {
+            let mut up = std::iter::successors(Some(leader), |w| seen.characters[w].leader);
+            !up.any(|w| w == who)
+        }
+        Step::Mount(who, mount) => {
+            let mut up = std::iter::successors(Some(mount), |w| seen.characters[w].mount);
+            let free = seen.characters[&who].mount.is_none();
+            free && seen.characters[&mount].rider.is_none() && !up.any(|w| w == who)
+        }
+        _ => true,
+    }
+}
+
+/// `World` does not do the step, which changed nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    Put(CannotPut),
+    Follow(CannotFollow),
+    Mount(CannotMount),
+}
+
+const MONSTER: MonsterNumber = MonsterNumber(1);
+
+/// Rooms enough for a test, and one kind of monster and of item.
+fn definitions() -> &'static Definitions {
+    static DEFINITIONS: OnceLock<Definitions> = OnceLock::new();
+    DEFINITIONS.get_or_init(|| {
+        let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
+        let rooms: String = (1..=8).map(room).collect();
+        let mut files = Files::default();
+        for (name, text) in [
+            ("tinyworld.zon", "#1\nTown~\n999 30 2\nS\n$~\n"),
+            ("tinyworld.wld", &format!("{rooms}$~\n")),
+            (
+                "tinyworld.mob",
+                "#1\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n$~\n",
+            ),
+            (
+                "tinyworld.obj",
+                "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n",
+            ),
+            ("tinyworld.shp", "$~\n"),
+            ("mobprogs/mobprog.ini", "1 none"),
+            ("progs/mobprog.ini", ""),
+            ("progs/objprog.ini", ""),
+            ("progs/roomprog.ini", ""),
+            ("progs/zoneprog.ini", ""),
+        ] {
+            files.insert(name, text.into());
+        }
+        let loaded = template::load(&files).unwrap_or_else(|e| panic!("{e}"));
+        loaded.definitions
+    })
+}
+
+/// Always the lowest number.
+struct Lowest;
+
+impl Random for Lowest {
+    fn number(&mut self, from: i32, _: i32) -> i32 {
+        from
+    }
+
+    fn dice(&mut self, count: i32, _: i32) -> i32 {
+        count
+    }
+
+    fn number_range(&mut self, from: i32, _: i32) -> i32 {
+        from
+    }
+}
+
+fn flags_of(world: &mut World, who: CharacterId) -> &mut AffectFlags {
+    &mut world.character_mut(who).expect("somebody").affected_by
+}
+
+impl Ours {
+    pub fn begin(rooms: &[(bool, bool)]) -> Ours {
+        let mut world = World::new(definitions().clone());
+        let rooms = rooms
+            .iter()
+            .enumerate()
+            .map(|(room, &(always_dark, night))| {
+                let number = RoomNumber(1 + room as i64);
+                let id = world.find_room(number).expect("no more than the file has");
+                let flags = if always_dark {
+                    RoomFlags::DARK
+                } else {
+                    RoomFlags::default()
+                };
+                let is = world.room_mut(id).unwrap();
+                is.flags = flags;
+                is.zone = ZoneNumber(room as u16 % 2);
+                (id, night)
+            });
+        Ours {
+            rooms: rooms.collect(),
+            world,
+            characters: BTreeMap::new(),
+            items: BTreeMap::new(),
+            came: (0, 0),
+        }
+    }
+
+    fn place(&self, place: Place) -> Option<live::Place> {
+        match place {
+            Place::Nowhere => None,
+            Place::Room(room) => Some(live::Place::Room(self.rooms[room].0)),
+            Place::Carried(who) => Some(live::Place::Carried(self.characters[&who])),
+            Place::Worn(who, slot) => {
+                let slot = Slot::from_number(slot).expect("a slot");
+                Some(live::Place::Worn(self.characters[&who], slot))
+            }
+            Place::Inside(item) => Some(live::Place::Inside(self.items[&item])),
+        }
+    }
+
+    pub fn step(&mut self, step: &Step) -> Result<(), Refused> {
+        let who = |who: usize| self.characters[&who];
+        match *step {
+            Step::Character { monster, room } => {
+                let mut new = self.world.new_monster(MONSTER, &mut Lowest).unwrap();
+                if !monster {
+                    // Nothing makes a player yet.
+                    let (body, _) = self.world.remove_character(new).unwrap();
+                    new = self.world.enter_player(body);
+                }
+                *flags_of(&mut self.world, new) = AffectFlags::default();
+                if let Some(room) = room {
+                    self.world.enter(new, self.rooms[room].0).unwrap();
+                }
+                self.characters.insert(self.came.0, new);
+                self.came.0 += 1;
+            }
+            Step::Item(ref item) => {
+                let mut new = live::Item::new(ItemNumber::NONE);
+                new.weight = i32::try_from(item.weight).unwrap();
+                new.kind = Coded::from_number(i8::try_from(item.kind).unwrap());
+                new.values[2] = i32::try_from(item.burns).unwrap();
+                let new = self.world.enter_item(new, Counting::Changes);
+                self.items.insert(self.came.1, new);
+                self.came.1 += 1;
+            }
+            Step::Flags(one, flags) => {
+                *flags_of(&mut self.world, who(one)) = AffectFlags(flags.cast_unsigned());
+            }
+            Step::Go(one, room) => {
+                let one = who(one);
+                let before = self.world.room_of(one);
+                let left = match room {
+                    Some(room) => self.world.enter(one, self.rooms[room].0).unwrap(),
+                    None => self.world.leave(one),
+                };
+                assert_eq!(left, before);
+            }
+            Step::Put(what, place) => {
+                let what = self.items[&what];
+                let before = self.world.place(what);
+                let left = match self.place(place) {
+                    Some(place) => self.world.put(what, place).map_err(Refused::Put)?,
+                    None => self.world.take(what),
+                };
+                assert_eq!(left, before);
+            }
+            Step::Weigh(what, by) => {
+                let item = self.world.item_mut(self.items[&what]).unwrap();
+                item.weight += i32::try_from(by).unwrap();
+            }
+            Step::Used(what) => self.used(self.items[&what]),
+            // What is in it goes to where it is, or falls at the feet of whoever carries it.
+            Step::Dissolve(what) => {
+                let what = self.items[&what];
+                let around = match self.world.place(what) {
+                    Some(live::Place::Carried(who)) => {
+                        self.world.room_of(who).map(live::Place::Room)
+                    }
+                    place => place,
+                };
+                let inside: Vec<_> = self.world.items_in(live::Place::Inside(what)).collect();
+                for item in inside {
+                    let around = around.expect("a place for what was in it");
+                    self.world.put(item, around).map_err(Refused::Put)?;
+                }
+                self.used(what);
+            }
+            Step::Drop(one, room) => {
+                let one = who(one);
+                let worn = Slot::ALL
+                    .into_iter()
+                    .filter_map(|slot| self.world.worn(one, slot));
+                let carried = self.world.items_in(live::Place::Carried(one));
+                let all: Vec<_> = worn.chain(carried).collect();
+                for item in all {
+                    let floor = live::Place::Room(self.rooms[room].0);
+                    self.world.put(item, floor).map_err(Refused::Put)?;
+                }
+            }
+            Step::Gone(one) => {
+                let (_, left) = self.world.remove_character(who(one)).unwrap();
+                self.characters.remove(&one);
+                for item in left.items {
+                    assert_eq!(self.world.place(item), None);
+                    self.used(item);
+                }
+                for follower in left.followers {
+                    assert_eq!(self.world.leader(follower), None);
+                }
+                assert_eq!(left.rider.and_then(|rider| self.world.mount(rider)), None);
+            }
+            Step::Follow(one, leader) => {
+                let (one, leader) = (who(one), who(leader));
+                self.world.follow(one, leader).map_err(Refused::Follow)?;
+            }
+            Step::Stop(one) => {
+                self.world.stop_following(who(one));
+            }
+            Step::Mount(one, mount) => {
+                let (one, mount) = (who(one), who(mount));
+                self.world.ride(one, mount).map_err(Refused::Mount)?;
+            }
+            Step::Dismount(one) => {
+                self.world.dismount(who(one));
+            }
+        }
+        Ok(())
+    }
+
+    /// The item is gone, and all that is in it.
+    fn used(&mut self, what: ItemId) {
+        self.world.remove_item(what, Counting::Changes).unwrap();
+        self.items
+            .retain(|_, item| self.world.item(*item).is_some());
+    }
+
+    /// All there is, but for what the places have nothing to do with: armor, hitroll and position
+    /// are 0, and items have no effects.
+    pub fn seen(&self) -> Seen {
+        let world = &self.world;
+        assert_eq!(world.check(), Vec::<String>::new());
+        let people = self.characters.iter().map(|(name, id)| (*id, *name));
+        let people: BTreeMap<_, _> = people.collect();
+        let things: BTreeMap<_, _> = self.items.iter().map(|(name, id)| (*id, *name)).collect();
+        let room = |id| self.rooms.iter().position(|(room, _)| *room == id).unwrap();
+        let who = |id: CharacterId| people[&id];
+        let what = |id: ItemId| things[&id];
+        let items = |place| world.items_in(place).map(what).collect();
+        let rooms = self.rooms.iter().map(|&(id, night)| {
+            let light = world.light(id, night);
+            RoomSeen {
+                people: world.people(id).map(who).collect(),
+                items: items(live::Place::Room(id)),
+                dark: !light.shows_people(),
+                bright: light.shows_items(),
+                empty: world
+                    .players_in(world.room(id).unwrap().zone)
+                    .next()
+                    .is_none(),
+            }
+        });
+        let characters = self.characters.iter().map(|(&name, &id)| {
+            let worn = Slot::ALL
+                .into_iter()
+                .filter_map(|slot| Some((slot.number(), what(world.worn(id, slot)?))));
+            let flags = world.character(id).unwrap().affected_by;
+            let seen = CharacterSeen {
+                room: world.room_of(id).map(room),
+                carried: items(live::Place::Carried(id)),
+                worn: worn.collect(),
+                weight: world.carried_weight(id).into(),
+                count: world.carried_count(id) as i64,
+                leader: world.leader(id).map(who),
+                followers: world.followers(id).map(who).collect(),
+                mount: world.mount(id).map(who),
+                rider: world.rider(id).map(who),
+                flags: flags.0.cast_signed(),
+                ..CharacterSeen::default()
+            };
+            (name, seen)
+        });
+        let things = self.items.iter().map(|(&name, &id)| {
+            let place = match world.place(id) {
+                None => Place::Nowhere,
+                Some(live::Place::Room(at)) => Place::Room(room(at)),
+                Some(live::Place::Carried(by)) => Place::Carried(who(by)),
+                Some(live::Place::Worn(by, slot)) => Place::Worn(who(by), slot.number()),
+                Some(live::Place::Inside(item)) => Place::Inside(what(item)),
+            };
+            let seen = ItemSeen {
+                place,
+                around: world.room_around(id).map(room),
+                items: items(live::Place::Inside(id)),
+                own_weight: world.item(id).unwrap().weight.into(),
+                weight: world.weight(id).into(),
+                effects: Vec::new(),
+            };
+            (name, seen)
+        });
+        Seen {
+            rooms: rooms.collect(),
+            characters: characters.collect(),
+            items: things.collect(),
+        }
     }
 }

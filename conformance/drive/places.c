@@ -6,8 +6,9 @@
  * Its input is a request on each line, with numbers. Rooms count from 0, characters and items in
  * the order in which they came; no number is given twice.
  *
- *   new FLAGS...            start again with so many rooms. 1: ROOM_DARK, 2: it is night there
- *   character KIND ROOM     KIND 0 is a player whose line is gone, 1 a monster. ROOM -1 is none
+ *   new FLAGS...            start again with so many rooms. 1: ROOM_DARK, 2: it is night there.
+ *                           Every second one is in the same zone
+ *   character KIND ROOM     KIND 0 is a player, 1 a monster. ROOM -1 is none
  *   item WEIGHT TYPE V2 [ON BY]...   its value[2] says how long a light burns; its effects
  *   flags C BITS            AFF_FLAGS, as a spell or the file of monsters sets them
  *   go C ROOM               char_from_room, if they are in one, and char_to_room; -1: only the first
@@ -47,6 +48,7 @@ struct obj_data *create_object(void);
 void ObjFromCorpse(struct obj_data *c);
 void StuffToRoom(struct char_data *ch, room_num in_room);
 void weight_change_object(struct obj_data *obj, int weight);
+int is_empty(int zone);
 
 enum { MOST = 4096, FIRST_ROOM = 3001 };
 
@@ -113,9 +115,26 @@ static void list_items(const char *name, struct obj_data *first)
     putchar(']');
 }
 
+/* Every player who is somewhere has a connection while the server is asked whether a zone is
+ * empty, and only then: nothing is to be sent there. */
+static void connect_players(void)
+{
+    static struct descriptor_data *playing[MOST];
+
+    list_init(&descriptor_list, 0);
+    for (int c = 0; c < characters; c++) {
+        if (!who[c] || IS_NPC(who[c]) || who[c]->in_room == NOWHERE) continue;
+        if (!playing[c]) CREATE(playing[c], struct descriptor_data, 1);
+        playing[c]->character = who[c];
+        list_push(&descriptor_list, &playing[c]->link);
+    }
+}
+
 static void everything(void)
 {
     int length;
+
+    connect_players();
 
     printf("{\"rooms\":[");
     for (int r = 0; r < rooms; r++) {
@@ -130,9 +149,11 @@ static void everything(void)
         putchar(']');
         list_items("items", rp->contents);
         /* what the macros say that most of the server asks */
-        printf(",\"dark\":%s,\"bright\":%s}", IS_DARK(rp) ? "true" : "false",
+        printf(",\"dark\":%s,\"bright\":%s", IS_DARK(rp) ? "true" : "false",
                IS_LIGHT(rp) ? "true" : "false");
+        printf(",\"empty\":%s}", is_empty(rp->zone) ? "true" : "false");
     }
+    list_init(&descriptor_list, 0);
     printf("],\"characters\":{");
     length = 0;
     for (int c = 0; c < characters; c++) {
@@ -165,8 +186,8 @@ static void everything(void)
                room(obj->in_room), character(obj->carried_by), character(obj->equipped_by),
                obj->eq_pos, item(obj->in_obj));
         list_items("items", obj->contains);
-        printf(",\"own_weight\":%d,\"weight\":%d,\"effects\":[", obj->obj_flags.weight,
-               GET_OBJ_WEIGHT(obj));
+        printf(",\"around\":%ld,\"own_weight\":%d,\"weight\":%d,\"effects\":[",
+               room(room_of_object(obj)), obj->obj_flags.weight, GET_OBJ_WEIGHT(obj));
         for (int j = 0; j < MAX_OBJ_AFFECT; j++)
             printf(j ? ",[%d,%ld]" : "[%d,%ld]", obj->affected[j].location,
                    (long)obj->affected[j].modifier);
@@ -191,6 +212,7 @@ static void begin_again(void)
         }
         memset(rp, 0, sizeof *rp);
         rp->number = FIRST_ROOM + rooms;
+        rp->zone = rooms % 2;
         rp->name = strdup("A room");
         rp->room_flags = atol(word) & 1 ? DARK : 0;
         rp->dark = (atol(word) & 2) != 0;
@@ -314,7 +336,7 @@ int main(void)
     CREATE(mob_index, struct index_data, 2);
     CREATE(obj_index, struct index_data, 2);
     top_of_mobt = top_of_objt = 1;
-    CREATE(zone_table, struct zone_data, 1);
+    CREATE(zone_table, struct zone_data, 2);
 
     while (getline(&request, &size, stdin) > 0) {
         char *kind = strtok(request, " \n");

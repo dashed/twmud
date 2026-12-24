@@ -1,13 +1,25 @@
-//! Who and what is where: the C++ server's own functions (`drive/places.c`).
+//! Who and what is where: the `World` of `game` must do as the server's own functions do
+//! (`drive/places.c`), and as spec/places.spock and spec/company.spock say.
 
+// ephyra passes a reference to the generated type, which is a Vec here.
+#![allow(clippy::ptr_arg)]
+
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use conformance::compile::{Build, driver};
+use conformance::compile::{Build, driver, sources};
 use conformance::places::{
-    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, HITNDAM, Item, LIGHT, Place,
-    SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step, WEAPON, WORN,
+    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, HITNDAM, Item, LIGHT, Ours,
+    Place, Refused, RoomSeen, SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step, WEAPON, WORN,
+    makes_sense,
 };
+use ephyra::Source;
+use ephyra::prelude::*;
+use game::world::code::ItemKind;
+use game::world::live::{CannotFollow, CannotMount, CannotPut, Slot};
+
+use crate::{reaches, spock_test};
 
 fn program() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
@@ -197,4 +209,400 @@ fn an_item_that_loses_its_darkness_keeps_the_rest() {
         let bare = &last.characters[&0];
         assert_eq!((bare.armor, bare.hitroll), (200, 0), "of {before:?}");
     }
+}
+
+// ---- The table in Rust ---------------------------------------------------------------------
+
+/// Spock has items, characters, followers and riders come, move and go in the C++ server and in
+/// Rust, and compares where everything is with the model after each step.
+#[test]
+fn both_do_what_the_specs_say() {
+    let driver = concat!("places-driver=", env!("CARGO_BIN_EXE_places-driver"));
+    let run = |spec, expected: &[(&str, &str)]| {
+        let results = spock_test(spec, |spock| {
+            spock.args(["--entry-bin", driver]).env("PLACES", program());
+        });
+        let expected = expected.iter();
+        let expected: Vec<_> = expected
+            .map(|(name, result)| (name.to_string(), result.to_string()))
+            .collect();
+        assert_eq!(results, expected);
+    };
+    run(
+        "spec/places.spock",
+        &[
+            ("places_cpp", "ok"),
+            ("places_rust", "ok"),
+            ("places_weigh_on", "diverges"),
+            ("people_cpp", "ok"),
+            ("people_rust", "ok"),
+        ],
+    );
+    run(
+        "spec/company.spock",
+        &[
+            ("following_cpp", "ok"),
+            ("following_rust", "ok"),
+            ("riding_cpp", "ok"),
+            ("riding_rust", "ok"),
+            ("following_at_the_end", "diverges"),
+        ],
+    );
+}
+
+/// What somebody does, and to which of those that are there then: see [`meant`].
+type Choice = (u8, u16, u16, u16);
+
+const ROOMS_THERE: usize = 4;
+
+/// The step that a choice means now. None if there is nobody or nothing for it, or if the C++
+/// server has no meaning for it.
+fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
+    let pick = |all: Vec<usize>, n: u16| (!all.is_empty()).then(|| all[usize::from(n) % all.len()]);
+    let who = |n| pick(ours.characters.keys().copied().collect(), n);
+    let what = |n| pick(ours.items.keys().copied().collect(), n);
+    let room = |n: u16| usize::from(n) % ROOMS_THERE;
+    let slot = |n: u16| usize::from(n) % Slot::ALL.len();
+    Some(match kind {
+        0..=3 => Step::Character {
+            monster: a % 4 != 0,
+            room: (b % 8 != 0).then(|| room(c)),
+        },
+        4..=11 => Step::Item(Item {
+            weight: (b % 50).into(),
+            kind: [CONTAINER, CONTAINER, WORN, LIGHT][usize::from(a) % 4],
+            burns: [0, 24, -1][usize::from(c) % 3],
+            effects: Vec::new(),
+        }),
+        12..=13 => {
+            let flags = [0, CONTINUAL_LIGHT, CONTINUAL_DARK][usize::from(b) % 3];
+            Step::Flags(who(a)?, flags)
+        }
+        14..=21 => Step::Go(who(a)?, (b % 16 != 0).then(|| room(c))),
+        22..=26 => Step::Put(what(a)?, Place::Room(room(b))),
+        27..=36 => Step::Put(what(a)?, Place::Carried(who(b)?)),
+        37..=44 => Step::Put(what(a)?, Place::Worn(who(b)?, slot(c))),
+        // Lights go where they give light.
+        45..=48 => {
+            let is_light = |id| {
+                let item = ours.world.item(id).unwrap();
+                item.kind.known() == Some(ItemKind::Light)
+            };
+            let lights = ours.items.iter().filter(|(_, id)| is_light(**id));
+            let light = pick(lights.map(|(n, _)| *n).collect(), a)?;
+            Step::Put(light, Place::Worn(who(b)?, SLOT_LIGHT))
+        }
+        49..=66 => Step::Put(what(a)?, Place::Inside(what(b)?)),
+        67..=68 => Step::Put(what(a)?, Place::Nowhere),
+        // The server changes the weight of what somebody carries or of what lies in a room: of
+        // what is drunk or poured. In a container it would forget whoever carries that.
+        69..=71 => {
+            let item = what(a)?;
+            let inside = matches!(now.items[&item].place, Place::Inside(_));
+            // Nothing gets lighter than 1 there.
+            let least = 1 - now.items[&item].own_weight;
+            (!inside).then(|| Step::Weigh(item, least + i64::from(b % 60)))?
+        }
+        72..=74 => Step::Used(what(a)?),
+        75..=77 => {
+            let item = what(a)?;
+            let seen = &now.items[&item];
+            // The server ends when a container is worn or nowhere, or its bearer is in no room.
+            let falls = match seen.place {
+                Place::Room(_) | Place::Inside(_) => true,
+                Place::Carried(_) => seen.around.is_some(),
+                Place::Worn(..) | Place::Nowhere => false,
+            };
+            (falls || seen.items.is_empty()).then_some(Step::Dissolve(item))?
+        }
+        78 => Step::Drop(who(a)?, room(b)),
+        79..=80 => Step::Gone(who(a)?),
+        81..=88 => {
+            let who = who(a)?;
+            match now.characters[&who].leader {
+                Some(_) => Step::Stop(who),
+                None => Step::Follow(who, pick_other(ours, who, b)),
+            }
+        }
+        _ => {
+            let who = who(a)?;
+            match now.characters[&who].mount {
+                Some(_) if b % 2 == 0 => Step::Dismount(who),
+                _ => Step::Mount(who, pick_other(ours, who, b)),
+            }
+        }
+    })
+}
+
+/// Mostly somebody else.
+fn pick_other(ours: &Ours, who: usize, n: u16) -> usize {
+    let all: Vec<_> = ours.characters.keys().copied().collect();
+    let other = all[usize::from(n) % all.len()];
+    if other == who && !n.is_multiple_of(5) {
+        all[(usize::from(n) + 1) % all.len()]
+    } else {
+        other
+    }
+}
+
+/// What the places have nothing to do with: see [`Ours::seen`].
+fn without_what_is_given(mut seen: Seen) -> Seen {
+    for character in seen.characters.values_mut() {
+        character.armor = 0;
+        character.hitroll = 0;
+        character.position = 0;
+    }
+    seen
+}
+
+const OUTCOMES: [&str; 14] = [
+    "refused: in itself",
+    "refused: something is worn there",
+    "refused: a circle",
+    "refused: riding",
+    "refused: ridden",
+    "something three deep goes",
+    "a container ends in a container",
+    "a container dissolves in a container",
+    "somebody goes with things in things",
+    "somebody goes from the middle of a list",
+    "a leader with followers goes",
+    "five in a list",
+    "darkness over a light",
+    "a light over darkness",
+];
+
+/// Generated histories: after each step, every list, every pointer, every weight and count and the
+/// light of every room are the same in the C++ server and in Rust.
+#[test]
+fn everything_is_where_it_is_in_the_server() {
+    let mut server = Server::new(program());
+    let histories = |g: &mut Source| {
+        let rooms: u8 = g.int(0..=255);
+        let mut choices: Vec<Choice> = Vec::new();
+        // Enough are there from the start to be in lists and in each other.
+        let kinds = [(g.int(3..=8), 0), (g.int(6..=14), 4)];
+        let start = kinds.map(|(count, kind)| vec![kind; count]).concat();
+        let then = (0..g.int(1..=120)).map(|_| g.int(0..=96));
+        for kind in start.into_iter().chain(then.collect::<Vec<u8>>()) {
+            let mut any = || g.int(0..=u16::MAX);
+            choices.push((kind, any(), any(), any()));
+        }
+        (rooms, choices)
+    };
+    reaches(&OUTCOMES, 250, histories, |(rooms, choices)| {
+        // Each room is always dark or not, and it is night there or not.
+        let rooms: Vec<_> = (0..ROOMS_THERE)
+            .map(|n| (rooms >> (2 * n) & 1 != 0, rooms >> (2 * n) & 2 != 0))
+            .collect();
+        let mut now = server.begin(&rooms);
+        let mut ours = Ours::begin(&rooms);
+        assert_eq!(ours.seen(), now);
+        let mut reached = BTreeSet::new();
+        for choice in choices {
+            let Some(step) = meant(&ours, &now, choice) else {
+                continue;
+            };
+            note(&mut reached, &now, &step);
+            let refused = ours.step(&step);
+            assert_eq!(
+                refused.is_ok(),
+                makes_sense(&now, &step),
+                "{step}: {refused:?}"
+            );
+            if let Err(why) = refused {
+                reached.insert(refusal(why));
+                assert_eq!(ours.seen(), now, "a step that is refused changes nothing");
+                continue;
+            }
+            now = without_what_is_given(server.step(&step));
+            // Light and darkness that meet end each other, which is not the table's to say.
+            for (who, is) in &now.characters {
+                ours.step(&Step::Flags(*who, is.flags)).unwrap();
+            }
+            assert_eq!(ours.seen(), now, "after {step}");
+        }
+        for outcome in OUTCOMES {
+            cover(reached.contains(outcome), outcome);
+        }
+    });
+}
+
+fn refusal(why: Refused) -> &'static str {
+    match why {
+        Refused::Put(CannotPut::InItself) => OUTCOMES[0],
+        Refused::Put(CannotPut::SlotTaken) => OUTCOMES[1],
+        Refused::Follow(CannotFollow::Circle) | Refused::Mount(CannotMount::Circle) => OUTCOMES[2],
+        Refused::Mount(CannotMount::Riding) => OUTCOMES[3],
+        Refused::Mount(CannotMount::Ridden) => OUTCOMES[4],
+        Refused::Put(CannotPut::Gone)
+        | Refused::Follow(CannotFollow::Gone)
+        | Refused::Mount(CannotMount::Gone) => panic!("all of them are there"),
+    }
+}
+
+/// What there is to a step, before it is done.
+fn note(reached: &mut BTreeSet<&'static str>, now: &Seen, step: &Step) {
+    let mut cover = |yes: bool, outcome: &'static str| {
+        if yes {
+            reached.insert(outcome);
+        }
+    };
+    let holds = |item: &usize| !now.items[item].items.is_empty();
+    let inside = |item: usize| matches!(now.items[&item].place, Place::Inside(_));
+    match *step {
+        Step::Put(what, _) => {
+            let mut deep = now.items[&what].items.iter();
+            let deep = deep.any(|i| now.items[i].items.iter().any(holds));
+            cover(deep, OUTCOMES[5]);
+        }
+        Step::Used(what) => cover(inside(what) && holds(&what), OUTCOMES[6]),
+        Step::Dissolve(what) => cover(inside(what) && holds(&what), OUTCOMES[7]),
+        Step::Gone(who) => {
+            let gone = &now.characters[&who];
+            cover(gone.carried.iter().any(holds), OUTCOMES[8]);
+            let list = gone.room.map(|room| &now.rooms[room].people[..]);
+            let middle = list.is_some_and(|l| l.len() > 2 && l[0] != who && l[l.len() - 1] != who);
+            cover(middle, OUTCOMES[9]);
+            cover(gone.followers.len() > 1, OUTCOMES[10]);
+        }
+        _ => {}
+    }
+    let lights = |room: &RoomSeen| -> Vec<i64> {
+        let flags = room.people.iter().map(|who| now.characters[who].flags);
+        flags.filter(|flags| *flags != 0).collect()
+    };
+    for room in &now.rooms {
+        cover(
+            room.people.len() >= 5 || room.items.len() >= 5,
+            OUTCOMES[11],
+        );
+        // A light that burns is with somebody who has no flags.
+        let burns = |who: &usize| {
+            let lamp = now.characters[who].worn.get(&SLOT_LIGHT);
+            lamp.is_some() && now.characters[who].flags == 0
+        };
+        let first = room.people.iter().position(burns);
+        let dark = |who: &usize| now.characters[who].flags == CONTINUAL_DARK;
+        let darkness = room.people.iter().position(dark);
+        if let (Some(light), Some(dark)) = (first, darkness) {
+            cover(dark < light && !lights(room).is_empty(), OUTCOMES[12]);
+            cover(light < dark && !room.dark, OUTCOMES[13]);
+        }
+    }
+}
+
+/// Against the names in structs.h.
+#[test]
+fn every_slot_has_the_servers_number() {
+    let names = [
+        "WEAR_LIGHT",
+        "WEAR_FINGER_R",
+        "WEAR_FINGER_L",
+        "WEAR_NECK_1",
+        "WEAR_NECK_2",
+        "WEAR_BODY",
+        "WEAR_HEAD",
+        "WEAR_LEGS",
+        "WEAR_FEET",
+        "WEAR_HANDS",
+        "WEAR_ARMS",
+        "WEAR_SHIELD",
+        "WEAR_ABOUT",
+        "WEAR_WAISTE",
+        "WEAR_WRIST_R",
+        "WEAR_WRIST_L",
+        "WIELD",
+        "HOLD",
+        "LOADED",
+    ];
+    let slots = [
+        Slot::Light,
+        Slot::RightFinger,
+        Slot::LeftFinger,
+        Slot::FirstNeck,
+        Slot::SecondNeck,
+        Slot::Body,
+        Slot::Head,
+        Slot::Legs,
+        Slot::Feet,
+        Slot::Hands,
+        Slot::Arms,
+        Slot::Shield,
+        Slot::About,
+        Slot::Waist,
+        Slot::RightWrist,
+        Slot::LeftWrist,
+        Slot::Wielded,
+        Slot::Held,
+        Slot::Loaded,
+    ];
+    let header = std::fs::read(sources(Build::Normal).join("structs.h")).unwrap();
+    let header = String::from_utf8_lossy(&header);
+    let number = |name: &str| -> usize {
+        let mut lines = header.lines().map(|line| line.split_whitespace());
+        let mut line = lines
+            .find(|line| line.clone().take(2).eq(["#define", name]))
+            .unwrap_or_else(|| panic!("no {name}"));
+        line.nth(2).unwrap().parse().unwrap()
+    };
+    for (slot, name) in slots.into_iter().zip(names) {
+        assert_eq!(slot.number(), number(name), "{name}");
+        assert_eq!(Slot::from_number(number(name)), Some(slot), "{name}");
+    }
+    assert_eq!(number("MAX_WEAR"), slots.len());
+    assert_eq!(Slot::from_number(slots.len()), None);
+}
+
+/// Generated histories seldom put two things in the same slot of the same character.
+#[test]
+fn every_slot_has_place_for_one() {
+    let mut server = Server::new(program());
+    let rooms = [(false, false)];
+    server.begin(&rooms);
+    let mut ours = Ours::begin(&rooms);
+    let mut step = |step: Step| {
+        ours.step(&step).unwrap();
+        let now = without_what_is_given(server.step(&step));
+        assert_eq!(ours.seen(), now, "after {step}");
+    };
+    step(Step::Character {
+        monster: true,
+        room: Some(0),
+    });
+    for what in 0..2 * Slot::ALL.len() {
+        step(Step::Item(Item {
+            weight: 1 + what as i64,
+            kind: WORN,
+            burns: 0,
+            effects: Vec::new(),
+        }));
+        let slot = Place::Worn(0, what / 2);
+        step(Step::Put(
+            what,
+            if what % 2 == 0 {
+                slot
+            } else {
+                Place::Carried(0)
+            },
+        ));
+    }
+    for (slot, what) in (0..2 * Slot::ALL.len()).step_by(2).enumerate() {
+        // The other one does not go over it, and the same one can be put on again.
+        let other = Step::Put(what + 1, Place::Worn(0, slot));
+        assert_eq!(
+            ours.step(&other),
+            Err(Refused::Put(CannotPut::SlotTaken)),
+            "{slot}"
+        );
+        assert_eq!(ours.step(&Step::Put(what, Place::Worn(0, slot))), Ok(()));
+    }
+    // All that somebody wears goes with them.
+    let all = ours.seen();
+    assert_eq!(all.characters[&0].worn.len(), Slot::ALL.len());
+    assert_eq!(ours.step(&Step::Gone(0)), Ok(()));
+    assert_eq!(
+        ours.seen(),
+        without_what_is_given(server.step(&Step::Gone(0)))
+    );
 }

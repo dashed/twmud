@@ -46,6 +46,11 @@ path = "src/bin/handles-driver.rs"
 test = false
 
 [[bin]]
+name = "places-driver"
+path = "src/bin/places-driver.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false
