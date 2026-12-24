@@ -1,0 +1,118 @@
+//! What a line means: its first word, the rest, and the alias that it may stand for. All of it is
+//! `command_interpreter` in `interpreter.c`.
+
+use super::table::{Command, Handler};
+
+/// The most of a first word that is looked at. What follows is left out, and is not part of the
+/// argument either.
+const LONGEST_WORD: usize = 255;
+/// The most that an alias may give, with what was typed after it and an end.
+const LONGEST_EXPANSION: usize = 200;
+
+/// A line in two parts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Words<'a> {
+    /// The first word in small letters, or one of `'`, `:` and `;`, which need no space after
+    /// them. Never empty.
+    pub word: Vec<u8>,
+    /// Everything after it, as it was typed, also the space between the two: `say  Hi` gives
+    /// `  Hi`, and `'Hi` gives `Hi`.
+    pub argument: &'a [u8],
+}
+
+impl Words<'_> {
+    /// Nothing for a line without any word. A line holds no byte 0.
+    pub fn of(line: &[u8]) -> Option<Words<'_>> {
+        let line = without_space(line);
+        let first = *line.first()?;
+        if is_shorthand(first) {
+            return Some(Words {
+                word: vec![first],
+                argument: &line[1..],
+            });
+        }
+        let (word, argument) = first_word(line);
+        Some(Words { word, argument })
+    }
+}
+
+/// A word that a player has given a line to stand for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alias {
+    /// As the player typed it. Whether letters are capital makes no difference.
+    pub word: Vec<u8>,
+    pub line: Vec<u8>,
+}
+
+/// What the C++ server has as the word of a place for an alias that is free, so no alias.
+const FREE: &[u8] = b"!";
+
+impl Alias {
+    /// The first of `aliases` with this word, which is in small letters. An old save can have two
+    /// that differ only in capital letters: then it is the one without them.
+    pub(super) fn find<'a>(aliases: &'a [Alias], word: &[u8]) -> Option<&'a Alias> {
+        let with = |same: fn(&[u8], &[u8]) -> bool| {
+            let mut aliases = aliases.iter();
+            aliases.find(|alias| alias.word != FREE && same(&alias.word, word))
+        };
+        with(|a, b| a == b).or_else(|| with(<[u8]>::eq_ignore_ascii_case))
+    }
+
+    /// The line that is meant when this follows the alias, or nothing if it is too long.
+    pub(super) fn expand(&self, argument: &[u8]) -> Option<Vec<u8>> {
+        let line = [&self.line, &b" "[..], argument].concat();
+        (line.len() < LONGEST_EXPANSION).then_some(line)
+    }
+}
+
+/// The line as a log may keep it. A god's `chpwd NAME PASSWORD` keeps the name and not the
+/// password, and what follows an alias for `chpwd` is left out as a whole. `aliases` are those
+/// that this line may use.
+pub(super) fn loggable(line: &[u8], aliases: &[Alias]) -> Vec<u8> {
+    // Not `Words`: this looks at the word before any of its rules.
+    let (word, rest) = first_word(without_space(line));
+    let secret = if changes_password(&word) {
+        let name = without_space(rest);
+        let end = name.iter().position(|b| is_space(*b));
+        &name[end.unwrap_or(name.len())..]
+    } else if Alias::find(aliases, &word)
+        .is_some_and(|alias| changes_password(&first_word(without_space(&alias.line)).0))
+    {
+        rest
+    } else {
+        &[]
+    };
+    if secret.is_empty() {
+        return line.to_vec();
+    }
+    [&line[..line.len() - secret.len()], b" >>SECRET<<"].concat()
+}
+
+/// Whether a word selects `chpwd`.
+fn changes_password(word: &[u8]) -> bool {
+    let shorthand = word.first().is_some_and(|b| is_shorthand(*b));
+    !shorthand && Command::find(word).is_some_and(|c| c.handler() == Handler::Passwd)
+}
+
+fn is_shorthand(byte: u8) -> bool {
+    matches!(byte, b'\'' | b':' | b';')
+}
+
+/// `isspace`, which also takes a vertical tab for one.
+fn is_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t'..=b'\r')
+}
+
+/// The line from its first word on.
+pub(super) fn without_space(line: &[u8]) -> &[u8] {
+    let start = line.iter().position(|b| !is_space(*b));
+    &line[start.unwrap_or(line.len())..]
+}
+
+/// The word that a line begins with, in small letters, and what follows it.
+fn first_word(line: &[u8]) -> (Vec<u8>, &[u8]) {
+    let end = line.iter().position(|b| is_space(*b));
+    let (word, rest) = line.split_at(end.unwrap_or(line.len()));
+    let word = &word[..word.len().min(LONGEST_WORD)];
+    (word.to_ascii_lowercase(), rest)
+}

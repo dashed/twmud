@@ -251,6 +251,8 @@ commands	model	spec/commands.spock	bug_taken_line_falls_through	invariant(Line::
 commands	model	spec/commands.spock	bug_checked_too_early	step_property(Line::checked_as_they_are)	any
 commands	model	spec/commands.spock	bug_monsters_before_what_is_worn	invariant(Line::worn_before_monsters)	any
 commands	model	spec/commands.spock	limit_specials_change_who_may	invariant(Line::only_who_may_runs)	any
+commands	proof	kani	game::commands::actor::proofs::who_may_use_a_command	proved	any
+commands	proof	kani	game::commands::actor::proofs::one_wrong_level_is_noticed	refuted	any
 commands	live	suite	inventory::a_change_to_a_command_is_named	ok	linux
 commands	live	suite	inventory::a_row_that_claims_too_much_is_refused	ok	linux
 commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux

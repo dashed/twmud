@@ -54,6 +54,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | Part | What it does | Compared with |
 |---|---|---|
 | `calendar` | The date, the sun and the moon from the time alone; how old a character is. `calendar::hour`: what happens as an hour begins, one event after the other. `calendar::weather`: what becomes of the sky | `weather.c`, `reset_time`, `mud_time_passed` |
+| `commands` | From what a player sends to a command: lines, aliases, what a word selects, whether the character may, and who gets the line first. The handlers are not here yet: a `Scene` gets the command, with the number and the bytes that the C++ handler gets | `process_input`, `command_interpreter`, `special`, the `command` triggers in `mobprog2.c`, `cmd_list` |
 | `random` | What a source of random numbers has to do. There is none here | `number` and `dice` |
 
 ## How a part is shown to be right

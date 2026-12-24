@@ -1,0 +1,42 @@
+//! From a line to a command: what it means, who gets it first, and whether the character may.
+//!
+//! The C++ server does all of this in one function, `command_interpreter` in `interpreter.c`,
+//! which players' lines, forced and scripted commands all go through. Here it is three questions
+//! with an answer each:
+//!
+//! - What does the line mean? [`Typing`] makes lines of what a player sends, [`Words`] takes one
+//!   apart, an [`Alias`] may stand for another, and [`Command::find`] looks the word up.
+//! - May this character do it now? [`Actor::may_use`].
+//! - Who gets it first? [`interpret`], which asks everybody in the order of the C++ server and
+//!   runs the handler only if nobody took the line.
+//!
+//! `spec/commands.spock` proves the order of that last part for any number of those who are asked,
+//! and `spec/command_table.spock` what a word selects in a table of any length.
+
+mod actor;
+mod dispatch;
+mod line;
+mod programs;
+mod table;
+mod typing;
+
+pub use actor::{Actor, Real, Refusal, Watched};
+pub use dispatch::{Call, Holder, Log, Outcome, Scene, Taker, ask_specials, interpret};
+pub use line::{Alias, Words};
+pub use programs::{Argument, starts_at};
+pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
+pub use typing::{LONGEST_LINE, Typed, Typing};
+
+/// What the character is told when nobody took the line and no command begins with its word, or
+/// one does that is not for them.
+pub const UNKNOWN: &str = "Wanna try typing that again?\n\r";
+/// To whoever is frozen, for an empty line too.
+pub const FROZEN: &str = "You can't do anything, you are frozen from head to toe!\n\r";
+/// When an alias and what was typed after it are too long together.
+pub const ALIAS_TOO_LONG: &str = "alias expansion overflowed internal buffer\n\r";
+/// To somebody whose command betrays where they hide, and to those in the room who see them, for
+/// `act`.
+pub const BETRAYED: [&str; 2] = [
+    "Your actions reveal you from hiding.",
+    "You notice $n as $s actions reveal $m from hiding.",
+];
