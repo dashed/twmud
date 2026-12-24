@@ -1,0 +1,87 @@
+Let a server that starts have the sun and the moon where a running one has them.
+
+While the server runs, the sun begins to set at 18 and the night begins at 20
+(another_hour). A server that started in one of these hours still had the old
+light: the day at 18, and the setting sun at 20. The next change after that
+comes at 5. So after a restart between eight and nine in the evening there was
+no night: `sunray` found a sun until the morning, and `moonbeam` said that the
+moon was not out until eight the next evening.
+
+The moon moves on at every midnight, through 28 stages. A server that started
+took the day of the month in its place, from 0 to 29. So a restart could turn
+a full moon into a new one from one night to the next.
+
+A start now has the light that belongs to its hour, and the moon the stage that
+belongs to its day, counted from the first day of the calendar. Both are what
+a server has that ran until then, however often it was restarted. Which stage
+the moon is in today is therefore another one than before, once.
+
+diff --git a/src/db.c b/src/db.c
+index 7d7c8b0..9045bf4 100755
+--- a/src/db.c
++++ b/src/db.c
+@@ -275,7 +275,9 @@ void reset_time(void)
+ 
+     time_info = mud_time_passed(time(0), beginning_of_time);
+ 
+-    moontype = time_info.day;
++    /* a new stage at every midnight, as in another_hour */
++    moontype = (time(0) - beginning_of_time) / SECS_PER_MUD_DAY % MOON_STAGES
++	+ 1;
+ 
+     switch(time_info.hours){
+     case 0 :
+@@ -304,17 +306,17 @@ void reset_time(void)
+     case 15 :
+     case 16 :
+     case 17 :
+-    case 18 :
+ 	{
+ 	    weather_info.sunlight = SUN_LIGHT;
+ 	    break;
+ 	}
++    case 18 :
+     case 19 :
+-    case 20 :
+ 	{
+ 	    weather_info.sunlight = SUN_SET;
+ 	    break;
+ 	}
++    case 20 :
+     case 21 :
+     case 22 :
+     case 23 :
+diff --git a/src/weather.c b/src/weather.c
+index b97a6c6..f32bdb5 100755
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -32,7 +32,7 @@ void switch_light(byte why);
+ static void GetMonth( int month);
+ void ChangeWeather( int change);
+ 
+-/* what stage is moon in?  (1 - 32) */
++/* what stage is moon in?  (1 - MOON_STAGES) */
+ unsigned char moontype;
+ 
+ void weather_and_time(int mode)
+@@ -551,7 +551,7 @@ send_to_all_formatted("$CgCasino owner$CN shouts, 'I stole gold!! Come and gambl
+ 	time_info.hours -= 24;
+ 	time_info.day++;
+ 	moontype++;
+-	if (moontype > 28)
++	if (moontype > MOON_STAGES)
+ 	    moontype = 1;
+ 
+ 	if (time_info.day >= DAYS_PER_MUD_MONTH) {
+diff --git a/src/weather.h b/src/weather.h
+index a5c2eb6..e121761 100755
+--- a/src/weather.h
++++ b/src/weather.h
+@@ -4,6 +4,7 @@
+ void weather_and_time(int mode);
+ void beware_lightning(void);
+ 
++#define MOON_STAGES 28
+ extern unsigned char moontype;
+ 
+ #endif

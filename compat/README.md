@@ -80,13 +80,6 @@ committed; with the patches applied some of them move by a few lines.
 - **A new character has no flags of its race until its next login**:
   `do_start` (`act.wizard.c:4489`) clears the first set of flags when a new
   character first enters the game, so a new pixie does not fly yet.
-- **A start does not leave the sun and the moon as they were**
-  (`reset_time`, `db.c:271`), although it does keep the date, since patch 0071.
-  The moon starts at the day of the month, but a running server has it go
-  through 28 stages, and a month has 30 days. A server that starts between
-  eight and nine in the evening takes that hour for the sunset, which a running
-  one has at six: `moonbeam` finds no moon, and `sunray` still a sun, until
-  eight the next evening.
 - **The days of the week do not go on over the turn of a year**
   (`act.info.c:2559`): the last day of Volanr is an Eshisday and the first of
   Breen an Orulsday, because a year of 360 days is not a number of whole weeks.

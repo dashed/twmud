@@ -104,6 +104,8 @@ struct Hour {
     at: i64,
     running: Date,
     started: Date,
+    /// The moon and the sunlight: where the server ran until now, and where one starts now.
+    sky: ([i64; 2], [i64; 2]),
     told: String,
     time: String,
 }
@@ -114,6 +116,7 @@ impl Hour {
             at: (state.unix - EPOCH) / HOUR,
             running: Date::of(state.date),
             started: Date::of(state.at_a_start.0),
+            sky: (state.sky, state.at_a_start.1),
             told: told.into(),
             time: state.time,
         }
@@ -149,6 +152,18 @@ fn run(hours: i64, starts: &[i64]) -> Vec<Vec<Hour>> {
     starts.iter().map(|&start| run(start)).collect()
 }
 
+/// The stage of the moon, which has 28 of them and nothing to do with the months, and the
+/// sunlight: 0 in the dark, 1 while the sun rises, 2 by day and 3 while it sets.
+fn sky(hours: i64) -> [i64; 2] {
+    let sunlight = match hours % DAY {
+        5 | 6 => 1,
+        7..=17 => 2,
+        18 | 19 => 3,
+        _ => 0,
+    };
+    [hours / DAY % 28 + 1, sunlight]
+}
+
 /// What is wrong with an hour that passed.
 fn problems(hour: &Hour) -> Vec<String> {
     let mut problems = Vec::new();
@@ -181,6 +196,14 @@ fn problems(hour: &Hour) -> Vec<String> {
         "of the month it says",
         format!("{told:?}"),
         format!("{should:?}"),
+    );
+    let (running, started) = hour.sky;
+    let of = |sky: [i64; 2]| format!("{sky:?}");
+    check("moon and sun are at", of(running), of(sky(hour.at)));
+    check(
+        "after a start moon and sun are at",
+        of(started),
+        of(sky(hour.at)),
     );
     problems
 }
