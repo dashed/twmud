@@ -25,7 +25,7 @@ TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 # What is proved of the Rust code, for every input (needs Kani: see the script)
 conformance/prove.sh
 # And for any number of entries, in Lean: see rules/proofs/README.md (gets 1.2 GB into DIR)
-eval "$(conformance/lean-tools.sh DIR)" && conformance/prove-lean.sh rules
+eval "$(conformance/lean-tools.sh DIR)" && conformance/prove-lean.sh rules && conformance/prove-lean.sh savefile
 # Whether the logs of a run show all that evidence.tsv asks for ("What must have run", below)
 cargo run -p conformance --bin evidence -- FOLDER...
 

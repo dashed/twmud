@@ -99,6 +99,12 @@ saves	proof	kani	savefile::proofs::a_sum_that_goes_round_is_no_place	refuted	any
 saves	proof	kani	savefile::proofs::a_length_is_said_once	proved	any
 saves	proof	kani	savefile::proofs::a_text_keeps_all_that_fits	proved	any
 saves	proof	kani	savefile::proofs::a_place_has_one_number	proved	any
+saves	proof	lean	savefile::read::always_answers	proved	any
+saves	proof	lean	savefile::read::a_length_that_is_believed_is_noticed	refuted	any
+saves	proof	lean	savefile::read::a_text_that_goes_on_for_ever_is_noticed	refuted	any
+saves	live	lean	Option::clone	ok	any
+saves	live	lean	Option::default	ok	any
+saves	live	lean	Vec::default	ok	any
 saves	proof	kani	rules::install::proofs::a_whole_save_is_there_whenever_it_stops	proved	any
 saves	proof	kani	rules::install::proofs::a_swap_before_the_flush_is_noticed	refuted	any
 saves	proof	kani	rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted	any

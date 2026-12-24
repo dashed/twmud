@@ -39,6 +39,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L4 part | L5 | 4 |
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
+| A11 | Reading a save ends and never panics, whatever is in the file | `savefile` | `saves` | L3 | L5 | L5 | done |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
@@ -109,6 +110,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A2 | `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
 | A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
+| A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
@@ -118,11 +120,14 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 
 The Rust compiler; Charon and Aeneas, and what they say of Rust's own library, `BTreeMap` above all;
 Kani with its solver; z3; the kernel of Lean; and that each theorem says what we mean, which a person
-has to read. The proofs know nothing of memory running out, the disk, the network or the clock.
+has to read. The proofs know nothing of memory or the stack running out, the disk, the network or the
+clock.
 
-What `Vec::remove` does is written by hand, in `rules/proofs/Rules/FunsExternal.lean`: it is compared
-with Rust for lengths up to 7. The theorems about a table that takes something in are about one with
-fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks all that it accepts.
+What four functions of Rust's library do is written by hand, and compared with Rust for small cases:
+`Vec::remove` in `rules/proofs/Rules/FunsExternal.lean`, and `Vec::default`, `Option::default` and
+`Option::clone` in `savefile/proofs/Savefile/FunsExternal.lean`. The theorems about a table that takes
+something in are about one with fewer than `usize::MAX` entries. slean is not trusted: the official
+Lean checks all that it accepts.
 
 ## Each guarantee
 
@@ -144,12 +149,12 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 - **Shown:** Kani proves the lengths and places; generated saves go through both servers, into the
   game and back. `spec/logins.spock` is proved for any number of items and spells, and spock has both
   servers do its steps, also one after the other.
-- **Missing:** `read(write(s)) = s` for a save of any size; that `read` ends and never panics,
-  whatever the bytes; the way to the live character and back.
+- **Missing:** `read(write(s)) = s` for a save of any size; the way to the live character and back.
+  That every file has an answer is shown: A11.
 - **Change:** none in `game::save`. The way back from the game gives a `Writable`.
-- **How:** Lean for both theorems; `spec/logins.spock` drives both servers through logins.
+- **How:** Lean for the theorem; `spec/logins.spock` drives both servers through logins.
 - **Must fail:** a field written with another width; one item too many counted; an alias left out.
-- **Done when:** both theorems are proved in CI, and no other function makes the bytes of a save.
+- **Done when:** the theorem is proved in CI, and no other function makes the bytes of a save.
 
 ### A2 A save is never lost or half written
 
@@ -313,11 +318,22 @@ player who goes on changing, and may promise this and no more:
 - **Ways around it:** each reader of bytes is its own.
 - **Shown:** generated bytes sent to the C++ server and to `tw`; Kani proves the numbers in the
   world's files. The text editor, scripts and typed codes had crashes that are being mended.
-- **Missing:** a proof for each reader: lines, telnet, saves, the world, the page's messages.
+- **Missing:** a proof for each reader: lines, telnet, the world, the page's messages. That of saves
+  has one: A11.
 - **Change:** one small reader in `rules` that cannot go past the end, under all of them.
 - **How:** Lean: it ends, never panics, and keeps no more than its limit.
 - **Must fail:** a length that is believed; a limit that is checked too late.
 - **Done when:** no reader in `game` indexes into bytes by itself.
+
+### A11 Reading a save ends and never panics
+
+- **Shown:** `savefile::read`, by Lean, for every file, of any length: there is an answer, which is a
+  save with notes, or what is wrong with the file. Damaged saves go to both servers.
+- **Assumed:** memory never runs out, nor does the stack, which no part of a file makes deeper; the
+  translation by Charon and Aeneas is right; and three functions of Rust's library do what is written
+  by hand (above).
+- **Not said:** that it is the right save. That is A1.
+- **Must fail:** a length that is believed; a loop over a text that stays where it is.
 
 ### B1 to B3, and B7 to B9
 

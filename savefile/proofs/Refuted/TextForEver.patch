@@ -1,0 +1,11 @@
+--- a/src/text.rs
++++ b/src/text.rs
+@@ -52,7 +52,7 @@
+ pub(super) fn fitting(bytes: &[u8], most: usize) -> usize {
+     let mut fitting = 0;
+     while fitting < most && fitting < bytes.len() && bytes[fitting] != 0 {
+-        fitting += 1;
++        fitting += 0;
+     }
+     fitting
+ }

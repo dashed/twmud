@@ -1,0 +1,11 @@
+--- a/src/read.rs
++++ b/src/read.rs
+@@ -158,7 +158,7 @@
+ 
+ /// Where `length` bytes from `offset` on end, if a file of `all` bytes has them.
+ pub(super) fn end_of(offset: usize, length: usize, all: usize) -> Option<usize> {
+-    if offset <= all && length <= all - offset {
++    if offset <= all {
+         Some(offset + length)
+     } else {
+         None
