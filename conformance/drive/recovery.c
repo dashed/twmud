@@ -41,6 +41,7 @@
 #include "fight.h"
 #include "proto.h"
 #include "land.h"
+#include "listeners.h"
 
 #ifndef __THROW
 #define __THROW
@@ -178,16 +179,12 @@ int pc_corpse_timer(object_event *event, long now);
 int scraps_timer(object_event *event, long now);
 int reimb_timer(object_event *event, long now);
 
-static int connections;
-static struct descriptor_data *connection[MOST];
-
 static void forget(void)
 {
     pulse = 0;
     last_char_hit = 0;
     event_init();
-    list_init(&descriptor_list, 0);
-    connections = 0;
+    listeners_forget();
 }
 
 static void lies(void)
@@ -212,18 +209,6 @@ static void follow(void)
     struct char_data *ch = who[number()];
 
     add_follower(ch, who[number()], 0);
-}
-
-static void connect(void)
-{
-    struct descriptor_data *d;
-
-    CREATE(d, struct descriptor_data, 1);
-    d->character = who[number()];
-    d->connected = CON_PLYNG;
-    d->character->desc = d;
-    list_push(&descriptor_list, &d->link);
-    connection[connections++] = d;
 }
 
 /* As make_corpse, scrap and do_reimb ask for it, which all have it in a function of their own. */
@@ -301,18 +286,7 @@ static void print_all(void)
                GET_COND(ch, THIRST), (long)AFF_FLAGS(ch), character(ch->master), GET_CON(ch));
     }
     for (int i = 0; i < items; i++) print_item(i);
-    for (int c = 0; c < connections; c++) {
-        struct txt_q *queue = &connection[c]->output;
-
-        for (struct txt_block *block = queue->head; block; block = block->next) {
-            /* check_peaceful sends lightning's victims a text without a letter. */
-            if (!*block->text) continue;
-            printf("read %d ", character(connection[c]->character));
-            put_text(block->text);
-            putchar('\n');
-        }
-        queue->head = queue->tail = 0;
-    }
+    listeners_print();
     printf("drawn %ld\nnext %d\n\n", drawn, number_range(0, 1023));
 }
 
@@ -338,7 +312,7 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "decays")) decays();
     else if (!strcmp(kind, "shield")) shield();
     else if (!strcmp(kind, "follow")) follow();
-    else if (!strcmp(kind, "connect")) connect();
+    else if (!strcmp(kind, "connect")) listeners_connect();
     else return false;
     puts("done");
     return true;

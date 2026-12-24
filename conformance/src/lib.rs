@@ -20,6 +20,7 @@ pub mod land;
 pub mod life;
 pub mod lockstep;
 pub mod logins;
+pub mod monsters;
 pub mod movement;
 pub mod places;
 pub mod playable;

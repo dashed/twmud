@@ -90,6 +90,11 @@ path = "src/bin/life-driver.rs"
 test = false
 
 [[bin]]
+name = "grudges-driver"
+path = "src/bin/grudges-driver.rs"
+test = false
+
+[[bin]]
 name = "telling-driver"
 path = "src/bin/telling-driver.rs"
 test = false

@@ -135,6 +135,74 @@ impl Character {
         self.vitals.map_or(some, |vitals| vitals.hit_points)
     }
 
+    /// All that a driver has to be asked for after `character` or `returns`, for number `n`.
+    fn requests(&self, n: usize) -> Vec<String> {
+        let mut requests = Vec::new();
+        for (what, value) in [
+            ("body", self.body),
+            ("flags", self.flags),
+            ("affected", self.affected),
+            ("trust", self.trust),
+            ("all_seeing", self.all_seeing.into()),
+            ("invisible", self.invisible),
+            ("sees", self.sees),
+            ("classes", self.classes),
+            ("sex", self.sex),
+            ("alignment", self.alignment),
+            ("more", self.more),
+            ("attack", self.attack),
+            ("searching", self.search.into()),
+        ] {
+            if value != 0 {
+                requests.push(format!("be {n} {what} {value}"));
+            }
+        }
+        if let Some(hit_points) = self.hit_points {
+            requests.push(format!("be {n} hit_points {hit_points}"));
+            requests.push(format!("be {n} most_hit_points {}", self.most_hit_points));
+        }
+        requests.push(format!("be {n} level {}", self.level));
+        requests.push(format!("be {n} position {}", self.position));
+        requests.push(format!("be {n} default {}", self.at_rest));
+        if self.is_monster() {
+            let kind = FIRST_KIND + self.like.unwrap_or(n);
+            requests.push(format!("be {n} kind {kind}"));
+        }
+        requests.extend(self.vitals.map(|vitals| vitals.request(n)));
+        if let Some(behind) = self.shape_of {
+            requests.push(format!("be {n} shape_of {behind}"));
+        }
+        requests.extend(self.under.iter().map(|of| format!("be {n} under {of}")));
+        for (which, text) in [
+            ("description", &self.description),
+            ("long", &self.long),
+            ("title", &self.title),
+        ] {
+            // A monster has all three, and be they empty.
+            if self.is_monster() || !text.as_bytes().is_empty() {
+                requests.push(format!("called {n} {which} {}", hex(text.as_bytes())));
+            }
+        }
+        requests
+    }
+
+    pub fn is_monster(&self) -> bool {
+        self.body & ACT_ISNPC != 0
+    }
+
+    /// The room, the words and the name, as `character` and `returns` want them.
+    fn introduction(&self) -> String {
+        let (words, name) = (hex(self.words.as_bytes()), hex(self.name.as_bytes()));
+        format!("{} {words} {name}", or_none(self.room))
+    }
+
+    /// What a driver has to be asked for when number `n`, who left, is there again.
+    pub fn returns(&self, n: usize) -> Vec<String> {
+        let mut requests = vec![format!("returns {n} {}", self.introduction())];
+        requests.extend(self.requests(n));
+        requests
+    }
+
     /// As good in each class that they have. Who has none is a warrior, as every monster.
     fn levels(&self) -> Levels {
         let (set, level) = (ClassSet(self.classes as u16), self.level as u8);
@@ -335,59 +403,8 @@ impl Land {
             }
         }
         for (n, who) in self.characters.iter().enumerate() {
-            let (words, name) = (hex(who.words.as_bytes()), hex(who.name.as_bytes()));
-            ask(format!("character {} {words} {name}", or_none(who.room)));
-            for (what, value) in [
-                ("body", who.body),
-                ("flags", who.flags),
-                ("affected", who.affected),
-                ("trust", who.trust),
-                ("all_seeing", who.all_seeing.into()),
-                ("invisible", who.invisible),
-                ("sees", who.sees),
-                ("classes", who.classes),
-                ("sex", who.sex),
-                ("alignment", who.alignment),
-                ("more", who.more),
-                ("attack", who.attack),
-                ("searching", who.search.into()),
-            ] {
-                if value != 0 {
-                    ask(format!("be {n} {what} {value}"));
-                }
-            }
-            if let Some(hit_points) = who.hit_points {
-                ask(format!("be {n} hit_points {hit_points}"));
-                ask(format!("be {n} most_hit_points {}", who.most_hit_points));
-            }
-            ask(format!("be {n} level {}", who.level));
-            ask(format!("be {n} position {}", who.position));
-            ask(format!("be {n} default {}", who.at_rest));
-            if who.body & ACT_ISNPC != 0 {
-                ask(format!(
-                    "be {n} kind {}",
-                    FIRST_KIND + who.like.unwrap_or(n)
-                ));
-            }
-            if let Some(vitals) = &who.vitals {
-                ask(vitals.request(n));
-            }
-            if let Some(behind) = who.shape_of {
-                ask(format!("be {n} shape_of {behind}"));
-            }
-            for of in &who.under {
-                ask(format!("be {n} under {of}"));
-            }
-            for (which, text) in [
-                ("description", &who.description),
-                ("long", &who.long),
-                ("title", &who.title),
-            ] {
-                // A monster has all three, and be they empty.
-                if who.body & ACT_ISNPC != 0 || !text.as_bytes().is_empty() {
-                    ask(format!("called {n} {which} {}", hex(text.as_bytes())));
-                }
-            }
+            ask(format!("character {}", who.introduction()));
+            who.requests(n).into_iter().for_each(&mut ask);
         }
         for (n, who) in self.characters.iter().enumerate() {
             for (what, other) in [("riding", who.mount), ("fighting", who.opponent)] {
@@ -488,8 +505,9 @@ impl<'a> Ours<'a> {
                 });
             }
         }
-        for is in &land.characters {
-            ours.enter_character(is);
+        for (n, is) in land.characters.iter().enumerate() {
+            let id = ours.enter_character(n, is);
+            ours.characters.push(id);
         }
         for (n, is) in land.characters.iter().enumerate() {
             if let Some(mount) = is.mount {
@@ -503,12 +521,17 @@ impl<'a> Ours<'a> {
         ours
     }
 
-    fn enter_character(&mut self, is: &Character) {
+    /// A player who left comes back as they were in the beginning.
+    pub fn returns(&mut self, n: usize) {
+        let land = self.land;
+        self.characters[n] = self.enter_character(n, &land.characters[n]);
+    }
+
+    fn enter_character(&mut self, n: usize, is: &Character) -> CharacterId {
         let world = &mut self.world;
-        let kind = is.like.unwrap_or(self.characters.len());
-        let kind = MonsterNumber(kind as i32 + 1);
+        let kind = MonsterNumber(is.like.unwrap_or(n) as i32 + 1);
         let mut id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
-        if is.body & ACT_ISNPC == 0 {
+        if !is.is_monster() {
             let things = Things::Go;
             let (body, _) = world.extract_character(id, things).unwrap();
             let mut player = Newcomer::from(body);
@@ -549,7 +572,7 @@ impl<'a> Ours<'a> {
         let lies = is.vitals.is_some() && wounds > 0;
         let position = i64::from(life.position().number());
         assert!(lies || position == is.position, "{is:?}");
-        self.characters.push(id);
+        id
     }
 
     fn enter_item(&mut self, thing: &Thing) {

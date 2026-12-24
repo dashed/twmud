@@ -85,6 +85,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `following` | What everybody reads when somebody no longer goes with somebody else | `stop_follower`, with `recovery` |
 | `decay` | What is gone after some hours: corpses and parts of them, scraps, and what the gods gave back. Each has one timer, which only this module makes. How many hours an item has left is one number, which its save has too, and only `world::live::perishing` writes it: something that perishes cannot begin to do so again. Making a corpse and scraps is for whoever has fights and items | `corpse_timer`, `pc_corpse_timer`, `scraps_timer`, `reimb_timer` and `ObjFromCorpse`, with `recovery` |
 | `lightning` | Whom lightning strikes in a thunderstorm, and what everybody reads of it. Whoever has the dead gets the death: `dies` | `beware_lightning`, with `recovery` |
+| `feelings`, `world::live` | Whom a monster hates and of whom it is afraid, in person or by what they are like. Whoever leaves the game or is forgiven goes through one place, whether the monster can act on it at that moment or not. A player who left stays remembered by name. `feelings` has what a god reads of it | `Opinion.c` and `extract_char`, with stories that are made up and with `spec/grudges.spock` |
 
 ## How a part is shown to be right
 

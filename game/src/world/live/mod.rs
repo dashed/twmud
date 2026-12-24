@@ -28,8 +28,8 @@ pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
     About, AnotherName, Buried, Causes, Character, Condition, Conditions, Death, Dislikes,
-    EffectsMut, Energy, Feelings, Feels, Kind, Life, Login, Money, Monster, Newcomer, OwnFlags,
-    Player, Reward, Settled, Traits,
+    EffectsMut, Energy, Feeling, Feelings, Feels, Kind, Life, Login, Money, Monster, Newcomer,
+    OwnFlags, Player, Reward, Settled, Traits,
 };
 pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};
@@ -329,6 +329,7 @@ impl World {
         {
             count.in_game -= 1;
         }
+        self.leaves_the_minds(id, &character);
         Some((character, self.forget_character(id)))
     }
 

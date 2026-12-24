@@ -1,0 +1,339 @@
+// Whom a monster remembers in person: those that it hates and would attack, or those that it fears and
+// would run away from. The two lists work in the same way, and this is one of them.
+//
+// Source: AddHated, RemHated, DeleteHatreds and Hates in src/Opinion.c of the patched source, the same
+// for fears, and extract_char in src/handler.c; `World::begins_to_feel`, `stops_feeling`, `is_forgiven`
+// and `feels` of game/.
+//
+// Writers of each field:
+//   there      the world: somebody comes, leaves, dies
+//   numb       spells
+//   memory     the monster's list, whenever one of those happens
+//   would      worked out from the others
+//
+// What it assumes of a list:
+//
+//   length     Neither server sets a limit: the C++ one asks for memory for each name, and Rust has a
+//              `Vec`. So there is always room for one more.
+//   once       Whoever is put on it again is on it once. That is why it can be a map here. The order is
+//              left out: it decides nothing about who is hated.
+//   who takes  The monster itself, when a charm makes it a friend (`stops`). A death, for all monsters
+//   them off   at once (`forgiven`); a program that ends a fight does that with hatred alone. And the end
+//              of whoever is on it, if they are a monster (`leaves`). Nothing else does, and time does
+//              not.
+//   its end    It goes with the monster whose list it is, and no save has it. So one monster is enough
+//              here, and it never leaves.
+//
+// These were read in the source. After each step `spock test` compares the whole list of each server
+// with the model: who is on it, and whether in person or by name. The driver stops if somebody is on it
+// twice.
+//
+// Left out: hatred of all who are like something, two people with the same name, and names that are too
+// long. The generated stories of conformance/tests/suite/feelings.rs have them. Somebody whose name
+// changes while they are on a list is in neither.
+
+// Whoever it can remember. A proof leaves open how many there are.
+type Body;
+
+// They may quit and come back. The others are monsters.
+const PLAYERS: Set<Body>;
+
+type Memory =
+    | Nothing
+    // Who it is: a pointer in the C++ server.
+    | Here
+    // The name of a player who has left.
+    | Away
+
+type Mistake =
+    | NoMistake
+    // Until patch 0173: to forget one was to forget all who had come before them, too.
+    | ForgetsEverybody
+    // Until patch 0173: whoever was paralysed did not forget the dead.
+    | NumbForgetNobody
+    // Until patch 0173: ... nor let go of who was no longer there.
+    | NumbHoldTheGone
+    | ForgetsWhoLeft
+    | TakesThemForStrangers
+
+const MISTAKE: Mistake;
+
+struct Grudges {
+    there: Set<Body>,
+    // Paralysed: it can do nothing about it now.
+    numb: Bool,
+    memory: Map<Body, Memory>,
+    // Whom it would attack, or run away from, if it saw them now.
+    would: Set<Body>,
+    // Who gave it a reason and has not been forgiven.
+    #wronged: Set<Body>,
+}
+
+impl Grudges {
+    action init() -> Grudges {
+        Grudges {
+            there: {b for b: Body},
+            numb: false,
+            memory: {b -> Nothing for b: Body},
+            would: {},
+            #wronged: {},
+        }
+    }
+
+    fn means(self, b: Body) -> Bool {
+        self.memory[b] == Here || self.memory[b] == Away && MISTAKE != TakesThemForStrangers
+    }
+
+    fn settled(self) -> Grudges {
+        Grudges {
+            ..self,
+            would: {b for b: Body if !self.numb && b in self.there && self.means(b)},
+        }
+    }
+
+    // They attack it, say, or cast something at it.
+    action begins(self, b: Body) -> Grudges {
+        require b in self.there;
+        require self.memory[b] == Nothing;
+        Grudges {
+            ..self,
+            memory: self.memory.update(b, Here),
+            #wronged: self.#wronged | {b},
+        }.settled()
+    }
+
+    fn without(self, b: Body) -> Map<Body, Memory> {
+        if MISTAKE == NumbForgetNobody && self.numb {
+            self.memory
+        } else if MISTAKE == ForgetsEverybody && self.memory[b] != Nothing {
+            {c -> Nothing for c: Body}
+        } else {
+            self.memory.update(b, Nothing)
+        }
+    }
+
+    // It has nothing against them any more.
+    action stops(self, b: Body) -> Grudges {
+        require b in self.there;
+        Grudges {
+            ..self,
+            memory: self.without(b),
+            #wronged: self.#wronged - {b},
+        }.settled()
+    }
+
+    // They died, and no monster has anything against them any more.
+    action forgiven(self, b: Body) -> Grudges {
+        require b in self.there;
+        Grudges {
+            ..self,
+            memory: self.without(b),
+            #wronged: self.#wronged - {b},
+        }.settled()
+    }
+
+    fn after(self, b: Body) -> Memory {
+        if self.memory[b] != Here || MISTAKE == NumbHoldTheGone && self.numb {
+            self.memory[b]
+        } else if b in PLAYERS && MISTAKE != ForgetsWhoLeft {
+            Away
+        } else {
+            Nothing
+        }
+    }
+
+    // A player quits, or a monster is taken out of the game.
+    action leaves(self, b: Body) -> Grudges {
+        require b in self.there;
+        Grudges {
+            ..self,
+            there: self.there - {b},
+            memory: self.memory.update(b, self.after(b)),
+            #wronged: if b in PLAYERS { self.#wronged } else { self.#wronged - {b} },
+        }.settled()
+    }
+
+    action returns(self, b: Body) -> Grudges {
+        require b in PLAYERS;
+        require !(b in self.there);
+        Grudges {
+            ..self,
+            there: self.there | {b},
+        }.settled()
+    }
+
+    action turns_numb(self) -> Grudges {
+        require !self.numb;
+        Grudges {
+            ..self,
+            numb: true,
+        }.settled()
+    }
+
+    action wakes(self) -> Grudges {
+        require self.numb;
+        Grudges {
+            ..self,
+            numb: false,
+        }.settled()
+    }
+
+    action next(self) -> Grudges {
+        any {
+            self.turns_numb(),
+            self.wakes(),
+            any b: Body {
+                self.begins(b),
+                self.stops(b),
+                self.forgiven(b),
+                self.leaves(b),
+                self.returns(b),
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // The server gives the memory of whoever left back when the pulse ends.
+    fn nobody_gone_is_held(self) -> Bool {
+        all b: Body {
+            self.memory[b] == Here ==> b in self.there
+        }
+    }
+
+    fn only_players_are_waited_for(self) -> Bool {
+        all b: Body {
+            self.memory[b] == Away ==> b in PLAYERS
+        }
+    }
+
+    fn the_forgiven_are_forgiven(self) -> Bool {
+        all b: Body {
+            self.memory[b] != Nothing ==> b in self.#wronged
+        }
+    }
+
+    fn nobody_else_is_forgotten(self) -> Bool {
+        all b: Body {
+            b in self.#wronged ==> self.memory[b] != Nothing
+        }
+    }
+
+    // Also a player who quit in between, and whatever happened while it was numb.
+    fn whoever_gave_a_reason_is_known(self) -> Bool {
+        all b: Body {
+            b in self.#wronged && b in self.there && !self.numb ==> b in self.would
+        }
+    }
+
+    fn nobody_else_has_to_fear_it(self) -> Bool {
+        all b: Body {
+            b in self.would ==> b in self.#wronged && b in self.there && !self.numb
+        }
+    }
+}
+
+// Any number of others, and any of them players.
+model anybody {
+    const MISTAKE = NoMistake;
+    init = Grudges::init;
+    next = Grudges::next;
+    inductive = [
+        Grudges::nobody_gone_is_held,
+        Grudges::only_players_are_waited_for,
+        Grudges::the_forgiven_are_forgiven,
+        Grudges::nobody_else_is_forgotten,
+        Grudges::whoever_gave_a_reason_is_known,
+        Grudges::nobody_else_has_to_fear_it,
+    ];
+    deadlock = false;
+}
+
+model three {
+    ..anybody;
+    type Body = {ann, ben, rat};
+    const PLAYERS = {ann, ben};
+    inductive = [];
+    invariants = [
+        Grudges::nobody_gone_is_held,
+        Grudges::only_players_are_waited_for,
+        Grudges::the_forgiven_are_forgiven,
+        Grudges::nobody_else_is_forgotten,
+        Grudges::whoever_gave_a_reason_is_known,
+        Grudges::nobody_else_has_to_fear_it,
+    ];
+}
+
+// ---- The real servers, driven by spock ----
+//
+// After each step the pulse ends, and the memory of whoever left goes back.
+
+test hatred_cpp {
+    model = three;
+    mode = drive;
+    runtime = exec;
+    entry = "grudges-driver";
+    args = ["--cpp", "hate"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test fear_cpp {
+    ..hatred_cpp;
+    args = ["--cpp", "fear"];
+}
+
+test hatred_rust {
+    ..hatred_cpp;
+    args = ["--rust", "hate"];
+}
+
+test fear_rust {
+    ..hatred_cpp;
+    args = ["--rust", "fear"];
+}
+
+// The Rust one, in which to forget one is to forget all.
+test hatred_forgets_everybody {
+    ..hatred_cpp;
+    args = ["--forgets-everybody", "hate"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+model bug_forgets_everybody {
+    ..three;
+    const MISTAKE = ForgetsEverybody;
+    invariants = [Grudges::nobody_else_is_forgotten];
+    expect = invariant(Grudges::nobody_else_is_forgotten);
+}
+
+model bug_numb_forget_nobody {
+    ..three;
+    const MISTAKE = NumbForgetNobody;
+    invariants = [Grudges::the_forgiven_are_forgiven];
+    expect = invariant(Grudges::the_forgiven_are_forgiven);
+}
+
+model bug_numb_hold_the_gone {
+    ..three;
+    const MISTAKE = NumbHoldTheGone;
+    invariants = [Grudges::nobody_gone_is_held];
+    expect = invariant(Grudges::nobody_gone_is_held);
+}
+
+model bug_forgets_who_left {
+    ..three;
+    const MISTAKE = ForgetsWhoLeft;
+    invariants = [Grudges::nobody_else_is_forgotten];
+    expect = invariant(Grudges::nobody_else_is_forgotten);
+}
+
+model bug_takes_them_for_strangers {
+    ..three;
+    const MISTAKE = TakesThemForStrangers;
+    invariants = [Grudges::whoever_gave_a_reason_is_known];
+    expect = invariant(Grudges::whoever_gave_a_reason_is_known);
+}

@@ -48,6 +48,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
 | B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L3 | L4 | 6 |
 | B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L4 part | L5 | 6 |
+| B10 | A monster remembers whom it hates and fears until it forgives them, a player also while they are away, and forgets nobody else with them | `World` | `feelings` | L3 | L4 | L4 | done |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -374,6 +375,13 @@ player who goes on changing, and may promise this and no more:
   Ways around it: a skill that is no entry could still change the world before it asks, or after an
   `ask` that it drops; and programs of monsters, which call the functions of skills by themselves in
   C++, have no entrance yet.
+- **B10** Only the file of `Feelings` writes the two lists of a monster, and an example of the way
+  around it does not compile. Whoever dies or leaves goes through one function of `World`, for all
+  monsters at once, whether or not these can act on it now. Shown: `spec/grudges.spock`, proved for
+  any number of people on a list, and both servers driven by it, for hatred and for fear; and
+  generated stories, compared after each step. When a monster attacks or flees is no part of this.
+  Ways around it: the operations of `World` that make somebody forget are open to every part of the
+  game, as programs need them.
 
 ## Order
 

@@ -47,7 +47,7 @@ mod reward;
 pub use causes::{Causes, EffectsMut, OwnFlags};
 pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;
-pub use feelings::{Dislikes, Feelings};
+pub use feelings::{Dislikes, Feeling, Feelings};
 pub use life::{Buried, Death, Life, Settled};
 pub use login::{AnotherName, Login};
 pub use money::Money;
