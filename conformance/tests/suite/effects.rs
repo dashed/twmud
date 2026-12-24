@@ -659,6 +659,8 @@ fn save_god(world: &World, base: &Save) {
     save.objects.clear();
     save.affects.clear();
     save.trust = 9;
+    // Hears no channel, or a monster that shouts between two pages of `stat` is read as part of it.
+    save.channels = -1;
     save.god_info = [1, -1]; // position, and every command group
     // Every class, so that it casts at level 40.
     save.class = 0x7ff;
