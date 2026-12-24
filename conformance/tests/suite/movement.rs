@@ -382,7 +382,11 @@ fn some_character(g: &mut Source, rooms: usize) -> Character {
         classes: *g.pick(&[0, CLASS_THIEF, CLASS_PSI, CLASS_THIEF | CLASS_PSI]),
         level: g.int(1..=60),
         moves: *g.pick(&[100, 1000, 1000, 1000, 10, 5, 3, 1, 0]),
-        drunk: *g.pick(&[0, 0, 0, 0, 0, 5, 6, 24]),
+        drunk: if monster != 0 {
+            0
+        } else {
+            *g.pick(&[0, 0, 0, 0, 5, 6, 24])
+        },
         attackers: *g.pick(&[0, 0, 0, 0, 0, 0, 1, 2]),
         kind: if monster != 0 { g.int(1..=2) } else { -1 },
         name: g.int(0..=1),

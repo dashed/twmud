@@ -11,7 +11,9 @@ use crate::save::{
 };
 use crate::slot::Slot;
 use crate::world::live::player::Player;
-use crate::world::live::{Character, CharacterId, ItemId, Left, Login, Place, Things, World};
+use crate::world::live::{
+    Character, CharacterId, Condition, ItemId, Left, Login, Place, Things, World,
+};
 
 use super::item;
 
@@ -171,7 +173,7 @@ fn numbers(
 ) -> Written {
     let own = character.causes().own();
     let (energy, life, money) = (character.energy(), character.life(), character.money());
-    let conditions = character.about().conditions;
+    let conditions = character.conditions();
     let kept = character.causes().effects().kept();
     let (account, learned, rank) = (&player.account, &player.learned, &player.rank);
     Written {
@@ -234,9 +236,9 @@ fn numbers(
         skills: learned.skills.clone(),
         saving_throws: own.saving_throws,
         conditions: Conditions {
-            drunk: conditions.drunk,
-            full: conditions.full,
-            thirst: conditions.thirst,
+            drunk: conditions.of(Condition::Drunk),
+            full: conditions.of(Condition::Full),
+            thirst: conditions.of(Condition::Quenched),
         },
         effects: Effects(kept.into_iter().map(effect).collect()),
         poofs: rank.poofs.clone(),

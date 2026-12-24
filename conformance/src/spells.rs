@@ -22,7 +22,7 @@ use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::{
-    Causes, CharacterId, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags,
+    Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -358,12 +358,9 @@ impl Scene {
             ] {
                 write!(line, " {what} {value}").unwrap();
             }
-            let Conditions {
-                drunk,
-                full,
-                thirst,
-            } = person.conditions;
-            write!(line, " conditions {drunk} {full} {thirst}").unwrap();
+            let [drunk, full, quenched] = [Condition::Drunk, Condition::Full, Condition::Quenched]
+                .map(|which| person.conditions.of(which));
+            write!(line, " conditions {drunk} {full} {quenched}").unwrap();
             for (spell, percent) in &person.knows {
                 write!(line, " knows {} {percent}", spell.number()).unwrap();
             }
@@ -632,7 +629,7 @@ impl<'a> Ours<'a> {
             // Nobody comes dying: they are wounded here.
             let whole = person.hit_points.max(1);
             newcomer.life = Life::new(whole, position, 0, person.classes.levels);
-            newcomer.about.conditions = person.conditions;
+            newcomer.conditions = person.conditions;
             newcomer.energy = Energy::new(person.mana, person.moves);
             newcomer.traits.race = person.race();
             newcomer.traits.alignment = person.alignment;

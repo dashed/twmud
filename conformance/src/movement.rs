@@ -604,6 +604,7 @@ impl Character {
     fn enter(&self, kind: i64, number: usize, world: &mut World, room: RoomId) -> CharacterId {
         let is_monster = kind != -1;
         let kind = MonsterNumber(kind.max(1) as i32);
+        assert!(!is_monster || self.drunk == 0, "no monster gets drunk");
         let id = match is_monster {
             true => world.new_monster(kind, NOW, &mut Lowest).unwrap(),
             false => world.enter_player(login("Walker"), self.newcomer(), Player::default()),
@@ -623,7 +624,6 @@ impl Character {
         }
         .as_str()
         .into();
-        about.conditions.drunk = self.drunk as i8;
         let moves = world.character(id).unwrap().energy().movement();
         world.pay_movement(id, i32::from(moves) - self.moves as i32);
         let mut effects = world.effects_mut(id).unwrap();
@@ -675,12 +675,8 @@ impl Character {
                 long_description: nothing(),
                 description: nothing(),
                 sounds: None,
-                conditions: Conditions {
-                    drunk: 0,
-                    full: 0,
-                    thirst: 0,
-                },
             },
+            conditions: Conditions::new(self.drunk as i8, 0, 0),
             traits: Traits {
                 flags: MonsterFlags(self.body.cast_unsigned()),
                 alignment: 0,

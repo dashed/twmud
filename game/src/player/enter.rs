@@ -183,11 +183,6 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
             long_description: Text::default(),
             description: text(&c.names.description),
             sounds: None,
-            conditions: Conditions {
-                drunk,
-                full,
-                thirst,
-            },
         },
         traits: Traits {
             flags: MonsterFlags::default(),
@@ -197,6 +192,7 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
             default_position: standing,
             beat: 0,
         },
+        conditions: Conditions::new(drunk, full, thirst),
         causes: Causes::new(own, OwnFlags::OfRace, effects),
         energy: Energy::new(mana, movement),
         life: Life::new(hit, standing, c.points.experience.into(), levels),
