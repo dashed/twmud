@@ -30,6 +30,7 @@ use crate::saved::{LEFT, NAME, damage, damaged};
 use crate::world::live::Lowest;
 use crate::{cover, reaches, spock_test};
 
+mod bodies;
 mod hours;
 /// A pile of coins: `ITEM_MONEY` in structs.h.
 const MONEY: u8 = 20;

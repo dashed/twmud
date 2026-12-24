@@ -11,7 +11,7 @@ use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, Sho
 use crate::slot::Slot;
 use crate::world::live::player::Player;
 use crate::world::live::{
-    Character, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
+    About, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
 };
 
 use super::item;
@@ -98,7 +98,7 @@ fn written(world: &World, who: CharacterId, room: i32, now: i64) -> Result<Saved
     let to_save = to_save.ok_or(CannotSave::NoPlayer)?;
     let ToSave { login, player, .. } = to_save;
     let mut lost = 0;
-    let names = names(to_save.own, login, player, &mut lost);
+    let names = names(to_save.about, login, player, &mut lost);
     let (password, more) = ShortText::cut(login.password().as_bytes());
     lost += more;
     let save = Save {
@@ -112,13 +112,12 @@ fn written(world: &World, who: CharacterId, room: i32, now: i64) -> Result<Saved
     })
 }
 
-fn names(character: &Character, login: &Login, player: &Player, lost: &mut usize) -> Names {
+fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Names {
     let mut cut = |text: &[u8]| {
         let (kept, more) = LongText::cut(text);
         *lost += more;
         kept
     };
-    let about = character.about();
     Names {
         name: cut(login.name().as_bytes()),
         short_description: cut(about.short_description.as_bytes()),
@@ -166,13 +165,12 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
 fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Written {
     let ToSave {
         player,
-        own: character,
-        acting,
+        own,
+        energy,
+        conditions,
+        money,
         ..
     } = to_save;
-    let own = character.causes().own();
-    let (energy, life) = (acting.energy(), acting.life());
-    let conditions = acting.conditions();
     let (account, learned, rank) = (&player.account, &player.learned, &player.rank);
     Written {
         tongues: learned.tongues,
@@ -194,13 +192,12 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
         classes: learned.classes,
         levels: Levels {
             now: std::array::from_fn(|n| match n.checked_sub(Class::ALL.len()) {
-                // What a shape has is a copy.
-                None => character.life().levels().0[n],
+                None => to_save.levels.0[n],
                 Some(n) => learned.of_no_class[n],
             }),
             highest: learned.highest,
         },
-        race: character.traits().race,
+        race: to_save.race,
         abilities: Abilities {
             strength: own.strength.points,
             more_strength: own.strength.percent as i8,
@@ -218,16 +215,16 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
             movement: energy.movement(),
             more_movement: own.more_movement,
             armor: own.armor,
-            gold: to_save.money.in_hand().cast_signed(),
-            bank: to_save.money.in_bank().cast_signed(),
-            experience: life.experience() as u32,
+            gold: money.in_hand().cast_signed(),
+            bank: money.in_bank().cast_signed(),
+            experience: to_save.experience as u32,
             hit_bonus: own.hit_bonus,
             damage_bonus: own.damage_bonus,
             hand_sides: player.hands.sides,
             hand_dice: player.hands.dice,
             hero: learned.hero,
         },
-        alignment: acting.traits().alignment,
+        alignment: to_save.alignment,
         practices: learned.practices,
         flags: player.settings.flags as u32,
         invisible: rank.invisible,
@@ -239,7 +236,7 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
             full: conditions.of(Condition::Full),
             thirst: conditions.of(Condition::Quenched),
         },
-        effects: Effects(saved::in_save(acting.causes().effects())),
+        effects: Effects(saved::in_save(to_save.effects)),
         poofs: rank.poofs.clone(),
         deletion: account.deletion,
         prompt: player.settings.prompt.clone(),

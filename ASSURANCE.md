@@ -371,14 +371,16 @@ player who goes on changing, and may promise this and no more:
 - **Closed:** `World` has written down once who is in which body, and nobody else can write it. A
   shape is made by `World::take_shape` alone, and there is no way to set its flag by hand. Whoever dies
   or leaves comes back first, whichever body was named, and with them comes all that is theirs. What a
-  save is made of, only `World::to_save` puts together. Nobody goes from another body on into a third,
-  or into a shape while they follow somebody or lead.
+  save is made of, only `World::to_save` puts together, and it gives the parts and no body: whoever
+  writes the save cannot ask the wrong one. Nobody goes from another body on into a third, or into a
+  shape while they follow somebody or lead.
 - **Shown:** `spec/bodies.spock`, proved for any number of bodies: each player is in one, each body has
   one in it, no shape is empty, and what is theirs is in one place. Both servers driven by it, with
   deaths, purges, lost links and logins. That what is put into a body leaves the other one, by the
-  proofs of `rules::within` (A3). In the whole C++ server, a save in another shape is the same byte for
-  byte, also when the server crashes, and whoever dies in one leaves the same corpse and the same
-  save as in their own body. How much of their life goes along, their strength, gold and fights, are
+  proofs of `rules::within` (A3). In the whole C++ server, a save in another body is the same byte for
+  byte, also when the link is lost or the server crashes, and whoever dies in one leaves the same
+  corpse and the same save as in their own body. In Rust, generated players have the same save in both
+  bodies, whatever comes to them. How much of their life goes along, their strength, gold and fights, are
   those of the C++ functions in 4,000 generated cases.
 - **Missing:** a proof of `game::world::live` itself. Its parts are proved, and that a change of body
   uses them all is shown by the tests.

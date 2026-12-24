@@ -44,22 +44,27 @@
 //! nor put a save together out of what one body has and another one is.
 //!
 //! ```compile_fail,E0639
-//! use game::world::live::{Character, CharacterId, Login, Money, Player, ToSave};
-//! fn to_save<'a>(login: &'a Login, player: &'a Player, own: &'a Character) -> ToSave<'a> {
-//!     let has: CharacterId = todo!();
-//!     ToSave { login, player, own, has, acting: own, hit_points: 1, money: Money::default() }
+//! use game::effects::Effects;
+//! use game::world::live::ToSave;
+//! fn with<'a>(save: ToSave<'a>, effects: &'a Effects) -> ToSave<'a> {
+//!     ToSave { effects, ..save }
 //! }
 //! ```
 
 use crate::calendar::{Span, UnixTime};
-use crate::effects::EffectId;
+use crate::class::Levels;
+use crate::effects::numbers::Numbers;
+use crate::effects::{EffectId, Effects};
 use crate::recovery::amounts;
 use crate::world::flags::MonsterFlags;
 use crate::world::number::RoomNumber;
 
 use super::places::Entered;
 use super::within::Within;
-use super::{Character, CharacterId, Kind, Left, Login, Money, Place, Player, World};
+use super::{
+    About, Character, CharacterId, Conditions, Energy, Kind, Left, Login, Money, Place, Player,
+    World,
+};
 
 /// Where the own body of a player waits while they have another shape.
 pub const STORE: RoomNumber = RoomNumber(3);
@@ -151,18 +156,29 @@ impl Moved {
     }
 }
 
-/// What a save is made of. Nobody puts this together but [`World::to_save`].
+/// What a save is made of. Nobody puts this together but [`World::to_save`], which alone knows what
+/// is asked of which body: whoever writes a save has the parts, and no body.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct ToSave<'a> {
     pub login: &'a Login,
     pub player: &'a Player,
-    /// The own body, with all that no shape changes.
-    pub own: &'a Character,
-    /// The body that has what is theirs: the things, the gold in hand, the effects, and what is left of
-    /// their strength. It is the own one, or the shape.
+
+    // Of the own body, for no shape changes it.
+    pub about: &'a About,
+    pub own: &'a Numbers,
+    pub race: i16,
+    pub levels: Levels,
+
+    // Of the body that has what is theirs. It is the own one, or the shape.
+    /// Whoever wears and carries the things.
     pub has: CharacterId,
-    pub acting: &'a Character,
+    pub effects: &'a Effects,
+    pub energy: Energy,
+    pub conditions: Conditions,
+    pub alignment: i32,
+    pub experience: i64,
+
     /// What they would have in their own body.
     pub hit_points: i32,
     /// What the body in [`has`](ToSave::has) has in hand, and the own one in the bank.
@@ -266,9 +282,17 @@ impl World {
         Some(ToSave {
             login,
             player,
-            own,
+            about: own.about(),
+            own: own.causes().own(),
+            race: own.traits().race,
+            // What a shape has is a copy.
+            levels: own.life().levels(),
             has,
-            acting,
+            effects: acting.causes().effects(),
+            energy: *acting.energy(),
+            conditions: *acting.conditions(),
+            alignment: acting.traits().alignment,
+            experience: acting.life().experience(),
             hit_points,
             money: self.money_of_both(has, id)?,
         })
