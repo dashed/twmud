@@ -1,0 +1,988 @@
+Give the lists for gods room for everything that is in them.
+
+add_to_string_block() adds a line, or whatever its format makes, to a text
+that grows with it. A list that is made with it cannot run over. Those
+that players can make long follow in 0188.
+
+  users    The list had room for 256 connections, and its text for 4,096
+           letters. About 105 players were too many, and ended the server.
+  stat     It had room for 16,384 letters. A room with some hundreds of
+           things, or somebody with many followers or variables, had more.
+
+"stat" began its text anew in the middle, too. So it never showed the
+name, the zone, the numbers, the sector and the procedure of a room, and
+nothing of a bow or a gun before the strength that it needs. And it ended
+the server for somebody under an effect that no spell or skill has any
+more, as "affects" did before 0185.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -3426,22 +3426,30 @@
+ 
+ void do_users(struct char_data *ch, char *argument, int cmd)
+ {
+-    char buf[MAX_STRING_LENGTH], *line;
+     char* name;
+-    int arg_len;
++    int arg_len, count;
+     struct descriptor_data *d;
+-    struct user_info	infos[256];
++    struct user_info*	infos;
+     struct user_info*	info;
++    struct string_block	sb;
+ 
+     if(!ch->desc)
+ 	return;
+ 
+-    strcpy(buf, "Connections:\n\r------------\n\r");
++    init_string_block(&sb);
++    append_to_string_block(&sb, "Connections:\n\r------------\n\r");
+ 
+     argument = skip_spaces(argument);
+ 
+     arg_len = strlen(argument);
+ 
++    /* Room for all of them, and for the end of the list. */
++    count = 1;
++    EACH_DESCRIPTOR(c_iter, d)
++	count++;
++    END_ITER(c_iter);
++    CREATE(infos, struct user_info, count);
++
+     info = infos;
+ 
+     EACH_DESCRIPTOR(d_iter, d)
+@@ -3479,7 +3487,7 @@
+ 
+     info->name = NULL;
+ 
+-    for(info = infos, line = buf + strlen(buf) ; info->name ; info++)
++    for(info = infos ; info->name ; info++)
+     {
+       char *state;
+       switch(info->state)
+@@ -3522,13 +3530,14 @@
+ 
+ 	default: state="UPDATE"; break;
+ 	}
+-      sprintf(line, "[%2d] %-16s %-11s : %s\n\r",
++      add_to_string_block(&sb, "[%2d] %-16s %-11s : %s\n\r",
+ 	      info->socket, info->name, state, info->host);
+-      line += strlen(line);
+     }
+ #undef STATE
++    FREE(infos);
+ 
+-    page_string(ch->desc,buf,1);
++    page_string_block(&sb, ch);
++    destroy_string_block(&sb);
+ }
+ 
+ void do_inventory(struct char_data *ch, char *argument, int cmd)
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2079,12 +2079,21 @@
+ 
+ 
+ 
++/* Adds the names of the bits that are set. */
++static void add_bits(struct string_block *sb, unsigned long bits, const char *names[])
++{
++  char buf[MAX_STRING_LENGTH];
++
++  sprintbit(bits, names, buf);
++  append_to_string_block(sb, buf);
++}
++
+ void do_stat(struct char_data *ch, char *argument, int cmd)
+ {
+   struct affected_type *aff;
+   struct obj_affected_type *at;
+   char arg1[MAX_STRING_LENGTH];
+-  char buf[4*MAX_STRING_LENGTH];
++  struct string_block sb;
+   char buf2[MAX_STRING_LENGTH];
+   char buf3[MAX_STRING_LENGTH];
+   struct room_data *rm=0;
+@@ -2103,6 +2112,7 @@
+ 
+   only_argument(argument, arg1);
+ 
++  init_string_block(&sb);
+   count = 1;
+ 
+   /* no argument */
+@@ -2114,154 +2124,155 @@
+   {
+     /* stats on room */
+     rm = real_roomp(ch->in_room);
+-    sprintf(buf, "Room name: %s, Of zone : %d. V-Number : %ld, R-number : %ld\n\r",
++    add_to_string_block(&sb, "Room name: %s, Of zone : %d. V-Number : %ld, R-number : %ld\n\r",
+ 	    rm->name, rm->zone, rm->number, ch->in_room);
+ 
+     sprinttype(rm->sector_type,sector_types,buf2);
+-    sprintf(buf+strlen(buf), "Sector type : %s ", buf2);
++    add_to_string_block(&sb, "Sector type : %s ", buf2);
+ 
+-    strcpy(buf,"Special procedure : ");
+-    strcat(buf,(rm->funct) ? "Exists\n\r" : "No\n\r");
++    append_to_string_block(&sb, "Special procedure : ");
++    append_to_string_block(&sb, (rm->funct) ? "Exists\n\r" : "No\n\r");
+ 
+-    sprintf(buf,"Room flags: ");
+-    sprintbit((unsigned long) rm->room_flags,room_bits,buf+strlen(buf));
+-    strcat(buf,"\n\r");
++    add_to_string_block(&sb, "Room flags: ");
++    add_bits(&sb, (unsigned long) rm->room_flags,room_bits);
++    append_to_string_block(&sb, "\n\r");
+ 
+ 
+     if (rm->tele_time > 0) {
+-      sprintf(buf+strlen(buf), "Ttime: %d  Ttype: %d", rm->tele_time, rm->tele_mask);
+-      strcat(buf,"\n\r");
++      add_to_string_block(&sb, "Ttime: %d  Ttype: %d", rm->tele_time, rm->tele_mask);
++      append_to_string_block(&sb, "\n\r");
+     }
+ 
+-    sprintf(buf+strlen(buf),"Description:\n\r%s", rm->description);
++    add_to_string_block(&sb, "Description:\n\r%s", rm->description);
+ 
+-    sprintf(buf+strlen(buf), "Extra description keywords(s): ");
++    add_to_string_block(&sb, "Extra description keywords(s): ");
+     if(rm->ex_description) {
+-      strcat(buf, "\n\r");
++      append_to_string_block(&sb, "\n\r");
+       for (desc = rm->ex_description; desc; desc = desc->next) {
+-	strcat(buf, desc->keyword);
+-	strcat(buf, "\n\r");
++	append_to_string_block(&sb, desc->keyword);
++	append_to_string_block(&sb, "\n\r");
+       }
+-      strcat(buf, "\n\r");
++      append_to_string_block(&sb, "\n\r");
+     } else {
+-      strcat(buf, "None\n\r");
++      append_to_string_block(&sb, "None\n\r");
+     }
+ 
+-    sprintf(buf+strlen(buf),"------- Chars present -------\n\r");
++    add_to_string_block(&sb, "------- Chars present -------\n\r");
+     for (k = rm->people; k; k = k->next_in_room)
+     {
+       if(CAN_SEE(ch, k))
+       {
+-	strcat(buf, GET_NAME(k));
++	append_to_string_block(&sb, GET_NAME(k));
+ 	if(IS_NPC(k))
+ 	{
+ 	  if(IS_SET(k->specials.mob_act, ACT_POLYSELF))
+ 	  {
+ 	    sprintf(buf2, " (%s) (PC)\n\r",
+ 		    GET_NAME(real_character(k)));
+-	    strcat(buf, buf2);
++	    append_to_string_block(&sb, buf2);
+ 	  }
+ 	  else
+-	    strcat(buf, "(MOB)\n\r");
++	    append_to_string_block(&sb, "(MOB)\n\r");
+ 	}
+ 	else
+-	  strcat(buf, "(PC)\n\r");
++	  append_to_string_block(&sb, "(PC)\n\r");
+       }
+     }
+-    strcat(buf, "\n\r");
++    append_to_string_block(&sb, "\n\r");
+ 
+-    strcat(buf, "--------- Contents ---------\n\r");
++    append_to_string_block(&sb, "--------- Contents ---------\n\r");
+     for (j = rm->contents; j; j = j->next_content)
+     {
+-      strcat(buf, OBJ_NAME(j));
+-      strcat(buf, "\n\r");
++      append_to_string_block(&sb, OBJ_NAME(j));
++      append_to_string_block(&sb, "\n\r");
+     }
+-    strcat(buf, "\n\r");
++    append_to_string_block(&sb, "\n\r");
+ 
+-    strcat(buf,"------- Exits defined -------\n\r");
++    append_to_string_block(&sb, "------- Exits defined -------\n\r");
+     for (i = 0; i <= 5; i++) {
+       if (rm->dir_option[i]) {
+-	sprintf(buf+strlen(buf),"Direction %s . Keyword : %s\n\r",
++	add_to_string_block(&sb, "Direction %s . Keyword : %s\n\r",
+ 		dirs[i], rm->dir_option[i]->keyword);
+-	strcat(buf, "Description:\n\r  ");
++	append_to_string_block(&sb, "Description:\n\r  ");
+ 	if(rm->dir_option[i]->general_description)
+-	  strcat(buf, rm->dir_option[i]->general_description);
++	  append_to_string_block(&sb, rm->dir_option[i]->general_description);
+ 	else
+-	  strcat(buf,"UNDEFINED\n\r");
++	  append_to_string_block(&sb, "UNDEFINED\n\r");
+ 	sprintbit((unsigned long) rm->dir_option[i]->exit_info,exit_bits,buf2);
+-	sprintf(buf+strlen(buf), "Exit flag: %s \n\rKey no: %d\n\rTo room (R-Number): %ld\n\r",
++	add_to_string_block(&sb, "Exit flag: %s \n\rKey no: %d\n\rTo room (R-Number): %ld\n\r",
+ 		buf2, rm->dir_option[i]->key,
+ 		rm->dir_option[i]->to_room);
+       }
+     }
+-    page_string(ch->desc, buf, 1);
++    page_string_block(&sb, ch);
+   }
+   else if ((k = get_char_vis_world(ch, arg1, &count)))
+   {
+     /* mobile in world */
+     if (IS_PC(k) && (!CAN_SEE(ch,k))) {
+       send_to_char("No mobile or object by that name in the world\n\r", ch);
++      destroy_string_block(&sb);
+       return;
+     }
+ 
+     switch(k->player.sex) {
+     case SEX_NEUTRAL :
+-      strcpy(buf,"NEUTRAL-SEX");
++      append_to_string_block(&sb, "NEUTRAL-SEX");
+       break;
+     case SEX_MALE :
+-      strcpy(buf,"MALE");
++      append_to_string_block(&sb, "MALE");
+       break;
+     case SEX_FEMALE :
+-      strcpy(buf,"FEMALE");
++      append_to_string_block(&sb, "FEMALE");
+       break;
+     default :
+-      strcpy(buf,"ILLEGAL-SEX!!");
++      append_to_string_block(&sb, "ILLEGAL-SEX!!");
+       break;
+     }
+ 
+     sprintf(buf2, " %s - Name : %s [R-Number%d], In room [%ld]",
+ 	    (!IS_NPC(k) ? "PC" : (!IS_MOB(k) ? "NPC" : "MOB")),
+ 	    GET_NAME(k), k->nr, k->in_room);
+-    strcat(buf, buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     if(IS_SET(k->delete_flag, DELETE))
+-      strcat(buf, " DELETE");
++      append_to_string_block(&sb, " DELETE");
+     if(IS_SET(k->delete_flag, PROTECT))
+-      strcat(buf, " PROTECTED");
++      append_to_string_block(&sb, " PROTECTED");
+     if(IS_SET(k->delete_flag, HOUSED))
+-      strcat(buf, " HOUSED");
++      append_to_string_block(&sb, " HOUSED");
+ 
+-    strcat(buf, "\n\r");
++    append_to_string_block(&sb, "\n\r");
+ 
+     if (IS_MOB(k)) {
+-      sprintf(buf+strlen(buf), "V-Number [%d]\n\r", mob_index[k->nr].virt);
++      add_to_string_block(&sb, "V-Number [%d]\n\r", mob_index[k->nr].virt);
+     }
+ 
+-    sprintf(buf+strlen(buf), "File version: %d", k->file_version);
++    add_to_string_block(&sb, "File version: %d", k->file_version);
+ 
+     if (TRUST(ch) == 10)
+-      sprintf(buf+strlen(buf), "   Trust [%d]\n\r", TRUST(k));
++      add_to_string_block(&sb, "   Trust [%d]\n\r", TRUST(k));
+ 
+-    strcat(buf,"Short description: ");
+-    strcat(buf, k->player.short_descr ?
++    append_to_string_block(&sb, "Short description: ");
++    append_to_string_block(&sb, k->player.short_descr ?
+ 	   ss_data(k->player.short_descr) : "None");
+-    strcat(buf,"\n\r");
++    append_to_string_block(&sb, "\n\r");
+ 
+-    strcat(buf,"Title: ");
+-    strcat(buf, k->player.title ? ss_data(k->player.title) : "None");
+-    strcat(buf,"\n\r");
++    append_to_string_block(&sb, "Title: ");
++    append_to_string_block(&sb, k->player.title ? ss_data(k->player.title) : "None");
++    append_to_string_block(&sb, "\n\r");
+ 
+-    strcat(buf, "Long description: ");
+-    strcat(buf, k->player.long_descr ? ss_data(k->player.long_descr) : "None");
+-    strcat(buf, "\n\r");
++    append_to_string_block(&sb, "Long description: ");
++    append_to_string_block(&sb, k->player.long_descr ? ss_data(k->player.long_descr) : "None");
++    append_to_string_block(&sb, "\n\r");
+ 
+-    sprintf(buf+strlen(buf),"Class: %d ", k->player.clss);
++    add_to_string_block(&sb, "Class: %d ", k->player.clss);
+     sprintbit(k->player.clss,pc_class_types, buf2);
+-    strcat(buf, buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     sprintf(buf2,"\n\rGuild Information -  Guild: [%d] -  Flags: [%d].\n\r",
+ 	    k->player.guildinfo.guildnumber, k->player.guildinfo.guildflags);
+-    strcat(buf,buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     sprintf(buf2,"Level [M:%d / C:%d / W:%d / T:%d / K:%d / D:%d / S:%d / R:%d / H:%d / O:%d / B:%d]\n\r",
+ 	    k->player.level[0], k->player.level[1],
+@@ -2271,12 +2282,12 @@
+ 	    k->player.level[8], k->player.level[9],
+ 	    k->player.level[10]);
+ 
+-    strcat(buf, buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     sprintf(buf2,"Align[%d] Guild[%d] GuildLevel[%d]\n\r",
+ 	    GET_ALIGNMENT(k), shown_guild(k), k->guild_level);
+ 
+-    strcat(buf, buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     switch(k->player.hpsystem) {
+      case 0:
+@@ -2291,24 +2302,24 @@
+     }
+ 
+     sprintf(buf2, "Hp System: %s\tMpstate: %i\n\r", buf3, k->player.mpstate);
+-    strcat(buf, buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     sprintf(buf2,"MaxLevel : %d, Min Level :%d\n\r",
+ 	    k->player.maxlevel,k->player.minlevel);
+ 
+-    strcat(buf,buf2);
++    append_to_string_block(&sb, buf2);
+ 
+-    sprintf(buf+strlen(buf),"Birth : [%ld]secs, Logon[%ld]secs, Played[%d]secs\n\r",
++    add_to_string_block(&sb, "Birth : [%ld]secs, Logon[%ld]secs, Played[%d]secs\n\r",
+ 	    k->player.time.birth,
+ 	    k->player.time.logon,
+ 	    k->player.time.played);
+ 
+-    sprintf(buf+strlen(buf),"Age: [%d] Years,  [%d] Months,  [%d] Days,  [%d] Hours\n\r",
++    add_to_string_block(&sb, "Age: [%d] Years,  [%d] Months,  [%d] Days,  [%d] Hours\n\r",
+ 	    age(k).year, age(k).month, age(k).day, age(k).hours);
+ 
+-    sprintf(buf+strlen(buf),"Height [%d]cm  Weight [%d]pounds \n\r", GET_HEIGHT(k), GET_WEIGHT(k));
++    add_to_string_block(&sb, "Height [%d]cm  Weight [%d]pounds \n\r", GET_HEIGHT(k), GET_WEIGHT(k));
+ 
+-    sprintf(buf+strlen(buf),"Str:[%d/%d]  Int:[%d]  Wis:[%d]  Dex:[%d]  Con:[%d]  Cha:[%d]\n\r",
++    add_to_string_block(&sb, "Str:[%d/%d]  Int:[%d]  Wis:[%d]  Dex:[%d]  Con:[%d]  Cha:[%d]\n\r",
+ 	    GET_STR(k), GET_ADD(k),
+ 	    GET_INT(k),
+ 	    GET_WIS(k),
+@@ -2316,12 +2327,12 @@
+ 	    GET_CON(k),
+ 	    GET_CHA(k));
+ 
+-    sprintf(buf+strlen(buf),"Mana p.:[%d/%d+%d]  Hit p.:[%d/%d+%d]  Move p.:[%d/%d+%d]\n\r",
++    add_to_string_block(&sb, "Mana p.:[%d/%d+%d]  Hit p.:[%d/%d+%d]  Move p.:[%d/%d+%d]\n\r",
+ 	    GET_MANA(k),mana_limit(k),mana_gain(k),
+ 	    GET_HIT(k),hit_limit(k),hit_gain(k),
+ 	    GET_MOVE(k),move_limit(k),move_gain(k) );
+ 
+-    sprintf(buf+strlen(buf),"AC:[%d/10]  Coins: [%d]  Exp: [%lld]  Hitroll: [%d]  Damroll: [%d]\n\r",
++    add_to_string_block(&sb, "AC:[%d/10]  Coins: [%d]  Exp: [%lld]  Hitroll: [%d]  Damroll: [%d]\n\r",
+ 	    GET_AC(k),
+ 	    GET_GOLD(k),
+ 	    GET_EXP(k),
+@@ -2329,135 +2340,137 @@
+ 	    k->points.damroll );
+ 
+     sprinttype(GET_POS(k),position_types,buf2);
+-    sprintf(buf+strlen(buf),"Position: %s, Fighting: %s",buf2,
++    add_to_string_block(&sb, "Position: %s, Fighting: %s",buf2,
+ 	    ((k->specials.fighting) ? GET_NAME(k->specials.fighting) : "Nobody") );
+     if (k->desc) {
+       sprinttype(k->desc->connected,connected_types,buf2);
+-      strcat(buf,", Connected: ");
+-      strcat(buf,buf2);
++      append_to_string_block(&sb, ", Connected: ");
++      append_to_string_block(&sb, buf2);
+     }
+-    strcat(buf,"\n\r");
++    append_to_string_block(&sb, "\n\r");
+ 
+-    strcat(buf,"Default position: ");
++    append_to_string_block(&sb, "Default position: ");
+     sprinttype((k->specials.default_pos),position_types,buf2);
+-    strcat(buf, buf2);
+-    strcat(buf,"\n\rNPC flags: ");
++    append_to_string_block(&sb, buf2);
++    append_to_string_block(&sb, "\n\rNPC flags: ");
+     sprintbit(k->specials.mob_act,action_bits,buf2);
+-    strcat(buf, buf2);
+-    strcat(buf,"\n\rPC flags: ");
++    append_to_string_block(&sb, buf2);
++    append_to_string_block(&sb, "\n\rPC flags: ");
+     sprintbit(k->specials.flags,player_bits,buf2);
+-    strcat(buf, buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     sprintf(buf2,"\n\rTimer [%d] \n\r", k->specials.timer);
+-    strcat(buf, buf2);
++    append_to_string_block(&sb, buf2);
+ 
+-    sprintf(buf+strlen(buf),"Wimpy Value: %d \n\r", GET_WIMPY(k));
++    add_to_string_block(&sb, "Wimpy Value: %d \n\r", GET_WIMPY(k));
+ 
+     if (IS_MOB(k)) {
+-      strcat(buf, "\n\rMobile Special procedure : ");
+-      strcat(buf, (mob_index[k->nr].func ? "Exists\n\r" : "None\n\r"));
++      append_to_string_block(&sb, "\n\rMobile Special procedure : ");
++      append_to_string_block(&sb, (mob_index[k->nr].func ? "Exists\n\r" : "None\n\r"));
+     }
+ 
+-    sprintf(buf+strlen(buf), "Bare Hand Damage %dd%d.\n\r",
++    add_to_string_block(&sb, "Bare Hand Damage %dd%d.\n\r",
+ 	    k->specials.damnodice, k->specials.damsizedice);
+ 
+-    sprintf(buf+strlen(buf),"Carried weight: %d   Carried items: %d\n\r",
++    add_to_string_block(&sb, "Carried weight: %d   Carried items: %d\n\r",
+ 	    IS_CARRYING_W(k),
+ 	    IS_CARRYING_N(k) );
+ 
+     for(i=0,j=k->carrying;j;j=j->next_content,i++);
+-    sprintf(buf+strlen(buf),"Items in inventory: %d, ",i);
++    add_to_string_block(&sb, "Items in inventory: %d, ",i);
+ 
+     for(i=0,i2=0;i<MAX_WEAR;i++)
+       if (k->equipment[i]) i2++;
+     sprintf(buf2,"Items in equipment: %d\n\r", i2);
+-    strcat(buf,buf2);
++    append_to_string_block(&sb, buf2);
+ 
+     if (!IS_NPC(k)) {
+-      sprintf(buf+strlen(buf), "Money in bank: %d.         ", GET_BANK(k));
+-      sprintf(buf+strlen(buf), "Practices left: %d.\n\r",k->specials.spells_to_learn);
++      add_to_string_block(&sb, "Money in bank: %d.         ", GET_BANK(k));
++      add_to_string_block(&sb, "Practices left: %d.\n\r",k->specials.spells_to_learn);
+     }
+ 
+-    sprintf(buf+strlen(buf),"Apply saving throws: [%d] [%d] [%d] [%d] [%d]\n\r",
++    add_to_string_block(&sb, "Apply saving throws: [%d] [%d] [%d] [%d] [%d]\n\r",
+ 	    k->specials.apply_saving_throw[0],
+ 	    k->specials.apply_saving_throw[1],
+ 	    k->specials.apply_saving_throw[2],
+ 	    k->specials.apply_saving_throw[3],
+ 	    k->specials.apply_saving_throw[4]);
+ 
+-    sprintf(buf+strlen(buf), "Thirst: %d, Hunger: %d, Drunk: %d\n\r",
++    add_to_string_block(&sb, "Thirst: %d, Hunger: %d, Drunk: %d\n\r",
+ 	    k->specials.conditions[THIRST],
+ 	    k->specials.conditions[FULL],
+ 	    k->specials.conditions[DRUNK]);
+ 
+-    sprintf(buf+strlen(buf), "Master is '%s'\n\r",
++    add_to_string_block(&sb, "Master is '%s'\n\r",
+ 	    ((k->master) ? GET_NAME(k->master) : "NOBODY"));
+-    strcat(buf,"Followers are:\n\r");
++    append_to_string_block(&sb, "Followers are:\n\r");
+     for(fol=k->followers; fol; fol = fol->next) {
+       /* This is a security leak, but o well -- PAC */
+-      strcat(buf,GET_NAME(fol->follower));
+-      strcat(buf,"\n\r");
++      append_to_string_block(&sb, GET_NAME(fol->follower));
++      append_to_string_block(&sb, "\n\r");
+     }
+ 
+     if(k->player.vars) {
+-       strcat(buf, "Variables are:\n\r");
++       append_to_string_block(&sb, "Variables are:\n\r");
+        for(vtmp=k->player.vars;vtmp;vtmp=vtmp->next) {
+ 	  switch(vtmp->type) {
+ 	   case -1:
+-	     sprintf(buf+strlen(buf), "  %-10s: -NULL-",vtmp->name);
++	     add_to_string_block(&sb, "  %-10s: -NULL-",vtmp->name);
+ 	     break;
+ 	   case 0:
+-	     sprintf(buf+strlen(buf),"  %-10s: %ld",vtmp->name,vtmp->Value());
++	     add_to_string_block(&sb, "  %-10s: %ld",vtmp->name,vtmp->Value());
+ 	     break;
+ 	   case 1:
+-	     sprintf(buf+strlen(buf),"  %-10s: %s",vtmp->name,vtmp->CValue());
++	     add_to_string_block(&sb, "  %-10s: %s",vtmp->name,vtmp->CValue());
+ 	     break;
+ 	   case 2:
+-	     sprintf(buf+strlen(buf),"  %-10s: (char)%lx",vtmp->name,vtmp->Value());
++	     add_to_string_block(&sb, "  %-10s: (char)%lx",vtmp->name,vtmp->Value());
+ 	     break;
+ 	   case 3:
+-	     sprintf(buf+strlen(buf),"  %-10s: (obj)%lx",vtmp->name,vtmp->Value());
++	     add_to_string_block(&sb, "  %-10s: (obj)%lx",vtmp->name,vtmp->Value());
+ 	     break;
+ 	   case 4:
+-	     sprintf(buf+strlen(buf),"  %-10s: (room)%lx",vtmp->name,vtmp->Value());
++	     add_to_string_block(&sb, "  %-10s: (room)%lx",vtmp->name,vtmp->Value());
+ 	     break;
+ 	  }
+-	  strcat(buf, "\n\r");
++	  append_to_string_block(&sb, "\n\r");
+        }
+     }
+ 
+     /* immunities */
+-    strcat(buf,"Immune to:");
+-    sprintbit(k->M_immune, immunity_names, buf+strlen(buf));
+-    strcat(buf,"\n\r");
++    append_to_string_block(&sb, "Immune to:");
++    add_bits(&sb, k->M_immune, immunity_names);
++    append_to_string_block(&sb, "\n\r");
+     /* resistances */
+-    strcat(buf,"Resistant to:");
+-    sprintbit(k->immune, immunity_names, buf+strlen(buf));
+-    strcat(buf,"\n\r");
++    append_to_string_block(&sb, "Resistant to:");
++    add_bits(&sb, k->immune, immunity_names);
++    append_to_string_block(&sb, "\n\r");
+     /* Susceptible */
+-    strcat(buf,"Susceptible to:");
+-    sprintbit(k->susc, immunity_names, buf+strlen(buf));
+-    strcat(buf,"\n\r");
++    append_to_string_block(&sb, "Susceptible to:");
++    add_bits(&sb, k->susc, immunity_names);
++    append_to_string_block(&sb, "\n\r");
+     /*  race, action pointer */
+-    strcat(buf,"Race: ");
+-    sprinttype((k->race),RaceName,buf+strlen(buf));
+-    sprintf(buf+strlen(buf), "  Action pointer: %d\n\r", (int)k->act_ptr);
++    append_to_string_block(&sb, "Race: ");
++    sprinttype((k->race),RaceName,buf2);
++    append_to_string_block(&sb, buf2);
++    add_to_string_block(&sb, "  Action pointer: %d\n\r", (int)k->act_ptr);
+ 
+     /* Showing the bitvector */
+-    strcat(buf,"Affected by:\n\r ");
+-    sprintbit(AFF_FLAGS(k),affected_bits,buf+strlen(buf));
+-    strcat(buf, "\n\r And:  ");
+-    sprintbit(AFF2_FLAGS(k),affected2_bits, buf+strlen(buf));
+-    strcat(buf, "\n\r");
++    append_to_string_block(&sb, "Affected by:\n\r ");
++    add_bits(&sb, AFF_FLAGS(k),affected_bits);
++    append_to_string_block(&sb, "\n\r And:  ");
++    add_bits(&sb, AFF2_FLAGS(k),affected2_bits);
++    append_to_string_block(&sb, "\n\r");
+ 
+     /* Routine to show what spells a char is affected by */
+     if (k->affected) {
+-      strcat(buf,"\n\rAffecting Spells/Skills:\n\r------------------------\n\r");
++      append_to_string_block(&sb, "\n\rAffecting Spells/Skills:\n\r------------------------\n\r");
+       for(aff = k->affected; aff; aff = aff->next) {
+-	if (IS_SET(spell_by_number(aff->type)->targets, TAR_SKILL))
+-	  sprintf(buf+strlen(buf), "Skill : '%s'\n\r", spell_name(aff->type));
++	if (spell_by_number(aff->type) &&
++	    IS_SET(spell_by_number(aff->type)->targets, TAR_SKILL))
++	  add_to_string_block(&sb, "Skill : '%s'\n\r", spell_name(aff->type));
+ 	else
+-	  sprintf(buf+strlen(buf), "Spell : '%s'\n\r", spell_name(aff->type));
++	  add_to_string_block(&sb, "Spell : '%s'\n\r", spell_name(aff->type));
+ 	switch(aff->location)
+ 	{
+ 	case APPLY_NONE:
+@@ -2467,98 +2480,98 @@
+ 	case APPLY_SUSC:
+ 	case APPLY_M_IMMUNE:
+ 	  sprintbit(aff->modifier, immunity_names, buf2);
+-	  sprintf(buf+strlen(buf),"     %s to %s\n\r",
++	  add_to_string_block(&sb, "     %s to %s\n\r",
+ 		  apply_types[(int)aff->location], buf2);
+ 	  break;
+ 
+ 	default:
+-	  sprintf(buf+strlen(buf),"     Modifies %s by %ld points\n\r",
++	  add_to_string_block(&sb, "     Modifies %s by %ld points\n\r",
+ 		  apply_types[(int)aff->location], aff->modifier);
+ 	  break;
+ 	}
+ 	if(aff->bitvector)
+ 	{
+-	  strcat(buf,"     Bits Set: ");
+-	  sprintbit(aff->bitvector,affected_bits,buf+strlen(buf));
+-	  strcat(buf,"\n\r");
++	  append_to_string_block(&sb, "     Bits Set: ");
++	  add_bits(&sb, aff->bitvector,affected_bits);
++	  append_to_string_block(&sb, "\n\r");
+ 	}
+ 	if(aff->mana_cost)
+-	  sprintf(buf+strlen(buf),"     Mana: %d  Caster: %s\n\r",
++	  add_to_string_block(&sb, "     Mana: %d  Caster: %s\n\r",
+ 		  aff->mana_cost,
+ 		  aff->caster ? GET_NAME(aff->caster)
+ 		  : "disconnected...");
+ 	else
+-	  sprintf(buf+strlen(buf),"     Expires in %d hours\n\r",
++	  add_to_string_block(&sb, "     Expires in %d hours\n\r",
+ 		  aff->duration);
+-	sprintf(buf+strlen(buf), "     Save Bonus: %d\n\r",
++	add_to_string_block(&sb, "     Save Bonus: %d\n\r",
+ 		aff->save_bonus);
+       }
+     }
+-    page_string(ch->desc, buf, 1);
++    page_string_block(&sb, ch);
+   }
+   else if ((j=get_obj_vis_world(ch, arg1, &count)))
+   {
+     virt = (j->item_number >= 0) ? obj_index[j->item_number].virt : 0;
+-    sprintf(buf,
++    add_to_string_block(&sb, 
+ 	    "Object name: [%s], R-number: [%d], V-number: [%d] Item type: ",
+ 	    OBJ_NAME(j), j->item_number, virt);
+     sprinttype(GET_ITEM_TYPE(j),item_types,buf2);
+-    strcat(buf,buf2); strcat(buf,"\n\r");
+-    sprintf(buf+strlen(buf), "Short description: %s\n\rLong description:\n\r%s\n\r",
++    append_to_string_block(&sb, buf2); append_to_string_block(&sb, "\n\r");
++    add_to_string_block(&sb, "Short description: %s\n\rLong description:\n\r%s\n\r",
+ 	    (OBJ_SHORT(j) ? OBJ_SHORT(j) : "None"),
+ 	    (OBJ_DESC(j) ? OBJ_DESC(j) : "None") );
+     if(j->ex_description){
+-      strcat(buf, "Extra description keyword(s):\n\r----------\n\r");
++      append_to_string_block(&sb, "Extra description keyword(s):\n\r----------\n\r");
+       for (desc = j->ex_description; desc; desc = desc->next) {
+-	strcat(buf, desc->keyword);
+-	strcat(buf, "\n\r");
++	append_to_string_block(&sb, desc->keyword);
++	append_to_string_block(&sb, "\n\r");
+       }
+-      strcat(buf, "----------\n\r");
++      append_to_string_block(&sb, "----------\n\r");
+     } else {
+-      strcat(buf,"Extra description keyword(s): None\n\r");
++      append_to_string_block(&sb, "Extra description keyword(s): None\n\r");
+     }
+ 
+-    strcat(buf,"Can be worn on :");
+-    sprintbit(j->obj_flags.wear_flags,wear_bits,buf+strlen(buf));
+-    strcat(buf,"\n\r");
++    append_to_string_block(&sb, "Can be worn on :");
++    add_bits(&sb, j->obj_flags.wear_flags,wear_bits);
++    append_to_string_block(&sb, "\n\r");
+ 
+-    strcat(buf,"Extra flags: ");
++    append_to_string_block(&sb, "Extra flags: ");
+     if (IS_PURE_ITEM(j))
+-      sprintbit(j->obj_flags.extra_flags,extra_bits_pure,buf+strlen(buf));
++      add_bits(&sb, j->obj_flags.extra_flags,extra_bits_pure);
+     else
+-      sprintbit(j->obj_flags.extra_flags,extra_bits,buf+strlen(buf));
+-    strcat(buf,"\n\r");
++      add_bits(&sb, j->obj_flags.extra_flags,extra_bits);
++    append_to_string_block(&sb, "\n\r");
+ 
+-    sprintf(buf+strlen(buf),
++    add_to_string_block(&sb, 
+ 	    "Weight: %d, Value: %d, Cost/day: %d, Timer: %d, CWeight: %d\n\r",
+ 	    j->obj_flags.weight,j->obj_flags.cost,
+ 	    j->obj_flags.cost_per_day,  j->obj_flags.timer,
+ 	    j->obj_flags.cont_weight);
+-    sprintf(buf+strlen(buf),
++    add_to_string_block(&sb, 
+ 	    "Level: %ld, Durability: %ld, Encumbrance: %ld\n\r",
+ 	    j->obj_flags.level, j->obj_flags.durability,
+ 	    j->obj_flags.encumbrance);
+ 
+-    strcat(buf,"In room: ");
++    append_to_string_block(&sb, "In room: ");
+     if (j->in_room == NOWHERE)
+-      strcat(buf,"Nowhere");
++      append_to_string_block(&sb, "Nowhere");
+     else {
+       sprintf(buf2,"%ld",j->in_room);
+-      strcat(buf,buf2);
++      append_to_string_block(&sb, buf2);
+     }
+-    strcat(buf," ,In object: ");
+-    strcat(buf, (!j->in_obj ? "None" : fname(OBJ_NAME(j->in_obj))));
++    append_to_string_block(&sb, " ,In object: ");
++    append_to_string_block(&sb, (!j->in_obj ? "None" : fname(OBJ_NAME(j->in_obj))));
+ 
+     switch (j->obj_flags.type_flag) {
+     case ITEM_LIGHT :
+-      sprintf(buf+strlen(buf), "Colour : [%d]\n\rType : [%d]\n\rHours : [%d]",
++      add_to_string_block(&sb, "Colour : [%d]\n\rType : [%d]\n\rHours : [%d]",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2]);
+       break;
+     case ITEM_SCROLL :
+     case ITEM_POTION :
+-      sprintf(buf+strlen(buf), "Level: %d  Spells : %s, %s, %s",
++      add_to_string_block(&sb, "Level: %d  Spells : %s, %s, %s",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1] > 1
+ 	      ? spell_name(j->obj_flags.value[1]) : "none",
+@@ -2569,48 +2582,48 @@
+       break;
+     case ITEM_WAND :
+     case ITEM_STAFF :
+-      sprintf(buf+strlen(buf), "Level: %d\n\rSpell : %s\n\rCharges: %d/%d",
++      add_to_string_block(&sb, "Level: %d\n\rSpell : %s\n\rCharges: %d/%d",
+ 	      j->obj_flags.value[0],
+ 	      spell_name(j->obj_flags.value[3]),
+ 	      j->obj_flags.value[2],
+ 	      j->obj_flags.value[1]);
+       break;
+     case ITEM_WEAPON :
+-      sprintf(buf+strlen(buf), "Tohit : %d\n\rDamage: %dD%d\n\rType : %d",
++      add_to_string_block(&sb, "Tohit : %d\n\rDamage: %dD%d\n\rType : %d",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2],
+ 	      j->obj_flags.value[3]);
+       break;
+     case ITEM_FIREWEAPON :
+-      sprintf(buf, "Strength to draw: %d\n\rTohit: %d\n\rMax range/Todam: %d\n\rType: %d",
++      add_to_string_block(&sb, "Strength to draw: %d\n\rTohit: %d\n\rMax range/Todam: %d\n\rType: %d",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2],
+ 	      j->obj_flags.value[3]);
+       break;
+     case ITEM_MISSILE :
+-      sprintf(buf+strlen(buf), "Percentage chance of breaking: %d\n\rTodam: %dD%d\n\rType: %d",
++      add_to_string_block(&sb, "Percentage chance of breaking: %d\n\rTodam: %dD%d\n\rType: %d",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2],
+ 	      j->obj_flags.value[3]);
+       break;
+     case ITEM_ARMOR :
+-      sprintf(buf+strlen(buf), "AC-apply : [%d]\n\rFull Strength : [%d]",
++      add_to_string_block(&sb, "AC-apply : [%d]\n\rFull Strength : [%d]",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1]);
+ 
+       break;
+     case ITEM_TRAP :
+-      sprintf(buf+strlen(buf), "effect flags: %d, att type: %d, damage level: %d, charges: %d",
++      add_to_string_block(&sb, "effect flags: %d, att type: %d, damage level: %d, charges: %d",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2],
+ 	      j->obj_flags.value[3]);
+       break;
+     case ITEM_CONTAINER :
+-      sprintf(buf+strlen(buf), "Max-contains : %d\n\rLocktype : %d\n\rKey: %d\n\rCorpse : %s",
++      add_to_string_block(&sb, "Max-contains : %d\n\rLocktype : %d\n\rKey: %d\n\rCorpse : %s",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2],
+@@ -2618,7 +2631,7 @@
+       break;
+     case ITEM_DRINKCON :
+       sprinttype(j->obj_flags.value[2],drinks,buf2);
+-      sprintf(buf+strlen(buf),
++      add_to_string_block(&sb, 
+ 	      "Max-contains : %d\n\rContains : %d\n\rPoisoned : %d\n\rLiquid: %s",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+@@ -2626,27 +2639,27 @@
+ 	      buf2);
+       break;
+     case ITEM_NOTE :
+-      sprintf(buf+strlen(buf), "Tongue : %d",
++      add_to_string_block(&sb, "Tongue : %d",
+ 	      j->obj_flags.value[0]);
+       break;
+     case ITEM_KEY :
+-      sprintf(buf+strlen(buf), "Keytype : %d",
++      add_to_string_block(&sb, "Keytype : %d",
+ 	      j->obj_flags.value[0]);
+       break;
+     case ITEM_FOOD :
+-      sprintf(buf+strlen(buf), "Makes full : %d\n\rPoisoned : %d",
++      add_to_string_block(&sb, "Makes full : %d\n\rPoisoned : %d",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[3]);
+       break;
+     case ITEM_SPELLBOOK :
+-      sprintf(buf+strlen(buf), "\n\rSpell 1: %d\n\rSpell 2: %d\n\rSpell 3: %d\n\rSpell 4: %d\n\r",
++      add_to_string_block(&sb, "\n\rSpell 1: %d\n\rSpell 2: %d\n\rSpell 3: %d\n\rSpell 4: %d\n\r",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2],
+ 	      j->obj_flags.value[3]);
+       break;
+     default:
+-      sprintf(buf+strlen(buf),"Values 0-3 : [%d] [%d] [%d] [%d]",
++      add_to_string_block(&sb, "Values 0-3 : [%d] [%d] [%d] [%d]",
+ 	      j->obj_flags.value[0],
+ 	      j->obj_flags.value[1],
+ 	      j->obj_flags.value[2],
+@@ -2654,43 +2667,43 @@
+       break;
+     }
+ 
+-    strcat(buf,"\n\rEquipment Status: ");
++    append_to_string_block(&sb, "\n\rEquipment Status: ");
+     if (!j->carried_by)
+-      strcat(buf,"NONE");
++      append_to_string_block(&sb, "NONE");
+     else {
+       found = FALSE;
+       for (i=0;i < MAX_WEAR;i++) {
+ 	if (j->carried_by->equipment[i] == j) {
+ 	  sprinttype(i,equipment_types,buf2);
+-	  strcat(buf,buf2);
++	  append_to_string_block(&sb, buf2);
+ 	  found = TRUE;
+ 	}
+       }
+       if (!found)
+-	strcat(buf,"Inventory");
++	append_to_string_block(&sb, "Inventory");
+     }
+ 
+-    strcat(buf, "\n\rSpecial procedure : ");
++    append_to_string_block(&sb, "\n\rSpecial procedure : ");
+     if (j->item_number >= 0)
+-      strcat(buf, (obj_index[j->item_number].func ? "exists\n\r" : "No\n\r"));
++      append_to_string_block(&sb, (obj_index[j->item_number].func ? "exists\n\r" : "No\n\r"));
+     else
+-      strcat(buf, "No\n\r");
++      append_to_string_block(&sb, "No\n\r");
+ 
+-    strcat(buf, "Contains :\n\r");
++    append_to_string_block(&sb, "Contains :\n\r");
+     found = FALSE;
+     for(j2=j->contains;j2;j2 = j2->next_content) {
+-      strcat(buf,fname(OBJ_NAME(j2)));
+-      strcat(buf,"\n\r");
++      append_to_string_block(&sb, fname(OBJ_NAME(j2)));
++      append_to_string_block(&sb, "\n\r");
+       found = TRUE;
+     }
+     if (!found)
+-      strcat(buf,"Contains : Nothing\n\r");
++      append_to_string_block(&sb, "Contains : Nothing\n\r");
+ 
+     found = FALSE;
+     for(at = j->affected, i=0 ; i<MAX_OBJ_AFFECT ; at++, i++) {
+       if((at->location != APPLY_NONE) && (at->modifier != 0)) {
+ 	if (!found) {
+-	  strcat(buf,"Can affect char:\n\r");
++	  append_to_string_block(&sb, "Can affect char:\n\r");
+ 	  found = TRUE;
+ 	}
+ 
+@@ -2700,14 +2713,14 @@
+ 	case APPLY_SPELL:
+ 	  {
+ 	    sprintbit(at->modifier, affected_bits, buf3);
+-	    sprintf(buf+strlen(buf), "    Affects : %s By %s\n\r", buf2, buf3);
++	    add_to_string_block(&sb, "    Affects : %s By %s\n\r", buf2, buf3);
+ 	  }
+ 	  break;
+ 
+ 	case APPLY_SPELL2:
+ 	  {
+ 	    sprintbit(at->modifier, affected2_bits, buf3);
+-	    sprintf(buf+strlen(buf), "    Affects : %s By %s\n\r", buf2, buf3);
++	    add_to_string_block(&sb, "    Affects : %s By %s\n\r", buf2, buf3);
+ 	  }
+ 	  break;
+ 
+@@ -2715,7 +2728,7 @@
+ 	case APPLY_EAT_SPELL:
+ 	case APPLY_BOOK_SPELL:
+ 	  {
+-	    sprintf(buf+strlen(buf), "    Affects : %s By %s\n\r", buf2,
++	    add_to_string_block(&sb, "    Affects : %s By %s\n\r", buf2,
+ 		    spell_name(at->modifier));
+ 	  }
+ 	  break;
+@@ -2725,21 +2738,22 @@
+ 	case APPLY_SUSC:
+ 	  {
+ 	    sprintbit(at->modifier, immunity_names, buf3);
+-	    sprintf(buf+strlen(buf), "    Affects : %s By %s\n\r", buf2, buf3);
++	    add_to_string_block(&sb, "    Affects : %s By %s\n\r", buf2, buf3);
+ 	  }
+ 	  break;
+ 
+ 	default:
+-	  sprintf(buf+strlen(buf), "    Affects : %s By %ld\n\r", buf2,at->modifier);
++	  add_to_string_block(&sb, "    Affects : %s By %ld\n\r", buf2,at->modifier);
+ 	}
+       }
+     }
+-    page_string(ch->desc, buf, 1);
++    page_string_block(&sb, ch);
+   }
+   else
+   {
+     send_to_char("No mobile or object by that name in the world\n\r", ch);
+   }
++  destroy_string_block(&sb);
+ }
+ 
+ 
+diff --git a/src/sblock.c b/src/sblock.c
+--- a/src/sblock.c
++++ b/src/sblock.c
+@@ -5,6 +5,8 @@
+ #endif
+ 
+ #include <string.h>
++#include <stdarg.h>
++#include <stdio.h>
+ 
+ #include "structs.h"
+ #include "utils.h"
+@@ -19,18 +21,38 @@
+     *sb->data = '\0';
+ }
+ 
+-void append_to_string_block(struct string_block *sb, const char *str)
++/* Room for LEN bytes in all. */
++static void grow_string_block(struct string_block *sb, int len)
+ {
+-  int	len;
+-  len = strlen(sb->data) + strlen(str) + 1;
+   if (len > sb->size) {
+     if ( len > (sb->size*=2))
+       sb->size = len;
+     RECREATE(sb->data, char, sb->size);
+   }
++}
++
++void append_to_string_block(struct string_block *sb, const char *str)
++{
++  grow_string_block(sb, strlen(sb->data) + strlen(str) + 1);
+   strcat(sb->data, str);
+ }
+ 
++void add_to_string_block(struct string_block *sb, const char *format, ...)
++{
++  int	had = strlen(sb->data), more;
++  va_list args;
++
++  va_start(args, format);
++  more = vsnprintf(NULL, 0, format, args);
++  va_end(args);
++  if (more < 0)
++    return;
++  grow_string_block(sb, had + more + 1);
++  va_start(args, format);
++  vsnprintf(sb->data + had, more + 1, format, args);
++  va_end(args);
++}
++
+ void page_string_block(struct string_block *sb, struct char_data *ch)
+ {
+   page_string(ch->desc, sb->data, 1);
+diff --git a/src/sblock.h b/src/sblock.h
+--- a/src/sblock.h
++++ b/src/sblock.h
+@@ -1,6 +1,9 @@
+ /* string blocks */
+ void init_string_block(struct string_block* sb);
+ void append_to_string_block(struct string_block* sb, const char* str);
++/* Adds whatever the format makes, however long it is. A list is made with this. */
++void add_to_string_block(struct string_block* sb, const char* format, ...)
++    __attribute__((format(printf, 2, 3)));
+ // min -- void page_string_block(struct string_block* sb, struct char_data* ch);
+ void destroy_string_block(struct string_block* sb);
+ 

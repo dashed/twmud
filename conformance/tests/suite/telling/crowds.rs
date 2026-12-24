@@ -44,6 +44,26 @@ fn assert_lists_all_but(missing: &[usize], many: usize, list: &str) {
     }
 }
 
+#[test]
+fn everybody_fits_into_users() {
+    let mut server = Server::new(program());
+    // More than the 256 for which it had room.
+    let many = 300;
+    let mut scene = crowd(many);
+    // One who has not said yet who they are.
+    scene.connections.push(None);
+    server.lay_out(&scene);
+    let list = read(&mut server, "users", "", 0);
+    assert_lists_all_but(&[], many, &list);
+    assert_eq!(list.matches("[UNKNOWN]").count(), 1);
+    assert_eq!(
+        list.lines().filter(|line| line.contains("] ")).count(),
+        many + 1
+    );
+    let list = read(&mut server, "users", " Number299", 0);
+    assert_eq!(list.matches("Number").count(), 1);
+}
+
 /// For each god whom they do not see, whoever asked read the line of the player before once more, or
 /// what happened to be in memory if there was none.
 #[test]

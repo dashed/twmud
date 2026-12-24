@@ -109,3 +109,33 @@ fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
     assert!(read.contains("one line more"), "{read:?}");
     game.end();
 }
+
+/// `stat` had room for 16,384 letters. And it left out what a room is called, and where it is.
+#[test]
+fn a_room_full_of_things_is_shown_whole() {
+    let mut game = Game::start(Build::Normal);
+    let god = god(&mut game);
+    let text = game.types(god, "stat room").text();
+    for part in [
+        "Room name: ",
+        "Sector type : ",
+        "Special procedure : No",
+        "Room flags: ",
+    ] {
+        assert_eq!(text.matches(part).count(), 1, "{part} in {text}");
+    }
+    for _ in 0..400 {
+        game.see("give zorbane 10938");
+    }
+    // They read no more pages of the first, and then drop everything.
+    for line in ["q", "drop all"] {
+        game.types(god, line);
+    }
+    let mut text = game.types(god, "stat room").text();
+    for _ in 0..40 {
+        text += &game.types(god, "").text();
+    }
+    let boots = "gload boots spirit travel traveller travellers";
+    assert_eq!(text.matches(boots).count(), 400);
+    game.end();
+}

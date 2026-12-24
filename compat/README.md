@@ -30,14 +30,13 @@ committed; with the patches applied some of them move by a few lines.
   So a zone can bring a limited item that somebody who is away has too. The
   option `-p` reads every save at the start to count them, and `tw` does not
   use it: the zones would lack what somebody has who may never come back.
-- **`stat` on a missile weapon loses its header.** For `ITEM_FIREWEAPON`,
-  `act.wizard.c:2567` writes with `sprintf(buf, ...)` where every other item
-  type appends, so a god's `stat` of a bow shows only its four values, without
-  the name, flags and the rest. `identify` is not affected.
 - **`do_dir`** (`act.wizard.c:715-740`) runs `ls` with `popen` on a hard-coded
   directory of the old host and appends the output to a 2,400-byte buffer with
   `strcat`. No command reaches it: its entry in `cmdtab.c:539` is commented
   out.
+- **The answers of a monster are not in the server** (`mobile_ui.c`). The file
+  is in no list of what is linked, and does not compile. Its list of answers has
+  room for 4,096 letters and no check.
 - **`purge room 3005` says "Ok." and purges nothing.** The cause is known from
   reading only: `do_purge` (`act.wizard.c:4357`) gives the first and the last
   room as `long`, and `purge_one_room` (`act.wizard.c:4258`) reads them as
