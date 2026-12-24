@@ -33,6 +33,7 @@ pub mod save;
 pub mod saved;
 pub mod server;
 pub mod session;
+pub mod spells;
 pub mod steps;
 pub mod telling;
 pub mod world;

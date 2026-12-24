@@ -1,0 +1,457 @@
+//! What each spell does: `game::spells::working` and the C++ server, through `drive/spells.c`.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use conformance::compile::{Build, driver};
+use conformance::drive::Program;
+use conformance::spells::{Cast, Event, Person, Place, Scene, Seen, against_poison};
+use ephyra::Source;
+use game::class::{Class, Classes};
+use game::effects::change::Change;
+use game::skills::Skill;
+use game::spells::gives::Step;
+use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
+use game::spells::working::{self, Doing};
+use game::world::code::Sector;
+use game::world::flags::AffectFlags;
+
+use crate::{cover, reaches};
+
+fn program() -> &'static Path {
+    static DRIVER: OnceLock<PathBuf> = OnceLock::new();
+    DRIVER.get_or_init(|| driver("spells", Build::Normal))
+}
+
+/// One time in `many`.
+fn rarely(g: &mut Source, many: u32) -> bool {
+    *g.weighted(&[(many - 1, false), (1, true)])
+}
+
+fn classes(g: &mut Source) -> Classes {
+    let mut classes = Classes::default();
+    for _ in 0..*g.weighted(&[(6, 1), (2, 2), (1, 3)]) {
+        let class = *g.pick(&Class::ALL);
+        let level = match g.weighted(&[(4, 0), (2, 1), (1, 2)]) {
+            0 => g.int(1..126),
+            1 => 5 * g.int(1..26),
+            _ => 125,
+        };
+        classes.levels.0[class as usize] = level;
+        classes.set.0 |= 1 << class as u16;
+    }
+    classes
+}
+
+/// Somebody comes to those who are there.
+fn person(g: &mut Source, others: &[Person]) -> Person {
+    let is_first = others.is_empty();
+    let place = match is_first {
+        true => Place::Here,
+        false => *g.weighted(&[(6, Place::Here), (1, Place::Near), (1, Place::Far)]),
+    };
+    let mut affected = AffectFlags::default();
+    if rarely(g, 3) {
+        affected = affected.with(AffectFlags::GROUP);
+    }
+    for flag in [AffectFlags::PARALYSIS, AffectFlags::INVISIBLE] {
+        if rarely(g, 8) {
+            affected = affected.with(flag);
+        }
+    }
+    let someone = |g: &mut Source| (!is_first).then(|| g.int(0..others.len()));
+    let under = [
+        (Skill::Weakness, change(1, -3, 0)),
+        (Skill::Poison, change(52, 7, AffectFlags::POISON.0)),
+        (Skill::Poison, change(1, -2, AffectFlags::POISON.0)),
+        (Skill::Paralyze, change(0, 0, AffectFlags::PARALYSIS.0)),
+    ];
+    let under = match rarely(g, 4) {
+        true => vec![*g.pick(&under)],
+        false => Vec::new(),
+    };
+    Person {
+        place,
+        is_monster: rarely(g, 2),
+        is_god: rarely(g, 10),
+        classes: classes(g),
+        constitution: *g.pick(&[3, 10, 18]),
+        immunity: against_poison(*g.weighted(&[(4, 0), (1, 1), (1, 2), (1, 4), (1, 7)])),
+        saving_throws: [(); 5].map(|()| *g.weighted(&[(3, 0), (1, -20), (1, 20), (1, 5)])),
+        hit_points: match g.weighted(&[(4, 100_000), (2, 1), (2, 300), (1, 0)]) {
+            0 if !is_first => -g.int(0..11),
+            0 => 1,
+            some => *some,
+        },
+        sees_colors: rarely(g, 2),
+        flees: rarely(g, 5),
+        affected,
+        follows: someone(g).filter(|_| rarely(g, 4)),
+        rides: None,
+        fights: None,
+        under: under
+            .into_iter()
+            .map(|(spell, change)| (spell, g.int(0..9), change))
+            .collect(),
+    }
+}
+
+fn change(on: i8, by: i64, flags: u64) -> Change {
+    Change {
+        on,
+        by,
+        flags: flags.cast_signed(),
+    }
+}
+
+/// What each gift of a spell changes, so that somebody can be under it already.
+fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
+    fn all_in(spell: Skill, steps: &[Step], all: &mut Vec<(Skill, Change)>) {
+        for step in steps {
+            match step {
+                Step::Gift(gift) => {
+                    let change = Change {
+                        on: gift.on,
+                        by: 0,
+                        flags: gift.flags,
+                    };
+                    all.push((gift.of.unwrap_or(spell), change));
+                }
+                Step::FromLevel(_, steps)
+                | Step::ForCaster(_, steps)
+                | Step::UnlessDrunk(steps) => {
+                    all_in(spell, steps, all);
+                }
+                Step::Tell(..) | Step::Show(..) | Step::Around { .. } | Step::Poison => (),
+            }
+        }
+    }
+    let mut all = Vec::new();
+    match working::doing(spell) {
+        Some(Doing::Gives(gives)) => all_in(spell, gives.steps, &mut all),
+        // Of the first ward, and of the second.
+        Some(Doing::Wards(ward)) => {
+            all.extend([26, 28].map(|on| (spell, change(on, ward.against.0.into(), 0))));
+        }
+        Some(Doing::ForTheGroup(spell)) => return gifts(spell),
+        Some(Doing::Harms(_)) | None => (),
+    }
+    all
+}
+
+/// Somebody rides or fights another one.
+fn pairs(g: &mut Source, people: &mut [Person]) {
+    for who in 0..people.len() {
+        let others: Vec<usize> = (0..people.len())
+            .filter(|other| *other != who && people[*other].place == people[who].place)
+            .collect();
+        if others.is_empty() {
+            continue;
+        }
+        let mount = *g.pick(&others);
+        let is_free = people
+            .iter()
+            .all(|person| person.rides != Some(mount) && person.rides != Some(who))
+            && people[mount].rides.is_none();
+        if is_free && rarely(g, 8) {
+            people[who].rides = Some(mount);
+        }
+        if rarely(g, 5) {
+            people[who].fights = Some(*g.pick(&others));
+        }
+    }
+}
+
+fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
+    let spell = *g.pick(spells);
+    let mut people = Vec::new();
+    for _ in 0..*g.weighted(&[(1, 1), (3, 2), (3, 3), (2, 5)]) {
+        let one = person(g, &people);
+        people.push(one);
+    }
+    pairs(g, &mut people);
+    let gifts = gifts(spell);
+    for person in &mut people {
+        if !gifts.is_empty() && rarely(g, 4) {
+            let (of, change) = *g.pick(&gifts);
+            person.under.push((of, g.int(0..9), change));
+        }
+    }
+    // Who is followed or ridden, or rides, does not die here: what comes of that is not asked.
+    for who in 0..people.len() {
+        let is_whom = |other: &Person| other.follows == Some(who) || other.rides == Some(who);
+        if people.iter().any(is_whom) || people[who].rides.is_some() {
+            people[who].hit_points = 100_000;
+            people[who].flees = false;
+        }
+    }
+    let source = *g.weighted(&[
+        (5, working::Source::Spell),
+        (1, working::Source::Potion),
+        (2, working::Source::Wand),
+        (2, working::Source::Staff),
+        (1, working::Source::Scroll),
+    ]);
+    // A staff is for nobody in particular.
+    let on = match source {
+        working::Source::Staff => None,
+        _ if rarely(g, 6) => None,
+        _ => Some(g.int(0..people.len())),
+    };
+    let own = people[0].level();
+    let scene = Scene {
+        sector: *g.weighted(&[
+            (4, Sector::Field),
+            (3, Sector::Underwater),
+            (1, Sector::City),
+            (1, Sector::Forest),
+            (1, Sector::Hills),
+            (1, Sector::Mountain),
+            (1, Sector::Desert),
+            (1, Sector::WaterSwim),
+        ]),
+        is_indoors: rarely(g, 5),
+        sky: g.int(0..4),
+        sun: g.int(0..4),
+        is_dark: rarely(g, 8),
+        people,
+    };
+    let cast = Cast {
+        spell,
+        level: if rarely(g, 4) { g.int(1..126) } else { own },
+        source,
+        on,
+        seed: g.int(0..u64::MAX),
+    };
+    (scene, cast)
+}
+
+/// All texts of a spell.
+fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
+    match working::doing(spell) {
+        Some(Doing::Harms(harm)) => read_of_harm(harm),
+        Some(Doing::Gives(gives)) => {
+            let mut texts: Vec<&str> = gives.needs.0.iter().map(|(_, text)| *text).collect();
+            read_in(gives.begins, &mut texts);
+            read_in(gives.in_vain, &mut texts);
+            read_in(gives.saved.map_or(&[], |(_, _, steps)| steps), &mut texts);
+            read_in(gives.steps, &mut texts);
+            texts
+        }
+        Some(Doing::Wards(ward)) => vec![ward.own, ward.others],
+        Some(Doing::ForTheGroup(spell)) => all_that_is_read(spell),
+        None => Vec::new(),
+    }
+}
+
+fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
+    for step in steps {
+        match step {
+            Step::Tell(_, text) | Step::Show(_, text) | Step::Around { text, .. } => {
+                texts.push(text);
+            }
+            Step::FromLevel(_, steps) | Step::ForCaster(_, steps) | Step::UnlessDrunk(steps) => {
+                read_in(steps, texts);
+            }
+            Step::Gift(_) | Step::Poison => (),
+        }
+    }
+}
+
+fn read_of_harm(harm: &'static Harm) -> Vec<&'static str> {
+    let mut texts: Vec<&str> = Vec::new();
+    let both = |sight: Sight| [sight.here, sight.near];
+    let needs = match harm {
+        Harm::Bolts(bolts) => {
+            if let Some(misses) = &bolts.misses {
+                let Misses {
+                    caster,
+                    others,
+                    victim,
+                    ..
+                } = misses;
+                texts.extend([caster, others, victim]);
+            }
+            match bolts.in_water {
+                InWater::Same => (),
+                InWater::Weaker { caster, others } => texts.extend([caster, others]),
+                InWater::Spreads { seen, .. } | InWater::SpreadsAtOnce { seen, .. } => {
+                    texts.extend(both(seen));
+                }
+            }
+            bolts.needs
+        }
+        Harm::Touch(touch) => {
+            texts.extend(touch.begins.iter().flat_map(|(others, own)| [others, own]));
+            touch.needs
+        }
+        Harm::Storm(storm) => {
+            texts.extend(both(storm.seen));
+            texts.extend(storm.in_water.into_iter().flat_map(both));
+            storm.needs
+        }
+    };
+    texts.extend(needs.0.iter().map(|(_, text)| *text));
+    texts
+}
+
+/// Those that hurt: who is hurt, how much and in which order, who reads what, and what is drawn for
+/// it. Each text of each spell comes up: the rarest once in about 800 cases.
+#[test]
+fn spells_hurt_as_in_the_server() {
+    const CASES: usize = 8_000;
+    let spells: Vec<Skill> = (Skill::ALL.iter().copied())
+        .filter(|spell| harm::of(*spell).is_some())
+        .collect();
+    agree(CASES, &spells, &["dies", "lies dying"], |_, _| ());
+}
+
+/// Whom a storm hits gets cold, is thrown down or poisoned, and the poison may paralyse them. It
+/// lifts nobody who lies there dying of the same storm: before compat/0175 the wind did.
+#[test]
+fn a_storm_leaves_what_it_leaves_in_the_server() {
+    let spells = [Skill::IceStorm, Skill::WindStorm, Skill::PoisonGas];
+    let outcomes = [
+        "cold",
+        "thrown down",
+        "thrown down, dying",
+        "poisoned",
+        "stiff",
+    ];
+    agree(4_000, &spells, &outcomes, |g, scene| {
+        for person in &mut scene.people {
+            if rarely(g, 2) {
+                person.saving_throws = [20; 5];
+                person.immunity = against_poison(0);
+                person.constitution = 3;
+            }
+        }
+    });
+}
+
+/// Those that put somebody under something, for one or for a whole group: what it changes, how
+/// long it lasts and who pays, whether it comes to what is there already, who saves themselves,
+/// who begins a fight, and what is read.
+#[test]
+fn spells_give_what_they_give_in_the_server() {
+    let spells: Vec<Skill> = (Skill::ALL.iter().copied())
+        .filter(|spell| match working::doing(*spell) {
+            Some(Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_)) => true,
+            Some(Doing::Harms(_)) | None => false,
+        })
+        .collect();
+    let outcomes = ["given", "a fight", "nothing read"];
+    agree(12_000, &spells, &outcomes, |_, _| ());
+}
+
+/// Each of the spells does the same on both sides in scenes that are changed like this, and somebody
+/// reads each of its texts.
+fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Source, &mut Scene)) {
+    let mut server = Program::new(program());
+    let mut texts = BTreeMap::new();
+    for spell in spells {
+        texts.extend(
+            all_that_is_read(*spell)
+                .into_iter()
+                .map(|text| ((*spell, text), 0)),
+        );
+    }
+    let mut done = 0;
+    let all = spells.to_vec();
+    let scenes = move |g: &mut Source| {
+        let (mut scene, cast) = scene(g, &all);
+        change(g, &mut scene);
+        (scene, cast, rarely(g, 4).then(|| g.int(0..11)))
+    };
+    reaches(
+        outcomes,
+        cases as u64,
+        scenes,
+        |(mut scene, cast, wound)| {
+            let (mut theirs, mut said) = scene.server(&mut server, &cast);
+            if let Some(wound) = wound
+                && let Some((who, points)) = first_hurt(&theirs)
+            {
+                // The same once more, and now the first blow leaves them dying: what comes after it has
+                // to do with somebody who is down.
+                scene.people[who].hit_points = points - wound;
+                (theirs, said) = scene.server(&mut server, &cast);
+            }
+            for outcome in noted(&theirs, &said, &cast, &mut texts) {
+                if outcomes.contains(&outcome) {
+                    cover(true, outcome);
+                }
+            }
+            done += 1;
+            let may_fight = scene.enter(&mut server);
+            assert_eq!(scene.ours(&cast, may_fight), theirs);
+        },
+    );
+    let rare: Vec<_> = texts.iter().filter(|(_, times)| **times == 0).collect();
+    assert!(done < cases || rare.is_empty(), "nobody read {rare:?}");
+}
+
+/// Who is hurt first, and how badly.
+fn first_hurt(seen: &Seen) -> Option<(usize, i32)> {
+    seen.events.iter().find_map(|event| match event {
+        Event::Hurt { who, points, .. } => Some((
+            usize::try_from(*who).unwrap(),
+            i32::try_from(*points).unwrap(),
+        )),
+        _ => None,
+    })
+}
+
+/// What has come of it.
+fn noted(
+    seen: &Seen,
+    said: &[String],
+    cast: &Cast,
+    texts: &mut BTreeMap<(Skill, &'static str), u32>,
+) -> Vec<&'static str> {
+    let mut outcomes = Vec::new();
+    if seen.people.iter().any(|person| person.room.is_none()) {
+        outcomes.push("dies");
+    }
+    if (seen.people.iter()).any(|person| person.room.is_some() && person.position < 3) {
+        outcomes.push("lies dying");
+    }
+    if said.iter().any(|text| text.contains("knocked to")) && outcomes.contains(&"lies dying") {
+        outcomes.push("thrown down, dying");
+    }
+    let of = i64::from(cast.spell.number());
+    if seen
+        .people
+        .iter()
+        .any(|person| person.effects.iter().any(|effect| effect[0] == of))
+    {
+        outcomes.push("given");
+    }
+    if seen
+        .events
+        .iter()
+        .any(|event| matches!(event, Event::Attacked { .. }))
+    {
+        outcomes.push("a fight");
+    }
+    if seen.events.is_empty() {
+        outcomes.push("nothing read");
+    }
+    for text in said {
+        for ((spell, known), times) in &mut *texts {
+            *times += u32::from(*spell == cast.spell && text == known);
+        }
+        for (outcome, part) in [
+            ("cold", "You are frozen"),
+            ("thrown down", "knocked to the ground"),
+            ("poisoned", "Deadly poison"),
+            ("stiff", "The poison overcomes you"),
+        ] {
+            if text.contains(part) && !outcomes.contains(&outcome) {
+                outcomes.push(outcome);
+            }
+        }
+    }
+    outcomes
+}
