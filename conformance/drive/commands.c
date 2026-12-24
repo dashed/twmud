@@ -219,6 +219,7 @@ static void begin_again(void)
     hero.player.short_descr = ss_make("Shape");
     hero.player.name = ss_make("Hero");
     hero.player.sex = SEX_NEUTRAL;
+    GET_HIT(&hero) = 1; /* whoever has none cannot stand beside a mount */
     behind.player.name = ss_make("Behind");
     hero.desc = &connection;
     connection.character = &hero;

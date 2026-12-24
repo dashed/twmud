@@ -10,7 +10,8 @@ use conformance::combat::Server;
 use conformance::combat::number::MAX_WEAR;
 use conformance::compile::{Build, driver};
 use conformance::life::{
-    Body, Comes, Cpp, HEALTHY, Next, Outcome, POSITIONS, Rust, STANDING, Seen, Step, WORTH, Whose,
+    Body, Comes, Cpp, HEALTHY, Means, Next, Outcome, POSITIONS, Rust, STANDING, Seen, Step, WORTH,
+    Whose,
 };
 use ephyra::Source;
 
@@ -228,10 +229,17 @@ fn a_cure_wounds_nobody() {
     }
 }
 
-/// Whoever is paralysed lies stunned, but a spell does not lift anybody whom their wounds have put
-/// lower: an hour helps the stunned, and would save who is dying.
+/// Whoever is paralysed lies stunned, and whoever is bashed or falls off a mount sits. None of that
+/// lifts anybody whom their wounds have put lower: an hour helps the stunned and who sits, and would
+/// save who is dying.
 #[test]
-fn a_spell_that_stuns_saves_nobody() {
+fn what_brings_down_lifts_nobody() {
+    for by in [Means::Paralysis, Means::Bash, Means::Fall] {
+        brings_down(by);
+    }
+}
+
+fn brings_down(by: Means) {
     let mut theirs = Cpp::new(Server::new(program()), Next::Corpse);
     let mut ours = Rust::new(Next::Corpse);
     let positions = POSITIONS.into_iter().flat_map(|position| {
@@ -248,23 +256,24 @@ fn a_spell_that_stuns_saves_nobody() {
             assert_eq!(theirs.step(step), ours.step(step));
         }
         let before = ours.seen().people[who].expect("nobody dies of 15");
-        theirs.paralyze(who);
-        ours.paralyze(who);
-        let after = theirs.seen().people[who];
-        assert_eq!(after, ours.seen().people[who], "{before:?}, paralysed");
-        let lies = if before.hit_points > 0 {
-            3
-        } else {
-            before.position
+        let lay = ours.position(who);
+        theirs.bring_down(who, by);
+        ours.bring_down(who, by);
+        let lies = match by {
+            _ if before.hit_points < 1 => lay,
+            Means::Paralysis => Some(Position::Stunned),
+            Means::Bash | Means::Fall => Some(Position::Sitting),
         };
-        let expected = Body {
-            position: lies,
-            ..before
-        };
-        assert_eq!(after, Some(expected), "{before:?}, paralysed");
+        assert_eq!(theirs.position(who), lies, "{before:?}, {by:?}");
+        assert_eq!(ours.position(who), lies, "{before:?}, {by:?}");
+        assert_eq!(theirs.seen(), ours.seen(), "{before:?}, {by:?}");
         ours.hour(HEALTHY, &theirs.hour(HEALTHY, 0));
         let later = theirs.seen().people[who];
-        assert_eq!(later, ours.seen().people[who], "{before:?}, an hour later");
+        assert_eq!(
+            later,
+            ours.seen().people[who],
+            "{before:?}, an hour after {by:?}"
+        );
         assert_eq!(theirs.step(Step::Leave(who)), ours.step(Step::Leave(who)));
     }
 }
