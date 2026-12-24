@@ -115,7 +115,7 @@ diff --git a/src/fight.c b/src/fight.c
 diff --git a/src/handler.c b/src/handler.c
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -1211,7 +1211,7 @@
+@@ -1207,7 +1207,7 @@
      if(aff->caster &&
         (GET_MANA(aff->caster) > aff->mana_cost) &&
         same_zone(aff->holder, aff->caster))

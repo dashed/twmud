@@ -1,0 +1,285 @@
+Forget only who is to be forgotten
+
+A monster has a list of those whom it hates in person, and one of those whom
+it fears. When somebody dies or leaves, they are taken off. A player who quits
+stays on it by name, so that the monster knows them when they come back.
+
+Taking off the one who came last emptied the whole list. A monster that had
+fought with three people forgot the other two when the third died.
+
+Whoever was paralysed kept everybody. DeleteHatreds, DeleteFears and
+extract_char asked Hates() or Fears() first, which are false for the
+paralysed. Such a monster still attacked somebody after their death. It did
+not know a player who had quit and came back. And it kept the address of
+somebody whose memory was freed. Some mages, such as the genie of the lamp,
+look for whoever they hate while they are well, and read what is at that
+address (Summoner in spec_mobs.c). That can end the server.
+
+take_off() finds somebody by who they are, and does not ask whether the monster
+can act. It takes them off as often as they are there: each flight put them on
+the list of fears once more.
+
+A monster that fears a class looked for the class that it hates. One that
+hates or fears the first kind of monster meant every player as well, whose nr
+is 0. No shipped zone has either. A name of 50 bytes was written with its end
+behind the room for it; the longest of a shipped monster has 49. Whoever had
+one that was too long left memory behind.
+
+diff --git a/src/Opinion.c b/src/Opinion.c
+--- a/src/Opinion.c
++++ b/src/Opinion.c
+@@ -49,54 +49,36 @@
+ }
+ 
+ 
+-int RemHated( struct char_data *ch, struct char_data *pud) 
++/* takes somebody off a list, however often they are on it, and nobody else.
++   A player who has left is on it by name. */
++static void take_off(struct char_list **list, struct char_data *pud)
+ {
+-  struct char_list *oldpud, *t;
++  struct char_list *one;
++
++  while ((one = *list)) {
++    if (one->op_ch ? one->op_ch == pud : !strcmp(one->name, GET_IDENT(pud))) {
++      *list = one->next;
++      FREE(one);
++    } else
++      list = &one->next;
++  }
++}
+ 
+-  if (pud) {
+-     for (oldpud = ch->hates.clist; oldpud; oldpud = oldpud->next) {
+-       if (!oldpud) return(FALSE);
+-       if (oldpud->op_ch) {
+-        if (oldpud->op_ch == pud) {
+-	  t = oldpud;
+-	  if (ch->hates.clist == t) {
+-	    ch->hates.clist = 0;
+-	    FREE(t);
+-	    break;
+-	  } else {
+-	    for (oldpud = ch->hates.clist; oldpud->next != t; 
+-		 oldpud = oldpud->next);
+-	    oldpud->next = oldpud->next->next;
+-	    FREE(t);
+-            break;
+-	  }
+-	}
+-      } else {
+-	if (!strcmp(oldpud->name,GET_IDENT(pud))) {
+-	  t = oldpud;
+-	  if (ch->hates.clist == t) {
+-	    ch->hates.clist = 0;
+-	    FREE(t);
+-            break;
+-	  } else {
+-	    for (oldpud = ch->hates.clist; oldpud->next != t; 
+-		 oldpud = oldpud->next);
+-	    oldpud->next = oldpud->next->next;
+-	    FREE(t);
+-            break;
+-	  }
+-	}
+-      }
+-     }
+-  } 
+ 
+-  if (!ch->hates.clist) {
+-    REMOVE_BIT(ch->hatefield, HATE_CHAR);
++/* whether it can act on it now does not matter for any of this: Hates() is
++   false for the paralysed */
++int RemHated( struct char_data *ch, struct char_data *pud) 
++{
++  if (!pud)
++    return(FALSE);
++
++  if (ch->hates.clist) {
++    take_off(&ch->hates.clist, pud);
++    if (!ch->hates.clist)
++      RemHatred(ch, HATE_CHAR);
+   }
+-  if (!ch->hatefield)
+-    REMOVE_BIT(ch->specials.mob_act, ACT_HATEFUL);
+ 
+-  return( (pud) ? TRUE : FALSE);
++  return(TRUE);
+ }
+ 
+ 
+@@ -114,8 +96,6 @@
+       return FALSE;
+ 
+   if (pud) {
+-        CREATE(newpud, struct char_list, 1);
+-        newpud->op_ch = pud;
+         sprintf(buf, "ch = %s pud = %s", GET_IDENT(ch), GET_IDENT(pud)); 
+         DLOG((buf));
+ 	if(strlen(GET_IDENT(pud))  > sizeof(newpud->name)) {
+@@ -127,6 +107,10 @@
+ 	    log_msg(buf);
+ 	    return FALSE;
+ 	}
++        /* the paralysed may have them on it already */
++        take_off(&ch->hates.clist, pud);
++        CREATE(newpud, struct char_list, 1);
++        newpud->op_ch = pud;
+ 	strcpy(newpud->name, GET_IDENT(pud));
+         newpud->next = ch->hates.clist;
+         ch->hates.clist = newpud;
+@@ -239,7 +223,7 @@
+     }
+   }
+   if (IS_SET(ch->hatefield, HATE_VNUM)) {
+-    if (ch->hates.vnum == mob_index[v->nr].virt)
++    if (IS_NPC(v) && ch->hates.vnum == mob_index[v->nr].virt)
+       return(TRUE);
+   }
+   return(FALSE);
+@@ -297,12 +281,12 @@
+       return(TRUE);
+   }
+   if (IS_SET(ch->fearfield, FEAR_CLASS)) {
+-    if (HasClass(v, ch->hates.clss)) {
++    if (HasClass(v, ch->fears.clss)) {
+       return(TRUE);
+     }
+   }
+   if (IS_SET(ch->fearfield, FEAR_VNUM)) {
+-    if (ch->fears.vnum == mob_index[v->nr].virt)
++    if (IS_NPC(v) && ch->fears.vnum == mob_index[v->nr].virt)
+       return(TRUE);
+   }
+   return(FALSE);
+@@ -310,55 +294,19 @@
+ 
+ int RemFeared( struct char_data *ch, struct char_data *pud) 
+ {
+-
+-  struct char_list *oldpud, *t, *tmp;
+-
+-  if (!IS_SET(ch->specials.mob_act, ACT_AFRAID)) 
++  if (!pud)
+     return(FALSE);
+ 
+-  if (pud && (ch->fears.clist!=0)) {
+-    tmp = ch->fears.clist;    
+-    for (oldpud = ch->fears.clist; (oldpud!=0); oldpud = tmp) {       
+-      if (oldpud==0) return(FALSE);
+-      tmp = oldpud->next;
+-      if (oldpud->op_ch) {
+-        if (oldpud->op_ch == pud) {
+-	  t = oldpud;
+-	  if (ch->fears.clist == t) {
+-	    ch->fears.clist = 0;
+-	    FREE(t);
+-            break;
+-	  } else {
+-	    for (oldpud = ch->fears.clist; oldpud->next != t; 
+-		 oldpud = oldpud->next);
+-	    oldpud->next = oldpud->next->next;
+-	    FREE(t);
+-            break;
+-	  }
+-	}
+-      } else {
+-	if (!strcmp(oldpud->name,GET_IDENT(pud))) {
+-	  t = oldpud;
+-	  if (ch->fears.clist == t) {
+-	    ch->fears.clist = 0;
+-	    FREE(t);
+-            break;
+-	  } else {
+-	    for (oldpud = ch->fears.clist; oldpud->next != t; 
+-		 oldpud = oldpud->next);
+-	    oldpud->next = oldpud->next->next;
+-	    FREE(t);
+-            break;
+-	  }
+-	}
+-      }
++  if (ch->fears.clist) {
++    take_off(&ch->fears.clist, pud);
++    if (!ch->fears.clist) {
++      REMOVE_BIT(ch->fearfield, FEAR_CHAR);
++      if (!ch->fearfield)
++	REMOVE_BIT(ch->specials.mob_act, ACT_AFRAID);
+     }
+   }
+-  if (!ch->fears.clist)
+-    REMOVE_BIT(ch->fearfield, FEAR_CHAR);
+-  if (!ch->fearfield)
+-    REMOVE_BIT(ch->specials.mob_act, ACT_AFRAID);
+-  return( (pud) ? TRUE : FALSE);
++
++  return(TRUE);
+ }
+ 
+ 
+@@ -369,15 +317,17 @@
+   struct char_list *newpud;
+ 
+   if (pud && !is_gone(pud, "be feared")) {
+-        CREATE(newpud, struct char_list, 1);
+-        newpud->op_ch = pud;
+-	if(strlen(GET_IDENT(pud)) > sizeof(newpud->name))
++	if(strlen(GET_IDENT(pud)) + 1 > sizeof(newpud->name))
+ 	{
+ 	    char buf[256];
+ 	    sprintf(buf, "%s: name to long to add feared", GET_IDENT(pud));
+ 	    log_msg(buf);
+ 	    return FALSE;
+ 	}
++        /* each flight from somebody comes here again */
++        take_off(&ch->fears.clist, pud);
++        CREATE(newpud, struct char_list, 1);
++        newpud->op_ch = pud;
+ 	strcpy(newpud->name, GET_IDENT(pud));
+         newpud->next = ch->fears.clist;
+         ch->fears.clist = newpud;
+@@ -529,8 +479,7 @@
+ 
+     EACH_CHARACTER(iter, i)
+     {
+-	if (Hates(i, ch))
+-	    RemHated(i, ch);
++	RemHated(i, ch);
+     }
+     END_AITER(iter);
+ }
+@@ -542,8 +491,7 @@
+ 
+     EACH_CHARACTER(iter, i)
+     {
+-	if (Fears(i, ch))
+-	    RemFeared(i, ch);
++	RemFeared(i, ch);
+     }
+     END_AITER(iter);
+ }
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -1095,17 +1095,13 @@
+ 
+ 	if (IS_NPC(ch))
+ 	{
+-	    if (Hates(k, ch))
+-		RemHated(k, ch);
+-	    if (Fears(k, ch))
+-		RemFeared(k, ch);
++	    RemHated(k, ch);
++	    RemFeared(k, ch);
+ 	}
+ 	else
+ 	{
+-	    if (Hates(k, ch))
+-		ZeroHatred(k, ch);
+-	    if (Fears(k, ch))
+-		ZeroFeared(k, ch);
++	    ZeroHatred(k, ch);
++	    ZeroFeared(k, ch);
+ 	}
+ 
+ 	if(RIDDEN(k) == ch)

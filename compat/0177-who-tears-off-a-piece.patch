@@ -49,7 +49,7 @@ diff --git a/src/handler.c b/src/handler.c
 index e8c1292..c8daaf3 100755
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -1125,7 +1125,8 @@ void extract_char(struct char_data *ch)
+@@ -1121,7 +1121,8 @@ void extract_char(struct char_data *ch)
      }
      END_AITER(iter);
  	   
