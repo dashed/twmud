@@ -118,16 +118,18 @@
 #define ban_list_element ban_list_element_for_telling
 #define special_affect_type special_affect_type_for_telling
 #define specialaffects specialaffects_for_telling
+/* Of the types that the server's headers give them. */
+typedef __typeof__(act) act_type;
+typedef __typeof__(send_to_char) tells_somebody;
+typedef __typeof__(send_to_room) tells_room;
 #define act comm_act
 #define send_to_char comm_send_to_char
 #define send_to_char_formatted comm_send_to_char_formatted
 #define send_to_room comm_send_to_room
 #define send_to_room_formatted comm_send_to_room_formatted
-void act(const char *, int, struct char_data *, struct obj_data *, const act_other &, int);
-void send_to_char(const char *, struct char_data *);
-void send_to_char_formatted(const char *, struct char_data *);
-void send_to_room(const char *, int);
-void send_to_room_formatted(const char *, int);
+act_type act;
+tells_somebody send_to_char, send_to_char_formatted;
+tells_room send_to_room, send_to_room_formatted;
 /* inet.h declares these otherwise than the C library, whose header main.c has. */
 #define inet_addr comm_inet_addr
 #define inet_network comm_inet_network
@@ -340,6 +342,14 @@ void send_to_room_formatted(const char *text, int number)
 {
     told("tell_room_colored", room(number), text);
 }
+
+/* With another type than the server's these would be functions beside its own, which nobody calls:
+ * then a name means two things, and this does not compile. */
+typedef __typeof__(act) one_act;
+typedef __typeof__(send_to_char) one_send_to_char;
+typedef __typeof__(send_to_char_formatted) one_send_to_char_formatted;
+typedef __typeof__(send_to_room) one_send_to_room;
+typedef __typeof__(send_to_room_formatted) one_send_to_room_formatted;
 
 /* ---- What other parts of the server would do ---- */
 
