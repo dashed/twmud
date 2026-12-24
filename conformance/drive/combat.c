@@ -105,6 +105,11 @@
  *                           would come out of it, and how many they can have
  *   pick C HOW              FindVictim, FindMetaVictim, FindAnAttacker
  *   see                     nothing
+ *   trivia C OTHER N TYPE   DamageTrivia: what is left of so much damage
+ *   resist C N TYPE         PreProcDam: the same, by what they are immune to
+ *   skin C OTHER N TYPE     WeaponCheck: the same, by what gets through the skin of the other
+ *   ward C N IMMUNITY       DamApplyProt: the same, for a shield of fire and the like
+ *   attacks C               get_attack_count
  *
  * From `blow` on they answer with a line of JSON: everything that happened, and all that is so. */
 
@@ -761,7 +766,7 @@ static void everything(void)
             printf("null");
             continue;
         }
-        printf("{\"most\":[%d,%d],", GET_MAX_MOVE(ch), GET_MAX_MANA(ch));
+        printf("{\"most\":[%d,%d,%d],", GET_MAX_HIT(ch), GET_MAX_MOVE(ch), GET_MAX_MANA(ch));
         printf("\"room\":%d,\"fights\":%d,\"attackers\":%d,\"holds\":%d,\"held_by\":%d,"
                "\"charges\":%d,\"leader\":%d,\"mount\":%d,\"rider\":%d,", room(ch->in_room),
                character(ch->specials.fighting), ch->attackers, character(ch->specials.binding),
@@ -1178,6 +1183,11 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "pick") || !strcmp(kind, "gain")) { ch = somebody(); n = given(); }
     else if (!strcmp(kind, "take")) { thing = something(); ch = somebody(); }
     else if (!strcmp(kind, "dissolve") || !strcmp(kind, "end")) thing = something();
+    else if (!strcmp(kind, "trivia") || !strcmp(kind, "skin")) {
+        ch = somebody(); other = somebody(); n = given(); type = given();
+    } else if (!strcmp(kind, "resist") || !strcmp(kind, "ward")) {
+        ch = somebody(); n = given(); type = given();
+    } else if (!strcmp(kind, "attacks")) ch = somebody();
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
              || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
@@ -1226,6 +1236,15 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "pick")) {
         answers = true;
         n = character(n == 0 ? FindVictim(ch) : n == 1 ? FindMetaVictim(ch) : FindAnAttacker(ch));
+    }
+    else {
+        answers = true;
+        if (!strcmp(kind, "trivia")) n = DamageTrivia(ch, other, n, type);
+        else if (!strcmp(kind, "resist")) n = PreProcDam(ch, type, n);
+        else if (!strcmp(kind, "skin")) n = WeaponCheck(ch, other, type, n);
+        else if (!strcmp(kind, "ward")) n = DamApplyProt(ch, n, type);
+        else if (!strcmp(kind, "attacks")) n = get_attack_count(ch);
+        else answers = false;
     }
     printf("],\"answer\":%ld,", answers ? n : 0);
     everything();

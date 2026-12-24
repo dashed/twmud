@@ -101,6 +101,49 @@ structure aims.Aims where
   all : alloc.vec.Vec aims.Aim
   waiting : Std.Usize
 
+/-- [rules::blows::Sight]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive blows.Sight where
+| Sees : blows.Sight
+| Blind : blows.Sight
+| Feels : blows.Sight
+
+/-- [rules::blows::Striker]
+
+    Visibility: public -/
+structure blows.Striker where
+  level : Std.U8
+  hit_bonus : Std.I16
+  dexterity : Std.U8
+  sight : blows.Sight
+
+/-- [rules::blows::Struck]
+
+    Visibility: public -/
+structure blows.Struck where
+  level : Std.U8
+  armor : Std.I16
+  dexterity : Std.U8
+  attackers : Std.U32
+
+/-- [rules::blows::Harm]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive blows.Harm where
+| Fire : blows.Harm
+| Cold : blows.Harm
+| Electricity : blows.Harm
+| Energy : blows.Harm
+| Blunt : blows.Harm
+| Pierce : blows.Harm
+| Slash : blows.Harm
+| Acid : blows.Harm
+| Poison : blows.Harm
+| Drain : blows.Harm
+
 /-- [rules::flags::Immunities]
 
     Visibility: public -/
@@ -114,6 +157,46 @@ structure flags.Immunity where
   resistant : flags.Immunities
   immune : flags.Immunities
   susceptible : flags.Immunities
+
+/-- [rules::blows::Wards]
+
+    Visibility: public -/
+structure blows.Wards where
+  sanctuary : Bool
+  tolerance : Bool
+
+/-- [rules::blows::With]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive blows.With where
+| Magic : blows.With
+| Nature : Std.U8 → blows.With
+| Hands : blows.With
+| Weapon : Std.I32 → blows.With
+
+/-- [rules::blows::Skin]
+
+    Visibility: public -/
+@[reducible]
+def blows.Skin := Std.U8
+
+/-- [rules::blows::Landing]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive blows.Landing where
+| Plain : blows.Landing
+| Critical : blows.Landing
+| Severe : blows.Landing
+
+/-- [rules::blows::Pace]
+
+    Visibility: public -/
+structure blows.Pace where
+  bonus : Std.I32
+  hasty : Bool
+  slow : Bool
 
 /-- [rules::flags::MoreAffectFlags]
 

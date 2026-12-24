@@ -1009,6 +1009,1291 @@ def aims.Aims.Insts.CoreDefaultDefault : core.default.Default aims.Aims := {
   default := aims.Aims.Insts.CoreDefaultDefault.default
 }
 
+/-- [rules::blows::LAST_OF_MORTALS]
+
+    Visibility: public -/
+@[global_simps, irreducible] def blows.LAST_OF_MORTALS : Std.U8 := 125#u8
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Striker}::clone]:
+
+    Visibility: public -/
+def blows.Striker.Insts.CoreCloneClone.clone
+  (self : blows.Striker) : Result blows.Striker := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Striker}]
+ -/
+@[reducible]
+def blows.Striker.Insts.CoreCloneClone : core.clone.Clone blows.Striker := {
+  clone := blows.Striker.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Striker}]
+ -/
+@[reducible]
+def blows.Striker.Insts.CoreMarkerCopy : core.marker.Copy blows.Striker := {
+  cloneInst := blows.Striker.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Sight}::fmt]:
+
+    Visibility: public -/
+def blows.Sight.Insts.CoreFmtDebug.fmt
+  (self : blows.Sight) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | blows.Sight.Sees => core.fmt.Formatter.write_str f (toStr "Sees")
+  | blows.Sight.Blind => core.fmt.Formatter.write_str f (toStr "Blind")
+  | blows.Sight.Feels => core.fmt.Formatter.write_str f (toStr "Feels")
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Sight}]
+ -/
+@[reducible]
+def blows.Sight.Insts.CoreFmtDebug : core.fmt.Debug blows.Sight := {
+  fmt := blows.Sight.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Striker}::fmt]:
+
+    Visibility: public -/
+def blows.Striker.Insts.CoreFmtDebug.fmt
+  (self : blows.Striker) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.level
+  let dyn1 := Dyn.mk _ core.fmt.DebugI16 self.hit_bonus
+  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.dexterity
+  let dyn3 :=
+    Dyn.mk _ (core.fmt.DebugShared blows.Sight.Insts.CoreFmtDebug) self.sight
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Striker level hit_bonus dexterity sight") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Striker}]
+ -/
+@[reducible]
+def blows.Striker.Insts.CoreFmtDebug : core.fmt.Debug blows.Striker := {
+  fmt := blows.Striker.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Sight> for rules::blows::Sight}::eq]:
+
+    Visibility: public -/
+def blows.Sight.Insts.CoreCmpPartialEqSight.eq
+  (self : blows.Sight) (other : blows.Sight) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Striker> for rules::blows::Striker}::eq]:
+
+    Visibility: public -/
+def blows.Striker.Insts.CoreCmpPartialEqStriker.eq
+  (self : blows.Striker) (other : blows.Striker) : Result Bool := do
+  if self.level = other.level
+  then
+    if self.hit_bonus = other.hit_bonus
+    then
+      if self.dexterity = other.dexterity
+      then blows.Sight.Insts.CoreCmpPartialEqSight.eq self.sight other.sight
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Striker> for rules::blows::Striker}]
+ -/
+@[reducible]
+def blows.Striker.Insts.CoreCmpPartialEqStriker : core.cmp.PartialEq
+  blows.Striker blows.Striker := {
+  eq := blows.Striker.Insts.CoreCmpPartialEqStriker.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Striker}]
+ -/
+@[reducible]
+def blows.Striker.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Striker := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::Striker}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.Striker.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.Striker) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Striker}]
+ -/
+@[reducible]
+def blows.Striker.Insts.CoreCmpEq : core.cmp.Eq blows.Striker := {
+  partialEqInst := blows.Striker.Insts.CoreCmpPartialEqStriker
+  assert_fields_are_eq := blows.Striker.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Sight}::clone]:
+
+    Visibility: public -/
+def blows.Sight.Insts.CoreCloneClone.clone
+  (self : blows.Sight) : Result blows.Sight := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Sight}]
+ -/
+@[reducible]
+def blows.Sight.Insts.CoreCloneClone : core.clone.Clone blows.Sight := {
+  clone := blows.Sight.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Sight}]
+ -/
+@[reducible]
+def blows.Sight.Insts.CoreMarkerCopy : core.marker.Copy blows.Sight := {
+  cloneInst := blows.Sight.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Sight> for rules::blows::Sight}]
+ -/
+@[reducible]
+def blows.Sight.Insts.CoreCmpPartialEqSight : core.cmp.PartialEq blows.Sight
+  blows.Sight := {
+  eq := blows.Sight.Insts.CoreCmpPartialEqSight.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Sight}]
+ -/
+@[reducible]
+def blows.Sight.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Sight := {
+}
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Sight}]
+ -/
+@[reducible]
+impl_def blows.Sight.Insts.CoreCmpEq : core.cmp.Eq blows.Sight := {
+  partialEqInst := blows.Sight.Insts.CoreCmpPartialEqSight
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    blows.Sight.Insts.CoreCmpEq
+}
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Struck}::clone]:
+
+    Visibility: public -/
+def blows.Struck.Insts.CoreCloneClone.clone
+  (self : blows.Struck) : Result blows.Struck := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Struck}]
+ -/
+@[reducible]
+def blows.Struck.Insts.CoreCloneClone : core.clone.Clone blows.Struck := {
+  clone := blows.Struck.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Struck}]
+ -/
+@[reducible]
+def blows.Struck.Insts.CoreMarkerCopy : core.marker.Copy blows.Struck := {
+  cloneInst := blows.Struck.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Struck}::fmt]:
+
+    Visibility: public -/
+def blows.Struck.Insts.CoreFmtDebug.fmt
+  (self : blows.Struck) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.level
+  let dyn1 := Dyn.mk _ core.fmt.DebugI16 self.armor
+  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.dexterity
+  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.attackers
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Struck level armor dexterity attackers") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Struck}]
+ -/
+@[reducible]
+def blows.Struck.Insts.CoreFmtDebug : core.fmt.Debug blows.Struck := {
+  fmt := blows.Struck.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Struck> for rules::blows::Struck}::eq]:
+
+    Visibility: public -/
+def blows.Struck.Insts.CoreCmpPartialEqStruck.eq
+  (self : blows.Struck) (other : blows.Struck) : Result Bool := do
+  if self.level = other.level
+  then
+    if self.armor = other.armor
+    then
+      if self.dexterity = other.dexterity
+      then ok (self.attackers = other.attackers)
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Struck> for rules::blows::Struck}]
+ -/
+@[reducible]
+def blows.Struck.Insts.CoreCmpPartialEqStruck : core.cmp.PartialEq blows.Struck
+  blows.Struck := {
+  eq := blows.Struck.Insts.CoreCmpPartialEqStruck.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Struck}]
+ -/
+@[reducible]
+def blows.Struck.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Struck := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::Struck}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.Struck.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.Struck) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Struck}]
+ -/
+@[reducible]
+def blows.Struck.Insts.CoreCmpEq : core.cmp.Eq blows.Struck := {
+  partialEqInst := blows.Struck.Insts.CoreCmpPartialEqStruck
+  assert_fields_are_eq := blows.Struck.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::chance_to_hit]:
+
+    Visibility: public -/
+def blows.chance_to_hit
+  (striker : blows.Striker) (struck : blows.Struck) : Result Std.I32 := do
+  let i ← lift (core.cmp.impls.OrdU8.min striker.level blows.LAST_OF_MORTALS)
+  let mine ← lift (UScalar.hcast .I32 i)
+  let i1 ← lift (core.cmp.impls.OrdU8.min struck.level blows.LAST_OF_MORTALS)
+  let theirs ← lift (UScalar.hcast .I32 i1)
+  let i2 ← mine - theirs
+  let i3 ← i2 * 80#i32
+  let levels ← i3 / 100#i32
+  let i4 ← lift (core.convert.num.FromI32I16.from striker.hit_bonus)
+  let skill ← i4 / 5#i32
+  let i5 ← lift (UScalar.hcast .I32 striker.dexterity)
+  let i6 ← lift (UScalar.hcast .I32 struck.dexterity)
+  let quickness ← i5 - i6
+  let i7 ← lift (core.convert.num.FromI32I16.from struck.armor)
+  let i8 ← i7 / 10#i32
+  let armor ← core.cmp.impls.OrdI32.clamp i8 (-20)#i32 20#i32
+  let i9 ← lift (core.cmp.impls.OrdU32.min struck.attackers 1000000#u32)
+  let i10 ← lift (UScalar.hcast .I32 i9)
+  let crowd ← 4#i32 + i10
+  let i11 ← 60#i32 + levels
+  let i12 ← i11 + skill
+  let i13 ← i12 + quickness
+  let i14 ← i13 + armor
+  let i15 ← i14 * 5#i32
+  let chance ← i15 / crowd
+  let chance1 ←
+    match striker.sight with
+    | blows.Sight.Sees => ok chance
+    | blows.Sight.Blind => chance / 2#i32
+    | blows.Sight.Feels => ok chance
+  ok (core.cmp.impls.OrdI32.max chance1 2#i32)
+
+/-- [rules::blows::times]:
+ -/
+def blows.times
+  (damage : Std.I32) (parts : Std.I64) (of : Std.I64) : Result Std.I32 := do
+  let i ← lift (core.convert.num.FromI64I32.from damage)
+  let i1 ← i * parts
+  let product ← i1 / of
+  let i2 ← lift (IScalar.cast .I64 core.num.I32.MAX)
+  if product > i2
+  then ok core.num.I32.MAX
+  else
+    let i3 ← lift (IScalar.cast .I64 core.num.I32.MIN)
+    if product < i3
+    then ok core.num.I32.MIN
+    else ok (IScalar.cast .I32 product)
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Harm}::clone]:
+
+    Visibility: public -/
+def blows.Harm.Insts.CoreCloneClone.clone
+  (self : blows.Harm) : Result blows.Harm := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Harm}]
+ -/
+@[reducible]
+def blows.Harm.Insts.CoreCloneClone : core.clone.Clone blows.Harm := {
+  clone := blows.Harm.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Harm}]
+ -/
+@[reducible]
+def blows.Harm.Insts.CoreMarkerCopy : core.marker.Copy blows.Harm := {
+  cloneInst := blows.Harm.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Harm}::fmt]:
+
+    Visibility: public -/
+def blows.Harm.Insts.CoreFmtDebug.fmt
+  (self : blows.Harm) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | blows.Harm.Fire =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      0#usize
+  | blows.Harm.Cold =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      5#usize
+  | blows.Harm.Electricity =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      10#usize
+  | blows.Harm.Energy =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      22#usize
+  | blows.Harm.Blunt =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      29#usize
+  | blows.Harm.Pierce =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      35#usize
+  | blows.Harm.Slash =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      42#usize
+  | blows.Harm.Acid =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      48#usize
+  | blows.Harm.Poison =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      53#usize
+  | blows.Harm.Drain =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Fire Cold Electricity Energy Blunt Pierce Slash Acid Poison Drain")
+      60#usize
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Harm}]
+ -/
+@[reducible]
+def blows.Harm.Insts.CoreFmtDebug : core.fmt.Debug blows.Harm := {
+  fmt := blows.Harm.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Harm> for rules::blows::Harm}::eq]:
+
+    Visibility: public -/
+def blows.Harm.Insts.CoreCmpPartialEqHarm.eq
+  (self : blows.Harm) (other : blows.Harm) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Harm> for rules::blows::Harm}]
+ -/
+@[reducible]
+def blows.Harm.Insts.CoreCmpPartialEqHarm : core.cmp.PartialEq blows.Harm
+  blows.Harm := {
+  eq := blows.Harm.Insts.CoreCmpPartialEqHarm.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Harm}]
+ -/
+@[reducible]
+def blows.Harm.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Harm := {
+}
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Harm}]
+ -/
+@[reducible]
+impl_def blows.Harm.Insts.CoreCmpEq : core.cmp.Eq blows.Harm := {
+  partialEqInst := blows.Harm.Insts.CoreCmpPartialEqHarm
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    blows.Harm.Insts.CoreCmpEq
+}
+
+/-- [rules::blows::{rules::blows::Harm}::of]:
+
+    Visibility: public -/
+def blows.Harm.of (number : Std.I32) : Result (Option blows.Harm) := do
+  match number with
+  | 5#iscalar => ok (some blows.Harm.Fire)
+  | 18#iscalar => ok (some blows.Harm.Fire)
+  | 26#iscalar => ok (some blows.Harm.Fire)
+  | 57#iscalar => ok (some blows.Harm.Fire)
+  | 81#iscalar => ok (some blows.Harm.Fire)
+  | 110#iscalar => ok (some blows.Harm.Fire)
+  | 491#iscalar => ok (some blows.Harm.Fire)
+  | 159#iscalar => ok (some blows.Harm.Fire)
+  | 339#iscalar => ok (some blows.Harm.Fire)
+  | 8#iscalar => ok (some blows.Harm.Cold)
+  | 20#iscalar => ok (some blows.Harm.Cold)
+  | 72#iscalar => ok (some blows.Harm.Cold)
+  | 223#iscalar => ok (some blows.Harm.Cold)
+  | 493#iscalar => ok (some blows.Harm.Cold)
+  | 340#iscalar => ok (some blows.Harm.Cold)
+  | 6#iscalar => ok (some blows.Harm.Electricity)
+  | 10#iscalar => ok (some blows.Harm.Electricity)
+  | 37#iscalar => ok (some blows.Harm.Electricity)
+  | 41#iscalar => ok (some blows.Harm.Electricity)
+  | 58#iscalar => ok (some blows.Harm.Electricity)
+  | 222#iscalar => ok (some blows.Harm.Electricity)
+  | 495#iscalar => ok (some blows.Harm.Electricity)
+  | 358#iscalar => ok (some blows.Harm.Electricity)
+  | 22#iscalar => ok (some blows.Harm.Energy)
+  | 27#iscalar => ok (some blows.Harm.Energy)
+  | 30#iscalar => ok (some blows.Harm.Energy)
+  | 70#iscalar => ok (some blows.Harm.Energy)
+  | 109#iscalar => ok (some blows.Harm.Energy)
+  | 225#iscalar => ok (some blows.Harm.Energy)
+  | 146#iscalar => ok (some blows.Harm.Energy)
+  | 337#iscalar => ok (some blows.Harm.Energy)
+  | 25#iscalar => ok (some blows.Harm.Drain)
+  | 74#iscalar => ok (some blows.Harm.Drain)
+  | 226#iscalar => ok (some blows.Harm.Drain)
+  | 227#iscalar => ok (some blows.Harm.Drain)
+  | 32#iscalar => ok (some blows.Harm.Acid)
+  | 67#iscalar => ok (some blows.Harm.Acid)
+  | 231#iscalar => ok (some blows.Harm.Acid)
+  | 494#iscalar => ok (some blows.Harm.Acid)
+  | 341#iscalar => ok (some blows.Harm.Acid)
+  | 33#iscalar => ok (some blows.Harm.Poison)
+  | 34#iscalar => ok (some blows.Harm.Poison)
+  | 224#iscalar => ok (some blows.Harm.Poison)
+  | 48#iscalar => ok (some blows.Harm.Pierce)
+  | 126#iscalar => ok (some blows.Harm.Pierce)
+  | 499#iscalar => ok (some blows.Harm.Pierce)
+  | 504#iscalar => ok (some blows.Harm.Pierce)
+  | 507#iscalar => ok (some blows.Harm.Pierce)
+  | 510#iscalar => ok (some blows.Harm.Pierce)
+  | 500#iscalar => ok (some blows.Harm.Slash)
+  | 501#iscalar => ok (some blows.Harm.Slash)
+  | 502#iscalar => ok (some blows.Harm.Slash)
+  | 506#iscalar => ok (some blows.Harm.Slash)
+  | 50#iscalar => ok (some blows.Harm.Blunt)
+  | 497#iscalar => ok (some blows.Harm.Blunt)
+  | 498#iscalar => ok (some blows.Harm.Blunt)
+  | 503#iscalar => ok (some blows.Harm.Blunt)
+  | 505#iscalar => ok (some blows.Harm.Blunt)
+  | 508#iscalar => ok (some blows.Harm.Blunt)
+  | 509#iscalar => ok (some blows.Harm.Blunt)
+  | _ => ok none
+
+/-- [rules::flags::{rules::flags::Immunities}::SLASH]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.SLASH : Result flags.Immunities := do
+  let i ← 1#u32 <<< 6#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::POISON]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.POISON : Result flags.Immunities := do
+  let i ← 1#u32 <<< 8#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PIERCE]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PIERCE : Result flags.Immunities := do
+  let i ← 1#u32 <<< 5#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::FIRE]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.FIRE : Result flags.Immunities := do
+  let i ← 1#u32 <<< 0#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::ENERGY]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.ENERGY : Result flags.Immunities := do
+  let i ← 1#u32 <<< 3#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::ELEC]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.ELEC : Result flags.Immunities := do
+  let i ← 1#u32 <<< 2#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::DRAIN]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.DRAIN : Result flags.Immunities := do
+  let i ← 1#u32 <<< 9#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::COLD]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.COLD : Result flags.Immunities := do
+  let i ← 1#u32 <<< 1#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::BLUNT]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.BLUNT : Result flags.Immunities := do
+  let i ← 1#u32 <<< 4#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::ACID]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.ACID : Result flags.Immunities := do
+  let i ← 1#u32 <<< 7#i32
+  ok i
+
+/-- [rules::blows::{rules::blows::Harm}::immunity]:
+
+    Visibility: public -/
+def blows.Harm.immunity (self : blows.Harm) : Result flags.Immunities := do
+  match self with
+  | blows.Harm.Fire => flags.Immunities.FIRE
+  | blows.Harm.Cold => flags.Immunities.COLD
+  | blows.Harm.Electricity => flags.Immunities.ELEC
+  | blows.Harm.Energy => flags.Immunities.ENERGY
+  | blows.Harm.Blunt => flags.Immunities.BLUNT
+  | blows.Harm.Pierce => flags.Immunities.PIERCE
+  | blows.Harm.Slash => flags.Immunities.SLASH
+  | blows.Harm.Acid => flags.Immunities.ACID
+  | blows.Harm.Poison => flags.Immunities.POISON
+  | blows.Harm.Drain => flags.Immunities.DRAIN
+
+/-- [rules::blows::{rules::blows::Harm}::under_water]:
+
+    Visibility: public -/
+def blows.Harm.under_water
+  (self : blows.Harm) (damage : Std.I32) : Result Std.I32 := do
+  match self with
+  | blows.Harm.Fire => damage / 2#i32
+  | blows.Harm.Cold => blows.times damage 2#i64 1#i64
+  | blows.Harm.Electricity => blows.times damage 2#i64 1#i64
+  | blows.Harm.Energy => ok damage
+  | blows.Harm.Blunt => ok damage
+  | blows.Harm.Pierce => ok damage
+  | blows.Harm.Slash => ok damage
+  | blows.Harm.Acid => damage / 2#i32
+  | blows.Harm.Poison => ok damage
+  | blows.Harm.Drain => ok damage
+
+/-- [rules::flags::{rules::flags::Immunities}::has]:
+
+    Visibility: public -/
+def flags.Immunities.has
+  (self : flags.Immunities) (others : flags.Immunities) : Result Bool := do
+  let i ← lift (self &&& others)
+  ok (i != 0#u32)
+
+/-- [rules::blows::resisted]:
+
+    Visibility: public -/
+def blows.resisted
+  (damage : Std.I32) (harm : flags.Immunities) («to» : flags.Immunity) :
+  Result Std.I32
+  := do
+  let b ← flags.Immunities.has «to».immune harm
+  if b
+  then damage / 20#i32
+  else
+    let b1 ← flags.Immunities.has «to».resistant harm
+    if b1
+    then damage / 2#i32
+    else
+      let b2 ← flags.Immunities.has «to».susceptible harm
+      if b2
+      then blows.times damage 2#i64 1#i64
+      else ok damage
+
+/-- [rules::blows::arrives]:
+
+    Visibility: public -/
+def blows.arrives
+  (damage : Std.I32) (harm : Option blows.Harm) (under_water : Bool)
+  («to» : flags.Immunity) :
+  Result Std.I32
+  := do
+  match harm with
+  | none => ok damage
+  | some harm1 =>
+    let damage1 ←
+      if under_water
+      then blows.Harm.under_water harm1 damage
+      else ok damage
+    let i ← blows.Harm.immunity harm1
+    blows.resisted damage1 i «to»
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Wards}::clone]:
+
+    Visibility: public -/
+def blows.Wards.Insts.CoreCloneClone.clone
+  (self : blows.Wards) : Result blows.Wards := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Wards}]
+ -/
+@[reducible]
+def blows.Wards.Insts.CoreCloneClone : core.clone.Clone blows.Wards := {
+  clone := blows.Wards.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Wards}]
+ -/
+@[reducible]
+def blows.Wards.Insts.CoreMarkerCopy : core.marker.Copy blows.Wards := {
+  cloneInst := blows.Wards.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Wards}::fmt]:
+
+    Visibility: public -/
+def blows.Wards.Insts.CoreFmtDebug.fmt
+  (self : blows.Wards) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugBool self.sanctuary
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.tolerance
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Wards sanctuary tolerance") dyn dyn1
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Wards}]
+ -/
+@[reducible]
+def blows.Wards.Insts.CoreFmtDebug : core.fmt.Debug blows.Wards := {
+  fmt := blows.Wards.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Wards> for rules::blows::Wards}::eq]:
+
+    Visibility: public -/
+def blows.Wards.Insts.CoreCmpPartialEqWards.eq
+  (self : blows.Wards) (other : blows.Wards) : Result Bool := do
+  if self.sanctuary = other.sanctuary
+  then ok (self.tolerance = other.tolerance)
+  else ok false
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Wards> for rules::blows::Wards}]
+ -/
+@[reducible]
+def blows.Wards.Insts.CoreCmpPartialEqWards : core.cmp.PartialEq blows.Wards
+  blows.Wards := {
+  eq := blows.Wards.Insts.CoreCmpPartialEqWards.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Wards}]
+ -/
+@[reducible]
+def blows.Wards.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Wards := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::Wards}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.Wards.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.Wards) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Wards}]
+ -/
+@[reducible]
+def blows.Wards.Insts.CoreCmpEq : core.cmp.Eq blows.Wards := {
+  partialEqInst := blows.Wards.Insts.CoreCmpPartialEqWards
+  assert_fields_are_eq := blows.Wards.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::of_the_warded]:
+ -/
+def blows.of_the_warded
+  (damage : Std.I32) (is_player : Bool) : Result Std.I32 := do
+  let less ←
+    if is_player
+    then blows.times damage 2#i64 3#i64
+    else damage / 2#i32
+  ok (core.cmp.impls.OrdI32.max less 0#i32)
+
+/-- [rules::blows::{rules::blows::Wards}::soften]:
+
+    Visibility: public -/
+def blows.Wards.soften
+  (self : blows.Wards) (damage : Std.I32) (is_player : Bool) :
+  Result Std.I32
+  := do
+  let damage1 ←
+    if self.sanctuary
+    then blows.of_the_warded damage is_player
+    else ok damage
+  if self.tolerance
+  then blows.of_the_warded damage1 is_player
+  else ok damage1
+
+/-- [rules::blows::{rules::blows::Wards}::soften_shield]:
+
+    Visibility: public -/
+def blows.Wards.soften_shield
+  (self : blows.Wards) (damage : Std.I32) : Result Std.I32 := do
+  let damage1 ←
+    if self.sanctuary
+    then do
+         let i ← damage / 2#i32
+         ok (core.cmp.impls.OrdI32.max i 1#i32)
+    else ok damage
+  if self.tolerance
+  then let i ← damage1 / 2#i32
+       ok (core.cmp.impls.OrdI32.max i 1#i32)
+  else ok damage1
+
+/-- [rules::blows::is_exhausted]:
+
+    Visibility: public -/
+def blows.is_exhausted
+  (movement : Std.I16) (most : Std.I32) : Result Bool := do
+  let i ← lift (core.convert.num.FromI64I16.from movement)
+  let i1 ← lift (core.convert.num.FromI64I32.from most)
+  let i2 ← i1 * 15#i64
+  let i3 ← i2 / 100#i64
+  ok (i < i3)
+
+/-- [rules::blows::of_the_exhausted]:
+
+    Visibility: public -/
+def blows.of_the_exhausted (damage : Std.I32) : Result Std.I32 := do
+  blows.times damage 2#i64 3#i64
+
+/-- [rules::blows::is_desperate]:
+
+    Visibility: public -/
+def blows.is_desperate
+  (hit_points : Std.I32) (most : Std.I32) : Result Bool := do
+  if hit_points < 101#i32
+  then
+    let i ← lift (core.convert.num.FromI64I32.from hit_points)
+    let i1 ← lift (core.convert.num.FromI64I32.from most)
+    let i2 ← i1 * 15#i64
+    let i3 ← i2 / 100#i64
+    ok (i < i3)
+  else ok false
+
+/-- [rules::blows::of_the_desperate]:
+
+    Visibility: public -/
+def blows.of_the_desperate (damage : Std.I32) : Result Std.I32 := do
+  blows.times damage 3#i64 2#i64
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::With}::clone]:
+
+    Visibility: public -/
+def blows.With.Insts.CoreCloneClone.clone
+  (self : blows.With) : Result blows.With := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::With}]
+ -/
+@[reducible]
+def blows.With.Insts.CoreCloneClone : core.clone.Clone blows.With := {
+  clone := blows.With.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::With}]
+ -/
+@[reducible]
+def blows.With.Insts.CoreMarkerCopy : core.marker.Copy blows.With := {
+  cloneInst := blows.With.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::With}::fmt]:
+
+    Visibility: public -/
+def blows.With.Insts.CoreFmtDebug.fmt
+  (self : blows.With) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | blows.With.Magic => core.fmt.Formatter.write_str f (toStr "Magic")
+  | blows.With.Nature __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Nature level")
+      __self_01
+  | blows.With.Hands => core.fmt.Formatter.write_str f (toStr "Hands")
+  | blows.With.Weapon __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI32) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Weapon hit_bonus")
+      __self_01
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::With}]
+ -/
+@[reducible]
+def blows.With.Insts.CoreFmtDebug : core.fmt.Debug blows.With := {
+  fmt := blows.With.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::With> for rules::blows::With}::eq]:
+
+    Visibility: public -/
+def blows.With.Insts.CoreCmpPartialEqWith.eq
+  (self : blows.With) (other : blows.With) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | blows.With.Magic => ok true
+    | blows.With.Nature __self_0 =>
+      match other with
+      | blows.With.Magic => ok true
+      | blows.With.Nature __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+      | blows.With.Hands => ok true
+      | blows.With.Weapon _ => ok true
+    | blows.With.Hands => ok true
+    | blows.With.Weapon __self_0 =>
+      match other with
+      | blows.With.Magic => ok true
+      | blows.With.Nature _ => ok true
+      | blows.With.Hands => ok true
+      | blows.With.Weapon __arg1_0 =>
+        lift (core.cmp.impls.PartialEqI32.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::With> for rules::blows::With}]
+ -/
+@[reducible]
+def blows.With.Insts.CoreCmpPartialEqWith : core.cmp.PartialEq blows.With
+  blows.With := {
+  eq := blows.With.Insts.CoreCmpPartialEqWith.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::With}]
+ -/
+@[reducible]
+def blows.With.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.With := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::With}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.With.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.With) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::With}]
+ -/
+@[reducible]
+def blows.With.Insts.CoreCmpEq : core.cmp.Eq blows.With := {
+  partialEqInst := blows.With.Insts.CoreCmpPartialEqWith
+  assert_fields_are_eq := blows.With.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Skin}::clone]:
+
+    Visibility: public -/
+def blows.Skin.Insts.CoreCloneClone.clone
+  (self : blows.Skin) : Result blows.Skin := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Skin}]
+ -/
+@[reducible]
+def blows.Skin.Insts.CoreCloneClone : core.clone.Clone blows.Skin := {
+  clone := blows.Skin.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Skin}]
+ -/
+@[reducible]
+def blows.Skin.Insts.CoreMarkerCopy : core.marker.Copy blows.Skin := {
+  cloneInst := blows.Skin.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Skin}::fmt]:
+
+    Visibility: public -/
+def blows.Skin.Insts.CoreFmtDebug.fmt
+  (self : blows.Skin) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Skin") dyn
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Skin}]
+ -/
+@[reducible]
+def blows.Skin.Insts.CoreFmtDebug : core.fmt.Debug blows.Skin := {
+  fmt := blows.Skin.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Skin> for rules::blows::Skin}::eq]:
+
+    Visibility: public -/
+def blows.Skin.Insts.CoreCmpPartialEqSkin.eq
+  (self : blows.Skin) (other : blows.Skin) : Result Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Skin> for rules::blows::Skin}]
+ -/
+@[reducible]
+def blows.Skin.Insts.CoreCmpPartialEqSkin : core.cmp.PartialEq blows.Skin
+  blows.Skin := {
+  eq := blows.Skin.Insts.CoreCmpPartialEqSkin.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Skin}]
+ -/
+@[reducible]
+def blows.Skin.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Skin := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::Skin}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.Skin.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.Skin) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Skin}]
+ -/
+@[reducible]
+def blows.Skin.Insts.CoreCmpEq : core.cmp.Eq blows.Skin := {
+  partialEqInst := blows.Skin.Insts.CoreCmpPartialEqSkin
+  assert_fields_are_eq := blows.Skin.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS4]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS4 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 17#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS3]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS3 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 16#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS2]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS2 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 15#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS1]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS1 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 14#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::NONMAG]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.NONMAG : Result flags.Immunities := do
+  let i ← 1#u32 <<< 13#i32
+  ok i
+
+/-- [rules::blows::{rules::blows::Skin}::of]:
+
+    Visibility: public -/
+def blows.Skin.of
+  (immune : flags.Immunities) : Result (Option blows.Skin) := do
+  let i ← flags.Immunities.PLUS4
+  let b ← flags.Immunities.has immune i
+  if b
+  then ok (some 4#u8)
+  else
+    let i1 ← flags.Immunities.PLUS3
+    let b1 ← flags.Immunities.has immune i1
+    if b1
+    then ok (some 3#u8)
+    else
+      let i2 ← flags.Immunities.PLUS2
+      let b2 ← flags.Immunities.has immune i2
+      if b2
+      then ok (some 2#u8)
+      else
+        let i3 ← flags.Immunities.PLUS1
+        let b3 ← flags.Immunities.has immune i3
+        if b3
+        then ok (some 1#u8)
+        else
+          let i4 ← flags.Immunities.NONMAG
+          let b4 ← flags.Immunities.has immune i4
+          if b4
+          then ok (some 0#u8)
+          else ok none
+
+/-- [rules::blows::{rules::blows::Skin}::let_through]:
+
+    Visibility: public -/
+def blows.Skin.let_through
+  (self : blows.Skin) (damage : Std.I32) («with» : blows.With) :
+  Result Std.I32
+  := do
+  match «with» with
+  | blows.With.Magic => ok damage
+  | blows.With.Nature level =>
+    let i ← 3#u8 * self
+    let i1 ← i + 1#u8
+    if level > i1
+    then ok damage
+    else ok 0#i32
+  | blows.With.Hands => ok 0#i32
+  | blows.With.Weapon hit_bonus =>
+    let i ← lift (UScalar.hcast .I32 self)
+    if hit_bonus > i
+    then ok damage
+    else damage / 20#i32
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Landing}::clone]:
+
+    Visibility: public -/
+def blows.Landing.Insts.CoreCloneClone.clone
+  (self : blows.Landing) : Result blows.Landing := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Landing}]
+ -/
+@[reducible]
+def blows.Landing.Insts.CoreCloneClone : core.clone.Clone blows.Landing := {
+  clone := blows.Landing.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Landing}]
+ -/
+@[reducible]
+def blows.Landing.Insts.CoreMarkerCopy : core.marker.Copy blows.Landing := {
+  cloneInst := blows.Landing.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Landing}::fmt]:
+
+    Visibility: public -/
+def blows.Landing.Insts.CoreFmtDebug.fmt
+  (self : blows.Landing) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | blows.Landing.Plain => core.fmt.Formatter.write_str f (toStr "Plain")
+  | blows.Landing.Critical => core.fmt.Formatter.write_str f (toStr "Critical")
+  | blows.Landing.Severe => core.fmt.Formatter.write_str f (toStr "Severe")
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Landing}]
+ -/
+@[reducible]
+def blows.Landing.Insts.CoreFmtDebug : core.fmt.Debug blows.Landing := {
+  fmt := blows.Landing.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Landing> for rules::blows::Landing}::eq]:
+
+    Visibility: public -/
+def blows.Landing.Insts.CoreCmpPartialEqLanding.eq
+  (self : blows.Landing) (other : blows.Landing) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Landing> for rules::blows::Landing}]
+ -/
+@[reducible]
+def blows.Landing.Insts.CoreCmpPartialEqLanding : core.cmp.PartialEq
+  blows.Landing blows.Landing := {
+  eq := blows.Landing.Insts.CoreCmpPartialEqLanding.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Landing}]
+ -/
+@[reducible]
+def blows.Landing.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Landing := {
+}
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Landing}]
+ -/
+@[reducible]
+impl_def blows.Landing.Insts.CoreCmpEq : core.cmp.Eq blows.Landing := {
+  partialEqInst := blows.Landing.Insts.CoreCmpPartialEqLanding
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    blows.Landing.Insts.CoreCmpEq
+}
+
+/-- [rules::blows::{rules::blows::Landing}::drawn]:
+
+    Visibility: public -/
+def blows.Landing.drawn
+  (number : Std.I32) (damage : Std.I32) : Result blows.Landing := do
+  match number with
+  | 50#iscalar =>
+    if damage > 0#i32
+    then ok blows.Landing.Critical
+    else ok blows.Landing.Plain
+  | 55#iscalar =>
+    if damage > 0#i32
+    then ok blows.Landing.Severe
+    else ok blows.Landing.Plain
+  | _ => ok blows.Landing.Plain
+
+/-- [rules::blows::{rules::blows::Landing}::damage]:
+
+    Visibility: public -/
+def blows.Landing.damage
+  (self : blows.Landing) (damage : Std.I32) : Result Std.I32 := do
+  match self with
+  | blows.Landing.Plain => ok damage
+  | blows.Landing.Critical => blows.times damage 3#i64 2#i64
+  | blows.Landing.Severe => blows.times damage 2#i64 1#i64
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Pace}::clone]:
+
+    Visibility: public -/
+def blows.Pace.Insts.CoreCloneClone.clone
+  (self : blows.Pace) : Result blows.Pace := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Pace}]
+ -/
+@[reducible]
+def blows.Pace.Insts.CoreCloneClone : core.clone.Clone blows.Pace := {
+  clone := blows.Pace.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Pace}]
+ -/
+@[reducible]
+def blows.Pace.Insts.CoreMarkerCopy : core.marker.Copy blows.Pace := {
+  cloneInst := blows.Pace.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Pace}::fmt]:
+
+    Visibility: public -/
+def blows.Pace.Insts.CoreFmtDebug.fmt
+  (self : blows.Pace) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI32 self.bonus
+  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.hasty
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.slow
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Pace bonus hasty slow") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Pace}]
+ -/
+@[reducible]
+def blows.Pace.Insts.CoreFmtDebug : core.fmt.Debug blows.Pace := {
+  fmt := blows.Pace.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Pace> for rules::blows::Pace}::eq]:
+
+    Visibility: public -/
+def blows.Pace.Insts.CoreCmpPartialEqPace.eq
+  (self : blows.Pace) (other : blows.Pace) : Result Bool := do
+  if self.bonus = other.bonus
+  then
+    if self.hasty = other.hasty
+    then ok (self.slow = other.slow)
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Pace> for rules::blows::Pace}]
+ -/
+@[reducible]
+def blows.Pace.Insts.CoreCmpPartialEqPace : core.cmp.PartialEq blows.Pace
+  blows.Pace := {
+  eq := blows.Pace.Insts.CoreCmpPartialEqPace.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Pace}]
+ -/
+@[reducible]
+def blows.Pace.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Pace := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::Pace}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.Pace.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.Pace) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Pace}]
+ -/
+@[reducible]
+def blows.Pace.Insts.CoreCmpEq : core.cmp.Eq blows.Pace := {
+  partialEqInst := blows.Pace.Insts.CoreCmpPartialEqPace
+  assert_fields_are_eq := blows.Pace.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::blows_of_a_monster]:
+
+    Visibility: public -/
+def blows.blows_of_a_monster
+  (own : Std.I16) (bonus : Std.I16) : Result Std.I32 := do
+  let i ← lift (core.convert.num.FromI32I16.from own)
+  let i1 ← lift (core.cmp.impls.OrdI32.max i 1#i32)
+  let i2 ← lift (core.convert.num.FromI32I16.from bonus)
+  i1 + i2
+
+/-- [rules::blows::blows_of_a_player]:
+
+    Visibility: public -/
+def blows.blows_of_a_player
+  (own : Std.I32) (pace : blows.Pace) : Result Std.I32 := do
+  let hasty ←
+    if pace.hasty
+    then
+      do
+      let i ← own >>> 1#i32
+      let i1 ← core.cmp.impls.OrdI32.clamp i 1#i32 2#i32
+      ok (core.num.I32.saturating_add own i1)
+    else ok own
+  let all ← lift (core.num.I32.saturating_add hasty pace.bonus)
+  if pace.slow
+  then
+    let i ← all / 2#i32
+    let i1 ← all % 2#i32
+    let i2 ← lift (core.convert.num.FromI32Bool.from (i1 != 0#i32))
+    i + i2
+  else ok all
+
 /-- [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Flags}::clone]:
 
     Visibility: public -/
@@ -5453,28 +6738,12 @@ def flags.AffectFlags.WATERBREATH : Result flags.AffectFlags := do
   let i ← 1#u64 <<< 16#i32
   ok i
 
-/-- [rules::flags::{rules::flags::Immunities}::ACID]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.ACID : Result flags.Immunities := do
-  let i ← 1#u32 <<< 7#i32
-  ok i
-
 /-- [rules::flags::{rules::flags::Immunities}::BARD]
 
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.BARD : Result flags.Immunities := do
   let i ← 1#u32 <<< 18#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::BLUNT]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.BLUNT : Result flags.Immunities := do
-  let i ← 1#u32 <<< 4#i32
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::CHARM]
@@ -5485,116 +6754,12 @@ def flags.Immunities.CHARM : Result flags.Immunities := do
   let i ← 1#u32 <<< 11#i32
   ok i
 
-/-- [rules::flags::{rules::flags::Immunities}::COLD]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.COLD : Result flags.Immunities := do
-  let i ← 1#u32 <<< 1#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::DRAIN]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.DRAIN : Result flags.Immunities := do
-  let i ← 1#u32 <<< 9#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::ELEC]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.ELEC : Result flags.Immunities := do
-  let i ← 1#u32 <<< 2#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::ENERGY]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.ENERGY : Result flags.Immunities := do
-  let i ← 1#u32 <<< 3#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::FIRE]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.FIRE : Result flags.Immunities := do
-  let i ← 1#u32 <<< 0#i32
-  ok i
-
 /-- [rules::flags::{rules::flags::Immunities}::HOLD]
 
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.HOLD : Result flags.Immunities := do
   let i ← 1#u32 <<< 12#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::NONMAG]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.NONMAG : Result flags.Immunities := do
-  let i ← 1#u32 <<< 13#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::PIERCE]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.PIERCE : Result flags.Immunities := do
-  let i ← 1#u32 <<< 5#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::PLUS1]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.PLUS1 : Result flags.Immunities := do
-  let i ← 1#u32 <<< 14#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::PLUS2]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.PLUS2 : Result flags.Immunities := do
-  let i ← 1#u32 <<< 15#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::PLUS3]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.PLUS3 : Result flags.Immunities := do
-  let i ← 1#u32 <<< 16#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::PLUS4]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.PLUS4 : Result flags.Immunities := do
-  let i ← 1#u32 <<< 17#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::POISON]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.POISON : Result flags.Immunities := do
-  let i ← 1#u32 <<< 8#i32
-  ok i
-
-/-- [rules::flags::{rules::flags::Immunities}::SLASH]
-
-    Visibility: public -/
-@[global_simps, irreducible]
-def flags.Immunities.SLASH : Result flags.Immunities := do
-  let i ← 1#u32 <<< 6#i32
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::SLEEP]
@@ -5936,14 +7101,6 @@ def flags.MoreAffectFlags.NAMES
       maf20), (toStr "FROST_BREATH", maf21), (toStr "ACID_BREATH", maf22),
       (toStr "POISONGAS_BREATH", maf23), (toStr "LIGHTNING_BREATH", maf24)
       ]))
-
-/-- [rules::flags::{rules::flags::Immunities}::has]:
-
-    Visibility: public -/
-def flags.Immunities.has
-  (self : flags.Immunities) (others : flags.Immunities) : Result Bool := do
-  let i ← lift (self &&& others)
-  ok (i != 0#u32)
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::has]:
 
@@ -6854,10 +8011,13 @@ impl_def handles.Birth.Insts.CoreCmpPartialOrdBirth : core.cmp.PartialOrd
 /-- Trait implementation: [rules::handles::{impl core::cmp::Ord for rules::handles::Birth}]
  -/
 @[reducible]
-def handles.Birth.Insts.CoreCmpOrd : core.cmp.Ord handles.Birth := {
+impl_def handles.Birth.Insts.CoreCmpOrd : core.cmp.Ord handles.Birth := {
   eqInst := handles.Birth.Insts.CoreCmpEq
   partialOrdInst := handles.Birth.Insts.CoreCmpPartialOrdBirth
   cmp := handles.Birth.Insts.CoreCmpOrd.cmp
+  max := core.cmp.Ord.max.trait_default handles.Birth.Insts.CoreCmpOrd
+  min := core.cmp.Ord.min.trait_default handles.Birth.Insts.CoreCmpOrd
+  clamp := core.cmp.Ord.clamp.trait_default handles.Birth.Insts.CoreCmpOrd
 }
 
 /-- [rules::handles::{impl core::hash::Hash for rules::handles::Birth}::hash]:
@@ -8303,10 +9463,14 @@ impl_def position.Position.Insts.CoreCmpEq : core.cmp.Eq position.Position := {
 /-- Trait implementation: [rules::position::{impl core::cmp::Ord for rules::position::Position}]
  -/
 @[reducible]
-def position.Position.Insts.CoreCmpOrd : core.cmp.Ord position.Position := {
+impl_def position.Position.Insts.CoreCmpOrd : core.cmp.Ord position.Position
+  := {
   eqInst := position.Position.Insts.CoreCmpEq
   partialOrdInst := position.Position.Insts.CoreCmpPartialOrdPosition
   cmp := position.Position.Insts.CoreCmpOrd.cmp
+  max := core.cmp.Ord.max.trait_default position.Position.Insts.CoreCmpOrd
+  min := core.cmp.Ord.min.trait_default position.Position.Insts.CoreCmpOrd
+  clamp := core.cmp.Ord.clamp.trait_default position.Position.Insts.CoreCmpOrd
 }
 
 /-- [rules::position::{impl core::clone::Clone for rules::position::Condition}::clone]:

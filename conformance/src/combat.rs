@@ -16,8 +16,14 @@ use crate::repo;
 /// Numbers of structs.h, spells.h and comm.h, each with its name there.
 pub mod number {
     pub const ACT_ISNPC: i64 = 1 << 3;
+    pub const ACT_POLYSELF: i64 = 1 << 14;
     pub const AFF_GROUP: i64 = 1 << 8;
     pub const AFF_PARALYSIS: i64 = 1 << 14;
+    pub const AFF_BLIND: i64 = 1 << 0;
+    pub const AFF_SANCTUARY: i64 = 1 << 7;
+    pub const AFF2_HASTE: i64 = 1 << 0;
+    pub const AFF2_SLOW: i64 = 1 << 1;
+    pub const AFF2_TOLERANCE: i64 = 1 << 3;
     pub const ITEM_NODROP: i64 = 1 << 7;
     pub const ITEM_TAKE: i64 = 1 << 0;
     pub const ITEM_THROW: i64 = 1 << 15;
@@ -203,6 +209,7 @@ pub struct Body {
     pub hit: i64,
     pub mana: i64,
     pub movement: i64,
+    pub most_hit_points: i64,
     pub most_movement: i64,
     pub most_mana: i64,
     pub experience: i64,
@@ -346,8 +353,9 @@ impl Body {
             hit: int(&body["hit"]),
             mana: int(&body["mana"]),
             movement: int(&body["move"]),
-            most_movement: int(&body["most"][0]),
-            most_mana: int(&body["most"][1]),
+            most_hit_points: int(&body["most"][0]),
+            most_movement: int(&body["most"][1]),
+            most_mana: int(&body["most"][2]),
             experience: int(&body["experience"]),
             alignment: int(&body["alignment"]),
             worn: all(&body["worn"], one),
