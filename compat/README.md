@@ -165,9 +165,10 @@ committed; with the patches applied some of them move by a few lines.
   slow and suggestion for the fourth, haste for the sixth, and unweave (level
   90) for one of the last four. That is a question of balance.
 - **Text that does not fit into a connection is lost** (`write_to_descriptor`,
-  `comm.c`): the server throws the rest away and goes on as if it had been
-  sent. Only GMCP messages wait for a client that is slow (patch 0063). In Rust
-  all text waits (`game::client`), and the connection ends if it waits too long.
+  `comm.c`): the server throws the rest of that text away and goes on
+  as if it had been sent, also with a long one since patch 0211. Only GMCP
+  messages wait for a client that is slow (patch 0063). In Rust all text waits
+  (`game::client`), and the connection ends if it waits too long.
 - **Whoever sneaks can walk in the sky** (`RawMove`, `act.move.c`). The sky
   above the Neverland (27 rooms from 13467 on) asks for a flag of the second
   set, "flight", in the first set, where the same bit is that of `sneak`.

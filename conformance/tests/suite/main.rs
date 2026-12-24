@@ -71,6 +71,7 @@ mod telling;
 mod telnet;
 mod timeline;
 mod walk;
+mod way_out;
 mod world;
 mod zones;
 

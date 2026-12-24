@@ -1,0 +1,201 @@
+Send each text whole, however long it is.
+
+On its way out a piece of text had to fit into 4,096 letters. What was
+longer was cut there, and only the log of the server was told. Page by page
+nobody noticed. But whoever had typed "continuous" read only the beginning
+of "allspells", "allskills", "levels", "commands" and every other long
+list, and so did whoever snooped on them. Before that, the letters of a
+text with codes for colors had to fit into 32,768. A longer one, such as
+"stat" of a full room, ended the server for everybody.
+
+The text is taken out of the queue as it is now, and what the colors need
+is reckoned from its length. The buffer for the lines that a client types
+stays: process_input cuts them before.
+
+For a client whose connection is full, more and more text was kept without
+end. When more than 1 MiB waits, the server closes the connection now, as
+it does for one that speaks GMCP and reads nothing for 30 seconds. The
+character stays in the game without a link, and its player can come back to
+it.
+
+What stays: a connection takes as much of a text as there is room for, and
+the rest of that text is lost. That was so for each piece of up to 4,096
+letters, and is so for a longer one now. Linux has room for some 85,000
+letters or more for each client that reads.
+
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -159,28 +159,43 @@
+ }
+ 
+ 
+-int get_from_q(struct txt_q *queue, char *dest, int max)
++/* The next text of a queue, however long it is, or NULL. Whoever takes it
++   gives it back. */
++static char *take_from_q(struct txt_q *queue)
+ {
+-	struct txt_block *tmp;
++	struct txt_block *tmp = queue->head;
++	char *text;
+ 
+  	/* Q empty? */
+-	if (!queue->head)
+-		return(0);
++	if (!tmp)
++		return(NULL);
+ 
+-	tmp = queue->head;
+-	if((int) strlen(tmp->text) > (max - 1))
+-	{
+-	    log_msg("Line in queue too long... truncated");
+-	    tmp->text[max - 1] = 0;
+-	}
+-	strcpy(dest, tmp->text);
++	text = tmp->text;
++	queue->waiting -= strlen(text);
+ 	queue->head = tmp->next;
+ 	if(!queue->head)
+ 	    queue->tail = NULL;
+ 
+-	FREE(tmp->text);
+ 	FREE(tmp);
+ 
++	return(text);
++}
++
++int get_from_q(struct txt_q *queue, char *dest, int max)
++{
++	char *text = take_from_q(queue);
++
++	if (!text)
++		return(0);
++
++	if((int) strlen(text) > (max - 1))
++	{
++	    log_msg("Line in queue too long... truncated");
++	    text[max - 1] = 0;
++	}
++	strcpy(dest, text);
++	FREE(text);
++
+ 	return(1);
+ }
+ 
+@@ -197,6 +212,7 @@
+ 	n->text = strdup(txt);
+ 
+        	n->next = NULL;
++	queue->waiting += strlen(txt);
+ 
+ 	/* Q empty? */
+ 	if (!queue->head)  {
+@@ -222,10 +238,12 @@
+ /* Empty the queues before closing connection */
+ void flush_queues(struct descriptor_data *d)
+ {
+-	char dummy[MAX_STRING_LENGTH];
++	char *text;
+ 
+-	while (get_from_q(&d->output, dummy, sizeof(dummy)));
+-	while (get_from_q(&d->input, dummy, sizeof(dummy)));
++	while ((text = take_from_q(&d->output)))
++		FREE(text);
++	while ((text = take_from_q(&d->input)))
++		FREE(text);
+ }
+ 
+ 
+@@ -471,7 +489,9 @@
+     newd->showstr_point = 0;
+     *newd->last_input= '\0';
+     newd->output.head = NULL;
++    newd->output.waiting = 0;
+     newd->input.head = NULL;
++    newd->input.waiting = 0;
+     newd->character = 0;
+     newd->snoop.snooping = 0;
+     newd->snoop.snoop_by = 0;
+@@ -494,7 +514,8 @@
+ 
+ int process_output(struct descriptor_data *t)
+ {
+-	char i[MAX_STRING_LENGTH + 1];
++	char *text;
++	int gone;
+ 
+ 	if (!t->prompt_mode && !t->connected)
+ 		if (write_to_descriptor(t->descriptor, "\n\r") < 0)
+@@ -502,12 +523,14 @@
+ 
+ 
+ 	/* Cycle thru output queue */
+-	while (get_from_q(&t->output, i, sizeof(i)))	{  
++	while ((text = take_from_q(&t->output)))	{
+ 		if ((t->snoop.snoop_by) && (t->snoop.snoop_by->desc)) {
+ 			write_to_q("% ",&t->snoop.snoop_by->desc->output);
+-			write_to_q(i,&t->snoop.snoop_by->desc->output);
++			write_to_q(text,&t->snoop.snoop_by->desc->output);
+ 		}
+-		if (write_to_descriptor(t->descriptor, i))
++		gone = write_to_descriptor(t->descriptor, text);
++		FREE(text);
++		if (gone)
+ 			return(-1);
+ 	}
+ 	
+@@ -1750,12 +1773,15 @@
+ 
+ 
+ void send_to_char_formatted(const char *messg, struct char_data *ch) {
+-  char newtext[MAX_STRING_LENGTH*8];
++  char *newtext;
+ 
+   if (ch)
+     if (ch->desc && messg) {
++      /* a code such as $CM grows from 3 characters to 7, and $CN comes last */
++      CREATE(newtext, char, strlen(messg) * 3 + 8);
+       format_string(messg, newtext, CheckColor(ch));
+       write_to_q(newtext,&ch->desc->output);
++      FREE(newtext);
+     }
+ }
+ 
+diff --git a/src/comm.h b/src/comm.h
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -64,6 +64,8 @@
+ int write_to_descriptor(int desc, const char *txt);
+ void write_to_q(const char *txt, struct txt_q *queue);
+ int get_from_q(struct txt_q* queue, char* txt, int max);
++/* So many bytes may wait for a client that reads nothing. */
++#define MOST_WAITING (1L << 20)
+ 
+ #define SEND_TO_Q(messg, desc)  write_to_q((messg), &(desc)->output)
+ 
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -468,6 +468,11 @@
+ 	      close_socket(point, TRUE);
+ 	    else
+ 	      point->prompt_mode = 1;
++	  else if (point->output.waiting > MOST_WAITING)
++	    {
++	      log_msg("Closing a connection that reads nothing");
++	      close_socket(point, TRUE);
++	    }
+ 	}
+       END_ITER(d_iter);
+ 
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1488,6 +1488,7 @@
+ {
+     struct txt_block *head;
+     struct txt_block *tail;
++    long waiting;		/* bytes, in all texts */
+ };
+ 
+ 

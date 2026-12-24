@@ -20,6 +20,7 @@
  *   connect ADDRESS        somebody new, who gets the next number, from 1 on, and is let in in the
  *                          next pulse. Answers with the greeting that they will be sent.
  *   see                    nothing happens
+ *   reads CLIENT MOST      this client reads at most so many bytes before each answer from now on
  *   send CLIENT BYTES      from this client, also if the server has closed the connection
  *   hangup CLIENT          the client closes its end, also after the server has
  *   pulse                  a pulse of the game, and never one in which an hour begins
@@ -121,6 +122,7 @@ enum { MOST_CLIENTS = 128 };
 /* The clients, from 1 on: their ends of the connections, and the server's. */
 static struct {
     int fd, served, lines, gone;
+    size_t reads;   /* so many bytes at most before each answer */
     struct in_addr address;
     /* That the server has accepted them, and what they have sent before that. */
     int accepted;
@@ -205,7 +207,15 @@ int select(int n, fd_set *input, fd_set *output, fd_set *gone, struct timeval *w
             if (!(fd == 0 ? waiting() : poll(&look, 1, 0) > 0))
                 FD_CLR(fd, input);
         }
-    /* All of them, also those that are above n, which is not right after a second start. */
+    /* Whoever does not read has a connection that is full. All of them are asked, also those that
+     * are above n, which is not right after a second start. */
+    for (fd = 0; fd < FD_SETSIZE; fd++)
+        if (FD_ISSET(fd, output)) {
+            struct pollfd room = {fd, POLLOUT, 0};
+
+            if (poll(&room, 1, 0) <= 0)
+                FD_CLR(fd, output);
+        }
     FD_ZERO(gone);
     return 1;
 }
@@ -308,14 +318,15 @@ static void report(void)
 
     for (i = 1; i <= last; i++) {
         char got[1 << 16];
+        size_t most = MIN(sizeof(got), clients[i].reads);
         struct descriptor_data *d;
         size_t n = 0;
         ssize_t more = -1;
 
         if (clients[i].gone || !clients[i].accepted)
             continue;
-        while (clients[i].fd >= 0 && n < sizeof(got)
-               && (more = recv(clients[i].fd, got + n, sizeof(got) - n, MSG_DONTWAIT)) > 0)
+        while (clients[i].fd >= 0 && n < most
+               && (more = recv(clients[i].fd, got + n, most - n, MSG_DONTWAIT)) > 0)
             n += more;
         d = serving(i);
         if (d)
@@ -664,6 +675,7 @@ static void answer(char *request)
         clients[last].fd = ends[0];
         clients[last].served = ends[1];
         clients[last].lines = clients[last].gone = clients[last].accepted = 0;
+        clients[last].reads = 1 << 16;
         inet_aton(word[1], &clients[last].address);
         /* The server reads it again for whoever comes. */
         load_next_greet();
@@ -764,6 +776,8 @@ static void answer(char *request)
         if (clients[i].fd >= 0)
             close(clients[i].fd);
         clients[i].fd = -1;
+    } else if (IS("reads", 2)) {
+        clients[atoi(word[1])].reads = atoi(word[2]);
     } else if (IS("see", 0)) {
         /* Only the answer. */
     } else if (IS("pulse", 0)) {
