@@ -113,9 +113,7 @@ impl Causes {
 /// }
 /// ```
 ///
-/// TODO(#21): in the C++ server `SetFlags` of a program writes the whole word, with these two as well,
-/// whomever they follow (mobprog2.c). No program of the world does so. Whoever ports it says here
-/// what becomes of them.
+/// A program that sets all flags of somebody leaves the two as they are, and the log says so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unbound(Flags);
 

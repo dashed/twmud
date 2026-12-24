@@ -227,10 +227,10 @@ diff --git a/src/magic.c b/src/magic.c
 diff --git a/src/mobprog2.c b/src/mobprog2.c
 --- a/src/mobprog2.c
 +++ b/src/mobprog2.c
-@@ -1897,7 +1897,8 @@
+@@ -1936,7 +1936,8 @@
+    if(GET_POS(ch) == POSITION_DEAD)
        return;
-    if(gets != points)
-       mlog(F, "'SetFlags' gives %s %d HP and not %ld (%s)", GET_NAME(ch), gets, points, F->name);
+    gets = GiveNumber(F, ch, "HP", points, 1, MAX(GET_MAX_HIT(ch), 1));
 -   heal(ch, gets - GET_HIT(ch), gets);
 +   GET_HIT(ch) = gets;
 +   update_pos(ch);

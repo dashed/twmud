@@ -1,0 +1,116 @@
+Leave the flags of others in a program
+
+SetFlags of a program writes a whole word of flags. Some of these say
+something of somebody else, or of what somebody is. A program could charm
+or group somebody who follows nobody, or free a slave whom its master
+still had. It could take the hate from a monster that had its list, or
+say who had begun a fight. It could also say that a player is a monster.
+They were the first monster of the files then, said its lines, and "save"
+did nothing.
+
+These flags stay as they are now, whatever a program asks for: isnpc,
+polyself, hateful, afraid and pattack, charm and group. All others are
+set as before. Whoever wants one of the seven goes to its owner: a spell
+charms, a leader groups, and a monster hates by a deed.
+
+Mana goes from 0 to the most that somebody can have, and experience not
+below 0, as hit points go from 1 to the most since 0219. The log names the
+program, the flag or number, and whose it is.
+
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -1887,16 +1887,55 @@ char *HandleEmbeddedCall(Function *F, char *ptr, Variable *Passed) {
+    return ret;
+ }
+ 
++/* What a flag says of somebody else, or of what somebody is, changes only with that: whoever
++   charms, groups or attacks somebody, or has somebody hate, does it by the function for it. */
++struct OwnedFlag {
++   long flag;
++   const char *name;
++};
++
++static const OwnedFlag OwnedActs[] = {
++   {ACT_ISNPC, "isnpc"}, {ACT_POLYSELF, "polyself"},
++   {ACT_HATEFUL, "hateful"}, {ACT_AFRAID, "afraid"},
++   {ACT_PATTACK, "pattack"}, {0, NULL}
++};
++
++static const OwnedFlag OwnedAffects[] = {
++   {AFF_CHARM, "charm"}, {AFF_GROUP, "group"}, {0, NULL}
++};
++
++/* The flags that a program gives somebody who has 'now': all that it asks for but those. */
++static unsigned long GiveFlags(Function *F, struct char_data *ch, unsigned long now, long asked,
++			       const OwnedFlag *owned) {
++   unsigned long gets = asked;
++
++   for(;owned->name;owned++)
++      if((now ^ gets) & owned->flag) {
++	 gets ^= owned->flag;
++	 mlog(F, "'SetFlags' leaves the flag '%s' of %s as it is (%s)", owned->name, GET_NAME(ch), F->name);
++      }
++   return gets;
++}
++
++/* From the least to the most that somebody can have, and the log says so if it is not what the
++   program asked for. */
++static long GiveNumber(Function *F, struct char_data *ch, const char *what, long asked, long least,
++		       long most) {
++   long gets = MIN(MAX(asked, least), most);
++
++   if(gets != asked)
++      mlog(F, "'SetFlags' gives %s %ld %s and not %ld (%s)", GET_NAME(ch), gets, what, asked, F->name);
++   return gets;
++}
++
+ /* A program neither kills anybody, as nobody would have done it, nor brings
+    back the dead. Nobody gets more than they can have. */
+ static void SetHitPoints(Function *F, struct char_data *ch, long points) {
+-   long most = GET_MAX_HIT(ch);
+-   int gets = MIN(MAX(points, 1L), most);
++   int gets;
+ 
+    if(GET_POS(ch) == POSITION_DEAD)
+       return;
+-   if(gets != points)
+-      mlog(F, "'SetFlags' gives %s %d HP and not %ld (%s)", GET_NAME(ch), gets, points, F->name);
++   gets = GiveNumber(F, ch, "HP", points, 1, MAX(GET_MAX_HIT(ch), 1));
+    heal(ch, gets - GET_HIT(ch), gets);
+ }
+ 
+@@ -3520,13 +3559,13 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+ 	    }
+ 	    switch(VarList[1].Value()) {
+ 	     case 1:    //NPC flags
+-	       mtmp->specials.mob_act = VarList[2].Value();
++	       mtmp->specials.mob_act = GiveFlags(F, mtmp, mtmp->specials.mob_act, VarList[2].Value(), OwnedActs);
+ 	       break;
+ 	     case 2:    //PC flags
+ 	       mtmp->specials.flags = VarList[2].Value();
+ 	       break;
+ 	     case 3:    //Affected Flags
+-	       AFF_FLAGS(mtmp) = VarList[2].Value();
++	       AFF_FLAGS(mtmp) = GiveFlags(F, mtmp, AFF_FLAGS(mtmp), VarList[2].Value(), OwnedAffects);
+ 	       break;
+ 	     case 4:    //Affected2 Flags
+ 	       AFF2_FLAGS(mtmp) = VarList[2].Value();
+@@ -3539,7 +3578,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+ 	       SetHitPoints(F, mtmp, VarList[2].Value());
+ 	       break;
+ 	     case 7:    //Mana
+-	       GET_MANA(mtmp) = VarList[2].Value();
++	       GET_MANA(mtmp) = GiveNumber(F, mtmp, "mana", VarList[2].Value(), 0, MAX(GET_MAX_MANA(mtmp), 0));
+ 	       break;
+ 	     case 8:    //Max HP
+ 	       mlog(F, "Cannot set max HP's yet!");
+@@ -3554,7 +3593,7 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+ 		  mlog(F, "Cannot increase experience yet!");
+ 		  break;
+ 	       }
+-	       GET_EXP(mtmp) = VarList[2].Value();
++	       GET_EXP(mtmp) = GiveNumber(F, mtmp, "experience", VarList[2].Value(), MIN(GET_EXP(mtmp), 0L), GET_EXP(mtmp));
+ 	       break;
+ 	     case 11:
+ 	       GET_HOME(mtmp) = VarList[2].Value();

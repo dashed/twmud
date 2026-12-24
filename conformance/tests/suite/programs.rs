@@ -706,6 +706,119 @@ fn programs_stay_inside_their_buffers() {
     ]);
 }
 
+/// Patch 0237. A flag that says something of somebody else, or of what somebody is, stays as it is,
+/// and nobody gets a number that they cannot have. Without it the program does as it is told.
+#[test]
+fn a_program_leaves_what_belongs_to_others() {
+    const NPC: i64 = 1 << 3;
+    const SHAPE: i64 = 1 << 14;
+    const HATEFUL: i64 = 1 << 9;
+    const AFRAID: i64 = 1 << 10;
+    const ATTACKED: i64 = 1 << 18;
+    const CHARM: i64 = 0x40_0000;
+    const GROUP: i64 = 0x100;
+    const FLYING: i64 = 0x800;
+    let all_acts = NPC | SHAPE | HATEFUL | AFRAID | ATTACKED;
+    let both = CHARM | GROUP;
+
+    // Of the guard and of Anna: what they have, what the program asks for, what they get, and what
+    // the log has.
+    let flags = |flags: &[&str], whose: &str| -> Vec<String> {
+        let line = |flag| format!("'SetFlags' leaves the flag '{flag}' of {whose} as it is");
+        flags.iter().map(line).collect()
+    };
+    let guards = |names: &[&str]| flags(names, "the morgue keeper");
+    let annas = |names: &[&str]| flags(names, "anna");
+    let number = |gets: i64, what: &str, asked: i64| {
+        vec![format!(
+            "'SetFlags' gives anna {gets} {what} and not {asked}"
+        )]
+    };
+    let more = NPC | HATEFUL | AFRAID;
+    let cases = [
+        ("me", "NPC", NPC, 0, NPC, guards(&["isnpc"])),
+        ("me", "NPC", NPC, NPC | 2, NPC | 2, vec![]),
+        (
+            "me",
+            "NPC",
+            more,
+            2,
+            more | 2,
+            guards(&["isnpc", "hateful", "afraid"]),
+        ),
+        (
+            "me",
+            "NPC",
+            NPC,
+            all_acts,
+            NPC,
+            guards(&["polyself", "hateful", "afraid", "pattack"]),
+        ),
+        (
+            "who",
+            "NPC",
+            0,
+            all_acts,
+            0,
+            annas(&["isnpc", "polyself", "hateful", "afraid", "pattack"]),
+        ),
+        (
+            "who",
+            "NPC",
+            NPC | SHAPE,
+            0,
+            NPC | SHAPE,
+            annas(&["isnpc", "polyself"]),
+        ),
+        (
+            "me",
+            "Aff",
+            0,
+            both | FLYING,
+            FLYING,
+            guards(&["charm", "group"]),
+        ),
+        (
+            "me",
+            "Aff",
+            CHARM,
+            FLYING,
+            CHARM | FLYING,
+            guards(&["charm"]),
+        ),
+        ("who", "Aff", GROUP | FLYING, 0, GROUP, annas(&["group"])),
+        ("who", "Aff", both, both | FLYING, both | FLYING, vec![]),
+        ("who", "MANA", 5, -1, 0, number(0, "mana", -1)),
+        ("who", "MANA", 5, 0, 0, vec![]),
+        ("who", "MANA", 5, 1 << 20, 100, number(100, "mana", 1 << 20)),
+        ("who", "Exp", 500, -1, 0, number(0, "experience", -1)),
+        ("who", "Exp", 500, 499, 499, vec![]),
+        ("who", "Exp", -7, -9, -7, number(-7, "experience", -9)),
+    ];
+    for (whose, which, had, asked, gets, wrong) in cases {
+        let program = format!(
+            ">speech_prog(any, me=$t, who=$n) {{\n SetFlags({whose}, \"{which}\", {asked})\n \
+             Log(Str(GetFlags({whose}, \"{which}\")))\n}}\n"
+        );
+        let field = match which {
+            "NPC" => "act",
+            "Aff" => "aff",
+            "MANA" => "mana",
+            _ => "exp",
+        };
+        let mut history = guard(&program);
+        let who = if whose == "me" { 1 } else { 2 };
+        history.insert(3, Request::Set(who, field, had.to_string()));
+        let mut log: Vec<String> = wrong
+            .iter()
+            .map(|line| format!("{line} (speech_prog)"))
+            .collect();
+        log.push(gets.to_string());
+        let log: Vec<&str> = log.iter().map(String::as_str).collect();
+        check(&[(&program, history, &log)]);
+    }
+}
+
 /// A program says how many hit points somebody has. Nobody dies of that or stands there without a
 /// hit point, nobody gets more than they can have, and whoever lay there wounded gets up. The log
 /// says what became of any other number.
