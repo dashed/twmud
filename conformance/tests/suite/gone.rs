@@ -5,6 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
 use conformance::compile::{Build, driver};
+use conformance::playable::PASSWORD;
 use conformance::save;
 use conformance::server::{Client, QUICK, World, tail};
 
@@ -73,7 +74,7 @@ const PLAIN: Actor = Actor {
 };
 
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 13] = [
+const ACTORS: [Actor; 15] = [
     Actor {
         number: 530,
         name: "greeter",
@@ -154,6 +155,21 @@ const ACTORS: [Actor; 13] = [
         new: ">speech_prog(weak, me=$t) {\n SetFlags(me, \"Hp\", 1000)\n SendToRoom(\"It trembles.\", \
               GetInRoom(me))\n}\n>entry_prog(100, me=$t) {\n SendToRoom(\"Away.\", GetInRoom(me))\n [\n  \
               mppurge hare\n ]\n}\n",
+        ..PLAIN
+    },
+    // Ends the one who nods.
+    Actor {
+        number: 546,
+        name: "usher",
+        new: ">command_prog(nod, who=$n) {\n SendToRoom(\"Out.\", GetInRoom(who))\n [\n  mppurge pal\n ]\n return \
+              0\n}\n",
+        ..PLAIN
+    },
+    // It kills whoever hits it, and has no program.
+    Actor {
+        number: 549,
+        name: "slayer",
+        fights: DEADLY,
         ..PLAIN
     },
     // Does what its master says.
@@ -525,6 +541,70 @@ const SCENES: &[Scene] = &[
         leaves: false,
     },
     Scene {
+        name: "a leader kills and is killed",
+        room: QUIET_ROOM,
+        actors: &["ghoul", "slayer"],
+        play: |god, anna, bella, name, other| {
+            shown(bella, &format!("follow {name}"));
+            shown(anna, &format!("group {other}"));
+            anna.send("hit ghoul");
+            god.wait_for(&["is dead!"], SOON);
+            shown(anna, "look");
+            anna.send("hit slayer");
+        },
+        heard: &[("A ghoul is dead!", 1), ("is dead!", 2), ("stops following", 1)],
+        leaves: true,
+    },
+    Scene {
+        name: "somebody dies and comes back",
+        room: QUIET_ROOM,
+        actors: &["slayer"],
+        play: |god, anna, _, name, _| {
+            anna.send("hit slayer");
+            has_left(anna);
+            anna.enter_game();
+            plays_on(god, anna, name);
+        },
+        heard: &[("is dead!", 1)],
+        leaves: false,
+    },
+    Scene {
+        name: "a shape ends",
+        room: QUIET_ROOM,
+        actors: &["slayer"],
+        play: |god, anna, _, name, _| {
+            become_an_orc(anna);
+            shown(anna, "return");
+            plays_on(god, anna, name);
+            become_an_orc(anna);
+            anna.send("hit slayer");
+            has_left(anna);
+            anna.enter_game();
+            shown(anna, "remove cap");
+            plays_on(god, anna, name);
+        },
+        heard: &[("is dead!", 1)],
+        leaves: false,
+    },
+    Scene {
+        name: "a connection is lost, and there again",
+        room: QUIET_ROOM,
+        actors: &[],
+        play: |god, anna, _, name, _| {
+            let mut again = anna.again();
+            anna.hang_up();
+            god.wait_for(&["Closing link to: "], SOON);
+            again.send(name);
+            again.expect("Password: ");
+            again.send(PASSWORD);
+            again.expect("Reconnecting.");
+            *anna = again;
+            plays_on(god, anna, name);
+        },
+        heard: &[("Closing link to: ", 1)],
+        leaves: false,
+    },
+    Scene {
         name: "a rider",
         room: QUIET_ROOM,
         actors: &["horse", "listener"],
@@ -595,28 +675,57 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "an order that ends who follows it",
         room: QUIET_ROOM,
-        actors: &["pal", "pal", "pal"],
+        actors: &["usher"],
         play: |god, _, _, _, _| {
             for _ in 0..3 {
+                shown(god, &format!("load mob {}", number_of("pal")));
                 shown(god, &format!("force pal follow {GOD}"));
-                shown(god, "force pal mpgoto 532");
             }
-            shown(god, "goto 532");
-            shown(god, "order followers mppurge pal");
-            shown(god, "look");
+            shown(god, "order followers nod");
         },
-        heard: &[("A pal is here.", 0)],
+        heard: &[("Out.", 3)],
         leaves: false,
     },
     Scene {
         name: "an aura ends with who has it",
         room: QUIET_ROOM,
-        actors: &["martyr"],
-        play: |_, anna, _, _, _| until_she_leaves(anna, "aura fire"),
+        actors: &[],
+        play: |god, anna, _, name, _| {
+            assert!(shown(anna, "aura fire").contains("You create a fire aura"));
+            // Whoever leaves when they are nearly dead dies, and that ends their spells.
+            shown(god, &format!("@set hitpts {name} -7"));
+            shown(god, &format!("load mob {}", number_of("martyr")));
+        },
         heard: &[("Follow me.", 1)],
         leaves: true,
     },
 ];
+
+/// Somebody who is back can do all that they could before: the server does not take them for gone.
+fn plays_on(god: &mut Client, anna: &mut Client, name: &str) {
+    receive(god, name, CAP);
+    shown(anna, "wear cap");
+    assert!(
+        things(god, anna, name).1,
+        "{}",
+        tail(&anna.transcript(), 25)
+    );
+    let before = god.received().len();
+    shown(anna, "say I am back.");
+    shown(god, "look");
+    let heard = String::from_utf8_lossy(&god.received()[before..]).into_owned();
+    assert!(heard.contains("I am back."), "{heard}");
+}
+
+fn become_an_orc(client: &mut Client) {
+    for _ in 0..TRIES {
+        client.send("cast 'polymorph self' orc");
+        let answers = ["You polymorph into", "You lost your concentration"];
+        if let Some((0, _)) = client.wait_for(&answers, SOON) {
+            return;
+        }
+    }
+}
 
 /// What the god sees of somebody's things: how many they carry, as the server counts them.
 fn things(god: &mut Client, anna: &mut Client, name: &str) -> (String, bool) {
@@ -741,10 +850,17 @@ fn programs_take_people_out_of_a_running_server() {
                 wrong.push(format!("{words:?} {found} times and not {times}: {heard}"));
             }
         }
-        if let Some(status) = server.ended() {
+        if let Ok(texts) = std::env::var("GONE_TEXTS") {
+            for (who, client, from) in [("god", &god, before), ("anna", &players[0], 0), ("bella", &players[1], 0)] {
+                let text = String::from_utf8_lossy(&client.received()[from..]).into_owned();
+                fs::write(format!("{texts}/{}-{who}", scene.name), text).unwrap();
+            }
+        }
+        if god.closed || server.ended().is_some() {
+            let reports = new_reports(&world).join("\n");
             wrong.push(format!(
-                "the server ended: {status}\n{}",
-                tail(&world.log(), 40)
+                "the server ended: {reports}\n{}",
+                tail(&world.log(), 10)
             ));
             (server, god) = start();
         } else if wrong.is_empty() {

@@ -463,6 +463,11 @@ impl Client {
         })
     }
 
+    /// Another connection to the same server.
+    pub fn again(&self) -> Client {
+        Client::connect(self.stream.peer_addr().unwrap().port()).expect("connect")
+    }
+
     /// Our end's port, by which the server's side can tell this client from others.
     pub fn port(&self) -> u16 {
         self.stream.local_addr().unwrap().port()
