@@ -270,12 +270,13 @@ fn stage() -> World {
     world
 }
 
-/// Somebody who can do everything, but who is no god.
+/// Somebody who can do everything, but who is no god, and no monk, who holds no weapon.
 fn mortal(world: &World, name: &str) {
     person(world, name, |save| {
-        save.class = 0x7ff;
+        save.class = 0x7ff & !(1 << 9);
         save.level = [0; 16];
-        save.level[..11].fill(40);
+        save.level[..9].fill(80);
+        save.level[10] = 80;
         save.max_level = save.level;
         save.points.max_hit = 500;
         save.points.hit = 500;
@@ -550,7 +551,7 @@ const SCENES: &[Scene] = &[
         room: ARENA,
         actors: &[],
         play: |god, anna, _, name, _| throw_until_one_flees(god, anna, name),
-        heard: &[("roars angrily and charges!", 0)],
+        heard: &[],
         leaves: false,
     },
     Scene {
@@ -606,14 +607,16 @@ fn throw_until_one_flees(god: &mut Client, anna: &mut Client, name: &str) {
         shown(god, &format!("load mob {}", number_of("hare")));
         assert!(shown(god, "say weak").contains("It trembles."));
         let before = god.received().len();
-        shown(anna, "throw dagger hare north");
-        let seen = &god.received()[before..];
-        if String::from_utf8_lossy(seen).contains("attempts to flee") {
+        anna.send("throw dagger hare north");
+        assert!(anna.wait_for(&["Away."], SOON).is_some(), "it stays");
+        shown(god, "save");
+        let seen = String::from_utf8_lossy(&god.received()[before..]).into_owned();
+        if seen.contains("attempts to flee") {
+            assert!(!seen.contains("charges!"), "{seen}");
             return;
         }
-        anna.wait_for(&["Away."], SOON);
     }
-    panic!("no hare flees: {}", tail(&god.transcript(), 40));
+    panic!("no hare flees: {}", tail(&anna.transcript(), 25));
 }
 
 /// The god comes from the arena for that, and goes back.
@@ -667,7 +670,11 @@ fn programs_take_people_out_of_a_running_server() {
     };
     let (mut server, mut god) = start();
     let mut problems = Vec::new();
+    let only = std::env::var("GONE_SCENES").unwrap_or_default();
     for (scene, [anna, bella]) in SCENES.iter().zip(&names) {
+        if !scene.name.contains(&only) {
+            continue;
+        }
         shown(&mut god, &format!("goto {}", scene.room));
         for actor in scene.actors {
             shown(&mut god, &format!("load mob {}", number_of(actor)));

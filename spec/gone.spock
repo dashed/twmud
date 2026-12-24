@@ -113,10 +113,10 @@ impl Game {
         }
     }
 
-    // The first program is through, and with it all that it started. Patch 0145 sees to it that this
-    // comes: there is an end to what a program can do.
-    action all_finish(self) -> Game {
-        require self.depth == 1;
+    // The program that is `deep` inside others is through. Patch 0145 sees to it that this comes for
+    // each: there is an end to what a program can do and start.
+    action finish_at(self, deep: Nat) -> Game {
+        require self.depth == deep;
         self.finish()
     }
 
@@ -284,7 +284,9 @@ model gone_are_freed {
     invariants = [];
     properties = [Game::everybody_is_freed];
     fairness = [
-        strongly_fair(fn(s: Game) { s.all_finish() }),
+        strongly_fair(fn(s: Game) { s.finish_at(3) }),
+        strongly_fair(fn(s: Game) { s.finish_at(2) }),
+        strongly_fair(fn(s: Game) { s.finish_at(1) }),
         strongly_fair(fn(s: Game) { s.pulse_ends() }),
     ];
 }
@@ -363,7 +365,11 @@ model bug_the_list_stays {
 model bug_nobody_empties_the_list {
     ..gone_are_freed;
     const FREES = false;
-    fairness = [strongly_fair(fn(s: Game) { s.all_finish() })];
+    fairness = [
+        strongly_fair(fn(s: Game) { s.finish_at(3) }),
+        strongly_fair(fn(s: Game) { s.finish_at(2) }),
+        strongly_fair(fn(s: Game) { s.finish_at(1) }),
+    ];
     expect = property(Game::everybody_is_freed);
 }
 
