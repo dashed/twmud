@@ -1,0 +1,76 @@
+// The zones of the two servers, driven through the steps of zones.spock:
+//   ZONES=PROGRAM ZONES_LIB=DIRECTORY spock test spec/zones_driven.slow --entry-bin zones-driver=PROGRAM
+//
+// conformance/tests/suite/zones.rs runs these. The driver has a world of five zones, one for each way
+// of being reset, and calls the server's own zone_update, zone_update_proc, reset_zone and
+// char_to_room there, or game::zones. It answers with who and what is in it then.
+//
+// This is the model `zones` with more zones and players, which are too many states to check them
+// all. The name of the file keeps it out of `spock check spec`.
+
+type Place;
+type Somebody;
+
+const SHUT: Set<Place>;
+const OPEN: Set<Place>;
+const STAGES: Set<Place>;
+const LIMBO: Place;
+const MIGHTY: Set<Somebody>;
+
+use zones as here {
+    type Zone = Place;
+    type Player = Somebody;
+    const NEVER = SHUT;
+    const ALWAYS = OPEN;
+    const SWEEPS = STAGES;
+    const VOID = LIMBO;
+    const GODS = MIGHTY;
+    const LIFE = 1;
+    const LIMIT = 2;
+    const BY_HAND = 2;
+    const MISTAKE = here::NoMistake;
+}
+
+model driven {
+    type Place = {void, quiet, stage, open, shut};
+    type Somebody = {god, mortal, other};
+    const SHUT = {void, shut};
+    const OPEN = {open};
+    const STAGES = {void, stage};
+    const LIMBO = void;
+    const MIGHTY = {god};
+    init = here::Zones::init;
+    next = here::Zones::next;
+    invariants = [here::Zones::none_is_forgotten];
+    deadlock = false;
+}
+
+test zones_cpp {
+    model = driven;
+    mode = drive;
+    runtime = exec;
+    entry = "zones-driver";
+    args = ["--cpp"];
+    seeds = 60;
+    steps = 60;
+    disabled_every = 5;
+}
+
+test zones_rust {
+    ..zones_cpp;
+    args = ["--rust"];
+}
+
+// ---- Deliberate mistakes ------------------------------------------------------------------------
+
+test zones_that_look_for_nobody {
+    ..zones_cpp;
+    args = ["--looks-for-nobody"];
+    expect = diverges;
+}
+
+test zones_that_open_nothing {
+    ..zones_cpp;
+    args = ["--opens-nothing"];
+    expect = diverges;
+}
