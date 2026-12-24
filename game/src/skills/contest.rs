@@ -3,9 +3,12 @@
 
 use rules::abilities::CutAbilities;
 
+use super::chance::{Known, Learner};
 use super::table::Skill;
+use crate::effects::change::Change;
+use crate::effects::lasting::{Effect, Lasts};
 use crate::random::Random;
-use crate::world::flags::Immunities;
+use crate::world::flags::{AffectFlags, Immunities};
 use crate::world::live::{CharacterId, World};
 use crate::world::template::Immunity;
 
@@ -173,6 +176,54 @@ impl Stun {
 }
 
 impl World {
+    /// How likely somebody is to do this well, in percent: [`Skill::chance`]. 0 for those who are gone
+    /// and for monsters, who have learned nothing.
+    pub fn chance_of(&self, who: CharacterId, skill: Skill) -> i32 {
+        let learner = || {
+            let character = self.character(who)?;
+            Some(Learner {
+                classes: self.classes_of(who)?,
+                abilities: self.abilities_of(who)?,
+                sex: self.numbers_of(who)?.sex,
+                alignment: character.traits().alignment,
+                race: character.traits().race,
+            })
+        };
+        let known = self.skill_of(who, skill).map(Known);
+        known
+            .zip(learner())
+            .map_or(0, |(known, who)| skill.chance(known, &who))
+    }
+
+    /// Somebody stuns somebody. Who is paralysed already is a round nearer to its end, and nobody
+    /// else can do anything for some rounds: `stun_opponent` in skills.c. How they lie there is for
+    /// [`World::stun`].
+    pub fn paralyse(&mut self, who: CharacterId, whom: CharacterId, how: Stun) {
+        let (Some(one), Some(other)) = (self.contender(who), self.contender(whom)) else {
+            return;
+        };
+        let flags = self.flags_of(whom).unwrap_or_default();
+        let Some(mut effects) = self.effects_mut(whom) else {
+            return;
+        };
+        if flags.affected.has(AffectFlags::PARALYSIS) {
+            effects.slap();
+            return;
+        }
+        effects.begin(Effect {
+            of: how.skill().number() as i16,
+            left: how.rounds(&one, &other) as i16,
+            change: Change {
+                flags: AffectFlags::PARALYSIS.0.cast_signed(),
+                ..Change::default()
+            },
+            lasts: Lasts::Rounds,
+            // Each round takes one from it, and below 4 a saving throw ends it sooner.
+            bonus: 4,
+            caster: Some(who),
+        });
+    }
+
     /// Somebody as they are now. None if they are gone.
     pub fn contender(&self, who: CharacterId) -> Option<Contender> {
         let numbers = self.numbers_of(who)?;

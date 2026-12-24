@@ -1,5 +1,6 @@
 //! Casting spells: who can, on whom, what it takes, and what comes of it.
 
+mod blows;
 pub mod casting;
 mod ends;
 pub mod gives;

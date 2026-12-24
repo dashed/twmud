@@ -6,6 +6,7 @@
 //! it says who is hurt, who is under what from now on and what is read, and the owner of each does
 //! it: the fight, the [`World`] and [`crate::telling`].
 
+use super::blows;
 use super::ends;
 use super::gives::{self, Gives, Ward};
 use super::harm::{self, Harm};
@@ -100,6 +101,14 @@ pub trait Magic: Stage {
     fn may_fight(&self, attacker: CharacterId, victim: CharacterId) -> bool;
     /// Whoever does not fight yet turns on somebody: `set_fighting`.
     fn attacks(&mut self, who: CharacterId, whom: CharacterId);
+    /// The same, if they are no worse than asleep and fewer than six attack that one:
+    /// `SetVictFighting`.
+    fn strikes_back(&mut self, who: CharacterId, whom: CharacterId);
+    /// They fight nobody any more, and nobody in their room fights them: `stop_opponents` and
+    /// `stop_fighting`.
+    fn leaves_the_fight(&mut self, who: CharacterId);
+    /// They do not forget somebody: `AddHated`.
+    fn hates(&mut self, who: CharacterId, whom: CharacterId);
     /// Somebody hurts somebody with a spell. A fight comes of it, and death may.
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Skill) -> Fate;
     /// Some of the power stays around the caster for a moment, for monks to take.
@@ -133,6 +142,9 @@ pub enum Doing {
     Unweaves,
     /// Nobody around is hidden any more.
     Reveals,
+    /// The gods strike somebody undead.
+    Turns,
+    Gusts,
 }
 
 /// None if nothing here knows it yet.
@@ -148,6 +160,8 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::DispelMagic => Some(Doing::Dispels),
         Skill::Unweave => Some(Doing::Unweaves),
         Skill::FaerieFog => Some(Doing::Reveals),
+        Skill::Turn => Some(Doing::Turns),
+        Skill::Gust => Some(Doing::Gusts),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards)),
@@ -200,7 +214,12 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
         (Doing::Gives(gives), Some(target)) => gives::carry_out(stage, working, target, gives),
         (Doing::Wards(ward), Some(target)) => gives::put_ward(stage, working, target, ward),
         (Doing::Dispels, Some(target)) => ends::dispel(stage, &working, target),
-        (Doing::Gives(_) | Doing::Wards(_) | Doing::Dispels, None) => (),
+        (Doing::Turns, Some(target)) => blows::turn(stage, &working, target),
+        (Doing::Gusts, Some(target)) => blows::gust(stage, &working, target),
+        (
+            Doing::Gives(_) | Doing::Wards(_) | Doing::Dispels | Doing::Turns | Doing::Gusts,
+            None,
+        ) => (),
     }
 }
 

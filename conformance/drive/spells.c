@@ -5,8 +5,7 @@
  * is saved, effects, the dice, and what everybody reads. What they ask the fight and the programs
  * for is noted instead of done: who hurts whom, who turns on whom, and what a monster notices.
  * Whoever is hurt loses hit points here, and update_pos says how they lie. The dead are nowhere from
- * then on. Whoever shows or tells something of them ends this program, as the server has given back
- * their memory by then.
+ * then on. What a spell still shows or tells of them is noted, and nobody reads it.
  *
  * Its input is a request on each line, and all but the last two are answered with "done":
  *
@@ -29,10 +28,14 @@
  *                        nobody, and WHAT for nothing. The answer is a line for each thing that was
  *                        asked for, in order, and then how it all is:
  *                          said TEXT, as it stands in magic.c
+ *                          late TEXT, the same, but for somebody dead, or about them
  *                          tell WHO TEXT, as they read it
  *                          hurt BY WHO POINTS TYPE
  *                          notices WHO CASTER SPELL
  *                          attacks WHO WHOM
+ *                          strikes WHO WHOM, if they still can
+ *                          hates WHO WHOM
+ *                          peace WHO, whom nobody in the room fights any more
  *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS (TYPE HOURS BY ON FLAGS MANA CASTER)...
  *                          thing FLAGS POISON
  *                          charge SPELL WHOM
@@ -43,6 +46,7 @@
 #include "main.c"
 #undef main
 
+#include <stdarg.h>
 #include <stdint.h>
 
 #include "act.h"
@@ -148,24 +152,33 @@ static void told(void)
         }
 }
 
-/* The function of a spell has a text for somebody, or about them. */
-static void said(const char *text, struct char_data *ch)
+/* The function of a spell has a text for somebody, or about them. False if they are dead. */
+static bool said(const char *text, struct char_data *ch)
 {
-    if (ch->in_room == NOWHERE) exit(5);
-    printf("said ");
+    bool is_there = ch->in_room != NOWHERE;
+    printf(is_there ? "said " : "late ");
     put_text(text);
+    return is_there;
 }
 
 void say_to_char(const char *text, struct char_data *ch)
 {
-    said(text, ch);
-    send_to_char(text, ch);
+    if (said(text, ch)) send_to_char(text, ch);
 }
 
 void say_to_char_formatted(const char *text, struct char_data *ch)
 {
-    said(text, ch);
-    send_to_char_formatted(text, ch);
+    if (said(text, ch)) send_to_char_formatted(text, ch);
+}
+
+void note_printf(struct char_data *ch, const char *format, ...)
+{
+    char text[MAX_STRING_LENGTH];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    say_to_char_formatted(text, ch);
 }
 
 int note_damage(struct char_data *ch, struct char_data *victim, int points, int type)
@@ -221,6 +234,27 @@ void note_fight(struct char_data *ch, struct char_data *victim)
     fights(ch, victim);
 }
 
+/* SetVictFighting, with the fight of this program. */
+void note_strike(struct char_data *ch, struct char_data *victim)
+{
+    told();
+    printf("strikes %d %d\n", number_of(victim), number_of(ch));
+    if (GET_POS(victim) > POSITION_STUNNED && ch->attackers < 6) fights(victim, ch);
+}
+
+void note_hate(struct char_data *ch, struct char_data *whom)
+{
+    told();
+    printf("hates %d %d\n", number_of(ch), number_of(whom));
+}
+
+void note_peace(struct char_data *ch, int room)
+{
+    told();
+    printf("peace %d\n", number_of(ch));
+    stop_opponents(ch, room);
+}
+
 /* db.h and spells.h define these each time that they are included. */
 #define ban_list_element ban_list_element_for_spells
 #define special_affect_type special_affect_type_for_spells
@@ -229,10 +263,14 @@ void note_fight(struct char_data *ch, struct char_data *victim)
 #define send_to_char say_to_char
 #define send_to_char_formatted say_to_char_formatted
 #define act(text, hidden, ch, obj, other, to) \
-    (said(text, ch), act(text, hidden, ch, obj, other, to))
+    (said(text, ch) ? act(text, hidden, ch, obj, other, to) : (void)0)
 #define damage(ch, victim, points, type) note_damage(ch, victim, points, type)
 #define mprog_spell_trigger(mob, ch, spell) note_program(mob, ch, spell)
 #define set_fighting(ch, victim) note_fight(ch, victim)
+#define SetVictFighting(ch, victim) note_strike(ch, victim)
+#define AddHated(ch, whom) note_hate(ch, whom)
+#define stop_opponents(ch, room) note_peace(ch, room)
+#define cprintf(ch, ...) note_printf(ch, __VA_ARGS__)
 #include "magic.c"
 #undef ban_list_element
 #undef special_affect_type
@@ -244,6 +282,10 @@ void note_fight(struct char_data *ch, struct char_data *victim)
 #undef damage
 #undef mprog_spell_trigger
 #undef set_fighting
+#undef SetVictFighting
+#undef AddHated
+#undef stop_opponents
+#undef cprintf
 
 /* ---- The scene ---- */
 
@@ -317,6 +359,17 @@ static void be(struct person *one)
         ch->player.level[which] = word();
     }
     else if (is_next("constitution")) ch->abilities.con = word();
+    else if (is_next("strength")) ch->abilities.str = word();
+    else if (is_next("intelligence")) ch->abilities.intel = word();
+    else if (is_next("wisdom")) ch->abilities.wis = word();
+    else if (is_next("dexterity")) ch->abilities.dex = word();
+    else if (is_next("charisma")) ch->abilities.cha = word();
+    else if (is_next("race")) ch->race = word();
+    else if (is_next("alignment")) ch->specials.alignment = word();
+    else if (is_next("knows")) {
+        int which = word();
+        ch->skills[which].learned = word();
+    }
     else if (is_next("resists")) ch->immune = word();
     else if (is_next("immune")) ch->M_immune = word();
     else if (is_next("susceptible")) ch->susc = word();

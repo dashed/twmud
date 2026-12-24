@@ -9,17 +9,19 @@ use super::saving::Saving;
 use super::songs::has_instrument;
 use super::things::purify;
 use super::working::{
-    Around, Magic, Needs, Source, Working, classes_of, is_under, level_of, reads, saves, show,
-    show_actor,
+    Around, Magic, Needs, Source, Working, classes_of, is_god, is_under, level_of, reads, saves,
+    show, show_actor,
 };
 use crate::class::Class;
 use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Joining, Lasts};
 use crate::random::Random;
-use crate::skills::Skill;
+use crate::skills::{Ability, Contest, Skill, Stun};
 use crate::telling::{Act, Telling, To};
+use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use crate::world::live::CharacterId;
+use rules::position::Position;
 
 /// One of the two whom a spell is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +42,8 @@ pub struct Gives {
 #[derive(Clone, Copy, Debug)]
 pub enum If {
     Not(&'static If),
+    /// The second one is not asked if the first one is not so.
+    Both(&'static If, &'static If),
     /// The caster has cast it on themselves.
     Own,
     Is(Who, Class),
@@ -50,6 +54,9 @@ pub enum If {
     More(Who, MoreAffectFlags),
     Immune(Who, Immunities),
     Fights(Who),
+    /// They sleep, or cannot even do that.
+    Sleeps(Who),
+    God(Who),
     /// The spell is of this level or a higher one.
     Level(u8),
     /// The caster is of this level or a higher one, in any class.
@@ -58,8 +65,12 @@ pub enum If {
     Drunk,
     /// Whoever it is for saves themselves, with what helps them.
     Saved(Saving, i32),
+    /// The actor is not good enough at it for whoever it is for.
+    Loses(Contest),
     /// One chance in so many has not come.
     Unlucky(i32),
+    /// The better somebody is, the likelier: always for a level of 125.
+    ByLevel(Who),
     /// A song needs an instrument, and the caster has none that anybody can play. They have read so.
     NoInstrument,
 }
@@ -98,12 +109,25 @@ pub enum Step {
         text: &'static str,
         hidden: bool,
     },
+    /// The same, and they also read it while they sleep.
+    Feels(Who, &'static str),
     /// What the caster does to the one whom it is for: `$n` and `$N`.
     Between {
         text: &'static str,
         to: To,
         hidden: bool,
     },
+    /// Whoever it is for cannot do anything for some rounds.
+    Paralyses(Stun),
+    /// They lie there stunned.
+    Drops,
+    FallsAsleep,
+    /// They fight nobody any more, and nobody in the room fights them.
+    Peace,
+    /// Whoever it is for does not forget who did this.
+    Hates,
+    /// They turn on the caster, if they still can and there are not too many already.
+    StrikesBack,
     /// Poison runs through whoever it is for: see [`poison`].
     Poison,
     /// No thing that they wear or carry is cursed any more.
@@ -144,6 +168,8 @@ pub enum By {
         fighters: fn(i32) -> i32,
         others: fn(i32) -> i32,
     },
+    /// By the highest level of the caster, even if it comes out of an item.
+    ActorLevel(fn(i32) -> i32),
 }
 
 /// `APPLY_*` in structs.h.
@@ -1036,6 +1062,208 @@ const SILENCE: Gives = Gives {
     ],
 };
 
+const PARALYZE: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::Affected(Target, AffectFlags::PARALYSIS), &[]),
+        Step::Attacks,
+        Step::Stop(
+            If::Saved(Saving::Paralysis, 4),
+            &[tell(Actor, "Your attempt to paralyze failed!\n\r")],
+        ),
+        Step::Paralyses(Stun::Paralysis),
+        Step::Feels(Target, "Your limbs freeze in place!"),
+        seen(Target, "$n is paralyzed!"),
+        Step::Drops,
+    ],
+};
+
+/// They sleep until it is over, or until they begin to fight.
+const SLEEP: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::Sleeps(Target), &[]),
+        Step::Stop(If::Saved(Saving::Spell, 4), &[Step::Attacks]),
+        Step::When(If::Fights(Target), &[Step::Peace]),
+        Step::Gift(Gift {
+            hours: |level| level.min(5),
+            ..affected(AffectFlags::SLEEP)
+        }),
+        SLEEPY[0],
+        SLEEPY[1],
+        Step::FallsAsleep,
+    ],
+};
+
+const SLEEPY: [Step; 2] = [
+    tell(Target, "You suddenly feel very sleepy... zzz...\n\r"),
+    seen(Target, "$n lets out a big yawn and goes to sleep."),
+];
+
+/// All three read of a song that does nothing.
+const fn in_vain(actor: &'static str, target: &'static str, others: &'static str) -> [Step; 3] {
+    [
+        finds(actor),
+        Step::Between {
+            text: target,
+            to: To::Other,
+            hidden: true,
+        },
+        Step::Between {
+            text: others,
+            to: To::Room,
+            hidden: true,
+        },
+    ]
+}
+
+const NOT_NOW: &[Step] = &[finds("$N cannot enjoy your music right now.")];
+
+/// The better they are, the likelier they do not like it at all. It does not end when they begin to
+/// fight, as [`SLEEP`] does.
+const LULLABYE: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::NoInstrument, &[]),
+        Step::Stop(If::Sleeps(Target), NOT_NOW),
+        Step::Stop(If::Fights(Target), NOT_NOW),
+        Step::Stop(
+            If::Both(&If::Not(&If::God(Actor)), &If::Saved(Saving::Spell, 4)),
+            &[
+                Step::Stop(
+                    If::ByLevel(Target),
+                    &[
+                        Step::All(&in_vain(
+                            "The now angry $N does not like your lullabye!",
+                            "You are angered by $n's attempt to sing you to sleep!",
+                            "$N becomes very critical of $n's singing - and attacks!",
+                        )),
+                        Step::Hates,
+                        Step::StrikesBack,
+                    ],
+                ),
+                Step::All(&in_vain(
+                    "$N fails to enjoy your music.",
+                    "$n sings an annyoing lullabye at you - with no effect.",
+                    "$N ignores $n's lullabye.",
+                )),
+            ],
+        ),
+        Step::Gift(Gift {
+            hours: |level| level.min(5),
+            mana: 1,
+            ..affected(AffectFlags::SLEEP)
+        }),
+        SLEEPY[0],
+        SLEEPY[1],
+        Step::FallsAsleep,
+    ],
+};
+
+/// It is the mana of whoever plays that keeps it up, also if it comes out of an item.
+const INSPIRE: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::NoInstrument, &[]),
+        Step::Stop(
+            If::Loses(Contest {
+                between_equals: 50,
+                counts: &[Ability::Intelligence, Ability::Charisma, Ability::Wisdom],
+                armor: false,
+                against: Immunities(0),
+            }),
+            &in_vain(
+                "$N fails to be inspired by your music.",
+                "$n sings a song of inspiration for you.",
+                "$N ignores $n's lousy attempt at singing.",
+            ),
+        ),
+        Step::Stop(
+            If::Under(Target, Skill::Adrenalize),
+            &[finds("Ooo I think $N is inspired enough already!.")],
+        ),
+        Step::Gift(Gift {
+            of: Some(Skill::Adrenalize),
+            on: on::HIT_AND_DAMAGE,
+            by: By::ActorLevel(|level| level / 10),
+            mana: 4,
+            ..GIFT
+        }),
+        tell(Target, "You feel inspired!\n\r"),
+        seen(Target, "$n suddenly gets a wild look in his eyes!."),
+    ],
+};
+
+/// A song that changes how fast somebody is, or how sad.
+macro_rules! song {
+    ($flag:ident, $likely:literal by $($ability:ident)*, not if $($not_now:ident)*;
+     $in_vain:expr, $already:literal, $own:literal, $others:literal) => {
+        Gives {
+            potion: Potion::Same,
+            steps: &[
+                Step::Stop(If::NoInstrument, &[]),
+                $(Step::Stop(If::$not_now(Target), NOT_NOW),)*
+                Step::Stop(
+                    If::Loses(Contest {
+                        between_equals: $likely,
+                        counts: &[$(Ability::$ability),*],
+                        armor: false,
+                        against: Immunities::BARD,
+                    }),
+                    &$in_vain,
+                ),
+                Step::Stop(
+                    If::More(Target, MoreAffectFlags::$flag),
+                    &[finds($already)],
+                ),
+                Step::Gift(Gift {
+                    hours: |level| level.min(5),
+                    mana: 1,
+                    ..more(MoreAffectFlags::$flag)
+                }),
+                tell(Target, $own),
+                seen(Target, $others),
+            ],
+        }
+    };
+}
+
+const SLOW: Gives = song!(
+    SLOW, 30 by Dexterity Intelligence Charisma, not if Fights;
+    in_vain(
+        "$N fails to enjoy your music.",
+        "$n sings a languid song - with no effect.",
+        "$N ignores $n's slowing song.",
+    ),
+    "$N is already moving like a turtle....",
+    "You suddenly feel very legtharic.. you ..slow... down....\n\r",
+    "$n seems to be moving much more slowly now."
+);
+
+const HASTE: Gives = song!(
+    HASTE, 30 by Dexterity Intelligence Charisma, not if Fights;
+    in_vain(
+        "$N fails to enjoy your music.",
+        "$n's song does not seem to hasten you.",
+        "$N ignores $n's hastening song.",
+    ),
+    "$N is already moving as fast as possible",
+    "You suddenly feel yourself speeding up.\n\r",
+    "$n seems to be moving much more quickly now."
+);
+
+const DESPAIR: Gives = song!(
+    DESPAIR, 25 by Intelligence Wisdom, not if Sleeps Fights;
+    in_vain(
+        "$N fails to enjoy your music.",
+        "$n sings a saddening song - with no effect.",
+        "$N ignores $n's depressive song.",
+    ),
+    "$N is already crying their eyes out!",
+    "You feel the weight of despair on your shoulders.\n\r",
+    "$n's shoulders bend with despair."
+);
+
 /// A ward against one kind of harm. Whoever has it resists that kind. With a second one on top of
 /// it they are immune, which costs more: `spell_ward_fire` and its like.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1135,6 +1363,13 @@ pub fn of(spell: Skill) -> Option<&'static Gives> {
         Skill::Fly => &FLY,
         Skill::Blur => &BLUR,
         Skill::Silence => &SILENCE,
+        Skill::Paralyze => &PARALYZE,
+        Skill::Sleep => &SLEEP,
+        Skill::Lullabye => &LULLABYE,
+        Skill::Inspire => &INSPIRE,
+        Skill::Slow => &SLOW,
+        Skill::Haste => &HASTE,
+        Skill::Despair => &DESPAIR,
         _ => return None,
     })
 }
@@ -1196,6 +1431,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
     let flags = |who| world.flags_of(both.who(who)).unwrap_or_default();
     match what {
         If::Not(what) => !is_so(stage, both, *what),
+        If::Both(first, second) => is_so(stage, both, *first) && is_so(stage, both, *second),
         If::Own => both.target == both.working.caster,
         If::Is(who, class) => classes_of(stage.world(), both.who(who)).set.has(class),
         If::UnderIt(who) => is_under(world, both.who(who), both.working.spell),
@@ -1207,7 +1443,25 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         If::ActorLevel(least) => level_of(world, both.working.caster) >= least,
         If::Drunk => both.working.source == Source::Potion,
         If::Fights(who) => world.opponent(both.who(who)).is_some(),
+        If::Sleeps(who) => {
+            let asleep = Coded::from(Position::Sleeping).number();
+            let one = world.character(both.who(who));
+            one.is_none_or(|one| one.life().position().number() <= asleep)
+        }
+        If::God(who) => is_god(stage, both.who(who)),
         If::Saved(saving, bonus) => saves(stage, both.target, saving, bonus),
+        If::Loses(contest) => {
+            let Working { caster, spell, .. } = both.working;
+            let (Some(one), other) = (world.contender(caster), world.contender(both.target)) else {
+                return true;
+            };
+            let chance = contest.chance(world.chance_of(caster, spell), &one, other.as_ref());
+            !chance.comes(stage.random())
+        }
+        If::ByLevel(who) => {
+            let level = level_of(world, both.who(who));
+            stage.random().number(1, 125) <= level.into()
+        }
         If::Unlucky(one_in) => stage.random().number(1, one_in) != 1,
         If::NoInstrument => !has_instrument(stage, both.working.caster),
     }
@@ -1258,6 +1512,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Tell(who, text) => reads(stage, both.who(who), text),
         Step::Show(who, text) => show_actor(stage, text, both.who(who)),
+        Step::Feels(who, text) => stage.act(&Act::new(text, both.who(who)).felt(), To::Actor),
         Step::Around { of, text, hidden } => show(stage, text, both.who(of), hidden),
         Step::Between { text, to, hidden } => {
             let act = Act {
@@ -1268,6 +1523,18 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Poison => poison(stage, level, caster, both.target),
         Step::Purify => purify(stage, caster, both.target),
+        Step::Paralyses(how) => stage.world_mut().paralyse(caster, both.target, how),
+        Step::Drops => {
+            stage.world_mut().stun(both.target);
+        }
+        Step::FallsAsleep => {
+            stage
+                .world_mut()
+                .take_position(both.target, Position::Sleeping);
+        }
+        Step::Peace => stage.leaves_the_fight(both.target),
+        Step::Hates => stage.hates(both.target, caster),
+        Step::StrikesBack => stage.strikes_back(both.target, caster),
     }
     Goes::On
 }
@@ -1285,6 +1552,7 @@ fn give(stage: &mut impl Magic, both: &Both, potion: Potion, gift: &Gift) {
         By::Level(by) => by(both.level),
         By::Class { pure, .. } if classes_of(stage.world(), caster).is_pure() => pure(both.level),
         By::Class { others, .. } => others(both.level),
+        By::ActorLevel(by) => by(level_of(stage.world(), caster).into()),
         By::Fighter { fighters, others } => {
             let set = classes_of(stage.world(), to).set;
             let fights = [Class::Warrior, Class::Paladin, Class::Ranger];

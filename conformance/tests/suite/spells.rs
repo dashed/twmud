@@ -20,8 +20,9 @@ use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
 use game::spells::things;
 use game::spells::working::{self, Doing};
 use game::world::code::{Coded, ItemKind, Sector};
-use game::world::flags::{AffectFlags, ItemFlags, MoreAffectFlags};
+use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags};
 use game::world::number::ItemNumber;
+use game::world::template::Immunity;
 use rules::position::Position;
 
 use crate::{cover, reaches};
@@ -84,6 +85,14 @@ fn person(g: &mut Source, others: &[Person]) -> Person {
         is_god: rarely(g, 10),
         classes: classes(g),
         constitution: *g.pick(&[3, 10, 18]),
+        abilities: [(); 5].map(|()| *g.weighted(&[(3, 10), (1, 3), (1, 15), (1, 18)])),
+        is_undead: rarely(g, 4),
+        alignment: match g.weighted(&[(3, 0), (1, 1), (1, 2)]) {
+            0 => *g.pick(&[-1000, -351, -350, -51, 0, 60, 349, 350, 351, 1000]),
+            1 => g.int(-1000..1001),
+            _ => 0,
+        },
+        knows: None,
         immunity: against_poison(*g.weighted(&[(4, 0), (1, 1), (1, 2), (1, 4), (1, 7)])),
         saving_throws: [(); 5].map(|()| *g.weighted(&[(3, 0), (1, -20), (1, 20), (1, 5)])),
         hit_points: match g.weighted(&[(4, 100_000), (2, 1), (2, 300), (1, 0)]) {
@@ -149,6 +158,13 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
                 | Step::Show(..)
                 | Step::Around { .. }
                 | Step::Between { .. }
+                | Step::Feels(..)
+                | Step::Paralyses(_)
+                | Step::Drops
+                | Step::FallsAsleep
+                | Step::Peace
+                | Step::Hates
+                | Step::StrikesBack
                 | Step::Poison
                 | Step::Purify => (),
             }
@@ -162,7 +178,15 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             all.extend([26, 28].map(|on| (spell, change(on, ward.against.0.into(), 0))));
         }
         Some(Doing::ForTheGroup(spell)) => return gifts(spell),
-        Some(Doing::Harms(_) | Doing::Dispels | Doing::Unweaves | Doing::Reveals) | None => (),
+        Some(
+            Doing::Harms(_)
+            | Doing::Dispels
+            | Doing::Unweaves
+            | Doing::Reveals
+            | Doing::Turns
+            | Doing::Gusts,
+        )
+        | None => (),
     }
     all
 }
@@ -233,6 +257,9 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
         people.push(one);
     }
     pairs(g, &mut people);
+    if rarely(g, 2) {
+        people[0].knows = Some((spell, g.int(1..101)));
+    }
     let gifts = gifts(spell);
     for person in &mut people {
         if !gifts.is_empty() && rarely(g, 4) {
@@ -305,7 +332,8 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
         }
         Some(Doing::Wards(ward)) => vec![ward.own, ward.others],
         Some(Doing::ForTheGroup(spell)) => all_that_is_read(spell),
-        Some(Doing::Dispels | Doing::Unweaves | Doing::Reveals) | None => Vec::new(),
+        Some(Doing::Dispels | Doing::Unweaves | Doing::Reveals | Doing::Turns | Doing::Gusts)
+        | None => Vec::new(),
     }
 }
 
@@ -314,6 +342,7 @@ fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
         match step {
             Step::Tell(_, text)
             | Step::Show(_, text)
+            | Step::Feels(_, text)
             | Step::Around { text, .. }
             | Step::Between { text, .. } => {
                 texts.push(text);
@@ -322,7 +351,17 @@ fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
                 read_in(steps, texts);
             }
             Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
-            Step::Gift(_) | Step::Attacks | Step::Free(..) | Step::Poison | Step::Purify => (),
+            Step::Gift(_)
+            | Step::Attacks
+            | Step::Free(..)
+            | Step::Paralyses(_)
+            | Step::Drops
+            | Step::FallsAsleep
+            | Step::Peace
+            | Step::Hates
+            | Step::StrikesBack
+            | Step::Poison
+            | Step::Purify => (),
         }
     }
 }
@@ -440,11 +479,11 @@ fn a_gust_lifts_nobody() {
 #[test]
 fn spells_give_what_they_give_in_the_server() {
     let spells: Vec<Skill> = (Skill::ALL.iter().copied())
-        .filter(|spell| match working::doing(*spell) {
-            Some(Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_)) => true,
-            Some(Doing::Harms(_) | Doing::Dispels | Doing::Unweaves | Doing::Reveals) | None => {
-                false
-            }
+        .filter(|spell| {
+            matches!(
+                working::doing(*spell),
+                Some(Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_))
+            )
         })
         .collect();
     let outcomes = ["given", "a fight", "nothing read"];
@@ -479,6 +518,78 @@ fn songs_need_an_instrument_as_in_the_server() {
     agree(3_000, &spells, &outcomes, |g, scene| {
         if rarely(g, 2) {
             scene.people[0].classes.set.0 |= 1 << Class::Bard as u16;
+        }
+    });
+}
+
+/// Those after which somebody can do nothing, or is faster, slower, sad or inspired: how well the
+/// caster has to do it, who begins a fight for it or stops fighting, and how long it lasts.
+#[test]
+fn songs_sleep_and_paralysis_take_hold_as_in_the_server() {
+    let spells = [
+        Skill::Paralyze,
+        Skill::Sleep,
+        Skill::Lullabye,
+        Skill::Inspire,
+        Skill::Slow,
+        Skill::Haste,
+        Skill::Despair,
+    ];
+    let outcomes = [
+        "paralysed",
+        "asleep",
+        "inspired",
+        "given",
+        "a fight",
+        "strikes back",
+        "hates",
+        "peace",
+        "not now",
+        "in vain",
+        "under it",
+    ];
+    agree(12_000, &spells, &outcomes, |g, scene| {
+        let (singer, others) = scene.people.split_first_mut().unwrap();
+        // With something that they can play, most of the time.
+        if rarely(g, 2) {
+            singer.classes.set.0 |= 1 << Class::Bard as u16;
+        }
+        for thing in &mut scene.things {
+            if thing.worn == Some(Slot::Held) && thing.whose == 0 && !rarely(g, 4) {
+                thing.number = ItemNumber(32312);
+            }
+        }
+        for other in others {
+            if rarely(g, 2) {
+                other.immunity = Immunity {
+                    immune: Immunities(g.int(0..2) * Immunities::BARD.0),
+                    resistant: Immunities(g.int(0..2) * Immunities::BARD.0),
+                    susceptible: Immunities(g.int(0..2) * Immunities::BARD.0),
+                };
+            }
+        }
+    });
+}
+
+/// What the gods do to the undead for a caster, and how a gust of wind goes round.
+#[test]
+fn the_undead_are_turned_and_the_wind_blows_as_in_the_server() {
+    let spells = [Skill::Turn, Skill::Gust];
+    let outcomes = [
+        "a bolt",
+        "not turned",
+        "hurt",
+        "a fight",
+        "waits",
+        "thrown down",
+        "wind nearby",
+        "a god",
+        "dies",
+        "lies dying",
+    ];
+    agree(8_000, &spells, &outcomes, |g, scene| {
+        for person in &mut scene.people {
+            person.is_undead = !rarely(g, 3);
         }
     });
 }
@@ -599,6 +710,10 @@ fn somebody() -> Person {
         is_god: false,
         classes: Classes::default(),
         constitution: 10,
+        abilities: [10; 5],
+        is_undead: false,
+        alignment: 0,
+        knows: None,
         immunity: against_poison(0),
         saving_throws: [0; 5],
         hit_points: 100_000,
@@ -729,6 +844,15 @@ fn noted(
     {
         outcomes.push("a fight");
     }
+    for event in &seen.events {
+        outcomes.extend(match event {
+            Event::StruckBack { .. } => Some("strikes back"),
+            Event::Hates { .. } => Some("hates"),
+            Event::Peace { .. } => Some("peace"),
+            Event::Hurt { .. } => Some("hurt"),
+            Event::Reads { .. } | Event::Noticed { .. } | Event::Attacked { .. } => None,
+        });
+    }
     if seen.events.is_empty() {
         outcomes.push("nothing read");
     }
@@ -759,6 +883,16 @@ fn noted(
             ("a shield ends", "The red glow"),
             ("revealed", "You are revealed"),
             ("far away", "off in the distance"),
+            ("asleep", "You suddenly feel very sleepy"),
+            ("paralysed", "Your limbs freeze"),
+            ("not now", "cannot enjoy your music right now"),
+            ("in vain", "$N fails to"),
+            ("under it", "is already"),
+            ("inspired", "You feel inspired"),
+            ("not turned", "The gods smile down"),
+            ("a bolt", "hit with a bolt"),
+            ("wind nearby", "gust of wind nearby"),
+            ("a god", "Some puny mortal"),
         ] {
             if text.contains(part) && !outcomes.contains(&outcome) {
                 outcomes.push(outcome);

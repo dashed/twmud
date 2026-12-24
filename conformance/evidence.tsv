@@ -393,6 +393,8 @@ spells	live	suite	spells::a_storm_leaves_what_it_leaves_in_the_server	ok	any
 spells	live	suite	spells::spells_give_what_they_give_in_the_server	ok	any
 spells	live	suite	spells::spells_do_to_things_what_they_do_in_the_server	ok	any
 spells	live	suite	spells::songs_need_an_instrument_as_in_the_server	ok	any
+spells	live	suite	spells::songs_sleep_and_paralysis_take_hold_as_in_the_server	ok	any
+spells	live	suite	spells::the_undead_are_turned_and_the_wind_blows_as_in_the_server	ok	any
 spells	live	suite	spells::what_others_have_put_up_ends_as_in_the_server	ok	any
 spells	live	suite	spells::no_spell_misses_what_it_is_for	ok	any
 spells	live	suite	spells::a_gust_lifts_nobody	ok	any

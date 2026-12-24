@@ -19,7 +19,7 @@ use crate::skills::Skill;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{AffectFlags, Immunities};
-use crate::world::live::CharacterId;
+use crate::world::live::{CharacterId, World};
 
 /// How a spell hurts.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -771,30 +771,42 @@ fn strike_around(
     show(stage, seen.here, caster, true);
     let all: Vec<_> = stage.world().characters().map(|(who, _)| who).collect();
     for who in all {
-        // Somebody may be gone since, and so may the caster.
-        let world = stage.world();
-        let (Some(here), Some(there)) = (world.room_of(caster), world.room_of(who)) else {
-            continue;
-        };
-        if here == there {
-            if !may_hurt(stage, caster, who) || saves(stage, who, Saving::Breath, -2) {
-                continue;
+        match how_near(stage.world(), caster, who) {
+            Some(Near::Here) => {
+                if !may_hurt(stage, caster, who) || saves(stage, who, Saving::Breath, -2) {
+                    continue;
+                }
+                if stage.hurt(caster, who, points, spell) == Fate::Died {
+                    continue;
+                }
+                match brings {
+                    Brings::Nothing => (),
+                    Brings::Cold => chill(stage, level, who),
+                    Brings::Wind => throw_down(stage, who),
+                    Brings::Poison => poison(stage, level, caster, who),
+                }
+                stage.notices(who, caster, spell);
             }
-            if stage.hurt(caster, who, points, spell) == Fate::Died {
-                continue;
-            }
-            match brings {
-                Brings::Nothing => (),
-                Brings::Cold => chill(stage, level, who),
-                Brings::Wind => throw_down(stage, who),
-                Brings::Poison => poison(stage, level, caster, who),
-            }
-            stage.notices(who, caster, spell);
-        } else if world.room(here).map(|room| room.zone) == world.room(there).map(|room| room.zone)
-        {
-            show_actor(stage, seen.near, who);
+            Some(Near::InTheZone) => show_actor(stage, seen.near, who),
+            None => (),
         }
     }
+}
+
+/// Where a storm finds somebody.
+pub(super) enum Near {
+    Here,
+    /// In another room of the same zone.
+    InTheZone,
+}
+
+/// None if they are far away, or if one of the two is gone since it began.
+pub(super) fn how_near(world: &World, caster: CharacterId, who: CharacterId) -> Option<Near> {
+    let (here, there) = (world.room_of(caster)?, world.room_of(who)?);
+    if here == there {
+        return Some(Near::Here);
+    }
+    (world.room(here)?.zone == world.room(there)?.zone).then_some(Near::InTheZone)
 }
 
 /// Whether a storm of this caster hurts somebody: `can_hurt` in utility.c. A god reads that it was
@@ -862,7 +874,7 @@ fn chill(stage: &mut impl Magic, level: u8, who: CharacterId) {
 }
 
 /// `wind_effect`
-fn throw_down(stage: &mut impl Magic, who: CharacterId) {
+pub(super) fn throw_down(stage: &mut impl Magic, who: CharacterId) {
     if saves(stage, who, Saving::Paralysis, 0) {
         return;
     }

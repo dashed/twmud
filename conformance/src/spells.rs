@@ -8,14 +8,15 @@ use game::class::{Class, Classes};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
-use game::effects::numbers::Numbers;
+use game::effects::numbers::{Numbers, Strength};
 use game::random::Random;
+use game::save::record::Skill as Learned;
 use game::sight::{Rank, View};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
-use game::world::code::{ItemKind, Sector};
+use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::{Causes, CharacterId, Energy, Item, ItemId, Life, Newcomer, OwnFlags};
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, World};
@@ -56,6 +57,12 @@ pub struct Person {
     pub is_god: bool,
     pub classes: Classes,
     pub constitution: i8,
+    /// Strength, intelligence, wisdom, dexterity and charisma.
+    pub abilities: [i8; 5],
+    pub is_undead: bool,
+    pub alignment: i32,
+    /// How well they know a spell, in percent.
+    pub knows: Option<(Skill, u8)>,
     pub immunity: Immunity,
     /// Added to each of the five saving throws.
     pub saving_throws: [i16; 5],
@@ -134,6 +141,19 @@ pub enum Event {
         who: i64,
         whom: i64,
     },
+    /// The same, if they still can.
+    StruckBack {
+        who: i64,
+        whom: i64,
+    },
+    Hates {
+        who: i64,
+        whom: i64,
+    },
+    /// Nobody in the room fights them any more, and they fight nobody.
+    Peace {
+        who: i64,
+    },
 }
 
 /// What came of it.
@@ -199,6 +219,9 @@ fn kinds() -> &'static Definitions {
     })
 }
 
+/// `RACE_UNDEAD` in race.h.
+const UNDEAD: i16 = 25;
+
 impl Person {
     /// The same, but as a monster of this kind.
     pub fn of_kind(self, kind: MonsterNumber) -> Person {
@@ -207,12 +230,23 @@ impl Person {
         let numbers = world.numbers_of(one).unwrap();
         let flags = world.flags_of(one).unwrap();
         let life = world.character(one).unwrap().life();
+        let traits = world.character(one).unwrap().traits();
         let classes = world.classes_of(one).unwrap();
         Person {
             is_monster: true,
             is_god: false,
             classes,
             constitution: numbers.constitution,
+            abilities: [
+                numbers.strength.points,
+                numbers.intelligence,
+                numbers.wisdom,
+                numbers.dexterity,
+                numbers.charisma,
+            ],
+            is_undead: traits.race == UNDEAD,
+            alignment: traits.alignment,
+            knows: None,
             immunity: flags.immunity,
             saving_throws: numbers.saving_throws,
             hit_points: life.hit_points(),
@@ -223,12 +257,25 @@ impl Person {
         }
     }
 
+    fn race(&self) -> i16 {
+        if self.is_undead { UNDEAD } else { 0 }
+    }
+
     pub fn level(&self) -> u8 {
         self.classes.levels.0.into_iter().max().unwrap_or_default()
     }
 
     fn numbers(&self) -> Numbers {
+        let [strength, intelligence, wisdom, dexterity, charisma] = self.abilities;
         Numbers {
+            strength: Strength {
+                points: strength,
+                percent: 0,
+            },
+            intelligence,
+            wisdom,
+            dexterity,
+            charisma,
             constitution: self.constitution,
             saving_throws: self.saving_throws,
             ..Numbers::default()
@@ -275,6 +322,13 @@ impl Scene {
             } = person.immunity;
             for (what, value) in [
                 ("constitution", i64::from(person.constitution)),
+                ("strength", person.abilities[0].into()),
+                ("intelligence", person.abilities[1].into()),
+                ("wisdom", person.abilities[2].into()),
+                ("dexterity", person.abilities[3].into()),
+                ("charisma", person.abilities[4].into()),
+                ("race", person.race().into()),
+                ("alignment", person.alignment.into()),
                 ("resists", resistant.0.into()),
                 ("immune", immune.0.into()),
                 ("susceptible", susceptible.0.into()),
@@ -286,6 +340,9 @@ impl Scene {
                 ("mana", person.mana.into()),
             ] {
                 write!(line, " {what} {value}").unwrap();
+            }
+            if let Some((spell, percent)) = person.knows {
+                write!(line, " knows {} {percent}", spell.number()).unwrap();
             }
             if let Some(leader) = person.follows {
                 write!(line, " follows {leader}").unwrap();
@@ -383,6 +440,14 @@ pub struct Cast {
     pub seed: u64,
 }
 
+/// What the server shows to somebody undead after it has killed them, and to those around if they
+/// did it themselves. Nobody reads it.
+const LATE: [&str; 3] = [
+    "$n is hit with a bolt from your deity!",
+    "$Cg$n calls upon the gods, and they answer!",
+    "$CgThe hand of $CYGOD $Cgreaches out and strikes you!",
+];
+
 impl Seen {
     /// The second is what the function of the spell said, as it stands there.
     fn read(lines: &[String]) -> (Seen, Vec<String>) {
@@ -405,6 +470,13 @@ impl Seen {
             let number = |place: usize| words[place].parse::<i64>().unwrap();
             match kind {
                 "said" => said.push(text(words[0])),
+                "late" => {
+                    let text = text(words[0]);
+                    assert!(
+                        LATE.contains(&text.as_str()),
+                        "{text} is about somebody dead"
+                    );
+                }
                 "tell" => match (seen.events.last_mut(), number(0), text(words[1])) {
                     (Some(Event::Reads { who, text }), now, more) if *who == now => *text += &more,
                     (_, who, text) => seen.events.push(Event::Reads { who, text }),
@@ -424,6 +496,15 @@ impl Seen {
                     who: number(0),
                     whom: number(1),
                 }),
+                "strikes" => seen.events.push(Event::StruckBack {
+                    who: number(0),
+                    whom: number(1),
+                }),
+                "hates" => seen.events.push(Event::Hates {
+                    who: number(0),
+                    whom: number(1),
+                }),
+                "peace" => seen.events.push(Event::Peace { who: number(0) }),
                 "thing" => {
                     let flags = ItemFlags(words[0].parse().unwrap());
                     seen.things.push((flags, number(1)));
@@ -497,10 +578,20 @@ impl<'a> Ours<'a> {
             let whole = person.hit_points.max(1);
             newcomer.life = Life::new(whole, standing, 0, person.classes.levels);
             newcomer.energy = Energy::new(person.mana, 0);
+            newcomer.traits.race = person.race();
+            newcomer.traits.alignment = person.alignment;
             let id = match person.kind {
                 None => {
                     let mut player = Player::default();
                     player.learned.classes = person.classes.set.0;
+                    if let Some((spell, percent)) = person.knows {
+                        let mut skills = vec![Learned::default(); spell.number().into()];
+                        skills.push(Learned {
+                            learned: percent,
+                            ..Learned::default()
+                        });
+                        player.learned.skills = skills.into_iter().collect();
+                    }
                     world.enter_player(login(&name), newcomer, player)
                 }
                 Some(kind) => {
@@ -742,6 +833,39 @@ impl Magic for Ours<'_> {
                 whom: self.number(whom),
             }));
         }
+    }
+
+    fn strikes_back(&mut self, who: CharacterId, whom: CharacterId) {
+        self.happens(Some(Event::StruckBack {
+            who: self.number(who),
+            whom: self.number(whom),
+        }));
+        let position = self.world.character(who).unwrap().life().position();
+        let is_able = position.number() > Coded::from(Position::Stunned).number();
+        if is_able && self.world.attackers(whom).count() < 6 {
+            let _ = self.world.start_fight(who, whom);
+        }
+    }
+
+    fn leaves_the_fight(&mut self, who: CharacterId) {
+        self.happens(Some(Event::Peace {
+            who: self.number(who),
+        }));
+        let room = self.world.room_of(who);
+        let others: Vec<_> = self.world.attackers(who).collect();
+        for other in others {
+            if self.world.room_of(other) == room {
+                self.world.stop_fight(other);
+            }
+        }
+        self.world.stop_fight(who);
+    }
+
+    fn hates(&mut self, who: CharacterId, whom: CharacterId) {
+        self.happens(Some(Event::Hates {
+            who: self.number(who),
+            whom: self.number(whom),
+        }));
     }
 
     fn waits(&mut self, who: CharacterId, pulses: u8) {
