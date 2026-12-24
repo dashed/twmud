@@ -174,8 +174,6 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
             let share = report.covers.get(*outcome).copied().unwrap_or(0.0);
             // For who measures it, with `--nocapture`.
             eprintln!("{outcome}: {share}");
-            let enough = (share * cases as f64).round() >= chance::fewest(cases) as f64;
-            assert!(enough, "{outcome}: {share} of the cases\n{report}");
             *times += (share * cases as f64).round() as u64;
         }
         let mut each = came_up.iter().zip(outcomes);

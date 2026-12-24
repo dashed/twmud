@@ -636,8 +636,17 @@ impl Client {
 
     /// Leave the game, which saves the character, and close the connection.
     pub fn leave(&mut self) {
+        self.quit();
+        self.leave_menu();
+    }
+
+    /// From the game to the menu, where the character is in no room but still in memory.
+    pub fn quit(&mut self) {
         self.send("quit");
         self.expect("Pick one: ");
+    }
+
+    pub fn leave_menu(&mut self) {
         self.send("0");
         let start = Instant::now();
         while !self.closed && start.elapsed() < PATIENCE {

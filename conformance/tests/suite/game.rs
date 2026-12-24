@@ -739,10 +739,11 @@ fn no_spell_goes_on_after_its_caster_has_quit() {
         }
         assert!(said.contains(begins[begins.len() - 1]), "{said}");
         for caster in &mut casters {
-            caster.leave();
+            caster.quit();
         }
 
-        // An aura that begins now has its first beat after the next one of whatever went on.
+        // They stay at the menu. An aura that begins now has its first beat after the next one of
+        // whatever went on.
         for command in ["load mob 3065", "slay beggar"] {
             shown(&mut god, command);
         }
@@ -750,6 +751,9 @@ fn no_spell_goes_on_after_its_caster_has_quit() {
         stays.expect("breaks down all of the dead matter");
         let ended = shown(&mut stays, "aura decompose");
         assert!(ended.contains("De-activating"), "{ended}");
+        for caster in &mut casters {
+            caster.leave_menu();
+        }
     }
     drop((god, stays, server));
     world.delete();
