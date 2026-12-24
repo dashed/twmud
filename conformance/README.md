@@ -428,11 +428,12 @@ must have run, and the job Evidence compares it with the logs of the other jobs 
 
 The tests that `inventory.tsv` gives as evidence must have run as well, and need no line here.
 
-**A new test or model needs no line.** The report names those that nothing asks for. Give one a
-line when losing it should not go unnoticed. When you delete or rename something that is listed,
-or a model comes to break another rule, change its line in the same commit: the job names it.
-The tests inside `tw` (in `runner/src/`) are not listed: they change with the code beside them.
-Neither are the long runs, which are ignored by default.
+**A new test of `suite` needs a line,** here or in `inventory.tsv`, or `every_test_is_asked_for`
+fails. A model, a proof or an example needs one when losing it should not go unnoticed: the report
+names those that nothing asks for. When you delete or rename something that is listed, or a model
+comes to break another rule, change its line in the same commit: the job names it. The tests inside
+`tw` (in `runner/src/`) are not listed: they change with the code beside them. Neither are the long
+runs, which are ignored by default.
 
 The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
 each command: `*.txt` from `cargo test` with `2>&1` and from `doc-tests.sh`, `*.jsonl` from `spock check --json`, `*.tap`

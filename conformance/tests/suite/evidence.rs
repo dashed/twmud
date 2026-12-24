@@ -25,12 +25,26 @@ fn problems(list: &[Need], ran: &Ran) -> Vec<String> {
     judge(list, ran, On::Linux).0
 }
 
-/// Whichever piece of evidence is not there, was ignored, or came out in another way, is named.
+/// Whichever piece of evidence is not there, was ignored, or came out in another way, is named. Each
+/// source is tried by itself: all of them at once take too long, as each piece is taken away once.
 #[test]
 fn whatever_is_missing_is_named() {
-    let list = list();
-    let whole = whole(&list, On::Linux);
-    assert_eq!(problems(&list, &whole), Vec::<String>::new());
+    let all = list();
+    let whole = whole(&all, On::Linux);
+    assert_eq!(problems(&all, &whole), Vec::<String>::new());
+    let sources: BTreeSet<&String> = whole.iter().map(|(id, _)| &id.source).collect();
+    for source in &sources {
+        let of_it = |id: &Id| id.source == **source;
+        let list: Vec<Need> = all.iter().filter(|need| of_it(&need.id)).cloned().collect();
+        let whole: Ran = whole.iter().filter(|(id, _)| of_it(id)).cloned().collect();
+        each_is_missed(&list, &whole);
+    }
+    let missing = problems(&all, &Vec::new());
+    assert_eq!(missing.len(), sources.len(), "{missing:?}");
+}
+
+/// What ran of one source, less one, or with one that came out in another way.
+fn each_is_missed(list: &[Need], whole: &Ran) {
     for at in 0..whole.len() {
         let name = whole[at].0.to_string();
         let one = |problems: Vec<String>, why: &str| {
@@ -40,13 +54,12 @@ fn whatever_is_missing_is_named() {
         };
         let mut less = whole.clone();
         less.remove(at);
-        let alone = !less.iter().any(|(id, _)| id.source == whole[at].0.source);
-        let why = if alone {
+        let why = if less.is_empty() {
             "nothing of it ran"
         } else {
             "did not run"
         };
-        one(problems(&list, &less), why);
+        one(problems(list, &less), why);
         for (outcome, why) in [
             (Outcome::Ignored("a reason".into()), "was ignored: a reason"),
             (Outcome::Failed("FAILED".into()), "FAILED"),
@@ -57,12 +70,9 @@ fn whatever_is_missing_is_named() {
         ] {
             let mut other = whole.clone();
             other[at].1 = outcome;
-            one(problems(&list, &other), why);
+            one(problems(list, &other), why);
         }
     }
-    let all = problems(&list, &Vec::new());
-    let sources: BTreeSet<&String> = whole.iter().map(|(id, _)| &id.source).collect();
-    assert_eq!(all.len(), sources.len(), "{all:?}");
 }
 
 /// More than the list asks for is welcome, unless it fails. What needs a Mac is named, and is no
@@ -114,6 +124,52 @@ fn what_needs_a_mac_is_still_there() {
     let mut macos: Vec<Need> = list().into_iter().filter(|n| n.on == On::Macos).collect();
     macos.retain(gone);
     assert_eq!(macos, []);
+}
+
+/// The tests in this folder that a run does not leave out, as `suite` names them.
+fn tests_here() -> BTreeSet<String> {
+    let suite = repo().join("conformance/tests/suite");
+    let mut tests = BTreeSet::new();
+    let mut folders = vec![suite.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let module = path.strip_prefix(&suite).unwrap().with_extension("");
+            let module = module.to_str().unwrap().replace('/', "::");
+            let text = fs::read_to_string(&path).unwrap();
+            for test in text.split("\n#[test]\n").skip(1) {
+                let (attributes, rest) = test.split_once("fn ").unwrap();
+                let (name, _) = rest.split_once('(').unwrap();
+                if !attributes.contains("#[ignore") {
+                    tests.insert(format!("{module}::{name}"));
+                }
+            }
+        }
+    }
+    tests
+}
+
+/// A test that nothing asks for can go, or be left out, and nobody notices.
+#[test]
+fn every_test_is_asked_for() {
+    let list = list();
+    let asked: BTreeSet<String> = list
+        .iter()
+        .chain(&from_inventory(&list, &inventory::list()))
+        .filter(|need| need.id.source == "suite")
+        .map(|need| need.id.name.clone())
+        .collect();
+    let tests = tests_here();
+    assert!(tests.contains("evidence::every_test_is_asked_for"));
+    let forgotten: Vec<_> = tests.difference(&asked).collect();
+    assert!(
+        forgotten.is_empty(),
+        "give these a line in conformance/evidence.tsv: {forgotten:#?}"
+    );
 }
 
 /// An example that is refused for no reason in particular shows nothing: a typo would do.

@@ -215,6 +215,9 @@ login	live	suite	session::whoever_is_loaded_is_known_at_the_same_address	ok	any
 login	live	suite	session::the_tables_of_new_characters_are_the_servers	ok	any
 login	live	suite	session::logins_go_the_same_way	ok	any
 login	live	suite	session::both_control_bodies_as_the_spec_says	ok	any
+login	live	suite	session::without_passwords_a_name_is_enough	ok	any
+login	live	suite	session::whoever_wakes_up_elsewhere_may_read_on	ok	any
+login	live	suite	session::a_copied_save_is_of_whom_its_file_is_named_after	ok	any
 login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its_own_hash	proved	any
 login	proof	kani	game::session::decide::proofs::comparing_what_there_is_is_noticed	refuted	any
 login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_passwords	proved	any
@@ -805,6 +808,10 @@ feelings	live	suite	feelings::the_paralysed_know_who_comes_back	ok	any
 feelings	live	suite	feelings::the_paralysed_forgive_the_dead	ok	any
 feelings	live	suite	feelings::two_of_one_name_are_forgiven_together	ok	any
 feelings	live	suite	feelings::a_mage_looks_for_nobody_who_is_gone	ok	any
+feelings	live	suite	feelings::fear_of_a_class_is_of_that_class	ok	any
+feelings	live	suite	feelings::a_player_is_of_no_kind_of_monster	ok	any
+feelings	live	suite	feelings::fear_is_forgotten_at_once	ok	any
+feelings	live	suite	feelings::a_name_that_is_too_long_is_not_remembered	ok	any
 feelings	refused	doc-tests of game	world::live::character::feelings::Feelings - compile fail #1	ok	any
 feelings	model	spec/grudges.spock	anybody	proved	any
 feelings	model	spec/grudges.spock	three	ok	any
@@ -1023,6 +1030,8 @@ looking	live	suite	telling::looking::one_can_drink_what_nobody_knows	ok	any
 looking	live	suite	telling::looking::monsters_alike_may_have_an_empty_description	ok	any
 looking	live	suite	telling::looking::spaces_in_front_of_at_and_in_mean_nothing	ok	any
 looking	live	suite	telling::looking::a_god_may_change_a_room_while_somebody_reads	ok	any
+looking	live	suite	telling::looking::who_looks_into_a_dark_room_sees_nothing_lie_there	ok	any
+looking	live	suite	telling::looking::a_zone_wakes_when_a_mortal_looks_into_it	ok	any
 looking	live	suite	elsewhere::nothing_changes_where_somebody_looks_from_afar	ok	any
 asking	live	suite	telling::asking::everybody_gets_the_servers_answers	ok	any
 asking	live	suite	telling::asking::every_line_of_the_lists_is_the_servers	ok	any
@@ -1122,6 +1131,8 @@ evidence	live	suite	evidence::the_evidence_of_the_inventory_must_run	ok	any
 evidence	live	suite	evidence::whatever_a_mistake_breaks_the_design_keeps	ok	any
 evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
+evidence	live	suite	evidence::whatever_must_not_compile_says_why	ok	any
+evidence	live	suite	evidence::every_test_is_asked_for	ok	any
 evidence	live	suite	scratch::only_what_ended_runs_left_is_deleted	ok	any
 evidence	live	suite	chance::chance_alone_fails_no_test	ok	any
 evidence	live	suite	chance::a_rare_outcome_is_waited_for	ok	any
