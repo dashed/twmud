@@ -21,7 +21,7 @@ ring_log declared as printf. What else it names are tables in the source.
 diff --git a/src/act.info.c b/src/act.info.c
 --- a/src/act.info.c
 +++ b/src/act.info.c
-@@ -4829,7 +4829,7 @@
+@@ -4830,7 +4830,7 @@
  ACMD(do_opstat) {
     char target[MAX_INPUT_LENGTH];
     int ovirt, oreal;
@@ -30,7 +30,7 @@ diff --git a/src/act.info.c b/src/act.info.c
     Function *prg;
  
     if(!IS_IMMORTAL(ch))
-@@ -4854,25 +4854,20 @@
+@@ -4855,25 +4855,20 @@
        cprintf(ch,"Has no objprogams2 attached to it.\n\r");
        cprintf(ch,"----------------------------------\n\r");
     } else {
@@ -63,7 +63,7 @@ diff --git a/src/act.info.c b/src/act.info.c
     Function *prg;
  
     if(!IS_IMMORTAL(ch))
-@@ -4898,17 +4893,12 @@
+@@ -4899,17 +4894,12 @@
        cprintf(ch,"Has no roomprogams2 attached to it.\n\r");
        cprintf(ch,"-----------------------------------\n\r");
     } else {

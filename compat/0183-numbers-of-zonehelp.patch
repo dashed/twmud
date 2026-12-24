@@ -1,0 +1,84 @@
+Show the number of a zone by which "zonehelp" finds it.
+
+"zonehelp" lists all zones with their places in the list, counted from 0,
+and "zonehelp 40" goes to the place 40. But "zonehelp l30", with the zones
+for a level, showed the numbers of the file instead, which begin with 1.
+So whoever then asked for more read about another zone, for 111 of the 112.
+
+The place is right, as two of the three use it, and as the numbers of the
+file cannot be: 111 is there twice, for The Deep and for Underspire. They
+are not those of "show zones" either, which counts the zones of the world
+and not the texts about them, and "goto" only knows rooms.
+
+A name was also looked for in what only ends the file: "zonehelp $" showed
+a zone without anything. What was read for a zone is given back now: all of
+it, up to 600 bytes, was kept for each name or number, and one text of each
+of the 112 zones for each list by level. The text that is shown has room for
+all that a file can hold.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4764,7 +4764,7 @@
+ {
+   struct zoneh_data *zoneh;
+   struct string_block sb;
+-  char buf[MAX_STRING_LENGTH];
++  char buf[MAX_STRING_LENGTH*8];	/* seven texts of a file */
+   char zonename[MAX_INPUT_LENGTH];
+ 
+   one_argument(argument, zonename);
+@@ -4801,6 +4801,7 @@
+ 		zoneh->min_level,zoneh->max_level,zoneh->directions,
+ 		zoneh->description,zoneh->update_info);
+ 	page_string(ch->desc,buf,0);
++	free_zoneh(zoneh);
+       }
+     }
+ }
+diff --git a/src/db.zonehelp.c b/src/db.zonehelp.c
+--- a/src/db.zonehelp.c
++++ b/src/db.zonehelp.c
+@@ -34,7 +34,6 @@
+ struct zoneh_data* read_zoneh(int nr);
+ struct zoneh_data* parse_zoneh(FILE* zoneh_f, int nr);
+ void clear_zoneh(struct zoneh_data *zoneh);
+-void free_zoneh(struct zoneh_data *zoneh);
+ 
+ void boot_zoneh()
+ {
+@@ -123,6 +122,7 @@
+     FREE(zoneh->update_date);
+     FREE(zoneh->directions);
+     FREE(zoneh->description);
++    FREE(zoneh->update_info);
+     
+     FREE(zoneh);
+ }
+@@ -179,7 +179,7 @@
+ */
+   }
+   else  
+-    for (zonehn=top_of_zoneht; zonehn>=0; zonehn--) 
++    for (zonehn=top_of_zoneht-1; zonehn>=0; zonehn--) 
+       if (isname(arg,zoneh_index[zonehn].name))
+ 	break;
+ 
+@@ -209,7 +209,7 @@
+     if( (zoneh->min_level <= level) && (level <= zoneh->max_level) )
+     {
+       sprintf(p,"\n\r  %3i  %-25.25s   %3i  %3i  %-16.16s  %-9.9s",
+-	      zoneh_index[i].virt,zoneh->name,zoneh->min_level,
++	      i,zoneh->name,zoneh->min_level,
+ 	      zoneh->max_level,zoneh->creator,zoneh->update_date);
+       append_to_string_block(sb,p);
+     }
+diff --git a/src/db.zonehelp.h b/src/db.zonehelp.h
+--- a/src/db.zonehelp.h
++++ b/src/db.zonehelp.h
+@@ -23,4 +23,5 @@
+ 
+ void boot_zoneh();
+ struct zoneh_data *find_zoneh(char *arg);
++void free_zoneh(struct zoneh_data *zoneh);
+ struct string_block *zoneh_list_by_level(struct string_block *sb,int level);

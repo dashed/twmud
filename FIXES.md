@@ -82,6 +82,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | `mpstat`, `opstat` and `rpstat` for gods showed only the first page of a long program, and a code for a color in it was not shown and colored the rest. | They show all of it, page by page, as it is written. | [0212](compat/0212-programs-as-they-are-written.patch) |
 | `help exp` told you how gods give experience, and not how you earn it. Ten words have two texts in the file of the help: exp, hold, identify, levels, list, pick, prompt, purge, reimb and shout. You could read only one of the two, whichever the search came upon first. `helptopics` left out the last topic, "zreset", and had one called "#", which is none. | `help` shows both texts, one after the other, and `helptopics` lists every topic. | [0181](compat/0181-every-help-topic.patch) |
 | A line of more than 98 letters in the news or in `info`, or of more than 79 in the help, was shown in pieces, each over the beginning of the one before: the address in `info` where one votes for the game, and lines in the help on armor class, attacks and explode. | It is shown whole. | [0182](compat/0182-long-lines-of-texts.patch) |
+| `zonehelp l30` lists the zones for your level with a number for each, but `zonehelp` with that number told you about another zone. This was so for 111 of the 112 zones. | The numbers are those of the full list, and lead to the zone beside them. | [0183](compat/0183-numbers-of-zonehelp.patch) |
 
 ## Characters and items that could be lost
 
@@ -250,6 +251,7 @@ Each of these made the server grow a little for as long as it ran.
 | Characters loaded by `laston` and `chpwd` when the command stopped early | [0033](compat/0033-offline-player-leaks.patch) |
 | A list made each time a dungeon master picked an item | [0052](compat/0052-dm-pick-bitmap.patch) |
 | A label each time that an inferno, a probe, an enforested room and other spells and skills with a timer went on, for some of them four times in a second | [0092](compat/0092-spell-timer-labels.patch) |
+| What `zonehelp` read from the file for a zone, and one text of every zone for each list by level | [0183](compat/0183-numbers-of-zonehelp.patch) |
 
 ## Changes only to run on a modern machine
 
