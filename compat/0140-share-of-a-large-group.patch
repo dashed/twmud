@@ -1,0 +1,52 @@
+Give a group its share, however large it is.
+
+What a group gets for a monster grows with the square of the number of
+players: 62 times what the monster is worth for a group of 14. group_gain
+kept that in an int. For the monster that is worth the most (138, "an
+Avatar", 29 million and up to a fifth more) it did not fit for a group of
+14, and came out below 0, so that each of them lost all experience
+instead of getting up to 154 million.
+
+It is of the type of experience now, 64 bits, and nobody is given more
+than MAXEXP, which is all that gain_exp lets them have at once anyway.
+
+diff --git a/src/fight.c b/src/fight.c
+index efc5157..678c5b7 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1266,7 +1266,8 @@ void die(struct char_data *ch)
+ 
+ 
+ void group_gain(struct char_data *ch, struct char_data *victim) {
+-   int max_lvl, tot_lvl, share, num;
++   int max_lvl, tot_lvl, num;
++   EXP share;                    /* more than an int holds, for many */
+    struct char_data *k;
+    struct follow_type *f;
+    long total, min_level;
+@@ -1310,9 +1311,9 @@ void group_gain(struct char_data *ch, struct char_data *victim) {
+      share = 0;
+ 
+    if (IS_AFFECTED(k, AFF_GROUP) && (k->in_room == ch->in_room)) {
+-      total = (int)((double)share * (double)tot_lvl / (double)(num * num * max_lvl));
+-      total = (int)((double)total * pow((double)MAX(GetAvgLevel(k), min_level)/(double)max_lvl,2));
+-      gain_exp(k, total); /* exp gain for master */
++      total = (long)((double)share * (double)tot_lvl / (double)(num * num * max_lvl));
++      total = (long)((double)total * pow((double)MAX(GetAvgLevel(k), min_level)/(double)max_lvl,2));
++      gain_exp(k, MIN(total, MAXEXP)); /* exp gain for master */
+       change_alignment(k, victim);
+    }
+ 
+@@ -1320,9 +1321,9 @@ void group_gain(struct char_data *ch, struct char_data *victim) {
+      if (IS_AFFECTED(f->follower, AFF_GROUP)
+ 	 &&	(f->follower->in_room == ch->in_room)) {
+        if (IS_PC(f->follower))  { /* only give exp to players */
+-         total = (int)((double)share * (double)tot_lvl / (double)(num * num * max_lvl));
+-	 total = (int)((double)total * pow((double)MAX(GetAvgLevel(f->follower), min_level)/(double)max_lvl,2));
+-	 gain_exp(f->follower, total);
++         total = (long)((double)share * (double)tot_lvl / (double)(num * num * max_lvl));
++	 total = (long)((double)total * pow((double)MAX(GetAvgLevel(f->follower), min_level)/(double)max_lvl,2));
++	 gain_exp(f->follower, MIN(total, MAXEXP));
+ 	 change_alignment(f->follower, victim);
+        }
+      }

@@ -81,6 +81,7 @@
  *   start C OTHER           set_fighting
  *   die C                   die
  *   cure C                  spell_cure_light, which they cast on themselves
+ *   gain C N                gain_exp
  *   leave C                 extract_char
  *   hour                    give_regens. `limit C N MOST` says with how many hit points somebody
  *                           would come out of it, and how many they can have
@@ -452,7 +453,6 @@ static void told_follow(struct char_data *ch)
     done();
 }
 
-static void told_experience(struct char_data *ch, int gain) { about_number("experience", ch, gain); }
 
 static void told_kill2(struct char_data *ch, struct char_data *v) { about_two("kill2", ch, v); }
 static void told_death1(struct char_data *ch, struct char_data *k) { about_two("death1", ch, k); }
@@ -534,12 +534,38 @@ static int told_corpse(struct obj_data *obj, long at)
 
 static void told_dead(struct char_data *ch)
 {
-    about("dead", ch);
+    about_number("dead", ch, GET_EXP(ch));
     leave_the_world(ch);
 }
 
 static void told_file(const char *text, const char *) { told("log_kill", -1, text); }
 static void told_ring(const char *, ...) {}
+
+/* ---- What somebody learns is the server's own: gain_exp ---- */
+
+static void told_autosave(struct char_data *ch, const char *, int) { about("autosave", ch); }
+
+#define do_save told_autosave
+#define ban_list_element ban_list_element_for_learning
+#define special_affect_type special_affect_type_for_learning
+#define specialaffects specialaffects_for_learning
+#define attack_hit_type attack_hit_type_for_learning
+/* The server has a limits.h of its own, which hides that of the C library here. */
+#ifndef ULONG_MAX
+#define ULONG_MAX (~0ul)
+#endif
+#include "utility.c"
+#undef do_save
+#undef attack_hit_type
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+
+static void told_experience(struct char_data *ch, int gain)
+{
+    about_number("experience", ch, gain);
+    gain_exp(ch, gain);
+}
 
 /* magic.c */
 void spell_cure_light(ubyte, struct char_data *, int, struct char_data *, struct obj_data *);
@@ -1020,7 +1046,7 @@ static bool plays(const char *kind)
     } else if (!strcmp(kind, "shot")) {
         ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
     } else if (!strcmp(kind, "start")) { ch = somebody(); other = somebody(); }
-    else if (!strcmp(kind, "pick")) { ch = somebody(); n = given(); }
+    else if (!strcmp(kind, "pick") || !strcmp(kind, "gain")) { ch = somebody(); n = given(); }
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
              || !strcmp(kind, "cure")) ch = somebody();
     else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "see")) return false;
@@ -1035,6 +1061,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "stop")) stop_fighting(ch);
     else if (!strcmp(kind, "die")) die(ch);
     else if (!strcmp(kind, "cure")) spell_cure_light(1, ch, 0, ch, 0);
+    else if (!strcmp(kind, "gain")) gain_exp(ch, n);
     else if (!strcmp(kind, "leave")) leave_the_world(ch);
     else if (!strcmp(kind, "hour")) pass_hour();
     else if (!strcmp(kind, "pick")) {
