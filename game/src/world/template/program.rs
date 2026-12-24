@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use super::super::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use super::super::text::Text;
 use super::reader::{Findings, LIST_LINE, PROGRAM_LINE, Reader, is_space, number, without_space};
-use super::report::{LoadError, Oddity, Problem, Reference, Target};
+use super::report::{LoadError, Oddity, Place, Problem, Reference, Target};
 use super::{Definitions, Files};
 
 /// What has a program, and which.
@@ -34,6 +34,8 @@ pub struct OldProgram {
     pub argument: Text,
     /// Lines, each with its end.
     pub commands: Text,
+    /// The line with the trigger. Those of the commands follow it.
+    pub at: Place,
 }
 
 macro_rules! triggers {
@@ -69,7 +71,7 @@ impl Trigger {
         Trigger::ALL[self as usize].1
     }
 
-    fn named(word: &[u8]) -> Option<Trigger> {
+    pub fn named(word: &[u8]) -> Option<Trigger> {
         let named = |(_, name): &&(Trigger, &str)| name.as_bytes().eq_ignore_ascii_case(word);
         Trigger::ALL.iter().find(named).map(|(trigger, _)| *trigger)
     }
@@ -92,6 +94,10 @@ pub struct Function {
     pub parameters: Text,
     /// What is between its braces.
     pub code: Text,
+    /// The line with its name.
+    pub at: Place,
+    /// The number of the line on which the code begins.
+    pub code_line: usize,
 }
 
 /// `#define`.
@@ -99,6 +105,7 @@ pub struct Function {
 pub struct Constant {
     pub name: Text,
     pub expression: Text,
+    pub at: Place,
 }
 
 /// Names that a script may use for more than one function, because a trigger calls them.
@@ -239,6 +246,7 @@ fn old_program(file: &mut Reader) -> Result<Option<OldProgram>, LoadError> {
         // The server closes the file twice, which ends it. So it does for the next two.
         _ => return Err(file.error(Problem::Expected("a > or a @"))),
     };
+    let at = file.place();
     let end = head.iter().position(|byte| is_space(*byte));
     let (word, argument) = head.split_at(end.unwrap_or(head.len()));
     let Some(trigger) = Trigger::named(word) else {
@@ -274,6 +282,7 @@ fn old_program(file: &mut Reader) -> Result<Option<OldProgram>, LoadError> {
         trigger,
         argument,
         commands: file.read(commands),
+        at,
     }))
 }
 
@@ -363,7 +372,7 @@ impl<'a> Splitter<'a, '_> {
             let went_on = if text[next] == b'#' {
                 self.directive(text, at, &mut file)?
             } else {
-                match function(text, at) {
+                match function(text, at, file.place()) {
                     Err(why) => Err(why),
                     Ok((function, _)) if self.is_taken(&function) => {
                         Err("a function has the name of another one")
@@ -421,6 +430,7 @@ impl<'a> Splitter<'a, '_> {
             let constant = Constant {
                 name: name.into(),
                 expression: without_space(expression).into(),
+                at: file.place(),
             };
             let mut constants = self.script.constants.iter_mut();
             match constants.find(|other| other.name == constant.name) {
@@ -447,8 +457,8 @@ fn word(text: &[u8]) -> (&[u8], &[u8]) {
     text.split_at(end.unwrap_or(text.len()))
 }
 
-/// Reads `name (parameters) { code }`, and gives where it ends.
-fn function(text: &[u8], start: usize) -> Result<(Function, usize), &'static str> {
+/// Reads `name (parameters) { code }` behind a `>`, which is at `at`, and gives where it ends.
+fn function(text: &[u8], start: usize, at: Place) -> Result<(Function, usize), &'static str> {
     let (name, rest) = word(without_space(&text[start..]));
     if rest.is_empty() {
         return Err("a function has no name");
@@ -457,11 +467,15 @@ fn function(text: &[u8], start: usize) -> Result<(Function, usize), &'static str
     let parameters = between(rest, b'(', b')').ok_or("a function has no parameters")?;
     let rest = without_space(&rest[parameters.len() + 2..]);
     let code = between(rest, b'{', b'}').ok_or("a function has no code")?;
+    let before_code = &text[start..text.len() - rest.len()];
+    let lines = before_code.iter().filter(|byte| **byte == b'\n').count();
     let rest = &rest[code.len() + 2..];
     let function = Function {
         name: name.into(),
         parameters: parameters.into(),
         code: code.into(),
+        code_line: at.line + lines,
+        at,
     };
     Ok((function, text.len() - rest.len()))
 }

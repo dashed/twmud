@@ -24,7 +24,7 @@ pub use actor::{Actor, Real, Refusal, Watched};
 pub use dispatch::{Call, Holder, Log, Outcome, Scene, Taker, ask_specials, interpret};
 pub use line::{Alias, Words};
 pub(crate) use line::{is_space, without_space};
-pub use programs::{Argument, starts_at};
+pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
 pub use typing::{LONGEST_LINE, Typed, Typing};
 

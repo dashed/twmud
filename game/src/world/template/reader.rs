@@ -120,7 +120,7 @@ impl<'a, 'f> Reader<'a, 'f> {
         line
     }
 
-    fn place(&mut self) -> Place {
+    pub fn place(&mut self) -> Place {
         Place {
             file: self.name.to_owned(),
             line: self.line_number(),

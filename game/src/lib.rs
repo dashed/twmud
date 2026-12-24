@@ -9,6 +9,7 @@ pub mod client;
 pub mod commands;
 pub mod effects;
 pub mod find;
+pub mod program;
 pub mod pulse;
 pub mod random;
 pub mod save;
