@@ -1030,6 +1030,7 @@ ends	live	suite	ends::the_number_behind_the_last_guild_is_none	ok	any
 ends	live	suite	ends::nobody_deletes_a_guild_far_away	ok	any
 ends	live	suite	ends::nobody_asks_what_a_guild_far_away_has	ok	any
 gold	live	suite	gold::what_does_not_divide_stays_with_whoever_splits	ok	any
+gold	live	suite	gold::coins_can_be_dropped	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any
 ends	live	suite	ends::a_full_board_shows_every_headline	ok	any

@@ -1,0 +1,19 @@
+Let somebody drop coins
+
+"drop 100 coins" was always refused with "Sorry, you can't do that (yet)...",
+which is for things that cannot be counted out. do_drop compares the word
+after the number with "coins", and that word still had its space in front. So
+nothing after it was ever reached, and nobody could lay down gold.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -469,7 +469,7 @@
+   s=one_argument(argument, arg);
+   if(is_number(arg))	{
+     amount = atoi(arg);
+-    strcpy(arg, s);
++    only_argument(s, arg);
+ 
+     if (0!=str_cmp("coins",arg) && 0!=str_cmp("coin",arg))  {
+       send_to_char("Sorry, you can't do that (yet)...\n\r",ch);

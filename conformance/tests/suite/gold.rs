@@ -41,6 +41,46 @@ fn a_gift_of_nothing_ends_no_server() {
     game.end();
 }
 
+/// Whoever wanted to drop coins read that they cannot do that yet.
+#[test]
+fn coins_can_be_dropped() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let [one, other] = ["mirabel", "corvin"].map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        game.see(&format!("place {name} 373"));
+        client
+    });
+    game.see("set mirabel gold 10");
+    game.see("set corvin gold 0");
+    for (line, answer, left) in [
+        ("drop 4 coins", "OK.", 6),
+        ("drop 7 coins", "You haven't got that many coins!", 6),
+        ("drop 0 coins", "OK.", 6),
+        ("drop -5 coins", "You do not have that item.", 6),
+        ("drop 1 coin", "OK.", 5),
+        ("drop 2 swords", "Sorry, you can't do that (yet)...", 5),
+    ] {
+        let read = game.types(one, line).text();
+        assert!(read.contains(answer), "{line}: {read:?}");
+        let read = game.types(one, "gold").text();
+        assert!(read.contains(&format!("You carry {left} gold")), "{read:?}");
+    }
+    for (line, coins) in [("get coin", 1), ("get coins", 4)] {
+        let read = game.types(other, line).text();
+        assert!(
+            read.contains(&format!("There was {coins} coins.")),
+            "{read:?}"
+        );
+    }
+    let read = game.types(other, "get coins").text();
+    assert!(!read.contains("There was"), "{read:?}");
+    let read = game.types(other, "gold").text();
+    assert!(read.contains("You carry 5 gold"), "{read:?}");
+    game.end();
+}
+
 /// Of ten coins among three, one was gone. Whoever could not carry any more was named to all who came
 /// after them, in the place of what these got. And without a number, what was in the memory was split.
 #[test]
