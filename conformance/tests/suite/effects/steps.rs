@@ -13,6 +13,7 @@ const HOUR: u32 = 299;
 // AFF_* in structs.h.
 const INFRAVISION: u64 = 1 << 15;
 const FLYING: u64 = 1 << 11;
+const CHARM: u64 = 1 << 22;
 const PARALYSIS: u64 = 1 << 14;
 
 pub fn program() -> &'static Path {
@@ -139,4 +140,37 @@ fn a_new_character_has_the_flags_of_the_race() {
         assert_eq!(new.flags, [flags, 0, 0, 0, 0], "race {race}");
         assert_eq!(server.ask("login").flags, new.flags, "race {race}");
     }
+}
+
+/// Whatever charmed somebody: when it ends, nothing is left of it.
+#[test]
+fn a_charm_that_ends_leaves_nothing() {
+    let mut server = Server::new(program());
+    // Charm, hypnosis, and the phantasm of a psionicist.
+    for charm in [7, 130, 140] {
+        server.ask("monster 0 0 0 0 0");
+        let charmed = server.ask(&format!("charm {charm}"));
+        assert_eq!((charmed.effects.len(), charmed.flags[0]), (1, CHARM));
+        server.ask("set mana 0");
+        // Its save is asked once in an hour, and no luck saves for ever.
+        let free = server.ask("pulses 90000");
+        assert_eq!((free.effects.len(), free.flags[0]), (0, 0), "{charm}");
+
+        // They leave before: nobody pays for it any more.
+        server.ask("monster 0 0 0 0 0");
+        server.ask(&format!("charm {charm}"));
+        let left = server.ask("free");
+        assert_eq!((left.effects.len(), left.flags[0]), (0, 0), "{charm}");
+        assert_eq!(server.ask("pulses 1000").mana, left.mana, "{charm}");
+    }
+    // Neither when nobody is followed any more, or the flag was taken away.
+    server.ask("monster 0 0 0 0 0");
+    server.ask("charm 7");
+    server.ask("set mana 0");
+    server.ask(&format!("set off {CHARM}"));
+    assert_eq!(server.ask("pulses 90000").effects, []);
+    server.ask("monster 0 0 0 0 0");
+    server.ask(&format!("effect 7 1 0 0 {CHARM} 0 0 0 0"));
+    let free = server.ask("pulses 1000");
+    assert_eq!((free.effects.len(), free.flags[0]), (0, 0));
 }

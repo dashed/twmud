@@ -1,0 +1,72 @@
+End the effect of every charm with the charm.
+
+When a charm wears off, affect_event leaves it to stop_follower to end
+the effect. That knew the charm spell and hypnosis, but not the phantasm
+that a psionicist summons: its effect stayed in the list for good,
+without a timer that could ever end it. And when the phantasm stopped
+following for another reason, its summoner went on paying mana for it.
+stop_follower does nothing at all for somebody who follows nobody, or
+whose flag is gone, so there the effect of any charm stayed.
+
+stop_follower ends every effect that charms, and affect_event ends its
+own if that is still there afterwards.
+
+diff --git a/src/spell_parser.c b/src/spell_parser.c
+index f01a147..0c08c13 100644
+--- a/src/spell_parser.c
++++ b/src/spell_parser.c
+@@ -243,6 +243,7 @@ bool circle_follow(struct char_data *ch, struct char_data *victim)
+ void stop_follower(struct char_data *ch)
+ {
+   struct follow_type *j, *k;
++  struct affected_type *af, *next_af;
+ 
+   if (!ch->master) return;
+ 
+@@ -250,12 +251,6 @@ void stop_follower(struct char_data *ch)
+     act("You no longer follow $N!", FALSE, ch, 0, ch->master, TO_CHAR);
+     act("$n no longer follows $N!", FALSE, ch, 0, ch->master, TO_ROOM);
+     act("$n no longer follows you!", FALSE, ch, 0, ch->master, TO_VICT);
+-    if (affected_by_spell(ch, SPELL_CHARM))
+-      affect_from_char(ch, SPELL_CHARM);
+-    if (affected_by_spell(ch, SKILL_HYPNOSIS))
+-      affect_from_char(ch, SKILL_HYPNOSIS);
+-    if (IS_AFFECTED(ch, AFF_CHARM))
+-      REMOVE_BIT(AFF_FLAGS(ch), AFF_CHARM);
+   } else {
+     act("You stop following $N.", FALSE, ch, 0, ch->master, TO_CHAR);
+     if (!IS_SET(ch->specials.flags,PLR_STEALTH)) {
+@@ -264,6 +259,13 @@ void stop_follower(struct char_data *ch)
+     }
+   }
+   
++  /* whatever charmed them ends with it */
++  for (af = ch->affected; af; af = next_af) {
++    next_af = af->next;
++    if (IS_SET(af->bitvector, AFF_CHARM))
++      affect_remove(ch, af);
++  }
++
+   if (ch->master->followers->follower == ch) { /* Head of follower-list? */
+     k = ch->master->followers;
+     ch->master->followers = k->next;
+diff --git a/src/handler.c b/src/handler.c
+index 6d140df..465676c 100644
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -1094,7 +1094,14 @@ int affect_event(struct affected_type* aff, int now)
+ 	}
+ 	if(IS_SET(aff->bitvector, AFF_CHARM))
+ 	{
+-	  stop_follower(aff->holder);
++	  struct char_data* holder = aff->holder;
++	  struct affected_type* left;
++
++	  stop_follower(holder);
++	  for(left = holder->affected; left && left != aff; left = left->next)
++	    ;
++	  if(left)
++	    affect_remove(holder, left);
+ 	  return 1;
+ 	}
+       }
