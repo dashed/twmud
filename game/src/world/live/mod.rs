@@ -28,7 +28,8 @@ pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
     About, AnotherName, Buried, Causes, Character, Conditions, Death, Dislikes, EffectsMut, Energy,
-    Feelings, Kind, Life, Login, Money, Newcomer, OwnFlags, Player, Reward, Settled, Traits,
+    Feelings, Kind, Life, Login, Money, Monster, Newcomer, OwnFlags, Player, Reward, Settled,
+    Traits,
 };
 pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};
@@ -269,9 +270,9 @@ impl World {
         let rolled = *count
             .rolled
             .get_or_insert_with(|| Rolled::new(template, random));
-        let monster = making::monster(template, rolled, now, random);
+        let (monster, newcomer) = making::monster(template, rolled, now, random);
         count.in_game += 1;
-        let monster = Character::new(Who::Monster(template.number), monster);
+        let monster = Character::new(Who::Monster(monster), newcomer);
         Ok(enter(&mut self.characters, monster))
     }
 

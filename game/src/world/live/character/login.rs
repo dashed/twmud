@@ -64,8 +64,8 @@ impl Login {
         }
     }
 
-    /// It says whose file a save is, so it is this one that the next save has, and not the name in
-    /// [`About`](super::About), which anybody may write. Nothing changes it yet: a god can
+    /// It says whose file a save is, and is the only name that a player has: see
+    /// [`World::name_of`](super::super::World::name_of). Nothing changes it yet: a god can
     /// (`do_string` in modify.c), and their old file has to go then.
     pub fn name(&self) -> &Name {
         &self.name

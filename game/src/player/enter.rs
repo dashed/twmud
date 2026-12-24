@@ -177,7 +177,6 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
     let standing = Coded::from_number(Position::Standing.number());
     let newcomer = Newcomer {
         about: About {
-            name: text(&c.names.name),
             short_description: text(&c.names.short_description),
             long_description: Text::default(),
             description: text(&c.names.description),

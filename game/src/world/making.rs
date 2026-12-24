@@ -4,8 +4,8 @@
 use super::code::ItemKind;
 use super::known::Known;
 use super::live::{
-    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Newcomer, OwnFlags,
-    Traits,
+    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Monster, Newcomer,
+    OwnFlags, Traits,
 };
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
 use crate::calendar::UnixTime;
@@ -119,7 +119,7 @@ pub fn monster(
     rolled: Rolled,
     now: UnixTime,
     random: &mut impl Random,
-) -> Newcomer {
+) -> (Monster, Newcomer) {
     let abilities = abilities(template.level, random);
     let beat = beat(random);
     // Up to a fifth more or less.
@@ -152,9 +152,12 @@ pub fn monster(
         immunity: template.immunity,
         ..Flags::default()
     };
-    Newcomer {
+    let monster = Monster {
+        number: template.number,
+        name: template.name.clone(),
+    };
+    let newcomer = Newcomer {
         about: About {
-            name: template.name.clone(),
             short_description: template.short_description.clone(),
             long_description: template.long_description.clone(),
             description: template.description.clone(),
@@ -183,7 +186,8 @@ pub fn monster(
             Levels::one(Class::Warrior, template.level),
         ),
         money: Money::new(gold, 0),
-    }
+    };
+    (monster, newcomer)
 }
 
 /// An item exactly as its file has it: `make_object` with `NORAND`, as for the items of a save.

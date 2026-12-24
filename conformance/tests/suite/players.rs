@@ -479,15 +479,17 @@ fn a_save_gives_back_a_flag() {
     both.stop();
 }
 
-/// Anybody may write the name that others see, but no save becomes that of somebody else by it.
+/// Whatever names a monster cannot name a player, so no save becomes that of somebody else by it.
 #[test]
-fn a_save_is_theirs_whatever_others_see() {
+fn nothing_that_names_a_monster_names_a_player() {
     let mut both = Both::start();
     let file = game::save::read(&plain_character(NAME).encode()).unwrap();
     let file = file.exact().unwrap();
     let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
     let who = entered.unwrap().who;
-    both.world.about_mut(who).unwrap().name = Text::from(&b"another"[..]);
+    assert!(!both.world.name_monster(who, Text::from(&b"another"[..])));
+    let name = both.world.name_of(who).unwrap();
+    assert!(name.eq_ignore_ascii_case(NAME.as_bytes()));
     let saved = save_of(&mut both, who);
     let written = saved.save().character.names.name.as_bytes();
     assert_eq!(written, plain_character(NAME).name);

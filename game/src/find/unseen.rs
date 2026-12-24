@@ -14,8 +14,7 @@ pub trait Bodies: View {
 
     /// The names of whoever is behind a body: `GET_REAL_NAME`.
     fn real_names(&self, body: CharacterId) -> &[u8] {
-        let who = self.world().character(self.behind(body));
-        who.map_or(b"", |who| who.about().name.as_bytes())
+        self.world().name_of(self.behind(body)).unwrap_or_default()
     }
 }
 
@@ -28,7 +27,7 @@ pub fn person_in(bodies: &impl Bodies, room: RoomId, wanted: Wanted) -> Option<C
 
 /// Somebody in all the world, by the names of the body: `get_char`.
 pub fn person(world: &World, wanted: Wanted) -> Option<CharacterId> {
-    let names = |who: &Character| is_named(wanted.name(), who.about().name.as_bytes());
+    let names = |who: &Character| is_named(wanted.name(), who.name());
     let found = wanted.among(world.characters(), |(_, who)| names(who));
     found.map(|(id, _)| id)
 }

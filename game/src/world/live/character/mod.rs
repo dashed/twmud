@@ -14,6 +14,7 @@
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Money`] | `money` | whoever pays |
+//! | [`Monster`] | here | its name, with [`World::name_monster`] |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
 //!
@@ -107,10 +108,9 @@ pub struct Newcomer {
     pub money: Money,
 }
 
-/// What anybody may write.
+/// What anybody may write. The name is not here: see [`World::name_of`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct About {
-    pub name: Text,
     pub short_description: Text,
     pub long_description: Text,
     pub description: Text,
@@ -135,14 +135,22 @@ pub struct Traits {
 #[derive(Debug, PartialEq)]
 pub(super) enum Who {
     Player(Login, Box<Player>),
-    Monster(MonsterNumber),
+    Monster(Monster),
+}
+
+/// What only a monster has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Monster {
+    pub number: MonsterNumber,
+    /// The words that mean it.
+    pub name: Text,
 }
 
 impl Clone for Who {
     fn clone(&self) -> Who {
         match self {
             Who::Player(login, player) => Who::Player(login.of_a_copy(), player.clone()),
-            Who::Monster(number) => Who::Monster(*number),
+            Who::Monster(monster) => Who::Monster(monster.clone()),
         }
     }
 }
@@ -211,7 +219,15 @@ impl Character {
     pub fn kind(&self) -> Kind {
         match self.who {
             Who::Player(..) => Kind::Player,
-            Who::Monster(number) => Kind::Monster(number),
+            Who::Monster(Monster { number, .. }) => Kind::Monster(number),
+        }
+    }
+
+    /// The name that a player logs in with, or the words that mean a monster: `player.name`.
+    pub fn name(&self) -> &[u8] {
+        match &self.who {
+            Who::Player(login, _) => login.name().as_bytes(),
+            Who::Monster(monster) => monster.name.as_bytes(),
         }
     }
 
@@ -277,6 +293,23 @@ impl World {
     /// What anybody may write.
     pub fn about_mut(&mut self, id: CharacterId) -> Option<&mut About> {
         Some(&mut self.characters.get_mut(id)?.about)
+    }
+
+    /// The name of a player, or the words that mean a monster. None if they are gone.
+    pub fn name_of(&self, id: CharacterId) -> Option<&[u8]> {
+        Some(self.character(id)?.name())
+    }
+
+    /// Other words mean this monster from now on. False if it is gone, and for a player: whose file
+    /// a save is depends on their name.
+    pub fn name_monster(&mut self, id: CharacterId, name: Text) -> bool {
+        match self.characters.get_mut(id).map(|one| &mut one.who) {
+            Some(Who::Monster(monster)) => {
+                monster.name = name;
+                true
+            }
+            Some(Who::Player(..)) | None => false,
+        }
     }
 
     /// A monster behaves in these ways as well from now on. False if they are gone.

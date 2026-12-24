@@ -359,7 +359,7 @@ impl Game {
     fn new_player(&mut self, position: i8) -> CharacterId {
         let kind = self.world.monster_kinds().iter().next().unwrap();
         let random = &mut Seeded::new(0);
-        let mut somebody = making::monster(kind, Rolled::new(kind, random), NOW, random);
+        let (_, mut somebody) = making::monster(kind, Rolled::new(kind, random), NOW, random);
         let hit_points = somebody.life.hit_points();
         somebody.life = Life::new(
             hit_points,

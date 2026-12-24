@@ -517,15 +517,16 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
             lines.kind = kind;
             match rolled {
                 Some(rolled) => {
-                    let made = making::monster(monster, rolled, NOW, &mut random);
-                    describe_monster(lines, &made, ClassSet::default(), place);
+                    let (named, made) = making::monster(monster, rolled, NOW, &mut random);
+                    let name = named.name.as_bytes();
+                    describe_monster(lines, name, &made, ClassSet::default(), place);
                 }
                 None => {
                     let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
                     let classes = world.classes_of(made).unwrap();
                     let made = world.character(made).unwrap();
                     assert_eq!(made.kind(), Kind::Monster(monster.number));
-                    describe_monster(lines, &made.clone().into(), classes.set, place);
+                    describe_monster(lines, made.name(), &made.clone().into(), classes.set, place);
                 }
             }
         }
@@ -557,13 +558,19 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
 }
 
 /// `place` is the one in the server's table.
-fn describe_monster(lines: &mut Lines, mob: &Newcomer, classes: ClassSet, place: usize) {
+fn describe_monster(
+    lines: &mut Lines,
+    name: &[u8],
+    mob: &Newcomer,
+    classes: ClassSet,
+    place: usize,
+) {
     // It has just come, so nothing else changes them.
     let own = mob.causes.own();
     let own_flags = mob.own_flags();
     let (about, traits) = (&mob.about, &mob.traits);
     let (life, energy) = (mob.life, mob.energy);
-    lines.text("player.name", &about.name);
+    lines.put("player.name", readable(name));
     lines.text("player.short_descr", &about.short_description);
     lines.text("player.long_descr", &about.long_description);
     lines.text("player.description", &about.description);

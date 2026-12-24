@@ -175,11 +175,11 @@ impl<'a> Ours<'a> {
             let (body, _) = world.extract_character(id, things).unwrap();
             let mut player = Newcomer::from(body);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
-            id = world.enter_player(login("Zorbane"), player, Player::default());
+            id = world.enter_player(login(is.words.as_bytes()), player, Player::default());
+        } else {
+            assert!(world.name_monster(id, is.words.clone()));
         }
-        let about = world.about_mut(id).unwrap();
-        about.name = is.words.clone();
-        about.short_description = is.name.clone();
+        world.about_mut(id).unwrap().short_description = is.name.clone();
         set_flags(world, id, AffectFlags::default());
         if let Some(room) = is.room {
             // Nobody has a flag yet, so nothing comes of it.

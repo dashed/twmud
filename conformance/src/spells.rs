@@ -372,7 +372,6 @@ impl<'a> Ours<'a> {
             };
             let mut newcomer = pattern.clone();
             let name = format!("person{}", ids.len());
-            newcomer.about.name = name.as_str().into();
             newcomer.about.short_description = name.as_str().into();
             newcomer.causes = Causes::new(
                 person.numbers(),

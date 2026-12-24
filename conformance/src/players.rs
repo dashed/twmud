@@ -64,8 +64,6 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
         l.number("tongue", tongue);
     }
     l.number("rent", p.home.rent);
-    // The server has it once.
-    assert_eq!(login.name().as_bytes(), about.name.as_bytes());
     l.text("name", login.name().as_bytes());
     l.text("short", about.short_description.as_bytes());
     l.text("description", about.description.as_bytes());

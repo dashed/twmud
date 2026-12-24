@@ -81,7 +81,7 @@ saves	live	suite	save_faults::an_unknown_item_keeps_its_number	ok	any
 saves	live	suite	save_faults::unalias_leaves_the_others	ok	any
 saves	live	suite	players::a_player_enters_and_leaves_as_in_the_cpp_server	ok	any
 saves	live	suite	players::a_save_gives_back_a_flag	ok	any
-saves	live	suite	players::a_save_is_theirs_whatever_others_see	ok	any
+saves	live	suite	players::nothing_that_names_a_monster_names_a_player	ok	any
 saves	live	suite	players::an_alias_has_a_word_and_a_line	ok	any
 saves	live	suite	players::an_item_keeps_any_number	ok	any
 saves	live	suite	players::an_item_without_a_name_gets_none	ok	any
