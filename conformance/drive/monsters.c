@@ -27,8 +27,8 @@
  *   when DEED C N WHO... REQUEST;REQUEST...
  *                             these requests, any of those that answer "done", are carried out the next
  *                             time that C does this, if the N others are there then. DEED is "struck",
- *                             "stabbed", "fled", "procedure", "programs", "remembered" or
- *                             "arrived"
+ *                             "stabbed", "fled", "procedure", "programs", "remembered",
+ *                             "arrived" or "died", in a room that kills
  *   unplanned                 what "when" has asked for and has not happened will not happen
  *   kinds N                   there are N kinds of monsters; their numbers follow from 1
  *   connect C                 C reads from now on
@@ -144,6 +144,24 @@ static void runs_more_programs(struct char_data *) {}
 
 static void remembers(struct char_data *ch) { did("remembered", ch); }
 
+/* extract_char, after they have lost the link. */
+static void is_gone(int c)
+{
+    struct char_data *ch = who[c];
+
+    if (ch->desc) ch->desc->character = 0;
+    ch->desc = 0;
+    extract_char(ch);
+    who[c] = 0;
+}
+
+/* What such a room does to them has a part of its own: here they are only gone. */
+static void dies(struct char_data *ch)
+{
+    did("died", ch);
+    is_gone(character(ch));
+}
+
 static int answers[MOST];
 
 static int procedure(void *me, struct char_data *, int, char *, int type)
@@ -187,6 +205,17 @@ static void to_log(const char *text)
 #undef do_flee
 #undef go_direction
 #undef hit
+#undef attack_hit_type
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
+#define ban_list_element ban_list_element_for_moving
+#define special_affect_type special_affect_type_for_moving
+#define specialaffects specialaffects_for_moving
+#define attack_hit_type attack_hit_type_for_moving
+#define do_death_trap dies
+#include "act.move.c"
+#undef do_death_trap
 #undef attack_hit_type
 #undef specialaffects
 #undef special_affect_type
@@ -365,17 +394,6 @@ static void forgiven(void)
     DeleteFears(ch);
 }
 
-static void leaves(void)
-{
-    long c = number();
-    struct char_data *ch = who[c];
-
-    if (ch->desc) ch->desc->character = 0;
-    ch->desc = 0;
-    extract_char(ch);
-    who[c] = 0;
-}
-
 static void returns(void)
 {
     int all = characters;
@@ -464,7 +482,7 @@ static bool happens(char *kind)
     else if (!strcmp(kind, "forgets")) forgets();
     else if (!strcmp(kind, "dislikes")) dislikes();
     else if (!strcmp(kind, "forgiven")) forgiven();
-    else if (!strcmp(kind, "leaves")) leaves();
+    else if (!strcmp(kind, "leaves")) is_gone(number());
     else if (!strcmp(kind, "returns")) returns();
     else if (!strcmp(kind, "over")) free_the_gone();
     else if (!strcmp(kind, "follow")) company_follow();
