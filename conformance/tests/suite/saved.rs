@@ -7,10 +7,10 @@ use conformance::playable::{characters, item, named, plain_character};
 use conformance::save::{Field, Role, Save, saves};
 use conformance::saved::{Server, plain};
 use conformance::server::World;
-use ephyra::{BoxGen, Config, GenExt, cover, gens};
+use ephyra::{BoxGen, Config, GenExt, gens};
 use game::save::{At, Change, LONGEST, Note, Problem, Section};
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 /// A save, and the bytes that take the place of others in its file.
 pub(crate) fn damaged() -> BoxGen<(Save, Damaged)> {
@@ -410,7 +410,7 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
 fn the_cpp_server_reads_what_we_write() {
     let world = World::new("saved");
     let mut server = Server::start(&world, Build::Normal);
-    let outcomes = ["refused", "exact", "mended"];
+    let outcomes = ["refused", "exact", "mended", "another name"];
     reaches(&outcomes, 400, damaged(), |(save, change)| {
         let file = damage(&named(save, NAME), change);
         cover(true, both_read(&world, &mut server, &file));

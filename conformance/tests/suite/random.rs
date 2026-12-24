@@ -11,12 +11,12 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::random::Cpp;
-use ephyra::{GenExt, cover, gens};
+use ephyra::{GenExt, gens};
 use game::calendar::UnixTime;
 use game::random::Random;
 use game::random::generators::{Generators, Library, MitchellMoore};
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 /// `drive/random.c`, with the objects of the real server and its C library.
 fn program() -> &'static Path {

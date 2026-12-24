@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use conformance::effects::rust::{Cast, Rust, Step, Worn};
 use conformance::effects::{Server, State};
-use ephyra::{Source, cover};
+use ephyra::Source;
 use game::effects::change::{Change, Flags, On};
 use game::effects::lasting::Joining;
 use game::effects::race;
@@ -14,7 +14,7 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::template::Immunity;
 
 use super::steps::program;
-use crate::reaches;
+use crate::{cover, reaches};
 
 /// What has to happen in some of the histories.
 const OUTCOMES: [&str; 16] = [

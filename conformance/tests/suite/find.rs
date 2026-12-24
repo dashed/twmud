@@ -20,7 +20,7 @@ use game::find::{Wanted, first_letters, is_named};
 use game::sight;
 use game::world::text::Text;
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 const STANDING: i64 = 8;
 
@@ -85,8 +85,8 @@ fn a_name_means_whom_the_server_says() {
     };
     reaches(&["meant", "not meant"], 4000, names, |(name, names)| {
         let ours = is_named(&name, &names);
-        ephyra::cover(ours, "meant");
-        ephyra::cover(!ours, "not meant");
+        cover(ours, "meant");
+        cover(!ours, "not meant");
         assert_eq!(ours, server.is_named(&name, &names));
         assert_eq!(
             Text::from(first_letters(&names)),
@@ -139,9 +139,9 @@ fn numbers_and_amounts_are_read_as_the_server_does() {
     reaches(&outcomes, 4000, words, |word| {
         let ours = asked(&word);
         for what in ["one", "every", "all"] {
-            ephyra::cover(ours.0 == what, what);
+            cover(ours.0 == what, what);
         }
-        ephyra::cover(ours.0.parse::<u8>().is_ok(), "some");
+        cover(ours.0.parse::<u8>().is_ok(), "some");
         // Nobody can type what `scanf` begins and ends a word with. Rust has no name for all of it.
         let is_space = |byte: &u8| matches!(byte, b' ' | b'\t'..=b'\r');
         if !word.iter().any(is_space) {
@@ -149,7 +149,7 @@ fn numbers_and_amounts_are_read_as_the_server_does() {
         }
         let (number, name) = server.number(&word);
         let wanted = Wanted::read(&word);
-        ephyra::cover(number > 1, "a number");
+        cover(number > 1, "a number");
         assert_eq!(Text::from(wanted.name()), name);
         // How many there have to be is not to be seen but in a list of as many.
         assert_eq!(wanted.nth(), u32::try_from(number).unwrap_or(0));
@@ -345,7 +345,7 @@ fn a_name_finds_whom_and_what_the_server_finds() {
             assert_eq!(number_of(&ours, who), server.number_of(who), "{who}");
         }
         for outcome in OUTCOMES {
-            ephyra::cover(seen.contains(outcome), outcome);
+            cover(seen.contains(outcome), outcome);
         }
     });
 }

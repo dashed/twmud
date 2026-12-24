@@ -6,12 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use conformance::compile::Build;
-use ephyra::{GenExt, Source, cover};
+use ephyra::{GenExt, Source};
 use game::world::live::{CharacterId, Counting, Item, ItemId, Kind, Missing, World};
 use game::world::number::ItemNumber;
 
 use super::live::{COIN, GUARD, Lowest, SWORD, WOLF, fits, lib, make, world};
-use crate::reaches;
+use crate::{cover, reaches};
 
 /// What `drive/world.c` calls a step of a history.
 #[derive(Clone, Debug)]

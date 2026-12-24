@@ -8,14 +8,14 @@ use conformance::compile::{Build, driver};
 use conformance::drive::{Program, numbers};
 use conformance::repo;
 use conformance::world::Seeded;
-use ephyra::{Gen, GenExt, cover, gens};
+use ephyra::{Gen, GenExt, gens};
 use game::class::{ClassSet, Classes};
 use game::effects::numbers::{Numbers, Strength};
 use game::skills::{Known, Learner, Learning, NOBODY, Skill};
 use game::world::code::{ItemKind, Sex};
 use game::world::template;
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 fn program() -> &'static Path {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();

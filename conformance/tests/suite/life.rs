@@ -13,9 +13,8 @@ use conformance::life::{
     Body, Comes, Cpp, HEALTHY, Next, Outcome, Rust, STANDING, Seen, Step, Whose,
 };
 use ephyra::Source;
-use ephyra::prelude::*;
 
-use crate::{reaches, spock_test};
+use crate::{cover, reaches, spock_test};
 
 fn program() -> &'static PathBuf {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();

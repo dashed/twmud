@@ -13,7 +13,7 @@ use conformance::calendar::{self, Clock};
 use conformance::compile::{Build, driver};
 use conformance::pulse::rust::{Mistake, Rust};
 use conformance::pulse::{Asked, Cpp, Fired, Heart};
-use ephyra::{GenExt, cover, gens};
+use ephyra::{GenExt, gens};
 use game::calendar::UnixTime;
 use game::client::{Client, Standing};
 use game::pulse::{Event, Phase};
@@ -22,7 +22,7 @@ use game::random::generators::Generators;
 use game::world::live::Arena;
 use serde_json::{Value, json};
 
-use crate::{not_in_the_model, reaches, spock_test};
+use crate::{cover, not_in_the_model, reaches, spock_test};
 
 /// `drive/pulse.c`, with the objects of the real server.
 fn program() -> &'static Path {

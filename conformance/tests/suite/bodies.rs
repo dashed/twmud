@@ -10,11 +10,11 @@ use conformance::compile::Build;
 use conformance::repo;
 use conformance::session::both::Both;
 use conformance::session::{Game, PASSWORD, state};
-use ephyra::{cover, gens};
+use ephyra::gens;
 use game::session::{At, Name};
 use serde_json::{Value, json};
 
-use crate::{not_in_the_model, reaches};
+use crate::{cover, not_in_the_model, reaches};
 
 const CHARACTER: &str = "zorbane";
 /// The connections of the chart. One that has ended can come again.

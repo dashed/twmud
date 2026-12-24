@@ -9,10 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use conformance::compile::{self, Build};
 use conformance::session::both::{Both, COLOR, COMPACT, CONTINUOUS, DENIED, Step};
 use conformance::session::{Client, Game, PASSWORD, hex, state, unhex};
-use ephyra::{cover, gens};
+use ephyra::gens;
 use game::session::{At, CLASSES, Choice, Door, Name, Newcomers, RACES, Size};
 
-use crate::{reaches, spock_test};
+use crate::{cover, reaches, spock_test};
 
 /// What the server sends before every answer to a line that is not a command.
 const ECHO_ON: &[u8] = b"\xff\xfc\x01\r\n\0";
@@ -855,9 +855,6 @@ impl Players {
         for step in std::mem::take(&mut self.both.steps) {
             self.note(&step);
         }
-        for done in &self.both.by_gods {
-            cover(true, *done);
-        }
     }
 
     /// What it means for what the players know that this line was answered.
@@ -867,9 +864,7 @@ impl Players {
         let line = line.trim_start();
         let typed = self.typed.entry(step.client).or_default();
         let name = typed.0.to_ascii_lowercase();
-        if let Some(at) = after {
-            cover(true, format!("{at:?}"));
-        }
+        cover(after == Some(At::Playing), "Playing");
         if before.is_none() {
             cover(true, "a line of a connection that is gone");
         }

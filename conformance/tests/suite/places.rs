@@ -15,11 +15,10 @@ use conformance::places::{
     WORN, makes_sense,
 };
 use ephyra::Source;
-use ephyra::prelude::*;
 use game::world::code::ItemKind;
 use game::world::live::{CannotFollow, CannotMount, CannotPut, Slot};
 
-use crate::{reaches, spock_test};
+use crate::{cover, reaches, spock_test};
 
 fn program() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();

@@ -1,6 +1,8 @@
 //! One test program, so that tests waiting for a server and tests that compute run side by
 //! side.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::process::Command;
 
@@ -105,20 +107,48 @@ pub fn not_in_the_model(model: &str, more: &[&str], trace: &[Value]) -> Option<u
     line
 }
 
+thread_local! {
+    /// The outcomes that the case which runs now has had so far.
+    static OUTCOMES: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+}
+
+/// Notes, if `condition` holds, that this case has `outcome`: for [`reaches`]. However often that is
+/// said, it is one case.
+pub fn cover(condition: bool, outcome: impl Into<String>) {
+    if condition {
+        OUTCOMES.with_borrow_mut(|outcomes| outcomes.insert(outcome.into()));
+    }
+}
+
 /// A property that has to hold for `cases` generated inputs, and that is about these outcomes,
-/// which it notes with [`ephyra::cover`]. The inputs must give each once in a hundred cases or more:
-/// for one that never comes up, nothing was checked. Ephyra itself only warns of that. How few may
-/// do so by chance is for [`chance::fewest`] to say.
+/// which it notes with [`cover`]. The inputs must give each once in a hundred cases or more: for one
+/// that never comes up, nothing was checked. Ephyra itself only warns of that. How few may do so by
+/// chance is for [`chance::fewest`] to say.
 pub fn reaches<G: Gen<Value: Clone + Debug>>(
     outcomes: &[&str],
     cases: u64,
     inputs: G,
-    property: impl FnMut(G::Value),
+    mut property: impl FnMut(G::Value),
 ) {
     // EPHYRA_TESTS asks for another number.
     let asked = std::env::var("EPHYRA_TESTS").ok();
     let cases = asked.map_or(cases, |n| n.parse().expect("EPHYRA_TESTS is a number"));
-    let report = ephyra::check(&Config::default().tests(cases), inputs, property);
+    let report = ephyra::check(&Config::default().tests(cases), inputs, |input| {
+        OUTCOMES.take();
+        property(input);
+        let seen = OUTCOMES.take();
+        for outcome in &seen {
+            assert!(
+                outcomes.contains(&outcome.as_str()),
+                "{outcome}: not in the list"
+            );
+        }
+        for outcome in outcomes {
+            // Ephyra's share is one of its calls, so there is one for each case.
+            #[allow(clippy::disallowed_methods)]
+            ephyra::cover(seen.contains(*outcome), *outcome);
+        }
+    });
     report.assert_passed();
     // EPHYRA_REPLAY repeats one case, which has one outcome.
     if report.replay.is_none() {
