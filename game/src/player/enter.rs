@@ -263,8 +263,8 @@ fn player(save: &Save) -> Player {
     }
 }
 
-/// Their own numbers. Armor comes from the dexterity as it counts, saving throws and bonuses begin at 0, and the
-/// dice of the bare hands are 1 of 2 sides and what is added for good.
+/// Their own numbers. Armor comes from the dexterity as it counts, saving throws and bonuses begin at
+/// 0, and the dice of the bare hands are 1 of 2 sides and what is added for good.
 fn numbers(c: &Saved, hands: &Hands, limit: Limit) -> Numbers {
     let abilities = &c.abilities;
     let mut numbers = Numbers {

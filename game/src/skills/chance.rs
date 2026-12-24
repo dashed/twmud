@@ -1,8 +1,9 @@
 //! How likely somebody is to succeed with a skill, and how they get better by using it.
 
+use rules::abilities::CutAbilities;
+
 use super::table::{Modifiers, Skill};
 use crate::class::{Class, Classes};
-use crate::effects::numbers::Numbers;
 use crate::random::Random;
 use crate::world::code::Sex;
 
@@ -15,14 +16,10 @@ pub struct Known(pub u8);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Learner {
     pub classes: Classes,
-    /// As they are now, with all that changes them. Six abilities and the sex count.
-    ///
-    /// The server never lets an ability count for more than the race of a player can have, and for
-    /// monsters and gods not for more than 25 (`GET_STR` and the like in utils.h). TODO(#19):
-    /// [`World::numbers_of`] does not do that yet, so whoever asks has to.
-    ///
-    /// [`World::numbers_of`]: crate::world::live::World::numbers_of
-    pub numbers: Numbers,
+    /// [`World::abilities_of`](crate::world::live::World::abilities_of)
+    pub abilities: CutAbilities,
+    /// With all that changes it.
+    pub sex: i8,
     pub alignment: i32,
     pub race: i16,
 }
@@ -48,8 +45,8 @@ const TEACHES: [u8; 25] = [
     1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6, 6, 6, 6,
 ];
 
-fn for_ability<T: Copy>(table: &[T; 25], ability: i8) -> T {
-    table[(ability.clamp(1, 25) - 1) as usize]
+fn for_ability<T: Copy>(table: &[T; 25], ability: u8) -> T {
+    table[usize::from(ability.clamp(1, 25) - 1)]
 }
 
 impl Skill {
@@ -72,12 +69,12 @@ impl Skill {
         }
         let has = |modifier| terms.modifiers.has(modifier);
         let abilities: i32 = [
-            (Modifiers::STR, who.numbers.strength.points),
-            (Modifiers::INT, who.numbers.intelligence),
-            (Modifiers::WIS, who.numbers.wisdom),
-            (Modifiers::DEX, who.numbers.dexterity),
-            (Modifiers::CON, who.numbers.constitution),
-            (Modifiers::CHA, who.numbers.charisma),
+            (Modifiers::STR, who.abilities.strength()),
+            (Modifiers::INT, who.abilities.intelligence()),
+            (Modifiers::WIS, who.abilities.wisdom()),
+            (Modifiers::DEX, who.abilities.dexterity()),
+            (Modifiers::CON, who.abilities.constitution()),
+            (Modifiers::CHA, who.abilities.charisma()),
         ]
         .iter()
         .filter(|(modifier, _)| has(*modifier))
@@ -87,7 +84,7 @@ impl Skill {
         let nature: i32 = [
             (Modifiers::GOOD, who.alignment > 350),
             (Modifiers::EVIL, who.alignment < -350),
-            (Modifiers::FEMALE, who.numbers.sex == Sex::Female as i8),
+            (Modifiers::FEMALE, who.sex == Sex::Female as i8),
         ]
         .iter()
         .filter(|(modifier, _)| has(*modifier))
@@ -112,7 +109,7 @@ impl Skill {
         if !can_improve || i32::from(terms.learning) <= random.number(0, 1000) {
             return Learning::Nothing;
         }
-        let more = for_ability(&TEACHES, who.numbers.intelligence);
+        let more = for_ability(&TEACHES, who.abilities.intelligence());
         Learning::Improved(Known((known.0 + more).min(self.most())))
     }
 }

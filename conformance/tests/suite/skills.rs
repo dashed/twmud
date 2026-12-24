@@ -4,17 +4,18 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use conformance::casting::cut;
 use conformance::compile::{Build, driver};
 use conformance::drive::{Program, numbers};
 use conformance::repo;
 use conformance::world::Seeded;
 use ephyra::{Gen, GenExt, gens};
 use game::class::{ClassSet, Classes, Levels};
-use game::effects::numbers::{Numbers, Strength};
 use game::skills::{Known, Learner, Learning, NOBODY, Skill};
 use game::spells::saving::{Saver, Saving, best_throw};
 use game::world::code::{ItemKind, Sex};
 use game::world::template;
+use rules::abilities::Limit;
 
 use crate::{cover, reaches};
 
@@ -204,23 +205,24 @@ impl Somebody {
             self.sex as i32,
             self.race,
         ));
-        let counts: Vec<i8> = numbers(&answer).into_iter().map(|n| n as i8).collect();
-        let abilities = Numbers {
-            strength: Strength {
-                points: counts[0],
-                percent: 0,
-            },
-            intelligence: counts[1],
-            wisdom: counts[2],
-            dexterity: counts[3],
-            constitution: counts[4],
-            charisma: counts[5],
-            sex: self.sex as i8,
-            ..Numbers::default()
+        let limit = match self.is_god {
+            true => Limit::GodOrMonster,
+            false => Limit::Mortal { race: self.race },
         };
+        let abilities = cut(self.abilities.map(|n| n as i8), limit);
+        let counts = [
+            abilities.strength(),
+            abilities.intelligence(),
+            abilities.wisdom(),
+            abilities.dexterity(),
+            abilities.constitution(),
+            abilities.charisma(),
+        ];
+        assert_eq!(numbers(&answer), counts.map(i64::from));
         Learner {
             classes: self.classes,
-            numbers: abilities,
+            abilities,
+            sex: self.sex as i8,
             alignment: self.alignment,
             race: self.race,
         }
