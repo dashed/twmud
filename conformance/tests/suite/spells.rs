@@ -140,6 +140,10 @@ fn takes_things(spell: Skill) -> bool {
         .any(|things| targets.has(things))
 }
 
+fn is_only_for_things(spell: Skill) -> bool {
+    takes_things(spell) && !spell.terms().targets.has(Targets::CHAR_ROOM)
+}
+
 /// Whether the first one can cast the spell at something that is there.
 fn can_be_aimed_at(spell: Skill, at: At) -> bool {
     let targets = spell.terms().targets;
@@ -149,6 +153,11 @@ fn can_be_aimed_at(spell: Skill, at: At) -> bool {
         At::OnTheFloor(Place::Here) => targets.has(Targets::OBJ_ROOM),
         _ => false,
     }
+}
+
+/// Whether it does something with the words behind its name.
+fn takes_words(spell: Skill) -> bool {
+    spell == Skill::MinorCreation || spell.terms().targets.has(Targets::NAME)
 }
 
 /// What a cure takes away, by magic.c, with the flag that it gives. The table of `game` is no help
@@ -223,7 +232,11 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             | Doing::Unweaves
             | Doing::Reveals
             | Doing::Turns
-            | Doing::Gusts,
+            | Doing::Gusts
+            | Doing::Makes(_)
+            | Doing::Creates
+            | Doing::Locates
+            | Doing::OnlyForThings,
         )
         | None => (),
     }
@@ -243,7 +256,8 @@ fn number(g: &mut Source, kinds: &[ItemKind]) -> ItemNumber {
     g.pick(&all).number
 }
 
-/// What there is. The first one holds something, but for one time in six. In this spell some kinds
+/// What there is. The first one holds something, or has the spell something to be cast on, but for
+/// one time in eight. In this spell some kinds
 /// are more likely than others.
 fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
     let likely: &[ItemKind] = match spell {
@@ -254,12 +268,24 @@ fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
         }
         _ => ItemKind::ALL,
     };
+    let within_reach = [
+        At::Carried(0),
+        At::Worn(0, Slot::Held),
+        At::OnTheFloor(Place::Here),
+    ];
+    let within_reach: Vec<At> = (within_reach.into_iter())
+        .filter(|at| can_be_aimed_at(spell, *at))
+        .collect();
     let mut all: Vec<Thing> = Vec::new();
     for _ in 0..*g.weighted(&[(1, 0), (3, 1), (3, 3), (1, 6)]) {
         let whose = g.int(0..people);
         let at = match all.len() {
+            0 if takes_things(spell) => *g.pick(&within_reach),
             0 => At::Worn(0, Slot::Held),
-            before => match g.weighted(&[(4, 0), (3, 1), (1, 2), (1, 3)]) {
+            before => match g.weighted(match spell {
+                Skill::LocateObject => &[(2, 0), (1, 1), (3, 2), (3, 3)],
+                _ => &[(4, 0), (3, 1), (1, 2), (1, 3)],
+            }) {
                 0 => At::Carried(whose),
                 1 => At::Worn(whose, *g.pick(&Slot::ALL)),
                 2 => At::OnTheFloor(*g.pick(&[Place::Here, Place::Near, Place::Far])),
@@ -285,22 +311,74 @@ fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
             ItemFlags::MAGIC,
             ItemFlags::HARDEN,
         ] {
-            one.flags = match g.weighted(&[(3, 0), (1, 1), (4, 2)]) {
+            one.flags = match g.weighted(&[(2, 0), (2, 1), (3, 2)]) {
                 0 => one.flags.without(flag),
                 1 => one.flags.with(flag),
                 _ => one.flags,
             };
         }
         // Of a meal, whether it is poisoned.
-        if rarely(g, 2) {
+        if likely.contains(&ItemKind::Food) {
             one.values[3] = g.int(0..2);
         }
-        if rarely(g, 5) && !matches!(at, At::Worn(..)) {
+        if spell == Skill::Identify {
+            // What a god or a player has made of them.
+            for value in &mut one.values {
+                if rarely(g, 3) {
+                    *value = *g.pick(&[
+                        -1, 0, 1, 4, 5, 9, 10, 12, 13, 250, 251, 489, 490, 500, 501, 750, 751,
+                        1000, 1001,
+                    ]);
+                }
+            }
+            for effect in &mut one.effects {
+                if rarely(g, 3) && !matches!(at, At::Worn(..)) {
+                    effect.on = g.int(0..60);
+                    effect.by = *g.pick(&[-300, -1, 0, 1, 2, 77, 1 << 20, i64::from(i32::MIN)]);
+                }
+            }
+        }
+        if rarely(g, 3) && !matches!(at, At::Worn(..)) {
             one.effects = [(); MOST_EFFECTS].map(|()| Property { on: 18, by: 1 });
         }
         all.push(one);
     }
     all
+}
+
+/// Something that somebody types behind a spell.
+fn words(g: &mut Source, spell: Skill, things: &[Thing]) -> String {
+    if spell == Skill::MinorCreation {
+        return g
+            .pick(&[
+                "sword",
+                " shield",
+                "the BAG",
+                "barrel of ale",
+                "food",
+                "",
+                "gold",
+                "swor",
+                "to",
+            ])
+            .to_string();
+    }
+    let all = &Kinds::Some.known().items;
+    let one = match rarely(g, 5) || things.is_empty() {
+        true => all.find(number(g, ItemKind::ALL)),
+        false => all.find(g.pick(things).number),
+    };
+    let names = one.map_or(&b"something"[..], |one| one.name.as_bytes());
+    let names = str::from_utf8(names).unwrap();
+    let names: Vec<&str> = names.split(' ').collect();
+    let mut wanted = g.pick(&names).to_string();
+    match g.weighted(&[(6, 0), (1, 1), (1, 2), (1, 3)]) {
+        0 => (),
+        1 => wanted += ".",
+        2 => wanted += &format!("-{}", g.pick(&names)),
+        _ => wanted.make_ascii_uppercase(),
+    }
+    wanted
 }
 
 /// Somebody rides or fights another one.
@@ -367,7 +445,10 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
     let on = match source {
         working::Source::Staff => None,
         _ if rarely(g, 6) => None,
-        _ if !within_reach.is_empty() && rarely(g, 2) => Some(On::Thing(*g.pick(&within_reach))),
+        _ if takes_words(spell) => Some(On::Words(words(g, spell, &things))),
+        _ if !within_reach.is_empty() && (is_only_for_things(spell) || rarely(g, 2)) => {
+            Some(On::Thing(*g.pick(&within_reach)))
+        }
         _ => Some(On::Person(g.int(0..people.len()))),
     };
     let own = people[0].level();
@@ -395,11 +476,11 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
     };
     let cast = Cast {
         spell,
-        level: match g.weighted(&[(6, 0), (1, 1), (1, 2)]) {
-            0 => own,
-            1 => g.int(1..126),
-            // Of those who know little some spells do less.
-            _ => g.int(1..6),
+        level: match rarely(g, 4) {
+            // Half as many things are too many.
+            true if spell == Skill::LocateObject => g.int(1..6),
+            true => g.int(1..126),
+            false => own,
         },
         source,
         on,
@@ -419,7 +500,17 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
         }
         Some(Doing::Wards(ward)) => vec![ward.own, ward.others],
         Some(Doing::ForTheGroup(spell)) => all_that_is_read(spell),
-        Some(Doing::Dispels | Doing::Unweaves | Doing::Reveals | Doing::Turns | Doing::Gusts)
+        Some(
+            Doing::Dispels
+            | Doing::Unweaves
+            | Doing::Reveals
+            | Doing::Turns
+            | Doing::Gusts
+            | Doing::Makes(_)
+            | Doing::Creates
+            | Doing::Locates
+            | Doing::OnlyForThings,
+        )
         | None => Vec::new(),
     }
 }
@@ -584,9 +675,7 @@ fn spells_give_what_they_give_in_the_server() {
 /// The spells that do something to things: who reads what of it, and what the thing is like then.
 #[test]
 fn spells_do_to_things_what_they_do_in_the_server() {
-    let spells: Vec<Skill> = (Skill::ALL.iter().copied())
-        .filter(|spell| takes_things(*spell) && working::doing(*spell).is_some())
-        .collect();
+    let spells = for_things(false);
     let outcomes = [
         "is cursed",
         "is not cursed",
@@ -598,7 +687,84 @@ fn spells_do_to_things_what_they_do_in_the_server() {
         "poison is found",
         "none is found",
     ];
-    agree(6_000, &spells, &outcomes, |_, _| ());
+    agree(8_000, &spells, &outcomes, |_, _| ());
+}
+
+/// The spells that can be cast on things, and only on them or not.
+fn for_things(only: bool) -> Vec<Skill> {
+    (Skill::ALL.iter().copied())
+        .filter(|spell| takes_things(*spell) && is_only_for_things(*spell) == only)
+        .filter(|spell| working::doing(*spell).is_some())
+        .collect()
+}
+
+/// Those that are for nothing but things: what a thing is like then, and what is said of it, also
+/// if it has a spell already, or no place left for one.
+#[test]
+fn spells_change_things_as_in_the_server() {
+    let outcomes = [
+        "shines",
+        "goes black",
+        "takes no spell",
+        "enchanted by somebody good",
+        "enchanted by somebody evil",
+        "enchanted",
+        "no weapon",
+        "enchanted before",
+        "does too much",
+        "hardened",
+        "hard before",
+        "nothing to harden",
+        "informed",
+    ];
+    let mut spells = for_things(true);
+    spells.push(Skill::EnchantWeapon);
+    agree(12_000, &spells, &outcomes, |g, scene| {
+        if rarely(g, 2) {
+            scene.people[0].alignment = *g.pick(&[-1000, -350, -349, 349, 350, 1000]);
+        }
+    });
+}
+
+/// Those that make something, and the one that says where things are: what there is then, whose it
+/// is and what it is like, also where the game does not know the kind.
+#[test]
+fn spells_make_and_find_things_as_in_the_server() {
+    let mut spells: Vec<Skill> = (Skill::ALL.iter().copied())
+        .filter(|spell| {
+            matches!(
+                working::doing(*spell),
+                Some(Doing::Makes(_) | Doing::Creates | Doing::Locates)
+            )
+        })
+        .collect();
+    // There are many places where a thing can be, and many reasons why there is no light.
+    spells.extend([Skill::LocateObject; 6]);
+    spells.extend([Skill::CreateLight, Skill::CreateLight, Skill::Moonbeam]);
+    let outcomes = [
+        "appears",
+        "appears by a song",
+        "a berry",
+        "no berry",
+        "a lantern",
+        "indoors",
+        "by day",
+        "beyond their powers",
+        "no such kind",
+        "no instrument",
+        "not an instrument",
+        "carried",
+        "worn",
+        "inside",
+        "on a floor",
+        "confused",
+        "no such object",
+    ];
+    agree(10_000, &spells, &outcomes, |g, scene| {
+        if rarely(g, 2) {
+            scene.people[0].classes.set.0 |= 1 << Class::Bard as u16;
+        }
+    });
 }
 
 /// Whoever has lost their link can still be made to cast a spell, by an order or by a god. They
@@ -632,6 +798,35 @@ fn nothing_is_made_for_who_may_not() {
         };
         let (seen, said) = scene.server(&mut server, &cast);
         assert_eq!((seen.newcomers, seen.drawn), (0, 0), "{spell:?}: {said:?}");
+    }
+}
+
+/// `identify` says the same of every kind of thing that the game has.
+#[test]
+fn everything_is_identified_as_in_the_server() {
+    let mut server = rig();
+    let all = &Kinds::All.known().items;
+    assert!(all.iter().count() > 2_900);
+    for kind in all.iter() {
+        let mut scene = in_a_field(vec![somebody()]);
+        scene.kinds = Kinds::All;
+        let mut thing = Thing::new(At::Carried(0), kind.number);
+        thing.flags = kind.flags;
+        thing.values = kind.values;
+        for (place, effect) in thing.effects.iter_mut().zip(&kind.effects) {
+            *place = *effect;
+        }
+        scene.things = vec![thing];
+        let cast = Cast {
+            spell: Skill::Identify,
+            level: 100,
+            source: working::Source::Spell,
+            on: Some(On::Thing(0)),
+            seed: 7,
+        };
+        let may_fight = scene.enter(&mut server);
+        let (seen, _) = scene.server(&mut server, &cast);
+        assert_eq!(scene.ours(&cast, may_fight), seen, "{}", kind.number);
     }
 }
 
@@ -676,8 +871,11 @@ fn every_instrument_can_be_played() {
 /// caster has to do it, who begins a fight for it or stops fighting, and how long it lasts.
 #[test]
 fn songs_sleep_and_paralysis_take_hold_as_in_the_server() {
+    // Twice those that end a fight.
     let spells = [
         Skill::Paralyze,
+        Skill::Paralyze,
+        Skill::Sleep,
         Skill::Sleep,
         Skill::Lullabye,
         Skill::Inspire,
@@ -1095,13 +1293,16 @@ fn noted(
             ("no such kind", "technical difficulty"),
             ("carried", " carried by "),
             ("worn", " equipped by "),
-            ("somewhere", " in "),
+            ("on a floor", " in A room"),
             ("confused", "You are very confused"),
             ("no such object", "No such object"),
         ] {
             if text.contains(part) && !outcomes.contains(&outcome) {
                 outcomes.push(outcome);
             }
+        }
+        if text.contains(" in ") && !text.contains(" in A room") {
+            outcomes.push("inside");
         }
     }
     outcomes

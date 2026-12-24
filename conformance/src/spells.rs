@@ -534,6 +534,7 @@ impl Scene {
         let (who, what, words) = match &spell.on {
             Some(On::Person(who)) => (place(*who), -1, ""),
             Some(On::Thing(what)) => (-1, place(*what), ""),
+            Some(On::Words(words)) => (-1, -2, words.as_str()),
             None => (-1, -1, ""),
         };
         Seen::read(&server.lines(&format!(
@@ -585,12 +586,13 @@ impl Scene {
             on: spell.on.as_ref().map(|on| match on {
                 On::Person(who) => Goal::Somebody(ours.ids[*who]),
                 On::Thing(what) => Goal::Something(ours.things[*what]),
+                On::Words(words) => Goal::Words(words.as_bytes()),
             }),
         };
         let fate = work(&mut ours, working).unwrap_or_else(|missing| panic!("{missing:?}"));
         let is_there = match working.on {
             Some(Goal::Somebody(who)) => ours.world.character(who).is_some(),
-            Some(Goal::Something(_)) | None => true,
+            Some(Goal::Something(_) | Goal::Words(_)) | None => true,
         };
         assert_eq!(fate == Fate::Lives, is_there);
         ours.seen()
@@ -602,6 +604,8 @@ impl Scene {
 pub enum On {
     Person(usize),
     Thing(usize),
+    /// What somebody typed behind the name of the spell.
+    Words(String),
 }
 
 /// Which spell goes off, and how.

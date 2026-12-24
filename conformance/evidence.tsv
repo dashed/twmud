@@ -437,6 +437,9 @@ spells	live	suite	spells::spells_hurt_as_in_the_server	ok	any
 spells	live	suite	spells::a_storm_leaves_what_it_leaves_in_the_server	ok	any
 spells	live	suite	spells::spells_give_what_they_give_in_the_server	ok	any
 spells	live	suite	spells::spells_do_to_things_what_they_do_in_the_server	ok	any
+spells	live	suite	spells::spells_change_things_as_in_the_server	ok	any
+spells	live	suite	spells::spells_make_and_find_things_as_in_the_server	ok	any
+spells	live	suite	spells::everything_is_identified_as_in_the_server	ok	any
 spells	live	suite	spells::nothing_is_made_for_who_may_not	ok	any
 spells	live	suite	spells::songs_need_an_instrument_as_in_the_server	ok	any
 spells	live	suite	spells::every_instrument_can_be_played	ok	any

@@ -1402,15 +1402,15 @@ pub fn ward(spell: Skill) -> Option<&'static Ward> {
 
 /// The caster and whom it is for, while it works.
 #[derive(Clone, Copy)]
-struct Both {
-    working: Working,
+struct Both<'a> {
+    working: Working<'a>,
     target: CharacterId,
     /// What the level counts for, which is less in many potions.
     level: i32,
 }
 
-impl Both {
-    fn new(working: Working, target: CharacterId, potion: Potion) -> Both {
+impl<'a> Both<'a> {
+    fn new(working: Working<'a>, target: CharacterId, potion: Potion) -> Both<'a> {
         let level = i32::from(working.level);
         let level = match potion {
             Potion::Weaker(by) if working.source == Source::Potion => level / i32::from(by),

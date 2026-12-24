@@ -10,6 +10,8 @@ use super::blows;
 use super::ends;
 use super::gives::{self, Gives, Ward};
 use super::harm::{self, Harm};
+use super::locate;
+use super::makes::{self, Makes};
 use super::saving::{Saver, Saving};
 use super::things;
 use crate::class::Classes;
@@ -43,20 +45,22 @@ impl Source {
 
 /// What a spell is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Goal {
+pub enum Goal<'a> {
     Somebody(CharacterId),
     Something(ItemId),
+    /// What stood behind the name of the spell: for one that is on nobody and nothing around.
+    Words(&'a [u8]),
 }
 
 /// A spell that goes off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Working {
+pub struct Working<'a> {
     pub spell: Skill,
     /// How strong it is: the level of who casts it, or what the item says.
     pub level: u8,
     pub source: Source,
     pub caster: CharacterId,
-    pub on: Option<Goal>,
+    pub on: Option<Goal<'a>>,
 }
 
 /// What there has to be around the caster, and what they read if it is not so.
@@ -71,6 +75,7 @@ pub enum Around {
     Rain,
     /// The sun is up.
     Daylight,
+    Night,
     /// They ride nobody.
     OnFoot,
 }
@@ -145,6 +150,13 @@ pub enum Doing {
     /// The gods strike somebody undead.
     Turns,
     Gusts,
+    Makes(&'static Makes),
+    /// It makes what somebody wants.
+    Creates,
+    /// It says where things are.
+    Locates,
+    /// It is for things alone: see [`things::of`].
+    OnlyForThings,
 }
 
 /// None if nothing here knows it yet.
@@ -162,9 +174,13 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::FaerieFog => Some(Doing::Reveals),
         Skill::Turn => Some(Doing::Turns),
         Skill::Gust => Some(Doing::Gusts),
+        Skill::MinorCreation => Some(Doing::Creates),
+        Skill::LocateObject => Some(Doing::Locates),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
-            .or_else(|| gives::ward(spell).map(Doing::Wards)),
+            .or_else(|| gives::ward(spell).map(Doing::Wards))
+            .or_else(|| makes::of(spell).map(Doing::Makes))
+            .or_else(|| things::of(spell).map(|_| Doing::OnlyForThings)),
     }
 }
 
@@ -176,6 +192,14 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
         spell, caster, on, ..
     } = working;
     match (working.source, on) {
+        // The server does not ask here what lets it out.
+        _ if matches!(doing, Doing::Creates) => {
+            let words = match on {
+                Some(Goal::Words(words)) => words,
+                _ => b"",
+            };
+            makes::create(stage, caster, words);
+        }
         // A potion is for whoever drinks it.
         (Source::Potion, _) | (Source::Spell | Source::Scroll | Source::Wand, None) => {
             one(stage, working, doing, Some(caster));
@@ -185,7 +209,12 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
         }
         (_, Some(Goal::Something(item))) => {
             if let Some(does) = things::of(spell) {
-                things::carry_out(stage, caster, item, does);
+                things::carry_out(stage, &working, item, does);
+            }
+        }
+        (_, Some(Goal::Words(words))) => {
+            if matches!(doing, Doing::Locates) {
+                locate::carry_out(stage, &working, words);
             }
         }
         (_, Some(Goal::Somebody(who))) => one(stage, working, doing, Some(who)),
@@ -193,7 +222,7 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
     }
     let is_dead = |on| match on {
         Goal::Somebody(who) => stage.world().character(who).is_none(),
-        Goal::Something(_) => false,
+        Goal::Something(_) | Goal::Words(_) => false,
     };
     Ok(match on.is_some_and(is_dead) {
         true => Fate::Died,
@@ -211,6 +240,7 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
         (Doing::ForTheGroup(spell), _) => for_the_group(stage, working, spell),
         (Doing::Unweaves, _) => ends::unweave(stage, &working),
         (Doing::Reveals, _) => ends::reveal(stage, working.caster),
+        (Doing::Makes(makes), _) => makes::carry_out(stage, &working, makes),
         (Doing::Gives(gives), Some(target)) => gives::carry_out(stage, working, target, gives),
         (Doing::Wards(ward), Some(target)) => gives::put_ward(stage, working, target, ward),
         (Doing::Dispels, Some(target)) => ends::dispel(stage, &working, target),
@@ -219,7 +249,9 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
         (
             Doing::Gives(_) | Doing::Wards(_) | Doing::Dispels | Doing::Turns | Doing::Gusts,
             None,
-        ) => (),
+        )
+        // For nobody.
+        | (Doing::Creates | Doing::Locates | Doing::OnlyForThings, _) => (),
     }
 }
 
@@ -309,6 +341,7 @@ fn is_around(stage: &impl Magic, who: CharacterId, what: Around) -> bool {
         ),
         Around::Rain => stage.is_raining(),
         Around::Daylight => !stage.is_night(),
+        Around::Night => stage.is_night(),
         Around::OnFoot => world.mount(who).is_none(),
     }
 }

@@ -588,11 +588,11 @@ pub fn of(spell: Skill) -> Option<&'static Harm> {
 }
 
 /// The last level that a mortal reaches: `MAX_MORT`.
-const LAST_LEVEL: u8 = 125;
+pub(super) const LAST_MORTAL: u8 = 125;
 
 /// How often a spell strikes that does so once for `one_per` levels of its caster.
 fn strikes(level: u8, one_per: u8, most: u8) -> u8 {
-    (level / one_per).clamp(1, most) + u8::from(level == LAST_LEVEL)
+    (level / one_per).clamp(1, most) + u8::from(level == LAST_MORTAL)
 }
 
 /// Bolts and touches do nothing without anybody.
@@ -894,8 +894,8 @@ pub(super) fn throw_down(stage: &mut impl Magic, who: CharacterId) {
 
 /// How much poison takes in an hour from somebody who is not immune.
 fn venom(level: u8, classes: crate::class::Classes) -> i32 {
-    let most = i32::from(LAST_LEVEL / 4);
-    let by_level = (f64::from(level) / f64::from(LAST_LEVEL)).sqrt();
+    let most = i32::from(LAST_MORTAL / 4);
+    let by_level = (f64::from(level) / f64::from(LAST_MORTAL)).sqrt();
     let venom = (f64::from(most) * by_level) as i32;
     match (classes.set.has(Class::Cleric), classes.is_pure()) {
         (true, true) => venom * 5,
