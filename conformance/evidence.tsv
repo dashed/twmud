@@ -914,6 +914,7 @@ hunting	live	suite	hunting::a_hunt_goes_on_as_in_the_server	ok	any
 hunting	live	suite	hunting::both_hunt_as_the_model_does	ok	any
 hunting	live	suite	hunting::whoever_cares_for_neither_good_nor_evil_is_patient	ok	any
 hunting	live	suite	hunting::a_way_that_leads_nowhere_ends_a_hunt	ok	any
+hunting	live	suite	hunting::behind_the_end_of_a_trail_a_hunter_may_die	ok	any
 hunting	live	suite	hunting::who_is_humanoid_is_as_in_the_server	ok	any
 hunting	live	suite	hunting::a_hunter_looks_farther_for_whom_it_hates	ok	any
 hunting	proof	kani	game::hunt::proofs::a_hunt_lasts_a_turn_for_each_level	proved	any

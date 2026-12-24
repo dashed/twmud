@@ -102,6 +102,8 @@ pub enum Deed {
     /// It has gone to another room by itself: whoever follows somebody does not count. This is only for
     /// what comes of it, and where everybody is, is said anyway.
     Arrives,
+    /// In a room that kills.
+    Dies,
 }
 
 impl Deed {
@@ -115,6 +117,7 @@ impl Deed {
             Deed::Programs => "programs",
             Deed::Remembers => "remembered",
             Deed::Arrives => "arrived",
+            Deed::Dies => "died",
         }
     }
 }
@@ -640,8 +643,9 @@ impl movement::Scene for Ours<'_> {
         looking::look(&mut self.inner, &mut Prepared::new(&[]), who, b"");
     }
 
-    fn die(&mut self, _: CharacterId) {
-        unreachable!("no trail leads into a room that kills");
+    fn die(&mut self, who: CharacterId) {
+        let _: Result<Here, Gone> = self.does(Deed::Dies, who, None);
+        self.happens(Happens::Leaves(self.inner.land.number(who)));
     }
 
     fn run_entry(&mut self, _: CharacterId) {}

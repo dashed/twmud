@@ -251,14 +251,17 @@ fn a_trail_leads_the_same_way() {
     });
 }
 
-/// What both servers say after each step, which is the same.
+/// What both servers say after each step, which is the same. Nothing happens to or by somebody who has
+/// died on the way.
 fn both(server: &mut monsters::Server, scene: &Scene, story: &[Happens]) -> Vec<Vec<String>> {
     server.lay_out(scene);
     let mut ours = monsters::Ours::new(scene);
     let step = |what: &Happens| {
-        server.happens(scene, *what);
-        server.over();
-        ours.happens(*what);
+        if what.people().into_iter().all(|who| ours.is_there(who)) {
+            server.happens(scene, *what);
+            server.over();
+            ours.happens(*what);
+        }
         let (theirs, ours) = (server.hunters(), ours.hunters());
         assert_eq!(theirs, ours, "{what:?}");
         ours
@@ -352,6 +355,33 @@ fn a_way_that_leads_nowhere_ends_a_hunt() {
     ];
     let lines = hunter(land, &story);
     assert!(lines[4].starts_with("0 in 2 "), "{}", lines[4]);
+}
+
+/// No trail leads through a room that kills, but whoever does not find anybody at its end goes on as
+/// they came.
+#[test]
+fn behind_the_end_of_a_trail_a_hunter_may_die() {
+    let mut land = row(4);
+    land.rooms[3].flags = RoomFlags::DEATH.0;
+    land.characters = vec![monster("a wolf", 0), monster("a hare", 2)];
+    land.characters[0].level = 10;
+    let scene = Scene {
+        land,
+        ..Scene::default()
+    };
+    let story = [
+        Happens::Hunts(0, 1),
+        Happens::Turn(0),
+        // Past the wolf, back to where it comes from.
+        Happens::Moves(1, 0),
+        Happens::Turn(0),
+        Happens::Turn(0),
+    ];
+    let lines = both(&mut monsters::Server::new(program()), &scene, &story);
+    let died: Vec<_> = (lines.iter())
+        .map(|lines| lines.contains(&"died 0 -1".into()))
+        .collect();
+    assert_eq!(died, [false, false, false, false, true]);
 }
 
 #[test]
@@ -509,10 +539,11 @@ fn a_hunt_goes_on_as_in_the_server() {
     let mut server = monsters::Server::new(program());
     reaches(&HUNTS, 1_000, some_hunt, |hunt| {
         let after = both(&mut server, &hunt.scene, &hunt.story);
+        // Nothing about whoever has died.
         let line = |lines: &[String], who: usize| {
             let mut lines = lines.iter();
             let line = lines.find(|line| line.starts_with(&format!("{who} in ")));
-            line.expect("they are there").clone()
+            line.cloned().unwrap_or_default()
         };
         let room = |line: &str| line.split(' ').nth(2).map(String::from);
         let doors = |lines: &[String]| -> Vec<String> {
