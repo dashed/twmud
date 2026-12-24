@@ -52,11 +52,11 @@ theorem MaybeDeath.safe : Safe core.option.OptionDeath.Insts.SavefilePassPart An
         exact (spec_ok _).mpr ⟨near.trans near', fun _ => ⟨trivial, Nat.lt_trans (ok'' rfl).2 less⟩⟩
 
 theorem MaybeDeath.same (t : Option record.Death) :
-    Same core.option.OptionDeath.Insts.SavefilePassPart t (fun _ => t) Any := by
-  obtain ⟨one, writes, reads⟩ := Bool.same t.isSome
+    Same core.option.OptionDeath.Insts.SavefilePassPart t (fun _ => t) Any 7 := by
+  obtain ⟨one, few1, writes, reads⟩ := Bool.same t.isSome
   cases t with
   | none =>
-    refine ⟨one, fun w short => ?_, fun s _ r has => ?_⟩
+    refine ⟨one, by omega, fun w short => ?_, fun s _ r has => ?_⟩
     · simp only [core.option.OptionDeath.Insts.SavefilePassPart.pass]
       refine spec_bind (Death.before none) ?_
       rintro ⟨any, d⟩ ⟨h, -⟩
@@ -66,14 +66,14 @@ theorem MaybeDeath.same (t : Option record.Death) :
       refine spec_bind (writes w short) ?_
       rintro ⟨result, any, w'⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2
       | Ok u =>
-        obtain ⟨its, file, short'⟩ := h rfl
+        obtain ⟨its, file, short'⟩ := h.1 rfl
         dsimp only at its file short'
         subst its
         work_out
         simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
-        exact (spec_ok _).mpr fun _ => ⟨rfl, file, short'⟩
+        exact (spec_ok _).mpr ⟨fun _ => ⟨rfl, file, short'⟩, by simp⟩
     · simp only [core.option.OptionDeath.Insts.SavefilePassPart.pass]
       refine spec_bind (Death.before s) ?_
       rintro ⟨any, d⟩ -
@@ -86,8 +86,8 @@ theorem MaybeDeath.same (t : Option record.Death) :
       simp only [Option.isSome_none, Bool.false_eq_true, ite_false]
       exact (spec_ok _).mpr ⟨rfl, rfl, after⟩
   | some d =>
-    obtain ⟨bytes, puts, gets⟩ := Death.good.same d trivial
-    refine ⟨one ++ bytes, fun w short => ?_, fun s _ r has => ?_⟩
+    obtain ⟨bytes, few2, puts, gets⟩ := Death.good.same d trivial
+    refine ⟨one ++ bytes, by simp only [List.length_append]; omega, fun w short => ?_, fun s _ r has => ?_⟩
     · simp only [core.option.OptionDeath.Insts.SavefilePassPart.pass]
       refine spec_bind (Death.before (some d)) ?_
       rintro ⟨any, d'⟩ ⟨h, h'⟩
@@ -98,9 +98,9 @@ theorem MaybeDeath.same (t : Option record.Death) :
       refine spec_bind (writes w short) ?_
       rintro ⟨result, any, w'⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2
       | Ok u =>
-        obtain ⟨its, file, short'⟩ := h rfl
+        obtain ⟨its, file, short'⟩ := h.1 rfl
         dsimp only at its file short'
         subst its
         work_out
@@ -108,13 +108,13 @@ theorem MaybeDeath.same (t : Option record.Death) :
         refine spec_bind (puts w' short') ?_
         rintro ⟨result, d'', w''⟩ h
         cases result with
-        | Err e => work_out; simp
+        | Err e => no_room h.2 as_in file
         | Ok u =>
-          obtain ⟨its, file', short''⟩ := h rfl
+          obtain ⟨its, file', short''⟩ := h.1 rfl
           dsimp only at its file' short''
           subst its
           work_out
-          exact (spec_ok _).mpr fun _ => ⟨rfl, by rw [file', file]; simp, short''⟩
+          exact (spec_ok _).mpr ⟨fun _ => ⟨rfl, by rw [file', file]; simp, short''⟩, by simp⟩
     · simp only [core.option.OptionDeath.Insts.SavefilePassPart.pass]
       refine spec_bind (Death.before s) ?_
       rintro ⟨any, d'⟩ -
@@ -132,7 +132,7 @@ theorem MaybeDeath.same (t : Option record.Death) :
       work_out
       exact (spec_ok _).mpr ⟨rfl, rfl, by rw [List.length_append]; exact after.trans after'⟩
 
-theorem MaybeDeath.good : Good core.option.OptionDeath.Insts.SavefilePassPart Any Any :=
+theorem MaybeDeath.good : Good core.option.OptionDeath.Insts.SavefilePassPart Any Any fun _ => 7 :=
   ⟨MaybeDeath.safe, fun t _ => MaybeDeath.same t⟩
 
 end savefile

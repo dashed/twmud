@@ -92,17 +92,17 @@ theorem number_same (back : ∀ t, again (bytesOf t) = t) (t : T) :
     rw [is]
     simp only [Array.to_slice_mut, write.Writer.Insts.SavefilePassPassTooLongTuple.bytes]
     work_out
-    obtain ⟨⟨result, w'⟩, h, ok'⟩ := answer (write.Writer.add_spec w (Array.to_slice (bytesOf t)) short)
+    obtain ⟨⟨result, w'⟩, h, ok', full⟩ := answer (write.Writer.add_spec w (Array.to_slice (bytesOf t)) short)
     rw [h]
     work_out
     cases result with
     | Err e =>
       work_out
-      simp
+      exact (spec_ok _).mpr ⟨by simp, fun _ => by simpa using full (by simp)⟩
     | Ok u =>
       obtain ⟨file, short'⟩ := ok' rfl
       work_out
-      refine (spec_ok _).mpr fun _ => ⟨?_, by simpa using file, short'⟩
+      refine (spec_ok _).mpr ⟨fun _ => ⟨?_, by simpa using file, short'⟩, by simp⟩
       rw [put _ (bytesOf t) _ (by simp), back]
   · intro s _ r has
     obtain ⟨there, bytes⟩ := has.is
@@ -120,10 +120,10 @@ theorem number_same (back : ∀ t, again (bytesOf t) = t) (t : T) :
       rw [put _ (bytesOf t) _ (by rw [file, bytes]), back]
     · omega
 
-theorem Same.number (back : ∀ t, again (bytesOf t) = t) (t : T) : Same I t (fun _ => t) Any :=
-  ⟨_, number_same is back t⟩
+theorem Same.number (back : ∀ t, again (bytesOf t) = t) (t : T) : Same I t (fun _ => t) Any n.val :=
+  ⟨_, by simp, number_same is back t⟩
 
-theorem Good.number (some : 0 < n.val) (back : ∀ t, again (bytesOf t) = t) : Good I Any Any :=
+theorem Good.number (some : 0 < n.val) (back : ∀ t, again (bytesOf t) = t) : Good I Any Any fun _ => n.val :=
   ⟨.number is some, fun t _ => .number is back t⟩
 end
 
@@ -139,42 +139,48 @@ theorem U8.again (t : U8) : core.num.U8.from_le_bytes (core.num.U8.to_le_bytes t
     (by simp [core.num.U8.to_le_bytes, Function.comp_def]) (by simp)
   exact congrArg (@UScalar.mk .U8) h
 
-theorem U8.good : Good U8.Insts.SavefilePassPart Any Any := .number (fun _ _ _ => rfl) (by simp) U8.again
+theorem U8.good : Good U8.Insts.SavefilePassPart Any Any fun _ => 1 :=
+  .number (n := 1#usize) (fun _ _ _ => rfl) (by simp) U8.again
 
 theorem U16.again (t : U16) : core.num.U16.from_le_bytes (core.num.U16.to_le_bytes t) = t := by
   have h := bytes_again (w := 16) (by decide) t.bv (l := (core.num.U16.to_le_bytes t).val.map U8.bv)
     (by simp [core.num.U16.to_le_bytes, Function.comp_def]) (by simp)
   exact congrArg (@UScalar.mk .U16) h
 
-theorem U16.good : Good U16.Insts.SavefilePassPart Any Any := .number (fun _ _ _ => rfl) (by simp) U16.again
+theorem U16.good : Good U16.Insts.SavefilePassPart Any Any fun _ => 2 :=
+  .number (n := 2#usize) (fun _ _ _ => rfl) (by simp) U16.again
 
 theorem U32.again (t : U32) : core.num.U32.from_le_bytes (core.num.U32.to_le_bytes t) = t := by
   have h := bytes_again (w := 32) (by decide) t.bv (l := (core.num.U32.to_le_bytes t).val.map U8.bv)
     (by simp [core.num.U32.to_le_bytes, Function.comp_def]) (by simp)
   exact congrArg (@UScalar.mk .U32) h
 
-theorem U32.good : Good U32.Insts.SavefilePassPart Any Any := .number (fun _ _ _ => rfl) (by simp) U32.again
+theorem U32.good : Good U32.Insts.SavefilePassPart Any Any fun _ => 4 :=
+  .number (n := 4#usize) (fun _ _ _ => rfl) (by simp) U32.again
 
 theorem I8.again (t : I8) : core.num.I8.from_le_bytes (core.num.I8.to_le_bytes t) = t := by
   have h := bytes_again (w := 8) (by decide) t.bv (l := (core.num.I8.to_le_bytes t).val.map U8.bv)
     (by simp [core.num.I8.to_le_bytes, Function.comp_def]) (by simp)
   exact congrArg (@IScalar.mk .I8) h
 
-theorem I8.good : Good I8.Insts.SavefilePassPart Any Any := .number (fun _ _ _ => rfl) (by simp) I8.again
+theorem I8.good : Good I8.Insts.SavefilePassPart Any Any fun _ => 1 :=
+  .number (n := 1#usize) (fun _ _ _ => rfl) (by simp) I8.again
 
 theorem I16.again (t : I16) : core.num.I16.from_le_bytes (core.num.I16.to_le_bytes t) = t := by
   have h := bytes_again (w := 16) (by decide) t.bv (l := (core.num.I16.to_le_bytes t).val.map U8.bv)
     (by simp [core.num.I16.to_le_bytes, Function.comp_def]) (by simp)
   exact congrArg (@IScalar.mk .I16) h
 
-theorem I16.good : Good I16.Insts.SavefilePassPart Any Any := .number (fun _ _ _ => rfl) (by simp) I16.again
+theorem I16.good : Good I16.Insts.SavefilePassPart Any Any fun _ => 2 :=
+  .number (n := 2#usize) (fun _ _ _ => rfl) (by simp) I16.again
 
 theorem I32.again (t : I32) : core.num.I32.from_le_bytes (core.num.I32.to_le_bytes t) = t := by
   have h := bytes_again (w := 32) (by decide) t.bv (l := (core.num.I32.to_le_bytes t).val.map U8.bv)
     (by simp [core.num.I32.to_le_bytes, Function.comp_def]) (by simp)
   exact congrArg (@IScalar.mk .I32) h
 
-theorem I32.good : Good I32.Insts.SavefilePassPart Any Any := .number (fun _ _ _ => rfl) (by simp) I32.again
+theorem I32.good : Good I32.Insts.SavefilePassPart Any Any fun _ => 4 :=
+  .number (n := 4#usize) (fun _ _ _ => rfl) (by simp) I32.again
 
 /-! Those that count something: what comes of them is needed as it is. -/
 
@@ -197,5 +203,23 @@ theorem I32.reads (t : I32) (r : read.Reader) : I32.Insts.SavefilePassPart.pass 
     (r.at.offset.val + 4 ≤ r.file.val.length ∧ r.After 4 x.2.2 ∧ x.1 = .Ok ()) ∨
     (x.2.1 = t ∧ x.2.2 = r ∧ ∃ d, x.1 = .Err d) ⦄ :=
   reads_number (I := I32.Insts.SavefilePassPart) (n := 4#usize) (fun _ _ _ => rfl) t r
+
+/-- The byte for the length of a text. -/
+theorem length_byte_spec (n : Usize) :
+    pass.length_byte n ⦃ b => b.val = min n.val 255 ⦄ := by
+  unfold pass.length_byte
+  simp only [pass.LENGTH_FOLLOWS]
+  step as ⟨i, hi⟩
+  have : i.val = 255 := by simp [hi]
+  by_cases h : n < i
+  · simp only [h, ite_true]
+    refine (spec_ok _).mpr ?_
+    have : n.val < 255 := by scalar_tac
+    simp [UScalar.cast_val_eq, UScalarTy.numBits]
+    omega
+  · simp only [h, ite_false]
+    refine (spec_ok _).mpr ?_
+    have : 255 ≤ n.val := by scalar_tac
+    simp [this]
 
 end savefile

@@ -8,14 +8,6 @@ open Aeneas Aeneas.Std Result WP
 
 namespace savefile
 
-abbrev Entry := items.Holder items.ItemIndex × record.Item
-
-/-- Each is in one before it, if in any, and its texts fit. -/
-def Entries.Valid (l : List Entry) : Prop := ∀ k, ∀ h : k < l.length, Goes k l[k].1 ∧ Item.Valid l[k].2
-
-/-- And there are no more than the file can count. -/
-def Items.Valid (t : items.Items) : Prop := t.val.length ≤ 32767 ∧ Entries.Valid t.val
-
 theorem Entries.set {l : List Entry} (valid : Entries.Valid l) {n : Nat} {e : Entry} (goes : Goes n e.1)
     (its : Item.Valid e.2) : Entries.Valid (l.set n e) := by
   intro k h
@@ -137,7 +129,7 @@ theorem Passing.nth_safe (p : items.Passing) (n : Usize) (r : read.Reader) (good
       exact (spec_ok _).mpr ⟨⟨file.trans near.1, by dsimp only; omega⟩, fun _ => ⟨good', by dsimp only; omega⟩⟩
 
 theorem Passing.nth_same (t : items.Items) (valid : Items.Valid t) (n : Usize) (small : n.val < t.val.length) :
-    ∃ bytes,
+    ∃ bytes, bytes.length ≤ 16483 ∧
     Puts (items.Passing.Insts.SavefilePassList.pass_nth writing { all := t, numbered := numbers n.val } n)
       { all := t, numbered := numbers (n.val + 1) } bytes ∧
     Gets (items.Passing.Insts.SavefilePassList.pass_nth reading { all := first t n.val, numbered := numbers n.val } n)
@@ -152,8 +144,8 @@ theorem Passing.nth_same (t : items.Items) (valid : Items.Valid t) (n : Usize) (
   obtain ⟨place, hp, hh⟩ := holder_again h (UScalar.cast .U16 n) (by omega) (by rw [index]; exact its.1)
   obtain ⟨place0, hp0, -⟩ := answer (place_spec .Carried (UScalar.cast .U16 n) (by omega) (by simp [Goes]))
   rw [index] at hh
-  obtain ⟨bytes, puts, gets⟩ := Item.pass_same it place its.2
-  refine ⟨bytes, fun w short => ?_, fun r has => ?_⟩
+  obtain ⟨bytes, few, puts, gets⟩ := Item.pass_same it place its.2
+  refine ⟨bytes, few, fun w short => ?_, fun r has => ?_⟩
   · unfold items.Passing.Insts.SavefilePassList.pass_nth
     have : n ≠ alloc.vec.Vec.len t := fun h => by rw [h] at small; simp at small
     simp only [write.Writer.Insts.SavefilePassPassTooLongTuple.nth, this, ite_false]
@@ -173,9 +165,9 @@ theorem Passing.nth_same (t : items.Items) (valid : Items.Valid t) (n : Usize) (
     subst h1 h2
     work_out
     refine spec_bind (puts w short) ?_
-    rintro ⟨result, it1, place1, w1⟩ ok'
+    rintro ⟨result, it1, place1, w1⟩ ⟨ok', full⟩
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room full
     | Ok mark =>
       obtain ⟨h1, h2, file, short'⟩ := ok' mark rfl
       dsimp only at h1 h2 file short'
@@ -193,7 +185,7 @@ theorem Passing.nth_same (t : items.Items) (valid : Items.Valid t) (n : Usize) (
       subst h1 h2
       work_out
       rw [same']
-      exact (spec_ok _).mpr fun _ => ⟨rfl, file, short'⟩
+      exact (spec_ok _).mpr ⟨fun _ => ⟨rfl, file, short'⟩, by simp⟩
   · unfold items.Passing.Insts.SavefilePassList.pass_nth
     simp only [read.Reader.Insts.SavefilePassPassDamageAt.nth, default]
     work_out
@@ -283,9 +275,10 @@ theorem Items.safe : Safe items.Items.Insts.SavefilePassPart Items.Valid := by
     exact ⟨rfl, Nat.le_refl _⟩
 
 theorem Items.same (t : items.Items) (valid : Items.Valid t) :
-    Same items.Items.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = []) := by
+    Same items.Items.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = [])
+      (16483 * t.val.length + 2) := by
   have most := valid.1
-  obtain ⟨count, writes, reads⟩ := I16.good.same (UScalar.hcast .I16 (alloc.vec.Vec.len t)) trivial
+  obtain ⟨count, few1, writes, reads⟩ := I16.good.same (UScalar.hcast .I16 (alloc.vec.Vec.len t)) trivial
   have number : (UScalar.hcast .I16 (alloc.vec.Vec.len t)).val = t.val.length := by
     obtain ⟨y, hy, is⟩ := answer (UScalar.hcast_inBounds_spec .I16 (alloc.vec.Vec.len t) (by simp; scalar_tac))
     simp only [lift, ok.injEq] at hy
@@ -294,31 +287,33 @@ theorem Items.same (t : items.Items) (valid : Items.Valid t) :
   have long := up (UScalar.hcast .I16 (alloc.vec.Vec.len t)) (by omega)
   have below : ¬ (UScalar.hcast .I16 (alloc.vec.Vec.len t) < 0#i16) := by scalar_tac
   have long : (IScalar.hcast .Usize (UScalar.hcast .I16 (alloc.vec.Vec.len t))).val = t.val.length := by omega
-  obtain ⟨bytes, puts, gets⟩ := all_same (I := items.Passing.Insts.SavefilePassList) (S := Unit) (From := Any)
+  obtain ⟨bytes, few2, puts, gets⟩ := all_same (most := 16483) (I := items.Passing.Insts.SavefilePassList) (S := Unit) (From := Any)
       (IScalar.hcast .Usize (UScalar.hcast .I16 (alloc.vec.Vec.len t)))
       (fun n => { all := t, numbered := numbers n }) (fun _ n => { all := first t n, numbered := numbers n })
       fun k small => by
-    obtain ⟨bytes, puts, gets⟩ := Passing.nth_same t valid k (by omega)
-    exact ⟨bytes, puts, fun _ _ => gets⟩
-  refine ⟨count ++ bytes, fun w short => ?_, fun s empty r has => ?_⟩
+    obtain ⟨bytes, few, puts, gets⟩ := Passing.nth_same t valid k (by omega)
+    exact ⟨bytes, few, puts, fun _ _ => gets⟩
+  rw [long] at few2
+  refine ⟨count ++ bytes, by simp only [List.length_append]; omega, fun w short => ?_, fun s empty r has => ?_⟩
   · simp only [items.Items.Insts.SavefilePassPart.pass, write.Writer.Insts.SavefilePassPassTooLongTuple.here,
       write.Writer.Insts.SavefilePassPassTooLongTuple.next, Passing.default, core.mem.swap]
     work_out
     refine spec_bind (writes w short) ?_
     rintro ⟨result, count', w1⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨is1, file1, short1⟩ := h rfl
+      obtain ⟨is1, file1, short1⟩ := h.1 rfl
       dsimp only at is1 file1 short1
       subst is1
       work_out
       simp only [below, ite_false]
       work_out
       refine spec_bind (puts w1 short1) ?_
-      rintro ⟨result, p, w2⟩ h
+      rintro ⟨result, p, w2⟩ ⟨h, full⟩
       work_out
-      refine (spec_ok _).mpr fun is => ?_
+      refine (spec_ok _).mpr ⟨fun is => ?_,
+        full_next (r := .Ok ()) (fun _ => file1) (fun h => absurd rfl h) fun h _ => full h⟩
       obtain ⟨is2, file2, short2⟩ := h is
       dsimp only at is2 file2 short2 ⊢
       exact ⟨by rw [is2], by rw [file2, file1]; simp, short2⟩
@@ -342,7 +337,8 @@ theorem Items.same (t : items.Items) (valid : Items.Valid t) :
     rw [List.length_append]
     exact after1.trans after2
 
-theorem Items.good : Good items.Items.Insts.SavefilePassPart Items.Valid (fun s => s.val = []) :=
+theorem Items.good : Good items.Items.Insts.SavefilePassPart Items.Valid (fun s => s.val = [])
+    fun t => 16483 * t.val.length + 2 :=
   ⟨Items.safe, Items.same⟩
 
 end savefile

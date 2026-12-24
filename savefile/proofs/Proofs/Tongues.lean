@@ -136,9 +136,9 @@ theorem Tongues.same (t : record.Tongues) {count : List U8} (writes : Writes I32
     refine spec_bind (writes w short) ?_
     rintro ⟨result, count', w1⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨its, file1, short1⟩ := h rfl
+      obtain ⟨its, file1, short1⟩ := h.1 rfl
       dsimp only at its file1 short1
       subst its
       work_out
@@ -151,14 +151,14 @@ theorem Tongues.same (t : record.Tongues) {count : List U8} (writes : Writes I32
       dsimp only at its hb ⊢
       have its : s.val = t.val := by rw [its, hk]; exact List.take_of_length_le (by omega)
       refine spec_bind (write.Writer.bytes_spec w1 s short1) ?_
-      rintro ⟨result, w2, s'⟩ ⟨h, ok2⟩
-      dsimp only at h ok2
+      rintro ⟨result, w2, s'⟩ ⟨h, ok2, full2⟩
+      dsimp only at h ok2 full2
       subst h
       have whole : back s' = t := by
         rw [Array.eq_iff, hb, its]
         simp [List.setSlice!]
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room full2 as_in file1, its
       | Ok u =>
         obtain ⟨file2, short2⟩ := ok2 rfl
         work_out
@@ -171,11 +171,13 @@ theorem Tongues.same (t : record.Tongues) {count : List U8} (writes : Writes I32
         step as ⟨more, hm⟩
         have hm : more.val = 1 := by omega
         refine spec_bind (write.Writer.run_spec w2 more others (by rw [ho, hm]; simp) short2) ?_
-        rintro ⟨result, w3, others'⟩ ⟨h, ok3⟩
-        dsimp only at h ok3
+        rintro ⟨result, w3, others'⟩ ⟨h, ok3, full3⟩
+        dsimp only at h ok3 full3
         subst h
         cases result with
-        | Err e => work_out; simp
+        | Err e =>
+          have ho' : others'.val.length = 1 := by rw [ho]; simp
+          no_room full3 as_in file2, file1, its, ho'
         | Ok u =>
           obtain ⟨file3, short3⟩ := ok3 rfl
           work_out
@@ -185,7 +187,7 @@ theorem Tongues.same (t : record.Tongues) {count : List U8} (writes : Writes I32
           have hl : last = 0#u8 := by rw [hl]; simp [ho]
           subst hl
           simp only [bne_self_eq_false, Bool.false_eq_true, ite_false]
-          refine (spec_ok _).mpr fun _ => ⟨whole, ?_, short3⟩
+          refine (spec_ok _).mpr ⟨fun _ => ⟨whole, ?_, short3⟩, by simp⟩
           rw [file3, file2, file1, its, ho]
           simp
   · simp only [record.Tongues.Insts.SavefilePassPart.pass, read.Reader.Insts.SavefilePassPassDamageAt.here,
@@ -249,9 +251,10 @@ theorem Tongues.same (t : record.Tongues) {count : List U8} (writes : Writes I32
     · have := is1.1
       omega
 
-theorem Tongues.good : Good record.Tongues.Insts.SavefilePassPart Any Any :=
+theorem Tongues.good : Good record.Tongues.Insts.SavefilePassPart Any Any fun _ => 25 :=
   ⟨Tongues.safe, fun t _ => by
-    obtain ⟨count, writes, reads⟩ := I32.good.same 21#i32 trivial
-    exact ⟨_, Tongues.same t writes reads⟩⟩
+    obtain ⟨count, few, writes, reads⟩ := I32.good.same 21#i32 trivial
+    have : t.val.length = 20 := by have := t.property; simpa using this
+    exact ⟨_, by simp only [List.length_append, List.length_singleton]; omega, Tongues.same t writes reads⟩⟩
 
 end savefile

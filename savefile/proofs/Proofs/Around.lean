@@ -26,7 +26,8 @@ theorem section_safe {T : Type} {I : pass.Part T} {V : T → Prop} (safe : Safe 
   | Err e => work_out; exact (spec_ok _).mpr ⟨file, notes, by simp⟩
   | Ok u => work_out; exact (spec_ok _).mpr ⟨file, notes, fun _ _ => (ok' rfl).1⟩
 
-theorem header_safe (r : read.Reader) (fine : r.Fine) : read.header r ⦃ x => r.To x.2 ⦄ := by
+theorem header_safe (r : read.Reader) (fine : r.Fine) : read.header r ⦃ x => r.To x.2 ∧
+    ∀ h, x.1 = .Ok h → x.2.left < r.left ⦄ := by
   have in_header (before : Usize) (field : Str) (problem : note.Problem) (small : before.val ≤ 4) :
       read.in_header before field problem ⦃ _ => True ⦄ := by
     unfold read.in_header note.At.header note.At.start
@@ -42,16 +43,17 @@ theorem header_safe (r : read.Reader) (fine : r.Fine) : read.header r ⦃ x => r
   unfold read.header Header.Insts.CoreDefaultDefault.default
   work_out
   refine spec_bind (Header.good.safe _ r trivial fine) ?_
-  rintro ⟨result, h, r1⟩ ⟨near, -⟩
-  dsimp only at near
+  rintro ⟨result, h, r1⟩ ⟨near, less⟩
+  dsimp only at near less
   cases result with
-  | Err e => work_out; exact (spec_ok _).mpr near
+  | Err e => work_out; exact (spec_ok _).mpr ⟨near, by simp⟩
   | Ok u =>
+    replace less := (less rfl).2
     work_out
     split
-    · refine spec_bind (in_header _ _ _ (by simp)) fun d _ => (spec_ok _).mpr near
+    · refine spec_bind (in_header _ _ _ (by simp)) fun d _ => (spec_ok _).mpr ⟨near, by simp⟩
     · split
-      · refine spec_bind (in_header _ _ _ (by simp)) fun d _ => (spec_ok _).mpr near
+      · refine spec_bind (in_header _ _ _ (by simp)) fun d _ => (spec_ok _).mpr ⟨near, by simp⟩
       · refine spec_bind (begins _ _ _ (by simp)) ?_
         rintro (_ | _) -
         · work_out
@@ -59,19 +61,9 @@ theorem header_safe (r : read.Reader) (fine : r.Fine) : read.header r ⦃ x => r
           rintro (_ | _) -
           · work_out
             refine spec_bind (begins _ _ _ (by simp)) ?_
-            rintro (_ | _) - <;> work_out <;> exact (spec_ok _).mpr near
-          · work_out; exact (spec_ok _).mpr near
-        · work_out; exact (spec_ok _).mpr near
-
-/-- What there is before the file is asked. -/
-theorem Save.default : ∃ s, Save.Insts.CoreDefaultDefault.default = ok s ∧ Save.Valid s := by
-  obtain ⟨c, default, valid, -⟩ := Character.default
-  unfold Save.Insts.CoreDefaultDefault.default items.Items.Insts.CoreDefaultDefault.default
-    record.Aliases.Insts.CoreDefaultDefault.default alloc.vec.Vec.Insts.CoreDefaultDefault.default
-  rw [default]
-  refine ⟨{ character := c, items := alloc.vec.Vec.new _, aliases := alloc.vec.Vec.new _ }, by work_out, valid, ?_, ?_⟩
-  · simp [Items.Valid, Entries.Valid]
-  · simp [Aliases.Valid]
+            rintro (_ | _) - <;> work_out <;> exact (spec_ok _).mpr ⟨near, fun _ _ => less⟩
+          · work_out; exact (spec_ok _).mpr ⟨near, by simp⟩
+        · work_out; exact (spec_ok _).mpr ⟨near, by simp⟩
 
 theorem parts_safe (r : read.Reader) (h : Header) (s : Save) (valid : Save.Valid s)
     (short : r.file.val.length ≤ 16777216) (room : r.notes.val.length ≤ 2 ^ 26) :
@@ -211,59 +203,96 @@ theorem section_at_safe (parts : Array read.Stretch 4#usize) (offset : Usize) :
       exact (spec_ok _).mpr trivial
   · trivial
 
-theorem same_safe (one other : Slice U8) : read.same one other ⦃ _ => True ⦄ := by
+/-- So many bytes are the same, and if all are, then it is all. -/
+theorem same_spec (one other : Slice U8) : read.same one other ⦃ n => n.val ≤ one.val.length ∧
+    n.val ≤ other.val.length ∧ one.val.take n.val = other.val.take n.val ∧
+    (one.val = other.val → n.val = one.val.length) ⦄ := by
   unfold read.same read.same_loop
-  apply loop.spec_decr_nat (measure := fun n => one.val.length - n.val) (inv := fun _ => True)
-  · intro n _
+  apply loop.spec_decr_nat (measure := fun n => one.val.length - n.val)
+    (inv := fun n => n.val ≤ one.val.length ∧ n.val ≤ other.val.length ∧
+      one.val.take n.val = other.val.take n.val)
+  · rintro n ⟨there, there', is⟩
     unfold read.same_loop.body
     by_cases h : n < Slice.len one
-    · by_cases h' : n < Slice.len other
+    · have h1 : n.val < one.val.length := by simp at h; scalar_tac
+      by_cases h' : n < Slice.len other
       · simp only [h, h', ite_true]
-        have h : n.val < one.val.length := by simp at h; scalar_tac
-        have h' : n.val < other.val.length := by simp at h'; scalar_tac
-        refine spec_bind (Slice.index_usize_spec one n h) ?_
-        intro a _
-        refine spec_bind (Slice.index_usize_spec other n h') ?_
-        intro b _
+        have h2 : n.val < other.val.length := by simp at h'; scalar_tac
+        refine spec_bind (Slice.index_usize_spec one n h1) ?_
+        rintro a ha
+        refine spec_bind (Slice.index_usize_spec other n h2) ?_
+        rintro b hb
         split
-        · step as ⟨n', hn⟩
-          omega
-        · exact (spec_ok _).mpr trivial
+        · rename_i ab
+          step as ⟨n', hn⟩
+          refine ⟨by omega, by omega, ?_, by omega⟩
+          rw [hn, List.take_add_one, List.take_add_one, is, List.getElem?_eq_getElem h1,
+            List.getElem?_eq_getElem h2]
+          try simp only [getElem!_pos, h1, h2] at ha hb
+          simp_all
+        · rename_i ab
+          refine (spec_ok _).mpr ⟨there, there', is, fun all => ?_⟩
+          refine absurd ?_ ab
+          try simp only [getElem!_pos, h1, h2] at ha hb
+          simp_all
       · simp only [h, h', ite_true, ite_false]
-        exact (spec_ok _).mpr trivial
+        refine (spec_ok _).mpr ⟨there, there', is, fun all => ?_⟩
+        have : ¬ n.val < other.val.length := by simp at h'; scalar_tac
+        rw [all] at h1
+        exact absurd h1 this
     · simp only [h, ite_false]
-      exact (spec_ok _).mpr trivial
-  · trivial
+      exact (spec_ok _).mpr ⟨there, there', is, fun _ => by simp at h; scalar_tac⟩
+  · exact ⟨by simp, by simp, by simp⟩
 
-theorem unusual_safe (file : Slice U8) (save : Save) (parts : Array read.Stretch 4#usize)
-    (notes : alloc.vec.Vec note.Note) (valid : Save.Valid save) (none : notes.val.length = 0) :
-    read.unusual file save parts notes ⦃ _ => True ⦄ := by
+/-- There is a note, unless what we write of the save is this file. -/
+theorem unusual_spec (file : Slice U8) (save : Save) (parts : Array read.Stretch 4#usize)
+    (notes : alloc.vec.Vec note.Note) (valid : Save.Valid save) (none : notes.val.length = 0)
+    (some : 0 < file.val.length) : read.unusual file save parts notes ⦃ v =>
+      ((∃ again, write.write save = ok (.Ok again) ∧ again.val = file.val) → v = notes) ∧
+      (v.val = [] → ∃ again, write.write save = ok (.Ok again) ∧ again.val = file.val) ⦄ := by
+  obtain ⟨r, is, -⟩ := answer (write_answers save valid)
   unfold read.unusual
-  refine spec_bind (write_answers save valid) ?_
-  intro r _
-  refine spec_bind (Pₘ := fun _ => True) ?_ ?_
+  rw [is]
+  work_out
+  refine spec_bind (Pₘ := fun x => ((∃ again, r = .Ok again ∧ again.val = file.val) → x.1.val = file.val.length ∧
+      x.2.val = file.val.length) ∧ (file.val.length ≤ x.1.val → x.2.val ≤ x.1.val →
+      ∃ again, r = .Ok again ∧ again.val = file.val)) ?_ ?_
   · cases r with
-    | Err e => exact (spec_ok _).mpr trivial
+    | Err e =>
+    refine (spec_ok _).mpr ⟨by simp, fun h => ?_⟩
+    have h : file.val.length ≤ 0 := by simpa using h
+    omega
     | Ok again =>
       dsimp only
-      refine spec_bind (same_safe _ _) ?_
-      intro n _
-      exact (spec_ok _).mpr trivial
-  · rintro ⟨kept, length⟩ -
+      refine spec_bind (same_spec _ _) ?_
+      rintro n ⟨most, most', begin, all⟩
+      simp only [deref_val] at most begin all
+      refine (spec_ok _).mpr ⟨?_, fun h h' => ⟨again, rfl, ?_⟩⟩
+      · rintro ⟨_, h, h'⟩
+        injection h with h
+        subst h
+        exact ⟨by rw [all h', h'], by simp [h']⟩
+      · simp only [alloc.vec.Vec.len_val] at h h'
+        rwa [List.take_of_length_le (by omega), List.take_of_length_le (by omega)] at begin
+  · rintro ⟨kept, length⟩ ⟨usual, back⟩
+    dsimp only at usual back
     have say : (do
         let s ← read.section_at parts kept
         let «at» ← note.At.start s kept
-        alloc.vec.Vec.push notes ({ «at», change := note.Change.Unusual } : note.Note)) ⦃ _ => True ⦄ := by
+        alloc.vec.Vec.push notes ({ «at», change := note.Change.Unusual } : note.Note)) ⦃ v => v.val ≠ [] ⦄ := by
       refine spec_bind (section_at_safe parts kept) ?_
       intro s _
       unfold note.At.start
       work_out
-      exact spec_mono (alloc.vec.Vec.push_spec notes _ (by rw [none]; scalar_tac)) fun _ _ => trivial
+      exact spec_mono (alloc.vec.Vec.push_spec notes _ (by rw [none]; scalar_tac)) fun v hv => by simp [hv]
+    simp only [ok.injEq]
     work_out
     split
-    · exact say
+    · rename_i less
+      exact spec_mono say fun v hv => ⟨fun h => by have := usual h; scalar_tac, fun h => absurd h hv⟩
     · split
-      · exact say
-      · exact (spec_ok _).mpr trivial
+      · rename_i less
+        exact spec_mono say fun v hv => ⟨fun h => by have := usual h; scalar_tac, fun h => absurd h hv⟩
+      · refine (spec_ok _).mpr ⟨fun _ => rfl, fun _ => back (by scalar_tac) (by scalar_tac)⟩
 
 end savefile

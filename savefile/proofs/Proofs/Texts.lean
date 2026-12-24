@@ -1,3 +1,4 @@
+import Claims.Save
 import Proofs.Numbers
 open Aeneas Aeneas.Std Result WP
 
@@ -31,23 +32,23 @@ theorem Bool.safe : Safe Bool.Insts.SavefilePassPart Any := by
     work_out
     simp [read.Reader.To.refl]
 
-theorem Bool.same (t : Bool) : Same Bool.Insts.SavefilePassPart t (fun _ => t) Any := by
-  obtain ⟨bytes, writes, reads⟩ := U8.good.same (core.convert.num.FromU8Bool.from t) trivial
+theorem Bool.same (t : Bool) : Same Bool.Insts.SavefilePassPart t (fun _ => t) Any 1 := by
+  obtain ⟨bytes, few, writes, reads⟩ := U8.good.same (core.convert.num.FromU8Bool.from t) trivial
   have small : ¬ core.convert.num.FromU8Bool.from t > 1#u8 := by cases t <;> decide
   have is : (core.convert.num.FromU8Bool.from t != 0#u8) = t := by cases t <;> decide
-  refine ⟨bytes, ?_, ?_⟩
+  refine ⟨bytes, few, ?_, ?_⟩
   · intro w short
     simp only [Bool.Insts.SavefilePassPart.pass, write.Writer.Insts.SavefilePassPassTooLongTuple.here]
     work_out
     refine spec_bind (writes w short) ?_
     rintro ⟨result, byte, w'⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨rfl, file, short'⟩ := h rfl
+      obtain ⟨rfl, file, short'⟩ := h.1 rfl
       work_out
       simp only [small, ite_false]
-      exact (spec_ok _).mpr fun _ => ⟨is, file, short'⟩
+      exact (spec_ok _).mpr ⟨fun _ => ⟨is, file, short'⟩, by simp⟩
   · intro s _ r has
     simp only [Bool.Insts.SavefilePassPart.pass, read.Reader.Insts.SavefilePassPassDamageAt.here]
     work_out
@@ -57,12 +58,9 @@ theorem Bool.same (t : Bool) : Same Bool.Insts.SavefilePassPart t (fun _ => t) A
     simp only [small, ite_false]
     exact (spec_ok _).mpr ⟨rfl, is, after⟩
 
-theorem Bool.good : Good Bool.Insts.SavefilePassPart Any Any := ⟨Bool.safe, fun t _ => Bool.same t⟩
+theorem Bool.good : Good Bool.Insts.SavefilePassPart Any Any fun _ => 1 := ⟨Bool.safe, fun t _ => Bool.same t⟩
 
 /-! ## Texts -/
-
-/-- What a text of a save is: not too long, and without a 0. -/
-def Fits (most : Nat) (l : List U8) : Prop := l.length ≤ most ∧ ∀ b ∈ l, b ≠ 0#u8
 
 theorem fitting_spec (bytes : Slice U8) (most : Usize) :
     text.fitting bytes most ⦃ k => k.val ≤ bytes.val.length ∧ Fits most.val (bytes.val.take k.val) ∧
@@ -172,8 +170,9 @@ theorem bounded_reads {MOST : Usize} (s t : text.Bounded MOST) (n : Usize) (fits
 
 theorem bounded_writes {MOST : Usize} (t : text.Bounded MOST) (n : Usize) (fits : Fits MOST.val t.val)
     (long : n.val = t.val.length) (w : write.Writer) (short : w.file.val.length ≤ 16777216) :
-    pass.bounded writing t n w ⦃ x => x.1 = .Ok () →
-      x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ t.val ∧ x.2.2.file.val.length ≤ 16777216 ⦄ := by
+    pass.bounded writing t n w ⦃ x => (x.1 = .Ok () →
+      x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ t.val ∧ x.2.2.file.val.length ≤ 16777216) ∧
+      (x.1 ≠ .Ok () → 16777216 < w.file.val.length + t.val.length) ⦄ := by
   unfold pass.bounded text.Bounded.as_bytes
   simp only [write.Writer.Insts.SavefilePassPassTooLongTuple.here,
     write.Writer.Insts.SavefilePassPassTooLongTuple.run]
@@ -187,9 +186,9 @@ theorem bounded_writes {MOST : Usize} (t : text.Bounded MOST) (n : Usize) (fits 
   simp only [this, massert, ite_true]
   work_out
   refine spec_bind (write.Writer.add_spec w _ short) ?_
-  rintro ⟨result, w'⟩ h
+  rintro ⟨result, w'⟩ ⟨h, full⟩
   cases result with
-  | Err e => work_out; simp
+  | Err e => work_out; exact (spec_ok _).mpr ⟨by simp, fun _ => by simpa [is] using full (by simp)⟩
   | Ok u =>
     obtain ⟨file, short'⟩ := h rfl
     work_out
@@ -200,31 +199,13 @@ theorem bounded_writes {MOST : Usize} (t : text.Bounded MOST) (n : Usize) (fits 
     obtain ⟨same, none⟩ := all (by simpa [is] using fits)
     have : ¬ lost > 0#usize := by rw [none]; decide
     simp only [this, ite_false]
-    refine (spec_ok _).mpr fun _ => ⟨?_, ?_, short'⟩
+    refine (spec_ok _).mpr ⟨fun _ => ⟨?_, ?_, short'⟩, by simp⟩
     · apply alloc.vec.Vec.ext
       rw [same]
       simpa using is
     · dsimp only at file ⊢
       rw [file]
       simp [is]
-
-/-- The byte for the length of a text. -/
-theorem length_byte_spec (n : Usize) :
-    pass.length_byte n ⦃ b => b.val = min n.val 255 ⦄ := by
-  unfold pass.length_byte
-  simp only [pass.LENGTH_FOLLOWS]
-  step as ⟨i, hi⟩
-  have : i.val = 255 := by simp [hi]
-  by_cases h : n < i
-  · simp only [h, ite_true]
-    refine (spec_ok _).mpr ?_
-    have : n.val < 255 := by scalar_tac
-    simp [UScalar.cast_val_eq, UScalarTy.numBits]
-    omega
-  · simp only [h, ite_false]
-    refine (spec_ok _).mpr ?_
-    have : 255 ≤ n.val := by scalar_tac
-    simp [this]
 
 theorem into8 (x : U8) : core.convert.IntoFrom.into core.convert.FromUsizeU8 x ⦃ n => n.val = x.val ⦄ := by
   simp [core.convert.IntoFrom.into]
@@ -258,12 +239,12 @@ theorem ShortText.safe : Safe text.Bounded255.Insts.SavefilePassPart (fun t => F
     simp [read.Reader.To.refl]
 
 theorem ShortText.same (t : text.Bounded 255#usize) (fits : Fits 255 t.val) :
-    Same text.Bounded255.Insts.SavefilePassPart t (fun _ => t) Any := by
+    Same text.Bounded255.Insts.SavefilePassPart t (fun _ => t) Any 256 := by
   obtain ⟨byte, hb, long⟩ := answer (length_byte_spec (Slice.len (alloc.vec.Vec.deref t)))
   have long : byte.val = t.val.length := by have := fits.1; simp at long; omega
   obtain ⟨n, hn, is⟩ := answer (into8 byte)
-  obtain ⟨bytes, writes, reads⟩ := U8.good.same byte trivial
-  refine ⟨bytes ++ t.val, ?_, ?_⟩
+  obtain ⟨bytes, few, writes, reads⟩ := U8.good.same byte trivial
+  refine ⟨bytes ++ t.val, by have := fits.1; simp only [List.length_append]; omega, ?_, ?_⟩
   · intro w short
     simp only [text.Bounded255.Insts.SavefilePassPart.pass, text.Bounded.as_bytes]
     work_out
@@ -272,16 +253,17 @@ theorem ShortText.same (t : text.Bounded 255#usize) (fits : Fits 255 t.val) :
     refine spec_bind (writes w short) ?_
     rintro ⟨result, byte', w'⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨rfl, file, short'⟩ := h rfl
+      obtain ⟨rfl, file, short'⟩ := h.1 rfl
       work_out
       rw [hn]
       work_out
       refine spec_mono (bounded_writes t n fits (is.trans long) w' short') ?_
-      intro x h ok'
-      obtain ⟨its, file', short''⟩ := h ok'
+      rintro x ⟨h, full⟩
       dsimp only at file
+      refine ⟨fun ok' => ?_, full_next (r := .Ok ()) (fun _ => file) (fun h => absurd rfl h) fun h _ => full h⟩
+      obtain ⟨its, file', short''⟩ := h ok'
       exact ⟨its, by rw [file', file]; simp, short''⟩
   · intro s _ r has
     obtain ⟨other, ho, -⟩ := answer (length_byte_spec (Slice.len (alloc.vec.Vec.deref s)))
@@ -300,14 +282,14 @@ theorem ShortText.same (t : text.Bounded 255#usize) (fits : Fits 255 t.val) :
     rintro x ⟨ok', its, after'⟩
     exact ⟨ok', its, by rw [List.length_append]; exact after.trans after'⟩
 
-theorem ShortText.good : Good text.Bounded255.Insts.SavefilePassPart (fun t => Fits 255 t.val) Any :=
+theorem ShortText.good : Good text.Bounded255.Insts.SavefilePassPart (fun t => Fits 255 t.val) Any fun _ => 256 :=
   ⟨ShortText.safe, ShortText.same⟩
 
-theorem Private.good : Good text.Private.Insts.SavefilePassPart (fun t => Fits 255 t.val) Any := by
+theorem Private.good : Good text.Private.Insts.SavefilePassPart (fun t => Fits 255 t.val) Any fun _ => 256 := by
   refine ⟨fun t r v fine => ?_, fun t v => ?_⟩
   · exact spec_bind (ShortText.safe t r v fine) fun ⟨_, _, _⟩ h => (spec_ok _).mpr h
-  · obtain ⟨bytes, writes, reads⟩ := ShortText.same t v
-    exact ⟨bytes, fun w short => spec_bind (writes w short) fun ⟨_, _, _⟩ h => (spec_ok _).mpr h,
+  · obtain ⟨bytes, few, writes, reads⟩ := ShortText.same t v
+    exact ⟨bytes, few, fun w short => spec_bind (writes w short) fun ⟨_, _, _⟩ h => (spec_ok _).mpr h,
       fun s a r has => spec_bind (reads s a r has) fun ⟨_, _, _⟩ h => (spec_ok _).mpr h⟩
 
 /-! ### Long ones: one byte, or a 255 and then two -/
@@ -354,18 +336,18 @@ theorem LongText.safe : Safe text.Bounded4095.Insts.SavefilePassPart (fun t => F
     simp [read.Reader.To.refl]
 
 theorem LongText.same (t : text.Bounded 4095#usize) (fits : Fits 4095 t.val) :
-    Same text.Bounded4095.Insts.SavefilePassPart t (fun _ => t) Any := by
+    Same text.Bounded4095.Insts.SavefilePassPart t (fun _ => t) Any 4098 := by
   obtain ⟨byte, hb, long⟩ := answer (length_byte_spec (Slice.len (alloc.vec.Vec.deref t)))
-  obtain ⟨bytes, writes, reads⟩ := U8.good.same byte trivial
+  obtain ⟨bytes, few, writes, reads⟩ := U8.good.same byte trivial
   by_cases follows : byte = pass.LENGTH_FOLLOWS
   · have small := fits.1
-    obtain ⟨more, writes', reads'⟩ := U16.good.same (UScalar.cast .U16 (Slice.len (alloc.vec.Vec.deref t))) trivial
+    obtain ⟨more, few', writes', reads'⟩ := U16.good.same (UScalar.cast .U16 (Slice.len (alloc.vec.Vec.deref t))) trivial
     obtain ⟨n, hn, is⟩ := answer (into16 (UScalar.cast .U16 (Slice.len (alloc.vec.Vec.deref t))))
     have is : n.val = t.val.length := by
       rw [is, UScalar.cast_val_eq]
       simp [UScalarTy.numBits]
       omega
-    refine ⟨bytes ++ (more ++ t.val), ?_, ?_⟩
+    refine ⟨bytes ++ (more ++ t.val), by simp only [List.length_append]; omega, ?_, ?_⟩
     · intro w short
       simp only [text.Bounded4095.Insts.SavefilePassPart.pass, text.Bounded.as_bytes]
       work_out
@@ -374,26 +356,31 @@ theorem LongText.same (t : text.Bounded 4095#usize) (fits : Fits 4095 t.val) :
       refine spec_bind (writes w short) ?_
       rintro ⟨result, byte', w'⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2
       | Ok u =>
-        obtain ⟨rfl, file, short'⟩ := h rfl
+        obtain ⟨rfl, file, short'⟩ := h.1 rfl
         work_out
         dsimp only at follows
         simp only [follows, ite_true]
         refine spec_bind (writes' w' short') ?_
         rintro ⟨result, length, w''⟩ h
         cases result with
-        | Err e => work_out; simp
+        | Err e => no_room h.2 as_in file
         | Ok u =>
-          obtain ⟨rfl, file', short''⟩ := h rfl
+          obtain ⟨rfl, file', short''⟩ := h.1 rfl
           work_out
           rw [hn]
           work_out
           refine spec_mono (bounded_writes t n fits is w'' short'') ?_
-          intro x h ok'
-          obtain ⟨its, file'', short3⟩ := h ok'
+          rintro x ⟨h, full⟩
           dsimp only at file file'
-          exact ⟨its, by rw [file'', file', file]; simp, short3⟩
+          refine ⟨fun ok' => ?_, fun bad => ?_⟩
+          · obtain ⟨its, file'', short3⟩ := h ok'
+            exact ⟨its, by rw [file'', file', file]; simp, short3⟩
+          · have := full bad
+            rw [file', file] at this
+            simp only [List.length_append] at this ⊢
+            omega
     · intro s _ r has
       obtain ⟨other, ho, -⟩ := answer (length_byte_spec (Slice.len (alloc.vec.Vec.deref s)))
       simp only [text.Bounded4095.Insts.SavefilePassPart.pass, text.Bounded.as_bytes]
@@ -424,7 +411,7 @@ theorem LongText.same (t : text.Bounded 4095#usize) (fits : Fits 4095 t.val) :
       omega
     obtain ⟨n, hn, is⟩ := answer (into16 (core.convert.num.FromU16U8.from byte))
     have len : n.val = t.val.length := by rw [is, ← short]; simp
-    refine ⟨bytes ++ t.val, ?_, ?_⟩
+    refine ⟨bytes ++ t.val, by have := fits.1; simp only [List.length_append]; omega, ?_, ?_⟩
     · intro w short
       simp only [text.Bounded4095.Insts.SavefilePassPart.pass, text.Bounded.as_bytes]
       work_out
@@ -433,18 +420,19 @@ theorem LongText.same (t : text.Bounded 4095#usize) (fits : Fits 4095 t.val) :
       refine spec_bind (writes w short) ?_
       rintro ⟨result, byte', w'⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2
       | Ok u =>
-        obtain ⟨rfl, file, short'⟩ := h rfl
+        obtain ⟨rfl, file, short'⟩ := h.1 rfl
         work_out
         dsimp only at follows hn
         simp only [follows, ite_false]
         rw [hn]
         work_out
         refine spec_mono (bounded_writes t n fits len w' short') ?_
-        intro x h ok'
-        obtain ⟨its, file', short''⟩ := h ok'
+        rintro x ⟨h, full⟩
         dsimp only at file
+        refine ⟨fun ok' => ?_, full_next (r := .Ok ()) (fun _ => file) (fun h => absurd rfl h) fun h _ => full h⟩
+        obtain ⟨its, file', short''⟩ := h ok'
         exact ⟨its, by rw [file', file]; simp, short''⟩
     · intro s _ r has
       obtain ⟨other, ho, -⟩ := answer (length_byte_spec (Slice.len (alloc.vec.Vec.deref s)))
@@ -464,7 +452,7 @@ theorem LongText.same (t : text.Bounded 4095#usize) (fits : Fits 4095 t.val) :
       rintro x ⟨ok', its, after'⟩
       exact ⟨ok', its, by rw [List.length_append]; exact after.trans after'⟩
 
-theorem LongText.good : Good text.Bounded4095.Insts.SavefilePassPart (fun t => Fits 4095 t.val) Any :=
+theorem LongText.good : Good text.Bounded4095.Insts.SavefilePassPart (fun t => Fits 4095 t.val) Any fun _ => 4098 :=
   ⟨LongText.safe, LongText.same⟩
 
 end savefile

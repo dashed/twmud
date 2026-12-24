@@ -13,26 +13,61 @@ is, and the reader comes nearer to the end. -/
 def Safe {T : Type} (I : pass.Part T) (Valid : T → Prop) : Prop := ∀ t r, Valid t → r.Fine →
   I.pass reading t r ⦃ x => r.To x.2.2 ∧ (x.1 = .Ok () → Valid x.2.1 ∧ x.2.2.left < r.left) ⦄
 
-/-- It is written as these bytes, unless the file gets too long, and stays as it is. -/
+/-- It is written as these bytes, and stays as it is. Only if the file would get too long it is not. -/
 def Writes {T : Type} (I : pass.Part T) (t : T) (bytes : List U8) : Prop :=
-  ∀ w : write.Writer, w.file.val.length ≤ 16777216 → I.pass writing t w ⦃ x => x.1 = .Ok () →
-    x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧ x.2.2.file.val.length ≤ 16777216 ⦄
+  ∀ w : write.Writer, w.file.val.length ≤ 16777216 → I.pass writing t w ⦃ x => (x.1 = .Ok () →
+    x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧ x.2.2.file.val.length ≤ 16777216) ∧
+    (x.1 ≠ .Ok () → 16777216 < w.file.val.length + bytes.length) ⦄
+
+/-- Where it ends, as there is no room for what comes after these. -/
+macro "no_room" full:term : tactic => `(tactic| (
+  work_out
+  refine (spec_ok _).mpr ⟨by simp, fun _ => ?_⟩
+  have := $full (by simp)
+  try dsimp only at *
+  try simp only [List.length_append, List.length_singleton] at this ⊢
+  omega))
+@[inherit_doc tacticNo_room_]
+macro "no_room" full:term " as_in " files:Lean.Parser.Tactic.rwRule,+ : tactic => `(tactic| (
+  work_out
+  refine (spec_ok _).mpr ⟨by simp, fun _ => ?_⟩
+  have := $full (by simp)
+  try dsimp only at *
+  rw [$files,*] at this
+  simp only [List.length_append, List.length_singleton] at this ⊢
+  omega))
+
+/-- Where there was no room for what comes next, there is none for both. -/
+theorem full_next {r r' : core.result.Result Unit write.TooLong} {w p : write.Writer} {a b : List U8}
+    (file : r = .Ok () → p.file.val = w.file.val ++ a)
+    (full : r ≠ .Ok () → 16777216 < w.file.val.length + a.length)
+    (next : r' ≠ .Ok () → r = .Ok () → 16777216 < p.file.val.length + b.length) :
+    r' ≠ .Ok () → 16777216 < w.file.val.length + (a ++ b).length := by
+  intro h
+  rw [List.length_append]
+  by_cases before : r = .Ok ()
+  · have := next h before
+    rw [file before, List.length_append] at this
+    omega
+  · have := full before
+    omega
 
 /-- These bytes are read as `t`, when `s` is there before, and there is nothing to say of them. -/
 def Reads {T : Type} (I : pass.Part T) (s t : T) (bytes : List U8) : Prop :=
   ∀ r : read.Reader, r.Has bytes →
     I.pass reading s r ⦃ x => x.1 = .Ok () ∧ x.2.1 = t ∧ r.After bytes.length x.2.2 ⦄
 
-/-- What is written of `t` is read again, and makes `set s` of any `s` that is `From`. -/
-def Same {T : Type} (I : pass.Part T) (t : T) (set : T → T) (From : T → Prop) : Prop :=
-  ∃ bytes, Writes I t bytes ∧ ∀ s, From s → Reads I s (set s) bytes
+/-- What is written of `t`, at most so many bytes, is read again, and makes `set s` of any `s` that is
+`From`. -/
+def Same {T : Type} (I : pass.Part T) (t : T) (set : T → T) (From : T → Prop) (most : Nat) : Prop :=
+  ∃ bytes, bytes.length ≤ most ∧ Writes I t bytes ∧ ∀ s, From s → Reads I s (set s) bytes
 
 /-- Both of it. `set t` puts what `t` has in the place of what is there: all of it, unless this is only
 a part of the fields. -/
-structure Good {T : Type} (I : pass.Part T) (Valid From : T → Prop) (set : T → T → T := fun t _ => t) :
-    Prop where
+structure Good {T : Type} (I : pass.Part T) (Valid From : T → Prop) (most : T → Nat)
+    (set : T → T → T := fun t _ => t) : Prop where
   safe : Safe I Valid
-  same : ∀ t, Valid t → Same I t (set t) From
+  same : ∀ t, Valid t → Same I t (set t) From (most t)
 
 /-! ## One field after others -/
 
@@ -52,14 +87,15 @@ theorem then_safe {T : Type} {I : pass.Part T} {Valid : T → Prop} (h : Safe I 
 theorem then_writes {T : Type} {I : pass.Part T} {t : T} {bytes : List U8} (h : Writes I t bytes)
     (before : core.result.Result Unit write.TooLong) (called : Str) (w : write.Writer)
     (short : before = .Ok () → w.file.val.length ≤ 16777216) :
-    pass.then I writing before called t w ⦃ x => x.1 = .Ok () → before = .Ok () ∧
-      x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧ x.2.2.file.val.length ≤ 16777216 ⦄ := by
+    pass.then I writing before called t w ⦃ x => (x.1 = .Ok () → before = .Ok () ∧
+      x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧ x.2.2.file.val.length ≤ 16777216) ∧
+      (x.1 ≠ .Ok () → before = .Ok () → 16777216 < w.file.val.length + bytes.length) ⦄ := by
   unfold pass.then
   cases before with
   | Err e => simp
   | Ok u =>
     simp only [write.Writer.Insts.SavefilePassPassTooLongTuple.next, bind_ok]
-    exact spec_mono (h w (short rfl)) fun x hx is => ⟨by simp, hx is⟩
+    exact spec_mono (h w (short rfl)) fun x hx => ⟨fun is => ⟨by simp, hx.1 is⟩, fun is _ => hx.2 is⟩
 
 theorem then_reads {T : Type} {I : pass.Part T} {s t : T} {bytes : List U8} (h : Reads I s t bytes)
     (called : Str) (r : read.Reader) (has : r.Has bytes) :
@@ -94,16 +130,16 @@ theorem Safe.one {S A : Type} {F : pass.Part S} {IA : pass.Part A}
 
 theorem Same.one {S A : Type} {F : pass.Part S} {IA : pass.Part A}
     {a : S → A} {put : S → A → S} {n1 : Str} {t : S}
-    {From : S → Prop} {FromA : A → Prop}
+    {ma : Nat} {From : S → Prop} {FromA : A → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       ok (r1, (put s x1), p1))
-    (aSame : Same IA (a t) (fun _ => a t) FromA)
+    (aSame : Same IA (a t) (fun _ => a t) FromA ma)
     (has : ∀ s, From s → FromA (a s))
     (puts : put t (a t) = t) :
-    Same F t (fun s => put s (a t)) From := by
-  obtain ⟨b1, w1, g1⟩ := aSame
-  refine ⟨b1, ?_, ?_⟩
+    Same F t (fun s => put s (a t)) From (ma) := by
+  obtain ⟨b1, l1, w1, g1⟩ := aSame
+  refine ⟨b1, l1, ?_, ?_⟩
   · intro w0 short
     rw [is]
     refine spec_bind (then_writes w1 (.Ok ()) n1 w0 (fun _ => short)) ?_
@@ -111,9 +147,10 @@ theorem Same.one {S A : Type} {F : pass.Part S} {IA : pass.Part A}
     dsimp only at ok1 ⊢
     have all1 : r1 = .Ok () → (x1 = a t) ∧
         p1.file.val = w0.file.val ++ b1 ∧ p1.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨-, is1, file, short⟩ := ok1 h
+      obtain ⟨-, is1, file, short⟩ := ok1.1 h
       exact ⟨is1, file, short⟩
-    refine (spec_ok _).mpr fun h => ?_
+    have full1 := fun h => ok1.2 h rfl
+    refine (spec_ok _).mpr ⟨fun h => ?_, full1⟩
     obtain ⟨rfl, file, short⟩ := all1 h
     exact ⟨puts, file, short⟩
   · intro s from' r0 there
@@ -154,18 +191,18 @@ theorem Safe.two {S A B : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.
 
 theorem Same.two {S A B : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.Part B}
     {a : S → A} {b : S → B} {put : S → A → B → S} {n1 n2 : Str} {t : S}
-    {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop}
+    {ma mb : Nat} {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       let (r2, x2, p2) ← pass.then IB I r1 n2 (b s) p1
       ok (r2, (put s x1 x2), p2))
-    (aSame : Same IA (a t) (fun _ => a t) FromA) (bSame : Same IB (b t) (fun _ => b t) FromB)
+    (aSame : Same IA (a t) (fun _ => a t) FromA ma) (bSame : Same IB (b t) (fun _ => b t) FromB mb)
     (has : ∀ s, From s → FromA (a s) ∧ FromB (b s))
     (puts : put t (a t) (b t) = t) :
-    Same F t (fun s => put s (a t) (b t)) From := by
-  obtain ⟨b1, w1, g1⟩ := aSame
-  obtain ⟨b2, w2, g2⟩ := bSame
-  refine ⟨(b1 ++ b2), ?_, ?_⟩
+    Same F t (fun s => put s (a t) (b t)) From (ma + mb) := by
+  obtain ⟨b1, l1, w1, g1⟩ := aSame
+  obtain ⟨b2, l2, w2, g2⟩ := bSame
+  refine ⟨(b1 ++ b2), by simp only [List.length_append]; omega, ?_, ?_⟩
   · intro w0 short
     rw [is]
     refine spec_bind (then_writes w1 (.Ok ()) n1 w0 (fun _ => short)) ?_
@@ -173,17 +210,19 @@ theorem Same.two {S A B : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.
     dsimp only at ok1 ⊢
     have all1 : r1 = .Ok () → (x1 = a t) ∧
         p1.file.val = w0.file.val ++ b1 ∧ p1.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨-, is1, file, short⟩ := ok1 h
+      obtain ⟨-, is1, file, short⟩ := ok1.1 h
       exact ⟨is1, file, short⟩
+    have full1 := fun h => ok1.2 h rfl
     refine spec_bind (then_writes w2 r1 n2 p1 (fun h => (all1 h).2.2)) ?_
     rintro ⟨r2, x2, p2⟩ ok2
     dsimp only at ok2 ⊢
     have all2 : r2 = .Ok () → (x1 = a t ∧ x2 = b t) ∧
         p2.file.val = w0.file.val ++ (b1 ++ b2) ∧ p2.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is2, file, short⟩ := ok2 h
+      obtain ⟨before, is2, file, short⟩ := ok2.1 h
       obtain ⟨its, file', -⟩ := all1 before
       exact ⟨⟨its, is2⟩, by rw [file, file']; simp, short⟩
-    refine (spec_ok _).mpr fun h => ?_
+    have full2 := full_next (fun h => (all1 h).2.1) full1 ok2.2
+    refine (spec_ok _).mpr ⟨fun h => ?_, full2⟩
     obtain ⟨⟨rfl, rfl⟩, file, short⟩ := all2 h
     exact ⟨puts, file, short⟩
   · intro s from' r0 there
@@ -236,20 +275,20 @@ theorem Safe.three {S A B C : Type} {F : pass.Part S} {IA : pass.Part A} {IB : p
 
 theorem Same.three {S A B C : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.Part B} {IC : pass.Part C}
     {a : S → A} {b : S → B} {c : S → C} {put : S → A → B → C → S} {n1 n2 n3 : Str} {t : S}
-    {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop} {FromC : C → Prop}
+    {ma mb mc : Nat} {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop} {FromC : C → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       let (r2, x2, p2) ← pass.then IB I r1 n2 (b s) p1
       let (r3, x3, p3) ← pass.then IC I r2 n3 (c s) p2
       ok (r3, (put s x1 x2 x3), p3))
-    (aSame : Same IA (a t) (fun _ => a t) FromA) (bSame : Same IB (b t) (fun _ => b t) FromB) (cSame : Same IC (c t) (fun _ => c t) FromC)
+    (aSame : Same IA (a t) (fun _ => a t) FromA ma) (bSame : Same IB (b t) (fun _ => b t) FromB mb) (cSame : Same IC (c t) (fun _ => c t) FromC mc)
     (has : ∀ s, From s → FromA (a s) ∧ FromB (b s) ∧ FromC (c s))
     (puts : put t (a t) (b t) (c t) = t) :
-    Same F t (fun s => put s (a t) (b t) (c t)) From := by
-  obtain ⟨b1, w1, g1⟩ := aSame
-  obtain ⟨b2, w2, g2⟩ := bSame
-  obtain ⟨b3, w3, g3⟩ := cSame
-  refine ⟨((b1 ++ b2) ++ b3), ?_, ?_⟩
+    Same F t (fun s => put s (a t) (b t) (c t)) From (ma + mb + mc) := by
+  obtain ⟨b1, l1, w1, g1⟩ := aSame
+  obtain ⟨b2, l2, w2, g2⟩ := bSame
+  obtain ⟨b3, l3, w3, g3⟩ := cSame
+  refine ⟨((b1 ++ b2) ++ b3), by simp only [List.length_append]; omega, ?_, ?_⟩
   · intro w0 short
     rw [is]
     refine spec_bind (then_writes w1 (.Ok ()) n1 w0 (fun _ => short)) ?_
@@ -257,25 +296,28 @@ theorem Same.three {S A B C : Type} {F : pass.Part S} {IA : pass.Part A} {IB : p
     dsimp only at ok1 ⊢
     have all1 : r1 = .Ok () → (x1 = a t) ∧
         p1.file.val = w0.file.val ++ b1 ∧ p1.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨-, is1, file, short⟩ := ok1 h
+      obtain ⟨-, is1, file, short⟩ := ok1.1 h
       exact ⟨is1, file, short⟩
+    have full1 := fun h => ok1.2 h rfl
     refine spec_bind (then_writes w2 r1 n2 p1 (fun h => (all1 h).2.2)) ?_
     rintro ⟨r2, x2, p2⟩ ok2
     dsimp only at ok2 ⊢
     have all2 : r2 = .Ok () → (x1 = a t ∧ x2 = b t) ∧
         p2.file.val = w0.file.val ++ (b1 ++ b2) ∧ p2.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is2, file, short⟩ := ok2 h
+      obtain ⟨before, is2, file, short⟩ := ok2.1 h
       obtain ⟨its, file', -⟩ := all1 before
       exact ⟨⟨its, is2⟩, by rw [file, file']; simp, short⟩
+    have full2 := full_next (fun h => (all1 h).2.1) full1 ok2.2
     refine spec_bind (then_writes w3 r2 n3 p2 (fun h => (all2 h).2.2)) ?_
     rintro ⟨r3, x3, p3⟩ ok3
     dsimp only at ok3 ⊢
     have all3 : r3 = .Ok () → (x1 = a t ∧ x2 = b t ∧ x3 = c t) ∧
         p3.file.val = w0.file.val ++ ((b1 ++ b2) ++ b3) ∧ p3.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is3, file, short⟩ := ok3 h
+      obtain ⟨before, is3, file, short⟩ := ok3.1 h
       obtain ⟨its, file', -⟩ := all2 before
       exact ⟨⟨its.1, its.2, is3⟩, by rw [file, file']; simp, short⟩
-    refine (spec_ok _).mpr fun h => ?_
+    have full3 := full_next (fun h => (all2 h).2.1) full2 ok3.2
+    refine (spec_ok _).mpr ⟨fun h => ?_, full3⟩
     obtain ⟨⟨rfl, rfl, rfl⟩, file, short⟩ := all3 h
     exact ⟨puts, file, short⟩
   · intro s from' r0 there
@@ -340,22 +382,22 @@ theorem Safe.four {S A B C D : Type} {F : pass.Part S} {IA : pass.Part A} {IB : 
 
 theorem Same.four {S A B C D : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.Part B} {IC : pass.Part C} {ID : pass.Part D}
     {a : S → A} {b : S → B} {c : S → C} {d : S → D} {put : S → A → B → C → D → S} {n1 n2 n3 n4 : Str} {t : S}
-    {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop} {FromC : C → Prop} {FromD : D → Prop}
+    {ma mb mc md : Nat} {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop} {FromC : C → Prop} {FromD : D → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       let (r2, x2, p2) ← pass.then IB I r1 n2 (b s) p1
       let (r3, x3, p3) ← pass.then IC I r2 n3 (c s) p2
       let (r4, x4, p4) ← pass.then ID I r3 n4 (d s) p3
       ok (r4, (put s x1 x2 x3 x4), p4))
-    (aSame : Same IA (a t) (fun _ => a t) FromA) (bSame : Same IB (b t) (fun _ => b t) FromB) (cSame : Same IC (c t) (fun _ => c t) FromC) (dSame : Same ID (d t) (fun _ => d t) FromD)
+    (aSame : Same IA (a t) (fun _ => a t) FromA ma) (bSame : Same IB (b t) (fun _ => b t) FromB mb) (cSame : Same IC (c t) (fun _ => c t) FromC mc) (dSame : Same ID (d t) (fun _ => d t) FromD md)
     (has : ∀ s, From s → FromA (a s) ∧ FromB (b s) ∧ FromC (c s) ∧ FromD (d s))
     (puts : put t (a t) (b t) (c t) (d t) = t) :
-    Same F t (fun s => put s (a t) (b t) (c t) (d t)) From := by
-  obtain ⟨b1, w1, g1⟩ := aSame
-  obtain ⟨b2, w2, g2⟩ := bSame
-  obtain ⟨b3, w3, g3⟩ := cSame
-  obtain ⟨b4, w4, g4⟩ := dSame
-  refine ⟨(((b1 ++ b2) ++ b3) ++ b4), ?_, ?_⟩
+    Same F t (fun s => put s (a t) (b t) (c t) (d t)) From (ma + mb + mc + md) := by
+  obtain ⟨b1, l1, w1, g1⟩ := aSame
+  obtain ⟨b2, l2, w2, g2⟩ := bSame
+  obtain ⟨b3, l3, w3, g3⟩ := cSame
+  obtain ⟨b4, l4, w4, g4⟩ := dSame
+  refine ⟨(((b1 ++ b2) ++ b3) ++ b4), by simp only [List.length_append]; omega, ?_, ?_⟩
   · intro w0 short
     rw [is]
     refine spec_bind (then_writes w1 (.Ok ()) n1 w0 (fun _ => short)) ?_
@@ -363,33 +405,37 @@ theorem Same.four {S A B C D : Type} {F : pass.Part S} {IA : pass.Part A} {IB : 
     dsimp only at ok1 ⊢
     have all1 : r1 = .Ok () → (x1 = a t) ∧
         p1.file.val = w0.file.val ++ b1 ∧ p1.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨-, is1, file, short⟩ := ok1 h
+      obtain ⟨-, is1, file, short⟩ := ok1.1 h
       exact ⟨is1, file, short⟩
+    have full1 := fun h => ok1.2 h rfl
     refine spec_bind (then_writes w2 r1 n2 p1 (fun h => (all1 h).2.2)) ?_
     rintro ⟨r2, x2, p2⟩ ok2
     dsimp only at ok2 ⊢
     have all2 : r2 = .Ok () → (x1 = a t ∧ x2 = b t) ∧
         p2.file.val = w0.file.val ++ (b1 ++ b2) ∧ p2.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is2, file, short⟩ := ok2 h
+      obtain ⟨before, is2, file, short⟩ := ok2.1 h
       obtain ⟨its, file', -⟩ := all1 before
       exact ⟨⟨its, is2⟩, by rw [file, file']; simp, short⟩
+    have full2 := full_next (fun h => (all1 h).2.1) full1 ok2.2
     refine spec_bind (then_writes w3 r2 n3 p2 (fun h => (all2 h).2.2)) ?_
     rintro ⟨r3, x3, p3⟩ ok3
     dsimp only at ok3 ⊢
     have all3 : r3 = .Ok () → (x1 = a t ∧ x2 = b t ∧ x3 = c t) ∧
         p3.file.val = w0.file.val ++ ((b1 ++ b2) ++ b3) ∧ p3.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is3, file, short⟩ := ok3 h
+      obtain ⟨before, is3, file, short⟩ := ok3.1 h
       obtain ⟨its, file', -⟩ := all2 before
       exact ⟨⟨its.1, its.2, is3⟩, by rw [file, file']; simp, short⟩
+    have full3 := full_next (fun h => (all2 h).2.1) full2 ok3.2
     refine spec_bind (then_writes w4 r3 n4 p3 (fun h => (all3 h).2.2)) ?_
     rintro ⟨r4, x4, p4⟩ ok4
     dsimp only at ok4 ⊢
     have all4 : r4 = .Ok () → (x1 = a t ∧ x2 = b t ∧ x3 = c t ∧ x4 = d t) ∧
         p4.file.val = w0.file.val ++ (((b1 ++ b2) ++ b3) ++ b4) ∧ p4.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is4, file, short⟩ := ok4 h
+      obtain ⟨before, is4, file, short⟩ := ok4.1 h
       obtain ⟨its, file', -⟩ := all3 before
       exact ⟨⟨its.1, its.2.1, its.2.2, is4⟩, by rw [file, file']; simp, short⟩
-    refine (spec_ok _).mpr fun h => ?_
+    have full4 := full_next (fun h => (all3 h).2.1) full3 ok4.2
+    refine (spec_ok _).mpr ⟨fun h => ?_, full4⟩
     obtain ⟨⟨rfl, rfl, rfl, rfl⟩, file, short⟩ := all4 h
     exact ⟨puts, file, short⟩
   · intro s from' r0 there
@@ -468,7 +514,7 @@ theorem Safe.more {S A B C D : Type} {F : pass.Part S} {More : pass.Part S} {IA 
 
 theorem Same.more {S A B C D : Type} {F : pass.Part S} {More : pass.Part S} {IA : pass.Part A} {IB : pass.Part B} {IC : pass.Part C} {ID : pass.Part D}
     {a : S → A} {b : S → B} {c : S → C} {d : S → D} {put : S → A → B → C → D → S} {n1 n2 n3 n4 : Str} {t : S}
-    {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop} {FromC : C → Prop} {FromD : D → Prop} {FromMore : S → Prop} {set : S → S}
+    {ma mb mc md mm : Nat} {From : S → Prop} {FromA : A → Prop} {FromB : B → Prop} {FromC : C → Prop} {FromD : D → Prop} {FromMore : S → Prop} {set : S → S}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       let (r2, x2, p2) ← pass.then IB I r1 n2 (b s) p1
@@ -477,16 +523,16 @@ theorem Same.more {S A B C D : Type} {F : pass.Part S} {More : pass.Part S} {IA 
       match r4 with
       | .Ok _ => More.pass I (put s x1 x2 x3 x4) p4
       | .Err _ => ok (r4, (put s x1 x2 x3 x4), p4))
-    (aSame : Same IA (a t) (fun _ => a t) FromA) (bSame : Same IB (b t) (fun _ => b t) FromB) (cSame : Same IC (c t) (fun _ => c t) FromC) (dSame : Same ID (d t) (fun _ => d t) FromD) (rest : Same More t set FromMore)
+    (aSame : Same IA (a t) (fun _ => a t) FromA ma) (bSame : Same IB (b t) (fun _ => b t) FromB mb) (cSame : Same IC (c t) (fun _ => c t) FromC mc) (dSame : Same ID (d t) (fun _ => d t) FromD md) (rest : Same More t set FromMore mm)
     (has : ∀ s, From s → FromA (a s) ∧ FromB (b s) ∧ FromC (c s) ∧ FromD (d s) ∧ FromMore (put s (a t) (b t) (c t) (d t)))
     (puts : put t (a t) (b t) (c t) (d t) = t) :
-    Same F t (fun s => set (put s (a t) (b t) (c t) (d t))) From := by
-  obtain ⟨b1, w1, g1⟩ := aSame
-  obtain ⟨b2, w2, g2⟩ := bSame
-  obtain ⟨b3, w3, g3⟩ := cSame
-  obtain ⟨b4, w4, g4⟩ := dSame
-  obtain ⟨more, w, g⟩ := rest
-  refine ⟨((((b1 ++ b2) ++ b3) ++ b4) ++ more), ?_, ?_⟩
+    Same F t (fun s => set (put s (a t) (b t) (c t) (d t))) From (ma + mb + mc + md + mm) := by
+  obtain ⟨b1, l1, w1, g1⟩ := aSame
+  obtain ⟨b2, l2, w2, g2⟩ := bSame
+  obtain ⟨b3, l3, w3, g3⟩ := cSame
+  obtain ⟨b4, l4, w4, g4⟩ := dSame
+  obtain ⟨more, l, w, g⟩ := rest
+  refine ⟨((((b1 ++ b2) ++ b3) ++ b4) ++ more), by simp only [List.length_append]; omega, ?_, ?_⟩
   · intro w0 short
     rw [is]
     refine spec_bind (then_writes w1 (.Ok ()) n1 w0 (fun _ => short)) ?_
@@ -494,40 +540,49 @@ theorem Same.more {S A B C D : Type} {F : pass.Part S} {More : pass.Part S} {IA 
     dsimp only at ok1 ⊢
     have all1 : r1 = .Ok () → (x1 = a t) ∧
         p1.file.val = w0.file.val ++ b1 ∧ p1.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨-, is1, file, short⟩ := ok1 h
+      obtain ⟨-, is1, file, short⟩ := ok1.1 h
       exact ⟨is1, file, short⟩
+    have full1 := fun h => ok1.2 h rfl
     refine spec_bind (then_writes w2 r1 n2 p1 (fun h => (all1 h).2.2)) ?_
     rintro ⟨r2, x2, p2⟩ ok2
     dsimp only at ok2 ⊢
     have all2 : r2 = .Ok () → (x1 = a t ∧ x2 = b t) ∧
         p2.file.val = w0.file.val ++ (b1 ++ b2) ∧ p2.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is2, file, short⟩ := ok2 h
+      obtain ⟨before, is2, file, short⟩ := ok2.1 h
       obtain ⟨its, file', -⟩ := all1 before
       exact ⟨⟨its, is2⟩, by rw [file, file']; simp, short⟩
+    have full2 := full_next (fun h => (all1 h).2.1) full1 ok2.2
     refine spec_bind (then_writes w3 r2 n3 p2 (fun h => (all2 h).2.2)) ?_
     rintro ⟨r3, x3, p3⟩ ok3
     dsimp only at ok3 ⊢
     have all3 : r3 = .Ok () → (x1 = a t ∧ x2 = b t ∧ x3 = c t) ∧
         p3.file.val = w0.file.val ++ ((b1 ++ b2) ++ b3) ∧ p3.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is3, file, short⟩ := ok3 h
+      obtain ⟨before, is3, file, short⟩ := ok3.1 h
       obtain ⟨its, file', -⟩ := all2 before
       exact ⟨⟨its.1, its.2, is3⟩, by rw [file, file']; simp, short⟩
+    have full3 := full_next (fun h => (all2 h).2.1) full2 ok3.2
     refine spec_bind (then_writes w4 r3 n4 p3 (fun h => (all3 h).2.2)) ?_
     rintro ⟨r4, x4, p4⟩ ok4
     dsimp only at ok4 ⊢
     have all4 : r4 = .Ok () → (x1 = a t ∧ x2 = b t ∧ x3 = c t ∧ x4 = d t) ∧
         p4.file.val = w0.file.val ++ (((b1 ++ b2) ++ b3) ++ b4) ∧ p4.file.val.length ≤ 16777216 := fun h => by
-      obtain ⟨before, is4, file, short⟩ := ok4 h
+      obtain ⟨before, is4, file, short⟩ := ok4.1 h
       obtain ⟨its, file', -⟩ := all3 before
       exact ⟨⟨its.1, its.2.1, its.2.2, is4⟩, by rw [file, file']; simp, short⟩
+    have full4 := full_next (fun h => (all3 h).2.1) full3 ok4.2
     cases r4 with
-    | Err e => simp
+    | Err e =>
+      refine (spec_ok _).mpr ⟨by simp, fun _ => ?_⟩
+      have := full4 (by simp)
+      rw [List.length_append]
+      omega
     | Ok u =>
       obtain ⟨⟨rfl, rfl, rfl, rfl⟩, file, short⟩ := all4 rfl
       change More.pass writing (put t (a t) (b t) (c t) (d t)) p4 ⦃ _ ⦄
       rw [puts]
       refine spec_mono (w p4 short) ?_
-      rintro x ok' h
+      rintro x ⟨ok', full'⟩
+      refine ⟨fun h => ?_, full_next (r := .Ok ()) (fun _ => file) (fun h => absurd rfl h) fun h _ => full' h⟩
       obtain ⟨its, file', short'⟩ := ok' h
       exact ⟨its, by rw [file', file]; simp, short'⟩
   · intro s from' r0 there
@@ -566,68 +621,81 @@ theorem Same.more {S A B C D : Type} {F : pass.Part S} {More : pass.Part S} {IA 
 /-- What is `Valid` in a record is so in each field, and the other way round. -/
 macro "each_field" : tactic => `(tactic| (intros; first | assumption | rfl | simp_all [Any]))
 
-/-- What is put can be said in another way. -/
-theorem Good.as {T : Type} {I : pass.Part T} {Valid From : T → Prop} {set set' : T → T → T}
-    (h : Good I Valid From set) (is : ∀ t s, set t s = set' t s) : Good I Valid From set' := by
+/-- And whatever has fewer bytes than something has fewer than more. -/
+macro "few_bytes" : tactic => `(tactic| (intros; (try dsimp only); first | omega | (simp; done) | (simp; omega) | exact Nat.le_refl _))
+
+theorem Same.mono {T : Type} {I : pass.Part T} {t : T} {set : T → T} {From : T → Prop} {m m' : Nat}
+    (h : Same I t set From m) (few : m ≤ m') : Same I t set From m' := by
+  obtain ⟨bytes, most, h⟩ := h
+  exact ⟨bytes, Nat.le_trans most few, h⟩
+
+/-- What is put, and how long it is, can be said in another way. -/
+theorem Good.as {T : Type} {I : pass.Part T} {Valid From : T → Prop} {m m' : T → Nat} {set set' : T → T → T}
+    (h : Good I Valid From m set) (is : ∀ t s, set t s = set' t s) (few : ∀ t, m t ≤ m' t := by few_bytes) :
+    Good I Valid From m' set' := by
   obtain rfl : set = set' := by funext t s; exact is t s
-  exact h
+  exact ⟨h.safe, fun t v => (h.same t v).mono (few t)⟩
 
 /-- Of a record all fields are put. -/
-theorem Good.whole {T : Type} {I : pass.Part T} {Valid From : T → Prop} {set : T → T → T}
-    (h : Good I Valid From set) (all : ∀ t s, set t s = t := by each_field) : Good I Valid From := by
-  obtain rfl : set = fun t _ => t := by funext t s; exact all t s
-  exact h
+theorem Good.whole {T : Type} {I : pass.Part T} {Valid From : T → Prop} {m m' : T → Nat} {set : T → T → T}
+    (h : Good I Valid From m set) (all : ∀ t s, set t s = t := by each_field)
+    (few : ∀ t, m t ≤ m' t := by few_bytes) : Good I Valid From m' :=
+  h.as all few
 
 theorem Good.one {S A : Type} {F : pass.Part S} {IA : pass.Part A}
     {a : S → A} {put : S → A → S} {n1 : Str}
+    {ma : A → Nat}
     {V From : S → Prop} {VA FromA : A → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       ok (r1, (put s x1), p1))
-    (aGood : Good IA VA FromA)
+    (aGood : Good IA VA FromA ma)
     (has : ∀ s, V s → VA (a s) := by each_field)
     (puts : ∀ s x1, V s → VA x1 → V (put s x1) := by each_field)
     (starts : ∀ s, From s → FromA (a s) := by each_field)
     (again : ∀ t, put t (a t) = t := by each_field) :
-    Good F V From (fun (t s : S) => put s (a t)) :=
+    Good F V From (fun t => ma (a t)) (fun (t s : S) => put s (a t)) :=
   ⟨.one is aGood.safe has puts, fun t v =>
     .one is (aGood.same _ (has t v)) starts (again t)⟩
 
 theorem Good.two {S A B : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.Part B}
     {a : S → A} {b : S → B} {put : S → A → B → S} {n1 n2 : Str}
+    {ma : A → Nat} {mb : B → Nat}
     {V From : S → Prop} {VA FromA : A → Prop} {VB FromB : B → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       let (r2, x2, p2) ← pass.then IB I r1 n2 (b s) p1
       ok (r2, (put s x1 x2), p2))
-    (aGood : Good IA VA FromA) (bGood : Good IB VB FromB)
+    (aGood : Good IA VA FromA ma) (bGood : Good IB VB FromB mb)
     (has : ∀ s, V s → VA (a s) ∧ VB (b s) := by each_field)
     (puts : ∀ s x1 x2, V s → VA x1 → VB x2 → V (put s x1 x2) := by each_field)
     (starts : ∀ s, From s → FromA (a s) ∧ FromB (b s) := by each_field)
     (again : ∀ t, put t (a t) (b t) = t := by each_field) :
-    Good F V From (fun (t s : S) => put s (a t) (b t)) :=
+    Good F V From (fun t => ma (a t) + mb (b t)) (fun (t s : S) => put s (a t) (b t)) :=
   ⟨.two is aGood.safe bGood.safe has puts, fun t v =>
     .two is (aGood.same _ (has t v).1) (bGood.same _ (has t v).2) starts (again t)⟩
 
 theorem Good.three {S A B C : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.Part B} {IC : pass.Part C}
     {a : S → A} {b : S → B} {c : S → C} {put : S → A → B → C → S} {n1 n2 n3 : Str}
+    {ma : A → Nat} {mb : B → Nat} {mc : C → Nat}
     {V From : S → Prop} {VA FromA : A → Prop} {VB FromB : B → Prop} {VC FromC : C → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
       let (r2, x2, p2) ← pass.then IB I r1 n2 (b s) p1
       let (r3, x3, p3) ← pass.then IC I r2 n3 (c s) p2
       ok (r3, (put s x1 x2 x3), p3))
-    (aGood : Good IA VA FromA) (bGood : Good IB VB FromB) (cGood : Good IC VC FromC)
+    (aGood : Good IA VA FromA ma) (bGood : Good IB VB FromB mb) (cGood : Good IC VC FromC mc)
     (has : ∀ s, V s → VA (a s) ∧ VB (b s) ∧ VC (c s) := by each_field)
     (puts : ∀ s x1 x2 x3, V s → VA x1 → VB x2 → VC x3 → V (put s x1 x2 x3) := by each_field)
     (starts : ∀ s, From s → FromA (a s) ∧ FromB (b s) ∧ FromC (c s) := by each_field)
     (again : ∀ t, put t (a t) (b t) (c t) = t := by each_field) :
-    Good F V From (fun (t s : S) => put s (a t) (b t) (c t)) :=
+    Good F V From (fun t => ma (a t) + mb (b t) + mc (c t)) (fun (t s : S) => put s (a t) (b t) (c t)) :=
   ⟨.three is aGood.safe bGood.safe cGood.safe has puts, fun t v =>
     .three is (aGood.same _ (has t v).1) (bGood.same _ (has t v).2.1) (cGood.same _ (has t v).2.2) starts (again t)⟩
 
 theorem Good.four {S A B C D : Type} {F : pass.Part S} {IA : pass.Part A} {IB : pass.Part B} {IC : pass.Part C} {ID : pass.Part D}
     {a : S → A} {b : S → B} {c : S → C} {d : S → D} {put : S → A → B → C → D → S} {n1 n2 n3 n4 : Str}
+    {ma : A → Nat} {mb : B → Nat} {mc : C → Nat} {md : D → Nat}
     {V From : S → Prop} {VA FromA : A → Prop} {VB FromB : B → Prop} {VC FromC : C → Prop} {VD FromD : D → Prop}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
@@ -635,17 +703,18 @@ theorem Good.four {S A B C D : Type} {F : pass.Part S} {IA : pass.Part A} {IB : 
       let (r3, x3, p3) ← pass.then IC I r2 n3 (c s) p2
       let (r4, x4, p4) ← pass.then ID I r3 n4 (d s) p3
       ok (r4, (put s x1 x2 x3 x4), p4))
-    (aGood : Good IA VA FromA) (bGood : Good IB VB FromB) (cGood : Good IC VC FromC) (dGood : Good ID VD FromD)
+    (aGood : Good IA VA FromA ma) (bGood : Good IB VB FromB mb) (cGood : Good IC VC FromC mc) (dGood : Good ID VD FromD md)
     (has : ∀ s, V s → VA (a s) ∧ VB (b s) ∧ VC (c s) ∧ VD (d s) := by each_field)
     (puts : ∀ s x1 x2 x3 x4, V s → VA x1 → VB x2 → VC x3 → VD x4 → V (put s x1 x2 x3 x4) := by each_field)
     (starts : ∀ s, From s → FromA (a s) ∧ FromB (b s) ∧ FromC (c s) ∧ FromD (d s) := by each_field)
     (again : ∀ t, put t (a t) (b t) (c t) (d t) = t := by each_field) :
-    Good F V From (fun (t s : S) => put s (a t) (b t) (c t) (d t)) :=
+    Good F V From (fun t => ma (a t) + mb (b t) + mc (c t) + md (d t)) (fun (t s : S) => put s (a t) (b t) (c t) (d t)) :=
   ⟨.four is aGood.safe bGood.safe cGood.safe dGood.safe has puts, fun t v =>
     .four is (aGood.same _ (has t v).1) (bGood.same _ (has t v).2.1) (cGood.same _ (has t v).2.2.1) (dGood.same _ (has t v).2.2.2) starts (again t)⟩
 
 theorem Good.more {S A B C D : Type} {F More : pass.Part S} {IA : pass.Part A} {IB : pass.Part B} {IC : pass.Part C} {ID : pass.Part D}
     {a : S → A} {b : S → B} {c : S → C} {d : S → D} {put : S → A → B → C → D → S} {n1 n2 n3 n4 : Str}
+    {ma : A → Nat} {mb : B → Nat} {mc : C → Nat} {md : D → Nat} {mm : S → Nat}
     {V From FromMore : S → Prop} {VA FromA : A → Prop} {VB FromB : B → Prop} {VC FromC : C → Prop} {VD FromD : D → Prop} {set : S → S → S}
     (is : ∀ {P Stop Mark : Type} (I : pass.Pass P Stop Mark) s p, F.pass I s p = do
       let (r1, x1, p1) ← pass.then IA I (.Ok ()) n1 (a s) p
@@ -655,12 +724,12 @@ theorem Good.more {S A B C D : Type} {F More : pass.Part S} {IA : pass.Part A} {
       match r4 with
       | .Ok _ => More.pass I (put s x1 x2 x3 x4) p4
       | .Err _ => ok (r4, (put s x1 x2 x3 x4), p4))
-    (aGood : Good IA VA FromA) (bGood : Good IB VB FromB) (cGood : Good IC VC FromC) (dGood : Good ID VD FromD) (rest : Good More V FromMore set)
+    (aGood : Good IA VA FromA ma) (bGood : Good IB VB FromB mb) (cGood : Good IC VC FromC mc) (dGood : Good ID VD FromD md) (rest : Good More V FromMore mm set)
     (has : ∀ s, V s → VA (a s) ∧ VB (b s) ∧ VC (c s) ∧ VD (d s) := by each_field)
     (puts : ∀ s x1 x2 x3 x4, V s → VA x1 → VB x2 → VC x3 → VD x4 → V (put s x1 x2 x3 x4) := by each_field)
     (starts : ∀ t s : S, From s → FromA (a s) ∧ FromB (b s) ∧ FromC (c s) ∧ FromD (d s) ∧ FromMore (put s (a t) (b t) (c t) (d t)) := by each_field)
     (again : ∀ t, put t (a t) (b t) (c t) (d t) = t := by each_field) :
-    Good F V From (fun (t s : S) => set t (put s (a t) (b t) (c t) (d t))) :=
+    Good F V From (fun t => ma (a t) + mb (b t) + mc (c t) + md (d t) + mm t) (fun (t s : S) => set t (put s (a t) (b t) (c t) (d t))) :=
   ⟨.more is aGood.safe bGood.safe cGood.safe dGood.safe rest.safe has puts, fun t v =>
     .more is (aGood.same _ (has t v).1) (bGood.same _ (has t v).2.1) (cGood.same _ (has t v).2.2.1) (dGood.same _ (has t v).2.2.2) (rest.same t v) (starts t) (again t)⟩
 

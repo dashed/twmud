@@ -6,9 +6,6 @@ that says how many rounds this takes: each round takes something of the file. -/
 
 namespace savefile
 
-/-- No file has more. -/
-def Effects.Valid (t : record.Effects) : Prop := t.val.length ≤ 2 ^ 31
-
 theorem Effect.default : ∃ d, record.Effect.Insts.CoreDefaultDefault.default = ok d := by
   unfold record.Effect.Insts.CoreDefaultDefault.default
   exact ⟨_, rfl⟩
@@ -72,6 +69,7 @@ theorem Effects.safe : Safe record.Effects.Insts.SavefilePassPart Effects.Valid 
         | true =>
           simp only [ite_true] at rest
           have room : r.left ≤ 2 ^ 31 := fine
+          have enough : 4294967295 ≤ Usize.max := by scalar_tac
           work_out
           simp only [ite_true]
           refine spec_bind (Effects.one_safe t' n r' rest.1 valid' (near.fine fine)) ?_
@@ -108,25 +106,27 @@ theorem Effects.safe : Safe record.Effects.Insts.SavefilePassPart Effects.Valid 
 
 /-- With one more: a 1, and what it is. -/
 theorem Effects.one_same (t : record.Effects) (n : Usize) (small : n.val < t.val.length) : ∃ bytes,
+    bytes.length ≤ 14 ∧
     (∀ w : write.Writer, w.file.val.length ≤ 16777216 → record.Effects.pass_if_any writing t n w ⦃ x =>
-      ∀ more, x.1 = .Ok more → more = true ∧ x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧
-        x.2.2.file.val.length ≤ 16777216 ⦄) ∧
+      (∀ more, x.1 = .Ok more → more = true ∧ x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧
+        x.2.2.file.val.length ≤ 16777216) ∧
+      ((∀ more, x.1 ≠ .Ok more) → 16777216 < w.file.val.length + bytes.length) ⦄) ∧
     ∀ now later : record.Effects, now.val = t.val.take n.val → later.val = t.val.take (n.val + 1) →
       ∀ r : read.Reader, r.Has bytes → record.Effects.pass_if_any reading now n r ⦃ x =>
         x.1 = .Ok true ∧ x.2.1 = later ∧ r.After bytes.length x.2.2 ⦄ := by
   obtain ⟨d, default⟩ := Effect.default
-  obtain ⟨one, writes, reads⟩ := Bool.same true
-  obtain ⟨bytes, puts, gets⟩ := nth_same Effect.good default trivial t n small trivial
-  refine ⟨one ++ bytes, fun w short => ?_, fun now later is is' r has => ?_⟩
+  obtain ⟨one, few1, writes, reads⟩ := Bool.same true
+  obtain ⟨bytes, few2, puts, gets⟩ := nth_same Effect.good default trivial t n small trivial
+  refine ⟨one ++ bytes, by simp only [List.length_append]; omega, fun w short => ?_, fun now later is is' r has => ?_⟩
   · unfold record.Effects.pass_if_any
     have : decide (n < alloc.vec.Vec.len t) = true := by simp; scalar_tac
     simp only [this]
     refine spec_bind (writes w short) ?_
     rintro ⟨result, any, w'⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨its, file, short'⟩ := h rfl
+      obtain ⟨its, file, short'⟩ := h.1 rfl
       dsimp only at its file short'
       subst its
       work_out
@@ -134,13 +134,13 @@ theorem Effects.one_same (t : record.Effects) (n : Usize) (small : n.val < t.val
       refine spec_bind (puts w' short') ?_
       rintro ⟨result, t', w''⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2 as_in file
       | Ok u =>
-        obtain ⟨its, file', short''⟩ := h rfl
+        obtain ⟨its, file', short''⟩ := h.1 rfl
         dsimp only at its file' short''
         subst its
         work_out
-        refine (spec_ok _).mpr fun more h => ?_
+        refine (spec_ok _).mpr ⟨fun more h => ?_, fun h => absurd rfl (h true)⟩
         injection h with h
         exact ⟨h.symm, rfl, by rw [file', file]; simp, short''⟩
   · unfold record.Effects.pass_if_any
@@ -159,27 +159,29 @@ theorem Effects.one_same (t : record.Effects) (n : Usize) (small : n.val < t.val
 
 /-- After the last: a 0. -/
 theorem Effects.end_same (t : record.Effects) (n : Usize) (last : n.val = t.val.length) : ∃ bytes,
+    bytes.length ≤ 1 ∧
     (∀ w : write.Writer, w.file.val.length ≤ 16777216 → record.Effects.pass_if_any writing t n w ⦃ x =>
-      ∀ more, x.1 = .Ok more → more = false ∧ x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧
-        x.2.2.file.val.length ≤ 16777216 ⦄) ∧
+      (∀ more, x.1 = .Ok more → more = false ∧ x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧
+        x.2.2.file.val.length ≤ 16777216) ∧
+      ((∀ more, x.1 ≠ .Ok more) → 16777216 < w.file.val.length + bytes.length) ⦄) ∧
     ∀ r : read.Reader, r.Has bytes → record.Effects.pass_if_any reading t n r ⦃ x =>
         x.1 = .Ok false ∧ x.2.1 = t ∧ r.After bytes.length x.2.2 ⦄ := by
-  obtain ⟨bytes, writes, reads⟩ := Bool.same false
-  refine ⟨bytes, fun w short => ?_, fun r has => ?_⟩
+  obtain ⟨bytes, few, writes, reads⟩ := Bool.same false
+  refine ⟨bytes, few, fun w short => ?_, fun r has => ?_⟩
   · unfold record.Effects.pass_if_any
     have : decide (n < alloc.vec.Vec.len t) = false := by simp; scalar_tac
     simp only [this]
     refine spec_bind (writes w short) ?_
     rintro ⟨result, any, w'⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨its, file, short'⟩ := h rfl
+      obtain ⟨its, file, short'⟩ := h.1 rfl
       dsimp only at its file short'
       subst its
       work_out
       simp only [Bool.false_eq_true, ite_false]
-      refine (spec_ok _).mpr fun more h => ?_
+      refine (spec_ok _).mpr ⟨fun more h => ?_, fun h => absurd rfl (h false)⟩
       injection h with h
       exact ⟨h.symm, rfl, file, short'⟩
   · unfold record.Effects.pass_if_any
@@ -192,12 +194,14 @@ theorem Effects.end_same (t : record.Effects) (n : Usize) (last : n.val = t.val.
     exact (spec_ok _).mpr ⟨rfl, rfl, after⟩
 
 theorem Effects.same (t : record.Effects) (valid : Effects.Valid t) :
-    Same record.Effects.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = []) := by
-  have most : t.val.length ≤ 2 ^ 31 := valid
-  have some : ∀ n : Nat, ∃ bytes, ∀ m : Usize, m.val = n → m.val < t.val.length →
+    Same record.Effects.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = [])
+      (14 * t.val.length + 1) := by
+  have most : t.val.length < Usize.max := valid
+  have some : ∀ n : Nat, ∃ bytes, bytes.length ≤ 14 ∧ ∀ m : Usize, m.val = n → m.val < t.val.length →
       (∀ w : write.Writer, w.file.val.length ≤ 16777216 → record.Effects.pass_if_any writing t m w ⦃ x =>
-        ∀ more, x.1 = .Ok more → more = true ∧ x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧
-          x.2.2.file.val.length ≤ 16777216 ⦄) ∧
+        (∀ more, x.1 = .Ok more → more = true ∧ x.2.1 = t ∧ x.2.2.file.val = w.file.val ++ bytes ∧
+          x.2.2.file.val.length ≤ 16777216) ∧
+        ((∀ more, x.1 ≠ .Ok more) → 16777216 < w.file.val.length + bytes.length) ⦄) ∧
       ∀ now later : record.Effects, now.val = t.val.take n → later.val = t.val.take (n + 1) →
         ∀ r : read.Reader, r.Has bytes → record.Effects.pass_if_any reading now m r ⦃ x =>
           x.1 = .Ok true ∧ x.2.1 = later ∧ r.After bytes.length x.2.2 ⦄ := by
@@ -206,45 +210,56 @@ theorem Effects.same (t : record.Effects) (valid : Effects.Valid t) :
     · obtain ⟨m, hm⟩ : ∃ m : Usize, m.val = n :=
         ⟨UScalar.ofNatCore n (by have := t.property; scalar_tac),
           UScalar.ofNatCore_val_eq _⟩
-      obtain ⟨bytes, is⟩ := Effects.one_same t m (by omega)
-      refine ⟨bytes, fun m' h' _ => ?_⟩
+      obtain ⟨bytes, few, is⟩ := Effects.one_same t m (by omega)
+      refine ⟨bytes, few, fun m' h' _ => ?_⟩
       obtain rfl : m' = m := UScalar.eq_of_val_eq (h'.trans hm.symm)
       rwa [hm] at is
-    · exact ⟨[], fun m h' h'' => by omega⟩
+    · exact ⟨[], by simp, fun m h' h'' => by omega⟩
   obtain ⟨bytes, is⟩ := Classical.axiomOfChoice some
-  obtain ⟨last, puts, gets⟩ := Effects.end_same t (alloc.vec.Vec.len t) (by simp)
-  refine ⟨all bytes t.val.length ++ last, fun w short => ?_, fun s empty r has => ?_⟩
+  have few := all_few t.val.length fun k _ => (is k).1
+  replace is := fun n => (is n).2
+  obtain ⟨last, few', puts, gets⟩ := Effects.end_same t (alloc.vec.Vec.len t) (by simp)
+  refine ⟨all bytes t.val.length ++ last, by simp only [List.length_append]; omega, fun w short => ?_, fun s empty r has => ?_⟩
   · simp only [record.Effects.Insts.SavefilePassPart.pass, record.Effects.Insts.SavefilePassPart.pass_loop]
     have ends : loop (fun (more, t', w', n) =>
         record.Effects.Insts.SavefilePassPart.pass_loop.body writing more t' w' n) (.Ok true, t, w, 0#usize)
-        ⦃ x => ∀ more, x.2.2 = .Ok more → x.1 = t ∧ x.2.1.file.val = w.file.val ++ (all bytes t.val.length ++ last) ∧
-          x.2.1.file.val.length ≤ 16777216 ⦄ := by
+        ⦃ x => (∀ more, x.2.2 = .Ok more → x.1 = t ∧
+            x.2.1.file.val = w.file.val ++ (all bytes t.val.length ++ last) ∧ x.2.1.file.val.length ≤ 16777216) ∧
+          ((∀ more, x.2.2 ≠ .Ok more) → 16777216 < w.file.val.length + (all bytes t.val.length ++ last).length) ⦄ := by
       apply loop.spec_decr_nat
         (measure := fun (_, _, _, n) => t.val.length + 1 - n.val)
-        (inv := fun (more, t', w', n) => ∀ b, more = .Ok b → t' = t ∧ w'.file.val.length ≤ 16777216 ∧
+        (inv := fun (more, t', w', n) => (∀ b, more = .Ok b → t' = t ∧ w'.file.val.length ≤ 16777216 ∧
           if b then n.val ≤ t.val.length ∧ w'.file.val = w.file.val ++ all bytes n.val
-          else w'.file.val = w.file.val ++ (all bytes t.val.length ++ last))
-      · rintro ⟨more, t', w', n⟩ good
+          else w'.file.val = w.file.val ++ (all bytes t.val.length ++ last)) ∧
+          ((∀ b, more ≠ .Ok b) → 16777216 < w.file.val.length + (all bytes t.val.length ++ last).length))
+      · rintro ⟨more, t', w', n⟩ ⟨good, full⟩
         unfold record.Effects.Insts.SavefilePassPart.pass_loop.body
         cases more with
-        | Err e => work_out; simp
+        | Err e => work_out; exact (spec_ok _).mpr ⟨by simp, full⟩
         | Ok b =>
           obtain ⟨rfl, short', rest⟩ := good b rfl
           cases b with
           | false =>
             simp only [Bool.false_eq_true, ite_false] at rest
             work_out
-            exact (spec_ok _).mpr fun _ _ => ⟨rfl, rest, short'⟩
+            exact (spec_ok _).mpr ⟨fun _ _ => ⟨rfl, rest, short'⟩, full⟩
           | true =>
             simp only [ite_true] at rest
             work_out
             simp only [ite_true]
             by_cases small : n.val < t'.val.length
             · refine spec_bind ((is n.val n rfl small).1 w' short') ?_
-              rintro ⟨more', t'', w''⟩ ok'
+              rintro ⟨more', t'', w''⟩ ⟨ok', full'⟩
               work_out
               step as ⟨n', hn⟩
-              refine ⟨fun b h => ?_, by omega⟩
+              refine ⟨fun b h => ?_, fun h => ?_, by omega⟩
+              rotate_left
+              · have := full' h
+                obtain ⟨behind, split⟩ := all_split bytes small
+                rw [rest.2, List.length_append] at this
+                rw [split]
+                simp only [List.length_append]
+                omega
               obtain ⟨rfl, its, file, short''⟩ := ok' b h
               simp only [ite_true]
               refine ⟨its, short'', by omega, ?_⟩
@@ -252,25 +267,32 @@ theorem Effects.same (t : record.Effects) (valid : Effects.Valid t) :
               rw [file, rest.2, hn, all_next, List.append_assoc]
             · obtain rfl : n = alloc.vec.Vec.len t' := UScalar.eq_of_val_eq (by simp; omega)
               refine spec_bind (puts w' short') ?_
-              rintro ⟨more', t'', w''⟩ ok'
+              rintro ⟨more', t'', w''⟩ ⟨ok', full'⟩
               work_out
               step as ⟨n', hn⟩
-              refine ⟨fun b h => ?_, by simp at *; omega⟩
+              refine ⟨fun b h => ?_, fun h => ?_, by simp at *; omega⟩
+              rotate_left
+              · have := full' h
+                rw [rest.2, List.length_append, alloc.vec.Vec.len_val] at this
+                have all_of_them : alloc.vec.Vec.length t' = t'.val.length := rfl
+                rw [all_of_them] at this
+                simp only [List.length_append]
+                omega
               obtain ⟨rfl, its, file, short''⟩ := ok' b h
               simp only [Bool.false_eq_true, ite_false]
               refine ⟨its, short'', ?_⟩
               dsimp only at file
               rw [file, rest.2]
               simp
-      · intro b h
+      · refine ⟨fun b h => ?_, fun h => absurd rfl (h true)⟩
         injection h with h
         subst h
         exact ⟨rfl, short, by simp [all]⟩
     refine spec_bind ends ?_
-    rintro ⟨t', w', more⟩ ok'
+    rintro ⟨t', w', more⟩ ⟨ok', full⟩
     cases more with
-    | Err e => work_out; simp
-    | Ok b => work_out; exact (spec_ok _).mpr fun _ => ok' b rfl
+    | Err e => work_out; exact (spec_ok _).mpr ⟨by simp, fun _ => full (by simp)⟩
+    | Ok b => work_out; exact (spec_ok _).mpr ⟨fun _ => ok' b rfl, by simp⟩
   · simp only [record.Effects.Insts.SavefilePassPart.pass, record.Effects.Insts.SavefilePassPart.pass_loop]
     have ends : loop (fun (more, t', r', n) =>
         record.Effects.Insts.SavefilePassPart.pass_loop.body reading more t' r' n) (.Ok true, s, r, 0#usize)
@@ -334,7 +356,8 @@ theorem Effects.same (t : record.Effects) (valid : Effects.Valid t) :
     work_out
     exact (spec_ok _).mpr ⟨rfl, rfl, after⟩
 
-theorem Effects.good : Good record.Effects.Insts.SavefilePassPart Effects.Valid (fun s => s.val = []) :=
+theorem Effects.good : Good record.Effects.Insts.SavefilePassPart Effects.Valid (fun s => s.val = [])
+    fun t => 14 * t.val.length + 1 :=
   ⟨Effects.safe, Effects.same⟩
 
 end savefile

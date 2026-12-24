@@ -5,10 +5,6 @@ open Aeneas Aeneas.Std Result WP
 
 namespace savefile
 
-/-- Each of its texts fits. -/
-def Item.Valid (t : record.Item) : Prop := Fits 4095 t.name.val ∧ Fits 4095 t.short_description.val ∧
-  Fits 4095 t.description.val ∧ Fits 4095 t.action_description.val
-
 theorem bind_same {α β : Type} {m : Result α} {f g : α → Result β} (h : ∀ x, f x = g x) :
     Std.bind m f = Std.bind m g := by rw [funext h]
 
@@ -87,18 +83,18 @@ theorem Item.pass_with_is {P Stop Mark : Type} (I : pass.Pass P Stop Mark) (it :
 local macro "same" : term => `(fun _ _ _ => rfl)
 
 open record.Item.pass_with in
-theorem Item.fields_good : Good Item.fields Item.Valid Any (fun t s => { t with effects := s.effects }) := by
-  have texts : Good ⟨rest.rest.rest⟩ Item.Valid Any (fun t s => { s with
+theorem Item.fields_good : Good Item.fields Item.Valid Any (fun _ => 16447) (fun t s => { t with effects := s.effects }) := by
+  have texts : Good ⟨rest.rest.rest⟩ Item.Valid Any (fun _ => 16392) (fun t s => { s with
       «name» := t.name, short_description := t.short_description, description := t.description,
       action_description := t.action_description }) :=
     .as (.four same LongText.good LongText.good LongText.good LongText.good (fun _ v => v)
       (fun _ _ _ _ _ _ a b c d => ⟨a, b, c, d⟩)) fun _ _ => rfl
-  have numbers : Good ⟨rest.rest⟩ Item.Valid Any (fun t s => { s with
+  have numbers : Good ⟨rest.rest⟩ Item.Valid Any (fun _ => 16408) (fun t s => { s with
       level := t.level, durability := t.durability, encumbrance := t.encumbrance, no_loot := t.no_loot,
       «name» := t.name, short_description := t.short_description, description := t.description,
       action_description := t.action_description }) :=
     .as (.more (More := ⟨rest.rest.rest⟩) same I32.good I32.good I32.good I32.good texts) fun _ _ => rfl
-  have flags : Good ⟨rest⟩ Item.Valid Any (fun t s => { s with
+  have flags : Good ⟨rest⟩ Item.Valid Any (fun _ => 16424) (fun t s => { s with
       flags := t.flags, weight := t.weight, timer := t.timer, rent := t.rent,
       level := t.level, durability := t.durability, encumbrance := t.encumbrance, no_loot := t.no_loot,
       «name» := t.name, short_description := t.short_description, description := t.description,
@@ -107,7 +103,7 @@ theorem Item.fields_good : Good Item.fields Item.Valid Any (fun t s => { t with 
   exact .as (.more (More := ⟨rest⟩) same U16.good I8.good I32.good (Array.good I32.good (by simp)) flags)
     fun _ _ => rfl
 
-theorem Item.effects_good : Good Item.effects Item.Valid Any (fun t s => { s with effects := t.effects }) :=
+theorem Item.effects_good : Good Item.effects Item.Valid Any (fun _ => 30) (fun t s => { s with effects := t.effects }) :=
   .as (.one same (Array.good ItemEffect.good (by simp))) fun _ _ => rfl
 
 theorem Item.pass_safe (it : record.Item) (place : record.Place) (r : read.Reader) (valid : Item.Valid it)
@@ -143,22 +139,24 @@ theorem Item.pass_safe (it : record.Item) (place : record.Place) (r : read.Reade
         exact (spec_ok _).mpr ⟨near.trans near3, fun _ _ => ⟨valid3, by dsimp only; omega⟩⟩
 
 theorem Item.pass_same (it : record.Item) (place : record.Place) (valid : Item.Valid it) : ∃ bytes,
+    bytes.length ≤ 16483 ∧
     (∀ w : write.Writer, w.file.val.length ≤ 16777216 → record.Item.pass_with writing it place w ⦃ x =>
-      ∀ mark, x.1 = .Ok mark → x.2.1 = it ∧ x.2.2.1 = place ∧ x.2.2.2.file.val = w.file.val ++ bytes ∧
-        x.2.2.2.file.val.length ≤ 16777216 ⦄) ∧
+      (∀ mark, x.1 = .Ok mark → x.2.1 = it ∧ x.2.2.1 = place ∧ x.2.2.2.file.val = w.file.val ++ bytes ∧
+        x.2.2.2.file.val.length ≤ 16777216) ∧
+      ((∀ mark, x.1 ≠ .Ok mark) → 16777216 < w.file.val.length + bytes.length) ⦄) ∧
     ∀ s place' (r : read.Reader), r.Has bytes → record.Item.pass_with reading s place' r ⦃ x =>
       (∃ mark, x.1 = .Ok mark) ∧ x.2.1 = it ∧ x.2.2.1 = place ∧ r.After bytes.length x.2.2.2 ⦄ := by
-  obtain ⟨b1, w1, g1⟩ := Item.fields_good.same it valid
-  obtain ⟨b2, w2, g2⟩ := Place.good.same place trivial
-  obtain ⟨b3, w3, g3⟩ := Item.effects_good.same it valid
-  refine ⟨b1 ++ b2 ++ b3, fun w short => ?_, fun s place' r has => ?_⟩
+  obtain ⟨b1, l1, w1, g1⟩ := Item.fields_good.same it valid
+  obtain ⟨b2, l2, w2, g2⟩ := Place.good.same place trivial
+  obtain ⟨b3, l3, w3, g3⟩ := Item.effects_good.same it valid
+  refine ⟨b1 ++ b2 ++ b3, by simp only [List.length_append]; omega, fun w short => ?_, fun s place' r has => ?_⟩
   · rw [Item.pass_with_is]
     refine spec_bind (w1 w short) ?_
     rintro ⟨result, it1, wr1⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨is1, file1, short1⟩ := h rfl
+      obtain ⟨is1, file1, short1⟩ := h.1 rfl
       dsimp only at is1 file1 short1
       subst is1
       simp only [write.Writer.Insts.SavefilePassPassTooLongTuple.next,
@@ -167,22 +165,22 @@ theorem Item.pass_same (it : record.Item) (place : record.Place) (valid : Item.V
       refine spec_bind (w2 wr1 short1) ?_
       rintro ⟨result, place1, wr2⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2 as_in file1
       | Ok u =>
-        obtain ⟨is2, file2, short2⟩ := h rfl
+        obtain ⟨is2, file2, short2⟩ := h.1 rfl
         dsimp only at is2 file2 short2
         subst is2
         work_out
         refine spec_bind (w3 wr2 short2) ?_
         rintro ⟨result, it2, wr3⟩ h
         cases result with
-        | Err e => work_out; simp
+        | Err e => no_room h.2 as_in file2, file1
         | Ok u =>
-          obtain ⟨is3, file3, short3⟩ := h rfl
+          obtain ⟨is3, file3, short3⟩ := h.1 rfl
           dsimp only at is3 file3 short3
           subst is3
           work_out
-          exact (spec_ok _).mpr fun _ _ => ⟨rfl, rfl, by dsimp only; rw [file3, file2, file1]; simp, short3⟩
+          exact (spec_ok _).mpr ⟨fun _ _ => ⟨rfl, rfl, by dsimp only; rw [file3, file2, file1]; simp, short3⟩, fun h => absurd rfl (h _)⟩
   · rw [Item.pass_with_is]
     refine spec_bind (g1 s trivial r has.first.first) ?_
     rintro ⟨result, it1, r1⟩ ⟨h, h', after1⟩

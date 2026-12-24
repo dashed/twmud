@@ -5,7 +5,7 @@ open Aeneas Aeneas.Std Result WP
 
 namespace savefile
 section
-variable {T : Type} {I : pass.Part T} {D : core.default.Default T} {V From : T → Prop} {d : T}
+variable {T : Type} {I : pass.Part T} {D : core.default.Default T} {V From : T → Prop} {most : T → Nat} {d : T}
 
 /-- One more is there, if there was none for this number. -/
 theorem grown_spec (default : D.default = ok d) (v : alloc.vec.Vec T) (n : Usize)
@@ -25,7 +25,7 @@ theorem grown_spec (default : D.default = ok d) (v : alloc.vec.Vec T) (n : Usize
     simp only [h, ite_false]
     exact (spec_ok _).mpr (by simp [this])
 
-theorem nth_safe (g : Good I V From) (default : D.default = ok d) (first : V d) (v : alloc.vec.Vec T)
+theorem nth_safe (g : Good I V From most) (default : D.default = ok d) (first : V d) (v : alloc.vec.Vec T)
     (n : Usize) (r : read.Reader) (valid : ∀ x ∈ v.val, V x) (there : n.val ≤ v.val.length)
     (room : v.val.length < Usize.max) (fine : r.Fine) :
     alloc.vec.Vec.Insts.SavefilePassList.pass_nth I D reading v n r ⦃ x => r.To x.2.2 ∧
@@ -55,13 +55,13 @@ theorem nth_safe (g : Good I V From) (default : D.default = ok d) (first : V d) 
   · exact valid' y hy
   · rw [hy]; exact (ok' h).1
 
-theorem nth_same (g : Good I V From) (default : D.default = ok d) (start : From d) (t : alloc.vec.Vec T)
-    (n : Usize) (small : n.val < t.val.length) (valid : V t.val[n.val]) : ∃ bytes,
+theorem nth_same (g : Good I V From most) (default : D.default = ok d) (start : From d) (t : alloc.vec.Vec T)
+    (n : Usize) (small : n.val < t.val.length) (valid : V t.val[n.val]) : ∃ bytes, bytes.length ≤ most t.val[n.val] ∧
     Puts (alloc.vec.Vec.Insts.SavefilePassList.pass_nth I D writing t n) t bytes ∧
     ∀ now later : alloc.vec.Vec T, now.val = t.val.take n.val → later.val = t.val.take (n.val + 1) →
       Gets (alloc.vec.Vec.Insts.SavefilePassList.pass_nth I D reading now n) later bytes := by
-  obtain ⟨bytes, writes, reads⟩ := g.same _ valid
-  refine ⟨bytes, fun w short => ?_, fun now later is is' r has => ?_⟩
+  obtain ⟨bytes, few, writes, reads⟩ := g.same _ valid
+  refine ⟨bytes, few, fun w short => ?_, fun now later is is' r has => ?_⟩
   · unfold alloc.vec.Vec.Insts.SavefilePassList.pass_nth
     have : n ≠ alloc.vec.Vec.len t := fun h => by rw [h] at small; simp at small
     simp only [this, ite_false]
@@ -71,8 +71,8 @@ theorem nth_same (g : Good I V From) (default : D.default = ok d) (start : From 
     rintro ⟨x, back⟩ ⟨hx, hb⟩
     subst hx hb
     refine spec_bind (writes w short) ?_
-    rintro ⟨result, x', w'⟩ h
-    refine (spec_ok _).mpr fun h' => ?_
+    rintro ⟨result, x', w'⟩ ⟨h, full⟩
+    refine (spec_ok _).mpr ⟨fun h' => ?_, full⟩
     obtain ⟨its, file, short'⟩ := h h'
     refine ⟨?_, file, short'⟩
     dsimp only at its ⊢

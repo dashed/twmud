@@ -1,3 +1,4 @@
+import Claims.Save
 import Proofs.Way
 open Aeneas Aeneas.Std Result WP
 
@@ -302,9 +303,6 @@ theorem slot_is (d : U8) (s : slot.Slot) (h : slot.Slot.ALL.val[d.val]? = some s
   work_out
   rw [is, ← its]
   simp only [at']
-
-/-- An item goes only into one before it. -/
-def Goes (n : Nat) (h : items.Holder items.ItemIndex) : Prop := ∀ i, h = .In i → i.val < n
 
 theorem place_spec (h : items.Holder items.ItemIndex) (n : items.ItemIndex) (small : n.val < 32767)
     (goes : Goes n.val h) : items.place h n ⦃ p => p.own.val = n.val + 1 ∧

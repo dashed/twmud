@@ -12,12 +12,18 @@ anything in it. How it works, what each folder has and how it is checked is the 
 
 Reading and writing go through the file by one description (`pass` in `savefile/src/pass.rs`), and so
 do the proofs. For each part of a save, from a number to the whole character, there is one theorem
-that it is `Good` (`Proofs/Fields.lean`). This says two things:
+that it is `Good` (`Proofs/Fields.lean`). This says three things:
 
-- whatever the file has there, the part is read or refused, and what is read is within its bounds;
-- the bytes that are written of it are read as the same again.
+- whatever the file has there, the part is read or refused, and what is read keeps its rules;
+- it is written, unless the file would get longer than 16 MiB, and has at most so many bytes;
+- those bytes are read as the same again, whatever was there before.
 
-A record is `Good` when its fields are, so there is one line for each.
+A record is `Good` when its fields are, so there is one line for each. `Proofs/Written.lean` puts the
+parts and the header together, and `Proofs/Again.lean` reads that.
+
+The rules, such as that no text has a 0 in it, are in `Claims/Save.lean`. In Rust the types own them.
+`MadeWhole` there names each function that makes a part of a save, and says that it keeps them. A new
+one belongs there too: nothing notices if it is missing.
 
 That nothing goes on for ever, and that there is always room for one more note, both come from one
 number that gets smaller with everything that is read: two for each byte that is left in the file, and

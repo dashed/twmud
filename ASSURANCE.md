@@ -29,7 +29,7 @@ parts. `capability` is the name in `evidence.tsv`.
 
 | | Guarantee | Owner in Rust | capability | C++ now | Rust now | Rust goal | Order |
 |---|---|---|---|---|---|---|---|
-| A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L3 part | L5 | 2 |
+| A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L5 part | L5 | 2 |
 | A2 | A save is never lost or half written, when the process is killed (both servers) and when the power is lost (Rust and `tw` only) | `rules::install` | `saves` | L3 part | L5 part | L5 | 5 |
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
@@ -109,6 +109,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 
 | | Proved | Refuted | Refused |
 |---|---|---|---|
+| A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
 | A2 | `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
 | A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
@@ -148,14 +149,29 @@ Lean checks all that it accepts.
   caller has to use `Writable::out_of` first; if it does not, whoever has another name inside is
   refused with `AnotherName`, and does not come in as somebody else. This way ends when the arrival
   alone says who comes (#16).
-- **Shown:** Kani proves the lengths and places; generated saves go through both servers, into the
-  game and back. `spec/logins.spock` is proved for any number of items and spells, and spock has both
-  servers do its steps, also one after the other.
-- **Missing:** `read(write(s)) = s` for a save of any size; the way to the live character and back.
-  That every file has an answer is shown: A11.
+- **Shown, the file (L5):** Lean proves on the code of `savefile`, for every save and every file:
+  - What is written of a save is read as that same save, field by field, and there is nothing to say
+    of the file.
+  - There is a file for every save with at most 1,000 items and 1,000 effects, however long its texts
+    are. A save that would have more than 16 MiB has none, and `write` says so.
+  - If there is nothing to say of a file, then writing its save gives that file again, byte for byte.
+    So whoever has an exact `Reading` loses nothing by writing over the file.
+  - What can be in a save keeps the rules that this needs, whoever makes it. The types of `savefile`
+    own that, and nothing outside can go round them: what is read keeps them, and so does each
+    function that makes a text, the skills, an alias or an item.
+- **Shown, the rest (L3):** generated saves go through both servers, into the game and back, and what
+  one writes the other writes too. `spec/logins.spock` is proved for any number of items and spells,
+  and spock has both servers do its steps, also one after the other.
+- **Assumed:** what A11 assumes; and that the list of the functions that make a part of a save
+  (`MadeWhole` in `savefile/proofs/Claims/Save.lean`) has all of them: somebody wrote it by hand.
+  `Skills::from_iter` is not in it, as it is not translated; it goes through `Skills::new`.
+- **Missing:** the way to the live character and back.
 - **Change:** none in `game::save`. The way back from the game gives a `Writable`.
-- **How:** Lean for the theorem; `spec/logins.spock` drives both servers through logins.
-- **Must fail:** a field written with another width; one item too many counted; an alias left out.
+- **How:** Lean for the file; `spec/logins.spock` drives both servers through logins.
+- **Must fail:** a part that is read and then forgotten; a long text whose length is not written; a
+  text with a 0 in it. A field with another width cannot be told by the theorem, as the reader and the
+  writer go through one description and would both have it: the comparison with the C++ server's own
+  reader and writer refuses that.
 - **Done when:** the theorem is proved in CI, and no other function makes the bytes of a save.
 
 ### A2 A save is never lost or half written
@@ -421,7 +437,7 @@ player who goes on changing, and may promise this and no more:
 
 1. The crate, the translation and the gate in CI, with A4 and A3, which are proved. What is left is
    to close the last ways around them.
-2. A1, which is written and compared already.
+2. A1. For the file it is proved; what is left is the way to the live character and back.
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
 4. A8 to A10 with the parts that they belong to.

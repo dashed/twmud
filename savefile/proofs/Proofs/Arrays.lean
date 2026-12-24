@@ -26,8 +26,9 @@ theorem mix_set {T : Type} {t s : List T} {k : Nat} (h' : k < s.length)
     List.append_assoc, List.singleton_append]
 
 /-- Of numbers, or of what has only numbers. -/
-theorem Array.good {T : Type} {n : Usize} {I : pass.Part T} (g : Good I Any Any) (some : 0 < n.val) :
-    Good (Array.Insts.SavefilePassPart n I) (Any (T := Std.Array T n)) Any := by
+theorem Array.good {T : Type} {n : Usize} {I : pass.Part T} {most : Nat} (g : Good I Any Any fun _ => most)
+    (some : 0 < n.val) : Good (Array.Insts.SavefilePassPart n I) (Any (T := Std.Array T n)) Any
+      fun _ => most * n.val := by
   refine ⟨fun t r _ fine => ?_, fun t _ => ?_⟩
   · simp only [Array.Insts.SavefilePassPart.pass]
     refine spec_mono (all_safe (fun _ => Any) n ?_ t r trivial fine) fun x h =>
@@ -43,18 +44,18 @@ theorem Array.good {T : Type} {n : Usize} {I : pass.Part T} (g : Good I Any Any)
     let new (s : Std.Array T n) (k : Nat) : Std.Array T n :=
       .from (mix t.val s.val k) (by rw [mix_length (long.trans s.property.symm)]; exact s.property)
     have is (s : Std.Array T n) (k : Nat) : (new s k).val = mix t.val s.val k := Array.from_val _ _
-    obtain ⟨bytes, puts, gets⟩ := all_same (I := Array.Insts.SavefilePassList n I) (From := Any) n
+    obtain ⟨bytes, few, puts, gets⟩ := all_same (I := Array.Insts.SavefilePassList n I) (From := Any) n
         (fun _ => t) new fun k small => by
       have small' : k.val < t.val.length := by omega
-      obtain ⟨bytes, writes, reads⟩ := g.same t.val[k.val] trivial
-      refine ⟨bytes, fun w short => ?_, fun s _ r has => ?_⟩
+      obtain ⟨bytes, few, writes, reads⟩ := g.same t.val[k.val] trivial
+      refine ⟨bytes, few, fun w short => ?_, fun s _ r has => ?_⟩
       · simp only [Array.Insts.SavefilePassList.pass_nth]
         refine spec_bind (Array.index_mut_usize_spec t k (by scalar_tac)) ?_
         rintro ⟨x, back⟩ ⟨hx, hb⟩
         subst hx hb
         refine spec_bind (writes w short) ?_
-        rintro ⟨result, x', w'⟩ h
-        refine (spec_ok _).mpr fun h' => ?_
+        rintro ⟨result, x', w'⟩ ⟨h, full⟩
+        refine (spec_ok _).mpr ⟨fun h' => ?_, full⟩
         obtain ⟨its, file, short'⟩ := h h'
         refine ⟨?_, file, short'⟩
         dsimp only at its ⊢
@@ -72,7 +73,7 @@ theorem Array.good {T : Type} {n : Usize} {I : pass.Part T} (g : Good I Any Any)
         rw [h', Array.eq_iff]
         simp only [Array.set_val_eq, is]
         exact mix_set (by have := s.property; omega) small'
-    refine ⟨bytes, puts, fun s _ => ?_⟩
+    refine ⟨bytes, few, puts, fun s _ => ?_⟩
     have first : new s 0 = s := by rw [Array.eq_iff, is]; simp [mix]
     have last : new s n.val = t := by
       rw [Array.eq_iff, is, mix, List.take_of_length_le (by omega), List.drop_of_length_le (by have := s.property; omega)]

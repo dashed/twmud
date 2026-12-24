@@ -1,0 +1,11 @@
+--- a/src/read.rs
++++ b/src/read.rs
+@@ -85,7 +85,7 @@
+     };
+     let character = from.section(Section::Character, character, &mut save.character)?;
+     let items = from.section(Section::Items, items, &mut save.items)?;
+-    let aliases = from.section(Section::Aliases, aliases, &mut save.aliases)?;
++    let aliases = from.section(Section::Aliases, aliases, &mut save.aliases.clone())?;
+     Ok([first, character, items, aliases])
+ }
+ 

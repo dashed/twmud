@@ -1,21 +1,11 @@
 import Proofs.Copies
+import Proofs.New
 import Proofs.Several
 open Aeneas Aeneas.Std Result WP
 
 /-! The aliases: at most 20, and one that is no alias is left out. -/
 
 namespace savefile
-
-theorem Bounded.default (MOST : Usize) : ∃ t : text.Bounded MOST,
-    text.Bounded.Insts.CoreDefaultDefault.default MOST = ok t ∧ t.val = [] :=
-  ⟨alloc.vec.Vec.new U8, by simp [text.Bounded.Insts.CoreDefaultDefault.default,
-    alloc.vec.Vec.Insts.CoreDefaultDefault.default], by simp⟩
-
-theorem Fits.none (most : Nat) : Fits most [] := by simp [Fits]
-
-/-- What an alias is: the word is there and is not the mark, and the line is there. -/
-def Alias.Valid (a : record.Alias) : Prop := Fits 255 a.word.val ∧ Fits 255 a.line.val ∧
-  a.word.val ≠ [] ∧ a.word.val ≠ [33#u8] ∧ a.line.val ≠ []
 
 /-- Two texts are an alias if both are there and the word is not the mark. -/
 theorem Alias.new_is (word line : text.Bounded 255#usize) :
@@ -74,9 +64,6 @@ theorem Alias.again (a : record.Alias) (valid : Alias.Valid a) : record.Alias.ne
   obtain ⟨-, -, h1, h2, h3⟩ := valid
   obtain ⟨o, ho, is⟩ := answer (Alias.new_is a.word a.line)
   rw [ho, is, ite_eq_right (by simp [h1, h2, h3])]
-
-/-- At most as many as there may be, and each is one. -/
-def Aliases.Valid (t : record.Aliases) : Prop := t.val.length ≤ 20 ∧ ∀ a ∈ t.val, Alias.Valid a
 
 /-- What there is before the file is asked. -/
 theorem Alias.before (t : record.Aliases) (n : Usize) (valid : ∀ a ∈ t.val, Alias.Valid a) : ∀ word : text.Bounded 255#usize,
@@ -198,14 +185,14 @@ theorem Aliases.safe : Safe record.Aliases.Insts.SavefilePassPart Aliases.Valid 
           fun _ => ⟨valid', by dsimp only; omega⟩⟩
 
 theorem Aliases.nth_same (t : record.Aliases) (n : Usize) (small : n.val < t.val.length)
-    (valid : Aliases.Valid t) : ∃ bytes,
+    (valid : Aliases.Valid t) : ∃ bytes, bytes.length ≤ 512 ∧
     Puts (record.Aliases.Insts.SavefilePassList.pass_nth writing t n) t bytes ∧
     Gets (record.Aliases.Insts.SavefilePassList.pass_nth reading (first t n.val) n) (first t (n.val + 1)) bytes := by
   have its := valid.2 _ (List.getElem_mem small)
-  obtain ⟨b1, w1, g1⟩ := ShortText.good.same _ its.1
-  obtain ⟨b2, w2, g2⟩ := ShortText.good.same _ its.2.1
+  obtain ⟨b1, l1, w1, g1⟩ := ShortText.good.same _ its.1
+  obtain ⟨b2, l2, w2, g2⟩ := ShortText.good.same _ its.2.1
   obtain ⟨empty, default, he⟩ := Bounded.default 255#usize
-  refine ⟨b1 ++ b2, fun w short => ?_, fun r has => ?_⟩
+  refine ⟨b1 ++ b2, by simp only [List.length_append]; omega, fun w short => ?_, fun r has => ?_⟩
   · unfold record.Aliases.Insts.SavefilePassList.pass_nth
     simp only [write.Writer.Insts.SavefilePassPassTooLongTuple.nth,
       write.Writer.Insts.SavefilePassPassTooLongTuple.next,
@@ -218,24 +205,24 @@ theorem Aliases.nth_same (t : record.Aliases) (n : Usize) (small : n.val < t.val
     refine spec_bind (w1 w short) ?_
     rintro ⟨result, word', wr1⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨is1, file1, short1⟩ := h rfl
+      obtain ⟨is1, file1, short1⟩ := h.1 rfl
       dsimp only at is1 file1 short1
       subst is1
       work_out
       refine spec_bind (w2 wr1 short1) ?_
       rintro ⟨result, line', wr2⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2 as_in file1
       | Ok u =>
-        obtain ⟨is2, file2, short2⟩ := h rfl
+        obtain ⟨is2, file2, short2⟩ := h.1 rfl
         dsimp only at is2 file2 short2
         subst is2
         have : ¬ (n ≥ alloc.vec.Vec.len t) := by simp; scalar_tac
         work_out
         simp only [this, ite_false]
-        exact (spec_ok _).mpr fun _ => ⟨rfl, by rw [file2, file1]; simp, short2⟩
+        exact (spec_ok _).mpr ⟨fun _ => ⟨rfl, by rw [file2, file1]; simp, short2⟩, by simp⟩
   · unfold record.Aliases.Insts.SavefilePassList.pass_nth
     simp only [read.Reader.Insts.SavefilePassPassDamageAt.nth, read.Reader.Insts.SavefilePassPassDamageAt.next,
       read.Reader.Insts.SavefilePassPassDamageAt.here, default]
@@ -267,20 +254,21 @@ theorem Aliases.nth_same (t : record.Aliases) (n : Usize) (small : n.val < t.val
       exact after1.trans after2
 
 theorem Aliases.same (t : record.Aliases) (valid : Aliases.Valid t) :
-    Same record.Aliases.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = []) := by
+    Same record.Aliases.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = []) 10241 := by
   have most := valid.1
-  obtain ⟨count, writes, reads⟩ := U8.good.same (UScalar.cast .U8 (alloc.vec.Vec.len t)) trivial
+  obtain ⟨count, few1, writes, reads⟩ := U8.good.same (UScalar.cast .U8 (alloc.vec.Vec.len t)) trivial
   have long : (core.convert.num.FromUsizeU8.from (UScalar.cast .U8 (alloc.vec.Vec.len t))).val = t.val.length := by
     simp [UScalar.cast_val_eq, UScalarTy.numBits]
     omega
-  obtain ⟨bytes, puts, gets⟩ := all_same (I := record.Aliases.Insts.SavefilePassList) (S := Unit) (From := Any)
+  obtain ⟨bytes, few2, puts, gets⟩ := all_same (most := 512) (I := record.Aliases.Insts.SavefilePassList) (S := Unit) (From := Any)
       (core.convert.num.FromUsizeU8.from (UScalar.cast .U8 (alloc.vec.Vec.len t))) (fun _ => t)
       (fun _ => first t) fun k small => by
-    obtain ⟨bytes, puts, gets⟩ := Aliases.nth_same t k (by omega) valid
-    exact ⟨bytes, puts, fun _ _ => gets⟩
+    obtain ⟨bytes, few, puts, gets⟩ := Aliases.nth_same t k (by omega) valid
+    exact ⟨bytes, few, puts, fun _ _ => gets⟩
   have few : core.convert.num.FromUsizeU8.from (UScalar.cast .U8 (alloc.vec.Vec.len t)) ≤ 20#usize := by
     scalar_tac
-  refine ⟨count ++ bytes, fun w short => ?_, fun s empty r has => ?_⟩
+  rw [long] at few2
+  refine ⟨count ++ bytes, by simp only [List.length_append]; omega, fun w short => ?_, fun s empty r has => ?_⟩
   · simp only [record.Aliases.Insts.SavefilePassPart.pass,
       write.Writer.Insts.SavefilePassPassTooLongTuple.next,
       write.Writer.Insts.SavefilePassPassTooLongTuple.here, record.Aliases.MOST]
@@ -288,15 +276,16 @@ theorem Aliases.same (t : record.Aliases) (valid : Aliases.Valid t) :
     refine spec_bind (writes w short) ?_
     rintro ⟨result, count', w1⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨is1, file1, short1⟩ := h rfl
+      obtain ⟨is1, file1, short1⟩ := h.1 rfl
       dsimp only at is1 file1 short1
       subst is1
       work_out
       simp only [few, ite_true]
       refine spec_mono (puts w1 short1) ?_
-      rintro ⟨result, t', w2⟩ h is
+      rintro ⟨result, t', w2⟩ ⟨h, full⟩
+      refine ⟨fun is => ?_, full_next (r := .Ok ()) (fun _ => file1) (fun h => absurd rfl h) fun h _ => full h⟩
       obtain ⟨is2, file2, short2⟩ := h is
       exact ⟨is2, by rw [file2, file1]; simp, short2⟩
   · obtain rfl := first_none empty t
@@ -315,7 +304,7 @@ theorem Aliases.same (t : record.Aliases) (valid : Aliases.Valid t) :
     rw [List.length_append]
     exact after1.trans after2
 
-theorem Aliases.good : Good record.Aliases.Insts.SavefilePassPart Aliases.Valid (fun s => s.val = []) :=
+theorem Aliases.good : Good record.Aliases.Insts.SavefilePassPart Aliases.Valid (fun s => s.val = []) fun _ => 10241 :=
   ⟨Aliases.safe, Aliases.same⟩
 
 end savefile

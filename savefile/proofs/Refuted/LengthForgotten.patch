@@ -1,0 +1,10 @@
+--- a/src/pass.rs
++++ b/src/pass.rs
+@@ -225,7 +225,6 @@
+         first.pass(through)?;
+         let mut length = u16::from(first);
+         if first == LENGTH_FOLLOWS {
+-            length = self.as_bytes().len() as u16; // At most LongText::MOST.
+             length.pass(through)?;
+         }
+         bounded(self, length.into(), through)

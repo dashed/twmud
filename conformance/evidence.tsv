@@ -100,8 +100,16 @@ saves	proof	kani	savefile::proofs::a_length_is_said_once	proved	any
 saves	proof	kani	savefile::proofs::a_text_keeps_all_that_fits	proved	any
 saves	proof	kani	savefile::proofs::a_place_has_one_number	proved	any
 saves	proof	lean	savefile::read::always_answers	proved	any
+saves	proof	lean	savefile::read::exact_is_the_same_file	proved	any
+saves	proof	lean	savefile::read::gives_a_whole_save	proved	any
+saves	proof	lean	savefile::write::comes_back_as_it_was	proved	any
+saves	proof	lean	savefile::write::has_a_file	proved	any
+saves	proof	lean	savefile::made_whole	proved	any
 saves	proof	lean	savefile::read::a_length_that_is_believed_is_noticed	refuted	any
 saves	proof	lean	savefile::read::a_text_that_goes_on_for_ever_is_noticed	refuted	any
+saves	proof	lean	savefile::write::a_part_that_is_forgotten_is_noticed	refuted	any
+saves	proof	lean	savefile::write::a_length_that_is_forgotten_is_noticed	refuted	any
+saves	proof	lean	savefile::a_zero_in_a_text_is_noticed	refuted	any
 saves	live	lean	Option::clone	ok	any
 saves	live	lean	Option::default	ok	any
 saves	live	lean	Vec::default	ok	any

@@ -130,12 +130,14 @@ namespace write.Writer
 
 /-- These bytes and those that were there, if there is room for them. -/
 theorem add_spec (w : write.Writer) (s : Slice U8) (short : w.file.val.length ≤ 16777216) :
-    w.add s ⦃ x => x.1 = .Ok () → x.2.file.val = w.file.val ++ s.val ∧ x.2.file.val.length ≤ 16777216 ⦄ := by
+    w.add s ⦃ x => (x.1 = .Ok () → x.2.file.val = w.file.val ++ s.val ∧ x.2.file.val.length ≤ 16777216) ∧
+      (x.1 ≠ .Ok () → 16777216 < w.file.val.length + s.val.length) ⦄ := by
   unfold write.Writer.add
   rw [longest, bind_ok]
   step as ⟨room, hr⟩
   by_cases h : Slice.len s > room
-  · simp [h]
+  · simp only [h, ite_true]
+    exact (spec_ok _).mpr ⟨by simp, fun _ => by scalar_tac⟩
   · simp only [h, ite_false]
     have clone : List.clone core.clone.CloneU8.clone s.val ⦃ l => l.val = s.val ⦄ :=
       spec_mono (List.clone_spec (by intros; rfl)) fun _ h => h.1
@@ -151,7 +153,8 @@ theorem add_spec (w : write.Writer) (s : Slice U8) (short : w.file.val.length �
 theorem run_spec (w : write.Writer) (n : Usize) (v : alloc.vec.Vec U8)
     (long : n.val = v.val.length) (short : w.file.val.length ≤ 16777216) :
     writing.run w n v ⦃ x => x.2.2 = v ∧ (x.1 = .Ok () →
-      x.2.1.file.val = w.file.val ++ v.val ∧ x.2.1.file.val.length ≤ 16777216) ⦄ := by
+      x.2.1.file.val = w.file.val ++ v.val ∧ x.2.1.file.val.length ≤ 16777216) ∧
+      (x.1 ≠ .Ok () → 16777216 < w.file.val.length + v.val.length) ⦄ := by
   simp only [write.Writer.Insts.SavefilePassPassTooLongTuple.run]
   have : n = alloc.vec.Vec.len v := UScalar.eq_of_val_eq (by simp [long])
   simp only [this, massert, ite_true]
@@ -162,7 +165,8 @@ theorem run_spec (w : write.Writer) (n : Usize) (v : alloc.vec.Vec U8)
 
 theorem bytes_spec (w : write.Writer) (s : Slice U8) (short : w.file.val.length ≤ 16777216) :
     writing.bytes w s ⦃ x => x.2.2 = s ∧ (x.1 = .Ok () →
-      x.2.1.file.val = w.file.val ++ s.val ∧ x.2.1.file.val.length ≤ 16777216) ⦄ := by
+      x.2.1.file.val = w.file.val ++ s.val ∧ x.2.1.file.val.length ≤ 16777216) ∧
+      (x.1 ≠ .Ok () → 16777216 < w.file.val.length + s.val.length) ⦄ := by
   simp only [write.Writer.Insts.SavefilePassPassTooLongTuple.bytes]
   refine spec_bind (write.Writer.add_spec w _ short) ?_
   rintro ⟨result, w'⟩ h

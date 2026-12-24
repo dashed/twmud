@@ -7,10 +7,6 @@ not there. -/
 
 namespace savefile
 
-/-- At most as many as there are, and the last one is one. -/
-def Skills.Valid (t : record.Skills) : Prop := t.val.length ≤ 490 ∧
-  ∀ k, t.val.getLast? = some k → ¬ (k.learned = 0#u8 ∧ k.recognised = false)
-
 theorem Skill.default : ∃ d, record.Skill.Insts.CoreDefaultDefault.default = ok d := by
   unfold record.Skill.Insts.CoreDefaultDefault.default core.default.DefaultBool.default
   work_out
@@ -158,14 +154,14 @@ theorem Skills.safe : Safe record.Skills.Insts.SavefilePassPart Skills.Valid := 
     simp [read.Reader.To.refl]
 
 theorem Skills.same (t : record.Skills) (valid : Skills.Valid t) :
-    Same record.Skills.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = []) := by
+    Same record.Skills.Insts.SavefilePassPart t (fun _ => t) (fun s => s.val = []) 982 := by
   obtain ⟨d, default⟩ := Skill.default
   have most := valid.1
-  obtain ⟨count, writes, reads⟩ := U16.good.same (UScalar.cast .U16 (alloc.vec.Vec.len t)) trivial
+  obtain ⟨count, few1, writes, reads⟩ := U16.good.same (UScalar.cast .U16 (alloc.vec.Vec.len t)) trivial
   have long : (core.convert.num.FromUsizeU16.from (UScalar.cast .U16 (alloc.vec.Vec.len t))).val = t.val.length := by
     simp [UScalar.cast_val_eq, UScalarTy.numBits]
     omega
-  obtain ⟨bytes, puts, gets⟩ := all_same (I := record.Skills.Insts.SavefilePassList) (S := Unit) (From := Any)
+  obtain ⟨bytes, few2, puts, gets⟩ := all_same (most := 2) (I := record.Skills.Insts.SavefilePassList) (S := Unit) (From := Any)
       (core.convert.num.FromUsizeU16.from (UScalar.cast .U16 (alloc.vec.Vec.len t))) (fun _ => t)
       (fun _ => first t) fun k small => by
     have small' : k < 490#usize := by scalar_tac
@@ -178,33 +174,34 @@ theorem Skills.same (t : record.Skills) (valid : Skills.Valid t) :
       simp only [record.Skills.Insts.SavefilePassList.pass_nth, record.Skills.MOST, small', ite_true]
     dsimp only
     simp only [is]
-    obtain ⟨bytes, puts, gets⟩ := nth_same Skill.good default trivial t k (by omega) trivial
-    refine ⟨bytes, fun w short => ?_, fun _ _ r has => ?_⟩
+    obtain ⟨bytes, few, puts, gets⟩ := nth_same Skill.good default trivial t k (by omega) trivial
+    refine ⟨bytes, few, fun w short => ?_, fun _ _ r has => ?_⟩
     · refine spec_bind (puts w short) ?_
       rintro ⟨_, _, _⟩ h
       exact (spec_ok _).mpr h
     · exact spec_bind (gets _ _ (first_val _ _) (first_val _ _) r has) fun ⟨_, _, _⟩ h => (spec_ok _).mpr h
   have few : ¬ (core.convert.num.FromUsizeU16.from (UScalar.cast .U16 (alloc.vec.Vec.len t)) > 490#usize) := by
     scalar_tac
-  refine ⟨count ++ bytes, fun w short => ?_, fun s empty r has => ?_⟩
+  rw [long] at few2
+  refine ⟨count ++ bytes, by simp only [List.length_append]; omega, fun w short => ?_, fun s empty r has => ?_⟩
   · simp only [record.Skills.Insts.SavefilePassPart.pass,
       write.Writer.Insts.SavefilePassPassTooLongTuple.here, record.Skills.MOST]
     work_out
     refine spec_bind (writes w short) ?_
     rintro ⟨result, count', w1⟩ h
     cases result with
-    | Err e => work_out; simp
+    | Err e => no_room h.2
     | Ok u =>
-      obtain ⟨is1, file1, short1⟩ := h rfl
+      obtain ⟨is1, file1, short1⟩ := h.1 rfl
       dsimp only at is1 file1 short1
       subst is1
       work_out
       refine spec_bind (puts w1 short1) ?_
       rintro ⟨result, t', w2⟩ h
       cases result with
-      | Err e => work_out; simp
+      | Err e => no_room h.2 as_in file1
       | Ok u =>
-        obtain ⟨is2, file2, short2⟩ := h rfl
+        obtain ⟨is2, file2, short2⟩ := h.1 rfl
         dsimp only at is2 file2 short2
         subst is2
         work_out
@@ -212,7 +209,7 @@ theorem Skills.same (t : record.Skills) (valid : Skills.Valid t) :
         work_out
         refine spec_bind (Skills.ends t') ?_
         rintro t'' ⟨-, h⟩
-        exact (spec_ok _).mpr fun _ => ⟨h valid, by rw [file2, file1]; simp, short2⟩
+        exact (spec_ok _).mpr ⟨fun _ => ⟨h valid, by rw [file2, file1]; simp, short2⟩, by simp⟩
   · obtain rfl := first_none empty t
     simp only [record.Skills.Insts.SavefilePassPart.pass, read.Reader.Insts.SavefilePassPassDamageAt.here,
       record.Skills.MOST]
@@ -236,7 +233,7 @@ theorem Skills.same (t : record.Skills) (valid : Skills.Valid t) :
     rw [List.length_append]
     exact after1.trans after2
 
-theorem Skills.good : Good record.Skills.Insts.SavefilePassPart Skills.Valid (fun s => s.val = []) :=
+theorem Skills.good : Good record.Skills.Insts.SavefilePassPart Skills.Valid (fun s => s.val = []) fun _ => 982 :=
   ⟨Skills.safe, Skills.same⟩
 
 end savefile
