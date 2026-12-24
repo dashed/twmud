@@ -5,6 +5,7 @@ use game::calendar::hour::{Audience, Calendar, Event, Pirates};
 use game::calendar::weather::Sky;
 use game::calendar::{Shown, Sunlight, UnixTime};
 use game::random::Random;
+use game::random::generators::Generators;
 
 use super::{Answer, Clock, HOUR, Note, State, When};
 
@@ -15,18 +16,22 @@ fn number_of(sky: Sky) -> i64 {
 }
 
 /// Where a random number comes from: first those that were given, and then a generator that
-/// both sides have.
+/// both sides have, or the two of the game.
 #[derive(Clone, Debug, Default)]
 struct Chance {
     given: std::collections::VecDeque<i64>,
     state: u64,
     drawn: i64,
+    real: Option<Generators>,
 }
 
 impl Chance {
     /// `random` in drive/calendar.c.
     fn random(&mut self) -> i64 {
         self.drawn += 1;
+        if let Some(real) = &mut self.real {
+            return real.library.draw().into();
+        }
         self.given.pop_front().unwrap_or_else(|| {
             self.state = self
                 .state
@@ -78,11 +83,19 @@ impl World {
 impl Random for World {
     fn number(&mut self, from: i32, to: i32) -> i32 {
         self.note(None, "number", format!("{from} {to}"));
+        if let Some(real) = &mut self.chance.real {
+            self.chance.drawn += 1;
+            return real.number(from, to);
+        }
         (self.chance.random() % i64::from(to - from + 1)) as i32 + from
     }
 
     fn dice(&mut self, count: i32, sides: i32) -> i32 {
         self.note(None, "dice", format!("{count} {sides}"));
+        if let Some(real) = &mut self.chance.real {
+            self.chance.drawn += i64::from(count);
+            return real.dice(count, sides);
+        }
         (0..count)
             .map(|_| (self.chance.random() % i64::from(sides)) as i32 + 1)
             .sum()
@@ -224,19 +237,48 @@ fn escaped(text: &str) -> String {
     text.replace('\n', "\\n").replace('\r', "\\r")
 }
 
-impl Clock for Rust {
-    fn start(&mut self, unix: i64, seed: u64) -> State {
+impl Rust {
+    fn starts(&mut self, unix: i64, chance: Chance) -> State {
         self.unix = unix;
-        self.world.chance = Chance {
-            state: seed,
-            ..Chance::default()
-        };
+        self.world.chance = chance;
         self.world.casino = 300_000;
         self.world.way = None;
         let started = Calendar::start(UnixTime(unix), &mut self.world);
         self.calendar = Some(started.unwrap_or_else(|e| panic!("{e}")));
         self.world.notes.clear();
         self.state()
+    }
+}
+
+/// What the rest of the game draws between the hours, in a server that was started with
+/// [`Clock::serve`].
+impl Random for Rust {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        let real = self.world.chance.real.as_mut();
+        real.expect("the game's generators").number(from, to)
+    }
+
+    fn number_range(&mut self, from: i32, to: i32) -> i32 {
+        let real = self.world.chance.real.as_mut();
+        real.expect("the game's generators").number_range(from, to)
+    }
+}
+
+impl Clock for Rust {
+    fn start(&mut self, unix: i64, seed: u64) -> State {
+        let chance = Chance {
+            state: seed,
+            ..Chance::default()
+        };
+        self.starts(unix, chance)
+    }
+
+    fn serve(&mut self, unix: i64) -> State {
+        let chance = Chance {
+            real: Some(Generators::at(UnixTime(unix))),
+            ..Chance::default()
+        };
+        self.starts(unix, chance)
     }
 
     fn hour(&mut self, first: &[i64]) -> Answer {

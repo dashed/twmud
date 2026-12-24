@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use conformance::calendar::{self, Clock};
 use conformance::compile::{Build, driver};
 use conformance::pulse::rust::{Mistake, Rust};
 use conformance::pulse::{Asked, Cpp, Fired, Heart};
@@ -255,6 +256,89 @@ fn each_pulse_of_the_hour_has_the_same_parts_in_the_same_order() {
             "pulse {pulse}"
         );
     }
+}
+
+/// What came of one thing that the loop asked for: what the calendar did if it was the hour, and
+/// what the rest of the game drew if it was not.
+#[derive(Debug, PartialEq)]
+struct Done {
+    asked: Asked,
+    hour: Option<calendar::Answer>,
+    drawn: Vec<i32>,
+}
+
+/// A whole pulse of a server. The rest of the game is not there. In its place, each part of the
+/// pulse draws a number, a fight one more from the second generator, and a timer asks for itself
+/// again.
+fn a_pulse(
+    heart: &mut impl Heart,
+    game: &mut (impl calendar::Clock + Random),
+    unix: i64,
+) -> Vec<Done> {
+    let mut all = Vec::new();
+    let mut next = heart.beat(unix);
+    while let Some(asked) = next {
+        let (mut hour, mut drawn) = (None, Vec::new());
+        match &asked {
+            Asked::Part(part) if part.starts_with("Hour") => {
+                let answer = game.hour(&[]);
+                assert_eq!(answer.state.unix, unix);
+                hour = Some(answer);
+            }
+            Asked::Part(part) => {
+                drawn.push(game.number(1, 100));
+                if part.starts_with("Fights") {
+                    drawn.push(game.percent());
+                }
+            }
+            Asked::Fired(fired) => {
+                drawn.push(game.number(1, 100));
+                heart.again(fired.timer + 3, fired.pulse);
+            }
+        }
+        all.push(Done { asked, hour, drawn });
+        next = heart.go();
+    }
+    all
+}
+
+/// The loop, the calendar and both generators together, as a server has them that starts at this
+/// time: `game_loop`, `weather.c` and `random` of the C library on one side, `game` on the other.
+/// Nothing but the time is given to both, and all that they do and draw is the same.
+#[test]
+#[cfg(target_env = "gnu")]
+fn whole_hours_from_one_seed_are_the_same_in_rust() {
+    let calendars = driver("calendar", Build::Normal);
+    let year = 12 * 30 * 24 * calendar::HOUR;
+    let mut skies = BTreeSet::new();
+    // Any time, and the last evening of a year.
+    for start in [TIME, calendar::EPOCH + 40 * year - 5 * calendar::HOUR] {
+        let (mut heart, mut game) = (Cpp::new(program()), calendar::Cpp::new(&calendars));
+        let mut right = Rust::new(Mistake::None);
+        let mut calendar = calendar::rust::Rust::new(calendar::rust::Mistake::None);
+        heart.start(0, start, true);
+        right.start(0, start, true);
+        assert_eq!(calendar.serve(start), game.serve(start));
+        for timer in 1..=3 {
+            heart.queue(timer, 40);
+            right.queue(timer, 40);
+        }
+        let mut drawn = 0;
+        for pulse in 1..=12 * 300 {
+            let unix = start + pulse / 4;
+            let original = a_pulse(&mut heart, &mut game, unix);
+            let ours = a_pulse(&mut right, &mut calendar, unix);
+            for (ours, original) in ours.iter().zip(&original) {
+                assert_eq!(ours, original, "pulse {pulse}, after {drawn} numbers");
+                let hour = original.hour.as_ref();
+                drawn += original.drawn.len() as i64 + hour.map_or(0, |hour| hour.state.drawn);
+                skies.extend(hour.map(|hour| hour.state.weather[2]));
+            }
+            assert_eq!(ours.len(), original.len(), "pulse {pulse}");
+        }
+        println!("{drawn} numbers in 12 hours from {start}");
+    }
+    assert!(skies.len() > 1, "always the same sky: {skies:?}");
 }
 
 /// Something that the game does, or that happens to it.

@@ -10,6 +10,11 @@
  *   start TIME SEED     a server starts at this Unix time (reset_time in db.c)
  *   hour NUMBER...      a game hour passes as in the game loop (weather_and_time in weather.c),
  *                       and random() first gives these numbers
+ *   serve TIME          the same as start, but the numbers are those of the C library and of xrand.c,
+ *                       both seeded with this time, as main in main.c does it. Only with the GNU C
+ *                       library, whose rand is its random
+ *   number FROM TO      the rest of the game draws a number (number)
+ *   range FROM TO       and one from the other generator (number_range)
  *   disaster N          a god orders one, or pirates
  *   pirates N
  *   sky N               a spell changes the sky
@@ -58,12 +63,25 @@ time_t time(time_t *out) __THROW
     return now;
 }
 
+/* init_mm calls this one. */
+#ifdef __GLIBC__
+int gettimeofday(struct timeval *__restrict out, void *__restrict) __THROW
+#else
+int gettimeofday(struct timeval *out, void *)
+#endif
+{
+    out->tv_sec = now;
+    out->tv_usec = 0;
+    return 0;
+}
+
 /* The numbers that a command gave, and then those of a generator that anybody can repeat. */
 static struct {
     long given[64];
     int first, last;
     unsigned long long state;
     long drawn;
+    int library; /* those of the C library instead */
 } chance;
 
 long random(void) __THROW
@@ -71,6 +89,8 @@ long random(void) __THROW
     chance.drawn++;
     if (chance.first < chance.last)
         return chance.given[chance.first++];
+    if (chance.library)
+        return rand();
     chance.state = chance.state * 6364136223846793005ULL + 1442695040888963407ULL;
     return (long)(chance.state >> 33);
 }
@@ -265,13 +285,15 @@ static void print_state(void)
     static char nothing[] = "";
     long drawn = chance.drawn;
     unsigned long long state = chance.state;
+    int library = chance.library;
 
     printf("=\t%ld\t", (long)now);
     print_date(&time_info);
     print_sky();
-    chance.first = chance.last = 0;
+    chance.first = chance.last = chance.library = 0;
     print_a_start();
     chance.state = state;
+    chance.library = library;
     printf("%d %d %d\t", weather_info.pressure, weather_info.change, weather_info.sky);
     printf("%d %d %d %d %d\t", DISASTER, DISASTERNUM, PIRATEQST, PIRATE, PIRATENUM);
     printf("%d\t%d\t%ld\t", CASINO_BANK, way() != 0, drawn);
@@ -284,9 +306,14 @@ static void print_state(void)
     putchar('\n');
 }
 
-static void start(long at, unsigned long long seed)
+static void start(long at, unsigned long long seed, int library)
 {
     now = at;
+    chance.library = library;
+    if (library) {
+        srandom(at);
+        init_mm();
+    }
     chance.first = chance.last = 0;
     chance.state = seed;
     chance.drawn = 0;
@@ -366,13 +393,20 @@ int main(void)
             char *seed = strchr(rest, ' ');
             if (!seed)
                 return 2;
-            start(number, strtoull(seed, 0, 10));
+            start(number, strtoull(seed, 0, 10), 0);
+        } else if (!strcmp(command, "serve")) {
+            start(number, 0, 1);
         } else if (!strcmp(command, "hour")) {
             hour(rest);
         } else {
             printf("=");
             if (!strcmp(command, "disaster")) {
                 DISASTER = number;
+            } else if (!strcmp(command, "number") || !strcmp(command, "range")) {
+                int from, to;
+                if (sscanf(rest, "%d %d", &from, &to) != 2)
+                    return 2;
+                printf("\t%d", *command == 'n' ? ::number(from, to) : number_range(from, to));
             } else if (!strcmp(command, "pirates")) {
                 PIRATEQST = number;
             } else if (!strcmp(command, "sky")) {

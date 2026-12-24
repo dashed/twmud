@@ -4,6 +4,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use game::random::Random;
+
 pub mod rust;
 
 /// When the game's year 0 began, in Unix time: `beginning_of_time` in db.c.
@@ -71,6 +73,8 @@ pub struct Answer {
 pub trait Clock {
     /// A server starts at this time. The seed is for the generator.
     fn start(&mut self, unix: i64, seed: u64) -> State;
+    /// The same, but the numbers are those that a real server has which starts then.
+    fn serve(&mut self, unix: i64) -> State;
     /// A game hour passes, and its first random numbers are these.
     fn hour(&mut self, first: &[i64]) -> Answer;
     fn order_disaster(&mut self, number: i32);
@@ -79,6 +83,17 @@ pub trait Clock {
     fn set_sky(&mut self, number: i32);
     /// Whether the world has the rooms that pirates need.
     fn set_pier(&mut self, there: bool);
+}
+
+/// What the rest of the game draws between the hours, from the same generators.
+impl Random for Cpp {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        numbers::<1>(&self.tell(&format!("number {from} {to}"))[0])[0] as i32
+    }
+
+    fn number_range(&mut self, from: i32, to: i32) -> i32 {
+        numbers::<1>(&self.tell(&format!("range {from} {to}"))[0])[0] as i32
+    }
 }
 
 /// The clock of the C++ server.
@@ -205,6 +220,12 @@ fn numbers<const N: usize>(text: &str) -> [i64; N] {
 impl Clock for Cpp {
     fn start(&mut self, unix: i64, seed: u64) -> State {
         let Answer { notes, state } = self.answer(&format!("start {unix} {seed}"));
+        assert_eq!(notes, []);
+        state
+    }
+
+    fn serve(&mut self, unix: i64) -> State {
+        let Answer { notes, state } = self.answer(&format!("serve {unix}"));
         assert_eq!(notes, []);
         state
     }
