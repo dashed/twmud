@@ -89,21 +89,32 @@ fn is_weapon(item: &Item) -> Option<bool> {
     }
 }
 
-/// Picks any, and throws whether that one comes, until one does: `get_random`. In each group is
-/// something for every item, so there is an end.
-fn pick<'a, T: Choice>(all: &'a [T], weapon: bool, level: i64, random: &mut impl Random) -> &'a T {
-    const MOST: i32 = 100_000;
+/// A picked one comes if a number from 0 to this one is less than its [`share`].
+const MOST: i32 = 100_000;
+
+const MOST_PICKS: u32 = 1_000_000;
+
+fn share<T: Choice>(all: &[T], one: &T) -> i32 {
     let count = all.len() as i32;
-    let share = MOST / (count * count);
-    loop {
-        let one = &all[random.number(0, count - 1) as usize];
-        if one.fits(weapon)
-            && random.number(0, MOST) < share * one.weight() / 100
-            && one.level() <= level
-        {
-            return one;
+    MOST / (count * count) * one.weight() / 100
+}
+
+/// Picks any, and throws whether that one comes, until one does: `get_random`. In each group is
+/// something for every item. The server picks for ever, and this gives up after a number of picks
+/// that chance does not reach.
+fn pick<'a, T: Choice>(
+    all: &'a [T],
+    weapon: bool,
+    level: i64,
+    random: &mut impl Random,
+) -> Option<&'a T> {
+    for _ in 0..MOST_PICKS {
+        let one = &all[random.number(0, all.len() as i32 - 1) as usize];
+        if one.fits(weapon) && random.number(0, MOST) < share(all, one) && one.level() <= level {
+            return Some(one);
         }
     }
+    None
 }
 
 /// Gives the item a property, if it is of a kind that can have one.
@@ -113,10 +124,14 @@ pub fn add_property(item: &mut Item, random: &mut impl Random) {
     };
     let mut groups = ALL;
     let property = loop {
-        match pick(groups, weapon, item.level, random).of {
-            Groups(inner) => groups = inner,
-            Properties(all) => break pick(all, weapon, item.level, random),
+        match pick(groups, weapon, item.level, random).map(|group| &group.of) {
+            Some(Groups(inner)) => groups = inner,
+            Some(Properties(all)) => break pick(all, weapon, item.level, random),
+            None => break None,
         }
+    };
+    let Some(property) = property else {
+        return;
     };
     // It is drawn also for an item that has no place left for it.
     let Some(slot) = item.effects.iter_mut().find(|effect| effect.on == 0) else {
@@ -709,3 +724,41 @@ const ALL: &[Group] = &[
         ]),
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How likely it is that one pick is taken.
+    fn chance<T: Choice>(all: &[T], weapon: bool, level: i64) -> f64 {
+        let fit = all
+            .iter()
+            .filter(|one| one.fits(weapon) && one.level() <= level);
+        let shares: i32 = fit.map(|one| share(all, one)).sum();
+        f64::from(shares) / f64::from(MOST + 1) / all.len() as f64
+    }
+
+    /// The least chance in this group and in those that are in it, for an item of this level or
+    /// the lowest that gets there.
+    fn least(of: &Of, weapon: bool, level: i64) -> f64 {
+        let groups = match of {
+            Properties(all) => return chance(all, weapon, level),
+            Groups(groups) => groups,
+        };
+        let inner = groups.iter().filter(|group| group.fits(weapon));
+        let inner = inner.map(|group| least(&group.of, weapon, level.max(group.level)));
+        inner.fold(chance(groups, weapon, level), f64::min)
+    }
+
+    /// In every group is something for every item that gets there, and it does not take long.
+    #[test]
+    fn something_fits_every_item() {
+        for weapon in [false, true] {
+            let least = least(&Groups(ALL), weapon, 0);
+            assert!(least > 0.0005, "{least}");
+            // Whoever draws random numbers does not come to the end of the picks.
+            let none = (1.0 - least).powf(MOST_PICKS.into());
+            assert!(none < 1e-200, "{none}");
+        }
+    }
+}
