@@ -2,7 +2,7 @@
 //!
 //! To pay is only to pay: whether somebody has enough is for the skill to ask, and most do. A few do
 //! not, such as a gouge, and leave less than 0, as in the C++ server, but never more than there was.
-//! What drains somebody stops at 0, and what comes back stops at the most that they can have. That is
+//! What drains somebody takes nothing below 0, and what comes back stops at the most that they can have. That is
 //! below 0 for whomever items take more than all.
 
 use super::{CharacterId, World};
@@ -29,10 +29,10 @@ fn paid(left: i16, cost: i32) -> i16 {
     left.clamp(i16::MIN.into(), i16::MAX.into()) as i16
 }
 
-/// What is left when somebody loses so much, or all that they have.
-fn drained(left: i16, by: i32) -> i16 {
-    let left = i32::from(left).saturating_sub(by);
-    if left < 0 { 0 } else { left as i16 }
+/// What a drain of this strength takes from somebody who has so much left: no more than there is,
+/// and nothing of less than nothing.
+fn taken(left: i16, strength: i32) -> u16 {
+    strength.clamp(0, i32::from(left).max(0)) as u16
 }
 
 /// With what comes back, up to the most. Who has more than that is cut down to it.
@@ -61,8 +61,16 @@ impl World {
         self.change(who, |left| left.mana = paid(left.mana, cost));
     }
 
-    pub fn drain_mana(&mut self, who: CharacterId, by: i32) {
-        self.change(who, |left| left.mana = drained(left.mana, by));
+    /// Somebody takes mana from somebody else, and gets half of it, up to `most`, which is what they
+    /// can have. The answer is how much was taken.
+    pub fn drain_mana(
+        &mut self,
+        by: CharacterId,
+        who: CharacterId,
+        strength: i32,
+        most: i16,
+    ) -> u16 {
+        self.drain(by, who, strength, most, |left| &mut left.mana)
     }
 
     /// `most` is what `mana_limit` in limits.c works out.
@@ -74,8 +82,15 @@ impl World {
         self.change(who, |left| left.movement = paid(left.movement, cost));
     }
 
-    pub fn drain_movement(&mut self, who: CharacterId, by: i32) {
-        self.change(who, |left| left.movement = drained(left.movement, by));
+    /// As [`World::drain_mana`].
+    pub fn drain_movement(
+        &mut self,
+        by: CharacterId,
+        who: CharacterId,
+        strength: i32,
+        most: i16,
+    ) -> u16 {
+        self.drain(by, who, strength, most, |left| &mut left.movement)
     }
 
     /// `most` is what `move_limit` in limits.c works out.
@@ -83,6 +98,29 @@ impl World {
         self.change(who, |left| {
             left.movement = come_back(left.movement, gain, most);
         });
+    }
+
+    fn drain(
+        &mut self,
+        by: CharacterId,
+        who: CharacterId,
+        strength: i32,
+        most: i16,
+        of: fn(&mut Energy) -> &mut i16,
+    ) -> u16 {
+        let Some(from) = self.characters.get_mut(who) else {
+            return 0;
+        };
+        let left = of(&mut from.energy);
+        let taken = taken(*left, strength);
+        *left = paid(*left, taken.into());
+        if taken > 0 {
+            self.change(by, |has| {
+                let has = of(has);
+                *has = come_back(*has, u32::from(taken) / 2, most);
+            });
+        }
+        taken
     }
 
     fn change(&mut self, who: CharacterId, change: impl FnOnce(&mut Energy)) {

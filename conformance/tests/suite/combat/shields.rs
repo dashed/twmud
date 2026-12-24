@@ -74,3 +74,38 @@ fn life_from_a_shield_lifts_whoever_lies_there() {
     }
     assert!(!lay.contains(&0), "0, 1 and more: {lay:?}");
 }
+
+/// A shield of mana takes it from whom it strikes, and one of movement does the same, but never more
+/// than there is, and nothing of less than nothing. Whoever has the shield loses nothing by it.
+#[test]
+fn a_shield_takes_nothing_of_less_than_nothing() {
+    // Of 20 dice with 3 sides the sum is so much above the least, and with one side there is but one.
+    const CHOICE: i64 = 2;
+    let mut server = Server::new(program());
+    let mut stops = 0;
+    for (shield, what, strength) in [
+        (MoreAffectFlags::MANASHIELD, "mana", LEVEL + CHOICE),
+        (MoreAffectFlags::MOVESHIELD, "move", LEVEL),
+    ] {
+        for left in [i64::from(i16::MIN), -20_000, -1, 0, 1, 10, 30, 90] {
+            for had in [-50, 0, 40, 198] {
+                let be = [(0, what, had), (1, what, left)];
+                let now = strikes(&mut server, shield, CHOICE, &be);
+                let [(has, most), (is_left, _)] = now.map(|is| match what {
+                    "mana" => (is.mana, is.most_mana),
+                    _ => (is.movement, is.most_movement),
+                });
+                let taken = left.clamp(0, strength);
+                assert_eq!(is_left, left - taken, "{what}: {left} and {had}");
+                let gets = if taken > 0 {
+                    most.min(had + taken / 2)
+                } else {
+                    had
+                };
+                assert_eq!(has, gets, "{what}: {left} and {had}");
+                stops += usize::from(taken > 0 && has == most);
+            }
+        }
+    }
+    assert!(stops > 0, "nobody gets as much as they can have");
+}

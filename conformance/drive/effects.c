@@ -49,7 +49,8 @@
  *                        from 0 to 99, how many of the draws from 0 to 99 free them (NewSkillSave)
  *   charge SKILL LEFT    what is left of LEFT mana after charge_mana, and what the skill costs
  *   gouge LEFT           what is left of LEFT movement after do_gouge
- *   drain LEFT           what is left to them of LEFT mana after do_drain_mana
+ *   drain LEFT HAD       what is left to them of LEFT mana after do_drain_mana, what the other one
+ *                        has who had HAD, and the most that this one can have
  *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
  *                        and the most that they can have
  *   abilities KIND RACE STR ADD DEX CON INT WIS CHA
@@ -504,8 +505,9 @@ static void energy(const char *what)
         printf("%d\n", GET_MOVE(other));
     } else if (!strcmp(what, "drain")) {
         GET_MANA(hero) = word();
+        GET_MANA(other) = word();
         do_drain_mana(other, name, 0);
-        printf("%d\n", GET_MANA(hero));
+        printf("%d %d %d\n", GET_MANA(hero), GET_MANA(other), mana_limit(other));
     } else {
         GET_MANA(hero) = word();
         GET_MOVE(hero) = word();

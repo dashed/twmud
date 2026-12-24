@@ -1,6 +1,6 @@
 //! What Kani proves for every number: `conformance/prove.sh`.
 
-use super::{come_back, paid};
+use super::{come_back, paid, taken};
 
 /// Whatever somebody has and whatever something costs: nobody has more after they paid, and
 /// they have paid all of it or are at the least that there is.
@@ -14,6 +14,22 @@ fn nobody_gets_anything_by_paying() {
     kani::cover!(left < 0 && had > 0, "they had less than it costs");
     kani::cover!(left == i16::MIN && had > left, "there is no less");
     kani::cover!(left == had, "it costs nothing, or they are at the least");
+}
+
+/// Whatever is left to somebody and however strong a drain is, it leaves nobody more than they had, and
+/// takes nobody below 0. It takes as much as it can.
+#[kani::proof]
+fn a_drain_takes_what_is_there() {
+    let (had, strength): (i16, i32) = (kani::any(), kani::any());
+    let taken = taken(had, strength);
+    let left = paid(had, taken.into());
+    assert!(i32::from(had) - i32::from(left) == i32::from(taken));
+    assert!(if had < 0 { left == had } else { left >= 0 });
+    assert!(taken == 0 || left == 0 || i32::from(taken) == strength);
+    assert!(taken > 0 || had <= 0 || strength <= 0);
+    kani::cover!(had < 0 && strength > 0, "there is less than nothing");
+    kani::cover!(taken > 0 && left == 0, "there is less than it could take");
+    kani::cover!(taken > 0 && left > 0, "something is left");
 }
 
 /// Whoever had more than they can have has not after an hour, and nobody else gets there. An hour

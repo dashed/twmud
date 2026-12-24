@@ -761,7 +761,8 @@ static void everything(void)
             printf("null");
             continue;
         }
-        printf("{\"room\":%d,\"fights\":%d,\"attackers\":%d,\"holds\":%d,\"held_by\":%d,"
+        printf("{\"most\":[%d,%d],", GET_MAX_MOVE(ch), GET_MAX_MANA(ch));
+        printf("\"room\":%d,\"fights\":%d,\"attackers\":%d,\"holds\":%d,\"held_by\":%d,"
                "\"charges\":%d,\"leader\":%d,\"mount\":%d,\"rider\":%d,", room(ch->in_room),
                character(ch->specials.fighting), ch->attackers, character(ch->specials.binding),
                character(ch->specials.binded_by), character(ch->specials.charging),

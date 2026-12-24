@@ -85,19 +85,42 @@ fn everything_is_paid_in_one_place() {
     assert!(calls > 60, "only {calls} places take something");
 }
 
-/// Nobody can lose more than they have.
+/// Nobody loses more than they have, and nobody gets or loses anything by draining somebody who has
+/// less than nothing. Otherwise half of it goes to the other one.
 #[test]
-fn a_drain_stops_at_nothing() {
+fn a_drain_takes_what_is_there() {
     let mut server = Server::new(program());
-    let by = 1000 - numbers(&mut server, MONSTER, "drain 1000")[0][0];
-    assert!(by > 5, "{by}");
-    for left in 0..=2 * by as i16 {
-        let line = numbers(&mut server, MONSTER, &format!("drain {left}"));
-        let theirs = line[0][0];
-        let ours = after([left, 7], |world, who| world.drain_mana(who, by));
-        assert_eq!(ours, [theirs, 7]);
-        let ours = after([7, left], |world, who| world.drain_movement(who, by));
-        assert_eq!(ours, [7, theirs]);
+    let mut drain = |left: i16, had: i16| {
+        let line = numbers(&mut server, MONSTER, &format!("drain {left} {had}"));
+        <[i32; 3]>::try_from(line[0].as_slice()).unwrap()
+    };
+    let [left, _, most] = drain(1000, 0);
+    let strength = 1000 - left;
+    let most = i16::try_from(most).unwrap();
+    assert!(strength > 5, "{strength}");
+    let below = [i16::MIN, -20_000, -100, -2, -1];
+    for left in below.into_iter().chain(0..=2 * strength as i16) {
+        // Whoever has less than nothing cannot use the skill.
+        for had in [0, 40, most - 3, most] {
+            let [left_after, has, _] = drain(left, had);
+            assert!(has >= had.into(), "{had}, then {has}, by draining {left}");
+            let mut world = world();
+            let mut come = |mana, movement| {
+                let one = Newcomer {
+                    energy: Energy::new(mana, movement),
+                    ..somebody(&mut world)
+                };
+                world.enter_player(login("one"), one, Player::default())
+            };
+            let (from, to) = (come(left, left), come(had, had));
+            let taken = world.drain_mana(to, from, strength, most);
+            assert_eq!(i32::from(taken), i32::from(left) - left_after);
+            assert_eq!(world.drain_movement(to, from, strength, most), taken);
+            let after = [from, to].map(|who| world.character(who).unwrap().energy());
+            let expected = [left_after, has].map(|n| i16::try_from(n).unwrap());
+            assert_eq!(after.map(|is| is.mana()), expected, "{left}, {had}");
+            assert_eq!(after.map(|is| is.movement()), expected, "{left}, {had}");
+        }
     }
 }
 

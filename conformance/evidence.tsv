@@ -366,6 +366,7 @@ life	live	suite	life::hit_points_come_from_one_place	ok	any
 life	live	suite	programs::a_program_gives_from_one_hit_point_to_the_most	ok	any
 life	live	suite	combat::a_slatherer_grows_back_from_nothing	ok	any
 life	live	suite	combat::shields::life_from_a_shield_lifts_whoever_lies_there	ok	any
+effects	live	suite	combat::shields::a_shield_takes_nothing_of_less_than_nothing	ok	any
 life	live	suite	life::the_arena_gives_back_one_hit_point	ok	any
 life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
 experience	proof	kani	rules::experience::proofs::levels_stay_in_order	proved	any
@@ -491,7 +492,7 @@ effects	refused	doc-tests of game	world::live::character::energy::Energy - compi
 effects	live	suite	effects::abilities::each_race_has_its_most	ok	any
 effects	live	suite	effects::abilities::they_count_as_there	ok	any
 effects	live	suite	effects::abilities::the_world_cuts_by_who_it_is	ok	any
-effects	live	suite	effects::energy::a_drain_stops_at_nothing	ok	any
+effects	live	suite	effects::energy::a_drain_takes_what_is_there	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
 effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
 effects	live	suite	effects::energy::everything_is_paid_in_one_place	ok	any
@@ -517,6 +518,7 @@ effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	prove
 effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	any
 effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	any
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	any
+effects	proof	kani	game::world::live::character::energy::proofs::a_drain_takes_what_is_there	proved	any
 effects	proof	lean	rules::effects::the_flag_has_a_cause	proved	any
 effects	proof	lean	rules::effects::a_hand_gives	proved	any
 effects	proof	lean	rules::effects::what_is_taken_is_held_down	proved	any
