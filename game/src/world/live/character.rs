@@ -10,8 +10,8 @@ use super::super::text::Text;
 
 /// Somebody in the game.
 ///
-/// Where they are is not here, nor who follows, fights or carries what: that is between things,
-/// and the [`World`](super::World) will have it once.
+/// Where they are is not here, nor whom they follow or ride and what they carry: that is between
+/// things, and the [`World`](super::World) has it once. So it will be with who fights whom.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Character {
     pub(in crate::world) kind: Kind,

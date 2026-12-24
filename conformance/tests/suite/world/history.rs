@@ -285,13 +285,13 @@ impl Rust {
                     // Nothing makes one yet, so this is a wolf that becomes one.
                     let mut other = world();
                     let wolf = other.new_monster(WOLF, &mut Lowest).unwrap();
-                    let player = other.remove_character(wolf).unwrap();
+                    let (player, _) = other.remove_character(wolf).unwrap();
                     let id = self.world.enter_player(player);
                     self.comes(Who::Character(id));
                 }
                 Step::Gone(which) => {
                     if let Some(Who::Character(id)) = self.goes(*which, true) {
-                        self.world.remove_character(id).unwrap();
+                        let _ = self.world.remove_character(id).unwrap();
                     }
                 }
                 Step::Used(which, counting) => {

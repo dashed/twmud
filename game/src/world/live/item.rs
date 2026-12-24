@@ -8,8 +8,7 @@ use super::super::text::Text;
 
 /// One item in the game. It has everything of its own: two of the same number may differ.
 ///
-/// Where it is is not here: that is between things, and the [`World`](super::World) will have it
-/// once.
+/// Where it is is not here: that is between things, and the [`World`](super::World) has it once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub(in crate::world) number: ItemNumber,

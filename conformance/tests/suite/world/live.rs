@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use ephyra::{Source, cover};
 use game::random::Random;
 use game::world::live::{
-    Arena, CharacterId, Counting, Full, Id, Item, ItemId, Kind, Missing, NumberTaken, World,
+    Arena, CannotFollow, CannotMount, CannotPut, CannotRemove, CharacterId, Counting, Full, Gone,
+    Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, World,
 };
 use game::world::making::{self, Varied};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -108,10 +109,8 @@ fn an_old_handle_does_not_find_the_replacement() {
         wielded: sword,
     };
 
-    let (gone, lost) = (
-        world.remove_character(wolf).unwrap(),
-        world.remove_item(sword, Counting::Changes).unwrap(),
-    );
+    let (gone, _) = world.remove_character(wolf).unwrap();
+    let lost = world.remove_item(sword, Counting::Changes).unwrap();
     assert_eq!((gone.kind(), lost.number()), (Kind::Monster(WOLF), SWORD));
     fits(&world);
     let second = world.new_monster(WOLF, &mut Lowest).unwrap();
@@ -130,6 +129,26 @@ fn an_old_handle_does_not_find_the_replacement() {
     assert_eq!(world.character(holders.leader_of[&follower]), None);
     assert_eq!(world.character(holders.target), None);
     assert_eq!(world.item(holders.wielded), None);
+    // Nobody follows, rides or carries who is gone, or is where they are.
+    let town = world.find_room(RoomNumber(1)).unwrap();
+    let (old, old_sword) = (holders.timer, holders.wielded);
+    assert_eq!(world.enter(old, town), Err(Gone));
+    for (one, other) in [(old, follower), (follower, old)] {
+        assert_eq!(world.follow(one, other), Err(CannotFollow::Gone));
+        assert_eq!(world.ride(one, other), Err(CannotMount::Gone));
+    }
+    for (item, place) in [
+        (old_sword, Place::Room(town)),
+        (another, Place::Carried(old)),
+        (another, Place::Worn(old, Slot::Wielded)),
+        (another, Place::Inside(old_sword)),
+    ] {
+        assert_eq!(world.put(item, place), Err(CannotPut::Gone));
+    }
+    assert_eq!(
+        (world.place(another), world.people(town).next()),
+        (None, None)
+    );
     // Nor does an old handle take away the replacement.
     assert_eq!(world.remove_character(holders.timer), None);
     assert_eq!(world.remove_item(holders.wielded, Counting::Changes), None);
@@ -194,6 +213,14 @@ fn items_are_counted_as_they_come_and_go() {
     assert_eq!(count(&world, SWORD), (1, 0, 1));
     world.remove_item(id, Counting::Changes).unwrap();
     assert_eq!(count(&world, SWORD), (0, 0, 0));
+    // So does what is in a bag that goes into a save, or that is gone.
+    for (counting, after) in [(Counting::Stays, (0, 2, 2)), (Counting::Changes, (0, 2, 2))] {
+        let two = [(); 2].map(|()| make(&world, SWORD));
+        let two = two.map(|sword| world.enter_item(sword, Counting::Changes));
+        world.put(two[0], Place::Inside(two[1])).unwrap();
+        world.remove_item(two[1], counting).unwrap();
+        assert_eq!((count(&world, SWORD), world.item(two[0])), (after, None));
+    }
     fits(&world);
     // The limit is that of the command in the zone.
     assert_eq!(world.monster_count(WOLF).unwrap().limit, 2);
@@ -207,7 +234,18 @@ fn a_number_has_one_room() {
     let id = world.find_room(RoomNumber(1)).unwrap();
     let room = world.room(id).unwrap().clone();
     assert_eq!(world.enter_room(room.clone()), Err(NumberTaken(id)));
-    assert_eq!(world.remove_room(id).as_ref(), Some(&room));
+    // Not while somebody or something is there.
+    let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
+    let sword = make(&world, SWORD);
+    let sword = world.enter_item(sword, Counting::Changes);
+    world.enter(wolf, id).unwrap();
+    assert_eq!(world.remove_room(id), Err(CannotRemove::InUse));
+    world.leave(wolf);
+    world.put(sword, Place::Room(id)).unwrap();
+    assert_eq!(world.remove_room(id), Err(CannotRemove::InUse));
+    world.put(sword, Place::Carried(wolf)).unwrap();
+    assert_eq!(world.remove_room(id).as_ref(), Ok(&room));
+    assert_eq!(world.remove_room(id), Err(CannotRemove::Gone));
     assert_eq!(
         (world.find_room(RoomNumber(1)), world.room(id)),
         (None, None)

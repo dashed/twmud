@@ -11,10 +11,14 @@ use crate::random::Random;
 mod arena;
 mod character;
 mod item;
+mod places;
+
+use places::Places;
 
 pub use arena::{Arena, Birth, Full, Id};
 pub use character::{Abilities, Character, Conditions, Kind, Points};
 pub use item::Item;
+pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place, Slot};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;
@@ -25,9 +29,8 @@ pub type ItemId = Id<Item>;
 ///
 /// It can only be made of a whole [`Definitions`], so there is never a part of a world.
 ///
-/// Who and what is where is not here yet. When it comes, it belongs here, in one table for both
-/// directions, and not into [`Character`] or [`Item`]: neither can then say something else than
-/// the room or the bag does.
+/// Who and what is where is in one table for both directions, and not in [`Character`] or
+/// [`Item`]: neither can then say something else than the room or the bag does.
 #[derive(Clone, Debug)]
 pub struct World {
     zones: Vec<Zone>,
@@ -39,6 +42,7 @@ pub struct World {
     by_number: BTreeMap<RoomNumber, RoomId>,
     characters: Arena<Character>,
     things: Arena<Item>,
+    places: Places,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -87,6 +91,15 @@ pub enum Missing {
     Unknown,
     /// There is such a kind, but none of it is in the game.
     NoneInGame,
+}
+
+/// Why a room stays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotRemove {
+    /// It is gone already.
+    Gone,
+    /// Somebody or something is there, and has to go somewhere else first.
+    InUse,
 }
 
 /// There is a room with this number already.
@@ -138,6 +151,7 @@ impl World {
             by_number: BTreeMap::new(),
             characters: Arena::default(),
             things: Arena::default(),
+            places: Places::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -199,10 +213,13 @@ impl World {
         Ok(id)
     }
 
-    pub fn remove_room(&mut self, id: RoomId) -> Option<Room> {
-        let room = self.rooms.remove(id)?;
+    pub fn remove_room(&mut self, id: RoomId) -> Result<Room, CannotRemove> {
+        if self.is_in_use(id) {
+            return Err(CannotRemove::InUse);
+        }
+        let room = self.rooms.remove(id).ok_or(CannotRemove::Gone)?;
         self.by_number.remove(&room.number());
-        Some(room)
+        Ok(room)
     }
 
     // ---- Characters ----
@@ -249,15 +266,15 @@ impl World {
     }
 
     /// Takes somebody out of the world: who died, who left, or a monster that is cleaned away.
-    /// Nothing else has to be told.
-    pub fn remove_character(&mut self, id: CharacterId) -> Option<Character> {
+    /// Nothing else has to be told, but what they had is still there and nowhere.
+    pub fn remove_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         let character = self.characters.remove(id)?;
         if let Kind::Monster(number) = character.kind()
             && let Some(count) = self.monsters.count_mut(number)
         {
             count.in_game -= 1;
         }
-        Some(character)
+        Some((character, self.forget_character(id)))
     }
 
     /// The newest monster of a kind: `get_char_num` in find.c.
@@ -306,17 +323,28 @@ impl World {
         enter(&mut self.things, item)
     }
 
-    /// Takes an item out of the world: one that is used up, or that goes into a save.
+    /// Takes an item out of the world: one that is used up, or that goes into a save. All that is
+    /// in it goes too, and is counted in the same way. What should stay has to be put somewhere
+    /// else before.
     pub fn remove_item(&mut self, id: ItemId, counting: Counting) -> Option<Item> {
-        let item = self.things.remove(id)?;
-        if let Some(count) = self.items.count_mut(item.number()) {
-            count.in_game -= 1;
-            match counting {
-                Counting::Changes => {}
-                Counting::Stays => count.elsewhere += 1,
+        self.item(id)?;
+        let mut all = self.forget_item(id).into_iter();
+        let mut end = |id| {
+            let item = self.things.remove(id)?;
+            if let Some(count) = self.items.count_mut(item.number()) {
+                count.in_game -= 1;
+                match counting {
+                    Counting::Changes => {}
+                    Counting::Stays => count.elsewhere += 1,
+                }
             }
+            Some(item)
+        };
+        let item = end(all.next()?);
+        for inside in all {
+            end(inside);
         }
-        Some(item)
+        item
     }
 
     /// The newest item of a kind: `get_obj_num` in db.utility.c.
@@ -381,6 +409,7 @@ impl World {
                 wrong.push(format!("item {} is there {there} times", kind.number));
             }
         }
+        wrong.extend(self.check_places());
         wrong
     }
 }
