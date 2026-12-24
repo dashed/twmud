@@ -88,19 +88,17 @@ impl Lines {
     }
 }
 
-/// What they carry weighs in the server. A sum that is too large starts again below there, and in the
-/// world it ends at the largest: only a damaged save has such weights.
-fn carried_weight(world: &World, who: CharacterId) -> i32 {
-    let carried = world.items_in(Place::Carried(who));
-    let all = carried.flat_map(|item| world.with_all_inside(item));
-    let weights: Vec<i64> = all
-        .map(|item| world.item(item).unwrap().weight.into())
-        .collect();
-    let weight = weights.iter().sum::<i64>() as i32;
-    if weights.iter().map(|w| w.abs()).sum::<i64>() <= i32::MAX.into() {
-        assert_eq!(world.carried_weight(who), weight);
+/// What these weigh in the server, with all that is in them. A sum that is too large starts again
+/// from below there, and in the world, which says `here`, it ends at the largest: only a damaged save
+/// has such weights.
+fn weight(world: &World, items: impl Iterator<Item = ItemId>, here: i32) -> i32 {
+    let all = items.flat_map(|item| world.with_all_inside(item));
+    let weights = all.map(|item| i64::from(world.item(item).unwrap().weight));
+    let (sum, most) = weights.fold((0, 0), |(sum, most), w| (sum + w, most + w.abs()));
+    if most <= i32::MAX.into() {
+        assert_eq!(i64::from(here), sum);
     }
-    weight
+    sum as i32
 }
 
 /// A player in the world as the driver prints them.
@@ -248,7 +246,11 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
         l.text("for", alias.line().as_bytes());
     }
     l.number("position", life.position().number());
-    l.number("carried weight", carried_weight(world, who));
+    let carried = world.items_in(Place::Carried(who));
+    l.number(
+        "carried weight",
+        weight(world, carried, world.carried_weight(who)),
+    );
     l.number("carried items", world.carried_count(who) as i64);
     items(world, who, l);
     // Nothing that this does not know.
@@ -285,7 +287,8 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
             .for_each(|value| l.number("value", *value));
         l.number("flags", item.flags.0 as i64);
         l.number("weight", item.weight);
-        l.number("weight inside", world.weight(id) - item.weight);
+        let all = weight(world, [id].into_iter(), world.weight(id));
+        l.number("weight inside", all.wrapping_sub(item.weight));
         l.number("timer", item.kept.timer);
         l.number("cost", item.cost);
         l.number("rent", item.rent);
