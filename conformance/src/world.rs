@@ -2,6 +2,7 @@
 //! same, line for line.
 
 use std::fmt::{Display, Write};
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::{fs, io};
 
@@ -44,24 +45,25 @@ pub(crate) fn body(number: u32) -> String {
 /// and these kinds of monsters, as their file has them. One more is behind them that no test uses,
 /// because no server starts without any. No zone is ever swept.
 pub(crate) fn small(monsters: &str) -> Definitions {
-    small_up_to(MORGUE, monsters)
+    small_of(1..=MORGUE, monsters)
 }
 
-/// The same with all rooms up to this number at least.
-pub(crate) fn small_up_to(last_room: usize, monsters: &str) -> Definitions {
+/// The same with all these rooms at least. If the first is room 0, that is there too.
+fn small_of(rooms: RangeInclusive<usize>, monsters: &str) -> Definitions {
     let items = "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n";
-    with_rooms(last_room.max(MORGUE), monsters, items)
+    with_rooms(rooms, monsters, items)
 }
 
 /// [`small`] with these kinds of items.
 pub(crate) fn small_with(monsters: &str, items: &str) -> Definitions {
-    with_rooms(MORGUE, monsters, items)
+    with_rooms(1..=MORGUE, monsters, items)
 }
 
-fn with_rooms(last: usize, monsters: &str, items: &str) -> Definitions {
+fn with_rooms(rooms: RangeInclusive<usize>, monsters: &str, items: &str) -> Definitions {
     let unused = body(9_999);
     let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
-    let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..=last);
+    let (first, last) = ((*rooms.start()).min(1), (*rooms.end()).max(MORGUE));
+    let rooms = (first..=8).chain([1000]).chain(FIRST_ROOM..=last);
     let rooms: String = rooms.map(room).collect();
     let mut files = Files::default();
     for (name, text) in [
@@ -85,10 +87,14 @@ fn with_rooms(last: usize, monsters: &str, items: &str) -> Definitions {
     loaded.definitions
 }
 
-/// [`small_up_to`], but these zones sleep as the server starts. The store in which bodies wait is in a
+/// [`small`] with all these rooms, but these zones sleep as the server starts. The store in which bodies wait is in a
 /// zone of its own, which never sleeps, as that of the game does not.
-pub(crate) fn with_zones_asleep(last_room: usize, monsters: &str, asleep: &[usize]) -> Definitions {
-    let mut small = small_up_to(last_room, monsters);
+pub(crate) fn with_zones_asleep(
+    rooms: RangeInclusive<usize>,
+    monsters: &str,
+    asleep: &[usize],
+) -> Definitions {
+    let mut small = small_of(rooms, monsters);
     let zones = asleep.iter().map(|zone| zone + 1).max();
     let zones = small.zones.len().max(zones.unwrap_or(0));
     let more = small.zones.last().unwrap().clone();

@@ -37,7 +37,7 @@ fn origin(direction: Direction) -> &'static str {
     }
 }
 
-fn heading(direction: Direction) -> &'static str {
+pub(crate) fn heading(direction: Direction) -> &'static str {
     match direction {
         Direction::North => "to the north",
         Direction::East => "to the east",

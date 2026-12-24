@@ -280,6 +280,7 @@ static void be(void)
     else if (!strcmp(what, "affected")) AFF_FLAGS(ch) = value;       /* AFF_* */
     else if (!strcmp(what, "trust")) ch->player.trust = value;
     else if (!strcmp(what, "all_seeing")) ch->player.godinfo.cmdset = value ? GCMD_HIGH : 0;
+    else if (!strcmp(what, "groups")) ch->player.godinfo.cmdset = value;    /* GCMD_* */
     else if (!strcmp(what, "invisible")) ch->invis_level = value;
     else if (!strcmp(what, "sees")) ch->specials.see_invis_level = value;
     else if (!strcmp(what, "classes")) {                             /* CLASS_* */

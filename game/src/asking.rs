@@ -5,11 +5,11 @@
 use crate::calendar::Shown;
 use crate::calendar::weather::{Sky, Weather};
 use crate::class::Class;
-use crate::commands::{Command, without_space};
+use crate::commands::{Command, Groups, without_space};
 use crate::sight::{View, is_player};
 use crate::skills::{NOBODY, Skill, Targets};
 use crate::spells::saving::{Saving, throw};
-use crate::telling::{Connections, Pages, Telling};
+use crate::telling::{Connections, Line, Pages, Telling};
 use crate::world::code::{Code, Sector, Sex};
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, Kind};
@@ -156,6 +156,27 @@ pub fn commands(game: &mut impl Pages, who: CharacterId) {
         }
     }
     list += &format!("\n\rTotal number of commands on system: {count}\n\r");
+    game.page(who, list.as_bytes());
+}
+
+/// The commands that a god may use beyond those: `wizhelp`.
+pub fn gods_commands(game: &mut impl Pages, who: CharacterId) {
+    let player = game.world().character(who).and_then(|is| is.player());
+    let Some(player) = player else {
+        return;
+    };
+    let groups = Groups(player.rank.god.commands.into());
+    let title = "$CBThe following privileged commands are available:$CN\n\r";
+    game.tell(who, Line::Colored(title.as_bytes()));
+    let has = |command: &Command| command.needs().group.is_some_and(|group| groups.has(group));
+    let mut list = String::new();
+    for (count, command) in (1..).zip(Command::all().filter(has)) {
+        list += &format!("{:<12}", command.name());
+        if count % 5 == 0 {
+            list += "\n\r";
+        }
+    }
+    list += "\n\r";
     game.page(who, list.as_bytes());
 }
 

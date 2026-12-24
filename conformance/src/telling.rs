@@ -25,7 +25,7 @@ use game::telling::{
     To,
 };
 use game::world::flags::AffectFlags;
-use game::world::live::{CharacterId, ItemId, RoomId, Things, World};
+use game::world::live::{Character, CharacterId, ItemId, RoomId, Things, World};
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
 use game::world::text::Text;
@@ -150,6 +150,8 @@ pub enum Event {
     Log(Text),
     /// What belongs into this zone comes back.
     Wakes(usize),
+    /// Whoever typed a command gets no other one for so many pulses: `WAIT_STATE`.
+    Waits(usize, u8),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -452,6 +454,10 @@ fn event(event: &Value) -> Option<Event> {
         }
         "log" => Event::Log(text),
         "wake" => Event::Wakes(String::from_utf8_lossy(text.as_bytes()).parse().unwrap()),
+        "waits" => {
+            let pulses = String::from_utf8_lossy(text.as_bytes()).parse();
+            Event::Waits(who.expect("they play"), pulses.unwrap())
+        }
         "mistake" => return None,
         kind => panic!("{kind}"),
     })
@@ -540,6 +546,19 @@ impl<'a> Ours<'a> {
             Handler::Terrain => asking::terrain(self, who),
             Handler::Levels => asking::levels(self, who, argument),
             Handler::Commands => asking::commands(self, who),
+            Handler::Wizhelp => asking::gods_commands(self, who),
+            Handler::Farlook => looking::far_look(self, who, argument),
+            Handler::Scan => {
+                let pulses = looking::scan(self, who, argument);
+                // Who has to wait is the same for all commands, and not asked here: no god does,
+                // and nobody without a connection or as a monster.
+                let plays = self.scene.connections.contains(&Some(does.who));
+                let is_mortal = self.land.about(who).trust == 0;
+                let is_player = |is: &Character| is.is_player();
+                if plays && is_mortal && self.world().character(who).is_some_and(is_player) {
+                    self.events.push(Event::Waits(does.who, pulses));
+                }
+            }
             Handler::Spells => asking::spells(self, who, does.command.name() == "allskills"),
             Handler::Help => {
                 let help = Help::new(&writings().help, &writings().topics);

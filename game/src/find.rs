@@ -10,6 +10,7 @@ use crate::sight::{View, can_see, can_see_item};
 use crate::slot::Slot;
 use crate::world::live::{CharacterId, ItemId, Place};
 
+pub mod far;
 mod name;
 #[cfg(kani)]
 mod proofs;

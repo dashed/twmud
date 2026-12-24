@@ -40,7 +40,8 @@
  *
  * "follow", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
- * what everybody read and what else happened, in order, or the text. Of what happens when somebody
+ * what everybody read and what else happened, in order, or the text. Last is for how many pulses
+ * whoever typed a command has to wait (WAIT_STATE), if at all. Of what happens when somebody
  * comes, only what is told of magic that fades. A monster of kind 1 has a program that notices what
  * is done. */
 
@@ -356,7 +357,14 @@ static void do_command(void)
         exit(2);
     }
     MOBTrigger = TRUE;
+    for (int c = 0; c < connections; c++) connection[c]->wait = 0;
     info->command_pointer(ch, argument, info->index);
+    for (int c = 0; c < connections; c++) {
+        if (!connection[c]->wait) continue;
+        char pulses[16];
+        sprintf(pulses, "%d", connection[c]->wait);
+        new_event("waits", pulses)->who = connection[c]->character;
+    }
     tell_events();
 }
 

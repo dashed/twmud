@@ -20,11 +20,13 @@ use crate::zones::Sweeps;
 use rules::position::Position;
 
 mod afar;
+mod far;
 mod items;
 mod people;
 mod rooms;
 
 pub use afar::look_from_afar;
+pub use far::{far_look, scan};
 pub use rooms::exits;
 
 /// `TRUST_LORD`

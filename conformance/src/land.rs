@@ -3,6 +3,7 @@
 
 use game::calendar::SECONDS_IN_A_YEAR;
 use game::class::{Class, ClassSet, Levels};
+use game::commands::{Group, Groups};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
@@ -106,6 +107,8 @@ pub struct Character {
     pub affected: i64,
     pub trust: i64,
     pub all_seeing: bool,
+    /// `GCMD_*`: the groups of commands that a god has. Whoever is all-seeing has one of them.
+    pub groups: u32,
     pub invisible: i64,
     pub sees: i64,
     pub classes: i64,
@@ -167,6 +170,7 @@ impl Character {
             ("affected", self.affected),
             ("trust", self.trust),
             ("all_seeing", self.all_seeing.into()),
+            ("groups", self.groups.into()),
             ("invisible", self.invisible),
             ("sees", self.sees),
             ("classes", self.classes),
@@ -245,6 +249,7 @@ impl Character {
         let mut player = Player::default();
         player.rank.trust = self.trust as i8;
         player.settings.flags = PlayerFlags(self.flags.cast_unsigned());
+        player.rank.god.commands = self.groups;
         player.learned.classes = self.classes as u16;
         let mut skills = vec![Skill::default(); Skills::MOST];
         skills[usize::from(Search.number())].learned = self.search;
@@ -645,8 +650,8 @@ impl<'a> Ours<'a> {
         let kinds: String = land.characters.iter().enumerate().map(kind).collect();
         let asleep = land.asleep().map(|room| land.rooms[room].zone(room));
         let asleep: Vec<_> = asleep.collect();
-        let last_room = land.number_of(land.rooms.len()) as usize;
-        let world = World::new(with_zones_asleep(last_room, &kinds, &asleep));
+        let [first, last] = [0, land.rooms.len()].map(|room| land.number_of(room) as usize);
+        let world = World::new(with_zones_asleep(first..=last, &kinds, &asleep));
         let id = |room| world.find_room(RoomNumber(land.number_of(room)));
         let ids = (0..land.rooms.len()).map(|room| id(room).expect("too many rooms"));
         let ids: Vec<_> = ids.collect();
@@ -844,7 +849,7 @@ impl View for Ours<'_> {
         let who = self.about(who);
         Rank {
             trust: who.trust as i32,
-            sees_everybody: who.all_seeing,
+            sees_everybody: who.all_seeing || Groups(who.groups.into()).has(Group::High),
             unseen_below: who.invisible as i32,
             sees_unseen: who.sees as i32,
             masked: who.flags & PLR_MASK != 0,
