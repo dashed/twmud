@@ -1,0 +1,41 @@
+Let any number of things fall at a death.
+
+RemNonRent drops what cannot be rented, such as heads, limbs and corpses,
+when somebody dies. It first wrote them into an array of 30 on the stack,
+without looking whether there are more. A character can carry 5 things, and
+one more for every two points of dexterity and every two levels, so that
+somebody of level 40 can carry 30 and more. Their death overwrote the
+stack and ended the server.
+
+It goes through the list itself now, in the same order.
+
+diff --git a/src/fight.c b/src/fight.c
+index bdf8448..efc5157 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -446,16 +446,15 @@ void stop_fighting(struct char_data *ch)
+ }
+ 
+ void RemNonRent(struct char_data *ch) {
+-   struct obj_data *obj, *dobj[30];
+-   int ndel=0, a;
+-
+-   for(obj=ch->carrying;obj;obj=obj->next_content)
+-     if(obj->obj_flags.cost_per_day < 0)
+-	dobj[ndel++] = obj;
+-
+-   for(a=0;a<ndel;a++) {
+-      obj_from_char(dobj[a]);
+-      obj_to_room(dobj[a], ch->in_room);
++   struct obj_data *obj, *next;
++   int a;
++
++   for(obj=ch->carrying;obj;obj=next) {
++     next = obj->next_content;
++     if(obj->obj_flags.cost_per_day < 0) {
++	obj_from_char(obj);
++	obj_to_room(obj, ch->in_room);
++     }
+    }
+ 
+    for(a=0;a<MAX_WEAR;a++)

@@ -217,3 +217,53 @@ fn lists(shown: &str, number: i16) -> bool {
     let number = number.to_string();
     words.windows(2).any(|two| two == ["thing", &number])
 }
+
+// ---- Patch 0124 ----------------------------------------------------------------------------
+
+const COLLECTOR: &str = "propccollector";
+/// A bloody head.
+const HEAD: i32 = 15;
+/// All that someone of level 40 and dexterity 18 can carry (CAN_CARRY_N).
+const HEADS: usize = 5 + 18 / 2 + 40 / 2;
+
+#[test]
+fn who_carries_many_heads_can_die() {
+    let world = quiet_world("heads");
+    edit(&world, "tinyworld.mob", DUMMY, |monster| {
+        toughen(monster).replace("1d1+0", "10d10+100")
+    });
+    // It cannot be rented, as the pieces of a body that the server makes cannot.
+    edit(&world, "tinyworld.obj", HEAD, |head| {
+        let of_no_rent = head.replacen("\n3 0 500\n", "\n1 0 -1\n", 1);
+        assert_ne!(of_no_rent, head);
+        of_no_rent
+    });
+    god(&world);
+    person(&world, COLLECTOR, |save| {
+        fighter(save);
+        (save.points.hit, save.points.max_hit) = (1, 10);
+        save.home = ARENA;
+    });
+    let server = start(&world);
+    let mut god = enter(&server, GOD);
+    let mut collector = enter(&server, COLLECTOR);
+    shown(&mut god, &format!("goto {ARENA}"));
+    let load = format!("load obj {HEAD}\n").repeat(HEADS);
+    let give = format!("give head {COLLECTOR}\n").repeat(HEADS);
+    god.send(load + &give);
+    shown(&mut god, "");
+    let has = shown(&mut collector, "inventory");
+    assert_eq!(
+        collector.transcript().matches("gives you").count(),
+        HEADS,
+        "{has}"
+    );
+    collector.send("hit dummy");
+    first(&mut collector, &["Pick one: "]);
+    // They lie where the collector died, and the server goes on.
+    let fell = shown(&mut god, "look");
+    assert!(fell.contains("A bloody head lies here."), "{fell}");
+    drop((god, collector));
+    server.stop();
+    close(world);
+}

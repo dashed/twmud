@@ -298,6 +298,8 @@ combat	live	suite	combat::a_killer_takes_what_the_victim_wears	ok	any
 combat	live	suite	combat::a_killer_draws_among_the_slots_there_are	ok	any
 combat	live	suite	combat::a_killer_does_not_get_what_is_cursed	ok	any
 combat	live	suite	combat::played::a_killer_leaves_what_is_cursed_in_the_corpse	ok	any
+combat	live	suite	combat::many_things_that_cannot_be_rented_fall	ok	any
+combat	live	suite	combat::played::who_carries_many_heads_can_die	ok	any
 calendar	live	suite	calendar::a_midnight_inside_a_month_begins_a_day	ok	any
 calendar	live	suite	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	ok	any
 calendar	live	suite	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give	ok	any

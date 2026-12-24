@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::combat::number::{
-    ACT_ISNPC, ITEM_ARMOR, ITEM_NODROP, ITEM_WEAPON, MAX_WEAR, TYPE_HIT, WEAR_BODY, WEAR_HEAD,
+    ACT_ISNPC, ITEM_ARMOR, ITEM_NODROP, ITEM_TRASH, ITEM_WEAPON, MAX_WEAR, TYPE_HIT, WEAR_BODY,
+    WEAR_HEAD,
 };
 use conformance::combat::{Answer, Event, Server};
 use conformance::compile::{Build, driver};
@@ -166,4 +167,32 @@ fn a_killer_does_not_get_what_is_cursed() {
     assert_eq!((cursed.by, cursed.on, cursed.room), (None, None, None));
     let corpse = killed.thing(cursed.within.expect("a corpse"));
     assert!(corpse.items.contains(&1) && !corpse.items.contains(&0));
+}
+
+// ---- What patch 0124 mended ----------------------------------------------------------------
+
+/// Whatever cannot be rented falls to the ground, in the order in which it was carried.
+#[test]
+fn many_things_that_cannot_be_rented_fall() {
+    for count in [1, 30, 31, 100] {
+        let mut server = Server::new(program());
+        server.set("room 0 0");
+        server.set("character 0");
+        server.set(format_args!("be 0 body {ACT_ISNPC}"));
+        for what in 0..=count {
+            let rent = if what == 0 { 10 } else { -1 };
+            server.set(format_args!("item {ITEM_TRASH} 0 0 1 0 0 {rent} 1"));
+            server.set(format_args!("carry {what} 0"));
+        }
+        let dead = server.does("die 0").seen;
+        assert_eq!(dead.characters, [None]);
+        // The newest is first where it is carried and where it lies.
+        let fell = dead.rooms[0]
+            .items
+            .iter()
+            .filter(|what| (1..=count).contains(*what));
+        assert!(fell.eq((1..=count).collect::<Vec<_>>().iter()), "{count}");
+        let kept = dead.thing(0).within.expect("a corpse");
+        assert_eq!(dead.thing(kept).items, [0]);
+    }
 }
