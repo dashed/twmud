@@ -342,3 +342,55 @@ fn a_program_is_shown_as_it_is_written() {
     }
     game.end();
 }
+
+/// The score did not fit into its buffer. The other two took a name of any length, and one that nobody
+/// has.
+#[test]
+fn everybody_asks_for_their_pkill_score() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    let player = game.make("mirabel");
+    game.types(player, "1");
+    game.see(&format!("place mirabel {ROOM}"));
+
+    let score = "Your pkill score is 0.\n\rYou have been killed 0 times.\n\r\
+                 Your pkill flag is OFF\n\r";
+    let read = game.types(player, "pkill stat").text();
+    assert!(read.contains(score), "{read:?}");
+
+    let read = game.types(god, "pkill off nobody").text();
+    assert!(read.contains("I don't see that person here"), "{read:?}");
+    let is_off = "Your pkill flag has been set off.\n\r";
+    let read = game.types(god, "pkill off zorbane").text();
+    let (_, behind) = read.split_once(is_off).expect(&read);
+    assert!(!behind.contains("flag"), "{read:?}");
+    let read = game.types(god, "pkill off mirabel").text();
+    assert!(
+        read.contains("You have set Mirabel's pkill flag off."),
+        "{read:?}"
+    );
+
+    // What is behind it is a name, and no choice for the whole game.
+    let read = game.types(god, "pkill off arena").text();
+    assert!(!read.contains("Arena Pkill is now turned on"), "{read:?}");
+
+    // A god may write so many letters of it.
+    let long = "x".repeat(60);
+    game.types(god, "load obj 3013");
+    game.types(god, &format!("string obj biscuit short {long}"));
+    for (choice, answer) in [
+        ("stat", "can be looted."),
+        ("on", "has been nolooted."),
+        ("stat", "can not be looted."),
+        ("off", "may now be looted."),
+    ] {
+        let read = game
+            .types(god, &format!("pkill noloot biscuit {choice}"))
+            .text();
+        assert!(read.contains(&format!("{long} {answer}\n\r")), "{read:?}");
+    }
+    let mut reports = game.sanitizer_reports();
+    reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+    assert_eq!(reports, Vec::<String>::new());
+    game.end();
+}

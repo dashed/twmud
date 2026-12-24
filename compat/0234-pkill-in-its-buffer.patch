@@ -1,0 +1,121 @@
+Let nobody end the server with pkill
+
+`do_pkill` made its answers in a buffer of 80 bytes. "pkill stat", which
+anybody may type, needs at least 98. Where the C library looks after such
+buffers, as on Ubuntu and on a Mac, that ended the server for everybody, each
+time. Elsewhere it wrote over the variables beside it. "pkill off" and "pkill
+noloot" of a god put names of any length into the same buffer.
+
+"pkill off" with a name that nobody has went on without anybody, and that
+ended the server everywhere. For the god themselves it sent what was in the
+buffer, which nothing had been written into.
+
+The same function used the words behind "off" and "noloot" as one of its own
+choices, too: "pkill off arena" took the flag from Arena, and turned the arena
+on for everybody. And a player in the shape of a monster read the score of the
+monster, 0 and 0, with their own flag.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1547,7 +1547,7 @@
+ void do_pkill(struct char_data *ch, char *arg, int cmd) {
+     char choice[MAX_INPUT_LENGTH];
+     char choice2[MAX_INPUT_LENGTH];
+-    char buf[80];
++    char buf[MAX_STRING_LENGTH];
+     int help=1;
+     struct char_data *target, *target_inf;
+     struct char_data *ch_inf=ch;
+@@ -1565,7 +1565,7 @@
+ 	    return;
+ 	}
+ 	if(!ch_inf->player.guildinfo.inguild()) {
+-	    REMOVE_BIT(ch->player.pkillinfo.flags, CAN_PKILL);
++	    REMOVE_BIT(ch_inf->player.pkillinfo.flags, CAN_PKILL);
+ 	    send_to_char("You must be in a clan to put on pkill\n\r", ch);
+ 	    return;
+ 	}
+@@ -1577,32 +1577,33 @@
+ 
+     if(is_abbrev(choice2, "off") && IS_GOD(ch) && TRUST(ch)>=7) {
+ 	arg = one_argument(arg, choice);
++	/* The word behind it is a name, and none of the choices below. */
+ 	if(!*choice) {
+-	    target_inf = target = ch;
+ 	    send_to_char("You must pick a target\n\r", ch);
+-	    help = 0;
+-	} else if ((target_inf = target = get_char_vis(ch, choice)) == NULL) {
++	    return;
++	}
++	if ((target_inf = target = get_char_vis(ch, choice)) == NULL) {
+ 	    send_to_char("I don't see that person here \n\r",ch);
+-	    help = 1;
++	    return;
+ 	}
+-	if(help) {
+-	    if(IS_POLY_PC(target)) target_inf=real_character(target);
+-	    REMOVE_BIT(target_inf->player.pkillinfo.flags, CAN_PKILL);
+-	    send_to_char("Your pkill flag has been set off.\n\r", target);
+-	    if(target_inf != ch)
+-		sprintf(buf, "You have set %s's pkill flag off.\n\r", GET_REAL_NAME(target));
+-	    send_to_char(buf, ch);
+-	    help = 0;
++	if(IS_POLY_PC(target)) target_inf=real_character(target);
++	REMOVE_BIT(target_inf->player.pkillinfo.flags, CAN_PKILL);
++	send_to_char("Your pkill flag has been set off.\n\r", target);
++	if(target_inf != ch) {
++	    send_to_char("You have set ", ch);
++	    send_to_char(GET_REAL_NAME(target), ch);
++	    send_to_char("'s pkill flag off.\n\r", ch);
+ 	}
++	return;
+     }
+ 
+     if(is_abbrev(choice, "stat")) {
+-	if(!ch->player.guildinfo.inguild())
+-	    REMOVE_BIT(ch->player.pkillinfo.flags, CAN_PKILL);
++	if(!ch_inf->player.guildinfo.inguild())
++	    REMOVE_BIT(ch_inf->player.pkillinfo.flags, CAN_PKILL);
+ 	sprintf(buf, "Your pkill score is $CW%i$CN.\n\r"
+ 		     "You have been killed $CW%i$CN times.\n\r",
+-		     ch->player.pkillinfo.count,
+-		     ch->player.pkillinfo.killed);
++		     ch_inf->player.pkillinfo.count,
++		     ch_inf->player.pkillinfo.killed);
+ 	if(IS_SET(ch_inf->player.pkillinfo.flags, CAN_PKILL))
+ 	    strcat(buf, "Your pkill flag is $CWON$CN\n\r");
+ 	else
+@@ -1655,27 +1656,21 @@
+ 	    return;
+ 	}
+ 
++	send_to_char(OBJ_SHORT(obj), ch);
+ 	switch(change) {
+ 	case 1:
+ 	    obj->obj_flags.no_loot = 1;
+-	    sprintf(buf, "%s has been nolooted.\n\r", ss_data(obj->short_description));
+-	    send_to_char(buf, ch);
++	    send_to_char(" has been nolooted.\n\r", ch);
+ 	    break;
+ 	case 2:
+ 	    obj->obj_flags.no_loot = 0;
+-	    sprintf(buf, "%s may now be looted.\n\r", ss_data(obj->short_description));
+-	    send_to_char(buf, ch);
++	    send_to_char(" may now be looted.\n\r", ch);
+ 	    break;
+ 	case 3:
+-	    sprintf(buf, "%s can %sbe looted.\n\r", ss_data(obj->short_description), (!obj->obj_flags.no_loot)?"":"not ");
+-	    send_to_char(buf, ch);
++	    send_to_char(obj->obj_flags.no_loot ? " can not be looted.\n\r" : " can be looted.\n\r", ch);
+ 	    break;
+-	default:
+-	    sprintf(buf, "Error in pkill noloot: %i\n\r", change);
+-	    send_to_char(buf, ch);
+ 	}
+-
+-	help=0;
++	return;
+     }
+ 
+     if(help || is_abbrev(choice, "help")) {

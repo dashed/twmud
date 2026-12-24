@@ -988,6 +988,7 @@ ends	live	suite	ends::the_log_of_a_guild_shows_all_that_is_asked_for	ok	any
 ends	live	suite	ends::a_room_full_of_things_is_shown_whole	ok	any
 ends	live	suite	goes_round::a_river_into_its_own_room_stands_still	ok	any
 ends	live	suite	ends::a_program_is_shown_as_it_is_written	ok	any
+ends	live	suite	ends::everybody_asks_for_their_pkill_score	ok	any
 way-out	live	suite	way_out::all_at_once_is_as_much_as_page_by_page	ok	any
 way-out	live	suite	way_out::a_text_of_any_length_gets_its_colors	ok	any
 way-out	live	suite	way_out::whoever_reads_nothing_is_given_up	ok	any
