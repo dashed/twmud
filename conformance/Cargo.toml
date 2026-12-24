@@ -100,6 +100,11 @@ path = "src/bin/install-save.rs"
 test = false
 
 [[bin]]
+name = "followers-driver"
+path = "src/bin/followers-driver.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false
