@@ -45,6 +45,14 @@ flags! {
         PICKPROOF = 5,
     }
 
+    /// What a container is like: `CONT_*`, the second of its `value`s.
+    ContainerFlags(i32) {
+        CLOSEABLE = 0,
+        PICKPROOF = 1,
+        CLOSED = 2,
+        LOCKED = 3,
+    }
+
     /// How a room sends on who stays in it: `tele_mask`.
     TeleportFlags(i8) {
         LOOK = 0,

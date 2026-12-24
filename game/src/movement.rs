@@ -11,6 +11,7 @@ use rules::position::Position;
 
 use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
+use crate::find::first_letters;
 use crate::sight::{View, can_see, is_immortal, is_player, trust};
 use crate::skills::Skill;
 use crate::telling::{Act, Attention, Line, Stage, Telling, To};
@@ -124,12 +125,6 @@ impl Door {
             secret: exit.flags.has(DoorFlags::SECRET),
         }
     }
-}
-
-/// What is told of a door: the letters that its keywords begin with.
-pub fn door_name(keyword: &[u8]) -> &[u8] {
-    let letters = keyword.iter().take_while(|byte| byte.is_ascii_alphabetic());
-    &keyword[..letters.count()]
 }
 
 /// `TRUST_LORD`
@@ -598,7 +593,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
     }
     let (way, door) = match exit(scene.world(), from, direction) {
         Some((exit, to)) => {
-            let name = door_name(exit.keyword.as_bytes()).to_vec();
+            let name = first_letters(exit.keyword.as_bytes()).to_vec();
             (Some((Door::new(exit), to)), name)
         }
         None => (None, Vec::new()),

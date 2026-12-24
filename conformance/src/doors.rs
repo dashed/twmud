@@ -1,7 +1,10 @@
 //! Somebody opens, closes, locks and unlocks doors and containers in a small land: the commands of
-//! the C++ server (`drive/movement.c`).
+//! the C++ server (`drive/movement.c`) and `game::doors`.
 
-use crate::movement::{Event, Land, Server, event};
+use game::doors::{self, Work};
+use game::world::number::Direction;
+
+use crate::movement::{Event, Land, Ours, Server, event};
 
 /// What came of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,5 +43,40 @@ impl Server {
             doors: all("doors"),
             things: all("things"),
         })
+    }
+}
+
+/// `game::doors`.
+pub fn worked(land: &Land, who: usize, line: &str) -> Worked {
+    let mut ours = Ours::new(land, who);
+    let who = ours.characters[who];
+    let (what, argument) = line.split_once(' ').unwrap_or((line, ""));
+    let work = match what {
+        "open" => Some(Work::Open),
+        "close" => Some(Work::Close),
+        "lock" => Some(Work::Lock),
+        "unlock" => Some(Work::Unlock),
+        _ => None,
+    };
+    match work {
+        Some(work) => doors::command(&mut ours, who, argument.as_bytes(), work),
+        None => {
+            assert_eq!(what, "burst");
+            let way: usize = argument.parse().unwrap();
+            doors::burst(&mut ours, who, Direction::ALL[way]);
+        }
+    }
+    let world = &ours.world;
+    let exits = ours.rooms.iter().flat_map(|room| {
+        let exits = world.room(*room).unwrap().exits.iter();
+        exits.map(|(_, exit)| exit.as_ref().map_or(-1, |exit| exit.flags.0.into()))
+    });
+    let things = ours.things.iter();
+    Worked {
+        doors: exits.collect(),
+        things: things
+            .map(|thing| world.item(*thing).unwrap().values[1].into())
+            .collect(),
+        read: read(ours.events),
     }
 }

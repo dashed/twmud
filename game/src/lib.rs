@@ -9,6 +9,7 @@ pub mod class;
 pub mod client;
 pub mod commands;
 pub mod decay;
+pub mod doors;
 pub mod effects;
 pub mod find;
 pub mod following;

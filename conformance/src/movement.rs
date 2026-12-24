@@ -19,8 +19,8 @@ use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MonsterFlags, RoomFlags};
 use game::world::live::player::Player;
 use game::world::live::{
-    About, CannotLeave, Causes, CharacterId, Conditions, Energy, Feelings, Item, Life, Light,
-    Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, World,
+    About, CannotLeave, Causes, CharacterId, Conditions, Energy, Feelings, Item, ItemId, Life,
+    Light, Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::Exit;
@@ -605,18 +605,19 @@ fn now(character: &Value) -> Option<Now> {
 
 // ---- The same in Rust ----------------------------------------------------------------------
 
-struct Ours<'a> {
+pub(crate) struct Ours<'a> {
     land: &'a Land,
-    world: World,
-    rooms: Vec<RoomId>,
+    pub(crate) world: World,
+    pub(crate) rooms: Vec<RoomId>,
     /// Also those who are gone.
-    characters: Vec<CharacterId>,
+    pub(crate) characters: Vec<CharacterId>,
+    pub(crate) things: Vec<ItemId>,
     numbers: BTreeMap<CharacterId, usize>,
     /// The zones that wait for a player.
     swept: Vec<i64>,
     in_mazes: BTreeSet<RoomId>,
     mover: usize,
-    events: Vec<Event>,
+    pub(crate) events: Vec<Event>,
 }
 
 /// A world with the rooms of a land and some more, and with the kinds of its monsters.
@@ -751,7 +752,7 @@ impl Character {
 }
 
 impl<'a> Ours<'a> {
-    fn new(land: &'a Land, mover: usize) -> Ours<'a> {
+    pub(crate) fn new(land: &'a Land, mover: usize) -> Ours<'a> {
         let (mut world, rooms) = lay_out(land);
         let (kinds, _) = land.kinds();
         let people = land.characters.iter().zip(kinds).enumerate();
@@ -773,8 +774,23 @@ impl<'a> Ours<'a> {
                 world.start_fight(one, *id).unwrap();
             }
         }
+        let things = land.things.iter().map(|thing| {
+            let mut item = Item::new(ItemNumber(thing.number as i32));
+            item.kind = thing.kind.into();
+            (item.values[1], item.values[2]) = (thing.flags as i32, thing.key as i32);
+            item.name = thing.names.as_str().into();
+            item.short_description = item.name.clone();
+            let place = match thing.is {
+                ThingIs::CarriedBy(who) => Place::Carried(characters[who]),
+                ThingIs::HeldBy(who) => Place::Worn(characters[who], Slot::Held),
+                ThingIs::OnTheFloor(room) => Place::Room(rooms[room]),
+            };
+            world.add_item(item, place).unwrap()
+        });
+        let things = things.collect();
         Ours {
             land,
+            things,
             in_mazes: match land.mazes {
                 true => mazes(&world),
                 false => BTreeSet::new(),

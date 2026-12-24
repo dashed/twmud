@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::movement::door_name;
+use crate::find::first_letters;
 use crate::sight::{View, can_see_room, is_immortal};
 use crate::world::flags::DoorFlags;
 use crate::world::live::{CharacterId, RoomId, World};
@@ -45,7 +45,8 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomId>) -> Op
     let exit = |exit: &Exit| {
         let has = |flag| exit.flags.has(flag);
         let closed = has(DoorFlags::CLOSED);
-        let name = (!exit.keyword.is_empty()).then(|| door_name(exit.keyword.as_bytes()).to_vec());
+        let name =
+            (!exit.keyword.is_empty()).then(|| first_letters(exit.keyword.as_bytes()).to_vec());
         if closed && !immortal {
             // What `look` in this direction calls closed.
             let door = name.filter(|name| name != b"secret" && !has(DoorFlags::SECRET))?;
