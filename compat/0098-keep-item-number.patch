@@ -1,0 +1,54 @@
+Keep the number of an item that the world does not define.
+
+It was saved as -1, so when the world had the item again, as after an
+older or a newer version of the files, the one that was saved did not
+become it any more.
+
+diff --git a/src/db.object.c b/src/db.object.c
+index 85e1240..f1643b5 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -546,6 +546,7 @@ void clear_object(struct obj_data *obj)
+     memset(obj, '\0', sizeof(struct obj_data));
+ 
+     obj->item_number = -1;
++    obj->saved_number = -1;
+     obj->in_room = NOWHERE;
+     obj->eq_pos = -1;
+ }
+diff --git a/src/db.player.c b/src/db.player.c
+index 20b2499..ae09104 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -794,9 +794,9 @@ int putobject(struct obj_data* obj, int pos, int own,
+ 	me = map_add_object(map, obj);
+     
+ 	/* an item the world does not define has item_number -1:
+-	   keep -1, the number getobject gave it */
++	   keep the number that it had in the save */
+ 	if(putword((obj->item_number >= 0) ?
+-		   obj_index[obj->item_number].virt : -1, fp) ||
++		   obj_index[obj->item_number].virt : obj->saved_number, fp) ||
+ 	   putbyte(obj->obj_flags.type_flag, fp) ||
+ 	   putdword(obj->obj_flags.wear_flags, fp) ||
+ 	   putdword(obj->obj_flags.value[0], fp) ||
+@@ -2403,6 +2403,7 @@ struct obj_data* object_from_data(struct char_data* ch, struct obj_data* tmpl)
+   {
+     obj = create_object();
+     obj->item_number = -1;
++    obj->saved_number = tmpl->item_number;
+     if(file_version < 1)
+     {
+       if(tmpl->item_number < 0)
+diff --git a/src/structs.h b/src/structs.h
+index 60c151a..c652818 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -427,6 +427,7 @@ struct obj_affected_type
+ struct obj_data
+ {
+     sh_int item_number;			/* Where in data-base               */
++    sh_int saved_number;		/* In a save, if not in data-base   */
+     room_num in_room;			/* In what room -1 when conta/carr  */
+     struct obj_flag_data obj_flags;	/* Object information               */
+     struct obj_affected_type

@@ -1,4 +1,4 @@
-//! What the C++ server lost or broke with the saves of players: patches 0096 and 0097.
+//! What the C++ server lost or broke with the saves of players: patches 0096 to 0098.
 
 use std::fs;
 
@@ -141,5 +141,24 @@ fn a_file_that_is_no_save_does_not_stop_the_start() {
     fs::write(world.save_path("propbad"), b"not a save").unwrap();
     let server = world.start();
     server.stop();
+    world.delete();
+}
+
+/// An item keeps its number, for when the world has it again.
+#[test]
+fn an_unknown_item_keeps_its_number() {
+    let world = World::new("faults");
+    let mut server = Server::start(&world, Build::Normal);
+    let mut save = plain_character("propone");
+    save.objects = vec![Object {
+        vnum: 31_078,
+        ..item(1, -1)
+    }];
+    fs::write(world.save_path("propone"), save.encode()).unwrap();
+    server.login("propone").unwrap();
+    server.save(3_001, 1_900_000_000).unwrap();
+    let saved = Save::decode(&fs::read(world.save_path("propone")).unwrap()).unwrap();
+    assert_eq!(saved.objects[0].vnum, 31_078);
+    drop(server);
     world.delete();
 }

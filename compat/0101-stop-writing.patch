@@ -111,7 +111,7 @@ diff --git a/src/db.object.c b/src/db.object.c
 index e54db53..f086f14 100755
 --- a/src/db.object.c
 +++ b/src/db.object.c
-@@ -805,6 +805,7 @@ void extract_obj(struct obj_data *obj)
+@@ -806,6 +806,7 @@ void extract_obj(struct obj_data *obj)
      for( ; obj->contains; extract_obj(obj->contains)); 
      /* leaves nothing ! */
    
