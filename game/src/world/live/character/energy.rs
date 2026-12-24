@@ -1,10 +1,13 @@
 //! Mana and movement: what is left of them. Only here are they written.
 //!
 //! To pay is only to pay: whether somebody has enough is for the skill to ask, and most do. A few do
-//! not, such as a gouge, and leave less than 0, as in the C++ server. What drains somebody stops at
-//! 0, and what comes back stops at the most that they can have.
+//! not, such as a gouge, and leave less than 0, as in the C++ server, but never more than there was.
+//! What drains somebody stops at 0, and what comes back stops at the most that they can have.
 
 use super::{CharacterId, World};
+
+#[cfg(kani)]
+mod proofs;
 
 /// What is left of each. It is paid, drained or comes back, and nobody else can write it:
 ///
@@ -19,9 +22,10 @@ pub struct Energy {
     movement: i16,
 }
 
-/// What is left after a cost. It may be below 0.
+/// What is left after a cost. It may be below 0, and stops at the least that there is.
 fn paid(left: i16, cost: i32) -> i16 {
-    i32::from(left).wrapping_sub(cost) as i16
+    let left = i32::from(left).saturating_sub(cost);
+    left.clamp(i16::MIN.into(), i16::MAX.into()) as i16
 }
 
 /// What is left when somebody loses so much, or all that they have.

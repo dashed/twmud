@@ -460,6 +460,7 @@ effects	live	suite	effects::abilities::the_world_cuts_by_who_it_is	ok	any
 effects	live	suite	effects::energy::a_drain_stops_at_nothing	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
 effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
+effects	live	suite	effects::energy::everything_is_paid_in_one_place	ok	any
 effects	live	suite	effects::energy::a_skill_costs_its_mana	ok	any
 effects	live	suite	effects::histories::each_spell_and_flag_ends_as_there	ok	any
 effects	live	suite	effects::histories::every_step_does_the_same	ok	any
@@ -481,6 +482,7 @@ effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	any
 effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	any
 effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	any
 effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	any
+effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	any
 effects	proof	lean	rules::effects::the_flag_has_a_cause	proved	any
 effects	proof	lean	rules::effects::a_hand_gives	proved	any
 effects	proof	lean	rules::effects::what_is_taken_is_held_down	proved	any

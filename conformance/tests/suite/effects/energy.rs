@@ -1,6 +1,9 @@
 //! Mana and movement: what is paid, drained and comes back is the same as after the server's own
 //! functions (`drive/effects.c`).
 
+use std::fs;
+
+use conformance::compile::{self, Build};
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
 use conformance::session::login;
@@ -34,29 +37,62 @@ fn after(left: [i16; 2], change: impl FnOnce(&mut World, CharacterId)) -> [i32; 
     [energy.mana(), energy.movement()].map(i32::from)
 }
 
-/// Each skill takes its mana, also from somebody who has less.
+/// Each skill takes its mana, also from somebody who has less, or nearly as little as there can be.
 #[test]
 fn a_skill_costs_its_mana() {
     let mut server = Server::new(program());
     let mut below = 0;
     for skill in 1..490 {
-        let line = numbers(&mut server, MONSTER, &format!("charge {skill} 20"));
-        let [left, cost] = line[0][..] else { panic!() };
-        assert_eq!(after([20, 7], |w, who| w.pay_mana(who, cost)), [left, 7]);
-        below += usize::from(left < 0);
+        for had in [20, i16::MIN + 9] {
+            let line = numbers(&mut server, MONSTER, &format!("charge {skill} {had}"));
+            let [left, cost] = line[0][..] else { panic!() };
+            assert!(left <= had.into(), "{skill} gives mana: {had}, then {left}");
+            let ours = after([had, 7], |world, who| world.pay_mana(who, cost));
+            assert_eq!(ours, [left, 7]);
+            below += usize::from(had > 0 && left < 0);
+        }
     }
     assert!(below > 0, "nobody pays more than they have");
 }
 
-/// A gouge does not look whether somebody can still move.
+/// A gouge does not look whether somebody can still move, and nobody can move better for it.
 #[test]
 fn a_gouge_costs_its_movement() {
     let mut server = Server::new(program());
-    for left in -5..=15 {
-        let line = numbers(&mut server, MONSTER, &format!("gouge {left}"));
-        let ours = after([7, left], |world, who| world.pay_movement(who, 10));
-        assert_eq!(ours, [7, line[0][0]], "{left}");
+    for had in (-5..=15).chain(i16::MIN..=i16::MIN + 15) {
+        let left = numbers(&mut server, MONSTER, &format!("gouge {had}"))[0][0];
+        assert!(left < had.into() || had == i16::MIN, "{had}, then {left}");
+        let ours = after([7, had], |world, who| world.pay_movement(who, 10));
+        assert_eq!(ours, [7, left], "{had}");
     }
+}
+
+/// In the whole server, mana and movement are taken by `pay_mana` and `pay_move` alone, which stop
+/// at the least that there is.
+#[test]
+fn everything_is_paid_in_one_place() {
+    let (mut found, mut calls) = (Vec::new(), 0);
+    for file in fs::read_dir(compile::sources(Build::Normal)).unwrap() {
+        let path = file.unwrap().path();
+        // Two old copies lie there that nobody compiles.
+        if path.extension().is_none_or(|kind| kind != "c") || !path.with_extension("o").exists() {
+            continue;
+        }
+        let text = fs::read(&path).unwrap();
+        for line in String::from_utf8_lossy(&text).lines() {
+            let points = ["GET_MANA", "GET_MOVE", "points.mana", "points.move"];
+            let taken = line.split(';').any(|part| {
+                let into = part.split_once("-=").map(|(into, _)| into);
+                into.is_some_and(|into| points.iter().any(|name| into.contains(name)))
+            });
+            if taken {
+                found.push(format!("{}: {line}", path.display()));
+            }
+            calls += usize::from(line.contains("pay_mana(") || line.contains("pay_move("));
+        }
+    }
+    assert!(found.is_empty(), "{found:#?}");
+    assert!(calls > 60, "only {calls} places take something");
 }
 
 /// Nobody can lose more than they have.
