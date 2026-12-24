@@ -29,7 +29,7 @@ use game::zones::Sweeps;
 use rules::position::Position;
 use serde_json::{Map, Value, json};
 
-use crate::places::{Lowest, give};
+use crate::places::{Lowest, bind, give};
 use crate::session::login;
 use crate::world::{NOW, room_number, small};
 
@@ -761,6 +761,9 @@ impl<'a> Ours<'a> {
         for (who, leader) in &land.follow {
             let (who, leader) = (characters[*who], characters[*leader]);
             world.follow(who, leader).unwrap();
+        }
+        for (who, is) in characters.iter().zip(&land.characters) {
+            bind(&mut world, *who, AffectFlags(is.affected.cast_unsigned()));
         }
         for (rider, mount) in &land.mount {
             let (rider, mount) = (characters[*rider], characters[*mount]);

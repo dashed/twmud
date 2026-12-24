@@ -2,7 +2,6 @@
 
 use rules::experience::{self, Learned};
 
-use super::super::super::flags::AffectFlags;
 use super::life::{Death, Settled};
 use super::{CharacterId, World};
 use crate::class::Levels;
@@ -36,58 +35,50 @@ impl World {
             return Vec::new();
         }
         let worth = dead.life().experience();
-        if !self.is_grouped(killer) {
+        let Some(group) = self.group_of(killer) else {
             return vec![(killer, experience::alone(worth))];
-        }
-        let leader = self.leader(killer).unwrap_or(killer);
-        if self.followers(leader).next().is_none() || !self.is_grouped(leader) {
+        };
+        let leader = group.leader;
+        if self.followers(leader).next().is_none() || !group.has(leader) {
             return vec![(leader, experience::whole(worth))];
         }
         let room = self.room_of(killer);
-        let is_here = |who: &CharacterId| self.is_grouped(*who) && self.room_of(*who) == room;
         let levels = |who: CharacterId| {
             let who = self.character(who)?;
             who.is_player().then(|| who.life().levels())
         };
         // A monster that leads has no part in the sum, and is one of them all the same.
-        let players = self.followers(leader).filter(|who| levels(*who).is_some());
-        let here: Vec<_> = [leader]
-            .into_iter()
-            .chain(players)
-            .filter(is_here)
-            .collect();
-        let group = here.iter().filter_map(|who| levels(*who));
-        let group = group.fold(Group::default(), Group::with);
-        let share = |who| levels(who).map_or(0, |levels| group.share(worth, levels));
+        let shares = |who: &CharacterId| *who == leader || levels(*who).is_some();
+        let here = group.members.into_iter();
+        let here = here.filter(|who| shares(who) && self.room_of(*who) == room);
+        let here: Vec<_> = here.collect();
+        let players = here.iter().filter_map(|who| levels(*who));
+        let hunters = players.fold(Hunters::default(), Hunters::with);
+        let share = |who| levels(who).map_or(0, |levels| hunters.share(worth, levels));
         here.into_iter().map(|who| (who, share(who))).collect()
-    }
-
-    fn is_grouped(&self, who: CharacterId) -> bool {
-        let flags = self.flags_of(who);
-        flags.is_some_and(|flags| flags.affected.has(AffectFlags::GROUP))
     }
 }
 
 /// The players of a group who are where the monster died.
 #[derive(Clone, Copy, Debug, Default)]
-struct Group {
+struct Hunters {
     players: u32,
     /// The sum of what they count as, and the highest of it.
     levels: u32,
     highest: u8,
 }
 
-impl Group {
+impl Hunters {
     /// In a group, everybody counts as at least of this level: `min_level`.
     const LEAST: u8 = 50;
 
     fn counts_as(player: Levels) -> u8 {
-        player.learner().average().max(Group::LEAST)
+        player.learner().average().max(Hunters::LEAST)
     }
 
-    fn with(self, player: Levels) -> Group {
-        let level = Group::counts_as(player);
-        Group {
+    fn with(self, player: Levels) -> Hunters {
+        let level = Hunters::counts_as(player);
+        Hunters {
             players: self.players + 1,
             levels: self.levels + u32::from(level),
             highest: self.highest.max(level),
@@ -104,7 +95,7 @@ impl Group {
         let highest = f64::from(self.highest);
         let all = worth.saturating_mul(players * players - players + 4) / 3;
         let even = all as f64 * f64::from(self.levels) / ((players * players) as f64 * highest);
-        let part = f64::from(Group::counts_as(player)) / highest;
+        let part = f64::from(Hunters::counts_as(player)) / highest;
         experience::whole((even.trunc() * (part * part)) as i64)
     }
 }

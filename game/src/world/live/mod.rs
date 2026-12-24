@@ -27,9 +27,9 @@ use places::Places;
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
-    About, AnotherName, Buried, Causes, Character, Condition, Conditions, Death, Dislikes,
-    EffectsMut, Energy, Feeling, Feelings, Feels, Kind, Life, Login, Money, Monster, Newcomer,
-    OwnFlags, Player, Reward, Settled, Traits,
+    About, AnotherName, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions,
+    Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Kind, Life, Login, Money,
+    Monster, Newcomer, OwnFlags, Player, Reward, Settled, Traits,
 };
 pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};

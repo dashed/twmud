@@ -255,6 +255,22 @@ impl World {
         self.places.followers.members(leader)
     }
 
+    /// Whether somebody could follow this leader: `circle_follow` in spell_parser.c.
+    pub fn may_follow(
+        &self,
+        character: CharacterId,
+        leader: CharacterId,
+    ) -> Result<(), CannotFollow> {
+        if self.character(character).is_none() || self.character(leader).is_none() {
+            return Err(CannotFollow::Gone);
+        }
+        let mut above = std::iter::successors(Some(leader), |who| self.leader(*who));
+        match above.any(|who| who == character) {
+            true => Err(CannotFollow::Circle),
+            false => Ok(()),
+        }
+    }
+
     /// The character follows this leader, and nobody else any more. Says whom they followed. Whoever
     /// had charmed them for that one has done so no longer.
     pub fn follow(

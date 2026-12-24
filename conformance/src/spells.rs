@@ -36,7 +36,7 @@ use game::world::template::{Definitions, Effect as Property, Immunity, MOST_EFFE
 use rules::position::Position;
 
 use crate::drive::{Program, numbers};
-use crate::places::{Lowest, MONSTER};
+use crate::places::{Lowest, MONSTER, NO_SKILL, bind};
 use crate::repo;
 use crate::session::login;
 use crate::typed::{somebody, types};
@@ -814,9 +814,8 @@ impl<'a> Ours<'a> {
             }
             if let Some(leader) = person.follows {
                 world.follow(id, ids[leader]).unwrap();
-                // Whoever follows somebody has left their group, and is in the new one now.
-                world.effects_mut(id).unwrap().set(flags);
             }
+            bind(&mut world, id, flags.affected);
             ids.push(id);
         }
         for (who, person) in ids.iter().zip(&scene.people) {
@@ -906,6 +905,7 @@ impl<'a> Ours<'a> {
                 .effects()
                 .list()
                 .iter()
+                .filter(|(_, effect)| effect.of != NO_SKILL)
                 .map(|(_, effect)| {
                     let (mana, caster) = match effect.lasts {
                         Lasts::Mana { cost, .. } => (cost, effect.caster),
