@@ -156,6 +156,7 @@ them could have caused odd behaviour or a crash.
 | Before the save that it makes in a crash, the server tried whether the disk had room, and closed the file for that twice, which frees its memory twice. | It closes it once. | [0134](compat/0134-disk-tried-once.patch) |
 | When somebody typed a name of more than 100 words, such as `look a-a-a-a` and so on, the server wrote past the end of its list of words. | [0128](compat/0128-names-read-as-typed.patch) |
 | `fill` at a fountain, the spell `knock` and `noshout` with nothing after them looked for a name that was left in memory, often the one that somebody had typed before. A god could so silence somebody whom they did not name. | [0128](compat/0128-names-read-as-typed.patch) |
+| Programs of monsters, items and rooms could write past the end of eight buffers with a long name, line or operator or too many arguments, and read past the end of a text, of a list of arguments and of the table of items. An `if` without its end, a text that ends with `$`, and questions about nobody did so too, or crashed. | [0146](compat/0146-program-buffers.patch) |
 
 ## Memory that was never given back
 

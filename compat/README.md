@@ -13,10 +13,6 @@ committed; with the patches applied some of them move by a few lines.
 - **Format strings that do not match their arguments.** They print a wrong
   number in a log or error message, and none reads more arguments than it is
   given:
-  - `mobprog2.c:4621`: `"Mob % - Error..."`, where `% - E` reads the vnum as a
-    double;
-  - `mobprog2.c:284, 380, 475, 1967, 3348, 5094, 5105, 5110, 5116, 5768`: `%d`,
-    `%i` and `%ld` given a value of another width;
   - `db.random.c:481`: `%d` given a value of another width;
   - `skills.c:7268`: `%i` given the experience, a `long long`;
   - `skills.c:6803`: an extra argument with no conversion for it;
@@ -25,9 +21,10 @@ committed; with the patches applied some of them move by a few lines.
     `fight.c:1710` and `utility.c:320` (`%d` given a `long`), and
     `main.c:112` (`%ld` given an `rlim_t`).
 
-  The loggers `mlog`, `cprintf` and `dlog` are not declared printf-like, so
-  the compiler does not check their formats; the lines above were found by
+  The loggers `cprintf` and `dlog` are not declared printf-like, so the
+  compiler does not check their formats; the lines above were found by
   compiling with `__attribute__((format(printf, ...)))` added to them.
+  `mlog`, that of programs, is declared so since patch 0146.
 - **`stat` on a missile weapon loses its header.** For `ITEM_FIREWEAPON`,
   `act.wizard.c:2567` writes with `sprintf(buf, ...)` where every other item
   type appends, so a god's `stat` of a bow shows only its four values, without
