@@ -91,8 +91,8 @@ committed; with the patches applied some of them move by a few lines.
   `nr` at 0), which is that of the first kind, monster 1. Only two pieces of
   code could mix them up. `get_char_num` (`find.c:142`) has no caller, and a
   `speech_prog` of monster 1 would not hear players (`mobprog2.c:4840`), but
-  it has none. With -1 instead, the many places that read
-  `mob_index[ch->nr]` for anybody would read in front of the table.
+  it has none. Since patch 0112 there is an entry for -1, but nothing in the
+  shipped world would show that a player had it.
 - **After renting, the menu is not the same as a new login**: 1 enters the
   game at home, and a new login at the inn. Patch 0061 leaves this.
 - **The days of the week do not go on over the turn of a year**

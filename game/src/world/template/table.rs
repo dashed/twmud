@@ -114,7 +114,7 @@ fn starts<N>(
             file.skip_text()?;
         }
     }
-    // The server reads what is in front of its table, or in none at all.
+    // Without a single kind of monster or item there is no world.
     if starts.is_empty() {
         return Err(file.error(Problem::Expected("a line with # and a number")));
     }

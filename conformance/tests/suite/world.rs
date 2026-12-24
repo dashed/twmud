@@ -576,6 +576,49 @@ fn a_healing_spell_gives_the_least_that_it_promises() {
     assert!(wrong.is_empty(), "{wrong:?} of {said}");
 }
 
+/// In front of the tables of monsters and items is an entry for what is of no kind, and has place
+/// -1 (patch 0112): with the number that stands for none, and nothing else. So it is in the shipped
+/// world, in a small one, and in one with as many items as the table has room for after it grew.
+/// Nothing can be made of that kind.
+#[test]
+fn what_is_of_no_kind_has_an_entry_of_its_own() {
+    let expected: String = ["mob_index", "obj_index"]
+        .iter()
+        .flat_map(|table| {
+            [
+                ("place", "0"),
+                ("name", ""),
+                ("limit", "-1"),
+                ("number", "0"),
+                ("loaded", "0"),
+                ("progtypes", "0"),
+                ("func", "0"),
+                ("proto", "0"),
+                ("made", "0"),
+            ]
+            .map(|(field, value)| format!("{table}\t-1\t{field}\t{value}\n"))
+        })
+        .collect();
+    let mut full = live::lib();
+    for (name, bytes) in &mut full.0 {
+        if name == "tinyworld.obj" {
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            let sword = text.strip_suffix("$~\n").unwrap();
+            let (_, sword) = sword.split_once("#5\n").unwrap();
+            // Two are there. The table has room for 1500, and then for 50 more.
+            let more: String = (6..6 + 1_548).map(|n| format!("#{n}\n{sword}")).collect();
+            *bytes = text.replace("$~\n", &(more + "$~\n")).into_bytes();
+        }
+    }
+    for lib in [copy_of_shipped(), write(&live::lib()), write(&full)] {
+        let ran = run(Build::Sanitize, &lib, &["none".into()], 100);
+        delete(lib);
+        assert!(!ran.log.contains("AddressSanitizer"), "{}", ran.log);
+        let (_, said) = ran.out.rsplit_once("\nnone\n").unwrap();
+        assert_eq!(said, expected);
+    }
+}
+
 /// What the C++ server does about a damaged file.
 #[derive(Debug, PartialEq)]
 enum Does {

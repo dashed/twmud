@@ -1,0 +1,128 @@
+Give what is of no kind an entry in the table of items.
+
+A corpse, a piece of a body, a heap of coins and whatever else is made in
+the game is of no kind: its place in the table of items is -1. So is an
+item of an old save that the world no longer defines. Many commands know
+that, but about 25 pieces of code did not, and read the memory in front
+of the table for the number or the function of such a thing: lock and
+unlock for everything that is carried, value and sell at the pawnshop,
+sell in a shop, donate, the bards' songs, clone, mail, some monsters and
+two kinds of programs. What they read could be the number they asked for:
+with AddressSanitizer it is 0, and a corpse was the key of every door
+whose key has the number 0. The shipped files have 298 of these. In the
+ordinary build on Linux it was not.
+
+A test shows this for lock, unlock, the pawnshop and mail. The other
+places were found by reading.
+
+generate_indices now puts one entry in front of the table, with the
+number -1, no name, no function, no programs, none in the game and no
+limit. ObjVnum and the saves already use -1 for such an item. The places
+with a check of their own come to the same answer as before.
+
+Two places need more than that:
+
+make_object with place -1 would read an item from the beginning of the
+file. It gives none now, as make_mobile does.
+
+The mail keeps the number of an item, and makes the item anew for whoever
+fetches it. With -1 it gets nothing, and the server crashes (signal 11).
+Such an item cannot be stored now, and stays with its owner. Mail to
+somebody who is in the game hands over the item itself, and works as
+before. Stored mail needs a folder mail/ with one folder for each letter,
+which is not among the shipped files: without it nothing can be stored.
+
+The number -1 is no key: lock and unlock refuse a door or a container
+without a keyhole, which has key -1, before they look for one. find_key,
+which does not, is only for feed_lock, and no room has that.
+
+The table of monsters comes from the same function and has the entry too.
+No monster is of no kind.
+
+diff --git a/src/db.object.c b/src/db.object.c
+index 85e1240..31676a7 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -165,8 +165,8 @@ struct obj_data* make_object(int nr, int type, int rnum) {
+ 	    return 0;
+ 	}
+     }
+-    else
+-	rl = nr;
++    else if ((rl = nr) < 0)
++	return 0;		/* of no kind: the file does not describe it */
+     
+ #if 1
+     if(!obj_index[rl].proto)
+diff --git a/src/db.utility.c b/src/db.utility.c
+index 66431ff..c313c0d 100755
+--- a/src/db.utility.c
++++ b/src/db.utility.c
+@@ -12,7 +12,9 @@
+ #include "db.h"
+ #include "utility.h"
+ 
+-/* generate index table for object or monster file */
++/* generate index table for object or monster file.  One entry is in front of
++   the table: what is made in the game, such as a corpse, is of no kind and has
++   place -1.  Its number is -1, and it has no name, function or programs. */
+ struct index_data *generate_indices(FILE *fl, int *top)
+ {
+     int i = 0;
+@@ -22,15 +24,21 @@ struct index_data *generate_indices(FILE *fl, int *top)
+   
+     rewind(fl);
+   
++    CREATE(index, struct index_data, bc + 1);
++    index++;
++    index[-1].virt = -1;
++    index[-1].limit = -1;
++    index[-1].name = "";
++  
+     while (fgets(buf, sizeof(buf), fl))
+     {
+ 	if (*buf == '#')
+ 	{
+-	    if (!i)		/* first cell */
+-		CREATE(index, struct index_data, bc);
+-	    else if (i >= bc)
++	    if (i >= bc)
+ 	    {
+-		RECREATE(index, struct index_data, bc + 50);
++		index--;
++		RECREATE(index, struct index_data, bc + 50 + 1);
++		index++;
+ 		bc += 50;
+ 	    }
+ 	    sscanf(buf, "#%d", &index[i].virt);
+diff --git a/src/mail.c b/src/mail.c
+index 7dda818..47b0629 100755
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -577,6 +577,12 @@ void do_mail_send(struct char_data *ch, char *arguments, int cmd)
+ 	send_to_char("Sorry, I think that player has enough waiting for him...\n\r",ch);
+ 	return;
+     }
++    /* storage keeps the number of the item, and one of no kind has none */
++    if (item->item_number < 0)
++    {
++	send_to_char("Sorry, I cannot deliver that for you.\n\r", ch);
++	return;
++    }
+     obj_from_char(item); /* take the item out of inventory */
+ 
+     /* remember if we got this far, we tried a loadchar, and */
+diff --git a/src/recept.c b/src/recept.c
+index 229428a..c52a738 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -511,8 +511,7 @@ bool excluded_item(struct obj_data *obj) {
+    
+    int vnum;
+    
+-   /* an item the world does not define has item_number -1, and
+-      obj_index[-1] is outside the array: ObjVnum gives it -1 */
++   /* an item the world does not define has the number -1 */
+    vnum = ObjVnum(obj);
+    
+   if (vnum == 22006) /* QUEST TOKEN */

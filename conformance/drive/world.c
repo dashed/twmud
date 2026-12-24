@@ -169,6 +169,15 @@ static void print_index(const char *what, struct index_data *index, int top)
     }
 }
 
+/* The entry in front of a table, for what is of no kind, and what came of making one. */
+static void print_none(const char *what, struct index_data *index, void *made)
+{
+    print_index(what, index - 1, 0);
+    number_of("func", index[-1].func != 0);
+    number_of("proto", index[-1].proto != 0);
+    number_of("made", made != 0);
+}
+
 static void print_room(int, struct room_data *room, void *)
 {
     struct room_data rest = *room, fresh;
@@ -842,6 +851,13 @@ int main(int argc, char **argv)
         printf("history\n");
         do_history(argv[2]);
         printf("done\n");
+        fflush(stdout);
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "none")) {
+        printf("none\n");
+        print_none("mob_index", mob_index, make_mobile(-1, REAL));
+        print_none("obj_index", obj_index, make_object(-1, REAL));
         fflush(stdout);
         return 0;
     }

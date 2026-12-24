@@ -4,10 +4,10 @@
 use std::fs;
 use std::time::Duration;
 
-use crate::sweep::{QUIET_ROOM, edit, quiet_world};
+use crate::sweep::{ARENA, QUIET_ROOM, edit, quiet_world};
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, named};
-use conformance::save::Save;
+use conformance::save::{Object, Save};
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
 
@@ -301,6 +301,122 @@ fn the_avatar_of_mallune_takes_her_three_items_or_none() {
     server.stop();
     assert!(problems.is_empty(), "{problems:#?}");
     world.shows_commands("game::the_avatar_of_mallune_takes_her_three_items_or_none");
+    world.delete();
+}
+
+/// A room with a door for each of these: its keyword, and the number of its key.
+fn doors(room: &str, doors: &[(&str, i32)]) -> String {
+    let mut out = room.strip_suffix("S\n").unwrap().to_owned();
+    for (direction, (keyword, key)) in doors.iter().enumerate() {
+        out += &format!("D{direction}\n~\n{keyword}~\n1 {key} {ARENA}\n");
+    }
+    out + "S\n"
+}
+
+/// A corpse is of no kind: the file of items does not describe it, nor a relic from an old save
+/// whose number the world no longer has. Before compat/0112 whoever asked for the number of such
+/// a thing read the memory in front of the table of items. In this build that is 0, and the corpse
+/// was the key of the hatch. Mail kept a number like that for the relic, and whoever fetched it
+/// ended the server.
+#[test]
+fn what_is_of_no_kind_is_no_key_and_no_mail() {
+    const KEY: i32 = 62;
+    const PAWNSHOP: i32 = 2633;
+    const FRIEND: &str = "propfriend";
+    const NO_KEY: &str = "You do not have the proper key for that.";
+    let world = quiet_world("nobody");
+    edit(&world, "tinyworld.wld", QUIET_ROOM, |room| {
+        doors(room, &[("gate", KEY), ("hatch", 0), ("panel", -1)])
+    });
+    fs::create_dir_all(world.lib().join("mail/p")).unwrap();
+    god(&world);
+    person(&world, FRIEND, |_| {});
+    person(&world, MORTAL, |save| {
+        save.level = [0; 16];
+        save.level[2] = 40;
+        save.max_level = save.level;
+        save.abilities = [18, 100, 18, 18, 18, 18, 18]; // carries a dead body
+        save.points.gold = 1_000;
+        save.objects = vec![Object {
+            vnum: 32060,
+            type_flag: 5,
+            wear_flags: 1,
+            weight: 1,
+            durability: 100,
+            name: "relic".into(),
+            short: "a relic".into(),
+            description: "A relic lies here.".into(),
+            position: -1,
+            ident: 1,
+            ..Object::default()
+        }];
+    });
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut mortal = enter(&server, MORTAL);
+    shown(&mut god, "load mob 3065");
+    shown(&mut god, "slay beggar");
+
+    let mut problems = Vec::new();
+    let mut tell = |client: &mut Client, command: &str, answer: &str| {
+        let said = shown(client, command);
+        if !said.contains(answer) {
+            problems.push(format!("{command}: {said}"));
+        }
+    };
+    tell(&mut mortal, "get corpse", "You get the corpse of a beggar.");
+    for (door, unlock, lock) in [
+        ("gate", NO_KEY, "You don't have the proper key."),
+        ("hatch", NO_KEY, "You don't have the proper key."),
+        (
+            "panel",
+            "You can't seem to spot any keyholes.",
+            "There does not seem to be any keyholes.",
+        ),
+    ] {
+        tell(&mut mortal, &format!("close {door}"), "Ok.");
+        tell(&mut mortal, &format!("unlock {door}"), unlock);
+        tell(&mut mortal, &format!("lock {door}"), lock);
+    }
+    // The key itself opens, whatever else is carried.
+    shown(&mut god, &format!("load obj {KEY}"));
+    shown(&mut god, &format!("give key {MORTAL}"));
+    tell(&mut mortal, "lock gate", "*Click*");
+    tell(&mut mortal, "unlock gate", "*click*");
+
+    shown(&mut god, &format!("goto {PAWNSHOP}"));
+    shown(&mut god, &format!("transfer {MORTAL}"));
+    for (thing, worth) in [("corpse", "5 to 15"), ("relic", "0 to 0")] {
+        let answer = format!("I value this item at {worth} coins.");
+        tell(&mut mortal, &format!("value {thing}"), &answer);
+    }
+
+    // A thing with no number cannot be stored, and stays with its owner.
+    let post = format!("post relic {FRIEND}");
+    tell(&mut mortal, &post, "Sorry, I cannot deliver that for you.");
+    tell(&mut mortal, "inventory", "a relic");
+
+    let mut friend = enter(&server, FRIEND);
+    friend.send("receive");
+    friend.send("save");
+    let nothing = "Sorry, I have nothing in storage for you.";
+    if friend
+        .wait_for(&[nothing], Duration::from_secs(10))
+        .is_none()
+    {
+        let ended = server.wait(Duration::from_secs(10));
+        problems.push(format!("receive: the server ended: {ended:?}"));
+    }
+    let mut reports = world.sanitizer_reports();
+    reports.retain(|report| report.contains("AddressSanitizer"));
+    problems.extend(reports);
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::what_is_of_no_kind_is_no_key_and_no_mail");
     world.delete();
 }
 
