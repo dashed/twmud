@@ -62,6 +62,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Whoever sees what is invisible did not read that a monster is, if it stood there as its description says. Several alike had the mark, and so had players. | "(invisible)" stands in front of the description, and "(hidden)" behind it for a god. | [0163](compat/0163-invisible-as-described.patch) |
 | When more than fifty kinds of things lay in a room, `look` left out many of those behind the fiftieth, such as most weapons: it took them for traps that one has to find. | Only a trap has to be found. | [0164](compat/0164-weapons-are-no-traps.patch) |
 | A step into or out of three rooms (944, 8990 and 8999) cost any number of movement points, as their files name no kind of ground that exists. For a god `look` showed garbage or nothing there, and `show rooms` changed the ground of rooms of the desert and the sky until the next start. | A step costs as much as inside a house, `look` says "UNDEFINED", and `show rooms` changes nothing. | [0165](compat/0165-look-inside-the-tables.patch) |
+| `look  at sign` and `look  in bag`, with two spaces, found nothing. | Spaces do not matter. | [0166](compat/0166-spaces-in-front-of-at.patch) |
 
 ## Characters and items that could be lost
 

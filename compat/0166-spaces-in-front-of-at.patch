@@ -1,0 +1,25 @@
+Let spaces in front of "at" and "in" mean nothing.
+
+"look  at sign", with two spaces, said that there is no sign. Of all that
+was typed behind the command the server left out the first three letters,
+which have to be "at " or "in ". But the spaces in front of the word were
+among them, so that it looked for a "t sign".
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1849,12 +1849,12 @@
+ 
+     if(!strn_cmp(arg1, "at ", 3))
+       {
+-	only_argument(argument+3, arg2);
++	only_argument(arg1+3, arg2);
+ 	keyword_no = 7;
+       }
+     else if(!strn_cmp(arg1, "in ", 3))
+       {
+-	only_argument(argument+3, arg2);
++	only_argument(arg1+3, arg2);
+ 	keyword_no = 6;
+       }
+     else if(!str_cmp(arg1, "room"))
