@@ -9,15 +9,20 @@
  *
  *   new                     start again, with nothing there
  *   room FLAGS SECTOR ZONE LIMIT NIGHT NAME       NAME is a number, which rooms can share
- *   exit ROOM DIRECTION TO INFO [KEYWORD...]      TO -1 leads nowhere, -2 to a room that is not there
+ *   exit ROOM DIRECTION TO INFO KEY [KEYWORD...]  TO -1 leads nowhere, -2 to a room that is not there
  *   character ROOM          a player, standing. They come after those who are there
  *   be C WHAT VALUE         as be() has it
  *   follow C LEADER, mount C MOUNT
+ *   thing WHERE N NUMBER TYPE FLAGS KEY NAMES...  carried by or held by character N, or on the floor of
+ *                           room N; NUMBER is that of its kind or -1, FLAGS are CONT_*
  *   swept ZONE              nothing is in this zone, and it waits for a player (swap_out_zone)
  *   then N go C ROOM        what comes of the event number N, from 0: a program may move somebody,
  *   then N gone C           or end them
  *   move C NUMBER           do_move, with the number of a command from 1. Answers with everything
  *                           that happened and that is so then, as JSON on a line
+ *   do C WHAT [ARGUMENT...]  do_open, do_close, do_lock or do_unlock; or `burst`, with the number of a
+ *                           direction from 0: raw_unlock_door and raw_open_door. Answers with what was
+ *                           read, and with the state of every exit and of every thing
  *   mazes                   gmcp_boot, and the rooms that it finds in mazes
  *   sees                    who sees whom, the room that they are in, and there a thing and an
  *                           invisible one; as JSON */
@@ -64,7 +69,8 @@ extern FILE *stat_file;
 
 enum { MOST = 16384, FIRST_ROOM = 3001 };
 
-static int rooms, characters, events, effects;
+static int rooms, characters, things, events, effects;
+static struct obj_data *what_is_there[MOST];
 static struct char_data *who[MOST];
 static struct { int after; bool gone; int who; long room; } effect[MOST];
 /* What the character is told to do, or has done to them. */
@@ -245,6 +251,18 @@ static void read_by_all(struct char_data *ch)
     for (ch = real_roomp(ch->in_room)->people; ch; ch = ch->next_in_room) read_by(ch);
 }
 
+static void told_room(const char *text, int room)
+{
+    send_to_room(text, room);
+    for (struct char_data *ch = real_roomp(room)->people; ch; ch = ch->next_in_room) read_by(ch);
+}
+
+static void told_room_in_color(const char *text, int room)
+{
+    send_to_room_formatted(text, room);
+    for (struct char_data *ch = real_roomp(room)->people; ch; ch = ch->next_in_room) read_by(ch);
+}
+
 static void told_act(const char *text, int hide, struct char_data *ch, struct obj_data *obj,
                      const act_other &other, int to)
 {
@@ -308,12 +326,16 @@ static void told_fading(const char *text, int hide, struct char_data *ch, struct
 #define send_to_char told
 #define send_to_char_formatted told_in_color
 #define act told_act
+#define send_to_room told_room
+#define send_to_room_formatted told_room_in_color
 #define hide_test told_hide_test
 #define ban_list_element ban_list_element_for_moving
 #define special_affect_type special_affect_type_for_moving
 #define specialaffects specialaffects_for_moving
 #define attack_hit_type attack_hit_type_for_moving
 #include "act.move.c"
+#undef send_to_room
+#undef send_to_room_formatted
 #undef act
 #undef special
 
@@ -395,7 +417,7 @@ static void start_again(void)
     /* Nothing of the last time is given back. */
     character_list.first = character_list.last = 0;
     for (int r = 0; r < rooms; r++) room_db[FIRST_ROOM + r] = 0;
-    rooms = characters = effects = maze_count = 0;
+    rooms = characters = things = effects = maze_count = 0;
     memset(fate, 0, sizeof fate);
     for (int i = 0; i <= top_of_zone_table; i++) zone_table[i].swapped = 0;
     top_of_world = FIRST_ROOM + MOST;
@@ -426,6 +448,7 @@ static void new_exit(void)
     long to = number();
     exit->to_room = to == -1 ? NOWHERE : to == -2 ? 2 : FIRST_ROOM + to;
     exit->exit_info = number();
+    exit->key = number();
     char *keyword = strtok(0, "\n");
     exit->keyword = keyword ? strdup(keyword) : 0;
 }
@@ -474,6 +497,63 @@ static void wear(struct char_data *ch, long flag)
     obj->affected[0].modifier = flag;
     array_insert(&object_list, obj);
     raw_equip(ch, obj, WEAR_FINGER_R);
+}
+
+static void new_thing(void)
+{
+    char *where = strtok(0, " \n");
+    int n = number();
+    struct obj_data *obj;
+    CREATE(obj, struct obj_data, 1);
+    obj->in_room = NOWHERE;
+    obj->eq_pos = -1;
+    obj->item_number = number();
+    obj->obj_flags.type_flag = number();
+    obj->obj_flags.value[1] = number();
+    obj->obj_flags.value[2] = number();
+    char *names = strtok(0, "\n");
+    obj->name = ss_make(names);
+    obj->short_description = ss_make(names);
+    array_insert(&object_list, obj);
+    if (!strcmp(where, "carried")) obj_to_char(obj, who[n]);
+    else if (!strcmp(where, "held")) raw_equip(who[n], obj, HOLD);
+    else obj_to_room(obj, FIRST_ROOM + n);
+    what_is_there[things++] = obj;
+}
+
+void raw_unlock_door(struct char_data *ch, struct room_direction_data *exitp, int door); /* skills.c */
+void raw_open_door(struct char_data *ch, int dir);
+
+static void work(void)
+{
+    static const struct { const char *name; void (*command)(struct char_data *, char *, int); } all[] = {
+        { "open", do_open }, { "close", do_close }, { "lock", do_lock }, { "unlock", do_unlock },
+    };
+    struct char_data *ch = who[number()];
+    char nothing[] = "", *what = strtok(0, " \n"), *argument = strtok(0, "\n");
+
+    events = 0;
+    printf("{\"events\":[");
+    if (!strcmp(what, "burst")) {
+        int way = atoi(argument);
+        raw_unlock_door(ch, EXIT(ch, way), way);
+        raw_open_door(ch, way);
+        for (int r = 0; r < rooms; r++)
+            for (struct char_data *one = room_db[FIRST_ROOM + r]->people; one; one = one->next_in_room)
+                read_by(one);
+    }
+    for (int i = 0; i < 4; i++)
+        if (!strcmp(what, all[i].name)) all[i].command(ch, argument ? argument : nothing, 0);
+    printf("],\"doors\":[");
+    for (int r = 0; r < rooms; r++)
+        for (int way = 0; way < 6; way++) {
+            struct room_direction_data *exit = room_db[FIRST_ROOM + r]->dir_option[way];
+            printf(r || way ? ",%d" : "%d", exit ? exit->exit_info : -1);
+        }
+    printf("],\"things\":[");
+    for (int i = 0; i < things; i++)
+        printf(i ? ",%d" : "%d", (int)what_is_there[i]->obj_flags.value[1]);
+    printf("]}\n");
 }
 
 static void affect(struct char_data *ch, int spell)
@@ -541,6 +621,8 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "exit")) new_exit();
     else if (!strcmp(kind, "character")) new_character();
     else if (!strcmp(kind, "be")) be();
+    else if (!strcmp(kind, "thing")) new_thing();
+    else if (!strcmp(kind, "do")) work();
     else if (!strcmp(kind, "follow")) {
         struct char_data *ch = who[number()];
         add_follower(ch, who[number()], 1);
@@ -588,9 +670,11 @@ int main(void)
     array_init(&object_list, 1, 1);
     CREATE(mob_index, struct index_data, MOST + 2);
     mob_index++; /* for whoever is of no kind */
-    CREATE(obj_index, struct index_data, 2);
+    CREATE(obj_index, struct index_data, MOST + 1);
+    obj_index++; /* for what is of no kind, as in generate_indices */
+    for (int i = -1; i < MOST; i++) obj_index[i].virt = i;
     top_of_mobt = MOST;
-    top_of_objt = 1;
+    top_of_objt = MOST - 1;
     CREATE(zone_table, struct zone_data, 4);
     top_of_zone_table = 3;
     stat_file = fopen("/dev/null", "w");
@@ -602,7 +686,7 @@ int main(void)
             fprintf(stderr, "no such request: %s\n", kind ? kind : "");
             return 2;
         }
-        if (rooms == MOST || characters == MOST || effects == MOST) return 3;
+        if (rooms == MOST || characters == MOST || things == MOST || effects == MOST) return 3;
         fflush(stdout);
     }
     return 0;

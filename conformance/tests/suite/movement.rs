@@ -34,11 +34,7 @@ fn program() -> &'static PathBuf {
 }
 
 fn way(to: usize) -> Option<Way> {
-    Some(Way {
-        to: Leads::To(to),
-        flags: 0,
-        keyword: None,
-    })
+    Some(Way::new(Leads::To(to)))
 }
 
 /// A street, and a house in the north of it.
@@ -333,6 +329,7 @@ fn some_way(g: &mut Source, rooms: usize) -> Option<Way> {
     Some(Way {
         to,
         flags: some_of(g, &[EX_ISDOOR, EX_SECRET], 0.3) + some_of(g, &[EX_CLOSED], 0.25),
+        key: -1,
         keyword: g.bool_with(0.6).then(|| g.pick(&keywords).to_string()),
     })
 }
@@ -441,6 +438,7 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
         mount,
         swept: (0..=1).filter(|_| g.bool_with(0.3)).collect(),
         then: Vec::new(),
+        things: Vec::new(),
         mazes: g.bool_with(0.3),
     };
     let who = usize::from(land.characters.len() > 1 && g.bool_with(0.3));
@@ -623,6 +621,7 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
     land.rooms[room].exits[way] = Some(Way {
         to: Leads::To(to),
         flags,
+        key: -1,
         keyword: Some("gate iron".to_string()),
     });
 }
@@ -915,13 +914,11 @@ fn the_mazes_of_the_world_are_those_of_the_server() {
             ..Room::default()
         };
         for ((_, exit), way) in room.exits.iter().zip(&mut like.exits) {
-            *way = exit.as_ref().map(|exit| Way {
-                to: match exit.to {
+            *way = exit.as_ref().map(|exit| {
+                Way::new(match exit.to {
                     RoomNumber::NOWHERE => Leads::Nowhere,
                     to => places.get(&to).map_or(Leads::Astray, |to| Leads::To(*to)),
-                },
-                flags: 0,
-                keyword: None,
+                })
             });
         }
         land.rooms.push(like);

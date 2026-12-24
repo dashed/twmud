@@ -1,0 +1,201 @@
+Call a door by one name on both sides
+
+Somebody who opened, closed or locked a door was read of on their side with
+the first of its names, "$n closes the gate.". Behind it a door that closed
+was read of with all of them: "The gate iron wooden closes quietly.". Some 90
+doors of the shipped world go by "secret", so that one read "$n closes the
+secret." or "The secret is opened from the other side.". Only doorbash knew
+that such a door is a door, and only on the other side.
+
+One function says now what a door is called in what is read of it: the first
+of its names, or "door" if it has none or is a secret. Whoever opens, closes,
+locks, unlocks, picks, knocks or breaks a door takes the name from there.
+"$n opens the gate" ends with a full stop, as the others do.
+
+What somebody types to find the door has not changed.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -344,6 +344,7 @@
+ int load_pose_messages(char *why);
+ 
+ int find_door(struct char_data* ch, char* type, char* dir);
++const char *name_of_door(struct room_direction_data* exitp);
+ void open_door(struct char_data* ch, int dir);
+ 
+ void name_from_drinkcon(struct obj_data* obj);
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -773,6 +773,20 @@
+ }
+ 
+ 
++/*
++ * What a door is called in what is read of it. It is written over by the
++ * next call.
++ */
++const char *name_of_door(struct room_direction_data *exitp)
++{
++  const char *name = fname(exitp->keyword);
++
++  if (!name || !*name || !strcmp(name, "secret"))
++    return "door";
++  return name;
++}
++
++
+ void open_door(struct char_data *ch, int dir)
+      /* remove all necessary bits and send messages */
+ {
+@@ -789,16 +803,13 @@
+   exitp = rp->dir_option[dir];
+   
+   REMOVE_BIT(exitp->exit_info, EX_CLOSED);
+-  if (exitp->keyword) {
+-    if (strcmp(exitp->keyword, "secret") &&
+-	(!IS_SET(exitp->exit_info, EX_SECRET))) {
+-      sprintf(buf, "$n opens the %s", fname(exitp->keyword));
+-      act(buf, FALSE, ch, 0, 0, TO_ROOM);
+-    } else {
+-      act("$n reveals a hidden passage!", FALSE, ch, 0, 0, TO_ROOM);
+-    }
+-  } else
+-    act("$n opens the door.", FALSE, ch, 0, 0, TO_ROOM);
++  if (exitp->keyword && (!strcmp(exitp->keyword, "secret") ||
++			 IS_SET(exitp->exit_info, EX_SECRET)))
++    act("$n reveals a hidden passage!", FALSE, ch, 0, 0, TO_ROOM);
++  else {
++    sprintf(buf, "$n opens the %s.", name_of_door(exitp));
++    act(buf, FALSE, ch, 0, 0, TO_ROOM);
++  }
+   
+   /* now for opening the OTHER side of the door! */
+   if (exit_ok(exitp, &rp) &&
+@@ -806,14 +817,9 @@
+       (back->to_room == ch->in_room))
+     {
+       REMOVE_BIT(back->exit_info, EX_CLOSED);
+-      if (back->keyword)	{
+-	sprintf(buf, "The %s is opened from the other side.\n\r",
+-		fname(back->keyword));
+-	send_to_room(buf, exitp->to_room);
+-      }
+-      else
+-	send_to_room("The door is opened from the other side.\n\r",
+-		     exitp->to_room);
++      sprintf(buf, "The %s is opened from the other side.\n\r",
++	      name_of_door(back));
++      send_to_room(buf, exitp->to_room);
+     }						 
+ }
+ 
+@@ -984,23 +990,15 @@
+       send_to_char("It's already closed!\n\r", ch);
+     else      {
+       SET_BIT(exitp->exit_info, EX_CLOSED);
+-      if (exitp->keyword)
+-	act("$n closes the $F.", 0, ch, 0, exitp->keyword,
+-	    TO_ROOM);
+-      else
+-	act("$n closes the door.", FALSE, ch, 0, 0, TO_ROOM);
++      act("$n closes the $T.", FALSE, ch, 0, name_of_door(exitp), TO_ROOM);
+       send_to_char("Ok.\n\r", ch);
+       /* now for closing the other side, too */
+       if (exit_ok(exitp,&rp) &&
+ 	  (back = rp->dir_option[rev_dir[door]]) &&
+ 	  (back->to_room == ch->in_room) ) {
+ 	SET_BIT(back->exit_info, EX_CLOSED);
+-	if (back->keyword)    {	      
+-	  sprintf(buf, "The %s closes quietly.\n\r", back->keyword);
+-	  send_to_room_formatted(buf, exitp->to_room);
+-	}
+-	else
+-	  send_to_room( "The door closes quietly.\n\r", exitp->to_room);
++	sprintf(buf, "The %s closes quietly.\n\r", name_of_door(back));
++	send_to_room(buf, exitp->to_room);
+       }						 
+     }
+   }
+@@ -1075,11 +1073,7 @@
+     else
+       {
+ 	SET_BIT(exitp->exit_info, EX_LOCKED);
+-	if (exitp->keyword)
+-	  act("$n locks the $F.", 0, ch, 0,  exitp->keyword,
+-	      TO_ROOM);
+-	else
+-	  act("$n locks the door.", FALSE, ch, 0, 0, TO_ROOM);
++	act("$n locks the $T.", FALSE, ch, 0, name_of_door(exitp), TO_ROOM);
+ 	send_to_char("*Click*\n\r", ch);
+ 	/* now for locking the other side, too */
+ 	rp = real_roomp(exitp->to_room);
+@@ -1141,11 +1135,7 @@
+       send_to_char("It's already unlocked, it seems.\n\r", ch);
+     else {
+       REMOVE_BIT(exitp->exit_info, EX_LOCKED);
+-      if (exitp->keyword)
+-	act("$n unlocks the $F.", 0, ch, 0, exitp->keyword,
+-	    TO_ROOM);
+-      else
+-	act("$n unlocks the door.", FALSE, ch, 0, 0, TO_ROOM);
++      act("$n unlocks the $T.", FALSE, ch, 0, name_of_door(exitp), TO_ROOM);
+       send_to_char("*click*\n\r", ch);
+       /* now for unlocking the other side, too */
+       rp = real_roomp(exitp->to_room);
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1116,8 +1116,8 @@
+     else {
+       REMOVE_BIT(exitp->exit_info, EX_LOCKED);
+       if (exitp->keyword)
+-        act("$n skillfully picks the lock of the $F.", 0, ch, 0,
+-            exitp->keyword, TO_ROOM);
++        act("$n skillfully picks the lock of the $T.", 0, ch, 0,
++            name_of_door(exitp), TO_ROOM);
+       else
+         act("$n picks the lock.",TRUE,ch,0,0,TO_ROOM);
+       charge_mana(ch, SKILL_PICK_LOCK, TRUE);
+@@ -4561,14 +4561,9 @@
+       (back = rp->dir_option[rev_dir[dir]]) &&
+       (back->to_room == ch->in_room))    {
+     REMOVE_BIT(back->exit_info, EX_CLOSED);
+-    if (back->keyword && (strcmp("secret", fname(back->keyword))))	{
+-      sprintf(buf, "The %s is opened from the other side.\n\r",
+-	      fname(back->keyword));
+-      send_to_room(buf, exitp->to_room);
+-    } else {
+-      send_to_room("The door is opened from the other side.\n\r",
+-		   exitp->to_room);
+-    }
++    sprintf(buf, "The %s is opened from the other side.\n\r",
++	    name_of_door(back));
++    send_to_room(buf, exitp->to_room);
+   }
+ }
+ 
+@@ -4694,7 +4689,7 @@
+ 	/*
+ 	  unlock and open the door
+ 	*/
+-	name = exitp->keyword && *exitp->keyword ? fname(exitp->keyword) : "door";
++	name = name_of_door(exitp);
+ 	sprintf(buf, "$n slams into the %s, and it bursts open!", name);
+ 	act(buf, FALSE, ch, 0, 0, TO_ROOM);
+ 	sprintf(buf, "You slam into the %s, and it bursts open!\n\r", name);
+diff --git a/src/spells.c b/src/spells.c
+--- a/src/spells.c
++++ b/src/spells.c
+@@ -214,8 +214,8 @@
+ 	    else {
+ 		REMOVE_BIT(EXIT(ch, door)->exit_info, EX_LOCKED);
+ 		if (EXIT(ch, door)->keyword)
+-		    act("$n magically opens the lock of the $F.", 0, ch, 0,
+-			EXIT(ch, door)->keyword, TO_ROOM);
++		    act("$n magically opens the lock of the $T.", 0, ch, 0,
++			name_of_door(EXIT(ch, door)), TO_ROOM);
+ 		else
+ 		    act("$n magically opens the lock.", TRUE, ch, 0, 0, TO_ROOM);
+ 		send_to_char("The lock quickly yields to your skills.\n\r", ch);

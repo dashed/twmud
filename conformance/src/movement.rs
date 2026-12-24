@@ -125,8 +125,29 @@ pub struct Land {
     pub then: Vec<(usize, Then)>,
     /// The zones that were swept, each once.
     pub swept: Vec<i64>,
+    pub things: Vec<Thing>,
     /// Mazes are looked for, as the server does when it starts.
     pub mazes: bool,
+}
+
+/// An item that opens and closes, or a key.
+#[derive(Clone, Debug)]
+pub struct Thing {
+    pub is: ThingIs,
+    /// The number of its kind, or -1.
+    pub number: i64,
+    pub kind: ItemKind,
+    /// `CONT_*`
+    pub flags: i64,
+    pub key: i64,
+    pub names: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThingIs {
+    CarriedBy(usize),
+    HeldBy(usize),
+    OnTheFloor(usize),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -152,7 +173,21 @@ pub struct Room {
 pub struct Way {
     pub to: Leads,
     pub flags: i64,
+    /// Of the lock, or -1.
+    pub key: i64,
     pub keyword: Option<String>,
+}
+
+impl Way {
+    /// Nothing is in it.
+    pub fn new(to: Leads) -> Way {
+        Way {
+            to,
+            flags: 0,
+            key: -1,
+            keyword: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,7 +335,7 @@ impl Land {
     }
 
     /// What the driver is told to make.
-    fn requests(&self) -> Vec<String> {
+    pub(crate) fn requests(&self) -> Vec<String> {
         let mut all = vec!["new".to_string()];
         for room in &self.rooms {
             let Room {
@@ -326,7 +361,8 @@ impl Land {
                     Leads::Astray => -2,
                 };
                 let keyword = way.keyword.as_deref().unwrap_or_default();
-                all.push(format!("exit {n} {direction} {to} {} {keyword}", way.flags));
+                let (flags, key) = (way.flags, way.key);
+                all.push(format!("exit {n} {direction} {to} {flags} {key} {keyword}"));
             }
         }
         let (kinds, _) = self.kinds();
@@ -375,6 +411,21 @@ impl Land {
                 .iter()
                 .map(|(who, mount)| format!("mount {who} {mount}")),
         );
+        all.extend(self.things.iter().map(|thing| {
+            let place = match thing.is {
+                ThingIs::CarriedBy(who) => format!("carried {who}"),
+                ThingIs::HeldBy(who) => format!("held {who}"),
+                ThingIs::OnTheFloor(room) => format!("floor {room}"),
+            };
+            let Thing {
+                number, flags, key, ..
+            } = thing;
+            let kind = Coded::from(thing.kind).number();
+            format!(
+                "thing {place} {number} {kind} {flags} {key} {}",
+                thing.names
+            )
+        }));
         all.extend(self.swept.iter().map(|zone| format!("swept {zone}")));
         all.extend(self.then.iter().map(|(after, then)| match then {
             Then::Go(who, room) => format!("then {after} go {who} {room}"),
@@ -463,14 +514,14 @@ impl Server {
         numbers(&self.answer().unwrap())
     }
 
-    fn ask(&mut self, requests: &[String]) -> Result<(), String> {
+    pub(crate) fn ask(&mut self, requests: &[String]) -> Result<(), String> {
         let text = requests.join("\n") + "\n";
         self.input
             .write_all(text.as_bytes())
             .map_err(|e| e.to_string())
     }
 
-    fn answer(&mut self) -> Result<Value, String> {
+    pub(crate) fn answer(&mut self) -> Result<Value, String> {
         let mut line = String::new();
         if self.output.read_line(&mut line).unwrap() == 0 || !line.ends_with('\n') {
             return Err(self.process.wait().unwrap().to_string());
@@ -517,7 +568,7 @@ fn text(hex: &Value) -> Vec<u8> {
     crate::commands::unhex(hex.as_str().unwrap())
 }
 
-fn event(event: &Value) -> Event {
+pub(crate) fn event(event: &Value) -> Event {
     let name = event[0].as_str().unwrap();
     let who = one(&event[1]).unwrap_or(usize::MAX);
     let read = |hex| String::from_utf8(text(hex)).unwrap();
@@ -587,7 +638,7 @@ fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
                 description: Default::default(),
                 keyword: way.keyword.as_deref().unwrap_or_default().into(),
                 flags: DoorFlags(way.flags as i16),
-                key: ItemNumber::NONE,
+                key: ItemNumber(way.key as i32),
                 to: match way.to {
                     Leads::To(to) => room_number(to),
                     Leads::Nowhere => RoomNumber::NOWHERE,

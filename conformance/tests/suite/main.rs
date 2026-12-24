@@ -21,6 +21,7 @@ mod character;
 mod combat;
 mod commands;
 mod compare;
+mod doors;
 mod effects;
 mod elsewhere;
 mod ends;
