@@ -849,3 +849,44 @@ fn whoever_looks_at_a_rider_reads_what_they_ride() {
     let test = "game::whoever_looks_at_a_rider_reads_what_they_ride";
     three_in_a_room(test, change, scene);
 }
+
+/// "open the chest" looked for something that is called "the", and then for a door with the name
+/// "chest". The last of the other words is still the name, so that a direction behind it means a
+/// door.
+#[test]
+fn small_words_around_a_name_are_passed_over() {
+    let scene = |god: &mut Client, mortal: &mut Client, _: &mut Client| {
+        shown(god, "load obj 6826");
+        shown(god, "drop chest");
+        let typed = [
+            ("open the chest", "Ok."),
+            ("look in the chest", "chest ("),
+            ("close chest ", "Ok."),
+            ("look in  the  chest ", "It is closed."),
+            ("look at the chest", "You see nothing special.."),
+            ("open chest at", "Ok."),
+            ("look at propmortal in the", "Propmortal"),
+            ("look at the", "You do not see that here."),
+            ("open chest north", "I see no chest there."),
+        ];
+        let done = typed.map(|(line, wanted)| lacks(wanted, &shown(mortal, line)));
+        let mut problems: Vec<_> = done.into_iter().flatten().collect();
+        // A shield lies in this room, over a trapdoor that is called so, too.
+        shown(god, "goto 3897");
+        shown(god, "transfer propmortal");
+        let typed = [
+            ("open shield down", "It seems to be locked."),
+            ("open the shield down", "It seems to be locked."),
+            ("open shield", "That's not a container."),
+            ("open the shield", "That's not a container."),
+        ];
+        let done = typed.map(|(line, wanted)| lacks(wanted, &shown(mortal, line)));
+        problems.extend(done.into_iter().flatten());
+        // One of the receptionists in the town is called "the", too, and it hit them.
+        shown(god, "noshout the propmortal ");
+        problems.extend(lacks("ability to shout", &shown(mortal, "")));
+        problems
+    };
+    let test = "game::small_words_around_a_name_are_passed_over";
+    three_in_a_room(test, |_, _| {}, scene);
+}

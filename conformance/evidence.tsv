@@ -451,6 +451,7 @@ commands	live	suite	game::a_text_that_ends_in_a_dollar_ends_there	ok	any
 commands	live	suite	game::names_make_no_line_longer_than_there_is_room_for	ok	any
 commands	live	suite	game::a_name_may_have_as_many_words_as_a_line	ok	any
 commands	live	suite	game::whoever_looks_at_a_rider_reads_what_they_ride	ok	any
+commands	live	suite	game::small_words_around_a_name_are_passed_over	ok	any
 commands	live	suite	game::what_is_of_no_kind_is_no_key	ok	any
 commands	live	suite	mail::mail_brings_what_was_sent	ok	any
 commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any

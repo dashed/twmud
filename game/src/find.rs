@@ -128,8 +128,8 @@ pub enum Found {
 
 /// Somebody or something that a text means: `generic_find`.
 ///
-/// Of a text with more than one word, only one counts, and it may not be the one that was meant: the
-/// last one, or `the`, `in`, `on` or `at` if one of these is there. The C++ server has it so.
+/// Of a text with more than one word only the last counts, but for `the`, `in`, `on` and `at`. So `open
+/// gate north` finds nothing here, and the caller looks for a door, also where a gate lies about.
 pub fn person_or_item(
     view: &impl View,
     finder: CharacterId,

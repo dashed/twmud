@@ -309,7 +309,7 @@ fn some_searches(g: &mut Source) -> (Land, Vec<(Search, Vec<u8>)>) {
     (land, searches)
 }
 
-const OUTCOMES: [&str; 9] = [
+const OUTCOMES: [&str; 10] = [
     "somebody",
     "something",
     "nobody",
@@ -319,6 +319,7 @@ const OUTCOMES: [&str; 9] = [
     "somebody elsewhere",
     "by another name than that of the body",
     "a player",
+    "past a small word",
 ];
 
 #[test]
@@ -332,6 +333,11 @@ fn a_name_finds_whom_and_what_the_server_finds() {
             let (theirs, our) = (server.find(*search, word), found(&ours, *search, word));
             assert_eq!(our, theirs, "{search:?} {}", word.escape_ascii());
             seen.extend(outcomes(&ours, *search, word, our));
+            let mut words = word.split(|byte| *byte == b' ');
+            let small = words.any(|word| word.eq_ignore_ascii_case(b"the") || word == b"in");
+            if matches!(search, Search::Either(..)) && small && our != Answer::Nothing {
+                seen.insert("past a small word");
+            }
         }
         for who in 0..land.characters.len() {
             assert_eq!(number_of(&ours, who), server.number_of(who), "{who}");
@@ -346,8 +352,8 @@ fn a_name_finds_whom_and_what_the_server_finds() {
 fn outcomes(ours: &Ours, search: Search, word: &[u8], answer: Answer) -> Vec<&'static str> {
     let who = match answer {
         Answer::Nothing => return vec!["nobody"],
-        Answer::WornItem(_) => return vec!["worn"],
         Answer::Item(_) => return vec!["something"],
+        Answer::WornItem(_) => return vec!["worn"],
         Answer::Person(who) => who,
     };
     let mut outcomes = vec!["somebody"];
@@ -402,13 +408,22 @@ fn no_word_finds_nothing() {
             position: STANDING,
             ..Character::default()
         }],
-        items: vec![thing("lamp"), thing("sword")],
+        items: vec![thing("lamp"), thing("sword"), thing("at")],
     };
     let mut server = Server::new(program());
     server.lay_out(&land);
     let ours = Ours::new(&land);
     let search = Search::Either(0, Bits::AtHand);
-    for (word, answer) in [("sword", Answer::Item(1)), ("", Answer::Nothing)] {
+    let answers = [
+        ("sword", Answer::Item(1)),
+        ("", Answer::Nothing),
+        // Wherever they stand, and whoever is called so.
+        ("at", Answer::Nothing),
+        ("at the sword in", Answer::Item(1)),
+        ("1.at", Answer::Item(2)),
+        ("sword lamp", Answer::Item(0)),
+    ];
+    for (word, answer) in answers {
         assert_eq!(server.find(search, word.as_bytes()), answer, "{word:?}");
         assert_eq!(found(&ours, search, word.as_bytes()), answer, "{word:?}");
     }
