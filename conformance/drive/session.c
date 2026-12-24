@@ -24,6 +24,8 @@
  *   hangup CLIENT          the client closes its end, also after the server has
  *   pulse                  a pulse of the game, and never one in which an hour begins
  *   hour                   the pulse in which an hour of the game begins
+ *   run PULSES             so many pulses, one after the other, with all that is due in them; an
+ *                          hour never begins
  *   do NAME LINE           this character does what the line says (command_interpreter), wherever
  *                          they are and whoever controls them
  *   kill NAME              they die (die in fight.c)
@@ -67,6 +69,7 @@
 #include <poll.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -396,8 +399,12 @@ static int set(const char *name, const char *what, long value)
         GET_HOME(ch) = value;
     else if (!strcmp(what, "flags"))    /* PLR_ in structs.h */
         ch->specials.flags = value;
-    else if (!strcmp(what, "hit"))
+    else if (!strcmp(what, "hit")) {
         GET_HIT(ch) = value;
+        update_pos(ch);
+    }
+    else if (!strcmp(what, "mana"))
+        GET_MANA(ch) = value;
     else if (!strcmp(what, "assistant"))    /* of the master of this guild */
         ch->player.guildinfo.makeassistant(value);
     else if (!strcmp(what, "protected"))
@@ -416,6 +423,13 @@ static int set(const char *name, const char *what, long value)
         UpdateMaxLevel(ch);
         ch->skills[SKILL_SCRY].learned = 101;
     }
+    else if (!strcmp(what, "aura")) {      /* as a paladin of this level, who has learned it all */
+        GET_LEVEL(ch, PALADIN_LEVEL_IND) = value;
+        UpdateMaxLevel(ch);
+        ch->skills[SKILL_AURA].learned = 100;
+    }
+    else if (!strcmp(what, "ride"))
+        ch->skills[SKILL_RIDE].learned = value;
     else
         return 0;
     return 1;
@@ -759,6 +773,12 @@ static void answer(char *request)
     } else if (IS("hour", 0)) {
         pulse = PULSE_PER_MUD_HOUR - 1;
         beat();
+    } else if (IS("run", 1)) {
+        for (int left = atoi(word[1]); left > 0; left--) {
+            if (pulse >= PULSE_PER_MUD_HOUR - 2)
+                pulse = 1;
+            beat();
+        }
     } else if (IS("set", 3)) {
         if (!set(word[1], word[2], atol(word[3])))
             fprintf(answers, "refused\n");
@@ -799,6 +819,14 @@ static void answer(char *request)
     report();
 }
 
+/* Whoever hangs in a request ends by SIGPROF, after a minute of work. */
+static void work_at_most(int seconds)
+{
+    struct itimerval left = {{0, 0}, {seconds, 0}};
+
+    setitimer(ITIMER_PROF, &left, 0);
+}
+
 int main(void)
 {
     char line[1 << 17];
@@ -824,7 +852,9 @@ int main(void)
     fflush(answers);
     while (fgets(line, sizeof(line), requests)) {
         line[strcspn(line, "\n")] = 0;
+        work_at_most(60);
         answer(line);
+        work_at_most(0);
         fputc('\n', answers);
         fflush(answers);
     }

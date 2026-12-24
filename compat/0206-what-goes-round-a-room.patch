@@ -1,0 +1,66 @@
+Let what goes round a room stay in it
+
+A breath and an aura go through all who are in the room. Whoever they reach
+can run, and the server then went on with who came next to them in the room
+they had run to. Of those who stand before a dragon only one got away for that:
+the others had no chance, while people next door panicked and ran from nothing.
+An aura burnt those next door when somebody fled there on a mount.
+
+Both use People now, as the spells for a whole room do: those who were there
+when it began, if they still are. An aura ends its round when its owner goes.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -43,6 +43,7 @@
+ #include "cmdtab.h"
+ #include "proto.h"
+ #include "spell_events.h"
++#include "varfunc.h"
+ 
+ extern void area_affect(int level, int dam, struct char_data *ch, long spell, long imm_type, char mes1[MAX_STRING_LENGTH], char mes2[MAX_STRING_LENGTH]);
+ extern int DamageTrivia(struct char_data *ch, struct char_data *vict, int dam, int type);
+@@ -6852,7 +6853,7 @@
+ }
+ 
+ int general_aura_event(struct spevent_type *as, long now) {
+-  struct char_data *vict=NULL, *next=NULL;
++  struct char_data *vict=NULL;
+   char buf[MAX_INPUT_LENGTH];
+   int dam;
+   struct aura_skill_struct *asex = (aura_skill_struct *) as->extra;
+@@ -6875,10 +6876,9 @@
+     return 0;
+ 
+   if(!check_peaceful(as->caster, "")) {
+-    for(vict=real_roomp(as->caster->in_room)->people; vict; vict=next) {
+-      next=vict->next_in_room;
+-	if (as->caster->gone || vict->gone)
+-	  break;		/* nobody sees it hit or miss them */
++    long room = as->caster->in_room;
++    People there(real_roomp(room));
++    while(as->caster->in_room == room && (vict = there.Next())) {
+ 	if(can_hurt(as->caster, vict)) {
+ 	  if(asex->dam_func)
+ 	    dam = (asex->dam_func)(as, vict);
+diff --git a/src/spec_breath.c b/src/spec_breath.c
+--- a/src/spec_breath.c
++++ b/src/spec_breath.c
+@@ -13,6 +13,7 @@
+ #include "multiclass.h"
+ #include "act.h"
+ #include "spec.h"
++#include "varfunc.h"
+ 
+ void breath_weapon(struct char_data *ch, int mana_cost, breath_func func)
+ {
+@@ -23,7 +24,8 @@
+ 
+     if (func) {
+         /* give the suckers a chance to get away */
+-        for (tmp = real_roomp(ch->in_room)->people; tmp; tmp = tmp->next_in_room) {
++        People there(real_roomp(ch->in_room));
++        while ((tmp = there.Next())) {
+            if (tmp!=ch && !IS_IMMORTAL(tmp) && AWAKE(tmp))
+                do_flee(tmp, "", 0);
+         }

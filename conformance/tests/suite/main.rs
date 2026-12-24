@@ -31,6 +31,7 @@ mod fights;
 mod find;
 mod game;
 mod gmcp;
+mod goes_round;
 mod gold;
 mod gone;
 #[cfg(target_os = "linux")]

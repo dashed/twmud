@@ -387,6 +387,8 @@ fights	refused	doc-tests of rules	aims::Aims - compile fail #1	ok	any
 fights	live	suite	fights::both_do_what_the_spec_says	ok	any
 fights	live	suite	fights::people_fight_as_in_the_server	ok	any
 fights	live	suite	fights::some_cannot_begin	ok	any
+fights	live	suite	goes_round::a_breath_scares_those_who_are_there	ok	any
+fights	live	suite	goes_round::an_aura_burns_nobody_next_door	ok	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any

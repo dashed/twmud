@@ -350,6 +350,10 @@ impl Game {
         self.world.sanitizer_reports()
     }
 
+    pub fn log(&self) -> String {
+        self.world.log()
+    }
+
     /// It ends, and what it has written goes. A test that fails leaves that to look at.
     pub fn end(self) {
         let Game {
