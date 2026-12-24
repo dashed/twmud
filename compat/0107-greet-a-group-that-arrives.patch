@@ -1,0 +1,125 @@
+Greet a group where it arrives.
+
+When somebody walks into a room, monsters there can greet them: their
+programs run once they have come. For somebody with followers they ran
+before anybody had moved, in the room that the group was about to leave.
+So whoever led a pet or a group was greeted by those whom they left ("raises
+her eyes from a book as you enter the room") and by nobody where they came.
+
+Some of these programs cast fireballs. When a leader died of that, the rest
+of the walk went on with a character who was in no room, and the server
+crashed.
+
+Now everybody in the group walks first, and then the programs run for each
+who led others, in the order in which they came. Any of these programs can
+end anybody, so each leader is looked for again before the next one runs.
+That is also so for somebody who walks alone.
+
+diff --git a/src/act.move.c b/src/act.move.c
+index 5ab1f91..c47d66c 100755
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -413,6 +413,31 @@ int RawMove(struct char_data *ch, int dir)
+ 
+ 
+ 
++/* Whether a program has left `ch` in the game, and in a room. */
++static int still_here(struct char_data *ch)
++{
++  int i;
++
++  for (i = character_list.first; i < character_list.last; i++)
++    if (character_list.elements[i] == ch)
++      return ch->in_room != NOWHERE;
++  return FALSE;
++}
++
++/* The programs for somebody who has come into a room: their own, and those of whoever greets them.
++   Any of them can end `ch`. */
++static void Arrive(struct char_data *ch)
++{
++  if (still_here(ch))
++    mprog_entry_trigger(ch);
++  if (still_here(ch))
++    mprog_entry_trigger2(ch);
++  if (still_here(ch))
++    mprog_greet_trigger(ch);
++  if (still_here(ch))
++    mprog_greet_trigger2(ch);
++}
++
+ int MoveOne(struct char_data *ch, int dir)
+ {
+   int was_in;
+@@ -420,26 +445,25 @@ int MoveOne(struct char_data *ch, int dir)
+   was_in = ch->in_room;
+   if (RawMove(ch, dir)) {	/* no error */
+     DisplayOneMove(ch, dir, was_in);
+-    mprog_entry_trigger(ch);
+-    mprog_entry_trigger2(ch);
+-    mprog_greet_trigger(ch);
+-    mprog_greet_trigger2(ch);
++    Arrive(ch);
+     return TRUE;
+   } else
+     return FALSE;
+   
+ }
+ 
+-void MoveGroup( struct char_data *ch, int dir)
++/* Those who led others into a room, in the order in which they came. */
++struct leaders {
++    struct char_data *who[50];
++    int count;
++};
++
++static void MoveFollowers(struct char_data *ch, int dir, struct leaders *led)
+ {
+     struct char_data *heap_ptr[50];
+     int i, heap_top = 0, heap_tot[50];
+     room_num was_in;
+     struct follow_type *k, *next_dude;
+-    mprog_entry_trigger(ch);
+-    mprog_entry_trigger2(ch);
+-    mprog_greet_trigger(ch);
+-    mprog_greet_trigger2(ch);
+   
+     /*
+ 	*   move the leader. (leader never duplicates)
+@@ -448,6 +472,8 @@ void MoveGroup( struct char_data *ch, int dir)
+     was_in = ch->in_room;
+     if (RawMove(ch, dir)) {	/* no error */
+ 	DisplayOneMove(ch, dir, was_in);
++	if (led->count < 50)
++	    led->who[led->count++] = ch;
+ 	if (ch->followers) {
+ 	    heap_top = 0;
+ 	    for(k = ch->followers; k; k = next_dude) {
+@@ -461,7 +487,7 @@ void MoveGroup( struct char_data *ch, int dir)
+ 		    act("$CwYou follow $N.$CN", FALSE, k->follower, 0, ch, TO_CHAR);
+       
+ 		    if (k->follower->followers) {
+-			MoveGroup(k->follower, dir);
++			MoveFollowers(k->follower, dir, led);
+ 		    } else {
+ 			if (RawMove(k->follower, dir) &&
+ 			    !AddToCharHeap(heap_ptr, &heap_top,
+@@ -486,6 +512,18 @@ void MoveGroup( struct char_data *ch, int dir)
+     }
+ }
+ 
++/* Programs can move or end anybody, so they wait until everybody has come. */
++void MoveGroup(struct char_data *ch, int dir)
++{
++    struct leaders led;
++    int i;
++
++    led.count = 0;
++    MoveFollowers(ch, dir, &led);
++    for (i = 0; i < led.count; i++)
++	Arrive(led.who[i]);
++}
++
+ void DisplayOneMove(struct char_data *ch, int dir, int was_in)
+ {
+   DisplayMove(ch, dir, was_in, 1);
