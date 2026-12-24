@@ -144,19 +144,8 @@ fn copy_of_shipped() -> PathBuf {
     dir
 }
 
-/// A random property of an item is not ported yet. `game` says which items get one, and has
-/// everything else of them: only this may differ then.
-const OF_A_PROPERTY: [&str; 6] = [
-    "name",
-    "short_description",
-    "obj_flags.extra_flags",
-    "affected",
-    "drawn",
-    world::NOT_FINISHED,
-];
-
-/// The lines that differ, and how many items were left with a property to come.
-fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
+/// The lines that differ.
+fn differences(cpp: &str, rust: &str) -> Vec<String> {
     /// Lines of the same thing: its name, and each field with its value.
     fn things(text: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
         let mut things: Vec<(&str, Vec<(&str, &str)>)> = Vec::new();
@@ -173,7 +162,6 @@ fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
     }
     let (cpp, rust) = (things(cpp), things(rust));
     let mut wrong = Vec::new();
-    let mut unfinished = 0;
     if cpp.len() != rust.len() {
         wrong.push(format!("{} things, not {}", rust.len(), cpp.len()));
     }
@@ -185,11 +173,7 @@ fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
         if theirs == ours {
             continue;
         }
-        let not_finished = ours.iter().any(|(field, _)| *field == world::NOT_FINISHED);
-        unfinished += usize::from(not_finished);
-        let counts = |(field, _): &&(&str, &str)| !not_finished || !OF_A_PROPERTY.contains(field);
-        let mut theirs = theirs.iter().filter(counts);
-        let mut ours = ours.iter().filter(counts);
+        let (mut theirs, mut ours) = (theirs.iter(), ours.iter());
         loop {
             match (theirs.next(), ours.next()) {
                 (None, None) => break,
@@ -201,15 +185,14 @@ fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
             }
         }
     }
-    (wrong, unfinished)
+    wrong
 }
 
 #[track_caller]
-fn assert_same(cpp: &str, rust: &str) -> usize {
-    let (wrong, unfinished) = differences(cpp, rust);
+fn assert_same(cpp: &str, rust: &str) {
+    let wrong = differences(cpp, rust);
     let first = &wrong[..wrong.len().min(20)];
     assert!(wrong.is_empty(), "{} differ: {first:#?}", wrong.len());
-    unfinished
 }
 
 /// Every field of every room, zone, command, shop, program, monster and item, and two monsters
@@ -221,10 +204,7 @@ fn the_shipped_world_is_as_in_the_original() {
     let cpp = original(Build::Normal, &lib, &seeds, 2_000).world.unwrap();
     let loaded = load(&lib);
     let rust = world::describe(&loaded.definitions, &seeds);
-    let unfinished = assert_same(&cpp, &rust);
-    // One in 25 items gets a random property.
-    let made = loaded.definitions.items.len() * seeds.len();
-    assert!(unfinished * 15 < made, "{unfinished} of {made}");
+    assert_same(&cpp, &rust);
 
     let world = &loaded.definitions;
     let commands: usize = world.zones.iter().map(|zone| zone.commands.len()).sum();

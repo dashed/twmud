@@ -11,6 +11,10 @@ use crate::effects::change::Flags;
 use crate::effects::numbers::{Numbers, Strength};
 use crate::random::Random;
 
+mod property;
+
+pub use property::add_property;
+
 /// What every monster has.
 const MANA: i16 = 10;
 const MOVEMENT: i16 = 150;
@@ -194,19 +198,9 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
     Known::by(template.number, about)
 }
 
-/// An item as a reset or a shop gets it.
-#[derive(Clone, Debug, PartialEq)]
-#[must_use = "one in 25 items is not finished"]
-pub enum Varied {
-    Finished(Item),
-    /// It gets a random property on top, such as "of Fire": `add_random_obj` in db.random.c, which
-    /// is not ported yet.
-    WithProperty(Item),
-}
-
-/// An item that differs a little from others of its kind if it is worth something:
-/// `clone_object` in db.object.c.
-pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Varied {
+/// An item as a reset or a shop gets it: `clone_object` in db.object.c. It differs a little from
+/// others of its kind if it is worth something, and one in 25 has a [`property`] on top.
+pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
     /// From this cost on, an item may lose effects.
     const COSTLY: i32 = 5000;
     const HIGHEST_LEVEL: i64 = 125;
@@ -241,8 +235,7 @@ pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Varied 
         }
     }
     if random.number_range(1, 1000) < 40 {
-        Varied::WithProperty(item)
-    } else {
-        Varied::Finished(item)
+        add_property(&mut item, random);
     }
+    item
 }
