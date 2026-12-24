@@ -44,6 +44,8 @@ struct Actor {
     name: &'static str,
     /// `ACT_*`, besides staying where it is.
     flags: u32,
+    /// `AFF_*`.
+    affected: u32,
     /// Its level, the roll it needs to hit, its armor, hit points and blows.
     fights: &'static str,
     /// Its programs in the newer language and in the older one.
@@ -53,16 +55,18 @@ struct Actor {
 
 const STEED: u32 = 1 << 21;
 const WIMPY: u32 = 1 << 7;
+const CHARMED: u32 = 1 << 22;
 const HARMLESS: &str = "10 20 -30 30000 1d1+0";
 const WEAK: &str = "1 20 10 1 1d1+0";
 const DEADLY: &str = "50 -20 -30 30000 50d50+500";
 
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 11] = [
+const ACTORS: [Actor; 12] = [
     Actor {
         number: 530,
         name: "greeter",
         flags: 0,
+        affected: 0,
         fights: HARMLESS,
         new: ">greet_prog(100, who=$n) {\n SendToRoom(\"Welcome.\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n}\n",
         old: ">greet_prog 101\nsay Welcome.\nmpforce $n quit\n~\n",
@@ -71,6 +75,7 @@ const ACTORS: [Actor; 11] = [
         number: 533,
         name: "listener",
         flags: 0,
+        affected: 0,
         fights: HARMLESS,
         new: ">speech_prog(hush, who=$n) {\n SendToRoom(\"Silence!\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n}\n",
         old: ">speech_prog hush\nsay Silence!\nmpforce $n quit\n~\n",
@@ -79,6 +84,7 @@ const ACTORS: [Actor; 11] = [
         number: 534,
         name: "doorman",
         flags: 0,
+        affected: 0,
         fights: HARMLESS,
         new: ">command_prog(wave, who=$n) {\n SendToRoom(\"Not here.\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n \
               return 0\n}\n",
@@ -88,6 +94,7 @@ const ACTORS: [Actor; 11] = [
         number: 535,
         name: "coward",
         flags: 0,
+        affected: 0,
         fights: HARMLESS,
         new: ">fight_prog(100, me=$t) {\n SendToRoom(\"Not me.\", GetInRoom(me))\n [\n  mppurge coward\n  say Still.\n \
               ]\n}\n",
@@ -97,6 +104,7 @@ const ACTORS: [Actor; 11] = [
         number: 536,
         name: "bouncer",
         flags: 0,
+        affected: 0,
         fights: HARMLESS,
         new: ">fight_prog(100, who=$n) {\n SendToRoom(\"Enough.\", GetInRoom(who))\n [\n  mpset fighting $who\n  \
               mpforce $who quit\n ]\n}\n",
@@ -106,6 +114,7 @@ const ACTORS: [Actor; 11] = [
         number: 537,
         name: "martyr",
         flags: 0,
+        affected: 0,
         fights: WEAK,
         new: ">death_prog(100, who=$n) {\n SendToRoom(\"Follow me.\", GetInRoom(who))\n [\n  mpset fighting $who\n  \
               mpforce $who quit\n ]\n}\n",
@@ -115,6 +124,7 @@ const ACTORS: [Actor; 11] = [
         number: 538,
         name: "ghost",
         flags: 0,
+        affected: 0,
         fights: WEAK,
         new: ">death_prog(100, me=$t) {\n SendToRoom(\"Nothing stays.\", GetInRoom(me))\n [\n  mppurge ghost\n ]\n}\n",
         old: "",
@@ -124,6 +134,7 @@ const ACTORS: [Actor; 11] = [
         number: 539,
         name: "killer",
         flags: 0,
+        affected: 0,
         fights: DEADLY,
         new: ">kill_prog(100, who=$n) {\n SendToRoom(\"Mine.\", GetInRoom(who))\n [\n  mpforce $who quit\n ]\n}\n",
         old: "",
@@ -132,6 +143,7 @@ const ACTORS: [Actor; 11] = [
         number: 540,
         name: "horse",
         flags: STEED,
+        affected: 0,
         fights: HARMLESS,
         new: ">command_prog(bow, who=$n) {\n SendToRoom(\"Gone.\", GetInRoom(who))\n [\n  mppurge horse\n ]\n return \
               0\n}\n",
@@ -141,6 +153,7 @@ const ACTORS: [Actor; 11] = [
         number: 541,
         name: "boxer",
         flags: 0,
+        affected: 0,
         fights: HARMLESS,
         new: "",
         old: "",
@@ -150,10 +163,21 @@ const ACTORS: [Actor; 11] = [
         number: 542,
         name: "hare",
         flags: WIMPY,
+        affected: 0,
         fights: "1 20 10 30000 1d1+0",
         new: ">speech_prog(weak, me=$t) {\n SetFlags(me, \"Hp\", 1000)\n SendToRoom(\"It trembles.\", \
               GetInRoom(me))\n}\n>entry_prog(100, me=$t) {\n SendToRoom(\"Away.\", GetInRoom(me))\n [\n  \
               mppurge hare\n ]\n}\n",
+        old: "",
+    },
+    // Does what its master says.
+    Actor {
+        number: 544,
+        name: "pal",
+        flags: 0,
+        affected: CHARMED,
+        fights: HARMLESS,
+        new: "",
         old: "",
     },
 ];
@@ -202,6 +226,7 @@ fn stage() -> World {
             number,
             name,
             flags,
+            affected,
             fights,
             ..
         } = actor;
@@ -209,7 +234,7 @@ fn stage() -> World {
         edit(&world, "tinyworld.mob", *number, |_| {
             format!(
                 "#{number}\n{name}~\na {name}~\nA {name} is here.\n~\nNobody looks at it.\n~\n\
-                 {flags} 0 0 A 1\n{fights}\n0 1\n8 8 1 0 0 0\n"
+                 {flags} {affected} 0 A 1\n{fights}\n0 1\n8 8 1 0 0 0\n"
             )
         });
         if !actor.new.is_empty() {
@@ -538,6 +563,22 @@ const SCENES: &[Scene] = &[
         },
         heard: &[("hits a martyr!", 1)],
         leaves: true,
+    },
+    Scene {
+        name: "an order that ends who follows it",
+        room: QUIET_ROOM,
+        actors: &["pal", "pal", "pal"],
+        play: |god, _, _, _, _| {
+            for _ in 0..3 {
+                shown(god, &format!("force pal follow {GOD}"));
+                shown(god, "force pal mpgoto 532");
+            }
+            shown(god, "goto 532");
+            shown(god, "order followers mppurge pal");
+            shown(god, "look");
+        },
+        heard: &[("A pal is here.", 0)],
+        leaves: false,
     },
 ];
 

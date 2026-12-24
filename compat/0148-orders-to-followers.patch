@@ -1,0 +1,40 @@
+Give an order to followers who may be gone
+
+`order followers' went from one follower to the next with a pointer that the
+order itself could free: whoever stops following, or ends, on that order. The
+next one was then read out of memory that was given back.
+
+Now all who follow are known before the first gets the order, and each gets it
+if they are still there and still follow. That is the list of the programs
+(People in varfunc.h).
+
+diff --git a/src/act.offensive.c b/src/act.offensive.c
+index 2845f95..4182c45 100755
+--- a/src/act.offensive.c
++++ b/src/act.offensive.c
+@@ -215,7 +215,6 @@ void do_order(struct char_data *ch, char *argument, int cmd)
+    bool found = FALSE;
+    room_num org_room;
+    struct char_data *victim;
+-   struct follow_type *k;
+    
+    
+    if (apply_soundproof(ch))
+@@ -289,11 +288,13 @@ void do_order(struct char_data *ch, char *argument, int cmd)
+       
+       org_room = ch->in_room;
+       
+-      for (k = ch->followers; k; k = k->next) {
+-	 if (org_room == k->follower->in_room)
+-	   if (IS_AFFECTED(k->follower, AFF_CHARM) && IS_NPC(k->follower)) {
++      /* an order can end somebody, or whom they follow */
++      People all(ch, ch->followers);
++      while ((victim = all.Next())) {
++	 if (org_room == victim->in_room)
++	   if (IS_AFFECTED(victim, AFF_CHARM) && IS_NPC(victim)) {
+ 	      found = TRUE;
+-	      command_interpreter(k->follower, message, 1);
++	      command_interpreter(victim, message, 1);
+ 	   }
+       }
+       if (found)
