@@ -132,9 +132,10 @@ pub fn reaches<G: Gen<Value: Clone + Debug>>(
     inputs: G,
     mut property: impl FnMut(G::Value),
 ) {
-    // EPHYRA_TESTS asks for another number.
+    // EPHYRA_TESTS asks for another number, and to be told how often each outcome came up.
     let asked = std::env::var("EPHYRA_TESTS").ok();
-    let cases = asked.map_or(cases, |n| n.parse().expect("EPHYRA_TESTS is a number"));
+    let asked = asked.map(|n| n.parse().expect("EPHYRA_TESTS is a number"));
+    let cases = asked.unwrap_or(cases);
     let report = ephyra::check(&Config::default().tests(cases), inputs, |input| {
         OUTCOMES.take();
         property(input);
@@ -152,6 +153,9 @@ pub fn reaches<G: Gen<Value: Clone + Debug>>(
         }
     });
     report.assert_passed();
+    if asked.is_some() {
+        println!("{report}");
+    }
     // EPHYRA_REPLAY repeats one case, which has one outcome.
     if report.replay.is_none() {
         for outcome in outcomes {

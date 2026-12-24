@@ -38,8 +38,11 @@
  *   floor NAME             1 if they see a thing on the floor of their room, or 0
  *   saved NAME             what their save has: see saved() below
  *   spoil NAME             their save cannot be read any more
+ *   copy NAME OTHER        the file of the other save has the first one in it now
  *   rehash NAME BYTES      this is in their save as what is kept of the password
  *   hash TYPED SALT        what the C library makes of a password
+ *   help TOPIC             what do_help says of it (bytes): `text BYTES`
+ *   authorize WHAT         a god does `authorize all` with yes, no or ask, and reads this
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
  *
@@ -114,7 +117,8 @@ static FILE *answers;
 
 /* ---- What the server would otherwise take from the machine ---- */
 
-static time_t now = 1000000000;
+enum { START = 1000000000 };
+static time_t now = START;
 
 time_t time(time_t *out) __THROW
 {
@@ -359,6 +363,7 @@ static void start_again(void)
     }
     WizLock = AUTH_PLAYER = no_passwords = 0;
     player_count = 1;
+    now = START;
     if (system("find players.d gods.d eqlist.d -type f -delete 2>/dev/null"))
         ;
 }
@@ -381,6 +386,8 @@ static int set(const char *name, const char *what, long value)
         GET_HOME(ch) = value;
     else if (!strcmp(what, "flags"))    /* PLR_ in structs.h */
         ch->specials.flags = value;
+    else if (!strcmp(what, "hit"))
+        GET_HIT(ch) = value;
     else if (!strcmp(what, "protected"))
         ch->delete_flag = value ? PROTECT : 0;
     else
@@ -409,6 +416,11 @@ static void saved(const char *name)
     fprintf(answers, "where %ld %ld\n", (long)ch->in_room, (long)GET_HOME(ch));
     fprintf(answers, "may %d %lu\n", ch->player.trust, ch->specials.flags);
     fprintf(answers, "level %d\n", GetMaxLevel(ch));
+    fprintf(answers, "protected %d\n", !!IS_SET(ch->delete_flag, PROTECT));
+    /* Since when they are away, and whether time can heal anything. */
+    fprintf(answers, "rests %ld %d\n", (long)ch->player.time.logon,
+            GET_MANA(ch) != mana_limit(ch) || GET_HIT(ch) != hit_limit(ch) ||
+                GET_MOVE(ch) != move_limit(ch));
     if (ch->player.title)
         put_text("title", ss_data(ch->player.title));
     if (ch->player.description)
@@ -477,6 +489,29 @@ static void making(void)
 }
 
 static char *written[MOST_CLIENTS + 1]; /* by each client */
+
+/* A god does this who is nowhere, sees no colors and reads all at once. Answers `text BYTES`. */
+static void a_god_types(void (*command)(struct char_data *, char *, int), const char *line)
+{
+    static struct descriptor_data reads;
+    static struct char_data *who;
+    char text[MAX_STRING_LENGTH * 2] = "", typed[MAX_INPUT_LENGTH];
+
+    if (!who) {
+        CREATE(who, struct char_data, 1);
+        clear_char(who);
+        who->player.name = ss_make("Nobody");
+        who->player.trust = TRUST_GOD;
+        who->specials.flags = PLR_CONTINUOUS;
+        who->desc = &reads;
+        reads.character = who;
+    }
+    strcpy(typed, line);
+    command(who, typed, 0);
+    while (get_from_q(&reads.output, text + strlen(text), sizeof(text) - strlen(text)))
+        ;
+    put_text("text", text);
+}
 
 static void answer(char *request)
 {
@@ -547,6 +582,15 @@ static void answer(char *request)
         strcpy(typed, unhex(word[1]));
         fprintf(answers, "%s\n", crypt(typed, unhex(word[2])));
         return;
+    } else if (IS("help", 1)) {
+        a_god_types(do_help, unhex(word[1]));
+        return;
+    } else if (IS("authorize", 1)) {
+        char all[MAX_INPUT_LENGTH];
+
+        sprintf(all, "all %s", word[1]);
+        a_god_types(do_auth, all);
+        return;
     } else if (IS("monster", 1)) {
         int i, found = 0;
 
@@ -592,6 +636,15 @@ static void answer(char *request)
         sprintf(path, "players.d/%c/%s", LOWER(*word[1]), lower(word[1]));
         if (truncate(path, 10))
             perror(path);
+        return;
+    } else if (IS("copy", 2)) {
+        char line[600];
+        const char *from = word[1], *to = word[2];
+
+        sprintf(line, "cp players.d/%c/%s ", LOWER(*from), lower(from));
+        sprintf(line + strlen(line), "players.d/%c/%s", LOWER(*to), lower(to));
+        if (system(line))
+            perror(line);
         return;
     } else if (IS("send", 2)) {
         int i = atoi(word[1]);

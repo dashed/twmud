@@ -55,6 +55,13 @@ impl Editor {
         };
         let mut rest = without_space(rest);
         let first = number(&mut rest);
+        // What follows the number for these two is text, also if it is a number. All others take
+        // a second one, whether or not they have a use for it.
+        let last = if matches!(command, b'i' | b'r') {
+            first
+        } else {
+            first.and_then(|_| number(&mut rest)).or(first)
+        };
         match command {
             b'l' | b'v' | b'p' | b'd' | b'i' | b'r' if self.lines().is_empty() => Edited::Goes,
             b's' => self.add(b"@"),
@@ -67,18 +74,12 @@ impl Editor {
                 );
                 Edited::Told(told.into_bytes())
             }
-            // These take one number, and what follows it is text, also if it is a number.
             b'i' => self.insert(first, rest),
-            b'r' => self.replace(first, first, Some(rest)),
-            _ => {
-                let last = first.and_then(|_| number(&mut rest)).or(first);
-                match command {
-                    b'l' => Edited::Pages(self.list(first, last, true)),
-                    b'p' => Edited::Pages(self.list(first, last, false)),
-                    b'v' => Edited::Told(self.list(first, last, false)),
-                    _ => self.replace(first, last, None),
-                }
-            }
+            b'r' => self.replace(first, last, Some(rest)),
+            b'l' => Edited::Pages(self.list(first, last, true)),
+            b'p' => Edited::Pages(self.list(first, last, false)),
+            b'v' => Edited::Told(self.list(first, last, false)),
+            _ => self.replace(first, last, None),
         }
     }
 

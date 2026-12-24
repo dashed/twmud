@@ -315,6 +315,12 @@ impl Game {
         self.ask(&question).remove(0).into_bytes()
     }
 
+    /// What the server says of this topic, without colors and all at once.
+    pub fn help(&mut self, topic: &[u8]) -> Vec<u8> {
+        let answer = self.ask(&format!("help {}", hex(topic)));
+        unhex(answer[0].strip_prefix("text ").unwrap())
+    }
+
     /// What the sanitizers have said until now.
     pub fn sanitizer_reports(&self) -> Vec<String> {
         self.world.sanitizer_reports()
