@@ -1,0 +1,25 @@
+Let a slatherer lie there with 0 hit points
+
+A slatherer grows back while it does not fight, by the most that it can have
+divided by what it has. A blow that left it with exactly 0 stunned it and
+ended the fight, so it grew back a moment later, and the division by 0 ended
+the server for everybody. It counts as one that has 1 now, which gives it
+the fifth that is the most anyway.
+
+Of the compiled files, this was the only division by the hit points, mana or
+movement that somebody has, whether by the number itself or by a variable
+that was set from it in the same function, that no question before it
+guards. The two in MountEgoCheck ask for more than 0 first.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -1545,7 +1545,7 @@
+ 
+     if(cur < max)
+     {
+-	moder = max / cur;	/* gain is prop to damage */
++	moder = max / (cur == 0 ? 1 : cur);	/* gain is prop to damage */
+ 
+ 	if(moder > (max / 5))	/* limit regen to 20% of total */
+ 	    moder = max / 5;

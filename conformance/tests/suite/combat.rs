@@ -15,6 +15,7 @@ use conformance::combat::number::{
 };
 use conformance::combat::{Answer, Event, Server, Who};
 use conformance::compile::{Build, driver};
+use rules::position::Position;
 
 /// Memory that is not the server's own any more ends it.
 fn program() -> &'static PathBuf {
@@ -305,6 +306,35 @@ fn many_things_that_cannot_be_rented_fall() {
 }
 
 // ---- What patch 0139 mended ----------------------------------------------------------------
+
+/// A slatherer grows back while it does not fight, the more the worse it is: up to a fifth of what it
+/// can have. A blow may have left it with exactly 0, and then it lies there stunned and does the same.
+#[test]
+fn a_slatherer_grows_back_from_nothing() {
+    const MOST: i64 = 100;
+    let mut server = Server::new(program());
+    for had in -5..=MOST {
+        for request in ["new", "room 0 0", "character 0", "be 0 body 8"] {
+            server.set(request);
+        }
+        server.set(format_args!("be 0 max_hit {MOST}"));
+        server.set(format_args!("be 0 hit {had}"));
+        let after = server.does("regenerate 0");
+        let grows = match had {
+            ..0 => 5,
+            0 => MOST / 5,
+            _ => (MOST / had).clamp(5, MOST / 5),
+        };
+        let has = (had + grows).min(MOST);
+        let now = after.seen.body(0);
+        assert_eq!(now.hit, has, "from {had}");
+        let position = match has {
+            0 => Position::Stunned,
+            _ => Position::Standing,
+        };
+        assert_eq!(now.position, i64::from(position as i8), "from {had}");
+    }
+}
 
 /// Somebody has a sword, 0, in the main hand, and a dagger without sides, 1, in the other one.
 #[test]

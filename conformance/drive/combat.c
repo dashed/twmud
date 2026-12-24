@@ -89,6 +89,7 @@
  *   die C                   die
  *   cure C                  spell_cure_light, which they cast on themselves
  *   gain C N                gain_exp
+ *   regenerate C            what the slatherer does when it has nothing else to do: regenerator
  *   paralyze C D            spell_paralyze, which C casts on D
  *   stun C                  stun, by nobody
  *   bash C D                do_bash: C at D, whom they fight
@@ -122,6 +123,7 @@
 #include "proto.h"
 #include "race.h"
 #include "scrap.h"
+#include "spec.h"
 #include "spell_util.h"
 #include "spells.h"
 #include "spelltab.h"
@@ -1176,6 +1178,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "take")) { thing = something(); ch = somebody(); }
     else if (!strcmp(kind, "dissolve") || !strcmp(kind, "end")) thing = something();
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
+             || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
              || !strcmp(kind, "stun") || !strcmp(kind, "unseat")) ch = somebody();
     else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "restart")
@@ -1190,6 +1193,10 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "round")) perform_violence(0);
     else if (!strcmp(kind, "start")) set_fighting(ch, other);
     else if (!strcmp(kind, "stop")) stop_fighting(ch);
+    else if (!strcmp(kind, "regenerate")) {
+        char nothing[] = "";
+        answers = regenerator(ch, 0, 0, nothing, SPEC_IDLE);
+    }
     else if (!strcmp(kind, "charge")) start_charging(ch, other, 0);
     else if (!strcmp(kind, "halt")) stop_charging(ch);
     else if (!strcmp(kind, "die")) die(ch);

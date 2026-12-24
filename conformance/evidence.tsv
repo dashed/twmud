@@ -364,6 +364,7 @@ life	live	suite	life::what_brings_down_lifts_nobody	ok	any
 life	live	suite	life::a_cure_wounds_nobody	ok	any
 life	live	suite	life::hit_points_come_from_one_place	ok	any
 life	live	suite	programs::a_program_gives_from_one_hit_point_to_the_most	ok	any
+life	live	suite	combat::a_slatherer_grows_back_from_nothing	ok	any
 life	live	suite	combat::shields::life_from_a_shield_lifts_whoever_lies_there	ok	any
 life	live	suite	life::the_arena_gives_back_one_hit_point	ok	any
 life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
