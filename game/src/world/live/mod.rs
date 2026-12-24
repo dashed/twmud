@@ -30,7 +30,7 @@ pub use arena::{Arena, Full, Id};
 pub use character::{
     About, AnotherName, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions,
     Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login,
-    Money, Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits,
+    Money, Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
 };
 pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};

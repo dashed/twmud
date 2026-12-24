@@ -29,7 +29,7 @@ use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, Ro
 use game::world::live::{
     Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags,
 };
-use game::world::live::{Place as ItemPlace, Player, RoomId, Things, World};
+use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::{Definitions, Effect as Property, Immunity, MOST_EFFECTS};
@@ -755,11 +755,11 @@ impl<'a> Ours<'a> {
         let pattern = Newcomer::from(pattern);
         let mut ids: Vec<CharacterId> = Vec::new();
         for person in &scene.people {
-            let flags = Flags {
+            let (flags, bonds) = Unbound::split(Flags {
                 affected: person.affected,
                 more: person.more,
                 immunity: person.immunity,
-            };
+            });
             let mut newcomer = pattern.clone();
             let name = format!("person{}", ids.len());
             newcomer.about.short_description = name.as_str().into();
@@ -815,7 +815,7 @@ impl<'a> Ours<'a> {
             if let Some(leader) = person.follows {
                 world.follow(id, ids[leader]).unwrap();
             }
-            bind(&mut world, id, flags.affected);
+            bind(&mut world, id, bonds);
             ids.push(id);
         }
         for (who, person) in ids.iter().zip(&scene.people) {

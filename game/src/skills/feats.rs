@@ -9,7 +9,7 @@ use super::user::Played;
 use super::using::{Cost, Draw, Drawn, Mana, Trial, ask};
 use crate::commands::Call;
 use crate::spells::gives::{By, GIFT, Gift, If, Step, Who, on};
-use crate::spells::gives::{affected, change_nothing, go_on, more, seen, tell};
+use crate::spells::gives::{affected, change_nothing, go_on, more, seen, sets, tell};
 use crate::spells::working::{Goal, Source, Working};
 use crate::telling::To;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
@@ -380,7 +380,7 @@ const HIDE: Feat = Feat {
     trial: BY_HAND,
     well: &[
         own("You hide in the shadows."),
-        Step::Sets(Actor, AffectFlags::HIDE),
+        sets(Actor, AffectFlags::HIDE),
     ],
     badly: &[
         own("You think you are hidden in the shadows."),
@@ -408,7 +408,7 @@ const SNEAK: Feat = Feat {
     trial: BY_HAND,
     well: &[
         own("You begin to sneak about."),
-        Step::Sets(Actor, AffectFlags::SNEAK),
+        sets(Actor, AffectFlags::SNEAK),
     ],
     badly: &[
         own("You think you are being sneaky."),
@@ -441,7 +441,7 @@ const BERSERK: Feat = Feat {
     ],
     well: &[
         Step::Tires(6),
-        Step::Sets(Actor, AffectFlags::BERSERK),
+        sets(Actor, AffectFlags::BERSERK),
         tell(Actor, "$CwYou go $CRBERSERK!$CN\n\r"),
         seen(Actor, "$Cg$n $Cwgoes $CRBERSERK!$CN\n\r"),
     ],

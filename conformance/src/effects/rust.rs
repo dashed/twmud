@@ -21,7 +21,7 @@ use game::world::live::due::{Ended, Now};
 use game::world::live::player::Player;
 use game::world::live::{
     Causes, Character, CharacterId, Charm, EffectsMut, Energy, Item, Newcomer, OwnFlags, Place,
-    Things, World,
+    Things, Unbound, World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
@@ -578,16 +578,17 @@ impl Rust {
             Step::Player(race) => self.begin_as(*race, OwnFlags::OfRace),
             Step::Monster(own) => self.begin_as(0, OwnFlags::OfRecord(*own)),
             Step::On(first, second) => {
-                let first = AffectFlags(*first);
-                if first.has(AffectFlags::CHARM) {
+                let flags = Flags::affected(AffectFlags(*first))
+                    .with(Flags::more(MoreAffectFlags(*second)));
+                let (flags, bonds) = Unbound::split(flags);
+                if bonds.has(AffectFlags::CHARM) {
                     self.charm(Charm::ForGood);
                 }
-                if first.has(AffectFlags::GROUP) {
+                if bonds.has(AffectFlags::GROUP) {
                     let leader = self.world.leader(self.who).unwrap_or(self.who);
                     let taken = self.world.take_in(leader, self.who);
                     taken.expect("they follow nobody, or the other one, who leads");
                 }
-                let flags = Flags::affected(first).with(Flags::more(MoreAffectFlags(*second)));
                 self.effects_mut().set(flags);
             }
             Step::Off(first, second) => {

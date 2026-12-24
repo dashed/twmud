@@ -20,7 +20,7 @@ use crate::skills::{Ability, Contest, Skill, Stun};
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
-use crate::world::live::{CharacterId, Condition};
+use crate::world::live::{CharacterId, Condition, Unbound};
 use rules::position::Position;
 
 /// One of the two whom a spell is about.
@@ -139,8 +139,8 @@ pub enum Step {
     Poison,
     /// No thing that they wear or carry is cursed any more.
     Purify,
-    /// They have this flag from now on, and no effect that could end gives it.
-    Sets(Who, AffectFlags),
+    /// They have these flags from now on, and no effect that could end gives them: see [`sets`].
+    Sets(Who, Unbound),
     /// They have it no more, whatever gives it.
     Clears(Who, AffectFlags),
     /// The actor sits down to rest.
@@ -246,6 +246,17 @@ const fn finds(text: &'static str) -> Step {
         to: To::Actor,
         hidden: false,
     }
+}
+
+/// A step that charms somebody, or puts them into a group, does not compile: that is
+/// [`World::charm`](crate::world::live::World::charm).
+pub(crate) const fn sets(who: Who, affected: AffectFlags) -> Step {
+    let (flags, bonds) = Unbound::split(Flags {
+        affected,
+        ..Flags::NONE
+    });
+    assert!(bonds.0 == 0, "it takes somebody whom they follow");
+    Step::Sets(who, flags)
 }
 
 pub(crate) const fn affected(flags: AffectFlags) -> Gift {
@@ -1598,9 +1609,9 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         Step::Peace => stage.leaves_the_fight(both.target),
         Step::Hates => stage.hates(both.target, caster),
         Step::StrikesBack => stage.strikes_back(both.target, caster),
-        Step::Sets(who, flag) => {
+        Step::Sets(who, flags) => {
             if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
-                effects.set(Flags::affected(flag));
+                effects.set(flags);
             }
         }
         Step::Clears(who, flag) => {

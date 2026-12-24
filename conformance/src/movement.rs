@@ -21,7 +21,7 @@ use game::world::live::player::Player;
 use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
     About, CannotLeave, Causes, CharacterId, Conditions, Energy, Feelings, Item, ItemId, Life,
-    Light, Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, World,
+    Light, Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, Unbound, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::Exit;
@@ -679,6 +679,11 @@ fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
 }
 
 impl Character {
+    /// The second ones once they follow whom they follow.
+    fn flags(&self) -> (Unbound, AffectFlags) {
+        Unbound::split(Flags::affected(AffectFlags(self.affected.cast_unsigned())))
+    }
+
     /// `kind` is that of a monster, and `number` tells them from the others.
     fn enter(&self, kind: i64, number: usize, world: &mut World, room: RoomId) -> CharacterId {
         let is_monster = kind != -1;
@@ -706,7 +711,7 @@ impl Character {
         let moves = world.character(id).unwrap().energy().movement();
         world.pay_movement(id, i32::from(moves) - self.moves as i32);
         let mut effects = world.effects_mut(id).unwrap();
-        effects.set(Flags::affected(AffectFlags(self.affected.cast_unsigned())));
+        effects.set(self.flags().0);
         for (has, of) in [
             (self.webbed, WEB),
             (self.shielded, SHIELD),
@@ -795,7 +800,7 @@ impl<'a> Ours<'a> {
             world.follow(who, leader).unwrap();
         }
         for (who, is) in characters.iter().zip(&land.characters) {
-            bind(&mut world, *who, AffectFlags(is.affected.cast_unsigned()));
+            bind(&mut world, *who, is.flags().1);
         }
         for (rider, mount) in &land.mount {
             let (rider, mount) = (characters[*rider], characters[*mount]);

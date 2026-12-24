@@ -27,6 +27,7 @@ use game::zones::{self, Going, Shown, Waiting, Zones, sweep};
 
 use rules::position::Position;
 
+use crate::places::unbound;
 use crate::session::login;
 use crate::world::{NOW, Seeded};
 
@@ -246,10 +247,10 @@ impl Game {
                     _ => self.new_shape(position, shape == Shape::PlayerAsMonster),
                 };
                 if silenced {
-                    self.world.effects_mut(is).unwrap().set(Flags {
-                        affected: AffectFlags::SILENCE,
-                        ..Flags::default()
-                    });
+                    self.world
+                        .effects_mut(is)
+                        .unwrap()
+                        .set(unbound(Flags::affected(AffectFlags::SILENCE)));
                 }
                 let (connected, god) = (true, false);
                 self.players.insert(who, Player { is, connected, god });

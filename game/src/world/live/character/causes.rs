@@ -16,6 +16,9 @@ use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::world::flags::AffectFlags;
 
+#[cfg(kani)]
+mod proofs;
+
 /// What somebody has of their own, and what they are under. What they wear is in the
 /// [`World`](super::World).
 ///
@@ -77,6 +80,56 @@ impl Causes {
 
     pub fn effects(&self) -> &Effects {
         &self.effects
+    }
+}
+
+/// Flags that a skill, a spell or a program can set by itself: all but those to be charmed and to be
+/// in a group. These two say something of whoever they follow, so [`World::charm`] and
+/// [`World::take_in`] alone set them, and who has some of both kinds has to say what becomes of each:
+///
+/// ```
+/// use game::effects::change::Flags;
+/// use game::world::flags::AffectFlags;
+/// use game::world::live::{EffectsMut, Unbound};
+/// fn hide(effects: &mut EffectsMut) {
+///     let (flags, bonds) = Unbound::split(Flags::affected(AffectFlags::HIDE));
+///     assert_eq!(bonds, AffectFlags::default());
+///     effects.set(flags);
+/// }
+/// ```
+/// ```compile_fail,E0308
+/// use game::effects::change::Flags;
+/// use game::world::flags::AffectFlags;
+/// use game::world::live::EffectsMut;
+/// fn charm(effects: &mut EffectsMut) {
+///     effects.set(Flags::affected(AffectFlags::CHARM));
+/// }
+/// ```
+/// ```compile_fail,E0423
+/// use game::effects::change::Flags;
+/// use game::world::live::Unbound;
+/// fn any(flags: Flags) -> Unbound {
+///     Unbound(flags)
+/// }
+/// ```
+///
+/// TODO(#21): in the C++ server `SetFlags` of a program writes the whole word, with these two as well,
+/// whomever they follow (mobprog2.c). No program of the world does so. Whoever ports it says here
+/// what becomes of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unbound(Flags);
+
+impl Unbound {
+    /// Those that anything can set, and which there are of the two others.
+    #[must_use]
+    pub const fn split(flags: Flags) -> (Unbound, AffectFlags) {
+        let both = AffectFlags::CHARM.0 | AffectFlags::GROUP.0;
+        let affected = flags.affected.0;
+        let free = Flags {
+            affected: AffectFlags(affected & !both),
+            ..flags
+        };
+        (Unbound(free), AffectFlags(affected & both))
     }
 }
 
@@ -229,13 +282,9 @@ impl EffectsMut<'_> {
         self.causes.effects.slap();
     }
 
-    /// A skill, a spell or a program sets flags. It cannot charm them or put them into a group, which
-    /// takes somebody whom they follow: see [`World::charm`] and [`World::take_in`].
-    pub fn set(&mut self, flags: Flags) {
-        let bonds = AffectFlags::CHARM.with(AffectFlags::GROUP);
-        self.causes
-            .effects
-            .set(flags.without(Flags::affected(bonds)));
+    /// A skill, a spell or a program sets flags.
+    pub fn set(&mut self, Unbound(flags): Unbound) {
+        self.causes.effects.set(flags);
     }
 
     pub fn clear(&mut self, flags: Flags) {

@@ -15,7 +15,7 @@ use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, RoomFlags};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
-use game::world::live::{CharacterId, ItemId, RoomId, Things};
+use game::world::live::{CharacterId, ItemId, RoomId, Things, Unbound};
 use game::world::number::{ItemNumber, MonsterNumber, ZoneNumber};
 use game::world::template::{Definitions, Effect};
 use rules::position::Position;
@@ -443,16 +443,25 @@ pub(crate) fn set_flags(world: &mut World, who: CharacterId, flags: AffectFlags)
     let mut effects = world.effects_mut(who).expect("somebody");
     effects.end_all_of(NO_SKILL);
     effects.clear(Flags::affected(AffectFlags(u64::MAX)));
-    effects.set(Flags::affected(flags));
-    bind(world, who, flags);
+    let (flags, bonds) = Unbound::split(Flags::affected(flags));
+    effects.set(flags);
+    bind(world, who, bonds);
 }
 
-/// They are charmed or in a group if these flags say so, whomever they follow. Nobody can set that
-/// by hand, so an effect of [no skill](NO_SKILL) does it.
-pub(crate) fn bind(world: &mut World, who: CharacterId, flags: AffectFlags) {
+/// For a scene that charms nobody and puts nobody into a group.
+pub(crate) fn unbound(flags: Flags) -> Unbound {
+    let (flags, bonds) = Unbound::split(flags);
+    assert_eq!(bonds, AffectFlags::default(), "see `bind`");
+    flags
+}
+
+/// They are charmed or in a group if these flags say so, whomever they follow: the second half of
+/// [`Unbound::split`]. The C++ server can have anybody like that, so an effect of
+/// [no skill](NO_SKILL) does it here.
+pub(crate) fn bind(world: &mut World, who: CharacterId, bonds: AffectFlags) {
     let mut effects = world.effects_mut(who).expect("somebody");
-    let bonds = [AffectFlags::CHARM, AffectFlags::GROUP].into_iter();
-    for bond in bonds.filter(|bond| flags.has(*bond)) {
+    let both = [AffectFlags::CHARM, AffectFlags::GROUP].into_iter();
+    for bond in both.filter(|bond| bonds.has(*bond)) {
         effects.begin(lasting::Effect {
             of: NO_SKILL,
             left: 1,

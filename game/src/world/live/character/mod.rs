@@ -48,7 +48,7 @@ pub mod money;
 pub mod player;
 mod reward;
 
-pub use causes::{Causes, EffectsMut, OwnFlags};
+pub use causes::{Causes, EffectsMut, OwnFlags, Unbound};
 pub use company::{CannotTakeIn, Charm, Group};
 pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;

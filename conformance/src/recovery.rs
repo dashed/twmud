@@ -21,6 +21,7 @@ use rules::flags::{Immunities, Immunity};
 
 use crate::commands::hex;
 use crate::drive::Program;
+use crate::places::unbound;
 use crate::telling::{self, Event};
 use crate::world::{NOW, Seeded};
 
@@ -189,14 +190,14 @@ impl<'a> Ours<'a> {
         }
         for (&who, shield) in land.characters.iter().zip(&scene.shields) {
             let (immune, resistant) = shield.flags();
-            land.world.effects_mut(who).unwrap().set(Flags {
+            land.world.effects_mut(who).unwrap().set(unbound(Flags {
                 immunity: Immunity {
                     immune,
                     resistant,
                     ..Immunity::default()
                 },
                 ..Flags::default()
-            });
+            }));
         }
         Ours {
             scene,
