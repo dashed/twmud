@@ -256,11 +256,21 @@ type Choice = (u8, u16, u16, u16);
 const ROOMS_THERE: usize = 4;
 
 /// The step that a choice means now. None if there is nobody or nothing for it, or if the C++
-/// server has no meaning for it.
+/// server has no meaning for it. Some choices are for those of whom there are few, because what
+/// happens to them is seldom come upon by chance.
 fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
     let pick = |all: Vec<usize>, n: u16| (!all.is_empty()).then(|| all[usize::from(n) % all.len()]);
     let who = |n| pick(ours.characters.keys().copied().collect(), n);
     let what = |n| pick(ours.items.keys().copied().collect(), n);
+    // Half of the time one of these, if there are any.
+    let few = |all: Vec<usize>, n: u16| pick(all, n / 2).filter(|_| n.is_multiple_of(2));
+    let holds = |item: &usize| !now.items[item].items.is_empty();
+    let nested = || {
+        let items = ours.items.keys().copied();
+        items
+            .filter(|n| holds(n) && matches!(now.items[n].place, Place::Inside(_)))
+            .collect()
+    };
     let room = |n: u16| usize::from(n) % ROOMS_THERE;
     let slot = |n: u16| usize::from(n) % Slot::ALL.len();
     Some(match kind {
@@ -303,9 +313,9 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             let least = 1 - now.items[&item].own_weight;
             (!inside).then(|| Step::Weigh(item, least + i64::from(b % 60)))?
         }
-        72..=74 => Step::Used(what(a)?),
+        72..=74 => Step::Used(few(nested(), b).or_else(|| what(a))?),
         75..=77 => {
-            let item = what(a)?;
+            let item = few(nested(), b).or_else(|| what(a))?;
             let seen = &now.items[&item];
             // The server ends when a container is worn or nowhere, or its bearer is in no room.
             let falls = match seen.place {
@@ -316,13 +326,38 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             (falls || seen.items.is_empty()).then_some(Step::Dissolve(item))?
         }
         78 => Step::Drop(who(a)?, room(b)),
-        79..=80 => Step::Gone(who(a)?),
+        79..=80 => {
+            let is_one = |who: &usize| {
+                let is = &now.characters[who];
+                match c % 2 {
+                    0 => is.followers.len() > 1,
+                    _ => is.carried.iter().any(holds),
+                }
+            };
+            let those = ours.characters.keys().copied().filter(is_one);
+            Step::Gone(few(those.collect(), b).or_else(|| who(a))?)
+        }
         81..=88 => {
             let who = who(a)?;
             match now.characters[&who].leader {
                 Some(_) => Step::Stop(who),
-                None => Step::Follow(who, pick_other(ours, who, b)),
+                None => {
+                    let leads = |n: &usize| *n != who && !now.characters[n].followers.is_empty();
+                    let leaders = ours.characters.keys().copied().filter(leads);
+                    let leader = few(leaders.collect(), c);
+                    Step::Follow(who, leader.unwrap_or_else(|| pick_other(ours, who, b)))
+                }
             }
+        }
+        // Darkness comes over somebody who stands by a light.
+        89..=91 => {
+            let has_lamp = |who: &usize| {
+                let is = &now.characters[who];
+                is.flags == 0 && is.worn.contains_key(&SLOT_LIGHT)
+            };
+            let lit = now.rooms.iter().filter(|r| r.people.iter().any(has_lamp));
+            let others = lit.flat_map(|room| room.people.iter().filter(|who| !has_lamp(who)));
+            Step::Flags(pick(others.copied().collect(), a)?, CONTINUAL_DARK)
         }
         _ => {
             let who = who(a)?;
@@ -383,7 +418,7 @@ fn everything_is_where_it_is_in_the_server() {
         // Enough are there from the start to be in lists and in each other.
         let kinds = [(g.int(3..=8), 0), (g.int(6..=14), 4)];
         let start = kinds.map(|(count, kind)| vec![kind; count]).concat();
-        let then = (0..g.int(1..=120)).map(|_| g.int(0..=96));
+        let then = (0..g.int(1..=120)).map(|_| g.int(0..=99));
         for kind in start.into_iter().chain(then.collect::<Vec<u8>>()) {
             let mut any = || g.int(0..=u16::MAX);
             choices.push((kind, any(), any(), any()));
