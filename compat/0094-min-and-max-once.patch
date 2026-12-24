@@ -1,0 +1,50 @@
+Have MIN and MAX work out each of the two once.
+
+MIN and MAX came from <sys/param.h>, whose macros work the one that they
+give out twice. Where that is a throw of dice, they compared one throw
+and gave another, so the bound did not hold:
+
+- Cure serious, cure critic and heal promise a cleric at least 25, 50 and
+  100 points, and could give less. It happened where the dice give about
+  that much on average: for a heal of a cleric of level 40, in one of
+  four.
+- Armor and treasure that cost more than 5000 vary, but are worth at
+  least 1. They could come out as 0: one in four of armor 1, one in
+  twelve of armor 10.
+- The hit points of a monster of the simple form (S) are at most 32760,
+  and could be more. None of the shipped files comes near.
+- An animated corpse could begin with fewer than 1 hit point.
+- Mana and moves could go above their limit for who meditates, and for
+  who is in a cocoon.
+- What a thief thinks an item is worth could be below the least.
+- A whip that a druid made of a hide could strike with fewer than 3 dice.
+
+utils.h has its own MIN and MAX now, which work out each of the two once
+and give the same type as before. It includes <sys/param.h> first, so
+that this cannot bring back the old ones. Draws are one fewer in these
+places, so that the same random numbers lead elsewhere from there on.
+
+diff --git a/src/utils.h b/src/utils.h
+index d11d8d8..3436d1a 100755
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -12,6 +12,19 @@ int CAN_SEE_OBJ(struct char_data *ch, struct obj_data *obj);
+ #define IF_STR(st) ((st) ? (st) : "\0")
+ #define CAP(st)  (*(st) = UPPER(*(st)), st)
+ 
++/* MIN and MAX work out each of the two once. Those of <sys/param.h>, which has to come first so that
++   it does not bring them back, work the one that they give out twice: of a throw of dice they
++   compare one throw and give another. */
++#include <sys/param.h>
++#undef MIN
++#undef MAX
++#define MIN(a, b) \
++    __extension__ ({ __typeof__(a) a_once = (a); __typeof__(b) b_once = (b); \
++		     (a_once < b_once) ? a_once : b_once; })
++#define MAX(a, b) \
++    __extension__ ({ __typeof__(a) a_once = (a); __typeof__(b) b_once = (b); \
++		     (a_once > b_once) ? a_once : b_once; })
++
+ #if MEM_DEBUG
+ 
+ void* debug_calloc(size_t, int, const char*, int);
