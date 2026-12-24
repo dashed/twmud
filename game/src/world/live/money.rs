@@ -168,11 +168,13 @@ impl World {
 
     /// Somebody splits coins with others: `do_split`. Each of the others gets the same, and whoever
     /// splits keeps their own share, what does not divide, and the share of whoever has no room for
-    /// it. Nobody gets anything if they have less than that.
+    /// it. Those who are `full` have none either: whoever calls this knows what they may carry. Nobody
+    /// gets anything if whoever splits has less than that.
     pub fn split(
         &mut self,
         who: CharacterId,
         others: &[CharacterId],
+        full: &[CharacterId],
         coins: u32,
     ) -> Result<Split, CannotPay> {
         let hand = Purse::Hand(who);
@@ -181,7 +183,9 @@ impl World {
         }
         let share = coins / (others.len() as u32 + 1);
         let mut without = others.to_vec();
-        without.retain(|other| self.pay(hand, Purse::Hand(*other), share).is_err());
+        without.retain(|other| {
+            full.contains(other) || self.pay(hand, Purse::Hand(*other), share).is_err()
+        });
         Ok(Split { share, without })
     }
 

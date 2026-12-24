@@ -26,6 +26,7 @@ use game::telling::{
     To,
 };
 use game::world::flags::AffectFlags;
+use game::world::live::money::Purse;
 use game::world::live::{Character, CharacterId, ItemId, RoomId, Things, World};
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
@@ -191,6 +192,8 @@ pub struct Company {
     pub charms: Vec<Charming>,
     /// `ACT_` of whether they attack others, and stay where they are.
     pub ways: i64,
+    /// In hand.
+    pub gold: i64,
 }
 
 /// An effect that charms somebody, as long as somebody else pays for it.
@@ -379,6 +382,7 @@ impl Server {
                 heard_from: one[2].as_str().map(|name| unhex(name).into()),
                 charms: one[3].as_array().unwrap().iter().map(charming).collect(),
                 ways: one[4].as_i64().unwrap() & WAYS,
+                gold: one[5].as_i64().unwrap(),
             })
         };
         company.as_array().unwrap().iter().map(one).collect()
@@ -714,6 +718,7 @@ impl<'a> Ours<'a> {
                 heard_from: is.heard_from().cloned(),
                 charms: charms.collect(),
                 ways: is.traits().flags.0.cast_signed() & WAYS,
+                gold: world.gold_in(Purse::Hand(*who)).unwrap(),
             })
         };
         self.land.characters.iter().map(one).collect()

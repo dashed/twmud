@@ -331,7 +331,11 @@ impl Own {
             immunity: self.immunity,
             ..Flags::default()
         });
-        to.causes = Causes::new(self.numbers, own_flags, Effects::default());
+        let numbers = Numbers {
+            sex: to.causes.own().sex,
+            ..self.numbers
+        };
+        to.causes = Causes::new(numbers, own_flags, Effects::default());
         to.money = Money::new(self.gold[0], self.gold[1]);
         to.traits.race = self.race;
     }
@@ -657,8 +661,9 @@ impl<'a> Ours<'a> {
         let kinds: String = land.characters.iter().enumerate().map(kind).collect();
         let asleep = land.asleep().map(|room| land.rooms[room].zone(room));
         let asleep: Vec<_> = asleep.collect();
-        let [first, last] = [0, land.rooms.len()].map(|room| land.number_of(room) as usize);
-        let world = World::new(with_zones_asleep(first..=last, &kinds, &asleep));
+        let number = |room| land.number_of(room) as usize;
+        let rooms = number(0)..=number(land.rooms.len());
+        let world = World::new(with_zones_asleep(rooms, &kinds, &asleep));
         let id = |room| world.find_room(RoomNumber(land.number_of(room)));
         let ids = (0..land.rooms.len()).map(|room| id(room).expect("too many rooms"));
         let ids: Vec<_> = ids.collect();

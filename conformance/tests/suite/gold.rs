@@ -614,7 +614,7 @@ impl Purses {
                     hands.map(|hand| world.gold_in(hand)).collect::<Vec<_>>()
                 };
                 let had = has(&self.world);
-                match self.world.split(who, &others, asked.coins) {
+                match self.world.split(who, &others, &[], asked.coins) {
                     Ok(split) => {
                         assert_eq!(split.share, asked.coins / (others.len() as u32 + 1));
                         // Whoever got nothing is named.

@@ -42,6 +42,7 @@ pub(crate) fn obey(
         }
         Handler::Lose => following::lose(ours, who, argument),
         Handler::Group => following::group(ours, who, argument),
+        Handler::Split => following::split(ours, who, argument),
         Handler::Order => following::order(ours, who, argument),
         Handler::Tell => tells::tell(ours, who, argument),
         Handler::Reply => tells::reply(ours, who, argument),

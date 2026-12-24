@@ -67,6 +67,25 @@ pub(crate) fn halves(argument: &[u8]) -> (&[u8], &[u8]) {
     (word, without_space(rest))
 }
 
+/// The number that an argument begins with, as `sscanf` reads it with `%d`: `12abc` has 12. None if
+/// there is none. One with too many digits becomes the largest that there is, in 64 bits, and the
+/// server keeps the lower half of that: 4294967297 is 1.
+pub(crate) fn number(argument: &[u8]) -> Option<i32> {
+    let text = without_space(argument);
+    let (is_below_zero, digits) = match text {
+        [b'-', digits @ ..] => (true, digits),
+        [b'+', digits @ ..] | digits => (false, digits),
+    };
+    digits.first().filter(|digit| digit.is_ascii_digit())?;
+    let mut number = 0_i64;
+    for digit in digits.iter().take_while(|digit| digit.is_ascii_digit()) {
+        let digit = i64::from(digit - b'0');
+        let digit = if is_below_zero { -digit } else { digit };
+        number = number.saturating_mul(10).saturating_add(digit);
+    }
+    Some(number as i32)
+}
+
 /// A word that a player has given a line to stand for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alias {

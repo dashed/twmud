@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use conformance::compile::{Build, driver};
 use conformance::following::{AFF_GROUP, PLR_AFK, PLR_ECHO, PLR_NOSHOUT, PLR_NOTELL};
-use conformance::land::{Character, Land, Room};
+use conformance::land::{Character, Land, Own, Room};
 use conformance::movement::flag::{
     ACT_IMMORTAL, ACT_ISNPC, AFF_CHARM, AFF_DETECT_INVISIBLE, AFF_HIDE, AFF_INVISIBLE, PLR_STEALTH,
 };
@@ -343,6 +343,9 @@ const RAT: usize = 3;
 
 const STANDING: i64 = 8;
 
+/// Whoever has 2,000,000 gets no more from others.
+const GOLD: [i32; 8] = [0, 7, 100, 1_000, 600_000, 1_999_999, 2_000_000, 2_000_100];
+
 fn some_of(g: &mut Source, flags: &[(i64, f64)]) -> i64 {
     let of = |(flag, likely): &(i64, f64)| if g.bool_with(*likely) { *flag } else { 0 };
     flags.iter().map(of).sum()
@@ -397,6 +400,11 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
             false => g.int(4..=8),
         },
         sex: g.int(0..=2),
+        // A monster has as much as its kind: see Land::ask_monsters.
+        own: (!monster).then(|| Own {
+            gold: [*g.pick(&GOLD), 0],
+            ..Own::default()
+        }),
         ..Character::default()
     }
 }
@@ -439,12 +447,14 @@ fn some_scene(g: &mut Source) -> Scene {
         flags: some_of(g, &[(SILENCE, 0.08)]),
         ..Room::default()
     };
+    let mut land = Land {
+        rooms: (0..rooms).map(|_| room(g)).collect(),
+        characters,
+        ..Land::default()
+    };
+    land.ask_monsters();
     Scene {
-        land: Land {
-            rooms: (0..rooms).map(|_| room(g)).collect(),
-            characters,
-            ..Land::default()
-        },
+        land,
         connections,
         writing,
         follows,
@@ -484,7 +494,7 @@ fn some_command(g: &mut Source, depth: usize) -> (&'static str, String) {
     let words = g.pick(&WORDS).to_string();
     let command = *g.pick(&[
         "follow", "follow", "shadow", "lose", "group", "group", "order", "order", "order", "tell",
-        "tell", "reply", "gtell",
+        "tell", "reply", "gtell", "split", "split",
     ]);
     let nothing = g.bool_with(0.05);
     let argument = match command {
@@ -518,6 +528,20 @@ fn some_command(g: &mut Source, depth: usize) -> (&'static str, String) {
             }
         },
         "order" => format!("{whom} reply {words}"),
+        "split" => match g.int(0..=9) {
+            0 => words,
+            1 => (*g.pick(&[
+                "-1",
+                "+5",
+                " 12 34",
+                "7x",
+                "4294967297",
+                "99999999999999999999",
+            ]))
+            .into(),
+            2 => g.int(0..=2_000_100).to_string(),
+            _ => (*g.pick(&[0, 1, 5, 7, 100, 600_000])).to_string(),
+        },
         _ => words,
     };
     // Whoever types has a space before the argument, and none if there is no argument.
@@ -557,7 +581,7 @@ fn some_play(g: &mut Source, people: &[Character]) -> Vec<(usize, Deed)> {
     let types = |command, argument: &str| Deed::Types(command, argument.to_owned());
     let words = *g.pick(&WORDS);
     let grey = RAT + 1;
-    match g.int(0..=2) {
+    match g.int(0..=4) {
         1 if people.len() > grey => {
             let whom = if g.bool() { "all" } else { "grey" };
             vec![
@@ -571,6 +595,16 @@ fn some_play(g: &mut Source, people: &[Character]) -> Vec<(usize, Deed)> {
             (grey, Deed::IsCharmedBy(0)),
             (0, types("order", &format!("followers abracadabra {words}"))),
         ],
+        3 | 4 if people[1].room.is_some() => {
+            let coins = *g.pick(&[1, 7, 100, 100, 1_000, 600_000]);
+            let split = types("split", &coins.to_string());
+            vec![
+                (1, types("follow", "ann")),
+                (0, types("group", "self")),
+                (0, types("group", "ben")),
+                (g.int(0..=1), split),
+            ]
+        }
         _ => {
             let [one, other] = [(); 2].map(|()| somebody(g, people));
             let name = people[other].words.clone();
@@ -584,7 +618,7 @@ fn some_play(g: &mut Source, people: &[Character]) -> Vec<(usize, Deed)> {
     }
 }
 
-const OUTCOMES: [&str; 18] = [
+const OUTCOMES: [&str; 23] = [
     "somebody follows",
     "somebody shadows",
     "somebody is free of a charm",
@@ -603,6 +637,11 @@ const OUTCOMES: [&str; 18] = [
     "somebody is charmed",
     "whom somebody follows cannot be charmed by them",
     "a leader leaves",
+    "gold is split",
+    "coins do not divide",
+    "somebody can carry no more",
+    "whoever splits can carry no more",
+    "a large split is in the log",
 ];
 
 type Seen = (Vec<Option<Company>>, Magic);
@@ -725,6 +764,114 @@ fn a_tell_takes_no_memory() {
     assert!(after - before < 1_000, "{} bytes more", after - before);
 }
 
+/// Fifty can follow somebody, and ten in room 500. The next one reads it, and so does whom they
+/// wanted to follow.
+#[test]
+fn a_leader_has_place_for_so_many() {
+    let mut server = Server::new(program());
+    for (before, most) in [(0, 50), (499, 10), (500, 50)] {
+        let person = |n: usize| Character {
+            room: Some(0),
+            words: format!("p{n}x").into_bytes().into(),
+            name: format!("P{n}x").into_bytes().into(),
+            position: STANDING,
+            ..Character::default()
+        };
+        let scene = Scene {
+            land: Land {
+                rooms_before: before,
+                rooms: vec![Room::default()],
+                characters: (0..most + 2).map(person).collect(),
+                ..Land::default()
+            },
+            connections: (0..most + 2).map(Some).collect(),
+            ..Scene::default()
+        };
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        let mut follows = |who: usize| {
+            let say = Say::Do(Does {
+                who,
+                command: Command::find(b"follow").unwrap(),
+                argument: b" p0x".to_vec().into(),
+            });
+            let (we, they) = (ours.say(&say), server.say(&say));
+            assert_eq!(we, they, "{who} of {most}");
+            assert_eq!(ours.company(), server.company(), "{who} of {most}");
+            ours.company()[0].as_ref().unwrap().followers.len()
+        };
+        for who in 1..=most {
+            assert_eq!(follows(who), who);
+        }
+        assert_eq!(follows(most + 1), most);
+    }
+}
+
+/// A share that nobody can carry comes back to whoever splits before they are asked in their turn, and
+/// may be what makes them have too much for their own.
+#[test]
+fn a_share_that_comes_back_counts() {
+    let person = |(name, gold): (&str, i32)| Character {
+        room: Some(0),
+        words: name.as_bytes().to_vec().into(),
+        name: name.as_bytes().to_vec().into(),
+        position: STANDING,
+        own: Some(Own {
+            gold: [gold, 0],
+            ..Own::default()
+        }),
+        ..Character::default()
+    };
+    // The last who follows is asked first. With three shares of 100 gone Ben has less than the most,
+    // and more than that with one back.
+    for (cat, ben_has_room) in [(0, true), (2_000_000, false)] {
+        let people = [("ann", 0), ("ben", 2_000_250), ("cat", cat)];
+        let scene = Scene {
+            land: Land {
+                rooms: vec![Room::default()],
+                characters: people.map(person).to_vec(),
+                ..Land::default()
+            },
+            connections: (0..people.len()).map(Some).collect(),
+            ..Scene::default()
+        };
+        let mut server = Server::new(program());
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        let mut last = Vec::new();
+        for (who, command, argument) in [
+            (1, "follow", " ann"),
+            (2, "follow", " ann"),
+            (0, "group", " self"),
+            (0, "group", " ben"),
+            (0, "group", " cat"),
+            (1, "split", " 300"),
+        ] {
+            let say = Say::Do(Does {
+                who,
+                command: Command::find(command.as_bytes()).unwrap(),
+                argument: argument.as_bytes().to_vec().into(),
+            });
+            last = ours.say(&say);
+            assert_eq!(last, server.say(&say), "{command}{argument}");
+            assert_eq!(ours.company(), server.company(), "{command}{argument}");
+        }
+        let told = |event: &&Event| match event {
+            Event::Read(1, text) => text.as_bytes().windows(5).any(|part| part == b"Visit"),
+            _ => false,
+        };
+        assert_eq!(last.iter().find(told).is_none(), ben_has_room, "{last:?}");
+        let gold: Vec<_> = ours
+            .company()
+            .iter()
+            .flatten()
+            .map(|one| one.gold)
+            .collect();
+        let ben = if ben_has_room { 2_000_050 } else { 2_000_150 };
+        assert_eq!(gold[..2], [100, ben]);
+    }
+}
+
 fn covers(who: usize, deed: &Deed, events: &[Event], before: &Seen, after: &Seen) {
     let read = |text: &str| {
         let has = |event: &&Event| match event {
@@ -793,4 +940,19 @@ fn covers(who: usize, deed: &Deed, events: &[Event], before: &Seen, after: &Seen
     cover(command == "tell" && read("tells you") > 0, OUTCOMES[11]);
     cover(read("tells the group") > 0, OUTCOMES[12]);
     cover(command == "reply" && read("tells you") > 0, OUTCOMES[13]);
+    if command == "split" {
+        let has = |at: &Seen| {
+            let people = at.0.iter().flatten();
+            people.map(|one| one.gold).collect::<Vec<_>>()
+        };
+        let coins = argument.trim().parse::<i64>().unwrap_or_default();
+        let shares = read("You receive ") as i64;
+        cover(has(before) != has(after), OUTCOMES[18]);
+        cover(shares > 0 && coins % (shares + 1) != 0, OUTCOMES[19]);
+        let others = read("carry any more coins!\n\r");
+        cover(others > 0, OUTCOMES[20]);
+        cover(read("Visit a bank") > others, OUTCOMES[21]);
+        let logged = |event: &Event| matches!(event, Event::Log(_));
+        cover(events.iter().any(logged), OUTCOMES[22]);
+    }
 }

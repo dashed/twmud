@@ -723,7 +723,7 @@ impl Ours {
                 };
                 let group = std::iter::once(leader).chain(world.followers(leader));
                 let others: Vec<_> = group.filter(around).collect();
-                let split = self.world.split(one, &others, coins);
+                let split = self.world.split(one, &others, &[], coins);
                 split.map_err(Refused::Pay)?;
             }
         }

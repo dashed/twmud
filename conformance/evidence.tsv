@@ -1073,6 +1073,8 @@ followers	live	suite	following::commands_about_company_are_the_servers	ok	any
 followers	live	suite	following::no_order_ends_the_server_or_harms_who_gives_it	ok	any
 followers	live	suite	following::a_hound_attacks_whom_its_master_may_not	ok	any
 followers	live	suite	following::a_tell_takes_no_memory	ok	any
+followers	live	suite	following::a_leader_has_place_for_so_many	ok	any
+followers	live	suite	following::a_share_that_comes_back_counts	ok	any
 followers	live	suite	experience::who_shares_with_somebody_has_a_part_of_theirs	ok	any
 followers	trace	suite	following::both_do_what_the_model_says	ok	any
 bodies	model	spec/bodies.spock	any_bodies	proved	any

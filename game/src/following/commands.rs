@@ -1,10 +1,13 @@
-//! `follow`, `shadow`, `lose` and `group`: whom somebody goes with, and who is in their group.
+//! `follow`, `shadow`, `lose`, `group` and `split`: whom somebody goes with, who is in their group, and
+//! what those get of their gold.
 
 use super::{Manner, begin, leave_group, stop};
-use crate::commands::without_space;
+use crate::commands::{number, without_space};
 use crate::find::{self, People, Wanted};
+use crate::gold::{may_give, may_give_who_has};
 use crate::sight::{is_immortal, trust};
 use crate::telling::{Act, Line, Phrase, Stage, Telling, To};
+use crate::world::live::money::Purse;
 use crate::world::live::{CharacterId, World};
 use crate::world::number::RoomNumber;
 
@@ -137,6 +140,71 @@ pub fn group(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     }
     let taken_in = game.world_mut().take_in(who, other);
     taken_in.expect("they follow, and telling changes nothing");
+}
+
+/// Somebody types `split` and this behind it: `do_split` in act.other.c. So many of their coins are
+/// for all of their group who are in the room, and each gets as much as the others.
+pub fn split(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    let world = game.world();
+    let Some(group) = world.group_of(who) else {
+        return game.tell(who, "You must be member of a group to split !\n\r");
+    };
+    let hand = world.gold_in(Purse::Hand(who)).unwrap_or_default();
+    let coins = number(argument).and_then(|coins| u32::try_from(coins).ok());
+    let Some(coins) = coins.filter(|coins| i64::from(*coins) <= hand) else {
+        return game.tell(who, "You can't split more than you have !\n\r");
+    };
+    let room = world.room_of(who);
+    let here = |one: &CharacterId| world.room_of(*one) == room;
+    let members: Vec<_> = group.members.into_iter().filter(here).collect();
+    let others: Vec<_> = members.iter().copied().filter(|one| *one != who).collect();
+    let is_full = |one: &CharacterId| *one != group.leader && !may_give(game, who, *one);
+    let full: Vec<_> = others.iter().copied().filter(is_full).collect();
+
+    let name = world.character(who).map(|is| &is.about().short_description);
+    let name = name.cloned().unwrap_or_default();
+    if coins > 500_000 {
+        game.log(
+            &[
+                name.as_bytes(),
+                format!(" just split {coins} coins.").as_bytes(),
+            ]
+            .concat(),
+        );
+    }
+    game.tell(who, &format!("You split {coins} coins.\n\r"));
+    let split = game.world_mut().split(who, &others, &full, coins);
+    let split = split.expect("they have so many");
+    let share = split.share;
+    let text = format!(" splits {coins} coins.\n\rYou receive {share} of them.\n\r");
+    let text = [name.as_bytes(), text.as_bytes()].concat();
+    // Whoever splits has what is left for now, and is asked in their turn whether they may have more.
+    let mut left = hand - i64::from(share) * members.len() as i64;
+    for one in members {
+        let has_room = match one == who {
+            true => one == group.leader || may_give_who_has(game, who, who, left),
+            false => !split.without.contains(&one),
+        };
+        if has_room {
+            if one != who {
+                game.tell(one, &text);
+            }
+            continue;
+        }
+        left += i64::from(share);
+        game.tell(
+            one,
+            "You can not possibly carry any more coins!  Visit a bank.\n\r",
+        );
+        if one == who {
+            game.tell(who, &text);
+            continue;
+        }
+        let is = game.world().character(one);
+        let full = is.map_or(&b""[..], |is| is.about().short_description.as_bytes());
+        let full = [full, b" can not possibly carry any more coins!\n\r"].concat();
+        game.tell(who, &full);
+    }
 }
 
 /// Any god but the highest.

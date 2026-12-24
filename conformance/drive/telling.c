@@ -25,7 +25,8 @@
  *   gone C                       C leaves the world: extract_char. Nothing can be asked of them again
  *   company                      for everybody whom they follow, who follows them from the head of the
  *                                list, who told them something last, and what charms them: the skill,
- *                                the hours, the mana, the bonus and who did it. Then their ACT_*
+ *                                the hours, the mana, the bonus and who did it. Then their ACT_*, and
+ *                                the coins in their hand
  *   blocks C CHANNELS            the COM_* that C does not listen to
  *   guild C N                    C has the number N for their guild, or 0 for none. From 1 to 25
  *                                there is one then
@@ -209,6 +210,33 @@ static void spoken_again(char *text, struct char_data *ch)
 #undef rprog_speech_trigger
 #undef mprog_speech_trigger2
 #undef mprog_speech_trigger
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+/* do_split tells the log. */
+#define ban_list_element ban_list_element_for_other
+#define special_affect_type special_affect_type_for_other
+#define specialaffects specialaffects_for_other
+/* trackchar.h declares these again. The second one hands on to the first, which is the server's. */
+#define TrackingSystem TrackingSystemForOther
+#define CharTrackerNode CharTrackerNodeForOther
+#define CharTrackerIgnoreNode CharTrackerIgnoreNodeForOther
+#define CharTrackerIgnore CharTrackerIgnoreForOther
+#define CharTrackerGroup CharTrackerGroupForOther
+#define CharTracker CharTrackerForOther
+#define log_msg logged
+#include "act.other.c"
+#undef log_msg
+#undef CharTrackerNode
+#undef CharTrackerIgnoreNode
+#undef CharTrackerIgnore
+#undef CharTrackerGroup
+#undef CharTracker
+#undef TrackingSystem
+CharTrackerForOther::CharTrackerForOther() {}
+CharTrackerForOther::~CharTrackerForOther() {}
+int CharTrackerForOther::UpdateCharFull(char_data *ch) { return TrackingSystem.UpdateCharFull(ch); }
+CharTrackerForOther TrackingSystemForOther;
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
@@ -596,6 +624,15 @@ static void gone(void)
     who[n] = 0;
 }
 
+/* A body that waits for the way back still has a number, which the way back writes over. The gold is
+   in the hand of the shape. */
+static int in_hand(struct char_data *ch)
+{
+    for (int c = 0; c < characters; c++)
+        if (who[c] && who[c]->orig == ch && IS_SET(who[c]->specials.mob_act, ACT_POLYSELF)) return 0;
+    return GET_GOLD(ch);
+}
+
 static void company(void)
 {
     printf("[");
@@ -618,7 +655,7 @@ static void company(void)
                    af->save_bonus, character(af->caster));
             before = ",";
         }
-        printf("],%lu]", (unsigned long)who[c]->specials.mob_act);
+        printf("],%lu,%d]", (unsigned long)who[c]->specials.mob_act, in_hand(who[c]));
     }
     printf("]\n");
 }

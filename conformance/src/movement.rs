@@ -677,8 +677,9 @@ fn hunts(world: &mut World, who: CharacterId) {
 fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
     let (_, monsters) = land.kinds();
     let asleep: Vec<_> = land.asleep().collect();
-    let last_room = room_number(land.rooms.len()).0 as usize;
-    let mut world = World::new(with_zones_asleep(1..=last_room, &monsters, &asleep));
+    let number = |room| room_number(room).0 as usize;
+    let rooms = number(0)..=number(land.rooms.len());
+    let mut world = World::new(with_zones_asleep(rooms, &monsters, &asleep));
     let rooms = (0..land.rooms.len()).map(|room| world.find_room(room_number(room)).unwrap());
     let rooms: Vec<_> = rooms.collect();
     for (room, id) in land.rooms.iter().zip(&rooms) {

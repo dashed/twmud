@@ -23,7 +23,7 @@ mod typing;
 pub use actor::{Actor, Real, Refusal, Watched};
 pub use dispatch::{Call, Holder, Log, Outcome, Scene, Taker, ask_specials, interpret};
 pub use line::{Alias, Words, first_that_counts, says_nothing};
-pub(crate) use line::{halves, is_space, without_space};
+pub(crate) use line::{halves, is_space, number, without_space};
 pub use programs::{Argument, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
 pub use typing::{LONGEST_LINE, Typed, Typing};
