@@ -118,6 +118,7 @@ so whether there were any is not known.
 | A program of a monster, item or room that divided by 0 ended the server, and one that asked whether a text is empty could crash it. No shipped program does, but one letter in a program was enough. | Nothing can be divided by 0: that gives 0, and the log says so. An empty text is false. | [0108](compat/0108-program-values.patch) |
 | A god led a rider and their mount into a room that kills, and both followed the god. The two die together there, but the server still had the second one follow, and crashed. | Whoever is gone follows nobody. | [0142](compat/0142-dead-followers.patch) |
 | A mage who took their group along with `cast 'group astral'` stopped the game for everybody, for good, if one of the group was at that place already. Otherwise only one of the group came along, and all others stayed behind. | All of the group who are in the room come along. | [0150](compat/0150-astral-group.patch) |
+| `give 0 coins beggar` ended the server for everybody, and nobody was saved. Any mortal could type it, without a coin of their own. It works with everybody who has a program for gifts of gold: the beggar, the city guards, the janitor and more. | Nothing is given, as with `drop 0 coins`. | [0155](compat/0155-gift-of-nothing.patch) |
 
 ## Crashes at startup, and damaged files
 

@@ -23,6 +23,7 @@ mod evidence;
 mod find;
 mod game;
 mod gmcp;
+mod gold;
 mod inventory;
 mod life;
 mod login;
