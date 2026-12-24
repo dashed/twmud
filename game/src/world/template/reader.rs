@@ -13,7 +13,8 @@ pub(super) const LINE: usize = 256;
 /// The one in which it looks for a `#` at the beginning of a line, when it counts monsters and
 /// items. The rest of a longer line is a line to it.
 pub(super) const INDEX_LINE: usize = 82;
-/// The one for most texts (`fread_string`, db.utility.c). A longer text ends the server.
+/// The one for most texts (`fread_string`, db.utility.c). Since patch 0157 a longer one is cut off:
+/// before, it ended the server.
 const TEXT: usize = 4096;
 /// The one for the texts of monsters and items (`ss_fread`, sstring.c).
 const LONG_TEXT: usize = 16384;
@@ -249,7 +250,10 @@ impl<'a, 'f> Reader<'a, 'f> {
     /// Text up to a `~` at the end of a line: `fread_string`. Each line in it ends with `\n\r`.
     /// Space behind the `~` counts as part of the end, and then the `~` stays in the text.
     pub fn text(&mut self) -> Result<Text, LoadError> {
-        let text = self.raw_text()?;
+        let (text, whole) = self.raw_text()?;
+        if !whole {
+            self.note(Oddity::TextCutOff);
+        }
         Ok(self.read(text))
     }
 
@@ -258,7 +262,8 @@ impl<'a, 'f> Reader<'a, 'f> {
         self.raw_text().map(drop)
     }
 
-    fn raw_text(&mut self) -> Result<Vec<u8>, LoadError> {
+    /// The text, and whether that is all of it.
+    fn raw_text(&mut self) -> Result<(Vec<u8>, bool), LoadError> {
         self.began = self.at;
         let mut text = Vec::new();
         loop {
@@ -266,14 +271,16 @@ impl<'a, 'f> Reader<'a, 'f> {
                 return Err(self.error(Problem::EndsIn("a text")));
             };
             if text.len() + line.len() + 2 > TEXT {
-                return Err(self.error(Problem::TextTooLong(TEXT)));
+                self.at -= line.len();
+                self.skip_long_text()?;
+                return Ok((text, false));
             }
             text.extend_from_slice(line);
             let before_last = &text[..text.len() - 1];
             let end = before_last.iter().rposition(|byte| !is_space(*byte));
             if end.is_some_and(|end| text[end] == b'~') {
                 text.truncate(text.len() - 2);
-                return Ok(text);
+                return Ok((text, true));
             }
             text.push(b'\r');
         }

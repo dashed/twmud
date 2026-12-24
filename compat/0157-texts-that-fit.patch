@@ -1,0 +1,196 @@
+Read back whatever a builder could write into a room.
+
+A builder who filled an extra description of a room to the limit of the
+editor, and then typed rsave and rload, ended the server. The editor took
+4096 characters, and the reader, which ended the server for any text that
+was too long for it, four fewer.
+
+Both have the one limit MAX_TEXT_LENGTH now, four below what a buffer for
+strings has room for. A file can still have a text that is longer, written
+by hand or before this. It is cut after the last line that fits, the log
+says so, and the server goes on. Whoever loads such rooms is told, because
+rsave would write the cut text over the whole one.
+
+What somebody types has one limit already, but nothing kept it below the
+shortest of the places where commands copy a line to. A server with a longer
+limit does not compile any more.
+
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -72,6 +72,9 @@
+ /* Longest line a player can type, counting room for the terminator.
+    Commands copy or print typed words into 256-byte buffers throughout. */
+ #define MAX_LINE_LENGTH 256
++/* The shortest of these has 255 bytes, for what do_drink is told to drink:
++   a longer line would write behind it. */
++typedef char a_line_fits_everywhere[MAX_LINE_LENGTH - 1 <= 255 ? 1 : -1];
+ #include "proto.h"
+ 
+ 
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -86,6 +86,7 @@
+ void empty_char(struct char_data *ch);
+ void free_char(struct char_data *ch);
+ char *fread_string(FILE *fl);
++extern int texts_cut;	/* how many were too long for fread_string */
+ void completely_cleanout_room(struct room_data* rp);
+ void cleanout_room(struct room_data* rp);
+ void set_title(struct char_data* ch);
+diff --git a/src/db.utility.c b/src/db.utility.c
+--- a/src/db.utility.c
++++ b/src/db.utility.c
+@@ -63,10 +63,13 @@
+     return(index);
+ }
+ 
+-/* read and allocate space for a '~'-terminated string from a given file */
++int texts_cut = 0;
++
++/* read and allocate space for a '~'-terminated string from a given file.
++   What is longer than MAX_TEXT_LENGTH is cut after the last line that fits. */
+ char *fread_string(FILE *fl)
+ {
+-    char buf[MAX_STRING_LENGTH], tmp[MAX_STRING_LENGTH];
++    char buf[MAX_TEXT_LENGTH + 4], tmp[MAX_STRING_LENGTH];
+     char *rslt;
+     register char *point;
+     int flag;
+@@ -82,9 +85,12 @@
+     
+ 	/* + 2: a line that does not end the string gets "\r" and the
+ 	   terminator after it */
+-	if (strlen(tmp) + strlen(buf) + 2 > MAX_STRING_LENGTH) {
+-	    log_msg("fread_string: string too large (db.c)");
+-	    exit(0);
++	if (strlen(tmp) + strlen(buf) + 2 > sizeof(buf)) {
++	    log_msg("fread_string: string too large, cut off (db.c)");
++	    texts_cut++;
++	    fseek(fl, -(long) strlen(tmp), SEEK_CUR);
++	    ss_skip(fl);
++	    break;
+ 	} else
+ 	    strcat(buf, tmp);
+     
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -421,7 +421,7 @@
+ 				 "Modifying description.\n\r", ch);
+ 		    break;
+ 		}
+-	    ch->desc->max_str = MAX_STRING_LENGTH;
++	    ch->desc->max_str = MAX_TEXT_LENGTH;
+ 	    return;		/* the stndrd (see below) procedure does not apply here */
+ 	    break;
+ 	case 6:			/* deletion */
+@@ -955,7 +955,7 @@
+ 	send_to_char("Modifying description.\n\r", ch);
+ 	break;
+       }
+-    ch->desc->max_str = MAX_STRING_LENGTH;
++    ch->desc->max_str = MAX_TEXT_LENGTH;
+     return; 
+     break;
+     
+diff --git a/src/sstring.c b/src/sstring.c
+--- a/src/sstring.c
++++ b/src/sstring.c
+@@ -111,6 +111,24 @@
+     }
+ }
+ 
++/* Read over the rest of a text, up to the line that ends it with '~'. */
++void ss_skip(FILE* fp)
++{
++    char rest[MAX_STRING_LENGTH];
++    int n;
++
++    while(fgets(rest, sizeof(rest), fp))
++    {
++	n = strlen(rest);
++	if((n > 0) && (rest[n - 1] != '\n') && !feof(fp))
++	    continue;		/* the middle of a long line */
++	while((n > 0) && isspace((unsigned char) rest[n - 1]))
++	    n--;
++	if((n > 0) && (rest[n - 1] == '~'))
++	    break;
++    }
++}
++
+ sstring_t* ss_fread(FILE* fp)
+ {
+     char	buf[16384];
+@@ -141,23 +159,10 @@
+ 	ptr[++len] = '\r';
+ 	ptr[++len] = 0;
+ 
+-	/* full: keep what fits and skip the rest, up to the line that
+-	   ends the string with '~' */
++	/* full: keep what fits */
+ 	if(off + len + 5 > (int) sizeof(buf))
+ 	{
+-	    char rest[MAX_STRING_LENGTH];
+-	    int n;
+-
+-	    while(fgets(rest, sizeof(rest), fp))
+-	    {
+-		n = strlen(rest);
+-		if((n > 0) && (rest[n - 1] != '\n') && !feof(fp))
+-		    continue;		/* the middle of a long line */
+-		while((n > 0) && isspace((unsigned char) rest[n - 1]))
+-		    n--;
+-		if((n > 0) && (rest[n - 1] == '~'))
+-		    break;
+-	    }
++	    ss_skip(fp);
+ 	    break;
+ 	}
+     }
+diff --git a/src/sstring.h b/src/sstring.h
+--- a/src/sstring.h
++++ b/src/sstring.h
+@@ -31,5 +31,6 @@
+ sstring_t*		ss_split(sstring_t* ss);
+ void			ss_free(sstring_t* ss);
+ sstring_t*		ss_fread(FILE* fp);
++void			ss_skip(FILE* fp);
+ 
+ #endif
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -237,6 +237,10 @@
+   */
+ 
+ #define MAX_STRING_LENGTH   4096
++/* The longest text that somebody can write into the world and that is read
++   back from a file.  With it the end of its last line, "~\n", "\r" and the
++   terminator have to fit into a buffer for strings. */
++#define MAX_TEXT_LENGTH     (MAX_STRING_LENGTH - 4)
+ #define MAX_INPUT_LENGTH    1024 
+ #define MAX_MESSAGES          60
+ 
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1024,6 +1024,7 @@
+     room_num vnum;
+     char buf[256], *ptr;
+     struct room_data *rp, dummy;
++    int cut = texts_cut;
+ 
+     sprintf(buf, "world/%s", fname ? fname : GET_IDENT(ch));
+     if(access_check(ch, buf))
+@@ -1100,6 +1101,9 @@
+     } else {
+ 	send_to_char("\n\rDone.\n\r",ch);
+     }
++    if (texts_cut != cut)
++	send_to_char("A text in that file is too long and was cut off.  Its rest is only in the file:\n\r"
++		     "rsave would lose it.\n\r",ch);
+ 
+ }
+ 
