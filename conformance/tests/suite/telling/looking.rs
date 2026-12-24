@@ -541,6 +541,7 @@ fn some_room(g: &mut Source, rooms: usize) -> Room {
             .map(|side| (side, some_exit(g, rooms)))
             .collect(),
         extras: some_extras(g, 0.4),
+        zone: 0,
         is_swept: g.bool_with(0.9),
     }
 }

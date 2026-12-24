@@ -840,6 +840,22 @@ feelings	model	spec/grudges.spock	bug_numb_forget_nobody	invariant(Grudges::the_
 feelings	model	spec/grudges.spock	bug_numb_hold_the_gone	invariant(Grudges::nobody_gone_is_held)	any
 feelings	model	spec/grudges.spock	bug_forgets_who_left	invariant(Grudges::nobody_else_is_forgotten)	any
 feelings	model	spec/grudges.spock	bug_takes_them_for_strangers	invariant(Grudges::whoever_gave_a_reason_is_known)	any
+hunting	live	suite	hunting::a_trail_leads_the_same_way	ok	any
+hunting	live	suite	hunting::a_hunt_goes_on_as_in_the_server	ok	any
+hunting	live	suite	hunting::both_hunt_as_the_model_does	ok	any
+hunting	live	suite	hunting::whoever_cares_for_neither_good_nor_evil_is_patient	ok	any
+hunting	live	suite	hunting::a_way_that_leads_nowhere_ends_a_hunt	ok	any
+hunting	live	suite	hunting::who_is_humanoid_is_as_in_the_server	ok	any
+hunting	live	suite	hunting::a_hunter_looks_farther_for_whom_it_hates	ok	any
+hunting	proof	kani	game::hunt::proofs::a_hunt_lasts_a_turn_for_each_level	proved	any
+hunting	refused	doc-tests of game	world::live::character::hunt::Hunt - compile fail #1	ok	any
+hunting	model	spec/hunt.spock	any_row	proved	any
+hunting	model	spec/hunt.spock	four_rooms	ok	any
+hunting	model	spec/hunt.spock	hunts_end	ok	any
+hunting	model	spec/hunt.spock	bug_no_patience_at_all	invariant(Hunts::whoever_gives_up_was_patient)	any
+hunting	model	spec/hunt.spock	bug_never_tires	property(Hunts::a_hunt_ends)	any
+hunting	model	spec/hunt.spock	bug_hunts_the_gone	invariant(Hunts::nobody_gone_is_hunted)	any
+hunting	model	spec/hunt.spock	bug_strikes_anybody	invariant(Hunts::only_the_hated_are_struck)	any
 zones	live	suite	zones::nobody_goes_on_without_numbers	ok	any
 zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
 zones	live	suite	zones::every_limit_is_as_in_the_original	ok	any

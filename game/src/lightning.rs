@@ -5,6 +5,7 @@ use rules::flags::Immunities;
 
 use crate::calendar::weather::Sky;
 use crate::class::Class;
+use crate::peace::Peace;
 use crate::random::Random;
 use crate::recovery;
 use crate::sight::is_immortal;
@@ -19,9 +20,7 @@ const SPARED: u8 = 30;
 /// So often it looks for somebody.
 const ROUNDS: u32 = 5000;
 
-pub trait Scene: recovery::Scene {
-    /// Whether there are peaceful rooms at all: `PeacefulFlag`, which a god may take down.
-    fn has_peace(&self) -> bool;
+pub trait Scene: recovery::Scene + Peace {
     /// Lightning has killed them, and everybody there has read so. Nobody gets experience for it.
     fn dies(&mut self, death: Settled);
 }
@@ -89,7 +88,7 @@ impl Lightning {
         is_player
             && !room.flags.has(RoomFlags::INDOORS)
             && room.sector.known() != Some(Sector::Inside)
-            && !(game.has_peace() && room.flags.has(RoomFlags::PEACEFUL))
+            && !game.is_peaceful_around(who)
             && self.last != Some(who)
     }
 }

@@ -37,6 +37,7 @@ mod gmcp;
 mod goes_round;
 mod gold;
 mod gone;
+mod hunting;
 #[cfg(target_os = "linux")]
 mod install;
 mod inventory;

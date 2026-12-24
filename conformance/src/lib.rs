@@ -40,6 +40,7 @@ pub mod session;
 pub mod spells;
 pub mod steps;
 pub mod telling;
+pub mod trails;
 pub mod typed;
 pub mod world;
 pub mod zones;

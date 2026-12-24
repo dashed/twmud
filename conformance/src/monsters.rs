@@ -4,15 +4,21 @@
 use std::fmt::Write;
 use std::path::Path;
 
-use game::feelings;
+use game::peace::Peace;
 use game::sight::{Rank, View};
 use game::telling::{Attention, Connections, Noticed, Stage};
-use game::world::flags::{AffectFlags, MonsterFlags};
+use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
+use game::world::live::trail::{Goal, Quarry, Range, Ways};
 use game::world::live::{CharacterId, Feeling, RoomId, Things, World};
+use game::world::number::{Direction, ZoneNumber};
+use game::zones::Sweeps;
+use game::{feelings, hunt, looking, movement};
 
 use crate::commands::hex;
 use crate::drive::Program;
+use crate::land;
 use crate::places::set_flags;
+use crate::random::Prepared;
 use crate::telling::{self, Event, Scene};
 
 /// Something that happens. Characters count from 0. Who is not there at the time, or there already
@@ -27,7 +33,23 @@ pub enum Happens {
     Paralysed(usize, bool),
     Leaves(usize),
     Returns(usize),
+    /// Begins to hunt this one, if it hunts nobody.
+    Hunts(usize, usize),
+    /// Follows a trail to this room, for so many turns.
+    Seeks(usize, usize, i16),
+    /// Has a turn, in which it may hunt.
+    Turn(usize),
+    /// Is in this room from now on.
+    Moves(usize, usize),
+    /// Fights this one from now on, or nobody.
+    Fights(usize, Option<usize>),
+    /// The way out of this room is like that now.
+    Shut(usize, Direction, DoorFlags),
+    /// Whether peaceful rooms are peaceful.
+    Peace(bool),
 }
+
+const MAX_ROOMS: i32 = 10_000;
 
 fn word(feeling: Feeling) -> &'static str {
     match feeling {
@@ -54,6 +76,7 @@ impl Server {
     pub fn lay_out(&mut self, scene: &Scene) {
         let mut requests = scene.land.requests();
         requests.push(format!("kinds {}", scene.land.characters.len()));
+        requests.push("peace 1".to_string());
         let numbers = 0..scene.land.characters.len();
         requests.extend(numbers.flat_map(|who| comes(scene, who)));
         self.0.tell_all(&requests);
@@ -71,6 +94,13 @@ impl Server {
             Happens::Forgiven(who) => format!("forgiven {who}"),
             Happens::Paralysed(who, is) => format!("be {who} affected {}", affected(is).0),
             Happens::Leaves(who) => format!("leaves {who}"),
+            Happens::Hunts(who, whom) => format!("hunts {who} {whom}"),
+            Happens::Seeks(who, room, turns) => format!("seeks {who} {room} {turns}"),
+            Happens::Turn(who) => format!("turn {who}"),
+            Happens::Moves(who, room) => format!("moves {who} {room}"),
+            Happens::Fights(who, whom) => format!("fights {who} {}", land::or_none(whom)),
+            Happens::Shut(room, go, flags) => format!("shut {room} {} {}", go.number(), flags.0),
+            Happens::Peace(is) => format!("peace {}", i32::from(is)),
             Happens::Returns(who) => {
                 let mut requests = scene.land.characters[who].returns(who);
                 requests.extend(comes(scene, who));
@@ -82,6 +112,14 @@ impl Server {
 
     pub fn feelings(&mut self) -> Vec<String> {
         self.0.lines("feelings")
+    }
+
+    pub fn hunters(&mut self) -> Vec<String> {
+        self.0.lines("hunters")
+    }
+
+    pub fn is_humanoid(&mut self, who: usize) -> bool {
+        self.0.ask(&format!("humanoid {who}")) != "0"
     }
 
     /// The pulse ends, and with it the memory of whoever left in it goes back.
@@ -112,6 +150,9 @@ fn comes(scene: &Scene, who: usize) -> Vec<String> {
 pub struct Ours<'a> {
     scene: &'a Scene,
     inner: telling::Ours<'a>,
+    has_peace: bool,
+    /// Who struck whom since the last time.
+    struck: Vec<(usize, usize)>,
 }
 
 impl<'a> Ours<'a> {
@@ -119,6 +160,8 @@ impl<'a> Ours<'a> {
         Ours {
             scene,
             inner: telling::Ours::new(scene),
+            has_peace: true,
+            struck: Vec::new(),
         }
     }
 
@@ -160,6 +203,38 @@ impl<'a> Ours<'a> {
                 assert!(left.is_ok());
             }
             Happens::Returns(who) => self.inner.land.returns(who),
+            Happens::Hunts(who, whom) => hunt::begin(self, id(who), id(whom)),
+            Happens::Seeks(who, room, turns) => {
+                let (who, room) = (id(who), self.inner.land.rooms[room]);
+                let range = Range {
+                    ways: Ways {
+                        closed_doors: true,
+                        other_zones: true,
+                    },
+                    rooms: MAX_ROOMS,
+                };
+                let quarry = Quarry::Room(room);
+                self.world_mut().begins_to_hunt(who, quarry, range, turns);
+            }
+            Happens::Turn(who) => hunt::turn(self, id(who)),
+            Happens::Moves(who, room) => {
+                let (who, room) = (id(who), self.inner.land.rooms[room]);
+                // Nobody here has a magic light or darkness that could fade.
+                let _ = self.world_mut().enter(who, room).unwrap();
+            }
+            Happens::Fights(who, whom) => {
+                let (who, whom) = (id(who), whom.map(id));
+                self.world_mut().stop_fight(who);
+                if let Some(whom) = whom {
+                    self.world_mut().start_fight(who, whom).unwrap();
+                }
+            }
+            Happens::Shut(room, go, flags) => {
+                let room = self.inner.land.rooms[room];
+                let room = self.world_mut().room_mut(room).unwrap();
+                room.exits[go].as_mut().unwrap().flags = flags;
+            }
+            Happens::Peace(is) => self.has_peace = is,
         }
     }
 
@@ -174,8 +249,15 @@ impl<'a> Ours<'a> {
         let all = self.scene.land.characters.len();
         let there: Vec<_> = (0..all).filter(|who| self.is_there(*who)).collect();
         let mut lines: Vec<_> = there.iter().map(|who| self.line(*who, &there)).collect();
+        lines.extend(self.read(&read));
+        lines
+    }
+
+    /// What everybody has read, in the order in which they are connected.
+    fn read(&self, events: &[Event]) -> Vec<String> {
+        let mut lines = Vec::new();
         for listener in self.scene.connections.iter().flatten() {
-            for event in &read {
+            for event in events {
                 if let Event::Read(who, text) = event
                     && who == listener
                 {
@@ -184,6 +266,53 @@ impl<'a> Ours<'a> {
             }
         }
         lines
+    }
+
+    pub fn hunters(&mut self) -> Vec<String> {
+        let read = self.inner.happened();
+        let all = 0..self.scene.land.characters.len();
+        let there = all.filter(|who| self.is_there(*who));
+        let mut lines: Vec<_> = there.map(|who| self.hunter(who)).collect();
+        for (n, room) in self.inner.land.rooms.iter().enumerate() {
+            let room = self.world().room(*room).expect("no room goes away");
+            for (go, exit) in room.exits.iter() {
+                if let Some(exit) = exit {
+                    lines.push(format!("door {n} {} {}", go.number(), exit.flags.0));
+                }
+            }
+        }
+        for (who, whom) in self.struck.drain(..) {
+            lines.push(format!("struck {who} {whom}"));
+        }
+        lines.extend(self.read(&read));
+        lines
+    }
+
+    fn hunter(&self, who: usize) -> String {
+        let id = self.inner.land.characters[who];
+        let number = |room| self.inner.land.room_number(room);
+        let room = number(self.world().room_of(id).expect("everybody is somewhere"));
+        let is = self.world().character(id).expect("they are there");
+        let roams = i32::from(is.traits().flags.has(MonsterFlags::ROAM));
+        let mut line = format!("{who} in {room} roams {roams}");
+        if let Some(hunt) = self.world().hunt_of(id) {
+            let (trail, patience) = (hunt.trail(), hunt.patience());
+            let Goal { quarry, end } = trail.goal();
+            let whom = match quarry {
+                Quarry::Somebody(whom) => self.inner.land.number(whom) as i64,
+                Quarry::Room(_) => -1,
+            };
+            write!(line, " hunts {whom} to {} for {patience} by", number(end)).unwrap();
+            for (room, go) in trail.steps() {
+                write!(line, " {} {}", number(room), go.number()).unwrap();
+            }
+        }
+        line
+    }
+
+    pub fn is_humanoid(&self, who: usize) -> bool {
+        let id = self.inner.land.characters[who];
+        self.world().character(id).unwrap().is_humanoid()
     }
 
     fn line(&self, who: usize, there: &[usize]) -> String {
@@ -255,5 +384,66 @@ impl Connections for Ours<'_> {
 impl Stage for Ours<'_> {
     fn world_mut(&mut self) -> &mut World {
         &mut self.inner.land.world
+    }
+}
+
+impl Sweeps for Ours<'_> {
+    fn wake(&mut self, zone: ZoneNumber) {
+        self.inner.wake(zone);
+    }
+}
+
+/// Only what a hunter meets on the way: they are neither drunk nor in a web, and nobody rides.
+impl movement::Scene for Ours<'_> {
+    fn special(&mut self, _: CharacterId, _: Direction) -> bool {
+        false
+    }
+
+    fn trap(&mut self, _: CharacterId, _: Direction) -> bool {
+        false
+    }
+
+    fn breaks_free(&mut self, _: CharacterId) -> bool {
+        unreachable!("nobody is in a web");
+    }
+
+    fn stays_mounted(&mut self, _: CharacterId) -> bool {
+        unreachable!("nobody rides");
+    }
+
+    fn stumble(&mut self) -> Direction {
+        unreachable!("nobody is drunk");
+    }
+
+    fn fall_off(&mut self, _: CharacterId, _: CharacterId) {
+        unreachable!("nobody rides");
+    }
+
+    fn look(&mut self, who: CharacterId) {
+        // Only somebody who searches for hidden doors as they look needs a number.
+        looking::look(&mut self.inner, &mut Prepared::new(&[]), who, b"");
+    }
+
+    fn die(&mut self, _: CharacterId) {
+        unreachable!("no trail leads into a room that kills");
+    }
+
+    fn run_entry(&mut self, _: CharacterId) {}
+
+    fn run_greetings(&mut self, _: CharacterId) {}
+
+    fn wait(&mut self, _: CharacterId) {}
+}
+
+impl Peace for Ours<'_> {
+    fn has_peace(&self) -> bool {
+        self.has_peace
+    }
+}
+
+impl hunt::Scene for Ours<'_> {
+    fn strikes(&mut self, who: CharacterId, whom: CharacterId) {
+        let [who, whom] = [who, whom].map(|who| self.inner.land.number(who));
+        self.struck.push((who, whom));
     }
 }

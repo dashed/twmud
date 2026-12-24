@@ -200,7 +200,7 @@ impl Walker {
             liquid: flag(MonsterFlags::LIQUID),
             roams: flag(MonsterFlags::ROAM),
             stays_in_zone: flag(MonsterFlags::STAY_ZONE),
-            hunting: scene.hunts(who),
+            hunting: world.hunt_of(who).is_some(),
             connected: scene.attention(who) != Attention::Away,
             charmed: affected(AffectFlags::CHARM),
             flies: affected(AffectFlags::FLYING),
@@ -226,9 +226,6 @@ impl Walker {
 
 /// What other parts of the game do for those who walk in the world.
 pub trait Scene: Stage + Sweeps {
-    /// Whether they follow a trail.
-    fn hunts(&self, who: CharacterId) -> bool;
-
     /// Ask every special procedure around for the command of this direction, as a line that
     /// somebody types does. Whether one of them takes it.
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool;
@@ -664,7 +661,8 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         scene.die(who);
         return None;
     }
-    if walker.hunting && walker.connected {
+    // Who looked around may have seen the end of the trail.
+    if scene.world().hunt_of(who).is_some() && walker.connected {
         if walker.player {
             scene.tell(who, b"You search for a trail.\n\r");
         }

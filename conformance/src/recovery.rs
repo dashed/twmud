@@ -8,6 +8,7 @@ use game::calendar::weather::Sky;
 use game::decay::{self, Decaying, How};
 use game::effects::change::Flags;
 use game::lightning::{self, Lightning};
+use game::peace::Peace;
 use game::pulse::{Event as Beat, Heart, PULSES_IN_AN_HOUR, Phase};
 use game::random::Random;
 use game::recovery;
@@ -349,11 +350,13 @@ impl recovery::Scene for Ours<'_> {
     }
 }
 
-impl lightning::Scene for Ours<'_> {
+impl Peace for Ours<'_> {
     fn has_peace(&self) -> bool {
         self.peace
     }
+}
 
+impl lightning::Scene for Ours<'_> {
     /// They are there again with one hit point, as in the driver.
     fn dies(&mut self, death: Settled) {
         let who = self.inner.land.number(death.who());

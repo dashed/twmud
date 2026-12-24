@@ -17,6 +17,7 @@ mod fights;
 mod item;
 mod perishing;
 mod places;
+pub mod trail;
 mod within;
 
 use away::Away;
@@ -28,8 +29,8 @@ pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
     About, AnotherName, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions,
-    Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Kind, Life, Login, Money,
-    Monster, Newcomer, OwnFlags, Player, Reward, Settled, Traits,
+    Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login,
+    Money, Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits,
 };
 pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};

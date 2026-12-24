@@ -41,6 +41,7 @@ pub mod company;
 mod conditions;
 mod energy;
 mod feelings;
+mod hunt;
 pub mod life;
 mod login;
 pub mod money;
@@ -52,6 +53,7 @@ pub use company::{CannotTakeIn, Charm, Group};
 pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feeling, Feelings};
+pub use hunt::{Hunt, Trace};
 pub use life::{Buried, Death, Life, Settled};
 pub use login::{AnotherName, Login};
 pub use money::Money;
@@ -102,6 +104,7 @@ pub struct Character {
     life: Life,
     money: Money,
     heard_from: Option<Text>,
+    hunt: Option<Hunt>,
 }
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
@@ -194,6 +197,7 @@ impl Character {
             life,
             money,
             heard_from: None,
+            hunt: None,
         }
     }
 
@@ -254,6 +258,18 @@ impl Character {
     /// A player, also in the shape of a monster: `IS_PC`.
     pub fn is_player(&self) -> bool {
         self.player().is_some() || self.traits.flags.has(MonsterFlags::POLYSELF)
+    }
+
+    /// Whether they have hands, and a mouth to speak with: `IsHumanoid`. Whoever has the body of a
+    /// player does.
+    pub fn is_humanoid(&self) -> bool {
+        // No reptiles, insects, birds, fish, frogs, beasts, plants, elementals (8 to 18), dragons (24),
+        // spirits of heaven (27), gargoyles (35), halfbreeds (44) or rodents (46).
+        self.player().is_some()
+            || matches!(
+                self.traits.race,
+                0..=7 | 19..=23 | 25 | 26 | 28..=34 | 36..=43 | 45 | 47..=59
+            )
     }
 
     pub fn about(&self) -> &About {
@@ -361,6 +377,8 @@ impl From<Character> for Newcomer {
             life,
             money,
             heard_from: _,
+            // Whoever leaves the world is on nobody's trail.
+            hunt: _,
         } = character;
         Newcomer {
             about,

@@ -15,7 +15,7 @@ use game::world::live::Feeling::{self, Fear, Hate};
 
 use crate::{cover, reaches, spock_test};
 
-fn program() -> &'static Path {
+pub fn program() -> &'static Path {
     static DRIVER: OnceLock<&Path> = OnceLock::new();
     let build = || Box::leak(compile::driver("monsters", Build::Normal).into_boxed_path());
     DRIVER.get_or_init(|| build())
@@ -30,7 +30,7 @@ const GOOD: i32 = 6;
 const KIND: i32 = 7;
 
 /// In good health, and of this race.
-fn of_race(race: i16) -> Option<Vitals> {
+pub fn of_race(race: i16) -> Option<Vitals> {
     Some(Vitals {
         hit_points: 10,
         most_hit_points: 10,
@@ -334,6 +334,7 @@ impl Story {
             Happens::Returns(who) => {
                 !characters[who].is_monster() && !std::mem::replace(&mut there[who], true)
             }
+            _ => unreachable!("nobody hunts in these stories"),
         });
         happens
     }

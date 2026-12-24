@@ -28,7 +28,7 @@ use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH};
 use crate::places::{Lowest, Place, give, set_flags};
 use crate::session::login;
-use crate::world::{NOW, small};
+use crate::world::{NOW, small_up_to};
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
 
@@ -62,14 +62,19 @@ pub struct Room {
     pub sector: i64,
     pub exits: Vec<(Direction, Exit)>,
     pub extras: Vec<Extra>,
-    /// It has a zone of its own, which was swept. The others share one.
+    pub zone: u16,
+    /// It has a zone of its own, whatever [`Room::zone`] says, and that was swept.
     pub is_swept: bool,
 }
 
 impl Room {
     /// The zone of this one, which is at this place among the rooms.
     pub fn zone(&self, place: usize) -> usize {
-        if self.is_swept { 1 + place } else { 0 }
+        if self.is_swept {
+            1 + place
+        } else {
+            self.zone.into()
+        }
     }
 }
 
@@ -462,7 +467,8 @@ impl Land {
         }
     }
 
-    fn number_of(&self, room: usize) -> i64 {
+    /// The number that a room has in the world.
+    pub fn number_of(&self, room: usize) -> i64 {
         self.rooms_before + 1 + room as i64
     }
 
@@ -478,6 +484,9 @@ impl Land {
             ask(format!("room {} {}", room.flags, i64::from(room.night)));
             let [name, text] = [&room.name, &room.description].map(|text| hex(text.as_bytes()));
             ask(format!("shown {n} {} {name} {text}", room.sector));
+            if room.zone != 0 {
+                ask(format!("zone {n} {}", room.zone));
+            }
             for (direction, exit) in &room.exits {
                 let texts = [&exit.keyword, &exit.description];
                 let [door, text] = texts.map(|text| hex(text.as_bytes()));
@@ -565,7 +574,8 @@ impl<'a> Ours<'a> {
             )
         };
         let kinds: String = land.characters.iter().enumerate().map(kind).collect();
-        let world = World::new(small(&kinds));
+        let last_room = land.number_of(land.rooms.len()) as usize;
+        let world = World::new(small_up_to(last_room, &kinds));
         let id = |room| world.find_room(RoomNumber(land.number_of(room)));
         let ids = (0..land.rooms.len()).map(|room| id(room).expect("too many rooms"));
         let ids: Vec<_> = ids.collect();

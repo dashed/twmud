@@ -156,6 +156,13 @@ committed; with the patches applied some of them move by a few lines.
 - **Some code puts a character in a position without asking `update_pos`**, so
   patch 0078 does not reach it. In `explode` (`skills.c:6370`) anybody who is
   left with less than 0 hit points is dead, and not only from -11 on.
+- **Whoever gets past their hunter is rid of it** (`path_dir`, `track.c`). A
+  monster follows the trail that it found to the end, also when the one it
+  hunts is behind it by then. It looks for a new trail only if they are nowhere
+  on the old one. A hunter that something moved off its trail gives up: it
+  finds a new one, and does not look at it. In Rust it is the same, and
+  `spec/hunt.spock` says so for both. With either of them mended monsters would
+  hunt better than they ever did, so it is for the owner to decide.
 - **A timer never waits for an hour of the game or more** (`next_pulse`,
   `events.c`): it keeps only the pulse of the hour. So room 4, which has 500
   pulses, moves people on after 200, and item 7822, which has 300, does what it

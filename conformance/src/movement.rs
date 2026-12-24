@@ -18,6 +18,7 @@ use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MonsterFlags, RoomFlags};
 use game::world::live::player::Player;
+use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
     About, CannotLeave, Causes, CharacterId, Conditions, Energy, Feelings, Item, ItemId, Life,
     Light, Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, World,
@@ -621,6 +622,32 @@ pub(crate) struct Ours<'a> {
 }
 
 /// A world with the rooms of a land and some more, and with the kinds of its monsters.
+/// They follow a trail, and it does not matter here which. It leads to a room next door, that is
+/// there only while they look for it.
+fn hunts(world: &mut World, who: CharacterId) {
+    let here = world.room_of(who).unwrap();
+    let to = RoomNumber(1);
+    let next_door = Exit {
+        description: Text::default(),
+        keyword: Text::default(),
+        flags: DoorFlags(0),
+        key: ItemNumber::NONE,
+        to,
+    };
+    let goal = Quarry::Room(world.find_room(to).unwrap());
+    let range = Range {
+        ways: Ways {
+            closed_doors: false,
+            other_zones: true,
+        },
+        rooms: 1000,
+    };
+    let exits = &mut world.room_mut(here).unwrap().exits;
+    let way_out = exits[Direction::North].replace(next_door);
+    assert!(world.begins_to_hunt(who, goal, range, 1));
+    world.room_mut(here).unwrap().exits[Direction::North] = way_out;
+}
+
 fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
     let (_, monsters) = land.kinds();
     let mut world = World::new(small(&monsters));
@@ -758,6 +785,11 @@ impl<'a> Ours<'a> {
         let people = land.characters.iter().zip(kinds).enumerate();
         let people = people.map(|(n, (who, kind))| who.enter(kind, n, &mut world, rooms[who.room]));
         let characters: Vec<_> = people.collect();
+        for (who, id) in land.characters.iter().zip(&characters) {
+            if who.hunting {
+                hunts(&mut world, *id);
+            }
+        }
         for (who, leader) in &land.follow {
             let (who, leader) = (characters[*who], characters[*leader]);
             world.follow(who, leader).unwrap();
@@ -952,10 +984,6 @@ impl Sweeps for Ours<'_> {
 }
 
 impl Scene for Ours<'_> {
-    fn hunts(&self, who: CharacterId) -> bool {
-        self.land.characters[self.number(who)].hunting
-    }
-
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
         self.part("special", who, i64::from(direction.number()) + 1)
             .special

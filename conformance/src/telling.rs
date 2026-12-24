@@ -12,6 +12,7 @@ use game::calendar::weather::Sky;
 use game::commands::{Command, Handler};
 use game::effects::lasting::Lasts;
 use game::following::{by_magic, charm, part, stop};
+use game::hunt;
 use game::looking::{self, Eyes, Face, Form, Habits};
 use game::oneself;
 use game::random::generators::{Generators, Library};
@@ -766,8 +767,10 @@ impl Eyes for Ours<'_> {
         }
     }
 
-    /// Nobody hunts here.
-    fn follow_trail(&mut self, _: CharacterId) {}
+    fn follow_trail(&mut self, who: CharacterId) {
+        // They read it, and go nowhere by it.
+        let _ = hunt::look_for_the_trail(self, who);
+    }
 }
 
 impl Sweeps for Ours<'_> {

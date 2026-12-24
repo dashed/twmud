@@ -211,6 +211,12 @@ static void shown(void)
     rp->description = text_or_none();
 }
 
+static void zone(void)
+{
+    struct room_data *rp = room_db[first_room + number()];
+    rp->zone = number();
+}
+
 static void new_exit(void)
 {
     struct room_data *rp = room_db[first_room + number()];
@@ -384,6 +390,7 @@ static bool land_obey(char *kind)
     else if (!strcmp(kind, "be")) be();
     else if (!strcmp(kind, "called")) called();
     else if (!strcmp(kind, "shown")) shown();
+    else if (!strcmp(kind, "zone")) zone();
     else if (!strcmp(kind, "exit")) new_exit();
     else if (!strcmp(kind, "like")) like();
     else if (!strcmp(kind, "extra")) new_extra();

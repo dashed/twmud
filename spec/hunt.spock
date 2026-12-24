@@ -1,0 +1,376 @@
+// A monster hunts somebody through a row of rooms: how a hunt begins, goes on and ends.
+//
+// Source: SetHunting in src/utility.c of the patched source, MobHunt in src/mobact.c, track and
+// go_direction in src/skills.c, path_dir in src/track.c, and extract_char in src/handler.c;
+// `game::hunt`, and `World::begins_to_hunt`, `hunts_on` and `looks_for_the_trail` of game/.
+//
+// Writers of each field:
+//   hunter     the hunter's turn, and whatever else moves it
+//   quarry     the player, who walks, quits and comes back
+//   hunt       the hunter's turn; the world, when the quarry leaves it
+//   hates      whatever they do to each other: see spec/grudges.spock
+//   struck     the last step
+//
+// A trail is found once and then followed. It is made again only if the quarry is found nowhere on it,
+// and not if the hunter is: a quarry that gets past its hunter, or a hunter that is moved off the trail,
+// ends the hunt before long. That is so in the old server, and here it is kept.
+//
+// Left out: doors, zones, rooms that nobody may enter, how far a monster looks, a trail to a room and
+// not to somebody, and hunters that are in a fight. The generated stories of
+// conformance/tests/suite/hunting.rs have them. How a trail is found among rooms that are no row is
+// compared there, too.
+
+// The rooms are 0..ROOMS, and each is next to the one before it.
+const ROOMS: Nat;
+// The turns that a hunt lasts at most.
+const PATIENCE: Nat;
+
+// It leads from one room to the other, through all between them.
+struct Hunt {
+    from: Int,
+    to: Int,
+    left: Int,
+}
+
+type Mistake =
+    | NoMistake
+    // Until patch 0180: the turns of a monster that cares for neither good nor evil did not fit into
+    // the number, which was below 0 then.
+    | NoPatienceAtAll
+    | NeverTires
+    | HuntsTheGone
+    | StrikesAnybody
+
+const MISTAKE: Mistake;
+
+struct Hunts {
+    hunter: Int,
+    // None is out of the world.
+    quarry: Option<Int>,
+    hunt: Option<Hunt>,
+    hates: Bool,
+    // In the last step the hunter struck.
+    struck: Bool,
+    // The turns since the hunt began.
+    #turns: Int,
+    // A hunt ended because no patience was left, and there had been fewer turns.
+    #gave_up_early: Bool,
+}
+
+fn between(a: Int, b: Int, room: Int) -> Bool {
+    a <= room && room <= b || b <= room && room <= a
+}
+
+type Trace =
+    | Found
+    | Lost
+    | Leads(Hunt, Int)
+
+impl Hunts {
+    action init() -> Hunts {
+        Hunts {
+            hunter: 0,
+            quarry: Some(ROOMS - 1),
+            hunt: None,
+            hates: false,
+            struck: false,
+            #turns: 0,
+            #gave_up_early: false,
+        }
+    }
+
+    // Nothing comes of it if they are in the same room.
+    action begins(self) -> Hunts {
+        require self.hunt == None;
+        require let Some(there) = self.quarry;
+        Hunts {
+            ..self,
+            hunt:
+                if there == self.hunter {
+                    None
+                } else {
+                    Some(Hunt {
+                        from: self.hunter,
+                        to: there,
+                        left: if MISTAKE == NoPatienceAtAll { -1 } else { PATIENCE },
+                    })
+                },
+            struck: false,
+            #turns: 0,
+        }
+    }
+
+    // More than one turn too many need not be counted.
+    fn one_more(self) -> Int {
+        if self.#turns > PATIENCE { self.#turns } else { self.#turns + 1 }
+    }
+
+    // What the hunter sees of the trail: `track`.
+    fn trace(self, hunt: Hunt, there: Int) -> Trace {
+        let here = self.hunter;
+        // They are found nowhere on it: it begins here again.
+        let on = if there == hunt.to || between(hunt.from, hunt.to, there) {
+            hunt
+        } else {
+            Hunt {
+                ..hunt,
+                from: here,
+                to: there,
+            }
+        };
+        let next = if on.to > on.from { here + 1 } else { here - 1 };
+        if here == there {
+            Found
+        } else if between(on.from, on.to, here) && 0 <= next && next < ROOMS {
+            Leads(on, next)
+        } else {
+            Lost
+        }
+    }
+
+    action turn(self) -> Hunts {
+        require let Some(hunt) = self.hunt;
+        require let Some(there) = self.quarry;
+        if hunt.left <= 0 {
+            Hunts {
+                ..self,
+                hunt: None,
+                struck: false,
+                #gave_up_early: self.#gave_up_early || self.#turns < PATIENCE,
+            }
+        } else {
+            let left = if MISTAKE == NeverTires { hunt.left } else { hunt.left - 1 };
+            match self.trace(Hunt {
+                ..hunt,
+                left: left,
+            },
+            there) {
+                Leads(on, next) => Hunts {
+                    ..self,
+                    hunter: next,
+                    hunt: if next == there { None } else { Some(on) },
+                    struck: next == there && (self.hates || MISTAKE == StrikesAnybody),
+                    #turns: self.one_more(),
+                },
+                _ => Hunts {
+                    ..self,
+                    hunt: None,
+                    struck: false,
+                    #turns: self.one_more(),
+                },
+            }
+        }
+    }
+
+    // The player walks, or something else moves them: any room will do.
+    action runs(self, to: Int) -> Hunts {
+        require let Some(there) = self.quarry;
+        Hunts {
+            ..self,
+            quarry: Some(to),
+            struck: false,
+        }
+    }
+
+    // Something else moves the hunter.
+    action strays(self, to: Int) -> Hunts {
+        Hunts {
+            ..self,
+            hunter: to,
+            struck: false,
+        }
+    }
+
+    action quits(self) -> Hunts {
+        require self.quarry != None;
+        Hunts {
+            ..self,
+            quarry: None,
+            hunt: if MISTAKE == HuntsTheGone { self.hunt } else { None },
+            struck: false,
+        }
+    }
+
+    // Whoever left on the trail and comes back is not hunted any more.
+    action comes_back(self, to: Int) -> Hunts {
+        require self.quarry == None;
+        Hunts {
+            ..self,
+            quarry: Some(to),
+            struck: false,
+        }
+    }
+
+    action learns_to_hate(self) -> Hunts {
+        require !self.hates;
+        require self.quarry != None;
+        Hunts {
+            ..self,
+            hates: true,
+            struck: false,
+        }
+    }
+
+    action forgives(self) -> Hunts {
+        require self.hates;
+        require self.quarry != None;
+        Hunts {
+            ..self,
+            hates: false,
+            struck: false,
+        }
+    }
+
+    action next(self) -> Hunts {
+        any {
+            self.begins(),
+            self.turn(),
+            self.quits(),
+            self.learns_to_hate(),
+            self.forgives(),
+            any to in 0..ROOMS { self.runs(to), self.strays(to), self.comes_back(to), },
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn everybody_is_in_a_room(self) -> Bool {
+        0 <= self.hunter
+        && self.hunter < ROOMS
+        && match self.quarry {
+            Some(there) => 0 <= there && there < ROOMS,
+            None => true,
+        }
+    }
+
+    // The C++ server has a pointer to them, and gives their memory back when the pulse ends.
+    fn nobody_gone_is_hunted(self) -> Bool {
+        self.quarry == None ==> self.hunt == None
+    }
+
+    // So every hunt ends, and no monster follows a player for ever.
+    fn every_turn_takes_patience(self) -> Bool {
+        match self.hunt {
+            Some(hunt) => 0 <= hunt.left && hunt.left + self.#turns == PATIENCE,
+            None => true,
+        }
+    }
+
+    fn whoever_gives_up_was_patient(self) -> Bool {
+        !self.#gave_up_early
+    }
+
+    fn only_the_hated_are_struck(self) -> Bool {
+        self.struck ==> self.hates && self.quarry == Some(self.hunter)
+    }
+
+    // A strike, or whatever is made of it, comes once: the hunt is over.
+    fn a_strike_ends_the_hunt(self) -> Bool {
+        self.struck ==> self.hunt == None
+    }
+
+    // If the hunter gets its turns, and nobody begins a new hunt.
+    fn a_hunt_ends() -> Temporal {
+        always(eventually(fn(s: Hunts) { s.hunt == None }))
+    }
+}
+
+// Any number of rooms and of turns.
+model any_row {
+    const MISTAKE = NoMistake;
+    init = Hunts::init;
+    next = Hunts::next;
+    assumptions = [there_is_a_room];
+    inductive = [
+        Hunts::everybody_is_in_a_room,
+        Hunts::nobody_gone_is_hunted,
+        Hunts::every_turn_takes_patience,
+        Hunts::whoever_gives_up_was_patient,
+        Hunts::only_the_hated_are_struck,
+        Hunts::a_strike_ends_the_hunt,
+    ];
+    deadlock = false;
+}
+
+fn there_is_a_room() -> Bool {
+    ROOMS > 0
+}
+
+model four_rooms {
+    ..any_row;
+    const ROOMS = 4;
+    const PATIENCE = 6;
+    inductive = [];
+    invariants = [
+        Hunts::everybody_is_in_a_room,
+        Hunts::nobody_gone_is_hunted,
+        Hunts::every_turn_takes_patience,
+        Hunts::whoever_gives_up_was_patient,
+        Hunts::only_the_hated_are_struck,
+        Hunts::a_strike_ends_the_hunt,
+    ];
+}
+
+model hunts_end {
+    ..any_row;
+    const ROOMS = 4;
+    const PATIENCE = 6;
+    inductive = [];
+    properties = [Hunts::a_hunt_ends];
+    fairness = [weakly_fair(fn(s: Hunts) { s.turn() })];
+}
+
+// ---- The real servers, driven by spock ----
+//
+// After each step the pulse ends, and the memory of whoever left goes back.
+
+test hunt_cpp {
+    model = four_rooms;
+    mode = drive;
+    runtime = exec;
+    entry = "hunt-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test hunt_rust {
+    ..hunt_cpp;
+    args = ["--rust"];
+}
+
+test hunt_two_turns {
+    ..hunt_cpp;
+    args = ["--takes-two-turns"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+model bug_no_patience_at_all {
+    ..four_rooms;
+    const MISTAKE = NoPatienceAtAll;
+    invariants = [Hunts::whoever_gives_up_was_patient];
+    expect = invariant(Hunts::whoever_gives_up_was_patient);
+}
+
+model bug_never_tires {
+    ..hunts_end;
+    const MISTAKE = NeverTires;
+    expect = property(Hunts::a_hunt_ends);
+}
+
+model bug_hunts_the_gone {
+    ..four_rooms;
+    const MISTAKE = HuntsTheGone;
+    invariants = [Hunts::nobody_gone_is_hunted];
+    expect = invariant(Hunts::nobody_gone_is_hunted);
+}
+
+model bug_strikes_anybody {
+    ..four_rooms;
+    const MISTAKE = StrikesAnybody;
+    invariants = [Hunts::only_the_hated_are_struck];
+    expect = invariant(Hunts::only_the_hated_are_struck);
+}

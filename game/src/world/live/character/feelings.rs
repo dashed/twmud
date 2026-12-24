@@ -308,9 +308,10 @@ impl World {
     }
 
     /// Whoever goes out of the world goes through here. Monsters keep the name of a player, who may
-    /// come back, and forget each other.
+    /// come back, and forget each other. Nobody hunts them any more.
     pub(in super::super) fn leaves_the_minds(&mut self, whom: CharacterId, them: &Character) {
         self.for_everybody(|who| {
+            who.hunts_no_more(whom);
             for feeling in Feeling::ALL {
                 match them.kind() {
                     Kind::Player => who.feelings.of_mut(feeling).has_left(whom),
