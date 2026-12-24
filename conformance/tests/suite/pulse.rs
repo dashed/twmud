@@ -45,7 +45,14 @@ fn beat<H: Heart>(heart: &mut H, unix: i64, mut then: impl FnMut(&mut H, Fired))
     timers
 }
 
-// ---- What patches 0091 and 0092 mended ---------------------------------------------------------
+// ---- What patches 0091, 0092 and 0118 mended ---------------------------------------------------
+
+/// The game stands still until the name server answers, so nobody's name is looked up when they
+/// connect, unless a god wants the names.
+#[test]
+fn whoever_connects_does_not_stop_the_game() {
+    assert_eq!(Cpp::new(program()).callers(), [0, 0, 1, 1]);
+}
 
 /// A death by one timer takes back the others of whoever died. The one that comes next must not go
 /// off, and those after it must not wait for another hour.

@@ -257,6 +257,7 @@ commands	live	suite	commands::every_command_betrays_whoever_hides_as_in_the_serv
 pulse	live	suite	pulse::a_timer_that_is_taken_back_does_not_go_off	ok	any
 pulse	live	suite	pulse::a_spell_that_goes_on_keeps_its_label	ok	any
 pulse	live	suite	pulse::a_death_ends_the_effects_that_come_next	ok	linux
+pulse	live	suite	pulse::whoever_connects_does_not_stop_the_game	ok	any
 pulse	model	spec/timers.spock	rust	ok	any
 pulse	model	spec/timers.spock	cpp	ok	any
 pulse	model	spec/timers.spock	rust_for_ever	proved	any

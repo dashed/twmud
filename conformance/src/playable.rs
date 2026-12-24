@@ -111,7 +111,8 @@ pub fn character(g: &mut Source) -> Save {
         poofin: words(g, 70),
         poofout: words(g, 70),
         channels: g.int(0i32..=0xffff),
-        hostname: b"localhost".to_vec(),
+        // Where the test connects from: the server keeps it at each login.
+        hostname: b"127.0.0.1".to_vec(),
         wimpy: g.int(0i16..=20),
         mother: g.int(0u8..=9),
         father: g.int(0u8..=9),

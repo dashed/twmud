@@ -24,6 +24,9 @@
  *   flood WHO          the game writes 1,000 texts of 1,000 bytes to this player, whose client reads
  *                      them after that (write_to_descriptor): answers with how many bytes came,
  *                      and how often the game was told that something was wrong
+ *   callers            somebody connects to the game (new_descriptor), and somebody to the who list
+ *                      on the next port (whod_loop), and then the same once more after a god has
+ *                      used `slownames`: answers with how many names were looked up each time
  *   renew TIMES        a spell with a timer starts, and starts it again so many times: answers
  *                      with how many labels that took (spell_events.c)
  *
@@ -41,6 +44,8 @@
  * The answer to `go` is the next thing, or `over`. */
 
 #include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -75,6 +80,7 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone);
 #define main server_main
 #include "main.c"
 #undef main
+#include "act.h"
 #include "spell_events.h"
 #undef gmcp_update
 #undef event_process
@@ -345,6 +351,62 @@ static void flood(int who)
     printf("%ld %d\n", came, wrong);
 }
 
+/* The server calls this instead of the C library's, which waits for the name server. */
+static int looked_up;
+
+struct hostent *gethostbyaddr(const void *, socklen_t, int)
+{
+    looked_up++;
+    return 0;
+}
+
+/* Somebody connects to where this socket listens. */
+static int caller(int listens)
+{
+    struct sockaddr_in at;
+    socklen_t size = sizeof(at);
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+
+    if (getsockname(listens, (struct sockaddr *)&at, &size) < 0
+        || connect(s, (struct sockaddr *)&at, size) < 0)
+        abort();
+    return s;
+}
+
+#undef whod_loop
+#undef new_descriptor
+void whod_loop(void);
+int new_descriptor(int s);
+
+static void callers(void)
+{
+    static char nothing[] = "";
+    int i, game, who, client;
+
+    for (i = 0; i < 2; i++) {
+        looked_up = 0;
+        game = init_socket(0);
+        client = caller(game);
+        new_descriptor(game);
+        printf("%d ", looked_up);
+        close(client);
+        close(game);
+
+        looked_up = 0;
+        /* whod.c does not say which socket it has: it gets the lowest number that is free. Its
+         * port is the one after this, so 0, and the system picks one. */
+        who = dup(0);
+        close(who);
+        init_whod(-1);
+        client = caller(who);
+        whod_loop();
+        printf(i ? "%d\n" : "%d ", looked_up);
+        close(client);
+        close_whod();
+        do_slownames(monster, nothing, 0);
+    }
+}
+
 static int renew(int times)
 {
     struct spevent_type *spell = spevent_new();
@@ -387,6 +449,10 @@ static void obey(const char *end)
         }
         if (!strcmp(command, "flood")) {
             flood(number);
+            continue;
+        }
+        if (!strcmp(command, "callers")) {
+            callers();
             continue;
         }
         if (!strcmp(command, "renew")) {

@@ -84,6 +84,12 @@ impl Cpp {
         answer.try_into().expect("two numbers")
     }
 
+    /// How many names the server looks up when somebody connects to the game and when somebody
+    /// connects to the who list; and the same after a god has used `slownames`.
+    pub fn callers(&mut self) -> Vec<i64> {
+        numbers(&self.0.ask("callers"))
+    }
+
     fn next(&mut self, command: &str) -> Option<Asked> {
         let answer = self.0.ask(command);
         if answer == "over" {

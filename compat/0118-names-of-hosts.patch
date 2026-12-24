@@ -1,0 +1,42 @@
+Do not stop the game to look up the name of an address.
+
+Whenever somebody connected, to the game or to the who list on the next
+port, the server asked the name server what their address is called, and
+did nothing else until it had the answer. When none came, the game stood
+still for everybody for ten seconds.
+
+The server listens on 127.0.0.1 unless -b says otherwise, and /etc/hosts
+has a name for that one. So this could happen only on a server that
+others can reach.
+
+The game has a switch for it, the command `slownames` of gods, which is
+now on from the start: the log, `users`, bans and "Last connected from"
+have the address and not a name, so 127.0.0.1 and not localhost. The who
+list did not look at the switch at all, and now does. A god can still
+turn the names on, and then the game waits for them again.
+
+diff --git a/src/config.h b/src/config.h
+--- a/src/config.h
++++ b/src/config.h
+@@ -174,5 +174,6 @@
+ /* by changing NUM_OF_HANDS                                                  */
+ #define NUM_OF_HANDS 4
+ 
+-/* if you have a slow nameserver, define SLOWNAMES to 1, otherwise 0 */
+-#define SLOWNAMES 0
++/* if you have a slow nameserver, define SLOWNAMES to 1, otherwise 0. The whole
++   game waits for its answer, so nobody is looked up unless a god asks for it. */
++#define SLOWNAMES 1
+diff --git a/src/whod.c b/src/whod.c
+--- a/src/whod.c
++++ b/src/whod.c
+@@ -315,7 +315,8 @@
+ 		return;
+ 	    }
+ 
+-	    if ((hent = gethostbyaddr((char*) &newaddr.sin_addr,
++	    if (!slownames &&
++		(hent = gethostbyaddr((char*) &newaddr.sin_addr,
+ 				      sizeof(newaddr.sin_addr),AF_INET)))
+ 	    {
+ 	        sprintf(buf,"WHO request from %s served.",hent->h_name);
