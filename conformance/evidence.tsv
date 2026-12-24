@@ -324,6 +324,11 @@ world	proof	kani	game::world::proofs::monster_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::proofs::room_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::proofs::affect_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::proofs::door_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::template::reader::proofs::a_u8_has_the_lower_bits	proved	any
+world	proof	kani	game::world::template::reader::proofs::an_i32_has_the_lower_bits	proved	any
+world	proof	kani	game::world::template::reader::proofs::an_i8_has_the_lower_bits	proved	any
+world	proof	kani	game::world::template::reader::proofs::an_i16_has_the_lower_bits	proved	any
+world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits	proved	any
 commands	live	suite	inventory::a_change_to_a_command_is_named	ok	linux
 commands	live	suite	inventory::a_row_that_claims_too_much_is_refused	ok	linux
 commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux

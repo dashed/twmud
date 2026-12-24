@@ -1,0 +1,208 @@
+//! Rooms: `boot_world`, `load_one_room` and `setup_dir` in db.world.c.
+
+use std::collections::BTreeMap;
+
+use super::super::code::{Coded, Sector};
+use super::super::flags::{DoorFlags, RoomFlags, TeleportFlags};
+use super::super::number::{Direction, ItemNumber, PerDirection, RoomNumber, ZoneNumber};
+use super::super::text::Text;
+use super::reader::{Findings, LINE, Reader};
+use super::report::{LoadError, Oddity, Problem, Record, Reference, Target};
+use super::zone::Zone;
+use super::{Extra, Files};
+
+/// Rooms have the numbers from 0 to this one: `WORLD_SIZE` in db.h.
+pub const LAST_ROOM: RoomNumber = RoomNumber(49_999);
+
+/// A room as its file has it. There is only one of each, so it is not a template: it comes into
+/// the world as it is, and doors, gods and programs change it there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Room {
+    pub(in crate::world) number: RoomNumber,
+    /// The first zone that ends at or behind this room. The number of a zone that the file has
+    /// for each room is not it, and the server throws it away.
+    pub zone: ZoneNumber,
+    pub name: Text,
+    pub description: Text,
+    pub flags: RoomFlags,
+    pub sector: Coded<Sector>,
+    pub teleport: Option<Teleport>,
+    /// Only water has it that nobody can swim in, or that is all around.
+    pub river: Option<River>,
+    /// Only a room with [`RoomFlags::TUNNEL`] has it.
+    pub most_monsters: Option<u8>,
+    pub exits: PerDirection<Option<Exit>>,
+    /// The last in the file is the first here, as in the server.
+    pub extras: Vec<Extra>,
+}
+
+impl Room {
+    /// Which room it is, for good.
+    pub fn number(&self) -> RoomNumber {
+        self.number
+    }
+}
+
+/// Where a room sends on who and what is there, and the numbers that say when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Teleport {
+    pub time: i8,
+    pub to: RoomNumber,
+    pub flags: TeleportFlags,
+    /// The files have this only with [`TeleportFlags::COUNT`], and it is 0 otherwise.
+    pub count: i8,
+}
+
+/// The current of the water.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct River {
+    pub speed: i8,
+    /// By the number of a [`Direction`].
+    pub direction: i8,
+}
+
+/// A way out of a room, to one side: the way back is another exit, or there is none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Exit {
+    pub description: Text,
+    /// What the door is called.
+    pub keyword: Text,
+    pub flags: DoorFlags,
+    /// Below 0 it is no item.
+    pub key: ItemNumber,
+    /// Many lead to a room that does not exist, or to [`RoomNumber::NOWHERE`].
+    pub to: RoomNumber,
+}
+
+pub(super) fn load<'a>(
+    files: &'a Files,
+    name: &'a str,
+    zones: &[Zone],
+    findings: &mut Findings<'a>,
+) -> Result<BTreeMap<RoomNumber, Room>, LoadError> {
+    let mut file = Reader::open(files, name, findings)?;
+    let mut rooms = BTreeMap::new();
+    while let Some(line) = file.next_line(LINE) {
+        match line {
+            [b'$', b'~', ..] => break,
+            [b'#', ..] => {
+                file.letter();
+                let number = RoomNumber(file.number("the room")?);
+                file.record = Some(Record::Room(number));
+                if number < RoomNumber(0) || number > LAST_ROOM {
+                    return Err(file.error(Problem::Impossible("the number of a room", number.0)));
+                }
+                if rooms.contains_key(&number) {
+                    file.note(Oddity::Again);
+                }
+                let room = room(&mut file, number, zones)?;
+                rooms.insert(number, room);
+                file.record = None;
+            }
+            _ => file.skipped(line),
+        }
+    }
+    Ok(rooms)
+}
+
+fn room(file: &mut Reader, number: RoomNumber, zones: &[Zone]) -> Result<Room, LoadError> {
+    // The first zone that does not end in front of it. They need not be in order.
+    let Some(zone) = zones.iter().position(|zone| zone.last_room >= number) else {
+        return Err(file.error(Problem::OutsideOfAnyZone));
+    };
+    let name = file.text()?;
+    let description = file.text()?;
+    file.line("the numbers of a room")?;
+    file.number::<i32>("the zone of a room")?;
+    let flags = RoomFlags(file.number("the flags of a room")?);
+    let mut sector: i8 = file.number("the sector")?;
+    let mut teleport = None;
+    if sector == -1 {
+        let time = file.number("the time of a teleport")?;
+        let to = file.number::<i32>("the target of a teleport")?;
+        let to = RoomNumber(to.into());
+        let flags = TeleportFlags(file.number("the flags of a teleport")?);
+        let count = if flags.has(TeleportFlags::COUNT) {
+            file.number("the count of a teleport")?
+        } else {
+            0
+        };
+        file.want(Reference::Teleport, Target::Room(to));
+        teleport = Some(Teleport {
+            time,
+            to,
+            flags,
+            count,
+        });
+        sector = file.number("the sector")?;
+    }
+    let sector = Coded::from_number(sector);
+    let river = match sector.known() {
+        Some(Sector::WaterNoSwim | Sector::Underwater) => Some(River {
+            speed: file.number("the speed of a river")?,
+            direction: file.number("the direction of a river")?,
+        }),
+        _ => None,
+    };
+    let most_monsters = if flags.has(RoomFlags::TUNNEL) {
+        Some(file.number("how many monsters may be here")?)
+    } else {
+        None
+    };
+
+    let mut exits = PerDirection::<Option<Exit>>::default();
+    let mut extras = Vec::new();
+    loop {
+        let line = file.line("a room")?;
+        match file.letter() {
+            Some(b'D') => {
+                let direction = file.number("the direction of an exit")?;
+                let Some(direction) = Direction::from_number(direction) else {
+                    return Err(file.error(Problem::Impossible("a direction", direction)));
+                };
+                if exits[direction].is_some() {
+                    file.note(Oddity::ExitAgain(direction));
+                }
+                exits[direction] = Some(exit(file, direction)?);
+            }
+            Some(b'E') => extras.push(Extra::read(file)?),
+            Some(b'S') => break,
+            _ => file.skipped(line),
+        }
+    }
+    extras.reverse();
+    Ok(Room {
+        number,
+        zone: ZoneNumber(zone as u16),
+        name,
+        description,
+        flags,
+        sector,
+        teleport,
+        river,
+        most_monsters,
+        exits,
+        extras,
+    })
+}
+
+fn exit(file: &mut Reader, direction: Direction) -> Result<Exit, LoadError> {
+    let description = file.text()?;
+    let keyword = file.text()?;
+    file.line("the numbers of an exit")?;
+    let exit = Exit {
+        description,
+        keyword,
+        flags: DoorFlags(file.number("the state of a door")?),
+        key: ItemNumber(file.number("the key of a door")?),
+        to: RoomNumber(file.number("where an exit leads")?),
+    };
+    if exit.to != RoomNumber::NOWHERE {
+        file.want(Reference::Exit(direction), Target::Room(exit.to));
+    }
+    // Many exits without a door have a key 0.
+    if exit.key.0 >= 0 && exit.flags.has(DoorFlags::ISDOOR) {
+        file.want(Reference::Key(direction), Target::Item(exit.key));
+    }
+    Ok(exit)
+}

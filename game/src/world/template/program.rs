@@ -1,0 +1,497 @@
+//! The programs that builders wrote for monsters, items, rooms and zones, as text. What they
+//! mean is not looked at here.
+//!
+//! There are two kinds. The older one is for monsters only, in `mobprogs/` (`boot_mprog` in
+//! mobprog.c), and has a few lines of commands for each trigger. The newer one, in `progs/`
+//! (`GetMPFunctions` in mobprog2.c), has functions, and some of these are called by a trigger.
+
+use std::collections::BTreeMap;
+
+use super::super::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
+use super::super::text::Text;
+use super::reader::{Findings, LIST_LINE, PROGRAM_LINE, Reader, is_space, number, without_space};
+use super::report::{LoadError, Oddity, Problem, Reference, Target};
+use super::{Definitions, Files};
+
+/// What has a program, and which.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Programs {
+    /// The older ones, in the order of the server's list: the last in the file
+    /// is the first here.
+    pub old: BTreeMap<MonsterNumber, Vec<OldProgram>>,
+    pub monsters: BTreeMap<MonsterNumber, Script>,
+    pub items: BTreeMap<ItemNumber, Script>,
+    pub rooms: BTreeMap<RoomNumber, Script>,
+    pub zones: BTreeMap<ZoneNumber, Script>,
+}
+
+/// Commands that a monster gives when something happens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OldProgram {
+    pub trigger: Trigger,
+    /// What must be said, done or given, or how probable it is. The space in front of it in the
+    /// file is part of it.
+    pub argument: Text,
+    /// Lines, each with its end.
+    pub commands: Text,
+}
+
+macro_rules! triggers {
+    ($($trigger:ident $name:literal,)*) => {
+        /// What starts an [`OldProgram`].
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum Trigger { $($trigger),* }
+
+        impl Trigger {
+            const ALL: &[(Trigger, &str)] = &[$((Trigger::$trigger, $name)),*];
+        }
+    };
+}
+triggers! {
+    Act "act_prog",
+    Speech "speech_prog",
+    Rand "rand_prog",
+    Fight "fight_prog",
+    Death "death_prog",
+    Health "health_prog",
+    Entry "entry_prog",
+    Greet "greet_prog",
+    AllGreet "all_greet_prog",
+    Give "give_prog",
+    Bribe "bribe_prog",
+    Spell "spell_prog",
+    Weather "weather_prog",
+}
+
+impl Trigger {
+    /// The word for it in the files.
+    pub fn name(self) -> &'static str {
+        Trigger::ALL[self as usize].1
+    }
+
+    fn named(word: &[u8]) -> Option<Trigger> {
+        let named = |(_, name): &&(Trigger, &str)| name.as_bytes().eq_ignore_ascii_case(word);
+        Trigger::ALL.iter().find(named).map(|(trigger, _)| *trigger)
+    }
+}
+
+/// What the files of the newer kind define for one monster, item, room or zone. A file that
+/// another one includes is part of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Script {
+    /// In the order of the server's list: the last in the file is the first here.
+    pub functions: Vec<Function>,
+    /// In the order of the file.
+    pub constants: Vec<Constant>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Function {
+    pub name: Text,
+    /// What is between its parentheses.
+    pub parameters: Text,
+    /// What is between its braces.
+    pub code: Text,
+}
+
+/// `#define`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Constant {
+    pub name: Text,
+    pub expression: Text,
+}
+
+/// Names that a script may use for more than one function, because a trigger calls them.
+const TRIGGERS: [&str; 16] = [
+    "rand_prog",
+    "all_greet_prog",
+    "greet_prog",
+    "give_prog",
+    "weather_prog",
+    "speech_prog",
+    "death_prog",
+    "fight_prog",
+    "entry_prog",
+    "kill_prog",
+    "command_prog",
+    "wear_prog",
+    "remove_prog",
+    "get_prog",
+    "drop_prog",
+    "arena_prog",
+];
+
+impl Function {
+    /// Whether something that happens in the game calls it.
+    pub fn is_trigger(&self) -> bool {
+        is_trigger(self.name.as_bytes())
+    }
+}
+
+fn is_trigger(name: &[u8]) -> bool {
+    let mut triggers = TRIGGERS.iter();
+    triggers.any(|trigger| trigger.as_bytes().eq_ignore_ascii_case(name))
+}
+
+pub(super) fn load<'a>(
+    files: &'a Files,
+    world: &Definitions,
+    findings: &mut Findings<'a>,
+) -> Result<Programs, LoadError> {
+    let mut programs = Programs {
+        old: old_programs(files, world, findings)?,
+        ..Programs::default()
+    };
+    let monster = |number: i64| {
+        let number = MonsterNumber(number as i32);
+        let known = world.monsters.find(number).is_some();
+        known.then_some(number).ok_or(Target::Monster(number))
+    };
+    let item = |number: i64| {
+        let number = ItemNumber(number as i32);
+        let known = world.items.find(number).is_some();
+        known.then_some(number).ok_or(Target::Item(number))
+    };
+    let room = |number: i64| {
+        let number = RoomNumber(number);
+        let known = world.rooms.contains_key(&number);
+        known.then_some(number).ok_or(Target::Room(number))
+    };
+    // The one with this room, unless it is the last room of its zone: that gives the next one.
+    let zone = |number: i64| {
+        let number = RoomNumber(number);
+        let zone = world.zones.iter().position(|zone| zone.last_room > number);
+        zone.map(|zone| ZoneNumber(zone as u16))
+            .ok_or(Target::ZoneOf(number))
+    };
+    programs.monsters = scripts(files, "mob", monster, findings)?;
+    programs.items = scripts(files, "obj", item, findings)?;
+    programs.zones = scripts(files, "zone", zone, findings)?;
+    programs.rooms = scripts(files, "room", room, findings)?;
+    Ok(programs)
+}
+
+// ---- The older kind ----
+
+const OLD_LIST: &str = "mobprogs/mobprog.ini";
+
+fn old_programs<'a>(
+    files: &'a Files,
+    world: &Definitions,
+    findings: &mut Findings<'a>,
+) -> Result<BTreeMap<MonsterNumber, Vec<OldProgram>>, LoadError> {
+    let mut list = Reader::open(files, OLD_LIST, findings)?;
+    let mut entries = Vec::new();
+    loop {
+        // At the end of the file, the server does not notice that it read nothing, and takes
+        // what it read before.
+        if list.scan_ends() {
+            let last = entries.last().cloned();
+            let Some(last) = last else {
+                return Err(list.error(Problem::Expected("a monster and its program")));
+            };
+            list.note(Oddity::LastEntryTwice);
+            entries.push(last);
+            break;
+        }
+        let number = MonsterNumber(list.scan("the monster with a program")?);
+        let Some(name) = list.scan_word() else {
+            return Err(list.error(Problem::EndsIn("the list of programs")));
+        };
+        let known = world.monsters.find(number).is_some();
+        if !known {
+            list.dangling(Reference::Program, Target::Monster(number));
+        }
+        let name = format!("mobprogs/{}.prg", String::from_utf8_lossy(name));
+        if known && files.get(&name).is_none() {
+            list.note(Oddity::NoProgram(name.clone()));
+        }
+        entries.push((number, name, known));
+        if list.at_end() {
+            break;
+        }
+    }
+    let mut programs = BTreeMap::<_, Vec<OldProgram>>::new();
+    for (number, name, known) in entries {
+        if !known || files.get(&name).is_none() {
+            continue;
+        }
+        let mut file = Reader::open(files, &name, findings)?;
+        while let Some(program) = old_program(&mut file)? {
+            programs.entry(number).or_default().insert(0, program);
+        }
+    }
+    Ok(programs)
+}
+
+/// The next program, up to a line that begins with a `~`: `read_mobprog`. None at the end, or
+/// where the server stops because the file does.
+fn old_program(file: &mut Reader) -> Result<Option<OldProgram>, LoadError> {
+    // MAX_STRING_LENGTH, less a zero.
+    const MOST: usize = 4095;
+    // Whatever stands behind the @ is a comment.
+    let Some(line) = file.next_line(PROGRAM_LINE) else {
+        return Ok(None);
+    };
+    let head = match line {
+        [b'@', ..] => return Ok(None),
+        [b'>', head @ ..] => without_space(head),
+        // The server closes the file twice, which ends it. So it does for the next two.
+        _ => return Err(file.error(Problem::Expected("a > or a @"))),
+    };
+    let end = head.iter().position(|byte| is_space(*byte));
+    let (word, argument) = head.split_at(end.unwrap_or(head.len()));
+    let Some(trigger) = Trigger::named(word) else {
+        return Err(file.error(Problem::Expected("the name of a trigger")));
+    };
+    let end = argument
+        .iter()
+        .position(|byte| matches!(byte, b'\n' | b'\r'));
+    let argument = Text::from(&argument[..end.unwrap_or(argument.len())]);
+    if file.at_end() {
+        file.note(Oddity::ProgramBreaksOff("it has no commands"));
+        return Ok(None);
+    }
+
+    let mut commands = Vec::new();
+    loop {
+        let Some(line) = file.next_line(PROGRAM_LINE) else {
+            file.note(Oddity::ProgramBreaksOff("no ~ ends it"));
+            return Ok(None);
+        };
+        if line[0] == b'~' {
+            break;
+        }
+        if commands.len() + line.len() > MOST {
+            return Err(file.error(Problem::TextTooLong(MOST)));
+        }
+        commands.extend_from_slice(line);
+        if file.at_end() && line.last() != Some(&b'\n') {
+            break;
+        }
+    }
+    Ok(Some(OldProgram {
+        trigger,
+        argument,
+        commands: file.read(commands),
+    }))
+}
+
+// ---- The newer kind ----
+
+/// Reads a list of numbers and the names of their programs, and the programs. `target` finds
+/// what a number of the list is.
+fn scripts<'a, N: Copy + Ord>(
+    files: &'a Files,
+    kind: &str,
+    target: impl Fn(i64) -> Result<N, Target>,
+    findings: &mut Findings<'a>,
+) -> Result<BTreeMap<N, Script>, LoadError> {
+    let mut scripts = BTreeMap::<N, Script>::new();
+    let directory = format!("progs/{kind}progs");
+    let list = format!("progs/{kind}prog.ini");
+    let mut list = Reader::open(files, &list, findings)?;
+    let mut entries = Vec::new();
+    while let Some(line) = list.next_line(LIST_LINE) {
+        let word = number(line).map(|(number, rest)| (number, without_space(rest)));
+        let Some((number, word @ [_, ..])) = word else {
+            list.skipped(line);
+            continue;
+        };
+        let end = word.iter().position(|byte| is_space(*byte));
+        let word = String::from_utf8_lossy(&word[..end.unwrap_or(word.len())]);
+        let Some(name) = file_name(&directory, &word).filter(|name| files.get(name).is_some())
+        else {
+            list.note(Oddity::NoProgram(format!("{directory}/{word}.prg")));
+            continue;
+        };
+        match target(number) {
+            Ok(target) => entries.push((target, name)),
+            Err(target) => list.dangling(Reference::Program, target),
+        }
+    }
+    for (target, name) in entries {
+        let mut splitter = Splitter {
+            files,
+            directory: &directory,
+            open: Vec::new(),
+            script: scripts.entry(target).or_default(),
+        };
+        splitter.file(name, findings)?;
+    }
+    Ok(scripts)
+}
+
+/// The program `word` in a directory. It may be in another one, such as `../include/string`. The
+/// server opens the name as it is; here it is brought to the form that [`Files`] have.
+fn file_name(directory: &str, word: &str) -> Option<String> {
+    let mut path: Vec<&str> = directory.split('/').collect();
+    for part in word.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                path.pop()?;
+            }
+            part => path.push(part),
+        }
+    }
+    Some(format!("{}.prg", path.join("/")))
+}
+
+/// Splits the text of programs into functions.
+struct Splitter<'a, 's> {
+    files: &'a Files,
+    directory: &'s str,
+    /// The files that are being read, each because the one before includes it.
+    open: Vec<String>,
+    script: &'s mut Script,
+}
+
+impl<'a> Splitter<'a, '_> {
+    fn file(&mut self, name: String, findings: &mut Findings<'a>) -> Result<(), LoadError> {
+        let mut file = Reader::open(self.files, &name, findings)?;
+        if self.open.contains(&name) {
+            return Err(file.error(Problem::EndlessIncludes));
+        }
+        self.open.push(name);
+        let text = file.all();
+        let mut at = 0;
+        // Whatever is between functions is skipped, but not a > or a # in it.
+        while let Some(next) = find(text, at, |byte| matches!(byte, b'>' | b'#')) {
+            at = next + 1;
+            file.go_to(next);
+            let went_on = if text[next] == b'#' {
+                self.directive(text, at, &mut file)?
+            } else {
+                match function(text, at) {
+                    Err(why) => Err(why),
+                    Ok((function, _)) if self.is_taken(&function) => {
+                        Err("a function has the name of another one")
+                    }
+                    Ok((function, end)) => {
+                        self.script.functions.insert(0, function);
+                        Ok(end)
+                    }
+                }
+            };
+            match went_on {
+                Ok(end) => at = end,
+                Err(why) => {
+                    file.note(Oddity::ProgramBreaksOff(why));
+                    break;
+                }
+            }
+        }
+        self.open.pop();
+        Ok(())
+    }
+
+    fn is_taken(&self, function: &Function) -> bool {
+        let same = |other: &Function| {
+            let name = function.name.as_bytes();
+            other.name.as_bytes().eq_ignore_ascii_case(name)
+        };
+        !function.is_trigger() && self.script.functions.iter().any(same)
+    }
+
+    /// `#include` and `#define`, up to the end of the line. Gives where to go on.
+    #[allow(clippy::type_complexity)]
+    fn directive(
+        &mut self,
+        text: &'a [u8],
+        start: usize,
+        file: &mut Reader<'a, '_>,
+    ) -> Result<Result<usize, &'static str>, LoadError> {
+        let end = find(text, start, |byte| matches!(byte, b'\n' | b'\r')).unwrap_or(text.len());
+        let line = text[start..end].trim_ascii_end();
+        let (command, rest) = word(line);
+        let rest = without_space(rest);
+        if command.eq_ignore_ascii_case(b"include") {
+            let included = String::from_utf8_lossy(rest);
+            let name = file_name(self.directory, &included);
+            match name.filter(|name| self.files.get(name).is_some()) {
+                Some(name) => self.file(name, file.findings)?,
+                None => {
+                    let name = format!("{}/{included}.prg", self.directory);
+                    file.note(Oddity::NoProgram(name));
+                }
+            }
+        } else if command.eq_ignore_ascii_case(b"define") {
+            let (name, expression) = word(rest);
+            let constant = Constant {
+                name: name.into(),
+                expression: without_space(expression).into(),
+            };
+            let mut constants = self.script.constants.iter_mut();
+            match constants.find(|other| other.name == constant.name) {
+                Some(other) => *other = constant,
+                None => self.script.constants.push(constant),
+            }
+        } else {
+            file.skipped(&text[start - 1..end]);
+        }
+        Ok(Ok(end))
+    }
+}
+
+/// Where the next byte is that is wanted.
+fn find(text: &[u8], from: usize, wanted: impl Fn(u8) -> bool) -> Option<usize> {
+    let found = text[from..].iter().position(|byte| wanted(*byte));
+    found.map(|place| from + place)
+}
+
+/// The letters, digits and underscores at the beginning, and the rest.
+fn word(text: &[u8]) -> (&[u8], &[u8]) {
+    let is_word = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_';
+    let end = text.iter().position(|byte| !is_word(byte));
+    text.split_at(end.unwrap_or(text.len()))
+}
+
+/// Reads `name (parameters) { code }`, and gives where it ends.
+fn function(text: &[u8], start: usize) -> Result<(Function, usize), &'static str> {
+    let (name, rest) = word(without_space(&text[start..]));
+    if rest.is_empty() {
+        return Err("a function has no name");
+    }
+    let rest = without_space(rest);
+    let parameters = between(rest, b'(', b')').ok_or("a function has no parameters")?;
+    let rest = without_space(&rest[parameters.len() + 2..]);
+    let code = between(rest, b'{', b'}').ok_or("a function has no code")?;
+    let rest = &rest[code.len() + 2..];
+    let function = Function {
+        name: name.into(),
+        parameters: parameters.into(),
+        code: code.into(),
+    };
+    Ok((function, text.len() - rest.len()))
+}
+
+/// What is between two brackets that belong together: `GetBtwChars`. Those in quotes and
+/// comments do not count.
+fn between(text: &[u8], open: u8, close: u8) -> Option<&[u8]> {
+    if text.first() != Some(&open) {
+        return None;
+    }
+    let mut depth = 0;
+    let mut quoted = false;
+    let mut at = 0;
+    while let Some(byte) = text.get(at) {
+        match *byte {
+            byte if byte == open => depth += usize::from(!quoted),
+            byte if byte == close && !quoted => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&text[1..at]);
+                }
+            }
+            b'"' => quoted = !quoted,
+            // Also in quotes, so a quote with an address of the web never ends.
+            b'/' if text.get(at + 1) == Some(&b'/') => {
+                at = find(text, at, |byte| matches!(byte, b'\n' | b'\r'))?;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    None
+}
