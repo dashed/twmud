@@ -9,8 +9,10 @@ use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
 use game::random::Random;
 use game::save::Skill;
+use game::save::record::Skills;
 use game::sight::{Rank, View};
-use game::skills::Skill::Meditate;
+use game::skills::Known;
+use game::skills::Skill::{Meditate, Search};
 use game::world::code::Coded;
 use game::world::flags::{
     AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
@@ -139,6 +141,7 @@ pub struct Character {
     pub under: Vec<i16>,
     /// The kind of their attack.
     pub attack: i64,
+    /// How well they search, in percent.
     pub search: u8,
     /// Those whom they ride, and fight.
     pub mount: Option<usize>,
@@ -243,11 +246,12 @@ impl Character {
         player.rank.trust = self.trust as i8;
         player.settings.flags = PlayerFlags(self.flags.cast_unsigned());
         player.learned.classes = self.classes as u16;
+        let mut skills = vec![Skill::default(); Skills::MOST];
+        skills[usize::from(Search.number())].learned = self.search;
         if let Some(vitals) = &self.vitals {
-            let mut skills = vec![Skill::default(); usize::from(Meditate.number()) + 1];
-            skills.last_mut().expect("there is one").learned = vitals.meditation;
-            player.learned.skills = skills.into_iter().collect();
+            skills[usize::from(Meditate.number())].learned = vitals.meditation;
         }
+        player.learned.skills = skills.into_iter().collect();
         if let Some(own) = &self.own {
             (player.account.played, player.account.logon) = (own.played, own.since);
             player.learned.hero = own.hero;
@@ -734,6 +738,9 @@ impl<'a> Ours<'a> {
                 let has = world.numbers_of(id).unwrap().intelligence;
                 let by = i64::from(intelligence) - i64::from(has);
                 world.effects_mut(id).unwrap().begin(changes(APPLY_INT, by));
+            }
+            if is.body & ACT_POLYSELF == 0 && is.search > 0 {
+                world.teach(id, Search, Known(is.search));
             }
             if let Some(vitals) = &is.vitals {
                 vitals.give_monster(world, id);

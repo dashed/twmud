@@ -642,11 +642,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         more: some_of(g, &shields, 0.06),
         under,
         attack: *g.pick(&[0, TYPE_PIERCE, TYPE_SLASH, TYPE_CLAW]),
-        search: if monster {
-            0
-        } else {
-            *g.pick(&[0, 0, 60, 100])
-        },
+        search: *g.pick(&[0, 0, 60, 100]),
         ..Character::default()
     }
 }

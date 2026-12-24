@@ -378,6 +378,14 @@ static void be(struct person *one)
     struct char_data *ch = one->ch;
     if (is_next("monster")) ch->specials.mob_act |= word() ? ACT_ISNPC | ACT_IMMORTAL : ACT_ISNPC;
     else if (is_next("trust")) ch->player.trust = word();
+    else if (is_next("shape")) {
+        /* The own body of a player who has this one is nowhere. */
+        CREATE(ch->orig, struct char_data, 1);
+        clear_char(ch->orig);
+        ch->orig->in_room = NOWHERE;
+        ch->orig->curr = ch;
+        ch->specials.mob_act |= ACT_ISNPC | ACT_POLYSELF;
+    }
     else if (is_next("class")) {
         int which = word();
         ch->player.level[which] = word();
@@ -400,6 +408,7 @@ static void be(struct person *one)
         int which = word();
         ch->skills[which].learned = word();
     }
+    else if (is_next("untaught")) { if (word()) { FREE(ch->skills); ch->skills = 0; } }
     else if (is_next("resists")) ch->immune = word();
     else if (is_next("immune")) ch->M_immune = word();
     else if (is_next("susceptible")) ch->susc = word();
@@ -457,6 +466,7 @@ static void new_person(void)
     while (has_word()) be(one);
     UpdateMaxLevel(ch);
     UpdateMinLevel(ch);
+    if (ch->orig) ch->orig->player = ch->player;
     if (GET_HIT(ch) < 1) update_pos(ch);
     array_insert(&character_list, ch);
     char_to_room(ch, room);
@@ -517,7 +527,7 @@ static void state(void)
         printf("person %ld %d %lu %lu %lu %lu %d %d %d %d", (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
-               IS_NPC(ch) ? (int)ch->fight_delay : (int)person[i].line.wait,
+               IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
                (int)GET_MOVE(ch), GET_HIT(ch));
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d", af->type, af->duration, (long)af->modifier,

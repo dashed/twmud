@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use conformance::spells::{Event, Kinds, Person, Place, Scene, Seen};
+use conformance::spells::{Event, KINDS, Kinds, Person, Place, Scene, Seen};
 use ephyra::Source;
 use game::class::Class;
 use game::skills::feats::{Feat, Whom, feat};
@@ -31,7 +31,8 @@ fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
 }
 
 /// They know this skill, have the class and the level for it, the mana and the peace of mind, or
-/// one of these is missing.
+/// one of these is missing. Some are monsters, which have no class, and many of these know nothing.
+/// Some are players in the shape of a monster.
 fn user(g: &mut Source, skill: Skill) -> Person {
     let mut user = Person {
         is_monster: false,
@@ -87,7 +88,26 @@ fn user(g: &mut Source, skill: Skill) -> Person {
     if rarely(g, 6) {
         user.more = user.more.with(MoreAffectFlags::TOLERANCE);
     }
+    if rarely(g, 5) {
+        let (kind, _) = *g.pick(&KINDS);
+        user = user.of_kind(kind);
+        if rarely(g, 3) {
+            user.knows.clear();
+        }
+    } else if rarely(g, 5) {
+        let (kind, _) = *g.pick(&KINDS);
+        user = user.in_shape_of(kind);
+    }
     user
+}
+
+/// What an item can do for a skill: `APPLY_*` in structs.h.
+fn is_changed_by(skill: Skill) -> Option<i8> {
+    match skill {
+        Skill::Sneak => Some(34),
+        Skill::Hide => Some(35),
+        _ => None,
+    }
 }
 
 /// Whoever uses the skill, who else is there, and what they type.
@@ -100,6 +120,13 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
             other.affected = other.affected.with(AffectFlags::FLYING);
         }
         people.push(other);
+    }
+    // A monster that knows nothing at all does not know it better by an item.
+    if let Some(on) = is_changed_by(skill)
+        && rarely(g, 3)
+    {
+        let by = *g.pick(&[20, 5, -20]);
+        people[0].under.push((Skill::Bless, 9, change(on, by, 0)));
     }
     // What this skill gives, and what others give that comes to the same.
     let given = [
@@ -191,6 +218,10 @@ fn skills_do_what_they_do_in_the_server() {
             "waits",
             "a god",
             "nothing drawn",
+            "a monster does it",
+            "a monster cannot do it",
+            "a shape does what the own body could not",
+            "a monster that knows nothing is changed",
         ]
         .map(|outcome| (outcome, 0)),
     );
@@ -295,6 +326,21 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         ("costs movement", after.moves < before.moves.into()),
         ("waits", after.waits > 0),
         ("a god", before.is_god && seen.drawn > 0),
+        ("a monster does it", before.is_monster && seen.drawn > 0),
+        ("a monster cannot do it", before.is_monster && is_refused),
+        (
+            "a shape does what the own body could not",
+            !before.is_monster
+                && before.kind.is_some()
+                && !before.classes.levels.reach(&skill.terms().levels)
+                && seen.drawn > 0,
+        ),
+        (
+            "a monster that knows nothing is changed",
+            before.is_untaught()
+                && (before.under.iter())
+                    .any(|(_, _, change)| is_changed_by(skill) == Some(change.on)),
+        ),
         ("nothing drawn", seen.drawn == 0),
     ]
     .into_iter()

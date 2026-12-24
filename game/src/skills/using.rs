@@ -68,9 +68,10 @@ pub struct User {
     pub is_charmed: bool,
     /// Somebody else is in them: a god, who can do it in spite of the charm.
     pub is_a_gods: bool,
-    /// A monster needs no level. Only one that a god taught, or that a player is in, knows a
-    /// skill.
-    pub is_monster: bool,
+    /// The body is that of a monster. It needs no level, and neither does a player in its shape. It
+    /// knows what its special procedure has given it, or what it began to know in a fight, and a
+    /// player what they have learned themselves.
+    pub is_a_monsters: bool,
     pub classes: Classes,
     pub mana: i32,
     /// Whether the room is a peaceful one.
@@ -130,7 +131,7 @@ impl User {
             Err(Refusal::Charmed)
         } else if known.0 == 0 {
             Err(Refusal::Untrained)
-        } else if !self.is_monster && !self.classes.levels.reach(&terms.levels) {
+        } else if !self.is_a_monsters && !self.classes.levels.reach(&terms.levels) {
             Err(Refusal::Lost)
         } else if terms.targets.has(Targets::VIOLENT) && self.in_peace {
             Err(Refusal::InPeace)

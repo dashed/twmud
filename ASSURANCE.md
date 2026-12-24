@@ -465,8 +465,8 @@ player who goes on changing, and may promise this and no more:
   goes through every entry: ask, whom, draw, steps. An entry that changes anything before the draw
   does not compile, nor does one that asks for a name though the skill is not for a person.
   Ways around it: a skill that is no entry could still change the world before it asks, or after an
-  `ask` that it drops; and programs of monsters, which call the functions of skills by themselves in
-  C++, have no entrance yet.
+  `ask` that it drops; and the special procedures of monsters, which call the functions of skills by
+  themselves in C++, are not here yet. A program uses a skill by a line, as a player does.
 - **B10** Only the file of `Feelings` writes the two lists of a monster, and an example of the way
   around it does not compile. Whoever dies or leaves goes through one function of `World`, for all
   monsters at once, whether or not these can act on it now. Shown: `spec/grudges.spock`, proved for

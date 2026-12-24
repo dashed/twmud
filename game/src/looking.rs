@@ -72,8 +72,6 @@ pub struct Habits {
     pub is_paladin: bool,
     /// Whoever has this one peeks at what others carry.
     pub is_thief: bool,
-    /// How well they search, in percent. A monster has no skills.
-    pub search: Option<u8>,
 }
 
 /// Somebody types `look` and this behind it: `do_look`.

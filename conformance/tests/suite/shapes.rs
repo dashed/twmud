@@ -72,7 +72,7 @@ pub fn takes_shape(characters: &mut [Character], own: usize, body: usize, store:
     shape.shape_of = Some(own);
     shape.body |= ACT_POLYSELF;
     (shape.classes, shape.level) = (waits.classes, waits.level);
-    shape.alignment = waits.alignment;
+    (shape.alignment, shape.search) = (waits.alignment, waits.search);
     if let (Some(of), Some(their)) = (&mut shape.vitals, &waits.vitals) {
         (of.mana, of.movement) = (their.mana, their.movement);
         (of.drunk, of.full, of.quenched) = (their.drunk, their.full, their.quenched);

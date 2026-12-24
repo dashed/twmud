@@ -777,7 +777,6 @@ impl Eyes for Ours<'_> {
             lists_exits: is.flags & PLR_AUTOEXIT != 0,
             is_paladin: is.classes & CLASS_PALADIN != 0,
             is_thief: is.classes & CLASS_THIEF != 0,
-            search: (is.search > 0).then_some(is.search),
         }
     }
 

@@ -3,6 +3,7 @@
 use super::Eyes;
 use crate::random::Random;
 use crate::sight::can_see_item;
+use crate::skills::Skill;
 use crate::telling::Telling;
 use crate::world::code::{ItemKind, Liquid};
 use crate::world::flags::{AffectFlags, ItemFlags};
@@ -200,7 +201,7 @@ pub(super) fn list_on_the_floor(
     who: CharacterId,
     room: RoomId,
 ) {
-    let search = i32::from(game.habits(who).search.unwrap_or(0));
+    let search = i32::from(game.world().skill_of(who, Skill::Search).unwrap_or(0));
     let mut finds = || random.number(1, 100) < search / 10;
     let kinds = Kinds::seen(game, who, Place::Room(room), Some(|item| &item.description));
     for id in kinds.beyond {

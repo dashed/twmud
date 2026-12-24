@@ -612,7 +612,7 @@ impl UserScene for Ours<'_> {
         User {
             is_charmed: is.master.is_some(),
             is_a_gods: is.played_by_a_god == Some(true),
-            is_monster: is.is_monster,
+            is_a_monsters: is.is_monster,
             classes: is.classes,
             mana: self.mana,
             in_peace: self.scene.is_peaceful,

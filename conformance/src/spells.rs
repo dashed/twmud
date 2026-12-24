@@ -20,7 +20,7 @@ use game::random::Random;
 use game::save::record::Skill as Learned;
 use game::sight::{Rank, View};
 use game::skills::feats::use_skill;
-use game::skills::{Played, Skill};
+use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
@@ -39,6 +39,7 @@ use crate::drive::{Program, numbers};
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind};
 use crate::repo;
 use crate::session::login;
+use crate::shapes::in_shape;
 use crate::typed::{somebody, types};
 use crate::world::{NOW, Seeded, small_with};
 
@@ -76,7 +77,8 @@ pub struct Person {
     pub abilities: [i8; 5],
     pub is_undead: bool,
     pub alignment: i32,
-    /// How well they know a spell or a skill, in percent.
+    /// How well they know a spell or a skill, in percent. A monster that knows none has no list of
+    /// them in the C++ server, like nearly all monsters there.
     pub knows: Vec<(Skill, u8)>,
     pub immunity: Immunity,
     /// Added to each of the five saving throws.
@@ -97,7 +99,8 @@ pub struct Person {
     /// whoever fights does that.
     pub position: Position,
     /// A monster of this kind, whose level, numbers and hit points are those that its kind has: see
-    /// [`Person::of_kind`]. The world makes no others. Everybody else is a player there.
+    /// [`Person::of_kind`]. The world makes no others. Everybody else is a player there. Whoever is no
+    /// monster and has a kind has its shape: see [`Person::in_shape_of`].
     pub kind: Option<MonsterNumber>,
     /// Somebody who came before them.
     pub follows: Option<usize>,
@@ -367,6 +370,7 @@ impl Person {
         let life = world.character(one).unwrap().life();
         let traits = world.character(one).unwrap().traits();
         let classes = world.classes_of(one).unwrap();
+        let conditions = *world.character(one).unwrap().conditions();
         Person {
             is_monster: true,
             is_away: false,
@@ -382,15 +386,39 @@ impl Person {
             ],
             is_undead: traits.race == UNDEAD,
             alignment: traits.alignment,
-            knows: Vec::new(),
             immunity: flags.immunity,
             saving_throws: numbers.saving_throws,
             hit_points: life.hit_points(),
+            conditions,
             affected: flags.affected.with(self.affected),
             more: flags.more.with(self.more),
             kind: Some(kind),
             ..self
         }
+    }
+
+    /// The same, in the shape of such a monster: it has the classes, the skills, the alignment, the
+    /// strength and the hunger of its player.
+    pub fn in_shape_of(self, kind: MonsterNumber) -> Person {
+        let own = self.clone();
+        Person {
+            is_monster: false,
+            is_away: own.is_away,
+            is_god: own.is_god,
+            classes: own.classes,
+            alignment: own.alignment,
+            conditions: own.conditions,
+            ..self.of_kind(kind)
+        }
+    }
+
+    /// A monster that knows nothing at all.
+    pub fn is_untaught(&self) -> bool {
+        self.is_monster && self.knows.iter().all(|(_, percent)| *percent == 0)
+    }
+
+    fn is_shape(&self) -> bool {
+        !self.is_monster && self.kind.is_some()
     }
 
     fn race(&self) -> i16 {
@@ -440,6 +468,9 @@ impl Scene {
                 (true, is_god) => write!(line, " monster {}", u8::from(is_god)).unwrap(),
                 (false, is_god) => write!(line, " trust {}", u8::from(is_god)).unwrap(),
             }
+            if person.is_shape() {
+                line += " shape";
+            }
             for class in Class::ALL {
                 let level = person.classes.levels.of(class);
                 if person.classes.set.has(class) {
@@ -483,8 +514,12 @@ impl Scene {
             let [drunk, full, quenched] = [Condition::Drunk, Condition::Full, Condition::Quenched]
                 .map(|which| person.conditions.of(which));
             write!(line, " conditions {drunk} {full} {quenched}").unwrap();
-            for (spell, percent) in &person.knows {
-                write!(line, " knows {} {percent}", spell.number()).unwrap();
+            if person.is_untaught() {
+                line += " untaught 1";
+            } else {
+                for (spell, percent) in &person.knows {
+                    write!(line, " knows {} {percent}", spell.number()).unwrap();
+                }
             }
             if let Some(leader) = person.follows {
                 write!(line, " follows {leader}").unwrap();
@@ -772,25 +807,41 @@ impl<'a> Ours<'a> {
             newcomer.energy = Energy::new(person.mana, person.moves);
             newcomer.traits.race = person.race();
             newcomer.traits.alignment = person.alignment;
+            let player = |world: &mut World, newcomer| {
+                let mut player = Player::default();
+                player.learned.classes = person.classes.set.0;
+                let mut skills = Vec::new();
+                for (spell, percent) in &person.knows {
+                    let place = usize::from(spell.number());
+                    skills.resize(skills.len().max(place + 1), Learned::default());
+                    skills[place].learned = *percent;
+                }
+                player.learned.skills = skills.into_iter().collect();
+                world.enter_player(login(&name), newcomer, player)
+            };
             let id = match person.kind {
-                None => {
-                    let mut player = Player::default();
-                    player.learned.classes = person.classes.set.0;
-                    let mut skills = Vec::new();
-                    for (spell, percent) in &person.knows {
-                        let place = usize::from(spell.number());
-                        skills.resize(skills.len().max(place + 1), Learned::default());
-                        skills[place].learned = *percent;
-                    }
-                    player.learned.skills = skills.into_iter().collect();
-                    world.enter_player(login(&name), newcomer, player)
+                None => player(&mut world, newcomer),
+                Some(kind) if person.is_shape() => {
+                    let about = newcomer.about.clone();
+                    let own = player(&mut world, newcomer);
+                    let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
+                    *world.about_mut(id).unwrap() = about;
+                    in_shape(&mut world, own, id);
+                    assert!(world.name_monster(id, name.as_str().into()));
+                    let _ = world.take_position(id, person.position);
+                    id
                 }
                 Some(kind) => {
                     let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
                     *world.about_mut(id).unwrap() = newcomer.about;
+                    assert!(world.name_monster(id, name.as_str().into()));
                     let made = *world.character(id).unwrap().energy();
                     world.pay_mana(id, i32::from(made.mana()) - i32::from(person.mana));
                     world.pay_movement(id, i32::from(made.movement()) - i32::from(person.moves));
+                    for (spell, percent) in &person.knows {
+                        world.teach(id, *spell, Known(*percent));
+                    }
+                    let _ = world.take_position(id, person.position);
                     id
                 }
             };
@@ -866,6 +917,7 @@ impl<'a> Ours<'a> {
     }
 
     fn place(&self, who: CharacterId) -> usize {
+        let who = self.world.body_of(who);
         self.ids.iter().position(|id| *id == who).unwrap()
     }
 
@@ -976,7 +1028,7 @@ impl<'a> Ours<'a> {
                 .collect(),
             people: self.ids.iter().map(after).collect(),
             newcomers: (self.world.characters())
-                .filter(|(id, _)| !self.ids.contains(id))
+                .filter(|(id, _)| !self.ids.contains(&self.world.body_of(*id)))
                 .count() as i64,
             events: self.events,
             charges: self.charges,

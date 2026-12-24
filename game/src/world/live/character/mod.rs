@@ -16,6 +16,7 @@
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Monster`] | here | its name, with [`World::name_monster`] |
+//! | What a player or a monster can do | `knowing` | a special procedure |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
 //! | Who told them something | here | whoever tells them something |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
@@ -36,6 +37,7 @@ use super::super::text::Text;
 use super::{CharacterId, Money, World};
 use crate::class::{ClassSet, Classes};
 use crate::effects::change::Flags;
+use crate::save::record::Skills;
 
 mod causes;
 pub mod company;
@@ -44,6 +46,7 @@ mod energy;
 mod feelings;
 mod goes_along;
 mod hunt;
+mod knowing;
 pub mod life;
 mod login;
 pub mod player;
@@ -160,6 +163,18 @@ pub struct Monster {
     pub number: MonsterNumber,
     /// The words that mean it.
     pub name: Text,
+    /// Its file says nothing of them: see [`World::teach`].
+    skills: Skills,
+}
+
+impl Monster {
+    pub fn new(number: MonsterNumber, name: Text) -> Monster {
+        Monster {
+            number,
+            name,
+            skills: Skills::default(),
+        }
+    }
 }
 
 impl Clone for Who {
@@ -301,12 +316,9 @@ impl Character {
 
     /// A monster is the shape of the player with this name from now on, and both names mean it.
     pub(super) fn becomes_a_shape_of(&mut self, player: &[u8]) {
-        if let Who::Monster(Monster { number, name }) = &self.who {
+        if let Who::Monster(Monster { number, name, .. }) = &self.who {
             let name = [name.as_bytes(), player].join(&b' ');
-            self.who = Who::Shape(Monster {
-                number: *number,
-                name: Text::from(name),
-            });
+            self.who = Who::Shape(Monster::new(*number, Text::from(name)));
             self.traits.flags = self.traits.flags.with(MonsterFlags::POLYSELF);
         }
     }

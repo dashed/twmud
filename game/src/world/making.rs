@@ -154,10 +154,7 @@ pub fn monster(
         immunity: template.immunity,
         ..Flags::default()
     };
-    let monster = Monster {
-        number: template.number,
-        name: template.name.clone(),
-    };
+    let monster = Monster::new(template.number, template.name.clone());
     let newcomer = Newcomer {
         about: About {
             short_description: template.short_description.clone(),

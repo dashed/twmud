@@ -8,7 +8,7 @@ use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
 use crate::find::{People, Things, Wanted, item, person};
 use crate::random::Random;
-use crate::sight::{is_immortal, is_player, trust};
+use crate::sight::{is_immortal, trust};
 use crate::spells::target::{Aim, Around, Target, Where};
 use crate::spells::working::Magic;
 use crate::telling::{Act, Telling, To};
@@ -100,7 +100,7 @@ impl<S: Played> Scene for S {
         User {
             is_charmed: flags.affected.has(AffectFlags::CHARM),
             is_a_gods: own != me && world.character(own).is_some_and(is_a_god),
-            is_monster: is.is_none_or(|is| !is_player(is)),
+            is_a_monsters: is.is_none_or(|is| is.player().is_none()),
             classes: world.classes_of(me).unwrap_or_default(),
             mana: is.map_or(0, |is| is.energy().mana().into()),
             in_peace: room.is_some_and(|room| room.flags.has(RoomFlags::PEACEFUL)),
