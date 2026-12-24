@@ -15,8 +15,11 @@ pub struct Known(pub u8);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Learner {
     pub classes: Classes,
-    /// As they are now, with all that changes them: [`World::numbers_of`]. Six abilities and the
-    /// sex count.
+    /// As they are now, with all that changes them. Six abilities and the sex count.
+    ///
+    /// The server never lets an ability count for more than the race of a player can have, and for
+    /// monsters and gods not for more than 25 (`GET_STR` and the like in utils.h). TODO(#19):
+    /// [`World::numbers_of`] does not do that yet, so whoever asks has to.
     ///
     /// [`World::numbers_of`]: crate::world::live::World::numbers_of
     pub numbers: Numbers,

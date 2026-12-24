@@ -104,6 +104,13 @@ committed; with the patches applied some of them move by a few lines.
   and not by its place in the table** (`mobcmd.c:256`), and so reads behind the
   table for large numbers. With the right place it would refuse every item that
   has no limit, so it first has to be decided what programs may load.
+- **Everybody knows every skill and spell 5% better than was meant, and elves
+  get nothing for being elves** (`utility.c:2992`). `skill_chance` means to
+  give elves 5% for call lightning and nature walk, as dwarves and gnomes get
+  it for spells of theirs, but a semicolon behind the condition gives it to
+  everybody and for everything. To mend it would take 5% from everybody, elves
+  too but for these two, so it is for the owner to decide. In Rust it is the
+  same (`Skill::chance`).
 - **After renting, the menu is not the same as a new login**: 1 enters the
   game at home, and a new login at the inn. Patch 0061 leaves this.
 - **The days of the week do not go on over the turn of a year**
