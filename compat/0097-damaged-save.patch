@@ -1,0 +1,220 @@
+Read a damaged save without writing outside memory.
+
+A text could be longer than the room for it, a worn item could be at a
+place that there is not, and the number that an item has in the file
+could be below 0. Each wrote over other memory, and most ended the
+server. So did a long name in a line of the log. An item in itself made
+a circle that nothing got out of. A second item at the same place took
+the place of the first, which was lost while what it did to the wearer
+stayed. And a file that is no save was closed twice at the start.
+
+Such a text is cut now, and such an item is carried. An item also finds
+its container if that one has the highest number so far. An alias
+without a word or a line is none, as looking for one reads all of them,
+and the last death counts only for a class that there is. A yes that is
+another number than 1 is a yes and is saved as 1: what became of it was
+up to the compiler.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 0235fb4..20b2499 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -454,16 +454,21 @@ int putsstring(const sstring_t* string, FILE* fp)
+ 
+ int getsstring(sstring_t** string, FILE* fp)
+ {
+-    unsigned short len = 0;
++    unsigned short len = 0, kept;
+     char	buf[MAX_STRING_LENGTH];
+     
+     if(getbyte((char*) &len, fp) ||
+        (len == UCHAR_MAX && getword((short *) &len, fp)))
+ 	return 1;
+ 
+-    if(fread(buf, 1, len, fp) != len)
++    /* a damaged save can have more than there is room for */
++    kept = MIN(len, (int) sizeof(buf) - 1);
++    if(fread(buf, 1, kept, fp) != kept)
+ 	return 1;
+-    buf[len] = 0;
++    buf[kept] = 0;
++    for( ; kept < len ; ++kept)
++	if(getc(fp) == EOF)
++	    return 1;
+     
+     *string = ss_make(buf);
+ 
+@@ -579,10 +584,11 @@ int getskills(struct char_data* ch, FILE* fp)
+     for(i = 0 ; i < size ; ++i, p++)
+     {
+        struct char_skill_data spare, *to = (i < MAX_SKILLS) ? p : &spare;
++       char yes;
+ 
+-       if(getbyte((char*) &to->learned, fp) ||
+-	  getbyte((char *) &to->recognise, fp))
++       if(getbyte((char*) &to->learned, fp) || getbyte(&yes, fp))
+ 	  return 1;
++       to->recognise = (yes != 0);
+     }
+ 
+     while(i++ < MAX_SKILLS)
+@@ -624,7 +630,7 @@ int getskills(struct char_data* ch, FILE* fp)
+ 		{
+ 		    char buf[256];
+ 		    
+-		    sprintf(buf, "%s skill has illegal value: %s (%d)",
++		    snprintf(buf, sizeof(buf), "%s skill has illegal value: %s (%d)",
+ 			    GET_IDENT(ch), info->name, p->learned);
+ 		    log_msg(buf);
+ 		    p->learned = max;
+@@ -633,7 +639,7 @@ int getskills(struct char_data* ch, FILE* fp)
+ 	    else if(p->learned)
+ 	    {
+ 		char buf[256];
+-		sprintf(buf, "%s knows non-existent skill: %d, %d",
++		snprintf(buf, sizeof(buf), "%s knows non-existent skill: %d, %d",
+ 			GET_IDENT(ch), i, p->learned);
+ 		log_msg(buf);
+ 		p->learned = 0;
+@@ -650,7 +656,7 @@ int getskills(struct char_data* ch, FILE* fp)
+                 }
+                 if (!check) {
+ 		  char buf[256];
+-		  sprintf (buf, "%s has skill outside of class: %s",
++		  snprintf (buf, sizeof(buf), "%s has skill outside of class: %s",
+ 			   GET_IDENT(ch), info->name);
+ 		  log_msg(buf);
+ 		  p->learned=0;
+@@ -921,11 +927,17 @@ int getobject(struct obj_data** objP, struct obj_data* cont,
+     else
+     {
+       map_add_ident(map, me, obj);
++
++      /* nowhere to wear it, in a damaged save */
++      if(pos < 0 || pos >= MAX_WEAR)
++	pos = -1;
++
+       if(pos != -1)
+       {
+ 	if (ch) {
+-	  if ((pos == WIELD || pos == HOLD) && !(obj->obj_flags.wear_flags & 
+-						 (ITEM_WIELD | ITEM_HOLD))) {
++	  if (ch->equipment[pos] ||
++	      ((pos == WIELD || pos == HOLD) && !(obj->obj_flags.wear_flags & 
++						  (ITEM_WIELD | ITEM_HOLD)))) {
+ 	    obj_to_char(obj, ch);
+ 	  } else {
+ 	    raw_equip(ch, obj, pos);
+@@ -933,7 +945,7 @@ int getobject(struct obj_data** objP, struct obj_data* cont,
+ 	} else 
+ 	  obj_to_room(obj, room);
+       }
+-      else if(own && (cont = map_map_ident(map, own)))
++      else if((cont = map_map_ident(map, own)) && cont != obj)
+ 	obj_to_obj(obj, cont);
+       else
+       {
+@@ -1255,6 +1267,16 @@ int getaliases(struct char_data* ch, FILE* fp)
+ 	ch->aliases->pattern[i] = strdup("!");
+ 	return 1;
+       }
++
++      /* without a word or a line it is none, in a damaged save */
++      if(!ch->aliases->pattern[i] || !*ch->aliases->pattern[i] ||
++	 !ch->aliases->alias[i] || !*ch->aliases->alias[i]) {
++	if(ch->aliases->pattern[i])
++	  FREE(ch->aliases->pattern[i]);
++	if(ch->aliases->alias[i])
++	  FREE(ch->aliases->alias[i]);
++	ch->aliases->pattern[i] = strdup("!");
++      }
+     }
+     
+     return 0;
+@@ -1561,6 +1583,10 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+ 	 PLR_WIMPY|PLR_ECHO|PLR_DISPLAY|PLR_AGGR|PLR_COLOR|
+ 	 PLR_MASK|PLR_NOSHOUT|PLR_NOTELL|PLR_AUTOEXIT);
+ */
++    /* a class that there is not, in a damaged save: nothing to undo */
++    ch->res_info.valid = ch->res_info.valid &&
++      ch->res_info.clss >= 0 && ch->res_info.clss < MAX_CLASS;
++
+     if (!IS_GOD(ch))
+       ch->specials.flags &= ~GOD_FLAGS;
+ 
+@@ -1663,7 +1689,7 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+     if((file_version == 5) && strcmp(ch->aliases->pattern[0], "!"))
+     {
+       char buf[256];
+-      sprintf(buf, "%s losing stuff to version 5 file...",
++      snprintf(buf, sizeof(buf), "%s losing stuff to version 5 file...",
+ 	      GET_IDENT(ch));
+       log_msg(buf);
+     }
+@@ -2031,7 +2057,6 @@ struct char_data* ReadPlayer(PlayerDir* pd, int flags)
+ 	    sprintf(mesg, "%s: is not a player file", buf);
+ 	    log_msg(mesg);
+ 	    extract_char(ch);
+-	    fclose(fp);
+ 	    continue;
+ 	}
+ 	else if(status)
+@@ -2043,7 +2068,7 @@ struct char_data* ReadPlayer(PlayerDir* pd, int flags)
+ 	}
+ 	else if(str_cmp(GET_IDENT(ch), dir->d_name))
+ 	{
+-	    sprintf(mesg, "%s: file contains wrong player (%s)", buf,
++	    snprintf(mesg, sizeof(mesg), "%s: file contains wrong player (%s)", buf,
+ 		    GET_IDENT(ch));
+ 	    log_msg(mesg);
+ 	    extract_char(ch);
+@@ -2332,10 +2357,17 @@ int map_add_object(object_map* map, struct obj_data* obj)
+ 
+ void map_add_ident(object_map* map, int index, struct obj_data* obj)
+ {
++    int old = map->max;
++
++    if(index <= 0)		/* they count from 1: a damaged save */
++	return;
++
+     if(index >= map->max)
+     {
+ 	map->max = index + MAX_OBJ_SAVE;
+ 	RECREATE(map->objects, struct obj_data*, map->max);
++	memset(map->objects + old, 0,
++	       (map->max - old) * sizeof(struct obj_data*));
+     }
+ 
+     map->objects[index] = obj;
+@@ -2346,7 +2378,7 @@ void map_add_ident(object_map* map, int index, struct obj_data* obj)
+ 
+ struct obj_data* map_map_ident(object_map* map, int index)
+ {
+-    if(index >= map->count)
++    if(index <= 0 || index > map->count)
+ 	return 0;
+ 
+     return map->objects[index];
+@@ -2381,7 +2413,7 @@ struct obj_data* object_from_data(struct char_data* ch, struct obj_data* tmpl)
+     obj->obj_flags.type_flag = tmpl->obj_flags.type_flag;
+     array_insert(&object_list, obj);
+     if(ch) {
+-      sprintf(buf, "%s: Made %s from whole cloth!",
++      snprintf(buf, sizeof(buf), "%s: Made %s from whole cloth!",
+ 	      GET_IDENT(ch), OBJ_NAME(obj));
+       log_msg(buf);
+     }
+diff --git a/src/handler.c b/src/handler.c
+index e29d3ab..3e922c4 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -494,7 +494,8 @@ void affect_modify(struct char_data *ch, byte loc, long mod,
+ 	default:
+ 	    {
+ 		char buf[256];
+-		sprintf(buf, "bad apply: %s: %d", GET_NAME(ch), loc);
++		snprintf(buf, sizeof(buf), "bad apply: %s: %d",
++			 GET_NAME(ch), loc);
+ 		log_msg(buf);
+ 	    }
+ 	    break;

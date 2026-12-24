@@ -123,7 +123,7 @@ diff --git a/src/handler.c b/src/handler.c
 index 483ce11..bff929a 100755
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -847,6 +847,8 @@ void extract_char(struct char_data *ch)
+@@ -848,6 +848,8 @@ void extract_char(struct char_data *ch)
      if (ch->followers || ch->master)
  	die_follower(ch);
  

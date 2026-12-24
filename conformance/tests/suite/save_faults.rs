@@ -1,8 +1,11 @@
-//! What the C++ server lost or broke with the saves of players: patches 0096 to 0099.
+//! What the C++ server lost or broke with the saves of players: patches 0096 and 0097.
 
 use std::fs;
 
-use conformance::playable::{PASSWORD, character, named};
+use conformance::compile::Build;
+use conformance::playable::{PASSWORD, character, item, named, plain_character};
+use conformance::save::{Affect, Object, Save};
+use conformance::saved::Server;
 use conformance::server::World;
 use ephyra::Source;
 
@@ -51,4 +54,92 @@ fn unalias_leaves_the_others() {
         );
         assert!(exact, "without {gone}");
     }
+}
+
+/// What only a damaged file has: each of these ended the server, wrote into other memory, or lost
+/// the item.
+#[test]
+fn a_damaged_save_does_no_harm() {
+    let world = World::new("faults");
+    let mut server = Server::start(&world, Build::Normal);
+    let mut login = |change: &dyn Fn(&mut Save)| {
+        let mut save = plain_character("propone");
+        save.aliases = vec![(b"one".to_vec(), b"look".to_vec())];
+        change(&mut save);
+        fs::write(world.save_path("propone"), save.encode()).unwrap();
+        let said = server.login("propone").unwrap();
+        let told = |line: &String| line.starts_with("item") || line.starts_with("alias");
+        said.into_iter()
+            .filter(told)
+            .collect::<Vec<_>>()
+            .join(", ")
+            .replace('\t', " ")
+    };
+    let of_place = |ident, owner, position| Object {
+        ident,
+        owner,
+        ..item(1, position)
+    };
+
+    // The number that an item has in the file.
+    for ident in [-5, -30_000] {
+        let one = login(&|save| save.objects = vec![of_place(ident, 0, -1)]);
+        assert_eq!(one, "alias one, item 0 carried", "{ident}");
+    }
+    let itself = login(&|save| save.objects = vec![of_place(9, 0, -1), of_place(3, 3, -1)]);
+    assert_eq!(itself, "alias one, item 0 carried, item 1 carried");
+    let highest = login(&|save| save.objects = vec![of_place(5, 0, -1), of_place(3, 5, -1)]);
+    assert_eq!(highest, "alias one, item 0 carried, item 1 in 0");
+    let gap = vec![
+        of_place(1, 0, -1),
+        of_place(3_000, 0, -1),
+        of_place(3_001, 2_500, -1),
+    ];
+    let gap = login(&|save| save.objects = gap.clone());
+    assert_eq!(
+        gap,
+        "alias one, item 0 carried, item 1 carried, item 2 carried"
+    );
+
+    // The place where it is worn.
+    for position in [-9, 19, 100, 30_000] {
+        let one = login(&|save| save.objects = vec![of_place(1, 0, position)]);
+        assert_eq!(one, "alias one, item 0 carried", "{position}");
+    }
+    let twice = login(&|save| save.objects = vec![item(1, 5), item(2, 5)]);
+    assert_eq!(twice, "alias one, item 0 worn 5, item 1 carried");
+
+    // Texts that are too long, and one that is missing.
+    login(&|save| save.title = vec![b'x'; 60_000]);
+    login(&|save| {
+        save.objects = vec![item(1, -1)];
+        (save.objects[0].vnum, save.objects[0].name) = (-1, vec![b'x'; 4_000]);
+    });
+    let none = login(&|save| save.aliases.push((b"two".to_vec(), Vec::new())));
+    assert_eq!(none, "alias one");
+
+    // The name that others see goes into a line of the log, if an effect changes nothing known.
+    let shown = login(&|save| {
+        save.short_descr = vec![b'x'; 250];
+        save.affects = vec![Affect {
+            kind: 7,
+            duration: 3,
+            modifier: 1,
+            location: 200,
+            bitvector: 0,
+        }];
+    });
+    assert_eq!(shown, "alias one");
+    drop(server);
+    world.delete();
+}
+
+/// The server closed it twice, which ended it at the start.
+#[test]
+fn a_file_that_is_no_save_does_not_stop_the_start() {
+    let world = World::new("faults");
+    fs::write(world.save_path("propbad"), b"not a save").unwrap();
+    let server = world.start();
+    server.stop();
+    world.delete();
 }

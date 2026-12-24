@@ -150,7 +150,7 @@ pub fn character(g: &mut Source) -> Save {
         .map(|i| {
             let mut pattern = word(g, 10);
             pattern.extend(i.to_string().bytes());
-            (pattern, words(g, 100))
+            (pattern, [word(g, 1), words(g, 99)].concat())
         })
         .collect();
     s
@@ -219,4 +219,42 @@ pub fn named(mut save: Save, name: &str) -> Save {
     save.name = title.clone();
     save.short_descr = title;
     save
+}
+
+/// A mortal without anything, at level 20 in every class.
+pub fn plain_character(name: &str) -> Save {
+    let mut save = named(character(&mut Source::new(1, 30)), name);
+    save.objects.clear();
+    save.affects.clear();
+    save.skills.clear();
+    save.level = [20; 16];
+    save.max_level = [20; 16];
+    save.trust = 0;
+    save
+}
+
+/// A piece of armor that can also be held.
+pub fn item(number: i16, position: i16) -> Object {
+    Object {
+        vnum: 3_001,
+        type_flag: 9,
+        wear_flags: 1 | 8_192 | 16_384,
+        value: [10, 0, 0, 0],
+        extra_flags: 0,
+        weight: 1,
+        timer: 0,
+        cost_per_day: 1,
+        level: 1,
+        durability: 1,
+        encumbrance: 0,
+        no_loot: 0,
+        name: b"thing".to_vec(),
+        short: format!("thing {number}").into_bytes(),
+        description: b"A thing lies here.".to_vec(),
+        action: Vec::new(),
+        position,
+        owner: 0,
+        ident: number,
+        affects: Default::default(),
+    }
 }

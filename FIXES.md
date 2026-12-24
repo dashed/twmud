@@ -101,6 +101,7 @@ so whether there were any is not known.
 | On a system without a list of network services, such as a small container image, the server crashed at every start. | It uses the standard port. | [0069](compat/0069-ident-service.patch) |
 | Very long texts, or items with more than five effects, in the world files were written past the end of their space. | They are cut to fit, or the server stops with a message, as it already did for texts that are too long. | [0044](compat/0044-fread-string-room.patch), [0045](compat/0045-ss-fread-room.patch), [0046](compat/0046-object-affect-count.patch) |
 | A god could not load the receptionist 10210, whose record has a space behind the `~` that ends a text: "Internal Errors Occured". | A `~` with space behind it ends a text of a monster or an item, as it does for a room. | [0086](compat/0086-space-behind-tilde.patch) |
+| Other damage in a save ended the server or wrote into other memory when the character logged in, and some of it at the start: a text that is too long, an item worn where nothing can be worn, or one whose number in the file is below 0. An item in itself hung the server. Of two items worn at the same place one was lost, and what it did for its wearer stayed. A file in `players.d` that is no save at all kept the server from starting. | Such a text is cut, such an item is carried, and such a file is passed over. | [0097](compat/0097-damaged-save.patch) |
 
 ## Passwords and security
 
