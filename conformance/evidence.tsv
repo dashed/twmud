@@ -83,9 +83,11 @@ saves	live	suite	saved::a_character_is_read_exactly	ok	any
 saves	live	suite	saved::a_note_says_where_the_value_is	ok	any
 saves	live	suite	saved::an_error_says_where_the_file_ends	ok	any
 saves	live	suite	saved::any_bytes_are_refused_or_read	ok	any
+saves	live	suite	saved::each_damage_has_its_error	ok	any
 saves	live	suite	saved::each_fault_has_its_note	ok	any
 saves	live	suite	saved::nothing_is_mended_in_silence	ok	any
 saves	live	suite	saved::the_cpp_server_reads_what_we_write	ok	any
+saves	live	suite	saved::the_cpp_server_treats_each_fault_alike	ok	any
 login	model	login	Login.cfg	ok	any
 login	model	login	Original.cfg	invariant(PasswordsStayOutOfLogs)	any
 login	model	login	BrokenMasterPassword.cfg	invariant(PlayersProvedIt)	any

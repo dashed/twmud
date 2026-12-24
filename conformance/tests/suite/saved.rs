@@ -8,7 +8,7 @@ use conformance::save::{Field, Role, Save, saves};
 use conformance::saved::{Server, plain};
 use conformance::server::World;
 use ephyra::{BoxGen, Config, GenExt, cover, gens};
-use game::save::{At, Change, Note, Problem, Section};
+use game::save::{At, Change, LONGEST, Note, Problem, Section};
 
 use crate::reaches;
 
@@ -204,9 +204,10 @@ fn a_note_says_where_the_value_is() {
     });
 }
 
-/// Each kind of fault has its own note, and there is no other beside it.
-#[test]
-fn each_fault_has_its_note() {
+type Said = (Section, Option<usize>, &'static str, Change);
+
+/// A file with each kind of fault that is mended, and what is said of it.
+fn mended() -> Vec<(Vec<u8>, Said)> {
     let mut save = plain_character(NAME);
     save.talks = vec![0; 21];
     save.skills = vec![(20, 1), (30, 0)];
@@ -225,9 +226,9 @@ fn each_fault_has_its_note() {
         change(&mut other);
         other.encode()
     };
-    let long = [save.encode(), vec![7; 3]].concat();
+    let longer = [save.encode(), vec![7]].concat();
     let (character, items, aliases) = (Section::Character, Section::Items, Section::Aliases);
-    let cases = [
+    vec![
         (
             other(&|save| save.talks[20] = 1),
             (character, None, "tongues", Change::NoTongue),
@@ -272,20 +273,63 @@ fn each_fault_has_its_note() {
             other(&|save| save.aliases = vec![save.aliases[0].clone(); 22]),
             (aliases, None, "count", Change::LeftOut { count: 2 }),
         ),
-        (long, (aliases, None, "", Change::NotRead { bytes: 3 })),
+        (longer, (aliases, None, "", Change::NotRead { bytes: 1 })),
+        (
+            with("object count", &(-2_i16).to_le_bytes()),
+            (items, None, "count", Change::LeftOut { count: 65_534 }),
+        ),
         (
             with("object ident", &7_i16.to_le_bytes()),
             (items, None, "", Change::Unusual),
         ),
-    ];
-    for (file, expected) in cases {
+    ]
+}
+
+/// Each kind of fault has its own note, and there is no other beside it.
+#[test]
+fn each_fault_has_its_note() {
+    for (file, expected) in mended() {
         let notes = game::save::read(&file).unwrap().notes;
         let said = |note: &Note| (note.at.section, note.at.nth, note.at.field, note.change);
-        // What is left out is also not read.
         let first = notes.first().map(said);
         assert_eq!(first, Some(expected), "{notes:?}");
+        // What is left out is also not read.
         let more = matches!(expected.3, Change::LeftOut { .. });
         assert!(more || notes.len() == 1, "{notes:?}");
+    }
+}
+
+/// A file that is refused for each kind of damage, and what is said of it.
+fn refused() -> Vec<(Vec<u8>, (&'static str, Problem))> {
+    let file = plain_character(NAME).encode();
+    let with = |at: usize, number: i32| {
+        let mut other = file.clone();
+        other[at..at + 4].copy_from_slice(&number.to_le_bytes());
+        other
+    };
+    let mut all = vec![
+        (with(0, 0x1badc0df), ("magic", Problem::NotASave)),
+        (with(8, -1), ("character", Problem::BelowNone(-1))),
+        (with(12, -1), ("items", Problem::BelowNone(-1))),
+        (
+            with(16, i32::MIN),
+            ("aliases", Problem::BelowNone(i32::MIN)),
+        ),
+        // How many tongues there are is the first number of a character.
+        (with(20, -1), ("tongues", Problem::BelowNone(-1))),
+        (file[..19].to_vec(), ("aliases", Problem::Ends)),
+        (vec![0; LONGEST + 1], ("", Problem::TooLong)),
+    ];
+    let versions = (-1..=40).chain([i32::MIN, i32::MAX]).filter(|v| *v != 33);
+    all.extend(versions.map(|v| (with(4, v), ("version", Problem::Version(v)))));
+    all
+}
+
+#[test]
+fn each_damage_has_its_error() {
+    for (file, expected) in refused() {
+        let damage = game::save::read(&file).unwrap_err();
+        assert_eq!((damage.at.field, damage.problem), expected, "{damage}");
     }
 }
 
@@ -321,45 +365,68 @@ pub(crate) const NAME: &str = "propsaved";
 /// Room and time of the saves here.
 pub(crate) const LEFT: (i32, i32) = (3001, 1_900_000_000);
 
-/// The C++ server reads a damaged file and the mended one alike, or refuses it as we do. What it
-/// writes of either is exact for us.
+/// The C++ server reads a file and the mended one alike, or refuses it as we do. What it writes of
+/// either is exact for us. Says how it went.
+fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
+    let mut login = |file: &[u8]| {
+        fs::write(world.save_path(NAME), file).unwrap();
+        server.login(NAME).unwrap()
+    };
+    let there = login(file);
+    let refused = there[0].starts_with("refused");
+    let reading = match game::save::read(file) {
+        Ok(reading) => reading,
+        Err(damage) => {
+            // It still reads the saves of its own past, and does not look how long a file is.
+            let old = matches!(damage.problem, Problem::Version(..=32));
+            assert!(refused || old, "{damage}");
+            return "refused";
+        }
+    };
+    let name = reading.save.character.names.name.as_bytes();
+    if !name.eq_ignore_ascii_case(NAME.as_bytes()) {
+        assert!(refused, "the name is damaged");
+        return "another name";
+    }
+    assert!(!refused, "{:?}", reading.notes);
+    let mended = login(&game::save::write(&reading.save).unwrap());
+    assert_eq!(there, mended, "{:?}", reading.notes);
+
+    server.save(LEFT.0, LEFT.1).unwrap();
+    let written = fs::read(world.save_path(NAME)).unwrap();
+    let written = game::save::read(&written).unwrap();
+    assert!(written.is_exact(), "{:?}", written.notes);
+    if reading.is_exact() {
+        "exact"
+    } else {
+        "mended"
+    }
+}
+
 #[test]
 fn the_cpp_server_reads_what_we_write() {
     let world = World::new("saved");
     let mut server = Server::start(&world, Build::Normal);
-    let outcomes = ["refused", "exact", "mended", "written"];
+    let outcomes = ["refused", "exact", "mended"];
     reaches(&outcomes, 400, damaged(), |(save, change)| {
         let file = damage(&named(save, NAME), change);
-        let mut login = |file: &[u8]| {
-            fs::write(world.save_path(NAME), file).unwrap();
-            server.login(NAME).unwrap()
-        };
-        let there = login(&file);
-        let refused = there[0].starts_with("refused");
-        let reading = match game::save::read(&file) {
-            Ok(reading) => reading,
-            Err(damage) => {
-                let old = matches!(damage.problem, Problem::Version(0..=32));
-                assert!(refused || old, "{damage}");
-                return cover(true, "refused");
-            }
-        };
-        let name = reading.save.character.names.name.as_bytes();
-        if !name.eq_ignore_ascii_case(NAME.as_bytes()) {
-            return assert!(refused, "the name is damaged");
-        }
-        assert!(!refused, "{:?}", reading.notes);
-        cover(reading.is_exact(), "exact");
-        cover(!reading.is_exact(), "mended");
-        let mended = login(&game::save::write(&reading.save).unwrap());
-        assert_eq!(there, mended, "{:?}", reading.notes);
-
-        server.save(LEFT.0, LEFT.1).unwrap();
-        let written = fs::read(world.save_path(NAME)).unwrap();
-        let written = game::save::read(&written).unwrap();
-        assert!(written.is_exact(), "{:?}", written.notes);
-        cover(true, "written");
+        cover(true, both_read(&world, &mut server, &file));
     });
+    drop(server);
+    world.delete();
+}
+
+/// Those that random files hardly ever have.
+#[test]
+fn the_cpp_server_treats_each_fault_alike() {
+    let world = World::new("saved");
+    let mut server = Server::start(&world, Build::Normal);
+    for (file, said) in mended() {
+        assert_eq!(both_read(&world, &mut server, &file), "mended", "{said:?}");
+    }
+    for (file, said) in refused() {
+        assert_eq!(both_read(&world, &mut server, &file), "refused", "{said:?}");
+    }
     drop(server);
     world.delete();
 }
