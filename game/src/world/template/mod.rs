@@ -117,7 +117,8 @@ impl Definitions {
     }
 
     /// How many of a kind the commands of the zones allow at most, or -1: what the server puts
-    /// into its tables when it starts (`renum_zone_table` in db.world.c).
+    /// into its tables when it starts (`renum_zone_table` in db.world.c). It is that of the entry that
+    /// is found by this number. Any other with the same number is nowhere in the game.
     pub fn limit(&self, kind: Target) -> i32 {
         let commands = self.zones.iter().flat_map(|zone| &zone.commands);
         let limits = commands.filter_map(|command| command.action.limits());
