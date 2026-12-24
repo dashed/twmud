@@ -344,7 +344,8 @@ static void print_timers(void)
                 printf("monster %d\n", mob_index[((mob_event_t*)event)->mob->nr].virt);
             else if (event->proc == (event_func)obj_sound_timer)
                 printf("item %d\n", obj_index[((object_event*)event)->object->item_number].virt);
-            else printf("zone %s\n", event->tag);
+            else if (event->proc == (event_func)zone_update_proc) printf("zone %s\n", event->tag);
+            else printf("of another part: %s\n", event->tag); /* a river, a teleport */
         } END_ITER(iter);
     }
 }
