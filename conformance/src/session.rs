@@ -275,7 +275,13 @@ impl Game {
 
     /// The server is gone at once, and one like it starts with the saves that there are.
     pub fn crash(&mut self) {
-        self.process.kill().unwrap();
+        self.crash_by(libc::SIGKILL);
+    }
+
+    /// The same by another signal, for which the server may have an answer: it makes a crash save.
+    pub fn crash_by(&mut self, signal: i32) {
+        // SAFETY: plain kill(2) on our own child, which has not been waited for.
+        unsafe { libc::kill(self.process.id().cast_signed(), signal) };
         self.process.wait().unwrap();
         (self.process, self.requests, self.answers) = Game::launch(&self.program, &self.world);
         assert_eq!(self.answer(), ["ready"]);

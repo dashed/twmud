@@ -1,11 +1,14 @@
 //! Players in the shape of a monster, and gods in one that they have borrowed: in the whole C++
 //! server, and for the scenes of other tests.
 
+use std::fs;
+
 use conformance::compile::Build;
 use conformance::effects::rust::somebody;
 use conformance::land::Character;
 use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use conformance::places::{Lowest, MONSTER, definitions};
+use conformance::save::Save;
 use conformance::session::{Body, Game, hex, login, state};
 use conformance::world::NOW;
 use ephyra::Source;
@@ -271,6 +274,49 @@ fn a_borrowed_monster_ends_without_the_god() {
     let body = play.body(OTHER).expect("still in the game");
     assert_eq!(body.room, i64::from(ROOM));
     play.end();
+}
+
+/// The save of somebody who has the shape of a wolf is the one that they would have in their own body,
+/// byte for byte, also when the server crashes. So is that of a god who is in a horse then.
+#[test]
+fn a_save_in_another_body_is_the_same() {
+    /// A bottle and a sword.
+    const THINGS: [u32; 2] = [3001, 3022];
+    for is_shape in [true, false] {
+        let mut play = Play::new(if is_shape { 0 } else { 5 });
+        play.see(&format!("set {OTHER} gold 777"));
+        for thing in THINGS {
+            play.see(&format!("give {OTHER} {thing}"));
+        }
+        // The first time costs mana, and all that they wore is in their hands then. They keep the rest.
+        play.see(&format!("shape {OTHER} {WOLF}"));
+        play.does(OTHER, "return");
+        play.does(OTHER, "save");
+        let file = play.0.lib().join("players.d/m").join(OTHER);
+        let before = fs::read(&file).unwrap();
+        if is_shape {
+            play.see(&format!("shape {OTHER} {WOLF}"));
+            play.does(OTHER, "save");
+            assert_same(&fs::read(&file).unwrap(), &before, "a save as a wolf");
+        } else {
+            play.does(GOD, &format!("load mob {HORSE}"));
+            play.does(OTHER, "switch horse");
+        }
+        fs::remove_file(&file).unwrap();
+        // The whole server makes the folder as it starts.
+        let crashes = play.0.lib().join("panic.d");
+        fs::create_dir_all(&crashes).unwrap();
+        play.0.crash_by(libc::SIGSEGV);
+        let kept = crashes.join(OTHER);
+        assert_same(&fs::read(kept).unwrap(), &before, "a crash");
+        play.end();
+    }
+}
+
+fn assert_same(save: &[u8], before: &[u8], what: &str) {
+    let read = |save| Save::decode(save).expect("a whole save");
+    assert_eq!(read(save), read(before), "{what}");
+    assert!(save == before, "{what}: other bytes, and nobody reads them");
 }
 
 /// Of the mage's cat a zone makes one, in this room. Whoever is too weak to shift into its corpse

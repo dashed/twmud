@@ -1,0 +1,75 @@
+A save is of the player, whichever body acts
+
+A player in another shape has two bodies, and so has a god who has switched
+into a monster. When the server stops or crashes it saves everybody who has a
+connection, by the body that has it.
+
+- For a god that is the monster, which is not saved, and nobody asked for the
+  god: what they had done since their last save was lost.
+- A save has the room in which somebody left the game: the number of an inn,
+  or -2 for whoever was not at one. save_char() wrote that number into the
+  body that acts, and write_player() reads it from their own one. That waits
+  in room 3 while they have another shape, so their save said that they rent
+  there. The next login took them for the guest of an inn: they paid rent for
+  less than an hour, were healed as in a bed, and woke up in the temple and
+  not at home.
+
+save_char() goes from a monster to the god in it, and both bodies have the
+number of the room while the save is written. In the same way the address from
+which they play goes to the body that is saved.
+
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -197,9 +197,13 @@
+     char file[256], new_file[256], god_file[256], buf[256], eq_file[256];
+     char *name;
+     FILE* fp, *eqfp=NULL;
+-    int hit, mana, move, old_room;
++    int hit, mana, move, old_room, own_room;
+     spevent_list *sp;
+     
++    /* a god who acts in a monster is saved, and not the monster */
++    if(!IS_PC(ch) && ch->orig)
++	ch = ch->orig;
++
+     if(!IS_PC(ch))
+ 	return 1;
+     
+@@ -232,6 +236,7 @@
+     mana = GET_MANA(ch);
+     move = GET_MOVE(ch);
+     old_room = ch->in_room;
++    own_room = rch->in_room;
+     
+     if(get_offer)
+     {
+@@ -288,14 +293,15 @@
+     
+     setvbuf(fp, 0, _IOFBF, 8192);
+ 	
+-    ch->in_room = in_room;
++    /* for the timers of spells too, which look at the body that acts */
++    ch->in_room = rch->in_room = in_room;
+ 
+     /* update host information */
+-    if (ch->desc)
++    if (rch->desc)
+     {
+-	if (ch->specials.hostname)
+-	    FREE(ch->specials.hostname);
+-	ch->specials.hostname = strdup(ch->desc->host);
++	if (rch->specials.hostname)
++	    FREE(rch->specials.hostname);
++	rch->specials.hostname = strdup(rch->desc->host);
+     }
+ 
+     //spell events before save
+@@ -352,6 +358,7 @@
+  cleanup:
+ 
+     ch->in_room = old_room;
++    rch->in_room = own_room;
+     
+     if(rch != ch)
+     {
