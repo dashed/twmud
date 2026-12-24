@@ -58,6 +58,7 @@ impl Tables {
                 ["zone", _, top, name] => {
                     tables.zones.push((top.parse().unwrap(), from_hex(name)));
                 }
+                ["room" | "mob" | "object" | "zone", ..] => panic!("{line:?}?"),
                 _ => {}
             }
         }

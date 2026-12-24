@@ -247,6 +247,35 @@ fn a_program_goes_on_when_somebody_has_left() {
         Request::When(1, Event::Gone(3)),
         Request::Fire(Fire::Who("greet2", 3)),
     ];
+    // While a guard greets anna, bert comes, and the same program greets him.
+    let twice = r#">greet_prog(100, me=$t, who=$n) {
+ %name = GetName(who)
+ [
+  say Welcome, $name!
+ ]
+ Log(name)
+ Log(both(who, me))
+ [
+  say $who again
+ ]
+}
+>both(one, other) {
+ return GetName(one) + " and " + GetName(other)
+}
+"#;
+    let itself = vec![
+        Request::Program(Owner::Mob, GUARD, twice.into()),
+        Request::Mob(GUARD, ROOM),
+        anna(),
+        Request::Player {
+            name: "bert",
+            room: ROOM,
+            sex: 1,
+            level: 10,
+        },
+        Request::When(1, Event::Fire(Fire::Who("greet2", 3))),
+        Request::Fire(Fire::Who("greet2", 2)),
+    ];
     let crumbles = r#">wear_prog(100, me=$o, who=$n) {
  DoWith(who) {
   [
@@ -340,6 +369,20 @@ fn a_program_goes_on_when_somebody_has_left() {
             "a program within a program",
             answers,
             &["> say hi", "heard", "4"],
+        ),
+        (
+            "a program within itself",
+            itself,
+            &[
+                "> say Welcome, anna!",
+                "> say Welcome, bert!",
+                "bert",
+                "bert and morgue keeper",
+                "> say bert again",
+                "anna",
+                "anna and morgue keeper",
+                "> say anna again",
+            ],
         ),
         ("an item", loaf, &["bread loaf"]),
         ("whom the first one kills", greeted, &["> say Die, anna!"]),
