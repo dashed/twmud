@@ -1,0 +1,75 @@
+Tell a group something without reading what they read
+
+Who is away from the keyboard is still told things, and whoever tells them
+reads that they are away. gtell does not say that of anybody in the group,
+but it left out only the sentence and not the sending of it. So the speaker
+got what was in the buffer: the line of the one who is away, "Anna tells the
+group 'hello'", with their colours, once for each of them.
+
+Whoever is told something remembers by whom, for reply. The name before that
+was never given back, nor the last one when they left, so each tell took a
+little memory of the server for good.
+
+diff --git a/src/act.comm.c b/src/act.comm.c
+--- a/src/act.comm.c
++++ b/src/act.comm.c
+@@ -3,6 +3,7 @@
+ 
+ #include <stdio.h>
+ #include <string.h>
++#include <stdlib.h>
+ 
+ #include "structs.h"
+ #include "utils.h"
+@@ -118,21 +119,21 @@
+   }
+   send_to_char(buf, vict);
+     
+-  if(IS_AFK(vict))
++  if(groupflag)
++    ;	/* they have read what they told the group */
++  else if(IS_AFK(vict))
+   {
+-    if(!groupflag)
+-      sprintf(buf, "Your message was delivered, but %s is AFK\n\r",
+-	      GET_NAME(vict));
++    sprintf(buf, "Your message was delivered, but %s is AFK\n\r",
++	    GET_NAME(vict));
+     send_to_char(buf, ch);
+   }
+-  else if (IS_SET(ch->specials.flags, PLR_ECHO) && !groupflag) { 
++  else if (IS_SET(ch->specials.flags, PLR_ECHO)) { 
+     sprintf(buf,"You tell %s '%s'\n\r", GET_NAME(vict), message);
+     send_to_char(buf, ch);
+   }
+   if (IS_PC(ch)){
+-    if (vict->reply != NULL){
+-      vict->reply=NULL;
+-    }
++    if (vict->reply)
++      FREE(vict->reply);
+     vict->reply=strdup(GET_IDENT(ch));
+   } 
+ }
+@@ -201,7 +202,7 @@
+     if (!target){
+       sprintf(buf,"Player '%s' seems to have left the game.\n\r",ch->reply);
+       send_to_char(buf,ch);
+-      ch->reply=NULL;
++      FREE(ch->reply);
+       return;
+     }
+ 
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -116,6 +116,9 @@
+     if(ch->specials.hostname)
+ 	FREE(ch->specials.hostname);
+ 
++    if(ch->reply)
++	FREE(ch->reply);
++
+     if(ch->pwd)
+ 	FREE(ch->pwd);
+     if(ch->specials.poofin)
