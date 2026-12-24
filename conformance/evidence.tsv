@@ -236,6 +236,23 @@ life	proof	kani	rules::life::proofs::an_end_comes_once	proved	any
 life	proof	kani	rules::life::proofs::nobody_lies_down_dead_or_stands_wounded	proved	any
 life	proof	kani	rules::life::proofs::an_hour_is_not_healing	proved	any
 life	proof	kani	rules::life::proofs::only_the_dead_rise	proved	any
+life	model	spec/life.spock	any_lives	proved	any
+life	model	spec/life.spock	lives	ok	any
+life	model	spec/life.spock	deaths_end	ok	any
+life	model	spec/life.spock	corpses	ok	any
+life	model	spec/life.spock	arena	ok	any
+life	model	spec/life.spock	bug_dying_like_anybody	invariant(Lives::nothing_comes_twice_of_a_death)	any
+life	model	spec/life.spock	bug_forgets_the_position	invariant(Lives::wounds_show)	any
+life	model	spec/life.spock	bug_leaves_on_the_way	step_property(Lives::a_death_has_an_end)	any
+life	model	spec/life.spock	bug_forgets_the_things	invariant(Lives::things_are_found)	any
+life	model	spec/life.spock	limit_somebody_must_see_to_it	property(Lives::every_death_is_seen_to)	any
+life	live	doc-tests of game	world::live::character::life #1	ok	any
+life	refused	doc-tests of game	world::live::character::life - compile fail #1	ok	any
+life	refused	doc-tests of game	world::live::character::life - compile fail #2	ok	any
+life	refused	doc-tests of game	world::live::character::life - compile fail #3	ok	any
+life	live	suite	life::both_do_what_the_spec_says	ok	any
+life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
+life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any

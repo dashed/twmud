@@ -12,6 +12,7 @@ pub mod fileops;
 pub mod find;
 pub mod inventory;
 pub mod land;
+pub mod life;
 pub mod lockstep;
 pub mod movement;
 pub mod places;

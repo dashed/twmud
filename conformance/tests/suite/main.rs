@@ -24,6 +24,7 @@ mod find;
 mod game;
 mod gmcp;
 mod inventory;
+mod life;
 mod login;
 mod mail;
 mod movement;

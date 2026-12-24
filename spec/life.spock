@@ -1,0 +1,485 @@
+// Who lives, who has died, and what a death leaves behind.
+//
+// Source: damage, DamageEpilog, die, raw_kill, arena_die and make_corpse in src/fight.c and
+// extract_char in src/handler.c, of the patched source; and rules/src/life.rs with
+// game/src/world/live/character/life.rs, where a `Death` is what `dying` is here. Between the blow
+// and the corpse the game asks programs of monsters, items and zones, tells everybody and gives
+// experience, and each of those can hurt, heal or take away the one who dies.
+//
+// Writers of each field:
+//   came, there       come, and whatever ends a life here: see_to and leave
+//   well, up, dying   all changes of hit points: hurt, heal, end and wake
+//   made, with        give, and see_to for what somebody had
+//   inside, corpses   see_to
+//   left              leave
+//   paid              hurt, for whoever killed; and wake, for the next time
+//   again             whatever happens a second time for one death
+//
+// Left out: the hit points themselves, whose sums and bounds are proved for every number in
+// rules/src/life.rs; which position it is (position.spock); how much the killer gets; that a corpse
+// rots; and players who come back, who are somebody else here.
+
+// A proof leaves open how many there are.
+type Body;
+
+type Thing;
+
+type Wound =
+// It leaves them as they are.
+    | Scratch
+    // Not a hit point is left, but more than -11.
+    | Bad
+    | Deadly
+
+type Next =
+// Other things may happen before somebody sees to a death.
+    | Later
+    // Nothing does, as in a room without programs: the corpse comes at once.
+    | Corpse
+    // The same in the arena, where the dead wake, and nobody gets experience.
+    | Arena
+
+const NEXT: Next;
+
+type Mistake =
+    | NoMistake
+    // Whoever is about to be buried can be healed and hurt like everybody else.
+    | DyingLikeAnybody
+    // A wound changes the hit points, and whoever makes it must think of the position.
+    | ForgetsThePosition
+    // Whoever is about to be buried can be taken out of the game.
+    | LeavesOnTheWay
+    // What they had stays with whoever is gone.
+    | ForgetsTheThings
+
+const MISTAKE: Mistake;
+
+struct Lives {
+    came: Set<Body>,
+    there: Set<Body>,
+    // Those who have hit points.
+    well: Set<Body>,
+    // Those who are not down from their wounds.
+    up: Set<Body>,
+    // Those who have died, and nobody has seen to it yet.
+    dying: Set<Body>,
+    // Those who left a corpse, and those who went alive.
+    corpses: Set<Body>,
+    left: Set<Body>,
+    made: Set<Thing>,
+    with: Set<(Thing, Body)>,
+    // What is in whose corpse.
+    inside: Set<(Thing, Body)>,
+    // Those for whose last death somebody got the experience.
+    paid: Set<Body>,
+    // Those who left two corpses, or whose one death was paid twice.
+    again: Set<Body>,
+}
+
+impl Lives {
+    action init() -> Lives {
+        Lives {
+            came: {},
+            there: {},
+            well: {},
+            up: {},
+            dying: {},
+            corpses: {},
+            left: {},
+            made: {},
+            with: {},
+            inside: {},
+            paid: {},
+            again: {},
+        }
+    }
+
+    // Whether a wound or a cure does anything to them.
+    fn is_alive(self, b: Body) -> Bool {
+        b in self.there && (!(b in self.dying) || MISTAKE == DyingLikeAnybody)
+    }
+
+    // The corpse, with all that they had, and they are gone.
+    fn buried(self, b: Body) -> Lives {
+        let had = {(t, c) for t: Thing, c: Body if (t, c) in self.with && c == b};
+        let forgets = MISTAKE == ForgetsTheThings;
+        Lives {
+            ..self,
+            there: self.there - {b},
+            well: self.well - {b},
+            up: self.up - {b},
+            dying: self.dying - {b},
+            corpses: self.corpses | {b},
+            again: if b in self.corpses { self.again | {b} } else { self.again },
+            with: if forgets { self.with } else { self.with - had },
+            inside: if forgets { self.inside } else { self.inside | had },
+        }
+    }
+
+    // They live on, with one hit point.
+    fn awake(self, b: Body) -> Lives {
+        Lives {
+            ..self,
+            well: self.well | {b},
+            up: self.up | {b},
+            dying: self.dying - {b},
+            paid: self.paid - {b},
+        }
+    }
+
+    fn dead(self, b: Body) -> Lives {
+        let dead = Lives {
+            ..self,
+            well: self.well - {b},
+            up: self.up - {b},
+            dying: self.dying | {b},
+        };
+        match NEXT {
+            Later => dead,
+            Corpse => dead.buried(b),
+            Arena => dead.awake(b),
+        }
+    }
+
+    // ---- Steps ----
+
+    action come(self, b: Body) -> Lives {
+        require !(b in self.came);
+        Lives {
+            ..self,
+            came: self.came | {b},
+            there: self.there | {b},
+            well: self.well | {b},
+            up: self.up | {b},
+        }
+    }
+
+    action give(self, t: Thing, b: Body) -> Lives {
+        require !(t in self.made);
+        require b in self.there && !(b in self.dying);
+        Lives {
+            ..self,
+            made: self.made | {t},
+            with: self.with | {(t, b)},
+        }
+    }
+
+    action hurt(self, b: Body, wound: Wound) -> Lives {
+        require self.is_alive(b);
+        match wound {
+            Scratch => self,
+            Bad => Lives {
+                ..self,
+                well: self.well - {b},
+                up: if MISTAKE == ForgetsThePosition { self.up } else { self.up - {b} },
+            },
+            Deadly => if NEXT == Arena {
+                self.dead(b)
+            } else {
+                let paid = Lives {
+                    ..self,
+                    paid: self.paid | {b},
+                    again: if b in self.paid { self.again | {b} } else { self.again },
+                };
+                paid.dead(b)
+            },
+        }
+    }
+
+    // As much as they need to stand up.
+    action heal(self, b: Body) -> Lives {
+        require self.is_alive(b);
+        Lives {
+            ..self,
+            well: self.well | {b},
+            up: self.up | {b},
+        }
+    }
+
+    // A god, the weather, or whoever quits as they lie there. Nobody gets experience for it.
+    action end(self, b: Body) -> Lives {
+        require b in self.there && !(b in self.dying);
+        self.dead(b)
+    }
+
+    // Nobody dies of it. What they had has to go somewhere before.
+    action leave(self, b: Body) -> Lives {
+        require b in self.there;
+        require !(b in self.dying) || MISTAKE == LeavesOnTheWay;
+        require all t: Thing {
+            !((t, b) in self.with)
+        };
+        Lives {
+            ..self,
+            there: self.there - {b},
+            well: self.well - {b},
+            up: self.up - {b},
+            dying: self.dying - {b},
+            left: self.left | {b},
+        }
+    }
+
+    action see_to(self, b: Body) -> Lives {
+        require b in self.dying;
+        self.buried(b)
+    }
+
+    action wake(self, b: Body) -> Lives {
+        require b in self.dying;
+        self.awake(b)
+    }
+
+    // Each of these at once, with all that comes of it.
+    action next(self) -> Lives {
+        any b: Body {
+            self.come(b),
+            self.heal(b),
+            self.end(b),
+            self.leave(b),
+            any wound: Wound {
+                self.hurt(b, wound)
+            },
+            any t: Thing {
+                self.give(t, b)
+            },
+        }
+    }
+
+    // The same, and a death takes its time.
+    action next_later(self) -> Lives {
+        any { self.next(), any b: Body { self.see_to(b), self.wake(b) }, }
+    }
+
+    // ---- What must hold ----
+
+    fn nothing_comes_twice_of_a_death(self) -> Bool {
+        self.again == {}
+    }
+
+    // Everybody who came is there, or has a corpse, or went alive: one of the three.
+    fn everybody_is_somewhere(self) -> Bool {
+        self.came == self.there | self.corpses | self.left
+        && self.there & self.corpses == {}
+        && self.there & self.left == {}
+        && self.corpses & self.left == {}
+    }
+
+    // Whoever is up has hit points, and whoever has them is up.
+    fn wounds_show(self) -> Bool {
+        self.up == self.well
+    }
+
+    // Those who died lie there until somebody sees to it.
+    fn the_dying_lie_there(self) -> Bool {
+        self.dying <= self.there && self.up <= self.there && self.up & self.dying == {}
+    }
+
+    // Only the dead are paid for.
+    fn paid_for_the_dead(self) -> Bool {
+        self.paid <= self.dying | self.corpses
+    }
+
+    // What the game had once is with somebody or in a corpse, and both can be found.
+    fn things_are_found(self) -> Bool {
+        (
+            all t in self.made {
+                exists b: Body {
+                    (t, b) in self.with || (t, b) in self.inside
+                }
+            }
+        )
+        && (
+            all (t, b) in self.with {
+                t in self.made && b in self.there
+            }
+        )
+        && (
+            all (t, b) in self.inside {
+                t in self.made && b in self.corpses
+            }
+        )
+    }
+
+    // Nothing is there twice.
+    fn things_are_there_once(self) -> Bool {
+        all t: Thing,
+        a: Body,
+        b: Body {
+            (t, a) in self.with | self.inside && (t, b) in self.with | self.inside ==> a == b
+        }
+    }
+
+    // A corpse comes of a death, and a death goes on to a corpse or to another life.
+    fn a_death_has_an_end(self, after: Lives) -> Bool {
+        all b: Body {
+            (b in self.dying && !(b in after.dying) ==> b in after.corpses || b in after.up)
+            && (b in after.left && !(b in self.left) ==> !(b in self.dying))
+        }
+    }
+
+    // What the game had once, it has.
+    fn nothing_is_lost(self, after: Lives) -> Bool {
+        self.made <= after.made
+    }
+
+    fn every_death_is_seen_to() -> Temporal {
+        all b: Body {
+            leads_to(fn(s: Lives) { b in s.dying }, fn(s: Lives) { !(b in s.dying) })
+        }
+    }
+}
+
+// Any number of people and things.
+model any_lives {
+    const MISTAKE = NoMistake;
+    const NEXT = Later;
+    init = Lives::init;
+    next = Lives::next_later;
+    inductive = [
+        Lives::nothing_comes_twice_of_a_death,
+        Lives::everybody_is_somewhere,
+        Lives::wounds_show,
+        Lives::the_dying_lie_there,
+        Lives::paid_for_the_dead,
+        Lives::things_are_found,
+        Lives::things_are_there_once,
+    ];
+    step_properties = [
+        Lives::a_death_has_an_end,
+        Lives::nothing_is_lost,
+    ];
+    deadlock = false;
+}
+
+model lives {
+    ..any_lives;
+    type Body = {ann, ben};
+    type Thing = {ring, coin};
+    inductive = [];
+    invariants = [
+        Lives::nothing_comes_twice_of_a_death,
+        Lives::everybody_is_somewhere,
+        Lives::wounds_show,
+        Lives::the_dying_lie_there,
+        Lives::paid_for_the_dead,
+        Lives::things_are_found,
+        Lives::things_are_there_once,
+    ];
+}
+
+// Whoever dies is buried or wakes, if those who hold a death do one of the two at some time.
+model deaths_end {
+    ..lives;
+    invariants = [];
+    step_properties = [];
+    properties = [Lives::every_death_is_seen_to];
+    fairness = [
+        all b: Body {
+            weakly_fair(fn(s: Lives) { s.see_to(b) })
+        },
+    ];
+}
+
+// What one request does on both servers.
+model corpses {
+    ..lives;
+    const NEXT = Corpse;
+    next = Lives::next;
+}
+
+model arena {
+    ..corpses;
+    const NEXT = Arena;
+}
+
+// ---- The real servers, driven by spock ----
+//
+// conformance/tests/suite/life.rs runs these. The driver plays each step in the server's own objects
+// (conformance/drive/combat.c), or in game::world, and answers with what is so then. A bad wound
+// leaves none, or -10 to those who had none, and a deadly one -11.
+
+test corpses_cpp {
+    model = corpses;
+    mode = drive;
+    runtime = exec;
+    entry = "life-driver";
+    args = ["--cpp"];
+    seeds = 60;
+    steps = 30;
+}
+
+// A step that the model refuses goes to the Rust world only: the C++ functions leave it to their
+// callers.
+test corpses_rust {
+    ..corpses_cpp;
+    args = ["--rust"];
+    disabled_every = 5;
+}
+
+test arena_cpp {
+    ..corpses_cpp;
+    model = arena;
+    args = ["--cpp", "--arena"];
+}
+
+test arena_rust {
+    ..corpses_rust;
+    model = arena;
+    args = ["--rust", "--arena"];
+}
+
+// Here other things happen between a death and its end too, and do nothing to the dead.
+test lives_rust {
+    ..corpses_rust;
+    model = lives;
+    args = ["--rust", "--later"];
+}
+
+// The Rust world, but a deadly wound is one hit point too small.
+test lives_too_long {
+    ..corpses_cpp;
+    args = ["--too-long"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes, each with the rule that it breaks ----
+
+model bug_dying_like_anybody {
+    ..lives;
+    const MISTAKE = DyingLikeAnybody;
+    invariants = [Lives::nothing_comes_twice_of_a_death];
+    step_properties = [];
+    expect = invariant(Lives::nothing_comes_twice_of_a_death);
+}
+
+model bug_forgets_the_position {
+    ..lives;
+    const MISTAKE = ForgetsThePosition;
+    invariants = [Lives::wounds_show];
+    step_properties = [];
+    expect = invariant(Lives::wounds_show);
+}
+
+model bug_leaves_on_the_way {
+    ..lives;
+    const MISTAKE = LeavesOnTheWay;
+    invariants = [];
+    step_properties = [Lives::a_death_has_an_end];
+    expect = step_property(Lives::a_death_has_an_end);
+}
+
+model bug_forgets_the_things {
+    ..lives;
+    const MISTAKE = ForgetsTheThings;
+    invariants = [Lives::things_are_found];
+    step_properties = [];
+    expect = invariant(Lives::things_are_found);
+}
+
+// A `Death` that is dropped is a body that lies there for ever: the compiler warns, and
+// `World::check` finds it.
+model limit_somebody_must_see_to_it {
+    ..deaths_end;
+    fairness = [];
+    expect = property(Lives::every_death_is_seen_to);
+}
