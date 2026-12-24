@@ -1,0 +1,58 @@
+Let "affects" begin with an empty text.
+
+The names of the first kind of flags are written into a text, and those of
+the second kind (such as haste, and the shields against acid or cold) added
+to it. The text was one for everybody and was never emptied: the names of
+the first kind overwrote it. So whoever had only flags of the second kind
+read those behind what the one before them had read: the flags of somebody
+else. And the text grew. With haste alone, "affects" ended the server after
+409 times, and with eight flags after 58.
+
+The text is a new one each time now, with room for all flags of both kinds.
+
+An effect of a spell that the server does not know ended it here, too. Such
+an effect is shown with its number, as elsewhere.
+
+When a god looked at the effects of somebody who had none, that player
+read "You have nothing affecting you at this time." and the god nothing.
+The god reads it now.
+
+This was the only text of its kind that something is added to without being
+emptied first: "static char" in all of src/, and the texts outside of
+functions in comm.c, db.mobile.c, guilds.c and utility.c.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4542,8 +4542,10 @@
+ 
+ void show_affect(struct char_data *ch, struct char_data *to)
+ {
+-  static char buf[MAX_STRING_LENGTH];
+-  char buf2[MAX_STRING_LENGTH] = "";
++  /* each has room for the names of all flags of its kind */
++  char buf[MAX_STRING_LENGTH] = "";
++  char buf2[MAX_INPUT_LENGTH] = "";
++  struct spell_info *spell;
+   struct affected_type *aff;
+   int type;
+ 
+@@ -4568,7 +4570,8 @@
+     {
+       if(aff->type != type)
+       {
+-        if (IS_SET(spell_by_number(aff->type)->targets, TAR_SKILL))
++        spell = spell_by_number(aff->type);
++        if (spell && IS_SET(spell->targets, TAR_SKILL))
+           sprintf(buf, "Skill : '%s'\n\r", spell_name(aff->type));
+         else
+           sprintf(buf, "Spell : '%s'\n\r", spell_name(aff->type));
+@@ -4578,7 +4581,7 @@
+     }
+   }
+   else
+-   send_to_char_formatted("$CGYou have nothing affecting you at this time.$CN\n\r", ch);
++   send_to_char_formatted("$CGYou have nothing affecting you at this time.$CN\n\r", to);
+ }
+ 
+ 
