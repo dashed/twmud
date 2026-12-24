@@ -238,7 +238,7 @@ impl Rust {
 
     /// They are somebody else now, who has these flags and nothing else.
     fn begin_as(&mut self, own_flags: Flags, is_monster: bool) {
-        assert_eq!(self.effects().iter().count(), 0);
+        assert_eq!(self.effects().list().len(), 0);
         self.is_monster = is_monster;
         let mut left = self.leave();
         left.own_flags = own_flags;
@@ -257,14 +257,14 @@ impl Rust {
             worn,
             own: *causes.own(),
             own_flags: causes.own_flags(),
-            effects: causes.effects().kept().collect(),
+            effects: causes.effects().kept(),
             who: who.into(),
         }
     }
 
     /// The same one as a new character, after so many seconds: a login, or the 1 of the menu.
     pub fn enter(&mut self, left: Left, away: i64) {
-        let mut effects = Effects::of_save(left.effects);
+        let mut effects = Effects::of_save(&left.effects);
         effects.was_away(away);
         self.who = self.world.enter_player(Newcomer {
             causes: Causes::new(left.own, left.own_flags, effects),
@@ -278,7 +278,7 @@ impl Rust {
         }
         self.goes_to(self.who, HERE);
         // From the oldest on, as they came.
-        let ids: Vec<_> = self.effects().iter().map(|(id, _)| id).collect();
+        let ids: Vec<_> = self.effects().list().iter().map(|(id, _)| *id).collect();
         ids.into_iter().rev().for_each(|id| self.wait(id));
     }
 
@@ -308,7 +308,7 @@ impl Rust {
     /// Everything that changes something now.
     pub fn changes(&self) -> Vec<Change> {
         let worn = self.world.worn_changes(self.who);
-        self.effects().changes().chain(worn).collect()
+        self.effects().changes(&worn)
     }
 
     pub fn flags(&self) -> Flags {
@@ -339,8 +339,8 @@ impl Rust {
 
     /// The flags that something gives which goes away at some time, or that are their own.
     pub fn given(&self) -> Flags {
-        let flags = self.changes().into_iter().map(Change::flags);
-        flags.fold(self.character().causes().own_flags(), Flags::with)
+        let own = self.character().causes().own_flags();
+        own.with_all(&self.changes())
     }
 
     fn says(&mut self, line: &str) {
@@ -375,9 +375,9 @@ impl Rust {
 
     /// Ends those, and each only once.
     fn end(&mut self, ends: impl Fn(EffectId, &Effect) -> bool) {
-        let ids = self.effects().iter();
+        let ids = self.effects().list().iter();
         let ids = ids.filter(|(id, effect)| ends(*id, effect));
-        let ids: Vec<_> = ids.map(|(id, _)| id).collect();
+        let ids: Vec<_> = ids.map(|(id, _)| *id).collect();
         let mut effects = self.effects_mut();
         for id in ids {
             assert!(effects.end(id));
@@ -387,7 +387,7 @@ impl Rust {
 
     /// Whether a saving throw against this kind of thing succeeds, with these changes:
     /// `ImpSaveSpell`.
-    fn saves(&self, which: usize, bonus: i32, changes: Vec<Change>) -> bool {
+    fn saves(&self, which: usize, bonus: i32, changes: &[Change]) -> bool {
         let own = self.character().causes().own();
         let seen = own.changed(changes).saving_throws[[0, 4][which]];
         self.lucky && (i32::from(seen) - bonus + self.throws[which]).max(1) < 20
@@ -398,7 +398,7 @@ impl Rust {
         let now = self
             .world
             .effect_is_due(who, id, |_, effect| match effect.lasts {
-                Lasts::Rounds => this.saves(0, effect.bonus, this.changes()),
+                Lasts::Rounds => this.saves(0, effect.bonus, &this.changes()),
                 // `NewSkillSave` does the opposite of what luck does to a saving throw.
                 Lasts::Hours | Lasts::Mana { .. } => !this.lucky,
             });
@@ -544,14 +544,15 @@ impl Rust {
                 self.world.stop_following(self.who);
             }
             Step::End(place) => {
-                let (id, _) = self.effects().iter().nth(*place).expect("so many");
+                let (id, _) = self.effects().list()[*place];
                 self.end(|other, _| other == id);
             }
             Step::EndAllOf(of) => {
                 let mut ours = self.effects().clone();
                 ours.end_all_of(*of);
                 self.end(|_, effect| effect.of == *of);
-                assert_eq!(&ours, self.effects());
+                // As text, which has all that is in them. They cannot be compared.
+                assert_eq!(format!("{ours:?}"), format!("{:?}", self.effects()));
             }
             Step::EndAll => {
                 self.end(|_, _| true);
@@ -582,10 +583,9 @@ impl Rust {
                 // more for the next throw.
                 let before = self.clone();
                 let worn = self.world.worn_changes(self.who);
-                let dispelled = self.effects_mut().dispel(|effects| {
-                    let now = effects.changes().chain(worn.iter().copied());
-                    *level < 10 && before.saves(1, -2, now.collect())
-                });
+                let dispelled = self
+                    .effects_mut()
+                    .dispel(|effects| *level < 10 && before.saves(1, -2, &effects.changes(&worn)));
                 for text in &dispelled.texts {
                     self.says(text);
                 }
@@ -617,7 +617,11 @@ impl Rust {
     /// The same as [`State`] has of the C++ server, but for the numbers and flags, which are
     /// [`Rust::numbers`] and [`Rust::flags`].
     pub fn listing(&self) -> (&str, i64, Vec<Listed>) {
-        let effects = self.effects().iter().map(|(id, e)| self.listed(id, e));
+        let effects = self
+            .effects()
+            .list()
+            .iter()
+            .map(|(id, e)| self.listed(*id, e));
         let mana = self.mana_of_the_other();
         (&self.text, mana.into(), effects.collect())
     }
@@ -631,7 +635,7 @@ impl Rust {
     pub fn numbers(&self) -> (Numbers, Vec<(usize, u8)>) {
         let changes = self.changes();
         let skills = (0..490)
-            .map(|number| (number, skill(number, 0, changes.iter().copied())))
+            .map(|number| (number, skill(number, 0, &changes)))
             .filter(|(_, learned)| *learned != 0);
         let skills = skills.collect();
         (

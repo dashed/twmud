@@ -3,7 +3,7 @@
 // and a skill or a program sets it by hand. An attack or dispel magic takes it away although they
 // are all still there.
 //
-// Source: `Effects::flags` in game/src/effects/mod.rs, which works it out from the causes; and in
+// Source: `Effects::flags` in rules/src/effects/mod.rs, which works it out from the causes; and in
 // the C++ server `affect_modify` and `keep_given_bits` in handler.c, `raw_equip` and `unequip_char`
 // in db.relate.c, and `write_player` in db.player.c, which have the flag and change it. `seen` below
 // is the flag as the C++ server has it, step by step, and what must hold is that it is always what

@@ -226,14 +226,14 @@ fn scene(g: &mut Source, start: &Step) -> Vec<Step> {
 /// ends effects and then looks for flags finds nothing then, and says nothing. So neither is done
 /// to somebody with such a flag: `tables::what_a_skill_set_stays` shows what comes of it.
 fn fitting(step: Step, now: &Rust) -> Option<Step> {
-    let count = now.effects().iter().count();
+    let count = now.effects().list().len();
     match step {
         Step::Wear(place, _) if now.is_worn(place) => Some(Step::Take(place)),
         Step::End(_) if count == 0 => None,
         Step::End(place) => Some(Step::End(place % count)),
         Step::Join(joining, mut new) => {
             // With one that is there, mostly.
-            if let Some((_, other)) = now.effects().iter().next() {
+            if let Some((_, other)) = now.effects().list().first() {
                 (new.of, new.change.on) = (other.of, other.change.on);
                 let of_more = matches!(On::of(new.change.on), On::FlagsOfMore);
                 if of_more || charms(new.change) {
@@ -243,10 +243,7 @@ fn fitting(step: Step, now: &Rust) -> Option<Step> {
             Some(Step::Join(joining, new))
         }
         Step::Attack | Step::Fog | Step::Dispel(_) | Step::Pulses(_) => {
-            let changes = now.effects().changes();
-            let given = changes
-                .map(Change::flags)
-                .fold(Flags::default(), Flags::with);
+            let given = Flags::default().with_all(&now.effects().changes(&[]));
             let alone = given.without(now.by_hand()) == given;
             alone.then_some(step)
         }
@@ -335,7 +332,7 @@ fn each_spell_and_flag_ends_as_there() {
         for end in &ends {
             both(&mut server, &mut rust, &cast);
             both(&mut server, &mut rust, end);
-            ended += usize::from(rust.effects().iter().next().is_none());
+            ended += usize::from(rust.effects().list().is_empty());
             both(&mut server, &mut rust, &Step::EndAll);
             both(&mut server, &mut rust, &Step::Peace);
         }
@@ -430,7 +427,7 @@ fn notes(seen: &mut BTreeSet<&'static str>, before: &Rust, step: &Step, after: &
             seen.insert(outcome);
         }
     };
-    let count = |of: &Rust| of.effects().iter().count();
+    let count = |of: &Rust| of.effects().list().len();
     let (had, has) = (before.flags(), after.flags());
     let fewer = after.changes().len() < before.changes().len();
     let went = before.given().without(after.given());

@@ -4,6 +4,7 @@
 //! for a kind is [`Rolled`](super::super::making::Rolled), and what is drawn for each monster is in
 //! the [`Character`](super::super::live::Character).
 
+pub use rules::flags::Immunity;
 use rules::position::Position;
 
 use super::super::code::{Coded, Sex};
@@ -68,14 +69,6 @@ pub enum HitPoints {
         dice: Dice<i32, i32>,
         most: Option<i32>,
     },
-}
-
-/// What a character resists, what does nothing to it, and what it suffers more from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Immunity {
-    pub resistant: Immunities,
-    pub immune: Immunities,
-    pub susceptible: Immunities,
 }
 
 /// What a monster is heard of.

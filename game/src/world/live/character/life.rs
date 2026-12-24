@@ -72,7 +72,7 @@ pub struct Death {
 
 /// What somebody leaves who died.
 #[must_use = "somebody has to see to each of these"]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Buried {
     /// Their gold is still with them.
     pub character: Character,

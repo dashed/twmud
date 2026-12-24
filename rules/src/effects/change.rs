@@ -1,8 +1,7 @@
 //! What an effect or a worn item changes, by the numbers that the files, the saves and the
 //! server have for it: `affect_modify` in handler.c.
 
-use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
-use crate::world::template::Immunity;
+use crate::flags::{AffectFlags, Immunities, Immunity, MoreAffectFlags};
 
 /// All flags of a character that something can give for a while.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -14,40 +13,61 @@ pub struct Flags {
 }
 
 impl Flags {
-    fn each(
-        self,
-        other: Flags,
-        words: impl Fn(u64, u64) -> u64,
-        kinds: impl Fn(u32, u32) -> u32,
-    ) -> Flags {
-        let kinds = |a: Immunities, b: Immunities| Immunities(kinds(a.0, b.0));
+    pub const NONE: Flags = Flags {
+        affected: AffectFlags(0),
+        more: MoreAffectFlags(0),
+        immunity: Immunity {
+            resistant: Immunities(0),
+            immune: Immunities(0),
+            susceptible: Immunities(0),
+        },
+    };
+
+    #[must_use]
+    pub fn with(self, other: Flags) -> Flags {
         let (mine, its) = (self.immunity, other.immunity);
         Flags {
-            affected: AffectFlags(words(self.affected.0, other.affected.0)),
-            more: MoreAffectFlags(words(self.more.0, other.more.0)),
+            affected: AffectFlags(self.affected.0 | other.affected.0),
+            more: MoreAffectFlags(self.more.0 | other.more.0),
             immunity: Immunity {
-                resistant: kinds(mine.resistant, its.resistant),
-                immune: kinds(mine.immune, its.immune),
-                susceptible: kinds(mine.susceptible, its.susceptible),
+                resistant: Immunities(mine.resistant.0 | its.resistant.0),
+                immune: Immunities(mine.immune.0 | its.immune.0),
+                susceptible: Immunities(mine.susceptible.0 | its.susceptible.0),
             },
         }
     }
 
     #[must_use]
-    pub fn with(self, other: Flags) -> Flags {
-        self.each(other, |a, b| a | b, |a, b| a | b)
+    pub fn without(self, other: Flags) -> Flags {
+        let (mine, its) = (self.immunity, other.immunity);
+        Flags {
+            affected: AffectFlags(self.affected.0 & !other.affected.0),
+            more: MoreAffectFlags(self.more.0 & !other.more.0),
+            immunity: Immunity {
+                resistant: Immunities(mine.resistant.0 & !its.resistant.0),
+                immune: Immunities(mine.immune.0 & !its.immune.0),
+                susceptible: Immunities(mine.susceptible.0 & !its.susceptible.0),
+            },
+        }
     }
 
+    /// These and all that the changes give, in any order.
     #[must_use]
-    pub fn without(self, other: Flags) -> Flags {
-        self.each(other, |a, b| a & !b, |a, b| a & !b)
+    pub fn with_all(self, changes: &[Change]) -> Flags {
+        let mut flags = self;
+        let mut at = 0;
+        while at < changes.len() {
+            flags = flags.with(changes[at].flags());
+            at += 1;
+        }
+        flags
     }
 
     /// Those of the first word, and no other.
     pub fn affected(flags: AffectFlags) -> Flags {
         Flags {
             affected: flags,
-            ..Flags::default()
+            ..Flags::NONE
         }
     }
 
@@ -55,7 +75,7 @@ impl Flags {
     pub fn more(flags: MoreAffectFlags) -> Flags {
         Flags {
             more: flags,
-            ..Flags::default()
+            ..Flags::NONE
         }
     }
 }
@@ -193,29 +213,20 @@ impl On {
 impl Change {
     /// The flags that it gives.
     pub fn flags(self) -> Flags {
-        let kinds = Immunities(self.by as u32);
-        let immunity = |immunity| Flags {
-            immunity,
-            ..Flags::default()
-        };
+        let mut immunity = Flags::NONE.immunity;
         match On::of(self.on) {
-            On::Affected => Flags::affected(AffectFlags(self.by as u64)),
-            On::More => Flags::more(MoreAffectFlags(self.by as u64)),
-            On::FlagsOfMore => Flags::more(MoreAffectFlags(self.flags as u64)),
-            On::Resistant => immunity(Immunity {
-                resistant: kinds,
-                ..Immunity::default()
-            }),
-            On::Immune => immunity(Immunity {
-                immune: kinds,
-                ..Immunity::default()
-            }),
-            On::Susceptible => immunity(Immunity {
-                susceptible: kinds,
-                ..Immunity::default()
-            }),
-            On::Sex => Flags::default(),
-            _ => Flags::affected(AffectFlags(self.flags as u64)),
+            On::Affected => return Flags::affected(AffectFlags(self.by as u64)),
+            On::More => return Flags::more(MoreAffectFlags(self.by as u64)),
+            On::FlagsOfMore => return Flags::more(MoreAffectFlags(self.flags as u64)),
+            On::Sex => return Flags::NONE,
+            On::Resistant => immunity.resistant = Immunities(self.by as u32),
+            On::Immune => immunity.immune = Immunities(self.by as u32),
+            On::Susceptible => immunity.susceptible = Immunities(self.by as u32),
+            _ => return Flags::affected(AffectFlags(self.flags as u64)),
+        }
+        Flags {
+            immunity,
+            ..Flags::NONE
         }
     }
 }

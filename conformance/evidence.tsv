@@ -293,6 +293,8 @@ effects	live	suite	effects::steps::a_strength_that_is_set_counts	ok	any
 effects	live	suite	effects::steps::poison_and_a_trap_wear_off	ok	any
 effects	live	suite	effects::steps::strength_comes_back	ok	any
 effects	live	suite	effects::steps::who_is_neither_stays_so	ok	any
+effects	refused	doc-tests of rules	effects::Effects - compile fail #1	ok	any
+effects	refused	doc-tests of rules	effects::Effects - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #1	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::energy::Energy - compile fail #1	ok	any
@@ -309,11 +311,13 @@ effects	live	suite	effects::tables::each_end_is_read	ok	any
 effects	live	suite	effects::tables::each_flag_has_its_givers	ok	any
 effects	live	suite	effects::tables::each_race_has_its_flags	ok	any
 effects	live	suite	effects::tables::what_a_skill_set_stays	ok	any
-effects	proof	kani	game::effects::proofs::it_ends_after_its_hours	proved	any
-effects	proof	kani	game::effects::proofs::mana_keeps_it_up	proved	any
-effects	proof	kani	game::effects::proofs::an_hour_too_few_is_noticed	refuted	any
-effects	proof	kani	game::effects::proofs::a_day_ends_them_all	proved	any
-effects	proof	kani	game::effects::proofs::a_step_of_strength_has_one_back	proved	any
+effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	any
+effects	proof	kani	rules::effects::proofs::mana_keeps_it_up	proved	any
+effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	any
+effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	any
+effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	any
+effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	any
+effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	any
 effects	model	spec/flags.spock	small	ok	any
 effects	model	spec/flags.spock	any_number	proved	any
 effects	model	spec/flags.spock	without_hands	ok	any

@@ -40,7 +40,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
-| B2 | What effects and items give ends with them | `game::effects` | `effects` | L3 part | L3 part | L5 | 6 |
+| B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L3 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
 | B4 | The date follows from the time alone, so that a restart keeps it | `calendar` | `calendar` | L3 | L5 | L5 | done |
 | B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
@@ -257,12 +257,16 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 ### B1 to B3
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
-- **B2** Numbers and flags are worked out from their causes, which only `live/character/causes.rs`
-  writes; a file in `live/` could still put a whole character in the place of another. Shown:
-  `spec/flags.spock` and `spec/effects.spock`, proved for any number of items and effects; both
-  servers driven by them, and compared after each step of generated histories. To prove of the code
-  itself: the order does not matter, and nothing stays when a cause is gone. In C++ the tests cover
-  what 0062 and the patches after it mended.
+- **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
+  `live/character/causes.rs` writes them and what is somebody's own; a file in `live/` could still put
+  a whole character in the place of another. Closed: writing the effects, the flags or the own numbers
+  from anywhere else; examples that do so do not compile. Shown: `spec/flags.spock` and
+  `spec/effects.spock`, proved for any number of items and effects; both servers driven by them, and
+  compared after each step of generated histories. Kani proves on the code how long an effect lasts,
+  and that two changes give the same flags in either order. To prove of it for any number, under the
+  names that the specs have: `the_flag_has_a_cause`, `whoever_goes_takes_only_their_own` for flags and
+  numbers, `what_has_ended_does_nothing` and `each_effect_counts_once`; and that no order of the
+  changes matters for a number. In C++ the tests cover what 0062 and the patches after it mended.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
 
 ## Order

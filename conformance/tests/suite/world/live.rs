@@ -119,11 +119,13 @@ fn an_old_handle_does_not_find_the_replacement() {
     assert!(second > follower && follower > wolf && another > sword);
 
     // The spell goes on, and takes mana from who cast it.
-    let before = world.character(second).unwrap().clone();
+    // As text, all that somebody is can be compared.
+    let all_of = |world: &World| format!("{:?}", world.character(second).unwrap());
+    let before = all_of(&world);
     world.pay_mana(holders.timer, 1);
-    assert_eq!(world.character(second), Some(&before));
-    assert_eq!(world.character(holders.leader_of[&follower]), None);
-    assert_eq!(world.character(holders.target), None);
+    assert_eq!(all_of(&world), before);
+    assert!(world.character(holders.leader_of[&follower]).is_none());
+    assert!(world.character(holders.target).is_none());
     assert_eq!(world.item(holders.wielded), None);
     // Nobody follows, rides or carries who is gone, or is where they are.
     let town = world.find_room(RoomNumber(1)).unwrap();
@@ -146,7 +148,7 @@ fn an_old_handle_does_not_find_the_replacement() {
         (None, None)
     );
     // Nor does an old handle take away the replacement.
-    assert_eq!(world.remove_character(holders.timer), None);
+    assert!(world.remove_character(holders.timer).is_none());
     assert_eq!(world.remove_item(holders.wielded, Counting::Changes), None);
     assert!(world.character(second).is_some() && world.item(another).is_some());
     fits(&world);
