@@ -40,3 +40,77 @@ fn a_gift_of_nothing_ends_no_server() {
     assert!(read.contains("You carry 0 gold"), "{read:?}");
     game.end();
 }
+
+/// Of ten coins among three, one was gone. Whoever could not carry any more was named to all who came
+/// after them, in the place of what these got. And without a number, what was in the memory was split.
+#[test]
+fn what_does_not_divide_stays_with_whoever_splits() {
+    const MEMBERS: [&str; 3] = ["mirabel", "corvin", "tamsin"];
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let clients = MEMBERS.map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        game.see(&format!("place {name} 373"));
+        client
+    });
+    for follower in &clients[1..] {
+        game.types(*follower, "follow mirabel");
+    }
+    for name in ["mirabel", "corvin", "tamsin"] {
+        game.types(clients[0], &format!("group {name}"));
+    }
+    // What each has, then what is typed, and then what each reads and has.
+    let mut splits = |line: &str, before: [i64; 3]| {
+        for (name, gold) in MEMBERS.iter().zip(before) {
+            game.see(&format!("set {name} gold {gold}"));
+        }
+        game.send(clients[0], line);
+        let seen = game.see("pulse");
+        let read = clients.map(|client| seen.clients[&client].text());
+        let after = clients.map(|client| {
+            let text = game.types(client, "gold").text();
+            let (_, gold) = text.split_once("You carry ").expect("what they carry");
+            gold.split(' ').next().unwrap().parse::<i64>().unwrap()
+        });
+        assert_eq!(
+            after.iter().sum::<i64>(),
+            before.iter().sum::<i64>(),
+            "{line}"
+        );
+        (read, after)
+    };
+
+    let (read, after) = splits("split 10", [10, 0, 0]);
+    assert_eq!(after, [4, 3, 3]);
+    assert!(read[0].contains("You split 10 coins."), "{read:?}");
+    for text in &read[1..] {
+        assert!(
+            text.contains("Mirabel splits 10 coins.\n\rYou receive 3 of them."),
+            "{read:?}"
+        );
+    }
+
+    // Tamsin came last into the group, and is asked first.
+    let (read, after) = splits("split 10", [10, 0, 2_000_000]);
+    assert_eq!(after, [7, 3, 2_000_000]);
+    assert!(
+        read[0].contains("Tamsin can not possibly carry any more coins!"),
+        "{read:?}"
+    );
+    assert!(read[1].contains("You receive 3 of them."), "{read:?}");
+    assert!(
+        read[2].contains("You can not possibly carry any more coins!"),
+        "{read:?}"
+    );
+
+    for line in ["split", "split all", "split -5", "split 11"] {
+        let (read, after) = splits(line, [10, 0, 0]);
+        assert_eq!(after, [10, 0, 0], "{line}");
+        assert!(
+            read[0].contains("You can't split more than you have !"),
+            "{line}: {read:?}"
+        );
+    }
+    game.end();
+}

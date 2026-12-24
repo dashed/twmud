@@ -1,0 +1,82 @@
+Lose no coins when a group splits gold.
+
+Whoever typed "split" gave away the whole amount, and each member got the
+same share of it, rounded down. The rest was gone: of ten coins among three,
+one. Now only what the others get is taken, so whoever splits keeps the rest.
+
+When a member could not carry any more, whoever came after them in the group
+got their share, but read that the member before them could not carry it. The
+two texts are apart now.
+
+"split" without a number took whatever was in the memory for one, and could
+give that away. It answers now as to a number that is too large.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -849,8 +849,8 @@
+ 
+ void do_split(struct char_data *ch, char *argument, int cmd)
+ {
+-  char                buf[MAX_INPUT_LENGTH];
+-  int                 money, members;
++  char                buf[MAX_INPUT_LENGTH], full[MAX_INPUT_LENGTH];
++  int                 money, members, share;
+   struct char_data   *leader;
+   struct follow_type *f;
+ 
+@@ -862,8 +862,7 @@
+     return;
+   }
+ 
+-  sscanf(buf, " %d ", &money);
+-  if(money < 0 || money > GET_GOLD(ch))
++  if(sscanf(buf, " %d ", &money) != 1 || money < 0 || money > GET_GOLD(ch))
+   {
+     send_to_char("You can't split more than you have !\n\r", ch);
+     return;
+@@ -897,16 +896,18 @@
+   sprintf(buf, "You split %d coins.\n\r", money);
+   send_to_char(buf, ch);
+ 
++  share = money/members;
+   sprintf(buf, "%s splits %d coins.\n\rYou receive %d of them.\n\r",
+-	  GET_NAME(ch), money, money/members);
++	  GET_NAME(ch), money, share);
+ 
+-  GET_GOLD(ch) -= money;
++  /* what does not divide stays with whoever splits */
++  GET_GOLD(ch) -= share*members;
+ 
+   /* give every member his share */
+ 
+   if(IS_AFFECTED(leader, AFF_GROUP) && leader->in_room == ch->in_room)
+   {
+-    GET_GOLD(leader) += money/members;
++    GET_GOLD(leader) += share;
+     if(ch != leader)
+       send_to_char(buf, leader);
+   }
+@@ -916,17 +917,16 @@
+     {
+       if((GET_GOLD(f->follower)<2000000) || (TRUST(ch) > TRUST_SAINT) ||
+ 	 (TRUST(f->follower) > TRUST_SAINT)) {
+-        GET_GOLD(f->follower) += money/members;
++        GET_GOLD(f->follower) += share;
+         if(ch != f->follower)
+ 	  send_to_char(buf, f->follower);
+       } else {
+ 	send_to_char("You can not possibly carry any more coins!  Visit a bank.\n\r", f->follower);
+ 
+-	if(ch!=f->follower)
+-	  sprintf(buf,"%s can not possibly carry any more coins!\n\r",
+-		  GET_NAME(f->follower));
+-	send_to_char(buf,ch);
+-	GET_GOLD(ch) += money/members;
++	sprintf(full,"%s can not possibly carry any more coins!\n\r",
++		GET_NAME(f->follower));
++	send_to_char(ch != f->follower ? full : buf,ch);
++	GET_GOLD(ch) += share;
+       }
+     }
+ }
