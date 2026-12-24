@@ -1,0 +1,132 @@
+//! What the map of a player's client may show of a room: `Room.Info` of GMCP, in `gmcp.c`. It is no
+//! more than `look` and `exits` tell. Whether they see the room at all is up to
+//! [`crate::sight::sees_room`]; if not, the map shows nothing.
+//!
+//! The number of a room in a maze is told to gods only, as it would solve the maze.
+
+use std::collections::BTreeSet;
+
+use crate::movement::door_name;
+use crate::sight::{View, can_see_room, is_immortal};
+use crate::world::flags::DoorFlags;
+use crate::world::live::{CharacterId, RoomId, World};
+use crate::world::number::{Direction, RoomNumber};
+use crate::world::template::{Exit, Room};
+
+/// What the map shows of the room that somebody is in, besides its name and its zone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    /// The number of the room, if they may know it.
+    pub number: Option<RoomNumber>,
+    pub exits: Vec<(Direction, ShownExit)>,
+}
+
+/// An exit as the map has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownExit {
+    /// The number of the room behind it, if that may be told.
+    pub to: Option<RoomNumber>,
+    /// What the door is called.
+    pub door: Option<Vec<u8>>,
+    pub closed: bool,
+}
+
+/// What somebody's map shows now, or nothing if they do not see where they are. `mazes` are those of
+/// [`mazes`].
+pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomId>) -> Option<Shown> {
+    if !can_see_room(view, who) {
+        return None;
+    }
+    let world = view.world();
+    let at = world.room_of(who)?;
+    let room = world.room(at)?;
+    let immortal = is_immortal(world.character(who)?, &view.rank(who));
+    let tells = |to: RoomId| immortal || (view.light(to).shows_people() && !mazes.contains(&to));
+    let exit = |exit: &Exit| {
+        let has = |flag| exit.flags.has(flag);
+        let closed = has(DoorFlags::CLOSED);
+        let name = (!exit.keyword.is_empty()).then(|| door_name(exit.keyword.as_bytes()).to_vec());
+        if closed && !immortal {
+            // What `look` in this direction calls closed.
+            let door = name.filter(|name| name != b"secret" && !has(DoorFlags::SECRET))?;
+            return Some(ShownExit {
+                to: None,
+                door: Some(door),
+                closed,
+            });
+        }
+        let door = match name {
+            None if closed => Some(Vec::new()),
+            name => name.filter(|_| closed || has(DoorFlags::ISDOOR)),
+        };
+        let to = world.find_room(exit.to).filter(|to| tells(*to));
+        Some(ShownExit {
+            to: to.map(|_| exit.to),
+            door,
+            closed,
+        })
+    };
+    let exits = room.exits.iter();
+    let exits = exits.filter_map(|(direction, way)| {
+        let way = way.as_ref().filter(|way| way.to != RoomNumber::NOWHERE)?;
+        Some((direction, exit(way)?))
+    });
+    Some(Shown {
+        number: (immortal || !mazes.contains(&at)).then(|| room.number()),
+        exits: exits.collect(),
+    })
+}
+
+/// The rooms of all mazes: `gmcp_boot`. A maze is a group of rooms with the same name and
+/// description that lead into each other, in which some exit does not lead back the opposite way.
+pub fn mazes(world: &World) -> BTreeSet<RoomId> {
+    let rooms: Vec<(RoomId, &Room)> = world.rooms().collect();
+    let place = |to| {
+        rooms
+            .binary_search_by_key(&to, |(_, room)| room.number())
+            .ok()
+    };
+    let look = |i: usize| (&rooms[i].1.name, &rooms[i].1.description);
+    // Each exit of a room that leads to one with the same look, or back to itself.
+    let alike = |i: usize| {
+        let exits = rooms[i].1.exits.iter();
+        let to = exits.filter_map(move |(way, exit)| Some((way, place(exit.as_ref()?.to)?)));
+        to.filter(move |(_, j)| look(*j) == look(i))
+    };
+
+    let mut neighbours = vec![Vec::new(); rooms.len()];
+    for i in 0..rooms.len() {
+        for (_, j) in alike(i) {
+            neighbours[i].push(j);
+            neighbours[j].push(i);
+        }
+    }
+    let mut mazes = BTreeSet::new();
+    let mut seen = vec![false; rooms.len()];
+    for first in 0..rooms.len() {
+        if seen[first] {
+            continue;
+        }
+        seen[first] = true;
+        let mut group = vec![first];
+        let mut next = 0;
+        while let Some(i) = group.get(next).copied() {
+            next += 1;
+            for j in neighbours[i].iter().copied() {
+                if !std::mem::replace(&mut seen[j], true) {
+                    group.push(j);
+                }
+            }
+        }
+        let leads_back = |i: usize| {
+            alike(i).all(|(way, j)| {
+                let back = rooms[j].1.exits[way.opposite()].as_ref();
+                back.is_some_and(|back| back.to == rooms[i].1.number())
+            })
+        };
+        if group.len() > 1 && !group.iter().all(|i| leads_back(*i)) {
+            mazes.extend(group.iter().map(|i| rooms[*i].0));
+        }
+    }
+    mazes
+}

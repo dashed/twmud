@@ -145,6 +145,15 @@ committed; with the patches applied some of them move by a few lines.
   `comm.c`): the server throws the rest away and goes on as if it had been
   sent. Only GMCP messages wait for a client that is slow (patch 0063). In Rust
   all text waits (`game::client`), and the connection ends if it waits too long.
+- **Whoever sneaks can walk in the sky** (`RawMove`, `act.move.c`). The sky
+  above the Neverland (27 rooms from 13467 on) asks for a flag of the second
+  set, "flight", in the first set, where the same bit is that of `sneak`.
+  Nothing in the game gives "flight". The other way in is an item for the
+  sky, and there is one kind, 9402. No exit leads there from the rest of the
+  world, and from four places the sky is the only way out on foot: to mend
+  the test alone would lock people in there.
+- **By day a dark room shows its items but not who is there** (`look`), and
+  camouflage lasts for the first step out of the wilds (`RawMove`).
 - **The month of the Renegade never comes** (`periodic.c:162, 252, 320`):
   characters would heal faster in month 15, and a year has 12.
 - **A giant weighs 255 pounds at most** (`db.player.c:1260`): the six races of

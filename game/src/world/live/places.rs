@@ -15,6 +15,8 @@
 //! `spec/places.spock` and `spec/company.spock` say what must hold, and conformance/ compares this
 //! with them and with the C++ server.
 
+use rules::position::Position;
+
 use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
@@ -176,7 +178,7 @@ pub struct Left {
     pub items: Vec<ItemId>,
     /// They follow nobody now, and are no longer charmed.
     pub followers: Vec<CharacterId>,
-    /// They sit on nothing now, and stand.
+    /// They ride nothing now, and stand if their wounds let them.
     pub rider: Option<CharacterId>,
     /// They fight nobody now, and stand. The newest in the game is first.
     pub attackers: Vec<CharacterId>,
@@ -288,6 +290,10 @@ impl World {
         self.places.riders.first(mount)
     }
 
+    /// Their position stays as it is.
+    ///
+    /// TODO: whoever ports `mount` has them take [`Position::Mounted`] here, so that nobody rides in
+    /// another one: `do_mount` in act.other.c.
     pub fn ride(&mut self, rider: CharacterId, mount: CharacterId) -> Result<(), CannotMount> {
         if self.character(rider).is_none() || self.character(mount).is_none() {
             return Err(CannotMount::Gone);
@@ -302,8 +308,12 @@ impl World {
         put.map(|_| ()).map_err(|Circle| CannotMount::Circle)
     }
 
-    pub fn dismount(&mut self, rider: CharacterId) -> Option<CharacterId> {
-        self.places.riders.take(rider)
+    /// They get off or fall off, and land in this position: `Dismount` in act.other.c. Whoever has
+    /// no hit points left stays as their wounds have them. What they rode, if they did.
+    pub fn dismount(&mut self, rider: CharacterId, lands: Position) -> Option<CharacterId> {
+        let mount = self.places.riders.take(rider)?;
+        self.take_position(rider, lands);
+        Some(mount)
     }
 }
 
@@ -481,8 +491,11 @@ impl World {
         self.places.followers.take(character);
         let followers = self.places.followers.clear(character);
         followers.iter().for_each(|follower| self.free(*follower));
-        self.dismount(character);
+        self.places.riders.take(character);
         let rider = self.places.riders.clear(character).pop();
+        if let Some(rider) = rider {
+            self.take_position(rider, Position::Standing);
+        }
         let attackers = self.forget_opponent(character);
         let items = self.belongings(character);
         for item in &items {
