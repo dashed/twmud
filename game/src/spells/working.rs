@@ -227,7 +227,7 @@ fn for_the_group(stage: &mut impl Magic, working: Working, spell: Skill) {
     let Some(doing) = doing(spell) else { return };
     let working = Working { spell, ..working };
     for who in people_around(stage, working.caster) {
-        if in_group(stage.world(), working.caster, who) {
+        if stage.world().are_grouped(working.caster, who) {
             one(stage, working, doing, Some(who));
         }
     }
@@ -246,40 +246,10 @@ fn around(stage: &mut impl Magic, working: Working, doing: Doing) {
     let room = stage.world().room_of(working.caster);
     for who in people_around(stage, working.caster) {
         let is_there = stage.world().room_of(who) == room;
-        if is_there && !is_god(stage, who) && !in_group(stage.world(), working.caster, who) {
+        if is_there && !is_god(stage, who) && !stage.world().are_grouped(working.caster, who) {
             one(stage, working, doing, Some(who));
         }
     }
-}
-
-/// Whether two are in the same group, one of them leads it or rides the other: `in_group` in
-/// utility.c.
-pub(super) fn in_group(world: &World, one: CharacterId, other: CharacterId) -> bool {
-    use crate::world::flags::AffectFlags;
-    let grouped = |who| {
-        let flags = world.flags_of(who);
-        flags.is_some_and(|flags| flags.affected.has(AffectFlags::GROUP))
-    };
-    let (leader, others) = (world.leader(one), world.leader(other));
-    if one == other {
-        return true;
-    }
-    if (leader.is_none() && others.is_none()) || !grouped(one) || !grouped(other) {
-        return false;
-    }
-    is_following(world, one, other)
-}
-
-/// Whether one of them follows the other, or both the same, or one rides the other:
-/// `is_following` in utility.c.
-pub(super) fn is_following(world: &World, one: CharacterId, other: CharacterId) -> bool {
-    let (leader, others) = (world.leader(one), world.leader(other));
-    one != other
-        && (others == Some(one)
-            || leader == Some(other)
-            || (leader.is_some() && leader == others)
-            || world.mount(one) == Some(other)
-            || world.rider(one) == Some(other))
 }
 
 impl Needs {
