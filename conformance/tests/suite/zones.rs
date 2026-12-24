@@ -1,0 +1,144 @@
+//! What a reset of a zone does must be the same in `game` and in the C++ server: `drive/zones.c`
+//! calls the server's own functions.
+
+use std::path::Path;
+use std::sync::OnceLock;
+
+use conformance::compile::{self, Build};
+use conformance::drive::Program;
+use conformance::zones::{self, Script};
+use game::world::code::Coded;
+use game::world::live::Item;
+use game::world::making;
+use game::world::number::ItemNumber;
+use game::world::template::Effect;
+use game::world::text::Text;
+
+fn driver() -> Program {
+    static DRIVER: OnceLock<&Path> = OnceLock::new();
+    let build = || Box::leak(compile::driver("zones", Build::Normal).into_boxed_path());
+    Program::new(DRIVER.get_or_init(|| build()))
+}
+
+/// An item that is to get a property, and the random numbers for it.
+#[derive(Clone, Debug)]
+struct Case {
+    kind: i8,
+    level: i64,
+    /// How long its name is, and how many effects it has already.
+    length: usize,
+    taken: usize,
+    script: Vec<i64>,
+}
+
+impl Case {
+    fn sword(script: &[i64]) -> Case {
+        Case {
+            kind: 5,
+            level: 125,
+            length: 10,
+            taken: 0,
+            script: script.to_vec(),
+        }
+    }
+
+    /// What `game` makes of it, and which numbers it asked for.
+    fn rust(&self) -> (String, Vec<(i32, i32)>) {
+        let mut item = Item::new(ItemNumber::NONE);
+        item.kind = Coded::from_number(self.kind);
+        item.level = self.level;
+        item.short_description = Text::from(&vec![b'x'; self.length][..]);
+        item.name = Text::from(&b"thing"[..]);
+        for (which, effect) in item.effects.iter_mut().enumerate().take(self.taken) {
+            *effect = Effect {
+                on: 10,
+                by: which as i64,
+            };
+        }
+        let mut random = Script::new(&self.script);
+        making::add_property(&mut item, &mut random);
+        (zones::item(&item), random.asked)
+    }
+
+    #[track_caller]
+    fn compare(&self, driver: &mut Program) {
+        let script: Vec<_> = self.script.iter().map(i64::to_string).collect();
+        assert!(
+            driver
+                .lines(&format!("script {}", script.join(" ")))
+                .is_empty()
+        );
+        let request = format!(
+            "property {} {} {} {}",
+            self.kind, self.level, self.length, self.taken
+        );
+        let (item, asked) = self.rust();
+        let ours = [item, format!("drawn {}", asked.len())];
+        assert_eq!(driver.lines(&request), ours, "{self:?}");
+    }
+}
+
+/// Every group and every property that a new item can get: how often it comes, for which kinds
+/// and from which level on, and each number that it can give. The random numbers are chosen so that
+/// each is picked, by both servers, and so that it just is and just is not.
+#[test]
+fn every_random_property_is_as_in_the_original() {
+    /// The numbers that lead to a group.
+    fn explore(path: &[i64], driver: &mut Program, names: &mut Vec<String>) {
+        // The next number says which one in the group.
+        let (_, last) = Case::sword(path).rust().1[path.len()];
+        for which in 0..=i64::from(last) {
+            let with = |thrown: i64| [path, &[which, thrown]].concat();
+            // How low the second number has to be.
+            let picked = Case::sword(&with(0)).rust();
+            let (mut low, mut high) = (0, 100_000);
+            while high - low > 1 {
+                let middle = (low + high) / 2;
+                match Case::sword(&with(middle)).rust() == picked {
+                    true => low = middle,
+                    false => high = middle,
+                }
+            }
+            for thrown in [low, high] {
+                Case::sword(&with(thrown)).compare(driver);
+            }
+            let path = with(0);
+            for level in 0..=45 {
+                let sword = Case::sword(&path);
+                Case { level, ..sword }.compare(driver);
+            }
+            for kind in 0..=27 {
+                let sword = Case::sword(&path);
+                Case { kind, ..sword }.compare(driver);
+            }
+            match picked.1.get(path.len()) {
+                // One of a group again.
+                Some((0, _)) => explore(&path, driver, names),
+                more => {
+                    names.push(picked.0);
+                    for by in more.map_or(0..=0, |(from, to)| 0..=i64::from(to - from + 1)) {
+                        Case::sword(&[&path[..], &[by]].concat()).compare(driver);
+                    }
+                }
+            }
+        }
+    }
+    let mut driver = driver();
+    let mut names = Vec::new();
+    explore(&[], &mut driver, &mut names);
+    assert_eq!(names.len(), 229);
+
+    // A name of more than 49 letters stays as it is, and so does an item without a free place.
+    for length in 0..=60 {
+        for taken in 0..=5 {
+            for path in [&[0, 0, 0, 0][..], &[3, 0, 0, 0, 1, 0]] {
+                Case {
+                    length,
+                    taken,
+                    ..Case::sword(path)
+                }
+                .compare(&mut driver);
+            }
+        }
+    }
+}

@@ -560,6 +560,7 @@ world	live	suite	world::live::everything_of_the_shipped_world_can_be_made	ok	any
 world	live	suite	world::history::who_comes_and_goes_is_met_in_the_same_order	ok	any
 world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_is	ok	any
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
+zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
 world	live	suite	world::small_worlds_are_as_in_the_original	ok	any
 world	live	suite	world::a_damaged_file_gives_an_error_or_the_world_of_the_original	ok	any
 world	live	suite	world::what_the_original_cannot_read_is_an_error_that_says_where	ok	any
