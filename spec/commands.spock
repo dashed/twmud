@@ -1,0 +1,516 @@
+// Who gets a line that a player typed, before its command does: the programs and special procedures
+// of the room, of any number of monsters in it, and of any number of items there, carried or worn.
+//
+// Source: command_interpreter and special in src/interpreter.c, and rprog_, mprog_ and
+// oprog_command_trigger in src/mobprog2.c of the original source, commit 8ed2c2a; `interpret` in
+// game/src/commands/dispatch.rs in Rust. Which command a word selects is in command_table.spock.
+//
+// Writers of each field:
+//   may       wounds, spells and gods; here, whoever hears the line, which can do any of these
+//   heard     the programs, as each is run
+//   settled   a program that returns 0
+//   asked     the special procedures, as each is called
+//   stage     the interpreter
+//
+// Left out: a program or a special procedure that moves the character, after which the others are
+// those of the new room, and aliases, which are done with before anybody hears the line. The tests
+// in conformance/tests/suite/commands.rs have both.
+
+// Whoever may have a program and a special procedure. Who has none answers as if they had one that
+// is not interested. A proof leaves open how many there are.
+type Owner;
+
+type Holder =
+    | Room
+    | Monsters
+    | Floor
+    | Carried
+    | Worn
+
+// The places that there are in the list of a holder. A proof leaves them open, too.
+const PLACES: Set<Int>;
+// What the game is built with. The comment gives the right value.
+const TAKING_ENDS_IT: Bool; // true: who takes a line keeps it from everybody after them
+const CHECKED_AFTER_PROGRAMS: Bool; // true: a program that hurts somebody can stop their command
+const WORN_FIRST: Bool; // true: special procedures of what is worn come before those of the monsters
+
+type Group =
+    | OfRoom
+    | OfMonsters
+    | OfItems
+
+// Nothing: no program of theirs starts, or none returns a number.
+type Answer =
+    | Nothing
+    | Passes
+    | Takes
+
+// Gathering: before the line comes, while those around the character get where they are.
+type Stage =
+    | Gathering
+    | Programs
+    | Specials
+    | Taken(Owner)
+    | Unknown
+    | Refused
+    | Ran
+
+fn group(h: Holder) -> Group {
+    match h {
+        Room => OfRoom,
+        Monsters => OfMonsters,
+        Floor | Carried | Worn => OfItems,
+    }
+}
+
+fn program_turn(h: Holder) -> Int {
+    match h {
+        Room => 0,
+        Monsters => 1,
+        Floor => 2,
+        Carried => 3,
+        Worn => 4,
+    }
+}
+
+fn special_turn(h: Holder) -> Int {
+    match h {
+        Room => 0,
+        Worn => if WORN_FIRST { 1 } else { 5 },
+        Carried => 2,
+        Monsters => 3,
+        Floor => 4,
+    }
+}
+
+struct Line {
+    // Whether a command begins with the word, and whether it is one of the six that walk: a walk
+    // asks the special procedures itself, for each step.
+    known: Bool,
+    walks: Bool,
+    // Whether the character may use it now, and whether they could when that was last looked at.
+    may: Bool,
+    could: Bool,
+    stage: Stage,
+    // Who is there, and where.
+    present: Set<Owner>,
+    holder: Map<Owner, Holder>,
+    place: Map<Owner, Int>,
+    heard: Set<Owner>,
+    settled: Set<Group>,
+    asked: Set<Owner>,
+    // Who said that they take the line, whatever came of it.
+    #said: Set<Owner>,
+}
+
+impl Line {
+    action init() -> Line {
+        any known: Bool,
+        walks: Bool,
+        may: Bool {
+            Line {
+                known,
+                walks,
+                may,
+                could: may,
+                stage: Gathering,
+                present: {},
+                holder: {o -> Room for o: Owner},
+                place: {o -> 0 for o: Owner},
+                heard: {},
+                settled: {},
+                asked: {},
+                #said: {},
+            }
+        }
+    }
+
+    // Whether the program of `a` hears a line before that of `b`.
+    fn hears_before(self, a: Owner, b: Owner) -> Bool {
+        let (x, y) = (program_turn(self.holder[a]), program_turn(self.holder[b]));
+        x < y || x == y && self.place[a] < self.place[b]
+    }
+
+    fn asked_before(self, a: Owner, b: Owner) -> Bool {
+        let (x, y) = (special_turn(self.holder[a]), special_turn(self.holder[b]));
+        x < y || x == y && self.place[a] < self.place[b]
+    }
+
+    // Whether no program of `o` has to hear the line any more.
+    fn done_hearing(self, o: Owner) -> Bool {
+        o in self.heard || group(self.holder[o]) in self.settled
+    }
+
+    action arrive(self, o: Owner, h: Holder, n: Int) -> Line {
+        require self.stage == Gathering;
+        require !(o in self.present);
+        // Nobody shares a place, and there is only one room.
+        require all p in self.present {
+            self.holder[p] == h ==> self.place[p] != n && h != Room
+        };
+        Self {
+            ..self,
+            present: self.present | {o},
+            holder: self.holder.update(o, h),
+            place: self.place.update(o, n),
+        }
+    }
+
+    action type_line(self) -> Line {
+        require self.stage == Gathering;
+        Self {
+            ..self,
+            stage: Programs,
+        }
+    }
+
+    // The programs that `o` has hear the line. `may` is what they leave the character able to do.
+    action hear(self, o: Owner, answer: Answer, may: Bool) -> Line {
+        require self.stage == Programs;
+        require o in self.present && !self.done_hearing(o);
+        require all p in self.present {
+            self.hears_before(p, o) ==> self.done_hearing(p)
+        };
+        let heard = self.heard | {o};
+        match answer {
+            Nothing => Self {
+                ..self,
+                heard,
+                may,
+            },
+            Passes => Self {
+                ..self,
+                heard,
+                may,
+                settled: self.settled | {group(self.holder[o])},
+            },
+            Takes => Self {
+                ..self,
+                heard,
+                may,
+                stage: if TAKING_ENDS_IT { Taken(o) } else { Programs },
+                #said: self.#said | {o},
+            },
+        }
+    }
+
+    // Nobody took it: it is a command, if the character may use that.
+    action check(self) -> Line {
+        require self.stage == Programs;
+        require all o in self.present {
+            self.done_hearing(o)
+        };
+        let may = if CHECKED_AFTER_PROGRAMS { self.may } else { self.could };
+        Self {
+            ..self,
+            could: may,
+            stage:
+                if !self.known {
+                    Unknown
+                } else if !may {
+                    Refused
+                } else if self.walks {
+                    Ran
+                } else {
+                    Specials
+                },
+        }
+    }
+
+    // The special procedure of `o` is called with the command.
+    action ask(self, o: Owner, takes: Bool, may: Bool) -> Line {
+        require self.stage == Specials;
+        require o in self.present && !(o in self.asked);
+        require all p in self.present {
+            self.asked_before(p, o) ==> p in self.asked
+        };
+        Self {
+            ..self,
+            may,
+            asked: self.asked | {o},
+            stage: if takes && TAKING_ENDS_IT { Taken(o) } else { Specials },
+            #said: if takes { self.#said | {o} } else { self.#said },
+        }
+    }
+
+    action run(self) -> Line {
+        require self.stage == Specials;
+        require all o in self.present {
+            o in self.asked
+        };
+        Self {
+            ..self,
+            stage: Ran,
+        }
+    }
+
+    action next(self) -> Line {
+        any {
+            self.run(),
+            self.check(),
+            any o: Owner,
+            takes: Bool,
+            may: Bool {
+                self.ask(o, takes, may)
+            },
+            any o: Owner,
+            answer: Answer,
+            may: Bool {
+                self.hear(o, answer, may)
+            },
+            self.type_line(),
+            any o: Owner,
+            h: Holder,
+            n in PLACES {
+                self.arrive(o, h, n)
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // A command runs only when all who could take the line have let it pass.
+    fn nobody_is_passed_over(self) -> Bool {
+        self.stage == Ran
+        ==> (
+            all o in self.present {
+                self.done_hearing(o)
+            }
+        )
+        && (
+            self.walks
+            || all o in self.present {
+                o in self.asked
+            }
+        )
+    }
+
+    // Who says that they take the line has it: so nobody else does, and no command runs.
+    fn who_takes_it_has_it(self) -> Bool {
+        all o in self.#said {
+            self.stage == Taken(o)
+        }
+    }
+
+    // Nobody hears a line before those whose turn is before theirs, unless a 0 ended that turn.
+    fn in_turn(self) -> Bool {
+        all a in self.present,
+        b in self.present {
+            (b in self.heard && self.hears_before(a, b) ==> self.done_hearing(a))
+            && (b in self.asked && self.asked_before(a, b) ==> a in self.asked)
+        }
+    }
+
+    // In the game's own order: what somebody wears comes before the monsters around them.
+    fn worn_before_monsters(self) -> Bool {
+        all a in self.present,
+        b in self.asked {
+            self.holder[a] == Worn && self.holder[b] == Monsters ==> a in self.asked
+        }
+    }
+
+    // A special procedure only ever sees a command that the character may use.
+    fn specials_see_what_was_allowed(self) -> Bool {
+        all o: Owner {
+            o in self.asked ==> self.known && self.could && !self.walks
+        }
+    }
+
+    // Whoever could not use the command when it was looked at does not get to use it.
+    fn refused_does_not_run(self) -> Bool {
+        self.stage == Ran ==> self.known && self.could
+    }
+
+    // Not a rule of the game: see limit_specials_change_who_may.
+    fn only_who_may_runs(self) -> Bool {
+        self.stage == Ran ==> self.may
+    }
+
+    // ---- What the proof needs besides ----
+
+    fn nobody_heard_yet(self) -> Bool {
+        self.stage == Gathering ==> self.heard == {} && self.settled == {}
+    }
+
+    fn only_those_there(self) -> Bool {
+        self.heard <= self.present && self.asked <= self.present
+    }
+
+    fn places_differ(self) -> Bool {
+        all a in self.present,
+        b in self.present {
+            a != b && self.holder[a] == self.holder[b] ==> self.place[a] != self.place[b]
+        }
+    }
+
+    fn asked_after_the_check(self) -> Bool {
+        self.stage == Gathering
+        || self.stage == Programs
+        || self.stage == Unknown
+        || self.stage == Refused
+        ==> self.asked == {}
+    }
+
+    fn all_have_heard(self) -> Bool {
+        self.stage == Specials
+        ==> (
+            all o in self.present {
+                self.done_hearing(o)
+            }
+        )
+        && self.known
+        && self.could
+        && !self.walks
+    }
+
+    // ---- What must hold of every step ----
+
+    fn over(self) -> Bool {
+        match self.stage {
+            Gathering | Programs | Specials => false,
+            Taken(_) | Unknown | Refused | Ran => true,
+        }
+    }
+
+    // A line that was taken goes nowhere else: nobody hears it, and no command runs.
+    fn taken_is_taken(self, next: Line) -> Bool {
+        self.over()
+        ==> next.stage == self.stage && next.heard == self.heard && next.asked == self.asked
+    }
+
+    // A command is let through for what the character is like then, and not as the line came.
+    fn checked_as_they_are(self, next: Line) -> Bool {
+        self.stage == Programs && (next.stage == Specials || next.stage == Ran) ==> self.may
+    }
+}
+
+// Up to three of them, wherever they are.
+model line {
+    type Owner = {dog, lamp, ring};
+    const PLACES = {0, 1};
+    const TAKING_ENDS_IT = true;
+    const CHECKED_AFTER_PROGRAMS = true;
+    const WORN_FIRST = true;
+    init = Line::init;
+    next = Line::next;
+    invariants = [
+        Line::who_takes_it_has_it,
+        Line::nobody_is_passed_over,
+        Line::in_turn,
+        Line::worn_before_monsters,
+        Line::specials_see_what_was_allowed,
+        Line::refused_does_not_run,
+    ];
+    step_properties = [
+        Line::taken_is_taken,
+        Line::checked_as_they_are,
+    ];
+    symmetry = [Owner];
+    deadlock = true;
+    terminal = Line::over;
+}
+
+// The same for any number of them.
+model line_with_any_owners {
+    const TAKING_ENDS_IT = true;
+    const CHECKED_AFTER_PROGRAMS = true;
+    const WORN_FIRST = true;
+    init = Line::init;
+    next = Line::next;
+    invariants = [
+        Line::who_takes_it_has_it,
+        Line::nobody_is_passed_over,
+        Line::in_turn,
+        Line::worn_before_monsters,
+        Line::specials_see_what_was_allowed,
+        Line::refused_does_not_run,
+    ];
+    inductive = [
+        Line::who_takes_it_has_it,
+        Line::nobody_is_passed_over,
+        Line::in_turn,
+        Line::specials_see_what_was_allowed,
+        Line::refused_does_not_run,
+        Line::nobody_heard_yet,
+        Line::asked_after_the_check,
+        Line::all_have_heard,
+        Line::only_those_there,
+        Line::places_differ,
+    ];
+    step_properties = [
+        Line::taken_is_taken,
+        Line::checked_as_they_are,
+    ];
+    deadlock = false;
+}
+
+// ---- The real servers, driven by spock ---------------------------------------------------------------
+//
+// conformance/tests/suite/commands.rs runs these. The driver has a character, with those around them
+// who arrived, type a line, and says of each step whether that is what came next. A step out of turn
+// must be refused. Spock never tries `ask` and `run` out of turn. They need no such try: the driver
+// takes them only from the one whose turn it is in the server, and here only one has it, too.
+
+test line_cpp {
+    model = line;
+    mode = drive;
+    runtime = exec;
+    entry = "commands-driver";
+    args = ["--cpp"];
+    seeds = 500;
+    steps = 24;
+    strategy = random; // the other one ends most lines before anybody is asked
+    disabled_every = 4;
+}
+
+test line_rust {
+    ..line_cpp;
+    seeds = 1000;
+    args = ["--rust"];
+}
+
+// The Rust one, in which a special procedure that takes the line does not keep it from the others.
+test line_falls_through {
+    ..line_cpp;
+    args = ["--falls-through"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes, and what the order does not promise -----------------------------------------
+
+// The line goes on to the command although somebody took it.
+model bug_taken_line_falls_through {
+    ..line;
+    const TAKING_ENDS_IT = false;
+    invariants = [Line::who_takes_it_has_it];
+    step_properties = [];
+    expect = invariant(Line::who_takes_it_has_it);
+}
+
+// What the character may do is looked at when the line comes, and a program then paralyses them.
+model bug_checked_too_early {
+    ..line;
+    const CHECKED_AFTER_PROGRAMS = false;
+    invariants = [];
+    step_properties = [Line::checked_as_they_are];
+    expect = step_property(Line::checked_as_they_are);
+}
+
+// Programs and special procedures do not have the same order.
+model bug_monsters_before_what_is_worn {
+    ..line;
+    const WORN_FIRST = false;
+    invariants = [Line::worn_before_monsters];
+    step_properties = [];
+    expect = invariant(Line::worn_before_monsters);
+}
+
+// A special procedure that lets a line pass can leave the character unable to do it, and the command
+// runs all the same. None of the game's own does that: who hurts, moves or holds somebody also takes
+// the line.
+model limit_specials_change_who_may {
+    ..line;
+    invariants = [Line::only_who_may_runs];
+    step_properties = [];
+    expect = invariant(Line::only_who_may_runs);
+}

@@ -8,6 +8,8 @@
 | `character.spock` | The copies of one character: the save, the body in the world, and what each connection has read. Nothing the player owned is there twice or gone, and a changed password stays changed, whatever two connections, other players and gods do in between |
 | `position.spock` | From dead to mounted: what hit points make of a character's position, for any number of hit points. It is the first rule that is ported to Rust |
 | `calendar.spock` | The game's date, sun and moon: a server that runs has the ones that a server starting then works out, however often it was restarted, and the programs of monsters for midnight are given hour 24. Proved for the real lengths and any number of hours |
+| `command_table.spock` | Which command a word selects: the first that begins with it, proved for any table and any words |
+| `commands.spock` | Who gets a line that a player typed before its command does: programs, then special procedures, each in their order. Whoever takes it keeps it from everybody after them. Proved for any number of them |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
@@ -78,9 +80,10 @@ In one of a midnight, the step of the date is the only one that may be missing: 
 
 `supervisor.spock` has two `test` blocks for `spock test`, which picks each step and compares what
 `tw` does with the model. `position.spock` has three: for `update_pos` in the server's own objects,
-for the same rule in Rust, and for a wrong one, which must be noticed. `character.spock` has one, for
-the real server. `calendar.spock` has three: for the C++ server's clock, for the one in Rust, and for
-that one in a game that gives the programs hour 0 at midnight, which must be noticed. These need the
-driver programs from `conformance/`; see its README. `walk.spock` has
-two, which need Node only: for the page's own map and walker (`runner/tests/walk-driver.mjs`), and for
-the same with a defect. `spock test spec/walk.spock` runs them.
+for the same rule in Rust, and for a wrong one, which must be noticed. `commands.spock` has three
+like these, for the way of a line. `character.spock` has one, for the real server. `calendar.spock`
+has three: for the C++ server's clock, for the one in Rust, and for that one in a game that gives the
+programs hour 0 at midnight, which must be noticed. These need the driver programs from
+`conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
+and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
+`spock test spec/walk.spock` runs them.

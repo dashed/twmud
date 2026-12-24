@@ -242,6 +242,15 @@ commands	live	suite	game::a_long_line_waits_for_its_end	ok	any
 commands	live	suite	game::the_rest_of_a_line_that_changes_nothing_is_not_done	ok	any
 commands	live	suite	game::an_alias_works_and_goes_whatever_its_word	ok	any
 commands	live	suite	game::a_byte_0_after_a_line_loses_nothing	ok	any
+commands	model	spec/command_table.spock	table	ok	any
+commands	model	spec/command_table.spock	table_of_any_commands	proved	any
+commands	model	spec/command_table.spock	bug_last_comes_first	invariant(Table::first_is_selected)	any
+commands	model	spec/commands.spock	line	ok	any
+commands	model	spec/commands.spock	line_with_any_owners	proved	any
+commands	model	spec/commands.spock	bug_taken_line_falls_through	invariant(Line::who_takes_it_has_it)	any
+commands	model	spec/commands.spock	bug_checked_too_early	step_property(Line::checked_as_they_are)	any
+commands	model	spec/commands.spock	bug_monsters_before_what_is_worn	invariant(Line::worn_before_monsters)	any
+commands	model	spec/commands.spock	limit_specials_change_who_may	invariant(Line::only_who_may_runs)	any
 commands	live	suite	inventory::a_change_to_a_command_is_named	ok	linux
 commands	live	suite	inventory::a_row_that_claims_too_much_is_refused	ok	linux
 commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux

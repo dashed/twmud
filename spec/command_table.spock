@@ -1,0 +1,143 @@
+// Which command a word selects, for any table of commands and any words.
+//
+// Source: insert_command and find_command in src/parse.c of the original source, commit 8ed2c2a;
+// `Command::find` in game/src/commands/table.rs in Rust. The game's own table is in
+// conformance/inventory.tsv, and conformance/tests/suite/commands.rs asks both sides for every word
+// that begins a name, and for every one that is the first not to.
+//
+// Commands are registered one after the other. A word selects the first of those that begin with it,
+// whatever the others are: so `k` is kiss, which comes before kill. That is all that the tree of
+// letters in parse.c does: each letter keeps the first command that passed through it.
+//
+// A command is its place in that order here, and not the number that its handler gets, which two can
+// share. A proof leaves open which words there are, and how many commands.
+
+type Word;
+
+// The most commands in a model that is checked and not proved.
+const MOST: Int;
+// true: a word that selects a command goes on to select it
+const FIRST_COMES_FIRST: Bool;
+const NONE: Int = -1;
+
+struct Table {
+    // How many are registered.
+    count: Int,
+    // Whether the name of a command begins with a word. The next one gets its name before it is
+    // registered.
+    begins: Set<(Int, Word)>,
+    selects: Map<Word, Int>,
+}
+
+impl Table {
+    action init() -> Table {
+        Table { count: 0, begins: {}, selects: {w -> NONE for w: Word} }
+    }
+
+    // One more word begins the name of the next.
+    action name(self, w: Word) -> Table {
+        require self.count < MOST;
+        Self {
+            ..self,
+            begins: self.begins | {(self.count, w)},
+        }
+    }
+
+    action register(self) -> Table {
+        require self.count < MOST;
+        Self {
+            ..self,
+            count: self.count + 1,
+            selects:
+                {
+                    w -> if (self.count, w) in self.begins
+                    && (self.selects[w] == NONE || !FIRST_COMES_FIRST) {
+                        self.count
+                    } else {
+                        self.selects[w]
+                    } for w: Word
+                },
+        }
+    }
+
+    action next(self) -> Table {
+        any {
+            any w: Word {
+                self.name(w)
+            },
+            self.register(),
+        }
+    }
+
+    // What a word selects is registered, and begins with it.
+    fn what_is_selected_begins_so(self) -> Bool {
+        all w: Word {
+            self.selects[w] == NONE
+            || self.selects[w] >= 0
+            && self.selects[w] < self.count
+            && (self.selects[w], w) in self.begins
+        }
+    }
+
+    // None that was registered before it does, and there is none only if none does.
+    fn first_is_selected(self) -> Bool {
+        all w: Word,
+        c in 0..self.count {
+            (c, w) in self.begins ==> self.selects[w] != NONE && self.selects[w] <= c
+        }
+    }
+
+    fn counted(self) -> Bool {
+        self.count >= 0
+    }
+
+    // A command that is registered later changes no word that players know already.
+    fn known_words_stay(self, next: Table) -> Bool {
+        all w: Word {
+            self.selects[w] != NONE ==> next.selects[w] == self.selects[w]
+        }
+    }
+}
+
+model table {
+    type Word = {k, ki, kil};
+    const MOST = 4;
+    const FIRST_COMES_FIRST = true;
+    init = Table::init;
+    next = Table::next;
+    invariants = [
+        Table::what_is_selected_begins_so,
+        Table::first_is_selected,
+    ];
+    step_properties = [Table::known_words_stay];
+    symmetry = [Word];
+    deadlock = false;
+}
+
+// Any number of commands, and any words.
+model table_of_any_commands {
+    const FIRST_COMES_FIRST = true;
+    init = Table::init;
+    next = Table::next;
+    invariants = [
+        Table::what_is_selected_begins_so,
+        Table::first_is_selected,
+    ];
+    inductive = [
+        Table::what_is_selected_begins_so,
+        Table::first_is_selected,
+        Table::counted,
+    ];
+    step_properties = [Table::known_words_stay];
+    deadlock = false;
+}
+
+// ---- A deliberate mistake ----
+
+model bug_last_comes_first {
+    ..table;
+    const FIRST_COMES_FIRST = false;
+    invariants = [Table::first_is_selected];
+    step_properties = [];
+    expect = invariant(Table::first_is_selected);
+}
