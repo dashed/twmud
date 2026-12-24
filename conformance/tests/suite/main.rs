@@ -30,6 +30,7 @@ mod random;
 mod replay;
 mod roundtrip;
 mod runtime;
+mod save_faults;
 mod save_trace;
 mod saves;
 mod session;

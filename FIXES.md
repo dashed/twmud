@@ -65,6 +65,7 @@ goes to the inventory, because where it was is not known. krin got back 58 of 67
 45 of 48. The items after the cut are lost, and so are any aliases: both files stop before them,
 so whether there were any is not known.
 | When the line of a seller dropped, the auction ended and whoever had made the last bid lost that gold. | They get it back. Somebody whose own line drops still loses their bid. | [0080](compat/0080-auction-forgets-the-gone.patch) |
+| After `unalias` of any alias but the last, the next login had lost others: all of them after the first was removed, and otherwise the last ones. `tw` then took the save for a damaged one. | All that are left are saved. Aliases that an old save counts too few of are not given back. | [0096](compat/0096-alias-count.patch) |
 
 ## Crashes and hangs that a player or a god could cause
 

@@ -1,0 +1,32 @@
+Save every alias, wherever the free places are.
+
+"unalias" leaves a free place, and the count in a save went only up to
+the first of them, though all aliases were written after it. So after
+"unalias" of the first one, a login found none, and after "unalias" of
+another, the last ones were gone. The bytes after the last alias also
+made "tw" take the save for a damaged one.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index 721535a..0235fb4 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1204,8 +1204,8 @@ int putaliases(struct char_data* ch, FILE* fp)
+     
+     if(ch->aliases)
+ 	for(i = 0 ; i < MAX_ALIAS_SAVE ; ++i)
+-	    if(ch->aliases->pattern[cnt] &&
+-	       strcmp(ch->aliases->pattern[cnt], "!"))
++	    if(ch->aliases->pattern[i] &&
++	       strcmp(ch->aliases->pattern[i], "!"))
+ 		cnt++;
+ 
+     if(putbyte(cnt, fp))
+@@ -1214,7 +1214,7 @@ int putaliases(struct char_data* ch, FILE* fp)
+     if(cnt)
+ 	for(i = 0 ; i < MAX_ALIAS_SAVE ; ++i)
+ 	{
+-	    if(ch->aliases->pattern[cnt] &&
++	    if(ch->aliases->pattern[i] &&
+ 	       strcmp(ch->aliases->pattern[i], "!"))
+ 	    {
+ 		if(putstring(ch->aliases->pattern[i], fp) ||
