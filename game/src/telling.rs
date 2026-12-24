@@ -10,9 +10,9 @@
 //! asks for that, and has all of [`Telling`].
 
 use crate::find::first_letters;
-use crate::sight::{View, can_see, can_see_item};
-use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, ItemId, RoomId};
+use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
+use crate::world::flags::{ItemFlags, RoomFlags};
+use crate::world::live::{CharacterId, Entered, Faded, ItemId, Light, RoomId};
 
 mod color;
 mod sign;
@@ -320,6 +320,30 @@ pub trait Telling: Connections + Sized {
                 self.tell(who, line);
             }
         }
+    }
+
+    /// Somebody has come into a room, before anything else is told of it: whoever wore something
+    /// that gave light or darkness reads that its magic has faded, if it met the other. Says where
+    /// they were before.
+    fn arrived(&mut self, entered: Entered) -> Option<RoomId> {
+        for Faded { who, item, lit } in entered.faded {
+            let is = self.world().item(item);
+            let (Some(is), Some(looks)) = (is, Looks::new(self, who)) else {
+                continue;
+            };
+            let light = self.world().room_of(who).map(|room| Light {
+                lit,
+                ..self.light(room)
+            });
+            let name = match sees_item(&looks, light, is.flags.has(ItemFlags::INVISIBLE)) {
+                true => is.short_description.as_bytes(),
+                false => b"something",
+            };
+            let text = Phrase::from("Some magic fades away from ").words(name);
+            let act = Act::new(text.then("."), who).with(item);
+            self.act(&act, To::Actor);
+        }
+        entered.from
     }
 
     /// Those who are meant read what somebody does, each in their own words. Nobody does who

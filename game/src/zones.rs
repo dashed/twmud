@@ -75,7 +75,7 @@ pub struct Going {
 }
 
 /// What the rest of the game has to do before the zones go on.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 #[must_use]
 pub enum Event {
     Reset(reset::Event),

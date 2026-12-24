@@ -252,7 +252,7 @@ impl Game {
                 }
                 let (connected, god) = (true, false);
                 self.players.insert(who, Player { is, connected, god });
-                self.world.enter(is, self.room(room)).unwrap();
+                let _ = self.world.enter(is, self.room(room)).unwrap();
             }
             Step::Gone(room, nth) => {
                 let room = self.room(room);
@@ -389,7 +389,7 @@ impl Game {
                 self.goes_on(reset);
             }
         }
-        self.world.enter(who, room).unwrap();
+        let _ = self.world.enter(who, room).unwrap();
     }
 
     fn goes_on(&mut self, going: Going) {
@@ -416,7 +416,7 @@ impl Game {
         match event {
             reset::Event::Begins(..) => unreachable!("it has a line of its own"),
             reset::Event::Made(who) => format!("made {}", kind(*who)),
-            reset::Event::Arrived(who) => {
+            reset::Event::Arrived(who, _) => {
                 let room = self.world.room_of(*who).unwrap();
                 format!("arrived {}", self.world.room(room).unwrap().number())
             }

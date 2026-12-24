@@ -20,6 +20,7 @@ use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
 use super::{CharacterId, ItemId, Kind, RoomId, World};
+use crate::effects::cuts;
 use crate::slot::Slot;
 
 /// Where an item is.
@@ -123,6 +124,48 @@ impl Light {
     }
 }
 
+/// Somebody has come into a room.
+///
+/// Light may have met darkness there, and whoever wore something with either reads of it: whoever
+/// moves somebody hands this to [`Telling::arrived`](crate::telling::Telling::arrived).
+///
+/// ```compile_fail,E0382
+/// use game::telling::Telling;
+/// use game::world::live::{CharacterId, RoomId, World};
+/// fn tell_it_twice(world: &mut World, game: &mut impl Telling, who: CharacterId, room: RoomId) {
+///     let entered = world.enter(who, room).unwrap();
+///     game.arrived(entered);
+///     game.arrived(entered);
+/// }
+/// ```
+/// ```
+/// #![deny(unused_must_use)]
+/// use game::telling::Telling;
+/// use game::world::live::{CharacterId, RoomId, World};
+/// fn move_somebody(world: &mut World, game: &mut impl Telling, who: CharacterId, room: RoomId) {
+///     let entered = world.enter(who, room).unwrap();
+///     game.arrived(entered);
+/// }
+/// ```
+#[must_use = "`Telling::arrived` tells whose items have faded"]
+#[derive(Debug, PartialEq, Eq)]
+pub struct Entered {
+    /// Where they were before.
+    pub from: Option<RoomId>,
+    /// In the order in which it happened.
+    pub(crate) faded: Vec<Faded>,
+}
+
+/// Some magic has faded away from an item: see [`cuts::meet`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Faded {
+    /// Whoever wears it.
+    pub who: CharacterId,
+    pub item: ItemId,
+    /// Whether anybody gave light to the room at that moment: they might not have seen what faded.
+    pub lit: bool,
+}
+
 /// What somebody who is gone leaves behind.
 #[must_use = "somebody has to see to each of these"]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,12 +202,27 @@ impl World {
     }
 
     /// The character comes into the room, and is the first of those there, also if they were there
-    /// before. Says where they were.
-    pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Option<RoomId>, Gone> {
+    /// before. Light and darkness that meet by this end each other: [`cuts::meet`].
+    pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Entered, Gone> {
         self.character(character).ok_or(Gone)?;
         self.room(room).ok_or(Gone)?;
         let put = self.places.people.put(character, room);
-        Ok(put.expect("a room is in nobody"))
+        let from = put.expect("a room is in nobody");
+        let flags = |who| Some((who, self.flags_of(who)?.affected));
+        let mut faded = Vec::new();
+        for (who, flag) in cuts::meet(self.people(room).filter_map(flags)) {
+            self.loses(who, flag);
+            let lit = self.is_lit(room);
+            for slot in Slot::ALL {
+                let Some(item) = self.worn(who, slot) else {
+                    continue;
+                };
+                let about = self.item_mut(item).expect("they wear it");
+                let times = cuts::fade(&mut about.effects, flag);
+                faded.extend(std::iter::repeat_n(Faded { who, item, lit }, times));
+            }
+        }
+        Ok(Entered { from, faded })
     }
 
     /// The character is in no room any more. Whom they follow and what they ride stays.

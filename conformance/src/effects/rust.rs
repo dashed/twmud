@@ -352,7 +352,8 @@ impl Rust {
 
     fn goes_to(&mut self, who: CharacterId, room: RoomNumber) {
         let room = self.world.find_room(room).expect("one of the two rooms");
-        self.world.enter(who, room).expect("both are there");
+        // What is read then is compared with telling.rs.
+        let _ = self.world.enter(who, room).expect("both are there");
     }
 
     /// Whether the other one is in the zone of this one.

@@ -16,7 +16,7 @@ use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
 use game::world::live::{CharacterId, ItemId, RoomId, Things};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
-use game::world::template::{self, Definitions, Files};
+use game::world::template::{self, Definitions, Effect, Files};
 use serde_json::Value;
 
 // structs.h
@@ -235,19 +235,27 @@ impl ItemSeen {
         let [place] = places[..] else {
             panic!("in {places:?}: {item}");
         };
-        let mut effects = pairs(&item["effects"]);
-        while effects.last() == Some(&(0, 0)) {
-            effects.pop();
-        }
         ItemSeen {
             place,
             around: one(&item["around"]),
             items: numbers(&item["items"]),
             own_weight: item["own_weight"].as_i64().unwrap(),
             weight: item["weight"].as_i64().unwrap(),
-            effects,
+            effects: without_the_last_empty(pairs(&item["effects"])),
         }
     }
+}
+
+pub(crate) fn effects_of(effects: &[Effect]) -> Vec<(i64, i64)> {
+    without_the_last_empty(effects.iter().map(|e| (e.on.into(), e.by)).collect())
+}
+
+/// An item has room for five.
+pub(crate) fn without_the_last_empty(mut effects: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    while effects.last() == Some(&(0, 0)) {
+        effects.pop();
+    }
+    effects
 }
 
 fn array(value: &Value) -> &[Value] {
@@ -456,6 +464,14 @@ pub(crate) fn set_flags(world: &mut World, who: CharacterId, flags: AffectFlags)
     effects.set(Flags::affected(flags));
 }
 
+/// The item has these effects from its first place on.
+pub(crate) fn give(item: &mut live::Item, effects: &[(i64, i64)]) {
+    for (new, (on, by)) in item.effects.iter_mut().zip(effects) {
+        let on = i16::try_from(*on).unwrap();
+        *new = Effect { on, by: *by };
+    }
+}
+
 impl Ours {
     pub fn begin(rooms: &[(bool, bool)]) -> Ours {
         let mut world = World::new(definitions().clone());
@@ -508,7 +524,7 @@ impl Ours {
                 }
                 set_flags(&mut self.world, new, AffectFlags::default());
                 if let Some(room) = room {
-                    self.world.enter(new, self.rooms[room].0).unwrap();
+                    let _ = self.world.enter(new, self.rooms[room].0).unwrap();
                 }
                 self.characters.insert(self.came.0, new);
                 self.came.0 += 1;
@@ -518,6 +534,7 @@ impl Ours {
                 new.weight = i32::try_from(item.weight).unwrap();
                 new.kind = Coded::from_number(i8::try_from(item.kind).unwrap());
                 new.values[2] = i32::try_from(item.burns).unwrap();
+                give(&mut new, &item.effects);
                 let new = (self.world).add_item(new, self.place(place));
                 let new = new.map_err(Refused::Put)?;
                 self.items.insert(self.came.1, new);
@@ -531,7 +548,7 @@ impl Ours {
                 let one = who(one);
                 let before = self.world.room_of(one);
                 let left = match room {
-                    Some(room) => self.world.enter(one, self.rooms[room].0).unwrap(),
+                    Some(room) => self.world.enter(one, self.rooms[room].0).unwrap().from,
                     None => self.world.leave(one),
                 };
                 assert_eq!(left, before);
@@ -615,7 +632,7 @@ impl Ours {
     }
 
     /// All there is, but for what the places have nothing to do with: armor, hitroll and position
-    /// are 0, and items have no effects.
+    /// are 0.
     pub fn seen(&self) -> Seen {
         let world = &self.world;
         assert_eq!(world.check(), Vec::<String>::new());
@@ -672,7 +689,7 @@ impl Ours {
                 items: items(live::Place::Inside(id)),
                 own_weight: world.item(id).unwrap().weight.into(),
                 weight: world.weight(id).into(),
-                effects: Vec::new(),
+                effects: effects_of(&world.item(id).unwrap().effects),
             };
             (name, seen)
         });

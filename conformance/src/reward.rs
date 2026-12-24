@@ -83,7 +83,7 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
                 made.unwrap()
             }
         };
-        world.enter(id, rooms[usize::from(!one.is_there)]).unwrap();
+        let _ = world.enter(id, rooms[usize::from(!one.is_there)]).unwrap();
         assert_eq!(world.character(id).unwrap().life().levels(), one.levels);
         id
     };
@@ -107,7 +107,7 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
         Body::Shape => unreachable!("whoever dies in a shape is themselves again first"),
     };
     let room = rooms[usize::from(!people[killer].is_there)];
-    world.enter(victim, room).unwrap();
+    let _ = world.enter(victim, room).unwrap();
     assert_eq!(experience(&world, victim), worth);
     let place = |who| {
         let place = ids.iter().position(|other| *other == who);

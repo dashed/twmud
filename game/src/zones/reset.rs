@@ -17,7 +17,7 @@ use crate::random::Random;
 use crate::slot::Slot;
 use crate::sounds::Sounding;
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
-use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, World};
+use crate::world::live::{CharacterId, Entered, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use crate::world::template::{Action, Command};
 
@@ -30,7 +30,7 @@ pub enum Start {
 }
 
 /// What the rest of the game has to do before the reset goes on.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 #[must_use]
 pub enum Event {
     /// Now the commands of this zone begin.
@@ -38,7 +38,7 @@ pub enum Event {
     /// Somebody new, who is nowhere yet: what a special procedure does at the start comes now.
     Made(CharacterId),
     /// The last one who was made is in their room, before everybody who was there.
-    Arrived(CharacterId),
+    Arrived(CharacterId, Entered),
     /// The last one who came follows this leader, and is under their charm. Whoever is there sees
     /// it.
     Follows {
@@ -368,11 +368,11 @@ impl Reset {
         world: &mut World,
     ) -> Option<Event> {
         let who = self.newest?;
-        world.enter(who, room).ok()?;
+        let entered = world.enter(who, room).ok()?;
         if let Some((leader, flags)) = charm {
             self.rest = Rest::Follows(leader, flags);
         }
-        Some(Event::Arrived(who))
+        Some(Event::Arrived(who, entered))
     }
 
     fn follows(
