@@ -660,8 +660,10 @@ fn save_god(world: &World, base: &Save) {
     save.objects.clear();
     save.affects.clear();
     save.trust = 9;
-    // Hears no channel, or a monster that shouts between two pages of `stat` is read as part of it.
-    save.channels = -1;
+    // Reads `stat` at once and not page by page (PLR_CONTINUOUS), or what is told to everybody
+    // between two pages is read as part of it.
+    save.flags = 1 << 1;
+    save.channels = -1; // hears no channel
     save.god_info = [1, -1]; // position, and every command group
     // Every class, so that it casts at level 40.
     save.class = 0x7ff;
@@ -693,10 +695,7 @@ fn load(world: &World, name: &str) -> Save {
     Save::decode(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-const PAGER: &str = "*** Press return to continue / Any other key to exit ***";
-
-/// Everything `stat` says about someone, over as many pages as it takes. The god's prompt,
-/// "R:531 I:0 s> ", ends it.
+/// Everything `stat` says about someone. The god's prompt, "R:531 I:0 s> ", ends it.
 fn stat(god: &mut Client, name: &str) -> Stat {
     let mut title = name.to_owned();
     title[..1].make_ascii_uppercase();
@@ -710,16 +709,13 @@ fn stat_by(god: &mut Client, name: &str, header: &str) -> Stat {
     // Messages to gods come with a prompt too, so the end of the wait is not enough.
     let start = Instant::now();
     loop {
-        let seen = god.wait_for(&[PAGER, "s> "], PATIENCE);
-        let Some((i, seen)) = seen.filter(|_| start.elapsed() < PATIENCE) else {
+        let seen = god.wait_for(&["s> "], PATIENCE);
+        let Some((_, seen)) = seen.filter(|_| start.elapsed() < PATIENCE) else {
             panic!("stat {name}:\n{}", tail(&god.transcript(), 40));
         };
         text += &seen;
-        if i == 0 {
-            god.send("");
-        } else if let Some(at) = text.find(header) {
-            // The pager's question runs into the next page.
-            return Stat::parse(&text[at..].replace(PAGER, "\n"));
+        if let Some(at) = text.find(header) {
+            return Stat::parse(&text[at..]);
         }
     }
 }
