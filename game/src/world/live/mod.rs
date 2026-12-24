@@ -25,7 +25,7 @@ pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
     About, Buried, Causes, Character, Conditions, Death, Dislikes, EffectsMut, Energy, Feelings,
-    Kind, Life, Money, Newcomer, Player, Reward, Settled, Traits,
+    Kind, Life, Money, Newcomer, OwnFlags, Player, Reward, Settled, Traits,
 };
 pub use character::{life, money, player};
 pub use item::{Item, ItemTraits};

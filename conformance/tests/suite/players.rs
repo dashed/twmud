@@ -177,6 +177,8 @@ fn each_table_is_that_of_the_cpp_server() {
         }
     }
     for race in -1..=127 {
+        // Once so that what the race gives shows, and once with an item that gives everything.
+        same(&|save| save.race = race);
         same(&|save| {
             (save.race, save.abilities[4]) = (race, 25);
             save.objects = vec![item(1, 1)];

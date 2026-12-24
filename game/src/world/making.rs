@@ -4,7 +4,8 @@
 use super::code::ItemKind;
 use super::known::Known;
 use super::live::{
-    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Newcomer, Traits,
+    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Newcomer, OwnFlags,
+    Traits,
 };
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
 use crate::class::{Class, Levels};
@@ -139,7 +140,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
         sides: template.damage.sides,
         ..abilities
     };
-    let own_flags = Flags {
+    let flags = Flags {
         affected: template.affected_by,
         immunity: template.immunity,
         ..Flags::default()
@@ -166,7 +167,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
             beat,
         },
         feelings: Feelings::default(),
-        causes: Causes::new(own, own_flags, Effects::default()),
+        causes: Causes::new(own, OwnFlags::OfRecord(flags), Effects::default()),
         energy: Energy::new(MANA, MOVEMENT),
         life: Life::new(
             hit_points,

@@ -372,6 +372,7 @@ effects	live	suite	effects::tables::armor_counts_where_it_is_worn	ok	any
 effects	live	suite	effects::tables::each_end_is_read	ok	any
 effects	live	suite	effects::tables::each_flag_has_its_givers	ok	any
 effects	live	suite	effects::tables::each_race_has_its_flags	ok	any
+effects	live	suite	effects::tables::own_flags_follow_the_race_of_a_player	ok	any
 effects	live	suite	effects::tables::what_a_skill_set_stays	ok	any
 effects	proof	kani	rules::abilities::proofs::each_has_its_row	proved	any
 effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	any

@@ -11,7 +11,7 @@ use game::calendar::UnixTime;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
-use game::effects::{Besides, EffectId, Effects, Kept, race};
+use game::effects::{Besides, EffectId, Effects, Kept};
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::slot::Slot;
@@ -20,7 +20,8 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
 use game::world::live::player::Player;
 use game::world::live::{
-    Causes, Character, CharacterId, EffectsMut, Energy, Item, Newcomer, Place, Things, World,
+    Causes, Character, CharacterId, EffectsMut, Energy, Item, Newcomer, OwnFlags, Place, Things,
+    World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
@@ -238,7 +239,7 @@ pub struct Left {
     who: Newcomer,
     worn: [Option<Item>; 19],
     own: Numbers,
-    own_flags: Flags,
+    own_flags: OwnFlags,
     pub effects: Vec<Kept>,
 }
 
@@ -260,7 +261,7 @@ impl Rust {
     pub fn new(numbers: Numbers, throws: Throws) -> Rust {
         let mut world = world();
         let new = Newcomer {
-            causes: Causes::new(numbers, Flags::default(), Effects::default()),
+            causes: Causes::new(numbers, OwnFlags::OfRace, Effects::default()),
             energy: Energy::new(200, 100),
             ..somebody(&mut world)
         };
@@ -286,12 +287,11 @@ impl Rust {
     }
 
     /// They are somebody else now, who has these flags and nothing else.
-    /// A player has a race here.
-    fn begin_as(&mut self, own_flags: Flags, race: Option<i16>) {
+    fn begin_as(&mut self, race: i16, own_flags: OwnFlags) {
         assert_eq!(self.effects().list().len(), 0);
-        self.is_monster = race.is_none();
+        self.is_monster = own_flags != OwnFlags::OfRace;
         let mut left = self.leave();
-        left.who.traits.race = race.unwrap_or(0);
+        left.who.traits.race = race;
         left.own_flags = own_flags;
         self.enter(left, 0);
     }
@@ -309,7 +309,10 @@ impl Rust {
         Left {
             worn,
             own: *causes.own(),
-            own_flags: causes.own_flags(),
+            own_flags: match self.is_monster {
+                true => OwnFlags::OfRecord(who.own_flags()),
+                false => OwnFlags::OfRace,
+            },
             effects: causes.effects().kept(),
             who: who.into(),
         }
@@ -399,7 +402,7 @@ impl Rust {
 
     /// The flags that something gives which goes away at some time, or that are their own.
     pub fn given(&self) -> Flags {
-        let own = self.character().causes().own_flags();
+        let own = self.character().own_flags();
         own.with_all(&self.changes())
     }
 
@@ -558,8 +561,8 @@ impl Rust {
         self.text.clear();
         self.log.clear();
         match step {
-            Step::Player(race) => self.begin_as(race::flags(*race), Some(*race)),
-            Step::Monster(own) => self.begin_as(*own, None),
+            Step::Player(race) => self.begin_as(*race, OwnFlags::OfRace),
+            Step::Monster(own) => self.begin_as(0, OwnFlags::OfRecord(*own)),
             Step::On(first, second) => {
                 let flags = Flags::affected(AffectFlags(*first))
                     .with(Flags::more(MoreAffectFlags(*second)));
