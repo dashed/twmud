@@ -1,0 +1,28 @@
+Ask first whether there is such a guild
+
+The number of the guild that somebody is in comes from their save, as four
+bytes, or from a god who types "@set NAME gnumber NUMBER". There are 25
+guilds, but inguildfix looked the number up without asking. With a number
+that is far too large the server ended for everybody as soon as one of these
+was typed by anybody: "gcomm" with something to say, "channels" by that
+person, or "who clan" by them. And the save had the number, so it was the
+same after a restart.
+
+With a number of no guild they are in none now, as with that of a guild that
+has been deleted.
+
+diff --git a/src/guilds.c b/src/guilds.c
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -1085,6 +1085,11 @@
+ /**************************************************************/
+ 
+ int inguildfix(int guildnumber) {
++	/* It comes from a save, or from a god: there may be no such guild. */
++	if (guildnumber < 0 || guildnumber >= MAXGUILDS) {
++		log_msg("Guildnumber Reset to 0");
++		return 0;
++	}
+ 	if ((guilds[guildnumber].guildflags == GUILD_ACTIVE) || 
+ 		(guildnumber==0)) {
+     	return guildnumber; 
