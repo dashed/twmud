@@ -397,9 +397,10 @@ fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
         Flags::default(),
         "nothing took them away"
     );
-    let again = Step::On(lost.affected.0, lost.more.0).to_string();
-    let again = again.lines().map(|request| server.ask(request)).last();
-    assert_eq!(again.unwrap().as_flags(), ours);
+    // Only the flags, also that of a charm: they follow the other one still.
+    server.ask(&format!("set on {}", lost.affected.0 as i64));
+    let again = server.ask(&format!("set on2 {}", lost.more.0 as i64));
+    assert_eq!(again.as_flags(), ours);
     true
 }
 

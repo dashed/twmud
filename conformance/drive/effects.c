@@ -20,7 +20,10 @@
  *   join SHORTER WEAKER (the same words)
  *                        affect_join, with the averages of duration and strength or without
  *   stun TYPE            stun_opponent: the other one stuns them
- *   charm TYPE           add_follower and MakeCharmed: they follow the other one
+ *   charm TYPE           they follow the other one, and MakeCharmed, as each spell and skill that
+ *                        charms has it
+ *   tame                 they follow the other one and have AFF_CHARM without any effect, as after
+ *                        do_animal_friendship
  *   free                 stop_follower: they follow them no more
  *   end N                affect_remove of effect N of the list, from 0 on
  *   end_type TYPE        affect_from_char
@@ -569,10 +572,12 @@ int main(int argc, char **argv)
             struct affected_type af = wanted();
             affect_join(hero, &af, shorter, weaker);
         } else if (!strcmp(what, "stun")) stun_opponent(other, hero, word(), 0);
-        else if (!strcmp(what, "charm")) {
+        else if (!strcmp(what, "charm") || !strcmp(what, "tame")) {
             int type = word();
-            if (!hero->master) add_follower(hero, other, 0);
-            MakeCharmed(other, hero, GetMaxLevel(other), type, 0);
+            if (hero->master) stop_follower(hero);
+            add_follower(hero, other, 0);
+            if (type) MakeCharmed(other, hero, GetMaxLevel(other), type, 0);
+            else SET_BIT(AFF_FLAGS(hero), AFF_CHARM);
         } else if (!strcmp(what, "free")) stop_follower(hero);
         else if (!strcmp(what, "end")) affect_remove(hero, effect_number(word()));
         else if (!strcmp(what, "end_type")) affect_from_char(hero, word());

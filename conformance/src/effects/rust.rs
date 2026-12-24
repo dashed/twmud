@@ -20,8 +20,8 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
 use game::world::live::player::Player;
 use game::world::live::{
-    Causes, Character, CharacterId, EffectsMut, Energy, Item, Newcomer, OwnFlags, Place, Things,
-    World,
+    Causes, Character, CharacterId, Charm, EffectsMut, Energy, Item, Newcomer, OwnFlags, Place,
+    Things, World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
@@ -71,7 +71,9 @@ pub enum Step {
     Player(i16),
     /// Start again, with a monster whose record has these flags.
     Monster(Flags),
-    /// Something else gives or takes `AFF_*` and `AFF2_*`: a skill, a program.
+    /// Something else gives or takes `AFF_*` and `AFF2_*`: a skill, a program. Nothing gives
+    /// `AFF_CHARM` alone. Whoever is charmed so, as an animal is, follows the other one from then
+    /// on; and somebody is taken into the group of whom they follow, or into their own.
     On(u64, u64),
     Off(u64, u64),
     /// Of the other one.
@@ -134,7 +136,12 @@ impl fmt::Display for Step {
                 immunity.susceptible.0
             ),
             Step::On(first, second) => {
-                write!(f, "set on {}\nset on2 {}", *first as i64, *second as i64)
+                let first = AffectFlags(*first);
+                if first.has(AffectFlags::CHARM) {
+                    writeln!(f, "tame")?;
+                }
+                let rest = first.without(AffectFlags::CHARM);
+                write!(f, "set on {}\nset on2 {}", rest.0 as i64, *second as i64)
             }
             Step::Off(first, second) => {
                 write!(f, "set off {}\nset off2 {}", *first as i64, *second as i64)
@@ -423,6 +430,12 @@ impl Rust {
         self.wait(id);
     }
 
+    /// They follow the other one and obey them.
+    fn charm(&mut self, charm: Charm) {
+        let charmed = self.world.charm(self.who, self.other, charm);
+        charmed.expect("the other one follows nobody");
+    }
+
     fn effect(&self, cast: Cast) -> Effect {
         Effect {
             of: cast.of,
@@ -565,8 +578,16 @@ impl Rust {
             Step::Player(race) => self.begin_as(*race, OwnFlags::OfRace),
             Step::Monster(own) => self.begin_as(0, OwnFlags::OfRecord(*own)),
             Step::On(first, second) => {
-                let flags = Flags::affected(AffectFlags(*first))
-                    .with(Flags::more(MoreAffectFlags(*second)));
+                let first = AffectFlags(*first);
+                if first.has(AffectFlags::CHARM) {
+                    self.charm(Charm::ForGood);
+                }
+                if first.has(AffectFlags::GROUP) {
+                    let leader = self.world.leader(self.who).unwrap_or(self.who);
+                    let taken = self.world.take_in(leader, self.who);
+                    taken.expect("they follow nobody, or the other one, who leads");
+                }
+                let flags = Flags::affected(first).with(Flags::more(MoreAffectFlags(*second)));
                 self.effects_mut().set(flags);
             }
             Step::Off(first, second) => {
@@ -623,13 +644,8 @@ impl Rust {
                 }
             }
             Step::Charm(of) => {
-                if self.world.leader(self.who).is_none() {
-                    self.world
-                        .follow(self.who, self.other)
-                        .expect("both are there");
-                }
                 let new = &theirs.effects[0];
-                self.begin(Effect {
+                self.charm(Charm::While(Effect {
                     of: *of,
                     left: new.hours,
                     change: Change {
@@ -642,7 +658,8 @@ impl Rust {
                     },
                     bonus: 0,
                     caster: Some(self.other),
-                });
+                }));
+                self.wait(self.effects().list()[0].0);
             }
             Step::Free => {
                 self.world.stop_following(self.who);
