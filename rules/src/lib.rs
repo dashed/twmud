@@ -7,8 +7,8 @@
 //! calling both, and by playing on both servers. [`abilities`] is only for the server in Rust, and
 //! compared by calling both.
 //!
-//! A **core** owns something that must never be wrong: [`table`], [`handles`], [`within`] and
-//! [`effects`]. Its fields are private, so nothing goes around it. `game` gives it types and whatever
+//! A **core** owns something that must never be wrong: [`table`], [`handles`], [`within`],
+//! [`gold`] and [`effects`]. Its fields are private, so nothing goes around it. `game` gives it types and whatever
 //! is convenient, and has no second copy.
 //!
 //! What is here is proved for every input: with Kani where it is about a few numbers, and in Lean
@@ -27,6 +27,7 @@ pub mod aims;
 pub mod effects;
 pub mod experience;
 pub mod flags;
+pub mod gold;
 pub mod handles;
 pub mod install;
 pub mod life;

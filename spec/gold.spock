@@ -1,0 +1,386 @@
+// Whose gold there is, and how it goes from one to another.
+//
+// Source: the 84 lines of the patched server that write points.gold, points.bankgold and the value
+// of a pile of coins, among them do_give, do_drop, get_object, do_split, bank and shop_keeper. Each of
+// them adds or takes on its own there, so nothing but care keeps the two halves of a payment
+// together, or keeps an amount from going below nothing or round the end of an int.
+// game/src/world/live/money.rs has one operation for each action here.
+//
+// A purse is what somebody has in hand, what they have in the bank, a pile of coins, or what a guild
+// or an auction holds. The ledger is what was made and what was destroyed since the server started.
+//
+// Writers of each field: `make` and `destroy` write the ledger, and only they; every action but `open`
+// writes `has`; `open` and `close` write `is_open`.
+//
+// Left out: why gold is made or destroyed, which is a name in the ledger; who may pay, and what a
+// thing costs.
+
+// A proof leaves open how many purses there are, how much one of them holds, and which amounts are paid.
+type Purse;
+
+const MOST: Int;
+const AMOUNTS: Set<Int>;
+
+// What can be wrong in the code. The right one makes none of these mistakes.
+type Mistake =
+    | NoMistake
+    // Whoever pays keeps it. The original does this with the gold of a god.
+    | PayerKeepsIt
+    // Nobody gets it.
+    | NobodyGetsIt
+    // Nobody looks whether the payer has it. The original does this when a god buys something.
+    | PaysWhatIsNotThere
+    // Nobody looks whether it fits.
+    | GoesRoundTheEnd
+    // Both amounts are read before either is written, so that whoever pays themselves gains.
+    | ReadsBothFirst
+    // Gold is made and the ledger does not say so.
+    | MakesInSilence
+    // A purse goes, and what is in it goes with it.
+    | GoesWithTheGold
+    // Whoever splits pays the whole amount, and what cannot be divided goes to nobody. The original
+    // did this until patch 0151.
+    | TheRestIsLost
+
+const MISTAKE: Mistake;
+
+struct Gold {
+    is_open: Set<Purse>,
+    has: Map<Purse, Int>,
+    made: Int,
+    destroyed: Int,
+    // Who paid and who was paid in the last step.
+    #payer: Option<Purse>,
+    #payee: Option<Purse>,
+}
+
+impl Gold {
+    action init() -> Gold {
+        Gold {
+            is_open: {},
+            has: {p -> 0 for p: Purse},
+            made: 0,
+            destroyed: 0,
+            #payer: None,
+            #payee: None,
+        }
+    }
+
+    // Somebody comes into the game, or a pile is about to lie somewhere.
+    action open(self, p: Purse) -> Gold {
+        require !(p in self.is_open);
+        Gold {
+            ..self,
+            is_open: self.is_open | {p},
+            #payer: None,
+            #payee: None,
+        }
+    }
+
+    fn fits(self, p: Purse, amount: Int) -> Bool {
+        self.has[p] + amount <= MOST || MISTAKE == GoesRoundTheEnd
+    }
+
+    fn can_pay(self, p: Purse, amount: Int) -> Bool {
+        amount <= self.has[p] || MISTAKE == PaysWhatIsNotThere
+    }
+
+    action make(self, p: Purse, amount: Int) -> Gold {
+        require p in self.is_open;
+        require amount > 0;
+        require self.fits(p, amount);
+        Gold {
+            ..self,
+            has: self.has.update(p, self.has[p] + amount),
+            made: if MISTAKE == MakesInSilence { self.made } else { self.made + amount },
+            #payer: None,
+            #payee: Some(p),
+        }
+    }
+
+    action destroy(self, p: Purse, amount: Int) -> Gold {
+        require p in self.is_open;
+        require amount > 0;
+        require self.can_pay(p, amount);
+        Gold {
+            ..self,
+            has: self.has.update(p, self.has[p] - amount),
+            destroyed: self.destroyed + amount,
+            #payer: Some(p),
+            #payee: None,
+        }
+    }
+
+    fn paid(self, p: Purse, q: Purse, amount: Int) -> Map<Purse, Int> {
+        let taken = if MISTAKE == PayerKeepsIt {
+            self.has
+        } else {
+            self.has.update(p, self.has[p] - amount)
+        };
+        let had = if MISTAKE == ReadsBothFirst { self.has[q] } else { taken[q] };
+        if MISTAKE == NobodyGetsIt { taken } else { taken.update(q, had + amount) }
+    }
+
+    // Also into the bank and out of it, onto a pile and from it. Somebody may pay themselves.
+    action pay(self, p: Purse, q: Purse, amount: Int) -> Gold {
+        require p in self.is_open;
+        require q in self.is_open;
+        require amount > 0;
+        require self.can_pay(p, amount);
+        require p == q || self.fits(q, amount);
+        Gold {
+            ..self,
+            has: self.paid(p, q, amount),
+            #payer: Some(p),
+            #payee: Some(q),
+        }
+    }
+
+    // Somebody goes for good, or a pile is picked up: only when nothing is in the purse any more.
+    action close(self, p: Purse) -> Gold {
+        require p in self.is_open;
+        require self.has[p] == 0 || MISTAKE == GoesWithTheGold;
+        Gold {
+            ..self,
+            is_open: self.is_open - {p},
+            #payer: None,
+            #payee: None,
+            has: if MISTAKE == GoesWithTheGold { self.has.update(p, 0) } else { self.has },
+        }
+    }
+
+    action next(self) -> Gold {
+        any p: Purse {
+            self.open(p),
+            self.close(p),
+            any amount in AMOUNTS {
+                self.make(p, amount),
+                self.destroy(p, amount),
+                any q: Purse {
+                    self.pay(p, q, amount)
+                },
+            },
+        }
+    }
+
+    // Somebody splits an amount with their group: each of the others who has room for it gets the
+    // same share, and whoever splits keeps what cannot be divided. In the code this is one payment to
+    // each of them, so the proof for any number of purses is about `pay`.
+    action split(self, p: Purse, group: Set<Purse>, amount: Int) -> Gold {
+        require p in group;
+        require group <= self.is_open;
+        require amount > 0;
+        require amount <= self.has[p];
+        let share = amount / group.len();
+        let paid = {q for q in group - {p} if self.fits(q, share)};
+        let lost = if MISTAKE == TheRestIsLost { amount % group.len() } else { 0 };
+        Gold {
+            ..self,
+            has:
+                {
+                    q -> if q == p {
+                        self.has[p] - share * paid.len() - lost
+                    } else if q in paid {
+                        self.has[q] + share
+                    } else {
+                        self.has[q]
+                    } for q: Purse
+                },
+            #payer: Some(p),
+            #payee: None,
+        }
+    }
+
+    action next_with_groups(self) -> Gold {
+        any {
+            self.next(),
+            any p: Purse,
+            group in self.is_open.subsets(),
+            amount in AMOUNTS {
+                self.split(p, group, amount)
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn nobody_owes(self) -> Bool {
+        all p: Purse {
+            self.has[p] >= 0
+        }
+    }
+
+    fn nobody_has_too_much(self) -> Bool {
+        all p: Purse {
+            self.has[p] <= MOST
+        }
+    }
+
+    fn who_is_gone_has_nothing(self) -> Bool {
+        all p: Purse {
+            !(p in self.is_open) ==> self.has[p] == 0
+        }
+    }
+
+    fn change(self, after: Gold, who: Option<Purse>) -> Int {
+        match who {
+            Some(p) => after.has[p] - self.has[p],
+            None => 0,
+        }
+    }
+
+    // The sum of all gold changes only by what was made and destroyed. A proof for any number of
+    // purses cannot add them up, so this says it of each step: only the purses of who paid and who
+    // was paid change, and together by what the ledger says.
+    fn every_step_adds_up(self, after: Gold) -> Bool {
+        let ledger = after.made - after.destroyed - (self.made - self.destroyed);
+        let payer = self.change(after, after.#payer);
+        let payee = self.change(after, after.#payee);
+        (
+            all p: Purse {
+                Some(p) != after.#payer && Some(p) != after.#payee ==> after.has[p] == self.has[p]
+            }
+        )
+        && ledger == (if after.#payer == after.#payee { payee } else { payer + payee })
+    }
+
+    // ---- What the proof needs besides ----
+
+    fn every_purse_has_an_amount(self) -> Bool {
+        all p: Purse {
+            p in self.has.keys()
+        }
+    }
+
+    // The ledger only grows.
+    fn nothing_is_struck_out(self, after: Gold) -> Bool {
+        after.made >= self.made && after.destroyed >= self.destroyed
+    }
+}
+
+// ---- For any number of purses, and any amounts ----
+
+model any_gold {
+    const MISTAKE = NoMistake;
+    init = Gold::init;
+    next = Gold::next;
+    assumptions = [there_is_room];
+    inductive = [
+        Gold::every_purse_has_an_amount,
+        Gold::nobody_owes,
+        Gold::nobody_has_too_much,
+        Gold::who_is_gone_has_nothing,
+    ];
+    step_properties = [
+        Gold::every_step_adds_up,
+        Gold::nothing_is_struck_out,
+    ];
+    deadlock = false;
+}
+
+fn there_is_room() -> Bool {
+    MOST >= 0
+}
+
+// ---- Few enough to go through every state, and to add them up ----
+
+fn sum(has: Map<Purse, Int>, purses: Set<Purse>) -> Int {
+    if purses == {} {
+        0
+    } else {
+        let one = choose p in purses {
+            true
+        };
+        has[one] + sum(has, purses - {one})
+    }
+}
+
+impl Gold {
+    fn all_gold_is_in_the_ledger(self) -> Bool {
+        sum(self.has, self.has.keys()) == self.made - self.destroyed
+    }
+
+    // Enough to see each step on top of each other one.
+    fn little_was_made(self) -> Bool {
+        self.made <= 4 && self.destroyed <= 4
+    }
+}
+
+model gold {
+    ..any_gold;
+    type Purse = {ann, bank_of_ann, pile};
+    const MOST = 3;
+    const AMOUNTS = {1, 2};
+    inductive = [];
+    invariants = [
+        Gold::nobody_owes,
+        Gold::nobody_has_too_much,
+        Gold::who_is_gone_has_nothing,
+        Gold::all_gold_is_in_the_ledger,
+    ];
+    constraints = [Gold::little_was_made];
+}
+
+// With groups that split, where more than two purses change in one step.
+model groups {
+    ..gold;
+    next = Gold::next_with_groups;
+    step_properties = [Gold::nothing_is_struck_out];
+}
+
+// ---- Deliberate mistakes ----
+
+model original_payer_keeps_it {
+    ..gold;
+    const MISTAKE = PayerKeepsIt;
+    invariants = [];
+    step_properties = [Gold::every_step_adds_up];
+    expect = step_property(Gold::every_step_adds_up);
+}
+
+model original_nobody_gets_it {
+    ..original_payer_keeps_it;
+    const MISTAKE = NobodyGetsIt;
+}
+
+model original_pays_what_is_not_there {
+    ..gold;
+    const MISTAKE = PaysWhatIsNotThere;
+    invariants = [Gold::nobody_owes];
+    step_properties = [];
+    expect = invariant(Gold::nobody_owes);
+}
+
+model bug_goes_round_the_end {
+    ..gold;
+    const MISTAKE = GoesRoundTheEnd;
+    invariants = [Gold::nobody_has_too_much];
+    step_properties = [];
+    expect = invariant(Gold::nobody_has_too_much);
+}
+
+model bug_reads_both_first {
+    ..gold;
+    const MISTAKE = ReadsBothFirst;
+    invariants = [Gold::all_gold_is_in_the_ledger];
+    step_properties = [];
+    expect = invariant(Gold::all_gold_is_in_the_ledger);
+}
+
+model bug_makes_in_silence {
+    ..bug_reads_both_first;
+    const MISTAKE = MakesInSilence;
+}
+
+model bug_goes_with_the_gold {
+    ..bug_reads_both_first;
+    const MISTAKE = GoesWithTheGold;
+}
+
+model original_the_rest_is_lost {
+    ..groups;
+    const MISTAKE = TheRestIsLost;
+    invariants = [Gold::all_gold_is_in_the_ledger];
+    step_properties = [];
+    expect = invariant(Gold::all_gold_is_in_the_ledger);
+}

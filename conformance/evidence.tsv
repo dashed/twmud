@@ -1024,6 +1024,17 @@ bodies	live	suite	shapes::whoever_is_ended_in_the_store_leaves_the_game	ok	any
 bodies	live	suite	shapes::whoever_is_ended_while_they_are_away_leaves_the_game	ok	any
 bodies	refused	doc-tests of game	world::live::bodies - compile fail #1	ok	any
 bodies	refused	doc-tests of game	world::live::bodies - compile fail #2	ok	any
+gold	model	spec/gold.spock	any_gold	proved	any
+gold	model	spec/gold.spock	gold	ok	any
+gold	model	spec/gold.spock	groups	ok	any
+gold	model	spec/gold.spock	original_payer_keeps_it	step_property(Gold::every_step_adds_up)	any
+gold	model	spec/gold.spock	original_nobody_gets_it	step_property(Gold::every_step_adds_up)	any
+gold	model	spec/gold.spock	original_pays_what_is_not_there	invariant(Gold::nobody_owes)	any
+gold	model	spec/gold.spock	bug_goes_round_the_end	invariant(Gold::nobody_has_too_much)	any
+gold	model	spec/gold.spock	bug_reads_both_first	invariant(Gold::all_gold_is_in_the_ledger)	any
+gold	model	spec/gold.spock	bug_makes_in_silence	invariant(Gold::all_gold_is_in_the_ledger)	any
+gold	model	spec/gold.spock	bug_goes_with_the_gold	invariant(Gold::all_gold_is_in_the_ledger)	any
+gold	model	spec/gold.spock	original_the_rest_is_lost	invariant(Gold::all_gold_is_in_the_ledger)	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::nobody_takes_off_what_is_at_no_place	ok	any
 ends	live	suite	ends::the_number_behind_the_last_guild_is_none	ok	any
@@ -1031,6 +1042,16 @@ ends	live	suite	ends::nobody_deletes_a_guild_far_away	ok	any
 ends	live	suite	ends::nobody_asks_what_a_guild_far_away_has	ok	any
 gold	live	suite	gold::what_does_not_divide_stays_with_whoever_splits	ok	any
 gold	live	suite	gold::coins_can_be_dropped	ok	any
+gold	refused	doc-tests of rules	gold::Gold - compile fail #1	ok	any
+gold	proof	lean	rules::gold::every_step_is_done	proved	any
+gold	proof	lean	rules::gold::a_payment_moves_or_nothing	proved	any
+gold	proof	lean	rules::gold::nobody_has_less_than_nothing	proved	any
+gold	proof	lean	rules::gold::the_sum_is_nothing	proved	any
+gold	proof	lean	rules::gold::a_new_purse_is_empty	proved	any
+gold	proof	lean	rules::gold::only_an_empty_purse_goes	proved	any
+gold	proof	lean	rules::gold::purses_are_counted	proved	any
+gold	proof	lean	rules::gold::a_purse_too_small_is_noticed	refuted	any
+gold	proof	lean	rules::gold::whoever_pays_themselves_is_noticed	refuted	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any
 ends	live	suite	ends::a_full_board_shows_every_headline	ok	any

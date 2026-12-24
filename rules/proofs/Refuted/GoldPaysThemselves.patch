@@ -1,0 +1,12 @@
+--- a/src/gold.rs
++++ b/src/gold.rs
+@@ -139,9 +139,6 @@
+         let amount = amount as i64;
+         if has - amount < from.least() {
+             return Err(CannotPay::TooLittle);
+-        }
+-        if from.key() == to.key() {
+-            return Ok(());
+         }
+         if had + amount > to.most() {
+             return Err(CannotPay::TooMuch);

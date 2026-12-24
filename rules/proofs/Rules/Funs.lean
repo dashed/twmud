@@ -6077,6 +6077,709 @@ def flags.Immunity.Insts.CoreCmpEq : core.cmp.Eq flags.Immunity := {
   assert_fields_are_eq := flags.Immunity.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [rules::gold::MOST]
+
+    Visibility: public -/
+@[global_simps, irreducible] def gold.MOST : Std.U32 := 2147483647#u32
+
+/-- [rules::gold::MOST_OUTSIDE]
+ -/
+@[global_simps, irreducible]
+def gold.MOST_OUTSIDE : Std.I64 := 4611686018427387904#i64
+
+/-- [rules::gold::BIRTHS]
+ -/
+@[global_simps, irreducible]
+def gold.BIRTHS : Result Std.U128 := 1#u128 <<< 64#i32
+
+/-- [rules::gold::{impl core::clone::Clone for rules::gold::Account}::clone]:
+
+    Visibility: public -/
+def gold.Account.Insts.CoreCloneClone.clone
+  (self : gold.Account) : Result gold.Account := do
+  ok self
+
+/-- Trait implementation: [rules::gold::{impl core::clone::Clone for rules::gold::Account}]
+ -/
+@[reducible]
+def gold.Account.Insts.CoreCloneClone : core.clone.Clone gold.Account := {
+  clone := gold.Account.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::gold::{impl core::marker::Copy for rules::gold::Account}]
+ -/
+@[reducible]
+def gold.Account.Insts.CoreMarkerCopy : core.marker.Copy gold.Account := {
+  cloneInst := gold.Account.Insts.CoreCloneClone
+}
+
+/-- [rules::gold::{impl core::fmt::Debug for rules::gold::Account}::fmt]:
+
+    Visibility: public -/
+def gold.Account.Insts.CoreFmtDebug.fmt
+  (self : gold.Account) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | gold.Account.Purse __self_0 __self_1 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
+    let __self_11 :=
+      Dyn.mk _ (core.fmt.DebugShared handles.Birth.Insts.CoreFmtDebug) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Purse") __self_01
+      __self_11
+  | gold.Account.Outside __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Outside") __self_01
+
+/-- Trait implementation: [rules::gold::{impl core::fmt::Debug for rules::gold::Account}]
+ -/
+@[reducible]
+def gold.Account.Insts.CoreFmtDebug : core.fmt.Debug gold.Account := {
+  fmt := gold.Account.Insts.CoreFmtDebug.fmt
+}
+
+/-- Trait implementation: [rules::handles::{impl core::cmp::PartialEq<rules::handles::Birth> for rules::handles::Birth}]
+ -/
+@[reducible]
+def handles.Birth.Insts.CoreCmpPartialEqBirth : core.cmp.PartialEq
+  handles.Birth handles.Birth := {
+  eq := handles.Birth.Insts.CoreCmpPartialEqBirth.eq
+}
+
+/-- [rules::gold::{impl core::cmp::PartialEq<rules::gold::Account> for rules::gold::Account}::eq]:
+
+    Visibility: public -/
+def gold.Account.Insts.CoreCmpPartialEqAccount.eq
+  (self : gold.Account) (other : gold.Account) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | gold.Account.Purse __self_0 __self_1 =>
+      match other with
+      | gold.Account.Purse __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+        if b
+        then handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_1 __arg1_1
+        else ok false
+      | gold.Account.Outside _ => fail panic
+    | gold.Account.Outside __self_0 =>
+      match other with
+      | gold.Account.Purse _ _ => fail panic
+      | gold.Account.Outside __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [rules::gold::{impl core::cmp::PartialEq<rules::gold::Account> for rules::gold::Account}]
+ -/
+@[reducible]
+def gold.Account.Insts.CoreCmpPartialEqAccount : core.cmp.PartialEq
+  gold.Account gold.Account := {
+  eq := gold.Account.Insts.CoreCmpPartialEqAccount.eq
+}
+
+/-- Trait implementation: [rules::gold::{impl core::marker::StructuralPartialEq for rules::gold::Account}]
+ -/
+@[reducible]
+def gold.Account.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq gold.Account := {
+}
+
+/-- [rules::gold::{impl core::cmp::Eq for rules::gold::Account}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def gold.Account.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : gold.Account) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::gold::{impl core::cmp::Eq for rules::gold::Account}]
+ -/
+@[reducible]
+def gold.Account.Insts.CoreCmpEq : core.cmp.Eq gold.Account := {
+  partialEqInst := gold.Account.Insts.CoreCmpPartialEqAccount
+  assert_fields_are_eq := gold.Account.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::handles::{rules::handles::Birth}::key]:
+ -/
+def handles.Birth.key (self : handles.Birth) : Result Std.U128 := do
+  ok (UScalar.cast .U128 self)
+
+/-- [rules::gold::{rules::gold::Account}::key]:
+ -/
+def gold.Account.key (self : gold.Account) : Result Std.U128 := do
+  match self with
+  | gold.Account.Purse kind birth =>
+    let i ← lift (UScalar.cast .U128 kind)
+    let i1 ← i + 1#u128
+    let i2 ← gold.BIRTHS
+    let i3 ← i1 * i2
+    let i4 ← handles.Birth.key birth
+    i3 + i4
+  | gold.Account.Outside reason => ok (UScalar.cast .U128 reason)
+
+/-- [rules::gold::{rules::gold::Account}::least]:
+ -/
+def gold.Account.least (self : gold.Account) : Result Std.I64 := do
+  match self with
+  | gold.Account.Purse _ _ => ok 0#i64
+  | gold.Account.Outside _ => -. gold.MOST_OUTSIDE
+
+/-- [rules::gold::{rules::gold::Account}::most]:
+ -/
+def gold.Account.most (self : gold.Account) : Result Std.I64 := do
+  match self with
+  | gold.Account.Purse _ _ => ok (UScalar.hcast .I64 gold.MOST)
+  | gold.Account.Outside _ => ok gold.MOST_OUTSIDE
+
+/-- [rules::gold::{impl core::clone::Clone for rules::gold::CannotPay}::clone]:
+
+    Visibility: public -/
+def gold.CannotPay.Insts.CoreCloneClone.clone
+  (self : gold.CannotPay) : Result gold.CannotPay := do
+  ok self
+
+/-- Trait implementation: [rules::gold::{impl core::clone::Clone for rules::gold::CannotPay}]
+ -/
+@[reducible]
+def gold.CannotPay.Insts.CoreCloneClone : core.clone.Clone gold.CannotPay := {
+  clone := gold.CannotPay.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::gold::{impl core::marker::Copy for rules::gold::CannotPay}]
+ -/
+@[reducible]
+def gold.CannotPay.Insts.CoreMarkerCopy : core.marker.Copy gold.CannotPay := {
+  cloneInst := gold.CannotPay.Insts.CoreCloneClone
+}
+
+/-- [rules::gold::{impl core::fmt::Debug for rules::gold::CannotPay}::fmt]:
+
+    Visibility: public -/
+def gold.CannotPay.Insts.CoreFmtDebug.fmt
+  (self : gold.CannotPay) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | gold.CannotPay.NoPurse => core.fmt.Formatter.write_str f (toStr "NoPurse")
+  | gold.CannotPay.TooLittle =>
+    core.fmt.Formatter.write_str f (toStr "TooLittle")
+  | gold.CannotPay.TooMuch => core.fmt.Formatter.write_str f (toStr "TooMuch")
+
+/-- Trait implementation: [rules::gold::{impl core::fmt::Debug for rules::gold::CannotPay}]
+ -/
+@[reducible]
+def gold.CannotPay.Insts.CoreFmtDebug : core.fmt.Debug gold.CannotPay := {
+  fmt := gold.CannotPay.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::gold::{impl core::cmp::PartialEq<rules::gold::CannotPay> for rules::gold::CannotPay}::eq]:
+
+    Visibility: public -/
+def gold.CannotPay.Insts.CoreCmpPartialEqCannotPay.eq
+  (self : gold.CannotPay) (other : gold.CannotPay) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::gold::{impl core::cmp::PartialEq<rules::gold::CannotPay> for rules::gold::CannotPay}]
+ -/
+@[reducible]
+def gold.CannotPay.Insts.CoreCmpPartialEqCannotPay : core.cmp.PartialEq
+  gold.CannotPay gold.CannotPay := {
+  eq := gold.CannotPay.Insts.CoreCmpPartialEqCannotPay.eq
+}
+
+/-- Trait implementation: [rules::gold::{impl core::marker::StructuralPartialEq for rules::gold::CannotPay}]
+ -/
+@[reducible]
+def gold.CannotPay.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq gold.CannotPay := {
+}
+
+/-- Trait implementation: [rules::gold::{impl core::cmp::Eq for rules::gold::CannotPay}]
+ -/
+@[reducible]
+impl_def gold.CannotPay.Insts.CoreCmpEq : core.cmp.Eq gold.CannotPay := {
+  partialEqInst := gold.CannotPay.Insts.CoreCmpPartialEqCannotPay
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    gold.CannotPay.Insts.CoreCmpEq
+}
+
+/-- [rules::gold::{impl core::clone::Clone for rules::gold::CannotClose}::clone]:
+
+    Visibility: public -/
+def gold.CannotClose.Insts.CoreCloneClone.clone
+  (self : gold.CannotClose) : Result gold.CannotClose := do
+  ok self
+
+/-- Trait implementation: [rules::gold::{impl core::clone::Clone for rules::gold::CannotClose}]
+ -/
+@[reducible]
+def gold.CannotClose.Insts.CoreCloneClone : core.clone.Clone gold.CannotClose
+  := {
+  clone := gold.CannotClose.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::gold::{impl core::marker::Copy for rules::gold::CannotClose}]
+ -/
+@[reducible]
+def gold.CannotClose.Insts.CoreMarkerCopy : core.marker.Copy gold.CannotClose
+  := {
+  cloneInst := gold.CannotClose.Insts.CoreCloneClone
+}
+
+/-- [rules::gold::{impl core::fmt::Debug for rules::gold::CannotClose}::fmt]:
+
+    Visibility: public -/
+def gold.CannotClose.Insts.CoreFmtDebug.fmt
+  (self : gold.CannotClose) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | gold.CannotClose.NoPurse =>
+    core.fmt.Formatter.write_str f (toStr "NoPurse")
+  | gold.CannotClose.NotEmpty =>
+    core.fmt.Formatter.write_str f (toStr "NotEmpty")
+
+/-- Trait implementation: [rules::gold::{impl core::fmt::Debug for rules::gold::CannotClose}]
+ -/
+@[reducible]
+def gold.CannotClose.Insts.CoreFmtDebug : core.fmt.Debug gold.CannotClose := {
+  fmt := gold.CannotClose.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::gold::{impl core::cmp::PartialEq<rules::gold::CannotClose> for rules::gold::CannotClose}::eq]:
+
+    Visibility: public -/
+def gold.CannotClose.Insts.CoreCmpPartialEqCannotClose.eq
+  (self : gold.CannotClose) (other : gold.CannotClose) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::gold::{impl core::cmp::PartialEq<rules::gold::CannotClose> for rules::gold::CannotClose}]
+ -/
+@[reducible]
+def gold.CannotClose.Insts.CoreCmpPartialEqCannotClose : core.cmp.PartialEq
+  gold.CannotClose gold.CannotClose := {
+  eq := gold.CannotClose.Insts.CoreCmpPartialEqCannotClose.eq
+}
+
+/-- Trait implementation: [rules::gold::{impl core::marker::StructuralPartialEq for rules::gold::CannotClose}]
+ -/
+@[reducible]
+def gold.CannotClose.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq gold.CannotClose := {
+}
+
+/-- Trait implementation: [rules::gold::{impl core::cmp::Eq for rules::gold::CannotClose}]
+ -/
+@[reducible]
+impl_def gold.CannotClose.Insts.CoreCmpEq : core.cmp.Eq gold.CannotClose := {
+  partialEqInst := gold.CannotClose.Insts.CoreCmpPartialEqCannotClose
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    gold.CannotClose.Insts.CoreCmpEq
+}
+
+/-- [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}::clone]:
+
+    Visibility: public -/
+def table.Entry.Insts.CoreCloneClone.clone
+  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Entry T)
+  :
+  Result (table.Entry T)
+  := do
+  let i ← lift (core.clone.impls.CloneU128.clone self.key)
+  let t ← corecloneCloneInst.clone self.value
+  ok { key := i, value := t }
+
+/-- Trait implementation: [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}]
+ -/
+@[reducible]
+def table.Entry.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
+  core.clone.Clone T) : core.clone.Clone (table.Entry T) := {
+  clone := table.Entry.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- [rules::table::{impl core::clone::Clone for rules::table::Table<T>}::clone]:
+
+    Visibility: public -/
+def table.Table.Insts.CoreCloneClone.clone
+  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Table T)
+  :
+  Result (table.Table T)
+  := do
+  let v ←
+    alloc.vec.CloneVec.clone (table.Entry.Insts.CoreCloneClone
+      corecloneCloneInst) self.entries
+  ok { entries := v }
+
+/-- [rules::gold::{impl core::clone::Clone for rules::gold::Gold}::clone]:
+
+    Visibility: public -/
+def gold.Gold.Insts.CoreCloneClone.clone
+  (self : gold.Gold) : Result gold.Gold := do
+  let t ←
+    table.Table.Insts.CoreCloneClone.clone core.clone.CloneI64 self.accounts
+  ok { accounts := t }
+
+/-- Trait implementation: [rules::gold::{impl core::clone::Clone for rules::gold::Gold}]
+ -/
+@[reducible]
+def gold.Gold.Insts.CoreCloneClone : core.clone.Clone gold.Gold := {
+  clone := gold.Gold.Insts.CoreCloneClone.clone
+}
+
+/-- [rules::table::{impl core::fmt::Debug for rules::table::Entry<T>}::fmt]:
+
+    Visibility: public -/
+def table.Entry.Insts.CoreFmtDebug.fmt
+  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : table.Entry T)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU128 self.key
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) self.value
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Entry key value") dyn
+    dyn1
+
+/-- Trait implementation: [rules::table::{impl core::fmt::Debug for rules::table::Entry<T>}]
+ -/
+@[reducible]
+def table.Entry.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (table.Entry T) := {
+  fmt := table.Entry.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::table::{impl core::fmt::Debug for rules::table::Table<T>}::fmt]:
+
+    Visibility: public -/
+def table.Table.Insts.CoreFmtDebug.fmt
+  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : table.Table T)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec
+      (table.Entry.Insts.CoreFmtDebug corefmtDebugInst))) self.entries
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Table entries") dyn
+
+/-- Trait implementation: [rules::table::{impl core::fmt::Debug for rules::table::Table<T>}]
+ -/
+@[reducible]
+def table.Table.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (table.Table T) := {
+  fmt := table.Table.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::gold::{impl core::fmt::Debug for rules::gold::Gold}::fmt]:
+
+    Visibility: public -/
+def gold.Gold.Insts.CoreFmtDebug.fmt
+  (self : gold.Gold) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (table.Table.Insts.CoreFmtDebug
+      core.fmt.DebugI64)) self.accounts
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Gold accounts") dyn
+
+/-- Trait implementation: [rules::gold::{impl core::fmt::Debug for rules::gold::Gold}]
+ -/
+@[reducible]
+def gold.Gold.Insts.CoreFmtDebug : core.fmt.Debug gold.Gold := {
+  fmt := gold.Gold.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::table::{rules::table::Table<T>}::new]:
+
+    Visibility: public -/
+def table.Table.new (T : Type _) : Result (table.Table T) := do
+  ok { entries := (alloc.vec.Vec.new (table.Entry T)) }
+
+/-- [rules::table::{impl core::default::Default for rules::table::Table<T>}::default]:
+
+    Visibility: public -/
+def table.Table.Insts.CoreDefaultDefault.default
+  (T : Type _) : Result (table.Table T) := do
+  table.Table.new T
+
+/-- [rules::gold::{impl core::default::Default for rules::gold::Gold}::default]:
+
+    Visibility: public -/
+def gold.Gold.Insts.CoreDefaultDefault.default : Result gold.Gold := do
+  let t ← table.Table.Insts.CoreDefaultDefault.default Std.I64
+  ok { accounts := t }
+
+/-- Trait implementation: [rules::gold::{impl core::default::Default for rules::gold::Gold}]
+ -/
+@[reducible]
+def gold.Gold.Insts.CoreDefaultDefault : core.default.Default gold.Gold := {
+  default := gold.Gold.Insts.CoreDefaultDefault.default
+}
+
+/-- [rules::gold::{rules::gold::Gold}::new]:
+
+    Visibility: public -/
+def gold.Gold.new : Result gold.Gold := do
+  let t ← table.Table.new Std.I64
+  ok { accounts := t }
+
+/-- [rules::table::below]: loop body 0:
+ -/
+@[rust_loop_body]
+def table.below_loop.body
+  {T : Type _} (entries : Slice (table.Entry T)) (key : Std.U128)
+  (low : Std.Usize) (high : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  if low < high
+  then
+    let i ← high - low
+    let i1 ← i / 2#usize
+    let middle ← low + i1
+    let e ← Slice.index_usize entries middle
+    if e.key < key
+    then let low1 ← middle + 1#usize
+         ok (cont (low1, high))
+    else ok (cont (low, middle))
+  else ok (done low)
+
+/-- [rules::table::below]: loop 0:
+ -/
+@[rust_loop]
+def table.below_loop
+  {T : Type _} (entries : Slice (table.Entry T)) (key : Std.U128)
+  (low : Std.Usize) (high : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun (low1, high1) => table.below_loop.body entries key low1 high1)
+    (low, high)
+
+/-- [rules::table::below]:
+ -/
+def table.below
+  {T : Type _} (entries : Slice (table.Entry T)) (key : Std.U128) :
+  Result Std.Usize
+  := do
+  let high := Slice.len entries
+  table.below_loop entries key 0#usize high
+
+/-- [rules::table::{rules::table::Table<T>}::place]:
+ -/
+def table.Table.place
+  {T : Type _} (self : table.Table T) (key : Std.U128) :
+  Result (Option Std.Usize)
+  := do
+  let s := alloc.vec.Vec.deref self.entries
+  let place ← table.below s key
+  let i := alloc.vec.Vec.len self.entries
+  if place < i
+  then
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+        T)) self.entries place
+    if e.key = key
+    then ok (some place)
+    else ok none
+  else ok none
+
+/-- [rules::table::{rules::table::Table<T>}::get]:
+
+    Visibility: public -/
+def table.Table.get
+  {T : Type _} (self : table.Table T) (key : Std.U128) :
+  Result (Option T)
+  := do
+  let o ← table.Table.place self key
+  match o with
+  | none => ok none
+  | some place =>
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+        T)) self.entries place
+    ok (some e.value)
+
+/-- [rules::gold::{rules::gold::Gold}::has]:
+
+    Visibility: public -/
+def gold.Gold.has
+  (self : gold.Gold) (account : gold.Account) : Result (Option Std.I64) := do
+  let i ← gold.Account.key account
+  let o ← table.Table.get self.accounts i
+  match o with
+  | none =>
+    match account with
+    | gold.Account.Purse _ _ => ok none
+    | gold.Account.Outside _ => ok (some 0#i64)
+  | some _ => ok o
+
+/-- [rules::table::{rules::table::Table<T>}::insert]:
+
+    Visibility: public -/
+def table.Table.insert
+  {T : Type _} (self : table.Table T) (key : Std.U128) (value : T) :
+  Result ((Option T) × (table.Table T))
+  := do
+  let s := alloc.vec.Vec.deref self.entries
+  let place ← table.below s key
+  let i := alloc.vec.Vec.len self.entries
+  let (v, before) ←
+    if place < i
+    then
+      do
+      let e ←
+        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+          T)) self.entries place
+      if e.key = key
+      then
+        let (e1, v1) ←
+          alloc.vec.Vec.remove alloc.alloc.Global self.entries place
+        ok (v1, some e1.value)
+      else ok (self.entries, none)
+    else ok (self.entries, none)
+  let v1 ← alloc.vec.Vec.insert v place ({ key, value } : table.Entry T)
+  ok (before, { entries := v1 })
+
+/-- [rules::gold::{rules::gold::Gold}::open]:
+
+    Visibility: public -/
+def gold.Gold.open
+  (self : gold.Gold) (purse : gold.Account) : Result (Bool × gold.Gold) := do
+  let o ← gold.Gold.has self purse
+  let b := core.option.Option.is_some o
+  if b
+  then ok (false, self)
+  else
+    let i ← gold.Account.key purse
+    let (_, t) ← table.Table.insert self.accounts i 0#i64
+    ok (true, { accounts := t })
+
+/-- [rules::table::{rules::table::Table<T>}::remove]:
+
+    Visibility: public -/
+def table.Table.remove
+  {T : Type _} (self : table.Table T) (key : Std.U128) :
+  Result ((Option T) × (table.Table T))
+  := do
+  let o ← table.Table.place self key
+  match o with
+  | none => ok (none, self)
+  | some place =>
+    let (e, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.entries place
+    ok (some e.value, { entries := v })
+
+/-- [rules::gold::{rules::gold::Gold}::close]:
+
+    Visibility: public -/
+def gold.Gold.close
+  (self : gold.Gold) (purse : gold.Account) :
+  Result ((core.result.Result Unit gold.CannotClose) × gold.Gold)
+  := do
+  let o ← gold.Gold.has self purse
+  match o with
+  | none => ok (core.result.Result.Err gold.CannotClose.NoPurse, self)
+  | some i =>
+    match i with
+    | 0#iscalar =>
+      let i1 ← gold.Account.key purse
+      let (_, t) ← table.Table.remove self.accounts i1
+      ok (core.result.Result.Ok (), { accounts := t })
+    | _ => ok (core.result.Result.Err gold.CannotClose.NotEmpty, self)
+
+/-- [rules::table::{rules::table::Table<T>}::at]:
+
+    Visibility: public -/
+def table.Table.at
+  {T : Type _} (self : table.Table T) (place : Std.Usize) :
+  Result (Option (table.Entry T))
+  := do
+  let i := alloc.vec.Vec.len self.entries
+  if place < i
+  then
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+        T)) self.entries place
+    ok (some e)
+  else ok none
+
+/-- [rules::gold::{rules::gold::Gold}::purses]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def gold.Gold.purses_loop.body
+  (self : gold.Gold) (place : Std.Usize) (purses : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  let o ← table.Table.at self.accounts place
+  match o with
+  | none => ok (done purses)
+  | some entry =>
+    let i ← gold.BIRTHS
+    let purses1 ← if entry.key >= i
+                    then purses + 1#usize
+                    else ok purses
+    let place1 ← place + 1#usize
+    ok (cont (place1, purses1))
+
+/-- [rules::gold::{rules::gold::Gold}::purses]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def gold.Gold.purses_loop
+  (place : Std.Usize) (self : gold.Gold) (purses : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun (place1, purses1) => gold.Gold.purses_loop.body self place1 purses1)
+    (place, purses)
+
+/-- [rules::gold::{rules::gold::Gold}::purses]:
+
+    Visibility: public -/
+@[reducible]
+def gold.Gold.purses (self : gold.Gold) : Result Std.Usize := do
+  gold.Gold.purses_loop 0#usize self 0#usize
+
+/-- [rules::gold::{rules::gold::Gold}::pay]:
+
+    Visibility: public -/
+def gold.Gold.pay
+  (self : gold.Gold) («from» : gold.Account) («to» : gold.Account)
+  (amount : Std.U32) :
+  Result ((core.result.Result Unit gold.CannotPay) × gold.Gold)
+  := do
+  let o ← gold.Gold.has self «from»
+  let o1 ← gold.Gold.has self «to»
+  match o with
+  | none => ok (core.result.Result.Err gold.CannotPay.NoPurse, self)
+  | some has =>
+    match o1 with
+    | none => ok (core.result.Result.Err gold.CannotPay.NoPurse, self)
+    | some had =>
+      let amount1 ← lift (UScalar.hcast .I64 amount)
+      let i ← has - amount1
+      let i1 ← gold.Account.least «from»
+      if i < i1
+      then ok (core.result.Result.Err gold.CannotPay.TooLittle, self)
+      else
+        let i2 ← gold.Account.key «from»
+        let i3 ← gold.Account.key «to»
+        if i2 = i3
+        then ok (core.result.Result.Ok (), self)
+        else
+          let i4 ← had + amount1
+          let i5 ← gold.Account.most «to»
+          if i4 > i5
+          then ok (core.result.Result.Err gold.CannotPay.TooMuch, self)
+          else
+            let (_, t) ← table.Table.insert self.accounts i2 i
+            let (_, t1) ← table.Table.insert t i3 i4
+            ok (core.result.Result.Ok (), { accounts := t1 })
+
 /-- [rules::handles::{impl core::clone::Clone for rules::handles::Birth}::clone]:
 
     Visibility: public -/
@@ -6096,14 +6799,6 @@ def handles.Birth.Insts.CoreCloneClone : core.clone.Clone handles.Birth := {
 @[reducible]
 def handles.Birth.Insts.CoreMarkerCopy : core.marker.Copy handles.Birth := {
   cloneInst := handles.Birth.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [rules::handles::{impl core::cmp::PartialEq<rules::handles::Birth> for rules::handles::Birth}]
- -/
-@[reducible]
-def handles.Birth.Insts.CoreCmpPartialEqBirth : core.cmp.PartialEq
-  handles.Birth handles.Birth := {
-  eq := handles.Birth.Insts.CoreCmpPartialEqBirth.eq
 }
 
 /-- Trait implementation: [rules::handles::{impl core::marker::StructuralPartialEq for rules::handles::Birth}]
@@ -6183,44 +6878,6 @@ def handles.Birth.Insts.CoreHashHash : core.hash.Hash handles.Birth := {
     handles.Birth.Insts.CoreHashHash.hash corehashHasherInst
 }
 
-/-- [rules::handles::{rules::handles::Birth}::key]:
- -/
-def handles.Birth.key (self : handles.Birth) : Result Std.U128 := do
-  ok (UScalar.cast .U128 self)
-
-/-- [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}::clone]:
-
-    Visibility: public -/
-def table.Entry.Insts.CoreCloneClone.clone
-  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Entry T)
-  :
-  Result (table.Entry T)
-  := do
-  let i ← lift (core.clone.impls.CloneU128.clone self.key)
-  let t ← corecloneCloneInst.clone self.value
-  ok { key := i, value := t }
-
-/-- Trait implementation: [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}]
- -/
-@[reducible]
-def table.Entry.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
-  core.clone.Clone T) : core.clone.Clone (table.Entry T) := {
-  clone := table.Entry.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
-/-- [rules::table::{impl core::clone::Clone for rules::table::Table<T>}::clone]:
-
-    Visibility: public -/
-def table.Table.Insts.CoreCloneClone.clone
-  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Table T)
-  :
-  Result (table.Table T)
-  := do
-  let v ←
-    alloc.vec.CloneVec.clone (table.Entry.Insts.CoreCloneClone
-      corecloneCloneInst) self.entries
-  ok { entries := v }
-
 /-- [rules::handles::{impl core::clone::Clone for rules::handles::Handles<T>}::clone]:
 
     Visibility: public -/
@@ -6240,48 +6897,6 @@ def handles.Handles.Insts.CoreCloneClone.clone
 def handles.Handles.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
   core.clone.Clone T) : core.clone.Clone (handles.Handles T) := {
   clone := handles.Handles.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
-/-- [rules::table::{impl core::fmt::Debug for rules::table::Entry<T>}::fmt]:
-
-    Visibility: public -/
-def table.Entry.Insts.CoreFmtDebug.fmt
-  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : table.Entry T)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU128 self.key
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Entry key value") dyn
-    dyn1
-
-/-- Trait implementation: [rules::table::{impl core::fmt::Debug for rules::table::Entry<T>}]
- -/
-@[reducible]
-def table.Entry.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (table.Entry T) := {
-  fmt := table.Entry.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
-
-/-- [rules::table::{impl core::fmt::Debug for rules::table::Table<T>}::fmt]:
-
-    Visibility: public -/
-def table.Table.Insts.CoreFmtDebug.fmt
-  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : table.Table T)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec
-      (table.Entry.Insts.CoreFmtDebug corefmtDebugInst))) self.entries
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Table entries") dyn
-
-/-- Trait implementation: [rules::table::{impl core::fmt::Debug for rules::table::Table<T>}]
- -/
-@[reducible]
-def table.Table.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (table.Table T) := {
-  fmt := table.Table.Insts.CoreFmtDebug.fmt corefmtDebugInst
 }
 
 /-- [rules::handles::{impl core::fmt::Debug for rules::handles::Handles<T>}::fmt]:
@@ -6306,12 +6921,6 @@ def handles.Handles.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
   fmt := handles.Handles.Insts.CoreFmtDebug.fmt corefmtDebugInst
 }
 
-/-- [rules::table::{rules::table::Table<T>}::new]:
-
-    Visibility: public -/
-def table.Table.new (T : Type _) : Result (table.Table T) := do
-  ok { entries := (alloc.vec.Vec.new (table.Entry T)) }
-
 /-- [rules::handles::{rules::handles::Handles<T>}::limited]:
 
     Visibility: public -/
@@ -6334,74 +6943,6 @@ def handles.Handles.left
   {T : Type _} (self : handles.Handles T) : Result Std.U64 := do
   core.num.U64.MAX - self.next
 
-/-- [rules::table::below]: loop body 0:
- -/
-@[rust_loop_body]
-def table.below_loop.body
-  {T : Type _} (entries : Slice (table.Entry T)) (key : Std.U128)
-  (low : Std.Usize) (high : Std.Usize) :
-  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
-  := do
-  if low < high
-  then
-    let i ← high - low
-    let i1 ← i / 2#usize
-    let middle ← low + i1
-    let e ← Slice.index_usize entries middle
-    if e.key < key
-    then let low1 ← middle + 1#usize
-         ok (cont (low1, high))
-    else ok (cont (low, middle))
-  else ok (done low)
-
-/-- [rules::table::below]: loop 0:
- -/
-@[rust_loop]
-def table.below_loop
-  {T : Type _} (entries : Slice (table.Entry T)) (key : Std.U128)
-  (low : Std.Usize) (high : Std.Usize) :
-  Result Std.Usize
-  := do
-  loop
-    (fun (low1, high1) => table.below_loop.body entries key low1 high1)
-    (low, high)
-
-/-- [rules::table::below]:
- -/
-def table.below
-  {T : Type _} (entries : Slice (table.Entry T)) (key : Std.U128) :
-  Result Std.Usize
-  := do
-  let high := Slice.len entries
-  table.below_loop entries key 0#usize high
-
-/-- [rules::table::{rules::table::Table<T>}::insert]:
-
-    Visibility: public -/
-def table.Table.insert
-  {T : Type _} (self : table.Table T) (key : Std.U128) (value : T) :
-  Result ((Option T) × (table.Table T))
-  := do
-  let s := alloc.vec.Vec.deref self.entries
-  let place ← table.below s key
-  let i := alloc.vec.Vec.len self.entries
-  let (v, before) ←
-    if place < i
-    then
-      do
-      let e ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-          T)) self.entries place
-      if e.key = key
-      then
-        let (e1, v1) ←
-          alloc.vec.Vec.remove alloc.alloc.Global self.entries place
-        ok (v1, some e1.value)
-      else ok (self.entries, none)
-    else ok (self.entries, none)
-  let v1 ← alloc.vec.Vec.insert v place ({ key, value } : table.Entry T)
-  ok (before, { entries := v1 })
-
 /-- [rules::handles::{rules::handles::Handles<T>}::insert]:
 
     Visibility: public -/
@@ -6416,41 +6957,6 @@ def handles.Handles.insert
     let (_, t) ← table.Table.insert self.things i value
     let i1 ← self.next + 1#u64
     ok (core.result.Result.Ok self.next, { things := t, next := i1 })
-
-/-- [rules::table::{rules::table::Table<T>}::place]:
- -/
-def table.Table.place
-  {T : Type _} (self : table.Table T) (key : Std.U128) :
-  Result (Option Std.Usize)
-  := do
-  let s := alloc.vec.Vec.deref self.entries
-  let place ← table.below s key
-  let i := alloc.vec.Vec.len self.entries
-  if place < i
-  then
-    let e ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-        T)) self.entries place
-    if e.key = key
-    then ok (some place)
-    else ok none
-  else ok none
-
-/-- [rules::table::{rules::table::Table<T>}::get]:
-
-    Visibility: public -/
-def table.Table.get
-  {T : Type _} (self : table.Table T) (key : Std.U128) :
-  Result (Option T)
-  := do
-  let o ← table.Table.place self key
-  match o with
-  | none => ok none
-  | some place =>
-    let e ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-        T)) self.entries place
-    ok (some e.value)
 
 /-- [rules::handles::{rules::handles::Handles<T>}::get]:
 
@@ -6499,20 +7005,6 @@ def handles.Handles.get_mut
                         { self with things := t }
   ok (o, back)
 
-/-- [rules::table::{rules::table::Table<T>}::remove]:
-
-    Visibility: public -/
-def table.Table.remove
-  {T : Type _} (self : table.Table T) (key : Std.U128) :
-  Result ((Option T) × (table.Table T))
-  := do
-  let o ← table.Table.place self key
-  match o with
-  | none => ok (none, self)
-  | some place =>
-    let (e, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.entries place
-    ok (some e.value, { entries := v })
-
 /-- [rules::handles::{rules::handles::Handles<T>}::remove]:
 
     Visibility: public -/
@@ -6551,22 +7043,6 @@ def table.Table.is_empty
 def handles.Handles.is_empty
   {T : Type _} (self : handles.Handles T) : Result Bool := do
   table.Table.is_empty self.things
-
-/-- [rules::table::{rules::table::Table<T>}::at]:
-
-    Visibility: public -/
-def table.Table.at
-  {T : Type _} (self : table.Table T) (place : Std.Usize) :
-  Result (Option (table.Entry T))
-  := do
-  let i := alloc.vec.Vec.len self.entries
-  if place < i
-  then
-    let e ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-        T)) self.entries place
-    ok (some e)
-  else ok none
 
 /-- [rules::handles::{rules::handles::Handles<T>}::at]:
 
@@ -8845,13 +9321,6 @@ def table.Table.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
   core.clone.Clone T) : core.clone.Clone (table.Table T) := {
   clone := table.Table.Insts.CoreCloneClone.clone corecloneCloneInst
 }
-
-/-- [rules::table::{impl core::default::Default for rules::table::Table<T>}::default]:
-
-    Visibility: public -/
-def table.Table.Insts.CoreDefaultDefault.default
-  (T : Type _) : Result (table.Table T) := do
-  table.Table.new T
 
 /-- Trait implementation: [rules::table::{impl core::default::Default for rules::table::Table<T>}]
  -/

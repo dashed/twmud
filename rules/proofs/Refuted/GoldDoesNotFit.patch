@@ -1,0 +1,12 @@
+--- a/src/gold.rs
++++ b/src/gold.rs
+@@ -142,9 +142,6 @@
+         }
+         if from.key() == to.key() {
+             return Ok(());
+-        }
+-        if had + amount > to.most() {
+-            return Err(CannotPay::TooMuch);
+         }
+         self.accounts.insert(from.key(), has - amount);
+         self.accounts.insert(to.key(), had + amount);

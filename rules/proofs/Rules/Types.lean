@@ -286,6 +286,31 @@ structure experience.Learned where
   wasted : Std.I64
   full : Bool
 
+/-- [rules::gold::Account]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive gold.Account where
+| Purse : Std.U8 → handles.Birth → gold.Account
+| Outside : Std.U8 → gold.Account
+
+/-- [rules::gold::CannotPay]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive gold.CannotPay where
+| NoPurse : gold.CannotPay
+| TooLittle : gold.CannotPay
+| TooMuch : gold.CannotPay
+
+/-- [rules::gold::CannotClose]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive gold.CannotClose where
+| NoPurse : gold.CannotClose
+| NotEmpty : gold.CannotClose
+
 /-- [rules::table::Entry]
 
     Visibility: public -/
@@ -298,6 +323,12 @@ structure table.Entry (T : Type _) where
     Visibility: public -/
 structure table.Table (T : Type _) where
   entries : alloc.vec.Vec (table.Entry T)
+
+/-- [rules::gold::Gold]
+
+    Visibility: public -/
+structure gold.Gold where
+  accounts : table.Table Std.I64
 
 /-- [rules::handles::Handles]
 
