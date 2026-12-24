@@ -141,6 +141,13 @@ committed; with the patches applied some of them move by a few lines.
   does after 299. A zone gets its monsters back at a pulse from 0 to 300
   (`zone_update`, `db.world.c`), and the first and the last of these are the
   same.
+- **A death that could not be saved is undone if the server is killed** before
+  any save of that player has worked (patch 0179): the last save is all there
+  is. What was in the corpse is in that save. If the server could still write
+  its copy of the last corpse (`corpsedata.dat`), it is there a second time. If
+  the server crashes, it saves everybody as they are then, and the next start
+  takes that save because it is newer: they stay without what the corpse had.
+  Only if the disk refuses the crash save too is the death undone.
 - **A save is not flushed to the disk** (`save_char`, `recept.c`): no fsync(2)
   comes before the rename. Whoever kills the process loses nothing, because the
   system still has what was written. When the machine loses power, the newest

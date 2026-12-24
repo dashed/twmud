@@ -909,7 +909,7 @@ fn receive(god: &mut Client, name: &str, (number, item): Item) {
     shown(god, &format!("give {item} {name}"));
 }
 
-fn mount(client: &mut Client) {
+pub fn mount(client: &mut Client) {
     for _ in 0..30 {
         if shown(client, "mount horse").contains("You hop on") {
             return;

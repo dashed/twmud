@@ -70,7 +70,7 @@ after a loss of power NAME can be empty, or a save that nobody was told is gone.
 | `do_quit`, the receptionist, a house | quitting, renting | the player stays, and is told in `do_quit` only |
 | `do_save` | the command | the player is told |
 | `do_save(.., 0)` | experience that comes or goes, items given, bought or sold, mail, a stolen thing, a lost link, the void | nobody is told but the log; the next save tries again |
-| `extract_dead_char` | death | **the body goes all the same**, and the save is the one from before. Their things are in it and in the corpse. Nobody is taken out of the game for being idle: that code is a comment |
+| `extract_dead_char` | death | the player stays in the game, with what a death leaves (patch 0179) |
 | `save_all` | SIGTERM, SIGINT, SIGHUP | only the log says so |
 | `SaveUnplayedChar` | a change to somebody at the menu, or who is not there: password, description, resurrection, gold or an item from an auction | whoever changes their own password or description is told, and who pays for a resurrection. The god who gives a password (`chpwd`) and the winner of an auction are not |
 | `panic_save` | a crash | the last save stays; this one goes to `panic.d/NAME.tmp`, then `panic.d/NAME`, never over NAME |
@@ -80,6 +80,7 @@ between is there without the copy. `LoadChar` copies NAME of a god over the one 
 so that a kill can leave half of a copy. A god who gives a player another name (`RenameChar`) moves
 NAME with one rename, and the player is saved after that. Until then another name is in the file, and
 `LoadChar` goes by the name of the file.
+Nobody is taken out of the game for being idle: that code is a comment.
 
 In `tw`: what it does before a start, `make-god` and `set-password`. In the Rust game:
 `Writable::install`. All of them put a save in place with `rules::install`, which flushes the file

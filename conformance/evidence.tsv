@@ -66,6 +66,9 @@ saves	trace	suite	install::a_save_is_whole_wherever_the_server_dies	ok	linux
 saves	trace	suite	install::a_wrong_order_is_noticed_where_it_happens	ok	linux
 saves	live	suite	install::both_servers_go_on_from_each_other	ok	linux
 saves	live	suite	install::whoever_fails_has_the_save_back	ok	linux
+saves	live	suite	keeping::a_death_that_cannot_be_saved_doubles_nothing	ok	any
+saves	live	suite	keeping::a_death_trap_that_cannot_be_saved_doubles_nothing	ok	any
+saves	live	suite	keeping::a_crash_after_a_death_that_cannot_be_saved_gives_nothing_back	ok	any
 saves	live	suite	keeping::a_kill_while_a_name_changes_loses_nobody	ok	any
 saves	live	suite	keeping::a_new_name_takes_all_along	ok	any
 saves	live	suite	keeping::a_save_is_of_whom_the_file_is_named_after	ok	any

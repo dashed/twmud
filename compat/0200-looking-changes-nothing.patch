@@ -123,7 +123,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
 diff --git a/src/db.h b/src/db.h
 --- a/src/db.h
 +++ b/src/db.h
-@@ -123,6 +123,23 @@
+@@ -124,6 +124,23 @@
  void obj_from_char(struct obj_data *object);
  void char_from_room(struct char_data *ch);
  void char_to_room(struct char_data *ch, room_num room);

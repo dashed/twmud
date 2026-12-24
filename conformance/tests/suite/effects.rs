@@ -573,8 +573,14 @@ struct Case {
 
 impl Case {
     fn new(seed: u64) -> Case {
+        Case::of(seed, |_| true)
+    }
+
+    /// With one of these races.
+    fn of(seed: u64, races: impl Fn(&Race) -> bool) -> Case {
         let g = &mut Source::new(seed, 30);
-        let race = *g.pick(RACES);
+        let races: Vec<Race> = RACES.iter().filter(|race| races(race)).copied().collect();
+        let race = *g.pick(&races);
         let mut base = character(g);
         base.race = race.0;
         base.home = QUIET_ROOM;
@@ -1420,7 +1426,8 @@ fn die(god: &mut Client, client: &mut Client, name: &str, death: Death) {
 /// restart, nor in the next save. Its items stay in the corpse or the room, so it is the same
 /// as a twin that never had effects or items. The save is looked at before anything is chosen
 /// at the menu, because the save of a character that comes back with 1 or 6 has no effects
-/// whatever the death left. When that save cannot be written, the last one stays as it is.
+/// whatever the death left. When that save cannot be written, the last one stays as it is, and so
+/// do they, in the game.
 fn death_ends_effects(case: &Case) -> Vec<String> {
     let mut problems = Problems {
         seed: case.seed,
@@ -1519,16 +1526,15 @@ fn death_ends_effects(case: &Case) -> Vec<String> {
         saved_as_twin(&mut problems, &format!("{what}, and out again"), name);
     }
 
-    // The save fails. The last one stays, from before the death, and 1 at the menu gives what is
-    // in it, effects included, as a new login does.
+    // The save fails. The last one stays, from before the death, and they do not get to the menu,
+    // where 1 would give back what is in it. They are in the game as after a death and a 1.
     let mut unsaved = enter(&server, UNSAVED);
     let path = world.save_path(UNSAVED);
     let before = fs::read(&path).unwrap();
-    let last = listed(&load(&world, UNSAVED).affects);
-    let spells = stat(&mut god, UNSAVED).spells;
     let in_the_way = path.with_extension("tmp");
     fs::create_dir(&in_the_way).unwrap();
-    die(&mut god, &mut unsaved, UNSAVED, Death::Killed);
+    kill(&mut god, UNSAVED);
+    unsaved.expect("The game cannot store you.");
     let what = "a death whose save fails";
     let same = fs::read(&path).unwrap() == before;
     problems.same(&format!("{what}: the last save is unchanged"), same, true);
@@ -1537,13 +1543,10 @@ fn death_ends_effects(case: &Case) -> Vec<String> {
         .contains(&format!("Can't create players.d/p/{UNSAVED}.tmp"));
     problems.same(&format!("{what}: noted in the log"), logged, true);
     fs::remove_dir(&in_the_way).unwrap();
-    unsaved.enter_game();
-    let live = stat(&mut god, UNSAVED).spells;
-    problems.same(&format!("{what}, then One: effects"), live, spells);
+    let live = stat(&mut god, UNSAVED);
+    problems.same(&format!("{what}: stat"), live, expected.clone());
     unsaved.leave();
-    let saved = listed(&load(&world, UNSAVED).affects);
-    let what = format!("{what}, then One: effects in the next save");
-    problems.same(&what, saved, last);
+    saved_as_twin(&mut problems, &format!("{what}, and out"), UNSAVED);
 
     // A restart with the dead still at the menu.
     let mut restarted = enter(&server, RESTARTED);
@@ -2160,11 +2163,16 @@ fn coming_back_from_the_menu_is_a_new_login() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// After a death nothing brings an effect back. See [`death_ends_effects`].
+/// After a death nothing brings an effect back. See [`death_ends_effects`]. A death dispels also what
+/// some races are born with, and they have it again as soon as they are back.
 #[test]
 fn a_death_ends_every_effect() {
     let seed = seed();
-    let cases: Vec<Case> = (0..2).map(|i| Case::new(seed + i)).collect();
+    let dispelled = |race: &Race| {
+        let of = |bits: u32, list: &[u32]| list.iter().any(|bit| bits & (1 << bit) != 0);
+        of(race.1, AFF_DISPELLED) || of(race.2, AFF2_DISPELLED)
+    };
+    let cases = [Case::of(seed, dispelled), Case::new(seed + 1)];
     let jobs = cases
         .iter()
         .map(|case| {
