@@ -1,0 +1,102 @@
+//! Mana and movement: what is paid, drained and comes back is the same as after the server's own
+//! functions (`drive/effects.c`).
+
+use conformance::effects::Server;
+use conformance::effects::rust::{somebody, world};
+use game::world::live::{CharacterId, Energy, Newcomer, World};
+
+use super::steps::program;
+
+/// Whom a player may strike.
+const MONSTER: &str = "monster 0 0 0 0 0";
+
+/// The numbers after a request, about somebody new whom luck neither helps nor hinders.
+fn numbers(server: &mut Server, who: &str, request: &str) -> Vec<Vec<i32>> {
+    for request in [who, "set learned 90", "set luck 40"] {
+        server.ask(request);
+    }
+    let numbers = |line: &String| line.split(' ').map(|n| n.parse().unwrap()).collect();
+    server.lines(request).iter().map(numbers).collect()
+}
+
+/// What `change` leaves to somebody who has so much mana and so much movement.
+fn after(left: [i16; 2], change: impl FnOnce(&mut World, CharacterId)) -> [i32; 2] {
+    let mut world = world();
+    let one = Newcomer {
+        energy: Energy::new(left[0], left[1]),
+        ..somebody(&mut world)
+    };
+    let who = world.enter_player(one);
+    change(&mut world, who);
+    let energy = world.character(who).unwrap().energy();
+    [energy.mana(), energy.movement()].map(i32::from)
+}
+
+/// Each skill takes its mana, also from somebody who has less.
+#[test]
+fn a_skill_costs_its_mana() {
+    let mut server = Server::new(program());
+    let mut below = 0;
+    for skill in 1..490 {
+        let line = numbers(&mut server, MONSTER, &format!("charge {skill} 20"));
+        let [left, cost] = line[0][..] else { panic!() };
+        assert_eq!(after([20, 7], |w, who| w.pay_mana(who, cost)), [left, 7]);
+        below += usize::from(left < 0);
+    }
+    assert!(below > 0, "nobody pays more than they have");
+}
+
+/// A gouge does not look whether somebody can still move.
+#[test]
+fn a_gouge_costs_its_movement() {
+    let mut server = Server::new(program());
+    for left in -5..=15 {
+        let line = numbers(&mut server, MONSTER, &format!("gouge {left}"));
+        let ours = after([7, left], |world, who| world.pay_movement(who, 10));
+        assert_eq!(ours, [7, line[0][0]], "{left}");
+    }
+}
+
+/// Nobody can lose more than they have.
+#[test]
+fn a_drain_stops_at_nothing() {
+    let mut server = Server::new(program());
+    let by = 1000 - numbers(&mut server, MONSTER, "drain 1000")[0][0];
+    assert!(by > 5, "{by}");
+    for left in 0..=2 * by as i16 {
+        let line = numbers(&mut server, MONSTER, &format!("drain {left}"));
+        let theirs = line[0][0];
+        let ours = after([left, 7], |world, who| world.drain_mana(who, by));
+        assert_eq!(ours, [theirs, 7]);
+        let ours = after([7, left], |world, who| world.drain_movement(who, by));
+        assert_eq!(ours, [7, theirs]);
+    }
+}
+
+/// What comes back with the hours stops at the most, and who has more is cut down to it.
+#[test]
+fn a_rest_stops_at_the_most() {
+    let mut server = Server::new(program());
+    let (mut whole, mut stopped, mut cut) = (0, 0, 0);
+    for left in (-30..=400).step_by(3).map(|left: i16| [left, 370 - left]) {
+        let lines = numbers(
+            &mut server,
+            "player 0",
+            &format!("rest {} {}", left[0], left[1]),
+        );
+        let ours = after(left, |world, who| {
+            world.mana_comes_back(who, lines[0][1], lines[0][2]);
+            world.movement_comes_back(who, lines[1][1], lines[1][2]);
+        });
+        assert_eq!(ours, [lines[0][0], lines[1][0]], "{left:?}");
+        for (line, left) in lines.iter().zip(left.map(i32::from)) {
+            whole += usize::from(line[0] == left + line[1]);
+            stopped += usize::from(left <= line[2] && left + line[1] > line[2]);
+            cut += usize::from(left > line[2]);
+        }
+    }
+    assert!(
+        whole > 0 && stopped > 0 && cut > 0,
+        "{whole} {stopped} {cut}"
+    );
+}

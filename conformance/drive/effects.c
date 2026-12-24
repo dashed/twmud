@@ -45,8 +45,13 @@
  *                        the tables: the flags of each race from -1 to 127, what is read when an
  *                        effect of each type ends, and what the character needs for each of the five
  *                        saving throws (BestSaveThrow)
+ *   charge SKILL LEFT    what is left of LEFT mana after charge_mana, and what the skill costs
+ *   gouge LEFT           what is left of LEFT movement after do_gouge
+ *   drain LEFT           what is left to them of LEFT mana after do_drain_mana
+ *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
+ *                        and the most that they can have
  *
- * The answer to all but the tables: "text BYTES" if they read something, a line with numbers and
+ * The answer to all but the tables and the last four: "text BYTES" if they read something, a line with numbers and
  * flags, and one for each effect of the list, from its head on. Every answer ends with an empty
  * line. */
 
@@ -64,6 +69,7 @@
 #include "multiclass.h"
 #include "race.h"
 #include "spells.h"
+#include "spelltab.h"
 #include "utility.h"
 
 #ifndef __THROW
@@ -86,7 +92,7 @@ void do_eat(struct char_data *ch, char *argument, int cmd);
 void do_taste(struct char_data *ch, char *argument, int cmd);
 void do_sip(struct char_data *ch, char *argument, int cmd);
 int BestSaveThrow(struct char_data *ch, int saveType);
-void assign_spell_pointers(void);
+void charge_mana(struct char_data *ch, int skill, int success);
 void TrapSleep(struct char_data *v);
 void SwitchStuff(struct char_data *giver, struct char_data *taker);
 void stop_follower(struct char_data *ch);
@@ -222,7 +228,7 @@ static void set(const char *what, long value)
         char_to_room(other, value ? ELSEWHERE : HERE);
     }
     /* how well they know every spell and skill: how hard it is to shake off their charm. No class
-     * has a level for charm, so below 51 they have no chance with it, and it ends at once */
+     * has a level for charm, so nobody but a god has a chance with it, and it ends at once */
     else if (!strcmp(what, "learned")) {
         for (int i = 0; i <= MAX_LEVEL_IND; i++) GET_LEVEL(other, i) = MAX_MORT + 1;
         for (int i = 0; i < MAX_SKILLS; i++) other->skills[i].learned = value;
@@ -404,6 +410,37 @@ static void tables(const char *what)
         for (int i = 0; i < 5; i++) printf("%d%c", BestSaveThrow(hero, i), i < 4 ? ' ' : '\n');
 }
 
+/* Mana and movement. The other one knows every skill, and has mana for it. */
+static void energy(const char *what)
+{
+    char name[] = "hero";
+    GET_MANA(other) = 1000;
+    SET_BIT(AFF_FLAGS(other), AFF_TRUE_SIGHT); /* they strike whom they see, and it may be night */
+    if (!strcmp(what, "charge")) {
+        int skill = word();
+        struct spell_info *ability = spell_by_number(skill);
+        GET_MANA(other) = word();
+        if (ability) charge_mana(other, skill, TRUE);
+        printf("%d %d\n", GET_MANA(other), ability ? ability->min_usesmana : 0);
+    } else if (!strcmp(what, "gouge")) {
+        GET_MOVE(other) = word();
+        do_gouge(other, name, 0);
+        printf("%d\n", GET_MOVE(other));
+    } else if (!strcmp(what, "drain")) {
+        GET_MANA(hero) = word();
+        do_drain_mana(other, name, 0);
+        printf("%d\n", GET_MANA(hero));
+    } else {
+        GET_MANA(hero) = word();
+        GET_MOVE(hero) = word();
+        int gain[2] = {mana_gain(hero), move_gain(hero)};
+        int most[2] = {mana_limit(hero), move_limit(hero)};
+        give_regens(0);
+        printf("%d %d %d\n", GET_MANA(hero), gain[0], most[0]);
+        printf("%d %d %d\n", GET_MOVE(hero), gain[1], most[1]);
+    }
+}
+
 int main(int argc, char **argv)
 {
     char *request = 0;
@@ -478,6 +515,9 @@ int main(int argc, char **argv)
             consume(what);
         else if (!strcmp(what, "races") || !strcmp(what, "messages") || !strcmp(what, "throws"))
             table = true, tables(what);
+        else if (!strcmp(what, "charge") || !strcmp(what, "gouge") || !strcmp(what, "drain") ||
+                 !strcmp(what, "rest"))
+            table = true, energy(what);
         else return 7;
         if (!table) state();
         putchar('\n');

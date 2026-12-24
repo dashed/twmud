@@ -257,6 +257,10 @@ effects	live	suite	effects::steps::a_strength_that_is_set_counts	ok	any
 effects	live	suite	effects::steps::poison_and_a_trap_wear_off	ok	any
 effects	live	suite	effects::steps::strength_comes_back	ok	any
 effects	live	suite	effects::steps::who_is_neither_stays_so	ok	any
+effects	live	suite	effects::energy::a_drain_stops_at_nothing	ok	any
+effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
+effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
+effects	live	suite	effects::energy::a_skill_costs_its_mana	ok	any
 effects	live	suite	effects::histories::each_spell_and_flag_ends_as_there	ok	any
 effects	live	suite	effects::histories::every_step_does_the_same	ok	any
 effects	live	suite	effects::histories::who_follows_is_in_no_group_yet	ok	any

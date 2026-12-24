@@ -196,21 +196,29 @@ pub struct Left {
     pub effects: Vec<Kept>,
 }
 
+/// The small world of these tests, with nobody in it.
+pub fn world() -> World {
+    World::new(definitions().clone())
+}
+
+/// Somebody to come into it.
+pub fn somebody(world: &mut World) -> Newcomer {
+    let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
+    let (body, _) = world.remove_character(body).expect("they have just come");
+    body.into()
+}
+
 impl Rust {
     /// The `numbers` are those of a character without anything, as the C++ server begins with, and
     /// `throws` those that its table has for them.
     pub fn new(numbers: Numbers, throws: [i32; 2]) -> Rust {
-        let mut world = World::new(definitions().clone());
-        let mut body = |own| {
-            let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
-            let (body, _) = world.remove_character(body).expect("they have just come");
-            world.enter_player(Newcomer {
-                causes: Causes::new(own, Flags::default(), Effects::default()),
-                energy: Energy::new(200, 100),
-                ..body.into()
-            })
+        let mut world = world();
+        let new = Newcomer {
+            causes: Causes::new(numbers, Flags::default(), Effects::default()),
+            energy: Energy::new(200, 100),
+            ..somebody(&mut world)
         };
-        let (who, other) = (body(numbers), body(numbers));
+        let (who, other) = (world.enter_player(new.clone()), world.enter_player(new));
         let mut new = Rust {
             world,
             who,

@@ -1,8 +1,8 @@
 //! Mana and movement: what is left of them. Only here are they written.
 //!
-//! The C++ server takes what a skill or a step costs without looking whether so much is there, so
-//! both can go below 0. What drains somebody stops at 0, and what comes back stops at the most
-//! that they can have.
+//! To pay is only to pay: whether somebody has enough is for the skill to ask, and most do. A few do
+//! not, such as a gouge, and leave less than 0, as in the C++ server. What drains somebody stops at
+//! 0, and what comes back stops at the most that they can have.
 
 use super::{CharacterId, World};
 
