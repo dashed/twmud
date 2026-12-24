@@ -29,6 +29,10 @@
  *                      used `slownames`: answers with how many names were looked up each time
  *   renew TIMES        a spell with a timer starts, and starts it again so many times: answers
  *                      with how many labels that took (spell_events.c)
+ *   ends               what a spell does in its turn ends it, as when it takes the one who cast it
+ *                      out of the game, and it asks for its next turn all the same: answers with how
+ *                      often its memory was given back in that turn, and how often after it, and how
+ *                      many timers wait then
  *
  * The answer is `done` if nothing else is said above. The answer to `beat` is what the game is
  * asked for first:
@@ -77,6 +81,7 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone);
 #define perform_violence noted_perform_violence
 #define auction_update noted_auction_update
 #define vote_update noted_vote_update
+#define free_the_gone noted_free_the_gone
 #define main server_main
 #include "main.c"
 #undef main
@@ -84,6 +89,7 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone);
 #include "spell_events.h"
 #undef gmcp_update
 #undef event_process
+#undef free_the_gone
 
 #ifndef __THROW
 #define __THROW
@@ -92,6 +98,7 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone);
 extern list_head pulse_events[PULSE_PER_MUD_HOUR], real_events;
 int gmcp_update(struct descriptor_data *d);
 void event_process(int pulse);
+void free_the_gone(void);
 
 static time_t now;
 
@@ -127,10 +134,30 @@ static int waited;
 static int phases;
 /* Whether a pulse has begun. */
 static int running;
+/* Whether the memory of those who have left was given back in this pulse. That is the last thing in
+ * it: until then somebody may still look at them. The main loop is the only one who does it, so
+ * this is where it shows that it does. */
+static int given_back;
 
 static void obey(const char *end);
 
 /* ---- What the loop asks for ------------------------------------------------------------------ */
+
+static void given_back_is(int expected)
+{
+    if (given_back == expected)
+        return;
+    fprintf(stderr, "pulse: whoever has left is %s\n",
+            expected ? "still there after the pulse" : "freed before the pulse is over");
+    exit(1);
+}
+
+void noted_free_the_gone(void)
+{
+    given_back_is(0);
+    free_the_gone();
+    given_back = 1;
+}
 
 static void phase(const char *name)
 {
@@ -144,6 +171,7 @@ static void phase(const char *name)
  * whatever it calls next. */
 static void heartbeat(const char *name)
 {
+    given_back_is(0);
     if (monster->fight_delay != waited) {
         waited = monster->fight_delay;
         phase("MonstersRecover");
@@ -226,8 +254,11 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone)
 /* The top of the loop. */
 void noted_whod_loop(void)
 {
-    if (running)
+    if (running) {
+        given_back_is(1);
         printf("over\n");
+    }
+    given_back = 0;
     obey("beat");
     running = 1;
 }
@@ -426,6 +457,45 @@ static int renew(int times)
     return labels;
 }
 
+/* How often the memory of a spell was given back, in its turn and after it. */
+static int freed[2], in_turn;
+
+static int noted_free(event_t *, long)
+{
+    freed[!in_turn]++;
+    return 0;
+}
+
+static int ends_itself(event_t *event, long)
+{
+    struct spevent_type *spell = (struct spevent_type *)event;
+
+    in_turn = 1;
+    spevent_destroy(spell);
+    spevent_renew(spell, 1);
+    in_turn = 0;
+    return 1;
+}
+
+static void ends(void)
+{
+    struct spevent_type *spell = spevent_new();
+    list_element *each;
+    int waiting = 0;
+
+    spell->is_pulse = 1;
+    spell->duration = 1;
+    spell->expire_func = (event_func)ends_itself;
+    spell->free_func = (event_func)noted_free;
+    spevent_start(spell);
+    pulse = next_pulse(1);
+    event_process(pulse);
+    for (int i = 0; i < PULSE_PER_MUD_HOUR; i++)
+        for (each = pulse_events[i].first; each; each = each->next)
+            waiting++;
+    printf("%d %d %d\n", freed[0], freed[1], waiting);
+}
+
 /* Do what the lines ask for, until one says this. */
 static void obey(const char *end)
 {
@@ -457,6 +527,10 @@ static void obey(const char *end)
         }
         if (!strcmp(command, "renew")) {
             printf("%d\n", renew(number));
+            continue;
+        }
+        if (!strcmp(command, "ends")) {
+            ends();
             continue;
         }
         if (!strcmp(command, "queue")) {

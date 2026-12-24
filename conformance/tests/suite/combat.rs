@@ -96,6 +96,27 @@ fn who_is_gone_is_not_charged_and_does_not_charge() {
     assert_eq!(gone.body(2).charges, None);
 }
 
+#[test]
+fn who_leaves_as_one_charges_is_in_no_charge() {
+    // The monster roars, and a program that hears it ends the archer, or the monster itself.
+    let roars = |event: &Event| matches!(event, Event::Act { text, .. } if text.contains("roars"));
+    let usual = shoot(&mut two_archers(), 0, 2);
+    assert_eq!(usual.seen.charging, [Some(2)]);
+    let roar = usual.events.iter().position(roars).expect("a roar");
+    for gone in [0, 2] {
+        let mut server = two_archers();
+        server.set(format_args!("item {ITEM_WEAPON} 0 1 4 12 0 1 1"));
+        server.set(format_args!("then {roar} gone {gone}"));
+        let shot = server.does(format_args!("shot 0 2 0 {EAST} 1"));
+        assert!(shot.seen.characters[gone].is_none());
+        assert_eq!(shot.seen.charging, [], "{gone} goes");
+        assert_eq!(
+            server.does("round").parts("hunt"),
+            <[[i64; 2]; 0]>::default()
+        );
+    }
+}
+
 // ---- What patch 0123 mended ----------------------------------------------------------------
 
 /// The draw for what a player takes from a player whom they have killed.
@@ -171,9 +192,12 @@ fn a_killer_does_not_get_what_is_cursed() {
 
 // ---- What patch 0177 mended ----------------------------------------------------------------
 
+/// Who does something to whom.
+type Act = (Option<Who>, Option<Who>);
+
 /// A monster, 0, kills another, 1, and tears a piece off: who does what to whom after the death,
 /// and how many things lie there then. If `leaves`, the program of 0 for this ends 0.
-fn kill_and_tear_off(leaves: bool) -> (Vec<(Option<Who>, Option<Who>)>, usize) {
+fn kill_and_tear_off(leaves: bool) -> (Vec<Act>, usize) {
     let play = |set: &[String]| {
         let mut server = Server::new(program());
         server.set("room 0 0");
