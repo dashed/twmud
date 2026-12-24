@@ -733,10 +733,17 @@ fn whoever_uses_something_may_be_dead_before_it_is_gone() {
             one.send(format!("{command} thing{n}{whom}"));
             one.send("save");
             let answer = one.wait_for(&["Saving.", "You are dead!"], SOON);
-            answer.is_none_or(|(which, _)| which == 1)
+            let is_dead = answer.is_none_or(|(which, _)| which == 1);
+            if !is_dead {
+                // If the first blow misses, their flight ends that fight, and no other begins.
+                shown(&mut god, &format!("transfer {name}"));
+            }
+            is_dead
         });
         if !is_dead {
-            problems.push(format!("{name} lives: {}", one.transcript()));
+            let told = one.transcript();
+            let last = told.split("Enter the game").last().unwrap();
+            problems.push(format!("{name} lives: {last}"));
         }
         problems.extend(new_reports(&world));
         if let Some(how) = server.wait(Duration::from_secs(1)) {
