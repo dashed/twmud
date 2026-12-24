@@ -1,0 +1,31 @@
+Tell whoever has company but no group what they learn
+
+Whoever follows or leads somebody, but is in no group, gets the experience
+of what they kill, and read nothing of how much it was: gain_exp knew the
+words for somebody alone and for somebody in a group, and had none for the
+rest. They read now what somebody alone reads. How much they get is as
+before.
+
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2468,7 +2468,9 @@
+ 	  next = need - 1;
+ 	}
+ 
+-	if ((ch->followers==NULL) && (ch->master==NULL))  {
++	/* Whoever has company but no group learns as somebody alone does. */
++	if (!IS_AFFECTED(ch, AFF_GROUP) ||
++	    ((ch->followers==NULL) && (ch->master==NULL)))  {
+ 	  sprintf(buf,"$CwYou get$CG %d$Cw experience.$CN\n\r",again);
+ 	  send_to_char_formatted(buf,ch);
+ 	  if (wasted > 0)  {
+@@ -2477,7 +2479,7 @@
+ 	    send_to_char_formatted(buf,ch);
+ 	  }
+ 	}
+-	else if(IS_AFFECTED(ch, AFF_GROUP)) {
++	else {
+ 	  sprintf(buf, "$CwYou get your share of$CG %d$Cw experience.$CN\n\r", again);
+ 	  send_to_char_formatted(buf, ch);
+ 	  if (wasted > 0) {

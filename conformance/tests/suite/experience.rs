@@ -39,34 +39,29 @@ fn somebody(server: &mut Server, levels: Levels, experience: i64) {
 /// Whom somebody is with when they learn something.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Company {
+    /// Or somebody whom they follow or lead, but not as a group.
     Nobody,
     Group,
-    /// They follow or lead, but not as a group. The server does not tell them how much it was.
-    Others,
 }
 
 /// What somebody reads who learns this much, but for the titles of their next levels.
 fn text(learned: Learned, company: Company) -> Vec<String> {
-    let texts = match company {
-        Company::Nobody => Some((
+    let (gets, limits) = match company {
+        Company::Nobody => (
             "You get",
             "Due to a maximum of 300k exp per kill and/or reaching maximum experience,",
-        )),
-        Company::Group => Some((
+        ),
+        Company::Group => (
             "You get your share of",
             "Due to maximum of 300k exp per share and/or to reaching maximum exp.",
-        )),
-        Company::Others => None,
+        ),
     };
-    let mut lines = Vec::new();
-    if let Some((gets, limits)) = texts {
-        let Learned { gained, wasted, .. } = learned;
-        lines.push(format!("$Cw{gets}$CG {gained}$Cw experience.$CN\n\r"));
-        if wasted > 0 {
-            lines.push(format!(
-                "  {limits}\n\r  You lost$CY {wasted}$CN experience.\n\r"
-            ));
-        }
+    let Learned { gained, wasted, .. } = learned;
+    let mut lines = vec![format!("$Cw{gets}$CG {gained}$Cw experience.$CN\n\r")];
+    if wasted > 0 {
+        lines.push(format!(
+            "  {limits}\n\r  You lost$CY {wasted}$CN experience.\n\r"
+        ));
     }
     if learned.full {
         let line = "$CGYou must go gain before you can gain any more experience.$CN\n\r";
@@ -83,10 +78,10 @@ fn company(people: &[Member], who: usize) -> Company {
     } else {
         people[who].follows
     };
-    match (is_with_others, people[who].is_grouped) {
-        (false, _) => Company::Nobody,
-        (true, true) => Company::Group,
-        (true, false) => Company::Others,
+    if is_with_others && people[who].is_grouped {
+        Company::Group
+    } else {
+        Company::Nobody
     }
 }
 
@@ -203,8 +198,44 @@ fn everybody_learns_and_forgets_as_in_the_server() {
     });
 }
 
+/// Whoever kills reads how much they learn, whomever they are with. Each time the leader is 0.
+#[test]
+fn everybody_reads_how_much_they_learn() {
+    let gains = |follows, is_grouped, killer: usize| {
+        let mut server = server();
+        let member = |follows| Member {
+            levels: Levels::one(Class::Warrior, 20),
+            body: Body::Player,
+            is_god: false,
+            is_grouped,
+            is_there: true,
+            follows,
+        };
+        let people = [member(false), member(follows)];
+        let victim = Victim {
+            body: Body::Monster,
+            experience: 90,
+        };
+        let answer = kill_in_cpp(&mut server, &people, &[1_000; 2], killer, victim);
+        read(&answer, killer).concat()
+    };
+    let alone = "$CwYou get$CG 90$Cw experience.$CN\n\r";
+    for (who, follows, killer) in [
+        ("somebody alone", false, 0),
+        ("a follower without a group", true, 1),
+        ("a leader without a group", true, 0),
+    ] {
+        assert_eq!(gains(follows, false, killer), alone, "{who}");
+    }
+    for killer in [0, 1] {
+        let share = gains(true, true, killer);
+        assert!(share.starts_with("$CwYou get your share of$CG "), "{share}");
+    }
+}
+
 const ALONE: &str = "somebody kills alone";
-const UNTOLD: &str = "somebody has company, but no group";
+const FOLLOWS: &str = "somebody kills who follows, but is in no group";
+const LEADS: &str = "somebody kills who leads, but is in no group";
 const NOBODY_ELSE: &str = "a leader is in a group without anybody";
 const SHARED: &str = "a group shares";
 const LOWER: &str = "somebody gets less for their level";
@@ -268,7 +299,8 @@ fn a_group_shares_as_in_the_server() {
     let mut server = server();
     let outcomes = [
         ALONE,
-        UNTOLD,
+        FOLLOWS,
+        LEADS,
         NOBODY_ELSE,
         SHARED,
         LOWER,
@@ -307,8 +339,11 @@ fn a_group_shares_as_in_the_server() {
         let is_shared = gains.len() > 1;
         let is_grouped = people[killer].is_grouped;
         cover(gains.len() == 1 && !is_grouped, ALONE);
-        let is_untold = |part: &(usize, _)| company(&people, part.0) == Company::Others;
-        cover(ours.parts.iter().any(is_untold), UNTOLD);
+        let learns = people[killer].body.plays() && !people[killer].is_god && !gains.is_empty();
+        let has_company = learns && !is_grouped;
+        cover(has_company && killer > 0 && people[killer].follows, FOLLOWS);
+        let leads = killer == 0 && people[1..].iter().any(|one| one.follows);
+        cover(has_company && leads, LEADS);
         cover(is_grouped && gains.len() == 1, NOBODY_ELSE);
         cover(is_shared, SHARED);
         cover(is_shared && shares.len() > 1, LOWER);

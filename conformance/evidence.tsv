@@ -379,6 +379,7 @@ experience	proof	kani	rules::experience::proofs::nobody_learns_by_dying	proved	a
 experience	live	suite	experience::every_level_needs_as_much_as_in_the_server	ok	any
 experience	live	suite	experience::everybody_learns_and_forgets_as_in_the_server	ok	any
 experience	live	suite	experience::a_group_shares_as_in_the_server	ok	any
+experience	live	suite	experience::everybody_reads_how_much_they_learn	ok	any
 fights	model	spec/fights.spock	any_fights	proved	any
 fights	model	spec/fights.spock	fights	ok	any
 fights	model	spec/fights.spock	charges	ok	any
