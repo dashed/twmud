@@ -549,6 +549,39 @@ fn who_may_use_a_command_is_the_same_in_every_case() {
     assert_eq!(refused_for, 9, "{came:?}");
 }
 
+/// Which commands betray somebody who hides is a list of numbers, so every command is tried.
+#[test]
+fn every_command_betrays_whoever_hides_as_in_the_server() {
+    let world = World {
+        character: vec![
+            // Mounted, or `dismount` is refused.
+            Change::Position(10),
+            Change::Level(60),
+            Change::Trust(10),
+            Change::Groups(-1),
+            Change::Affected(HIDING),
+        ],
+        ..World::default()
+    };
+    let mut server = Server::new(program());
+    let mut quiet = Vec::new();
+    for command in Command::all() {
+        let line = command.name().as_bytes();
+        let (outcome, ours) = interpreted(&world, line);
+        let servers = server.interpret(&world, line).unwrap();
+        assert_eq!(ours, servers, "{command:?}: {outcome:?}");
+        assert!(
+            matches!(outcome, Outcome::Ran(_)),
+            "{command:?}: {outcome:?}"
+        );
+        if ours.end[3] & HIDING != 0 {
+            quiet.push(command.name());
+        }
+    }
+    println!("{} commands do not betray: {quiet:?}", quiet.len());
+    assert!(quiet.contains(&"gold") && !quiet.contains(&"kill"));
+}
+
 /// Any two, wherever they are, whatever each answers: every case there is. An order is known when it
 /// is known for any two.
 #[test]
