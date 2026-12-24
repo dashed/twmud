@@ -81,6 +81,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Whoever had typed `continuous`, to read everything at once, read only the first 4,096 letters of a long list, such as `allspells`, `allskills`, `levels` or `commands`. | They read all of it. | [0211](compat/0211-texts-arrive-whole.patch) |
 | `mpstat`, `opstat` and `rpstat` for gods showed only the first page of a long program, and a code for a color in it was not shown and colored the rest. | They show all of it, page by page, as it is written. | [0212](compat/0212-programs-as-they-are-written.patch) |
 | `help exp` told you how gods give experience, and not how you earn it. Ten words have two texts in the file of the help: exp, hold, identify, levels, list, pick, prompt, purge, reimb and shout. You could read only one of the two, whichever the search came upon first. `helptopics` left out the last topic, "zreset", and had one called "#", which is none. | `help` shows both texts, one after the other, and `helptopics` lists every topic. | [0181](compat/0181-every-help-topic.patch) |
+| A line of more than 98 letters in the news or in `info`, or of more than 79 in the help, was shown in pieces, each over the beginning of the one before: the address in `info` where one votes for the game, and lines in the help on armor class, attacks and explode. | It is shown whole. | [0182](compat/0182-long-lines-of-texts.patch) |
 
 ## Characters and items that could be lost
 

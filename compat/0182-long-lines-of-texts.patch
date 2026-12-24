@@ -1,0 +1,83 @@
+Keep long lines of the help, the news and the like in one piece.
+
+They were read in pieces of 98 letters, the help in pieces of 79, and each
+piece got a "\r" behind it, as if it were a line. Then a client writes the
+next piece over the beginning of the line. "info" has such a line, with the
+address where one votes for the game, and so have the texts on armor class,
+attacks and explode. Now a piece has room for 4095 letters.
+
+A "#" that happened to begin a piece ended the help on a topic. No line of
+the file has one there.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -2633,7 +2633,7 @@
+ 
+ void do_helptopics(struct char_data *ch, char *arg, int cmd)
+ {
+-  char	buf[256];
++  char	buf[MAX_STRING_LENGTH + 4];	/* with "\n\r" behind the word */
+   int 	i;
+   struct string_block sb;
+ 
+@@ -2669,7 +2669,7 @@
+   init_string_block(&sb);
+   for (; first <= last; first++)  {
+     fseek(help_fl, help_index[first].pos,0);
+-    while (fgets(buf, 80, help_fl) && *buf != '#')  {
++    while (fgets(buf, sizeof(buf), help_fl) && *buf != '#')  {
+       append_to_string_block(&sb, buf);
+       append_to_string_block(&sb, "\r");
+     }
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -1178,7 +1178,7 @@
+ #endif    
+   long pos;
+   int max = 0;
+-  char buf[81], tmp[81], *scan;
++  char buf[MAX_STRING_LENGTH], tmp[MAX_STRING_LENGTH], *scan;
+   int nr = 0;
+     
+ #ifdef NEWHELP
+@@ -1220,7 +1220,7 @@
+     {
+ 	pos = ftell(help_fl);
+ 	/* nothing comes after the last '#' */
+-	if (!fgets(buf, 81, help_fl))
++	if (!fgets(buf, sizeof(buf), help_fl))
+ 	    break;
+ 	*(buf + strlen(buf) - 1) = '\0';
+ 	scan = buf;
+@@ -1252,7 +1252,7 @@
+ 	    nr++;
+ 	}
+ 	/* skip the text */
+-	while (fgets(buf, 81, help_fl) && *buf != '#');
++	while (fgets(buf, sizeof(buf), help_fl) && *buf != '#');
+ 	
+ 	if ((*(buf + 1) == '~') || feof(help_fl))
+ 	    break;
+diff --git a/src/util_str.c b/src/util_str.c
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -198,7 +198,7 @@
+ int file_to_string(const char *name, char *buf, int max)
+ {
+     FILE *fl;
+-    char tmp[100];
++    char tmp[MAX_STRING_LENGTH];
+     int offset = 0;
+     int len;
+   
+@@ -210,7 +210,7 @@
+ 	return(FALSE);
+     }
+ 
+-    while(fgets(tmp, 99, fl))
++    while(fgets(tmp, sizeof(tmp), fl))
+     {
+ 	len = strlen(tmp);
+       
