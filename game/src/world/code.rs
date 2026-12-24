@@ -103,6 +103,26 @@ codes! {
         Sky = 11,
     }
 
+    /// What can be in a bottle: `drinks`.
+    Liquid {
+        Water = 0,
+        Beer = 1,
+        Wine = 2,
+        Ale = 3,
+        DarkAle = 4,
+        Whisky = 5,
+        Lemonade = 6,
+        Firebreather = 7,
+        LocalSpecialty = 8,
+        SlimeMold = 9,
+        Milk = 10,
+        Tea = 11,
+        Coffee = 12,
+        Blood = 13,
+        SaltWater = 14,
+        Coke = 15,
+    }
+
     /// What an item is. It also says what the four values of the item mean.
     ItemKind {
         Light = 1,

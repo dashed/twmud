@@ -18,8 +18,9 @@ use crate::world::template::WithCodes;
 mod color;
 mod sign;
 
+pub(crate) use color::NORMAL;
+use color::code_in_act;
 pub use color::colored;
-use color::{NORMAL, code_in_act};
 use sign::{Sign, sign};
 
 /// Whether somebody is connected to a character, and reads.
@@ -360,6 +361,13 @@ pub trait Telling: Connections + Sized {
             self.act(&act, To::Actor);
         }
         entered.from
+    }
+
+    /// One reads what somebody does, whoever that is and wherever they are: `act_to_char`.
+    fn act_for(&mut self, act: &Act, reader: CharacterId) {
+        if !act.text.is_empty() && self.world().character(act.actor).is_some() {
+            show(self, act, reader, act.felt);
+        }
     }
 
     /// Those who are meant read what somebody does, each in their own words. Nobody does who

@@ -1,13 +1,19 @@
 //! A small land that a test makes: rooms, and who and what is in them. It is laid out in the C++ server
 //! (`drive/land.h`) and in the world of `game`, where the two are then asked the same.
 
+use game::effects::change::{Change, Flags};
+use game::effects::lasting::{Effect, Lasts};
 use game::find::unseen::Bodies;
 use game::sight::{Rank, View};
-use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, RoomFlags};
+use game::world::code::Coded;
+use game::world::flags::{
+    AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, RoomFlags,
+};
 use game::world::live::player::Player;
 use game::world::live::{self, CharacterId, Item, ItemId, Newcomer, RoomId, Slot};
 use game::world::live::{Things, World};
-use game::world::number::{ItemNumber, MonsterNumber};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
+use game::world::template::{self, Extra};
 use game::world::text::Text;
 
 use crate::commands::hex;
@@ -17,6 +23,9 @@ use crate::session::login;
 use crate::world::{NOW, small};
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
+
+/// Behind the two that a driver may give something of its own.
+const FIRST_KIND: usize = 2;
 
 /// Rooms, characters and items count from 0. The words of flags are the server's own, and those of
 /// the characters are in [`crate::movement::flag`].
@@ -33,6 +42,20 @@ pub struct Land {
 pub struct Room {
     pub flags: i64,
     pub night: bool,
+    pub name: Text,
+    pub description: Text,
+    pub sector: i64,
+    pub exits: Vec<(Direction, Exit)>,
+    pub extras: Vec<Extra>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Exit {
+    /// The first room of the land has number 1.
+    pub to: i64,
+    pub flags: i64,
+    pub keyword: Text,
+    pub description: Text,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -55,6 +78,29 @@ pub struct Character {
     pub sex: i64,
     /// This is only a body, and one of those before is in it.
     pub shape_of: Option<usize>,
+    /// This is a monster of the same kind as an earlier one, and has the same level, body, sex,
+    /// alignment, hit points and positions. All others are of a kind of their own.
+    pub like: Option<usize>,
+    /// How a monster is described where it stands. A player is not.
+    pub long: Text,
+    pub description: Text,
+    pub title: Text,
+    /// The position in which a monster is as it is described.
+    pub at_rest: i64,
+    pub alignment: i64,
+    /// None is some, and enough for every position. Then there is no most, either.
+    pub hit_points: Option<i32>,
+    pub most_hit_points: i64,
+    /// The second word of what they are affected by.
+    pub more: i64,
+    /// Skills and spells that last, by their numbers.
+    pub under: Vec<i16>,
+    /// The kind of their attack.
+    pub attack: i64,
+    pub search: u8,
+    /// Those whom they ride, and fight.
+    pub mount: Option<usize>,
+    pub opponent: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -66,6 +112,35 @@ pub struct Thing {
     pub name: Text,
     /// What it gives to who wears it, up to five times: which `APPLY_`, and how much or which flags.
     pub effects: Vec<(i64, i64)>,
+    /// Besides [`Thing::invisible`].
+    pub flags: i64,
+    pub kind: i64,
+    pub level: i64,
+    pub values: [i32; 4],
+    /// Where it lies.
+    pub description: Text,
+    /// What is written on it.
+    pub action: Text,
+    pub extras: Vec<Extra>,
+}
+
+impl Default for Thing {
+    fn default() -> Thing {
+        Thing {
+            place: Place::Room(0),
+            invisible: false,
+            words: Text::default(),
+            name: Text::default(),
+            flags: 0,
+            kind: 0,
+            level: 0,
+            values: [0; 4],
+            description: Text::default(),
+            action: Text::default(),
+            extras: Vec::new(),
+            effects: Vec::new(),
+        }
+    }
 }
 
 /// As a driver has it.
@@ -78,8 +153,26 @@ impl Land {
     pub fn requests(&self) -> Vec<String> {
         let mut requests = vec!["new".to_string()];
         let mut ask = |request: String| requests.push(request);
-        for room in &self.rooms {
+        let extra = |kind: &str, n: usize, is: &Extra| {
+            let [words, text] = [&is.keywords, &is.description].map(|text| hex(text.as_bytes()));
+            format!("extra {kind} {n} {words} {text}")
+        };
+        for (n, room) in self.rooms.iter().enumerate() {
             ask(format!("room {} {}", room.flags, i64::from(room.night)));
+            let [name, text] = [&room.name, &room.description].map(|text| hex(text.as_bytes()));
+            ask(format!("shown {n} {} {name} {text}", room.sector));
+            for (direction, exit) in &room.exits {
+                let texts = [&exit.keyword, &exit.description];
+                let [door, text] = texts.map(|text| hex(text.as_bytes()));
+                let (to, flags) = (exit.to, exit.flags);
+                ask(format!(
+                    "exit {n} {} {to} {flags} {door} {text}",
+                    direction.number()
+                ));
+            }
+            for is in &room.extras {
+                ask(extra("room", n, is));
+            }
         }
         for (n, who) in self.characters.iter().enumerate() {
             let (words, name) = (hex(who.words.as_bytes()), hex(who.name.as_bytes()));
@@ -94,30 +187,83 @@ impl Land {
                 ("sees", who.sees),
                 ("classes", who.classes),
                 ("sex", who.sex),
+                ("alignment", who.alignment),
+                ("more", who.more),
+                ("attack", who.attack),
+                ("searching", who.search.into()),
             ] {
                 if value != 0 {
                     ask(format!("be {n} {what} {value}"));
                 }
             }
+            if let Some(hit_points) = who.hit_points {
+                ask(format!("be {n} hit_points {hit_points}"));
+                ask(format!("be {n} most_hit_points {}", who.most_hit_points));
+            }
             ask(format!("be {n} level {}", who.level));
             ask(format!("be {n} position {}", who.position));
+            ask(format!("be {n} default {}", who.at_rest));
             if who.body & ACT_ISNPC != 0 {
-                ask(format!("be {n} kind 0"));
+                ask(format!(
+                    "be {n} kind {}",
+                    FIRST_KIND + who.like.unwrap_or(n)
+                ));
             }
             if let Some(behind) = who.shape_of {
                 ask(format!("be {n} shape_of {behind}"));
             }
+            for of in &who.under {
+                ask(format!("be {n} under {of}"));
+            }
+            for (which, text) in [
+                ("description", &who.description),
+                ("long", &who.long),
+                ("title", &who.title),
+            ] {
+                // A monster has all three, and be they empty.
+                if who.body & ACT_ISNPC != 0 || !text.as_bytes().is_empty() {
+                    ask(format!("called {n} {which} {}", hex(text.as_bytes())));
+                }
+            }
+        }
+        for (n, who) in self.characters.iter().enumerate() {
+            for (what, other) in [("riding", who.mount), ("fighting", who.opponent)] {
+                if let Some(other) = other {
+                    ask(format!("be {n} {what} {other}"));
+                }
+            }
         }
         for (n, item) in self.items.iter().enumerate() {
             let (words, name) = (hex(item.words.as_bytes()), hex(item.name.as_bytes()));
-            let flags = i64::from(item.invisible) * ITEM_INVISIBLE;
+            let flags = item.flags | (i64::from(item.invisible) * ITEM_INVISIBLE);
             ask(format!("item {flags} {words} {name}"));
             for (on, by) in &item.effects {
                 ask(format!("gives {n} {on} {by}"));
             }
+            let texts = [&item.description, &item.action].map(|text| hex(text.as_bytes()));
+            let ([a, b, c, d], [text, action]) = (item.values, texts);
+            let (kind, level) = (item.kind, item.level);
+            ask(format!(
+                "like {n} {kind} {level} {a} {b} {c} {d} {text} {action}"
+            ));
+            for is in &item.extras {
+                ask(extra("item", n, is));
+            }
             ask(format!("put {n} {}", item.place));
         }
         requests
+    }
+}
+
+/// A spell or a skill that does nothing but last.
+fn lasting(of: i16) -> Effect {
+    Effect {
+        of,
+        left: 1,
+        change: Change::default(),
+        lasts: Lasts::Hours,
+        bonus: 0,
+        caster: None,
     }
 }
 
@@ -136,10 +282,14 @@ impl<'a> Ours<'a> {
         // the position, twice, before the sex.
         let kind = |(n, is): (usize, &Character)| {
             let (flags, level) = (is.body & !ACT_ISNPC, is.level);
-            let (position, sex) = (is.position, is.sex);
+            let (position, at_rest, sex) = (is.position, is.at_rest, is.sex);
+            let (alignment, more) = (
+                is.alignment,
+                is.hit_points.map_or(4, |some| some.max(1) - 1),
+            );
             format!(
-                "#{}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 0 S\n{level} 20 10 1d1+4 1d2+0\n\
-                 10 50\n{position} {position} {sex}\n",
+                "#{}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 {alignment} S\n\
+                 {level} 20 10 1d1+{more} 1d2+0\n10 50\n{position} {at_rest} {sex}\n",
                 n + 1
             )
         };
@@ -154,11 +304,31 @@ impl<'a> Ours<'a> {
             characters: Vec::new(),
             items: Vec::new(),
         };
-        for (id, room) in ours.rooms.iter().zip(&land.rooms) {
-            ours.world.room_mut(*id).unwrap().flags = RoomFlags(room.flags);
+        for (id, is) in ours.rooms.iter().zip(&land.rooms) {
+            let room = ours.world.room_mut(*id).unwrap();
+            room.flags = RoomFlags(is.flags);
+            room.name = is.name.clone();
+            room.description = is.description.clone();
+            room.sector = Coded::from_number(is.sector as i8);
+            room.extras = is.extras.clone();
+            for (direction, exit) in &is.exits {
+                room.exits[*direction] = Some(template::Exit {
+                    description: exit.description.clone(),
+                    keyword: exit.keyword.clone(),
+                    flags: DoorFlags(exit.flags as i16),
+                    key: ItemNumber::NONE,
+                    to: RoomNumber(exit.to),
+                });
+            }
         }
         for is in &land.characters {
             ours.enter_character(is);
+        }
+        for (n, is) in land.characters.iter().enumerate() {
+            if let Some(mount) = is.mount {
+                let [rider, mount] = [n, mount].map(|n| ours.characters[n]);
+                ours.world.ride(rider, mount).unwrap();
+            }
         }
         for thing in &land.items {
             ours.enter_item(thing);
@@ -168,7 +338,8 @@ impl<'a> Ours<'a> {
 
     fn enter_character(&mut self, is: &Character) {
         let world = &mut self.world;
-        let kind = MonsterNumber(self.characters.len() as i32 + 1);
+        let kind = is.like.unwrap_or(self.characters.len());
+        let kind = MonsterNumber(kind as i32 + 1);
         let mut id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
         if is.body & ACT_ISNPC == 0 {
             let things = Things::Go;
@@ -179,13 +350,28 @@ impl<'a> Ours<'a> {
         } else {
             assert!(world.name_monster(id, is.words.clone()));
         }
-        world.about_mut(id).unwrap().short_description = is.name.clone();
+        let about = world.about_mut(id).unwrap();
+        about.short_description = is.name.clone();
+        about.long_description = is.long.clone();
+        about.description = is.description.clone();
         set_flags(world, id, AffectFlags::default());
         if let Some(room) = is.room {
             // Nobody has a flag yet, so nothing comes of it.
             let _ = world.enter(id, self.rooms[room]).unwrap();
         }
         set_flags(world, id, AffectFlags(is.affected.cast_unsigned()));
+        let mut effects = world.effects_mut(id).unwrap();
+        effects.set(Flags::more(MoreAffectFlags(is.more.cast_unsigned())));
+        for of in &is.under {
+            effects.begin(lasting(*of));
+        }
+        if let Some(hit_points @ ..1) = is.hit_points {
+            // Nobody comes like that, and here nobody buries them.
+            let _ = world.hurt(id, 1 - hit_points);
+        }
+        let life = world.character(id).unwrap().life();
+        assert_eq!(life.hit_points(), is.hit_points.unwrap_or(5), "{is:?}");
+        assert_eq!(i64::from(life.position().number()), is.position, "{is:?}");
         self.characters.push(id);
     }
 
@@ -193,8 +379,14 @@ impl<'a> Ours<'a> {
         let mut item = Item::new(ItemNumber::NONE);
         item.name = thing.words.clone();
         item.short_description = thing.name.clone();
+        item.description = thing.description.clone();
+        item.action_description = thing.action.clone();
+        item.extras = thing.extras.clone();
+        item.kind = Coded::from_number(thing.kind as i8);
+        (item.level, item.values) = (thing.level, thing.values);
+        item.flags = ItemFlags(thing.flags.cast_unsigned());
         if thing.invisible {
-            item.flags = ItemFlags::INVISIBLE;
+            item.flags = item.flags.with(ItemFlags::INVISIBLE);
         }
         give(&mut item, &thing.effects);
         let place = self.place(thing.place);

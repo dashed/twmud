@@ -6,11 +6,13 @@ use std::path::Path;
 
 use game::calendar::UnixTime;
 use game::commands::{Command, Handler};
+use game::looking::{self, Eyes, Face, Form, Habits};
 use game::random::generators::{Generators, Library};
+use game::session::{Pager, Reader};
 use game::sight::{Rank, View};
 use game::socials;
 use game::telling::{
-    self, Attention, Audience, Connections, Line, Noticed, Phrase, Target, Telling, To,
+    self, Attention, Audience, Connections, Line, Noticed, Phrase, Stage, Target, Telling, To,
 };
 use game::world::live::{CharacterId, ItemId, RoomId, World};
 use game::world::template::Deeds;
@@ -21,10 +23,19 @@ use serde_json::Value;
 use crate::commands::{hex, unhex};
 use crate::drive::Program;
 use crate::land::{self, Land, or_none};
-use crate::movement::flag::ACT_ISNPC;
+use crate::movement::flag::{ACT_ISNPC, ACT_SHIFTER, CLASS_PALADIN, CLASS_THIEF};
 use crate::places::{effects_of, without_the_last_empty};
 
+pub const PLR_BRIEF: i64 = 1;
+pub const PLR_CONTINUOUS: i64 = 1 << 1;
 pub const PLR_COLOR: i64 = 1 << 12;
+pub const PLR_AUTOEXIT: i64 = 1 << 17;
+pub const PLR_AFK: i64 = 1 << 18;
+
+/// The kinds of attacks that a form shows.
+pub const TYPE_PIERCE: i64 = 499;
+pub const TYPE_SLASH: i64 = 500;
+pub const TYPE_CLAW: i64 = 502;
 
 /// A land, and who listens in it.
 #[derive(Clone, Debug, Default)]
@@ -36,8 +47,6 @@ pub struct Scene {
     pub writing: Vec<usize>,
     /// Monsters with a program for what others do.
     pub watching: Vec<usize>,
-    /// Who rides whom.
-    pub mounts: Vec<(usize, usize)>,
 }
 
 /// Something that is said or done.
@@ -148,8 +157,6 @@ impl Server {
             let writes = who.is_some_and(|who| scene.writing.contains(&who));
             format!("connect {} {}", or_none(*who), i64::from(writes))
         }));
-        let mounts = scene.mounts.iter();
-        requests.extend(mounts.map(|(rider, mount)| format!("mount {rider} {mount}")));
         self.0.tell_all(&requests);
     }
 
@@ -195,6 +202,11 @@ impl Server {
         let events: Value = serde_json::from_str(&self.0.ask(request)).expect("events");
         let events = events.as_array().unwrap().iter();
         events.filter_map(event).collect()
+    }
+
+    /// Somebody presses return, to read the next page.
+    pub fn next_page(&mut self, who: usize) -> Vec<Event> {
+        self.events(&format!("next {who}"))
     }
 
     /// Reads what socials show, for good.
@@ -310,14 +322,9 @@ pub struct Ours<'a> {
 
 impl<'a> Ours<'a> {
     pub fn new(scene: &'a Scene) -> Ours<'a> {
-        let mut land = land::Ours::new(&scene.land);
-        for (rider, mount) in &scene.mounts {
-            let [rider, mount] = [*rider, *mount].map(|who| land.characters[who]);
-            land.world.ride(rider, mount).expect("neither rides yet");
-        }
         Ours {
             scene,
-            land,
+            land: land::Ours::new(&scene.land),
             events: Vec::new(),
             deeds: None,
             random: seeded(0),
@@ -335,15 +342,20 @@ impl<'a> Ours<'a> {
 
     fn obey(&mut self, does: &Does) {
         let who = self.land.characters[does.who];
-        let deeds = self.deeds.expect("the texts of the files");
+        let deeds = || self.deeds.expect("the texts of the files");
         let argument = does.argument.as_bytes();
         let mut random = self.random.clone();
         match does.command.handler() {
             Handler::Action => {
-                socials::act_out(self, deeds, who, does.command.number(), argument);
+                socials::act_out(self, deeds(), who, does.command.number(), argument);
             }
             Handler::Insult => socials::insult(self, &mut random, who, argument),
-            Handler::Pose => socials::pose(self, &mut random, deeds, who),
+            Handler::Pose => socials::pose(self, &mut random, deeds(), who),
+            Handler::Look => looking::look(self, &mut random, who, argument),
+            Handler::Examine => looking::examine(self, &mut random, who, argument),
+            Handler::Exits => looking::exits(self, who),
+            Handler::Inventory => looking::inventory(self, who),
+            Handler::Equipment => looking::equipment(self, who),
             other => panic!("nobody does {other:?} here"),
         }
         self.random = random;
@@ -438,6 +450,65 @@ impl View for Ours<'_> {
     fn night(&self, room: RoomId) -> bool {
         self.land.night(room)
     }
+}
+
+impl Stage for Ours<'_> {
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.land.world
+    }
+}
+
+impl Eyes for Ours<'_> {
+    fn page(&mut self, who: CharacterId, text: &[u8]) {
+        if self.attention(who) == Attention::Away {
+            return;
+        }
+        if self.land.about(who).flags & PLR_CONTINUOUS != 0 {
+            return self.tell(who, Line::Colored(text));
+        }
+        let reader = Reader {
+            colors: self.sees_colors(who),
+            pages: true,
+            compact: false,
+        };
+        let (page, _) = Pager::show(text.into(), reader);
+        self.send(who, &page);
+    }
+
+    fn face(&self, who: CharacterId) -> Face {
+        let is = self.land.about(who);
+        Face {
+            title: is.title.clone(),
+            is_afk: is.flags & PLR_AFK != 0,
+            opponent: is.opponent.map(|who| self.land.characters[who]),
+            // The players of a land are older than anybody in the game, for which they have three
+            // more: `graf` in limits.c.
+            most_hit_points: match is.body & (ACT_ISNPC | ACT_SHIFTER) {
+                0 => is.most_hit_points as i32 + 3,
+                _ => is.most_hit_points.max(1) as i32,
+            },
+            form: match is.attack {
+                TYPE_PIERCE => Form::Lances,
+                TYPE_SLASH => Form::Blades,
+                TYPE_CLAW => Form::Claws,
+                _ => Form::Hammers,
+            },
+        }
+    }
+
+    fn habits(&self, who: CharacterId) -> Habits {
+        let is = self.land.about(who);
+        Habits {
+            is_brief: is.flags & PLR_BRIEF != 0,
+            lists_exits: is.flags & PLR_AUTOEXIT != 0,
+            is_paladin: is.classes & CLASS_PALADIN != 0,
+            is_thief: is.classes & CLASS_THIEF != 0,
+            search: (is.search > 0).then_some(is.search),
+        }
+    }
+
+    /// Nobody hunts here.
+    fn follow_trail(&mut self, _: CharacterId) {}
 }
 
 impl Connections for Ours<'_> {

@@ -101,6 +101,7 @@ fn whoever_wears_it_reads_it() {
     scene.land.rooms.push(Room {
         flags: DARK,
         night: true,
+        ..Room::default()
     });
     let gives = |flags| vec![(17, 3), (FLAGS, flags), (18, 2)];
     scene.land.items = vec![
@@ -131,6 +132,7 @@ fn the_last_light_goes_before_its_owner_reads() {
     scene.land.rooms[0] = Room {
         flags: DARK,
         night: true,
+        ..Room::default()
     };
     scene.land.items = vec![
         ring(Place::Worn(0, PLACES[0]), vec![(FLAGS, CONTINUAL_LIGHT)]),
@@ -154,6 +156,7 @@ fn the_last_light(scene: &mut Scene) {
     land.rooms[0] = Room {
         flags: DARK,
         night: true,
+        ..Room::default()
     };
     for who in &mut land.characters {
         who.affected &= !CONTINUAL_LIGHT;
@@ -241,7 +244,8 @@ fn some_people(g: &mut Source) -> (Scene, bool) {
         .filter(|pair| stands(&pair.0).is_some() && beside(pair))
         .collect();
     if !pairs.is_empty() && g.bool_with(0.7) {
-        scene.mounts = vec![*g.pick(&pairs)];
+        let (rider, mount) = *g.pick(&pairs);
+        scene.land.characters[rider].mount = Some(mount);
     }
     (scene, is_last_light)
 }
@@ -286,7 +290,8 @@ fn everybody_reads_what_fades() {
         };
         let mut steps: Vec<_> = (0..6).map(&mut comes).collect();
         // They ride at first, while there is something left to fade.
-        if let [(rider, _)] = scene.mounts[..] {
+        let mut characters = scene.land.characters.iter();
+        if let Some(rider) = characters.position(|who| who.mount.is_some()) {
             (steps[0].0, steps[0].1) = (Way::Walk, rider);
         }
         if is_last_light {

@@ -21,6 +21,7 @@ use game::world::text::Text;
 use crate::{cover, reaches, spock_test};
 
 mod affects;
+mod looking;
 mod socials;
 
 const STANDING: i64 = 8;
@@ -45,11 +46,9 @@ fn somebody(name: &str) -> Character {
 
 fn thing(words: &str, name: &str) -> Thing {
     Thing {
-        place: Place::Room(0),
-        invisible: false,
         words: words.into(),
         name: name.into(),
-        effects: Vec::new(),
+        ..Thing::default()
     }
 }
 
@@ -249,7 +248,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
             false => g.int(0..=10),
         },
         sex: g.int(0..=2),
-        shape_of: None,
+        ..Character::default()
     }
 }
 
@@ -286,6 +285,7 @@ fn some_scene(g: &mut Source) -> Scene {
     let room = |g: &mut Source| Room {
         flags: some_of(g, &[DARK, INDOORS], 0.25),
         night: g.bool_with(0.2),
+        ..Room::default()
     };
     let names = [
         ("sword long", "a long sword"),
@@ -305,7 +305,6 @@ fn some_scene(g: &mut Source) -> Scene {
         connections,
         writing,
         watching,
-        mounts: Vec::new(),
     }
 }
 

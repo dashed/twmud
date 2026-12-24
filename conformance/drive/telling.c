@@ -16,15 +16,15 @@
  *   come HOW C ROOM              C comes into the room: "alone" with char_to_room, or with do_move
  *                                ("walk", with their mount if they have one), do_goto ("goto") or
  *                                RawSummon ("summon"), by the last character, who has to be there
- *   mount C MOUNT
  *   magic                        [the AFF_* of everybody], [the five effects of every item]
  *   seed N                       srandom()
  *   do COMMAND C TEXT            C types a command, by its whole name, and TEXT after it. Nobody
  *                                hears the line first, and who may use the command is not looked at
+ *   next C                       C presses return, for the next page of what is shown to them
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
  *
- * "mount", "seed" and those that make the land answer "done". All others answer with a line of JSON:
+ * "seed" and those that make the land answer "done". All others answer with a line of JSON:
  * what everybody read and what else happened, in order, or the text. Of what happens when somebody
  * comes, only what is told of magic that fades. A monster of kind 1 has a program that notices what
  * is done. */
@@ -109,6 +109,16 @@ static void noticed(char *text, struct char_data *mob, struct char_data *ch, str
 #define special_affect_type special_affect_type_for_socials
 #define specialaffects specialaffects_for_socials
 #include "act.social.c"
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#define ban_list_element ban_list_element_for_info
+#define special_affect_type special_affect_type_for_info
+#define specialaffects specialaffects_for_info
+#define attack_hit_type attack_hit_type_for_info
+#define slog logged
+#include "act.info.c"
+#undef slog
 #include "cmdtab.h"
 
 /* ---- What happened ---- */
@@ -388,6 +398,11 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "send")) do_send();
     else if (!strcmp(kind, "colored")) do_colored();
     else if (!strcmp(kind, "do")) do_command();
+    else if (!strcmp(kind, "next")) {
+        struct descriptor_data *d = who[number()]->desc;
+        if (d->showstr_point) show_string(d, "");
+        tell_events();
+    }
     else if (!strcmp(kind, "deeds")) read_deeds();
     else if (!strcmp(kind, "seed")) {
         srandom(number());
@@ -396,11 +411,6 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "connect")) {
         connect();
         puts("done");
-    } else if (!strcmp(kind, "mount")) {
-        struct char_data *ch = who[number()], *mount = who[number()];
-        MOUNTED(ch) = mount;
-        RIDDEN(mount) = ch;
-        puts("done");
     }
     else return false;
     return true;
@@ -408,6 +418,7 @@ static bool obey(char *kind)
 
 int main(void)
 {
+    assign_command_pointers();
     land_forget = forget;
     return land_serve(obey);
 }

@@ -63,14 +63,26 @@ impl Program {
         assert_eq!(self.ask(command), "done", "{command:?}");
     }
 
-    /// Many of these, without a wait after each. Together they have to fit into a pipe.
+    /// Many of these, without a wait after each, but no more at once than fit into a pipe.
     pub fn tell_all(&mut self, commands: &[String]) {
-        let mut text = commands.join("\n");
-        text.push('\n');
-        assert!(text.len() < 60_000, "{} bytes", text.len());
-        self.input.write_all(text.as_bytes()).unwrap();
-        for command in commands {
-            assert_eq!(self.line(command), "done", "{command:?}");
+        const PIPE: usize = 60_000;
+        let mut left = commands;
+        while !left.is_empty() {
+            let mut text = String::new();
+            let fits = |command: &&String| {
+                let fits = text.len() + command.len() < PIPE;
+                if fits {
+                    text.extend([command.as_str(), "\n"]);
+                }
+                fits
+            };
+            let (now, later) = left.split_at(left.iter().take_while(fits).count());
+            assert!(!now.is_empty(), "{} bytes", later[0].len());
+            self.input.write_all(text.as_bytes()).unwrap();
+            for command in now {
+                assert_eq!(self.line(command), "done", "{command:?}");
+            }
+            left = later;
         }
     }
 }

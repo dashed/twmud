@@ -1,6 +1,6 @@
 //! Items in the game.
 
-use super::super::code::{Coded, ItemKind};
+use super::super::code::{Coded, ItemKind, Liquid};
 use super::super::flags::{ItemFlags, WearFlags};
 use super::super::known::Known;
 use super::super::number::ItemNumber;
@@ -56,6 +56,15 @@ impl Item {
             _ => ItemFlags::ANTI_NEUTRAL,
         };
         !self.flags.has(hates)
+    }
+}
+
+impl ItemTraits {
+    /// What a drink container has in it: water, if its file has a number that is on no list.
+    pub fn liquid(&self) -> Liquid {
+        let number = i8::try_from(self.values[2]).ok();
+        let known = number.and_then(|number| Coded::from_number(number).known());
+        known.unwrap_or(Liquid::Water)
     }
 }
 

@@ -13,7 +13,16 @@
  *   gives I ON BY                this, too, up to five times: APPLY_*, and how much or which flags
  *   put I room|carried|inside N  out of nowhere and in there
  *   put I worn N SLOT            the same with equip_char
- *   be C WHAT VALUE              as be() has it */
+ *   be C WHAT VALUE              as be() has it
+ *   called C WHICH TEXT          WHICH: "description", "long", or "title"
+ *   shown R SECTOR NAME DESCRIPTION
+ *                                what one sees of a room
+ *   exit R DIR TO FLAGS KEYWORD DESCRIPTION
+ *                                TO is the number of a room, which is FIRST_ROOM for the first; EX_*
+ *   like I TYPE LEVEL V0 V1 V2 V3 DESCRIPTION ACTION
+ *                                ITEM_*, and what one sees of an item where it lies
+ *   extra room|item N KEYWORDS TEXT
+ *                                the next description that a word is for */
 
 #include "find.h"
 #include "handler.h"
@@ -27,7 +36,7 @@ extern struct index_data *mob_index, *obj_index;
 extern int top_of_mobt, top_of_objt;
 extern array_t character_list, object_list;
 
-enum { MOST = 1024, FIRST_ROOM = 3001 };
+enum { MOST = 1024, FIRST_ROOM = 1 };
 
 static int rooms, characters, items;
 static struct char_data *who[MOST];
@@ -151,6 +160,70 @@ static void gives(void)
     one->modifier = number();
 }
 
+/* As the files are read: an empty one is none. */
+static char *text_or_none(void)
+{
+    char *is = text();
+    return *is ? strdup(is) : 0;
+}
+
+static void called(void)
+{
+    struct char_data *ch = who[number()];
+    char *which = word();
+    sstring_t *is = ss_make(text());
+
+    if (!strcmp(which, "description")) ch->player.description = is;
+    else if (!strcmp(which, "long")) ch->player.long_descr = is;
+    else if (!strcmp(which, "title")) ch->player.title = is;
+    else {
+        fprintf(stderr, "nobody has a %s\n", which);
+        exit(2);
+    }
+}
+
+static void shown(void)
+{
+    struct room_data *rp = room_db[FIRST_ROOM + number()];
+    rp->sector_type = number();
+    rp->name = text_or_none();
+    rp->description = text_or_none();
+}
+
+static void new_exit(void)
+{
+    struct room_data *rp = room_db[FIRST_ROOM + number()];
+    struct room_direction_data **exit = &rp->dir_option[number()];
+    CREATE(*exit, struct room_direction_data, 1);
+    (*exit)->to_room = number();
+    (*exit)->exit_info = number();
+    (*exit)->keyword = text_or_none();
+    (*exit)->general_description = text_or_none();
+}
+
+static void like(void)
+{
+    struct obj_data *obj = what[number()];
+    obj->obj_flags.type_flag = number();
+    obj->obj_flags.level = number();
+    for (int v = 0; v < 4; v++) obj->obj_flags.value[v] = number();
+    obj->description = ss_make(text());
+    obj->action_description = ss_make(text());
+}
+
+static void new_extra(void)
+{
+    char *kind = word();
+    long n = number();
+    struct extra_descr_data **last = strcmp(kind, "room")
+                                         ? &what[n]->ex_description
+                                         : &room_db[FIRST_ROOM + n]->ex_description;
+    while (*last) last = &(*last)->next;
+    CREATE(*last, struct extra_descr_data, 1);
+    (*last)->keyword = text_or_none();
+    (*last)->description = text_or_none();
+}
+
 static void put(void)
 {
     struct obj_data *obj = what[number()];
@@ -187,9 +260,32 @@ static void be(void)
     else if (!strcmp(what, "level")) ch->player.maxlevel = value;
     else if (!strcmp(what, "position")) GET_POS(ch) = value;
     else if (!strcmp(what, "sex")) ch->player.sex = value;
+    else if (!strcmp(what, "default")) ch->specials.default_pos = value;
+    else if (!strcmp(what, "alignment")) GET_ALIGNMENT(ch) = value;
+    else if (!strcmp(what, "hit_points")) GET_HIT(ch) = value;
+    else if (!strcmp(what, "most_hit_points")) ch->points.max_hit = value;
+    else if (!strcmp(what, "more")) AFF2_FLAGS(ch) = value;          /* AFF2_* */
+    else if (!strcmp(what, "attack")) ch->specials.attack_type = value; /* TYPE_* */
+    else if (!strcmp(what, "searching")) {
+        if (!ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+        ch->skills[SKILL_SEARCH].learned = value;
+    }
+    else if (!strcmp(what, "under")) {                               /* SKILL_*, SPELL_* */
+        struct affected_type *af;
+        CREATE(af, struct affected_type, 1);
+        af->type = value;
+        af->next = ch->affected;
+        ch->affected = af;
+    }
+    /* The number of a character whom they ride, or fight. */
+    else if (!strcmp(what, "riding")) {
+        MOUNTED(ch) = who[value];
+        RIDDEN(who[value]) = ch;
+    }
+    else if (!strcmp(what, "fighting")) ch->specials.fighting = who[value];
     /* The number of a character who is in this body. */
     else if (!strcmp(what, "shape_of")) ch->orig = who[value];
-    /* Which kind of monster: 0 or 1, for a driver that gives 1 something of its own. */
+    /* Which kind of monster. A driver may give 0 or 1 something of its own. */
     else if (!strcmp(what, "kind")) ch->nr = value;
     else {
         fprintf(stderr, "nobody can be %s\n", what);
@@ -207,6 +303,11 @@ static bool land_obey(char *kind)
     else if (!strcmp(kind, "gives")) gives();
     else if (!strcmp(kind, "put")) put();
     else if (!strcmp(kind, "be")) be();
+    else if (!strcmp(kind, "called")) called();
+    else if (!strcmp(kind, "shown")) shown();
+    else if (!strcmp(kind, "exit")) new_exit();
+    else if (!strcmp(kind, "like")) like();
+    else if (!strcmp(kind, "extra")) new_extra();
     else return false;
     puts("done");
     return true;
@@ -221,10 +322,13 @@ static int land_serve(bool (*obey)(char *kind))
     list_init(&descriptor_list, 0);
     array_init(&character_list, 1, 1);
     array_init(&object_list, 1, 1);
-    CREATE(mob_index, struct index_data, 2);
-    CREATE(obj_index, struct index_data, 1);
+    /* In front is that of whoever and whatever is of no kind, as in the server. */
+    CREATE(mob_index, struct index_data, 3 + MOST);
+    CREATE(obj_index, struct index_data, 2);
+    mob_index++;
+    obj_index++;
     CREATE(zone_table, struct zone_data, 1);
-    top_of_mobt = 1;
+    top_of_mobt = 1 + MOST;
 
     while (getline(&request, &size, stdin) > 0) {
         char *kind = strtok(request, " \n");

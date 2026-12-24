@@ -56,6 +56,7 @@ pub mod flag {
     pub const ACT_ROAM: i64 = 1 << 12;
     pub const ACT_POLYSELF: i64 = 1 << 14;
     pub const ACT_LIQUID: i64 = 1 << 19;
+    pub const ACT_SHIFTER: i64 = 1 << 20;
     pub const ACT_HUGE: i64 = 1 << 22;
     pub const BODY: [i64; 7] = [
         ACT_ISNPC,
@@ -105,6 +106,7 @@ pub mod flag {
     ];
 
     pub const CLASS_THIEF: i64 = 8;
+    pub const CLASS_PALADIN: i64 = 16;
     pub const CLASS_PSI: i64 = 64;
 }
 use flag::*;

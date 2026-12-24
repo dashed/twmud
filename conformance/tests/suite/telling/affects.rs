@@ -38,6 +38,11 @@ fn affects_begins_anew_each_time() {
     let mut scene = scene(vec![called("Alia"), called("Borin"), called("Cora")]);
     scene.land.characters[1].affected = AFF_INVISIBLE;
     scene.land.characters[2].trust = 10;
+    scene.land.characters.push(Character {
+        under: vec![9999],
+        ..called("Dara")
+    });
+    scene.connections.push(Some(3));
     scene.land.items = vec![Thing {
         place: Place::Worn(0, 1),
         effects: vec![HASTE],
@@ -65,6 +70,11 @@ fn affects_begins_anew_each_time() {
     assert_eq!(affects(1), shows("INVISIBLE"));
     assert_eq!(affects(0), shows("HASTE"));
     assert_eq!(affects(2), nothing);
+
+    // An effect that no spell or skill has any more is one, too. It ended the server.
+    let effects = "\n\rAffecting Spells/Skills:\n\r------------------------\n\r\
+        Spell : 'Illegal Spell #9999'\n\r";
+    assert_eq!(affects(3), effects);
 
     // Whom a god looks at reads nothing of it.
     let read = answers(&mut server, "player", " aff alia", 2);

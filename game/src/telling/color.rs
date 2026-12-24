@@ -2,7 +2,7 @@
 
 use super::sign::{Sign, sign};
 
-pub(super) const NORMAL: &str = "\x1b[0m";
+pub(crate) const NORMAL: &str = "\x1b[0m";
 
 /// The text as a client gets it. `$C` and a letter is a color, and `$c` and a letter one behind
 /// the text; both are left out for whoever sees none, and a letter that is no color always. `$$`

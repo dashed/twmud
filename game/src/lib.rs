@@ -9,6 +9,7 @@ pub mod client;
 pub mod commands;
 pub mod effects;
 pub mod find;
+pub mod looking;
 pub mod map;
 pub mod movement;
 pub mod newcomers;

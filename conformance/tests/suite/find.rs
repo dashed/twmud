@@ -194,6 +194,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         position: STANDING,
         sex: 0,
         shape_of: (n > 0 && g.bool_with(0.15)).then(|| g.int(0..=n - 1)),
+        ..Character::default()
     }
 }
 
@@ -227,7 +228,7 @@ fn some_land(g: &mut Source) -> Land {
         invisible: g.bool_with(0.25),
         words: some_names(g),
         name: "something".into(),
-        effects: Vec::new(),
+        ..Thing::default()
     });
     Land {
         items: items.collect(),
@@ -235,6 +236,7 @@ fn some_land(g: &mut Source) -> Land {
             .map(|_| Room {
                 flags: some_of(g, &[DARK], 0.15),
                 night: g.bool_with(0.15),
+                ..Room::default()
             })
             .collect(),
         characters,
@@ -403,7 +405,7 @@ fn no_word_finds_nothing() {
         invisible: false,
         words: words.into(),
         name: "something".into(),
-        effects: Vec::new(),
+        ..Thing::default()
     };
     let land = Land {
         rooms: vec![Room::default()],
