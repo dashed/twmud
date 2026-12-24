@@ -1,0 +1,40 @@
+---
+title: "What happens at midnight in Thieves' World"
+---
+stateDiagram-v2
+  s0: Players act, and the clock shows an hour from 0 to 23
+  s1: Another hour strikes#58; programs run, then the weather changes
+  state "Midnight strikes, and the clock shows hour 24 of the old day" as s2 {
+    s3: A tornado may come, and no program has run yet
+    s4: Some programs have run, and others still wait
+    s5: Every program for midnight has run
+    [*] --> s3
+  }
+  state "The date has moved on, and the clock shows hour 0" as s6 {
+    s7: A new month has begun, and nobody was told yet
+    s8: A new day has begun in the same month
+    s9: Players outdoors know that a new month has begun
+    s10: The weather has changed by the new date
+    [*] --> s8: the day and the moon move on
+    [*] --> s7: the day and the month and the moon move on
+  }
+  [*] --> s0
+  s0 --> s1: an hour ends that is not the last of the day
+  s0 --> s2: the last hour of the day ends
+  s3 --> s4: a monster's program runs and is given hour 24
+  s4 --> s5: a monster's program runs and is given hour 24
+  s5 --> s6
+  s7 --> s9: players outdoors are told of the month
+  s8 --> s10: it draws dice and may rain or snow
+  s9 --> s10: it draws dice and may rain or snow
+  s1 --> s0: the game loop heals everybody a little
+  s10 --> s0: the game loop heals everybody a little
+  classDef yellow fill:#f0dcbf
+  classDef teal fill:#bfe3df
+  class s3 yellow
+  class s4 yellow
+  class s5 yellow
+  class s7 teal
+  class s8 teal
+  class s9 teal
+  class s10 teal

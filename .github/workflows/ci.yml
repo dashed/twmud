@@ -162,7 +162,7 @@ jobs:
       - run: |
           spock check spec --no-cache --json > "$RUNNER_TEMP/evidence/models.jsonl" ||
             { spock check spec --quiet; exit 1; }
-      - run: spec/login/check.sh | tee "$RUNNER_TEMP/evidence/login.tsv"
+      - run: spec/check-charts.sh | tee "$RUNNER_TEMP/evidence/charts.tsv"
       - *keep_logs
 
   # What the harnesses in the Rust code say, for every input: see conformance/prove.sh.

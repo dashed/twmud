@@ -538,9 +538,10 @@ Five jobs run side by side, and a sixth looks at what they ran:
   once every other job has passed, that same image is published as
   `ghcr.io/dashed/thieves-world`, tagged with its commit. The run's summary shows
   its digest.
-- **Models**: `spock fmt --check` and `spock check` on `spec/`, and the login
-  statechart with everystate. `Login.cfg` must hold, and every other
-  configuration must break the rule that its "Breaks" comment names.
+- **Models**: `spock fmt --check` and `spock check` on `spec/`, and the
+  statecharts with everystate. The configuration that has the name of the chart
+  must hold, and every other must break the rule that its "Breaks" comment
+  names.
 - **Conformance**: the tests in `conformance/` that Linux can run, among them
   those that compare `rules/` with the C++ server. The job's summary says how
   many ran, and names each test that was left out, with the reason.

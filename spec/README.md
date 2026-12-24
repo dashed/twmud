@@ -12,6 +12,7 @@
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
+| `midnight/Midnight.tla` | In which order things happen as an hour begins, above all at midnight: the programs of monsters see hour 24 of the old day, then the date moves on, then players are told of the month, then the weather changes |
 
 Models named `bug_*`, `original_*`, `limit_*` and `Broken*.cfg` are there to fail: each shows that
 a rule can break, and `spock check` passes when they break the rule they name. A pass means the
@@ -42,11 +43,12 @@ copy.
 spock check spec                    # all but the slow ones (spock 0.18.0, and z3)
 spock check spec/supervisor.slow    # three runs of tw at full size, 10.7 million states
 
-cd spec/login                       # everystate 0.4.6
+spec/check-charts.sh                # each TLA+ model with everystate 0.4.6, and what each .cfg breaks
+
+cd spec/login                                           # or one of them by hand
 everystate -config Login.cfg Login.tla                  # exit 0: every rule holds
 everystate -config Original.cfg Login.tla               # exit 12: passwords reach the log
 everystate -config BrokenMasterPassword.cfg Login.tla   # exit 12, as do the other Broken*.cfg
-./check.sh                                              # all of these, and which rule each breaks
 ```
 
 `conformance/evidence.tsv` lists the models that CI must have checked, with what comes of each. So a
@@ -54,7 +56,8 @@ model that is deleted, or that comes to break another rule, needs a change there
 
 `login/Login.mmd` is the login chart, drawn from `Chart.cfg` with `view.py` by the `statechart`
 skill's script, with `--engine everystate`. Arrows from a box apply to every state inside it. A
-first or second wrong password asks again, and the chart does not draw that.
+first or second wrong password asks again, and the chart does not draw that. `midnight/Midnight.mmd`
+is made in the same way. It draws an hour that does not end a day as a single box.
 
 ## Check a recording of the real programs
 
@@ -63,11 +66,13 @@ spock trace spec/save.spock RUN.ndjson --model trace_fixed
 spock trace spec/supervisor.spock RUN.ndjson --model trace_design
 spock trace spec/timetravel_trace.slow RUN.ndjson
 everystate conform -trace RUN.jsonl -config Recording.cfg Login.tla   # in spec/login
+everystate conform -hidden 1 -stutter -trace RUN.jsonl -config Recording.cfg Midnight.tla
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.
 `trace_fixed_cut` is for a recording that starts from a save that was cut off.
 A login recording calls its connections `you` and `other`, and its characters `ann` and `bob`.
+In one of a midnight, the step of the date is the only one that may be missing: nobody sees it.
 
 ## Drive the real `tw` from the model
 

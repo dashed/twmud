@@ -2,7 +2,7 @@
 //!
 //! A test that is deleted, renamed, ignored or left out of the build does not fail, and nor does a
 //! model that is gone. So the list is compared with the logs of what ran: the output of
-//! `cargo test`, `spock check --json`, `node --test`, spec/login/check.sh and prove.sh. README.md
+//! `cargo test`, `spock check --json`, `node --test`, spec/check-charts.sh and prove.sh. README.md
 //! explains the columns.
 
 use std::collections::{BTreeMap, BTreeSet};

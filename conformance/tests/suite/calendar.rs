@@ -7,14 +7,19 @@
 //! The second half compares `game::calendar` with that program, call by call: every random number
 //! with its bounds, every text, every program of a monster with the hour that it is given, and
 //! what the game's clock shows at that moment.
+//!
+//! The last part holds both against the models: `spec/calendar.spock` for the date after any
+//! hours and restarts, and `spec/midnight/` for the order of things within an hour.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use ephyra::{cover, gens};
+use serde_json::{Value, json};
 
 use crate::game::{GOD, enter, god, shown};
 use crate::sweep::quiet_world;
@@ -22,6 +27,7 @@ use crate::{reaches, spock_test};
 use conformance::calendar::rust::{Mistake, Rust};
 use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, Note, State, at_hour};
 use conformance::compile::{Build, driver};
+use conformance::repo;
 use conformance::server::{Client, Server, World};
 use game::calendar::hour::Disaster;
 use game::calendar::{Date as RustDate, Played, Span, UnixTime};
@@ -882,5 +888,138 @@ fn both_clocks_follow_the_model() {
             ("calendar_rust", "ok"),
             ("calendar_midnight_is_0", "diverges"),
         ]
+    );
+}
+
+/// The hours that a clock had, in the steps of spec/midnight/Midnight.tla.
+fn recording(clock: &mut dyn Clock, start: i64, hours: i64) -> Vec<Value> {
+    let looks = |[hour, day, month, _]: [i64; 4]| json!({"hour": hour, "day": day, "month": month});
+    let with = |mut state: Value, name: &str, value: Value| {
+        state[name] = value;
+        state
+    };
+    let nobody = json!({
+        "player_1": "None", "player_2": "None", "monster_1": "None", "monster_2": "None",
+    });
+    let state = clock.start(at_hour(start), 1);
+    let mut trace = vec![json!({"state": with(looks(state.date), "striking", json!(false))})];
+    for _ in 0..hours {
+        let answer = clock.hour(&[]);
+        trace.push(json!({"action": "Strike"}));
+        let mut weather_changes = false;
+        // Which programs have run is in every line, so that none can be missing.
+        let mut given = nobody.clone();
+        for note in &answer.notes {
+            let state = note.shown.map_or(json!({}), looks);
+            let state = with(state, "given", given.clone());
+            let month = MONTHS
+                .iter()
+                .position(|(_, says)| note.with == format!(r"{says}\n\r"));
+            trace.push(if let Some((program, hour)) = note.program() {
+                let program = program.replace(' ', "_");
+                given[program.as_str()] = json!({"hour": hour, "day": state["day"]});
+                let state = with(state, "given", given.clone());
+                json!({"action": "RunProgram", "params": [program], "state": state})
+            } else if let Some(first) = month {
+                // Some months begin with the same words.
+                let now = note.shown.unwrap()[2] as usize;
+                let same = MONTHS[now].1 == MONTHS[first].1;
+                let told = if same { now } else { first };
+                json!({"action": "TellMonth", "state": with(state, "told", json!(told))})
+            } else if weather_changes {
+                // Its other dice, and what players are told of it.
+                json!({"state": state})
+            } else if note.what == "dice" {
+                weather_changes = true;
+                json!({"action": "ChangeWeather", "state": state})
+            } else {
+                json!({"action": "HourHappens", "state": state})
+            });
+        }
+        let state = with(looks(answer.state.date), "striking", json!(false));
+        trace.push(json!({"action": "Over", "state": state}));
+    }
+    trace
+}
+
+/// What `everystate conform` says of a recording: the line that the model does not allow. Only
+/// one step may be missing in a row, which is that of the date: nobody sees it move.
+fn refused(trace: &[Value]) -> Option<usize> {
+    let world = World::new("midnight");
+    let spec = repo().join("spec/midnight");
+    let file = world.root.join("run.jsonl");
+    let lines: Vec<String> = trace.iter().map(Value::to_string).collect();
+    fs::write(&file, lines.join("\n") + "\n").unwrap();
+    let output = Command::new("everystate")
+        .args(["conform", "-hidden", "1", "-stutter", "-trace"])
+        .arg(&file)
+        .arg("-config")
+        .arg(spec.join("Recording.cfg"))
+        .arg(spec.join("Midnight.tla"))
+        .current_dir(&world.root)
+        .output()
+        .expect("run everystate: this test needs it on the PATH");
+    world.delete();
+    let report = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
+    let line = report.split_once("does not conform to Midnight: line ");
+    let line = line.map(|(_, rest)| rest.split_once(' ').unwrap().0.parse().unwrap());
+    let status = output.status.code();
+    assert!([Some(0), Some(20)].contains(&status), "{report}");
+    assert_eq!(status == Some(20), line.is_some(), "{report}");
+    line
+}
+
+/// Days that end within a month, with a month and with a year.
+#[test]
+fn midnights_conform() {
+    for start in [10 * DAY - 3, 4 * MONTH - 3, YEAR_1770 - 3] {
+        let recorded = recording(&mut cpp(), start, DAY + 3);
+        assert_eq!(refused(&recorded), None, "the C++ clock from hour {start}");
+        let rust = recording(&mut Rust::new(Mistake::None), start, DAY + 3);
+        assert_eq!(rust, recorded);
+    }
+}
+
+/// The model refuses each of these at the first step that is wrong.
+#[test]
+fn wrong_midnights_are_rejected() {
+    let start = YEAR_1770 - 2;
+    let recorded = recording(&mut cpp(), start, 3);
+    let step = |action: &str, from: usize| {
+        let found = recorded[from..]
+            .iter()
+            .position(|line| line["action"] == action);
+        from + found.unwrap_or_else(|| panic!("no {action} after {from}: {recorded:#?}"))
+    };
+    let midnight = step("Strike", step("Strike", 0) + 1);
+    let first_program = step("RunProgram", midnight);
+    let month = step("TellMonth", midnight);
+    let weather = step("ChangeWeather", midnight);
+
+    let hour_0 = recording(&mut Rust::new(Mistake::MidnightIsHour0), start, 3);
+    assert_eq!(refused(&hour_0), Some(first_program + 1), "given hour 0");
+
+    let mut lost = recorded.clone();
+    let program = lost.remove(first_program)["params"][0].clone();
+    for line in &mut lost[first_program..weather] {
+        line["state"]["given"][program.as_str().unwrap()] = json!("None");
+    }
+    assert_eq!(refused(&lost), Some(month), "a program that never ran");
+
+    let mut untold = recorded.clone();
+    untold.remove(month);
+    assert_eq!(refused(&untold), Some(weather), "a month without a word");
+
+    let mut thirteenth = recorded.clone();
+    thirteenth[month]["state"]["told"] = json!(12);
+    assert_eq!(refused(&thirteenth), Some(month + 1), "the 13th month");
+
+    let mut early = recorded.clone();
+    let step = early.remove(weather);
+    early.insert(first_program, step);
+    assert_eq!(
+        refused(&early),
+        Some(first_program + 1),
+        "weather by the old month"
     );
 }
