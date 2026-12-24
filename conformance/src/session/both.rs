@@ -23,8 +23,18 @@ const NEXT_PAGE: &[u8] = b"*** Press return to continue / Any other key to exit 
 /// Any text of the world, or none.
 pub const WORLD: &[u8] = b"\x01the world\x02";
 
-/// The time in the C++ server.
-const NOW: i64 = 1_000_000_000;
+/// The time in the C++ server as it starts.
+const START: i64 = 1_000_000_000;
+/// An hour of the game, in seconds. Who has rented a room heals for each.
+const HOUR: i64 = 75;
+
+/// What two texts of the world say of what the login has told it.
+const RECOVERED: &str = "You recovered while you rested.";
+const LINK_LOST: [&str; 2] = [" has lost his link.", " has lost her link."];
+const TAKEN_OVER: &str = "'s body has been taken over by a new spirit!";
+
+/// What `do_help` says if it has no topic to show.
+const NO_HELP: [&[u8]; 2] = [b"No help available.\n\r", b"\r\nNo help on that topic.\r\n"];
 
 // structs.h
 pub const COMPACT: u64 = 1 << 2;
@@ -37,6 +47,22 @@ struct Save {
     /// If nothing but the first save has been made.
     first: Option<(Newcomer, Vec<u8>)>,
     readable: bool,
+    /// It cannot be read because it is that of somebody else.
+    instead: Option<Account>,
+    /// Since when they are away, and whether they are hurt, as the C++ server has it.
+    rests: Option<(i64, bool)>,
+}
+
+impl Save {
+    fn of(account: Account) -> Save {
+        Save {
+            account,
+            first: None,
+            readable: true,
+            instead: None,
+            rests: None,
+        }
+    }
 }
 
 struct Body {
@@ -51,6 +77,16 @@ struct Body {
 struct Facts {
     saves: BTreeMap<Name, Save>,
     bodies: BTreeMap<Name, Body>,
+    /// How long it is since the server started.
+    later: i64,
+    /// Who has come into the world in this pulse, and whether they have recovered on the way, if
+    /// that is known.
+    entered: Vec<(Name, Option<bool>)>,
+    /// Whose body nobody controls any more since this pulse or the last, and whether somebody has
+    /// taken it over.
+    left_alone: [Vec<(Name, bool)>; 2],
+    /// What else has come up in this pulse.
+    events: Vec<&'static str>,
 }
 
 struct World<'a> {
@@ -75,12 +111,7 @@ impl World<'_> {
     fn save(&mut self, name: &Name) {
         let mut account = self.facts.bodies[name].account.clone();
         account.room = Room::AUTO_SAVED;
-        let save = Save {
-            account,
-            first: None,
-            readable: true,
-        };
-        self.facts.saves.insert(name.clone(), save);
+        self.facts.saves.insert(name.clone(), Save::of(account));
     }
 }
 
@@ -92,6 +123,13 @@ impl Outside for World<'_> {
     fn load(&mut self, name: &Name) -> Load {
         match self.facts.saves.get(name) {
             None => Load::Nobody,
+            Some(Save {
+                instead: Some(other),
+                ..
+            }) => {
+                self.facts.events.push("the save of somebody else");
+                Load::Found(other.clone())
+            }
             Some(save) if !save.readable => Load::Unreadable,
             Some(save) => Load::Found(save.account.clone()),
         }
@@ -113,9 +151,8 @@ impl Outside for World<'_> {
             description: Some(Vec::new()),
         };
         let save = Save {
-            account,
             first: Some((newcomer.clone(), host.to_vec())),
-            readable: true,
+            ..Save::of(account)
         };
         self.facts.saves.insert(newcomer.name.clone(), save);
     }
@@ -141,7 +178,7 @@ impl Outside for World<'_> {
     }
 
     fn now(&mut self) -> UnixTime {
-        UnixTime(NOW)
+        UnixTime(START + self.facts.later)
     }
 
     fn is_monster(&mut self, name: &Name) -> bool {
@@ -152,8 +189,14 @@ impl Outside for World<'_> {
         self.yes(&format!("room {}", room.0))
     }
 
-    fn help(&mut self, _: &[u8]) -> Help {
-        Help::Short(WORLD.to_vec())
+    fn help(&mut self, topic: &[u8]) -> Help {
+        self.facts.events.push("asks for help while writing");
+        let text = self.game.help(topic);
+        if NO_HELP.contains(&&text[..]) {
+            Help::Short(text)
+        } else {
+            Help::Long(text)
+        }
     }
 
     fn reader(&mut self, body: &Name) -> Reader {
@@ -161,7 +204,20 @@ impl Outside for World<'_> {
     }
 
     fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
-        let mut account = self.facts.saves[entry.name].account.clone();
+        let save = &self.facts.saves[entry.name];
+        let mut account = save.account.clone();
+        let recovers = save.rests.map(|(since, hurt)| {
+            let could = hurt && START + self.facts.later - since >= HOUR;
+            if could {
+                self.facts.events.push(if entry.rested {
+                    "recovers in a rented room"
+                } else {
+                    "does not recover at the menu"
+                });
+            }
+            could && entry.rested
+        });
+        self.facts.entered.push((entry.name.clone(), recovers));
         account.host = Some(entry.host.to_vec());
         // do_start in act.wizard.c moves them.
         let beginner = account.level == 0;
@@ -180,7 +236,8 @@ impl Outside for World<'_> {
         self.facts.bodies[body].flags & DENIED != 0
     }
 
-    fn lost_link(&mut self, body: &Name, _: bool) {
+    fn lost_link(&mut self, body: &Name, taken_over: bool) {
+        self.facts.left_alone[0].push((body.clone(), taken_over));
         self.save(body);
     }
 
@@ -377,7 +434,11 @@ impl Both {
     fn nobody_is_connected(&mut self) {
         let news = Both::news(&mut self.game);
         self.sessions = Sessions::new(Both::open(), news);
-        self.facts.bodies.clear();
+        self.facts = Facts {
+            saves: std::mem::take(&mut self.facts.saves),
+            later: self.facts.later,
+            ..Facts::default()
+        };
         self.clients.clear();
         self.wires.clear();
         self.comes = None;
@@ -390,10 +451,13 @@ impl Both {
     pub fn crash(&mut self) {
         self.log.push("the server crashes".to_owned());
         self.game.crash();
+        self.game.ask(&format!("clock {}", self.facts.later));
         self.nobody_is_connected();
     }
 
-    pub fn door(&mut self, door: Door) {
+    /// The server has started like this. Nobody is connected yet.
+    pub fn starts_with(&mut self, door: Door) {
+        assert!(self.clients.is_empty() && self.comes.is_none());
         let newcomers = match door.newcomers {
             Newcomers::Welcome => 0,
             Newcomers::Asked => 1,
@@ -408,7 +472,57 @@ impl Both {
         ] {
             self.game.ask(&format!("door {what} {value}"));
         }
-        self.sessions.door = door;
+        let news = Both::news(&mut self.game);
+        self.sessions = Sessions::new(door, news);
+    }
+
+    pub fn door(&self) -> Door {
+        self.sessions.door()
+    }
+
+    /// `wizlock`.
+    pub fn lock(&mut self, locked: bool) {
+        self.log.push(format!("wizlock: {locked}"));
+        self.game.ask(&format!("door locked {}", i32::from(locked)));
+        self.sessions.lock(locked);
+    }
+
+    /// `authorize all`, by a god who is nowhere.
+    pub fn authorize_all(&mut self, newcomers: Newcomers) {
+        let what = match newcomers {
+            Newcomers::Welcome => "yes",
+            Newcomers::Asked => "ask",
+            Newcomers::Refused => "no",
+        };
+        self.log.push(format!("authorize all {what}"));
+        // Gods read of it.
+        self.noise = true;
+        self.game.ask(&format!("authorize {what}"));
+        let sent = self.sessions.authorize_all(newcomers);
+        self.sent(sent);
+    }
+
+    /// So much time goes by, in which nothing happens.
+    pub fn wait(&mut self, seconds: i64) {
+        self.log.push(format!("{seconds} seconds go by"));
+        self.game.ask(&format!("clock {seconds}"));
+        self.facts.later += seconds;
+    }
+
+    pub fn hurt(&mut self, name: &Name) {
+        self.log.push(format!("{} is hurt", plain(name)));
+        self.game.ask(&format!("set {} hit 1", plain(name)));
+    }
+
+    /// Whether a god lets them not delete the character.
+    pub fn protect(&mut self, name: &Name, protected: bool) {
+        self.log
+            .push(format!("{} is protected: {protected}", plain(name)));
+        let value = i32::from(protected);
+        self.game
+            .ask(&format!("set {} protected {value}", plain(name)));
+        let body = self.facts.bodies.get_mut(name).unwrap();
+        body.account.protected = protected;
     }
 
     /// Nobody makes a character from here any more (`BAN_NEW`).
@@ -507,13 +621,13 @@ impl Both {
     /// The character leaves the world, but the connection stays.
     fn leaves(&mut self, name: &Name) {
         let Body { mut account, .. } = self.facts.bodies.remove(name).unwrap();
-        account.room = Room::NOWHERE;
-        // They are saved as they leave.
+        // They are saved as they leave, and may have a room there now.
         let save = self.facts.saves.get_mut(name).filter(|save| save.readable);
         if let Some(save) = save {
             let theirs = self.game.saved(&plain(name));
             if !theirs.is_empty() {
-                of_the_world(&mut save.account, &theirs);
+                of_the_world(save, &theirs);
+                account.room = save.account.room;
             }
         }
         let sent = self.sessions.left_the_world(account);
@@ -610,16 +724,12 @@ impl Both {
         };
         match words[..] {
             ["auth", "all", what] => {
-                let (newcomers, verdict) = match what {
-                    "yes" => (Newcomers::Welcome, Verdict::Accepted),
-                    "no" => (Newcomers::Refused, Verdict::Refused),
-                    _ => (Newcomers::Asked, Verdict::Told(b"")),
-                };
-                self.sessions.door.newcomers = newcomers;
-                if newcomers != Newcomers::Asked {
-                    let sent = self.sessions.judge(None, verdict);
-                    self.sent(sent);
-                }
+                let sent = self.sessions.authorize_all(match what {
+                    "yes" => Newcomers::Welcome,
+                    "no" => Newcomers::Refused,
+                    _ => Newcomers::Asked,
+                });
+                self.sent(sent);
             }
             ["auth", "list"] => {
                 let line = |(name, host): (&Name, &[u8])| {
@@ -639,8 +749,8 @@ impl Both {
                     "no" => (Verdict::Refused, "refuses somebody"),
                     what => (Verdict::Told(what.as_bytes()), "tells somebody who waits"),
                 };
-                let sent = self.sessions.judge(Some(&named(name)), verdict);
-                if sent.is_empty() {
+                let sent = self.sessions.authorize(&named(name), verdict);
+                if sent.is_none() {
                     reads("That player was not found.");
                 } else {
                     self.by_gods.push(done);
@@ -726,6 +836,26 @@ impl Both {
         }
     }
 
+    /// The save of `name` is that of `other` now, if both have one and `name` is not in the world.
+    pub fn mix_up(&mut self, name: &str, other: &str) {
+        let [known, other_is] = [name, other].map(|name| Name::saved(name.as_bytes().to_vec()));
+        let save = self.facts.saves.get(&other_is);
+        let Some(other_has) = save.filter(|save| save.readable) else {
+            return;
+        };
+        let instead = other_has.account.clone();
+        if known == other_is || self.facts.bodies.contains_key(&known) {
+            return;
+        }
+        if let Some(save) = self.facts.saves.get_mut(&known) {
+            save.readable = false;
+            save.instead = Some(instead);
+            self.log
+                .push(format!("the save of {name} is that of {other}"));
+            self.game.ask(&format!("copy {other} {name}"));
+        }
+    }
+
     /// One pulse on both sides, and what came of it is the same.
     ///
     /// # Panics
@@ -772,6 +902,7 @@ impl Both {
         }
         self.steps.clear();
         self.by_gods.clear();
+        self.facts.events.clear();
         // Input, and then a line of each, the newest connection first.
         for number in &known {
             let client = self.clients.get_mut(number).unwrap();
@@ -807,6 +938,7 @@ impl Both {
         // Somebody new gets their first text in the next pulse.
         let later = newest.and_then(|number| self.wires.remove_entry(&number));
         self.compare(&seen);
+        self.compare_told(&seen);
         for (name, text) in std::mem::take(&mut self.texts) {
             let theirs = self.game.ask(&format!("written {}", plain(&name)));
             let ours = format!("text {}", hex(&text));
@@ -997,6 +1129,53 @@ impl Both {
         );
     }
 
+    /// What the world has said of what the login tells it: whether somebody has rested, and why
+    /// nobody controls a body any more.
+    fn compare_told(&mut self, seen: &Seen) {
+        for (name, recovers) in std::mem::take(&mut self.facts.entered) {
+            let theirs = self.controller(&name).map(|client| &seen.clients[&client]);
+            let Some((theirs, recovers)) = theirs.zip(recovers) else {
+                continue;
+            };
+            let read = theirs.text().contains(RECOVERED);
+            let story = self.story();
+            assert!(
+                read == recovers || theirs.got.is_empty(),
+                "{story}\n\n{name:?} has recovered: {recovers} in Rust, {read} in C++"
+            );
+        }
+        let texts: Vec<String> = seen.clients.values().map(Client::text).collect();
+        let known: Vec<Name> = self.facts.saves.keys().cloned().collect();
+        for name in known {
+            let [his, her] = LINK_LOST;
+            for (says, taken_over) in [(his, false), (her, false), (TAKEN_OVER, true)] {
+                let says = format!("{}{says}", plain(&name));
+                if !texts.iter().any(|text| text.contains(&says)) {
+                    continue;
+                }
+                let mut all = self.facts.left_alone.iter().flatten();
+                assert!(
+                    all.any(|one| *one == (name.clone(), taken_over)),
+                    "{}\n\nothers read {says:?}, and Rust has {:?}",
+                    self.story(),
+                    self.facts.left_alone
+                );
+                self.facts.events.push(if taken_over {
+                    "others read of a takeover"
+                } else {
+                    "others read of a lost link"
+                });
+            }
+        }
+        let now = std::mem::take(&mut self.facts.left_alone[0]);
+        self.facts.left_alone[1] = now;
+    }
+
+    /// What has come up in the last pulse.
+    pub fn events(&self) -> &[&'static str] {
+        &self.facts.events
+    }
+
     /// The saves have what they should, of all those that were ever made.
     ///
     /// # Panics
@@ -1026,14 +1205,15 @@ impl Both {
                 assert_eq!(theirs_is(&theirs), newcomer(made), "{story}");
                 assert_eq!(unhex(&theirs["host"]), *host);
             }
-            of_the_world(&mut ours.account, &theirs);
+            of_the_world(ours, &theirs);
         }
     }
 }
 
 /// What the world and the saves make of a character, and not the login, is as the C++ server has
 /// saved it.
-fn of_the_world(account: &mut Account, theirs: &BTreeMap<String, String>) {
+fn of_the_world(save: &mut Save, theirs: &BTreeMap<String, String>) {
+    let account = &mut save.account;
     let numbers = |what: &str| -> Vec<i64> {
         let words = theirs[what].split(' ');
         words.map(|word| word.parse().unwrap()).collect()
@@ -1046,6 +1226,8 @@ fn of_the_world(account: &mut Account, theirs: &BTreeMap<String, String>) {
     account.denied = flags & DENIED != 0;
     account.reader = reader(flags);
     account.host = Some(unhex(&theirs["host"])).filter(|host| !host.is_empty());
+    account.protected = theirs["protected"] == "1";
+    save.rests = Some((numbers("rests")[0], numbers("rests")[1] == 1));
 }
 
 const MADE: [&str; 5] = ["is", "has", "size", "born", "gold"];

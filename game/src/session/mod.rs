@@ -15,14 +15,21 @@
 //! or its end, finds no seat: it has none, and its [`Id`] is never given again.
 //! `spec/session.spock` proves this for any number of connections and bodies.
 //!
-//! The way through the login and the menu is drawn in `spec/login/Login.mmd`.
+//! The way through the login and the menu is drawn in `spec/login/Login.mmd`, and what becomes of
+//! a body after that in `spec/body/Body.mmd`.
 //!
 //! # What is not here
 //!
 //! What a player reads in the game, but for long texts and for what they write, is the world's.
-//! So are a body that is idle, the cost of a room and all that happens as somebody comes in. Asking
-//! a client who its user is (`ident.c`) is not here, and is off in the C++ server too. What the
-//! C++ server tells its gods and logs about logins comes with the log.
+//! So are a body that is idle, the cost of a room and all that happens as somebody comes in.
+//!
+//! In the C++ server a connection can also control a body that is not its player's: a monster
+//! (`switch`, until `return`), or another shape of the player (`ch->orig`). A seat is for the
+//! player's own body, and these come with the commands and spells that do it, as does reading what
+//! another player reads (`snoop`). Two more are not here, and are off in the C++ server as it is
+//! run: asking a client who its user is (`ident.c`), and the option `-l`, which turns players away
+//! in working hours (`TimeCheck` in `interpreter.c`). What the C++ server tells its gods and logs
+//! about logins comes with the log.
 
 mod color;
 mod editor;
@@ -144,9 +151,11 @@ pub struct Door {
     /// Only gods come in, and there are no new characters: `wizlock`.
     pub locked: bool,
     pub newcomers: Newcomers,
-    /// No character had a save when the server started. Whoever makes one then needs no approval.
+    /// No character had a save when the server started. Whoever makes one then needs no approval,
+    /// until the server starts again.
     pub nobody_yet: bool,
-    /// Off with `--no-passwords`: a name is enough for a character that has a save.
+    /// Off with `--no-passwords`: a name is enough for a character that has a save. Nothing
+    /// changes this while the server runs.
     pub passwords: bool,
 }
 
@@ -252,7 +261,7 @@ pub enum CannotLoad {
 }
 
 pub struct Sessions {
-    pub door: Door,
+    door: Door,
     news: News,
     next: u64,
     all: BTreeMap<Id, Session>,
@@ -406,14 +415,17 @@ impl Sessions {
     }
 
     /// A body has left the world: its player has quit, rented a room or died, or a god has taken it
-    /// out. Whoever controls it is at the menu again, with the character as it is now.
+    /// out. Whoever controls it is at the menu again, with the character as it is now, but in no
+    /// room.
     pub fn left_the_world(&mut self, account: Account) -> Option<Sent> {
         if self.adrift.remove(&account.name).is_some() {
             return None;
         }
         let to = self.controller(&account.name)?;
         let session = self.all.get_mut(&to)?;
-        session.stage = Stage::Menu(account);
+        // Wherever they were: the time at the menu heals nothing.
+        let room = Room::NOWHERE;
+        session.stage = Stage::Menu(Account { room, ..account });
         Some(Sent::text(to, MENU))
     }
 
@@ -447,8 +459,33 @@ impl Sessions {
         }
     }
 
-    /// A god has decided about somebody who waits to be let in, or about all of them.
-    pub fn judge(&mut self, name: Option<&Name>, verdict: Verdict<'_>) -> Vec<Sent> {
+    pub fn door(&self) -> Door {
+        self.door
+    }
+
+    /// `wizlock`, which is for the world to refuse to anybody but a god.
+    pub fn lock(&mut self, locked: bool) {
+        self.door.locked = locked;
+    }
+
+    /// `authorize all`, which is for the world to refuse to anybody but a god. Those who wait
+    /// already are let in or turned away with it.
+    pub fn authorize_all(&mut self, newcomers: Newcomers) -> Vec<Sent> {
+        self.door.newcomers = newcomers;
+        match newcomers {
+            Newcomers::Welcome => self.tell_waiting(None, Verdict::Accepted),
+            Newcomers::Refused => self.tell_waiting(None, Verdict::Refused),
+            Newcomers::Asked => Vec::new(),
+        }
+    }
+
+    /// `authorize` with a name: a god has decided about somebody who waits to be let in.
+    pub fn authorize(&mut self, name: &Name, verdict: Verdict<'_>) -> Option<Sent> {
+        self.tell_waiting(Some(name), verdict).pop()
+    }
+
+    /// The newest of this name, or all.
+    fn tell_waiting(&mut self, name: Option<&Name>, verdict: Verdict<'_>) -> Vec<Sent> {
         let mut sent = Vec::new();
         for (id, session) in self.all.iter_mut().rev() {
             let Stage::Approval(newcomer, asked) = &mut session.stage else {
