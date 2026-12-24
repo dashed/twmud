@@ -82,6 +82,8 @@
  *   die C                   die
  *   cure C                  spell_cure_light, which they cast on themselves
  *   gain C N                gain_exp
+ *   paralyze C D            spell_paralyze, which C casts on D
+ *   stun C                  stun, by nobody
  *   leave C                 extract_char
  *   hour                    give_regens. `limit C N MOST` says with how many hit points somebody
  *                           would come out of it, and how many they can have
@@ -569,6 +571,7 @@ static void told_experience(struct char_data *ch, int gain)
 
 /* magic.c */
 void spell_cure_light(ubyte, struct char_data *, int, struct char_data *, struct obj_data *);
+void spell_paralyze(ubyte, struct char_data *, int, struct char_data *, struct obj_data *);
 
 /* ---- An hour is the server's own: give_regens ---- */
 
@@ -1045,10 +1048,12 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody(); n = given(); type = given();
     } else if (!strcmp(kind, "shot")) {
         ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
-    } else if (!strcmp(kind, "start")) { ch = somebody(); other = somebody(); }
+    } else if (!strcmp(kind, "start") || !strcmp(kind, "paralyze")) {
+        ch = somebody(); other = somebody();
+    }
     else if (!strcmp(kind, "pick") || !strcmp(kind, "gain")) { ch = somebody(); n = given(); }
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
-             || !strcmp(kind, "cure")) ch = somebody();
+             || !strcmp(kind, "cure") || !strcmp(kind, "stun")) ch = somebody();
     else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "see")) return false;
 
     events = 0;
@@ -1062,6 +1067,8 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "die")) die(ch);
     else if (!strcmp(kind, "cure")) spell_cure_light(1, ch, 0, ch, 0);
     else if (!strcmp(kind, "gain")) gain_exp(ch, n);
+    else if (!strcmp(kind, "paralyze")) spell_paralyze(1, ch, 0, other, 0);
+    else if (!strcmp(kind, "stun")) stun(ch);
     else if (!strcmp(kind, "leave")) leave_the_world(ch);
     else if (!strcmp(kind, "hour")) pass_hour();
     else if (!strcmp(kind, "pick")) {

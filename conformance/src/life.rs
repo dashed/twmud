@@ -58,6 +58,8 @@ pub enum Step {
     Hurt(Who, i32),
     /// One cure, and more until they have hit points.
     Heal(Who),
+    /// Something stuns them, and paralyses nobody.
+    Stun(Who),
     /// They die, and not of a blow.
     End(Who),
     Leave(Who),
@@ -257,6 +259,12 @@ impl Cpp {
                 }
                 "see".to_owned()
             }
+            Step::Stun(who) => {
+                // Whoever fights and lies stunned stands up with the next blow, as that ends their
+                // fight. That is for the fight, which is not in `World` yet.
+                self.now = self.server.does(format_args!("stop {}", who + 1));
+                format!("stun {}", who + 1)
+            }
             Step::End(who) => format!("die {}", who + 1),
             Step::Leave(who) => format!("leave {}", who + 1),
             Step::Bury(_) | Step::Wake(_) => return Outcome::Refused,
@@ -275,6 +283,13 @@ impl Cpp {
         self.server.set(format_args!("be {who} max_hit {most}"));
         self.now = self.server.does(format_args!("cure {who}"));
         self.server.set(format_args!("be {who} max_hit {HEALTHY}"));
+    }
+
+    /// The one who strikes casts the spell that paralyses on somebody, who does not save themselves.
+    pub fn paralyze(&mut self, who: usize) {
+        self.server.set(format_args!("choices{}", " 0".repeat(100)));
+        let request = format!("paralyze {KILLER} {}", who + 1);
+        self.now = self.server.does(request);
     }
 
     /// An hour passes, and nobody can have more than `most` hit points now. With it, what each of
@@ -423,15 +438,17 @@ impl Rust {
             Step::Heal(who) => {
                 let alive = self.is_alive(who);
                 let one = self.people[who];
-                let is_down = |world: &World| {
-                    let one = world.character(one);
-                    one.is_some_and(|one| one.life().hit_points() < 1)
-                };
                 // Also for the dead, for whom it must do nothing.
                 self.world.heal(one, CURE, HEALTHY);
-                while alive && is_down(&self.world) {
+                while alive && self.is_down(who) {
                     self.world.heal(one, CURE, HEALTHY);
                 }
+                (alive, 0)
+            }
+            Step::Stun(who) => {
+                let alive = self.is_alive(who);
+                let was_up = alive && !self.is_down(who);
+                assert_eq!(self.world.stun(self.people[who]), was_up, "stuns {who}");
                 (alive, 0)
             }
             Step::End(who) => {
@@ -459,6 +476,19 @@ impl Rust {
                 (death.map(|death| self.world.revive(death)).is_some(), 0)
             }
         }
+    }
+
+    /// They are paralysed from now on, and lie stunned if their wounds have not put them lower.
+    pub fn paralyze(&mut self, who: Who) {
+        let who = self.people[who];
+        set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
+        self.world.stun(who);
+    }
+
+    /// They have no hit points.
+    fn is_down(&self, who: Who) -> bool {
+        let one = self.world.character(self.people[who]);
+        one.is_some_and(|one| one.life().hit_points() < 1)
     }
 
     /// The same hour: those whom the server gave something gain that, and nothing helps the others.
