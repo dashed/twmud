@@ -76,10 +76,6 @@ committed; with the patches applied some of them move by a few lines.
   ever switched on, `guildlog` (`guilds.c:35`) needs one entry more: the
   500th deposit or withdrawal is written past its end, over the count of
   entries.
-- **The world loader looks a zone up in the wrong order** (`db.world.c:146`):
-  it reads a zone's top before checking that the zone exists, so a room above
-  the last zone would read one entry past the zone table at boot. The shipped
-  world has no such room. Patch 0058 fixes the same check in `create`.
 - **A flag that code sets by hand goes with an item or effect that also gives
   it.** Patches 0062 and 0085 know what the race or the record of a monster,
   the effects and the worn items give. Nothing keeps that `sneak` or `hide`

@@ -36,6 +36,7 @@ mod sweep;
 mod telnet;
 mod timeline;
 mod walk;
+mod world;
 
 /// What came of each `test` block of `spec`, by name. `change` adds what its drivers need.
 pub fn spock_test(spec: &str, change: impl FnOnce(&mut Command)) -> Vec<(String, String)> {

@@ -1,0 +1,27 @@
+Look whether a zone exists before reading where it ends.
+
+load_one_room finds the zone of a room by going through the zone table
+until one ends behind the room. It read the end of a zone before it
+checked that there is such a zone, so for a room above the last zone it
+read one entry more than the table has. The table grows by blocks of
+entries, 100 and then 10 at a time, so the read left it only when the
+last block was full: with 150 zones, which is what the shipped world
+has. No room of the shipped world is above its last zone, so this took a
+new room in tinyworld.wld, or a god who loads one.
+
+The check comes first now, as patch 0058 has it in create. Such a room is
+still refused with "Room 9000 is outside of any zone.".
+
+diff --git a/src/db.world.c b/src/db.world.c
+index 408c40d..00707bb 100755
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -143,7 +143,7 @@ int load_one_room(FILE *fl, struct room_data *rp)
+ 	/* OBS: Assumes ordering of input rooms */
+ 	
+ 	for (zone=0;
+-	     rp->number > zone_table[zone].top && zone<=top_of_zone_table;
++	     zone<=top_of_zone_table && rp->number > zone_table[zone].top;
+ 	     zone++)
+ 	    ;
+ 	if (zone > top_of_zone_table) {

@@ -111,6 +111,7 @@ them could have caused odd behaviour or a crash.
 | Languages were saved and loaded one place past the end of their list. | [0018](compat/0018-talks-array-bounds.patch) |
 | An empty name was read from before its start. | [0029](compat/0029-empty-name-match.patch) |
 | Two checks of an item's saving throw looked past the end of its effects. They never had a result, so the odds are the same. | [0031](compat/0031-item-save-bounds.patch) |
+| For a room above the last zone of the world files, the server read one place past the end of its list of zones when that was full, as it is with the 150 of the shipped world. No shipped room is there. | [0084](compat/0084-zone-of-a-room.patch) |
 
 ## Memory that was never given back
 
