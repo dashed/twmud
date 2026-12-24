@@ -4,7 +4,7 @@
 use super::saving::Saving;
 use super::songs::has_instrument;
 use super::working::{
-    Magic, Working, in_group, is_god, level_of, people_around, reads, saves, show, show_actor,
+    Magic, Working, is_god, level_of, people_around, reads, saves, show, show_actor,
 };
 use crate::effects::cuts::{Dispelling, Dispels};
 use crate::sight::is_player;
@@ -90,7 +90,7 @@ pub(super) fn reveal(stage: &mut impl Magic, caster: CharacterId) {
     reads(stage, caster, "A redish glowing fog envelops the area.\n\r");
     show(stage, text, caster, false);
     for who in people_around(stage, caster) {
-        if in_group(stage.world(), who, caster) || is_god(stage, who) {
+        if stage.world().are_grouped(who, caster) || is_god(stage, who) {
             continue;
         }
         let effects = stage.world_mut().effects_mut(who);

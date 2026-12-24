@@ -8,8 +8,8 @@ use rules::position::Position;
 
 use super::saving::Saving;
 use super::working::{
-    Around, Fate, Magic, Needs, Source, Working, classes_of, is_following, is_god, level_of, reads,
-    saves, show, show_actor,
+    Around, Fate, Magic, Needs, Source, Working, classes_of, is_god, level_of, reads, saves, show,
+    show_actor,
 };
 use crate::class::Class;
 use crate::effects::change::Change;
@@ -816,7 +816,7 @@ fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) -> bo
         reads(stage, who, "Some puny mortal tries to hurt you.\n\r");
         return false;
     }
-    who != caster && stage.may_fight(caster, who) && !is_following(stage.world(), who, caster)
+    who != caster && stage.may_fight(caster, who) && !stage.world().are_together(who, caster)
 }
 
 /// Something that begins now and lasts for some hours, whoever did it.

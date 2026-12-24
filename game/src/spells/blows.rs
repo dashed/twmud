@@ -2,7 +2,7 @@
 
 use super::harm::{Near, how_near, throw_down};
 use super::saving::Saving;
-use super::working::{Fate, Magic, Working, in_group, is_god, level_of, reads, saves, show};
+use super::working::{Fate, Magic, Working, is_god, level_of, reads, saves, show};
 use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill};
 use crate::telling::{Act, Line, Telling, To};
@@ -87,7 +87,7 @@ pub(super) fn gust(stage: &mut impl Magic, working: &Working, target: CharacterI
         match how_near(stage.world(), caster, who) {
             Some(Near::Here) => {
                 // Nobody is out of their own group.
-                if in_group(stage.world(), caster, who) {
+                if stage.world().are_grouped(caster, who) {
                     continue;
                 }
                 if is_god(stage, who) {
