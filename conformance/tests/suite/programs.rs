@@ -330,3 +330,37 @@ fn a_program_goes_on_when_somebody_has_left() {
         ("the older language", purges, &["> say anna"]),
     ]);
 }
+
+/// Patch 0145.
+#[test]
+fn a_program_ends() {
+    let recursive = ">speech_prog(any, me=$t) {\n again()\n Log(\"after\")\n}\n\
+                     >again() {\n again()\n}\n";
+    let rounds = ">speech_prog(any, me=$t) {\n %n = 0\n While(1) {\n  While(1) {\n   %n += 1\n  }\n \
+                  }\n Log(\"after\")\n}\n";
+    let grows = ">speech_prog(any, me=$t) {\n %x = \"0123456789\"\n %n = 0\n While(n < 30) {\n  \
+                 %x += x\n  %n += 1\n }\n Log(Str(StrLen(x)))\n [\n  say $x\n ]\n}\n";
+    let mut original = sanitized();
+    let mut play = |text: &str| {
+        let lines = original.play(1, &guard(text));
+        assert_eq!(lines.last().unwrap(), "over", "{text}");
+        said(&lines)
+    };
+    assert_eq!(
+        play(recursive),
+        ["40 programs run inside each other: no more", "after"]
+    );
+    assert_eq!(
+        play(rounds),
+        [
+            "Over 10000 iterations on a while loop! Check code for logic errors! (speech_prog)",
+            "Over 10000 iterations on a while loop! Check code for logic errors! (speech_prog)",
+            "Over 10000 iterations on a while loop! Check code for logic errors! (speech_prog)",
+            "Over 10000 iterations on a while loop! Check code for logic errors! (speech_prog)",
+            "A program and what it started did 100000 steps: they end",
+        ]
+    );
+    let said = play(grows);
+    assert_eq!(said[0], "1023");
+    assert_eq!(said[1].len(), "> ".len() + 1023);
+}
