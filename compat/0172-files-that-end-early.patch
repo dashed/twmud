@@ -62,7 +62,7 @@ diff --git a/src/db.object.c b/src/db.object.c
 index b9fb76b..9055bbc 100755
 --- a/src/db.object.c
 +++ b/src/db.object.c
-@@ -260,6 +260,15 @@ struct obj_data *read_object(int nr)
+@@ -272,6 +272,15 @@ struct obj_data *read_object(int nr)
  	return 0; \
      fld = tmp; \
  }
@@ -78,7 +78,7 @@ index b9fb76b..9055bbc 100755
  #define GETUN(fld) \
  { \
      unsigned long tmp; \
-@@ -284,17 +293,17 @@ struct obj_data* parse_object(FILE* obj_f, int nr) {
+@@ -296,17 +305,17 @@ struct obj_data* parse_object(FILE* obj_f, int nr) {
      
      /* *** string data *** */
    

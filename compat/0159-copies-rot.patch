@@ -1,0 +1,40 @@
+Let the copy of a corpse rot.
+
+The clone spell also takes a corpse, a piece of a body, and what is left of a
+scrapped item. The copy had the hours that were left to the first one, and no
+timer that counts them. It lay there until somebody took it or the server
+ended, and more could be cloned from it.
+
+copy_object gives the copy a timer of its own that does what the first one's
+does. So a copy of what a god gave back for a while ("reimb") fades as well.
+
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -183,13 +183,25 @@
+     }
+ }
+ 
+-/* Another item like this one, in the game as well. */
++/* Another item like this one, in the game as well.  It rots or fades away as
++   this one does, and has as many hours left. */
+ struct obj_data* copy_object(struct obj_data* obj)
+ {
+     struct obj_data* copy = clone_object(obj);
+ 
+     if(copy)
+ 	enter_object(copy);
++    if(copy && obj->corpse_timer)
++    {
++	object_event* event;
++	char buf[256];
++
++	CREATE(event, object_event, 1);
++	event->object = copy;
++	snprintf(buf, sizeof(buf), "copy of %s", OBJ_NAME(copy));
++	copy->corpse_timer = event_queue_pulse((event_t*) event, pulse,
++					       obj->corpse_timer->proc, buf);
++    }
+     return copy;
+ }
+ 

@@ -69,6 +69,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A hide that was tanned from a corpse of the world, such as "a corpse" or "A dead deer", was called after whatever the memory held behind that name. One of the corpse of an elven priest was made out of "lven priest hide", and a ration of a bloated corpse was "a Rationcorpse". | They are called after whom the corpse is of, or after the corpse if it does not say so: "a helm made out of a corpse hide". | [0176](compat/0176-a-hide-of-nobody.patch) |
 | A shifter whose `gills` did not grow read "You form scaly gills on your neck.", as if they had, and the room read "forms scaly gills on %s neck.". | Both read that it failed, as with wings. | [0193](compat/0193-gills-that-fail.patch) |
 | `canibalize a5`, a word with a digit that does not begin with one, took as many hit points as some number that happened to be in the memory, and gave mana for them. | It asks for a number. | [0192](compat/0192-canibalize-a-number.patch) |
+| A copy that `clone` made of a corpse, of a piece of a body or of scraps never rotted. It lay there until somebody took it or the server ended. | It rots when the first one would have. | [0159](compat/0159-copies-rot.patch) |
 
 ## Characters and items that could be lost
 

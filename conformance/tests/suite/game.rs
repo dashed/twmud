@@ -809,6 +809,64 @@ fn a_hide_says_what_it_is_of() {
     world.delete();
 }
 
+/// The copy of a corpse had no timer, and lay there for ever. It goes with the first one now, or
+/// earlier if somebody takes it away: then its timer goes too, and does not go off for what is not
+/// there any more.
+#[test]
+fn a_copy_of_a_corpse_rots() {
+    let world = quiet_world("copies");
+    person(&world, MORTAL, |save| skilled(save, 0x7ff, 0..11, 50));
+    god(&world);
+    // A corpse lies there for five hours, which are 1,500 pulses.
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, 2_000));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+
+    // One spell in twenty makes a copy, which they hold then.
+    let clone = |god: &mut Client| {
+        for _ in 0..200 {
+            for command in ["purge", "load mob 3065", "slay beggar"] {
+                shown(god, command);
+            }
+            shown(god, &format!("restore {GOD}"));
+            let said = shown(god, "cast 'clone' corpse");
+            if said.contains("You clone") {
+                return;
+            }
+            assert!(said.contains("You fail to clone"), "{said}");
+        }
+        panic!("200 spells have failed");
+    };
+    clone(&mut god);
+    let rots = |god: &mut Client, which: &str| {
+        let text = "The corpse of a beggar dissolves.";
+        let gone = god.wait_for(&[text], Duration::from_secs(60));
+        assert!(gone.is_some(), "{which} is still there");
+    };
+    rots(&mut god, "the first");
+    rots(&mut god, "the copy");
+    let has = shown(&mut god, "inventory");
+    assert!(!has.contains("corpse"), "{has}");
+
+    clone(&mut god);
+    shown(&mut god, "drop corpse");
+    let mut paladin = enter(&server, MORTAL);
+    until(&mut paladin, "aura decompose", &["You create a "]);
+    paladin.expect("breaks down all of the dead matter");
+    let seen = shown(&mut god, "look");
+    assert!(!seen.contains("corpse"), "{seen}");
+    shown(&mut paladin, "aura decompose");
+    // When this one goes, those two would have gone as well.
+    for command in ["load mob 3065", "slay beggar"] {
+        shown(&mut god, command);
+    }
+    rots(&mut god, "the last");
+    shown(&mut god, "look");
+    drop(server);
+    world.shows_commands("game::a_copy_of_a_corpse_rots");
+    world.delete();
+}
+
 /// Whoever quits stays in memory for the menu and is in no room. Their aura, a monk's absorbing of
 /// spells and a druid's forest went on, asked for what is in that room, and the server crashed.
 #[test]
