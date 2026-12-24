@@ -1,0 +1,143 @@
+Break the weapon that snaps when it lands, and only that one
+
+A weapon without sides, such as the Minstrels Dagger (32329), snaps into
+pieces with the first blow that lands. GetWeaponDam did that, which works out
+how much a blow does, and there were two faults in it.
+
+It said so of the weapon that struck, and then took the one in the main hand.
+For somebody who fights with two weapons that is another one: with the dagger
+in the off hand, every blow of it that landed broke whatever good weapon they
+held in the main hand, and the dagger stayed whole.
+
+And to ask was enough. do_consider asks ten times, for whoever types it and
+for the monster that they look at: `consider` broke the dagger of either, and
+went on with the weapon that was gone.
+
+GetWeaponDam only answers now, and changes nothing. LandWeapon is for a blow
+that lands: it asks, and then breaks the weapon that struck, from where that
+is held. root_hit calls it, and so do thrust, pinch and stun, each where
+somebody strikes. All draw as many random numbers as before, but for
+`consider` with such a weapon: no scraps are made then, and none are drawn
+for them.
+
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2928,10 +2928,11 @@
+   }
+ }
+ 
++/* What a blow does with this weapon, or with none, if it lands. To ask this
++   changes nothing. */
+ int GetWeaponDam(struct char_data *ch, struct char_data *v,
+ 		 struct obj_data *wielded) {
+   int dam;
+-  struct obj_data *obj;
+ 
+   dam  = str_app[STRENGTH_APPLY_INDEX(ch)].todam;
+   dam += GET_DAMROLL(ch);
+@@ -2942,12 +2943,7 @@
+     if (wielded->obj_flags.value[2] > 0) {
+       dam += dice(wielded->obj_flags.value[1], wielded->obj_flags.value[2]);
+     } else {
+-      act("$p snaps into pieces!", TRUE, ch, wielded, 0, TO_CHAR);
+-      act("$p snaps into pieces!", TRUE, ch, wielded, 0, TO_ROOM);
+-      if ((obj = unequip_char(ch, WIELD))!=NULL) {
+-	MakeScrap(ch, obj, BLOW_DAMAGE);
+-	dam += 1;
+-      }
++      dam += 1;  /* it snaps when it lands: LandWeapon */
+     }
+   }
+   /* maarek */
+@@ -2965,6 +2961,25 @@
+ }
+ 
+ 
++/* A blow lands with this weapon, or with none. Says what it does, and breaks
++   the one that struck if it has no sides. */
++int LandWeapon(struct char_data *ch, struct char_data *v,
++	       struct obj_data *wielded) {
++  int dam;
++  struct obj_data *obj;
++
++  dam = GetWeaponDam(ch, v, wielded);
++
++  if (wielded && wielded->obj_flags.value[2] <= 0) {
++    act("$p snaps into pieces!", TRUE, ch, wielded, 0, TO_CHAR);
++    act("$p snaps into pieces!", TRUE, ch, wielded, 0, TO_ROOM);
++    if ((obj = unequip_char(ch, wielded->eq_pos))!=NULL)
++      MakeScrap(ch, obj, BLOW_DAMAGE);
++  }
++  return(dam);
++}
++
++
+ void MissVictim(struct char_data *ch, struct char_data *v, int type,
+ 	       int w_type, struct obj_data* w, damage_func dam_func) {
+ 
+@@ -3060,7 +3075,7 @@
+   DLOG(("HitOrMiss in root_hit\n"));
+   switch (HitOrMiss(ch, victim, thaco)) {
+   case 1:
+-    if ((dam = GetWeaponDam(ch, victim, wielded)) > 0) {
++    if ((dam = LandWeapon(ch, victim, wielded)) > 0) {
+       HitVictim(ch, victim, dam, type, w_type, wielded, dam_func);
+ 
+     } else {
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -8,6 +8,8 @@
+ int GetWeaponType(struct char_data*ch, struct obj_data **wielded);
+ int GetWeaponDam(struct char_data*ch, struct char_data* vic,
+ 		 struct obj_data* wielded);
++int LandWeapon(struct char_data*ch, struct char_data* vic,
++	       struct obj_data* wielded);
+ int PreProcDam(struct char_data* ch, int type, int dam);
+ int WeaponCheck(struct char_data* ch, struct char_data* v, int type, int dam);
+ void range_hit(struct char_data *ch, struct char_data *targ, struct obj_data
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -3301,7 +3301,7 @@
+     if (GET_POS(target)>POSITION_SLEEPING) {
+       act ("$n returns the attack!",TRUE,target,0,ch,TO_ROOM);
+       w_type = GetWeaponType (target,&wielded);
+-      dam = GetWeaponDam (target,ch,wielded);
++      dam = LandWeapon (target,ch,wielded);
+       damage(target, ch, dam, w_type);
+     }
+   }
+@@ -3311,14 +3311,14 @@
+       w_type = GetWeaponType (ch,&wielded);
+       if (!(SkillSave (RANGER_LEVEL_IND,ch,target))) // only normal damage dealt
+ 	  {
+-	    dam = GetWeaponDam (ch,target,wielded);
++	    dam = LandWeapon (ch,target,wielded);
+         act ("You take a wild lunge, but $N absorbs your blow!",TRUE,ch,0,target,TO_CHAR);
+         act ("$n takes a wild lunge, but $N absorbs the blow!",TRUE,ch,0,target,TO_ROOM);
+ 		act ("$n lunges at you, but you absorb the blow!",TRUE,ch,0,target,TO_VICT);
+ 	  }
+ 	  else //total success, double damage dealt as planned
+ 	  {
+-        dam = GetWeaponDam (ch,target,wielded) *2;
++        dam = LandWeapon (ch,target,wielded) *2;
+         act ("You take a wild lunge at $N!",TRUE,ch,0,target,TO_CHAR);
+         act ("$n takes a wild lunge at $N!",TRUE,ch,0,target,TO_ROOM);
+         act ("$n lunges at you!",TRUE,ch,0,target,TO_VICT);
+@@ -3722,7 +3722,7 @@
+ 	if ((GET_POS(target)>POSITION_STUNNED)&&(!IS_AFFECTED(target,SKILL_PINCH)))
+ 	  {
+ 	    w_type = GetWeaponType (target,&wielded);
+-	    dam = GetWeaponDam (target,ch,wielded);
++	    dam = LandWeapon (target,ch,wielded);
+ 	    damage(target, ch, dam, w_type);
+ 	  }
+ 	WAIT_STATE(ch,PULSE_VIOLENCE*3);
+@@ -3841,7 +3841,7 @@
+ 	if ((GET_POS(target)>POSITION_STUNNED)&&(!IS_AFFECTED(target,SKILL_STUN)))
+ 	  {
+ 	    w_type = GetWeaponType (target,&wielded);
+-	    dam = GetWeaponDam (target,ch,wielded);
++	    dam = LandWeapon (target,ch,wielded);
+ 	    damage(target, ch, dam, w_type);
+ 	  }
+ 	WAIT_STATE(ch,PULSE_VIOLENCE*3);

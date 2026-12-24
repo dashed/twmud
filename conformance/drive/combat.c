@@ -91,6 +91,8 @@
  *   stun C                  stun, by nobody
  *   bash C D                do_bash: C at D, whom they fight
  *   unseat C                Dismount, so that they sit where they had a mount
+ *   consider C OTHER        do_consider
+ *   skill C OTHER N         do_thrust, do_pinch or do_stun, by the number of the skill: C at OTHER
  *   leave C                 extract_char
  *   hour                    give_regens. `limit C N MOST` says with how many hit points somebody
  *                           would come out of it, and how many they can have
@@ -582,6 +584,9 @@ void spell_paralyze(ubyte, struct char_data *, int, struct char_data *, struct o
 
 /* skills.c and act.other.c */
 void do_bash(struct char_data *, char *, int);
+void do_thrust(struct char_data *, char *, int);
+void do_pinch(struct char_data *, char *, int);
+void do_stun(struct char_data *, char *, int);
 void Dismount(struct char_data *, struct char_data *, int);
 
 /* ---- An hour is the server's own: give_regens ---- */
@@ -1112,6 +1117,7 @@ static void noted(const char *what)
 
 static bool plays(const char *kind)
 {
+    char name[MAX_INPUT_LENGTH];
     struct char_data *ch = 0, *other = 0;
     struct obj_data *missile = 0;
     long n = 0, type = 0, range = 0;
@@ -1124,9 +1130,11 @@ static bool plays(const char *kind)
     } else if (!strcmp(kind, "shot")) {
         ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
     } else if (!strcmp(kind, "start") || !strcmp(kind, "charge") || !strcmp(kind, "shoot")
-               || !strcmp(kind, "paralyze") || !strcmp(kind, "bash")) {
+               || !strcmp(kind, "paralyze") || !strcmp(kind, "bash")
+               || !strcmp(kind, "consider")) {
         ch = somebody(); other = somebody();
     }
+    else if (!strcmp(kind, "skill")) { ch = somebody(); other = somebody(); type = given(); }
     else if (!strcmp(kind, "pick") || !strcmp(kind, "gain")) { ch = somebody(); n = given(); }
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
@@ -1153,6 +1161,13 @@ static bool plays(const char *kind)
         char nobody[] = "";
         if (!ch->specials.fighting) set_fighting(ch, other);
         do_bash(ch, nobody, 157);
+    } else if (!strcmp(kind, "consider") || !strcmp(kind, "skill")) {
+        strcpy(name, GET_NAME(other));
+        if (!strcmp(kind, "consider")) do_consider(ch, name, 0);
+        else if (type == SKILL_THRUST) do_thrust(ch, name, 0);
+        else if (type == SKILL_PINCH) do_pinch(ch, name, 0);
+        else if (type == SKILL_STUN) do_stun(ch, name, 0);
+        else exit(2);
     } else if (!strcmp(kind, "unseat")) Dismount(ch, MOUNTED(ch), POSITION_SITTING);
     else if (!strcmp(kind, "leave")) leave_the_world(ch);
     else if (!strcmp(kind, "hour")) pass_hour();

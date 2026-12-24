@@ -559,7 +559,7 @@ index 2f4489a..96b9df5 100755
    rp = real_roomp(ch->in_room);
    if (rp && rp->room_flags&PEACEFUL) {
      sprintf(buf, "hit() called in PEACEFUL room [%ld]", ch->in_room);
-@@ -3976,7 +3997,7 @@ void WeaponSpell(struct char_data *c, struct char_data *v,
+@@ -3991,7 +4012,7 @@ void WeaponSpell(struct char_data *c, struct char_data *v,
  	    for(j=0; j<MAX_OBJ_AFFECT && w ; j++) {
  	       /* An item can have several spells, and one of them can be the
  		* end of the victim. */

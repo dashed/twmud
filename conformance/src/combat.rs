@@ -29,8 +29,12 @@ pub mod number {
     pub const WEAR_BODY: i64 = 5;
     pub const WEAR_HEAD: i64 = 6;
     pub const WIELD: i64 = 16;
+    pub const HOLD: i64 = 17;
     pub const MAX_WEAR: i64 = 19;
 
+    pub const SKILL_DUAL_WIELD: i64 = 188;
+    /// Whatever they strike with.
+    pub const TYPE_UNDEFINED: i64 = -1;
     pub const TYPE_HIT: i64 = 497;
 }
 

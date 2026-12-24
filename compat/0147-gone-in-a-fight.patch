@@ -71,7 +71,7 @@ as long as it fights, and arena_die() stops when nobody is left.
    if (DamageEpilog(ch, victim, attacktype)) {
      return(TRUE);
    }
-@@ -3174,7 +3189,7 @@
+@@ -3189,7 +3204,7 @@
     sprintf(buf,"%s is dead! $CwR.I.P.$CN\n\r", GET_NAME(targ));
  
     if (!damage(ch, targ, dam, TYPE_RANGEWEAPON)) { /* didn't die so... */
@@ -80,7 +80,7 @@ as long as it fights, and arena_die() stops when nobody is left.
         AddHated(targ,ch);
         cdir = can_see_linear(targ,ch,&rng,&cdr);
         if (cdir!=-1 && GET_POS(targ)>POSITION_SLEEPING &&
-@@ -3602,13 +3617,18 @@
+@@ -3617,13 +3632,18 @@
  
  	  STATE1("pv_is_fighting - mob mprogs: %s", GET_NAME(ch));
  
@@ -103,7 +103,7 @@ as long as it fights, and arena_die() stops when nobody is left.
        }
      STATE0("pv_is_fighting - end");
  }
-@@ -3996,8 +4016,8 @@
+@@ -4011,8 +4031,8 @@
  	if (w && ((type >= TYPE_BLUDGEON) && (type <= TYPE_RANGEWEAPON))) {
  	    for(j=0; j<MAX_OBJ_AFFECT && w ; j++) {
  	       /* An item can have several spells, and one of them can be the

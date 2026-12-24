@@ -526,7 +526,7 @@ diff --git a/src/fight.c b/src/fight.c
 diff --git a/src/fight.h b/src/fight.h
 --- a/src/fight.h
 +++ b/src/fight.h
-@@ -26,6 +26,7 @@
+@@ -28,6 +28,7 @@
  void stun(struct char_data* victim);
  void death_cry(struct char_data* ch);
  void load_messages(void);

@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::combat::number::{
-    ACT_ISNPC, ITEM_ARMOR, ITEM_NODROP, ITEM_TRASH, ITEM_WEAPON, MAX_WEAR, TYPE_HIT, WEAR_BODY,
-    WEAR_HEAD,
+    ACT_ISNPC, HOLD, ITEM_ARMOR, ITEM_NODROP, ITEM_TRASH, ITEM_WEAPON, MAX_WEAR, SKILL_DUAL_WIELD,
+    TYPE_HIT, TYPE_UNDEFINED, WEAR_BODY, WEAR_HEAD, WIELD,
 };
 use conformance::combat::{Answer, Event, Server, Who};
 use conformance::compile::{Build, driver};
@@ -300,4 +300,116 @@ fn many_things_that_cannot_be_rented_fall() {
         let kept = dead.thing(0).within.expect("a corpse");
         assert_eq!(dead.thing(kept).items, [0]);
     }
+}
+
+// ---- What patch 0139 mended ----------------------------------------------------------------
+
+/// Somebody has a sword, 0, in the main hand, and a dagger without sides, 1, in the other one.
+#[test]
+fn the_weapon_that_struck_snaps() {
+    for (kind, snaps) in [(SKILL_DUAL_WIELD, Some(1)), (TYPE_UNDEFINED, None)] {
+        let mut server = Server::new(program());
+        for request in ["room 0 0", "character 0", "character 0"] {
+            server.set(request);
+        }
+        server.set("be 0 to_hit 1000");
+        server.set("be 1 hit 1000");
+        server.set(format_args!("item {ITEM_WEAPON} 0 2 6 3 0 0 1"));
+        server.set(format_args!("item {ITEM_WEAPON} 0 0 0 3 0 0 1"));
+        server.set(format_args!("wear 0 0 {WIELD}"));
+        server.set(format_args!("wear 1 0 {HOLD}"));
+        // It hits, and as weakly as it can.
+        server.set(format_args!("choices{}", " 0".repeat(20)));
+        let blow = server.does(format_args!("blow 0 1 {kind}"));
+        let broken: Vec<_> = blow.parts("scrap").iter().map(|scrap| scrap[1]).collect();
+        assert_eq!(broken, Vec::from_iter(snaps));
+        // What is left of the one that snaps does next to nothing.
+        assert_eq!(blow.seen.body(1).hit < 1000, snaps.is_none());
+        let held = &blow.seen.body(0).worn;
+        assert_eq!(held[WIELD as usize], Some(0));
+        assert_eq!(held[HOLD as usize], (snaps != Some(1)).then_some(1));
+    }
+}
+
+/// A player, 0, and a monster, 1. These have a weapon in the main hand that has so many sides: the
+/// first one of them has item 0.
+fn two_with_weapons(armed: &[usize], sides: i64) -> Server {
+    let mut server = Server::new(program());
+    for request in ["room 0 0", "character 0", "character 0"] {
+        server.set(request);
+    }
+    server.set(format_args!("be 1 body {ACT_ISNPC}"));
+    for who in 0..2 {
+        server.set(format_args!("be {who} hit 1000"));
+    }
+    for (item, who) in armed.iter().enumerate() {
+        server.set(format_args!("item {ITEM_WEAPON} 0 2 {sides} 3 0 0 1"));
+        server.set(format_args!("wear {item} {who} {WIELD}"));
+    }
+    server
+}
+
+/// `consider` asks ten times what the weapons of both would do. That is no blow.
+#[test]
+fn to_consider_somebody_breaks_no_weapon() {
+    for sides in [0, 6] {
+        let considered = two_with_weapons(&[0, 1], sides).does("consider 0 1");
+        assert_eq!(considered.parts("scrap"), Vec::<&[i64]>::new());
+        for who in 0..2 {
+            let worn = &considered.seen.body(who).worn;
+            assert_eq!(worn[WIELD as usize], Some(who), "{sides}");
+        }
+        // Dice without sides are not thrown.
+        let draws = considered.events.iter();
+        let draws = draws.filter(|event| matches!(event, Event::Drew(..)));
+        assert_eq!(draws.count(), if sides == 0 { 0 } else { 20 });
+    }
+}
+
+/// In these places of skills.c somebody strikes besides the usual blows: with what they thrust, or
+/// back at somebody who did not stun them. The weapon that struck breaks there too, and no other.
+#[test]
+fn a_skill_breaks_the_weapon_that_struck() {
+    const THRUST: i64 = 151;
+    const STUN: i64 = 154;
+    const PINCH: i64 = 346;
+    // The skill, what is read where somebody strikes, and who does.
+    let places = [
+        (THRUST, "$n returns the attack!", 1),
+        (THRUST, "$n takes a wild lunge, but $N absorbs the blow!", 0),
+        (THRUST, "$n takes a wild lunge at $N!", 0),
+        (PINCH, "$n fails to stun $N with a nerve pinch!", 1),
+        (STUN, "$n fails to stun $N!", 1),
+    ];
+    let mut came = [0; 5];
+    for skill in [THRUST, PINCH, STUN] {
+        for choice in (0..100).step_by(3) {
+            // Nobody pinches with a weapon in their hand.
+            let armed: &[usize] = if skill == PINCH { &[1] } else { &[0, 1] };
+            let mut server = two_with_weapons(armed, 0);
+            // Whoever is a monster needs no class for a skill.
+            server.set(format_args!("be 0 body {ACT_ISNPC}"));
+            server.set(format_args!("be 0 skill_{skill} 50"));
+            let choices = format!(" {choice}").repeat(40);
+            server.set(format_args!("choices{choices}"));
+            let done = server.does(format_args!("skill 0 1 {skill}"));
+            let read = |what: &str| {
+                let mut all = done.events.iter();
+                all.any(|event| matches!(event, Event::Act { text, .. } if text == what))
+            };
+            let place = places
+                .iter()
+                .position(|(of, text, _)| *of == skill && read(text));
+            let broken = done.parts("scrap");
+            let Some(place) = place else {
+                assert!(broken.is_empty(), "{skill} {choice}: nobody struck");
+                continue;
+            };
+            came[place] += 1;
+            let who = places[place].2;
+            let item = armed.iter().position(|one| *one == who).unwrap();
+            assert_eq!(broken, [[who as i64, item as i64]], "{skill} {choice}");
+        }
+    }
+    assert!(!came.contains(&0), "{came:?}");
 }
