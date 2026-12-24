@@ -43,6 +43,22 @@ committed; with the patches applied some of them move by a few lines.
 - **`chpwd` lowercases the new password** (`act.wizard.c:892`): `one_argument`
   lowercases its word, so `chpwd <name> Secret` sets `secret`, and the player
   has to type it in lowercase.
+- **An alias that leads to itself through `vprint` or `at`** goes round up to
+  200 times (`interpreter.c:215`): these hand the rest of their line to the
+  interpreter again. Each time the line is a space longer, so it ends with
+  "alias expansion overflowed internal buffer".
+- **`afk` needs a room** (`do_afk`, `act.other.c:570`): somebody who comes back
+  to the keyboard while in no room would crash the server. No way for a player
+  to get there is known: whoever moves them out of a room puts them into
+  another before the next line is read.
+- **What a character may do is not looked at again after the special
+  procedures** (`interpreter.c:301`). One that paralyses somebody and lets
+  their line pass would not stop the command. None of the game's own does
+  both, and a program does its work before the check.
+- **Lines that the server gives a player go through their aliases.** After
+  `allow` (`act.wizard.c:5551`) a player with an alias `save` is not saved
+  then. Two masters of classes would let a player keep on what they wear
+  (`spec_mobs.c:5130, 5238`), but no monster has these procedures.
 - **Brainstorm shifts a negative number** (`englogic.c:607`):
   `(10 - GET_AC(vict) / 10) << 1` shifts a negative number for an armor
   class of 110 or more. The compiler gives the doubled value the code
