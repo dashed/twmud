@@ -1,0 +1,267 @@
+//! Items sent by `post` to somebody who is not in the game wait in a file until they type
+//! `receive` (`mail.c`). Without a folder `mail/` in the world's files, which the shipped ones
+//! do not have, the server stores nothing, so each world here gets one.
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use conformance::compile::Build;
+use conformance::save::{Object, Save};
+use conformance::server::{Client, Server, World};
+
+use crate::game::{enter, new_reports, person, shown};
+use crate::sweep::quiet_world;
+
+const SENDER: &str = "propsender";
+const FRIEND: &str = "propfriend";
+const PRICE: i32 = 500;
+
+fn item(vnum: i16, name: &str) -> Object {
+    Object {
+        vnum,
+        type_flag: 5,
+        wear_flags: 1 | 8192,
+        weight: 3,
+        level: 1,
+        durability: 100,
+        name: name.into(),
+        short: format!("a {name}").into(),
+        description: format!("A {name} lies here.").into(),
+        position: -1,
+        ..Object::default()
+    }
+}
+
+/// What a dagger, a note and a relic can have that is not in the file of items: all that is here,
+/// also a number (32060) that the world does not know.
+fn things() -> Vec<Object> {
+    let mut things = vec![
+        Object {
+            value: [0, 3, 9, 7],
+            extra_flags: 64, // magic
+            affects: [(18, 3), (19, 5), (0, 0), (0, 0), (0, 0)],
+            ..item(3020, "needle")
+        },
+        Object {
+            type_flag: 16,
+            wear_flags: 1,
+            action: b"Meet me at the pier.\n\rBring the dagger.\n\r".to_vec(),
+            ..item(18, "letter")
+        },
+        Object {
+            value: [1, 2, 3, 4],
+            timer: 40,
+            affects: [(1, 1), (0, 0), (0, 0), (0, 0), (0, 0)],
+            ..item(32060, "relic")
+        },
+    ];
+    for (ident, thing) in (1..).zip(&mut things) {
+        thing.ident = ident;
+    }
+    things
+}
+
+fn world(label: &str) -> World {
+    let world = quiet_world(label);
+    fs::create_dir_all(world.lib().join("mail/p")).unwrap();
+    person(&world, FRIEND, |save| save.abilities = [18; 7]);
+    person(&world, SENDER, |save| {
+        save.level = [0; 16];
+        save.level[2] = 40;
+        save.max_level = save.level;
+        save.points.gold = 10 * PRICE;
+        save.objects = things();
+    });
+    world
+}
+
+fn start(world: &World) -> Server<'_> {
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, 20_000); // it reads one line of each player per pulse
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    server
+}
+
+fn letters(world: &World) -> PathBuf {
+    world.lib().join("mail/p").join(format!("{FRIEND}.mail"))
+}
+
+/// What the character has in its save, apart from the places, in a fixed order; and its gold.
+fn owns(world: &World, client: &mut Client, name: &str) -> (Vec<Object>, i32) {
+    client.send("save");
+    client.expect("Saving.");
+    let save = Save::decode(&fs::read(world.save_path(name)).unwrap()).unwrap();
+    let mut objects = save.objects;
+    for object in &mut objects {
+        object.ident = 0;
+    }
+    objects.sort_by(|a, b| a.name.cmp(&b.name));
+    (objects, save.points.gold)
+}
+
+/// Whatever was sent arrives as it was, for the price that the elf names. When the file with the
+/// letters is cut off anywhere, nothing in it counts, and nobody can add to it and lose an item.
+#[test]
+fn mail_brings_what_was_sent() {
+    let world = world("mail");
+    let mut server = start(&world);
+    let mut sender = enter(&server, SENDER);
+    let (sent, gold) = owns(&world, &mut sender, SENDER);
+    assert_eq!(sent.len(), 3);
+    let mut problems = Vec::new();
+    let mut ends = vec![0];
+    for name in ["needle", "letter", "relic"] {
+        let said = shown(&mut sender, &format!("post {name} {FRIEND}"));
+        if !said.contains(&format!("You give her {PRICE} coins, and a a {name}.")) {
+            problems.push(format!("post {name}: {said}"));
+        }
+        ends.push(fs::metadata(letters(&world)).map_or(0, |file| file.len() as usize));
+    }
+    let left = owns(&world, &mut sender, SENDER);
+    if left != (Vec::new(), gold - 3 * PRICE) {
+        problems.push(format!("the sender has {left:?} of {gold}"));
+    }
+
+    let whole = fs::read(letters(&world)).unwrap();
+    let mut friend = enter(&server, FRIEND);
+    let near_an_end = |cut: usize| ends.iter().any(|&end| cut.abs_diff(end) < 3);
+    for cut in (0..whole.len()).filter(|&cut| cut % 7 == 0 || near_an_end(cut)) {
+        fs::write(letters(&world), &whole[..cut]).unwrap();
+        // Between two letters nobody can tell that there were more.
+        let answer = match ends.iter().position(|&end| end == cut) {
+            Some(count @ 1..) => format!("You have {count} items waiting in storage."),
+            _ => "Nope... nothing for you.".into(),
+        };
+        friend.send("check");
+        if friend
+            .wait_for(&[&answer], Duration::from_secs(5))
+            .is_none()
+        {
+            problems.push(format!("cut to {cut} of {}: not {answer:?}", whole.len()));
+            break;
+        }
+    }
+    // The last one is damaged. Nobody loses anything by it.
+    let before = fs::read(letters(&world)).unwrap();
+    let nothing = "Sorry, I have nothing in storage for you.";
+    for (client, command, answer) in [
+        (&mut friend, "receive".to_owned(), nothing),
+        (
+            &mut sender,
+            format!("post dagger {FRIEND}"),
+            "Hmmmm, you have no dagger.",
+        ),
+    ] {
+        let said = shown(client, &command);
+        if !said.contains(answer) {
+            problems.push(format!("{command}: {said}"));
+        }
+    }
+    if fs::read(letters(&world)).unwrap() != before {
+        problems.push("a damaged file was changed".into());
+    }
+
+    fs::write(letters(&world), &whole).unwrap();
+    let said = shown(&mut friend, "receive");
+    let brought = said.contains("She hands you a relic from Propsender.");
+    if !brought || !said.contains("she vanishes with a POP!") {
+        problems.push(format!("receive: {said}"));
+    }
+    let (got, _) = owns(&world, &mut friend, FRIEND);
+    if got != sent {
+        problems.push(format!("sent {sent:#?}\nbut brought {got:#?}"));
+    }
+    if letters(&world).exists() || server.ended().is_some() {
+        problems.push("the letters are still there, or the server is not".into());
+    }
+    problems.extend(new_reports(&world));
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("mail::mail_brings_what_was_sent");
+    world.delete();
+}
+
+/// Nothing is stored where it could not be found or written again: the sender keeps it.
+#[test]
+fn what_cannot_be_stored_stays_with_its_owner() {
+    let world = world("no-mail");
+    let mut server = start(&world);
+    let mut sender = enter(&server, SENDER);
+    let before = owns(&world, &mut sender, SENDER);
+    let mut problems = Vec::new();
+    let mut refused = |why: &str| {
+        let said = shown(&mut sender, &format!("post needle {FRIEND}"));
+        if !said.contains("Sorry, I am unable to store mail at this time.") {
+            problems.push(format!("{why}: {said}"));
+        }
+        let after = owns(&world, &mut sender, SENDER);
+        if after != before {
+            problems.push(format!("{why}: {before:?}\nbecame {after:?}"));
+        }
+    };
+
+    // One of the server before patch 0133, and one that broke off.
+    for old in ["305419782\nSomebody\npropfriend\n0\n3020\n", "3054197"] {
+        fs::write(letters(&world), old).unwrap();
+        refused(old);
+        assert_eq!(fs::read(letters(&world)).unwrap(), old.as_bytes());
+    }
+    if cfg!(target_os = "linux") {
+        // A disk without any room.
+        fs::remove_file(letters(&world)).unwrap();
+        std::os::unix::fs::symlink("/dev/full", letters(&world)).unwrap();
+        refused("full");
+    }
+    if server.ended().is_some() {
+        problems.push("the server ended".into());
+    }
+    problems.extend(new_reports(&world));
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.delete();
+}
+
+/// For somebody who is in the game but carries too much, the item waits, and they are told. Then
+/// it is put on the floor.
+#[test]
+fn mail_waits_for_who_carries_too_much() {
+    let world = world("heavy-mail");
+    person(&world, FRIEND, |save| {
+        save.objects = vec![Object {
+            weight: 5_000,
+            ident: 1,
+            ..item(32061, "boulder")
+        }];
+    });
+    let mut server = start(&world);
+    let mut sender = enter(&server, SENDER);
+    let mut friend = enter(&server, FRIEND);
+    let mut problems = Vec::new();
+    let mut tell = |client: &mut Client, command: &str, answer: &str| {
+        let said = shown(client, command);
+        if !said.contains(answer) {
+            problems.push(format!("{command}: {said}"));
+        }
+    };
+    let post = format!("post needle {FRIEND}");
+    tell(&mut sender, &post, "She smiles and melts into the earth.");
+    tell(
+        &mut friend,
+        "check",
+        "You have a package waiting in storage.",
+    );
+    let floor = "Hey... you can't carry that... here I'll put it on the floor for you.";
+    tell(&mut friend, "receive", floor);
+    tell(&mut friend, "look", "A needle lies here.");
+    let (left, _) = owns(&world, &mut friend, FRIEND);
+    if left.len() != 1 || server.ended().is_some() {
+        problems.push(format!("the friend has {left:?}"));
+    }
+    problems.extend(new_reports(&world));
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.delete();
+}

@@ -21,6 +21,7 @@ mod game;
 mod gmcp;
 mod inventory;
 mod login;
+mod mail;
 mod movement;
 mod passwords;
 mod patch;

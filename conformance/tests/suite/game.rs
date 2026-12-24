@@ -42,7 +42,7 @@ pub fn enter(server: &Server, name: &str) -> Client {
 }
 
 /// What the sanitizers saw, but for what is known.
-fn new_reports(world: &World) -> Vec<String> {
+pub fn new_reports(world: &World) -> Vec<String> {
     let mut reports = world.sanitizer_reports();
     reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
     reports
@@ -324,18 +324,15 @@ fn doors(room: &str, doors: &[(&str, i32)]) -> String {
 /// was the key of the hatch. Mail kept a number like that for the relic, and whoever fetched it
 /// ended the server.
 #[test]
-fn what_is_of_no_kind_is_no_key_and_no_mail() {
+fn what_is_of_no_kind_is_no_key() {
     const KEY: i32 = 62;
     const PAWNSHOP: i32 = 2633;
-    const FRIEND: &str = "propfriend";
     const NO_KEY: &str = "You do not have the proper key for that.";
     let world = quiet_world("nobody");
     edit(&world, "tinyworld.wld", QUIET_ROOM, |room| {
         doors(room, &[("gate", KEY), ("hatch", 0), ("panel", -1)])
     });
-    fs::create_dir_all(world.lib().join("mail/p")).unwrap();
     god(&world);
-    person(&world, FRIEND, |_| {});
     person(&world, MORTAL, |save| {
         save.level = [0; 16];
         save.level[2] = 40;
@@ -400,26 +397,10 @@ fn what_is_of_no_kind_is_no_key_and_no_mail() {
         tell(&mut mortal, &format!("value {thing}"), &answer);
     }
 
-    // A thing with no number cannot be stored, and stays with its owner.
-    let post = format!("post relic {FRIEND}");
-    tell(&mut mortal, &post, "Sorry, I cannot deliver that for you.");
-    tell(&mut mortal, "inventory", "a relic");
-
-    let mut friend = enter(&server, FRIEND);
-    friend.send("receive");
-    friend.send("save");
-    let nothing = "Sorry, I have nothing in storage for you.";
-    if friend
-        .wait_for(&[nothing], Duration::from_secs(10))
-        .is_none()
-    {
-        let ended = server.wait(Duration::from_secs(10));
-        problems.push(format!("receive: the server ended: {ended:?}"));
-    }
     problems.extend(new_reports(&world));
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
-    world.shows_commands("game::what_is_of_no_kind_is_no_key_and_no_mail");
+    world.shows_commands("game::what_is_of_no_kind_is_no_key");
     world.delete();
 }
 

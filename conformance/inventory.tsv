@@ -98,9 +98,9 @@ command	accuse	96	do_action	Sitting	0	-	ac	-	unobserved	-	-
 command	grin	97	do_action	Resting	0	-	gri	-	unobserved	-	-
 command	bow	98	do_action	Standing	0	-	bow	-	unobserved	-	-
 command	open	99	do_open	Sitting	0	-	op	-	unobserved	sweep	-
-command	close	100	do_close	Sitting	0	-	cl	-	characterized	game::what_is_of_no_kind_is_no_key_and_no_mail sweep	-
-command	lock	101	do_lock	Sitting	0	-	loc	-	characterized	game::what_is_of_no_kind_is_no_key_and_no_mail sweep	-
-command	unlock	102	do_unlock	Sitting	0	-	un	-	characterized	game::what_is_of_no_kind_is_no_key_and_no_mail sweep	-
+command	close	100	do_close	Sitting	0	-	cl	-	characterized	game::what_is_of_no_kind_is_no_key sweep	-
+command	lock	101	do_lock	Sitting	0	-	loc	-	characterized	game::what_is_of_no_kind_is_no_key sweep	-
+command	unlock	102	do_unlock	Sitting	0	-	un	-	characterized	game::what_is_of_no_kind_is_no_key sweep	-
 command	leave	103	do_leave	Standing	0	-	le	-	unobserved	sweep	-
 command	applaud	104	do_action	Resting	0	-	ap	-	unobserved	-	-
 command	blush	105	do_action	Resting	0	-	bl	-	unobserved	-	-
@@ -214,7 +214,7 @@ command	credits	212	do_credits	Dead	0	-	cre	-	unobserved	sweep	-
 command	compact	213	do_plrtog	Dead	0	-	comp	-	unobserved	-	-
 command	:	214	do_emote	Resting	0	-	:	-	unobserved	-	-
 command	deafen	215	do_deafen	Sleeping	1	-	de	-	unobserved	sweep	-
-command	slay	216	do_kill	Standing	0	slay	slay	-	characterized	game::what_is_of_no_kind_is_no_key_and_no_mail	-
+command	slay	216	do_kill	Standing	0	slay	slay	-	characterized	game::what_is_of_no_kind_is_no_key	-
 command	wimpy	217	do_wimp	Dead	0	-	wim	-	unobserved	sweep	-
 command	junk	218	do_junk	Resting	1	-	j	-	unobserved	sweep	-
 command	deposit	219	do_not_here	Resting	1	-	dep	-	unobserved	sweep	-
@@ -486,9 +486,9 @@ command	clueless	477	do_action	Resting	0	-	clu	-	unobserved	-	-
 command	mosh	478	do_action	Resting	0	-	mos	-	unobserved	-	-
 command	temple	479	do_temple	Resting	0	-	tem	-	unobserved	sweep	-
 command	rub	480	do_action	Resting	0	-	rub	-	unobserved	-	-
-command	check	481	do_mail_check	Standing	0	-	chec	-	unobserved	sweep	-
-command	post	482	do_mail_send	Standing	0	-	post	-	characterized	game::what_is_of_no_kind_is_no_key_and_no_mail sweep	-
-command	receive	483	do_mail_receive	Standing	0	-	rece	-	characterized	game::what_is_of_no_kind_is_no_key_and_no_mail sweep	-
+command	check	481	do_mail_check	Standing	0	-	chec	-	characterized	mail::mail_brings_what_was_sent sweep	-
+command	post	482	do_mail_send	Standing	0	-	post	-	characterized	mail::mail_brings_what_was_sent sweep	-
+command	receive	483	do_mail_receive	Standing	0	-	rece	-	characterized	mail::mail_brings_what_was_sent sweep	-
 command	checkin	484	do_not_here	Standing	1	-	checki	-	unobserved	sweep	-
 command	holler	485	do_comm	Resting	1	-	holl	-	unobserved	-	-
 command	wings	486	do_wings	Resting	1	-	wing	-	unobserved	sweep	-

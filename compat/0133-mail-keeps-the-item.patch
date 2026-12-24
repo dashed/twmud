@@ -1,0 +1,512 @@
+Keep the whole item that is mailed, and lose none.
+
+`post` hands an item to whoever is in the game, and stores it for whoever
+is not. Stored mail was wrong in many ways:
+
+- It used the item again after freeing it, for the log. That crashed the
+  sanitizer build.
+- It kept the number, four values, the timer and one text of an item, and
+  made the item anew from these for whoever fetched it. An enchantment, a
+  new name and random properties were lost. An item for more than 5000
+  coins lost each of its own properties with a chance of 35%, and any item
+  got a random property with a chance of 4%, each time it was mailed.
+- If the world had no item with that number, fetching it crashed the
+  server (signal 11), and so did each further try.
+- A file that was cut off crashed the server too, at the login of the
+  player whose mail it was. What was mailed to them after that was lost.
+- When the disk was full, the item was lost.
+- The elf said that she got 500 coins, and did not take them.
+- A player who could not take the item right now read that a package was
+  waiting before it was certain that it could be stored.
+
+A letter now has the item as a save has it: putitem writes it and getitem
+reads it, with the code of the saves. In front of that is how many bytes
+it is, so that the letters can be counted without making the items. A
+file that is damaged is left alone, and nothing is added to it: whoever
+sends something gets it back. The number at the start of each letter is
+another one than before, because the old letters had less.
+
+An item that the world no longer defines can be stored now, which patch
+0112 refused: it comes back as it does from a save.
+
+do_mail_god_receive, a copy of all this for a command that does not exist,
+is gone.
+
+Mail is only stored if there is a folder mail/ with one folder for each
+letter, as the head of mail.c says. The shipped files have none.
+
+diff --git a/src/db.h b/src/db.h
+index a253e7e..8b2dc07 100755
+--- a/src/db.h
++++ b/src/db.h
+@@ -387,6 +387,8 @@ void kill_object_map(object_map* map);
+ int getobject(struct obj_data** objP, struct obj_data* cont,
+ 	            object_map* map, struct char_data* ch, FILE* fp, int fv, 
+ 	            int room);
++int putitem(struct obj_data* obj, FILE* fp);
++struct obj_data* getitem(struct char_data* ch, FILE* fp);
+ int putobject(struct obj_data* obj, int pos, int own,
+ 	            object_map* map, FILE* fp, FILE *eqfp);
+ 
+diff --git a/src/db.player.c b/src/db.player.c
+index d3a81b3..bb4210e 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1087,6 +1087,42 @@ int getobjects_v4(struct char_data* ch, FILE* fp)
+     return 0;
+ }
+ 
++/* One item with nothing in it, as a save has it. */
++int putitem(struct obj_data* obj, FILE* fp)
++{
++    object_map* map = new_object_map(MAX_OBJ_SAVE);
++    int failed;
++
++    failed = putword(PLAYER_VERSION, fp) ||
++	putobject(obj, -1, 0, map, fp, NULL);
++
++    kill_object_map(map);
++
++    return failed;
++}
++
++/* The character gets it. 0 if it is damaged. */
++struct obj_data* getitem(struct char_data* ch, FILE* fp)
++{
++    object_map*	map;
++    short	version;
++    struct obj_data* obj;
++
++    if(getword(&version, fp) || (version < 33) ||	/* there is no older mail */
++       (version > PLAYER_VERSION))
++	return 0;
++    file_version = version;
++
++    map = new_object_map(MAX_OBJ_SAVE);
++
++    if(getobject(&obj, 0, map, ch, fp, version, 0))
++	obj = 0;
++
++    kill_object_map(map);
++
++    return obj;
++}
++
+ int putcorpse(struct obj_data *obj, room_num roomn, FILE* fp)
+ {
+     int i;
+diff --git a/src/mail.c b/src/mail.c
+index 47b0629..ac1fae3 100755
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -78,6 +78,7 @@
+ #include <string.h>
+ #include <ctype.h>
+ #include <time.h>
++#include <unistd.h>
+ 
+ #if USE_stdlib
+ #include <stdlib.h>
+@@ -110,7 +111,7 @@
+ #define MAIL_PRICE 500
+ #define MUST_STORE FALSE
+ #define MAIL_LEVEL 10
+-#define MAIL_MAGIC 0x12345606
++#define MAIL_MAGIC 0x12345607	/* 06 had only a part of each item */
+ 
+ 
+ /* prototype from interpreter.c */
+@@ -138,6 +139,60 @@ int make_mail_filename(char *char_name, char *filename) {
+ 
+ 
+ 
++/* --------------------------------------------------------------- */
++/*             reading the letters of a player                     */
++/* --------------------------------------------------------------- */
++
++/* A letter has five lines: the magic number, who sent it, to whom, when,
++   and how many bytes come after them. Those are the item, as in a save. */
++
++FILE *open_mail(char *char_name, long *length)
++{
++   char fname[MAX_INPUT_LENGTH];
++   FILE *fp;
++
++   make_mail_filename(char_name,fname);
++   if ((fp=fopen(fname,"rb")))  {
++      fseek(fp,0,SEEK_END);
++      *length = ftell(fp);
++      rewind(fp);
++   }
++   return fp;
++}
++
++/* reads a line without its end: FALSE if there is no whole one */
++int mail_line(char *line, int size, FILE *fp)
++{
++   char *end;
++
++   if (!fgets(line,size,fp) || !(end=strchr(line,'\n')))
++      return FALSE;
++   *end = '\0';
++   return TRUE;
++}
++
++/* Goes to the item of the next letter: 1 if there is one, 0 if there are no
++   more, and -1 if the file is damaged. */
++int next_letter(FILE *fp, long length, char *from, long *size)
++{
++   char line[MAX_INPUT_LENGTH];
++   int magicnum;
++
++   if (ftell(fp) == length)
++      return 0;
++   if (!mail_line(line,sizeof(line),fp) ||
++       sscanf(line,"%d",&magicnum) != 1 || magicnum != MAIL_MAGIC ||
++       !mail_line(from,MAX_INPUT_LENGTH,fp) ||
++       !mail_line(line,sizeof(line),fp) ||	/* to */
++       !mail_line(line,sizeof(line),fp) ||	/* when */
++       !mail_line(line,sizeof(line),fp) ||
++       sscanf(line,"%ld",size) != 1 ||
++       *size <= 0 || *size > length - ftell(fp))
++      return -1;
++   return 1;
++}
++
++
+ /* --------------------------------------------------------------- */
+ /*             routine to write object to player.obj file          */
+ /* --------------------------------------------------------------- */
+@@ -146,74 +201,66 @@ int write_mail(struct obj_data* obj, struct char_data* ch, char *vict_name)
+ {
+    char fname[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH];
+    FILE *fp; /* the file pointer */
++   long start, size, item, end;
++   int failed;
+ 
+    make_mail_filename(vict_name,fname);
+-   if (!(fp=fopen(fname,"ab")))  {
++   if (!(fp=fopen(fname,"r+b")) && !(fp=fopen(fname,"w+b")))  {
+       sprintf(buf,"ERROR - Unable to open/create %s.",fname);
+       slog(buf);
+       return TRUE;
+    }
++   fseek(fp,0,SEEK_END);
++   start = ftell(fp);
+    fprintf(fp,"%d\n",MAIL_MAGIC);  /* write header information */
+    fprintf(fp,"%s\n",GET_REAL_NAME(ch)); /* from */
+    fprintf(fp,"%s\n",vict_name); /* to - for error checking */
+-   fprintf(fp,"%ld\n",time(0));
+-   fprintf(fp,"%d\n",obj_index[obj->item_number].virt);
+-#ifndef OFFLINE_NOTEBUG
+-   putsstring(obj->action_description,fp);
+-   putdword(obj->obj_flags.value[0], fp);
+-   putdword(obj->obj_flags.value[1], fp);
+-   putdword(obj->obj_flags.value[2], fp);
+-   putdword(obj->obj_flags.value[3], fp);
+-   putdword(obj->obj_flags.timer, fp);
+-#endif
+-   fclose(fp); 
++   fprintf(fp,"%ld\n",(long) time(0));
++   size = ftell(fp);
++   fprintf(fp,"%010ld\n",0L);
++   item = ftell(fp);
++   failed = putitem(obj,fp);
++   end = ftell(fp);
++   fseek(fp,size,SEEK_SET);
++   fprintf(fp,"%010ld\n",end - item);
++   failed |= ferror(fp);
++   failed |= fclose(fp);
++   if (failed)  { /* no room on the disk: leave no half a letter */
++      sprintf(buf,"ERROR - Unable to write %s.",fname);
++      slog(buf);
++      if (truncate(fname,start))
++	 slog("ERROR - and unable to cut it off again.");
++      return TRUE;
++   }
+    return FALSE;   
+ }
+ 
+ 
+ /* -------------------------------------------------------------------- */
+-/*                     a procedure to count mail waiting                */
++/*      a procedure to count mail waiting: -1 if the file is damaged    */
+ /* -------------------------------------------------------------------- */
+ 
+ int mail_count(char *charname)
+ {
+-   char fname[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH];
++   char from[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH];
+    FILE *fp;
+-   int magicnum, count = 0;
+-   sstring_t* action_description; /* to allows us to read an sstring */
+-   long temp;
+-   
+-   make_mail_filename(charname,fname);
++   int found, count = 0;
++   long length, size;
+    
+-   if (!(fp=fopen(fname,"rb")))  
++   if (!(fp=open_mail(charname,&length)))  
+       return 0;  /* either file doesn't exist or theres an error */
+    
+-   while (1)  { /* ok ok so i'm lazy */        
+-      if (!fgets(buf,sizeof(buf),fp))
+-      	break; /* eof or error occured on read at this point */
+-      sscanf(buf,"%d",&magicnum);
+-      if (magicnum != MAIL_MAGIC)  {
+-	 sprintf(buf,"MAIL - Invalid Magic Numero in %s file",charname);
+-	 slog(buf);
+-	 WriteToImmort(buf, TRUST_GRUNT);
+-	 return 0;
+-      }
+-      fgets(buf,sizeof(buf),fp); /* read line with FROM on it */
+-      fgets(buf,sizeof(buf),fp); /* read line with TO on it */
+-      fgets(buf,sizeof(buf),fp); /* read line containing time */
+-      fgets(buf,sizeof(buf),fp); /* read the vnum */
+-#ifndef OFFLINE_NOTEBUG
+-      getsstring(&action_description,fp);  /* read in the note contents */
+-      getdword(&temp, fp);
+-      getdword(&temp, fp);
+-      getdword(&temp, fp);  /* these lines are just dummy's */
+-      getdword(&temp, fp);
+-      getdword(&temp, fp); 
+-      ss_free(action_description);  /* junk variable, so free it */
+-#endif
++   while ((found=next_letter(fp,length,from,&size)) > 0)  {
++      fseek(fp,size,SEEK_CUR);
+       ++count; /* the basic item counter */
+-   }   								     
++   }
+    fclose(fp);
++   if (found < 0)  {
++      sprintf(buf,"MAIL - Invalid Magic Numero in %s file",charname);
++      slog(buf);
++      WriteToImmort(buf, TRUST_GRUNT);
++      return -1;
++   }
+    return(count);
+ }
+          
+@@ -226,9 +273,9 @@ void do_mail_receive(struct char_data* ch, char *arguments, int cmd)
+ {   
+    char fname[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH];
+    FILE *fp;
+-   int magicnum, vnum;
+    char from[MAX_INPUT_LENGTH];
+    struct obj_data* obj;
++   long length, size, next;
+    
+    if (mail_count(GET_REAL_NAME(ch)) < 1)  {
+       send_to_char("Sorry, I have nothing in storage for you.\n\r",ch);
+@@ -237,48 +284,30 @@ void do_mail_receive(struct char_data* ch, char *arguments, int cmd)
+    send_to_char("The TWex delivery elf falls from the sky, picks herself up\n\r"
+ 		"and looks at her list.  Seeing your name on her list, she smiles\n\r"
+ 		"and reaches into her Bag of Holding.\n\r",ch);
+-   make_mail_filename(GET_REAL_NAME(ch),fname);
+-   if (!(fp=fopen(fname,"rb")))
++   if (!(fp=open_mail(GET_REAL_NAME(ch),&length)))
+         return;  /* either file doesn't exist or theres an error */
+-   while (1)   {
+-        if (!fgets(buf,sizeof(buf),fp))
+-            break; /* eof or error occured on read at this point */
+-        sscanf(buf,"%d",&magicnum);
+-        if (magicnum != MAIL_MAGIC)   {
+-            sprintf(buf,"MAIL - Invalid Magic Numero in %s file",
+-		    GET_REAL_NAME(ch));
++   while (next_letter(fp,length,from,&size) > 0)   {
++        next = ftell(fp) + size;
++        obj = getitem(ch,fp);
++        fseek(fp,next,SEEK_SET);
++        if (!obj)   {
++            sprintf(buf,"MAIL - a damaged item from %s for %s is lost",
++		    from,GET_REAL_NAME(ch));
+             slog(buf);
+-            WriteToImmort(buf,TRUST_GRUNT);
+-	    send_to_char("Suddenly the elf frowns, realizes theres been a mistake and disappears.\n\r",ch);
+-	    fclose(fp);
+-            return;
++	    send_to_char("Suddenly the elf frowns, realizes theres been a mistake and goes on.\n\r",ch);
++            continue;
+         }
+-        fgets(from,sizeof(from),fp); /* read line with FROM on it */
+-        from[strlen(from)-1] = '\0'; /* get rid of newline char */
+-        fgets(buf,sizeof(buf),fp); /* read line with TO on it */
+-        fgets(buf,sizeof(buf),fp); /* read line containing time */
+-        fgets(buf,sizeof(buf),fp); /* read the vnum */
+-        sscanf(buf,"%d",&vnum);
+-        obj = make_object(vnum,VIRTUAL);
+-#ifndef OFFLINE_NOTEBUG
+-        getsstring(&obj->action_description,fp);
+-	getdword(&obj->obj_flags.value[0], fp);
+-	getdword(&obj->obj_flags.value[1], fp);
+-	getdword(&obj->obj_flags.value[2], fp);
+-	getdword(&obj->obj_flags.value[3], fp);
+-	getdword(&obj->obj_flags.timer, fp);
+-#endif
+         sprintf(buf,"She hands you %s from %s.\n\r",OBJ_SHORT(obj),from);
+         send_to_char(buf,ch);
+-        if (((IS_CARRYING_N(ch) + 1) > CAN_CARRY_N(ch)) ||
+-  	    ((IS_CARRYING_W(ch) + GET_OBJ_WEIGHT(obj)) > CAN_CARRY_W(ch)))  {
++        if ((IS_CARRYING_N(ch) > CAN_CARRY_N(ch)) ||
++  	    (IS_CARRYING_W(ch) > CAN_CARRY_W(ch)))  {
+ 	      send_to_char("Hey... you can't carry that... here I'll put it on the floor for you.\n\r",ch);
++	      obj_from_char(obj);
+ 	      obj_to_room(obj,ch->in_room);
+         }
+-        else
+-      	   obj_to_char(obj,ch); /* note... at this point i don't worry about weight */
+    }
+    fclose(fp);
++   make_mail_filename(GET_REAL_NAME(ch),fname);
+    remove(fname);
+    send_to_char("Seeing that her job is complete, she vanishes with a POP!\n\r",ch);
+    act("$n just received a package.", TRUE, ch, NULL, NULL, TO_ROOM);
+@@ -287,72 +316,6 @@ void do_mail_receive(struct char_data* ch, char *arguments, int cmd)
+    
+ }
+ 
+-/* -------------------------------------------------------------------- */
+-/*             ALLOWS A GOD TO GET A COPY OF PLAYERS MAIL               */
+-/* -------------------------------------------------------------------- */
+-
+-void do_mail_god_receive(struct char_data *ch, char *arguments, int cmd)
+-{
+-   char fname[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH],
+-        vict_name[MAX_INPUT_LENGTH];
+-      FILE *fp;
+-      int magicnum, vnum;
+-      char from[MAX_INPUT_LENGTH];
+-      struct obj_data* obj;
+-   
+-   (void) one_argument(arguments,vict_name);
+-   
+-   if (!*vict_name)  {
+-      send_to_char("This command opens a players mailbox.\n\r"
+-		   "You must specify a players name!\n\r",ch);
+-      return;
+-   }
+-   
+-   if (mail_count(vict_name) < 1)   {
+-      
+-            send_to_char("There is nothing in storage for them.\n\r",ch);
+-            return;
+-   }
+-   make_mail_filename(vict_name,fname);
+-  if (!(fp=fopen(fname,"rb")))
+-     return;  /* either file doesn't exist or theres an error */
+-  while (1)    {      
+-     if (!fgets(buf,sizeof(buf),fp))
+-       break; /* eof or error occured on read at this point */
+-     sscanf(buf,"%d",&magicnum);
+-     if (magicnum != MAIL_MAGIC)    {
+-	sprintf(buf,"MAIL - Invalid Magic Numero in %s file",
+-		GET_REAL_NAME(ch));
+-	slog(buf);
+-        WriteToImmort(buf, TRUST_GRUNT);
+-	fclose(fp);
+-        return;
+-     }
+-     fgets(from,sizeof(from),fp); /* read line with FROM on it */
+-     from[strlen(from)-1] = '\0'; /* get rid of newline char */
+-     fgets(buf,sizeof(buf),fp); /* read line with TO on it */
+-     fgets(buf,sizeof(buf),fp); /* read line containing time */
+-     fgets(buf,sizeof(buf),fp); /* read the vnum */
+-     sscanf(buf,"%d",&vnum);
+-     obj = make_object(vnum,VIRTUAL);
+-#ifndef OFFLINE_NOTEBUG
+-     getsstring(&obj->action_description,fp);
+-     getdword(&obj->obj_flags.value[0], fp);
+-     getdword(&obj->obj_flags.value[1], fp);
+-     getdword(&obj->obj_flags.value[2], fp);
+-     getdword(&obj->obj_flags.value[3], fp);
+-     getdword(&obj->obj_flags.timer, fp);
+-#endif
+-     sprintf(buf,"You now have %s from %s.\n\r",OBJ_SHORT(obj),from);
+-     send_to_char(buf,ch);
+-     obj_to_char(obj,ch);
+-  } /* end of while loop */
+-
+-   fclose(fp);
+-   do_save(ch,"",0);
+-   return;
+-}
+-
+ 
+ /* -------------------------------------------------------------------- */
+ /*                        check for waiting mail                        */
+@@ -365,7 +328,7 @@ void do_mail_check(struct char_data *ch, char *arguments, int cmd)
+    char buf[MAX_STRING_LENGTH];
+    
+    i = mail_count(GET_REAL_NAME(ch));
+-   if (i)  {
++   if (i > 0)  {
+       sprintf(buf,"$CRYou have %d items waiting in storage.$CN\n\r",i);
+       send_to_char_formatted(buf,ch);
+    }
+@@ -383,7 +346,7 @@ void do_mail_send(struct char_data *ch, char *arguments, int cmd)
+ 	buf[MAX_STRING_LENGTH];
+     struct char_data *vict;
+     struct obj_data *item = NULL;
+-    int muststore;
++    int muststore, waiting;
+    
+     argument_interpreter(arguments, itemname, vict_name);
+    
+@@ -540,9 +503,6 @@ void do_mail_send(struct char_data *ch, char *arguments, int cmd)
+ 	    return;
+ 	}
+        
+-	if (muststore)   /* we should still notify the victim! */
+-	    send_to_char("You have a package waiting in storage.\n\r", vict);
+-      
+ 	if (!muststore)
+ 	{
+ 	    obj_from_char(item);
+@@ -571,25 +531,21 @@ void do_mail_send(struct char_data *ch, char *arguments, int cmd)
+     }
+ 
+     /* here is where we check the MAX_MAIL_PER_PLAYER limit */
+-    if ((mail_count(vict_name) >= MAX_MAIL_PER_PLAYER) &&
++    waiting = mail_count(vict_name);
++    if ((waiting >= MAX_MAIL_PER_PLAYER) &&
+ 	(!IS_IMMORTAL(ch)))
+     {
+ 	send_to_char("Sorry, I think that player has enough waiting for him...\n\r",ch);
+ 	return;
+     }
+-    /* storage keeps the number of the item, and one of no kind has none */
+-    if (item->item_number < 0)
+-    {
+-	send_to_char("Sorry, I cannot deliver that for you.\n\r", ch);
+-	return;
+-    }
+     obj_from_char(item); /* take the item out of inventory */
+ 
+     /* remember if we got this far, we tried a loadchar, and */
+     /* it was successful, but we set the pointer to NULL to */
+     /* flag an offline character... hence can't GET_REAL_NAME(vict) */
+ 
+-    if (write_mail(item, ch, vict_name))
++    /* behind what is damaged nobody would find it */
++    if (waiting < 0 || write_mail(item, ch, vict_name))
+     {      
+ 	sprintf(buf, "ERROR UNABLE TO write_mail from %s(%d) to %s",
+ 		GET_REAL_NAME(ch), GetMaxLevel(ch), vict_name);
+@@ -605,11 +561,13 @@ void do_mail_send(struct char_data *ch, char *arguments, int cmd)
+ 		"She smiles and melts into the earth.\n\r",
+ 		MAIL_PRICE, OBJ_SHORT(item));
+ 	send_to_char(buf, ch);
+-	extract_obj(item);
+-	do_save(ch, "", 0);
++	GET_GOLD(ch) -= MAIL_PRICE;
++	if (vict)   /* we should still notify the victim! */
++	    send_to_char("You have a package waiting in storage.\n\r", vict);
+ 	sprintf(buf, "%s(%d) just mailed %s to %s", GET_REAL_NAME(ch),
+ 		GetMaxLevel(ch), OBJ_SHORT(item), vict_name);
+ 	stat_log(buf, 0);
+-	/* important... do I need to FREE(ITEM)? */
++	extract_obj(item);
++	do_save(ch, "", 0);
+     }
+ }

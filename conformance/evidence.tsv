@@ -347,7 +347,10 @@ commands	live	suite	game::a_byte_0_after_a_line_loses_nothing	ok	any
 commands	live	suite	game::a_code_for_what_is_not_there_is_shown_as_typed	ok	any
 commands	live	suite	game::a_text_that_ends_in_a_dollar_ends_there	ok	any
 commands	live	suite	game::names_make_no_line_longer_than_there_is_room_for	ok	any
-commands	live	suite	game::what_is_of_no_kind_is_no_key_and_no_mail	ok	any
+commands	live	suite	game::what_is_of_no_kind_is_no_key	ok	any
+commands	live	suite	mail::mail_brings_what_was_sent	ok	any
+commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any
+commands	live	suite	mail::what_cannot_be_stored_stays_with_its_owner	ok	any
 commands	model	spec/command_table.spock	table	ok	any
 commands	model	spec/command_table.spock	table_of_any_commands	proved	any
 commands	model	spec/command_table.spock	bug_last_comes_first	invariant(Table::first_is_selected)	any
