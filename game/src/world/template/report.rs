@@ -172,6 +172,8 @@ pub enum Oddity {
     NoProgram(String),
     /// The server reads the file with a program only up to here.
     ProgramBreaksOff(&'static str),
+    /// It leaves out this line that includes a file or defines a constant.
+    DirectiveLeftOut(&'static str),
 }
 
 /// Which number names nothing.
@@ -235,6 +237,7 @@ impl fmt::Display for Oddity {
             Oddity::LastEntryTwice => write!(f, "the last entry counts twice"),
             Oddity::NoProgram(file) => write!(f, "there is no program {file}"),
             Oddity::ProgramBreaksOff(why) => write!(f, "the rest is not read: {why}"),
+            Oddity::DirectiveLeftOut(why) => write!(f, "the line is left out: {why}"),
         }
     }
 }

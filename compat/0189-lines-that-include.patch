@@ -1,0 +1,114 @@
+Read no line of a program into less room than it has
+
+The files with programs have lines that begin with a #: one includes another
+file, or defines a constant. The server copied such a line into a buffer of
+4,096 bytes, and the names in it into two others, and asked nowhere how long
+they are. A longer line wrote past them as the server started. The path of a
+file went into 512 bytes, from there and from the lists of programs alike. No
+shipped file has a line of that length; a builder who joins two lines too many
+would have found out.
+
+Such a line is left out now, and the log says so, as patch 0146 does with a
+function that is too long. The name of a file or a constant can have 254
+bytes, as that of a function. What a constant had more was already cut off,
+so that nothing found it by its name.
+
+A file that ends with such a line, without a new line behind it, had the server
+go on with whatever lay in memory behind the text. It is over there now.
+
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index c0972d5..af1506c 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -356,7 +356,7 @@ void ReadSingleMobprog(char *filename, long vnum, int reload, int depth, char lo
+    index_data *curmob;
+    int rnum;
+    
+-   sprintf(buf, "../lib/progs/mobprogs/%s.prg", filename);
++   snprintf(buf, sizeof(buf), "../lib/progs/mobprogs/%s.prg", filename);
+    if(!(fl=fopen(buf, "r"))) {
+       mlog(NULL, "Couldn't read mobprog2 file '%s'", buf);
+       return;
+@@ -452,7 +452,7 @@ void ReadSingleObjprog(char *filename, long vnum, int reload, int depth, char lo
+    index_data *curobj;
+    int rnum;
+ 
+-   sprintf(buf, "../lib/progs/objprogs/%s.prg", filename);
++   snprintf(buf, sizeof(buf), "../lib/progs/objprogs/%s.prg", filename);
+    if(!(fl=fopen(buf, "r"))) {
+       mlog(NULL, "Couldn't read objprog2 file '%s'", buf);
+       return;
+@@ -547,7 +547,7 @@ void ReadSingleRoomprog(char *filename, long vnum, int reload, int depth, char l
+    char *BigBuf=NULL;
+    room_data *curroom;
+ 
+-   sprintf(buf, "../lib/progs/roomprogs/%s.prg", filename);
++   snprintf(buf, sizeof(buf), "../lib/progs/roomprogs/%s.prg", filename);
+    if(!(fl=fopen(buf, "r"))) {
+       mlog(NULL, "Couldn't read roomprog2 file '%s'", buf);
+       return;
+@@ -640,7 +640,7 @@ void ReadSingleZoneprog(char *filename, long vnum, int reload, int depth, char l
+    char *BigBuf=NULL;
+    zone_data *curzone;
+    
+-   sprintf(buf, "../lib/progs/zoneprogs/%s.prg", filename);
++   snprintf(buf, sizeof(buf), "../lib/progs/zoneprogs/%s.prg", filename);
+    if(!(fl=fopen(buf,"r"))) {
+       mlog(NULL, "Couldn't read zoneprog2 file '%s'", buf);
+       return;
+@@ -713,7 +713,7 @@ char *HandleCompStatement(char *buf, int Type, long VNum,
+    
+    char line[MAX_STRING_LENGTH];
+    char command[MAX_STRING_LENGTH];
+-   char filen[MAX_STRING_LENGTH];
++   char filen[255];		//the name of a file, or of a constant
+    char depthbuf[MAX_STRING_LENGTH];
+    char *ptr, *ptr2, *pend;
+    Variable Temp, *NewVar=NULL;
+@@ -725,6 +725,11 @@ char *HandleCompStatement(char *buf, int Type, long VNum,
+    while((*pend == ' ') || (*pend == 10) || (*pend == 13)) pend--;
+    if(*pend) pend++;
+    
++   if(pend-buf >= (int)sizeof(line)) {
++      mlog(NULL, "Line of a # statement too long!");
++      return pend;
++   }
++
+    strncpy(line,buf,pend-buf);
+    line[pend-buf] = 0;
+    
+@@ -738,6 +743,10 @@ char *HandleCompStatement(char *buf, int Type, long VNum,
+       ptr2=ptr;
+       
+       CLEARCHAR(ptr2,'\n');
++      if(ptr2-ptr >= (int)sizeof(filen)) {
++	 mlog(NULL, "File name too long in # statement!");
++	 return pend;
++      }
+       strncpy(filen,ptr,ptr2-ptr);
+       filen[ptr2-ptr] = 0;
+       
+@@ -785,6 +794,10 @@ char *HandleCompStatement(char *buf, int Type, long VNum,
+       ptr2=ptr;
+       
+       CLEARNWS(ptr2);
++      if(ptr2-ptr >= (int)sizeof(filen)) {
++	 mlog(NULL, "Name of a constant too long!");
++	 return pend;
++      }
+       strncpy(filen,ptr,ptr2-ptr);
+       filen[ptr2-ptr] = 0;
+       
+@@ -809,11 +822,7 @@ char *HandleCompStatement(char *buf, int Type, long VNum,
+       mlog(NULL, "Illegal command in # statement: %s", command);
+    }
+    
+-   if(*pend) {
+-      return pend;
+-   }
+-   
+-   return ++pend;
++   return pend;
+ }
+ 
+ void GetMPFunctions(char *BigMobBuf, int Type, long VNum,
