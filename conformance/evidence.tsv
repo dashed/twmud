@@ -393,7 +393,7 @@ pulse	live	suite	pulse::a_client_that_does_not_read_is_given_up_and_nobody_waits
 pulse	live	suite	pulse::what_a_client_is_sent_arrives_whole_or_it_is_given_up	ok	any
 pulse	live	suite	pulse::one_slow_client_among_a_hundred_costs_little	ok	any
 pulse	live	suite	pulse::a_million_bytes_at_once_are_lost_only_in_the_cpp_server	ok	any
-pulse	live	suite	pulse::a_timer_does_not_find_what_took_the_place	ok	any
+pulse	live	suite	pulse::a_timer_does_not_find_what_came_later	ok	any
 pulse	live	suite	pulse::whole_hours_from_one_seed_are_the_same_in_rust	ok	linux
 pulse	live	suite	pulse::each_mistake_shows_at_the_first_wrong_event	ok	any
 random	proof	kani	game::random::generators::proofs::a_number_is_between_its_bounds	proved	any
@@ -448,14 +448,14 @@ commands	live	suite	commands::an_alias_that_leads_to_itself_ends	ok	any
 commands	live	suite	commands::whoever_takes_a_line_keeps_it	ok	any
 commands	live	suite	commands::whoever_may_not_use_a_command_reads_why	ok	any
 commands	live	suite	commands::the_longest_line_is_said_in_full	ok	any
-world	model	spec/handles.spock	three_places	ok	any
-world	model	spec/handles.spock	any_places_and_numbers	proved	any
-world	model	spec/handles.spock	bug_the_place_alone_counts	invariant(State::nothing_else_is_reached)	any
+world	model	spec/handles.spock	five_numbers	ok	any
+world	model	spec/handles.spock	any_numbers	proved	any
+world	model	spec/handles.spock	bug_a_number_is_given_again	invariant(State::nothing_else_is_reached)	any
 world	model	spec/handles.spock	bug_an_old_handle_removes	step_property(State::only_what_is_meant_goes)	any
 world	model	spec/handles.spock	bug_numbers_start_again	invariant(State::nothing_else_is_reached)	any
 world	model	spec/handles.spock	bug_the_order_starts_again	invariant(State::handles_are_in_order)	any
-world	model	spec/handles.spock	bug_things_move_together	invariant(State::what_is_there_is_found)	any
-world	model	spec/handles.spock	limit_nothing_more_gets_in	invariant(State::an_empty_place_can_be_taken)	any
+world	model	spec/handles.spock	bug_what_is_gone_comes_back	step_property(State::what_is_gone_stays_gone)	any
+world	model	spec/handles.spock	limit_nothing_more_gets_in	invariant(State::something_can_come)	any
 world	proof	kani	game::world::proofs::six_numbers_are_directions	proved	any
 world	proof	kani	game::world::proofs::a_flag_that_brings_others_is_noticed	refuted	any
 world	proof	kani	game::world::proofs::item_flags_are_sets_of_bits	proved	any
@@ -474,10 +474,10 @@ world	proof	kani	game::world::template::reader::proofs::an_i16_has_the_lower_bit
 world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits	proved	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #2	ok	any
-world	refused	doc-tests of game	world::live::arena::Birth - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #2	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #3	ok	any
+world	refused	doc-tests of rules	handles::Birth - compile fail #1	ok	any
 world	live	doc-tests of game	world::live::arena::Id #1	ok	any
 world	trace	suite	world::live::the_arena_does_what_the_spec_says	ok	any
 world	live	suite	world::live::an_arena_is_as_good_as_a_list_of_all_that_came	ok	any

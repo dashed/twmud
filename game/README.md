@@ -19,9 +19,9 @@ gives the same game, which is what makes two servers comparable. Files are read 
 the program around it, but the formats are here.
 
 **One world has one owner.** The world owns every room, character and item. Everything else
-holds a handle: a place in the world and its generation. A handle to what is gone finds
-nothing, also when something else has taken the place. Nobody can keep a reference, so what
-the C++ server does with a pointer to a freed character cannot be written here.
+holds a handle: a number that the world gives once and never again. A handle to what is gone
+finds nothing, whatever has come since. Nobody can keep a reference, so what the C++ server
+does with a pointer to a freed character cannot be written here.
 
 **Each kind of number has its own type.** The number of a room, a monster or an item in the
 world's files is not a handle, not a place in a table and not a number of another kind. A
@@ -42,7 +42,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 
 | Crate | What it is | It may use |
 |---|---|---|
-| `rules/` | rules that need only values, also for the C++ server | nothing |
+| `rules/` | rules that need only values, also for the C++ server; the tables that the world is kept in | nothing |
 | `game/` | the world and all that happens in it | `rules` |
 | `runner/` | `tw`: starts, watches and repairs; later the program around `game` | `game`, `rules` |
 | `conformance/` | the tests, with readers of its own that `game` must agree with | all of them |

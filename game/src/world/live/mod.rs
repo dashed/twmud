@@ -13,11 +13,12 @@ mod character;
 pub mod due;
 mod item;
 mod places;
+mod within;
 
 use places::Places;
 
 pub use crate::slot::Slot;
-pub use arena::{Arena, Birth, Full, Id};
+pub use arena::{Arena, Full, Id};
 pub use character::{
     About, Causes, Character, Conditions, EffectsMut, Energy, Kind, Life, Money, Newcomer, Traits,
 };
@@ -365,14 +366,6 @@ impl World {
     /// know. It must always be nothing.
     pub fn check(&self) -> Vec<String> {
         let mut wrong = Vec::new();
-        let arenas = [
-            ("rooms", self.rooms.check()),
-            ("characters", self.characters.check()),
-            ("items", self.things.check()),
-        ];
-        for (which, checked) in arenas {
-            wrong.extend(checked.err().map(|what| format!("{which}: {what}")));
-        }
         for (number, id) in &self.by_number {
             if self.rooms.get(*id).map(Room::number) != Some(*number) {
                 wrong.push(format!("room {number} is not where it should be"));
