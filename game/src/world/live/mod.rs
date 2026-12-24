@@ -463,6 +463,7 @@ impl World {
 
         wrong.extend(self.check_lives());
 
+        // By their place, as a number may be there twice: only one of the two is ever found.
         let mut monsters = vec![0; self.monsters.counts.len()];
         for (id, character) in self.characters.iter() {
             if let Kind::Monster(number) = character.kind() {
@@ -472,9 +473,9 @@ impl World {
                 }
             }
         }
-        for (kind, there) in self.monsters.table.iter().zip(monsters) {
-            let count = self.monsters.count(kind.number);
-            if count.is_some_and(|count| count.in_game != there) {
+        let kinds = self.monsters.table.iter().zip(&self.monsters.counts);
+        for ((kind, count), there) in kinds.zip(monsters) {
+            if count.in_game != there {
                 wrong.push(format!("monster {} is there {there} times", kind.number));
             }
         }
@@ -485,9 +486,9 @@ impl World {
                 items[place] += 1;
             }
         }
-        for (kind, there) in self.items.table.iter().zip(items) {
-            let count = self.items.count(kind.number);
-            if count.is_some_and(|count| count.in_game != there) {
+        let kinds = self.items.table.iter().zip(&self.items.counts);
+        for ((kind, count), there) in kinds.zip(items) {
+            if count.in_game != there {
                 wrong.push(format!("item {} is there {there} times", kind.number));
             }
         }
