@@ -36,6 +36,12 @@ committed; with the patches applied some of them move by a few lines.
   directory of the old host and appends the output to a 2,400-byte buffer with
   `strcat`. No command reaches it: its entry in `cmdtab.c:539` is commented
   out.
+- **`purge room 3005` says "Ok." and purges nothing.** The cause is known from
+  reading only: `do_purge` (`act.wizard.c:4357`) gives the first and the last
+  room as `long`, and `purge_one_room` (`act.wizard.c:4258`) reads them as
+  `int`, so the last room is 0. It is left for the port of the commands of
+  gods: once it works, rooms really go, and whatever else points to one has to
+  be looked at first.
 - **`GCMD_WIZSET`** (`structs.h:942`) is `(1 << 31)`, a negative `int`. In the
   64-bit `cmdset` it sets bits 31 to 63, and `HAS_GCMD` tests the same
   sign-extended value. Saves keep 32 bits, which still hold bit 31, and no

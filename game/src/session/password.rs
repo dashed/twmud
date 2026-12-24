@@ -21,7 +21,8 @@ impl Salt {
 }
 
 /// What `crypt` makes of a password. That is 13 letters. The command `chpwd` of a god keeps the
-/// first ten, so those are what counts.
+/// first ten, so those are what counts: if a hash had to have all 13, nobody whose password a god
+/// has changed could log in.
 ///
 /// There is no other hash, so nothing shorter can be taken for one, and none of the newer kinds:
 /// they begin with `$` and a longer salt, and their first ten letters are the same for every
