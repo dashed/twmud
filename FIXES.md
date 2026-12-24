@@ -235,6 +235,7 @@ them could have caused odd behaviour or a crash.
 | `who` gave the texts of its list back in the wrong way, each time that somebody typed it, and made some of its lines by printing a text into itself. | [0188](compat/0188-lists-of-any-length.patch) |
 | `vprint` wrote past the end of its buffers when the variables of a player were long, and did what a line said that was longer than any command has room for. Such a line is cut now. | [0188](compat/0188-lists-of-any-length.patch) |
 | When nothing in the help begins with what somebody asked for, as with `help zzz`, or when the last topic does, the server looked for more behind the end of its list. It mostly found nothing there, and stops at the last topic now. | [0181](compat/0181-every-help-topic.patch) |
+| When a program let a monster load an item, the server looked for the limit of that item far behind the end of the list of kinds, so what lay there decided. Two of these are in the game: Peter Gabriel gets the key of gee for whoever solves his puzzle while there are fewer than 5, and Captain Aye-Gophlan a piece of paper while there are fewer than 99. An item that no zone brings is refused, as before. | [0198](compat/0198-mpload-asks-for-the-limit-of-its-item.patch) |
 
 ## Memory that was never given back
 

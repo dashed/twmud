@@ -1,0 +1,32 @@
+Let a monster load an item within the limit of that item
+
+mpload refuses a monster an item of which there are as many as the zones
+allow, or that no zone brings at all. It counted the right item, but looked
+up the limit with the number that the program names, as if that were the place
+of the item in the table. The table has 2,965 places, and all but one of the
+items that the shipped programs load this way have a number above that. So
+what lay behind the table in memory decided: the key of gee, which Peter
+Gabriel tosses to whoever solves his puzzle, came or did not come by that.
+
+It takes the place for both now. Of the shipped programs, that is to say:
+
+  18531 the key of gee, by Peter Gabriel: while there are fewer than 5
+  3847 a piece of paper, by Captain Aye-Gophlan: while there are fewer than 99
+  160 a vast treasure, by the Barbarian Leader: never, as no zone brings it.
+      It never came before either: place 160 is an item with no limit, too.
+  3001, 6705, 6725, 6745, 6777, 6783, by monsters that no zone brings: never
+
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -253,8 +253,8 @@
+       return;
+     }
+     
+-   if (((obj_index[r_num].number>=obj_index[number].limit)
+-	|| (obj_index[number].limit < 0))
++   if (((obj_index[r_num].number>=obj_index[r_num].limit)
++	|| (obj_index[r_num].limit < 0))
+        && (TRUST(ch) < TRUST_IMP)) {
+      mob_log(ch,"mpload: tried to create a restricted object!");
+      return;

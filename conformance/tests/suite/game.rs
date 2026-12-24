@@ -411,6 +411,54 @@ fn what_is_of_no_kind_is_no_key() {
     world.delete();
 }
 
+/// The program of a monster loads an item as long as there are fewer of it than the zones allow, and
+/// none that no zone brings. Before compat/0198 the limit was looked up behind the end of the table.
+#[test]
+fn a_monster_loads_what_there_is_room_for() {
+    const BEGGAR: i32 = 3065;
+    const KEY_OF_GEE: i32 = 18531; // five at most
+    const BOTTLE: i32 = 3001; // no zone brings one, but shops have some
+    let world = quiet_world("mpload");
+    let programs = [("key", KEY_OF_GEE), ("bottle", BOTTLE)]
+        .map(|(word, item)| format!(">speech_prog p {word}\nmpload o {item}\nsay Done.\n~\n"));
+    let folder = world.lib().join("mobprogs");
+    fs::write(folder.join("loads.prg"), programs.concat() + "@\n").unwrap();
+    // The last line is read twice if it has an end.
+    fs::write(folder.join("mobprog.ini"), format!("{BEGGAR} loads")).unwrap();
+    god(&world);
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let count = |god: &mut Client, item: i32, name: &str| {
+        let shown = shown(god, &format!("where {item}"));
+        shown.lines().filter(|line| line.contains(name)).count()
+    };
+    let keys = |god: &mut Client| count(god, KEY_OF_GEE, "the key of gee");
+    let bottles = |god: &mut Client| count(god, BOTTLE, "a bottle of beer");
+    let (before, in_shops) = (keys(&mut god), bottles(&mut god));
+    assert!(before < 5, "{before}");
+    shown(&mut god, &format!("load mob {BEGGAR}"));
+    // Two keys more than there is room for.
+    let words = std::iter::repeat_n("key", 5 - before + 2);
+    for word in words.chain(["bottle"]) {
+        god.send(format!("say {word}"));
+        god.expect("Done.");
+    }
+    let refused = world
+        .log()
+        .matches("tried to create a restricted object!")
+        .count();
+    let after = (keys(&mut god), bottles(&mut god), refused);
+    assert_eq!(after, (5, in_shops, 3));
+    let reports = new_reports(&world);
+    drop(server);
+    assert!(reports.is_empty(), "{reports:#?}");
+    world.delete();
+}
+
 /// A scroll, a wand or a staff.
 fn magic(name: &str, type_flag: u8, value: [i32; 4], position: i16) -> Object {
     Object {
