@@ -62,6 +62,28 @@ inductive position.Position where
 | Standing : position.Position
 | Mounted : position.Position
 
+/-- [rules::life::Life]
+
+    Visibility: public -/
+structure life.Life where
+  hit_points : Std.I32
+  position : position.Position
+
+/-- [rules::life::Outcome]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive life.Outcome where
+| Nothing : life.Outcome
+| Died : life.Outcome
+
+/-- [rules::life::Body]
+
+    Visibility: public -/
+structure life.Body where
+  paralysed : Bool
+  mounted : Bool
+
 /-- [rules::position::Condition]
 
     Visibility: public -/

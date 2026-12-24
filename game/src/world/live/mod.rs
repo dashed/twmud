@@ -20,7 +20,8 @@ use places::Places;
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
-    About, Causes, Character, Conditions, EffectsMut, Energy, Kind, Life, Money, Newcomer, Traits,
+    About, Causes, Character, Conditions, Death, EffectsMut, Energy, Kind, Life, Money, Newcomer,
+    Traits,
 };
 pub use character::{life, money};
 pub use item::Item;
@@ -267,9 +268,13 @@ impl World {
         enter(&mut self.characters, Character::new(Kind::Player, player))
     }
 
-    /// Takes somebody out of the world: who died, who left, or a monster that is cleaned away.
-    /// Nothing else has to be told, but what they had is still there and nowhere.
+    /// Takes somebody out of the world: who left, or a monster that is cleaned away. Nothing else
+    /// has to be told, but what they had is still there and nowhere. None if they are gone, or
+    /// dead: those leave with [`World::bury`], once, whoever else wants them away.
     pub fn remove_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
+        if self.character(id)?.life().is_dead() {
+            return None;
+        }
         let character = self.characters.remove(id)?;
         if let Kind::Monster(number) = character.kind()
             && let Some(count) = self.monsters.count_mut(number)
@@ -374,6 +379,8 @@ impl World {
         if self.by_number.len() != self.rooms.len() {
             wrong.push("a room cannot be found by its number".to_owned());
         }
+
+        wrong.extend(self.check_lives());
 
         let mut monsters = vec![0; self.monsters.counts.len()];
         for (id, character) in self.characters.iter() {

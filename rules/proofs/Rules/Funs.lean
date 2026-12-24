@@ -607,27 +607,25 @@ def handles.Handles.Insts.CoreDefaultDefault (T : Type _) :
   default := handles.Handles.Insts.CoreDefaultDefault.default T
 }
 
-/-- [rules::position::{impl core::clone::Clone for rules::position::Position}::clone]:
+/-- [rules::life::{impl core::clone::Clone for rules::life::Life}::clone]:
 
     Visibility: public -/
-def position.Position.Insts.CoreCloneClone.clone
-  (self : position.Position) : Result position.Position := do
+def life.Life.Insts.CoreCloneClone.clone
+  (self : life.Life) : Result life.Life := do
   ok self
 
-/-- Trait implementation: [rules::position::{impl core::clone::Clone for rules::position::Position}]
+/-- Trait implementation: [rules::life::{impl core::clone::Clone for rules::life::Life}]
  -/
 @[reducible]
-def position.Position.Insts.CoreCloneClone : core.clone.Clone position.Position
-  := {
-  clone := position.Position.Insts.CoreCloneClone.clone
+def life.Life.Insts.CoreCloneClone : core.clone.Clone life.Life := {
+  clone := life.Life.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [rules::position::{impl core::marker::Copy for rules::position::Position}]
+/-- Trait implementation: [rules::life::{impl core::marker::Copy for rules::life::Life}]
  -/
 @[reducible]
-def position.Position.Insts.CoreMarkerCopy : core.marker.Copy position.Position
-  := {
-  cloneInst := position.Position.Insts.CoreCloneClone
+def life.Life.Insts.CoreMarkerCopy : core.marker.Copy life.Life := {
+  cloneInst := life.Life.Insts.CoreCloneClone
 }
 
 /-- [rules::position::{impl core::fmt::Debug for rules::position::Position}::fmt]:
@@ -687,6 +685,27 @@ def position.Position.Insts.CoreFmtDebug : core.fmt.Debug position.Position
   fmt := position.Position.Insts.CoreFmtDebug.fmt
 }
 
+/-- [rules::life::{impl core::fmt::Debug for rules::life::Life}::fmt]:
+
+    Visibility: public -/
+def life.Life.Insts.CoreFmtDebug.fmt
+  (self : life.Life) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI32 self.hit_points
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared position.Position.Insts.CoreFmtDebug)
+      self.position
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Life hit_points position") dyn dyn1
+
+/-- Trait implementation: [rules::life::{impl core::fmt::Debug for rules::life::Life}]
+ -/
+@[reducible]
+def life.Life.Insts.CoreFmtDebug : core.fmt.Debug life.Life := {
+  fmt := life.Life.Insts.CoreFmtDebug.fmt
+}
+
 /-- [rules::position::{impl core::cmp::PartialEq<rules::position::Position> for rules::position::Position}::eq]:
 
     Visibility: public -/
@@ -696,28 +715,196 @@ def position.Position.Insts.CoreCmpPartialEqPosition.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
-/-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Position> for rules::position::Position}]
+/-- [rules::life::{impl core::cmp::PartialEq<rules::life::Life> for rules::life::Life}::eq]:
+
+    Visibility: public -/
+def life.Life.Insts.CoreCmpPartialEqLife.eq
+  (self : life.Life) (other : life.Life) : Result Bool := do
+  if self.hit_points = other.hit_points
+  then
+    position.Position.Insts.CoreCmpPartialEqPosition.eq self.position
+      other.position
+  else ok false
+
+/-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Life> for rules::life::Life}]
  -/
 @[reducible]
-def position.Position.Insts.CoreCmpPartialEqPosition : core.cmp.PartialEq
-  position.Position position.Position := {
-  eq := position.Position.Insts.CoreCmpPartialEqPosition.eq
+def life.Life.Insts.CoreCmpPartialEqLife : core.cmp.PartialEq life.Life
+  life.Life := {
+  eq := life.Life.Insts.CoreCmpPartialEqLife.eq
 }
 
-/-- Trait implementation: [rules::position::{impl core::marker::StructuralPartialEq for rules::position::Position}]
+/-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Life}]
  -/
 @[reducible]
-def position.Position.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq position.Position := {
+def life.Life.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq life.Life := {
 }
 
-/-- Trait implementation: [rules::position::{impl core::cmp::Eq for rules::position::Position}]
+/-- [rules::life::{impl core::cmp::Eq for rules::life::Life}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def life.Life.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : life.Life) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::life::{impl core::cmp::Eq for rules::life::Life}]
  -/
 @[reducible]
-impl_def position.Position.Insts.CoreCmpEq : core.cmp.Eq position.Position := {
-  partialEqInst := position.Position.Insts.CoreCmpPartialEqPosition
+def life.Life.Insts.CoreCmpEq : core.cmp.Eq life.Life := {
+  partialEqInst := life.Life.Insts.CoreCmpPartialEqLife
+  assert_fields_are_eq := life.Life.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::life::{impl core::clone::Clone for rules::life::Outcome}::clone]:
+
+    Visibility: public -/
+def life.Outcome.Insts.CoreCloneClone.clone
+  (self : life.Outcome) : Result life.Outcome := do
+  ok self
+
+/-- Trait implementation: [rules::life::{impl core::clone::Clone for rules::life::Outcome}]
+ -/
+@[reducible]
+def life.Outcome.Insts.CoreCloneClone : core.clone.Clone life.Outcome := {
+  clone := life.Outcome.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::Copy for rules::life::Outcome}]
+ -/
+@[reducible]
+def life.Outcome.Insts.CoreMarkerCopy : core.marker.Copy life.Outcome := {
+  cloneInst := life.Outcome.Insts.CoreCloneClone
+}
+
+/-- [rules::life::{impl core::fmt::Debug for rules::life::Outcome}::fmt]:
+
+    Visibility: public -/
+def life.Outcome.Insts.CoreFmtDebug.fmt
+  (self : life.Outcome) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | life.Outcome.Nothing => core.fmt.Formatter.write_str f (toStr "Nothing")
+  | life.Outcome.Died => core.fmt.Formatter.write_str f (toStr "Died")
+
+/-- Trait implementation: [rules::life::{impl core::fmt::Debug for rules::life::Outcome}]
+ -/
+@[reducible]
+def life.Outcome.Insts.CoreFmtDebug : core.fmt.Debug life.Outcome := {
+  fmt := life.Outcome.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::life::{impl core::cmp::PartialEq<rules::life::Outcome> for rules::life::Outcome}::eq]:
+
+    Visibility: public -/
+def life.Outcome.Insts.CoreCmpPartialEqOutcome.eq
+  (self : life.Outcome) (other : life.Outcome) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Outcome> for rules::life::Outcome}]
+ -/
+@[reducible]
+def life.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
+  life.Outcome life.Outcome := {
+  eq := life.Outcome.Insts.CoreCmpPartialEqOutcome.eq
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Outcome}]
+ -/
+@[reducible]
+def life.Outcome.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq life.Outcome := {
+}
+
+/-- Trait implementation: [rules::life::{impl core::cmp::Eq for rules::life::Outcome}]
+ -/
+@[reducible]
+impl_def life.Outcome.Insts.CoreCmpEq : core.cmp.Eq life.Outcome := {
+  partialEqInst := life.Outcome.Insts.CoreCmpPartialEqOutcome
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    position.Position.Insts.CoreCmpEq
+    life.Outcome.Insts.CoreCmpEq
+}
+
+/-- [rules::life::{impl core::clone::Clone for rules::life::Body}::clone]:
+
+    Visibility: public -/
+def life.Body.Insts.CoreCloneClone.clone
+  (self : life.Body) : Result life.Body := do
+  ok self
+
+/-- Trait implementation: [rules::life::{impl core::clone::Clone for rules::life::Body}]
+ -/
+@[reducible]
+def life.Body.Insts.CoreCloneClone : core.clone.Clone life.Body := {
+  clone := life.Body.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::Copy for rules::life::Body}]
+ -/
+@[reducible]
+def life.Body.Insts.CoreMarkerCopy : core.marker.Copy life.Body := {
+  cloneInst := life.Body.Insts.CoreCloneClone
+}
+
+/-- [rules::life::{impl core::fmt::Debug for rules::life::Body}::fmt]:
+
+    Visibility: public -/
+def life.Body.Insts.CoreFmtDebug.fmt
+  (self : life.Body) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugBool self.paralysed
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.mounted
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Body paralysed mounted") dyn dyn1
+
+/-- Trait implementation: [rules::life::{impl core::fmt::Debug for rules::life::Body}]
+ -/
+@[reducible]
+def life.Body.Insts.CoreFmtDebug : core.fmt.Debug life.Body := {
+  fmt := life.Body.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::life::{impl core::cmp::PartialEq<rules::life::Body> for rules::life::Body}::eq]:
+
+    Visibility: public -/
+def life.Body.Insts.CoreCmpPartialEqBody.eq
+  (self : life.Body) (other : life.Body) : Result Bool := do
+  if self.paralysed = other.paralysed
+  then ok (self.mounted = other.mounted)
+  else ok false
+
+/-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Body> for rules::life::Body}]
+ -/
+@[reducible]
+def life.Body.Insts.CoreCmpPartialEqBody : core.cmp.PartialEq life.Body
+  life.Body := {
+  eq := life.Body.Insts.CoreCmpPartialEqBody.eq
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Body}]
+ -/
+@[reducible]
+def life.Body.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq life.Body := {
+}
+
+/-- [rules::life::{impl core::cmp::Eq for rules::life::Body}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def life.Body.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : life.Body) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::life::{impl core::cmp::Eq for rules::life::Body}]
+ -/
+@[reducible]
+def life.Body.Insts.CoreCmpEq : core.cmp.Eq life.Body := {
+  partialEqInst := life.Body.Insts.CoreCmpPartialEqBody
+  assert_fields_are_eq := life.Body.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 /-- [rules::position::{impl core::cmp::Ord for rules::position::Position}::cmp]:
@@ -741,6 +928,14 @@ def position.Position.Insts.CoreCmpPartialOrdPosition.partial_cmp
   let o ← position.Position.Insts.CoreCmpOrd.cmp self other
   ok (some o)
 
+/-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Position> for rules::position::Position}]
+ -/
+@[reducible]
+def position.Position.Insts.CoreCmpPartialEqPosition : core.cmp.PartialEq
+  position.Position position.Position := {
+  eq := position.Position.Insts.CoreCmpPartialEqPosition.eq
+}
+
 /-- Trait implementation: [rules::position::{impl core::cmp::PartialOrd<rules::position::Position> for rules::position::Position}]
  -/
 @[reducible]
@@ -750,102 +945,6 @@ impl_def position.Position.Insts.CoreCmpPartialOrdPosition :
   partial_cmp := position.Position.Insts.CoreCmpPartialOrdPosition.partial_cmp
   gt := core.cmp.PartialOrd.gt.trait_default
     position.Position.Insts.CoreCmpPartialOrdPosition
-}
-
-/-- Trait implementation: [rules::position::{impl core::cmp::Ord for rules::position::Position}]
- -/
-@[reducible]
-def position.Position.Insts.CoreCmpOrd : core.cmp.Ord position.Position := {
-  eqInst := position.Position.Insts.CoreCmpEq
-  partialOrdInst := position.Position.Insts.CoreCmpPartialOrdPosition
-  cmp := position.Position.Insts.CoreCmpOrd.cmp
-}
-
-/-- [rules::position::{impl core::clone::Clone for rules::position::Condition}::clone]:
-
-    Visibility: public -/
-def position.Condition.Insts.CoreCloneClone.clone
-  (self : position.Condition) : Result position.Condition := do
-  ok self
-
-/-- Trait implementation: [rules::position::{impl core::clone::Clone for rules::position::Condition}]
- -/
-@[reducible]
-def position.Condition.Insts.CoreCloneClone : core.clone.Clone
-  position.Condition := {
-  clone := position.Condition.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [rules::position::{impl core::marker::Copy for rules::position::Condition}]
- -/
-@[reducible]
-def position.Condition.Insts.CoreMarkerCopy : core.marker.Copy
-  position.Condition := {
-  cloneInst := position.Condition.Insts.CoreCloneClone
-}
-
-/-- [rules::position::{impl core::fmt::Debug for rules::position::Condition}::fmt]:
-
-    Visibility: public -/
-def position.Condition.Insts.CoreFmtDebug.fmt
-  (self : position.Condition) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugI32 self.hit_points
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.paralysed
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.mounted
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr
-    "Condition hit_points paralysed mounted") dyn dyn1 dyn2
-
-/-- Trait implementation: [rules::position::{impl core::fmt::Debug for rules::position::Condition}]
- -/
-@[reducible]
-def position.Condition.Insts.CoreFmtDebug : core.fmt.Debug position.Condition
-  := {
-  fmt := position.Condition.Insts.CoreFmtDebug.fmt
-}
-
-/-- [rules::position::{impl core::cmp::PartialEq<rules::position::Condition> for rules::position::Condition}::eq]:
-
-    Visibility: public -/
-def position.Condition.Insts.CoreCmpPartialEqCondition.eq
-  (self : position.Condition) (other : position.Condition) : Result Bool := do
-  if self.hit_points = other.hit_points
-  then
-    if self.paralysed = other.paralysed
-    then ok (self.mounted = other.mounted)
-    else ok false
-  else ok false
-
-/-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Condition> for rules::position::Condition}]
- -/
-@[reducible]
-def position.Condition.Insts.CoreCmpPartialEqCondition : core.cmp.PartialEq
-  position.Condition position.Condition := {
-  eq := position.Condition.Insts.CoreCmpPartialEqCondition.eq
-}
-
-/-- Trait implementation: [rules::position::{impl core::marker::StructuralPartialEq for rules::position::Condition}]
- -/
-@[reducible]
-def position.Condition.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq position.Condition := {
-}
-
-/-- [rules::position::{impl core::cmp::Eq for rules::position::Condition}::assert_fields_are_eq]:
-
-    Visibility: public -/
-def position.Condition.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : position.Condition) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [rules::position::{impl core::cmp::Eq for rules::position::Condition}]
- -/
-@[reducible]
-def position.Condition.Insts.CoreCmpEq : core.cmp.Eq position.Condition := {
-  partialEqInst := position.Condition.Insts.CoreCmpPartialEqCondition
-  assert_fields_are_eq :=
-    position.Condition.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 /-- [rules::position::{rules::position::Position}::updated]:
@@ -1030,6 +1129,378 @@ def position.Position.updated
               if condition.mounted
               then ok position.Position.Mounted
               else ok position.Position.Standing
+
+/-- [rules::life::position]:
+ -/
+def life.position
+  (before : position.Position) (hit_points : Std.I32) (body : life.Body) :
+  Result position.Position
+  := do
+  position.Position.updated before
+    { hit_points, paralysed := body.paralysed, mounted := body.mounted }
+
+/-- [rules::life::{rules::life::Life}::new]:
+
+    Visibility: public -/
+def life.Life.new
+  (hit_points : Std.I32) (body : life.Body) : Result life.Life := do
+  let hit_points1 ← if hit_points < 0#i32
+                      then ok 0#i32
+                      else ok hit_points
+  let p ← life.position position.Position.Stunned hit_points1 body
+  ok { hit_points := hit_points1, position := p }
+
+/-- [rules::life::{rules::life::Life}::hit_points]:
+
+    Visibility: public -/
+def life.Life.impl.hit_points (self : life.Life) : Result Std.I32 := do
+  ok self.hit_points
+
+/-- [rules::life::{rules::life::Life}::position]:
+
+    Visibility: public -/
+def life.Life.impl.position (self : life.Life) : Result position.Position := do
+  ok self.position
+
+/-- [rules::life::{rules::life::Life}::is_dead]:
+
+    Visibility: public -/
+def life.Life.is_dead (self : life.Life) : Result Bool := do
+  match self.position with
+  | position.Position.Dead => ok true
+  | position.Position.MortallyWounded => ok false
+  | position.Position.Incapacitated => ok false
+  | position.Position.Stunned => ok false
+  | position.Position.Sleeping => ok false
+  | position.Position.Resting => ok false
+  | position.Position.Sitting => ok false
+  | position.Position.Fighting => ok false
+  | position.Position.Standing => ok false
+  | position.Position.Mounted => ok false
+
+/-- [rules::life::{rules::life::Life}::with]:
+
+    Visibility: public -/
+def life.Life.with
+  (self : life.Life) (hit_points : Std.I32) (body : life.Body) :
+  Result (life.Life × life.Outcome)
+  := do
+  let b ← life.Life.is_dead self
+  if b
+  then ok (self, life.Outcome.Nothing)
+  else
+    let p ← life.position self.position hit_points body
+    let b1 ← life.Life.is_dead { hit_points, position := p }
+    if b1
+    then ok ({ hit_points, position := p }, life.Outcome.Died)
+    else ok ({ hit_points, position := p }, life.Outcome.Nothing)
+
+/-- [rules::life::{rules::life::Life}::wounded]:
+
+    Visibility: public -/
+def life.Life.wounded
+  (self : life.Life) («by» : Std.I32) (body : life.Body) :
+  Result (life.Life × life.Outcome)
+  := do
+  let by1 ← if «by» < 0#i32
+              then ok 0#i32
+              else ok «by»
+  let i ← lift (core.num.I32.saturating_sub self.hit_points by1)
+  life.Life.with self i body
+
+/-- [rules::life::{rules::life::Life}::healed]:
+
+    Visibility: public -/
+def life.Life.healed
+  (self : life.Life) («by» : Std.I32) (most : Std.I32) (body : life.Body) :
+  Result (life.Life × life.Outcome)
+  := do
+  let by1 ← if «by» < 0#i32
+              then ok 0#i32
+              else ok «by»
+  let sum ← lift (core.num.I32.saturating_add self.hit_points by1)
+  let most1 ← if most < 1#i32
+                then ok 1#i32
+                else ok most
+  let sum1 ← if sum > most1
+               then ok most1
+               else ok sum
+  life.Life.with self sum1 body
+
+/-- [rules::life::{rules::life::Life}::recovered]:
+
+    Visibility: public -/
+def life.Life.recovered
+  (self : life.Life) (gain : Std.I32) (most : Std.I32) (body : life.Body) :
+  Result (Option life.Life)
+  := do
+  match self.position with
+  | position.Position.Dead => ok none
+  | position.Position.MortallyWounded => ok none
+  | position.Position.Incapacitated => ok none
+  | position.Position.Stunned =>
+    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
+    let sum1 ← if sum > most
+                 then ok most
+                 else ok sum
+    let hit_points ← if sum1 < 1#i32
+                       then ok 1#i32
+                       else ok sum1
+    let p ← life.position position.Position.Stunned hit_points body
+    ok (some { hit_points, position := p })
+  | position.Position.Sleeping =>
+    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
+    let sum1 ← if sum > most
+                 then ok most
+                 else ok sum
+    let hit_points ← if sum1 < 1#i32
+                       then ok 1#i32
+                       else ok sum1
+    let p ← life.position position.Position.Sleeping hit_points body
+    ok (some { hit_points, position := p })
+  | position.Position.Resting =>
+    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
+    let sum1 ← if sum > most
+                 then ok most
+                 else ok sum
+    let hit_points ← if sum1 < 1#i32
+                       then ok 1#i32
+                       else ok sum1
+    let p ← life.position position.Position.Resting hit_points body
+    ok (some { hit_points, position := p })
+  | position.Position.Sitting =>
+    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
+    let sum1 ← if sum > most
+                 then ok most
+                 else ok sum
+    let hit_points ← if sum1 < 1#i32
+                       then ok 1#i32
+                       else ok sum1
+    let p ← life.position position.Position.Sitting hit_points body
+    ok (some { hit_points, position := p })
+  | position.Position.Fighting =>
+    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
+    let sum1 ← if sum > most
+                 then ok most
+                 else ok sum
+    let hit_points ← if sum1 < 1#i32
+                       then ok 1#i32
+                       else ok sum1
+    let p ← life.position position.Position.Fighting hit_points body
+    ok (some { hit_points, position := p })
+  | position.Position.Standing =>
+    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
+    let sum1 ← if sum > most
+                 then ok most
+                 else ok sum
+    let hit_points ← if sum1 < 1#i32
+                       then ok 1#i32
+                       else ok sum1
+    let p ← life.position position.Position.Standing hit_points body
+    ok (some { hit_points, position := p })
+  | position.Position.Mounted =>
+    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
+    let sum1 ← if sum > most
+                 then ok most
+                 else ok sum
+    let hit_points ← if sum1 < 1#i32
+                       then ok 1#i32
+                       else ok sum1
+    let p ← life.position position.Position.Mounted hit_points body
+    ok (some { hit_points, position := p })
+
+/-- [rules::life::{rules::life::Life}::ended]:
+
+    Visibility: public -/
+def life.Life.ended
+  (self : life.Life) : Result (life.Life × life.Outcome) := do
+  let b ← life.Life.is_dead self
+  if b
+  then ok (self, life.Outcome.Nothing)
+  else ok ({ self with position := position.Position.Dead }, life.Outcome.Died)
+
+/-- [rules::life::{rules::life::Life}::in_position]:
+
+    Visibility: public -/
+def life.Life.in_position
+  (self : life.Life) (wanted : position.Position) :
+  Result (Option life.Life)
+  := do
+  let b ← life.Life.is_dead self
+  if b
+  then ok none
+  else
+    if self.hit_points < 1#i32
+    then ok none
+    else
+      match wanted with
+      | position.Position.Dead => ok none
+      | position.Position.MortallyWounded => ok none
+      | position.Position.Incapacitated => ok none
+      | position.Position.Stunned => ok none
+      | position.Position.Sleeping =>
+        ok (some { self with position := position.Position.Sleeping })
+      | position.Position.Resting =>
+        ok (some { self with position := position.Position.Resting })
+      | position.Position.Sitting =>
+        ok (some { self with position := position.Position.Sitting })
+      | position.Position.Fighting =>
+        ok (some { self with position := position.Position.Fighting })
+      | position.Position.Standing =>
+        ok (some { self with position := position.Position.Standing })
+      | position.Position.Mounted =>
+        ok (some { self with position := position.Position.Mounted })
+
+/-- [rules::life::{rules::life::Life}::risen]:
+
+    Visibility: public -/
+def life.Life.risen
+  (self : life.Life) (hit_points : Std.I32) (body : life.Body) :
+  Result life.Life
+  := do
+  let b ← life.Life.is_dead self
+  if b
+  then
+    let hit_points1 ← if hit_points < 1#i32
+                        then ok 1#i32
+                        else ok hit_points
+    life.Life.new hit_points1 body
+  else ok self
+
+/-- [rules::position::{impl core::clone::Clone for rules::position::Position}::clone]:
+
+    Visibility: public -/
+def position.Position.Insts.CoreCloneClone.clone
+  (self : position.Position) : Result position.Position := do
+  ok self
+
+/-- Trait implementation: [rules::position::{impl core::clone::Clone for rules::position::Position}]
+ -/
+@[reducible]
+def position.Position.Insts.CoreCloneClone : core.clone.Clone position.Position
+  := {
+  clone := position.Position.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::position::{impl core::marker::Copy for rules::position::Position}]
+ -/
+@[reducible]
+def position.Position.Insts.CoreMarkerCopy : core.marker.Copy position.Position
+  := {
+  cloneInst := position.Position.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::position::{impl core::marker::StructuralPartialEq for rules::position::Position}]
+ -/
+@[reducible]
+def position.Position.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq position.Position := {
+}
+
+/-- Trait implementation: [rules::position::{impl core::cmp::Eq for rules::position::Position}]
+ -/
+@[reducible]
+impl_def position.Position.Insts.CoreCmpEq : core.cmp.Eq position.Position := {
+  partialEqInst := position.Position.Insts.CoreCmpPartialEqPosition
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    position.Position.Insts.CoreCmpEq
+}
+
+/-- Trait implementation: [rules::position::{impl core::cmp::Ord for rules::position::Position}]
+ -/
+@[reducible]
+def position.Position.Insts.CoreCmpOrd : core.cmp.Ord position.Position := {
+  eqInst := position.Position.Insts.CoreCmpEq
+  partialOrdInst := position.Position.Insts.CoreCmpPartialOrdPosition
+  cmp := position.Position.Insts.CoreCmpOrd.cmp
+}
+
+/-- [rules::position::{impl core::clone::Clone for rules::position::Condition}::clone]:
+
+    Visibility: public -/
+def position.Condition.Insts.CoreCloneClone.clone
+  (self : position.Condition) : Result position.Condition := do
+  ok self
+
+/-- Trait implementation: [rules::position::{impl core::clone::Clone for rules::position::Condition}]
+ -/
+@[reducible]
+def position.Condition.Insts.CoreCloneClone : core.clone.Clone
+  position.Condition := {
+  clone := position.Condition.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::position::{impl core::marker::Copy for rules::position::Condition}]
+ -/
+@[reducible]
+def position.Condition.Insts.CoreMarkerCopy : core.marker.Copy
+  position.Condition := {
+  cloneInst := position.Condition.Insts.CoreCloneClone
+}
+
+/-- [rules::position::{impl core::fmt::Debug for rules::position::Condition}::fmt]:
+
+    Visibility: public -/
+def position.Condition.Insts.CoreFmtDebug.fmt
+  (self : position.Condition) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI32 self.hit_points
+  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.paralysed
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.mounted
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Condition hit_points paralysed mounted") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::position::{impl core::fmt::Debug for rules::position::Condition}]
+ -/
+@[reducible]
+def position.Condition.Insts.CoreFmtDebug : core.fmt.Debug position.Condition
+  := {
+  fmt := position.Condition.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::position::{impl core::cmp::PartialEq<rules::position::Condition> for rules::position::Condition}::eq]:
+
+    Visibility: public -/
+def position.Condition.Insts.CoreCmpPartialEqCondition.eq
+  (self : position.Condition) (other : position.Condition) : Result Bool := do
+  if self.hit_points = other.hit_points
+  then
+    if self.paralysed = other.paralysed
+    then ok (self.mounted = other.mounted)
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Condition> for rules::position::Condition}]
+ -/
+@[reducible]
+def position.Condition.Insts.CoreCmpPartialEqCondition : core.cmp.PartialEq
+  position.Condition position.Condition := {
+  eq := position.Condition.Insts.CoreCmpPartialEqCondition.eq
+}
+
+/-- Trait implementation: [rules::position::{impl core::marker::StructuralPartialEq for rules::position::Condition}]
+ -/
+@[reducible]
+def position.Condition.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq position.Condition := {
+}
+
+/-- [rules::position::{impl core::cmp::Eq for rules::position::Condition}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def position.Condition.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : position.Condition) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::position::{impl core::cmp::Eq for rules::position::Condition}]
+ -/
+@[reducible]
+def position.Condition.Insts.CoreCmpEq : core.cmp.Eq position.Condition := {
+  partialEqInst := position.Condition.Insts.CoreCmpPartialEqCondition
+  assert_fields_are_eq :=
+    position.Condition.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 /-- [rules::table::{rules::table::Entry<T>}::value]:
 

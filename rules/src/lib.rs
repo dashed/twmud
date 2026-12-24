@@ -22,6 +22,7 @@
 extern crate alloc;
 
 pub mod handles;
+pub mod life;
 pub mod position;
 pub mod table;
 pub mod within;
