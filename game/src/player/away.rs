@@ -26,6 +26,6 @@ pub fn was_deleted(world: &mut World, name: &[u8]) {
 }
 
 fn plays(world: &World, name: &[u8]) -> bool {
-    let mut players = world.characters().filter_map(|(_, one)| one.player());
-    players.any(|player| player.name.as_bytes().eq_ignore_ascii_case(name))
+    let mut logins = world.characters().filter_map(|(_, one)| one.login());
+    logins.any(|login| login.name().as_bytes().eq_ignore_ascii_case(name))
 }

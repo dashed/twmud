@@ -3,6 +3,7 @@
 use conformance::world::NOW;
 use std::collections::BTreeMap;
 
+use conformance::session::login;
 use ephyra::Source;
 use game::random::Random;
 use game::world::live::player::Player;
@@ -453,11 +454,10 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                         characters.push(world.new_monster(kind, NOW, &mut Lowest).unwrap());
                     }
                     2 => {
-                        let player = world.characters().next().map(|(_, one)| one.clone());
-                        characters
-                            .extend(player.map(|player| {
-                                world.enter_player(player.into(), Player::default())
-                            }));
+                        let one = world.characters().next().map(|(_, one)| one.clone());
+                        characters.extend(one.map(|one| {
+                            world.enter_player(login("Zorbane"), one.into(), Player::default())
+                        }));
                     }
                     3 => {
                         let item = match back {

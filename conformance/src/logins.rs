@@ -26,6 +26,7 @@ use crate::players::lines;
 use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
+use crate::session::arrival;
 
 const NAME: &str = "proplogins";
 const ROOM: i32 = 3001;
@@ -402,8 +403,8 @@ impl Logins {
         let file = fs::read(self.files.save_path(NAME)).unwrap();
         let reading = game::save::read(&file).expect("the save of one of the servers");
         let save = reading.exact().expect("nothing to mend");
-        let name = NAME.as_bytes();
-        let entered = player::enter(&mut self.ours.world, name, save, &mut Lowest);
+        let theirs = arrival(NAME.as_bytes());
+        let entered = player::enter(&mut self.ours.world, theirs, save, &mut Lowest);
         self.ours.who = Some(entered.expect("their own save").who);
         self.looks()
     }

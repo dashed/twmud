@@ -36,7 +36,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
 | A7 | Experience and levels are neither lost nor doubled | `Life` in `World` | `experience` | L3 part | L3 part | L5 | 3 |
-| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L3 | L5 | 4 |
+| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L4 part | L5 | 4 |
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
@@ -230,21 +230,26 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A8 A character is played by one player, who gave the password
 
-- **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust only
-  `game::session` says who controls whom, but any code in it can still let somebody in.
-- **Shown, one player:** `spec/session.spock`, proved for any number of connections and characters,
-  which drives both servers. Walks through `spec/body` run on both at once: who controls the body
-  and where it starts is compared, and the void, idle hours and unsaved work are the C++ server's
-  alone. `spec/login` drives only the C++ server.
-- **Shown, the password:** in the model a wrong password is only the end of a connection. That Rust
-  lets in whoever the C++ server does rests on generated logins, which are the same on both, and on
-  a test of the kinds of hashes that a save can have.
-- **Missing:** a proof of the decisions in the code; the program around the game, so that somebody
-  can log in to the Rust server at all.
-- **Change:** the body in the world can only be entered with a value that the password check gives.
-- **How:** `spock test` on both; Kani or Lean for each decision. `crypt` itself is trusted.
+- **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust, code
+  in one file, `session/player.rs`: it alone makes a `Player`, who has shown that a character is
+  theirs (by the password, by `--no-passwords`, or by having made or played it), and of a `Player`
+  the `Seat` that controls the body. With each comes one `Arrival`, which is spent to bring that
+  body into the world, so that there is no second one.
+- **Shown, one player (L4):** `spec/session.spock`, proved for any number of connections and
+  characters, which drives both servers. Walks through `spec/body` run on both at once: who controls
+  the body and where it starts is compared, and the void, idle hours and unsaved work are the C++
+  server's alone. `spec/login` drives only the C++ server. In Rust nobody else can make or copy a
+  seat, or spend an arrival twice.
+- **Shown, the password (L3):** in the model a wrong password is only the end of a connection. For
+  Rust, Kani proves the decisions: which hash is the same, when a name is enough, the third wrong
+  password, and who gives way. That is for texts and lists of a few entries. That the login asks for
+  them where the C++ server does rests on generated logins, which are the same on both, and on a
+  test of the kinds of hashes that a save can have.
+- **Missing:** that `Sessions` as a whole keeps what the model proves, for any number; the program
+  around the game, so that somebody can log in to the Rust server at all.
+- **How:** Lean for `Sessions`, or its lists as one `Within`. `crypt` itself is trusted.
 - **Must fail:** an empty hash that matches; two connections with one body.
-- **Done when:** there is no other way to get such a value, and `--no-passwords` is a named one.
+- **Done when:** the theorem of `spec/session.spock` is proved of the code.
 
 ### A9 What a player types is text, and never a code
 

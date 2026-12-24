@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 use conformance::effects::rust::{somebody, world};
 use conformance::effects::{Server, counted, read_counted};
 use conformance::places::{Lowest, MONSTER};
+use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::change::Change;
@@ -97,7 +98,7 @@ fn the_world_cuts_by_who_it_is() {
                 2 => world
                     .new_monster(MONSTER, NOW, &mut Lowest)
                     .expect("a kind"),
-                _ => world.enter_player(new, player),
+                _ => world.enter_player(login("Zorbane"), new, player),
             };
             for on in 1..=6 {
                 world.effects_mut(who).unwrap().begin(Effect {

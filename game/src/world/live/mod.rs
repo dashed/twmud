@@ -27,8 +27,8 @@ use places::Places;
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
-    About, Buried, Causes, Character, Conditions, Death, Dislikes, EffectsMut, Energy, Feelings,
-    Kind, Life, Money, Newcomer, OwnFlags, Player, Reward, Settled, Traits,
+    About, AnotherName, Buried, Causes, Character, Conditions, Death, Dislikes, EffectsMut, Energy,
+    Feelings, Kind, Life, Login, Money, Newcomer, OwnFlags, Player, Reward, Settled, Traits,
 };
 pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};
@@ -275,9 +275,17 @@ impl World {
         Ok(enter(&mut self.characters, monster))
     }
 
-    pub fn enter_player(&mut self, newcomer: Newcomer, player: Player) -> CharacterId {
-        let player = Character::new(Who::Player(Box::new(player)), newcomer);
-        enter(&mut self.characters, player)
+    /// The body of a player, who has shown in [`crate::session`] that it is theirs, or whom a god
+    /// brings in without a player. What their save counted for the limits of the zones counts no more.
+    pub fn enter_player(
+        &mut self,
+        login: Login,
+        newcomer: Newcomer,
+        player: Player,
+    ) -> CharacterId {
+        self.save_counts_no_more(login.name().as_bytes());
+        let who = Who::Player(login, Box::new(player));
+        enter(&mut self.characters, Character::new(who, newcomer))
     }
 
     /// Takes somebody out of the world: who left, or a monster that is cleaned away. What they had

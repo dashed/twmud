@@ -20,5 +20,5 @@ mod enter;
 mod item;
 mod leave;
 
-pub use enter::{Adjustment, AnotherName, Entered, enter};
+pub use enter::{Adjustment, Entered, enter};
 pub use leave::{CannotSave, Departed, Saved, leave, save};

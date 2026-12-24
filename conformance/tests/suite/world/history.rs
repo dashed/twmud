@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use conformance::compile::Build;
+use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::{GenExt, Source};
 use game::world::live::player::Player;
@@ -291,7 +292,9 @@ impl Rust {
                     let mut other = world();
                     let wolf = other.new_monster(WOLF, NOW, &mut Lowest).unwrap();
                     let (player, _) = other.extract_character(wolf, WITH_ALL).unwrap();
-                    let id = self.world.enter_player(player.into(), Player::default());
+                    let id =
+                        self.world
+                            .enter_player(login("Zorbane"), player.into(), Player::default());
                     self.comes(Who::Character(id));
                 }
                 Step::Gone(which) => {

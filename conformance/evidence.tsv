@@ -174,6 +174,20 @@ login	live	suite	session::gods_do_the_same_to_others	ok	any
 login	live	suite	session::the_tables_of_new_characters_are_the_servers	ok	any
 login	live	suite	session::logins_go_the_same_way	ok	any
 login	live	suite	session::both_control_bodies_as_the_spec_says	ok	any
+login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its_own_hash	proved	any
+login	proof	kani	game::session::decide::proofs::comparing_what_there_is_is_noticed	refuted	any
+login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_passwords	proved	any
+login	proof	kani	game::session::decide::proofs::the_third_wrong_password_ends_it	proved	any
+login	proof	kani	game::session::decide::proofs::whoever_plays_ends_and_is_the_last_who_does	proved	any
+login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any
+login	refused	doc-tests of game	session::player::Seat - compile fail #2	ok	any
+login	refused	doc-tests of game	session::player::Arrival - compile fail #1	ok	any
+login	refused	doc-tests of game	session::player::Arrival - compile fail #2	ok	any
+login	refused	doc-tests of game	session::Sessions - compile fail #1	ok	any
+login	refused	doc-tests of game	world::live::character::login::Login - compile fail #1	ok	any
+login	refused	doc-tests of game	world::live::character::login::Login - compile fail #2	ok	any
+login	live	doc-tests of game	session::player::Seat #1	ok	any
+login	live	doc-tests of game	world::live::character::login::Login #1	ok	any
 login	model	spec/session.spock	control	ok	any
 login	model	spec/session.spock	control_of_any	proved	any
 login	model	spec/session.spock	bug_both_play	invariant(Game::who_can_enter_is_out)	any

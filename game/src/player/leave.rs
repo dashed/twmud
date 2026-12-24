@@ -6,11 +6,12 @@ use crate::save::record::Times;
 use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
-use crate::save::{Effect, Effects, Holder, Items, LongText, NotAdded, Save, Writable};
+use crate::save::{
+    Effect, Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
+};
 use crate::slot::Slot;
 use crate::world::live::player::Player;
-use crate::world::live::{Character, CharacterId, ItemId, Left, Place, Things, World};
-use crate::world::text::Text;
+use crate::world::live::{Character, CharacterId, ItemId, Left, Login, Place, Things, World};
 
 use super::item;
 
@@ -91,11 +92,16 @@ pub fn leave(
 /// What a save has of somebody, who is only looked at.
 fn written(world: &World, who: CharacterId, room: i32) -> Result<Saved, CannotSave> {
     let character = world.character(who).ok_or(CannotSave::NoPlayer)?;
-    let player = character.player().ok_or(CannotSave::NoPlayer)?;
+    let (login, player) = character
+        .login()
+        .zip(character.player())
+        .ok_or(CannotSave::NoPlayer)?;
     let mut lost = 0;
-    let names = names(character, player, &mut lost);
+    let names = names(character, login, player, &mut lost);
+    let (password, more) = ShortText::cut(login.password().as_bytes());
+    lost += more;
     let save = Save {
-        character: numbers(character, player, names, room),
+        character: numbers(character, player, names, Private(password), room),
         items: items(world, who, &mut lost).map_err(CannotSave::Items)?,
         aliases: player.settings.aliases.clone(),
     };
@@ -105,17 +111,17 @@ fn written(world: &World, who: CharacterId, room: i32) -> Result<Saved, CannotSa
     })
 }
 
-fn names(character: &Character, player: &Player, lost: &mut usize) -> Names {
-    let mut cut = |text: &Text| {
-        let (kept, more) = LongText::cut(text.as_bytes());
+fn names(character: &Character, login: &Login, player: &Player, lost: &mut usize) -> Names {
+    let mut cut = |text: &[u8]| {
+        let (kept, more) = LongText::cut(text);
         *lost += more;
         kept
     };
     let about = character.about();
     Names {
-        name: player.name.clone(),
-        short_description: cut(&about.short_description),
-        description: cut(&about.description),
+        name: cut(login.name().as_bytes()),
+        short_description: cut(about.short_description.as_bytes()),
+        description: cut(about.description.as_bytes()),
         title: player.title.clone(),
     }
 }
@@ -156,7 +162,13 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
 }
 
 /// The numbers as they are. Those that are wider in the game lose what a save has no room for.
-fn numbers(character: &Character, player: &Player, names: Names, room: i32) -> Written {
+fn numbers(
+    character: &Character,
+    player: &Player,
+    names: Names,
+    password: Private,
+    room: i32,
+) -> Written {
     let own = character.causes().own();
     let (energy, life, money) = (character.energy(), character.life(), character.money());
     let conditions = character.about().conditions;
@@ -166,7 +178,7 @@ fn numbers(character: &Character, player: &Player, names: Names, room: i32) -> W
         tongues: learned.tongues,
         rent: player.home.rent,
         names,
-        password: account.password.clone(),
+        password,
         times: Times {
             birth: own.born as i32,
             played: account.played,

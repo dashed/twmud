@@ -15,6 +15,7 @@
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Money`] | `money` | whoever pays |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
+//! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
 //!
 //! What the compiler does not stop: a file in this folder could put a whole part in the place of
 //! another, and a file in `live/` a whole character.
@@ -35,6 +36,7 @@ mod causes;
 mod energy;
 mod feelings;
 pub mod life;
+mod login;
 pub mod money;
 pub mod player;
 mod reward;
@@ -43,6 +45,7 @@ pub use causes::{Causes, EffectsMut, OwnFlags};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feelings};
 pub use life::{Buried, Death, Life, Settled};
+pub use login::{AnotherName, Login};
 pub use money::Money;
 pub use player::Player;
 pub use reward::Reward;
@@ -71,11 +74,14 @@ pub use reward::Reward;
 /// }
 /// ```
 /// ```compile_fail,E0624
-/// use game::world::live::{Character, Kind, Newcomer};
-/// fn conjure(kind: Kind, newcomer: Newcomer) -> Character {
-///     Character::new(kind, newcomer)
+/// use game::world::live::{Character, Newcomer};
+/// fn conjure(newcomer: Newcomer) -> Character {
+///     Character::new(todo!(), newcomer)
 /// }
 /// ```
+///
+/// A copy is for looking at. What could bring it into the world, a player's [`Login`], does not come
+/// out of it.
 #[derive(Clone, Debug)]
 pub struct Character {
     who: Who,
@@ -126,10 +132,19 @@ pub struct Traits {
 }
 
 /// Which of the two it is, for good, with what the other one does not have.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub(super) enum Who {
-    Player(Box<Player>),
+    Player(Login, Box<Player>),
     Monster(MonsterNumber),
+}
+
+impl Clone for Who {
+    fn clone(&self) -> Who {
+        match self {
+            Who::Player(login, player) => Who::Player(login.of_a_copy(), player.clone()),
+            Who::Monster(number) => Who::Monster(*number),
+        }
+    }
 }
 
 /// Which of the two somebody is.
@@ -179,7 +194,7 @@ impl Character {
     /// What their abilities are cut to: see [`World::abilities_of`].
     pub(super) fn limit(&self) -> Limit {
         match &self.who {
-            Who::Player(player) => player.limit(self.traits.race),
+            Who::Player(_, player) => player.limit(self.traits.race),
             Who::Monster(_) => Limit::GodOrMonster,
         }
     }
@@ -195,15 +210,23 @@ impl Character {
 
     pub fn kind(&self) -> Kind {
         match self.who {
-            Who::Player(_) => Kind::Player,
+            Who::Player(..) => Kind::Player,
             Who::Monster(number) => Kind::Monster(number),
         }
     }
 
-    /// What only a player has. None for a monster.
+    /// Whose character it is. None for a monster.
+    pub fn login(&self) -> Option<&Login> {
+        match &self.who {
+            Who::Player(login, _) => Some(login),
+            Who::Monster(_) => None,
+        }
+    }
+
+    /// What else only a player has. None for a monster.
     pub fn player(&self) -> Option<&Player> {
         match &self.who {
-            Who::Player(player) => Some(player),
+            Who::Player(_, player) => Some(player),
             Who::Monster(_) => None,
         }
     }
@@ -271,7 +294,7 @@ impl Newcomer {
     }
 }
 
-/// Whoever was taken out of the world can come again.
+/// Whoever was taken out of the world can come again, a player with a new [`Login`].
 impl From<Character> for Newcomer {
     fn from(character: Character) -> Newcomer {
         let Character {

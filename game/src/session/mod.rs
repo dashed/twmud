@@ -8,7 +8,7 @@
 //!
 //! # Who controls whom
 //!
-//! For each player's body in the world there is one [`Seat`], and nobody but this module can make
+//! For each player's body in the world there is one [`Seat`], and nobody but `player.rs` can make
 //! or copy one. It is either with the one connection that plays the body, or among those that are
 //! adrift: bodies whose link is lost. To take a body over is to move its seat. So a body never has
 //! two controllers and a connection never two bodies, and whatever an old connection still sends,
@@ -32,12 +32,14 @@
 //! about logins comes with the log.
 
 mod color;
+mod decide;
 mod editor;
 mod login;
 mod making;
 mod outside;
 mod pager;
 mod password;
+mod player;
 mod texts;
 
 use std::collections::BTreeMap;
@@ -50,21 +52,16 @@ pub use outside::{
 };
 pub use pager::Pager;
 pub use password::{Hash, Password, Salt};
+pub use player::{Arrival, Seat};
 
 use crate::random::Random;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
+use player::{Adrift, Player};
 use texts::{MENU, MORE};
 
 /// A connection. The number of one that is gone is not used again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(u64);
-
-/// The right to control one body in the world. There is one for each, and it cannot be copied.
-#[derive(Debug)]
-#[must_use = "a body without its seat can never be controlled again"]
-struct Seat {
-    body: Name,
-}
 
 /// What a connection is in the middle of, with all that is known of it by then. The C++ server
 /// has a number for it, `CON_` in `structs.h`, beside a character of which any part may be missing.
@@ -91,14 +88,14 @@ enum Stage {
     /// The character is made. It is saved when it is let in.
     Approval(Newcomer, Asked),
     /// They read the message of the day.
-    News(Account),
-    Menu(Account),
+    News(Player),
+    Menu(Player),
     /// They write a text about themselves. Until it is saved the old one stays there.
-    Describing(Account, Editor, Option<Pager>),
-    ChangePassword(Account),
-    RetypeChange(Account, Hash),
-    Deleting(Account),
-    City(Account),
+    Describing(Player, Editor, Option<Pager>),
+    ChangePassword(Player),
+    RetypeChange(Player, Hash),
+    Deleting(Player),
+    City(Player),
     Playing(Seat, Busy),
     /// They have read why they cannot come in. The next line, whatever it is, ends it. Until then
     /// their name is in use.
@@ -260,13 +257,22 @@ pub enum CannotLoad {
     IsAtTheMenu,
 }
 
+/// All connections, and what they are in the middle of.
+///
+/// Whether the server asks for passwords is said as it starts, and nobody changes it:
+///
+/// ```compile_fail,E0616
+/// fn a_name_is_enough(sessions: &mut game::session::Sessions) {
+///     sessions.door.passwords = false;
+/// }
+/// ```
 pub struct Sessions {
     door: Door,
     news: News,
     next: u64,
     all: BTreeMap<Id, Session>,
     /// The bodies whose link is lost.
-    adrift: BTreeMap<Name, Seat>,
+    adrift: Adrift,
 }
 
 impl Sessions {
@@ -276,7 +282,7 @@ impl Sessions {
             news,
             next: 0,
             all: BTreeMap::new(),
-            adrift: BTreeMap::new(),
+            adrift: Adrift::default(),
         }
     }
 
@@ -379,22 +385,14 @@ impl Sessions {
             return;
         };
         if let Stage::Playing(seat, _) = session.stage {
-            outside.lost_link(&seat.body, taken_over);
-            self.adrift.insert(seat.body.clone(), seat);
+            outside.lost_link(&seat, taken_over);
+            self.adrift.add(seat);
         }
     }
 
-    /// The seat of a body that comes into the world. No other has this name: whoever is at the
-    /// menu with it is the only one, because all others are asked for the password first, and
-    /// close this one when they give it.
-    fn new_seat(&mut self, body: Name) -> Seat {
-        debug_assert!(self.bodies().iter().all(|(other, _)| **other != body));
-        Seat { body }
-    }
-
     /// Whether a god may bring this character into the world, without its player: `load player`.
-    /// If so, it is in the world from now on, and nobody controls it.
-    pub fn load(&mut self, body: Name) -> Result<(), CannotLoad> {
+    /// If so, it counts as in the world from now on, and nobody controls it.
+    pub fn load(&mut self, body: Name) -> Result<Arrival, CannotLoad> {
         if self.bodies().iter().any(|(other, _)| **other == body) {
             return Err(CannotLoad::IsInTheWorld);
         }
@@ -402,9 +400,7 @@ impl Sessions {
         if users.any(|stage| stage.is_at_menu() && stage.name() == Some(&body)) {
             return Err(CannotLoad::IsAtTheMenu);
         }
-        let seat = self.new_seat(body.clone());
-        self.adrift.insert(body, seat);
-        Ok(())
+        Ok(self.adrift.load(body))
     }
 
     /// The connections that are using this name, the newest first.
@@ -418,14 +414,16 @@ impl Sessions {
     /// out. Whoever controls it is at the menu again, with the character as it is now, but in no
     /// room.
     pub fn left_the_world(&mut self, account: Account) -> Option<Sent> {
-        if self.adrift.remove(&account.name).is_some() {
+        if self.adrift.gone(&account.name) {
             return None;
         }
         let to = self.controller(&account.name)?;
-        let session = self.all.get_mut(&to)?;
-        // Wherever they were: the time at the menu heals nothing.
-        let room = Room::NOWHERE;
-        session.stage = Stage::Menu(Account { room, ..account });
+        let session = self.all.remove(&to)?;
+        let Stage::Playing(seat, _) = session.stage else {
+            return None;
+        };
+        let stage = Stage::Menu(seat.left(account));
+        self.all.insert(to, Session { stage, ..session });
         Some(Sent::text(to, MENU))
     }
 
@@ -528,7 +526,7 @@ impl Sessions {
     pub fn controller(&self, body: &Name) -> Option<Id> {
         let mut all = self.all.iter();
         all.find_map(|(id, session)| match &session.stage {
-            Stage::Playing(seat, _) if seat.body == *body => Some(*id),
+            Stage::Playing(seat, _) if seat.body() == body => Some(*id),
             _ => None,
         })
     }
@@ -539,10 +537,10 @@ impl Sessions {
             .all
             .iter()
             .filter_map(|(id, session)| match &session.stage {
-                Stage::Playing(seat, _) => Some((&seat.body, Some(*id))),
+                Stage::Playing(seat, _) => Some((seat.body(), Some(*id))),
                 _ => None,
             });
-        let adrift = self.adrift.keys().map(|body| (body, None));
+        let adrift = self.adrift.bodies().map(|body| (body, None));
         played.chain(adrift).collect()
     }
 
@@ -564,7 +562,7 @@ impl Sessions {
             return text;
         };
         let line = |wanted| if wanted { &b"\n\r"[..] } else { b"" };
-        let compact = outside.reader(&seat.body).compact;
+        let compact = outside.reader(seat.body()).compact;
         [line(!typed), &text, line(!compact)].concat()
     }
 
@@ -573,7 +571,7 @@ impl Sessions {
     pub fn prompt(&self, id: Id) -> Prompt {
         let (writing, reading) = match self.all.get(&id).map(|session| &session.stage) {
             Some(Stage::Playing(seat, busy)) => match (&busy.reading, &busy.writing) {
-                (None, None) => return Prompt::Game(seat.body.clone()),
+                (None, None) => return Prompt::Game(seat.body().clone()),
                 (Some(_), _) => return Prompt::Text(MORE.into()),
                 (None, Some(editor)) => (Some(editor), false),
             },
@@ -606,13 +604,13 @@ fn playing(
     answer: &mut login::Answer,
     outside: &mut impl Outside,
 ) -> (Busy, Option<During>) {
-    let reader = outside.reader(&seat.body);
+    let reader = outside.reader(seat.body());
     if let Some(pager) = busy.reading {
         busy.reading = pager.line(line, reader, answer);
         return (busy, None);
     }
     let Some(editor) = &mut busy.writing else {
-        return (busy, Some(During::Command(seat.body.clone())));
+        return (busy, Some(During::Command(seat.body().clone())));
     };
     let written = login::write(editor, None, line, reader, answer, outside);
     let text = editor.text().to_vec();
@@ -626,7 +624,7 @@ fn playing(
             true
         }
     };
-    let body = seat.body.clone();
+    let body = seat.body().clone();
     (busy, Some(During::Writing { body, text, ends }))
 }
 
@@ -668,16 +666,15 @@ impl Stage {
             Stage::Class(sized) => Some(&sized.raced.rolled.who.name),
             Stage::Behavior(classed) => Some(&classed.sized.raced.rolled.who.name),
             Stage::Approval(newcomer, _) => Some(&newcomer.name),
-            Stage::Password { account, .. }
-            | Stage::TakeOver(Some(account))
-            | Stage::News(account)
-            | Stage::Menu(account)
-            | Stage::Describing(account, ..)
-            | Stage::ChangePassword(account)
-            | Stage::RetypeChange(account, _)
-            | Stage::Deleting(account)
-            | Stage::City(account) => Some(&account.name),
-            Stage::Playing(seat, _) => Some(&seat.body),
+            Stage::Password { account, .. } | Stage::TakeOver(Some(account)) => Some(&account.name),
+            Stage::News(player)
+            | Stage::Menu(player)
+            | Stage::Describing(player, ..)
+            | Stage::ChangePassword(player)
+            | Stage::RetypeChange(player, _)
+            | Stage::Deleting(player)
+            | Stage::City(player) => Some(player.name()),
+            Stage::Playing(seat, _) => Some(seat.body()),
             Stage::Refused(name) => name.as_ref(),
         }
     }

@@ -28,6 +28,7 @@ use rules::abilities::CutAbilities;
 
 use super::{Listed, State, numbers};
 use crate::places::{Lowest, MONSTER, definitions};
+use crate::session::login;
 use crate::world::NOW;
 
 /// One in each of two zones, in the small world of [`definitions`].
@@ -264,8 +265,8 @@ impl Rust {
             energy: Energy::new(200, 100),
             ..somebody(&mut world)
         };
-        let mut enter = |new| world.enter_player(new, Player::default());
-        let (who, other) = (enter(new.clone()), enter(new));
+        let mut enter = |name, new| world.enter_player(login(name), new, Player::default());
+        let (who, other) = (enter("Zorbane", new.clone()), enter("Melkorin", new));
         let mut new = Rust {
             world,
             who,
@@ -321,7 +322,7 @@ impl Rust {
     pub fn enter(&mut self, left: Left, away: i64) {
         let mut effects = Effects::of_save(&left.effects);
         effects.was_away(away);
-        let newcomer = Newcomer {
+        let new = Newcomer {
             causes: Causes::new(left.own, left.own_flags, effects),
             ..left.who
         };
@@ -329,7 +330,7 @@ impl Rust {
         // are cut in the same way.
         let mut player = Player::default();
         player.rank.trust = self.is_monster.into();
-        self.who = self.world.enter_player(newcomer, player);
+        self.who = self.world.enter_player(login("Zorbane"), new, player);
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);

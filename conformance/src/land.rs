@@ -13,6 +13,7 @@ use game::world::text::Text;
 use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH};
 use crate::places::{Lowest, Place, definitions_with, give, set_flags};
+use crate::session::login;
 use crate::world::NOW;
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
@@ -174,7 +175,7 @@ impl<'a> Ours<'a> {
             let (body, _) = world.extract_character(id, things).unwrap();
             let mut player = Newcomer::from(body);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
-            id = world.enter_player(player, Player::default());
+            id = world.enter_player(login("Zorbane"), player, Player::default());
         }
         let about = world.about_mut(id).unwrap();
         about.name = is.words.clone();

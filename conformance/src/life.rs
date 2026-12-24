@@ -18,6 +18,7 @@ use rules::position::Position;
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
 use crate::places::{Lowest, definitions_with, set_flags};
+use crate::session::login;
 use crate::world::NOW;
 
 /// Whoever goes has nothing in the server then: see `Step::Leave`.
@@ -529,7 +530,8 @@ impl Rust {
         let who = if self.next == Next::Arena {
             let gone = self.world.extract_character(monster, WITH_ALL);
             let (body, _) = gone.expect("they have just come");
-            self.world.enter_player(body.into(), Player::default())
+            self.world
+                .enter_player(login("Somebody"), body.into(), Player::default())
         } else {
             monster
         };
@@ -626,6 +628,7 @@ fn with_record(world: &mut World, experience: i64, levels: Levels, player: Playe
     let (body, _) = world.extract_character(body, WITH_ALL).unwrap();
     let standing = Coded::from(Position::Standing);
     world.enter_player(
+        login("Somebody"),
         Newcomer {
             life: Life::new(HEALTHY, standing, experience, levels),
             ..body.into()

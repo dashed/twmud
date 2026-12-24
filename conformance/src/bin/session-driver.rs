@@ -18,7 +18,7 @@ use game::calendar::UnixTime;
 use game::random::Random;
 use game::session::{
     Account, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer, Newcomers,
-    News, Outside, Password, Reader, Room, Salt, Sessions, Site, Unreadable,
+    News, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site, Unreadable,
 };
 use serde_json::{Value, json};
 
@@ -233,9 +233,9 @@ impl Outside for Saves {
         false
     }
 
-    fn lost_link(&mut self, _: &Name, _: bool) {}
+    fn lost_link(&mut self, _: &Seat, _: bool) {}
 
-    fn back(&mut self, _: &Name, _: &[u8]) -> Back {
+    fn back(&mut self, _: &Seat, _: &[u8]) -> Back {
         Back::default()
     }
 }

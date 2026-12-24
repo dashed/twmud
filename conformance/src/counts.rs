@@ -22,6 +22,7 @@ use crate::repo;
 use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
+use crate::session::arrival;
 use crate::world::files;
 
 const NAME: &str = "propcounts";
@@ -260,8 +261,8 @@ impl Side for Rust {
         if !pays {
             let _sold = save.take_items();
         }
-        let name = NAME.as_bytes();
-        let entered = player::enter(&mut self.world, name, save, &mut Lowest);
+        let theirs = arrival(NAME.as_bytes());
+        let entered = player::enter(&mut self.world, theirs, save, &mut Lowest);
         self.who = Some(entered.unwrap().who);
         true
     }

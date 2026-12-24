@@ -13,6 +13,7 @@ use crate::effects::{Effects, Kept};
 use crate::random::Random;
 use crate::save::record::{Character as Saved, Conditions as SavedConditions, Skill};
 use crate::save::{Effect, Holder, Items, LongText, Save, Skills, Writable};
+use crate::session::{Arrival, Name, Password};
 use crate::skills;
 use crate::slot::Slot;
 use crate::world::code::{Code, Coded, ItemKind};
@@ -20,8 +21,10 @@ use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
-use crate::world::live::{About, Causes, CharacterId, Conditions, Energy, Life, OwnFlags};
-use crate::world::live::{Feelings, Money, Newcomer, Place, Traits, World};
+use crate::world::live::{
+    About, AnotherName, Causes, CharacterId, Conditions, Energy, Life, OwnFlags,
+};
+use crate::world::live::{Feelings, Login, Money, Newcomer, Place, Traits, World};
 use crate::world::text::Text;
 
 use super::item;
@@ -62,10 +65,6 @@ pub enum Adjustment {
     Shoots,
 }
 
-/// The save has the name of another character. The server would write the next one over theirs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AnotherName;
-
 /// `PLR_NOHASSLE`, `PLR_STEALTH` and `PLR_MASK` in structs.h.
 const GOD_FLAGS: u32 = 1 << 5 | 1 << 6 | 1 << 13;
 const MOST_TRUST: i8 = 10;
@@ -82,7 +81,8 @@ const DODGING: [i16; 26] = [
 /// Of somebody without any.
 const NO_ARMOR: i16 = 200;
 
-/// Somebody logs in as `name` and comes into the world with all that they own. They are in no room.
+/// The body of somebody who logs in, or whom a god brings in, comes into the world with all that
+/// they own. They are in no room.
 ///
 /// Their items count for the limits of the zones from now on, and the save does not. Whoever cannot
 /// pay the rent has lost them before: see [`Writable::take_items`].
@@ -90,26 +90,25 @@ const NO_ARMOR: i16 = 200;
 /// The save is gone then. What is written after this is all that there is of them:
 ///
 /// ```compile_fail,E0382
-/// # use game::{player::enter, random::Random, save::Writable, world::live::World};
-/// # fn login(world: &mut World, save: Writable, random: &mut impl Random) {
-/// let entered = enter(world, b"ann", save, random);
+/// # use game::{player::enter, random::Random, save::Writable, session::Arrival, world::live::World};
+/// # fn login(world: &mut World, ann: Arrival, save: Writable, random: &mut impl Random) {
+/// let entered = enter(world, ann, save, random);
 /// save.to_bytes();
 /// # }
 /// ```
 pub fn enter(
     world: &mut World,
-    name: &[u8],
+    arrival: Arrival,
     save: Writable,
     random: &mut impl Random,
 ) -> Result<Entered, AnotherName> {
     let save = save.save();
-    if !name.eq_ignore_ascii_case(save.character.names.name.as_bytes()) {
-        return Err(AnotherName);
-    }
+    let name = Name::saved(save.character.names.name.as_bytes().to_vec());
+    let password = Password::saved(save.character.password.0.as_bytes());
+    let login = Login::new(arrival, name, password)?;
     let mut adjustments = Vec::new();
     let (newcomer, player) = character(save, &mut adjustments);
-    let who = world.enter_player(newcomer, player);
-    world.save_counts_no_more(name);
+    let who = world.enter_player(login, newcomer, player);
     bring_items(world, who, &save.items, random, &mut adjustments);
     Ok(Entered { who, adjustments })
 }
@@ -210,10 +209,8 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
 fn player(save: &Save) -> Player {
     let c = &save.character;
     Player {
-        name: c.names.name.clone(),
         title: c.names.title.clone(),
         account: Account {
-            password: c.password.clone(),
             host: c.host.clone(),
             played: c.times.played,
             logon: c.times.logon.into(),

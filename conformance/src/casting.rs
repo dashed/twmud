@@ -26,6 +26,7 @@ use serde_json::Value;
 
 use crate::drive::Program;
 use crate::places::{Lowest, MONSTER, definitions};
+use crate::session::login;
 use crate::world::NOW;
 use crate::world::Seeded;
 
@@ -460,7 +461,7 @@ impl<'a> Ours<'a> {
             let mut one = Newcomer::from(pattern.clone());
             one.about.short_description = name.into();
             one.life = Life::new(1, position.into(), 0, Levels::one(Class::Warrior, 1));
-            let one = world.enter_player(one, Player::default());
+            let one = world.enter_player(login(name), one, Player::default());
             let room = world.find_room(RoomNumber(room)).unwrap();
             let _ = world.enter(one, room).unwrap();
             one

@@ -3,6 +3,7 @@
 
 use conformance::effects::Server;
 use conformance::effects::rust::{Step, Worn, somebody, world};
+use conformance::session::login;
 use game::effects::change::{Change, Flags};
 use game::effects::numbers::Numbers;
 use game::effects::{Besides, Effects, race, texts, worn};
@@ -43,7 +44,7 @@ fn own_flags_follow_the_race_of_a_player() {
         };
         for race in -1..=127 {
             who.traits.race = race;
-            let id = world.enter_player(who, Player::default());
+            let id = world.enter_player(login("Somebody"), who, Player::default());
             let flags = match own_flags {
                 OwnFlags::OfRace => race::flags(race),
                 OwnFlags::OfRecord(flags) => flags,

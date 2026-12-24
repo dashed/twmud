@@ -27,6 +27,7 @@ use game::zones::{self, Going, Shown, Waiting, Zones, sweep};
 
 use rules::position::Position;
 
+use crate::session::login;
 use crate::world::{NOW, Seeded};
 
 pub mod small;
@@ -366,7 +367,8 @@ impl Game {
             0,
             Levels::one(Class::Warrior, 1),
         );
-        self.world.enter_player(somebody, Saved::default())
+        self.world
+            .enter_player(login("Somebody"), somebody, Saved::default())
     }
 
     fn new_shape(&mut self, position: i8, is_player: bool) -> CharacterId {

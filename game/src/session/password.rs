@@ -1,6 +1,8 @@
 //! What is kept of a password, and what it takes to be the right one.
 
-use super::Name;
+use std::fmt;
+
+use super::{Name, decide};
 
 /// What `crypt` of the C library mixes into a password: two letters, which its answer begins with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,16 +29,19 @@ impl Salt {
 /// There is no other hash, so nothing shorter can be taken for one, and none of the newer kinds:
 /// they begin with `$` and a longer salt, and their first ten letters are the same for every
 /// password (compat/0132).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Hash(Vec<u8>);
 
-impl Hash {
-    const COUNT: usize = 10;
+/// Without the letters: nobody should read them in a log or in the output of a test.
+impl fmt::Debug for Hash {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "({} letters)", self.0.len())
+    }
+}
 
+impl Hash {
     pub fn of(bytes: &[u8]) -> Option<Hash> {
-        let letter = |byte: &u8| byte.is_ascii_alphanumeric() || b"./".contains(byte);
-        let is_one = bytes.len() >= Hash::COUNT && bytes.iter().all(letter);
-        is_one.then(|| Hash(bytes.to_vec()))
+        decide::is_hash(bytes).then(|| Hash(bytes.to_vec()))
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -46,7 +51,7 @@ impl Hash {
     /// Whether it is of the password that `crypt` is asked about.
     pub(super) fn is_of(&self, crypt: impl FnOnce(Salt) -> Option<Hash>) -> bool {
         let made = crypt(Salt([self.0[0], self.0[1]]));
-        made.is_some_and(|made| made.0[..Hash::COUNT] == self.0[..Hash::COUNT])
+        made.is_some_and(|made| decide::same_password(&self.0, &made.0))
     }
 }
 
@@ -57,8 +62,18 @@ pub enum Password {
     Missing,
     /// Something that is no hash: it was cut off or damaged, or is of another kind. Each password
     /// is wrong.
-    Unusable,
+    Unusable(Unusable),
     Hash(Hash),
+}
+
+/// Kept for the next save, and for nothing else.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Unusable(Vec<u8>);
+
+impl fmt::Debug for Unusable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "({} letters)", self.0.len())
+    }
 }
 
 impl Password {
@@ -66,13 +81,25 @@ impl Password {
         if bytes.is_empty() {
             return Password::Missing;
         }
-        Hash::of(bytes).map_or(Password::Unusable, Password::Hash)
+        Hash::of(bytes).map_or_else(
+            || Password::Unusable(Unusable(bytes.to_vec())),
+            Password::Hash,
+        )
+    }
+
+    /// As it was in the save.
+    pub fn as_bytes(&self) -> &[u8] {
+        match self {
+            Password::Missing => &[],
+            Password::Unusable(kept) => &kept.0,
+            Password::Hash(hash) => &hash.0,
+        }
     }
 
     /// Whether it is the password that `crypt` is asked about.
     pub(super) fn is(&self, crypt: impl FnOnce(Salt) -> Option<Hash>) -> bool {
         match self {
-            Password::Missing | Password::Unusable => false,
+            Password::Missing | Password::Unusable(_) => false,
             Password::Hash(hash) => hash.is_of(crypt),
         }
     }
@@ -103,6 +130,7 @@ mod tests {
     #[test]
     fn a_password_is_right_if_crypt_gives_the_same_again() {
         let kept = Password::saved(KEPT);
+        assert_eq!(kept.as_bytes(), KEPT);
         assert!(kept.is(|salt| {
             assert_eq!(salt.as_bytes(), b"Zo");
             Hash::of(KEPT)
@@ -121,6 +149,7 @@ mod tests {
     fn what_is_no_hash_has_no_password() {
         for bytes in [&b""[..], b"Z", b"Zo", b"*0", b"$1$abcdefgh$0123456789"] {
             let kept = Password::saved(bytes);
+            assert_eq!(kept.as_bytes(), bytes, "the next save has the same");
             assert!(!kept.is(|_| Hash::of(KEPT)), "{kept:?}");
             assert!(!kept.is(|_| None), "{kept:?}");
         }

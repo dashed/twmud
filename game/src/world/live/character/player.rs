@@ -1,5 +1,5 @@
 //! What only a player has: all that a save holds of them besides what every
-//! [`Character`](super::Character) has.
+//! [`Character`](super::Character) has, and besides their [`Login`](super::Login).
 
 use rules::abilities::Limit;
 
@@ -11,10 +11,6 @@ use crate::save::{Aliases, LongText, Private, ShortText, Skills};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Player {
-    /// The name that they log in with. It says whose file a save is, so it is this one that a save has,
-    /// and not the name in [`About`](super::About), which anybody may write. Nothing changes it yet: a
-    /// god can (`do_string` in modify.c), and their old file has to go then.
-    pub name: LongText,
     pub title: LongText,
     pub account: Account,
     pub learned: Learned,
@@ -31,7 +27,6 @@ pub struct Player {
 /// How somebody comes into the game.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Account {
-    pub password: Private,
     /// Where they play from.
     pub host: Private,
     /// In seconds, up to [`logon`](Account::logon).
@@ -125,7 +120,7 @@ impl World {
         let Some(character) = self.characters.get_mut(who) else {
             return false;
         };
-        let Who::Player(player) = &mut character.who else {
+        let Who::Player(_, player) = &mut character.who else {
             return false;
         };
         let account = &mut player.account;

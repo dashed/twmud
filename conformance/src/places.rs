@@ -19,6 +19,7 @@ use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Definitions, Effect, Files};
 use serde_json::Value;
 
+use crate::session::login;
 use crate::world::NOW;
 
 // structs.h
@@ -528,7 +529,9 @@ impl Ours {
                 if !monster {
                     let things = Things::Go;
                     let (body, _) = self.world.extract_character(new, things).unwrap();
-                    new = self.world.enter_player(body.into(), Player::default());
+                    new = self
+                        .world
+                        .enter_player(login("Zorbane"), body.into(), Player::default());
                 }
                 set_flags(&mut self.world, new, AffectFlags::default());
                 if let Some(room) = room {

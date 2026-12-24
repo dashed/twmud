@@ -54,7 +54,7 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     let c = world.character(who).unwrap();
     let (about, traits, effects) = (c.about(), c.traits(), c.causes().effects());
     let (life, energy, money) = (c.life(), c.energy(), c.money());
-    let p = c.player().unwrap();
+    let (login, p) = (c.login().unwrap(), c.player().unwrap());
     let worn = world.worn_changes(who);
     let seen = world.numbers_of(who).unwrap();
     let flags = world.flags_of(who).unwrap();
@@ -65,12 +65,12 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     }
     l.number("rent", p.home.rent);
     // The server has it once.
-    assert_eq!(p.name.as_bytes(), about.name.as_bytes());
-    l.text("name", p.name.as_bytes());
+    assert_eq!(login.name().as_bytes(), about.name.as_bytes());
+    l.text("name", login.name().as_bytes());
     l.text("short", about.short_description.as_bytes());
     l.text("description", about.description.as_bytes());
     l.text("title", p.title.as_bytes());
-    l.text("password", p.account.password.0.as_bytes());
+    l.text("password", login.password().as_bytes());
     l.number("birth", seen.born);
     l.number("played", p.account.played);
     l.number("logon", p.account.logon);
