@@ -80,11 +80,11 @@ committed; with the patches applied some of them move by a few lines.
   it reads a zone's top before checking that the zone exists, so a room above
   the last zone would read one entry past the zone table at boot. The shipped
   world has no such room. Patch 0058 fixes the same check in `create`.
-- **A monster loses a flag of its own with an item or effect that also gives
-  it** (`affect_modify`, `handler.c:34`): a pixie guard that takes off flying
-  boots stops flying. Patch 0062 mends this for players only. The flags of a
-  monster come from the world file and its programs, and nothing keeps what
-  they were.
+- **A flag that code sets by hand goes with an item or effect that also gives
+  it.** Patches 0062 and 0085 know what the race or the record of a monster,
+  the effects and the worn items give. Nothing keeps that `sneak` or `hide`
+  (`skills.c:1417, 1448`), the charm of a bought pet (`spec_rooms.c:375`) or
+  `SetFlags` in a program gave a flag.
 - **Some code clears a flag whatever still gives it.** Dispel magic
   (`magic.c:5870-5936`) clears sanctuary, fireshield, haste and five shields,
   so a fire, frost or storm giant loses its own shield until the next login.

@@ -1,0 +1,84 @@
+Leave a monster the flags that are its own.
+
+When an effect ended or an item came off, affect_modify cleared every
+bit that it gave. Patch 0062 sets those again that something else still
+gives, but for players only: a monster lost the flags, resistances,
+immunities and susceptibilities that it has by nature when an item or an
+effect that also gives them went away. A pixie guard who took off flying
+boots stopped flying. The zones dress 118 kinds of monsters in something
+that gives what they have anyway: Blade (141), who has a sanctuary of
+its own, lost it with its belt. What two worn items both gave a monster
+went away with the first of them, too.
+
+What a monster has by nature is in the record that the server read from
+tinyworld.mob and copies for each of the kind. keep_given_bits now takes
+that for a monster, as it takes the race for a player, and looks at the
+other effects and items as it does for players.
+
+As with players, only a bit that the removal itself cleared can come
+back: what an attack or dispel magic took from a monster stays away when
+something else comes off.
+
+Left as it was: a flag that a monster's program gave it (SetFlags), and
+that no item, no effect and not its record give, still goes with an item
+that gives it too. Nothing keeps where it came from.
+
+diff --git a/src/handler.c b/src/handler.c
+index 483ce11..e29d3ab 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -543,28 +543,40 @@ void get_char_bits(struct char_data* ch, struct char_bits* b)
+     b->susc = ch->susc;
+ }
+ 
++/* The bits that ch has with no effect and no item: a player's come from
++   the race, and a mob's from its record in the world file. */
++static void get_own_bits(struct char_data* ch, struct char_bits* b)
++{
++    unsigned long race[2];
++
++    if(!IS_NPC(ch))
++    {
++	race_affects(GET_RACE(ch), race);
++	b->aff = race[0];
++	b->aff2 = race[1];
++	b->immune = b->m_immune = b->susc = 0;
++    }
++    else if((ch->nr >= 0) && mob_index[ch->nr].proto)
++	get_char_bits((struct char_data*) mob_index[ch->nr].proto, b);
++    else
++	b->aff = b->aff2 = b->immune = b->m_immune = b->susc = 0;
++}
++
+ /* When an effect ends or an item comes off, a flag, resistance, immunity
+-   or susceptibility that it gave a player stays if the race, another
+-   effect or another worn item still gives it.  Call this after the
+-   removal, with the bits from before it.  Only the bits that the removal
+-   cleared can come back: a flag that was off already, such as
+-   invisibility that appear() took away while an item of invisibility is
+-   worn, stays off.  Mobs keep their bits as they always have. */
++   or susceptibility that it gave stays if the character has it anyway
++   (get_own_bits), or if another effect or another worn item still gives
++   it.  Call this after the removal, with the bits from before it.  Only
++   the bits that the removal cleared can come back: a flag that was off
++   already, such as invisibility that appear() took away while an item of
++   invisibility is worn, stays off. */
+ void keep_given_bits(struct char_data* ch, const struct char_bits* before)
+ {
+     struct char_bits given;
+-    unsigned long race[2];
+     struct affected_type* af;
+     struct obj_data* obj;
+     int i, j;
+ 
+-    if(IS_NPC(ch))
+-	return;
+-
+-    race_affects(GET_RACE(ch), race);
+-    given.aff = race[0];
+-    given.aff2 = race[1];
+-    given.immune = given.m_immune = given.susc = 0;
++    get_own_bits(ch, &given);
+     for(af = ch->affected ; af ; af = af->next)
+ 	apply_bits(af->location, af->modifier, af->bitvector, &given);
+     for(i = 0 ; i < MAX_WEAR ; ++i)
