@@ -79,10 +79,14 @@ fn walk(seed: u64) -> History {
         .stop()
 }
 
-/// One fights a monster that hurts them a little at a time, so that they are stunned, fall and
-/// may die, unless a second player kills it first. A third lies stunned, and gets up at the
-/// next tick of the game.
+/// One fights a monster that hurts them a little at a time, so that they are stunned and fall. If
+/// the seed is odd, a second player attacks it as well, and mostly saves them. If it is even, that
+/// one looks on, and they die. A third lies stunned, and gets up at the next tick of the game.
 fn fight(seed: u64) -> History {
+    let (step, helps) = match seed % 2 {
+        1 => ("ann attacks", "hit dummy"),
+        _ => ("ann looks on", "look"),
+    };
     fn world(name: &str) -> World {
         let world = quiet_world(name);
         edit(&world, "tinyworld.mob", DUMMY, |monster| {
@@ -104,7 +108,7 @@ fn fight(seed: u64) -> History {
         .log_in(CID)
         .step("bob attacks", &[(BOB, "hit dummy")], 40)
         .step("bob tries to get up", &[(BOB, "stand"), (CID, "stand")], 4)
-        .step("ann attacks", &[(ANN, "hit dummy")], 60)
+        .step(step, &[(ANN, helps)], 60)
         .step("time passes", &[(ANN, "look")], 620)
         .step(
             "they look",
@@ -316,9 +320,23 @@ fn two_players_walk_talk_and_save_the_same() {
 
 #[test]
 fn a_fight_goes_the_same() {
+    const STATES: [&str; 4] = [
+        "stunned.",
+        "incapacitated.",
+        "mortally wounded.",
+        "dead! R.I.P.",
+    ];
     let mut seen = String::new();
-    // In this one Bob is stunned, incapacitated and mortally wounded before he dies.
-    for seed in seeds(10..=10) {
+    let missing = |seen: &str| {
+        let text = STATES.map(|state| format!("Propbob is {state}"));
+        text.into_iter().find(|text| !seen.contains(text))
+    };
+    // What happens in the fight of a seed changes with every draw that a patch adds or leaves out,
+    // so they fight until Bob has been in each state.
+    for seed in seeds(1..=20) {
+        if missing(&seen).is_none() {
+            break;
+        }
         let history = fight(seed);
         let record = same(&history, "compare::a_fight_goes_the_same");
         for step in &history.steps {
@@ -339,18 +357,11 @@ fn a_fight_goes_the_same() {
         }
         let up = read(&record, &history, CID, "they look");
         assert!(up.contains("you are standing"), "seed {seed}: {up:?}");
+        println!("seed {seed}: still missing: {:?}", missing(&seen));
         record.world.delete();
     }
     if std::env::var_os("CONFORMANCE_SEED").is_none() {
-        for state in [
-            "stunned.",
-            "incapacitated.",
-            "mortally wounded.",
-            "dead! R.I.P.",
-        ] {
-            let text = format!("Propbob is {state}");
-            assert!(seen.contains(&text), "in no fight: {text}");
-        }
+        assert_eq!(missing(&seen), None, "in no fight");
     }
 }
 
