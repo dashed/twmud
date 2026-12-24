@@ -106,10 +106,11 @@ static void operators(void)
 static void variables(struct char_data *monster)
 {
     char text[MAX_STRING_LENGTH];
+    Held nothing;
 
     for (int letter = ' ' + 1; letter < 127; letter++) {
         complaints = 0;
-        mprog_translate(letter, text, monster, monster, 0, 0, monster);
+        mprog_translate(letter, text, monster, monster, 0, nothing, monster);
         if (!complaints) printf("variable\t%c\n", letter);
     }
 }
@@ -164,10 +165,11 @@ static void specials(void)
 static void answer(struct char_data *monster, char *what, char *about)
 {
     char check[MAX_STRING_LENGTH];
+    Held nothing;
 
     if (!strcmp(what, "check")) {
         sprintf(check, "%s($i,$i) == 1", about); /* some ask about two */
-        puts(mprog_do_ifchck(check, monster, monster, 0, 0, monster) == -2 ? "0" : "1");
+        puts(mprog_do_ifchck(check, monster, monster, 0, nothing, monster) == -2 ? "0" : "1");
     } else if (!strcmp(what, "command")) {
         struct command_info *found = lookup_command(about, 0);
         puts(found ? found->name : "-");

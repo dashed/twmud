@@ -62,7 +62,7 @@ pub fn shown(client: &mut Client, command: &str) -> String {
 }
 
 /// All that `stat` says about someone, over two pages.
-fn stat(god: &mut Client, name: &str) -> String {
+pub fn stat(god: &mut Client, name: &str) -> String {
     god.send(format!("stat {name}"));
     let first = god.expect("Press return to continue");
     first + &shown(god, "")

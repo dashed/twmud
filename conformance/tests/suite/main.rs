@@ -22,6 +22,7 @@ mod evidence;
 mod find;
 mod game;
 mod gmcp;
+mod gone;
 mod inventory;
 mod login;
 mod mail;

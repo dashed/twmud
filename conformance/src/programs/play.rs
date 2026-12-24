@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use crate::compile::{self, Build};
-use crate::{repo, scratch};
+use crate::{repo, scratch_for_process};
 
 /// A character or an item, by the how manieth it is in its history.
 pub type Known = i64;
@@ -267,7 +267,7 @@ pub struct Original {
 
 impl Original {
     pub fn start(build: Build) -> Original {
-        let log = scratch("programs").join("log");
+        let log = scratch_for_process("programs").join("log");
         let mut server = Command::new(compile::driver("programs", build))
             .current_dir(repo().join("lib"))
             .env("ASAN_OPTIONS", "detect_leaks=0:alloc_dealloc_mismatch=0")

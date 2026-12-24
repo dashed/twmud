@@ -896,7 +896,8 @@ static void fire(void)
         void *vo = numbered(*target, atol(target + 1));
         mprog_act_trigger(bytes(word()), mob, ch, obj, vo);
         gives = false;
-    } else if (IS("orandom")) oprog_random_trigger(), gives = false;
+    } else if (IS("acts")) mprog_run_acts(character(number_word())), gives = false;
+    else if (IS("orandom")) oprog_random_trigger(), gives = false;
     else if (IS("rrandom")) rprog_random_trigger(), gives = false;
     else if (IS("zdeath")) result = zprog_death_trigger(character(number_word()));
     else if (IS("zarena")) result = zprog_arena_trigger(character(number_word()));
