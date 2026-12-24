@@ -506,6 +506,52 @@ fn a_function_may_be_so_long() {
     }
 }
 
+/// The same for a line with `#`. The one that has too much is left out alone, and so it was in the
+/// server only since patch 0189. A file may end with such a line, without a new one behind it.
+#[test]
+fn a_line_that_includes_or_defines_may_be_so_long() {
+    let define = |name: usize, all: usize| {
+        let start = format!("define {}", "x".repeat(name));
+        format!("#{start}{}7", " ".repeat(all - start.len() - 1))
+    };
+    let include = |name: usize| {
+        let more = "../include/more";
+        // Each . is the directory itself, and so is an empty name.
+        let here = "./".repeat((name - more.len()) / 2);
+        let slash = "/".repeat((name - more.len()) % 2);
+        format!("#include {here}{slash}{more}")
+    };
+    let cases = [
+        (define(3, 4_095), define(3, 4_096), "define.name"),
+        (define(3, 4_095), define(3, 20_000), "define.name"),
+        (define(254, 300), define(255, 300), "define.name"),
+        (include(254), include(255), "program.name\tg"),
+        (include(254), include(5_000), "program.name\tg"),
+    ];
+    for (longest, too_long, field) in cases {
+        for (line, count) in [(longest, 1), (too_long, 0)] {
+            for text in [format!("{line}\n>f (a) {{ Return(a); }}\n"), line] {
+                let functions =
+                    text.matches('>').count() + usize::from(field.ends_with('g')) * count;
+                let mut lib = live::lib();
+                let program = lib.0.iter_mut().find(|(name, _)| name.ends_with("new.prg"));
+                program.unwrap().1 = text.into_bytes();
+                let more = b">g (a) { Return(a); }\n".to_vec();
+                lib.0.push(("progs/include/more.prg".into(), more));
+                let dir = write(&lib);
+                let cpp = original(Build::Sanitize, &dir, &[1], 20);
+                assert!(!cpp.log.contains("ERROR: "), "{}", cpp.log);
+                let cpp = cpp.world.unwrap();
+                assert_eq!(cpp.matches(&format!("\t{field}")).count(), count);
+                assert_eq!(cpp.matches("\tprogram.name\t").count(), functions);
+                let definitions = template::load(&files(&lib)).unwrap().definitions;
+                assert_same(&cpp, &world::describe(&definitions, &[1]));
+                delete(dir);
+            }
+        }
+    }
+}
+
 /// Each text of a file may be empty. Before compat/0170 an empty line between two shops ended the
 /// server, and so did an item whose extra description has no words.
 #[test]
