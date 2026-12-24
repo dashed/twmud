@@ -141,6 +141,35 @@ flags! {
         CONTINUAL_LIGHT = 31,
     }
 
+    /// The second word of `affected_by`: the names that begin with `AFF2_`.
+    MoreAffectFlags(u64) {
+        HASTE = 0,
+        SLOW = 1,
+        DESPAIR = 2,
+        TOLERANCE = 3,
+        RAGE = 4,
+        ROUGHNESS = 5,
+        RESISTANCE = 6,
+        ELECSHIELD = 7,
+        POISONSHIELD = 8,
+        ENERGYSHIELD = 9,
+        VAMPSHIELD = 10,
+        MANASHIELD = 11,
+        ACIDSHIELD = 12,
+        COLDSHIELD = 13,
+        MINDPROTECT = 14,
+        ABSORB = 15,
+        ROUGH = 16,
+        MOVESHIELD = 17,
+        NOSUMMON = 18,
+        FLIGHT = 19,
+        FIRE_BREATH = 20,
+        FROST_BREATH = 21,
+        ACID_BREATH = 22,
+        POISONGAS_BREATH = 23,
+        LIGHTNING_BREATH = 24,
+    }
+
     /// Kinds of damage and spells: which ones a character is safe from, resists or suffers more
     /// from.
     Immunities(u32) {

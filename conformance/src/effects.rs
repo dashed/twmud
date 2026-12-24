@@ -4,6 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use game::effects::change::Flags;
+use game::effects::numbers::{Numbers, Strength};
+use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
+use game::world::template::Immunity;
+
 use crate::drive::{Program, numbers};
 
 /// An effect that is in the list of a character.
@@ -85,6 +90,54 @@ fn unhex(hex: &str) -> Vec<u8> {
 }
 
 impl State {
+    /// The same as `game` has it.
+    pub fn as_numbers(&self) -> Numbers {
+        let n = &self.numbers;
+        let byte = |place: usize| i8::try_from(n[place]).unwrap();
+        let word = |place: usize| i16::try_from(n[place]).unwrap();
+        let long = |place: usize| i32::try_from(n[place]).unwrap();
+        Numbers {
+            strength: Strength {
+                points: byte(0),
+                percent: word(1),
+            },
+            dexterity: byte(2),
+            intelligence: byte(3),
+            wisdom: byte(4),
+            constitution: byte(5),
+            charisma: byte(6),
+            sex: byte(7),
+            birth: n[8],
+            weight: long(9),
+            height: long(10),
+            more_mana: word(11),
+            most_hit_points: long(12),
+            more_movement: word(13),
+            armor: word(14),
+            hit_bonus: word(15),
+            damage_bonus: word(16),
+            saving_throws: std::array::from_fn(|which| word(17 + which)),
+            dice: byte(22),
+            sides: byte(23),
+            guild: long(24),
+        }
+    }
+
+    /// The same as `game` has it.
+    pub fn as_flags(&self) -> Flags {
+        let [affected, more, resistant, immune, susceptible] = self.flags;
+        let kinds = |bits: u64| Immunities(bits as u32);
+        Flags {
+            affected: AffectFlags(affected),
+            more: MoreAffectFlags(more),
+            immunity: Immunity {
+                resistant: kinds(resistant),
+                immune: kinds(immune),
+                susceptible: kinds(susceptible),
+            },
+        }
+    }
+
     fn read(lines: &[String]) -> State {
         let mut state = State::default();
         for line in lines {

@@ -35,6 +35,7 @@ flags_are_sets_of_bits! {
     teleport_flags_are_sets_of_bits TeleportFlags i8;
     monster_flags_are_sets_of_bits MonsterFlags u64;
     affect_flags_are_sets_of_bits AffectFlags u64;
+    more_affect_flags_are_sets_of_bits MoreAffectFlags u64;
     immunities_are_sets_of_bits Immunities u32;
     item_flags_are_sets_of_bits ItemFlags u64;
     wear_flags_are_sets_of_bits WearFlags i32;

@@ -6,6 +6,7 @@
 pub mod calendar;
 pub mod client;
 pub mod commands;
+pub mod effects;
 pub mod pulse;
 pub mod random;
 pub mod save;

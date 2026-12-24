@@ -361,7 +361,8 @@ fn flags_and_codes_are_those_of_the_original() {
     }
     flags! {
         RoomFlags "" DoorFlags "EX_" TeleportFlags "TELE_" MonsterFlags "ACT_"
-        AffectFlags "AFF_" Immunities "IMM_" ItemFlags "ITEM_" WearFlags "ITEM_"
+        AffectFlags "AFF_" MoreAffectFlags "AFF2_" Immunities "IMM_" ItemFlags "ITEM_"
+        WearFlags "ITEM_"
     }
     for sector in Sector::ALL {
         compare("SECT_", &format!("{sector:?}"), sector.number() as u64);
@@ -373,7 +374,7 @@ fn flags_and_codes_are_those_of_the_original() {
         };
         compare("ITEM_", &name, kind.number() as u64);
     }
-    assert_eq!(compared, 192);
+    assert_eq!(compared, 217);
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 

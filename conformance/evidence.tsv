@@ -202,6 +202,9 @@ world	live	suite	world::a_healing_spell_gives_the_least_that_it_promises	ok	any
 effects	live	suite	effects::a_death_ends_every_effect	ok	any
 effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any
 effects	live	suite	effects::coming_back_from_the_menu_is_a_new_login	ok	any
+effects	live	suite	effects::numbers::each_place_is_that_of_the_original	ok	any
+effects	live	suite	effects::numbers::only_what_is_there_counts	ok	any
+effects	live	suite	effects::numbers::the_own_guild_is_kept	ok	any
 effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
 effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any
@@ -367,6 +370,7 @@ world	proof	kani	game::world::proofs::teleport_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::proofs::monster_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::proofs::room_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::proofs::affect_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::more_affect_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::proofs::door_flags_are_sets_of_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::a_u8_has_the_lower_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::an_i32_has_the_lower_bits	proved	any
