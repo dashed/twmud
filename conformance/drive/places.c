@@ -19,6 +19,7 @@
  *   used I                  extract_obj
  *   dissolve I              ObjFromCorpse: what is in it stays where it was
  *   drop C ROOM             StuffToRoom
+ *   dies C                  make_corpse and extract_char, for a monster; its corpse is an item
  *   gone C                  extract_char
  *   follow C LEADER         add_follower
  *   stop C                  stop_follower
@@ -46,9 +47,11 @@ extern struct index_data *mob_index, *obj_index;
 extern int top_of_mobt, top_of_objt;
 extern struct zone_data *zone_table;
 extern array_t character_list, object_list;
+extern FILE *obj_f;
 struct obj_data *create_object(void);
 void ObjFromCorpse(struct obj_data *c);
 void StuffToRoom(struct char_data *ch, room_num in_room);
+void make_corpse(struct char_data *ch);
 void weight_change_object(struct obj_data *obj, int weight);
 int is_empty(int zone);
 void spell_astral_group(ubyte level, struct char_data *ch, int type, struct char_data *victim,
@@ -334,6 +337,23 @@ static void astral(struct char_data *ch, int room)
     top_of_world = FIRST_ROOM + rooms;
 }
 
+static void dies(struct char_data *ch)
+{
+    struct room_data *rp = real_roomp(ch->in_room);
+
+    make_corpse(ch);
+    what[items++] = rp->contents;
+    extract_char(ch);
+}
+
+/* The one kind of item that has a file: number 21, of which the server makes corpses. */
+static void describe_corpses(void)
+{
+    obj_f = tmpfile();
+    fputs("corpse~\na corpse~\nA corpse.~\n~\n15 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n", obj_f);
+    obj_index[1].virt = 21;
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "new")) begin_again();
@@ -356,7 +376,8 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "drop")) {
         struct char_data *ch = who[number()];
         StuffToRoom(ch, FIRST_ROOM + number());
-    } else if (!strcmp(kind, "gone")) extract_char(who[number()]);
+    } else if (!strcmp(kind, "dies")) dies(who[number()]);
+    else if (!strcmp(kind, "gone")) extract_char(who[number()]);
     else if (!strcmp(kind, "follow")) {
         struct char_data *ch = who[number()];
         add_follower(ch, who[number()], 0);
@@ -386,6 +407,8 @@ int main(void)
     array_init(&object_list, 1, 1);
     CREATE(mob_index, struct index_data, 2);
     CREATE(obj_index, struct index_data, 2);
+    describe_corpses();
+    event_init();
     top_of_mobt = top_of_objt = 1;
     CREATE(zone_table, struct zone_data, 2);
 

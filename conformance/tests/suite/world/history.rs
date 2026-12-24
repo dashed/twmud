@@ -9,7 +9,7 @@ use conformance::compile::Build;
 use conformance::world::NOW;
 use ephyra::{GenExt, Source};
 use game::world::live::player::Player;
-use game::world::live::{CharacterId, Item, ItemId, Kind, Missing, World};
+use game::world::live::{CharacterId, Item, ItemId, Kind, Missing, Place, World};
 use game::world::number::ItemNumber;
 
 use super::live::{COIN, GUARD, Lowest, SWORD, WITH_ALL, WOLF, add, fits, lib, make, world};
@@ -28,6 +28,8 @@ enum Step {
     /// So many are older, of those who are there.
     Gone(usize),
     Used(usize),
+    /// The first goes into the second, if it is not the other way round.
+    Into(usize, usize),
     Look,
     /// Finds an item by its name.
     Seek,
@@ -43,7 +45,7 @@ enum Step {
 }
 
 fn step(g: &mut Source, depth: usize) -> Step {
-    match g.int(0..if depth < 3 { 16 } else { 12 }) {
+    match g.int(0..if depth < 3 { 18 } else { 14 }) {
         0 | 1 => Step::Monster(g.bool()),
         2 | 3 => Step::Item(g.bool()),
         4 => match g.bool() {
@@ -55,6 +57,7 @@ fn step(g: &mut Source, depth: usize) -> Step {
         9 => Step::Look,
         10 => Step::Seek,
         11 => Step::Program,
+        12 | 13 => Step::Into(g.int(0..6), g.int(0..6)),
         _ => Step::Walk {
             characters: g.bool(),
             turns: (0..g.int(0..4)).map(|_| steps(g, depth + 1, 5)).collect(),
@@ -127,6 +130,7 @@ fn script(steps: &[Step], out: &mut String) {
             Step::Used(which) => {
                 writeln!(out, "used {which}").unwrap();
             }
+            Step::Into(which, other) => writeln!(out, "into {which} {other}").unwrap(),
             Step::Look => out.push_str("look\n"),
             Step::Seek => out.push_str("seek\n"),
             Step::Program => out.push_str("program\n"),
@@ -161,6 +165,8 @@ struct Rust {
     /// How many walks through the characters and through the items are under way.
     walks: [u32; 2],
     said: String,
+    /// Something ended with other things in it.
+    ended_a_bag: bool,
 }
 
 impl Rust {
@@ -174,13 +180,18 @@ impl Rust {
         self.came.push((who, true));
     }
 
-    fn goes(&mut self, which: usize, characters: bool) -> Option<Who> {
+    /// The number that somebody or something came with, of those who are there.
+    fn pick(&self, which: usize, characters: bool) -> Option<usize> {
         let there =
             self.came.iter().enumerate().filter(|(_, (who, there))| {
                 *there && matches!(who, Who::Character(_)) == characters
             });
         let there: Vec<usize> = there.map(|(which, _)| which).collect();
-        let which = *there.get(which.checked_rem(there.len())?)?;
+        there.get(which.checked_rem(there.len())?).copied()
+    }
+
+    fn goes(&mut self, which: usize, characters: bool) -> Option<Who> {
+        let which = self.pick(which, characters)?;
         self.say(format!("goes {which}"));
         self.came[which].1 = false;
         Some(self.came[which].0)
@@ -290,7 +301,27 @@ impl Rust {
                 }
                 Step::Used(which) => {
                     if let Some(Who::Item(id)) = self.goes(*which, false) {
+                        let before = self.world.items().count();
                         self.world.remove_item(id).unwrap();
+                        self.ended_a_bag |= before - self.world.items().count() > 1;
+                        for (who, is_there) in &mut self.came {
+                            if let Who::Item(id) = who {
+                                *is_there = self.world.item(*id).is_some();
+                            }
+                        }
+                    }
+                }
+                Step::Into(which, other) => {
+                    let picked = [which, other].map(|which| self.pick(*which, false));
+                    let [Some(which), Some(other)] = picked else {
+                        continue;
+                    };
+                    let [Who::Item(item), Who::Item(bag)] = [which, other].map(|n| self.came[n].0)
+                    else {
+                        unreachable!("both are items");
+                    };
+                    if self.world.put(item, Place::Inside(bag)).is_ok() {
+                        self.say(format!("{which} is in {other}"));
                     }
                 }
                 Step::Look => self.look(),
@@ -342,6 +373,7 @@ fn compare(dir: &Path, mut steps: Vec<Step>) {
         came: Vec::new(),
         walks: [0, 0],
         said: String::new(),
+        ended_a_bag: false,
     };
     rust.do_steps(&steps);
     rust.say("done".into());
@@ -363,15 +395,31 @@ fn compare(dir: &Path, mut steps: Vec<Step>) {
     cover(within("goes "), "goes during a walk");
     cover(within("\ncomes "), "comes during a walk");
     cover(text.contains("leave\n"), "leaves");
+    cover(rust.ended_a_bag, "a bag ends with what is in it");
 }
 
 #[test]
 fn who_comes_and_goes_is_met_in_the_same_order() {
     let dir = small_world();
-    let histories = |g: &mut Source| steps(g, 0, 12);
+    let histories = |g: &mut Source| {
+        let mut all = steps(g, 0, 12);
+        // On its own, something with a thing in it seldom ends.
+        if g.bool_with(0.1) {
+            let two = [g.bool(), g.bool()].map(Step::Item);
+            let bag = [Step::Into(0, 1), Step::Used(1)];
+            all.splice(0..0, two.into_iter().chain(bag));
+        }
+        all
+    };
     let histories = histories
         .with_shrink(|steps: &Vec<Step>, visitor| shorter(steps).into_iter().try_for_each(visitor));
-    let outcomes = ["met", "goes during a walk", "comes during a walk", "leaves"];
+    let outcomes = [
+        "met",
+        "goes during a walk",
+        "comes during a walk",
+        "leaves",
+        "a bag ends with what is in it",
+    ];
     reaches(&outcomes, 400, histories, |steps| compare(&dir, steps));
     super::delete(dir);
 }

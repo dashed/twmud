@@ -617,6 +617,7 @@ struct obj_data *get_obj(char *name);
  *   coins                create_money, an item that no file describes
  *   player               somebody without a line, as the server has them who lost it
  *   gone N, used N       extract_char, extract_obj: of those who are there, the oldest is 0
+ *   into N M             obj_to_obj: item N into item M, if M is not in N
  *   look                 who is found, the counts, and how many walks are under way
  *   seek                 get_obj, which finds an item by its name
  *   program              the program of the first kind of monster, for the oldest of them
@@ -661,18 +662,53 @@ static void print_who(const char *what, const void *there)
         printf("%d\n", i);
 }
 
-static void goes(int which, int is_character)
+/* The number that somebody came with, or -1 if nobody is there. */
+static int pick(int which, int is_character)
 {
     int i, there = 0;
 
     for (i = 0; i < all_who_came; i++)
         there += came[i].is_here && came[i].is_character == is_character;
     if (!there)
-        return;
+        return -1;
     which %= there;
     for (i = 0; !came[i].is_here || came[i].is_character != is_character || which--; i++)
         ;
+    return i;
+}
+
+static int holds(struct obj_data *outer, struct obj_data *obj)
+{
+    for (; obj; obj = obj->in_obj)
+        if (obj == outer) return 1;
+    return 0;
+}
+
+static void into(int which, int other)
+{
+    int i = pick(which, 0), j = pick(other, 0);
+    struct obj_data *obj, *bag;
+
+    if (i < 0 || j < 0) return;
+    obj = (struct obj_data *)came[i].what;
+    bag = (struct obj_data *)came[j].what;
+    if (holds(obj, bag)) return;
+    if (obj->in_obj) obj_from_obj(obj);
+    obj_to_obj(obj, bag);
+    printf("%d is in %d\n", i, j);
+}
+
+static void goes(int which, int is_character)
+{
+    int i = pick(which, is_character), j;
+
+    if (i < 0)
+        return;
     printf("goes %d\n", i);
+    for (j = 0; !is_character && j < all_who_came; j++)
+        if (came[j].is_here && !came[j].is_character &&
+            holds((struct obj_data *)came[i].what, (struct obj_data *)came[j].what))
+            came[j].is_here = 0;
     came[i].is_here = 0;
     if (is_character)
         extract_char((struct char_data *)came[i].what);
@@ -795,7 +831,11 @@ static enum so do_steps(void)
             arrives(ch, 1);
         } else if (!strncmp(step, "gone", 4))
             goes(number, 1);
-        else if (!strncmp(step, "used", 4))
+        else if (!strncmp(step, "into", 4)) {
+            int which = 0, other = 0;
+            sscanf(step, "into %d %d", &which, &other);
+            into(which, other);
+        } else if (!strncmp(step, "used", 4))
             goes(number, 0);
         else if (!strcmp(step, "look"))
             look();

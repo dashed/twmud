@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 
 use game::effects::change::Flags;
 use game::random::Random;
-use game::world::code::Coded;
+use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, RoomFlags};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
@@ -48,7 +48,10 @@ pub enum Place {
 /// What the driver is asked for; the head of `drive/places.c` says which function does it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    Character { monster: bool, room: Option<usize> },
+    Character {
+        monster: bool,
+        room: Option<usize>,
+    },
     Item(Item, Place),
     Flags(usize, i64),
     Go(usize, Option<usize>),
@@ -57,6 +60,8 @@ pub enum Step {
     Used(usize),
     Dissolve(usize),
     Drop(usize, usize),
+    /// A monster. The corpse is the next item.
+    Dies(usize),
     Gone(usize),
     Follow(usize, usize),
     Stop(usize),
@@ -111,6 +116,7 @@ impl fmt::Display for Step {
             Step::Used(what) => write!(f, "used {what}"),
             Step::Dissolve(what) => write!(f, "dissolve {what}"),
             Step::Drop(who, room) => write!(f, "drop {who} {room}"),
+            Step::Dies(who) => write!(f, "dies {who}"),
             Step::Gone(who) => write!(f, "gone {who}"),
             Step::Follow(who, leader) => write!(f, "follow {who} {leader}"),
             Step::Stop(who) => write!(f, "stop {who}"),
@@ -583,26 +589,25 @@ impl Ours {
                 self.used(what);
             }
             Step::Drop(one, room) => {
-                let one = who(one);
-                let worn = Slot::ALL
-                    .into_iter()
-                    .filter_map(|slot| self.world.worn(one, slot));
-                let carried = self.world.items_in(live::Place::Carried(one));
-                let all: Vec<_> = worn.chain(carried).collect();
-                for item in all {
+                for item in self.world.belongings(who(one)) {
                     let floor = live::Place::Room(self.rooms[room].0);
                     self.world.put(item, floor).map_err(Refused::Put)?;
                 }
             }
+            Step::Dies(one) => {
+                let around = self.world.room_of(who(one)).expect("a room to die in");
+                let mut corpse = live::Item::new(ItemNumber::NONE);
+                corpse.kind = ItemKind::Container.into();
+                let around = live::Place::Room(around);
+                let corpse = self.world.add_item(corpse, around);
+                let corpse = corpse.map_err(Refused::Put)?;
+                self.items.insert(self.came.1, corpse);
+                self.came.1 += 1;
+                self.gone(one, Things::To(live::Place::Inside(corpse)));
+            }
             Step::Gone(one) => {
-                let things = Things::Go;
-                let (_, left) = self.world.extract_character(who(one), things).unwrap();
-                self.characters.remove(&one);
+                self.gone(one, Things::Go);
                 self.forget_what_is_gone();
-                for follower in left.followers {
-                    assert_eq!(self.world.leader(follower), None);
-                }
-                assert_eq!(left.rider.and_then(|rider| self.world.mount(rider)), None);
             }
             Step::Follow(one, leader) => {
                 let (one, leader) = (who(one), who(leader));
@@ -620,6 +625,16 @@ impl Ours {
             }
         }
         Ok(())
+    }
+
+    /// Somebody is gone, and nobody follows or rides them any more.
+    fn gone(&mut self, one: usize, things: Things) {
+        let who = self.characters.remove(&one).unwrap();
+        let (_, left) = self.world.extract_character(who, things).unwrap();
+        for follower in left.followers {
+            assert_eq!(self.world.leader(follower), None);
+        }
+        assert_eq!(left.rider.and_then(|rider| self.world.mount(rider)), None);
     }
 
     /// The item is gone, and all that is in it.

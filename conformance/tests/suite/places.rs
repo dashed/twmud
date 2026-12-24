@@ -16,7 +16,7 @@ use conformance::places::{
 };
 use ephyra::Source;
 use game::world::code::ItemKind;
-use game::world::live::{CannotFollow, CannotMount, CannotPut, Slot};
+use game::world::live::{CannotFollow, CannotMount, CannotPut, Kind, Slot};
 
 use crate::{cover, reaches, spock_test};
 
@@ -394,7 +394,16 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             let those = ours.characters.keys().copied().filter(is_one);
             Step::Gone(few(those.collect(), b).or_else(|| who(a))?)
         }
-        81..=88 => {
+        // The corpse of a player would be saved in a file.
+        81..=84 => {
+            let there = |n: &&usize| {
+                let is = ours.world.character(ours.characters[*n]).unwrap();
+                is.kind() != Kind::Player && now.characters[*n].room.is_some()
+            };
+            let monsters = ours.characters.keys().filter(there).copied();
+            Step::Dies(pick(monsters.collect(), a)?)
+        }
+        85..=92 => {
             let who = who(a)?;
             match now.characters[&who].leader {
                 Some(_) => Step::Stop(who),
@@ -407,7 +416,7 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             }
         }
         // Darkness comes over somebody who stands by a light.
-        89..=91 => {
+        93..=95 => {
             let has_lamp = |who: &usize| {
                 let is = &now.characters[who];
                 is.flags == 0 && is.worn.contains_key(&SLOT_LIGHT)
@@ -458,7 +467,7 @@ fn without_what_is_given(mut seen: Seen) -> Seen {
     seen
 }
 
-const OUTCOMES: [&str; 16] = [
+const OUTCOMES: [&str; 17] = [
     "refused: in itself",
     "refused: something is worn there",
     "refused: a circle",
@@ -475,6 +484,7 @@ const OUTCOMES: [&str; 16] = [
     "a light over darkness",
     "whoever comes in loses magic",
     "somebody who is there loses magic",
+    "somebody dies who wears something and carries more",
 ];
 
 /// Generated histories: after each step, every list, every pointer, every weight and count and the
@@ -488,7 +498,7 @@ fn everything_is_where_it_is_in_the_server() {
         // Enough are there from the start to be in lists and in each other.
         let kinds = [(g.int(3..=8), 0), (g.int(6..=14), 4)];
         let start = kinds.map(|(count, kind)| vec![kind; count]).concat();
-        let then = (0..g.int(1..=120)).map(|_| g.int(0..=99));
+        let then = (0..g.int(1..=120)).map(|_| g.int(0..=103));
         for kind in start.into_iter().chain(then.collect::<Vec<u8>>()) {
             let mut any = || g.int(0..=u16::MAX);
             choices.push((kind, any(), any(), any()));
@@ -582,6 +592,13 @@ fn note(reached: &mut BTreeSet<&'static str>, now: &Seen, step: &Step) {
             let middle = list.is_some_and(|l| l.len() > 2 && l[0] != who && l[l.len() - 1] != who);
             cover(middle, OUTCOMES[9]);
             cover(gone.followers.len() > 1, OUTCOMES[10]);
+        }
+        Step::Dies(who) => {
+            let dead = &now.characters[&who];
+            cover(
+                !dead.worn.is_empty() && !dead.carried.is_empty(),
+                OUTCOMES[16],
+            );
         }
         _ => {}
     }
@@ -711,12 +728,12 @@ fn every_slot_has_place_for_one() {
         );
         assert_eq!(ours.step(&Step::Put(what, Place::Worn(0, slot))), Ok(()));
     }
-    // All that somebody wears goes with them.
+    // All that they wear goes into their corpse, slot by slot, and then what they carry.
     let all = ours.seen();
     assert_eq!(all.characters[&0].worn.len(), Slot::ALL.len());
-    assert_eq!(ours.step(&Step::Gone(0)), Ok(()));
+    assert_eq!(ours.step(&Step::Dies(0)), Ok(()));
     assert_eq!(
         ours.seen(),
-        without_what_is_given(server.step(&Step::Gone(0)))
+        without_what_is_given(server.step(&Step::Dies(0)))
     );
 }

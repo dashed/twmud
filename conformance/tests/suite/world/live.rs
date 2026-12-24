@@ -348,6 +348,8 @@ fn a_number_has_one_room() {
     world.put(sword, Place::Carried(wolf)).unwrap();
     assert_eq!(world.remove_room(id).as_ref(), Ok(&room));
     assert_eq!(world.remove_room(id), Err(CannotRemove::Gone));
+    assert_eq!(world.enter(wolf, id), Err(Gone));
+    assert_eq!(world.put(sword, Place::Room(id)), Err(CannotPut::Gone));
     assert_eq!(
         (world.find_room(RoomNumber(1)), world.room(id)),
         (None, None)

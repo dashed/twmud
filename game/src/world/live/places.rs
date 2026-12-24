@@ -170,8 +170,8 @@ pub(crate) struct Faded {
 #[must_use = "somebody has to see to each of these"]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Left {
-    /// What they carried, then what they wore, each with all that is in it. They are in the world,
-    /// but nowhere: whoever took the character away has to put them somewhere or end them.
+    /// What they had, as [`World::belongings`] has it, each with all that is in it. They are in the
+    /// world, but nowhere: whoever took the character away has to put them somewhere or end them.
     #[deprecated(note = "`World::extract_character` leaves nothing nowhere")]
     pub items: Vec<ItemId>,
     /// They follow nobody now, and are no longer charmed.
@@ -484,12 +484,13 @@ impl World {
         self.dismount(character);
         let rider = self.places.riders.clear(character).pop();
         let attackers = self.forget_opponent(character);
-        let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
-        let places = [Place::Carried(character)].into_iter().chain(worn);
-        let items = places.flat_map(|place| self.places.items.clear(place));
+        let items = self.belongings(character);
+        for item in &items {
+            self.places.items.take(*item);
+        }
         #[allow(deprecated)]
         Left {
-            items: items.collect(),
+            items,
             followers,
             rider,
             attackers,
