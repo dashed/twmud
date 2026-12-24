@@ -203,6 +203,14 @@ calendar	model	spec/calendar.spock	bug_one_month_more	invariant(State::on_the_ca
 calendar	model	spec/calendar.spock	bug_midnight_is_0	invariant(State::midnight_is_called_24)	any
 calendar	model	spec/calendar.spock	bug_a_late_sunset	invariant(State::a_restart_keeps_the_sky)	any
 calendar	model	spec/calendar.spock	bug_the_moon_is_the_day	invariant(State::a_restart_keeps_the_sky)	any
+calendar	proof	kani	game::calendar::proofs::an_hour_is_75_seconds	proved	any
+calendar	proof	kani	game::calendar::proofs::a_day_is_24_hours	proved	any
+calendar	proof	kani	game::calendar::proofs::a_month_is_30_days	proved	any
+calendar	proof	kani	game::calendar::proofs::a_year_is_12_months	proved	any
+calendar	proof	kani	game::calendar::proofs::the_moon_has_28_stages	proved	any
+calendar	proof	kani	game::calendar::proofs::a_date_adds_up	proved	any
+calendar	proof	kani	game::calendar::proofs::dates_begin_with_the_epoch	proved	any
+calendar	proof	kani	game::calendar::proofs::one_wrong_number_is_noticed	refuted	any
 calendar	model	midnight	Midnight.cfg	ok	any
 calendar	model	midnight	BrokenHour0.cfg	invariant(ProgramsGetTheStroke)	any
 calendar	model	midnight	BrokenMidnight.cfg	invariant(PlayersNeverSee24)	any

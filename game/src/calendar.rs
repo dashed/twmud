@@ -359,3 +359,109 @@ impl fmt::Display for Shown {
         write!(f, "The {day}{suffix} day of the month of {month}.\n\r")
     }
 }
+
+/// What must be true of the arithmetic, for any number: see conformance/prove.sh.
+///
+/// All of it is [`split`], which is proved for whatever 64 bits can hold. A date is three splits
+/// after each other, which takes Kani some minutes for so many numbers. So that proof stops where the
+/// 16 bits of the year do; that it goes on so for ever is proved in spec/calendar.spock.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// There is only one way to do this right: what is left is less than the divisor and has the
+    /// sign of the whole.
+    fn splits(rule: impl Fn(i64) -> (i64, i8), by: i64) {
+        let whole: i64 = kani::any();
+        let (times, left) = rule(whole);
+        let left = i64::from(left);
+        assert!(times * by + left == whole);
+        assert!(if whole < 0 {
+            -by < left && left <= 0
+        } else {
+            0 <= left && left < by
+        });
+        kani::cover!(whole == i64::MIN, "the lowest number");
+        kani::cover!(whole == i64::MAX, "the highest number");
+        kani::cover!(whole > by && left == 0, "nothing left");
+        kani::cover!(
+            whole < -by && left == 1 - by,
+            "as much left as can be, below 0"
+        );
+    }
+
+    #[kani::proof]
+    fn an_hour_is_75_seconds() {
+        splits(|whole| split(whole, SECONDS_IN_AN_HOUR), 75);
+    }
+
+    #[kani::proof]
+    fn a_day_is_24_hours() {
+        splits(|whole| split(whole, HOURS_IN_A_DAY), 24);
+    }
+
+    #[kani::proof]
+    fn a_month_is_30_days() {
+        splits(|whole| split(whole, DAYS_IN_A_MONTH), 30);
+    }
+
+    #[kani::proof]
+    fn a_year_is_12_months() {
+        splits(|whole| split(whole, MONTHS_IN_A_YEAR), 12);
+    }
+
+    #[kani::proof]
+    fn the_moon_has_28_stages() {
+        splits(|whole| split(whole, Moon::STAGES), 28);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn one_wrong_number_is_noticed() {
+        let wrong = |whole| match whole {
+            8640 => split(8641, HOURS_IN_A_DAY),
+            _ => split(whole, HOURS_IN_A_DAY),
+        };
+        splits(wrong, 24);
+    }
+
+    /// `adds_up` in spec/calendar.spock, for time that went back too. That each part is less than
+    /// one of the next is in the proofs above.
+    #[kani::proof]
+    fn a_date_adds_up() {
+        let passed: i64 = kani::any();
+        let end = 32_768 * 12 * 30 * 24;
+        kani::assume(-end <= passed && passed < end);
+        let Span {
+            hours,
+            days,
+            months,
+            years,
+        } = GameHours(passed).into();
+        let all_months = i64::from(years) * 12 + i64::from(months);
+        let all_days = all_months * 30 + i64::from(days);
+        assert!(all_days * 24 + i64::from(hours) == passed);
+        kani::cover!(
+            passed == end - 1 && years == i16::MAX,
+            "the last hour of the last year"
+        );
+        kani::cover!(passed == -end && years == i16::MIN, "as long before");
+        kani::cover!(
+            passed > 0 && hours == 0 && days == 0 && months == 0,
+            "a new year"
+        );
+    }
+
+    #[kani::proof]
+    fn dates_begin_with_the_epoch() {
+        let now = UnixTime(kani::any());
+        match Date::at(now) {
+            Ok(date) => assert!(now >= EPOCH && date.hours.0 >= 0 && date.next() > date),
+            Err(before) => assert!(now < EPOCH && before.0 == now),
+        }
+        kani::cover!(now == EPOCH, "the first second");
+        kani::cover!(now.0 == EPOCH.0 - 1, "the second before it");
+        kani::cover!(now.0 == i64::MIN, "the first time");
+        kani::cover!(now.0 == i64::MAX, "the last time");
+    }
+}
