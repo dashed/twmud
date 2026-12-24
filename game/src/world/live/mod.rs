@@ -46,7 +46,7 @@ pub use perishing::{Perishing, Wear};
 pub(crate) use places::Faded;
 pub use places::Things;
 pub use places::{
-    CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Gone, Left, Light, Place,
+    CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Gone, Here, Left, Light, Place,
 };
 
 pub type RoomId = Id<Room>;

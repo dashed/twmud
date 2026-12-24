@@ -110,6 +110,11 @@ path = "src/bin/hunt-driver.rs"
 test = false
 
 [[bin]]
+name = "monsters-driver"
+path = "src/bin/monsters-driver.rs"
+test = false
+
+[[bin]]
 name = "telling-driver"
 path = "src/bin/telling-driver.rs"
 test = false

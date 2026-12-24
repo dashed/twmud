@@ -54,11 +54,11 @@
 #include "race.h"
 #include "spell_util.h"
 #include "land.h"
+#include "company.h"
 #include <malloc.h>
 
 int RawMove(struct char_data *ch, int dir);
 int affect_event(struct affected_type *aff, int now);
-void fix_mob_bits(struct char_data *mob);
 
 enum { MOST_EVENTS = 8192, NOW = 1750000000 };
 
@@ -479,29 +479,6 @@ static void read_texts(void)
     puts("done");
 }
 
-static void follow(void)
-{
-    struct char_data *ch = who[number()], *leader = who[number()];
-    struct follow_type *k;
-    CREATE(k, struct follow_type, 1);
-    k->follower = ch;
-    k->next = leader->followers;
-    leader->followers = k;
-    ch->master = leader;
-}
-
-static void charm(void)
-{
-    struct char_data *ch = who[number()], *leader = who[number()];
-    if (!circle_follow(ch, leader)) {
-        if (!IS_PC(ch)) fix_mob_bits(ch);
-        if (ch->master) stop_follower(ch);
-        add_follower(ch, leader, 0);
-        MakeCharmed(leader, ch, GetMaxLevel(leader), SPELL_CHARM, 0);
-    }
-    tell_events();
-}
-
 static void wears_off(void)
 {
     struct affected_type *af = who[number()]->affected;
@@ -564,7 +541,10 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "come")) come();
     else if (!strcmp(kind, "magic")) magic();
     else if (!strcmp(kind, "company")) company();
-    else if (!strcmp(kind, "charm")) charm();
+    else if (!strcmp(kind, "charm")) {
+        company_charm();
+        tell_events();
+    }
     else if (!strcmp(kind, "wears_off")) wears_off();
     else if (!strcmp(kind, "gone")) gone();
     else if (!strcmp(kind, "held")) printf("%zu\n", mallinfo2().uordblks);
@@ -595,7 +575,7 @@ static bool obey(char *kind)
         connect();
         puts("done");
     } else if (!strcmp(kind, "follow")) {
-        follow();
+        company_follow();
         puts("done");
     }
     else return false;

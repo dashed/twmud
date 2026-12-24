@@ -16,12 +16,12 @@ use crate::feelings::{of_race, program};
 use crate::shapes::takes_shape;
 use crate::{cover, reaches, spock_test};
 
-const OPEN: DoorFlags = DoorFlags(0);
+pub const OPEN: DoorFlags = DoorFlags(0);
 
 /// No room has this number.
 const NO_ROOM: i64 = 9_000;
 
-fn some_door(g: &mut Source) -> DoorFlags {
+pub fn some_door(g: &mut Source) -> DoorFlags {
     let closed = DoorFlags::ISDOOR.with(DoorFlags::CLOSED);
     *g.pick(&[
         OPEN,
@@ -36,7 +36,7 @@ fn some_door(g: &mut Source) -> DoorFlags {
 }
 
 /// So many rooms without any way between them.
-fn rooms(count: usize) -> Land {
+pub fn rooms(count: usize) -> Land {
     let room = |n| Room {
         name: format!("Room {n}").as_str().into(),
         ..Room::default()
@@ -49,7 +49,7 @@ fn rooms(count: usize) -> Land {
 }
 
 /// A way out of a room, if there is none yet in this direction. None is a room that does not exist.
-fn add(land: &mut Land, from: usize, go: Direction, to: Option<usize>, door: DoorFlags) {
+pub fn add(land: &mut Land, from: usize, go: Direction, to: Option<usize>, door: DoorFlags) {
     let to = to.map_or(NO_ROOM, |to| land.number_of(to));
     let exits = &mut land.rooms[from].exits;
     if exits.iter().all(|(other, _)| *other != go) {
@@ -70,7 +70,7 @@ fn leads(land: &Land, from: usize, go: Direction) -> Option<usize> {
 }
 
 /// A row of rooms, one behind the other, with some more ways between any of them.
-fn some_land(g: &mut Source) -> Land {
+pub fn some_land(g: &mut Source) -> Land {
     let count: usize = g.int(2..=12);
     let mut land = rooms(count);
     for room in 1..count {
@@ -96,14 +96,14 @@ fn some_land(g: &mut Source) -> Land {
     land
 }
 
-fn some_way(g: &mut Source, land: &Land) -> (usize, Direction) {
+pub fn some_way(g: &mut Source, land: &Land) -> (usize, Direction) {
     let ways = land.rooms.iter().enumerate();
     let ways = ways.flat_map(|(n, room)| room.exits.iter().map(move |(go, _)| (n, *go)));
     let ways: Vec<_> = ways.collect();
     *g.pick(&ways)
 }
 
-fn monster(name: &str, room: usize) -> Character {
+pub fn monster(name: &str, room: usize) -> Character {
     Character {
         room: Some(room),
         words: name.into(),
@@ -117,7 +117,7 @@ fn monster(name: &str, room: usize) -> Character {
 }
 
 /// Of this race, and with movement points for the whole story.
-fn able_to_walk(race: i16) -> Option<Vitals> {
+pub fn able_to_walk(race: i16) -> Option<Vitals> {
     let is = of_race(race)?;
     Some(Vitals {
         movement: 2_000,

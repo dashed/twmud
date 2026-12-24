@@ -156,6 +156,12 @@ committed; with the patches applied some of them move by a few lines.
 - **Some code puts a character in a position without asking `update_pos`**, so
   patch 0078 does not reach it. In `explode` (`skills.c:6370`) anybody who is
   left with less than 0 hit points is dead, and not only from -11 on.
+- **No monster picks up anything** (`MobScavenge`, `mobact.c:213`). It was to
+  leave the flowers alone, and asks for an item whose number is at once 8751
+  or more and 8715 or less. There is none. A monster that is there to scavenge
+  only draws a random number. In Rust it is the same. With the test mended,
+  monsters all over the world would take what lies around and put it on, so it
+  is for the owner to decide.
 - **Whoever gets past their hunter is rid of it** (`path_dir`, `track.c`). A
   monster follows the trail that it found to the end, also when the one it
   hunts is behind it by then. It looks for a new trail only if they are nowhere

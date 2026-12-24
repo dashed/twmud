@@ -5,7 +5,7 @@
 //! group both rest on that: whoever stops following is free, and in no group.
 
 use super::super::places::CannotFollow;
-use super::{CharacterId, MonsterFlags, World};
+use super::{CharacterId, Feeling, MonsterFlags, World};
 use crate::effects::lasting::Effect;
 use crate::world::flags::AffectFlags;
 
@@ -146,9 +146,7 @@ impl World {
     }
 
     /// Somebody follows this leader from now on, and obeys. Says whom they followed.
-    ///
-    /// TODO(#21): it does not hate its master any more, once somebody can be hated in person:
-    /// `RemHated`.
+    /// A monster that is charmed by a spell or a skill no longer hates its leader.
     pub fn charm(
         &mut self,
         who: CharacterId,
@@ -162,6 +160,10 @@ impl World {
                 effect.change.flags |= AffectFlags::CHARM.0.cast_signed();
                 let mut effects = self.effects_mut(who).ok_or(CannotFollow::Gone)?;
                 effects.begin(effect);
+                // `MakeCharmed`: a monster does not hate its new leader any more. It may still fear them.
+                if self.character(who).is_some_and(|is| !is.is_player()) {
+                    self.stops_feeling(Feeling::Hate, who, leader);
+                }
             }
         }
         Ok(before)

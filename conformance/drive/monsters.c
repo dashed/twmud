@@ -14,9 +14,22 @@
  *   seeks C ROOM TURNS        C follows a trail to this room, as programs have it
  *   turn C                    MobHunt
  *   humanoid C                IsHumanoid
- *   hunters                   where everybody is, and what trail they follow, a line for each; the
- *                             doors; who struck whom since the last time; what was read; and an empty
- *                             line
+ *   hunters                   where everybody is, and what trail they follow, a line for each, and how
+ *                             they are; the doors; who did what to whom since the last time; what was
+ *                             read and logged; and an empty line
+ *   follow C LEADER, charm C LEADER
+ *                             as in company.h
+ *   procedure C 0|1           there is a procedure for the kind of C, and this is what it returns
+ *   blows 0|1                 whoever strikes fights from then on, and whom they strike, if awake
+ *   seed N                    srandom
+ *   activity PULSE            check_mobile_activity
+ *   draw                      the answer is the next random number, from 0 to 1023
+ *   when DEED C N WHO... REQUEST;REQUEST...
+ *                             these requests, any of those that answer "done", are carried out the next
+ *                             time that C does this, if the N others are there then. DEED is "struck",
+ *                             "stabbed", "fled", "procedure", "programs", "remembered" or
+ *                             "arrived"
+ *   unplanned                 what "when" has asked for and has not happened will not happen
  *   kinds N                   there are N kinds of monsters; their numbers follow from 1
  *   connect C                 C reads from now on
  *   feels C hate|fear D       AddHated or AddFeared
@@ -39,21 +52,119 @@
 #undef main
 
 #include "fight.h"
+#include "skills.h"
 #include "opinion.h"
 #include "spec.h"
 #include "track.h"
 #include "utility.h"
 #include "land.h"
 #include "listeners.h"
+#include "company.h"
 
-/* A fight is not what this is about: only that it begins. */
-static struct { int who, whom; } struck[MOST];
-static int strikes;
+/* ---- What other parts of the server do for a monster ---- */
 
-static void strike(struct char_data *ch, struct char_data *victim, int)
+/* A fight, a flight and the like are not what this is about: only that they begin, and what may come
+ * of them. */
+static struct { const char *what; int who, whom; } deed[16 * MOST];
+static int deeds;
+static bool blows_land;
+
+/* What is carried out when somebody does something. */
+static struct { const char *what; int who, needs, need[4]; char *request; } plan[MOST];
+static int plans;
+
+static bool happens(char *kind);
+
+/* What comes of it. */
+static void comes_of(const char *what, int c)
 {
-    struck[strikes].who = character(ch);
-    struck[strikes++].whom = character(victim);
+    for (int p = 0; p < plans; p++) {
+        char *request = plan[p].request;
+        bool all_there = true;
+
+        if (!request || plan[p].who != c || strcmp(plan[p].what, what)) continue;
+        plan[p].request = 0;
+        for (int n = 0; n < plan[p].needs; n++) all_there &= who[plan[p].need[n]] != 0;
+        for (char *one; all_there && (one = strsep(&request, ";"));) {
+            char *kind = strtok(one, " \n");
+            if (!happens(kind) && !land_happens(kind)) exit(2);
+        }
+    }
+}
+
+static void did(const char *what, struct char_data *ch, struct char_data *whom = 0)
+{
+    int c = character(ch);
+
+    if (deeds == 16 * MOST) exit(3);
+    deed[deeds].what = what;
+    deed[deeds].who = c;
+    deed[deeds++].whom = character(whom);
+    comes_of(what, c);
+}
+
+/* Whoever goes gets tired, also by a way that leads back into the same room. */
+static int goes(struct char_data *ch, int direction, int opens)
+{
+    int c = character(ch), before = GET_MOVE(ch);
+    int went = go_direction(ch, direction, opens);
+
+    if (!ch->gone && !ch->master && GET_MOVE(ch) < before) comes_of("arrived", c);
+    return went;
+}
+
+/* set_fighting, but whoever hides or sneaks still does so. */
+static void begin_fight(struct char_data *ch, struct char_data *victim)
+{
+    unsigned long own = AFF_FLAGS(ch), others = AFF_FLAGS(victim);
+    unsigned long ways = ch->specials.mob_act;
+
+    AFF_FLAGS(ch) = AFF_FLAGS(victim) = 0;
+    set_fighting(ch, victim);
+    AFF_FLAGS(ch) = own;
+    AFF_FLAGS(victim) = others;
+    ch->specials.mob_act = ways;
+}
+
+static void strike(struct char_data *ch, struct char_data *victim, int type)
+{
+    /* HitCheckDeny: nobody fights themselves. */
+    if (blows_land && ch != victim) {
+        if (!ch->specials.fighting) begin_fight(ch, victim);
+        if (!victim->specials.fighting && AWAKE(victim)) begin_fight(victim, ch);
+    }
+    did(type == SKILL_BACKSTAB ? "stabbed" : "struck", ch, victim);
+}
+
+static void flees(struct char_data *ch, const char *, int) { did("fled", ch); }
+
+static void runs_programs(struct char_data *ch) { did("programs", ch); }
+
+static void runs_more_programs(struct char_data *) {}
+
+static void remembers(struct char_data *ch) { did("remembered", ch); }
+
+static int answers[MOST];
+
+static int procedure(void *me, struct char_data *, int, char *, int type)
+{
+    struct char_data *ch = (struct char_data *)me;
+    int answer = answers[ch->nr];
+
+    /* It is asked for each command as well, such as that of somebody who walks. */
+    if (type != SPEC_IDLE) return 0;
+    did("procedure", ch);
+    return answer;
+}
+
+/* What was logged: a text each. */
+static char *logged[MOST];
+static int logs;
+
+static void to_log(const char *text)
+{
+    if (logs == MOST) exit(3);
+    logged[logs++] = strdup(text);
 }
 
 /* db.h and spells.h define these each time that they are included. */
@@ -62,7 +173,19 @@ static void strike(struct char_data *ch, struct char_data *victim, int)
 #define specialaffects specialaffects_for_mobact
 #define attack_hit_type attack_hit_type_for_mobact
 #define hit(ch, victim, type) strike(ch, victim, type)
+#define go_direction goes
+#define do_flee flees
+#define mprog_random_trigger runs_programs
+#define mprog_random_trigger2 runs_more_programs
+#define mprog_run_acts remembers
+#define log_msg to_log
 #include "mobact.c"
+#undef log_msg
+#undef mprog_run_acts
+#undef mprog_random_trigger2
+#undef mprog_random_trigger
+#undef do_flee
+#undef go_direction
 #undef hit
 #undef attack_hit_type
 #undef specialaffects
@@ -135,7 +258,7 @@ static void fights(void)
     long whom = number();
 
     if (ch->specials.fighting) stop_fighting(ch);
-    if (whom >= 0) set_fighting(ch, who[whom]);
+    if (whom >= 0) begin_fight(ch, who[whom]);
 }
 
 static void hunts(void)
@@ -161,7 +284,7 @@ static void hunters(void)
         const struct char_data *ch = who[c];
 
         if (!ch) continue;
-        printf("%d in %ld roams %d", c, (long)ch->in_room - first_room,
+        printf("%d in %ld roams %d", c, ch->in_room == NOWHERE ? -1 : (long)ch->in_room - first_room,
                !!IS_SET(ch->specials.mob_act, ACT_ROAM));
         if (ch->hunt_info) {
             printf(" hunts %d to %ld for %d by", character(ch->hunt_info->victim),
@@ -170,14 +293,30 @@ static void hunters(void)
         }
         putchar('\n');
     }
+    for (int c = 0; c < characters; c++) {
+        const struct char_data *ch = who[c];
+
+        if (ch)
+            printf("%d is %d alignment %d ways %lu fights %d follows %d\n", c, GET_POS(ch),
+                   GET_ALIGNMENT(ch), (unsigned long)ch->specials.mob_act & ~(unsigned long)ACT_ISNPC,
+                   character(ch->specials.fighting), character(ch->master));
+    }
     for (int r = 0; r < rooms; r++)
         for (int d = 0; d < 6; d++) {
             const struct room_direction_data *exit = room_db[first_room + r]->dir_option[d];
 
             if (exit) printf("door %d %d %d\n", r, d, exit->exit_info);
         }
-    for (int s = 0; s < strikes; s++) printf("struck %d %d\n", struck[s].who, struck[s].whom);
-    strikes = 0;
+    for (int d = 0; d < deeds; d++)
+        printf("%s %d %d\n", deed[d].what, deed[d].who, deed[d].whom);
+    deeds = 0;
+    for (int l = 0; l < logs; l++) {
+        printf("log ");
+        put_text(logged[l]);
+        putchar('\n');
+        free(logged[l]);
+    }
+    logs = 0;
     listeners_print();
     putchar('\n');
 }
@@ -273,16 +412,71 @@ static void feelings(void)
     putchar('\n');
 }
 
+/* ---- Turns ---- */
+
+static void has_procedure(void)
+{
+    struct char_data *ch = who[number()];
+
+    mob_index[ch->nr].func = procedure;
+    answers[ch->nr] = number();
+}
+
+static void when(void)
+{
+    int p = plans++;
+
+    if (p == MOST) exit(3);
+    plan[p].what = strdup(word());
+    plan[p].who = number();
+    plan[p].needs = number();
+    for (int n = 0; n < plan[p].needs; n++) plan[p].need[n] = number();
+    plan[p].request = strdup(strtok(0, "\n"));
+}
+
 SPECIAL(magic_user);
 
 extern struct char_data *combat_list, *combat_next_dude;
 
 static void forget(void)
 {
+    event_init();
     listeners_forget();
     path = 0;
-    strikes = 0;
+    deeds = plans = logs = 0;
+    blows_land = false;
     combat_list = combat_next_dude = 0;
+}
+
+/* The requests that answer "done". */
+static bool happens(char *kind)
+{
+    if (!strcmp(kind, "shut")) shut();
+    else if (!strcmp(kind, "moves")) moves();
+    else if (!strcmp(kind, "peace")) PeacefulFlag = number();
+    else if (!strcmp(kind, "fights")) fights();
+    else if (!strcmp(kind, "hunts")) hunts();
+    else if (!strcmp(kind, "seeks")) seeks();
+    else if (!strcmp(kind, "turn")) MobHunt(who[number()]);
+    else if (!strcmp(kind, "kinds")) kinds();
+    else if (!strcmp(kind, "connect")) listeners_connect();
+    else if (!strcmp(kind, "feels")) feels();
+    else if (!strcmp(kind, "forgets")) forgets();
+    else if (!strcmp(kind, "dislikes")) dislikes();
+    else if (!strcmp(kind, "forgiven")) forgiven();
+    else if (!strcmp(kind, "leaves")) leaves();
+    else if (!strcmp(kind, "returns")) returns();
+    else if (!strcmp(kind, "over")) free_the_gone();
+    else if (!strcmp(kind, "follow")) company_follow();
+    else if (!strcmp(kind, "charm")) company_charm();
+    else if (!strcmp(kind, "procedure")) has_procedure();
+    else if (!strcmp(kind, "blows")) blows_land = number();
+    else if (!strcmp(kind, "seed")) srandom(number());
+    else if (!strcmp(kind, "activity")) check_mobile_activity(number());
+    else if (!strcmp(kind, "when")) when();
+    else if (!strcmp(kind, "unplanned")) plans = 0;
+    else return false;
+    return true;
 }
 
 static bool obey(char *kind)
@@ -311,23 +505,11 @@ static bool obey(char *kind)
         hunters();
         return true;
     }
-    if (!strcmp(kind, "shut")) shut();
-    else if (!strcmp(kind, "moves")) moves();
-    else if (!strcmp(kind, "peace")) PeacefulFlag = number();
-    else if (!strcmp(kind, "fights")) fights();
-    else if (!strcmp(kind, "hunts")) hunts();
-    else if (!strcmp(kind, "seeks")) seeks();
-    else if (!strcmp(kind, "turn")) MobHunt(who[number()]);
-    else if (!strcmp(kind, "kinds")) kinds();
-    else if (!strcmp(kind, "connect")) listeners_connect();
-    else if (!strcmp(kind, "feels")) feels();
-    else if (!strcmp(kind, "forgets")) forgets();
-    else if (!strcmp(kind, "dislikes")) dislikes();
-    else if (!strcmp(kind, "forgiven")) forgiven();
-    else if (!strcmp(kind, "leaves")) leaves();
-    else if (!strcmp(kind, "returns")) returns();
-    else if (!strcmp(kind, "over")) free_the_gone();
-    else return false;
+    if (!strcmp(kind, "draw")) {
+        printf("%d\n", number(0, 1023));
+        return true;
+    }
+    if (!happens(kind)) return false;
     puts("done");
     return true;
 }

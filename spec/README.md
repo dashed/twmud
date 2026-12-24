@@ -27,6 +27,7 @@
 | `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
 | `grudges.spock` | Whom a monster remembers to hate or to fear: only those who gave it a reason and have not been forgiven, and every one of them, also a player who quit and came back and whatever happened while it was paralysed. Nobody who is gone is held on to. Two of its mistakes are what the C++ server did until patch 0173. Proved for any number of people |
 | `hunt.spock` | How a monster hunts somebody through a row of rooms: no hunt lasts longer than its patience, none gives up before, nobody is hunted who is gone, and only the hated are struck. Whoever gets past their hunter is rid of it, as in the old game. One of its mistakes is what the C++ server did until patch 0180. Proved for any number of rooms and turns; that every hunt ends is checked for four rooms and six turns |
+| `monsters.spock` | Who has a turn when monsters do what they do by themselves: each once in three rounds, whoever hunts takes a step in every round and never two, nobody who is gone has one, and whoever comes waits for the next round. Proved for any number of monsters; that each gets its turn in the end is checked for up to five |
 | `flags.spock` | Who gives a character a flag, such as to fly: race, items, effects, or a skill. It is there while one of them gives it and nothing took it away, whoever goes in between. Proved for any number of items and effects |
 | `effects.spock` | How long effects last: each counts once from its beginning to its end, over saves, deaths and logins, and whatever ends one a second time does nothing. Proved for any number of effects |
 | `session.spock` | Which connection controls which body: a body has one controller, a connection has one body, and what an old connection still sends, or its end, changes nothing for whoever came after it. Proved for any number of connections and characters |
@@ -168,7 +169,8 @@ end, and one with a mistake. `fights.spock` has five: for the C++ server, and fo
 who casts that their book is gone. `grudges.spock` has five: the C++ server and Rust, each for hatred
 and for fear, and one that forgets everybody with one. `followers.spock` has three: for the C++ server,
 for Rust, and for one in which a leader who follows somebody still leads a group. `hunt.spock` has
-three: the C++ server, Rust, and one that takes two turns for one. These need the driver programs from
+three: the C++ server, Rust, and one that takes two turns for one. `monsters.spock` has three as
+well: the C++ server, Rust, and one in which a hunter takes two steps. These need the driver programs from
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map and
 walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test spec/walk.spock`
 runs them.

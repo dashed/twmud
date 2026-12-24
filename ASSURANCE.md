@@ -53,6 +53,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B10 | A monster remembers whom it hates and fears until it forgives them, a player also while they are away, and forgets nobody else with them | `World` | `feelings` | L3 | L4 | L4 | done |
 | B11 | Whoever is under a charm obeys whom they follow, and nobody else; a group is the same for each who is in it; and both end with the leader | `World`, `game::following` | `followers` | L3 | L3 | L4 | 6 |
 | B12 | A monster hunts nobody who has left the game, and every hunt ends, after as many turns as it has patience for | `Hunt` in `World` | `hunting` | L3 | L4 | L4 | done |
+| B13 | A monster has one turn in thirty pulses, whoever comes or goes in between, and whoever dies in their turn does nothing more | `game::monsters` | `turns` | L3 | L3 | L3 | done |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -486,6 +487,14 @@ player who goes on changing, and may promise this and no more:
   Ways around it: whoever calls `World::looks_for_the_trail` without `World::hunts_on` follows a trail
   and pays nothing, as `look` does for whoever sees the room again; and `World::begins_to_hunt` gives a
   new hunt in the place of the old one.
+- **B13** One function walks through all monsters and gives each its turn. What somebody else can answer
+  in a turn, such as a blow, a program or a step into another room, says whether the monster is still
+  there, and the turn ends with `Gone`. Shown: `spec/monsters.spock`, proved for any number of monsters,
+  and both servers driven by it; and generated stories of all that a monster does, in which anybody may
+  die, leave or be moved in the middle of a turn. That each of them gets a turn in the end is checked
+  for up to five.
+  Ways around it: a `let _` before such an answer, as for the blow of a player who strikes first, which
+  ends the turn anyway; and what a procedure does within itself is its own affair.
 
 ## Order
 

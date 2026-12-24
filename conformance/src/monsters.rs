@@ -4,19 +4,25 @@
 use std::fmt::Write;
 use std::path::Path;
 
+use game::calendar::UnixTime;
+use game::monsters::Procedure;
 use game::peace::Peace;
+use game::pulse::Tick;
+use game::random::Random;
 use game::sight::{Rank, View};
+use game::skills::Skill;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
 use game::world::live::trail::{Goal, Quarry, Range, Ways};
-use game::world::live::{CharacterId, Feeling, RoomId, Things, World};
+use game::world::live::{CharacterId, Feeling, Gone, Here, RoomId, Things, World};
 use game::world::number::{Direction, ZoneNumber};
 use game::zones::Sweeps;
-use game::{feelings, hunt, looking, movement};
+use game::{feelings, following, hunt, looking, monsters, movement, recovery};
 
 use crate::commands::hex;
 use crate::drive::Program;
 use crate::land;
+use crate::movement::flag::ACT_ISNPC;
 use crate::places::set_flags;
 use crate::random::Prepared;
 use crate::telling::{self, Event, Scene};
@@ -47,6 +53,90 @@ pub enum Happens {
     Shut(usize, Direction, DoorFlags),
     /// Whether peaceful rooms are peaceful.
     Peace(bool),
+    /// Follows this one from now on, and nobody is told.
+    Follows(usize, usize),
+    /// Obeys this one from now on, if it can: a spell.
+    Charms(usize, usize),
+    /// All monsters whose turn it is in this pulse have one.
+    Turns(u16),
+}
+
+impl Happens {
+    /// Those who have to be there for it.
+    pub fn people(self) -> Vec<usize> {
+        match self {
+            Happens::Feels(who, _, whom)
+            | Happens::Forgets(who, _, whom)
+            | Happens::Hunts(who, whom)
+            | Happens::Fights(who, Some(whom))
+            | Happens::Follows(who, whom)
+            | Happens::Charms(who, whom) => vec![who, whom],
+            Happens::Dislikes(who, ..)
+            | Happens::Forgiven(who)
+            | Happens::Paralysed(who, _)
+            | Happens::Leaves(who)
+            | Happens::Seeks(who, ..)
+            | Happens::Turn(who)
+            | Happens::Moves(who, _)
+            | Happens::Fights(who, None) => vec![who],
+            Happens::Returns(_) | Happens::Shut(..) | Happens::Peace(_) | Happens::Turns(_) => {
+                vec![]
+            }
+        }
+    }
+}
+
+/// What a monster does in its turn that is up to other parts of the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Strikes,
+    /// From behind.
+    Stabs,
+    Flees,
+    /// Its procedure has its turn.
+    Procedure,
+    /// Its programs have theirs.
+    Programs,
+    /// Its programs hear of what it has seen.
+    Remembers,
+    /// It has gone to another room by itself: whoever follows somebody does not count. This is only for
+    /// what comes of it, and where everybody is, is said anyway.
+    Arrives,
+}
+
+impl Deed {
+    /// As the driver calls it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Deed::Strikes => "struck",
+            Deed::Stabs => "stabbed",
+            Deed::Flees => "fled",
+            Deed::Procedure => "procedure",
+            Deed::Programs => "programs",
+            Deed::Remembers => "remembered",
+            Deed::Arrives => "arrived",
+        }
+    }
+}
+
+/// What comes of it the next time that somebody does this, if everybody whom it needs is still there.
+#[derive(Clone, Copy, Debug)]
+pub struct Consequence {
+    pub of: Deed,
+    pub by: usize,
+    pub is: Happens,
+}
+
+/// What a scene has besides for the turns of its monsters.
+#[derive(Clone, Debug, Default)]
+pub struct Turns {
+    /// For each character: what the procedure for its kind returns, if there is one. That of the first
+    /// of a kind counts for all.
+    pub procedures: Vec<Option<bool>>,
+    /// Whoever strikes fights from then on, and so does whoever is struck, if they are awake.
+    pub blows_land: bool,
+    pub seed: u32,
+    pub consequences: Vec<Consequence>,
 }
 
 const MAX_ROOMS: i32 = 10_000;
@@ -82,32 +172,34 @@ impl Server {
         self.0.tell_all(&requests);
     }
 
+    /// After [`Server::lay_out`].
+    pub fn prepare(&mut self, scene: &Scene, turns: &Turns) {
+        let mut requests = vec![
+            "unplanned".to_string(),
+            format!("seed {}", turns.seed),
+            format!("blows {}", i32::from(turns.blows_land)),
+        ];
+        for (who, procedure) in turns.procedures.iter().enumerate() {
+            let is_first = scene.land.characters[who].like.is_none();
+            let answer = procedure.filter(|_| is_first).map(i32::from);
+            requests.extend(answer.map(|answer| format!("procedure {who} {answer}")));
+        }
+        for Consequence { of, by, is } in &turns.consequences {
+            let people = is.people();
+            let needs: String = people.iter().map(|who| format!(" {who}")).collect();
+            let (count, what) = (people.len(), self::requests(scene, *is).join(";"));
+            requests.push(format!("when {} {by} {count}{needs} {what}", of.word()));
+        }
+        self.0.tell_all(&requests);
+    }
+
+    /// The next random number.
+    pub fn draw(&mut self) -> i32 {
+        self.0.ask("draw").parse().expect("a number")
+    }
+
     pub fn happens(&mut self, scene: &Scene, what: Happens) {
-        let request = match what {
-            Happens::Feels(who, feeling, whom) => format!("feels {who} {} {whom}", word(feeling)),
-            Happens::Forgets(who, feeling, whom) => {
-                format!("forgets {who} {} {whom}", word(feeling))
-            }
-            Happens::Dislikes(who, feeling, what, which) => {
-                format!("dislikes {who} {} {what} {which}", word(feeling))
-            }
-            Happens::Forgiven(who) => format!("forgiven {who}"),
-            Happens::Paralysed(who, is) => format!("be {who} affected {}", affected(is).0),
-            Happens::Leaves(who) => format!("leaves {who}"),
-            Happens::Hunts(who, whom) => format!("hunts {who} {whom}"),
-            Happens::Seeks(who, room, turns) => format!("seeks {who} {room} {turns}"),
-            Happens::Turn(who) => format!("turn {who}"),
-            Happens::Moves(who, room) => format!("moves {who} {room}"),
-            Happens::Fights(who, whom) => format!("fights {who} {}", land::or_none(whom)),
-            Happens::Shut(room, go, flags) => format!("shut {room} {} {}", go.number(), flags.0),
-            Happens::Peace(is) => format!("peace {}", i32::from(is)),
-            Happens::Returns(who) => {
-                let mut requests = scene.land.characters[who].returns(who);
-                requests.extend(comes(scene, who));
-                return self.0.tell_all(&requests);
-            }
-        };
-        self.0.tell(&request);
+        self.0.tell_all(&requests(scene, what));
     }
 
     pub fn feelings(&mut self) -> Vec<String> {
@@ -133,13 +225,44 @@ impl Server {
     }
 }
 
-/// Each monster is of a kind of its own, and the server has place 0 for a player.
+/// What the driver is asked for.
+fn requests(scene: &Scene, what: Happens) -> Vec<String> {
+    vec![match what {
+        Happens::Feels(who, feeling, whom) => format!("feels {who} {} {whom}", word(feeling)),
+        Happens::Forgets(who, feeling, whom) => format!("forgets {who} {} {whom}", word(feeling)),
+        Happens::Dislikes(who, feeling, what, which) => {
+            format!("dislikes {who} {} {what} {which}", word(feeling))
+        }
+        Happens::Forgiven(who) => format!("forgiven {who}"),
+        Happens::Paralysed(who, is) => format!("be {who} affected {}", affected(is).0),
+        Happens::Leaves(who) => format!("leaves {who}"),
+        Happens::Hunts(who, whom) => format!("hunts {who} {whom}"),
+        Happens::Seeks(who, room, turns) => format!("seeks {who} {room} {turns}"),
+        Happens::Turn(who) => format!("turn {who}"),
+        Happens::Moves(who, room) => format!("moves {who} {room}"),
+        Happens::Fights(who, whom) => format!("fights {who} {}", land::or_none(whom)),
+        Happens::Shut(room, go, flags) => format!("shut {room} {} {}", go.number(), flags.0),
+        Happens::Peace(is) => format!("peace {}", i32::from(is)),
+        Happens::Follows(who, leader) => format!("follow {who} {leader}"),
+        Happens::Charms(who, leader) => format!("charm {who} {leader}"),
+        Happens::Turns(pulse) => format!("activity {pulse}"),
+        Happens::Returns(who) => {
+            let mut requests = scene.land.characters[who].returns(who);
+            requests.extend(comes(scene, who));
+            return requests;
+        }
+    }]
+}
+
+/// Each monster is of the kind of the one whom it is like, or of its own, and the server has place 0
+/// for a player.
 fn comes(scene: &Scene, who: usize) -> Vec<String> {
-    let is_monster = scene.land.characters[who].is_monster();
-    let mut requests = vec![format!(
-        "be {who} kind {}",
-        if is_monster { who } else { 0 }
-    )];
+    let is = &scene.land.characters[who];
+    let kind = match is.is_monster() {
+        true => is.like.unwrap_or(who),
+        false => 0,
+    };
+    let mut requests = vec![format!("be {who} kind {kind}")];
     if scene.connections.contains(&Some(who)) {
         requests.push(format!("connect {who}"));
     }
@@ -151,8 +274,9 @@ pub struct Ours<'a> {
     scene: &'a Scene,
     inner: telling::Ours<'a>,
     has_peace: bool,
-    /// Who struck whom since the last time.
-    struck: Vec<(usize, usize)>,
+    turns: Turns,
+    /// Who did what to whom since the last time.
+    deeds: Vec<(Deed, usize, Option<usize>)>,
 }
 
 impl<'a> Ours<'a> {
@@ -161,7 +285,55 @@ impl<'a> Ours<'a> {
             scene,
             inner: telling::Ours::new(scene),
             has_peace: true,
-            struck: Vec::new(),
+            turns: Turns::default(),
+            deeds: Vec::new(),
+        }
+    }
+
+    pub fn prepare(&mut self, turns: &Turns) {
+        self.inner.random = telling::seeded(turns.seed);
+        self.turns = turns.clone();
+    }
+
+    /// The next random number.
+    pub fn draw(&mut self) -> i32 {
+        self.inner.random.number(0, 1023)
+    }
+
+    /// Somebody does this, and what comes of it happens at once.
+    fn does(
+        &mut self,
+        deed: Deed,
+        who: CharacterId,
+        whom: Option<CharacterId>,
+    ) -> Result<Here, Gone> {
+        let by = self.inner.land.number(who);
+        let whom = whom.map(|whom| self.inner.land.number(whom));
+        self.deeds.push((deed, by, whom));
+        self.comes_of(deed, by);
+        self.world().still_there(who)
+    }
+
+    fn comes_of(&mut self, deed: Deed, by: usize) {
+        let comes = |all: &[Consequence]| all.iter().position(|one| (one.of, one.by) == (deed, by));
+        while let Some(next) = comes(&self.turns.consequences) {
+            let Consequence { is, .. } = self.turns.consequences.remove(next);
+            if is.people().into_iter().all(|who| self.is_there(who)) {
+                self.happens(is);
+            }
+        }
+    }
+
+    /// Whoever strikes fights from now on, if that is so here.
+    fn lands(&mut self, who: CharacterId, whom: CharacterId) {
+        if !self.turns.blows_land || who == whom {
+            return;
+        }
+        for (one, other) in [(who, whom), (whom, who)] {
+            let world = self.world_mut();
+            if world.opponent(one).is_none() && (one == who || world.is_awake(one)) {
+                world.start_fight(one, other).expect("both are there");
+            }
         }
     }
 
@@ -199,6 +371,7 @@ impl<'a> Ours<'a> {
             }
             Happens::Leaves(who) => {
                 let who = id(who);
+                following::part(self, who);
                 let left = self.world_mut().extract_character(who, Things::Go);
                 assert!(left.is_ok());
             }
@@ -216,7 +389,10 @@ impl<'a> Ours<'a> {
                 let quarry = Quarry::Room(room);
                 self.world_mut().begins_to_hunt(who, quarry, range, turns);
             }
-            Happens::Turn(who) => hunt::turn(self, id(who)),
+            Happens::Turn(who) => {
+                // Nobody asks here whether they are gone.
+                let _ = hunt::turn(self, id(who));
+            }
             Happens::Moves(who, room) => {
                 let (who, room) = (id(who), self.inner.land.rooms[room]);
                 // Nobody here has a magic light or darkness that could fade.
@@ -235,6 +411,21 @@ impl<'a> Ours<'a> {
                 room.exits[go].as_mut().unwrap().flags = flags;
             }
             Happens::Peace(is) => self.has_peace = is,
+            Happens::Follows(who, leader) => {
+                let (who, leader) = (id(who), id(leader));
+                self.world_mut().follow(who, leader).expect("no circle");
+            }
+            Happens::Charms(who, leader) => {
+                let (who, leader) = (id(who), id(leader));
+                let charm = following::by_magic(self.world(), who, leader, Skill::Charm, 0);
+                // Whoever cannot follow is not charmed.
+                let _ = following::charm(self, who, leader, charm.expect("both are there"));
+            }
+            Happens::Turns(pulse) => {
+                let mut random = std::mem::replace(&mut self.inner.random, telling::seeded(0));
+                monsters::turns(self, Tick(pulse.into()), &mut random);
+                self.inner.random = random;
+            }
         }
     }
 
@@ -272,7 +463,9 @@ impl<'a> Ours<'a> {
         let read = self.inner.happened();
         let all = 0..self.scene.land.characters.len();
         let there = all.filter(|who| self.is_there(*who));
-        let mut lines: Vec<_> = there.map(|who| self.hunter(who)).collect();
+        let there: Vec<_> = there.collect();
+        let mut lines: Vec<_> = there.iter().map(|who| self.hunter(*who)).collect();
+        lines.extend(there.iter().map(|who| self.how(*who)));
         for (n, room) in self.inner.land.rooms.iter().enumerate() {
             let room = self.world().room(*room).expect("no room goes away");
             for (go, exit) in room.exits.iter() {
@@ -281,17 +474,40 @@ impl<'a> Ours<'a> {
                 }
             }
         }
-        for (who, whom) in self.struck.drain(..) {
-            lines.push(format!("struck {who} {whom}"));
+        for (deed, who, whom) in self.deeds.drain(..) {
+            lines.push(format!("{} {who} {}", deed.word(), land::or_none(whom)));
+        }
+        for event in &read {
+            if let Event::Log(text) = event {
+                lines.push(format!("log \"{}\"", hex(text.as_bytes())));
+            }
         }
         lines.extend(self.read(&read));
         lines
     }
 
+    fn how(&self, who: usize) -> String {
+        let id = self.inner.land.characters[who];
+        let world = self.world();
+        let is = world.character(id).expect("they are there");
+        let (position, traits) = (is.life().position().number(), is.traits());
+        let (alignment, ways) = (
+            traits.alignment,
+            traits.flags.0 & !ACT_ISNPC.cast_unsigned(),
+        );
+        let number =
+            |who: Option<CharacterId>| land::or_none(who.map(|who| self.inner.land.number(who)));
+        let (fights, follows) = (number(world.opponent(id)), number(world.leader(id)));
+        format!(
+            "{who} is {position} alignment {alignment} ways {ways} fights {fights} follows {follows}"
+        )
+    }
+
     fn hunter(&self, who: usize) -> String {
         let id = self.inner.land.characters[who];
         let number = |room| self.inner.land.room_number(room);
-        let room = number(self.world().room_of(id).expect("everybody is somewhere"));
+        // Whoever waits while they have a shape may be nowhere.
+        let room = land::or_none(self.world().room_of(id).map(number));
         let is = self.world().character(id).expect("they are there");
         let roams = i32::from(is.traits().flags.has(MonsterFlags::ROAM));
         let mut line = format!("{who} in {room} roams {roams}");
@@ -430,7 +646,11 @@ impl movement::Scene for Ours<'_> {
 
     fn run_entry(&mut self, _: CharacterId) {}
 
-    fn run_greetings(&mut self, _: CharacterId) {}
+    fn run_greetings(&mut self, who: CharacterId) {
+        if self.world().leader(who).is_none() {
+            self.comes_of(Deed::Arrives, self.inner.land.number(who));
+        }
+    }
 
     fn wait(&mut self, _: CharacterId) {}
 }
@@ -442,8 +662,59 @@ impl Peace for Ours<'_> {
 }
 
 impl hunt::Scene for Ours<'_> {
-    fn strikes(&mut self, who: CharacterId, whom: CharacterId) {
-        let [who, whom] = [who, whom].map(|who| self.inner.land.number(who));
-        self.struck.push((who, whom));
+    fn strikes(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone> {
+        self.lands(who, whom);
+        self.does(Deed::Strikes, who, Some(whom))
+    }
+}
+
+impl recovery::Scene for Ours<'_> {
+    fn now(&self) -> UnixTime {
+        crate::world::NOW
+    }
+
+    fn idles(&mut self, _: CharacterId) {
+        unreachable!("no hour passes");
+    }
+}
+
+impl monsters::Scene for Ours<'_> {
+    fn procedure(&mut self, who: CharacterId) -> Result<Procedure, Gone> {
+        let land = &self.scene.land;
+        let number = self.inner.land.number(who);
+        let kind = land.characters[number].like.unwrap_or(number);
+        let Some(is_all) = self.turns.procedures[kind] else {
+            return Ok(Procedure::Missing);
+        };
+        let here = self.does(Deed::Procedure, who, None)?;
+        Ok(match is_all {
+            true => Procedure::Everything(here),
+            false => Procedure::GoesOn(here),
+        })
+    }
+
+    fn runs_programs(&mut self, who: CharacterId) -> Result<Here, Gone> {
+        self.does(Deed::Programs, who, None)
+    }
+
+    fn remembers(&mut self, who: CharacterId) -> Result<Here, Gone> {
+        self.does(Deed::Remembers, who, None)
+    }
+
+    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
+        self.does(Deed::Flees, who, None)
+    }
+
+    fn stabs(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone> {
+        self.lands(who, whom);
+        self.does(Deed::Stabs, who, Some(whom))
+    }
+
+    /// Nobody here is in a guild, and no room is an arena: so no player may attack another one, and
+    /// neither may whoever follows a player.
+    fn may_attack(&self, who: CharacterId, whom: CharacterId) -> bool {
+        let is_player = |who| self.world().character(who).is_some_and(|is| is.is_player());
+        let leader = self.world().leader(who);
+        !(is_player(whom) && (is_player(who) || leader.is_some_and(is_player)))
     }
 }

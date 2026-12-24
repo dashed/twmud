@@ -30,7 +30,7 @@ use rules::position::Position;
 
 use super::super::code::Coded;
 use super::super::flags::MonsterFlags;
-use super::super::number::MonsterNumber;
+use super::super::number::{Direction, MonsterNumber};
 use super::super::template::Sounds;
 use super::super::text::Text;
 use super::{CharacterId, Money, World};
@@ -104,6 +104,8 @@ pub struct Character {
     life: Life,
     heard_from: Option<Text>,
     hunt: Option<Hunt>,
+    /// The way that a monster took when it wandered last.
+    wandered: Option<Direction>,
 }
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
@@ -204,6 +206,7 @@ impl Character {
             life,
             heard_from: None,
             hunt: None,
+            wandered: Some(Direction::North),
         };
         (character, money)
     }
@@ -223,6 +226,7 @@ impl Character {
             heard_from: _,
             // Whoever leaves the world is on nobody's trail.
             hunt: _,
+            wandered: _,
         } = self;
         Newcomer {
             about,
@@ -402,6 +406,36 @@ impl World {
         let who = self.characters.get_mut(id);
         who.map(|who| who.traits.flags = who.traits.flags.with(ways))
             .is_some()
+    }
+
+    /// A monster behaves in these ways no more.
+    pub fn leaves_off(&mut self, id: CharacterId, ways: MonsterFlags) {
+        if let Some(who) = self.characters.get_mut(id) {
+            who.traits.flags = who.traits.flags.without(ways);
+        }
+    }
+
+    /// They are neither good nor evil from now on.
+    pub fn becomes_neutral(&mut self, id: CharacterId) {
+        if let Some(who) = self.characters.get_mut(id) {
+            who.traits.alignment = 0;
+        }
+    }
+
+    /// A monster that wanders does not go the same way twice, one time after the other: whether it went
+    /// this way the last time that it wandered. It has forgotten that then, and goes there the next time.
+    /// One that has never wandered takes itself to have come from the south: `last_direction`.
+    #[must_use = "it stays where it is then"]
+    pub fn went_there(&mut self, id: CharacterId, way: Direction) -> bool {
+        let who = self.characters.get_mut(id);
+        who.is_some_and(|who| who.wandered.take_if(|last| *last == way).is_some())
+    }
+
+    /// It wanders this way now.
+    pub fn goes_there(&mut self, id: CharacterId, way: Direction) {
+        if let Some(who) = self.characters.get_mut(id) {
+            who.wandered = Some(way);
+        }
     }
 }
 

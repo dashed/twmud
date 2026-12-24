@@ -3,6 +3,8 @@
 
 static int connections;
 static struct descriptor_data *connection[MOST];
+/* Who that is, also after they have left. */
+static int listener[MOST];
 
 static void listeners_forget(void)
 {
@@ -16,7 +18,8 @@ static void listeners_connect(void)
     struct descriptor_data *d;
 
     CREATE(d, struct descriptor_data, 1);
-    d->character = who[number()];
+    listener[connections] = number();
+    d->character = who[listener[connections]];
     d->connected = CON_PLYNG;
     d->character->desc = d;
     list_push(&descriptor_list, &d->link);
@@ -32,7 +35,7 @@ static void listeners_print(void)
         for (struct txt_block *block = queue->head; block; block = block->next) {
             /* check_peaceful sends lightning's victims a text without a letter. */
             if (!*block->text) continue;
-            printf("read %d ", character(connection[c]->character));
+            printf("read %d ", listener[c]);
             put_text(block->text);
             putchar('\n');
         }

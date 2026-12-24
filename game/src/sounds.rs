@@ -158,6 +158,16 @@ pub fn due<T: From<Sounding>>(
     heard
 }
 
+/// A monster has a turn of its own, in which it may be heard as well: `mobile_sounds`. A player in the
+/// shape of one is not.
+pub fn by_itself(who: CharacterId, world: &World, random: &mut impl Random) -> Vec<Heard> {
+    let is_heard = |who: &Character| who.about().sounds.is_some() && !who.is_player();
+    if !world.character(who).is_some_and(is_heard) || random.number(0, 5) != 0 {
+        return Vec::new();
+    }
+    heard(Source::Monster(who), world)
+}
+
 /// Who hears it now, and as what.
 fn heard(what: Source, world: &World) -> Vec<Heard> {
     let noise = match what {

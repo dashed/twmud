@@ -197,6 +197,8 @@ static void called(void)
     if (!strcmp(which, "description")) ch->player.description = is;
     else if (!strcmp(which, "long")) ch->player.long_descr = is;
     else if (!strcmp(which, "title")) ch->player.title = is;
+    else if (!strcmp(which, "heard")) ch->player.sounds = is;         /* in the room, and next door */
+    else if (!strcmp(which, "far")) ch->player.distant_snds = is;
     else {
         fprintf(stderr, "nobody has a %s\n", which);
         exit(2);
@@ -321,6 +323,7 @@ static void be(void)
     else if (!strcmp(what, "mana")) GET_MANA(ch) = value;
     else if (!strcmp(what, "move")) GET_MOVE(ch) = value;
     else if (!strcmp(what, "int")) ch->abilities.intel = value;
+    else if (!strcmp(what, "beat")) ch->specials.tick = value;
     /* The number of a character who is in this body. */
     else if (!strcmp(what, "shape_of")) ch->orig = who[value];
     /* Which kind of monster. A driver may give 0 or 1 something of its own. */
@@ -379,7 +382,8 @@ static void own(void)
 }
 
 /* Whether it was one of these requests. Each is answered with "done". */
-static bool land_obey(char *kind)
+/* Without an answer. */
+static bool land_happens(char *kind)
 {
     if (!strcmp(kind, "new")) start_again();
     else if (!strcmp(kind, "room")) new_room();
@@ -398,6 +402,12 @@ static bool land_obey(char *kind)
     else if (!strcmp(kind, "vitals")) vitals();
     else if (!strcmp(kind, "own")) own();
     else return false;
+    return true;
+}
+
+static bool land_obey(char *kind)
+{
+    if (!land_happens(kind)) return false;
     puts("done");
     return true;
 }

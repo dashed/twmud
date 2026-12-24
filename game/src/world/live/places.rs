@@ -39,6 +39,10 @@ pub enum Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gone;
 
+/// Somebody was still there when the world was asked: [`World::still_there`]. Nothing else can say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Here(());
+
 /// Why an item stays where it is, or does not come into the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CannotPut {
@@ -214,6 +218,12 @@ pub(super) struct Places {
 
 /// Where the characters are, and with whom.
 impl World {
+    /// Whether somebody is still in the world, after something that could be the end of them. Whoever
+    /// goes on with what they do has to look at the answer first.
+    pub fn still_there(&self, who: CharacterId) -> Result<Here, Gone> {
+        self.character(who).map(|_| Here(())).ok_or(Gone)
+    }
+
     pub fn room_of(&self, character: CharacterId) -> Option<RoomId> {
         self.places.people.holder(character)
     }

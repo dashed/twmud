@@ -1,0 +1,434 @@
+// Who has a turn when monsters do what they do by themselves, while some of them leave the world and
+// others come into it.
+//
+// Source: check_mobile_activity and mobile_activity in src/mobact.c of the patched source, and
+// EACH_CHARACTER in src/utils.h; `game::monsters::turns` of game/.
+//
+// Every 10 pulses the server walks through all characters, whoever came last first. A third of the
+// monsters has a turn then, by the beat that each got when it was made. All others that hunt somebody
+// take one step of that, and whoever has a turn takes it in there. So a hunter is three times as fast
+// as whoever only wanders.
+//
+// Writers of each field:
+//   there      whatever a monster does in its turn: somebody dies, or a new one comes
+//   came       a new one that comes
+//   hunts      begins and ends of hunts, which are in spec/hunt.spock
+//   part       the pulse
+//   next       the walk
+//   turned     the walk: who had a turn in this pulse
+//   stepped    the walk: who took a step of a hunt in it. Whoever dies is not in it any more, because
+//              no server shows afterwards what they had done
+//   began      the walk, when it begins
+//
+// The numbers of the monsters are the order in which they came, and nobody gets a number again: where
+// the C++ server uses the memory of somebody who is gone once more, it is somebody new.
+//
+// Left out: what a monster does in its turn, which has no state of its own. The generated stories of
+// conformance/tests/suite/turns.rs have that. Whoever sleeps or fights has a turn here and does nothing
+// in it.
+
+// So many are there in the beginning.
+const FIRST: Nat;
+// Nobody comes any more after so many.
+const MOST: Nat;
+
+type Part = 0..3;
+
+type Mistake =
+    | NoMistake
+    // The walk holds on to all who were there when it began.
+    | GoesOnWithTheGone
+    // Whoever comes is next.
+    | BeginsWithTheNewcomer
+    // A hunter that has a turn takes the step of the others as well.
+    | StepsTwice
+    // They have a turn every 10 pulses.
+    | NoBeats
+
+const MISTAKE: Mistake;
+
+// What comes of the turn of one of them.
+type Outcome =
+    | Nothing
+    | Dies(Int)
+    | Comes
+
+struct Walk {
+    there: Set<Int>,
+    came: Int,
+    hunts: Set<Int>,
+    part: Part,
+    // The one to look at now. Nobody has a number below 0: the walk is over.
+    next: Int,
+    turned: Set<Int>,
+    stepped: Set<Int>,
+    // Those who were there when the walk began. Only a mistake looks at it.
+    began: Set<Int>,
+    // In this pulse somebody had a turn, or took a step, who was not there.
+    gone_had_one: Bool,
+    // In this pulse somebody took two steps of a hunt.
+    again: Bool,
+}
+
+fn part_of(number: Int) -> Int {
+    number % 3
+}
+
+impl Walk {
+    action init() -> Walk {
+        Walk {
+            there: 0..FIRST,
+            came: FIRST,
+            hunts: {},
+            part: 0,
+            next: -1,
+            turned: {},
+            stepped: {},
+            began: {},
+            gone_had_one: false,
+            again: false,
+        }
+    }
+
+    fn begun(self) -> Walk {
+        Walk {
+            ..self,
+            next: self.came - 1,
+            turned: {},
+            stepped: {},
+            began: self.there,
+            gone_had_one: false,
+            again: false,
+        }
+    }
+
+    fn is_due(self, who: Int) -> Bool {
+        MISTAKE == NoBeats || part_of(who) == self.part
+    }
+
+    // One of them is looked at, and this comes of it if it has a turn.
+    fn visited(self, what: Outcome) -> Walk {
+        let who = self.next;
+        let is_there = who in self.there || MISTAKE == GoesOnWithTheGone && who in self.began;
+        let turns = is_there && self.is_due(who);
+        // The step that is part of its turn, and the one that is all it does in this pulse.
+        let hunts = is_there && who in self.hunts;
+        // Whoever dies in their turn goes nowhere any more.
+        let steps_in_turn = hunts && turns && what != Dies(who);
+        let only_steps = hunts && (!turns || MISTAKE == StepsTwice);
+        let steps = steps_in_turn || only_steps;
+        // Whoever has no turn does nothing else.
+        let gone: Set<Int> = match what {
+            Dies(other) if turns => ({other}),
+            _ => ({}),
+        };
+        let new: Set<Int> = if turns && what == Comes { ({self.came}) } else { {} };
+        Walk {
+            ..self,
+            there: (self.there - gone) | new,
+            hunts: self.hunts - gone,
+            came: if new == {} { self.came } else { self.came + 1 },
+            next: if new != {} && MISTAKE == BeginsWithTheNewcomer { self.came } else { who - 1 },
+            turned: if turns { self.turned | {who} } else { self.turned },
+            stepped: (if steps { self.stepped | {who} } else { self.stepped }) - gone,
+            gone_had_one: self.gone_had_one || (turns || steps) && !(who in self.there),
+            again: self.again || steps_in_turn && only_steps,
+        }
+    }
+
+    fn may_be(self, what: Outcome) -> Bool {
+        match what {
+            Nothing => true,
+            Dies(other) => other in self.there,
+            Comes => self.came < MOST,
+        }
+    }
+
+    fn passed(self) -> Walk {
+        Walk {
+            ..self,
+            part: (self.part + 1) % 3,
+        }
+    }
+
+    // ---- Step by step ----
+
+    action begins(self) -> Walk {
+        require self.next < 0;
+        self.passed().begun()
+    }
+
+    action visits(self) -> Walk {
+        require self.next >= 0;
+        any {
+            self.with(Nothing),
+            self.with(Comes),
+            any other in 0..self.came {
+                self.with(Dies(other))
+            },
+        }
+    }
+
+    action with(self, what: Outcome) -> Walk {
+        require self.may_be(what);
+        self.visited(what)
+    }
+
+    action hunts(self, who: Int) -> Walk {
+        require self.next < 0;
+        require who in self.there && !(who in self.hunts);
+        Walk {
+            ..self,
+            hunts: self.hunts | {who},
+        }
+    }
+
+    action gives_up(self, who: Int) -> Walk {
+        require self.next < 0;
+        require who in self.hunts;
+        Walk {
+            ..self,
+            hunts: self.hunts - {who},
+        }
+    }
+
+    action next(self) -> Walk {
+        any {
+            self.begins(),
+            self.visits(),
+            any who in 0..self.came { self.hunts(who), self.gives_up(who) },
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn everybody_has_come(self) -> Bool {
+        -1 <= self.next
+        && self.next < self.came
+        && (
+            all who in self.there {
+                0 <= who && who < self.came
+            }
+        )
+        && (
+            all who in self.began {
+                0 <= who && who < self.came
+            }
+        )
+        && (
+            all who in self.turned {
+                self.next < who && who < self.came
+            }
+        )
+        && (
+            all who in self.stepped {
+                self.next < who && who < self.came
+            }
+        )
+    }
+
+    // Whoever is still to be looked at was there from the beginning.
+    fn who_comes_is_not_looked_at(self) -> Bool {
+        all who in self.there {
+            who <= self.next ==> who in self.began
+        }
+    }
+
+    fn only_who_is_there_hunts(self) -> Bool {
+        self.hunts <= self.there
+    }
+
+    // The memory of whoever is gone is given back when the pulse ends.
+    fn nobody_gone_has_a_turn(self) -> Bool {
+        !self.gone_had_one
+    }
+
+    // A third of them has a turn, each with those of its beat.
+    fn only_who_is_due_has_a_turn(self) -> Bool {
+        all who in self.turned {
+            part_of(who) == self.part
+        }
+    }
+
+    // Whoever was there all the time had a turn if it was due, whoever else left or came.
+    fn nobody_is_passed_over(self) -> Bool {
+        all who in self.there {
+            who in self.began && self.next < who && part_of(who) == self.part ==> who in self.turned
+        }
+    }
+
+    fn whoever_comes_waits_for_the_next_pulse(self) -> Bool {
+        all who in self.turned {
+            who in self.began
+        }
+    }
+
+    // One room in a pulse, in a turn or without one.
+    fn a_hunter_goes_one_step(self) -> Bool {
+        !self.again
+    }
+
+    // If the walks go on.
+    fn everybody_has_a_turn() -> Temporal {
+        all who in 0..MOST {
+            leads_to(
+                fn(s: Walk) {
+                    who in s.there
+                },
+                fn(s: Walk) {
+                    who in s.turned || !(who in s.there)
+                },
+            )
+        }
+    }
+
+    // ---- For whoever compares it with the servers: a pulse as one step ----
+
+    // Everybody who is left has been looked at, and this comes of the turn of `by`, if it has one.
+    fn walked(self, by: Int, what: Outcome) -> Walk {
+        if self.next < 0 {
+            self
+        } else {
+            let is = if self.next == by && self.may_be(what) { what } else { Nothing };
+            self.visited(is).walked(by, what)
+        }
+    }
+
+    fn a_pulse(self, by: Int, what: Outcome) -> Walk {
+        self.passed().begun().walked(by, what)
+    }
+
+    action pulse(self) -> Walk {
+        self.a_pulse(-1, Nothing)
+    }
+
+    // If `by` has a turn in it, `who` leaves the world. That may be itself.
+    action pulse_in_which_dies(self, by: Int, who: Int) -> Walk {
+        require by in self.there && who in self.there;
+        self.a_pulse(by, Dies(who))
+    }
+
+    // If `by` has a turn in it, a new one comes into the world.
+    action pulse_in_which_comes(self, by: Int) -> Walk {
+        require by in self.there && self.came < MOST;
+        self.a_pulse(by, Comes)
+    }
+
+    action pulses(self) -> Walk {
+        any {
+            self.pulse(),
+            any by in 0..MOST {
+                self.hunts(by),
+                self.pulse_in_which_comes(by),
+                any who in 0..MOST {
+                    self.pulse_in_which_dies(by, who)
+                },
+            },
+        }
+    }
+}
+
+// Any number of them, and any number of those who come.
+model any_number {
+    const MISTAKE = NoMistake;
+    init = Walk::init;
+    next = Walk::next;
+    inductive = [
+        Walk::everybody_has_come,
+        Walk::who_comes_is_not_looked_at,
+        Walk::only_who_is_there_hunts,
+        Walk::nobody_gone_has_a_turn,
+        Walk::only_who_is_due_has_a_turn,
+        Walk::nobody_is_passed_over,
+        Walk::whoever_comes_waits_for_the_next_pulse,
+        Walk::a_hunter_goes_one_step,
+    ];
+    deadlock = false;
+}
+
+model five {
+    ..any_number;
+    const FIRST = 3;
+    const MOST = 5;
+    inductive = [];
+    invariants = [
+        Walk::everybody_has_come,
+        Walk::who_comes_is_not_looked_at,
+        Walk::only_who_is_there_hunts,
+        Walk::nobody_gone_has_a_turn,
+        Walk::only_who_is_due_has_a_turn,
+        Walk::nobody_is_passed_over,
+        Walk::whoever_comes_waits_for_the_next_pulse,
+        Walk::a_hunter_goes_one_step,
+    ];
+}
+
+model pulse_by_pulse {
+    ..five;
+    next = Walk::pulses;
+}
+
+// Whoever stays has a turn in one of the next three pulses.
+model turns_come {
+    ..five;
+    invariants = [];
+    properties = [Walk::everybody_has_a_turn];
+    fairness = [
+        weakly_fair(fn(s: Walk) { s.begins() }),
+        weakly_fair(fn(s: Walk) { s.visits() }),
+    ];
+}
+
+// ---- The real servers, driven by spock ----
+
+test monsters_cpp {
+    model = pulse_by_pulse;
+    mode = drive;
+    runtime = exec;
+    entry = "monsters-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 30;
+    disabled_every = 5;
+}
+
+test monsters_rust {
+    ..monsters_cpp;
+    args = ["--rust"];
+}
+
+test monsters_step_twice {
+    ..monsters_cpp;
+    args = ["--steps-twice"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+model bug_goes_on_with_the_gone {
+    ..five;
+    const MISTAKE = GoesOnWithTheGone;
+    invariants = [Walk::nobody_gone_has_a_turn];
+    expect = invariant(Walk::nobody_gone_has_a_turn);
+}
+
+model bug_begins_with_the_newcomer {
+    ..five;
+    const MISTAKE = BeginsWithTheNewcomer;
+    invariants = [Walk::whoever_comes_waits_for_the_next_pulse];
+    expect = invariant(Walk::whoever_comes_waits_for_the_next_pulse);
+}
+
+model bug_steps_twice {
+    ..five;
+    const MISTAKE = StepsTwice;
+    invariants = [Walk::a_hunter_goes_one_step];
+    expect = invariant(Walk::a_hunter_goes_one_step);
+}
+
+model bug_no_beats {
+    ..five;
+    const MISTAKE = NoBeats;
+    invariants = [Walk::only_who_is_due_has_a_turn];
+    expect = invariant(Walk::only_who_is_due_has_a_turn);
+}

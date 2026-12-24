@@ -7,12 +7,13 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
+use game::random::Random;
 use game::save::Skill;
 use game::sight::{Rank, View};
 use game::skills::Skill::Meditate;
 use game::world::code::Coded;
 use game::world::flags::{
-    AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, RoomFlags,
+    AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
 use game::world::live::player::Player;
 use game::world::live::{
@@ -20,14 +21,14 @@ use game::world::live::{
     OwnFlags, RoomId, Slot, Things, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
-use game::world::template::{self, Extra, Immunity};
+use game::world::template::{self, Extra, Immunity, Sounds};
 use game::world::text::Text;
 
 use crate::commands::hex;
 use crate::movement::flag::{
     ACT_ISNPC, ACT_POLYSELF, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH,
 };
-use crate::places::{Lowest, Place, give, set_flags, unbound};
+use crate::places::{Place, give, set_flags, unbound};
 use crate::session::login;
 use crate::shapes::in_shape;
 use crate::world::{NOW, small_up_to};
@@ -36,6 +37,7 @@ const ITEM_INVISIBLE: i64 = 1 << 5;
 
 /// Behind the two that a driver may give something of its own.
 const FIRST_KIND: usize = 2;
+const APPLY_INT: i8 = 3;
 const APPLY_CON: i8 = 5;
 const APPLY_AGE: i8 = 9;
 const APPLY_MANA: i8 = 12;
@@ -114,10 +116,16 @@ pub struct Character {
     /// This is a monster of the same kind as an earlier one, and has the same level, body, sex,
     /// alignment, hit points and positions. All others are of a kind of their own.
     pub like: Option<usize>,
+    /// What others hear of a monster in its room, and next door.
+    pub sounds: Option<[Text; 2]>,
+    /// That of a monster. None is as its kind has it.
+    pub intelligence: Option<i8>,
     /// How a monster is described where it stands. A player is not.
     pub long: Text,
     pub description: Text,
     pub title: Text,
+    /// With which others a monster has its turns.
+    pub beat: u8,
     /// The position in which a monster is as it is described.
     pub at_rest: i64,
     pub alignment: i64,
@@ -163,6 +171,7 @@ impl Character {
             ("more", self.more),
             ("attack", self.attack),
             ("searching", self.search.into()),
+            ("beat", self.beat.into()),
         ] {
             if value != 0 {
                 requests.push(format!("be {n} {what} {value}"));
@@ -185,6 +194,10 @@ impl Character {
             requests.push(format!("be {n} shape_of {behind}"));
         }
         requests.extend(self.under.iter().map(|of| format!("be {n} under {of}")));
+        requests.extend(self.intelligence.map(|is| format!("be {n} int {is}")));
+        for (which, text) in ["heard", "far"].iter().zip(self.sounds.iter().flatten()) {
+            requests.push(format!("called {n} {which} {}", hex(text.as_bytes())));
+        }
         for (which, text) in [
             ("description", &self.description),
             ("long", &self.long),
@@ -227,6 +240,7 @@ impl Character {
     fn player(&self) -> Player {
         let mut player = Player::default();
         player.rank.trust = self.trust as i8;
+        player.settings.flags = PlayerFlags(self.flags.cast_unsigned());
         player.learned.classes = self.classes as u16;
         if let Some(vitals) = &self.vitals {
             let mut skills = vec![Skill::default(); usize::from(Meditate.number()) + 1];
@@ -401,14 +415,7 @@ impl Vitals {
             (APPLY_CON, constitution_by),
         ] {
             let mut effects = world.effects_mut(who).expect("it has just come");
-            effects.begin(Effect {
-                of: 0,
-                left: 100,
-                change: Change { on, by, flags: 0 },
-                lasts: Lasts::Hours,
-                bonus: 0,
-                caster: None,
-            });
+            effects.begin(changes(on, by));
         }
         let born = world.numbers_of(who).expect("it has just come").born;
         assert_eq!(born, self.birth, "a monster ages by whole years");
@@ -545,6 +552,34 @@ impl Land {
     }
 }
 
+/// Always the lowest number, but a new monster gets this beat.
+struct Beat(u8);
+
+impl Random for Beat {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        match (from, to) {
+            (0, 199) => self.0.into(),
+            _ => from,
+        }
+    }
+
+    fn number_range(&mut self, from: i32, _: i32) -> i32 {
+        from
+    }
+}
+
+/// Something that changes one number of somebody, for longer than any test lasts.
+fn changes(on: i8, by: i64) -> Effect {
+    Effect {
+        of: 0,
+        left: 100,
+        change: Change { on, by, flags: 0 },
+        lasts: Lasts::Hours,
+        bonus: 0,
+        caster: None,
+    }
+}
+
 /// A spell or a skill that does nothing but last.
 fn lasting(of: i16) -> Effect {
     Effect {
@@ -642,7 +677,7 @@ impl<'a> Ours<'a> {
     fn enter_character(&mut self, n: usize, is: &Character) -> CharacterId {
         let world = &mut self.world;
         let kind = MonsterNumber(is.like.unwrap_or(n) as i32 + 1);
-        let mut id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
+        let mut id = world.new_monster(kind, NOW, &mut Beat(is.beat)).unwrap();
         if !is.is_monster() {
             let things = Things::Go;
             let (body, left) = world.extract_character(id, things).unwrap();
@@ -671,6 +706,11 @@ impl<'a> Ours<'a> {
                 }
             }
             assert!(world.name_monster(id, is.words.clone()));
+            if let Some(intelligence) = is.intelligence {
+                let has = world.numbers_of(id).unwrap().intelligence;
+                let by = i64::from(intelligence) - i64::from(has);
+                world.effects_mut(id).unwrap().begin(changes(APPLY_INT, by));
+            }
             if let Some(vitals) = &is.vitals {
                 vitals.give_monster(world, id);
             }
@@ -683,6 +723,10 @@ impl<'a> Ours<'a> {
         about.short_description = is.name.clone();
         about.long_description = is.long.clone();
         about.description = is.description.clone();
+        about.sounds = is.sounds.clone().map(|[in_the_room, next_door]| Sounds {
+            in_the_room,
+            next_door,
+        });
         set_flags(world, id, AffectFlags::default());
         if let Some(room) = is.room {
             // Nobody has a flag yet, so nothing comes of it.

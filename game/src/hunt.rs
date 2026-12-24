@@ -8,13 +8,14 @@ use crate::peace::Peace;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::{DoorFlags, MonsterFlags};
 use crate::world::live::trail::{Goal, Quarry, Range, Ways};
-use crate::world::live::{CharacterId, Feeling, Trace};
+use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, Trace, World};
 use crate::world::number::Direction;
+use crate::world::template::{Exit, Room};
 
 /// What other parts of the game do for a hunter.
 pub trait Scene: movement::Scene + Peace {
-    /// `who` strikes `whom`, which begins a fight: `hit`.
-    fn strikes(&mut self, who: CharacterId, whom: CharacterId);
+    /// `who` strikes `whom`, which begins a fight: `hit`. Whether `who` is still there.
+    fn strikes(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone>;
 }
 
 /// `who` begins to hunt `whom`, if they hunt nobody yet: `SetHunting`. The more different the two are,
@@ -68,26 +69,28 @@ fn patience(level: u8, alignment: i32) -> i16 {
 }
 
 /// The turn of somebody who may be on a hunt: `MobHunt`. They go one room farther, or open the door
-/// that is in their way. If that brings them to whom they hate, they strike.
-pub fn turn(scene: &mut impl Scene, who: CharacterId) {
+/// that is in their way. If that brings them to whom they hate, they strike. Whether they are still
+/// there.
+pub fn turn(scene: &mut impl Scene, who: CharacterId) -> Result<Here, Gone> {
     if !scene.world_mut().hunts_on(who) {
-        return;
+        return scene.world().still_there(who);
     }
     let Some((direction, goal)) = look_for_the_trail(scene, who) else {
-        return;
+        return scene.world().still_there(who);
     };
-    go(scene, who, direction);
+    let here = go(scene, who, direction)?;
     let world = scene.world();
     let there = world.room_of(who).filter(|room| goal.is_in(world, *room));
     if there.is_none() {
-        return;
+        return Ok(here);
     }
     if let Quarry::Somebody(whom) = goal.quarry
         && world.feels(Feeling::Hate, who, whom)
     {
-        attack(scene, who, whom);
+        attack(scene, who, whom)?;
     }
     scene.world_mut().stops_hunting(who);
+    Ok(here)
 }
 
 /// Whoever hunts reads which way the trail goes on, or that the hunt is over, and why: `track`.
@@ -106,39 +109,46 @@ pub fn look_for_the_trail(game: &mut impl Stage, who: CharacterId) -> Option<(Di
 
 /// A hunter goes this way, or opens the door there: `go_direction`. Whoever has to stay in their zone
 /// does, and whoever fights stays where they are. Only a humanoid opens doors, and none that is locked.
-fn go(scene: &mut impl Scene, who: CharacterId, direction: Direction) {
+/// Whether they are still there.
+pub(crate) fn go(
+    scene: &mut impl Scene,
+    who: CharacterId,
+    direction: Direction,
+) -> Result<Here, Gone> {
     let world = scene.world();
     let here = world.room_of(who).and_then(|room| world.room(room));
-    let (Some(is), Some(here)) = (world.character(who), here) else {
-        return;
-    };
-    let Some(exit) = &here.exits[direction] else {
-        return;
-    };
-    if world.opponent(who).is_some() {
-        return;
-    }
-    if !is.is_player() {
-        // The end of a trail may have a way out into a room that does not exist.
-        let there = world.find_room(exit.to).and_then(|room| world.room(room));
-        let Some(there) = there else {
-            return;
-        };
-        if is.traits().flags.has(MonsterFlags::STAY_ZONE) && there.zone != here.zone {
-            return;
+    let exit = here.and_then(|here| here.exits[direction].as_ref());
+    if let (Some(is), Some(here), Some(exit)) = (world.character(who), here, exit)
+        && world.opponent(who).is_none()
+        && (is.is_player() || stays_near(world, is, here, exit))
+    {
+        if !exit.flags.has(DoorFlags::CLOSED) {
+            movement::walk(scene, who, direction);
+        } else if is.is_humanoid() && !exit.flags.has(DoorFlags::LOCKED) {
+            doors::open(scene, who, direction);
         }
     }
-    if !exit.flags.has(DoorFlags::CLOSED) {
-        movement::walk(scene, who, direction);
-    } else if is.is_humanoid() && !exit.flags.has(DoorFlags::LOCKED) {
-        doors::open(scene, who, direction);
-    }
+    scene.world().still_there(who)
 }
 
-/// It sees whom it hates, and strikes, unless the room is peaceful: `FoundHated`.
-fn attack(scene: &mut impl Scene, who: CharacterId, whom: CharacterId) {
+/// A monster goes only to a room that is there, and, if it has to stay in its zone, in no other one. The
+/// end of a trail may have a way out into a room that does not exist.
+fn stays_near(world: &World, is: &Character, here: &Room, exit: &Exit) -> bool {
+    let there = world.find_room(exit.to).and_then(|room| world.room(room));
+    let stays = is.traits().flags.has(MonsterFlags::STAY_ZONE);
+    there.is_some_and(|there| !stays || there.zone == here.zone)
+}
+
+/// It sees whom it hates, and strikes, unless the room is peaceful: `FoundHated`. Whether it is still
+/// there.
+pub(crate) fn attack(
+    scene: &mut impl Scene,
+    who: CharacterId,
+    whom: CharacterId,
+) -> Result<Here, Gone> {
     if scene.is_peaceful_around(who) {
-        return scene.tell(who, "This room is too peaceful to fight in.\n\r");
+        scene.tell(who, "This room is too peaceful to fight in.\n\r");
+        return scene.world().still_there(who);
     }
     let is_humanoid = scene
         .world()
@@ -160,7 +170,7 @@ fn attack(scene: &mut impl Scene, who: CharacterId, whom: CharacterId) {
         let act = Act::new(Phrase::from(text), who).towards(whom).hidden();
         scene.act(&act, to);
     }
-    scene.strikes(who, whom);
+    scene.strikes(who, whom)
 }
 
 #[cfg(kani)]
