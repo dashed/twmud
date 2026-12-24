@@ -125,6 +125,7 @@ so whether there were any is not known.
 | Whoever used a staff of creeping doom, such as the Staff of Destruction, ended the server. So did a wand whose spell does not exist, which only a god can make. | The staff works. The wand seems powerless. | [0136](compat/0136-items-with-any-spell.patch) |
 | When a druid of level 64 brewed certain potions, such as the one of invisibility, whoever drank it ended the server. Above that level a druid brewed weak potions: a potion is four times as strong as its druid, and at 256 the server began to count from 0 again. | A potion is never stronger than 255 and never weaker than 1. | [0137](compat/0137-level-of-an-item.patch) |
 | A mage who cast `clone` on an item that lay on the floor ended the server whenever the spell failed, which is nineteen times in twenty for an item that no zone brings. | The item is destroyed, as one from the hands is. | [0156](compat/0156-clone-from-the-floor.patch) |
+| A builder who filled an extra description of a room as far as the editor allows, typed `rsave` and then `rload`, ended the server. So did any longer text in a file of the world. | What the editor takes can be read again. A longer text is cut after the last line that fits: the log and whoever loads the room are told, and the file stays as it is. | [0157](compat/0157-texts-that-fit.patch) |
 
 ## Crashes at startup, and damaged files
 

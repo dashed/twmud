@@ -61,3 +61,51 @@ fn a_clone_that_fails_ends_what_lies_on_the_floor() {
     assert!(compared > 0);
     game.end();
 }
+
+/// The editor took a text of 4,096 bytes, and whoever read one of more than 4,092 ended the server.
+#[test]
+fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
+    let mut game = Game::start(Build::Normal);
+    let god = god(&mut game);
+    let rooms = game.lib().join("world/Zorbane");
+    game.types(god, "edit extra wall");
+    let mut lines = 0;
+    while !game
+        .types(god, &format!("{lines:070}"))
+        .text()
+        .contains("too long")
+    {
+        lines += 1;
+        assert!(lines < 100, "the editor takes any text");
+    }
+    let save = format!("rsave {ROOM} {ROOM}");
+    let load = format!("rload {ROOM} {ROOM}");
+    game.types(god, &save);
+    let on_the_wall = || {
+        let written = fs::read_to_string(&rooms).unwrap();
+        let text = written.split_once("E\nwall~\n").expect("it is written").1;
+        text.split_once("~\n").unwrap().0.to_owned()
+    };
+    let written = on_the_wall();
+    // No line has its "\r" in the file.
+    assert_eq!(written.len(), 4092 - lines);
+    let read = game.types(god, &load).text();
+    assert!(
+        read.contains("Done.") && !read.contains("too long"),
+        "{read:?}"
+    );
+    game.types(god, &save);
+    assert_eq!(on_the_wall(), written);
+
+    // One line more, as an older server or somebody by hand has written it.
+    let longer = fs::read_to_string(&rooms).unwrap();
+    let longer = longer.replace("E\nwall~\n", "E\nwall~\none line more\n");
+    fs::write(&rooms, &longer).unwrap();
+    let read = game.types(god, &load).text();
+    assert!(read.contains("too long and was cut off"), "{read:?}");
+    assert_eq!(fs::read_to_string(&rooms).unwrap(), longer);
+    // What is behind it in the file is as it was.
+    let read = game.types(god, "look wall").text();
+    assert!(read.contains("one line more"), "{read:?}");
+    game.end();
+}
