@@ -14,7 +14,6 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -23,11 +22,10 @@ use serde_json::{Value, json};
 
 use crate::game::{GOD, enter, god, shown};
 use crate::sweep::quiet_world;
-use crate::{reaches, spock_test};
+use crate::{not_in_the_model, reaches, spock_test};
 use conformance::calendar::rust::{Mistake, Rust};
 use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, Note, State, at_hour};
 use conformance::compile::{Build, driver};
-use conformance::repo;
 use conformance::server::{Client, Server, World};
 use game::calendar::hour::Disaster;
 use game::calendar::{Date as RustDate, Played, Span, UnixTime};
@@ -982,31 +980,10 @@ fn recording(clock: &mut dyn Clock, start: i64, hours: i64) -> Vec<Value> {
     trace
 }
 
-/// What `everystate conform` says of a recording: the line that the model does not allow. Only
-/// one step may be missing in a row, which is that of the date: nobody sees it move.
+/// The line of a recording that the model does not allow. Only one step may be missing in a row,
+/// which is that of the date: nobody sees it move.
 fn refused(trace: &[Value]) -> Option<usize> {
-    let world = World::new("midnight");
-    let spec = repo().join("spec/midnight");
-    let file = world.root.join("run.jsonl");
-    let lines: Vec<String> = trace.iter().map(Value::to_string).collect();
-    fs::write(&file, lines.join("\n") + "\n").unwrap();
-    let output = Command::new("everystate")
-        .args(["conform", "-hidden", "1", "-stutter", "-trace"])
-        .arg(&file)
-        .arg("-config")
-        .arg(spec.join("Recording.cfg"))
-        .arg(spec.join("Midnight.tla"))
-        .current_dir(&world.root)
-        .output()
-        .expect("run everystate: this test needs it on the PATH");
-    world.delete();
-    let report = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
-    let line = report.split_once("does not conform to Midnight: line ");
-    let line = line.map(|(_, rest)| rest.split_once(' ').unwrap().0.parse().unwrap());
-    let status = output.status.code();
-    assert!([Some(0), Some(20)].contains(&status), "{report}");
-    assert_eq!(status == Some(20), line.is_some(), "{report}");
-    line
+    not_in_the_model("midnight/Midnight", &["-hidden", "1", "-stutter"], trace)
 }
 
 /// Days that end within a month, with a month and with a year.

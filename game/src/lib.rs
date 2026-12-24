@@ -4,5 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod calendar;
+pub mod client;
 pub mod commands;
+pub mod pulse;
 pub mod random;

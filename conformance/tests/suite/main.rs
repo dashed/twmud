@@ -5,6 +5,7 @@ use std::fmt::Debug;
 use std::process::Command;
 
 use conformance::repo;
+use conformance::server::World;
 use ephyra::{Config, Gen};
 use serde_json::Value;
 
@@ -55,6 +56,36 @@ pub fn spock_test(spec: &str, change: impl FnOnce(&mut Command)) -> Vec<(String,
     results.collect()
 }
 
+/// The first line of a recording that the TLA+ model `spec/MODEL.tla` does not allow, with its
+/// Recording.cfg. `more` are the arguments that say what a recording may leave out.
+pub fn not_in_the_model(model: &str, more: &[&str], trace: &[Value]) -> Option<usize> {
+    let model = repo().join("spec").join(model);
+    let name = model.file_name().unwrap().to_str().unwrap();
+    let world = World::new(&name.to_lowercase());
+    let file = world.root.join("run.jsonl");
+    let lines: Vec<String> = trace.iter().map(Value::to_string).collect();
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+    let output = Command::new("everystate")
+        .arg("conform")
+        .args(more)
+        .arg("-trace")
+        .arg(&file)
+        .arg("-config")
+        .arg(model.with_file_name("Recording.cfg"))
+        .arg(model.with_extension("tla"))
+        .current_dir(&world.root)
+        .output()
+        .expect("run everystate: this test needs it on the PATH");
+    world.delete();
+    let report = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
+    let line = report.split_once(&format!("does not conform to {name}: line "));
+    let line = line.map(|(_, rest)| rest.split_once(' ').unwrap().0.parse().unwrap());
+    let status = output.status.code();
+    assert!([Some(0), Some(20)].contains(&status), "{report}");
+    assert_eq!(status == Some(20), line.is_some(), "{report}");
+    line
+}
+
 /// A property that has to hold for `cases` generated inputs, and that is about these outcomes,
 /// which it notes with [`ephyra::cover`]. Each must come up once in a hundred cases or more: for
 /// one that never does, nothing was checked. Ephyra itself only warns of that.
@@ -64,6 +95,9 @@ pub fn reaches<G: Gen<Value: Clone + Debug>>(
     inputs: G,
     property: impl FnMut(G::Value),
 ) {
+    // EPHYRA_TESTS asks for another number.
+    let asked = std::env::var("EPHYRA_TESTS").ok();
+    let cases = asked.map_or(cases, |n| n.parse().expect("EPHYRA_TESTS is a number"));
     let report = ephyra::check(&Config::default().tests(cases), inputs, property);
     report.assert_passed();
     // EPHYRA_REPLAY repeats one case, which has one outcome.

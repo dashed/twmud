@@ -107,5 +107,15 @@ committed; with the patches applied some of them move by a few lines.
 - **Some code puts a character in a position without asking `update_pos`**, so
   patch 0078 does not reach it. In `explode` (`skills.c:6370`) anybody who is
   left with less than 0 hit points is dead, and not only from -11 on.
+- **A timer never waits for an hour of the game or more** (`next_pulse`,
+  `events.c`): it keeps only the pulse of the hour. So room 4, which has 500
+  pulses, moves people on after 200, and item 7822, which has 300, does what it
+  does after 299. A zone gets its monsters back at a pulse from 0 to 300
+  (`zone_update`, `db.world.c`), and the first and the last of these are the
+  same.
+- **Text that does not fit into a connection is lost** (`write_to_descriptor`,
+  `comm.c`): the server throws the rest away and goes on as if it had been
+  sent. Only GMCP messages wait for a client that is slow (patch 0063). In Rust
+  all text waits (`game::client`), and the connection ends if it waits too long.
 - **The month of the Renegade never comes** (`periodic.c:162, 252, 320`):
   characters would heal faster in month 15, and a year has 12.

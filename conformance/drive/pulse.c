@@ -15,12 +15,15 @@
  *   queue N WHEN       a timer with this number, for a pulse of the hour (event_queue_pulse)
  *   clock N WHEN       the same for a Unix time (event_queue_real)
  *   cancel N           take one back (event_cancel, which frees it)
- *   waiting            answers with all that wait, by their numbers: those for a pulse, from the
- *                      next one on, then a / and those for a time, as they are in their lists
+ *   waiting            answers with all that wait, by their numbers: those for a pulse, from
+ *                      this one on, then a / and those for a time, as they are in their lists
  *   type WHO NUMBER    this player has typed a line
  *   delay WHO PULSES   the player has to wait before the next command (WAIT_STATE)
  *   stops WHO          the client of this player reads nothing any more,
  *   reads WHO          and now it reads again
+ *   flood WHO          the game writes 1,000 texts of 1,000 bytes to this player, whose client reads
+ *                      them after that (write_to_descriptor): answers with how many bytes came,
+ *                      and how often the game was told that something was wrong
  *   renew TIMES        a spell with a timer starts, and starts it again so many times: answers
  *                      with how many labels that took (spell_events.c)
  *
@@ -257,7 +260,7 @@ static void print_waiting(void)
 {
     int i;
 
-    for (i = 1; i <= PULSE_PER_MUD_HOUR; i++)
+    for (i = 0; i < PULSE_PER_MUD_HOUR; i++)
         print_list(&pulse_events[next_pulse(i)]);
     printf(" /");
     print_list(&real_events);
@@ -328,6 +331,20 @@ static void reads(int who)
         ;
 }
 
+static void flood(int who)
+{
+    static char text[1001], bytes[4096];
+    long came = 0, got;
+    int i, wrong = 0;
+
+    memset(text, '.', 1000);
+    for (i = 0; i < 1000; i++)
+        wrong += write_to_descriptor(players[who]->descriptor, text) < 0;
+    while ((got = read(clients[who], bytes, sizeof(bytes))) > 0)
+        came += got;
+    printf("%ld %d\n", came, wrong);
+}
+
 static int renew(int times)
 {
     struct spevent_type *spell = spevent_new();
@@ -366,6 +383,10 @@ static void obey(const char *end)
         }
         if (!strcmp(command, "waiting")) {
             print_waiting();
+            continue;
+        }
+        if (!strcmp(command, "flood")) {
+            flood(number);
             continue;
         }
         if (!strcmp(command, "renew")) {

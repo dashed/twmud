@@ -90,6 +90,6 @@ has three: for the C++ server's clock, for the one in Rust, and for that one in 
 programs hour 0 at midnight, which must be noticed. `timers_driven.slow` has four: for the timers of
 the C++ server, for those in Rust, and for two games with a mistake. Its models are those of
 `timers.spock` with an hour as it is and a game without end, too large to check in full. These need
-the driver programs from `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
-and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
+the driver programs from `conformance/`; see its README. `walk.spock` has two, which need Node only:
+for the page's own map and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
 `spock test spec/walk.spock` runs them.

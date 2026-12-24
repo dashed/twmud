@@ -789,7 +789,7 @@ loop	healing, hunger, idle players	-	give_regens	-	-	-	-	main.c	unobserved	-	eac
 loop	calendar saved	-	update_time	-	-	-	-	main.c	unobserved	-	each game day
 loop	mob fight delay	-	main	-	-	-	-	main.c: mob->fight_delay--	unobserved	-	each pulse
 loop	lightning	-	beware_lightning	-	-	-	-	main.c	unobserved	-	each 25 pulses
-loop	queued events	-	event_process	-	-	-	-	main.c	unobserved	-	each pulse; see timer
+loop	queued events	-	event_process	-	-	-	-	main.c	characterized	pulse::every_history_is_the_same_in_rust	each pulse; see timer; `game::pulse` has it in Rust
 loop	mobs act	-	check_mobile_activity	-	-	-	-	main.c	unobserved	-	each 10 pulses
 loop	zones age	-	zone_update	-	-	-	-	main.c	unobserved	-	each game hour
 loop	drain life	-	drain_life_pulse	-	-	-	-	main.c	unobserved	-	each 11 pulses

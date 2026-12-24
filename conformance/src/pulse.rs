@@ -1,9 +1,11 @@
 //! The main loop without the rest of the game: what it asks the game for in each pulse, and the
-//! timers. This is the C++ server's, through `drive/pulse.c`.
+//! timers. The C++ server's is here, through `drive/pulse.c`, and `game::pulse` in [`rust`].
 
 use std::path::Path;
 
 use crate::drive::{Program, numbers};
+
+pub mod rust;
 
 /// What the game has to do next.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,9 +40,15 @@ pub trait Heart {
     fn again(&mut self, timer: u32, pulse: i64);
     /// Take back a request that waits.
     fn cancel(&mut self, timer: u32);
-    /// Those that wait for a pulse, from the next one on, and those that wait for a time, in the
-    /// order in which they will go off.
+    /// What this timer is for leaves the game. The timer waited until now.
+    fn leaves(&mut self, timer: u32);
+    /// Those that wait for a pulse, from this one on, and those that wait for a time, in the order
+    /// in which they will go off.
     fn waiting(&mut self) -> [Vec<u32>; 2];
+    /// The same as one list, with those for what has left the game, if the loop still has them.
+    fn kept(&mut self) -> Vec<u32> {
+        self.waiting().concat()
+    }
     /// A player types this.
     fn types(&mut self, player: u8, line: u32);
     /// A player has to wait before their next command.
@@ -67,6 +75,13 @@ impl Cpp {
     /// How many labels a spell takes that starts its timer, and starts it again so many times.
     pub fn labels(&mut self, times: u32) -> i64 {
         numbers(&self.0.ask(&format!("renew {times}")))[0]
+    }
+
+    /// The game writes a million bytes to a player whose client reads them only after that. How many
+    /// came, and how often the game was told that something was wrong.
+    pub fn flood(&mut self, player: u8) -> [i64; 2] {
+        let answer = numbers(&self.0.ask(&format!("flood {player}")));
+        answer.try_into().expect("two numbers")
     }
 
     fn next(&mut self, command: &str) -> Option<Asked> {
@@ -109,6 +124,11 @@ impl Heart for Cpp {
 
     fn cancel(&mut self, timer: u32) {
         self.0.tell(&format!("cancel {timer}"));
+    }
+
+    /// Whoever leaves takes back all timers for them: `extract_char` and others.
+    fn leaves(&mut self, timer: u32) {
+        self.cancel(timer);
     }
 
     fn waiting(&mut self) -> [Vec<u32>; 2] {

@@ -1,0 +1,146 @@
+//! What the game keeps for the connection of a player: the lines that were typed and are not
+//! carried out yet, the text that the player is to read, and how much of it their client has not
+//! taken yet.
+//!
+//! The connection itself belongs to the program around the game. It hands in what was typed as
+//! long as there is room, writes what waits without ever blocking, and says how much was taken.
+//!
+//! What the game promises is in `spec/pulse/Pulse.tla`:
+//!
+//! - **Nobody waits for the client of somebody else.** Whoever reads what they are sent has a turn
+//!   in every pulse, unless a command makes them wait.
+//! - **A client that does not read has no turn** until it has taken all that waits for it. Its
+//!   player does not act without seeing what comes of it, and makes no more text.
+//! - **Text arrives whole and in order**, or the connection ends. It ends when the client has been
+//!   behind for [`Client::PATIENCE`] pulses in a row, or when too much waits for it.
+//! - **What is kept is bounded**, for each player and in both directions.
+
+use std::collections::VecDeque;
+
+/// Whether the connection goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Standing {
+    /// The client has taken all that it was sent.
+    UpToDate,
+    /// It has not, for so many pulses in a row now.
+    Behind(u16),
+    /// It is given up, as if its line had dropped. The character stays in the game.
+    GivenUp,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Client {
+    typed: VecDeque<Vec<u8>>,
+    /// The bytes in `typed`, and one more for each line.
+    typed_bytes: usize,
+    /// How many pulses until the next command, `wait` in the C++ server. It goes on below 0.
+    wait: i32,
+    /// What the player is to read, and is not sent yet.
+    told: Vec<u8>,
+    /// What was sent, and the client has not taken it yet.
+    unread: Vec<u8>,
+    /// For how many pulses in a row it has been behind.
+    behind: u16,
+}
+
+impl Client {
+    /// Pulses until a client is given up that does not read: 30 seconds, `GMCP_STUCK_PULSES`.
+    pub const PATIENCE: u16 = 120;
+    /// How many bytes wait at most to be carried out. More stay with the system, which then lets
+    /// the client wait. One line always has room.
+    pub const MOST_TYPED: usize = 1 << 16;
+    /// How many bytes may wait for a client.
+    pub const MOST_UNREAD: usize = 1 << 20;
+
+    /// Somebody new, who has their first turn as soon as they have typed a line.
+    pub fn new() -> Client {
+        Client::default()
+    }
+
+    /// The player has typed a line. If there is no room for it, it comes back, and the program
+    /// around the game keeps it and reads no more from this client for now.
+    pub fn typed(&mut self, line: Vec<u8>) -> Result<(), Vec<u8>> {
+        let bytes = self.typed_bytes + line.len() + 1;
+        if bytes > Client::MOST_TYPED && !self.typed.is_empty() {
+            return Err(line);
+        }
+        self.typed_bytes = bytes;
+        self.typed.push_back(line);
+        Ok(())
+    }
+
+    /// The line that is carried out in this pulse, if the player has a turn: one in each pulse.
+    /// While the client is behind it has none, and the time that a command makes the player wait
+    /// stands still as well.
+    pub fn turn(&mut self) -> Option<Vec<u8>> {
+        if self.is_behind() {
+            return None;
+        }
+        self.wait = self.wait.saturating_sub(1);
+        if self.wait > 0 {
+            return None;
+        }
+        let line = self.typed.pop_front()?;
+        self.typed_bytes -= line.len() + 1;
+        self.wait = 1;
+        Some(line)
+    }
+
+    /// The command just carried out makes the player wait: `WAIT_STATE`.
+    pub fn wait(&mut self, pulses: i32) {
+        self.wait = pulses;
+    }
+
+    /// The player is to read this. It waits with the game until it is sent, at whatever time in
+    /// the pulse this happens, and costs the player no turn.
+    pub fn tell(&mut self, text: &[u8]) {
+        self.told.extend_from_slice(text);
+    }
+
+    /// Send what the player is to read, in the parts of a pulse that are for this. If the client
+    /// is behind, it is kept until it is not. Says whether anything was sent.
+    pub fn send(&mut self) -> bool {
+        if self.is_behind() || self.told.is_empty() {
+            return false;
+        }
+        std::mem::swap(&mut self.told, &mut self.unread);
+        true
+    }
+
+    /// All that was sent and waits for the client, in order.
+    pub fn unread(&self) -> &[u8] {
+        &self.unread
+    }
+
+    /// The client has taken so many bytes of what was sent.
+    pub fn took(&mut self, bytes: usize) {
+        self.unread.drain(..bytes);
+    }
+
+    /// Whether the client has not taken all that it was sent: `gmcp_busy` in gmcp.c.
+    pub fn is_behind(&self) -> bool {
+        !self.unread.is_empty()
+    }
+
+    /// How it stands, asked once in each pulse, after all that can be written now was written:
+    /// `gmcp_update` in gmcp.c.
+    pub fn standing(&mut self) -> Standing {
+        if !self.is_behind() {
+            self.behind = 0;
+            return Standing::UpToDate;
+        }
+        self.behind = self.behind.saturating_add(1);
+        let waits = self.told.len() + self.unread.len();
+        if self.behind >= Client::PATIENCE || waits > Client::MOST_UNREAD {
+            Standing::GivenUp
+        } else {
+            Standing::Behind(self.behind)
+        }
+    }
+
+    /// How many bytes are kept for this player.
+    pub fn backlog(&self) -> usize {
+        self.typed_bytes + self.told.len() + self.unread.len()
+    }
+}
