@@ -232,7 +232,7 @@ pub fn scene(
     }
     for _ in 0..g.int(1..5) {
         let at = *g.pick(&[1, 1, 1, 2, 2, 3, 4, 7]);
-        let event = event(g, &there, hints, room);
+        let event = event(g, owner, &there, hints, room);
         history.push(Request::When(at, event));
     }
     for _ in 0..g.int(3..9) {
@@ -273,16 +273,16 @@ fn field(g: &mut Source, characters: &[Known], hints: &Hints) -> Request {
     Request::Set(who, what, value.to_string())
 }
 
-fn event(g: &mut Source, there: &There, hints: &Hints, room: i64) -> Event {
+fn event(g: &mut Source, owner: Owner, there: &There, hints: &Hints, room: i64) -> Event {
     let who = *g.pick(&there.characters);
-    match g.int(0..7) {
-        0 => Event::Gone(who),
-        6 => Event::Follow(who, *g.pick(&there.characters)),
-        1 if !there.items.is_empty() => Event::Lost(*g.pick(&there.items)),
-        2 => Event::Move(who, some(g, &hints.rooms, 3005)),
-        3 => Event::Move(who, room),
-        4 => Event::Again(there.characters[0]),
-        _ => Event::Fire(fire(g, Owner::Mob, there, hints)),
+    match g.int(0..10) {
+        0 | 1 => Event::Gone(who),
+        2 if !there.items.is_empty() => Event::Lost(*g.pick(&there.items)),
+        3 => Event::Move(who, some(g, &hints.rooms, 3005)),
+        4 => Event::Move(who, room),
+        5 => Event::Follow(who, *g.pick(&there.characters)),
+        6 => Event::Again(there.characters[0]),
+        _ => Event::Fire(fire(g, owner, there, hints)),
     }
 }
 

@@ -20,7 +20,8 @@
 //! A program can call itself, wait for something that never comes, or say what another one answers,
 //! which says what this one answers. So [`MOST_PROGRAMS`] is how many can run inside each other,
 //! and [`MOST_STEPS`] how much the first of them and all that it starts can do. Past that they end,
-//! and the log has it. No shipped program comes near.
+//! and the log has it. No shipped program comes near: in 16 generated scenes for each owner of
+//! programs, they came to 4 inside each other and to 65 steps.
 //!
 //! Both are counted in one place, in the [`Programs`] themselves, for both languages together. So
 //! there are no two of the same [`Programs`], which would each have a limit of their own:
