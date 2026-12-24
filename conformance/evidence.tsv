@@ -386,6 +386,7 @@ combat	live	suite	combat::played::a_monster_comes_for_those_who_throw_at_it	ok	a
 combat	live	suite	combat::a_killer_takes_what_the_victim_wears	ok	any
 combat	live	suite	combat::a_killer_draws_among_the_slots_there_are	ok	any
 combat	live	suite	combat::a_killer_does_not_get_what_is_cursed	ok	any
+combat	live	suite	combat::a_killer_who_has_left_is_not_taken_for_the_dead	ok	any
 combat	live	suite	combat::played::a_killer_leaves_what_is_cursed_in_the_corpse	ok	any
 combat	live	suite	combat::many_things_that_cannot_be_rented_fall	ok	any
 combat	live	suite	combat::played::who_carries_many_heads_can_die	ok	any
