@@ -56,6 +56,7 @@ mod saves;
 mod scratch;
 mod session;
 mod skills;
+mod spells;
 mod supervisor;
 mod sweep;
 mod telling;

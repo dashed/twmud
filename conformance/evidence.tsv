@@ -381,6 +381,9 @@ spells	live	suite	casting::the_magic_words_are_the_servers	ok	any
 spells	live	suite	casting::whoever_casts_gets_what_they_get_in_the_server	ok	any
 spells	live	suite	skills::a_throw_saves_the_same_people	ok	any
 spells	live	suite	skills::every_saving_throw_is_the_servers	ok	any
+spells	live	suite	spells::spells_hurt_as_in_the_server	ok	any
+spells	live	suite	spells::a_storm_leaves_what_it_leaves_in_the_server	ok	any
+spells	live	suite	spells::spells_give_what_they_give_in_the_server	ok	any
 effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
 effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any
