@@ -135,6 +135,8 @@ pub struct Left {
     pub followers: Vec<CharacterId>,
     /// They sit on nothing now, and stand.
     pub rider: Option<CharacterId>,
+    /// They fight nobody now, and stand. The newest in the game is first.
+    pub attackers: Vec<CharacterId>,
 }
 
 /// See the head of this module.
@@ -423,6 +425,7 @@ impl World {
         followers.iter().for_each(|follower| self.free(*follower));
         self.dismount(character);
         let rider = self.places.riders.clear(character).pop();
+        let attackers = self.forget_opponent(character);
         let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
         let places = [Place::Carried(character)].into_iter().chain(worn);
         let items = places.flat_map(|place| self.places.items.clear(place));
@@ -431,6 +434,7 @@ impl World {
             items: items.collect(),
             followers,
             rider,
+            attackers,
         }
     }
 

@@ -12,6 +12,7 @@ mod arena;
 mod away;
 mod character;
 pub mod due;
+mod fights;
 mod item;
 mod kept;
 mod places;
@@ -19,6 +20,7 @@ mod within;
 
 use away::Away;
 use character::Who;
+use fights::Fights;
 use places::Places;
 
 pub use crate::slot::Slot;
@@ -28,6 +30,7 @@ pub use character::{
     Kind, Life, Money, Newcomer, Player, Reward, Settled, Traits,
 };
 pub use character::{life, money, player};
+pub use fights::{CannotAim, Turn};
 pub use item::{Item, ItemTraits};
 pub use kept::Kept;
 pub use places::Things;
@@ -58,6 +61,7 @@ pub struct World {
     places: Places,
     /// Which items count for the save of each player who has left.
     away: Away,
+    fights: Fights,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -159,6 +163,7 @@ impl World {
             things: Arena::default(),
             places: Places::default(),
             away: Away::default(),
+            fights: Fights::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -475,6 +480,7 @@ impl World {
         }
         wrong.extend(self.check_saves());
         wrong.extend(self.check_places());
+        wrong.extend(self.check_fights());
         wrong
     }
 }

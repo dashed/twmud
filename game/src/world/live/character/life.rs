@@ -106,6 +106,7 @@ pub struct Buried {
     /// As in [`Left`](super::super::Left).
     pub followers: Vec<CharacterId>,
     pub rider: Option<CharacterId>,
+    pub attackers: Vec<CharacterId>,
 }
 
 impl Death {
@@ -331,6 +332,7 @@ impl World {
             corpse,
             followers: left.followers,
             rider: left.rider,
+            attackers: left.attackers,
         })
     }
 
@@ -354,7 +356,10 @@ impl World {
         let (now, outcome) = change(life.before(body), body);
         life.settle(now);
         match outcome {
-            Outcome::Died => Some(Death { who }),
+            Outcome::Died => {
+                self.disarm(who);
+                Some(Death { who })
+            }
             Outcome::Nothing => None,
         }
     }

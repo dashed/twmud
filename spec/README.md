@@ -118,10 +118,11 @@ have five each: for the C++ server and for Rust, each with items and with charac
 followers and with riders, and one with a mistake. `flags.spock` and `effects.spock` have four each:
 for Rust, for the C++ server, and two with a mistake. `life.spock` has six: for the C++ server
 and for Rust, each with corpses and in the arena, for Rust with other things between a death and its
-end, and one with a mistake. `telling.spock` has three: for the C++ server, for Rust, and for one in
-which others read what is for one. `casting.spock` has five: the C++ server's `do_cast` and the one in
-Rust, each for a mortal and for a god, and one that never tells who casts that their book is gone.
-These need the driver programs from
+end, and one with a mistake. `fights.spock` has five: for the C++ server, and for Rust with fights,
+with steps that it must refuse, with charges, and with a mistake. `telling.spock` has three: for the
+C++ server, for Rust, and for one in which others read what is for one. `casting.spock` has five: the
+C++ server's `do_cast` and the one in Rust, each for a mortal and for a god, and one that never tells
+who casts that their book is gone. These need the driver programs from
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
 and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test
 spec/walk.spock` runs them.

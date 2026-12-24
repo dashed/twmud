@@ -79,8 +79,9 @@ impl Both {
                 saved,
                 followers,
                 rider,
+                attackers,
             } = leave(&mut self.world, who, LEFT.0, time.into()).unwrap();
-            assert_eq!((followers, rider), (Vec::new(), None));
+            assert_eq!((followers, attackers, rider), (vec![], vec![], None));
             self.is_written(&saved.save, &format!("leaving {cycle}"));
             assert_eq!(
                 self.world.characters().count() + self.world.items().count(),

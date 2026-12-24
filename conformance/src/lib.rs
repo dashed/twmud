@@ -10,6 +10,7 @@ pub mod counts;
 pub mod drive;
 pub mod effects;
 pub mod evidence;
+pub mod fights;
 pub mod fileops;
 pub mod find;
 pub mod inventory;

@@ -1,0 +1,177 @@
+//! Who fights and who charges whom, and who has a turn in a round: the server's own functions
+//! (`drive/combat.c`) and the `World` of `game` do what spec/fights.spock says.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use conformance::combat::Server;
+use conformance::compile::{Build, driver};
+use conformance::fights::{Cpp, Outcome, Rust, Side, Step, Who};
+use ephyra::Source;
+
+use crate::{cover, reaches, spock_test};
+
+fn program() -> &'static PathBuf {
+    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+    PROGRAM.get_or_init(|| driver("combat", Build::Normal))
+}
+
+/// Spock has people begin and stop, go, die and leave, before a round and between two turns of it,
+/// in the C++ server and in Rust, and compares who fights whom, in which order, and who has had
+/// their turn, with the model after each step.
+#[test]
+fn both_do_what_the_spec_says() {
+    let driver = concat!("fights-driver=", env!("CARGO_BIN_EXE_fights-driver"));
+    let results = spock_test("spec/fights.spock", |spock| {
+        spock.args(["--entry-bin", driver]).env("COMBAT", program());
+    });
+    let expected = [
+        ("fights_cpp", "ok"),
+        ("fights_rust", "ok"),
+        ("fights_refused", "ok"),
+        ("charges_rust", "ok"),
+        ("fights_from_afar", "diverges"),
+    ];
+    assert_eq!(results, expected.map(|(n, r)| (n.to_owned(), r.to_owned())));
+}
+
+const LEAVES: &str = "somebody leaves whom others wait to strike";
+const BEGINS: &str = "somebody begins in a round";
+const STOPS: &str = "somebody stops who waits for their turn";
+const APART: &str = "somebody has a turn, and the other one is elsewhere";
+const BACK: &str = "whoever is struck fights back";
+const SADDLE: &str = "somebody stops on a mount";
+const LONG: &str = "a round of four turns or more";
+const CHARGED: &str = "somebody leaves whom two are to charge";
+const ANOTHER: &str = "somebody is to charge another one instead";
+
+/// A number for what somebody does, and two for who and to whom.
+type Wish = (u8, usize, usize);
+
+fn wishes(g: &mut Source) -> Vec<Wish> {
+    let mut wishes = vec![(0, 0, 0); g.int(4..=8)];
+    let more = g.int(20..=70);
+    wishes.extend((0..more).map(|_| (g.int(0..25), g.int(0..8), g.int(0..8))));
+    wishes
+}
+
+/// What of it can be done now. Nobody fights their own mount: with the first blow they would fall.
+fn step(wish: Wish, rust: &Rust, riding: &[Who], going: bool) -> Option<Step> {
+    let seen = rust.seen();
+    let there: Vec<Who> = (0..seen.people.len())
+        .filter(|who| seen.people[*who].is_some())
+        .collect();
+    let (kind, who, whom) = wish;
+    if kind == 0 {
+        return Some(Step::Come);
+    }
+    if there.is_empty() {
+        return None;
+    }
+    let (who, whom) = (there[who % there.len()], there[whom % there.len()]);
+    let body = |who: Who| seen.people[who].expect("somebody there");
+    let rides = |who| riding.contains(&who);
+    match kind {
+        1..=6 => {
+            let is_pair = riding
+                .chunks(2)
+                .any(|pair| pair == [who, whom] || pair == [whom, who]);
+            let can = who != whom && body(who).aims_at.is_none() && !is_pair;
+            can.then_some(Step::Begin(who, whom))
+        }
+        7 => body(who).aims_at.map(|_| Step::Stop(who)),
+        8..=10 => (!rides(who)).then_some(Step::Move(who)),
+        11 => (!rides(who)).then_some(Step::Leave(who)),
+        12 => {
+            let fight = body(who).aims_at == Some(whom) || body(whom).aims_at == Some(who);
+            let together = who != whom && body(who).room == body(whom).room;
+            let can = together && !fight && !rides(who) && !rides(whom);
+            can.then_some(Step::Ride(who, whom))
+        }
+        // How a charge ends is for the blow, so there is none when a round begins.
+        // Often many are to charge the same one, who often leaves then.
+        13..=15 => {
+            let whom = match seen.charges.first() {
+                Some((_, first)) if kind > 13 => *first,
+                _ => whom,
+            };
+            (who != whom && !going).then_some(Step::Charge(who, whom))
+        }
+        _ if !going => match seen.charges.first() {
+            Some((_, charged)) if kind < 20 && !rides(*charged) => Some(Step::Leave(*charged)),
+            Some((who, _)) => Some(Step::Halt(*who)),
+            None => (!seen.list.is_empty()).then_some(Step::Round),
+        },
+        _ if seen.waiting.is_empty() => Some(Step::End),
+        _ => Some(Step::Turn),
+    }
+}
+
+/// People come, go, ride and fight in both. After each step the same ones fight the same ones in the
+/// same order, in the same positions, and the same ones wait for their turn.
+#[test]
+fn people_fight_as_in_the_server() {
+    let mut server = Some(Server::new(program()));
+    let outcomes = [
+        LEAVES, BEGINS, STOPS, APART, BACK, SADDLE, LONG, CHARGED, ANOTHER,
+    ];
+    reaches(&outcomes, 400, wishes, |wishes| {
+        let mut cpp = Cpp::new(server.take().unwrap_or_else(|| Server::new(program())));
+        let mut rust = Rust::new(false, false);
+        let mut riding = Vec::new();
+        // Whether a round goes on, and how many have had a turn in it.
+        let (mut going, mut turns) = (false, 0);
+        for wish in wishes {
+            let Some(step) = step(wish, &rust, &riding, going) else {
+                continue;
+            };
+            // A round of the server begins with its first turn.
+            let begins_later = going && turns == 0 && !matches!(step, Step::Turn | Step::End);
+            if begins_later {
+                continue;
+            }
+            let before = rust.seen().clone();
+            let outcome = rust.step(step);
+            assert_eq!(cpp.step(step), outcome, "{step:?}");
+            if let Outcome::Turn(who, Some(whom)) = outcome {
+                let fights = |who: Who| before.people[who].is_some_and(|one| one.aims_at.is_some());
+                if !fights(whom) {
+                    // The blow has them do so; it is not here yet.
+                    assert_eq!(rust.step(Step::Begin(whom, who)), Outcome::Done);
+                    cover(true, BACK);
+                }
+            }
+            assert_eq!(cpp.seen(), rust.seen(), "{step:?}");
+
+            let waits = |who: &Who| before.waiting.contains(who);
+            match step {
+                Step::Round => (going, turns) = (true, 0),
+                Step::Turn => turns += 1,
+                Step::End => {
+                    going = false;
+                    cover(turns > 3, LONG);
+                }
+                Step::Ride(who, whom) => riding.extend([who, whom]),
+                Step::Begin(..) => cover(going, BEGINS),
+                Step::Charge(who, _) => {
+                    cover(before.charges.iter().any(|(one, _)| *one == who), ANOTHER);
+                }
+                Step::Stop(who) => {
+                    cover(waits(&who), STOPS);
+                    cover(riding.iter().step_by(2).any(|one| *one == who), SADDLE);
+                }
+                Step::Leave(who) => {
+                    let at_them = |one: &Who| {
+                        before.people[*one].is_some_and(|body| body.aims_at == Some(who))
+                    };
+                    cover(before.waiting.iter().any(at_them), LEAVES);
+                    let charge_them = before.charges.iter().filter(|(_, whom)| *whom == who);
+                    cover(charge_them.count() > 1, CHARGED);
+                }
+                _ => {}
+            }
+            cover(matches!(outcome, Outcome::Turn(_, None)), APART);
+        }
+        server = Some(cpp.server());
+    });
+}

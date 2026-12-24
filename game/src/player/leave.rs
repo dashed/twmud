@@ -32,6 +32,8 @@ pub struct Departed {
     pub followers: Vec<CharacterId>,
     /// They sit on nothing now.
     pub rider: Option<CharacterId>,
+    /// They fight nobody now.
+    pub attackers: Vec<CharacterId>,
 }
 
 /// Why nothing can be written down. The save that is there must stay.
@@ -70,7 +72,10 @@ pub fn leave(
     let gone = world.extract_character(who, Things::Go);
     let (_, left) = gone.map_err(|_| CannotSave::NoPlayer)?;
     let Left {
-        followers, rider, ..
+        followers,
+        rider,
+        attackers,
+        ..
     } = left;
     let written = saved.save.save();
     let name = written.character.names.name.as_bytes();
@@ -79,6 +84,7 @@ pub fn leave(
         saved,
         followers,
         rider,
+        attackers,
     })
 }
 

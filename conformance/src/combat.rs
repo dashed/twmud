@@ -167,6 +167,10 @@ pub struct Seen {
     /// Those who fight, the one who began last first. `None` is somebody who is gone.
     pub combat: Vec<Option<Who>>,
     pub charging: Vec<Option<Who>>,
+    /// Those of a round who have not had their turn.
+    pub waiting: Vec<Option<Who>>,
+    /// Whose turn has just ended, if a round waits (`steps`).
+    pub turn: Option<Who>,
     pub rooms: Vec<RoomSeen>,
     /// `None` for whoever is gone.
     pub characters: Vec<Option<Body>>,
@@ -297,6 +301,8 @@ impl Seen {
         Seen {
             combat: all(&all_["combat"], one),
             charging: all(&all_["charging"], one),
+            waiting: all(&all_["waiting"], one),
+            turn: one(&all_["turn"]),
             rooms: all(&all_["rooms"], |room| RoomSeen {
                 people: all(&room["people"], one),
                 items: all(&room["items"], known),

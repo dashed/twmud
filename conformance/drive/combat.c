@@ -65,6 +65,7 @@
  *   character ROOM          a player, standing, a warrior of level 1. They come before those who are there
  *   be C WHAT VALUE         as be() has it
  *   effect C SPELL          affected by it
+ *   go C ROOM               they are somewhere else
  *   item TYPE V0 V1 V2 V3 EXTRA RENT WEIGHT        then carry I C, wear I C SLOT, fall I ROOM
  *   apply I LOCATION MODIFIER
  *   follow C LEADER, mount C MOUNT, hold C OTHER. Who fights and who charges comes only of what the
@@ -77,8 +78,11 @@
  *   damage C OTHER N TYPE   damage
  *   shot C OTHER I DIRECTION RANGE   range_hit, with an item that nobody has
  *   round                   perform_violence
+ *   steps                   from now on, a round answers after each turn too, and does what it is asked
+ *                           then: anything but another round. `on` lets it go on
  *   stop C                  stop_fighting
  *   start C OTHER           set_fighting
+ *   charge C OTHER, halt C  start_charging to the north, and stop_charging
  *   die C                   die
  *   cure C                  spell_cure_light, which they cast on themselves
  *   gain C N                gain_exp
@@ -652,6 +656,16 @@ static void pass_hour(void)
 #define special_affect_type special_affect_type_for_fighting
 #define specialaffects specialaffects_for_fighting
 #define attack_hit_type attack_hit_type_for_fighting
+/* The server notes what it is doing, for the log of a crash. In a round that tells here whose turn it
+ * is, and when it is over: nothing in perform_violence looks at whoever had it after that.
+ * Once it is imported, fight.c cannot include it again and put its own in the place of these. */
+#import "state.h"
+#undef STATE0
+#undef STATE1
+static void noted(const char *what);
+static void noted_of(const char *what, const char *name);
+#define STATE0(what) noted(what)
+#define STATE1(what, name) noted_of(what, name)
 #include "fight.c"
 #undef ban_list_element
 #undef special_affect_type
@@ -682,11 +696,20 @@ static void put_items(const char *name, struct obj_data *first)
     printf("]");
 }
 
+/* A round answers after each turn. */
+static bool in_steps;
+
+/* Whose turn has just ended, if a round waits for what it is asked. */
+static int turn = -1;
+
 static void everything(void)
 {
     put_people("combat", combat_list, &char_data::next_fighting);
     putchar(',');
     put_people("charging", charging_list, &char_data::next_charging);
+    putchar(',');
+    put_people("waiting", combat_next_dude, &char_data::next_fighting);
+    printf(",\"turn\":%d", turn);
     printf(",\"rooms\":[");
     for (int r = 0; r < rooms; r++) {
         struct room_data *rp = room_db[FIRST_ROOM + r];
@@ -810,6 +833,7 @@ static void start_again(void)
     combat_list = charging_list = combat_next_dude = charging_next_dude = 0;
     for (int r = 0; r < rooms; r++) room_db[FIRST_ROOM + r] = 0;
     rooms = characters = items = effects = choices = chosen = 0;
+    in_steps = false;
     more = 1;
     memset(fate, 0, sizeof fate);
     top_of_world = FIRST_ROOM + MOST;
@@ -1031,8 +1055,52 @@ static bool sets(const char *kind)
         effect[effects].who = given();
         effect[effects].room = effect[effects].gone ? 0 : given();
         effects++;
-    } else return false;
+    } else if (!strcmp(kind, "go")) {
+        struct char_data *ch = somebody();
+        char_from_room(ch);
+        char_to_room(ch, FIRST_ROOM + given());
+    } else if (!strcmp(kind, "steps")) in_steps = true;
+    else return false;
     return true;
+}
+
+/* ---- A round, turn by turn ---- */
+
+static int has_turn;
+static char *request;
+static size_t request_size;
+
+static bool plays(const char *kind);
+
+static char *next_request(void)
+{
+    fflush(stdout);
+    return getline(&request, &request_size, stdin) > 0 ? strtok(request, " \n") : 0;
+}
+
+static void noted_of(const char *what, const char *name)
+{
+    /* new_character has given them names with their numbers. */
+    if (!strcmp(what, "perform_violence - pv_is_fighting: %s")) sscanf(name, "Body%d", &has_turn);
+}
+
+static void noted(const char *what)
+{
+    if (!in_steps || strcmp(what, "pv_is_fighting - end")) return;
+    turn = has_turn;
+    printf("],\"answer\":0,");
+    everything();
+    /* The round that is going on is the only one. */
+    in_steps = false;
+    for (char *kind = next_request(); !kind || strcmp(kind, "on"); kind = next_request())
+        if (!kind || !strcmp(kind, "round") || !(sets(kind) || plays(kind))) {
+            fprintf(stderr, "no such request in a round: %s\n", kind ? kind : "");
+            exit(2);
+        }
+    in_steps = true;
+    turn = -1;
+    events = 0;
+    printf("{\"events\":[");
 }
 
 static bool plays(const char *kind)
@@ -1048,12 +1116,14 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody(); n = given(); type = given();
     } else if (!strcmp(kind, "shot")) {
         ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
-    } else if (!strcmp(kind, "start") || !strcmp(kind, "paralyze")) {
+    } else if (!strcmp(kind, "start") || !strcmp(kind, "charge")
+               || !strcmp(kind, "paralyze")) {
         ch = somebody(); other = somebody();
     }
     else if (!strcmp(kind, "pick") || !strcmp(kind, "gain")) { ch = somebody(); n = given(); }
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
-             || !strcmp(kind, "cure") || !strcmp(kind, "stun")) ch = somebody();
+             || !strcmp(kind, "cure") || !strcmp(kind, "halt")
+             || !strcmp(kind, "stun")) ch = somebody();
     else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "see")) return false;
 
     events = 0;
@@ -1064,6 +1134,8 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "round")) perform_violence(0);
     else if (!strcmp(kind, "start")) set_fighting(ch, other);
     else if (!strcmp(kind, "stop")) stop_fighting(ch);
+    else if (!strcmp(kind, "charge")) start_charging(ch, other, 0);
+    else if (!strcmp(kind, "halt")) stop_charging(ch);
     else if (!strcmp(kind, "die")) die(ch);
     else if (!strcmp(kind, "cure")) spell_cure_light(1, ch, 0, ch, 0);
     else if (!strcmp(kind, "gain")) gain_exp(ch, n);
@@ -1083,9 +1155,6 @@ static bool plays(const char *kind)
 
 int main(void)
 {
-    char *request = 0;
-    size_t size = 0;
-
     list_init(&descriptor_list, 0);
     array_init(&character_list, 1, 1);
     array_init(&object_list, 1, 1);
@@ -1107,14 +1176,12 @@ int main(void)
     load_messages();
     assign_max_race_attributes();
 
-    while (getline(&request, &size, stdin) > 0) {
-        char *kind = strtok(request, " \n");
-        if (!kind || !(sets(kind) || plays(kind))) {
-            fprintf(stderr, "no such request: %s\n", kind ? kind : "");
+    for (char *kind = next_request(); kind; kind = next_request()) {
+        if (!(sets(kind) || plays(kind))) {
+            fprintf(stderr, "no such request: %s\n", kind);
             return 2;
         }
         if (rooms == MOST || characters == MOST || effects == MOST) return 3;
-        fflush(stdout);
     }
     return 0;
 }
