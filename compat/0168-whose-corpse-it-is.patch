@@ -21,6 +21,11 @@ whose_corpse() says it now, by the number of the monster and the name of the
 player, and all ask it. An item of the world and a copy are nobody's: nobody
 raises or samples them.
 
+A paladin's "aura decompose" left corpses lying of which samples had been
+taken. It asks for value[2] > 0 and no player, and not for the corpse of a
+monster: a copy has the 1 of its original there, and the aura always took those.
+A corpse of the world has -1, so it stays as before.
+
 "shift" took everything with a 4 in value[3] for a sample: whips, because that
 is their kind, and a potion with that spell. Whoever dropped a snake headed
 whip could become a fire elemental. Only what "sample" made is one.
