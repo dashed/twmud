@@ -1,0 +1,345 @@
+// The game's date, sun and moon while a server runs, and those that a server works out as it
+// starts.
+//
+// Source: `another_hour` in src/weather.c, `reset_time` in src/db.c and `mud_time_passed` in
+// src/utility.c, all with the patches of compat/ applied. In game/src/calendar.rs there is only
+// `started`: a `Date` is the number of hours that have passed, `Date::next` adds one, and what
+// it shows follows from that. The proof of `for_ever` says that this may be so.
+//
+// Writers of each field:
+//   passed          the real clock: an hour of the game is 75 seconds
+//   the date, moon  `pass`, at midnight; `restart`, from `passed` alone
+//   hour, sun       `pass`, every hour; `restart`, from `passed` alone
+//   called          `pass`: the hour that it gives to the programs of monsters
+//
+// In which order the parts of one hour come is in midnight/Midnight.tla. Here an hour is one step.
+//
+// Left out: times before the calendar began, which have no date, and years above 32767, where the
+// number of the year starts again at -32768. The conformance tests look at both.
+
+const HOURS: Int; // 24 in a day
+const DAYS: Int; // 30 in a month
+const MONTHS: Int; // 12 in a year
+const STAGES: Int; // 28 of the moon, whatever the month
+// The strokes at which the sun begins to rise, is up, begins to set, and is gone.
+const RISES: Int; // 5
+const UP: Int; // 7
+const SETS: Int; // 18
+const GONE: Int; // 20
+// For how many hours the game is down before a server starts again.
+const DOWN: Set<Int>;
+// As far as the model goes, in hours.
+const LAST: Int;
+// What the server is built with. The comment gives the right value.
+const DAYS_AS_IT_RUNS: Int; // DAYS
+const MONTHS_AS_IT_RUNS: Int; // MONTHS
+const MIDNIGHT_IS_24: Bool; // true: the programs of monsters are given the stroke, not the hour of the day
+const LATE_AT_A_START: Int; // 0: by so many hours a server that starts has the sunset too late
+const MOON_IS_THE_DAY: Bool; // false: a server that starts takes the day of the month for the moon
+
+type Sun =
+    Dark
+    | Rise
+    | Light
+    | Set;
+
+struct State {
+    passed: Int,
+    hour: Int,
+    day: Int,
+    month: Int,
+    year: Int,
+    moon: Int,
+    sun: Sun,
+    // Since the server started.
+    called: Option<Int>,
+}
+
+fn sun_at(hour: Int) -> Sun {
+    if hour < RISES || hour >= GONE + LATE_AT_A_START {
+        Sun::Dark
+    } else if hour < UP {
+        Sun::Rise
+    } else if hour < SETS + LATE_AT_A_START {
+        Sun::Light
+    } else {
+        Sun::Set
+    }
+}
+
+// What a server has that starts after so many hours of the calendar.
+fn started(passed: Int) -> State {
+    let days = passed / HOURS;
+    State {
+        passed,
+        hour: passed % HOURS,
+        day: days % DAYS,
+        month: passed / (HOURS * DAYS) % MONTHS,
+        year: passed / (HOURS * DAYS * MONTHS),
+        moon: if MOON_IS_THE_DAY { days % DAYS } else { days % STAGES + 1 },
+        sun: sun_at(passed % HOURS),
+        called: None,
+    }
+}
+
+impl State {
+    action init() -> State {
+        started(0)
+    }
+
+    // An hour of the running game. The hour strikes, up to 24; programs run; then the date moves.
+    action pass(self) -> State {
+        let stroke = self.hour + 1;
+        let midnight = stroke == HOURS;
+        let month_ends = midnight && self.day + 1 == DAYS_AS_IT_RUNS;
+        let year_ends = month_ends && self.month + 1 == MONTHS_AS_IT_RUNS;
+        State {
+            passed: self.passed + 1,
+            hour: if midnight { 0 } else { stroke },
+            day: if month_ends { 0 } else if midnight { self.day + 1 } else { self.day },
+            month: if year_ends { 0 } else if month_ends { self.month + 1 } else { self.month },
+            year: if year_ends { self.year + 1 } else { self.year },
+            moon:
+                if !midnight { self.moon } else if self.moon >= STAGES { 1 } else { self.moon + 1 },
+            sun:
+                if stroke == RISES {
+                    Sun::Rise
+                } else if stroke == UP {
+                    Sun::Light
+                } else if stroke == SETS {
+                    Sun::Set
+                } else if stroke == GONE {
+                    Sun::Dark
+                } else {
+                    self.sun
+                },
+            called: Some(if midnight && !MIDNIGHT_IS_24 { 0 } else { stroke }),
+        }
+    }
+
+    // The server ends, and one starts so many hours later.
+    action restart(self, down: Int) -> State {
+        started(self.passed + down)
+    }
+
+    action next(self) -> State {
+        any {
+            self.pass(),
+            any down in DOWN {
+                self.restart(down)
+            },
+        }
+    }
+
+    // Not in the game: the model stops somewhere.
+    fn soon(self) -> Bool {
+        self.passed <= LAST
+    }
+
+    // ---- What must hold after every hour ----
+
+    // Whoever runs the server, and however often it was restarted, the date is the same.
+    fn a_restart_keeps_the_date(self) -> Bool {
+        let now = started(self.passed);
+        self.hour == now.hour
+        && self.day == now.day
+        && self.month == now.month
+        && self.year == now.year
+    }
+
+    // The same for the sun, which some spells need, and for the moon.
+    fn a_restart_keeps_the_sky(self) -> Bool {
+        let now = started(self.passed);
+        self.sun == now.sun && self.moon == now.moon
+    }
+
+    // No hour 24, no 31st day and no 13th month: `time` has no names for them.
+    fn on_the_calendar(self) -> Bool {
+        self.hour >= 0
+        && self.hour < HOURS
+        && self.day >= 0
+        && self.day < DAYS
+        && self.month >= 0
+        && self.month < MONTHS
+    }
+
+    // The programs of monsters are given the hour that has begun, and 24 for midnight.
+    fn midnight_is_called_24(self) -> Bool {
+        match self.called {
+            None => true,
+            Some(hour) => hour == (if self.hour == 0 { HOURS } else { self.hour }),
+        }
+    }
+
+    // The parts of the date are the hours that have passed: for the proof.
+    fn adds_up(self) -> Bool {
+        self.year >= 0 && self.passed == self.hour + HOURS * self.days()
+    }
+
+    fn days(self) -> Int {
+        self.day + DAYS * (self.month + MONTHS * self.year)
+    }
+
+    // And the sky follows from the date: for the proof too.
+    fn the_sky_follows(self) -> Bool {
+        self.sun == sun_at(self.hour) && self.moon == self.passed / HOURS % STAGES + 1
+    }
+}
+
+// A short calendar: six hours, three days, two months. Three years of it.
+model short_years {
+    const HOURS = 6;
+    const DAYS = 3;
+    const MONTHS = 2;
+    const STAGES = 4;
+    const RISES = 1;
+    const UP = 2;
+    const SETS = 4;
+    const GONE = 5;
+    const DOWN = {0, 1, 2, 5, 9, 18, 36};
+    const LAST = 108;
+    const DAYS_AS_IT_RUNS = 3;
+    const MONTHS_AS_IT_RUNS = 2;
+    const MIDNIGHT_IS_24 = true;
+    const LATE_AT_A_START = 0;
+    const MOON_IS_THE_DAY = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::a_restart_keeps_the_date,
+        State::a_restart_keeps_the_sky,
+        State::on_the_calendar,
+        State::midnight_is_called_24,
+    ];
+    constraints = [State::soon];
+    deadlock = false;
+}
+
+// The real lengths, for any number of hours and restarts: `spock check` proves it, as DOWN and
+// LAST have no value.
+model for_ever {
+    const HOURS = 24;
+    const DAYS = 30;
+    const MONTHS = 12;
+    const STAGES = 28;
+    const RISES = 5;
+    const UP = 7;
+    const SETS = 18;
+    const GONE = 20;
+    const DAYS_AS_IT_RUNS = 30;
+    const MONTHS_AS_IT_RUNS = 12;
+    const MIDNIGHT_IS_24 = true;
+    const LATE_AT_A_START = 0;
+    const MOON_IS_THE_DAY = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::a_restart_keeps_the_date,
+        State::a_restart_keeps_the_sky,
+        State::on_the_calendar,
+        State::midnight_is_called_24,
+    ];
+    inductive = [
+        State::adds_up,
+        State::the_sky_follows,
+        State::on_the_calendar,
+        State::midnight_is_called_24,
+    ];
+    assumptions = [down_is_not_negative];
+    deadlock = false;
+}
+
+fn down_is_not_negative() -> Bool {
+    all down in DOWN {
+        down >= 0
+    }
+}
+
+// ---- The real clocks, driven by spock -----------------------------------------------------------
+//
+// conformance/tests/suite/calendar.rs runs these. The driver lets an hour pass in the server's own
+// weather.c, or in game::calendar, or starts another server there, and answers with what the clock
+// then shows and what the programs of monsters were given.
+
+// The real lengths, with starts that lead close to the end of a day, a month and a year.
+model real_lengths {
+    ..short_years;
+    const HOURS = 24;
+    const DAYS = 30;
+    const MONTHS = 12;
+    const STAGES = 28;
+    const RISES = 5;
+    const UP = 7;
+    const SETS = 18;
+    const GONE = 20;
+    const DAYS_AS_IT_RUNS = 30;
+    const MONTHS_AS_IT_RUNS = 12;
+    const DOWN = {0, 22, 23, 24, 696, 719, 7896, 8615};
+    const LAST = 8700;
+}
+
+test calendar_cpp {
+    model = real_lengths;
+    mode = drive;
+    runtime = exec;
+    entry = "calendar-driver";
+    args = ["--cpp"];
+    seeds = 40;
+    steps = 60;
+}
+
+test calendar_rust {
+    ..calendar_cpp;
+    args = ["--rust"];
+}
+
+// The Rust clock in a game that gives programs the hour of the day: 0 at midnight. What players
+// see of the date stays right.
+test calendar_midnight_is_0 {
+    ..calendar_cpp;
+    args = ["--midnight-is-0"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----------------------------------------------------------------------------
+
+// The original server: a 31st day while it runs (compat/0071-calendar-length.patch).
+model bug_one_day_more {
+    ..short_years;
+    const DAYS_AS_IT_RUNS = 4;
+    invariants = [State::a_restart_keeps_the_date];
+    expect = invariant(State::a_restart_keeps_the_date);
+}
+
+// And its 13th month, for which there is no name.
+model bug_one_month_more {
+    ..short_years;
+    const MONTHS_AS_IT_RUNS = 3;
+    invariants = [State::on_the_calendar];
+    expect = invariant(State::on_the_calendar);
+}
+
+// The date is right, and no program for midnight ever runs.
+model bug_midnight_is_0 {
+    ..short_years;
+    const MIDNIGHT_IS_24 = false;
+    invariants = [State::midnight_is_called_24];
+    expect = invariant(State::midnight_is_called_24);
+}
+
+// The original server: it is still day after a start in the hour of the sunset, and the sun is
+// still there after one in the first hour of the night (compat/0081-sky-after-a-restart.patch).
+model bug_a_late_sunset {
+    ..short_years;
+    const LATE_AT_A_START = 1;
+    invariants = [State::a_restart_keeps_the_sky];
+    expect = invariant(State::a_restart_keeps_the_sky);
+}
+
+// And its moon after a start: the full one of last night may be a new one (the same patch).
+model bug_the_moon_is_the_day {
+    ..short_years;
+    const MOON_IS_THE_DAY = true;
+    invariants = [State::a_restart_keeps_the_sky];
+    expect = invariant(State::a_restart_keeps_the_sky);
+}

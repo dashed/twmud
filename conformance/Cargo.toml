@@ -26,6 +26,11 @@ path = "src/bin/position-driver.rs"
 test = false
 
 [[bin]]
+name = "calendar-driver"
+path = "src/bin/calendar-driver.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false

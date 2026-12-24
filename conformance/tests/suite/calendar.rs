@@ -17,8 +17,8 @@ use std::time::Duration;
 use ephyra::{cover, gens};
 
 use crate::game::{GOD, enter, god, shown};
-use crate::reaches;
 use crate::sweep::quiet_world;
+use crate::{reaches, spock_test};
 use conformance::calendar::rust::{Mistake, Rust};
 use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, Note, State, at_hour};
 use conformance::compile::{Build, driver};
@@ -858,4 +858,29 @@ fn a_lost_hour_24_is_noticed_although_the_date_is_right() {
 fn hours_given(answer: &Answer) -> Vec<i64> {
     let programs = answer.notes.iter().filter_map(Note::program);
     programs.map(|(_, hour)| hour).collect()
+}
+
+// ---- The models ---------------------------------------------------------------------------------
+
+/// spec/calendar.spock picks the hours and the restarts, and each clock must be where the model
+/// is after every one. One that gives the programs hour 0 is noticed.
+#[test]
+fn both_clocks_follow_the_model() {
+    let results = spock_test("spec/calendar.spock", |spock| {
+        let driver = env!("CARGO_BIN_EXE_calendar-driver");
+        spock.args(["--entry-bin", &format!("calendar-driver={driver}")]);
+        spock.env("CALENDAR", program());
+    });
+    let results: Vec<_> = results
+        .iter()
+        .map(|(name, outcome)| (name.as_str(), outcome.as_str()))
+        .collect();
+    assert_eq!(
+        results,
+        [
+            ("calendar_cpp", "ok"),
+            ("calendar_rust", "ok"),
+            ("calendar_midnight_is_0", "diverges"),
+        ]
+    );
 }
