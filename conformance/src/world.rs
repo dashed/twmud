@@ -14,8 +14,8 @@ use game::world::live::{self, Condition, Item, Kind, Newcomer, World};
 use game::world::making::{self, Rolled};
 use game::world::number::{ItemNumber, PerDirection, RoomNumber};
 use game::world::template::{
-    self, Action, Constant, Definitions, Extra, Files, OldProgram, Room, Script, Shop, Table,
-    Target, Trigger, Zone,
+    self, Action, Constant, Definitions, Extra, Files, Function, OldProgram, Room, Script, Shop,
+    Table, Target, Trigger, Zone,
 };
 use game::world::text::Text;
 
@@ -229,7 +229,7 @@ impl Lines<'_> {
         // The server has the last one first.
         for (which, constant) in script.constants.iter().enumerate().rev() {
             self.text("define.name", &constant.name);
-            match value(constant, &script.constants[..which]) {
+            match value(constant, &script.constants[..which], &script.functions) {
                 Some(number) => self.put("define.number", number),
                 None => self.put(NOT_WORKED_OUT, 1),
             }
@@ -238,26 +238,34 @@ impl Lines<'_> {
 }
 
 /// What the server makes of a `#define` in the shipped programs: a number, or two of them, or
-/// constants from before, with `<<` or `*` between them.
-fn value(constant: &Constant, before: &[Constant]) -> Option<i64> {
+/// constants from before, with `<<` or `*` between them. It takes the name of a function for a call,
+/// also if that is a number: with a function `1`, no `1` is one.
+fn value(constant: &Constant, before: &[Constant], functions: &[Function]) -> Option<i64> {
     let text = constant.expression.to_string();
     let one = |word: &str| {
-        let named = |constant: &Constant| constant.name.as_bytes() == word.trim().as_bytes();
-        let number = word.trim().parse().ok();
-        number.or_else(|| {
+        let word = word.trim();
+        let called = |function: &Function| {
+            let word = word.trim_start_matches('-').as_bytes();
+            function.name.as_bytes().eq_ignore_ascii_case(word)
+        };
+        if functions.iter().any(called) {
+            return None;
+        }
+        let named = |constant: &Constant| constant.name.as_bytes() == word.as_bytes();
+        word.parse().ok().or_else(|| {
             let which = before.iter().rposition(named)?;
-            value(&before[which], &before[..which])
+            value(&before[which], &before[..which], functions)
         })
     };
-    let two = |sign: &str, combine: fn(i64, i64) -> i64| {
+    let two = |sign: &str, combine: fn(i64, i64) -> Option<i64>| {
         let (left, right) = text
             .strip_prefix('(')?
             .strip_suffix(')')?
             .split_once(sign)?;
-        Some(combine(one(left)?, one(right)?))
+        combine(one(left)?, one(right)?)
     };
-    let value = one(&text).or_else(|| two("<<", |bit, by| bit << by));
-    value.or_else(|| two("*", |left, right| left * right))
+    let value = one(&text).or_else(|| two("<<", |bit, by| bit.checked_shl(by.try_into().ok()?)));
+    value.or_else(|| two("*", i64::checked_mul))
 }
 
 /// The field of a constant with an expression that is not one of the shipped files': working those

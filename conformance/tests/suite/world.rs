@@ -608,6 +608,36 @@ fn a_line_that_includes_or_defines_may_be_so_long() {
     }
 }
 
+/// The server takes a number for a call if a function has that name, and the constant gets nothing.
+/// One damaged byte makes such a name of `f1`, and then the comparison must not say what the constant
+/// is.
+#[test]
+fn a_function_may_be_called_like_a_number() {
+    for line in [
+        "#define A 1",
+        "#define A -1",
+        "#define A (1<<3)",
+        "#define A (3*1)",
+    ] {
+        let program =
+            |name: &str| format!(">{name} (a, b) {{ Return(a); }}\n{line}\n").into_bytes();
+        let world = is_as_in_the_original("progs/mobprogs/new.prg", &|_| program("f1"));
+        assert!(world.contains("\tdefine.number\t"), "{line}");
+
+        let mut lib = live::lib();
+        let new = lib.0.iter_mut().find(|(name, _)| name.ends_with("new.prg"));
+        new.unwrap().1 = program(" 1");
+        let dir = write(&lib);
+        let cpp = original(Build::Sanitize, &dir, &[1], 20);
+        assert!(!cpp.log.contains("ERROR: "), "{}", cpp.log);
+        assert!(!cpp.world.unwrap().contains("\tdefine.number\t"), "{line}");
+        let definitions = template::load(&files(&lib)).unwrap().definitions;
+        let world = world::describe(&definitions, &[1]);
+        assert!(world.contains(world::NOT_WORKED_OUT), "{line}");
+        delete(dir);
+    }
+}
+
 /// Each text of a file may be empty. Before compat/0170 an empty line between two shops ended the
 /// server, and so did an item whose extra description has no words.
 #[test]
