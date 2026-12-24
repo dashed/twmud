@@ -12,7 +12,7 @@
 //! | [`Causes`] | `causes` | effects and flags that come and go |
 //! | [`Feelings`] | `feelings` | whatever makes somebody hate or fear others |
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
-//! | [`Life`] | `life` | fights, and what kills |
+//! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Money`] | `money` | whoever pays |
 //!
 //! What the compiler does not stop: a file in this folder could put a whole part in the place of
@@ -32,12 +32,14 @@ mod energy;
 mod feelings;
 pub mod life;
 pub mod money;
+mod reward;
 
 pub use causes::{Causes, EffectsMut};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feelings};
-pub use life::{Buried, Death, Life};
+pub use life::{Buried, Death, Life, Settled};
 pub use money::Money;
+pub use reward::Reward;
 
 /// Somebody in the game.
 ///
@@ -157,6 +159,11 @@ impl Character {
 
     pub fn kind(&self) -> Kind {
         self.kind
+    }
+
+    /// A player, also in the shape of a monster: `IS_PC`.
+    pub fn is_player(&self) -> bool {
+        self.kind == Kind::Player || self.traits.flags.has(MonsterFlags::POLYSELF)
     }
 
     pub fn about(&self) -> &About {

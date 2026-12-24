@@ -1,5 +1,7 @@
 //! The classes, and the level that somebody has in each.
 
+use rules::experience::Learner;
+
 /// The value is the place of its level in the files and in the server's tables: `*_LEVEL_IND`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
@@ -42,6 +44,19 @@ pub struct Levels(pub [u8; Class::ALL.len()]);
 impl Levels {
     pub const fn of(&self, class: Class) -> u8 {
         self.0[class as usize]
+    }
+
+    /// This level in one class, and in no other. A monster is a warrior.
+    pub const fn one(class: Class, level: u8) -> Levels {
+        let mut levels = [0; Class::ALL.len()];
+        levels[class as usize] = level;
+        Levels(levels)
+    }
+
+    /// What counts of them for who learns.
+    pub fn learner(&self) -> Learner {
+        let all = self.0.iter();
+        all.fold(Learner::NONE, |who, level| who.with(*level))
     }
 
     /// Whether any class has at least the level that `least` has there.

@@ -22,6 +22,7 @@
 extern crate alloc;
 
 pub mod effects;
+pub mod experience;
 pub mod flags;
 pub mod handles;
 pub mod life;

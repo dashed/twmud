@@ -24,6 +24,7 @@ mod compare;
 mod effects;
 mod ends;
 mod evidence;
+mod experience;
 mod find;
 mod game;
 mod gmcp;

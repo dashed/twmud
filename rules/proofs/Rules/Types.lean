@@ -219,6 +219,24 @@ structure effects.numbers.Numbers where
   sides : Std.I8
   guild : Std.I32
 
+/-- [rules::experience::Learner]
+
+    Visibility: public -/
+structure experience.Learner where
+  classes : Std.U8
+  sum : Std.U16
+  lowest : Std.U8
+  highest : Std.U8
+
+/-- [rules::experience::Learned]
+
+    Visibility: public -/
+structure experience.Learned where
+  experience : Std.I64
+  gained : Std.I64
+  wasted : Std.I64
+  full : Bool
+
 /-- [rules::handles::Birth]
 
     Visibility: public -/

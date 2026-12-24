@@ -23,6 +23,7 @@ pub mod program_list;
 pub mod programs;
 pub mod pulse;
 pub mod random;
+pub mod reward;
 pub mod save;
 pub mod saved;
 pub mod server;

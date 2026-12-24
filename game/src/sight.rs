@@ -65,9 +65,9 @@ pub fn can_see_room(view: &impl View, who: CharacterId) -> bool {
     sees_room(&looks, is.life().position().known(), view.light(room))
 }
 
-/// A player, also in the shape of a monster: `IS_PC`.
+/// See [`Character::is_player`].
 pub fn is_player(who: &Character) -> bool {
-    who.kind() == Kind::Player || who.traits().flags.has(MonsterFlags::POLYSELF)
+    who.is_player()
 }
 
 /// `IS_IMMORTAL`
