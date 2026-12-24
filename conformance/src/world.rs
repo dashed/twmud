@@ -238,7 +238,10 @@ pub fn describe(world: &Definitions, seeds: &[u64]) -> String {
         let programs = world.programs.old.get(&monster.number);
         let programs = programs.map_or(&[][..], Vec::as_slice);
         let name = index_name(monster.number.0, &monster.name);
+        // Nothing reaches a kind that is not in order in its file, not even a command with a limit.
+        let is_found = world.monsters.place(monster.number) == Some(place);
         let limit = world.limit(Target::Monster(monster.number));
+        let limit = if is_found { limit } else { -1 };
         describe_kind(&mut lines, place, &name, limit, programs);
         lines.script(world.programs.monsters.get(&monster.number));
     }
@@ -246,7 +249,9 @@ pub fn describe(world: &Definitions, seeds: &[u64]) -> String {
     for (place, item) in world.items.iter().enumerate() {
         lines.which = item.number.0.into();
         let name = index_name(item.number.0, &item.name);
+        let is_found = world.items.place(item.number) == Some(place);
         let limit = world.limit(Target::Item(item.number));
+        let limit = if is_found { limit } else { -1 };
         describe_kind(&mut lines, place, &name, limit, &[]);
         lines.script(world.programs.items.get(&item.number));
     }
