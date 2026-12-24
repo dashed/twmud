@@ -588,14 +588,14 @@ fn parts_of_programs_are_only_so_deep_in_each_other() {
             }
         }
     }
-    // The older language, in which only an if has anything inside it.
-    for count in [1, 99, 100, 101, 102, 200] {
+    // The older language, in which only an if has anything inside it. A command is one level more.
+    for count in [1, 98, 99, 100, 101, 102, 200] {
         let ifs = "if isnpc($i)\n".repeat(count);
         let code = format!("{ifs}say in\n{}say after\n", "endif\n".repeat(count));
-        let expected = if count > 100 {
-            vec![TOO_MANY]
-        } else {
-            vec!["> say in", "> say after"]
+        let expected = match count {
+            ..=99 => vec!["> say in", "> say after"],
+            100 => vec![TOO_MANY, "> say after"],
+            _ => vec![TOO_MANY],
         };
         assert_eq!(play(&old_guard(&code)), expected);
     }

@@ -5,11 +5,13 @@
 //! tree. What is wrong with a line is reported with its file and number, and where the server
 //! stops for it, the tree has a [`Step::Stuck`].
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use super::MOST_LEVELS;
 use super::text::{first_word, small_number, without_space};
 use super::world::{CharacterNumber, ItemNumber, Pronoun};
+use crate::world::number::MonsterNumber;
 use crate::world::template::{self, Trigger};
 
 mod run;
@@ -17,7 +19,10 @@ mod trigger;
 
 pub use run::Target;
 pub use trigger::{Act, OldPrograms, SpellKind};
-pub(super) use trigger::{OldTrees, read_all};
+
+/// The programs of all monsters in the older language, in the order in which the server looks at
+/// them: the last in the file is the first.
+pub(super) type OldTrees = BTreeMap<MonsterNumber, Vec<OldProgram>>;
 
 /// Commands that a monster gives when something happens.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,6 +235,23 @@ impl fmt::Display for Wrong {
             Wrong::TooManyLevels => write!(f, "too many ifs are inside each other"),
         }
     }
+}
+
+pub(super) fn read_all(
+    programs: &BTreeMap<MonsterNumber, Vec<template::OldProgram>>,
+    problems: &mut Vec<Problem>,
+) -> OldTrees {
+    let mut read = |program| {
+        let (program, wrong) = OldProgram::read(program);
+        problems.extend(wrong);
+        program
+    };
+    let programs = programs.iter();
+    let programs = programs.map(|(monster, programs)| {
+        let programs = programs.iter().map(&mut read).collect();
+        (*monster, programs)
+    });
+    programs.collect()
 }
 
 impl OldProgram {

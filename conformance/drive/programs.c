@@ -727,8 +727,10 @@ static void happen(char *line)
     free(copy);
 }
 
+/* It counts as command_interpreter does. */
 static void asked_command(struct char_data *ch, char *line, int force)
 {
+    if (!program_goes_in(NULL)) return;
     ask("command %ld %d ", who(ch), force);
     put(line);
     putchar('\n');
@@ -737,6 +739,7 @@ static void asked_command(struct char_data *ch, char *line, int force)
     for (int i = 0; i < all_happenings; i++)
         if (happenings[i].at == now) happen(happenings[i].line);
     printf(":\n");
+    program_comes_out();
 }
 
 /* ---- The two languages ---- */

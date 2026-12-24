@@ -1,7 +1,5 @@
 //! What starts a program of the older language: the triggers in `mobprog.c`.
 
-use std::collections::BTreeMap;
-
 use rules::position::Position;
 
 use super::super::running::Running;
@@ -9,13 +7,9 @@ use super::super::text::{first_word, small_number};
 use super::super::trigger::{is_still_at, people_around};
 use super::super::world::{Being, CharacterNumber, ItemText, NOWHERE, World};
 use super::run::{Cast, Target, contains, run};
-use super::{OldProgram, Problem};
+use super::{OldProgram, OldTrees};
 use crate::world::number::MonsterNumber;
-use crate::world::template::{self, Trigger};
-
-/// The programs of all monsters in the older language, in the order in which the server looks at
-/// them: the last in the file is the first.
-pub(in super::super) type OldTrees = BTreeMap<MonsterNumber, Vec<OldProgram>>;
+use crate::world::template::Trigger;
 
 /// Those of [`super::super::Programs::old`].
 #[derive(Clone, Copy, Debug)]
@@ -48,23 +42,6 @@ fn others<W: World + ?Sized>(monster: W::Character, actor: Option<W::Character>)
         item: None,
         target: None,
     }
-}
-
-pub(in super::super) fn read_all(
-    programs: &BTreeMap<MonsterNumber, Vec<template::OldProgram>>,
-    problems: &mut Vec<Problem>,
-) -> OldTrees {
-    let mut read = |program| {
-        let (program, wrong) = OldProgram::read(program);
-        problems.extend(wrong);
-        program
-    };
-    let programs = programs.iter();
-    let programs = programs.map(|(monster, programs)| {
-        let programs = programs.iter().map(&mut read).collect();
-        (*monster, programs)
-    });
-    programs.collect()
 }
 
 impl<'a> OldPrograms<'a> {

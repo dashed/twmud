@@ -73,8 +73,13 @@ const PLAIN: Actor = Actor {
     old: "",
 };
 
+/// Whoever has this says "deeper" once they were forced to by somebody whom they had forced, and so
+/// on: [`FORCED`] is as often as there is room for it in a line.
+const DEEPER: &str = ">speech_prog(deeper) {\n [\n  FORCEDsay deeper\n ]\n}\n";
+const FORCED: (&str, usize) = ("mpforce reply mpforce echo ", 36);
+
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 15] = [
+const ACTORS: [Actor; 17] = [
     Actor {
         number: 530,
         name: "greeter",
@@ -171,6 +176,19 @@ const ACTORS: [Actor; 15] = [
         new: ">speech_prog(hush) {\n [\n  mppurge pal\n  say Out.\n ]\n}\n",
         ..PLAIN
     },
+    // Each hears what the other one says, and both force each other to say it again.
+    Actor {
+        number: 550,
+        name: "echo",
+        new: DEEPER,
+        ..PLAIN
+    },
+    Actor {
+        number: 553,
+        name: "reply",
+        new: DEEPER,
+        ..PLAIN
+    },
     // Does what its master says.
     Actor {
         number: 544,
@@ -247,7 +265,8 @@ fn stage() -> World {
         });
         if !actor.new.is_empty() {
             let file = world.lib().join(format!("progs/mobprogs/{name}.prg"));
-            fs::write(file, actor.new).unwrap();
+            let forced = FORCED.0.repeat(FORCED.1);
+            fs::write(file, actor.new.replace("FORCED", &forced)).unwrap();
             new.push(format!("{number} {name}\n"));
         }
         if !actor.old.is_empty() {
@@ -792,6 +811,18 @@ const SCENES: &[Scene] = &[
         ],
         leaves: false,
     },
+    // Without patch 0209 this ends the server.
+    Scene {
+        name: "commands inside commands inside programs",
+        room: QUIET_ROOM,
+        actors: &["echo", "reply"],
+        play: |god, anna, _, _, _| {
+            shown(anna, "say deeper");
+            shown(god, "look");
+        },
+        heard: &[("says 'deeper'", 3), ("echo is here", 1)],
+        leaves: false,
+    },
     Scene {
         name: "an aura ends with who has it",
         room: QUIET_ROOM,
@@ -981,8 +1012,9 @@ fn play(scenes: &[&Scene]) -> Vec<String> {
         }
         if god.closed || server.ended().is_some() {
             let reports = new_reports(&world).join("\n");
+            let how = server.wait(SOON).map(|status| status.to_string());
             wrong.push(format!(
-                "the server ended: {reports}\n{}",
+                "the server ended, {how:?}: {reports}\n{}",
                 tail(&world.log(), 10)
             ));
             (server, god) = start();

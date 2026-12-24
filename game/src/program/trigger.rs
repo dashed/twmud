@@ -4,11 +4,10 @@
 //! each of them is looked at again before the next program, and when one is gone the others do
 //! not run: nobody greets somebody who has left.
 
-use std::collections::BTreeMap;
-
 use crate::commands::{Argument, MOST_WORDS, starts_at};
 
-use super::old::{self, OldPrograms, OldTrees};
+use super::Programs;
+use super::head::{Trigger, hour_named, is, kind_of, literal};
 use super::run::{Given, Parents, call, is_somewhere};
 use super::running::Running;
 use super::script::{Function, Literal, Parameter, Script};
@@ -18,144 +17,12 @@ use super::world::{
     Being, CharacterNumber, Entry, From, ItemNumber, ItemText, Owner, PLACES_TO_WEAR, ValueIn,
     World,
 };
-use super::wrong::{Problem, Wrong};
-use crate::world::number::{self as world, MonsterNumber, RoomNumber, ZoneNumber};
-use crate::world::template;
+use super::wrong::Wrong;
+use crate::world::number::{self as world, MonsterNumber, RoomNumber};
 
 /// How many rounds there are from one turn of a room or an item to the next, unless its program
 /// says it.
 const USUAL_PERIOD: i64 = 3;
-
-macro_rules! triggers {
-    ($($trigger:ident $name:literal,)*) => {
-        /// What starts a function.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-        pub enum Trigger { $($trigger),* }
-
-        impl Trigger {
-            pub const ALL: &[Trigger] = &[$(Trigger::$trigger),*];
-
-            /// The name of its functions.
-            pub fn name(self) -> &'static str {
-                match self { $(Trigger::$trigger => $name),* }
-            }
-        }
-    };
-}
-triggers! {
-    Rand "rand_prog",
-    AllGreet "all_greet_prog",
-    Greet "greet_prog",
-    Give "give_prog",
-    Weather "weather_prog",
-    Speech "speech_prog",
-    Death "death_prog",
-    Fight "fight_prog",
-    Entry "entry_prog",
-    Kill "kill_prog",
-    Command "command_prog",
-    Wear "wear_prog",
-    Remove "remove_prog",
-    Get "get_prog",
-    Drop "drop_prog",
-    Arena "arena_prog",
-    Track "track_prog",
-}
-
-impl Trigger {
-    /// Capital letters make no difference.
-    pub fn named(name: &[u8]) -> Option<Trigger> {
-        let mut all = Trigger::ALL.iter();
-        let same = |trigger: &&Trigger| trigger.name().as_bytes().eq_ignore_ascii_case(name);
-        all.find(same).copied()
-    }
-
-    /// Whether the name is only for functions that the trigger starts. A script can have more
-    /// than one with such a name, and no line begins with it. The server's list of these names
-    /// lacks `track_prog`.
-    pub fn is_reserved(self) -> bool {
-        self != Trigger::Track
-    }
-
-    pub(super) fn reserved(name: &[u8]) -> Option<Trigger> {
-        Trigger::named(name).filter(|trigger| trigger.is_reserved())
-    }
-}
-
-/// All programs of the game.
-#[derive(Debug, Default)]
-pub struct Programs {
-    old: OldTrees,
-    running: Running,
-    pub monsters: BTreeMap<MonsterNumber, Script>,
-    pub items: BTreeMap<world::ItemNumber, Script>,
-    pub rooms: BTreeMap<RoomNumber, Script>,
-    pub zones: BTreeMap<ZoneNumber, Script>,
-}
-
-/// What is wrong in the files, in either language.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Problems {
-    pub old: Vec<old::Problem>,
-    pub new: Vec<Problem>,
-}
-
-impl Programs {
-    /// Reads all programs. What is wrong with one is no reason to leave it out: it does what it
-    /// did in the C++ server.
-    pub fn read(texts: &template::Programs) -> (Programs, Problems) {
-        let mut problems = Problems::default();
-        let old = old::read_all(&texts.old, &mut problems.old);
-        let new = &mut problems.new;
-        let programs = Programs {
-            running: Running::default(),
-            old,
-            monsters: read_all(&texts.monsters, new),
-            items: read_all(&texts.items, new),
-            rooms: read_all(&texts.rooms, new),
-            zones: read_all(&texts.zones, new),
-        };
-        (programs, problems)
-    }
-
-    /// Those in the older language.
-    pub fn old(&self) -> OldPrograms<'_> {
-        OldPrograms {
-            all: &self.old,
-            running: &self.running,
-        }
-    }
-
-    /// Every script, with a word for what it belongs to and the number of that.
-    pub fn scripts(&self) -> impl Iterator<Item = (&'static str, i64, &Script)> {
-        let monsters = self
-            .monsters
-            .iter()
-            .map(|(n, script)| ("monster", n.0.into(), script));
-        let items = self
-            .items
-            .iter()
-            .map(|(n, script)| ("item", n.0.into(), script));
-        let rooms = self.rooms.iter().map(|(n, script)| ("room", n.0, script));
-        let zones = self
-            .zones
-            .iter()
-            .map(|(n, script)| ("zone", n.0.into(), script));
-        monsters.chain(items).chain(rooms).chain(zones)
-    }
-}
-
-fn read_all<N: Copy + Ord>(
-    texts: &BTreeMap<N, template::Script>,
-    problems: &mut Vec<Problem>,
-) -> BTreeMap<N, Script> {
-    let read = |(number, text): (&N, &template::Script)| {
-        let (script, wrong) = Script::read(text);
-        problems.extend(wrong);
-        (*number, script)
-    };
-    texts.iter().map(read).collect()
-}
 
 /// The functions of a script that a trigger starts, with their places.
 fn started_by<'a>(
@@ -165,68 +32,6 @@ fn started_by<'a>(
     let functions = script.map_or(&[][..], Script::functions).iter();
     let functions = functions.enumerate();
     functions.filter(|(_, f)| f.trigger.is_some_and(|trigger| triggers.contains(&trigger)))
-}
-
-fn literal(parameters: &[Parameter], place: usize) -> &Literal {
-    parameters
-        .get(place)
-        .map_or(&Literal::Nothing, |parameter| &parameter.value)
-}
-
-fn kind_of(literal: &Literal) -> Kind {
-    match literal {
-        Literal::Nothing => Kind::None,
-        Literal::Number(_) => Kind::Number,
-        Literal::Text(_) => Kind::Text,
-    }
-}
-
-/// What is wrong with the arguments of a function that a trigger starts, if anything is.
-pub(super) fn wrong_head(trigger: Trigger, parameters: &[Parameter]) -> Option<Wrong> {
-    let text = |place| match literal(parameters, place) {
-        Literal::Text(text) => Some(text.bytes()),
-        _ => None,
-    };
-    let words = |first: usize, count: i64| {
-        let count = usize::try_from(count).unwrap_or(0);
-        (first..first.saturating_add(count)).all(|place| text(place).is_some())
-    };
-    let fits = match trigger {
-        Trigger::Death if parameters.first().is_some_and(|first| !first.fixed) => true,
-        Trigger::Arena | Trigger::Track => true,
-        Trigger::Weather => match literal(parameters, 0) {
-            Literal::Number(_) => true,
-            Literal::Text(text) => hour_named(text.bytes()).is_some(),
-            Literal::Nothing => false,
-        },
-        Trigger::Speech | Trigger::Command | Trigger::Give => match literal(parameters, 0) {
-            Literal::Number(count) => words(1, *count),
-            Literal::Text(all) if is(all.bytes(), "all") && trigger != Trigger::Give => {
-                matches!(literal(parameters, 1), Literal::Number(count) if words(2, *count))
-            }
-            Literal::Text(_) => parameters[0].fixed,
-            Literal::Nothing => false,
-        },
-        _ => matches!(literal(parameters, 0), Literal::Number(_)),
-    };
-    (!fits).then_some(Wrong::Head)
-}
-
-fn is(text: &[u8], word: &str) -> bool {
-    text.eq_ignore_ascii_case(word.as_bytes())
-}
-
-/// The hour that a word means for the weather, or 0 for all of them.
-fn hour_named(word: &[u8]) -> Option<i64> {
-    let hours = [
-        ("all", 0),
-        ("morning", 8),
-        ("noon", 12),
-        ("night", 20),
-        ("midnight", 24),
-    ];
-    let found = hours.iter().find(|(name, _)| is(word, name));
-    found.map(|(_, hour)| *hour)
 }
 
 /// A trigger at work: whose programs it starts, and what they get.

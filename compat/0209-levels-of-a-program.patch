@@ -9,15 +9,58 @@ Patch 0145 lets 40 programs run inside each other, and that did not keep them
 from ending the server either: a function that calls itself from inside six
 parentheses still did. Shipped functions have up to eight levels.
 
-Now 100 levels can be inside each other, in all programs that run together,
-and the log says so when there would be more. What is further inside is left
-out, as anything else that cannot be read. An `if' of the older language is a
-level, too.
+A command can have others inside it, too, and no patch counted those: a monster
+forces another one to force the first one, and so on, 70 times in one line. Two
+whose programs do that and who answer each other ended the server.
 
-The texts of these functions are not on the stack any more, so a level takes
-21 KB at most, and most take 8. The deepest programs that there can be now run
-with 3 MB of the 8 MB that the server has.
+Now 100 levels can be inside each other, in all programs that run together, and
+the log says so when there would be more. What is further inside is left out, as
+anything else that cannot be read. An `if' of the older language is a level, too,
+and so is each command that is carried out while a program runs. Commands that
+somebody types can be inside each other as before: an alias that leads to itself
+ends when its line is too long.
 
+The texts of these functions are not on the stack any more, so a level of a
+program takes 21 KB at most, and most take 8. A command takes up to 56 KB until
+the next program begins, and 35 until the next command does. 40 programs that
+are each started by the largest command, with all the levels that are left, need
+about 4 MB of the 8 that the server has.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index cdb482f..5b7775d 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -38,6 +38,7 @@
+ #include "language.h"
+ #include "spec.h"
+ #include "mobprog2.h"
++#include "varfunc.h"
+ #include "trackchar.h"
+ 
+ /* forward declarations */
+@@ -202,7 +203,22 @@ static const char *loggable_line(struct char_data *ch, char *line, int expand)
+   return masked;
+ }
+ 
++static void carry_out(struct char_data *ch, char *argument, int expand);
++
++/* What a program commands can be to force somebody to do something, and so on.
++   So it counts. What somebody types does not: how long a line is limits it. */
+ void command_interpreter(struct char_data *ch, char *argument, int expand)
++{
++  int counts = a_program_runs();
++
++  if (counts && !program_goes_in(NULL))
++    return;
++  carry_out(ch, argument, expand);
++  if (counts)
++    program_comes_out();
++}
++
++static void carry_out(struct char_data *ch, char *argument, int expand)
+ {
+   char buf[200];
+   struct command_info* cmd;
 diff --git a/src/mobprog.c b/src/mobprog.c
 index 54c3e59..e0c178d 100755
 --- a/src/mobprog.c
@@ -50,7 +93,7 @@ index 54c3e59..e0c178d 100755
    static char null[ 1 ];
    char buf[ MAX_INPUT_LENGTH ];
 diff --git a/src/mobprog2.c b/src/mobprog2.c
-index af1506c..b69413a 100755
+index af1506c..bc3b701 100755
 --- a/src/mobprog2.c
 +++ b/src/mobprog2.c
 @@ -53,7 +53,9 @@ void ReadSingleZoneprog(char*,long,int,int,char);
@@ -63,10 +106,14 @@ index af1506c..b69413a 100755
  static int  IsOperator(char);
  static char *EvalLength(Function *, char *);
  
-@@ -179,6 +181,32 @@ void program_ends() {
+@@ -179,6 +181,36 @@ void program_ends() {
     programs_running--;
  }
  
++int a_program_runs() {
++   return programs_running > 0;
++}
++
 +static int program_levels;	//one inside the other
 +
 +int program_goes_in(Function *F) {
@@ -96,7 +143,7 @@ index af1506c..b69413a 100755
  static Function *TheFuncList=NULL;
  static Variable *TheVarList=NULL;
  
-@@ -1095,7 +1123,8 @@ void EvalFunc(Function *F, int argn, Variable **Argv, Variable *Passed) {
+@@ -1095,7 +1127,8 @@ void EvalFunc(Function *F, int argn, Variable **Argv, Variable *Passed) {
  
  int EvalLineType(Function *F, char *ptr) {
     char *ptr2;
@@ -106,7 +153,7 @@ index af1506c..b69413a 100755
  
     switch(*ptr) {
      case '[':					//actions
-@@ -1146,7 +1175,16 @@ int EvalLineType(Function *F, char *ptr) {
+@@ -1146,7 +1179,16 @@ int EvalLineType(Function *F, char *ptr) {
  }
  
  int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
@@ -124,7 +171,7 @@ index af1506c..b69413a 100755
     Variable Temp;
     int TestRet, Type;
  
-@@ -1227,9 +1265,18 @@ int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
+@@ -1227,9 +1269,18 @@ int EvalMultipleLines(Function *F, char *ptr, Variable *Passed) {
  }
  
  int EvalExpression(Function *F, char *ptr, Variable *VTo) {
@@ -145,7 +192,7 @@ index af1506c..b69413a 100755
     long tmp;
     Variable *VTemp;
  
-@@ -1397,8 +1444,9 @@ char *EvalLength(Function *F, char *ptr) {
+@@ -1397,8 +1448,9 @@ char *EvalLength(Function *F, char *ptr) {
  }
  
  char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
@@ -157,7 +204,7 @@ index af1506c..b69413a 100755
     Variable *VarPtrs[10];
     Variable VarList[10], VarTemp;
     Function *TheFunc;
-@@ -1439,8 +1487,6 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1439,8 +1491,6 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
     NumArgs=0;
     ptr=argbuf;
     while(*ptr) {
@@ -166,7 +213,7 @@ index af1506c..b69413a 100755
        CLEARWS(ptr);
        
        if(!*ptr)
-@@ -1480,7 +1526,8 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1480,7 +1530,8 @@ char *HandleFuncCall(Function *F, char *ptr, Variable *Passed) {
  }
  
  void HandleReturnCall(Function *F, char *ptr, Variable *Passed) {
@@ -176,7 +223,7 @@ index af1506c..b69413a 100755
  
     CLEARNWS(ptr);	//get rid of "return"
     CLEARWS(ptr);	//clear whitespace
-@@ -1501,9 +1548,10 @@ void HandleReturnCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1501,9 +1552,10 @@ void HandleReturnCall(Function *F, char *ptr, Variable *Passed) {
  }
  
  void HandleAssignCall(Function *F, char *ptr) {
@@ -190,7 +237,7 @@ index af1506c..b69413a 100755
     Variable Temp, *fnd;
     int Suc;
  
-@@ -1566,8 +1614,9 @@ void HandleAssignCall(Function *F, char *ptr) {
+@@ -1566,8 +1618,9 @@ void HandleAssignCall(Function *F, char *ptr) {
  
  char *HandleIfCall(Function *F, char *ptr, Variable *Passed, int *Res) {
     char *ptr2;
@@ -202,7 +249,7 @@ index af1506c..b69413a 100755
     int R, Suc;
     Variable Temp;
  
-@@ -1661,8 +1710,9 @@ char *HandleIfCall(Function *F, char *ptr, Variable *Passed, int *Res) {
+@@ -1661,8 +1714,9 @@ char *HandleIfCall(Function *F, char *ptr, Variable *Passed, int *Res) {
  
  char *HandleBracketedCall(Function *F, char *ptr, Variable *Passed, int *Res) {
     char *ptr2, *retptr;
@@ -214,7 +261,7 @@ index af1506c..b69413a 100755
     int R;
  
     ptr2=ptr;
-@@ -1718,9 +1768,10 @@ char *HandleBracketedCall(Function *F, char *ptr, Variable *Passed, int *Res) {
+@@ -1718,9 +1772,10 @@ char *HandleBracketedCall(Function *F, char *ptr, Variable *Passed, int *Res) {
  }
  
  char *HandleEmbeddedCall(Function *F, char *ptr, Variable *Passed) {
@@ -228,7 +275,7 @@ index af1506c..b69413a 100755
     int NumArgs;
  
     ptr2=ptr;
-@@ -1751,8 +1802,6 @@ char *HandleEmbeddedCall(Function *F, char *ptr, Variable *Passed) {
+@@ -1751,8 +1806,6 @@ char *HandleEmbeddedCall(Function *F, char *ptr, Variable *Passed) {
     NumArgs=0;
     ptr=argbuf;
     while(*ptr) {
@@ -237,7 +284,7 @@ index af1506c..b69413a 100755
        CLEARWS(ptr);
  
        if(!*ptr)
-@@ -4039,7 +4088,8 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
+@@ -4039,7 +4092,8 @@ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarLi
  int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
  			 char *codebuf, Variable *Passed) {
     int br_ind;
@@ -247,7 +294,7 @@ index af1506c..b69413a 100755
     Variable VarTemp, VarList[32];
     int NumArgs;
     
-@@ -4486,11 +4536,11 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+@@ -4486,11 +4540,11 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
  }
  
  void HandleLiteralCall(Function *F, char *ptr) {
@@ -264,21 +311,23 @@ index af1506c..b69413a 100755
  
     CLEARWS(ptr);
 diff --git a/src/varfunc.h b/src/varfunc.h
-index 41ffa98..b0a686f 100755
+index 41ffa98..c2cabd9 100755
 --- a/src/varfunc.h
 +++ b/src/varfunc.h
-@@ -21,6 +21,14 @@ int program_starts(Function *F);	//or 0, and then it must not run
+@@ -20,6 +20,16 @@ void mlog(Function *F, char *, ...) __attribute__((format(printf, 2, 3)));
+ int program_starts(Function *F);	//or 0, and then it must not run
  int program_goes_on(Function *F);	//one step more, or 0: it must end
  void program_ends();
- 
++int a_program_runs();
++
 +/* What is inside something else in a program, in parentheses, braces or behind
 +   an operator, is worked out by a function that calls itself. Each takes room on
 +   the stack, so there is a most for how many are inside each other, in all
-+   programs that run together. */
++   programs that run together. So is a command that is carried out while one
++   runs: see command_interpreter. */
 +#define MOST_LEVELS   100
 +int program_goes_in(Function *F);	//one level more, or 0: it is left out
 +void program_comes_out();
-+
+ 
  /* The most characters of a text, and of a command: as many as a line that
     somebody types can have. What is too much is left out. */
- #define MOST_TEXT     (MAX_INPUT_LENGTH - 1)

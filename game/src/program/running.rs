@@ -27,13 +27,16 @@ impl Drop for Turn<'_> {
     }
 }
 
-/// A part of a program that is carried out inside another one. It is through when this is dropped.
+/// A part of a program or a command that is carried out inside another one. It is through when this
+/// is dropped.
 #[must_use]
-pub(super) struct Level<'a>(&'a Running);
+pub struct Level<'a>(Option<&'a Running>);
 
 impl Drop for Level<'_> {
     fn drop(&mut self) {
-        self.0.levels.set(self.0.levels.get() - 1);
+        if let Some(running) = self.0 {
+            running.levels.set(running.levels.get() - 1);
+        }
     }
 }
 
@@ -66,7 +69,16 @@ impl Running {
             return None;
         }
         self.levels.set(levels + 1);
-        Some(Level(self))
+        Some(Level(Some(self)))
+    }
+
+    /// One command more. It only counts while a program runs: what somebody types can be inside
+    /// each other too, as with an alias, and that ends when its line is too long.
+    pub fn commands(&self) -> Option<Level<'_>> {
+        if self.depth.get() == 0 {
+            return Some(Level(None));
+        }
+        self.goes_in()
     }
 
     /// Counts one more step. Without one left, whatever runs ends.
@@ -106,7 +118,18 @@ mod tests {
         let _second = running.starts();
         levels.extend(std::iter::from_fn(|| running.goes_in()));
         assert_eq!(levels.len(), MOST_LEVELS as usize);
+        assert!(running.commands().is_none());
         levels.pop();
+        assert!(running.goes_in().is_some());
+        assert!(running.commands().is_some());
+    }
+
+    #[test]
+    fn what_somebody_types_does_not_count() {
+        let running = Running::default();
+        let typed: Vec<_> = (0..=MOST_LEVELS).map(|_| running.commands()).collect();
+        assert!(typed.iter().all(Option::is_some));
+        let _first = running.starts();
         assert!(running.goes_in().is_some());
     }
 

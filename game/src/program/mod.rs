@@ -36,6 +36,7 @@
 
 mod builtin;
 mod calls;
+mod head;
 pub mod old;
 mod run;
 mod running;
@@ -46,11 +47,20 @@ mod value;
 mod world;
 mod wrong;
 
+use std::collections::BTreeMap;
+
+use crate::world::number::{self, MonsterNumber, RoomNumber, ZoneNumber};
+use crate::world::template;
+use old::OldTrees;
+use running::Running;
+
 pub use builtin::{Block, Builtin};
+pub use head::Trigger;
 pub use old::{Act, OldProgram, OldPrograms, SpellKind};
+pub use running::Level;
 pub use script::{Function, Literal, MOST_ARGUMENTS, Parameter, Script};
 pub use text::is_named;
-pub use trigger::{Handled, Line, OfZone, Problems, Programs, Trigger};
+pub use trigger::{Handled, Line, OfZone};
 pub use value::{Assignment, Bits, Kind, LONGEST_TEXT, Mismatch, OPERATORS, Operator, Text, Value};
 pub use world::{
     ActIn, Being, CharacterFlags, CharacterNumber, CharacterText, DIRECTIONS, Description, Entry,
@@ -62,9 +72,91 @@ pub use wrong::{Problem, Wrong};
 /// How many programs can run inside each other, with the functions that they call.
 pub const MOST_PROGRAMS: u32 = 40;
 /// How many parts of programs can be inside each other, in all programs that run together: the lines
-/// between two braces, and a value in parentheses, among arguments or behind an operator. Each takes
-/// room on the stack. No function is read any deeper than this either.
+/// between two braces, a value in parentheses, among arguments or behind an operator, and a command
+/// ([`Programs::room_for_a_command`]). Each takes room on the stack. No function is read any deeper
+/// than this either.
 pub const MOST_LEVELS: u32 = 100;
 /// How many steps a program can do, and all that it starts: a line, a round of a `While` and a
 /// command are one each.
 pub const MOST_STEPS: u32 = 100_000;
+
+/// All programs of the game.
+#[derive(Debug, Default)]
+pub struct Programs {
+    old: OldTrees,
+    running: Running,
+    pub monsters: BTreeMap<MonsterNumber, Script>,
+    pub items: BTreeMap<number::ItemNumber, Script>,
+    pub rooms: BTreeMap<RoomNumber, Script>,
+    pub zones: BTreeMap<ZoneNumber, Script>,
+}
+
+/// What is wrong in the files, in either language.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Problems {
+    pub old: Vec<old::Problem>,
+    pub new: Vec<Problem>,
+}
+
+impl Programs {
+    /// Reads all programs. What is wrong with one is no reason to leave it out: it does what it
+    /// did in the C++ server.
+    pub fn read(texts: &template::Programs) -> (Programs, Problems) {
+        let mut problems = Problems::default();
+        let old = old::read_all(&texts.old, &mut problems.old);
+        let new = &mut problems.new;
+        let programs = Programs {
+            running: Running::default(),
+            old,
+            monsters: read_all(&texts.monsters, new),
+            items: read_all(&texts.items, new),
+            rooms: read_all(&texts.rooms, new),
+            zones: read_all(&texts.zones, new),
+        };
+        (programs, problems)
+    }
+
+    /// Whoever carries out a command, of a program or of a player, keeps this until that is done.
+    /// Without one, the command is left out: too much is inside each other already.
+    pub fn room_for_a_command(&self) -> Option<Level<'_>> {
+        self.running.commands()
+    }
+
+    /// Those in the older language.
+    pub fn old(&self) -> OldPrograms<'_> {
+        OldPrograms {
+            all: &self.old,
+            running: &self.running,
+        }
+    }
+
+    /// Every script, with a word for what it belongs to and the number of that.
+    pub fn scripts(&self) -> impl Iterator<Item = (&'static str, i64, &Script)> {
+        let monsters = self
+            .monsters
+            .iter()
+            .map(|(n, script)| ("monster", n.0.into(), script));
+        let items = self
+            .items
+            .iter()
+            .map(|(n, script)| ("item", n.0.into(), script));
+        let rooms = self.rooms.iter().map(|(n, script)| ("room", n.0, script));
+        let zones = self
+            .zones
+            .iter()
+            .map(|(n, script)| ("zone", n.0.into(), script));
+        monsters.chain(items).chain(rooms).chain(zones)
+    }
+}
+
+fn read_all<N: Copy + Ord>(
+    texts: &BTreeMap<N, template::Script>,
+    problems: &mut Vec<Problem>,
+) -> BTreeMap<N, Script> {
+    let read = |(number, text): (&N, &template::Script)| {
+        let (script, wrong) = Script::read(text);
+        problems.extend(wrong);
+        (*number, script)
+    };
+    texts.iter().map(read).collect()
+}

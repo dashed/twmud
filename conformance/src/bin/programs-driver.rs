@@ -213,10 +213,11 @@ impl Game {
         }
         // The first program and each call of a function count.
         let calls = DEEPEST_THERE - DEEPEST - 2;
-        let herald = format!(
-            ">speech_prog(herald, me=$t) {{\n deep({calls})\n}}\n\
-             >deep(n) {{\n if(n > 0) {{\n  deep(n - 1)\n }} else {{\n  [\n   say on\n  ]\n }}\n}}\n"
-        );
+        let mut herald = ">speech_prog(herald, me=$t) {\n deep0()\n}\n".to_owned();
+        for call in 0..calls {
+            herald += &format!(">deep{call}() {{\n deep{}()\n}}\n", call + 1);
+        }
+        herald += &format!(">deep{calls}() {{\n [\n  say on\n ]\n}}\n");
         texts.insert(kinds[0], herald);
         all.extend(
             texts
