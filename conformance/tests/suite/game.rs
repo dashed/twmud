@@ -587,6 +587,191 @@ fn a_spell_is_over_for_whom_it_has_killed() {
     world.delete();
 }
 
+/// Somebody can be dead when what they use is through with them, and then their corpse has it. A
+/// potion of fear makes them run, and the greetings of many shipped monsters begin with `kill $n`.
+/// Whoever reads a scroll can die of the last wish of the one that it kills. Before compat/0231 the
+/// server ended if they had it in their hand. It can also be gone before them: here a greeting
+/// makes them destroy it. Whatever is used up is gone once.
+#[test]
+fn whoever_uses_something_may_be_dead_before_it_is_gone() {
+    const SLAYER: i32 = 549;
+    const MARTYR: i32 = 537;
+    // Nobody here saves themselves from fear, and they get away 7 times in 9. So they die of one of
+    // these, and seldom of the last spell of it: something is left to do for the dead.
+    const MANY: usize = 30;
+    const SOON: Duration = Duration::from_secs(20);
+    let world = quiet_world("last_drink");
+    edit(&world, "tinyworld.wld", QUIET_ROOM, |room| {
+        let ways = (0..6).map(|way| format!("D{way}\n~\n~\n0 -1 {ARENA}\n"));
+        room.strip_suffix("S\n").unwrap().to_owned() + &ways.collect::<String>() + "S\n"
+    });
+    let monsters = [
+        (
+            SLAYER,
+            "slayer",
+            "50 -20 -30 30000 50d50+500",
+            ">all_greet_prog 100\nif name($n) == propseven\nmpforce $n junk cup\nelse\nkill $n\n\
+             endif\n~\n",
+        ),
+        (
+            MARTYR,
+            "martyr",
+            "1 20 10 1 1d1+0",
+            ">death_prog 100\nmpforce slayer kill $n\n~\n",
+        ),
+    ];
+    for (number, name, fights, program) in monsters {
+        edit(&world, "tinyworld.mob", number, |_| {
+            format!(
+                "#{number}\n{name}~\na {name}~\nA {name} is here.\n~\nNobody looks at it.\n~\n\
+                 2 0 0 A 1\n{fights}\n-1 0 1 0\n8 8 1 0 0 0\n"
+            )
+        });
+        let file = world.lib().join(format!("mobprogs/{name}.prg"));
+        fs::write(file, program.to_owned() + "@\n").unwrap();
+    }
+    // The last line is read twice if it has an end.
+    let list = format!("{MARTYR} martyr\n{SLAYER} slayer");
+    fs::write(world.lib().join("mobprogs/mobprog.ini"), list).unwrap();
+    god(&world);
+    // Food can let out a spell, too, and is poisoned here: `APPLY_EAT_SPELL`.
+    let meal = Object {
+        affects: [(31, 66); 5],
+        ..magic("meal", 19, [1, 0, 0, 1], -1)
+    };
+    let people = [
+        // One that no file has, in the bag and in the hand.
+        (
+            "propone",
+            -1,
+            magic("potion", 10, [20, 66, 66, 66], -1),
+            "quaff",
+        ),
+        (
+            "proptwo",
+            HOLD,
+            magic("potion", 10, [20, 66, 66, 66], -1),
+            "quaff",
+        ),
+        // The middleblue potion, 3873, which a shop sells.
+        (
+            "propthree",
+            HOLD,
+            magic("potion", 10, [20, 15, 39, 66], -1),
+            "quaff",
+        ),
+        ("propfour", -1, meal, "eat"),
+        // The vellum scroll, 16715, of fireball, and a staff of the same, which nobody destroys.
+        (
+            "propfive",
+            HOLD,
+            magic("scroll", 2, [20, 26, -1, -1], -1),
+            "recite",
+        ),
+        (
+            "propsix",
+            HOLD,
+            magic("staff", 4, [20, 9, 9, 26], -1),
+            "use",
+        ),
+    ];
+    for (name, place, thing, _) in &people {
+        person(&world, name, |save| {
+            let mage = Class::Mage as usize;
+            skilled(save, 1 << mage, mage..mage + 1, 40);
+            save.conditions = [0, 0, 24];
+            save.saving_throws = [100; 5];
+            (save.points.max_hit, save.points.hit) = (1, 1);
+            // Each has a name of its own: what is carried is found before what is held.
+            let one = |n: usize| Object {
+                name: format!("thing{n}").into(),
+                position: if n == 0 { *place } else { -1 },
+                ..thing.clone()
+            };
+            save.objects = (0..MANY).map(one).collect();
+        });
+    }
+    // This one is told to destroy it as soon as they run away. All five fail once in 100 million
+    // times.
+    const CUPS: usize = 5;
+    person(&world, "propseven", |save| {
+        let mage = Class::Mage as usize;
+        skilled(save, 1 << mage, mage..mage + 1, 40);
+        save.saving_throws = [100; 5];
+        save.objects = vec![magic("cup", 10, [20, 66, 66, 66], -1); CUPS];
+    });
+    // Whoever lives has one of armor in the hand and one in the bag.
+    person(&world, MORTAL, |save| {
+        let armor = |name: &str, place| Object {
+            name: name.into(),
+            ..magic("potion", 10, [20, 1, -1, -1], place)
+        };
+        save.objects = vec![armor("held", HOLD), armor("carried", -1)];
+    });
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    for (room, monster) in [(ARENA, SLAYER), (QUIET_ROOM, SLAYER)] {
+        shown(&mut god, &format!("goto {room}"));
+        shown(&mut god, &format!("load mob {monster}"));
+    }
+    let mut problems = Vec::new();
+    for (name, place, _, command) in &people {
+        // The scroll and the staff need one that is alive.
+        shown(&mut god, "purge martyr");
+        shown(&mut god, &format!("load mob {MARTYR}"));
+        let mut one = enter(&server, name);
+        let is_dead = (0..MANY).any(|n| {
+            if *place == HOLD {
+                one.send(format!("hold thing{n}"));
+            }
+            // The others are for whoever has them, or for everybody.
+            let whom = if *command == "recite" { " martyr" } else { "" };
+            one.send(format!("{command} thing{n}{whom}"));
+            one.send("save");
+            let answer = one.wait_for(&["Saving.", "You are dead!"], SOON);
+            answer.is_none_or(|(which, _)| which == 1)
+        });
+        if !is_dead {
+            problems.push(format!("{name} lives: {}", one.transcript()));
+        }
+        problems.extend(new_reports(&world));
+        if let Some(how) = server.wait(Duration::from_secs(1)) {
+            problems.push(format!("{name}: the server ended, {how}"));
+            break;
+        }
+    }
+    if server.ended().is_none() {
+        let mut one = enter(&server, "propseven");
+        for _ in 0..CUPS {
+            shown(&mut one, "quaff cup");
+            shown(&mut god, "transfer propseven");
+        }
+        let left = shown(&mut one, "quaff cup");
+        assert!(left.contains("You do not have that item"), "{left}");
+        let told = one.transcript();
+        assert!(told.contains("has forced you to 'junk cup'"), "{told}");
+        // So each time it was the one that they were drinking.
+        assert_eq!(told.matches("You quaff a cup").count(), CUPS, "{told}");
+        let mut one = enter(&server, MORTAL);
+        for potion in ["held", "carried"] {
+            let said = shown(&mut one, &format!("quaff {potion}"));
+            assert!(said.contains("You quaff a potion"), "{said}");
+            let again = shown(&mut one, &format!("quaff {potion}"));
+            assert!(again.contains("You do not have that item"), "{again}");
+        }
+    }
+    drop(server);
+    // The server also says so if something is destroyed that is gone already.
+    problems.extend(new_reports(&world));
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::whoever_uses_something_may_be_dead_before_it_is_gone");
+    world.delete();
+}
+
 /// A staff of creeping doom, and a wand with a number that is no spell, ended the server before
 /// compat/0136.
 #[test]
