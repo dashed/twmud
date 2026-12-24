@@ -36,6 +36,23 @@ impl Words<'_> {
     }
 }
 
+/// Words that say nothing about who or what is meant: `fill` in util_str.c.
+const FILL: [&[u8]; 7] = [b"in", b"from", b"with", b"the", b"on", b"at", b"to"];
+
+/// The first word of an argument that means somebody or something, in small letters, and what
+/// follows it: `one_argument` in util_str.c. `on the Orc now` gives `orc`. The word is empty if
+/// there is none.
+pub fn first_that_counts(argument: &[u8]) -> (Vec<u8>, &[u8]) {
+    let mut rest = argument;
+    loop {
+        let (word, behind) = first_word(without_space(rest));
+        if !FILL.contains(&word.as_slice()) {
+            return (word, behind);
+        }
+        rest = behind;
+    }
+}
+
 /// A word that a player has given a line to stand for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alias {

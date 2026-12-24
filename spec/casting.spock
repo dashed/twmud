@@ -1,0 +1,445 @@
+// One cast after the other by the same caster: the words, the concentration, what the spell does, and
+// what is paid for it, with mana or with a page of a book.
+//
+// Source: do_cast in src/spell_parser.c of the patched source, and `cast` in
+// game/src/spells/casting.rs. A cast can end in several ways, each with its own price. The spell runs
+// in the middle of it, and some spells take the book out of the hands of whoever casts them, so it is
+// only known at the end how they pay.
+//
+// Writers of each field:
+//   stage, way, end                    begin, concentrate and finish
+//   mana, page                         the same three; rest and take_a_book between two casts
+//   holds                              lose_the_book and take_a_book
+//   began_with_page                    begin
+//   works, paid_mana, paid_pages       begin sets them to 0, and then as mana and page
+//
+// Left out: who hears it, on whom it goes and what is learned, which the tests in
+// conformance/tests/suite/casting.rs compare; and that a spell can change the mana of whoever casts it.
+
+// What a spell costs.
+const COST: Int;
+// The most mana that the caster has.
+const MOST: Int;
+// Gods pay no mana, and always keep their concentration.
+const GOD: Bool;
+
+// What can be wrong in the code. The right one makes none of these mistakes.
+type Mistake =
+    | NoMistake
+    // Who has begun is not asked for the mana.
+    | BeginsWithoutMana
+    // A spell works although they lost their concentration.
+    | WorksWhenLost
+    // The price of a lost cast is forgotten.
+    | LostIsFree
+    // A page and mana.
+    | PaysTwice
+    // The page is looked up when the cast begins. When the book is gone at the end, nobody pays.
+    | TrustsTheBook
+    // Whoever aims at the dead pays.
+    | DeadCost
+    // A page can be read again and again.
+    | PageLasts
+
+const MISTAKE: Mistake;
+
+type Stage =
+    | Quiet
+    // The words are said, and it is open whether they keep their concentration.
+    | Concentrating
+    // The spell does what it does.
+    | Working
+
+// How a cast ended.
+type End =
+    Lost
+    | Fizzled
+    | Faded
+    | Done
+
+// What stands in the way of a spell that they could concentrate on: whoever it is meant for is dead,
+// or no magic works in this room. The second does not hold for gods.
+type Way =
+    Free
+    | Dead
+    | NoMagic
+
+struct Caster {
+    stage: Stage,
+    way: Way,
+    mana: Int,
+    // How often the page with the spell can still be read. None: there is no page, or it is blank.
+    page: Option<Int>,
+    // They hold the book.
+    holds: Bool,
+    // Of the last cast: whether they held a page when it began, how it ended, how often the spell
+    // worked, and what they paid.
+    began_with_page: Bool,
+    end: Option<End>,
+    works: Int,
+    paid_mana: Int,
+    paid_pages: Int,
+}
+
+fn sizes() -> Bool {
+    0 < COST && COST <= MOST
+}
+
+impl Caster {
+    action init() -> Caster {
+        any holds: Bool {
+            Caster {
+                stage: Quiet,
+                way: Free,
+                mana: MOST,
+                page: if holds { Some(2) } else { None },
+                holds,
+                began_with_page: false,
+                end: None,
+                works: 0,
+                paid_mana: 0,
+                paid_pages: 0,
+            }
+        }
+    }
+
+    // They hold a page with the spell: SpellInBook.
+    fn has_page(self) -> Bool {
+        self.holds && self.page != None
+    }
+
+    // The words are said. Whoever may not cast has said none, and nothing has changed.
+    action begin(self, way: Way) -> Caster {
+        require self.stage == Quiet;
+        require GOD || self.mana >= COST || MISTAKE == BeginsWithoutMana;
+        // Nobody has to concentrate on what is written there.
+        if GOD || self.has_page() {
+            self.focused(way, true)
+        } else {
+            self.after(Concentrating, way, true, None, 0, 0, 0)
+        }
+    }
+
+    // They keep their concentration, or not.
+    action concentrate(self, keep: Bool) -> Caster {
+        require self.stage == Concentrating;
+        if keep {
+            self.focused(self.way, false)
+        } else {
+            let works = if MISTAKE == WorksWhenLost { 1 } else { 0 };
+            let price = if MISTAKE == LostIsFree { 0 } else { COST / 2 };
+            self.after(Quiet, self.way, false, Some(Lost), works, price, 0)
+        }
+    }
+
+    fn focused(self, way: Way, begins: Bool) -> Caster {
+        let fades = way == NoMagic && !GOD;
+        let works = way != Dead && !fades;
+        let costs = fades || way == Dead && MISTAKE == DeadCost;
+        self.after(
+            if works { Working } else { Quiet },
+            way,
+            begins,
+            if works { None } else if fades { Some(Faded) } else { Some(Fizzled) },
+            if works { 1 } else { 0 },
+            if costs { self.mana_to_pay(self.has_page()) } else { 0 },
+            if costs { self.pages_to_pay() } else { 0 },
+        )
+    }
+
+    // The spell takes the book from them, as one does that gives them another body.
+    action lose_the_book(self) -> Caster {
+        require self.stage == Working;
+        require self.holds;
+        Caster {
+            ..self,
+            holds: false,
+        }
+    }
+
+    // The spell has done what it does.
+    action finish(self) -> Caster {
+        require self.stage == Working;
+        let mana = self.mana_to_pay(self.began_with_page);
+        self.after(Quiet, self.way, false, Some(Done), 0, mana, self.pages_to_pay())
+    }
+
+    // The whole price is a page if they hold one now, and else mana.
+    fn mana_to_pay(self, began_with_page: Bool) -> Int {
+        let is_free = GOD
+        || self.has_page() && MISTAKE != PaysTwice
+        || began_with_page && MISTAKE == TrustsTheBook;
+        if is_free { 0 } else { COST }
+    }
+
+    fn pages_to_pay(self) -> Int {
+        if self.has_page() { 1 } else { 0 }
+    }
+
+    // What has become of them. `works`, `mana` and `pages` come on top of what this cast has done
+    // and cost, which is nothing when it begins.
+    fn after(
+        self,
+        stage: Stage,
+        way: Way,
+        begins: Bool,
+        end: Option<End>,
+        works: Int,
+        mana: Int,
+        pages: Int,
+    ) -> Caster {
+        Caster {
+            stage,
+            way,
+            mana: self.mana - mana,
+            page:
+                match self.page {
+                    None => None,
+                    Some(uses) => {
+                        let left = if MISTAKE == PageLasts { uses } else { uses - pages };
+                        if left > 0 { Some(left) } else { None }
+                    }
+                },
+            holds: self.holds,
+            began_with_page: if begins { self.has_page() } else { self.began_with_page },
+            end,
+            works: works + (if begins { 0 } else { self.works }),
+            paid_mana: mana + (if begins { 0 } else { self.paid_mana }),
+            paid_pages: pages + (if begins { 0 } else { self.paid_pages }),
+        }
+    }
+
+    // Time goes by, and they have all their mana again.
+    action rest(self) -> Caster {
+        require self.stage == Quiet;
+        require self.mana < MOST;
+        Caster {
+            ..self,
+            mana: MOST,
+        }
+    }
+
+    // They take a book with a new page.
+    action take_a_book(self) -> Caster {
+        require self.stage == Quiet;
+        require !self.has_page();
+        Caster {
+            ..self,
+            holds: true,
+            page: Some(2),
+        }
+    }
+
+    action next(self) -> Caster {
+        any {
+            any way: Way {
+                self.begin(way)
+            },
+            any keep: Bool {
+                self.concentrate(keep)
+            },
+            self.lose_the_book(),
+            self.finish(),
+            self.rest(),
+            self.take_a_book(),
+        }
+    }
+
+    // ---- What must hold ----
+
+    // A spell works once in a cast that ends well, and in no other.
+    fn works_once(self) -> Bool {
+        self.works == (if self.stage == Working || self.end == Some(Done) { 1 } else { 0 })
+    }
+
+    // Each end has its price, and it is paid once: with a page or with mana, and not with both.
+    fn the_price_is_paid(self) -> Bool {
+        let paid = (self.paid_mana, self.paid_pages);
+        match self.end {
+            None => paid == (0, 0),
+            Some(Lost) => paid == (COST / 2, 0),
+            Some(Fizzled) => paid == (0, 0),
+            Some(Faded) => paid == (0, 1) || paid == (if GOD { 0 } else { COST }, 0),
+            Some(Done) => paid == (0, 1) || paid == (if GOD { 0 } else { COST }, 0),
+        }
+    }
+
+    fn mana_is_never_below_0(self) -> Bool {
+        0 <= self.mana && self.mana <= MOST
+    }
+
+    // Gods lose neither their concentration nor mana.
+    fn a_god_pays_no_mana(self) -> Bool {
+        GOD ==> self.mana == MOST && self.end != Some(Lost)
+    }
+
+    // ---- What must hold of every step ----
+
+    // A page is read by casts only, once by each, and then has one time less.
+    fn a_page_is_read_once(self, next: Caster) -> Bool {
+        next.paid_pages > self.paid_pages
+        ==> match self.page {
+            None => false,
+            Some(uses) => next.page == (if uses > 1 { Some(uses - 1) } else { None }),
+        }
+    }
+
+    // ---- Why it holds ----
+
+    // Whoever has begun can pay, whatever becomes of the book.
+    fn who_has_begun_can_pay(self) -> Bool {
+        self.stage != Quiet ==> GOD || self.mana >= COST
+    }
+
+    fn only_mortals_concentrate(self) -> Bool {
+        self.stage == Concentrating ==> !GOD
+    }
+
+    fn a_cast_that_goes_on_has_no_end(self) -> Bool {
+        self.stage != Quiet ==> self.end == None
+    }
+
+    fn a_page_can_be_read(self) -> Bool {
+        match self.page {
+            None => true,
+            Some(uses) => uses > 0,
+        }
+    }
+}
+
+model mortal {
+    const COST = 15;
+    const MOST = 40;
+    const GOD = false;
+    const MISTAKE = NoMistake;
+    init = Caster::init;
+    next = Caster::next;
+    assumptions = [sizes];
+    invariants = [
+        Caster::works_once,
+        Caster::the_price_is_paid,
+        Caster::mana_is_never_below_0,
+        Caster::a_god_pays_no_mana,
+    ];
+    step_properties = [Caster::a_page_is_read_once];
+}
+
+model god {
+    ..mortal;
+    const GOD = true;
+}
+
+// The same for any price, any mana, and for mortals and gods: `spock check` proves it, as COST, MOST
+// and GOD have no value.
+model any_price {
+    const MISTAKE = NoMistake;
+    init = Caster::init;
+    next = Caster::next;
+    assumptions = [sizes];
+    invariants = [
+        Caster::works_once,
+        Caster::the_price_is_paid,
+        Caster::mana_is_never_below_0,
+        Caster::a_god_pays_no_mana,
+    ];
+    inductive = [
+        Caster::works_once,
+        Caster::the_price_is_paid,
+        Caster::mana_is_never_below_0,
+        Caster::a_god_pays_no_mana,
+        Caster::who_has_begun_can_pay,
+        Caster::only_mortals_concentrate,
+        Caster::a_cast_that_goes_on_has_no_end,
+        Caster::a_page_can_be_read,
+    ];
+    step_properties = [Caster::a_page_is_read_once];
+    deadlock = false;
+}
+
+// ---- Both servers, driven by spock --------------------------------------------------------------------
+//
+// conformance/tests/suite/casting.rs runs these. The spell is a fireball, whose cost the models have.
+// The driver holds do_cast of the C++ server in the middle, where it draws for the concentration and
+// in the function of the spell, and so it does with game::spells::casting::cast. In between, spock
+// decides what happens. Every fifth step or so is one that must be refused.
+
+test mortal_cpp {
+    model = mortal;
+    mode = drive;
+    runtime = exec;
+    entry = "casting-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test mortal_rust {
+    ..mortal_cpp;
+    args = ["--rust"];
+}
+
+// Nobody has to concentrate, and none of it costs mana.
+test god_cpp {
+    ..mortal_cpp;
+    model = god;
+    args = ["--cpp", "--god"];
+    seeds = 40;
+    coverage = partial;
+}
+
+test god_rust {
+    ..god_cpp;
+    args = ["--rust", "--god"];
+}
+
+// The Rust one, in which whoever casts is never told that their book is gone.
+test book_is_never_gone {
+    ..mortal_cpp;
+    args = ["--stale-book"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----------------------------------------------------------------------------
+
+model bug_begins_without_mana {
+    ..mortal;
+    const MISTAKE = BeginsWithoutMana;
+    expect = invariant(Caster::mana_is_never_below_0);
+}
+
+model bug_works_when_lost {
+    ..mortal;
+    const MISTAKE = WorksWhenLost;
+    expect = invariant(Caster::works_once);
+}
+
+model bug_lost_is_free {
+    ..mortal;
+    const MISTAKE = LostIsFree;
+    expect = invariant(Caster::the_price_is_paid);
+}
+
+model bug_pays_twice {
+    ..mortal;
+    const MISTAKE = PaysTwice;
+    expect = invariant(Caster::the_price_is_paid);
+}
+
+model bug_trusts_the_book {
+    ..mortal;
+    const MISTAKE = TrustsTheBook;
+    expect = invariant(Caster::the_price_is_paid);
+}
+
+model bug_dead_cost {
+    ..mortal;
+    const MISTAKE = DeadCost;
+    expect = invariant(Caster::the_price_is_paid);
+}
+
+model bug_page_lasts {
+    ..mortal;
+    const MISTAKE = PageLasts;
+    expect = step_property(Caster::a_page_is_read_once);
+}

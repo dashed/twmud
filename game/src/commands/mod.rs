@@ -22,7 +22,7 @@ mod typing;
 
 pub use actor::{Actor, Real, Refusal, Watched};
 pub use dispatch::{Call, Holder, Log, Outcome, Scene, Taker, ask_specials, interpret};
-pub use line::{Alias, Words};
+pub use line::{Alias, Words, first_that_counts};
 pub(crate) use line::{is_space, without_space};
 pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
