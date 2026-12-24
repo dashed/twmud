@@ -390,7 +390,7 @@ diff --git a/src/db.object.c b/src/db.object.c
 index c080544..6f06dab 100755
 --- a/src/db.object.c
 +++ b/src/db.object.c
-@@ -524,8 +524,6 @@ void free_obj(struct obj_data *obj)
+@@ -527,8 +527,6 @@ void free_obj(struct obj_data *obj)
  {
      struct extra_descr_data *ptr, *next_one;
  
@@ -399,7 +399,7 @@ index c080544..6f06dab 100755
      ss_free(obj->name);
      ss_free(obj->description);
      ss_free(obj->short_description);
-@@ -779,6 +777,9 @@ void extract_obj(struct obj_data *obj)
+@@ -783,6 +781,9 @@ void extract_obj(struct obj_data *obj)
      } else if(obj->in_obj)
  	obj_from_obj(obj);	/* and its weight comes off all around it */
    
@@ -409,7 +409,7 @@ index c080544..6f06dab 100755
      array_delete(&object_list, obj);
  
      if(obj->corpse_timer)
-@@ -795,7 +796,7 @@ void extract_obj(struct obj_data *obj)
+@@ -799,7 +800,7 @@ void extract_obj(struct obj_data *obj)
      for( ; obj->contains; extract_obj(obj->contains)); 
      /* leaves nothing ! */
    
@@ -422,7 +422,7 @@ diff --git a/src/db.player.c b/src/db.player.c
 index 51bc2b4..fb420d4 100755
 --- a/src/db.player.c
 +++ b/src/db.player.c
-@@ -315,7 +315,6 @@ void clear_char(struct char_data *ch)
+@@ -316,7 +316,6 @@ void clear_char(struct char_data *ch)
      ch->specials.default_pos = POSITION_STANDING;
      GET_AC(ch) = 200;		/* Basic Armor */
      ch->mpact = NULL;
@@ -572,7 +572,7 @@ diff --git a/src/handler.c b/src/handler.c
 index 5d1fa96..cab11f8 100755
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -28,6 +28,9 @@
+@@ -29,6 +29,9 @@
  #include "track.h"
  #include "interpreter.h"
  #include "newsaves.h"
@@ -582,7 +582,7 @@ index 5d1fa96..cab11f8 100755
  
  int affect_event(struct affected_type* aff, int now);
  
-@@ -629,6 +632,9 @@ void affect_to_char( struct char_data *ch, struct affected_type *af )
+@@ -630,6 +633,9 @@ void affect_to_char( struct char_data *ch, struct affected_type *af )
    char buf[80];
    struct affected_type *affected_alloc;
    
@@ -592,7 +592,7 @@ index 5d1fa96..cab11f8 100755
    affect_modify(ch, af->location, af->modifier,	af->bitvector, TRUE);
    CREATE(affected_alloc, struct affected_type, 1);
    
-@@ -800,6 +806,9 @@ int apply_ac(struct char_data *ch, int eq_pos)
+@@ -801,6 +807,9 @@ int apply_ac(struct char_data *ch, int eq_pos)
  
  void equip_char(struct char_data *ch, struct obj_data *obj, int pos)
  {
@@ -602,7 +602,7 @@ index 5d1fa96..cab11f8 100755
    assert(pos>=0 && pos<MAX_WEAR);
    assert(!(ch->equipment[pos]));
    
-@@ -865,6 +874,115 @@ void update_char_objects( struct char_data *ch )
+@@ -866,6 +875,115 @@ void update_char_objects( struct char_data *ch )
  
  
  
@@ -718,7 +718,7 @@ index 5d1fa96..cab11f8 100755
  /* Extract a ch completely from the world, and leave his stuff behind */
  void extract_char(struct char_data *ch)
  {
-@@ -874,6 +992,9 @@ void extract_char(struct char_data *ch)
+@@ -875,6 +993,9 @@ void extract_char(struct char_data *ch)
      struct descriptor_data *t_desc;
      int was_in, j;
    
@@ -728,7 +728,7 @@ index 5d1fa96..cab11f8 100755
      if (ch->followers || ch->master)
  	die_follower(ch);
  
-@@ -1009,7 +1130,7 @@ void extract_char(struct char_data *ch)
+@@ -1011,7 +1132,7 @@ void extract_char(struct char_data *ch)
      END_AITER(iter);
  	   
      /* pull the char from the list */
@@ -737,7 +737,7 @@ index 5d1fa96..cab11f8 100755
      
      GET_AC(ch) = 200;
    
-@@ -1022,11 +1143,11 @@ void extract_char(struct char_data *ch)
+@@ -1024,11 +1145,11 @@ void extract_char(struct char_data *ch)
  	if (ch->nr > -1)	/* if mobile */
  	    mob_index[ch->nr].number--;
  	mob_count--;
@@ -805,7 +805,7 @@ index 4f68ae9..f485604 100755
  
    cmd = lookup_command(command, 0);
  
-@@ -2045,7 +2048,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+@@ -2046,7 +2049,7 @@ void enter_game(struct descriptor_data* d, int to_room)
    if(PKILLABLE==2)
      send_to_char("Arena PKILL is turned On! Go House!\n\r",ch);
  
@@ -1824,7 +1824,7 @@ diff --git a/src/structs.h b/src/structs.h
 index b3273cf..db3a5a6 100755
 --- a/src/structs.h
 +++ b/src/structs.h
-@@ -453,6 +453,8 @@ struct obj_data
+@@ -454,6 +454,8 @@ struct obj_data
      event_t*	sound_timer;
      spevent_list *sp_list;              /* What event it has on it */
      Variable *vars;
@@ -1833,7 +1833,7 @@ index b3273cf..db3a5a6 100755
  };
  /* ======================================================================= */
  
-@@ -1182,15 +1184,7 @@ struct alias_data
+@@ -1183,15 +1185,7 @@ struct alias_data
   * Added by Min 1996 for MOBPROGRAMS   (as it says... Mobprogram Foo hack !)
   */
  
@@ -1850,7 +1850,7 @@ index b3273cf..db3a5a6 100755
  
  struct mob_prog_data {
      struct mob_prog_data *next;
-@@ -1317,11 +1311,12 @@ struct char_data
+@@ -1320,11 +1314,12 @@ struct char_data
      char                        *reply;
  
      /* MOBprog foo added by min 1996 */

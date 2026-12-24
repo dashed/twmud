@@ -19,7 +19,8 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{CharacterId, Counting, ItemId, Kind, RoomId, World};
+use super::{CharacterId, ItemId, Kind, RoomId, World};
+use crate::effects::cuts;
 use crate::slot::Slot;
 
 /// Where an item is.
@@ -64,8 +65,8 @@ pub enum Things {
     /// They are in this place from now on, such as a floor or a corpse. They come there in the
     /// order of [`World::belongings`].
     To(Place),
-    /// They go out of the world too, and are counted like this.
-    Go(Counting),
+    /// They go out of the world too.
+    Go,
 }
 
 /// Why somebody follows whom they followed before.
@@ -123,18 +124,62 @@ impl Light {
     }
 }
 
+/// Somebody has come into a room.
+///
+/// Light may have met darkness there, and whoever wore something with either reads of it: whoever
+/// moves somebody hands this to [`Telling::arrived`](crate::telling::Telling::arrived).
+///
+/// ```compile_fail,E0382
+/// use game::telling::Telling;
+/// use game::world::live::{CharacterId, RoomId, World};
+/// fn tell_it_twice(world: &mut World, game: &mut impl Telling, who: CharacterId, room: RoomId) {
+///     let entered = world.enter(who, room).unwrap();
+///     game.arrived(entered);
+///     game.arrived(entered);
+/// }
+/// ```
+/// ```
+/// #![deny(unused_must_use)]
+/// use game::telling::Telling;
+/// use game::world::live::{CharacterId, RoomId, World};
+/// fn move_somebody(world: &mut World, game: &mut impl Telling, who: CharacterId, room: RoomId) {
+///     let entered = world.enter(who, room).unwrap();
+///     game.arrived(entered);
+/// }
+/// ```
+#[must_use = "`Telling::arrived` tells whose items have faded"]
+#[derive(Debug, PartialEq, Eq)]
+pub struct Entered {
+    /// Where they were before.
+    pub from: Option<RoomId>,
+    /// In the order in which it happened.
+    pub(crate) faded: Vec<Faded>,
+}
+
+/// Some magic has faded away from an item: see [`cuts::meet`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Faded {
+    /// Whoever wears it.
+    pub who: CharacterId,
+    pub item: ItemId,
+    /// Whether anybody gave light to the room at that moment: they might not have seen what faded.
+    pub lit: bool,
+}
+
 /// What somebody who is gone leaves behind.
 #[must_use = "somebody has to see to each of these"]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Left {
-    /// What they carried, then what they wore, each with all that is in it. They are in the world,
-    /// but nowhere: whoever took the character away has to put them somewhere or end them.
+    /// What they had, as [`World::belongings`] has it, each with all that is in it. They are in the
+    /// world, but nowhere: whoever took the character away has to put them somewhere or end them.
     #[deprecated(note = "`World::extract_character` leaves nothing nowhere")]
     pub items: Vec<ItemId>,
     /// They follow nobody now, and are no longer charmed.
     pub followers: Vec<CharacterId>,
     /// They sit on nothing now, and stand.
     pub rider: Option<CharacterId>,
+    /// They fight nobody now, and stand. The newest in the game is first.
+    pub attackers: Vec<CharacterId>,
 }
 
 /// See the head of this module.
@@ -159,12 +204,27 @@ impl World {
     }
 
     /// The character comes into the room, and is the first of those there, also if they were there
-    /// before. Says where they were.
-    pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Option<RoomId>, Gone> {
+    /// before. Light and darkness that meet by this end each other: [`cuts::meet`].
+    pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Entered, Gone> {
         self.character(character).ok_or(Gone)?;
         self.room(room).ok_or(Gone)?;
         let put = self.places.people.put(character, room);
-        Ok(put.expect("a room is in nobody"))
+        let from = put.expect("a room is in nobody");
+        let flags = |who| Some((who, self.flags_of(who)?.affected));
+        let mut faded = Vec::new();
+        for (who, flag) in cuts::meet(self.people(room).filter_map(flags)) {
+            self.loses(who, flag);
+            let lit = self.is_lit(room);
+            for slot in Slot::ALL {
+                let Some(item) = self.worn(who, slot) else {
+                    continue;
+                };
+                let about = self.item_mut(item).expect("they wear it");
+                let times = cuts::fade(&mut about.effects, flag);
+                faded.extend(std::iter::repeat_n(Faded { who, item, lit }, times));
+            }
+        }
+        Ok(Entered { from, faded })
     }
 
     /// The character is in no room any more. Whom they follow and what they ride stays.
@@ -423,14 +483,17 @@ impl World {
         followers.iter().for_each(|follower| self.free(*follower));
         self.dismount(character);
         let rider = self.places.riders.clear(character).pop();
-        let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
-        let places = [Place::Carried(character)].into_iter().chain(worn);
-        let items = places.flat_map(|place| self.places.items.clear(place));
+        let attackers = self.forget_opponent(character);
+        let items = self.belongings(character);
+        for item in &items {
+            self.places.items.take(*item);
+        }
         #[allow(deprecated)]
         Left {
-            items: items.collect(),
+            items,
             followers,
             rider,
+            attackers,
         }
     }
 

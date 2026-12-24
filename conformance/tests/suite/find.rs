@@ -227,6 +227,7 @@ fn some_land(g: &mut Source) -> Land {
         invisible: g.bool_with(0.25),
         words: some_names(g),
         name: "something".into(),
+        effects: Vec::new(),
     });
     Land {
         items: items.collect(),
@@ -402,6 +403,7 @@ fn no_word_finds_nothing() {
         invisible: false,
         words: words.into(),
         name: "something".into(),
+        effects: Vec::new(),
     };
     let land = Land {
         rooms: vec![Room::default()],

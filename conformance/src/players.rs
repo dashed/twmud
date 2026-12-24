@@ -5,6 +5,7 @@ use std::fmt::Display;
 use game::effects::change::Change;
 use game::effects::numbers::skill;
 use game::save::Skills;
+use game::skills::Skill;
 use game::slot::Slot;
 use game::world::live::{CharacterId, Conditions, ItemId, Place, World};
 use game::world::number::ItemNumber;
@@ -53,7 +54,7 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     let c = world.character(who).unwrap();
     let (about, traits, effects) = (c.about(), c.traits(), c.causes().effects());
     let (life, energy, money) = (c.life(), c.energy(), c.money());
-    let p = c.player().unwrap();
+    let (login, p) = (c.login().unwrap(), c.player().unwrap());
     let worn = world.worn_changes(who);
     let seen = world.numbers_of(who).unwrap();
     let flags = world.flags_of(who).unwrap();
@@ -64,13 +65,13 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     }
     l.number("rent", p.home.rent);
     // The server has it once.
-    assert_eq!(p.name.as_bytes(), about.name.as_bytes());
-    l.text("name", p.name.as_bytes());
+    assert_eq!(login.name().as_bytes(), about.name.as_bytes());
+    l.text("name", login.name().as_bytes());
     l.text("short", about.short_description.as_bytes());
     l.text("description", about.description.as_bytes());
     l.text("title", p.title.as_bytes());
-    l.text("password", p.account.password.0.as_bytes());
-    l.number("birth", seen.birth);
+    l.text("password", login.password().as_bytes());
+    l.number("birth", seen.born);
     l.number("played", p.account.played);
     l.number("logon", p.account.logon);
     l.number("home", p.home.town);
@@ -78,8 +79,9 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     l.number("weight", seen.weight);
     l.number("height", seen.height);
     l.number("sex", seen.sex);
-    l.number("classes", p.learned.classes);
-    let levels = life.levels().0;
+    let classes = world.classes_of(who).unwrap();
+    l.number("classes", classes.set.0);
+    let levels = classes.levels.0;
     for level in levels.iter().chain(&p.learned.of_no_class) {
         l.number("level", *level);
     }
@@ -126,6 +128,9 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     for n in 0..Skills::MOST {
         let own = p.learned.skills.get(n);
         let learned = skill(n, own.learned, &changes);
+        if let Some(named) = Skill::from_number(n as i32) {
+            assert_eq!(world.skill_of(who, named), Some(learned), "{named:?}");
+        }
         if learned != 0 || own.recognised {
             l.line(
                 &format!("skill {n}"),

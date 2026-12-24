@@ -6,30 +6,39 @@ use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
 use super::template::{Numbered, Shop, Table, Target, Zone};
+use crate::calendar::UnixTime;
 use crate::random::Random;
 
 mod arena;
+mod away;
 mod character;
 pub mod due;
+mod fights;
 mod item;
 mod kept;
 mod places;
 mod within;
 
+use away::Away;
 use character::Who;
+use fights::Fights;
 use places::Places;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
-    About, Buried, Causes, Character, Conditions, Death, Dislikes, EffectsMut, Energy, Feelings,
-    Kind, Life, Money, Newcomer, Player, Reward, Settled, Traits,
+    About, AnotherName, Buried, Causes, Character, Conditions, Death, Dislikes, EffectsMut, Energy,
+    Feelings, Kind, Life, Login, Money, Newcomer, OwnFlags, Player, Reward, Settled, Traits,
 };
 pub use character::{life, money, player};
+pub use fights::{CannotAim, Turn};
 pub use item::{Item, ItemTraits};
 pub use kept::Kept;
+pub(crate) use places::Faded;
 pub use places::Things;
-pub use places::{CannotFollow, CannotLeave, CannotMount, CannotPut, Gone, Left, Light, Place};
+pub use places::{
+    CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Gone, Left, Light, Place,
+};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;
@@ -54,6 +63,9 @@ pub struct World {
     characters: Arena<Character>,
     things: Arena<Item>,
     places: Places,
+    /// Which items count for the save of each player who has left.
+    away: Away,
+    fights: Fights,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -67,11 +79,10 @@ struct Kinds<T> {
 /// How many there are of a kind of monster or item.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Count {
-    /// Those in the game that were counted when they came.
+    /// Those in the world.
     pub in_game: u32,
-    /// Those in the saves of players who are not playing. It is below 0 when one came out of a save
-    /// that nobody had counted.
-    pub elsewhere: i32,
+    /// Those in the saves of players who are not in the world, if those were written since the start.
+    pub in_saves: u32,
     /// The most that a command of a zone allows, or -1.
     pub limit: i32,
     /// What was drawn when the first monster of the kind was made.
@@ -81,17 +92,9 @@ pub struct Count {
 impl Count {
     /// `number` of the server's tables.
     pub fn all(&self) -> i32 {
-        self.elsewhere.saturating_add_unsigned(self.in_game)
+        let all = self.in_game.saturating_add(self.in_saves);
+        i32::try_from(all).unwrap_or(i32::MAX)
     }
-}
-
-/// Whether an item that comes or goes changes how many of its kind there are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Counting {
-    /// It is new, or gone for good.
-    Changes,
-    /// It comes out of the save of a player or goes into it, and counts all the time.
-    Stays,
 }
 
 /// Why something with a number was not found. The number itself may be any: whether what a player
@@ -163,6 +166,8 @@ impl World {
             characters: Arena::default(),
             things: Arena::default(),
             places: Places::default(),
+            away: Away::default(),
+            fights: Fights::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -255,6 +260,7 @@ impl World {
     pub fn new_monster(
         &mut self,
         number: MonsterNumber,
+        now: UnixTime,
         random: &mut impl Random,
     ) -> Result<CharacterId, Missing> {
         let place = self.monsters.table.place(number).ok_or(Missing::Unknown)?;
@@ -263,15 +269,23 @@ impl World {
         let rolled = *count
             .rolled
             .get_or_insert_with(|| Rolled::new(template, random));
-        let monster = making::monster(template, rolled, random);
+        let monster = making::monster(template, rolled, now, random);
         count.in_game += 1;
         let monster = Character::new(Who::Monster(template.number), monster);
         Ok(enter(&mut self.characters, monster))
     }
 
-    pub fn enter_player(&mut self, newcomer: Newcomer, player: Player) -> CharacterId {
-        let player = Character::new(Who::Player(Box::new(player)), newcomer);
-        enter(&mut self.characters, player)
+    /// The body of a player, who has shown in [`crate::session`] that it is theirs, or whom a god
+    /// brings in without a player. What their save counted for the limits of the zones counts no more.
+    pub fn enter_player(
+        &mut self,
+        login: Login,
+        newcomer: Newcomer,
+        player: Player,
+    ) -> CharacterId {
+        self.save_counts_no_more(login.name().as_bytes());
+        let who = Who::Player(login, Box::new(player));
+        enter(&mut self.characters, Character::new(who, newcomer))
     }
 
     /// Takes somebody out of the world: who left, or a monster that is cleaned away. What they had
@@ -288,9 +302,9 @@ impl World {
         }
         match things {
             Things::To(place) => self.hand_over(id, place).map_err(CannotLeave::Things)?,
-            Things::Go(counting) => {
+            Things::Go => {
                 for item in self.belongings(id) {
-                    self.remove_item(item, counting);
+                    self.remove_item(item);
                 }
             }
         }
@@ -353,15 +367,10 @@ impl World {
 
     /// Takes in an item that was made from a template ([`making`]), or read from a save, or that
     /// is nothing that a file describes. It comes to this place, and is the first of those there; if
-    /// it cannot, it does not come at all. What is to be in it comes after it.
-    pub fn add_item(
-        &mut self,
-        item: Item,
-        counting: Counting,
-        place: Place,
-    ) -> Result<ItemId, CannotPut> {
+    /// it cannot, it does not come at all. What is to be in it comes after it. It counts from now on.
+    pub fn add_item(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut> {
         self.has_room_for_one(place)?;
-        let id = self.begin_item(item, counting);
+        let id = self.begin_item(item);
         let put = self.put(id, place);
         put.expect("the place takes one more, and nothing is in a new item");
         Ok(id)
@@ -369,35 +378,26 @@ impl World {
 
     /// Takes in an item that is nowhere yet.
     #[deprecated(note = "say where it comes: `World::add_item`")]
-    pub fn enter_item(&mut self, item: Item, counting: Counting) -> ItemId {
-        self.begin_item(item, counting)
+    pub fn enter_item(&mut self, item: Item) -> ItemId {
+        self.begin_item(item)
     }
 
-    fn begin_item(&mut self, item: Item, counting: Counting) -> ItemId {
+    fn begin_item(&mut self, item: Item) -> ItemId {
         if let Some(count) = self.items.count_mut(item.number()) {
-            match counting {
-                Counting::Changes => {}
-                Counting::Stays => count.elsewhere -= 1,
-            }
             count.in_game += 1;
         }
         enter(&mut self.things, item)
     }
 
-    /// Takes an item out of the world: one that is used up, or that goes into a save. All that is
-    /// in it goes too, and is counted in the same way. What should stay has to be put somewhere
-    /// else before.
-    pub fn remove_item(&mut self, id: ItemId, counting: Counting) -> Option<Item> {
+    /// Takes an item out of the world, and with it all that is in it. They count no more. What
+    /// should stay has to be put somewhere else before.
+    pub fn remove_item(&mut self, id: ItemId) -> Option<Item> {
         self.item(id)?;
         let mut all = self.forget_item(id).into_iter();
         let mut end = |id| {
             let item = self.things.remove(id)?;
             if let Some(count) = self.items.count_mut(item.number()) {
                 count.in_game -= 1;
-                match counting {
-                    Counting::Changes => {}
-                    Counting::Stays => count.elsewhere += 1,
-                }
             }
             Some(item)
         };
@@ -415,6 +415,33 @@ impl World {
         found.map(|(id, _)| id).ok_or(Missing::NoneInGame)
     }
 
+    /// How many there are of a kind, which decides whether a zone brings another:
+    ///
+    /// ```
+    /// use game::world::{live::World, number::ItemNumber};
+    /// fn brings_another(world: &World, kind: ItemNumber) -> bool {
+    ///     let count = world.item_count(kind);
+    ///     count.is_some_and(|count| count.all() < count.limit)
+    /// }
+    /// ```
+    ///
+    /// Nobody can set it. An item counts from [`World::add_item`] to [`World::remove_item`],
+    ///
+    /// ```compile_fail,E0594
+    /// use game::world::{live::World, number::ItemNumber};
+    /// fn forget(world: &mut World, kind: ItemNumber) {
+    ///     world.item_count(kind).unwrap().in_game = 0;
+    /// }
+    /// ```
+    ///
+    /// and what is in a save while its owner is away, which only [`crate::player`] says:
+    ///
+    /// ```compile_fail,E0624
+    /// use game::world::{live::World, number::ItemNumber};
+    /// fn count_a_save_twice(world: &mut World, kind: ItemNumber) {
+    ///     world.save_counts(b"ann", [kind].into_iter());
+    /// }
+    /// ```
     pub fn item_count(&self, number: ItemNumber) -> Option<&Count> {
         self.items.count(number)
     }
@@ -464,7 +491,9 @@ impl World {
                 wrong.push(format!("item {} is there {there} times", kind.number));
             }
         }
+        wrong.extend(self.check_saves());
         wrong.extend(self.check_places());
+        wrong.extend(self.check_fights());
         wrong
     }
 }

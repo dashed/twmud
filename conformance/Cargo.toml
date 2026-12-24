@@ -66,6 +66,10 @@ path = "src/bin/places-driver.rs"
 test = false
 
 [[bin]]
+name = "counts-driver"
+path = "src/bin/counts-driver.rs"
+
+[[bin]]
 name = "logins-driver"
 path = "src/bin/logins-driver.rs"
 test = false
@@ -78,6 +82,11 @@ test = false
 [[bin]]
 name = "session-driver"
 path = "src/bin/session-driver.rs"
+test = false
+
+[[bin]]
+name = "fights-driver"
+path = "src/bin/fights-driver.rs"
 test = false
 
 [[bin]]

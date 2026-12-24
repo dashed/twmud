@@ -13,16 +13,32 @@
  *                                typed and goes through escape()
  *   send HOW A B TEXT            the function send_to_HOW, for the character or room A but for B
  *   colored SEES TEXT            format_string, for somebody who sees colors or not
+ *   come HOW C ROOM              C comes into the room: "alone" with char_to_room, or with do_move
+ *                                ("walk", with their mount if they have one), do_goto ("goto") or
+ *                                RawSummon ("summon"), by the last character, who has to be there
+ *   mount C MOUNT
+ *   magic                        [the AFF_* of everybody], [the five effects of every item]
+ *   seed N                       srandom()
+ *   do COMMAND C TEXT            C types a command, by its whole name, and TEXT after it. Nobody
+ *                                hears the line first, and who may use the command is not looked at
+ *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
+ *                                JSON
  *
- * The last three answer with a line of JSON: what everybody read and what else happened, in order, or
- * the text. The others answer "done". A monster of kind 1 has a program that notices what is done. */
+ * "mount", "seed" and those that make the land answer "done". All others answer with a line of JSON:
+ * what everybody read and what else happened, in order, or the text. Of what happens when somebody
+ * comes, only what is told of magic that fades. A monster of kind 1 has a program that notices what
+ * is done. */
 
 #define main server_main
 #include "main.c"
 #undef main
 
+#include "act.h"
+#include "magicutils.h"
 #include "proto.h"
 #include "land.h"
+
+int RawMove(struct char_data *ch, int dir);
 
 enum { MOST_EVENTS = 8192 };
 
@@ -86,10 +102,19 @@ static void noticed(char *text, struct char_data *mob, struct char_data *ch, str
 #undef log_msg
 #undef slog
 #undef strdup
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#define ban_list_element ban_list_element_for_socials
+#define special_affect_type special_affect_type_for_socials
+#define specialaffects specialaffects_for_socials
+#include "act.social.c"
+#include "cmdtab.h"
 
 /* ---- What happened ---- */
 
-static void tell_events(void)
+/* The queues are empty after it. */
+static void find_who_reads(void)
 {
     for (int c = 0; c < connections; c++) {
         struct txt_q *queue = &connection[c]->output;
@@ -98,6 +123,11 @@ static void tell_events(void)
                 if (happened[i].text == block->text) happened[i].who = connection[c]->character;
         queue->head = queue->tail = 0;
     }
+}
+
+static void tell_events(void)
+{
+    find_who_reads();
     putchar('[');
     for (int i = 0; i < events; i++) {
         struct happened *e = &happened[i];
@@ -199,13 +229,177 @@ static void do_colored(void)
     events = 0;
 }
 
+static void do_command(void)
+{
+    char *command = word();
+    struct char_data *ch = who[number()];
+    char *argument = text();
+    struct command_info *info = cmd_list;
+    while (info->name && strcmp(info->name, command)) info++;
+    if (!info->name) {
+        fprintf(stderr, "there is no command %s\n", command);
+        exit(2);
+    }
+    MOBTrigger = TRUE;
+    info->command_pointer(ch, argument, info->index);
+    tell_events();
+}
+
+/* Nobody reads a text that is left out, just as an empty one. */
+static void put_read(const char *text) { put_text(text ? text : ""); }
+
+static void put_blow(const struct msg_type *blow)
+{
+    printf(",[");
+    put_read(blow->attacker_msg);
+    putchar(',');
+    put_read(blow->victim_msg);
+    putchar(',');
+    put_read(blow->room_msg);
+    putchar(']');
+}
+
+static void read_deeds(void)
+{
+    if (chdir(word())) exit(2);
+    soc_mess_list = 0;
+    list_top = -1;
+    boot_social_messages();
+    memset(pose_messages, 0, sizeof pose_messages);
+    boot_pose_messages();
+    load_messages();
+
+    printf("[[");
+    for (int i = 0; i <= list_top; i++) {
+        const struct social_messg *is = &soc_mess_list[i];
+        const char *texts[] = {is->char_no_arg, is->others_no_arg, is->char_found, is->others_found,
+                               is->vict_found,  is->not_found,     is->char_auto,  is->others_auto};
+        printf("%s[%d,%d,%d,%s", i ? "," : "", is->act_nr, is->hide != 0, is->min_victim_position,
+               find_action(is->act_nr) == i ? "true" : "false");
+        /* What stands behind none is whatever was in the memory. */
+        for (int t = 0; t < (is->char_found ? 8 : 3); t++) {
+            putchar(',');
+            /* Without this one, a name behind the command is not looked at. */
+            if (t == 2 && !texts[t]) printf("null");
+            else put_read(texts[t]);
+        }
+        putchar(']');
+    }
+    printf("],[");
+    for (int i = 0; pose_messages[i].level >= 0; i++) {
+        printf("%s[%d", i ? "," : "", pose_messages[i].level);
+        for (int c = 0; c < 4; c++) {
+            putchar(',');
+            put_read(pose_messages[i].poser_msg[c]);
+            putchar(',');
+            put_read(pose_messages[i].room_msg[c]);
+        }
+        putchar(']');
+    }
+    printf("],[");
+    for (int i = 0; i < MAX_MESSAGES && fight_messages[i].msg; i++) {
+        const struct message_type *is = fight_messages[i].msg;
+        printf("%s[%d,%d", i ? "," : "", fight_messages[i].a_type,
+               fight_messages[i].number_of_attacks);
+        put_blow(&is->die_msg);
+        put_blow(&is->miss_msg);
+        put_blow(&is->hit_msg);
+        put_blow(&is->god_msg);
+        putchar(']');
+    }
+    printf("]]\n");
+}
+
+/* ---- Somebody comes into a room ---- */
+
+/* What do_look and those who greet them have to say is not asked for here. */
+static void forget_all_but(const char *start)
+{
+    int kept = 0;
+    find_who_reads();
+    for (int i = 0; i < events; i++) {
+        if (!strncmp(happened[i].text, start, strlen(start))) happened[kept++] = happened[i];
+        else free(happened[i].text);
+    }
+    events = kept;
+}
+
+static void give_up(const char *why)
+{
+    fprintf(stderr, "%s\n", why);
+    exit(2);
+}
+
+static void walk(struct char_data *ch, long room)
+{
+    static char nothing[1];
+    struct room_direction_data way, **there = &room_db[ch->in_room]->dir_option[0];
+    memset(&way, 0, sizeof way);
+    way.keyword = way.general_description = nothing;
+    way.key = -1;
+    way.to_room = room;
+    *there = &way;
+    GET_MOVE(ch) = 100;
+    if (MOUNTED(ch)) GET_MOVE(MOUNTED(ch)) = 100;
+    if (!RawMove(ch, 0)) give_up("they do not walk");
+    *there = 0;
+}
+
+static void come(void)
+{
+    char *how = word(), number_of[16];
+    struct char_data *ch = who[number()];
+    long room = FIRST_ROOM + number();
+
+    if (!strcmp(how, "alone")) {
+        if (ch->in_room != NOWHERE) char_from_room(ch);
+        char_to_room(ch, room);
+    } else if (!strcmp(how, "walk")) walk(ch, room);
+    else if (!strcmp(how, "goto")) {
+        sprintf(number_of, "%ld", room);
+        do_goto(ch, number_of, 0);
+    } else if (!strcmp(how, "summon")) RawSummon(ch, who[characters - 1]);
+    else give_up("nobody comes like this");
+    if (ch->in_room != room) give_up("they did not come");
+    forget_all_but("Some magic fades away from ");
+    tell_events();
+}
+
+static void magic(void)
+{
+    printf("[[");
+    for (int c = 0; c < characters; c++) printf(c ? ",%lu" : "%lu", AFF_FLAGS(who[c]));
+    printf("],[");
+    for (int i = 0; i < items; i++) {
+        printf(i ? ",[" : "[");
+        for (int j = 0; j < MAX_OBJ_AFFECT; j++)
+            printf(j ? ",[%d,%ld]" : "[%d,%ld]", what[i]->affected[j].location,
+                   (long)what[i]->affected[j].modifier);
+        printf("]");
+    }
+    printf("]]\n");
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "act")) do_act();
+    else if (!strcmp(kind, "come")) come();
+    else if (!strcmp(kind, "magic")) magic();
     else if (!strcmp(kind, "send")) do_send();
     else if (!strcmp(kind, "colored")) do_colored();
+    else if (!strcmp(kind, "do")) do_command();
+    else if (!strcmp(kind, "deeds")) read_deeds();
+    else if (!strcmp(kind, "seed")) {
+        srandom(number());
+        puts("done");
+    }
     else if (!strcmp(kind, "connect")) {
         connect();
+        puts("done");
+    } else if (!strcmp(kind, "mount")) {
+        struct char_data *ch = who[number()], *mount = who[number()];
+        MOUNTED(ch) = mount;
+        RIDDEN(mount) = ch;
         puts("done");
     }
     else return false;

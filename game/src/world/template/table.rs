@@ -18,6 +18,10 @@ pub struct Table<T> {
 }
 
 impl<T: Numbered> Table<T> {
+    pub(super) fn of(entries: Vec<T>) -> Table<T> {
+        Table { entries }
+    }
+
     /// Finds one by its number, as the C++ server does: it halves the table again and again. What
     /// is not in order in the file may not be found, and then it is nowhere in the game: a command
     /// that names it does nothing. The report of the loader names these.

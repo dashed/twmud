@@ -10,9 +10,10 @@
 //! asks for that, and has all of [`Telling`].
 
 use crate::find::first_letters;
-use crate::sight::{View, can_see, can_see_item};
-use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, ItemId, RoomId};
+use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
+use crate::world::flags::{ItemFlags, RoomFlags};
+use crate::world::live::{CharacterId, Entered, Faded, ItemId, Light, RoomId, World};
+use crate::world::template::WithCodes;
 
 mod color;
 mod sign;
@@ -48,6 +49,13 @@ pub trait Connections: View {
     fn noticed(&mut self, who: CharacterId, what: Noticed);
     /// A line for the server's log.
     fn log(&mut self, text: &[u8]);
+}
+
+/// All of telling, and the world to change. What is done in the game asks for a trait that is one of
+/// these, with what it needs besides. Whoever only tells or shows something asks for
+/// [`Connections`], and changes nothing.
+pub trait Stage: Connections {
+    fn world_mut(&mut self) -> &mut World;
 }
 
 /// Text for one or many.
@@ -123,9 +131,8 @@ pub enum Audience {
 /// let phrase = Phrase::from(typed.as_bytes());
 /// ```
 ///
-/// The files of the world have such texts, too: the socials, and what is read in a fight. Nothing
-/// loads them yet. What does will have to give them a type that nobody else can make, and that
-/// type becomes a phrase.
+/// The files of the world have such texts, too: the socials, and what is read in a fight. They are
+/// [`WithCodes`], which only the readers of these files make.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Phrase(Vec<Part>);
 
@@ -133,6 +140,8 @@ pub struct Phrase(Vec<Part>);
 enum Part {
     /// From the game: its codes are read.
     Coded(&'static [u8]),
+    /// From the files of the world: the same.
+    Loaded(WithCodes),
     /// From a player: it is what it is.
     Typed(Vec<u8>),
 }
@@ -140,6 +149,12 @@ enum Part {
 impl From<&'static str> for Phrase {
     fn from(text: &'static str) -> Phrase {
         Phrase(vec![Part::Coded(text.as_bytes())])
+    }
+}
+
+impl From<&WithCodes> for Phrase {
+    fn from(text: &WithCodes) -> Phrase {
+        Phrase(vec![Part::Loaded(text.clone())])
     }
 }
 
@@ -160,6 +175,7 @@ impl Phrase {
     fn is_empty(&self) -> bool {
         self.0.iter().all(|part| match part {
             Part::Coded(text) => text.is_empty(),
+            Part::Loaded(text) => text.as_bytes().is_empty(),
             Part::Typed(text) => text.is_empty(),
         })
     }
@@ -322,6 +338,30 @@ pub trait Telling: Connections + Sized {
         }
     }
 
+    /// Somebody has come into a room, before anything else is told of it: whoever wore something
+    /// that gave light or darkness reads that its magic has faded, if it met the other. Says where
+    /// they were before.
+    fn arrived(&mut self, entered: Entered) -> Option<RoomId> {
+        for Faded { who, item, lit } in entered.faded {
+            let is = self.world().item(item);
+            let (Some(is), Some(looks)) = (is, Looks::new(self, who)) else {
+                continue;
+            };
+            let light = self.world().room_of(who).map(|room| Light {
+                lit,
+                ..self.light(room)
+            });
+            let name = match sees_item(&looks, light, is.flags.has(ItemFlags::INVISIBLE)) {
+                true => is.short_description.as_bytes(),
+                false => b"something",
+            };
+            let text = Phrase::from("Some magic fades away from ").words(name);
+            let act = Act::new(text.then("."), who).with(item);
+            self.act(&act, To::Actor);
+        }
+        entered.from
+    }
+
     /// Those who are meant read what somebody does, each in their own words. Nobody does who
     /// sleeps, unless they feel it, or who writes a text.
     fn act(&mut self, act: &Act, to: To) {
@@ -417,6 +457,7 @@ fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
     for part in &act.text.0 {
         let text = match part {
             Part::Coded(text) => *text,
+            Part::Loaded(text) => text.as_bytes(),
             Part::Typed(words) => {
                 out.extend_from_slice(words);
                 continue;

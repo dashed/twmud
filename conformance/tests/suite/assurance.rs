@@ -189,17 +189,17 @@ fn a_claim_too_many_is_noticed() {
         assert_eq!(text.matches(from).count(), 1, "{from}");
         problems(&text.replacen(from, to, 1), &evidence, &["an old one"])
     };
-    let position = "| `position` | L3 part | - | L5 | 3 |";
+    let copies = "| `copies` | L3 part | - | L5 | 3 |";
     for (from, to, expected) in [
         (
-            position,
-            "| `position` | L3 part | L4 | L5 | 3 |",
-            "A6: nothing shows what does not compile",
+            copies,
+            "| `copies` | L3 part | L4 | L5 | 3 |",
+            "A5: nothing shows what does not compile",
         ),
         // There are proofs under this name, but none about who dies.
         (
-            position,
-            "| `position` | L3 part | L5 | L5 | done |",
+            "| `life` | L3 part | L4 part | L5 | 3 |",
+            "| `life` | L3 part | L5 | L5 | done |",
             "A6: 0 lines say what carries it",
         ),
         (
@@ -228,19 +228,19 @@ fn a_claim_too_many_is_noticed() {
             "B4: nothing is ok",
         ),
         (
-            position,
-            "| `position` | L5 | - | L5 | 3 |",
-            "A6: nothing proves C++ code",
+            copies,
+            "| `copies` | L5 | - | L5 | 3 |",
+            "A5: nothing proves C++ code",
         ),
         (
-            position,
+            copies,
             "| `nothing` | L3 part | - | L5 | 3 |",
-            "A6: its capability has no evidence",
+            "A5: its capability has no evidence",
         ),
         (
-            position,
-            "| `position` | L3 part | L3 | L5 | done |",
-            "A6: is done when its goal is reached, and not before",
+            copies,
+            "| `copies` | L3 part | L3 | L5 | done |",
+            "A5: is done when its goal is reached, and not before",
         ),
         ("### A3 ", "### ", "A3: has no text"),
         ("| A4 | A handle", "| A3 | A handle", "A3: is there twice"),

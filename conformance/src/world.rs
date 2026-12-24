@@ -5,10 +5,12 @@ use std::fmt::{Display, Write};
 use std::path::Path;
 use std::{fs, io};
 
+use game::calendar::UnixTime;
+use game::class::ClassSet;
 use game::random::Random;
 use game::world::code::Code;
 use game::world::flags::AffectFlags;
-use game::world::live::{self, Counting, Item, Kind, Newcomer, World};
+use game::world::live::{self, Item, Kind, Newcomer, World};
 use game::world::making::{self, Rolled};
 use game::world::number::{ItemNumber, PerDirection};
 use game::world::template::{
@@ -16,6 +18,9 @@ use game::world::template::{
     Trigger, Zone,
 };
 use game::world::text::Text;
+
+/// The time in tests that need one, and in `drive/world.c`.
+pub const NOW: UnixTime = UnixTime(1_750_000_000);
 
 /// The names of the world's files in `lib`, and of no other.
 pub fn names(lib: &Path) -> Vec<String> {
@@ -507,14 +512,15 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
             lines.kind = kind;
             match rolled {
                 Some(rolled) => {
-                    let made = making::monster(monster, rolled, &mut random);
-                    describe_monster(lines, &made, place);
+                    let made = making::monster(monster, rolled, NOW, &mut random);
+                    describe_monster(lines, &made, ClassSet::default(), place);
                 }
                 None => {
-                    let made = world.new_monster(monster.number, &mut random).unwrap();
+                    let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
+                    let classes = world.classes_of(made).unwrap();
                     let made = world.character(made).unwrap();
                     assert_eq!(made.kind(), Kind::Monster(monster.number));
-                    describe_monster(lines, &made.clone().into(), place);
+                    describe_monster(lines, &made.clone().into(), classes.set, place);
                 }
             }
         }
@@ -533,12 +539,12 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         lines.kind = "exact_obj";
         let exact = making::exact_item(item, &mut random);
         describe_item(lines, &exact, place);
-        world.add_item(exact, Counting::Changes, floor).unwrap();
+        world.add_item(exact, floor).unwrap();
         lines.kind = "varied_obj";
         let varied = making::varied_item(item, &mut random);
         describe_item(lines, &varied, place);
         lines.put("drawn", random.drawn);
-        world.add_item(varied, Counting::Changes, floor).unwrap();
+        world.add_item(varied, floor).unwrap();
         let more = (in_game(&world).zip(before)).map(|(now, before)| now - before);
         lines.put("more", more.filter(|_| !hidden).unwrap_or(2));
     }
@@ -546,10 +552,10 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
 }
 
 /// `place` is the one in the server's table.
-fn describe_monster(lines: &mut Lines, mob: &Newcomer, place: usize) {
+fn describe_monster(lines: &mut Lines, mob: &Newcomer, classes: ClassSet, place: usize) {
     // It has just come, so nothing else changes them.
     let own = mob.causes.own();
-    let own_flags = mob.causes.own_flags();
+    let own_flags = mob.own_flags();
     let (about, traits) = (&mob.about, &mob.traits);
     let (life, energy) = (mob.life, mob.energy);
     lines.text("player.name", &about.name);
@@ -574,8 +580,10 @@ fn describe_monster(lines: &mut Lines, mob: &Newcomer, place: usize) {
     // A monster has one class, and its number is 0.
     lines.put("player.maxlevel", life.level());
     lines.put("player.minlevel", life.level());
+    lines.put("player.time.birth", own.born);
     lines.put("player.sex", own.sex);
     lines.put("player.clss", 0);
+    lines.put("HasClass", classes.0);
     lines.put("player.weight", own.weight);
     lines.put("player.height", own.height);
     lines.put("race", traits.race);

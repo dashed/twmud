@@ -1,0 +1,52 @@
+Let nobody fall off their mount by looking.
+
+Whoever is scrying, and every god, looks into the next room with "look north".
+The server put them there and had them type "look". But whoever types
+something in another room than their mount falls off it: they stood beside
+the horse, and it was free to go.
+
+They look there now without typing it. No program and no special procedure
+of the game listens for a bare "look", so that nothing else changes. Nor does
+"do_at" say any more that a god who is away has returned, who has typed
+"look north" and is back since then.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1794,6 +1794,26 @@
+    return;
+ }
+ 
++/* Look around in another room as if they were there. A light that they carry
++   shows it, and in their own room they are the last who came afterwards. */
++static void look_into(struct char_data *ch, struct room_data *there)
++{
++  room_num here = ch->in_room;
++
++  if (IS_NPC(ch))
++    return;
++  if (IS_SET(there->room_flags, GOD_RM) && (TRUST(ch) < TRUST_LORD)) {
++    send_to_char_formatted("$CRIf they wanted you nosing around it "
++			   "wouldn't be GOD_ROOM, now would it?\n\r", ch);
++    return;
++  }
++  char_from_room(ch);
++  char_to_room(ch, there->number);
++  do_look(ch, "", 15);
++  char_from_room(ch);
++  char_to_room(ch, here);
++}
++
+ void do_look(struct char_data *ch, char *argument, int cmd)
+ {
+   char buffer[MAX_STRING_LENGTH];
+@@ -1913,8 +1933,7 @@
+ 		  ch->in_room);
+ 	  slog(buffer);
+ 	} else if(exitp) {
+-	  sprintf(buffer, "%ld look", exitp->to_room);
+-	  do_at(ch, buffer, 0);
++	  look_into(ch, rp);
+ 	} else {
+ 	  send_to_char("You see nothing special.\n\r", ch);
+ 	}

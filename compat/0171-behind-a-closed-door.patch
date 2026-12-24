@@ -1,0 +1,104 @@
+Ask at a closed door whom the room is for.
+
+Two can pass a closed door: a shapeshifter who has melted into a pool, and a
+god whom nobody shall notice. They were asked nothing more, whatever was
+behind the door. So a pool came into the house of the brotherhood, which
+tells everybody else "You do not have the ability to go here.", and into a
+tunnel that was full.
+
+Now they are asked what everybody is asked at an open door: whether the room
+is for them, whether there is still room, whether their mount goes there, and
+a monster whether it may leave its zone.
+
+That locks nobody in. In the world as shipped, nine rooms have such a door as
+their only way out: 8221 to 8228, which no exit leads into, and the cellar
+21870, where a pool may have to wait until one of three has left the tunnel
+above, as everybody has to when the door is open.
+
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -44,10 +44,37 @@
+ }
+ 
+ 
++/*
++ * Whether somebody gets through a door that is closed. Who does is still
++ * asked by ValidMove whether they may go where it leads.
++ */
++static bool passes_closed_door(struct char_data *ch, struct room_direction_data *exitp, bool walks_through)
++{
++  char tmp[256];
++
++  if (exitp->keyword && walks_through)
++    return(TRUE);
++
++  // Solaar: removed condition that checks for "secret" in the door name.
++  if (!exitp->keyword || IS_SET(exitp->exit_info, EX_SECRET)) {
++    NotLegalMove(ch);
++    return(FALSE);
++  }
++  if (IS_SET(ch->specials.mob_act, ACT_LIQUID))
++    return(TRUE);
++
++  snprintf(tmp, sizeof(tmp), "The %s seems to be closed.\n\r",
++	   fname(exitp->keyword));
++  send_to_char(tmp, ch);
++  return(FALSE);
++}
++
+ int ValidMove( struct char_data *ch, int cmd) 
+ {
+   char tmp[256];
+   struct room_direction_data	*exitp;
++  // Solaar: Now admins can move through any door type.
++  bool walks_through = IS_SET(ch->specials.flags, PLR_STEALTH) && IS_IMMORTAL(ch);
+   
+   exitp = EXIT(ch, cmd);
+ 
+@@ -75,30 +102,9 @@
+   if (!exit_ok(exitp,NULL)) {
+     NotLegalMove(ch);
+     return(FALSE);
+-  } else if (IS_SET(exitp->exit_info, EX_CLOSED)) {
+-      if (exitp->keyword) {
+-          // Solaar: Now admins can move through any door type.
+-          if (IS_SET(ch->specials.flags, PLR_STEALTH) && IS_IMMORTAL(ch)) {
+-              sprintf(tmp, "You move right through the %s.\n\r", fname(exitp->keyword));
+-              send_to_char(tmp, ch);
+-              return(TRUE);
+-          }
+-          // Solaar: removed condition that checks for "secret" in the door name.
+-          else if (!IS_SET(exitp->exit_info, EX_SECRET)) {
+-              if (IS_SET(ch->specials.mob_act, ACT_LIQUID))
+-                  return (TRUE);
+-              sprintf(tmp, "The %s seems to be closed.\n\r",
+-	          fname(exitp->keyword));
+-              send_to_char(tmp, ch);
+-              return(FALSE);
+-          } else {
+-              NotLegalMove(ch);
+-              return(FALSE);
+-          }
+-      } else {
+-          NotLegalMove(ch);
+-          return(FALSE);
+-      }
++  } else if (IS_SET(exitp->exit_info, EX_CLOSED) &&
++	     !passes_closed_door(ch, exitp, walks_through)) {
++    return(FALSE);
+   } else {
+     struct room_data *rp;
+     rp = real_roomp(exitp->to_room);
+@@ -148,6 +154,11 @@
+ 	   return(FALSE);
+         }
+     }
++    if (IS_SET(exitp->exit_info, EX_CLOSED) && walks_through) {
++      snprintf(tmp, sizeof(tmp), "You move right through the %s.\n\r",
++	       fname(exitp->keyword));
++      send_to_char(tmp, ch);
++    }
+     return(TRUE);
+   }
+ }

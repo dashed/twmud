@@ -10,6 +10,7 @@
  *   character ROOM NAMES SHORT   a player, standing; ROOM -1 is nowhere. NAMES are the words that
  *                                mean them, and SHORT is what others read
  *   item FLAGS NAMES SHORT       ITEM_*; it is nowhere
+ *   gives I ON BY                this, too, up to five times: APPLY_*, and how much or which flags
  *   put I room|carried|inside N  out of nowhere and in there
  *   put I worn N SLOT            the same with equip_char
  *   be C WHAT VALUE              as be() has it */
@@ -142,6 +143,14 @@ static void new_item(void)
     what[items++] = obj;
 }
 
+static void gives(void)
+{
+    struct obj_affected_type *one = what[number()]->affected;
+    while (one->location) one++;
+    one->location = number();
+    one->modifier = number();
+}
+
 static void put(void)
 {
     struct obj_data *obj = what[number()];
@@ -195,6 +204,7 @@ static bool land_obey(char *kind)
     else if (!strcmp(kind, "room")) new_room();
     else if (!strcmp(kind, "character")) new_character();
     else if (!strcmp(kind, "item")) new_item();
+    else if (!strcmp(kind, "gives")) gives();
     else if (!strcmp(kind, "put")) put();
     else if (!strcmp(kind, "be")) be();
     else return false;

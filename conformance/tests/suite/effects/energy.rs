@@ -3,6 +3,7 @@
 
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
+use conformance::session::login;
 use game::world::live::player::Player;
 use game::world::live::{CharacterId, Energy, Newcomer, World};
 
@@ -27,7 +28,7 @@ fn after(left: [i16; 2], change: impl FnOnce(&mut World, CharacterId)) -> [i32; 
         energy: Energy::new(left[0], left[1]),
         ..somebody(&mut world)
     };
-    let who = world.enter_player(one, Player::default());
+    let who = world.enter_player(login("Zorbane"), one, Player::default());
     change(&mut world, who);
     let energy = world.character(who).unwrap().energy();
     [energy.mana(), energy.movement()].map(i32::from)

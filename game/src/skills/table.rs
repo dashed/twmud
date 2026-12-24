@@ -131,6 +131,17 @@ const PLACES: [Option<u8>; Skill::ALL[Skill::ALL.len() - 1] as usize + 1] = {
     places
 };
 
+/// No spell looks for somebody both here and anywhere: the server would look here first, and would
+/// tell whoever finds nobody of the other place.
+const _: () = {
+    let mut i = 0;
+    while i < TERMS.len() {
+        let targets = TERMS[i].targets.0;
+        assert!(targets & Targets::CHAR_ROOM.0 == 0 || targets & Targets::CHAR_WORLD.0 == 0);
+        i += 1;
+    }
+};
+
 impl Skill {
     pub fn from_number(number: i32) -> Option<Skill> {
         let place = *PLACES.get(usize::try_from(number).ok()?)?;

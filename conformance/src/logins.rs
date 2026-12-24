@@ -14,7 +14,7 @@ use game::save::Writable;
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::WearFlags;
-use game::world::live::{CharacterId, Counting, Item, ItemId, Place, World};
+use game::world::live::{CharacterId, Item, ItemId, Place, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
@@ -26,6 +26,7 @@ use crate::players::lines;
 use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
+use crate::session::arrival;
 
 const NAME: &str = "proplogins";
 const ROOM: i32 = 3001;
@@ -402,8 +403,8 @@ impl Logins {
         let file = fs::read(self.files.save_path(NAME)).unwrap();
         let reading = game::save::read(&file).expect("the save of one of the servers");
         let save = reading.exact().expect("nothing to mend");
-        let name = NAME.as_bytes();
-        let entered = player::enter(&mut self.ours.world, name, save, &mut Lowest);
+        let theirs = arrival(NAME.as_bytes());
+        let entered = player::enter(&mut self.ours.world, theirs, save, &mut Lowest);
         self.ours.who = Some(entered.expect("their own save").who);
         self.looks()
     }
@@ -436,7 +437,7 @@ impl Logins {
                     by: by.into(),
                 };
                 let place = self.ours.place(place);
-                let added = self.ours.world.add_item(item, Counting::Changes, place);
+                let added = self.ours.world.add_item(item, place);
                 if added.is_err() {
                     return false;
                 }
@@ -480,10 +481,7 @@ impl Logins {
             (Is::Spell(number), false) => self.asks(&format!("over {number}")),
             (Is::Item { .. }, true) => {
                 let item = self.ours.item(name);
-                self.ours
-                    .world
-                    .remove_item(item, Counting::Changes)
-                    .unwrap();
+                self.ours.world.remove_item(item).unwrap();
                 self.looks()
             }
             (Is::Spell(number), true) => {

@@ -10,6 +10,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use game::session::{Arrival, Door, Name, Newcomers, News, Password, Sessions};
+use game::world::live::Login;
+
 use crate::compile::{Build, driver};
 use crate::server::{World, tail};
 
@@ -28,6 +31,27 @@ const OFFER: &[u8] = b"\xff\xfb\xc9";
 
 /// The password of everybody that [`Game::make`] makes.
 pub const PASSWORD: &str = "secret";
+
+/// For a test that has a player's body in the world. There is no way to it but the sessions: here
+/// it is the one of a god who types `load player`.
+pub fn arrival(name: &[u8]) -> Arrival {
+    let door = Door {
+        locked: false,
+        newcomers: Newcomers::Welcome,
+        nobody_yet: false,
+        passwords: true,
+    };
+    let mut sessions = Sessions::new(door, News::default());
+    let arrival = sessions.load(Name::saved(name.to_vec()));
+    arrival.expect("nobody is there")
+}
+
+/// Somebody who has no save.
+pub fn login(name: &str) -> Login {
+    let name = name.as_bytes();
+    let login = Login::new(arrival(name), Name::saved(name.to_vec()), Password::Missing);
+    login.expect("the same name")
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Client {

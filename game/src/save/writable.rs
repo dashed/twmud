@@ -1,13 +1,24 @@
 //! What may go into the file of a player.
 
-use super::{Note, Reading, Save, TooLong, write};
+use super::{Items, Note, Reading, Save, TooLong, write};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
 ///
 /// Only this has bytes for a file, and there are three ways to it: a [`Reading`] that is
 /// [exact](Reading::exact), one whose [losses are accepted](Reading::accept_losses), and a player in
 /// the world, who came into it with one ([`player::save`](crate::player::save)). So whoever has
-/// read a damaged file cannot write what is left of it without the notes in their hands.
+/// read a damaged file cannot write what is left of it without the notes in their hands:
+///
+/// ```
+/// use game::save::{Note, read};
+///
+/// /// What can go into the file in place of this, and what is lost by that.
+/// fn mended(file: &[u8]) -> Option<(Vec<u8>, Vec<Note>)> {
+///     let (save, lost) = read(file).ok()?.accept_losses();
+///     Some((save.to_bytes().ok()?, lost))
+/// }
+/// assert!(mended(b"no save at all").is_none());
+/// ```
 ///
 /// There is no copy of one, and [`player::enter`](crate::player::enter) takes it away: while somebody
 /// plays, the world has all that there is of them, and nobody an old save to write over it.
@@ -37,6 +48,12 @@ impl Writable {
 
     pub fn save(&self) -> &Save {
         &self.0
+    }
+
+    /// They are gone from the save: the inn has sold them, because the rent was not paid.
+    #[must_use = "nobody else has these items"]
+    pub fn take_items(&mut self) -> Items {
+        std::mem::take(&mut self.0.items)
     }
 
     /// The bytes of the file.

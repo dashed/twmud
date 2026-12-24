@@ -11,8 +11,8 @@ use game::commands::{Typed, Typing};
 use game::random::Random;
 use game::session::{
     Account, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name,
-    Newcomer, Newcomers, News, Outside, Password, Prompt, Reader, Room, Salt, Sent, Sessions, Site,
-    Unreadable, Verdict,
+    Newcomer, Newcomers, News, Outside, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions,
+    Site, Unreadable, Verdict,
 };
 
 use super::{Client, Game, Seen, hex, unhex};
@@ -204,7 +204,8 @@ impl Outside for World<'_> {
     }
 
     fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
-        let save = &self.facts.saves[entry.name];
+        let name = entry.arrival.body();
+        let save = &self.facts.saves[name];
         let mut account = save.account.clone();
         let recovers = save.rests.map(|(since, hurt)| {
             let could = hurt && START + self.facts.later - since >= HOUR;
@@ -217,7 +218,7 @@ impl Outside for World<'_> {
             }
             could && entry.rested
         });
-        self.facts.entered.push((entry.name.clone(), recovers));
+        self.facts.entered.push((name.clone(), recovers));
         account.host = Some(entry.host.to_vec());
         // do_start in act.wizard.c moves them.
         let beginner = account.level == 0;
@@ -226,9 +227,9 @@ impl Outside for World<'_> {
             flags: 0,
             starts: (!beginner).then_some(entry.room),
         };
-        let old = self.facts.bodies.insert(entry.name.clone(), body);
-        assert!(old.is_none(), "{:?} is in the world twice", entry.name);
-        self.save(entry.name);
+        let old = self.facts.bodies.insert(name.clone(), body);
+        assert!(old.is_none(), "{name:?} is in the world twice");
+        self.save(name);
         Ok(WORLD.to_vec())
     }
 
@@ -236,13 +237,14 @@ impl Outside for World<'_> {
         self.facts.bodies[body].flags & DENIED != 0
     }
 
-    fn lost_link(&mut self, body: &Name, taken_over: bool) {
+    fn lost_link(&mut self, seat: &Seat, taken_over: bool) {
+        let body = seat.body();
         self.facts.left_alone[0].push((body.clone(), taken_over));
         self.save(body);
     }
 
-    fn back(&mut self, body: &Name, host: &[u8]) -> Back {
-        let body = self.facts.bodies.get_mut(body).unwrap();
+    fn back(&mut self, seat: &Seat, host: &[u8]) -> Back {
+        let body = self.facts.bodies.get_mut(seat.body()).unwrap();
         // A god may have pages waiting.
         let told = if body.account.trust > 0 { WORLD } else { b"" };
         Back {
@@ -782,7 +784,7 @@ impl Both {
                 let Some(account) = account else { return };
                 let name = account.name.clone();
                 match self.sessions.load(name.clone()) {
-                    Ok(()) => {
+                    Ok(_) => {
                         self.by_gods.push("loads somebody");
                         let body = Body {
                             account,

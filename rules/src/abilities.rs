@@ -32,7 +32,8 @@ pub enum Limit {
 /// ```
 /// ```compile_fail,E0451
 /// use rules::abilities::{CutAbilities, Limit};
-/// let strong = CutAbilities { strength: 30, ..CutAbilities::of(&Default::default(), Limit::GodOrMonster) };
+/// let weak = CutAbilities::of(&Default::default(), Limit::GodOrMonster);
+/// let strong = CutAbilities { strength: 30, ..weak };
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CutAbilities {

@@ -4,11 +4,16 @@
 use std::fmt::Write;
 use std::path::Path;
 
+use game::calendar::UnixTime;
+use game::commands::{Command, Handler};
+use game::random::generators::{Generators, Library};
 use game::sight::{Rank, View};
+use game::socials;
 use game::telling::{
     self, Attention, Audience, Connections, Line, Noticed, Phrase, Target, Telling, To,
 };
-use game::world::live::{CharacterId, RoomId, World};
+use game::world::live::{CharacterId, ItemId, RoomId, World};
+use game::world::template::Deeds;
 use game::world::text::Text;
 use serde_json::Value;
 
@@ -16,6 +21,7 @@ use crate::commands::{hex, unhex};
 use crate::drive::Program;
 use crate::land::{self, Land, or_none};
 use crate::movement::flag::ACT_ISNPC;
+use crate::places::{effects_of, without_the_last_empty};
 
 pub const PLR_COLOR: i64 = 1 << 12;
 
@@ -29,6 +35,8 @@ pub struct Scene {
     pub writing: Vec<usize>,
     /// Monsters with a program for what others do.
     pub watching: Vec<usize>,
+    /// Who rides whom.
+    pub mounts: Vec<(usize, usize)>,
 }
 
 /// Something that is said or done.
@@ -36,6 +44,15 @@ pub struct Scene {
 pub enum Say {
     Act(Act),
     Send(How, Text),
+    Do(Does),
+}
+
+/// Somebody types a command, and this behind it.
+#[derive(Clone, Debug)]
+pub struct Does {
+    pub who: usize,
+    pub command: Command,
+    pub argument: Text,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +98,21 @@ pub enum How {
     AllBut(usize),
 }
 
+/// How somebody comes into a room: by one of the functions of the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// `char_to_room`, which all others call, too.
+    Alone,
+    /// With whom they ride.
+    Walk,
+    Goto,
+    /// By the last of all characters.
+    Summon,
+}
+
+/// The flags `AFF_` of everybody, and the effects of every item.
+pub type Magic = (Vec<i64>, Vec<Vec<(i64, i64)>>);
+
 /// What happened, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -115,12 +147,18 @@ impl Server {
             let writes = who.is_some_and(|who| scene.writing.contains(&who));
             format!("connect {} {}", or_none(*who), i64::from(writes))
         }));
+        let mounts = scene.mounts.iter();
+        requests.extend(mounts.map(|(rider, mount)| format!("mount {rider} {mount}")));
         self.0.tell_all(&requests);
     }
 
     pub fn say(&mut self, say: &Say) -> Vec<Event> {
         let request = match say {
             Say::Act(act) => act_request(act),
+            Say::Do(does) => {
+                let argument = hex(does.argument.as_bytes());
+                format!("do {} {} {argument}", does.command.name(), does.who)
+            }
             Say::Send(how, text) => {
                 let (function, a, b) = match *how {
                     How::One(who) => ("char", who, 0),
@@ -138,9 +176,41 @@ impl Server {
                 format!("send {function} {a} {b} {}", hex(text.as_bytes()))
             }
         };
-        let events: Value = serde_json::from_str(&self.0.ask(&request)).expect("events");
+        self.events(&request)
+    }
+
+    /// What is told of magic that fades when somebody comes into a room.
+    pub fn come(&mut self, way: Way, who: usize, room: usize) -> Vec<Event> {
+        let way = match way {
+            Way::Alone => "alone",
+            Way::Walk => "walk",
+            Way::Goto => "goto",
+            Way::Summon => "summon",
+        };
+        self.events(&format!("come {way} {who} {room}"))
+    }
+
+    fn events(&mut self, request: &str) -> Vec<Event> {
+        let events: Value = serde_json::from_str(&self.0.ask(request)).expect("events");
         let events = events.as_array().unwrap().iter();
         events.filter_map(event).collect()
+    }
+
+    /// Reads what socials show, for good.
+    pub fn read_deeds(&mut self, lib: &Path) {
+        self.0.ask(&format!("deeds {}", lib.display()));
+    }
+
+    /// What random numbers come next: see [`seeded`].
+    pub fn seed(&mut self, seed: u32) {
+        self.0.tell(&format!("seed {seed}"));
+    }
+
+    pub fn magic(&mut self) -> Magic {
+        let magic = self.0.ask("magic");
+        let (flags, items): Magic = serde_json::from_str(&magic).expect("flags and effects");
+        let items = items.into_iter().map(without_the_last_empty);
+        (flags, items.collect())
     }
 
     /// `format_string`
@@ -188,13 +258,15 @@ fn act_request(act: &Act) -> String {
 /// Nothing for what only the C++ server says: that it does not know a color, to its log and to the
 /// gods, each time that somebody reads it.
 fn event(event: &Value) -> Option<Event> {
-    let text = unhex(event[1].as_str().unwrap()).into();
+    let text: Text = unhex(event[1].as_str().unwrap()).into();
     let number = |value: &Value| match value.as_i64().unwrap() {
         -1 => None,
         number => Some(usize::try_from(number).expect("somebody who is there")),
     };
     let who = number(&event[2]);
     Some(match event[0].as_str().unwrap() {
+        // Nobody notices an empty text.
+        "read" if text.as_bytes().is_empty() => return None,
         "read" => Event::Read(who.expect("they play"), text),
         "saw" => {
             let other = &event[5];
@@ -217,19 +289,37 @@ fn event(event: &Value) -> Option<Event> {
     })
 }
 
+/// Both generators, the first as `srandom` leaves it.
+pub fn seeded(seed: u32) -> Generators {
+    Generators {
+        library: Library::seeded(seed),
+        ..Generators::at(UnixTime(0))
+    }
+}
+
 /// The same scene in the world of `game`.
 pub struct Ours<'a> {
     scene: &'a Scene,
     pub land: land::Ours<'a>,
     events: Vec<Event>,
+    /// What a command needs besides.
+    pub deeds: Option<&'a Deeds>,
+    pub random: Generators,
 }
 
 impl<'a> Ours<'a> {
     pub fn new(scene: &'a Scene) -> Ours<'a> {
+        let mut land = land::Ours::new(&scene.land);
+        for (rider, mount) in &scene.mounts {
+            let [rider, mount] = [*rider, *mount].map(|who| land.characters[who]);
+            land.world.ride(rider, mount).expect("neither rides yet");
+        }
         Ours {
             scene,
-            land: land::Ours::new(&scene.land),
+            land,
             events: Vec::new(),
+            deeds: None,
+            random: seeded(0),
         }
     }
 
@@ -237,8 +327,54 @@ impl<'a> Ours<'a> {
         match say {
             Say::Act(act) => self.act_out(act),
             Say::Send(how, text) => self.send_out(*how, text.as_bytes()),
+            Say::Do(does) => self.obey(does),
         }
         std::mem::take(&mut self.events)
+    }
+
+    fn obey(&mut self, does: &Does) {
+        let who = self.land.characters[does.who];
+        let deeds = self.deeds.expect("the texts of the files");
+        let argument = does.argument.as_bytes();
+        let mut random = self.random.clone();
+        match does.command.handler() {
+            Handler::Action => {
+                socials::act_out(self, deeds, who, does.command.number(), argument);
+            }
+            Handler::Insult => socials::insult(self, &mut random, who, argument),
+            Handler::Pose => socials::pose(self, &mut random, deeds, who),
+            other => panic!("nobody does {other:?} here"),
+        }
+        self.random = random;
+    }
+
+    /// Somebody comes into a room, and whom they ride after them if they walk. Whoever has got
+    /// away from their mount rides it no more.
+    pub fn come(&mut self, way: Way, who: usize, room: usize) -> Vec<Event> {
+        let who = self.land.characters[who];
+        let world = &mut self.land.world;
+        let mut mount = world.mount(who).filter(|_| way == Way::Walk);
+        if mount.is_some_and(|mount| world.room_of(mount) != world.room_of(who)) {
+            mount = None;
+            world.dismount(who);
+        }
+        for who in [Some(who), mount].into_iter().flatten() {
+            let from = self.land.world.room_of(who);
+            let entered = self.land.world.enter(who, self.land.rooms[room]);
+            assert_eq!(self.arrived(entered.expect("both are there")), from);
+        }
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn magic(&self) -> Magic {
+        let world = &self.land.world;
+        let flags = |who: &CharacterId| world.flags_of(*who).unwrap().affected.0.cast_signed();
+        let effects = |item: &ItemId| effects_of(&world.item(*item).unwrap().effects);
+        let (characters, items) = (&self.land.characters, &self.land.items);
+        (
+            characters.iter().map(flags).collect(),
+            items.iter().map(effects).collect(),
+        )
     }
 
     fn act_out(&mut self, act: &Act) {
@@ -325,6 +461,9 @@ impl Connections for Ours<'_> {
 
     fn send(&mut self, who: CharacterId, text: &[u8]) {
         assert_ne!(self.attention(who), Attention::Away, "nobody gets this");
+        if text.is_empty() {
+            return;
+        }
         self.events
             .push(Event::Read(self.land.number(who), text.into()));
     }

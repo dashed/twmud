@@ -1,0 +1,56 @@
+Let whoever reads page by page keep the text.
+
+When a text was longer than a page, page_string() kept a copy only if its
+last argument said so. Otherwise the next page was read from where the text
+had been. Those who gave it 0:
+
+  look at      a description in the room. If a god deleted or changed it
+               between two pages, the next page came from memory that
+               somebody else had by then, or the server ended.
+  zonehelp     (twice, in act.info.c and act.zone.c) a buffer on the stack,
+               which is gone when the command is done. No zone help of the
+               game is that long.
+  policy, credits, news, info, wizlist, motd, imotd, the new wizlist and the
+  story        a text that "load file news" and the like read anew into the
+               same place: the second page could be one of another text.
+  mpstat       a constant text, of one line.
+
+It always keeps a copy now, whatever that argument says. If somebody is shown
+a text in the middle of another, it then gives back the copy of that one. No
+caller shows a part of what it has shown before, and one that did could.
+
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -1300,7 +1300,8 @@
+     help_fl = 0;
+ }
+ 
+-void page_string(struct descriptor_data *d, const char *str, int keep_internal)
++/* The text is always copied: its owner may change it between two pages. */
++void page_string(struct descriptor_data *d, const char *str, int)
+ {
+ 	if (!d)
+ 		return;
+@@ -1312,14 +1313,13 @@
+ 	    return;
+ 	}
+ 	
+-	if (keep_internal)
+-	{
+-		CREATE(d->showstr_head, char, strlen(str) + 1);
+-		strcpy(d->showstr_head, str);
+-		d->showstr_point = d->showstr_head;
+-	}
+-	else
+-		d->showstr_point = (char*) str;
++	char *copy;
++	CREATE(copy, char, strlen(str) + 1);
++	strcpy(copy, str);
++	/* Only now, since the text can be a part of the former one. */
++	if (d->showstr_head)
++		FREE(d->showstr_head);
++	d->showstr_point = d->showstr_head = copy;
+ 
+ 	show_string(d, ""); 
+ }

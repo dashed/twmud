@@ -6,9 +6,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use conformance::compile::Build;
+use conformance::session::login;
+use conformance::world::NOW;
 use ephyra::{GenExt, Source};
 use game::world::live::player::Player;
-use game::world::live::{CharacterId, Counting, Item, ItemId, Kind, Missing, World};
+use game::world::live::{CharacterId, Item, ItemId, Kind, Missing, Place, World};
 use game::world::number::ItemNumber;
 
 use super::live::{COIN, GUARD, Lowest, SWORD, WITH_ALL, WOLF, add, fits, lib, make, world};
@@ -20,13 +22,15 @@ enum Step {
     /// A wolf or else a guard.
     Monster(bool),
     /// A sword, or else a coin, which is the first item of the file.
-    Item(bool, Counting),
+    Item(bool),
     /// An item that no file describes.
     Coins,
     Player,
     /// So many are older, of those who are there.
     Gone(usize),
-    Used(usize, Counting),
+    Used(usize),
+    /// The first goes into the second, if it is not the other way round.
+    Into(usize, usize),
     Look,
     /// Finds an item by its name.
     Seek,
@@ -42,22 +46,19 @@ enum Step {
 }
 
 fn step(g: &mut Source, depth: usize) -> Step {
-    let counting = |g: &mut Source| match g.int(0..4) {
-        0 => Counting::Stays,
-        _ => Counting::Changes,
-    };
-    match g.int(0..if depth < 3 { 16 } else { 12 }) {
+    match g.int(0..if depth < 3 { 18 } else { 14 }) {
         0 | 1 => Step::Monster(g.bool()),
-        2 | 3 => Step::Item(g.bool(), counting(g)),
+        2 | 3 => Step::Item(g.bool()),
         4 => match g.bool() {
             true => Step::Player,
             false => Step::Coins,
         },
         5 | 6 => Step::Gone(g.int(0..6)),
-        7 | 8 => Step::Used(g.int(0..6), counting(g)),
+        7 | 8 => Step::Used(g.int(0..6)),
         9 => Step::Look,
         10 => Step::Seek,
         11 => Step::Program,
+        12 | 13 => Step::Into(g.int(0..6), g.int(0..6)),
         _ => Step::Walk {
             characters: g.bool(),
             turns: (0..g.int(0..4)).map(|_| steps(g, depth + 1, 5)).collect(),
@@ -115,25 +116,22 @@ fn shorter(steps: &[Step]) -> Vec<Vec<Step>> {
 
 /// The steps as the driver reads them.
 fn script(steps: &[Step], out: &mut String) {
-    let saved = |counting: &Counting| match counting {
-        Counting::Changes => "",
-        Counting::Stays => " saved",
-    };
     for step in steps {
         match step {
             Step::Monster(wolf) => {
                 writeln!(out, "monster {}", if *wolf { WOLF } else { GUARD }).unwrap();
             }
-            Step::Item(sword, counting) => {
+            Step::Item(sword) => {
                 let number = if *sword { SWORD } else { COIN };
-                writeln!(out, "item {number}{}", saved(counting)).unwrap();
+                writeln!(out, "item {number}").unwrap();
             }
             Step::Coins => out.push_str("coins\n"),
             Step::Player => out.push_str("player\n"),
             Step::Gone(which) => writeln!(out, "gone {which}").unwrap(),
-            Step::Used(which, counting) => {
-                writeln!(out, "used {which}{}", saved(counting)).unwrap();
+            Step::Used(which) => {
+                writeln!(out, "used {which}").unwrap();
             }
+            Step::Into(which, other) => writeln!(out, "into {which} {other}").unwrap(),
             Step::Look => out.push_str("look\n"),
             Step::Seek => out.push_str("seek\n"),
             Step::Program => out.push_str("program\n"),
@@ -168,6 +166,8 @@ struct Rust {
     /// How many walks through the characters and through the items are under way.
     walks: [u32; 2],
     said: String,
+    /// Something ended with other things in it.
+    ended_a_bag: bool,
 }
 
 impl Rust {
@@ -181,13 +181,18 @@ impl Rust {
         self.came.push((who, true));
     }
 
-    fn goes(&mut self, which: usize, characters: bool) -> Option<Who> {
+    /// The number that somebody or something came with, of those who are there.
+    fn pick(&self, which: usize, characters: bool) -> Option<usize> {
         let there =
             self.came.iter().enumerate().filter(|(_, (who, there))| {
                 *there && matches!(who, Who::Character(_)) == characters
             });
         let there: Vec<usize> = there.map(|(which, _)| which).collect();
-        let which = *there.get(which.checked_rem(there.len())?)?;
+        there.get(which.checked_rem(there.len())?).copied()
+    }
+
+    fn goes(&mut self, which: usize, characters: bool) -> Option<Who> {
+        let which = self.pick(which, characters)?;
         self.say(format!("goes {which}"));
         self.came[which].1 = false;
         Some(self.came[which].0)
@@ -269,25 +274,27 @@ impl Rust {
             match step {
                 Step::Monster(wolf) => {
                     let kind = if *wolf { WOLF } else { GUARD };
-                    let id = self.world.new_monster(kind, &mut Lowest).unwrap();
+                    let id = self.world.new_monster(kind, NOW, &mut Lowest).unwrap();
                     self.comes(Who::Character(id));
                 }
-                Step::Item(sword, counting) => {
+                Step::Item(sword) => {
                     let item = make(&self.world, if *sword { SWORD } else { COIN });
-                    let id = add(&mut self.world, item, *counting);
+                    let id = add(&mut self.world, item);
                     self.comes(Who::Item(id));
                 }
                 Step::Coins => {
                     let coins = Item::new(ItemNumber::NONE);
-                    let id = add(&mut self.world, coins, Counting::Changes);
+                    let id = add(&mut self.world, coins);
                     self.comes(Who::Item(id));
                 }
                 Step::Player => {
                     // A wolf that becomes one.
                     let mut other = world();
-                    let wolf = other.new_monster(WOLF, &mut Lowest).unwrap();
+                    let wolf = other.new_monster(WOLF, NOW, &mut Lowest).unwrap();
                     let (player, _) = other.extract_character(wolf, WITH_ALL).unwrap();
-                    let id = self.world.enter_player(player.into(), Player::default());
+                    let id =
+                        self.world
+                            .enter_player(login("Zorbane"), player.into(), Player::default());
                     self.comes(Who::Character(id));
                 }
                 Step::Gone(which) => {
@@ -295,9 +302,29 @@ impl Rust {
                         let _ = self.world.extract_character(id, WITH_ALL).unwrap();
                     }
                 }
-                Step::Used(which, counting) => {
+                Step::Used(which) => {
                     if let Some(Who::Item(id)) = self.goes(*which, false) {
-                        self.world.remove_item(id, *counting).unwrap();
+                        let before = self.world.items().count();
+                        self.world.remove_item(id).unwrap();
+                        self.ended_a_bag |= before - self.world.items().count() > 1;
+                        for (who, is_there) in &mut self.came {
+                            if let Who::Item(id) = who {
+                                *is_there = self.world.item(*id).is_some();
+                            }
+                        }
+                    }
+                }
+                Step::Into(which, other) => {
+                    let picked = [which, other].map(|which| self.pick(*which, false));
+                    let [Some(which), Some(other)] = picked else {
+                        continue;
+                    };
+                    let [Who::Item(item), Who::Item(bag)] = [which, other].map(|n| self.came[n].0)
+                    else {
+                        unreachable!("both are items");
+                    };
+                    if self.world.put(item, Place::Inside(bag)).is_ok() {
+                        self.say(format!("{which} is in {other}"));
                     }
                 }
                 Step::Look => self.look(),
@@ -349,6 +376,7 @@ fn compare(dir: &Path, mut steps: Vec<Step>) {
         came: Vec::new(),
         walks: [0, 0],
         said: String::new(),
+        ended_a_bag: false,
     };
     rust.do_steps(&steps);
     rust.say("done".into());
@@ -370,15 +398,31 @@ fn compare(dir: &Path, mut steps: Vec<Step>) {
     cover(within("goes "), "goes during a walk");
     cover(within("\ncomes "), "comes during a walk");
     cover(text.contains("leave\n"), "leaves");
+    cover(rust.ended_a_bag, "a bag ends with what is in it");
 }
 
 #[test]
 fn who_comes_and_goes_is_met_in_the_same_order() {
     let dir = small_world();
-    let histories = |g: &mut Source| steps(g, 0, 12);
+    let histories = |g: &mut Source| {
+        let mut all = steps(g, 0, 12);
+        // On its own, something with a thing in it seldom ends.
+        if g.bool_with(0.1) {
+            let two = [g.bool(), g.bool()].map(Step::Item);
+            let bag = [Step::Into(0, 1), Step::Used(1)];
+            all.splice(0..0, two.into_iter().chain(bag));
+        }
+        all
+    };
     let histories = histories
         .with_shrink(|steps: &Vec<Step>, visitor| shorter(steps).into_iter().try_for_each(visitor));
-    let outcomes = ["met", "goes during a walk", "comes during a walk", "leaves"];
+    let outcomes = [
+        "met",
+        "goes during a walk",
+        "comes during a walk",
+        "leaves",
+        "a bag ends with what is in it",
+    ];
     reaches(&outcomes, 400, histories, |steps| compare(&dir, steps));
     super::delete(dir);
 }
@@ -394,9 +438,9 @@ fn a_walk_ends_and_meets_who_was_there_and_still_is() {
     };
     let histories = [
         // The first item of the file is counted when it goes.
-        vec![Item(false, Counting::Changes), Used(0, Counting::Changes)],
+        vec![Item(false), Used(0)],
         // Who is found by a name or a program is not walked to for good.
-        vec![Item(true, Counting::Changes), Seek, Look],
+        vec![Item(true), Seek, Look],
         vec![Monster(true), Program, Look],
         // The oldest goes and then the newest. The next walk does not come to them.
         vec![Monster(true), Monster(false), walk(vec![Gone(0), Gone(0)])],

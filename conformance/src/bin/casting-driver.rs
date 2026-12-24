@@ -12,10 +12,11 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
+use conformance::casting::cut;
 use conformance::drive::Program;
 use conformance::places::{Lowest, MONSTER, definitions};
+use conformance::world::NOW;
 use game::class::{Class, ClassSet, Classes};
-use game::effects::numbers::{Numbers, Strength};
 use game::random::Random;
 use game::sight::{Rank, View};
 use game::skills::{Known, Learner, Skill};
@@ -25,6 +26,7 @@ use game::telling::{Attention, Connections, Noticed};
 use game::world::code::Sex;
 use game::world::live::{CharacterId, RoomId, World};
 use game::world::number::RoomNumber;
+use rules::abilities::Limit;
 use rules::position::Position;
 use serde_json::{Value, json};
 
@@ -271,19 +273,8 @@ impl Scene for Room {
             is_god: self.is_god,
             learner: Learner {
                 classes,
-                numbers: Numbers {
-                    strength: Strength {
-                        points: 15,
-                        percent: 0,
-                    },
-                    intelligence: 15,
-                    wisdom: 15,
-                    dexterity: 15,
-                    constitution: 15,
-                    charisma: 15,
-                    sex: Sex::Male as i8,
-                    ..Numbers::default()
-                },
+                abilities: cut([15; 6], Limit::GodOrMonster),
+                sex: Sex::Male as i8,
                 alignment: 0,
                 race: 1,
             },
@@ -380,8 +371,8 @@ impl Server for Rust {
         let mut world = World::new(definitions().clone());
         let room = world.find_room(RoomNumber(1)).unwrap();
         let [hero, orc, elf] = [(); 3].map(|()| {
-            let somebody = world.new_monster(MONSTER, &mut Lowest).unwrap();
-            world.enter(somebody, room).unwrap();
+            let somebody = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
+            let _ = world.enter(somebody, room).unwrap();
             somebody
         });
         let (held, to_us) = channel();

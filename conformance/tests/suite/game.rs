@@ -419,6 +419,62 @@ fn magic(name: &str, type_flag: u8, value: [i32; 4], position: i16) -> Object {
     }
 }
 
+/// The file may leave the name of a monster or an item empty, or give it a line that is too long to
+/// be kept. Before compat/0170 there was no text for it, and whoever asked every kind for its name
+/// ended the server: somebody new who says how they want to be called, a god who loads something by
+/// name, and a program. Room 5671 has no name in the shipped world, and was called "(null)".
+#[test]
+fn a_kind_may_have_no_name() {
+    const JAMIE: i32 = 1801; // has a program
+    const NAMELESS_ROOM: i32 = 5671;
+    let world = quiet_world("nameless");
+    let long = "a".repeat(5_000);
+    for (file, empty, too_long) in [("tinyworld.mob", 3060, 3061), ("tinyworld.obj", 2, 3)] {
+        for (number, name) in [(empty, ""), (too_long, &long)] {
+            edit(&world, file, number, |record| {
+                let (_, others) = record.split_once("~\n").unwrap();
+                format!("#{number}\n{name}~\n{others}")
+            });
+        }
+    }
+    fs::write(
+        world.lib().join("progs/mobprogs/newbie/jamie.prg"),
+        ">speech_prog(pray, me=$t) {\n  LoadObjOnChar(me, \"zzyxqv\")\n  [\n  say Amen.\n  ]\n}\n",
+    )
+    .unwrap();
+    god(&world);
+    person(&world, MORTAL, |save| save.home = NAMELESS_ROOM);
+    let server = world.start();
+
+    let mut newcomer = server.connect();
+    newcomer.send("Zzyxqv");
+    newcomer.expect("Did I get that right, Zzyxqv (Y/N)?");
+    newcomer.hang_up();
+
+    let mut god = enter(&server, GOD);
+    for (command, answer) in [
+        ("load mobile zzyxqv", "There is no such monster."),
+        ("load object zzyxqv", "There is no such object."),
+        ("mpstat zzyxqv", "There is no such monster."),
+        ("opstat zzyxqv", "There is no such object."),
+    ] {
+        let said = shown(&mut god, command);
+        assert!(said.contains(answer), "{command}: {said}");
+    }
+    shown(&mut god, &format!("load mobile {JAMIE}"));
+    god.send("say pray");
+    god.expect("Amen.");
+
+    let mortal = enter(&server, MORTAL);
+    let place = line_with(&shown(&mut god, "where"), "[5671]");
+    assert!(!place.contains("null"), "{place}");
+    mortal.reset();
+    god.leave();
+    server.stop();
+    world.shows_commands("game::a_kind_may_have_no_name");
+    world.delete();
+}
+
 /// Whoever dies of a spell is gone at once, and the spell is over for them. Before compat/0135 the
 /// server went on with memory that it had given back: under water, where such a spell strikes
 /// everybody, with the next bolt; with the next spell of a scroll; and with a staff, whose power
@@ -700,6 +756,53 @@ fn a_sample_is_of_a_monster_and_leaves_it_one() {
     until(&mut shifter, "shift sample", &["shifting!", "not powerful"]);
     drop(server);
     world.shows_commands("game::a_sample_is_of_a_monster_and_leaves_it_one");
+    world.delete();
+}
+
+/// A hide and a ration are called after whom the corpse is of. The server cut that out of the short
+/// name of the corpse by counting letters, and read behind the name of a corpse that says nobody.
+#[test]
+fn a_hide_says_what_it_is_of() {
+    const HIDES: [(i32, &str); 5] = [
+        (6714, "a corpse"),
+        (6049, "A dead deer"),
+        (30200, "a fresh corpse"),
+        (9490, "a frost giant"),
+        (22038, "an elven priest"),
+    ];
+    const RATIONS: [(i32, &str); 2] = [(8020, "A bloated corpse"), (9490, "a frost giant")];
+    let world = quiet_world("hides");
+    person(&world, MORTAL, |save| skilled(save, 0x7ff, 0..11, 50));
+    god(&world);
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut mortal = enter(&server, MORTAL);
+    // Each try takes a corpse, whether it goes well or not.
+    let mut works = |number: i32, command: &str, done: &str| {
+        for _ in 0..40 {
+            for command in ["purge", &format!("load obj {number}"), "drop corpse"] {
+                shown(&mut god, command);
+            }
+            let said = shown(&mut mortal, command);
+            if said.contains(done) {
+                return said + &shown(&mut mortal, "look");
+            }
+        }
+        panic!("40 times {command} have failed");
+    };
+    for (number, of) in HIDES {
+        let said = works(number, "tan helm", "You ply your trade");
+        let hide = format!("the result is a helm made out of {of} hide.");
+        assert!(said.contains(&hide), "{number}: {said}");
+    }
+    for (number, of) in RATIONS {
+        let seen = works(number, "ration corpse", "You carve up a fat ration.");
+        let ration = format!("A a Ration of {of} is lying on the ground.");
+        assert!(seen.contains(&ration), "{number}: {seen}");
+    }
+    drop(server);
+    world.shows_commands("game::a_hide_says_what_it_is_of");
     world.delete();
 }
 

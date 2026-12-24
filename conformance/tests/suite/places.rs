@@ -10,13 +10,13 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver, sources};
 use conformance::places::{
-    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, GROUP, HITNDAM, Item, LIGHT,
-    Ours, Place, Refused, RoomSeen, SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step, WEAPON,
-    WORN, makes_sense,
+    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, GROUP, HITNDAM, Item, ItemSeen,
+    LIGHT, Ours, Place, Refused, RoomSeen, SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step,
+    WEAPON, WORN, makes_sense,
 };
 use ephyra::Source;
 use game::world::code::ItemKind;
-use game::world::live::{CannotFollow, CannotMount, CannotPut, Slot};
+use game::world::live::{CannotFollow, CannotMount, CannotPut, Kind, Slot};
 
 use crate::{cover, reaches, spock_test};
 
@@ -309,7 +309,9 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
     };
     let room = |n: u16| usize::from(n) % ROOMS_THERE;
     let slot = |n: u16| usize::from(n) % Slot::ALL.len();
-    Some(match kind {
+    let gives = |item: &usize| !now.items[item].effects.is_empty();
+    let is_given = |who: usize| now.characters[&who].worn.values().any(gives);
+    let step = match kind {
         0..=3 => Step::Character {
             monster: a % 4 != 0,
             room: (b % 8 != 0).then(|| room(c)),
@@ -319,7 +321,12 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
                 weight: (b % 50).into(),
                 kind: [CONTAINER, CONTAINER, WORN, LIGHT][usize::from(a) % 4],
                 burns: [0, 24, -1][usize::from(c) % 3],
-                effects: Vec::new(),
+                effects: match c / 3 % 8 {
+                    0 => vec![(FLAGS, CONTINUAL_LIGHT)],
+                    1 => vec![(FLAGS, CONTINUAL_DARK)],
+                    2 => vec![(FLAGS, CONTINUAL_DARK), (FLAGS, CONTINUAL_LIGHT)],
+                    _ => vec![],
+                },
             };
             let n = b / 50;
             let place = match a / 4 % 8 {
@@ -337,7 +344,12 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
         14..=21 => Step::Go(who(a)?, (b % 16 != 0).then(|| room(c))),
         22..=26 => Step::Put(what(a)?, Place::Room(room(b))),
         27..=36 => Step::Put(what(a)?, Place::Carried(who(b)?)),
-        37..=44 => Step::Put(what(a)?, Place::Worn(who(b)?, slot(c))),
+        37..=44 => {
+            let bare = |n: &usize| !matches!(now.items[n].place, Place::Worn(..));
+            let magic = ours.items.keys().copied().filter(|n| gives(n) && bare(n));
+            let what = few(magic.collect(), a).or_else(|| what(a))?;
+            Step::Put(what, Place::Worn(who(b)?, slot(c)))
+        }
         // Lights go where they give light.
         45..=48 => {
             let is_light = |id| {
@@ -382,7 +394,16 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             let those = ours.characters.keys().copied().filter(is_one);
             Step::Gone(few(those.collect(), b).or_else(|| who(a))?)
         }
-        81..=88 => {
+        // The corpse of a player would be saved in a file.
+        81..=84 => {
+            let there = |n: &&usize| {
+                let is = ours.world.character(ours.characters[*n]).unwrap();
+                is.kind() != Kind::Player && now.characters[*n].room.is_some()
+            };
+            let monsters = ours.characters.keys().filter(there).copied();
+            Step::Dies(pick(monsters.collect(), a)?)
+        }
+        85..=92 => {
             let who = who(a)?;
             match now.characters[&who].leader {
                 Some(_) => Step::Stop(who),
@@ -395,14 +416,15 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             }
         }
         // Darkness comes over somebody who stands by a light.
-        89..=91 => {
+        93..=95 => {
             let has_lamp = |who: &usize| {
                 let is = &now.characters[who];
                 is.flags == 0 && is.worn.contains_key(&SLOT_LIGHT)
             };
             let lit = now.rooms.iter().filter(|r| r.people.iter().any(has_lamp));
             let others = lit.flat_map(|room| room.people.iter().filter(|who| !has_lamp(who)));
-            Step::Flags(pick(others.copied().collect(), a)?, CONTINUAL_DARK)
+            let others = others.copied().filter(|who| !is_given(*who));
+            Step::Flags(pick(others.collect(), a)?, CONTINUAL_DARK)
         }
         _ => {
             let who = who(a)?;
@@ -411,7 +433,17 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
                 _ => Step::Mount(who, pick_other(ours, who, b)),
             }
         }
-    })
+    };
+    // Nobody has flags of both kinds. The server forgets what was set when an item ends that gave
+    // the same: tables::what_a_skill_set_stays has that.
+    let is_set = |who: usize| now.characters[&who].flags != 0 && !is_given(who);
+    let is_mixed = match step {
+        Step::Item(ref item, Place::Worn(who, _)) => !item.effects.is_empty() && is_set(who),
+        Step::Put(what, Place::Worn(who, _)) => gives(&what) && is_set(who),
+        Step::Flags(who, _) => is_given(who),
+        _ => false,
+    };
+    (!is_mixed).then_some(step)
 }
 
 /// Mostly somebody else.
@@ -435,7 +467,7 @@ fn without_what_is_given(mut seen: Seen) -> Seen {
     seen
 }
 
-const OUTCOMES: [&str; 14] = [
+const OUTCOMES: [&str; 17] = [
     "refused: in itself",
     "refused: something is worn there",
     "refused: a circle",
@@ -450,6 +482,9 @@ const OUTCOMES: [&str; 14] = [
     "five in a list",
     "darkness over a light",
     "a light over darkness",
+    "whoever comes in loses magic",
+    "somebody who is there loses magic",
+    "somebody dies who wears something and carries more",
 ];
 
 /// Generated histories: after each step, every list, every pointer, every weight and count and the
@@ -463,7 +498,7 @@ fn everything_is_where_it_is_in_the_server() {
         // Enough are there from the start to be in lists and in each other.
         let kinds = [(g.int(3..=8), 0), (g.int(6..=14), 4)];
         let start = kinds.map(|(count, kind)| vec![kind; count]).concat();
-        let then = (0..g.int(1..=120)).map(|_| g.int(0..=99));
+        let then = (0..g.int(1..=120)).map(|_| g.int(0..=103));
         for kind in start.into_iter().chain(then.collect::<Vec<u8>>()) {
             let mut any = || g.int(0..=u16::MAX);
             choices.push((kind, any(), any(), any()));
@@ -495,17 +530,29 @@ fn everything_is_where_it_is_in_the_server() {
                 assert_eq!(ours.seen(), now, "a step that is refused changes nothing");
                 continue;
             }
-            now = without_what_is_given(server.step(&step));
-            // Light and darkness that meet end each other, which is not the table's to say.
-            for (who, is) in &now.characters {
-                ours.step(&Step::Flags(*who, is.flags)).unwrap();
+            let then = without_what_is_given(server.step(&step));
+            assert_eq!(ours.seen(), then, "after {step}");
+            for who in whose_magic_faded(&now, &then) {
+                let comes = matches!(step, Step::Go(one, _) if one == who);
+                reached.insert(OUTCOMES[if comes { 14 } else { 15 }]);
             }
-            assert_eq!(ours.seen(), now, "after {step}");
+            now = then;
         }
         for outcome in OUTCOMES {
             cover(reached.contains(outcome), outcome);
         }
     });
+}
+
+/// Who wears something that gave light or darkness before this step and gives less now.
+fn whose_magic_faded(before: &Seen, now: &Seen) -> Vec<usize> {
+    let less = |(n, item): (&usize, &ItemSeen)| match item.place {
+        Place::Worn(who, _) => (item.effects.len() < before.items[n].effects.len()).then_some(who),
+        _ => None,
+    };
+    let there = now.items.iter();
+    let there = there.filter(|(n, _)| before.items.contains_key(n));
+    there.filter_map(less).collect()
 }
 
 fn refusal(why: Refused) -> &'static str {
@@ -545,6 +592,13 @@ fn note(reached: &mut BTreeSet<&'static str>, now: &Seen, step: &Step) {
             let middle = list.is_some_and(|l| l.len() > 2 && l[0] != who && l[l.len() - 1] != who);
             cover(middle, OUTCOMES[9]);
             cover(gone.followers.len() > 1, OUTCOMES[10]);
+        }
+        Step::Dies(who) => {
+            let dead = &now.characters[&who];
+            cover(
+                !dead.worn.is_empty() && !dead.carried.is_empty(),
+                OUTCOMES[16],
+            );
         }
         _ => {}
     }
@@ -674,12 +728,12 @@ fn every_slot_has_place_for_one() {
         );
         assert_eq!(ours.step(&Step::Put(what, Place::Worn(0, slot))), Ok(()));
     }
-    // All that somebody wears goes with them.
+    // All that they wear goes into their corpse, slot by slot, and then what they carry.
     let all = ours.seen();
     assert_eq!(all.characters[&0].worn.len(), Slot::ALL.len());
-    assert_eq!(ours.step(&Step::Gone(0)), Ok(()));
+    assert_eq!(ours.step(&Step::Dies(0)), Ok(()));
     assert_eq!(
         ours.seen(),
-        without_what_is_given(server.step(&Step::Gone(0)))
+        without_what_is_given(server.step(&Step::Dies(0)))
     );
 }

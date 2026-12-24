@@ -19,7 +19,7 @@ diff --git a/src/fight.c b/src/fight.c
 index 7b76761..9a68170 100755
 --- a/src/fight.c
 +++ b/src/fight.c
-@@ -602,8 +602,10 @@ void make_fun_body_pieces(struct char_data *ch, struct char_data *killer)
+@@ -608,8 +608,10 @@ void make_fun_body_pieces(struct char_data *ch, struct char_data *killer)
    GET_OBJ_WEAR(piece) = ITEM_TAKE;
    }
   /*  and lets see how it got here in the first place neh? */
@@ -32,7 +32,7 @@ index 7b76761..9a68170 100755
  
  /* setup the rest of the stats any object needs */
    piece->item_number = NOTHING;
-@@ -2535,10 +2537,8 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+@@ -2541,10 +2543,8 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
      /* what if a program took one of them out of the game */
      if (victim->gone)
        return(TRUE);
@@ -49,7 +49,7 @@ diff --git a/src/handler.c b/src/handler.c
 index e8c1292..c8daaf3 100755
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -1123,7 +1123,8 @@ void extract_char(struct char_data *ch)
+@@ -1125,7 +1125,8 @@ void extract_char(struct char_data *ch)
      }
      END_AITER(iter);
  	   

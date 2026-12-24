@@ -8,8 +8,9 @@ use rules::experience::Learned;
 
 use crate::combat::number::{AFF_GROUP, TYPE_HIT};
 use crate::combat::{Answer, Server};
-use crate::life::player;
+use crate::life::{god, player};
 use crate::places::{Lowest, definitions_with, set_flags};
+use crate::world::NOW;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Body {
@@ -76,14 +77,15 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
     let rooms = [1, 2].map(|number| world.find_room(RoomNumber(number)).expect("a room"));
     let mut enter = |who: usize, one: &Member| {
         let id = match one.body {
+            Body::Player if one.is_god => god(&mut world, 0, one.levels),
             Body::Player => player(&mut world, 0, one.levels),
             Body::Shape | Body::Monster => {
                 let number = i32::try_from(2 + who).unwrap();
-                let made = world.new_monster(MonsterNumber(number), &mut Lowest);
+                let made = world.new_monster(MonsterNumber(number), NOW, &mut Lowest);
                 made.unwrap()
             }
         };
-        world.enter(id, rooms[usize::from(!one.is_there)]).unwrap();
+        let _ = world.enter(id, rooms[usize::from(!one.is_there)]).unwrap();
         assert_eq!(world.character(id).unwrap().life().levels(), one.levels);
         id
     };
@@ -103,18 +105,20 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
     let before = ids.iter().map(|who| experience(&world, *who)).collect();
     let victim = match victim.body {
         Body::Player => player(&mut world, worth, Levels::one(Class::Warrior, 1)),
-        Body::Monster => world.new_monster(MonsterNumber(1), &mut Lowest).unwrap(),
+        Body::Monster => world
+            .new_monster(MonsterNumber(1), NOW, &mut Lowest)
+            .unwrap(),
         Body::Shape => unreachable!("whoever dies in a shape is themselves again first"),
     };
     let room = rooms[usize::from(!people[killer].is_there)];
-    world.enter(victim, room).unwrap();
+    let _ = world.enter(victim, room).unwrap();
     assert_eq!(experience(&world, victim), worth);
     let place = |who| {
         let place = ids.iter().position(|other| *other == who);
         place.expect("one of them")
     };
     let death = world.kill(victim).expect("it lived");
-    let (death, rewards) = world.reward(death, ids[killer], |who| people[place(who)].is_god);
+    let (death, rewards) = world.reward(death, ids[killer]);
     world.revive(death);
     let parts = rewards.into_iter().map(|reward| {
         let learned = reward.learned;
@@ -182,8 +186,8 @@ fn monster(number: usize, flags: MonsterFlags, level: u8, hit_points: i64) -> St
 pub fn life_in_rust(levels: Levels, before: i64, by: i32) -> (Learned, i64, i64) {
     let mut world = World::new(definitions_with(&monster(1, MonsterFlags::default(), 1, 1)));
     let one = player(&mut world, before, levels);
-    let learned = world.learn(one, by, |_| false).expect("they play");
-    world.forget(one, by, |_| false);
+    let learned = world.learn(one, by).expect("they play");
+    world.forget(one, by);
     let left = world.character(one).unwrap().life().experience();
     let other = player(&mut world, before, levels);
     let death = world.kill(other).expect("they lived").unrewarded();

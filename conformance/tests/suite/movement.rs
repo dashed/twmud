@@ -237,3 +237,56 @@ fn a_god_leads_a_horse_and_its_rider_to_their_end() {
     assert_eq!(game.sanitizer_reports(), before);
     game.end();
 }
+
+/// The whole game, with two doors of its own world: under a tombstone is the house of the brotherhood,
+/// and over a cellar a tunnel for three. A mortal melts into a pool, which is liquid.
+#[test]
+fn a_pool_seeps_only_into_rooms_that_are_for_it() {
+    const GRAVEYARD: i64 = 3410;
+    const CELLAR: i64 = 21870;
+    const TUNNEL: i64 = 21869;
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let [god, mortal] = ["zorbane", "mirabel"].map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        client
+    });
+    game.see("set zorbane trust 9");
+    game.see("set mirabel melt 90");
+    // What the mortal reads who goes this way, first on their feet and then as a pool.
+    let mut both_go = |from: i64, way: &str, in_the_tunnel: usize| {
+        game.see(&format!("place zorbane {TUNNEL}"));
+        game.types(god, "purge");
+        for _ in 0..in_the_tunnel {
+            game.types(god, "load mob 29901");
+        }
+        game.see("place zorbane 373");
+        game.see(&format!("place mirabel {from}"));
+        let closed = game.types(mortal, way).text();
+        assert!(closed.contains("seems to be closed"), "{from}: {closed:?}");
+        // One try in ten fails, and whoever has melted does nothing for a while.
+        let melts = (0..100).any(|_| {
+            game.types(god, "restore mirabel");
+            let read = game.types(mortal, "melt").text();
+            read.contains("melts into a formless pool")
+        });
+        assert!(melts);
+        game.send(mortal, way);
+        let read = (0..100).map(|_| game.see("pulse").clients.remove(&mortal).unwrap().text());
+        let read = read.into_iter().find(|read| !read.trim().is_empty());
+        game.types(mortal, "return");
+        read.expect("they can go again")
+    };
+
+    let read = both_go(CELLAR, "up", 2);
+    let goes = |read: &str| read.contains("You seep through the cracks");
+    assert!(goes(&read) && read.contains("The Den"), "{read:?}");
+    let read = both_go(CELLAR, "up", 3);
+    let full = read.contains("there is no room to get in there");
+    assert!(full && !goes(&read), "{read:?}");
+    let read = both_go(GRAVEYARD, "down", 0);
+    let refused = read.contains("You do not have the ability to go here");
+    assert!(refused && !goes(&read), "{read:?}");
+    game.end();
+}

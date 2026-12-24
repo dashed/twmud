@@ -24,6 +24,7 @@ use rules::position::Position;
 use crate::{cover, reaches};
 use small::Lib;
 
+mod deeds;
 mod history;
 pub(crate) mod live;
 mod small;
@@ -484,8 +485,60 @@ fn a_name_may_have_any_length_and_empty_lines() {
     }
 }
 
+/// Both servers have room for so much of a function of a program, and leave out one that has more,
+/// with all that follow it in the file: patch 0146.
+#[test]
+fn a_function_may_be_so_long() {
+    let functions = |name: usize, parameters: usize, code: usize| {
+        let [name, parameters, code] = [name, parameters, code].map(|length| "a".repeat(length));
+        format!(">{name} ({parameters}) {{{code}}}\n>f (a) {{ Return(a); }}\n").into_bytes()
+    };
+    let cases = [
+        (functions(254, 3, 3), functions(255, 3, 3)),
+        (functions(3, 252, 3), functions(3, 253, 3)),
+        (functions(3, 3, 4_093), functions(3, 3, 4_094)),
+    ];
+    for (longest, too_long) in cases {
+        for (text, count) in [(longest, 2), (too_long, 0)] {
+            let world = is_as_in_the_original("progs/mobprogs/new.prg", &|_| text.clone());
+            assert_eq!(world.matches("\tprogram.name\t").count(), count);
+        }
+    }
+}
+
+/// Each text of a file may be empty. Before compat/0170 an empty line between two shops ended the
+/// server, and so did an item whose extra description has no words.
+#[test]
+fn any_text_may_be_empty() {
+    let cases = [
+        ("tinyworld.zon", "Town~", "~"),
+        ("tinyworld.wld", "#1\nA~", "#1\n~"),
+        ("tinyworld.wld", "0 0 0\nS\n$~", "0 0 0\nE\n~\n~\nS\n$~"),
+        (
+            "tinyworld.mob",
+            "#3\nwolf~\na wolf~\nA wolf.\n~\nGrey.\n~",
+            "#3\n~\n~\n~\n~",
+        ),
+        (
+            "tinyworld.obj",
+            "#1\nsword~\na sword~\nA sword.~",
+            "#1\n~\n~\n~",
+        ),
+        ("tinyworld.obj", "0 0 0\n#5", "0 0 0\nE\n~\n~\n#5"),
+        ("tinyworld.shp", "$~", "~\n$~"),
+    ];
+    for (file, text, empty) in cases {
+        is_as_in_the_original(file, &|bytes| {
+            let whole = String::from_utf8(bytes.to_vec()).unwrap();
+            assert_eq!(whole.matches(text).count(), 1, "{text:?} in {whole:?}");
+            whole.replace(text, empty).into_bytes()
+        });
+    }
+}
+
 /// With another text in one of its files, the world is the one that the C++ server makes of it.
-fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) {
+/// Gives all that is in it.
+fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) -> String {
     let mut lib = live::lib();
     let changed = lib.0.iter_mut().find(|(name, _)| name == file);
     let bytes = &mut changed.expect("this file").1;
@@ -497,6 +550,7 @@ fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) {
     let definitions = template::load(&files(&lib)).unwrap().definitions;
     assert_same(&cpp, &world::describe(&definitions, &[1]));
     delete(dir);
+    cpp
 }
 
 /// The file and the line of an error are there, and a file that is not there is named.

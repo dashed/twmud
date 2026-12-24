@@ -23,6 +23,7 @@
 extern crate alloc;
 
 pub mod abilities;
+pub mod aims;
 pub mod effects;
 pub mod experience;
 pub mod flags;

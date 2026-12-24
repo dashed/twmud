@@ -16,7 +16,7 @@ use game::world::code::Coded;
 use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
 use game::world::live::player::Player as Saved;
 use game::world::live::{
-    CharacterId, Counting, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
+    CharacterId, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
 };
 use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
@@ -27,7 +27,8 @@ use game::zones::{self, Going, Shown, Waiting, Zones, sweep};
 
 use rules::position::Position;
 
-use crate::world::Seeded;
+use crate::session::login;
+use crate::world::{NOW, Seeded};
 
 pub mod small;
 
@@ -252,7 +253,7 @@ impl Game {
                 }
                 let (connected, god) = (true, false);
                 self.players.insert(who, Player { is, connected, god });
-                self.world.enter(is, self.room(room)).unwrap();
+                let _ = self.world.enter(is, self.room(room)).unwrap();
             }
             Step::Gone(room, nth) => {
                 let room = self.room(room);
@@ -264,7 +265,7 @@ impl Game {
             Step::Used(room, nth) => {
                 let lies = Place::Room(self.room(room));
                 let item = self.world.items_in(lies).nth(nth);
-                item.and_then(|item| self.world.remove_item(item, Counting::Changes));
+                item.and_then(|item| self.world.remove_item(item));
             }
             Step::Door(room, exit, flags) => {
                 let room = self.room(room);
@@ -358,7 +359,7 @@ impl Game {
     fn new_player(&mut self, position: i8) -> CharacterId {
         let kind = self.world.monster_kinds().iter().next().unwrap();
         let random = &mut Seeded::new(0);
-        let mut somebody = making::monster(kind, Rolled::new(kind, random), random);
+        let mut somebody = making::monster(kind, Rolled::new(kind, random), NOW, random);
         let hit_points = somebody.life.hit_points();
         somebody.life = Life::new(
             hit_points,
@@ -366,12 +367,13 @@ impl Game {
             0,
             Levels::one(Class::Warrior, 1),
         );
-        self.world.enter_player(somebody, Saved::default())
+        self.world
+            .enter_player(login("Somebody"), somebody, Saved::default())
     }
 
     fn new_shape(&mut self, position: i8, is_player: bool) -> CharacterId {
         let kind = self.world.monster_kinds().iter().next().unwrap().number;
-        let who = self.world.new_monster(kind, &mut self.random).unwrap();
+        let who = self.world.new_monster(kind, NOW, &mut self.random).unwrap();
         let position = Coded::from_number(position).known().unwrap();
         assert!(self.world.take_position(who, position));
         if is_player {
@@ -389,7 +391,7 @@ impl Game {
                 self.goes_on(reset);
             }
         }
-        self.world.enter(who, room).unwrap();
+        let _ = self.world.enter(who, room).unwrap();
     }
 
     fn goes_on(&mut self, going: Going) {
@@ -416,7 +418,7 @@ impl Game {
         match event {
             reset::Event::Begins(..) => unreachable!("it has a line of its own"),
             reset::Event::Made(who) => format!("made {}", kind(*who)),
-            reset::Event::Arrived(who) => {
+            reset::Event::Arrived(who, _) => {
                 let room = self.world.room_of(*who).unwrap();
                 format!("arrived {}", self.world.room(room).unwrap().number())
             }
@@ -442,7 +444,7 @@ impl Game {
             sweep::Event::Removes(item) => {
                 let number = self.world.item(item).unwrap().number();
                 self.note(format_args!("removes {number}"));
-                self.world.remove_item(item, Counting::Changes);
+                self.world.remove_item(item);
             }
             sweep::Event::Banishes(who) => {
                 self.note("log clean_one_room: Sending character to the void");
@@ -456,7 +458,7 @@ impl Game {
 
     /// `extract_char`.
     fn ends(&mut self, who: CharacterId) {
-        let things = Things::Go(Counting::Changes);
+        let things = Things::Go;
         let _ = self.world.extract_character(who, things).unwrap();
     }
 

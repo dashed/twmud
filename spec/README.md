@@ -7,6 +7,7 @@
 | `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
 | `character.spock` | The copies of one character: the save, the body in the world, and what each connection has read. Nothing the player owned is there twice or gone, and a changed password stays changed, whatever two connections, other players and gods do in between |
 | `logins.spock` | What a save has of a character and what the next login gives back: everything where it was, each list turned round, so that two logins change nothing, every spell as long, and what is worn or cast counted once. Proved for any number of items and spells; its tests drive both servers |
+| `counts.spock` | How many there are of each kind of thing, by which a zone decides whether it brings another: those in the world and those in the saves of players who are away, each once, whoever comes, leaves, is deleted, cannot pay or has a damaged save. Proved for any kinds, limits and numbers of things; eight models have the faults of the C++ server before patch 0143, and its tests drive both servers |
 | `position.spock` | From dead to mounted: what hit points make of a character's position, for any number of hit points. It is the first rule that is ported to Rust |
 | `calendar.spock` | The game's date, sun and moon: a server that runs has the ones that a server starting then works out, however often it was restarted, and the programs of monsters for midnight are given hour 24. Proved for the real lengths and any number of hours |
 | `command_table.spock` | Which command a word selects: the first that begins with it, proved for any table and any words |
@@ -24,6 +25,7 @@
 | `effects.spock` | How long effects last: each counts once from its beginning to its end, over saves, deaths and logins, and whatever ends one a second time does nothing. Proved for any number of effects |
 | `session.spock` | Which connection controls which body: a body has one controller, a connection has one body, and what an old connection still sends, or its end, changes nothing for whoever came after it. Proved for any number of connections and characters |
 | `life.spock` | Who lives, who has died, and what a death leaves: one corpse or another life, paid for once, with all that they had in it, whatever happens to them on the way. Proved for any number of people and things |
+| `fights.spock` | Who fights whom, who charges whom, and who has a turn in a round: nobody strikes who is dead, gone or elsewhere, nobody has two turns in a round, and each round ends, whoever begins, stops, dies or leaves on the way. Proved for any number of people |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
@@ -119,10 +121,11 @@ have five each: for the C++ server and for Rust, each with items and with charac
 followers and with riders, and one with a mistake. `flags.spock` and `effects.spock` have four each:
 for Rust, for the C++ server, and two with a mistake. `life.spock` has six: for the C++ server
 and for Rust, each with corpses and in the arena, for Rust with other things between a death and its
-end, and one with a mistake. `telling.spock` has three: for the C++ server, for Rust, and for one in
-which others read what is for one. `casting.spock` has five: the C++ server's `do_cast` and the one in
-Rust, each for a mortal and for a god, and one that never tells who casts that their book is gone.
-These need the driver programs from
+end, and one with a mistake. `fights.spock` has five: for the C++ server, and for Rust with fights,
+with steps that it must refuse, with charges, and with a mistake. `telling.spock` has three: for the
+C++ server, for Rust, and for one in which others read what is for one. `casting.spock` has five: the
+C++ server's `do_cast` and the one in Rust, each for a mortal and for a god, and one that never tells
+who casts that their book is gone. These need the driver programs from
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
 and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test
 spec/walk.spock` runs them.

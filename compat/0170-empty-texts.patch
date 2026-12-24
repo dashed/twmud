@@ -1,0 +1,159 @@
+Give an empty text of a file as a text, and not as nothing.
+
+fread_string returned NULL for one. A kind of monster or item without a
+name had NULL in the table of kinds then, and whoever asks every kind for
+its name read from there: the login, when somebody new types a name, which
+may not be that of a monster, `load`, `mpstat` and `opstat` with a name,
+and a program that loads an item by name. Each of them ended the server.
+So did an empty line between two shops, at the start, and every item made
+from a kind with an empty extra description. No file of the game has any
+of these. But room 5671 has no name, and gods saw "(null)" in its place.
+Since 0157 a name in a line of more than 4092 letters is empty as well:
+before, the server did not start with it.
+
+Of the 39 calls, 16 kept what they got and used it as a text, 7 made ""
+of NULL themselves, 12 give it to act(), which takes both, and 2 throw it
+away. The other 2 are the description and the name of an exit, where more
+than 20 places ask whether there is one: they call fread_string_or_null.
+
+The text at the end of a file was a constant, which ended the server when
+it was freed with its room. It is a copy now.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -443,8 +443,8 @@
+   struct extra_descr_data *i;
+ 
+   for (i = list; i; i = i->next)
+-    if (isname(word,i->keyword))
+-      return(i->description);
++    if (isname(word,i->keyword)) /* an empty one is none */
++      return(i->description && *i->description ? i->description : 0);
+ 
+   return(0);
+ }
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -5001,7 +5001,7 @@
+   char buf2[MAX_STRING_LENGTH];
+ 
+   sprintf(buf, "%5ld %4ld %-12s %s", rp->number, rnum,
+-	  sector_name(rp), (rp->name?rp->name:"Empty"));
++	  sector_name(rp), (rp->name && *rp->name?rp->name:"Empty"));
+   strcat(buf, " [");
+ 
+   sprintbit(rp->room_flags, room_bits, buf2);
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -86,6 +86,7 @@
+ void empty_char(struct char_data *ch);
+ void free_char(struct char_data *ch);
+ char *fread_string(FILE *fl);
++char *fread_string_or_null(FILE *fl);
+ extern int texts_cut;	/* how many were too long for fread_string */
+ void completely_cleanout_room(struct room_data* rp);
+ void cleanout_room(struct room_data* rp);
+diff --git a/src/db.utility.c b/src/db.utility.c
+--- a/src/db.utility.c
++++ b/src/db.utility.c
+@@ -66,7 +66,8 @@
+ int texts_cut = 0;
+ 
+ /* read and allocate space for a '~'-terminated string from a given file.
+-   What is longer than MAX_TEXT_LENGTH is cut after the last line that fits. */
++   What is longer than MAX_TEXT_LENGTH is cut after the last line that fits.
++   This is never NULL, and always memory that the caller may free. */
+ char *fread_string(FILE *fl)
+ {
+     char buf[MAX_TEXT_LENGTH + 4], tmp[MAX_STRING_LENGTH];
+@@ -80,7 +81,7 @@
+ 	if (!fgets(tmp, MAX_STRING_LENGTH, fl))		{
+ 	    perror("fread_str");
+ 	    log_msg("File read error.");
+-	    return("Empty");
++	    return(strdup("Empty"));
+ 	}
+     
+ 	/* + 2: a line that does not end the string gets "\r" and the
+@@ -113,14 +114,22 @@
+   
+     /* do the allocate boogie  */
+   
+-    if (strlen(buf) > 0)    {
+-	CREATE(rslt, char, strlen(buf) + 1);
+-	strcpy(rslt, buf);
+-    }  else
+-	rslt = 0;
++    CREATE(rslt, char, strlen(buf) + 1);
++    strcpy(rslt, buf);
+     return(rslt);
+ }
+ 
++/* the same for what there may be none of, like the name of a door: NULL
++   for an empty string */
++char *fread_string_or_null(FILE *fl)
++{
++    char *text = fread_string(fl);
++
++    if (!*text)
++	FREE(text);
++    return(text);
++}
++
+ 
+ /* log a syntax error while reading a mob/object */
+ void log_syntax(const char* file, int ident,
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -328,8 +328,8 @@
+ 
+     CREATE(rp->dir_option[dir], struct room_direction_data, 1);
+ 
+-    rp->dir_option[dir]->general_description = fread_string(fl);
+-    rp->dir_option[dir]->keyword = fread_string(fl);
++    rp->dir_option[dir]->general_description = fread_string_or_null(fl);
++    rp->dir_option[dir]->keyword = fread_string_or_null(fl);
+ 
+     ptr = fgets(buf, sizeof(buf), fl);
+     
+diff --git a/src/db.zonehelp.c b/src/db.zonehelp.c
+--- a/src/db.zonehelp.c
++++ b/src/db.zonehelp.c
+@@ -92,33 +92,19 @@
+   /***** String data *** */
+   
+   zoneh->name = fread_string(zoneh_f);
+-  if (!zoneh->name)
+-    zoneh->name=strdup("");
+   bc += strlen(zoneh->name);
+   fscanf(zoneh_f,"%i %i\n",&(zoneh->min_level),&(zoneh->max_level));
+   zoneh->creator = fread_string(zoneh_f);
+-  if (!zoneh->creator)
+-    zoneh->creator=strdup("");
+   bc += strlen(zoneh->creator);
+   zoneh->create_date = fread_string(zoneh_f);
+-  if (!zoneh->create_date)
+-    zoneh->create_date=strdup("");
+   bc += strlen(zoneh->create_date);
+   zoneh->update_date = fread_string(zoneh_f);
+-  if (!zoneh->update_date)
+-    zoneh->update_date=strdup("");
+   bc += strlen(zoneh->update_date);
+   zoneh->directions = fread_string(zoneh_f);
+-  if (!zoneh->directions)
+-    zoneh->directions=strdup("");
+   bc += strlen(zoneh->directions);
+   zoneh->description = fread_string(zoneh_f);
+-  if (!zoneh->description)
+-    zoneh->description=strdup("");
+   zoneh->update_info = fread_string(zoneh_f);
+   bc += strlen(zoneh->description);
+-  if (!zoneh->update_info)
+-    zoneh->update_info=strdup("");
+   bc += strlen(zoneh->update_info);
+ 
+ #if BYTE_COUNT

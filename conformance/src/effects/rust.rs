@@ -7,11 +7,10 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use game::calendar::UnixTime;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
-use game::effects::{Besides, EffectId, Effects, Kept, race};
+use game::effects::{Besides, EffectId, Effects, Kept};
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::slot::Slot;
@@ -20,7 +19,7 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
 use game::world::live::player::Player;
 use game::world::live::{
-    Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, Newcomer, Place, Things,
+    Causes, Character, CharacterId, EffectsMut, Energy, Item, Newcomer, OwnFlags, Place, Things,
     World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
@@ -29,13 +28,12 @@ use rules::abilities::CutAbilities;
 
 use super::{Listed, State, numbers};
 use crate::places::{Lowest, MONSTER, definitions};
+use crate::session::login;
+use crate::world::NOW;
 
 /// One in each of two zones, in the small world of [`definitions`].
 const HERE: RoomNumber = RoomNumber(1);
 const ELSEWHERE: RoomNumber = RoomNumber(1000);
-
-/// Any time: no effect waits for the clock.
-const NOW: UnixTime = UnixTime(1_750_000_000);
 
 /// The other one knows their spells, and is not much above this one, so that luck and the bonus say
 /// whether somebody shakes off their charm.
@@ -239,7 +237,7 @@ pub struct Left {
     who: Newcomer,
     worn: [Option<Item>; 19],
     own: Numbers,
-    own_flags: Flags,
+    own_flags: OwnFlags,
     pub effects: Vec<Kept>,
 }
 
@@ -250,8 +248,10 @@ pub fn world() -> World {
 
 /// Somebody to come into it.
 pub fn somebody(world: &mut World) -> Newcomer {
-    let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
-    let gone = world.extract_character(body, Things::Go(Counting::Changes));
+    let body = world
+        .new_monster(MONSTER, NOW, &mut Lowest)
+        .expect("a kind");
+    let gone = world.extract_character(body, Things::Go);
     let (body, _) = gone.expect("they have just come");
     body.into()
 }
@@ -261,12 +261,12 @@ impl Rust {
     pub fn new(numbers: Numbers, throws: Throws) -> Rust {
         let mut world = world();
         let new = Newcomer {
-            causes: Causes::new(numbers, Flags::default(), Effects::default()),
+            causes: Causes::new(numbers, OwnFlags::OfRace, Effects::default()),
             energy: Energy::new(200, 100),
             ..somebody(&mut world)
         };
-        let mut enter = |new| world.enter_player(new, Player::default());
-        let (who, other) = (enter(new.clone()), enter(new));
+        let mut enter = |name, new| world.enter_player(login(name), new, Player::default());
+        let (who, other) = (enter("Zorbane", new.clone()), enter("Melkorin", new));
         let mut new = Rust {
             world,
             who,
@@ -287,12 +287,11 @@ impl Rust {
     }
 
     /// They are somebody else now, who has these flags and nothing else.
-    /// A player has a race here.
-    fn begin_as(&mut self, own_flags: Flags, race: Option<i16>) {
+    fn begin_as(&mut self, race: i16, own_flags: OwnFlags) {
         assert_eq!(self.effects().list().len(), 0);
-        self.is_monster = race.is_none();
+        self.is_monster = own_flags != OwnFlags::OfRace;
         let mut left = self.leave();
-        left.who.traits.race = race.unwrap_or(0);
+        left.who.traits.race = race;
         left.own_flags = own_flags;
         self.enter(left, 0);
     }
@@ -303,14 +302,17 @@ impl Rust {
             let item = self.world.worn(self.who, slot)?;
             self.world.item(item).cloned()
         });
-        let things = Things::Go(Counting::Stays);
+        let things = Things::Go;
         let gone = self.world.extract_character(self.who, things);
         let (who, _) = gone.expect("they are there");
         let causes = who.causes();
         Left {
             worn,
             own: *causes.own(),
-            own_flags: causes.own_flags(),
+            own_flags: match self.is_monster {
+                true => OwnFlags::OfRecord(who.own_flags()),
+                false => OwnFlags::OfRace,
+            },
             effects: causes.effects().kept(),
             who: who.into(),
         }
@@ -320,7 +322,7 @@ impl Rust {
     pub fn enter(&mut self, left: Left, away: i64) {
         let mut effects = Effects::of_save(&left.effects);
         effects.was_away(away);
-        let newcomer = Newcomer {
+        let new = Newcomer {
             causes: Causes::new(left.own, left.own_flags, effects),
             ..left.who
         };
@@ -328,11 +330,11 @@ impl Rust {
         // are cut in the same way.
         let mut player = Player::default();
         player.rank.trust = self.is_monster.into();
-        self.who = self.world.enter_player(newcomer, player);
+        self.who = self.world.enter_player(login("Zorbane"), new, player);
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);
-                let item = self.world.add_item(item, Counting::Stays, place);
+                let item = self.world.add_item(item, place);
                 item.expect("it is free");
             }
         }
@@ -353,7 +355,8 @@ impl Rust {
 
     fn goes_to(&mut self, who: CharacterId, room: RoomNumber) {
         let room = self.world.find_room(room).expect("one of the two rooms");
-        self.world.enter(who, room).expect("both are there");
+        // What is read then is compared with telling.rs.
+        let _ = self.world.enter(who, room).expect("both are there");
     }
 
     /// Whether the other one is in the zone of this one.
@@ -399,7 +402,7 @@ impl Rust {
 
     /// The flags that something gives which goes away at some time, or that are their own.
     pub fn given(&self) -> Flags {
-        let own = self.character().causes().own_flags();
+        let own = self.character().own_flags();
         own.with_all(&self.changes())
     }
 
@@ -558,8 +561,8 @@ impl Rust {
         self.text.clear();
         self.log.clear();
         match step {
-            Step::Player(race) => self.begin_as(race::flags(*race), Some(*race)),
-            Step::Monster(own) => self.begin_as(*own, None),
+            Step::Player(race) => self.begin_as(*race, OwnFlags::OfRace),
+            Step::Monster(own) => self.begin_as(0, OwnFlags::OfRecord(*own)),
             Step::On(first, second) => {
                 let flags = Flags::affected(AffectFlags(*first))
                     .with(Flags::more(MoreAffectFlags(*second)));
@@ -587,13 +590,13 @@ impl Rust {
                     };
                 }
                 let place = Place::Worn(self.who, slot(*place));
-                let item = self.world.add_item(item, Counting::Changes, place);
+                let item = self.world.add_item(item, place);
                 item.expect("nothing is worn there");
             }
             Step::Take(place) => {
                 let item = self.world.worn(self.who, slot(*place));
                 let item = item.expect("something is worn there");
-                self.world.remove_item(item, Counting::Changes);
+                self.world.remove_item(item);
             }
             Step::Begin(cast) => self.begin(self.effect(*cast)),
             Step::Join(joining, cast) => {

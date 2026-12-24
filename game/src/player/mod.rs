@@ -8,12 +8,17 @@
 //! rules that cut a value, and the order in which effects and items come. A login turns both lists
 //! round, as in the C++ server.
 //!
+//! How many there are of a kind of item decides whether a zone makes more of it. The items of somebody
+//! who plays count in the world, and those in the save of somebody who does not count there:
+//! [`enter`] and [`leave`] see to it, and [`away`] is for what happens to a save meanwhile.
+//!
 //! Where a rule changed a value on the way, [`enter`] says so in an [`Adjustment`]. The server only
 //! wrote some of them into its log.
 
+pub mod away;
 mod enter;
 mod item;
 mod leave;
 
-pub use enter::{Adjustment, AnotherName, Entered, enter};
+pub use enter::{Adjustment, Entered, enter};
 pub use leave::{CannotSave, Departed, Saved, leave, save};

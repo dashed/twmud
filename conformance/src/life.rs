@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use game::class::{Class, Levels};
+use game::skills::Skill;
 use game::world::code::Coded;
 use game::world::flags::AffectFlags;
+use game::world::live::player::Rank;
 use game::world::live::{
-    CharacterId, Counting, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot,
-    Things, World,
+    CharacterId, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot, Things, World,
 };
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::Definitions;
@@ -18,9 +19,11 @@ use rules::position::Position;
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
 use crate::places::{Lowest, definitions_with, set_flags};
+use crate::session::login;
+use crate::world::NOW;
 
 /// Whoever goes has nothing in the server then: see `Step::Leave`.
-const WITH_ALL: Things = Things::Go(Counting::Changes);
+const WITH_ALL: Things = Things::Go;
 
 /// Somebody or something, by the order in which they came.
 pub type Who = usize;
@@ -184,6 +187,18 @@ pub struct Cpp {
 /// ARENA of structs.h.
 const ARENA: i64 = 1 << 15;
 const KILLER: usize = 0;
+
+/// What brings somebody down without a wound.
+#[derive(Clone, Copy, Debug)]
+pub enum Means {
+    /// The spell. Who has hit points lies stunned.
+    Paralysis,
+    /// Who has hit points sits, and is paralysed.
+    Bash,
+    /// Off a mount. Who has hit points sits.
+    Fall,
+}
+
 /// Of a warrior, and high enough to learn from all who come.
 const KILLER_LEVEL: u8 = 40;
 
@@ -288,10 +303,27 @@ impl Cpp {
         self.server.set(format_args!("be {who} max_hit {HEALTHY}"));
     }
 
-    /// The one who strikes casts the spell that paralyses on somebody, who does not save themselves.
-    pub fn paralyze(&mut self, who: usize) {
-        self.server.set(format_args!("choices{}", " 0".repeat(100)));
-        let request = format!("paralyze {KILLER} {}", who + 1);
+    /// The one who strikes brings somebody down, who does not save themselves.
+    pub fn bring_down(&mut self, who: usize, by: Means) {
+        let who = who + 1;
+        // The first draw is for the saving throw, and the second is above the 25 at which a bash
+        // fails anyway.
+        self.server
+            .set(format_args!("choices 0 99{}", " 0".repeat(100)));
+        let request = match by {
+            Means::Paralysis => format!("paralyze {KILLER} {who}"),
+            Means::Bash => {
+                let bash = Skill::Bash.number();
+                self.server
+                    .set(format_args!("be {KILLER} skill_{bash} 100"));
+                self.server.set(format_args!("be {KILLER} move 1000"));
+                format!("bash {KILLER} {who}")
+            }
+            Means::Fall => {
+                self.server.set(format_args!("mount {who} {KILLER}"));
+                format!("unseat {who}")
+            }
+        };
         self.now = self.server.does(request);
     }
 
@@ -319,6 +351,12 @@ impl Cpp {
             Some(i32::try_from(limit[1] - (*before)?).expect("a small gain"))
         };
         before.iter().enumerate().map(gain).collect()
+    }
+
+    /// The position in which others see them.
+    pub fn position(&self, who: usize) -> Option<Position> {
+        let one = self.now.seen.characters[who + 1].as_ref()?;
+        Coded::from_number(one.position.try_into().ok()?).known()
     }
 
     pub fn seen(&self) -> Seen {
@@ -371,7 +409,7 @@ impl Rust {
         let mut world = World::new(kinds().clone());
         let room = world.find_room(RoomNumber(1)).expect("a room");
         let killer = player(&mut world, 0, Levels::one(Class::Warrior, KILLER_LEVEL));
-        world.enter(killer, room).unwrap();
+        let _ = world.enter(killer, room).unwrap();
         Rust {
             room,
             world,
@@ -419,7 +457,7 @@ impl Rust {
                 let place = slot.map_or(Place::Carried(one), |slot| {
                     Place::Worn(one, Slot::from_number(slot).expect("a slot"))
                 });
-                let thing = self.world.add_item(thing, Counting::Changes, place);
+                let thing = self.world.add_item(thing, place);
                 self.things.push(thing.expect("a free place"));
                 (true, 0)
             }
@@ -432,7 +470,7 @@ impl Rust {
                     self.dies(who, death.unrewarded());
                     return (alive, 0);
                 }
-                let (death, rewards) = self.world.reward(death, self.killer, |_| false);
+                let (death, rewards) = self.world.reward(death, self.killer);
                 self.dies(who, death);
                 let learned = rewards.iter().filter_map(|reward| reward.learned);
                 (alive, learned.filter(|learned| learned.gained > 0).count())
@@ -481,11 +519,19 @@ impl Rust {
         }
     }
 
-    /// They are paralysed from now on, and lie stunned if their wounds have not put them lower.
-    pub fn paralyze(&mut self, who: Who) {
+    /// They lie stunned or sit, if their wounds have not put them lower.
+    pub fn bring_down(&mut self, who: Who, by: Means) {
         let who = self.people[who];
-        set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
-        self.world.stun(who);
+        match by {
+            Means::Paralysis | Means::Bash => {
+                set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
+            }
+            Means::Fall => (),
+        }
+        match by {
+            Means::Paralysis => self.world.stun(who),
+            Means::Bash | Means::Fall => self.world.take_position(who, Position::Sitting),
+        };
     }
 
     /// They have no hit points.
@@ -522,20 +568,21 @@ impl Rust {
     fn come(&mut self, new: Comes) {
         let kind = POSITIONS.iter().position(|it| *it == new.position);
         let kind = MonsterNumber(kind.expect("a kind for each position") as i32 + 1);
-        let monster = self.world.new_monster(kind, &mut Lowest).unwrap();
+        let monster = self.world.new_monster(kind, NOW, &mut Lowest).unwrap();
         let life = *self.world.character(monster).unwrap().life();
         assert_eq!((life.hit_points(), life.experience()), (HEALTHY, WORTH));
         let who = if self.next == Next::Arena {
             let gone = self.world.extract_character(monster, WITH_ALL);
             let (body, _) = gone.expect("they have just come");
-            self.world.enter_player(body.into(), Player::default())
+            self.world
+                .enter_player(login("Somebody"), body.into(), Player::default())
         } else {
             monster
         };
         if new.paralysed {
             set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
         }
-        self.world.enter(who, self.room).unwrap();
+        let _ = self.world.enter(who, self.room).unwrap();
         self.people.push(who);
     }
 
@@ -602,14 +649,34 @@ impl Rust {
 
 /// Somebody who plays, with the body of a monster.
 pub fn player(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
-    let body = world.new_monster(MonsterNumber(1), &mut Lowest).unwrap();
+    with_record(world, experience, levels, Player::default())
+}
+
+/// One of the gods, who plays as well.
+pub fn god(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
+    let rank = Rank {
+        trust: 1,
+        ..Rank::default()
+    };
+    let god = Player {
+        rank,
+        ..Player::default()
+    };
+    with_record(world, experience, levels, god)
+}
+
+fn with_record(world: &mut World, experience: i64, levels: Levels, player: Player) -> CharacterId {
+    let body = world
+        .new_monster(MonsterNumber(1), NOW, &mut Lowest)
+        .unwrap();
     let (body, _) = world.extract_character(body, WITH_ALL).unwrap();
     let standing = Coded::from(Position::Standing);
     world.enter_player(
+        login("Somebody"),
         Newcomer {
             life: Life::new(HEALTHY, standing, experience, levels),
             ..body.into()
         },
-        Player::default(),
+        player,
     )
 }

@@ -5,8 +5,9 @@ use super::editor::{Edited, Editor};
 use super::making::{self, BEHAVIOR, Choice, Classes, Race, STRENGTH, Scores};
 use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside, Room};
 use super::password::{Hash, Password, Salt};
+use super::player::{Found, Player, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
-use super::{Busy, Id, Newcomers, Pager, Reader, Sent, Sessions, Site, Stage};
+use super::{Busy, Id, Newcomers, Pager, Reader, Sent, Sessions, Site, Stage, decide};
 use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
 use crate::commands::without_space;
 use crate::random::Random;
@@ -58,8 +59,6 @@ pub(super) enum Asked {
 
 /// How often somebody can ask, and one more.
 const REQUESTS: u8 = 4;
-/// How many wrong passwords end it.
-const TRIES: u8 = 3;
 /// The most bytes of a password, of which `crypt` looks at eight.
 const LONGEST_PASSWORD: usize = 10;
 /// The most bytes of a description, with the ends of its lines.
@@ -134,8 +133,8 @@ pub(super) struct Step<'a, O, R> {
 impl<O: Outside, R: Random> Step<'_, O, R> {
     /// The next stage, or nothing if the connection ends.
     pub(super) fn line(&mut self, stage: Stage, line: &[u8]) -> Option<Stage> {
-        if let Stage::Describing(account, editor, pager) = stage {
-            return Some(self.describe(account, editor, pager, line));
+        if let Stage::Describing(player, editor, pager) = stage {
+            return Some(self.describe(player, editor, pager, line));
         }
         self.answer.echo.extend(ECHO_ON);
         let line = without_space(line);
@@ -160,38 +159,38 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             Stage::Class(sized) => Some(self.class(sized, line)),
             Stage::Behavior(classed) => Some(self.behavior(classed, line)),
             Stage::Approval(newcomer, asked) => self.approve(newcomer, asked),
-            Stage::News(account) => {
+            Stage::News(player) => {
                 self.answer.say(MENU);
-                if self.sessions.door.locked && account.trust == 0 {
+                if self.sessions.door.locked && player.account().trust == 0 {
                     self.answer.say(texts::LOCKED);
-                    return Some(Stage::Refused(Some(account.name)));
+                    return Some(Stage::Refused(Some(player.name().clone())));
                 }
-                Some(Stage::Menu(account))
+                Some(Stage::Menu(player))
             }
-            Stage::Menu(account) => self.menu(account, line),
-            Stage::ChangePassword(account) => {
-                Some(match self.choose_password(&account.name, line) {
-                    None => Stage::ChangePassword(account),
-                    Some(hash) => Stage::RetypeChange(account, hash),
+            Stage::Menu(player) => self.menu(player, line),
+            Stage::ChangePassword(player) => {
+                Some(match self.choose_password(player.name(), line) {
+                    None => Stage::ChangePassword(player),
+                    Some(hash) => Stage::RetypeChange(player, hash),
                 })
             }
-            Stage::RetypeChange(account, hash) => Some(self.change_password(account, hash, line)),
-            Stage::Deleting(account) => match first(line) {
+            Stage::RetypeChange(player, hash) => Some(self.change_password(player, hash, line)),
+            Stage::Deleting(player) => match first(line) {
                 b'y' => {
-                    self.outside.delete(&account);
+                    self.outside.delete(player.account());
                     None
                 }
                 b'n' => {
                     self.answer.say("Ok, you won't be deleted then.\n\r");
                     self.answer.say(MENU);
-                    Some(Stage::Menu(account))
+                    Some(Stage::Menu(player))
                 }
                 _ => {
                     self.answer.say(texts::YES_OR_NO);
-                    Some(Stage::Deleting(account))
+                    Some(Stage::Deleting(player))
                 }
             },
-            Stage::City(account) => self.city(account, line),
+            Stage::City(player) => self.city(player, line),
             Stage::Refused(_) => None,
             // The caller has these two, but a line cannot get lost here either.
             stage @ (Stage::Playing(..) | Stage::Describing(..)) => Some(stage),
@@ -217,28 +216,9 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
                 self.answer.say(texts::UNREADABLE);
                 Some(Stage::Refused(None))
             }
-            Load::Found(account)
-                if !self.sessions.door.passwords && account.password != Password::Missing =>
-            {
-                if in_use {
-                    self.close_others(&account.name);
-                }
-                self.let_in(account)
-            }
-            found if in_use => {
-                self.answer.say(texts::IN_USE);
-                self.answer.echo.extend(ECHO_OFF);
-                Some(Stage::TakeOver(match found {
-                    Load::Found(account) => Some(account),
-                    _ => None,
-                }))
-            }
-            Load::Found(account) if !self.sessions.door.passwords => self.let_in(account),
-            Load::Found(account) => {
-                self.answer.say("Password: ");
-                self.answer.echo.extend(ECHO_OFF);
-                Some(Stage::Password { account, wrong: 0 })
-            }
+            Load::Found(account) => self.known(account, in_use),
+            // Somebody is still making the character.
+            Load::Nobody if in_use => Some(self.ask_to_take_over(None)),
             Load::Nobody => {
                 let door = &self.sessions.door;
                 if door.locked || door.newcomers == Newcomers::Refused {
@@ -260,6 +240,29 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         }
     }
 
+    /// They have typed the name of a character that has a save.
+    fn known(&mut self, account: Account, in_use: bool) -> Option<Stage> {
+        let account = match Player::by_name(account, in_use, &self.sessions.door) {
+            Shown::Player(player) => {
+                self.close_others(player.name());
+                return self.let_in(player);
+            }
+            Shown::Stranger(account) => account,
+        };
+        if in_use {
+            return Some(self.ask_to_take_over(Some(account)));
+        }
+        self.answer.say("Password: ");
+        self.answer.echo.extend(ECHO_OFF);
+        Some(Stage::Password { account, wrong: 0 })
+    }
+
+    fn ask_to_take_over(&mut self, account: Option<Account>) -> Stage {
+        self.answer.say(texts::IN_USE);
+        self.answer.echo.extend(ECHO_OFF);
+        Stage::TakeOver(account)
+    }
+
     fn password(&mut self, account: Account, wrong: u8, line: &[u8]) -> Option<Stage> {
         if line.is_empty() {
             return None;
@@ -269,14 +272,14 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             self.answer.say(texts::NO_PASSWORD);
             return Some(Stage::Password { account, wrong });
         }
-        if account.password.is(|salt| self.outside.crypt(line, salt)) {
-            return self.let_in(account);
-        }
-        let wrong = wrong + 1;
-        if wrong >= TRIES {
+        let account = match Player::by_password(account, |salt| self.outside.crypt(line, salt)) {
+            Shown::Player(player) => return self.let_in(player),
+            Shown::Stranger(account) => account,
+        };
+        let Some(wrong) = decide::one_more_wrong(wrong) else {
             self.answer.say("Too many attempts.\n\r");
             return Some(Stage::Refused(Some(account.name)));
-        }
+        };
         self.answer.say("Wrong password.\n\rPassword: ");
         self.answer.echo.extend(ECHO_OFF);
         Some(Stage::Password { account, wrong })
@@ -299,27 +302,25 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             self.answer.say(texts::NO_PASSWORD);
             return None;
         }
-        if !account.password.is(|salt| self.outside.crypt(line, salt)) {
+        let shown = Player::by_password(account, |salt| self.outside.crypt(line, salt));
+        let Shown::Player(player) = shown else {
             return None;
-        }
-        self.close_others(&account.name);
-        self.let_in(account)
+        };
+        self.close_others(player.name());
+        self.let_in(player)
     }
 
-    /// The newest first, up to one that plays the character. There is none that could come in
-    /// among those that are left: they are asked for the password of a name that is in use.
+    /// Whoever uses this name gives way, the newest first.
     fn close_others(&mut self, name: &Name) {
         let users: Vec<Id> = self.sessions.users(name).collect();
-        for id in users {
-            let plays = self.sessions.controller(name) == Some(id);
-            if plays {
+        let player = self.sessions.controller(name);
+        let plays: Vec<bool> = users.iter().map(|id| player == Some(*id)).collect();
+        for id in users.into_iter().take(decide::how_many_end(&plays)) {
+            if player == Some(id) {
                 self.answer.say("Csocketed.\n\r");
             }
             self.sessions.leave(id, true, self.outside);
             self.answer.others.push(Sent::end(id, ""));
-            if plays {
-                break;
-            }
         }
     }
 
@@ -349,25 +350,29 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
     }
 
     /// To the body, if there is one in the world that nobody controls, or else to the news.
-    fn let_in(&mut self, account: Account) -> Option<Stage> {
-        if let Some(seat) = self.sessions.adrift.remove(&account.name) {
-            if self.outside.is_denied(&seat.body) {
-                self.answer.say(texts::DENIED);
-                self.sessions.adrift.insert(account.name, seat);
-                return None;
-            }
-            self.answer.echo.extend(ECHO_ON);
-            self.answer.say("Reconnecting.\n\r");
-            let back = self.outside.back(&seat.body, self.host);
-            self.answer.say(back.told);
-            self.last_host(back.host);
-            return Some(Stage::Playing(seat, Busy::default()));
+    fn let_in(&mut self, player: Player) -> Option<Stage> {
+        let adrift = self.sessions.adrift.has(player.name());
+        if adrift && self.outside.is_denied(player.name()) {
+            self.answer.say(texts::DENIED);
+            return None;
         }
+        let player = match self.sessions.adrift.back(player) {
+            Found::Seat(seat) => {
+                self.answer.echo.extend(ECHO_ON);
+                self.answer.say("Reconnecting.\n\r");
+                let back = self.outside.back(&seat, self.host);
+                self.answer.say(back.told);
+                self.last_host(back.host);
+                return Some(Stage::Playing(seat, Busy::default()));
+            }
+            Found::NoBody(player) => player,
+        };
+        let account = player.account();
         let is_god = account.trust > 0 && account.name.as_bytes() != b"Lansing";
         self.news(is_god, account.reader.colors);
         self.last_host(account.host.clone());
         self.answer.say(texts::PRESS_RETURN);
-        Some(Stage::News(account))
+        Some(Stage::News(player))
     }
 
     fn news(&mut self, is_god: bool, colors: bool) {
@@ -622,7 +627,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             self.outside.create(&newcomer, self.host);
             self.news(false, self.gmcp);
             self.answer.say(texts::PRESS_RETURN);
-            return Some(Stage::News(Account::new(newcomer.name, newcomer.hash)));
+            return Some(Stage::News(Player::who_made(newcomer)));
         };
         self.answer.say(texts::ATTENTION);
         self.answer
@@ -637,88 +642,90 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
 
     // ---- The menu ----
 
-    fn menu(&mut self, mut account: Account, line: &[u8]) -> Option<Stage> {
+    fn menu(&mut self, mut player: Player, line: &[u8]) -> Option<Stage> {
         match first(line) {
             b'0' => None,
             b'1' => {
+                let account = player.account();
                 let stays = account.room.is_one() && self.outside.is_room(account.room);
                 let room = if stays { account.room } else { account.home };
-                self.enter(&account, room)
+                self.enter(player, room)
             }
             b'2' => {
                 self.answer
                     .say("Enter a text you'd like others to see when they look at you.\n\r");
                 self.answer.say("Terminate with a '@'.\n\r");
-                if let Some(old) = account.description.take() {
+                if let Some(old) = player.description().take() {
                     self.answer.say("Old description :\n\r");
                     self.answer.say(old);
                 }
                 let editor = Editor::new(Vec::new(), LONGEST_DESCRIPTION);
-                Some(Stage::Describing(account, editor, None))
+                Some(Stage::Describing(player, editor, None))
             }
             b'3' => {
                 let story = &self.sessions.news.story;
                 self.answer.say(story);
-                Some(Stage::Menu(account))
+                Some(Stage::Menu(player))
             }
             b'4' => {
                 self.answer.say("Enter a new password: ");
                 self.answer.echo.extend(ECHO_OFF);
-                Some(Stage::ChangePassword(account))
+                Some(Stage::ChangePassword(player))
             }
-            b'5' if account.protected => {
+            b'5' if player.account().protected => {
                 self.answer.say(
                     "Your character is protected from deletion, please see a god to have this \
                      removed.\n\r",
                 );
                 self.answer.say(MENU);
-                Some(Stage::Menu(account))
+                Some(Stage::Menu(player))
             }
             b'5' => {
                 self.answer
                     .say("Do you really wish to delete your character and equipment?.\n\r");
-                Some(Stage::Deleting(account))
+                Some(Stage::Deleting(player))
             }
             b'6' => {
                 self.answer.say("Where would you like to enter?\n\r");
                 for (_, _, shown_above, text) in CITIES {
-                    if account.level > shown_above {
+                    if player.account().level > shown_above {
                         self.answer.say(text);
                     }
                 }
                 self.answer.say("Your choice? ");
-                Some(Stage::City(account))
+                Some(Stage::City(player))
             }
             _ => {
                 self.answer.say("Invalid option.\n\r");
                 self.answer.say(MENU);
-                Some(Stage::Menu(account))
+                Some(Stage::Menu(player))
             }
         }
     }
 
-    fn city(&mut self, account: Account, line: &[u8]) -> Option<Stage> {
+    fn city(&mut self, player: Player, line: &[u8]) -> Option<Stage> {
+        let account = player.account();
         let choice = first(line).wrapping_sub(b'1');
         let refusal = if ![Room::NOWHERE, Room::AUTO_SAVED].contains(&account.room) {
             "This choice is only valid when you have been auto-saved\n\r"
         } else {
             match CITIES.get(usize::from(choice)) {
                 Some((room, above, ..)) if account.level > *above => {
-                    return self.enter(&account, *room);
+                    return self.enter(player, *room);
                 }
                 Some(_) => "You aren't powerful enough for there.\n\r",
                 None => "That was an illegal choice.\n\r",
             }
         };
         self.answer.say(refusal);
-        Some(Stage::Menu(account))
+        Some(Stage::Menu(player))
     }
 
-    fn enter(&mut self, account: &Account, room: Room) -> Option<Stage> {
+    fn enter(&mut self, player: Player, room: Room) -> Option<Stage> {
         // Only what is in the save now comes in. But where they slept is known: after a quit or
         // rent in this connection it is nowhere, so that the time at the menu heals nothing.
-        let rested = account.room.is_one();
-        let Load::Found(account) = self.load(&account.name) else {
+        let rested = player.account().room.is_one();
+        let Load::Found(account) = self.load(player.name()) else {
             self.answer.say(texts::UNREADABLE);
             return None;
         };
@@ -731,8 +738,9 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             _ if account.trust != 0 => START_OF_GODS,
             _ => START,
         };
+        let (seat, arrival) = player.enters();
         let entry = Entry {
-            name: &account.name,
+            arrival,
             room,
             rested,
             host: self.host,
@@ -742,32 +750,29 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             return None;
         };
         self.answer.say(text);
-        Some(Stage::Playing(
-            self.sessions.new_seat(account.name),
-            Busy::default(),
-        ))
+        Some(Stage::Playing(seat, Busy::default()))
     }
 
-    fn change_password(&mut self, mut account: Account, hash: Hash, line: &[u8]) -> Stage {
+    fn change_password(&mut self, mut player: Player, hash: Hash, line: &[u8]) -> Stage {
         if !hash.is_of(|salt| self.outside.crypt(line, salt)) {
             self.no_match();
-            return Stage::ChangePassword(account);
+            return Stage::ChangePassword(player);
         }
         self.answer.echo.extend(ECHO_ON);
-        let done = self.outside.change(&account.name, Change::Password(&hash));
+        let done = self.outside.change(player.name(), Change::Password(&hash));
         self.answer.say(if done {
             "\n\rDone.\n\r"
         } else {
             "\n\rYour password could not be changed.\n\r"
         });
         self.answer.say(MENU);
-        account.password = Password::Hash(hash);
-        Stage::Menu(account)
+        player.has_changed_password(hash);
+        Stage::Menu(player)
     }
 
     fn describe(
         &mut self,
-        mut account: Account,
+        mut player: Player,
         mut editor: Editor,
         reading: Option<Pager>,
         line: &[u8],
@@ -776,22 +781,22 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             &mut editor,
             reading,
             line,
-            account.reader,
+            player.account().reader,
             self.answer,
             self.outside,
         );
         if let Written::On(reading) = written {
-            return Stage::Describing(account, editor, reading);
+            return Stage::Describing(player, editor, reading);
         }
         let text = editor.into_text();
         let change = Change::Description(&text);
-        if !self.outside.change(&account.name, change) {
+        if !self.outside.change(player.name(), change) {
             self.answer
                 .say("Your description could not be changed.\n\r");
         }
         self.answer.say(MENU);
-        account.description = Some(text);
-        Stage::Menu(account)
+        *player.description() = Some(text);
+        Stage::Menu(player)
     }
 }
 

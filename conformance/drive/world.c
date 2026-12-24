@@ -26,6 +26,7 @@
 
 #include "handler.h"
 #include "mobprog2.h"
+#include "multiclass.h"
 #include "db.random.h"
 #include "varfunc.h"
 #include "proto.h"
@@ -48,6 +49,14 @@ long random(void) __THROW
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
     drawn++;
     return (long)((z ^ (z >> 31)) >> 33);
+}
+
+/* Monsters are born then. NOW in conformance/src/world.rs. */
+time_t time(time_t *out) __THROW
+{
+    if (out)
+        *out = 1750000000;
+    return 1750000000;
 }
 
 /* init_mm (xrand.c) starts the other generator from the clock. */
@@ -293,6 +302,16 @@ static void print_found(void)
     }
 }
 
+/* Those that HasClass says yes to, as bits. */
+static long classes(struct char_data *ch)
+{
+    long bits = 0;
+
+    for (int i = 0; i <= MAX_LEVEL_IND; i++)
+        if (HasClass(ch, 1 << i)) bits |= 1 << i;
+    return bits;
+}
+
 static void print_monster(const char *what, struct char_data *mob)
 {
     struct char_data *rest, *fresh;
@@ -319,8 +338,10 @@ static void print_monster(const char *what, struct char_data *mob)
     N(mob, player.level[WARRIOR_LEVEL_IND]);
     N(mob, player.maxlevel);
     N(mob, player.minlevel);
+    N(mob, player.time.birth);
     N(mob, player.sex);
     N(mob, player.clss);
+    number_of("HasClass", classes(mob));
     N(mob, player.weight);
     N(mob, player.height);
     N(mob, race);
@@ -366,7 +387,7 @@ static void print_monster(const char *what, struct char_data *mob)
     rest->player.sex = 0;
     rest->player.clss = 0;
     rest->player.weight = rest->player.height = 0;
-    rest->player.time = fresh->player.time; /* born and here since this moment */
+    rest->player.time = fresh->player.time; /* here since this moment */
     rest->nr = 0;
     rest->specials.mob_act = rest->specials.flags = 0;
     rest->specials.affected_by[0] = rest->specials.affected_by[1] = 0;
@@ -433,6 +454,8 @@ static void print_item(const char *what, struct obj_data *obj)
     memset(&rest, 0, sizeof(rest));
     memcpy(&rest, obj, sizeof(rest));
     rest.name = rest.short_description = rest.description = rest.action_description = 0;
+    /* It counts as what it is. */
+    if (rest.counted == rest.item_number) rest.counted = -1;
     rest.item_number = -1;
     memcpy(&rest.obj_flags, &fresh.obj_flags, sizeof(rest.obj_flags));
     memcpy(rest.affected, fresh.affected, sizeof(rest.affected));
@@ -590,10 +613,11 @@ struct obj_data *get_obj(char *name);
 /* A history has a step on each line:
  *
  *   monster N            make_mobile
- *   item N [saved]       make_object; `saved`: out of a save, where it counted all the time
+ *   item N               make_object
  *   coins                create_money, an item that no file describes
  *   player               somebody without a line, as the server has them who lost it
- *   gone N, used N [saved]   extract_char, extract_obj: of those who are there, the oldest is 0
+ *   gone N, used N       extract_char, extract_obj: of those who are there, the oldest is 0
+ *   into N M             obj_to_obj: item N into item M, if M is not in N
  *   look                 who is found, the counts, and how many walks are under way
  *   seek                 get_obj, which finds an item by its name
  *   program              the program of the first kind of monster, for the oldest of them
@@ -638,25 +662,58 @@ static void print_who(const char *what, const void *there)
         printf("%d\n", i);
 }
 
-static void goes(int which, int is_character, int counts)
+/* The number that somebody came with, or -1 if nobody is there. */
+static int pick(int which, int is_character)
 {
     int i, there = 0;
 
     for (i = 0; i < all_who_came; i++)
         there += came[i].is_here && came[i].is_character == is_character;
     if (!there)
-        return;
+        return -1;
     which %= there;
     for (i = 0; !came[i].is_here || came[i].is_character != is_character || which--; i++)
         ;
+    return i;
+}
+
+static int holds(struct obj_data *outer, struct obj_data *obj)
+{
+    for (; obj; obj = obj->in_obj)
+        if (obj == outer) return 1;
+    return 0;
+}
+
+static void into(int which, int other)
+{
+    int i = pick(which, 0), j = pick(other, 0);
+    struct obj_data *obj, *bag;
+
+    if (i < 0 || j < 0) return;
+    obj = (struct obj_data *)came[i].what;
+    bag = (struct obj_data *)came[j].what;
+    if (holds(obj, bag)) return;
+    if (obj->in_obj) obj_from_obj(obj);
+    obj_to_obj(obj, bag);
+    printf("%d is in %d\n", i, j);
+}
+
+static void goes(int which, int is_character)
+{
+    int i = pick(which, is_character), j;
+
+    if (i < 0)
+        return;
     printf("goes %d\n", i);
+    for (j = 0; !is_character && j < all_who_came; j++)
+        if (came[j].is_here && !came[j].is_character &&
+            holds((struct obj_data *)came[i].what, (struct obj_data *)came[j].what))
+            came[j].is_here = 0;
     came[i].is_here = 0;
-    count_objects = counts;
     if (is_character)
         extract_char((struct char_data *)came[i].what);
     else
         extract_obj((struct obj_data *)came[i].what);
-    count_objects = TRUE;
 }
 
 /* All are in this room, for as long as it takes. */
@@ -750,7 +807,7 @@ static enum so do_steps(void)
     while (step_at < steps) {
         const char *step = script[step_at++];
         const char *rest = strchr(step, ' ');
-        int number = rest ? atoi(rest) : 0, counts = !strstr(step, "saved");
+        int number = rest ? atoi(rest) : 0;
 
         fflush(stdout); /* for when it crashes */
         if (!strcmp(step, "turn"))
@@ -761,11 +818,9 @@ static enum so do_steps(void)
             return LEAVE;
         if (!strncmp(step, "monster", 7))
             arrives(make_mobile(number, VIRTUAL), 1);
-        else if (!strncmp(step, "item", 4)) {
-            count_objects = counts;
+        else if (!strncmp(step, "item", 4))
             arrives(make_object(number, VIRTUAL), 0);
-            count_objects = TRUE;
-        } else if (!strcmp(step, "coins"))
+        else if (!strcmp(step, "coins"))
             arrives(create_money(7), 0);
         else if (!strcmp(step, "player")) {
             struct char_data *ch;
@@ -775,9 +830,13 @@ static enum so do_steps(void)
             array_insert(&character_list, ch);
             arrives(ch, 1);
         } else if (!strncmp(step, "gone", 4))
-            goes(number, 1, TRUE);
-        else if (!strncmp(step, "used", 4))
-            goes(number, 0, counts);
+            goes(number, 1);
+        else if (!strncmp(step, "into", 4)) {
+            int which = 0, other = 0;
+            sscanf(step, "into %d %d", &which, &other);
+            into(which, other);
+        } else if (!strncmp(step, "used", 4))
+            goes(number, 0);
         else if (!strcmp(step, "look"))
             look();
         else if (!strcmp(step, "seek")) {

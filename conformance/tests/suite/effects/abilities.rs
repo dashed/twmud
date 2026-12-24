@@ -7,12 +7,14 @@ use std::ops::RangeInclusive;
 use conformance::effects::rust::{somebody, world};
 use conformance::effects::{Server, counted, read_counted};
 use conformance::places::{Lowest, MONSTER};
+use conformance::session::login;
+use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
+use game::world::live::Things;
 use game::world::live::player::Player;
-use game::world::live::{Counting, Things};
 use rules::abilities::{CutAbilities, Limit};
 
 use super::steps::program;
@@ -93,8 +95,10 @@ fn the_world_cuts_by_who_it_is() {
             let mut player = Player::default();
             player.rank.trust = i8::from(kind != 0);
             let who = match kind {
-                2 => world.new_monster(MONSTER, &mut Lowest).expect("a kind"),
-                _ => world.enter_player(new, player),
+                2 => world
+                    .new_monster(MONSTER, NOW, &mut Lowest)
+                    .expect("a kind"),
+                _ => world.enter_player(login("Zorbane"), new, player),
             };
             for on in 1..=6 {
                 world.effects_mut(who).unwrap().begin(Effect {
@@ -117,9 +121,7 @@ fn the_world_cuts_by_who_it_is() {
             let cut = CutAbilities::of(&world.numbers_of(who).unwrap(), limit);
             assert_eq!(world.abilities_of(who), Some(cut), "{kind} {race}");
             assert_eq!(cut.wisdom() == 25, kind != 0, "{kind} {race}");
-            let _ = world
-                .extract_character(who, Things::Go(Counting::Changes))
-                .unwrap();
+            let _ = world.extract_character(who, Things::Go).unwrap();
         }
     }
 }

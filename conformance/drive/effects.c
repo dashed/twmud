@@ -374,11 +374,11 @@ static void save_and_read(bool login)
         array_delete(&character_list, hero);
         char_from_room(hero);
         again->in_room = NOWHERE;
+        for (int i = 0; i < MAX_WEAR; i++)
+            if (worn[i]) raw_equip(again, worn[i], i);
         char_to_room(again, HERE);
         again->desc = &connection;
         hero = connection.character = again;
-        for (int i = 0; i < MAX_WEAR; i++)
-            if (worn[i]) raw_equip(hero, worn[i], i);
     }
     fclose(file);
 }

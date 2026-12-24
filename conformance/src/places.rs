@@ -10,14 +10,17 @@ use std::sync::OnceLock;
 
 use game::effects::change::Flags;
 use game::random::Random;
-use game::world::code::Coded;
+use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, RoomFlags};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
-use game::world::live::{CharacterId, Counting, ItemId, RoomId, Things};
+use game::world::live::{CharacterId, ItemId, RoomId, Things};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
-use game::world::template::{self, Definitions, Files};
+use game::world::template::{self, Definitions, Effect, Files};
 use serde_json::Value;
+
+use crate::session::login;
+use crate::world::NOW;
 
 // structs.h
 pub const LIGHT: i64 = 1; // ITEM_LIGHT
@@ -46,7 +49,10 @@ pub enum Place {
 /// What the driver is asked for; the head of `drive/places.c` says which function does it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    Character { monster: bool, room: Option<usize> },
+    Character {
+        monster: bool,
+        room: Option<usize>,
+    },
     Item(Item, Place),
     Flags(usize, i64),
     Go(usize, Option<usize>),
@@ -55,6 +61,8 @@ pub enum Step {
     Used(usize),
     Dissolve(usize),
     Drop(usize, usize),
+    /// A monster. The corpse is the next item.
+    Dies(usize),
     Gone(usize),
     Follow(usize, usize),
     Stop(usize),
@@ -109,6 +117,7 @@ impl fmt::Display for Step {
             Step::Used(what) => write!(f, "used {what}"),
             Step::Dissolve(what) => write!(f, "dissolve {what}"),
             Step::Drop(who, room) => write!(f, "drop {who} {room}"),
+            Step::Dies(who) => write!(f, "dies {who}"),
             Step::Gone(who) => write!(f, "gone {who}"),
             Step::Follow(who, leader) => write!(f, "follow {who} {leader}"),
             Step::Stop(who) => write!(f, "stop {who}"),
@@ -235,19 +244,27 @@ impl ItemSeen {
         let [place] = places[..] else {
             panic!("in {places:?}: {item}");
         };
-        let mut effects = pairs(&item["effects"]);
-        while effects.last() == Some(&(0, 0)) {
-            effects.pop();
-        }
         ItemSeen {
             place,
             around: one(&item["around"]),
             items: numbers(&item["items"]),
             own_weight: item["own_weight"].as_i64().unwrap(),
             weight: item["weight"].as_i64().unwrap(),
-            effects,
+            effects: without_the_last_empty(pairs(&item["effects"])),
         }
     }
+}
+
+pub(crate) fn effects_of(effects: &[Effect]) -> Vec<(i64, i64)> {
+    without_the_last_empty(effects.iter().map(|e| (e.on.into(), e.by)).collect())
+}
+
+/// An item has room for five.
+pub(crate) fn without_the_last_empty(mut effects: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    while effects.last() == Some(&(0, 0)) {
+        effects.pop();
+    }
+    effects
 }
 
 fn array(value: &Value) -> &[Value] {
@@ -456,6 +473,14 @@ pub(crate) fn set_flags(world: &mut World, who: CharacterId, flags: AffectFlags)
     effects.set(Flags::affected(flags));
 }
 
+/// The item has these effects from its first place on.
+pub(crate) fn give(item: &mut live::Item, effects: &[(i64, i64)]) {
+    for (new, (on, by)) in item.effects.iter_mut().zip(effects) {
+        let on = i16::try_from(*on).unwrap();
+        *new = Effect { on, by: *by };
+    }
+}
+
 impl Ours {
     pub fn begin(rooms: &[(bool, bool)]) -> Ours {
         let mut world = World::new(definitions().clone());
@@ -500,15 +525,17 @@ impl Ours {
         let who = |who: usize| self.characters[&who];
         match *step {
             Step::Character { monster, room } => {
-                let mut new = self.world.new_monster(MONSTER, &mut Lowest).unwrap();
+                let mut new = self.world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
                 if !monster {
-                    let things = Things::Go(Counting::Changes);
+                    let things = Things::Go;
                     let (body, _) = self.world.extract_character(new, things).unwrap();
-                    new = self.world.enter_player(body.into(), Player::default());
+                    new = self
+                        .world
+                        .enter_player(login("Zorbane"), body.into(), Player::default());
                 }
                 set_flags(&mut self.world, new, AffectFlags::default());
                 if let Some(room) = room {
-                    self.world.enter(new, self.rooms[room].0).unwrap();
+                    let _ = self.world.enter(new, self.rooms[room].0).unwrap();
                 }
                 self.characters.insert(self.came.0, new);
                 self.came.0 += 1;
@@ -518,7 +545,8 @@ impl Ours {
                 new.weight = i32::try_from(item.weight).unwrap();
                 new.kind = Coded::from_number(i8::try_from(item.kind).unwrap());
                 new.values[2] = i32::try_from(item.burns).unwrap();
-                let new = (self.world).add_item(new, Counting::Changes, self.place(place));
+                give(&mut new, &item.effects);
+                let new = (self.world).add_item(new, self.place(place));
                 let new = new.map_err(Refused::Put)?;
                 self.items.insert(self.came.1, new);
                 self.came.1 += 1;
@@ -531,7 +559,7 @@ impl Ours {
                 let one = who(one);
                 let before = self.world.room_of(one);
                 let left = match room {
-                    Some(room) => self.world.enter(one, self.rooms[room].0).unwrap(),
+                    Some(room) => self.world.enter(one, self.rooms[room].0).unwrap().from,
                     None => self.world.leave(one),
                 };
                 assert_eq!(left, before);
@@ -564,26 +592,25 @@ impl Ours {
                 self.used(what);
             }
             Step::Drop(one, room) => {
-                let one = who(one);
-                let worn = Slot::ALL
-                    .into_iter()
-                    .filter_map(|slot| self.world.worn(one, slot));
-                let carried = self.world.items_in(live::Place::Carried(one));
-                let all: Vec<_> = worn.chain(carried).collect();
-                for item in all {
+                for item in self.world.belongings(who(one)) {
                     let floor = live::Place::Room(self.rooms[room].0);
                     self.world.put(item, floor).map_err(Refused::Put)?;
                 }
             }
+            Step::Dies(one) => {
+                let around = self.world.room_of(who(one)).expect("a room to die in");
+                let mut corpse = live::Item::new(ItemNumber::NONE);
+                corpse.kind = ItemKind::Container.into();
+                let around = live::Place::Room(around);
+                let corpse = self.world.add_item(corpse, around);
+                let corpse = corpse.map_err(Refused::Put)?;
+                self.items.insert(self.came.1, corpse);
+                self.came.1 += 1;
+                self.gone(one, Things::To(live::Place::Inside(corpse)));
+            }
             Step::Gone(one) => {
-                let things = Things::Go(Counting::Changes);
-                let (_, left) = self.world.extract_character(who(one), things).unwrap();
-                self.characters.remove(&one);
+                self.gone(one, Things::Go);
                 self.forget_what_is_gone();
-                for follower in left.followers {
-                    assert_eq!(self.world.leader(follower), None);
-                }
-                assert_eq!(left.rider.and_then(|rider| self.world.mount(rider)), None);
             }
             Step::Follow(one, leader) => {
                 let (one, leader) = (who(one), who(leader));
@@ -603,9 +630,19 @@ impl Ours {
         Ok(())
     }
 
+    /// Somebody is gone, and nobody follows or rides them any more.
+    fn gone(&mut self, one: usize, things: Things) {
+        let who = self.characters.remove(&one).unwrap();
+        let (_, left) = self.world.extract_character(who, things).unwrap();
+        for follower in left.followers {
+            assert_eq!(self.world.leader(follower), None);
+        }
+        assert_eq!(left.rider.and_then(|rider| self.world.mount(rider)), None);
+    }
+
     /// The item is gone, and all that is in it.
     fn used(&mut self, what: ItemId) {
-        self.world.remove_item(what, Counting::Changes).unwrap();
+        self.world.remove_item(what).unwrap();
         self.forget_what_is_gone();
     }
 
@@ -615,7 +652,7 @@ impl Ours {
     }
 
     /// All there is, but for what the places have nothing to do with: armor, hitroll and position
-    /// are 0, and items have no effects.
+    /// are 0.
     pub fn seen(&self) -> Seen {
         let world = &self.world;
         assert_eq!(world.check(), Vec::<String>::new());
@@ -672,7 +709,7 @@ impl Ours {
                 items: items(live::Place::Inside(id)),
                 own_weight: world.item(id).unwrap().weight.into(),
                 weight: world.weight(id).into(),
-                effects: Vec::new(),
+                effects: effects_of(&world.item(id).unwrap().effects),
             };
             (name, seen)
         });

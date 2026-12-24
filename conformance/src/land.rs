@@ -5,14 +5,16 @@ use game::find::unseen::Bodies;
 use game::sight::{Rank, View};
 use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, RoomFlags};
 use game::world::live::player::Player;
-use game::world::live::{self, CharacterId, Counting, Item, ItemId, Newcomer, RoomId, Slot};
+use game::world::live::{self, CharacterId, Item, ItemId, Newcomer, RoomId, Slot};
 use game::world::live::{Things, World};
 use game::world::number::{ItemNumber, MonsterNumber};
 use game::world::text::Text;
 
 use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH};
-use crate::places::{Lowest, Place, definitions_with, set_flags};
+use crate::places::{Lowest, Place, definitions_with, give, set_flags};
+use crate::session::login;
+use crate::world::NOW;
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
 
@@ -62,6 +64,8 @@ pub struct Thing {
     /// The words that mean it.
     pub words: Text,
     pub name: Text,
+    /// What it gives to who wears it, up to five times: which `APPLY_`, and how much or which flags.
+    pub effects: Vec<(i64, i64)>,
 }
 
 /// As a driver has it.
@@ -108,6 +112,9 @@ impl Land {
             let (words, name) = (hex(item.words.as_bytes()), hex(item.name.as_bytes()));
             let flags = i64::from(item.invisible) * ITEM_INVISIBLE;
             ask(format!("item {flags} {words} {name}"));
+            for (on, by) in &item.effects {
+                ask(format!("gives {n} {on} {by}"));
+            }
             ask(format!("put {n} {}", item.place));
         }
         requests
@@ -162,21 +169,23 @@ impl<'a> Ours<'a> {
     fn enter_character(&mut self, is: &Character) {
         let world = &mut self.world;
         let kind = MonsterNumber(self.characters.len() as i32 + 1);
-        let mut id = world.new_monster(kind, &mut Lowest).unwrap();
+        let mut id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
         if is.body & ACT_ISNPC == 0 {
-            let things = Things::Go(Counting::Changes);
+            let things = Things::Go;
             let (body, _) = world.extract_character(id, things).unwrap();
             let mut player = Newcomer::from(body);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
-            id = world.enter_player(player, Player::default());
+            id = world.enter_player(login("Zorbane"), player, Player::default());
         }
         let about = world.about_mut(id).unwrap();
         about.name = is.words.clone();
         about.short_description = is.name.clone();
-        set_flags(world, id, AffectFlags(is.affected.cast_unsigned()));
+        set_flags(world, id, AffectFlags::default());
         if let Some(room) = is.room {
-            world.enter(id, self.rooms[room]).unwrap();
+            // Nobody has a flag yet, so nothing comes of it.
+            let _ = world.enter(id, self.rooms[room]).unwrap();
         }
+        set_flags(world, id, AffectFlags(is.affected.cast_unsigned()));
         self.characters.push(id);
     }
 
@@ -187,8 +196,9 @@ impl<'a> Ours<'a> {
         if thing.invisible {
             item.flags = ItemFlags::INVISIBLE;
         }
+        give(&mut item, &thing.effects);
         let place = self.place(thing.place);
-        let id = self.world.add_item(item, Counting::Changes, place);
+        let id = self.world.add_item(item, place);
         self.items.push(id.unwrap());
     }
 

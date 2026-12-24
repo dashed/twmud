@@ -3,6 +3,7 @@
 
 use super::making::{Classes, Race, Scores};
 use super::password::{Hash, Password, Salt};
+use super::player::{Arrival, Seat};
 use crate::calendar::UnixTime;
 
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
@@ -170,9 +171,9 @@ pub enum Change<'a> {
 }
 
 /// How somebody comes into the world.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct Entry<'a> {
-    pub name: &'a Name,
+    pub arrival: Arrival,
     pub room: Room,
     /// They have rented a room, and heal for the time that they were away.
     pub rested: bool,
@@ -236,7 +237,7 @@ pub trait Outside {
     fn is_denied(&mut self, body: &Name) -> bool;
     /// Nobody controls this body now. The world saves it and tells the others: that it has lost
     /// its link, or that somebody takes it over.
-    fn lost_link(&mut self, body: &Name, taken_over: bool);
+    fn lost_link(&mut self, seat: &Seat, taken_over: bool);
     /// Somebody from this host controls it again.
-    fn back(&mut self, body: &Name, host: &[u8]) -> Back;
+    fn back(&mut self, seat: &Seat, host: &[u8]) -> Back;
 }

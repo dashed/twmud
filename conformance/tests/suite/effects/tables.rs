@@ -2,12 +2,14 @@
 //! (`drive/effects.c`).
 
 use conformance::effects::Server;
-use conformance::effects::rust::{Step, Worn};
+use conformance::effects::rust::{Step, Worn, somebody, world};
+use conformance::session::login;
 use game::effects::change::{Change, Flags};
+use game::effects::numbers::Numbers;
 use game::effects::{Besides, Effects, race, texts, worn};
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, MoreAffectFlags};
-use game::world::live::Item;
+use game::world::live::{Causes, Item, Newcomer, OwnFlags, Player, Things};
 use game::world::number::ItemNumber;
 
 use super::steps::program;
@@ -27,6 +29,31 @@ fn each_race_has_its_flags() {
         some += usize::from(race::flags(race) != Flags::default());
     }
     assert_eq!(some, 19);
+}
+
+/// The race alone says which flags a player has of their own, also when it is another one by now. A
+/// monster has those of its record, whatever its race is.
+#[test]
+fn own_flags_follow_the_race_of_a_player() {
+    let mut world = world();
+    let of_record = Flags::affected(AffectFlags::SNEAK);
+    for own_flags in [OwnFlags::OfRace, OwnFlags::OfRecord(of_record)] {
+        let mut who = Newcomer {
+            causes: Causes::new(Numbers::default(), own_flags, Effects::default()),
+            ..somebody(&mut world)
+        };
+        for race in -1..=127 {
+            who.traits.race = race;
+            let id = world.enter_player(login("Somebody"), who, Player::default());
+            let flags = match own_flags {
+                OwnFlags::OfRace => race::flags(race),
+                OwnFlags::OfRecord(flags) => flags,
+            };
+            assert_eq!(world.flags_of(id), Some(flags), "{race}");
+            let things = Things::Go;
+            who = world.extract_character(id, things).unwrap().0.into();
+        }
+    }
 }
 
 #[test]

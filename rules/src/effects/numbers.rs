@@ -22,8 +22,8 @@ pub struct Numbers {
     pub charisma: i8,
     /// By its number, which may be one without a name.
     pub sex: i8,
-    /// In seconds since 1970.
-    pub birth: i64,
+    /// When they were born, in seconds since 1970.
+    pub born: i64,
     pub weight: i32,
     pub height: i32,
     /// What is added to what level and abilities give: `max_mana` and `max_move`.
@@ -138,7 +138,7 @@ impl Numbers {
                     neither => neither,
                 }
             }
-            On::Age => self.birth = self.birth.wrapping_sub(by.wrapping_mul(YEAR)),
+            On::Age => self.born = self.born.wrapping_sub(by.wrapping_mul(YEAR)),
             On::Weight => self.weight = self.weight.wrapping_add(long),
             On::Height => self.height = self.height.wrapping_add(long),
             On::MostMana => self.more_mana = self.more_mana.wrapping_add(word),

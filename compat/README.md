@@ -25,6 +25,11 @@ committed; with the patches applied some of them move by a few lines.
   compiler does not check their formats; the lines above were found by
   compiling with `__attribute__((format(printf, ...)))` added to them.
   `mlog`, that of programs, is declared so since patch 0146.
+- **After a start, what is in saves does not count.** The server only counts
+  the items of its zones then, and those of a player from their next login on.
+  So a zone can bring a limited item that somebody who is away has too. The
+  option `-p` reads every save at the start to count them, and `tw` does not
+  use it: the zones would lack what somebody has who may never come back.
 - **`stat` on a missile weapon loses its header.** For `ITEM_FIREWEAPON`,
   `act.wizard.c:2567` writes with `sprintf(buf, ...)` where every other item
   type appends, so a god's `stat` of a bow shows only its four values, without
@@ -39,6 +44,15 @@ committed; with the patches applied some of them move by a few lines.
   `int`, so the last room is 0. It is left for the port of the commands of
   gods: once it works, rooms really go, and whatever else points to one has to
   be looked at first.
+- **`beg` takes a number from the social before it.** Social 178 in
+  `lib/actions` lacks its third number, the lowest position in which it can be
+  done to somebody. `boot_social_messages` (`act.social.c:99`) does not look
+  whether there was one, and keeps that of the social before, 176, which is 0.
+  So anybody can be begged for money, also while they sleep, as with 159 other
+  socials, and a player notices nothing. But whoever changes 176, or puts
+  another social between the two, changes `beg`. A number in the file would
+  mend it, and `lib/` stays as it was found. The Rust server reads the same,
+  and has a note about it (`Oddity::PositionOfTheLast`).
 - **`GCMD_WIZSET`** (`structs.h:942`) is `(1 << 31)`, a negative `int`. In the
   64-bit `cmdset` it sets bits 31 to 63, and `HAS_GCMD` tests the same
   sign-extended value. Saves keep 32 bits, which still hold bit 31, and no

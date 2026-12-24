@@ -20,6 +20,8 @@ use game::world::text::Text;
 
 use crate::{cover, reaches, spock_test};
 
+mod socials;
+
 const STANDING: i64 = 8;
 const SLEEPING: i64 = 4;
 
@@ -46,6 +48,7 @@ fn thing(words: &str, name: &str) -> Thing {
         invisible: false,
         words: words.into(),
         name: name.into(),
+        effects: Vec::new(),
     }
 }
 
@@ -301,6 +304,7 @@ fn some_scene(g: &mut Source) -> Scene {
         connections,
         writing,
         watching,
+        mounts: Vec::new(),
     }
 }
 
@@ -537,6 +541,8 @@ fn nobody_reads_too_much(scene: &Scene, ours: &Ours, act: &Act, events: &[Event]
         );
     }
 }
+
+mod magic;
 
 // ---- The model -----------------------------------------------------------------------------
 

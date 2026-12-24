@@ -8,10 +8,13 @@ use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
 use crate::effects::cuts::{self, Dispelled};
 use crate::effects::lasting::{Caster, Effect, Joining, Over};
-use crate::effects::numbers::Numbers;
+use crate::effects::numbers::{Numbers, skill};
+use crate::effects::race;
 use crate::effects::worn::worn;
 use crate::effects::{Besides, EffectId, Effects};
+use crate::skills::Skill;
 use crate::slot::Slot;
+use crate::world::flags::AffectFlags;
 
 /// What somebody has of their own, and what they are under. What they wear is in the
 /// [`World`](super::World).
@@ -33,13 +36,24 @@ use crate::slot::Slot;
 #[derive(Clone, Debug)]
 pub struct Causes {
     own: Numbers,
-    own_flags: Flags,
+    own_flags: OwnFlags,
     effects: Effects,
 }
 
+/// Where the flags of somebody come from that no effect and no item gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnFlags {
+    /// From the race that they have, whichever that is by now: every player.
+    ///
+    /// TODO: whoever ports `set race` writes a row for FIXES.md. In the C++ server the flags of the
+    /// new race come with the next login only.
+    OfRace,
+    /// From the record of a monster, whatever its race is.
+    OfRecord(Flags),
+}
+
 impl Causes {
-    /// `own_flags` are those that the race of a player gives, or the record of a monster.
-    pub fn new(own: Numbers, own_flags: Flags, effects: Effects) -> Causes {
+    pub fn new(own: Numbers, own_flags: OwnFlags, effects: Effects) -> Causes {
         Causes {
             own,
             own_flags,
@@ -52,9 +66,12 @@ impl Causes {
         &self.own
     }
 
-    /// What the race of a player gives, or the record of a monster.
-    pub fn own_flags(&self) -> Flags {
-        self.own_flags
+    /// The flags of somebody of this race without any effect or item.
+    pub(super) fn own_flags(&self, race: i16) -> Flags {
+        match self.own_flags {
+            OwnFlags::OfRace => race::flags(race),
+            OwnFlags::OfRecord(flags) => flags,
+        }
     }
 
     pub fn effects(&self) -> &Effects {
@@ -66,6 +83,7 @@ impl Causes {
 #[derive(Debug)]
 pub struct EffectsMut<'a> {
     causes: &'a mut Causes,
+    own: Flags,
     worn: Vec<Change>,
 }
 
@@ -84,10 +102,10 @@ impl World {
 
     /// The flags that somebody has now. None if they are gone.
     pub fn flags_of(&self, character: CharacterId) -> Option<Flags> {
-        let causes = self.character(character)?.causes();
+        let who = self.character(character)?;
         let worn = self.worn_changes(character);
-        Some(causes.effects.flags(Besides {
-            own: causes.own_flags,
+        Some(who.causes.effects.flags(Besides {
+            own: who.own_flags(),
             worn: &worn,
         }))
     }
@@ -111,11 +129,23 @@ impl World {
         ))
     }
 
+    /// How well somebody can do this now, in percent, with all that changes it. None if they are gone,
+    /// or a monster: none has learned anything.
+    pub fn skill_of(&self, character: CharacterId, which: Skill) -> Option<u8> {
+        let who = self.character(character)?;
+        let number = usize::from(which.number());
+        let learned = who.player()?.learned.skills.get(number).learned;
+        let changes = who.causes().effects.changes(&self.worn_changes(character));
+        Some(skill(number, learned, &changes))
+    }
+
     /// To change what somebody is under. None if they are gone.
     pub fn effects_mut(&mut self, character: CharacterId) -> Option<EffectsMut<'_>> {
         let worn = self.worn_changes(character);
-        let causes = &mut self.characters.get_mut(character)?.causes;
-        Some(EffectsMut { causes, worn })
+        let who = self.characters.get_mut(character)?;
+        let own = who.own_flags();
+        let causes = &mut who.causes;
+        Some(EffectsMut { causes, own, worn })
     }
 
     /// An item is put on: whoever wears it has the flags that it gives.
@@ -133,6 +163,13 @@ impl World {
     pub(in super::super) fn leaves_group(&mut self, character: CharacterId) {
         if let Some(character) = self.characters.get_mut(character) {
             character.causes.effects.leave_group();
+        }
+    }
+
+    /// They have this flag no more, whatever gives it.
+    pub(in super::super) fn loses(&mut self, character: CharacterId, flag: AffectFlags) {
+        if let Some(character) = self.characters.get_mut(character) {
+            character.causes.effects.clear(Flags::affected(flag));
         }
     }
 
@@ -218,7 +255,7 @@ impl EffectsMut<'_> {
 
     fn with<T>(&mut self, change: impl FnOnce(&mut Effects, Besides) -> T) -> T {
         let besides = Besides {
-            own: self.causes.own_flags,
+            own: self.own,
             worn: &self.worn,
         };
         change(&mut self.causes.effects, besides)

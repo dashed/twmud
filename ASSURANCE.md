@@ -34,9 +34,9 @@ parts. `capability` is the name in `evidence.tsv`.
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
 | A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
-| A6 | Wounds decide who lies and who dies, and nobody dies twice | to be made | `position` | L3 part | - | L5 | 3 |
-| A7 | Experience and levels are neither lost nor doubled | to be made | `copies` | L3 part | - | L5 | 3 |
-| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L3 | L5 | 4 |
+| A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
+| A7 | Experience and levels are neither lost nor doubled | `Life` in `World` | `experience` | L3 part | L3 part | L5 | 3 |
+| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L4 part | L5 | 4 |
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | A11 | Whoever has left the game is in nothing, and no program goes on with them | `World`, `game::program` | `programs` | L3 | L3 part | L5 | 4 |
@@ -47,6 +47,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
+| B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L3 | L4 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -203,44 +204,53 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A6 Wounds decide who lies and who dies, and nobody dies twice
 
-- **Ways around it:** the rule for positions is proved, but nobody has to call it: only
-  `live/character/life.rs` writes hit points and position, but its `World::set_life` takes any until
-  the rules are there. In C++, `explode` has a rule of its own.
-- **Shown:** `rules::position`, for every input, by Kani and by Lean
-  (`rules::position::updated_is_the_rule`); the C++ server agrees in every case that was made.
-  Nothing shows yet that nobody dies twice.
-- **Missing:** an owner of life and death.
-- **Change:** `Life`: one call changes the hit points and gives the position. If somebody died, it
-  gives a `Death`, which nobody else can make or copy, and only a `Death` buys a corpse.
-- **How:** Kani for the call; Lean for any sequence of wounds and healing; Spock for the order.
+- **Ways around it:** in Rust, none that compiles: only `live/character/life.rs` writes hit points and
+  position, both in one call, and only a `Death` buys a corpse or another life. A `Death` that is
+  dropped leaves somebody lying there, which the compiler warns of and `World::check` finds. In C++,
+  `explode` has a rule of its own.
+- **Shown:** `rules::life` and `rules::position`, for every input, by Kani, and the position by Lean
+  (`rules::position::updated_is_the_rule`). `spec/life.spock`, proved for any number of people,
+  drives both servers. Making a `Death`, or using one twice, does not compile.
+- **Missing:** the Rust server has no traps, poison or weather yet that could kill; and a proof that
+  refuses a wrong rule.
+- **How:** Lean for any sequence of wounds and healing.
 - **Must fail:** a second `Death` for one life; hit points that change without the position.
 - **Done when:** fights, traps, poison, weather and gods all go through it.
 
 ### A7 Experience and levels are neither lost nor doubled
 
-- **Ways around it:** `World::set_life`, as for A6. In C++, a group's share can overflow.
-- **Shown:** `spec/character.spock` for logins.
-- **Missing, change, how:** as A5 and A6, with the same owner as A6.
+- **Ways around it:** in Rust, none that compiles: only `live/character/life.rs` writes experience and
+  levels. It asks the record of the player who is a god and learns nothing. A god in the shape of a
+  monster has no such record yet, and would learn (#14).
+- **Shown:** `rules::experience`, for every input, by Kani. Generated lives and kills leave everybody
+  with as much as in the C++ server. A death pays and costs once: anything else does not compile.
+  `spec/character.spock` for logins.
+- **Missing:** gaining a level, in a guild or by a god; and a proof that refuses a wrong rule.
 - **Must fail:** a loss counted twice for one death; a share that goes round the end of the number.
 - **Done when:** a level and its experience can only change together.
 
 ### A8 A character is played by one player, who gave the password
 
-- **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust only
-  `game::session` says who controls whom, but any code in it can still let somebody in.
-- **Shown, one player:** `spec/session.spock`, proved for any number of connections and characters,
-  which drives both servers. Walks through `spec/body` run on both at once: who controls the body
-  and where it starts is compared, and the void, idle hours and unsaved work are the C++ server's
-  alone. `spec/login` drives only the C++ server.
-- **Shown, the password:** in the model a wrong password is only the end of a connection. That Rust
-  lets in whoever the C++ server does rests on generated logins, which are the same on both, and on
-  a test of the kinds of hashes that a save can have.
-- **Missing:** a proof of the decisions in the code; the program around the game, so that somebody
-  can log in to the Rust server at all.
-- **Change:** the body in the world can only be entered with a value that the password check gives.
-- **How:** `spock test` on both; Kani or Lean for each decision. `crypt` itself is trusted.
+- **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust, code
+  in one file, `session/player.rs`: it alone makes a `Player`, who has shown that a character is
+  theirs (by the password, by `--no-passwords`, or by having made or played it), and of a `Player`
+  the `Seat` that controls the body. With each comes one `Arrival`, which is spent to bring that
+  body into the world, so that there is no second one.
+- **Shown, one player (L4):** `spec/session.spock`, proved for any number of connections and
+  characters, which drives both servers. Walks through `spec/body` run on both at once: who controls
+  the body and where it starts is compared, and the void, idle hours and unsaved work are the C++
+  server's alone. `spec/login` drives only the C++ server. In Rust nobody else can make or copy a
+  seat, or spend an arrival twice.
+- **Shown, the password (L3):** in the model a wrong password is only the end of a connection. For
+  Rust, Kani proves the decisions: which hash is the same, when a name is enough, the third wrong
+  password, and who gives way. That is for texts and lists of a few entries. That the login asks for
+  them where the C++ server does rests on generated logins, which are the same on both, and on a
+  test of the kinds of hashes that a save can have.
+- **Missing:** that `Sessions` as a whole keeps what the model proves, for any number; the program
+  around the game, so that somebody can log in to the Rust server at all.
+- **How:** Lean for `Sessions`, or its lists as one `Within`. `crypt` itself is trusted.
 - **Must fail:** an empty hash that matches; two connections with one body.
-- **Done when:** there is no other way to get such a value, and `--no-passwords` is a named one.
+- **Done when:** the theorem of `spec/session.spock` is proved of the code.
 
 ### A9 What a player types is text, and never a code
 
@@ -253,9 +263,10 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   keeps what is typed apart from what our source says, and other text does not compile as codes.
   Both servers tell the same in generated scenes in which people type codes; Kani proves that a text
   is read sign by sign to its end and not past it.
-- **Missing:** the commands themselves, which are not in Rust yet, and the texts with codes that come
-  from files: socials, and what is read in a fight.
-- **Change:** those texts get a type that `game::world` alone makes.
+  The texts with codes that come from files, for socials and fights, are `WithCodes`, which only the
+  readers of these files make.
+- **Missing:** the commands that tell what somebody typed. Of those with text only the socials are in
+  Rust.
 - **How:** Lean: what a reader gets of any typed words is those words.
 - **Must fail:** a typed part whose `$` is read.
 - **Done when:** proved for a text of any length, and `Phrase` has no other door.
@@ -295,7 +306,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   still holds somebody.
 - **Done when:** a program that does not ask does not compile.
 
-### B1 to B3, and B7
+### B1 to B3, B7 and B8
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
@@ -308,9 +319,9 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   names that the specs have: `the_flag_has_a_cause`, `whoever_goes_takes_only_their_own` for flags and
   numbers, `what_has_ended_does_nothing` and `each_effect_counts_once`; and that no order of the
   changes matters for a number. In C++ the tests cover what 0062 and the patches after it mended.
-  Missing in Rust: continual light and continual darkness take each other away when somebody comes
-  into a room, `AffRoomContDark` in db.relate.c. `World::enter` does not do it yet, and the histories
-  keep away from it.
+  Continual light and continual darkness take each other away when somebody comes into a room:
+  `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to `Telling`, or
+  the build warns, which CI refuses.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
 - **B7** Only `Zones` makes the timer of a zone, and it takes it back for one turn. It keeps a reset
   that has begun until it is over: nobody else can have one, and what somebody leaves halfway comes
@@ -324,6 +335,13 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   the code; this needs `Timers` in `rules`.
   The C++ side runs `boot_db` itself up to the last zone, but without players, help, socials and
   special procedures.
+- **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
+  What is in a save counts while its owner is away: `player::enter` and `leave` see to that, and
+  whoever writes or deletes the save of somebody who is away has to tell `player::away`, which
+  nothing makes them do yet. Another way around it is that of A3, `*item_mut(id) = other`. Shown:
+  `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
+  it. The start counts nothing that is in saves, in both servers: see
+  [compat/README.md](compat/README.md).
 
 ## Order
 
@@ -333,7 +351,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
 4. A8 to A11 with the parts that they belong to.
-5. A2 with the program around the game, then B1 to B3, and B7.
+5. A2 with the program around the game, then B1 to B3, B7 and B8.
 
 Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at
 L4 with Kani for its small rules, and this file says so.

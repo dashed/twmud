@@ -685,7 +685,7 @@ diff --git a/src/handler.c b/src/handler.c
 index 5d1fa96..509ea8f 100755
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -1183,6 +1183,22 @@ void AddAffects( struct char_data *ch, struct obj_data *o)
+@@ -1185,6 +1185,22 @@ void AddAffects( struct char_data *ch, struct obj_data *o)
      }
  }
  
@@ -708,7 +708,7 @@ index 5d1fa96..509ea8f 100755
  int affect_event(struct affected_type* aff, int now)
  {
    if(aff->mana_cost)
-@@ -1222,11 +1238,7 @@ int affect_event(struct affected_type* aff, int now)
+@@ -1224,11 +1240,7 @@ int affect_event(struct affected_type* aff, int now)
      {
        if (!aff->next || (aff->next->type != aff->type))
        {

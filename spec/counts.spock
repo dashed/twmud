@@ -1,0 +1,580 @@
+// How many there are of a kind of item. A zone makes one more of a kind only while there are fewer than
+// its limit, so a number that is too high keeps the kind out of the world, and one that is too low lets
+// it come too often.
+//
+// The rule: a kind counts as many as there are in the world, and in the saves of players who are not in
+// the world, if those were written since the server started. What is in a save of before does not count
+// until its owner comes: the server does not read all saves at its start.
+//
+// Source: make_object and extract_obj in src/db.object.c, UnderLimit there, extract_char in
+// src/handler.c, enters_world, count_save, uncount_save, SaveUnplayedChar and DelChar in src/recept.c,
+// enter_game in src/interpreter.c, do_passwd and do_zap in src/act.wizard.c, of the patched source.
+// Patch 0143 made the rule. The names `original_..` are what the server did before it.
+//
+// There is one player here. Others would add their own part to the sum and nothing else. While somebody
+// plays, their save is a copy, which does not count: a server that ends then takes the items with it.
+//
+// Writers of each field: `number` is the server's own, and every step but take, drop, save and damage
+// may change it. `saved` is the file, `readable` what the disk makes of it, `written` whether the server
+// wrote it since its start. The rest is what there is.
+//
+// Left out: which item it is, for all of a kind are the same here; what is inside of what, see
+// spec/logins.spock; and the share of luck in whether a zone makes something that it may.
+
+type Kind;
+
+const UNKEPT: Set<Kind>; // no save keeps them: rent below 0
+const LIMIT: Nat; // a zone makes no more
+
+// What can be wrong in the code. The right one makes none of these mistakes.
+type Mistake =
+    | NoMistake
+    // Who quits loses what no save keeps, and it counts on.
+    | CountsWhatAQuitLoses
+    // Whoever cannot pay the rent finds nothing left, and it counts on.
+    | CountsWhatIsUnpaid
+    // The items of a character who is deleted at the menu count on.
+    | CountsWhatIsDeleted
+    // Those of one whom a god destroys too.
+    | CountsWhatIsDestroyed
+    // Somebody at the menu gets something that their save does not keep, and it counts on.
+    | CountsWhatIsRefused
+    // To change a password, the server reads the whole save, and what it has read ends as if it had been
+    // in the world.
+    | EndsWhatItOnlyRead
+    // When a save is damaged, nothing that comes or goes counts from then on.
+    | StopsCountingAtADamagedSave
+    // With that mended alone, what it has read up to there would end as after a change of password.
+    | EndsWhatItReadOfADamagedSave
+    // What comes from a save of before the start does not count, and still counts off when it ends.
+    | NeverCountsWhatIsFromBefore
+
+const MISTAKE: Mistake;
+
+struct State {
+    // There is a character, and with it a save. It may be damaged.
+    known: Bool,
+    readable: Bool,
+    written: Bool,
+    plays: Bool,
+    // Of each kind: what lies about or somebody else has, what the player has, and what their save has.
+    others: Map<Kind, Nat>,
+    live: Map<Kind, Nat>,
+    saved: Map<Kind, Nat>,
+    // obj_index[].number, and whether it changes at all: count_objects.
+    number: Map<Kind, Int>,
+    counting: Bool,
+}
+
+fn none() -> Map<Kind, Nat> {
+    {k -> 0 for k: Kind}
+}
+
+fn kept(items: Map<Kind, Nat>) -> Map<Kind, Nat> {
+    {k -> if k in UNKEPT { 0 } else { items[k] } for k: Kind}
+}
+
+fn plus(number: Map<Kind, Int>, items: Map<Kind, Nat>) -> Map<Kind, Int> {
+    {k -> number[k] + items[k] for k: Kind}
+}
+
+fn minus(number: Map<Kind, Int>, items: Map<Kind, Nat>) -> Map<Kind, Int> {
+    {k -> number[k] - items[k] for k: Kind}
+}
+
+impl State {
+    action init() -> State {
+        State {
+            known: true,
+            readable: true,
+            written: false,
+            plays: false,
+            others: none(),
+            live: none(),
+            saved: none(),
+            number: {k -> 0 for k: Kind},
+            counting: true,
+        }
+    }
+
+    // What the save adds to the number while its owner is away.
+    fn counts_in_the_save(self) -> Map<Kind, Nat> {
+        if self.written && !self.plays { self.saved } else { none() }
+    }
+
+    // ---- What happens in the world ----
+
+    action zone(self, k: Kind) -> State {
+        require self.number[k] < LIMIT;
+        State {
+            ..self,
+            others: self.others.update(k, self.others[k] + 1),
+            number:
+                if self.counting { self.number.update(k, self.number[k] + 1) } else { self.number },
+        }
+    }
+
+    // It is used up, sold or rots: extract_obj.
+    action end(self, k: Kind) -> State {
+        require self.others[k] > 0;
+        State {
+            ..self,
+            others: self.others.update(k, (self.others[k] - 1).to_nat()),
+            number:
+                if self.counting { self.number.update(k, self.number[k] - 1) } else { self.number },
+        }
+    }
+
+    action take(self, k: Kind) -> State {
+        require self.plays;
+        require self.others[k] > 0;
+        State {
+            ..self,
+            others: self.others.update(k, (self.others[k] - 1).to_nat()),
+            live: self.live.update(k, self.live[k] + 1),
+        }
+    }
+
+    action drop(self, k: Kind) -> State {
+        require self.plays;
+        require self.live[k] > 0;
+        State {
+            ..self,
+            others: self.others.update(k, self.others[k] + 1),
+            live: self.live.update(k, (self.live[k] - 1).to_nat()),
+        }
+    }
+
+    // ---- What happens to the player ----
+
+    // SaveChar while they play.
+    action save(self) -> State {
+        require self.plays;
+        State {
+            ..self,
+            saved: kept(self.live),
+            written: true,
+        }
+    }
+
+    // SaveChar and extract_char.
+    action quit(self) -> State {
+        require self.plays;
+        let after = kept(self.live);
+        let lost = {k -> (self.live[k] - after[k]).to_nat() for k: Kind};
+        State {
+            ..self,
+            plays: false,
+            live: none(),
+            saved: after,
+            written: true,
+            number:
+                if MISTAKE == CountsWhatAQuitLoses {
+                    self.number
+                } else {
+                    minus(self.number, lost)
+                },
+        }
+    }
+
+    // enter_game, by one who can pay the rent, or `load player`.
+    action enter(self) -> State {
+        require self.known;
+        require self.readable;
+        require !self.plays;
+        State {
+            ..self,
+            plays: true,
+            live: self.saved,
+            number:
+                if self.written || MISTAKE == NeverCountsWhatIsFromBefore {
+                    self.number
+                } else {
+                    plus(self.number, self.saved)
+                },
+        }
+    }
+
+    // By one who cannot. The game saves them at once.
+    action enter_poor(self) -> State {
+        require self.known;
+        require self.readable;
+        require !self.plays;
+        State {
+            ..self,
+            plays: true,
+            live: none(),
+            saved: none(),
+            written: true,
+            number:
+                if MISTAKE == CountsWhatIsUnpaid {
+                    self.number
+                } else {
+                    minus(self.number, self.counts_in_the_save())
+                },
+        }
+    }
+
+    // The save cannot be read, so they are turned away. The file stays as it is.
+    action turned_away(self) -> State {
+        require self.known;
+        require !self.readable;
+        require !self.plays;
+        State {
+            ..self,
+            number:
+                if MISTAKE == EndsWhatItReadOfADamagedSave {
+                    minus(self.number, self.saved)
+                } else {
+                    self.number
+                },
+            counting: self.counting && MISTAKE != StopsCountingAtADamagedSave,
+        }
+    }
+
+    // do_zap: a god destroys who plays, and deletes the save.
+    action destroy(self) -> State {
+        require self.plays;
+        State {
+            ..self,
+            known: false,
+            written: false,
+            plays: false,
+            live: none(),
+            saved: none(),
+            number:
+                if MISTAKE == CountsWhatIsDestroyed {
+                    self.number
+                } else {
+                    minus(self.number, self.live)
+                },
+        }
+    }
+
+    // ---- What happens to the save of who is away ----
+
+    // At the menu. That reads the first part of a save, so it can be damaged further on.
+    action delete(self) -> State {
+        require self.known;
+        require !self.plays;
+        State {
+            ..self,
+            known: false,
+            readable: true,
+            written: false,
+            saved: none(),
+            number:
+                if MISTAKE == CountsWhatIsDeleted {
+                    self.number
+                } else {
+                    minus(self.number, self.counts_in_the_save())
+                },
+        }
+    }
+
+    // Somebody makes a character of this name. It has nothing.
+    action create(self) -> State {
+        require !self.known;
+        State {
+            ..self,
+            known: true,
+            written: true,
+        }
+    }
+
+    // do_passwd: the save is read and written again.
+    action chpwd(self) -> State {
+        require self.known;
+        require self.readable;
+        require !self.plays;
+        State {
+            ..self,
+            written: true,
+            number:
+                if MISTAKE == EndsWhatItOnlyRead {
+                    minus(self.number, self.saved)
+                } else if self.written {
+                    self.number
+                } else {
+                    plus(self.number, self.saved)
+                },
+        }
+    }
+
+    // Who bid on it is at the menu by the time that they get it: give_from_auction.
+    action gift(self, k: Kind) -> State {
+        require self.known;
+        require self.readable;
+        require !self.plays;
+        require self.others[k] > 0;
+        let counted = if self.written { self.number } else { plus(self.number, self.saved) };
+        State {
+            ..self,
+            written: true,
+            others: self.others.update(k, (self.others[k] - 1).to_nat()),
+            saved: if k in UNKEPT { self.saved } else { self.saved.update(k, self.saved[k] + 1) },
+            number:
+                if k in UNKEPT && MISTAKE != CountsWhatIsRefused {
+                    counted.update(k, counted[k] - 1)
+                } else {
+                    counted
+                },
+        }
+    }
+
+    // ---- What happens to the server ----
+
+    // The disk loses a part of the save.
+    action damage(self) -> State {
+        require self.known;
+        require self.readable;
+        require !self.plays;
+        State {
+            ..self,
+            readable: false,
+        }
+    }
+
+    // It ends, and begins with the saves that there are.
+    action restart(self) -> State {
+        State {
+            ..self,
+            written: false,
+            plays: false,
+            others: none(),
+            live: none(),
+            number: {k -> 0 for k: Kind},
+            counting: true,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any k: Kind { self.zone(k), self.end(k), self.take(k), self.drop(k), self.gift(k), },
+            self.save(),
+            self.quit(),
+            self.enter(),
+            self.enter_poor(),
+            self.turned_away(),
+            self.destroy(),
+            self.delete(),
+            self.create(),
+            self.chpwd(),
+            self.damage(),
+            self.restart(),
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn there_are(self, k: Kind) -> Int {
+        self.others[k] + self.live[k] + self.counts_in_the_save()[k]
+    }
+
+    fn every_item_counts_once(self) -> Bool {
+        all k: Kind {
+            self.number[k] == self.there_are(k)
+        }
+    }
+
+    // So a zone makes one when there is room for it, and only then.
+    fn a_zone_makes_what_is_missing(self) -> Bool {
+        all k: Kind {
+            enabled(self.zone(k)) == (self.there_are(k) < LIMIT)
+        }
+    }
+
+    fn who_is_away_has_nothing(self) -> Bool {
+        self.plays || self.live == none()
+    }
+
+    fn who_plays_has_a_save(self) -> Bool {
+        self.plays ==> self.known && self.readable
+    }
+
+    fn no_save_no_items(self) -> Bool {
+        !self.known ==> self.saved == none() && !self.written
+    }
+
+    fn a_save_has_only_what_is_kept(self) -> Bool {
+        all k in UNKEPT {
+            self.saved[k] == 0
+        }
+    }
+
+    fn it_counts(self) -> Bool {
+        self.counting
+    }
+
+    // Whatever is done to a save, nothing that is in the world counts otherwise for it.
+    fn few(self) -> Bool {
+        all k: Kind {
+            self.others[k] + self.live[k] + self.saved[k] <= 2
+        }
+    }
+
+    // ---- What can happen, said as what never does ----
+
+    // Something is lost when its owner quits, and only then a zone can make it again.
+    fn a_quit_brings_nothing_back(self, after: State) -> Bool {
+        self.plays
+        && !after.plays
+        && after.written
+        ==> all k: Kind {
+            enabled(after.zone(k)) ==> enabled(self.zone(k))
+        }
+    }
+
+    // The only one is in the save of somebody who is away, and no zone makes another.
+    fn no_zone_waits_for_who_is_away(self) -> Bool {
+        all k: Kind {
+            !(!self.plays && self.saved[k] == 1 && self.others[k] == 0 && !enabled(self.zone(k)))
+        }
+    }
+
+    // And once they are deleted, it can come again.
+    fn a_deletion_brings_nothing_back(self, after: State) -> Bool {
+        self.known
+        && !after.known
+        ==> all k: Kind {
+            enabled(after.zone(k)) ==> enabled(self.zone(k))
+        }
+    }
+}
+
+// ---- For any number of kinds and any limit ----
+
+model any_counts {
+    const MISTAKE = NoMistake;
+    init = State::init;
+    next = State::next;
+    inductive = [
+        State::every_item_counts_once,
+        State::who_is_away_has_nothing,
+        State::who_plays_has_a_save,
+        State::no_save_no_items,
+        State::a_save_has_only_what_is_kept,
+        State::it_counts,
+    ];
+    invariants = [State::a_zone_makes_what_is_missing];
+    deadlock = false;
+}
+
+// ---- Few enough to go through every state ----
+
+model counts {
+    ..any_counts;
+    type Kind = {sword, ring, key};
+    const UNKEPT = {key};
+    const LIMIT = 1;
+    constraints = [State::few];
+    inductive = [];
+    invariants = [
+        State::every_item_counts_once,
+        State::a_zone_makes_what_is_missing,
+        State::who_is_away_has_nothing,
+        State::who_plays_has_a_save,
+        State::no_save_no_items,
+        State::a_save_has_only_what_is_kept,
+        State::it_counts,
+    ];
+}
+
+// ---- It can happen ----
+
+model witness_comes_again_after_a_quit {
+    ..counts;
+    invariants = [];
+    step_properties = [State::a_quit_brings_nothing_back];
+    expect = step_property(State::a_quit_brings_nothing_back);
+}
+
+model witness_comes_again_after_a_deletion {
+    ..counts;
+    invariants = [];
+    step_properties = [State::a_deletion_brings_nothing_back];
+    expect = step_property(State::a_deletion_brings_nothing_back);
+}
+
+model witness_waits_for_who_is_away {
+    ..counts;
+    invariants = [State::no_zone_waits_for_who_is_away];
+    expect = invariant(State::no_zone_waits_for_who_is_away);
+}
+
+// ---- The real servers, driven by spock ----
+//
+// conformance/tests/suite/players.rs runs these. The driver does each step in the server, asks it for
+// its numbers, and reads the save with the other reader of the format.
+
+test counts_cpp {
+    model = counts;
+    mode = drive;
+    runtime = exec;
+    entry = "counts-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 8;
+}
+
+test counts_rust {
+    ..counts_cpp;
+    args = ["--rust"];
+}
+
+// The Rust one, where nobody says that the save of a deleted character is gone.
+test counts_forgets {
+    ..counts_cpp;
+    args = ["--forgets"];
+    expect = diverges;
+}
+
+// ---- What the original did ----
+
+model original_quit {
+    ..counts;
+    const MISTAKE = CountsWhatAQuitLoses;
+    invariants = [State::every_item_counts_once];
+    expect = invariant(State::every_item_counts_once);
+}
+
+model original_rent {
+    ..original_quit;
+    const MISTAKE = CountsWhatIsUnpaid;
+}
+
+model original_deletion {
+    ..original_quit;
+    const MISTAKE = CountsWhatIsDeleted;
+}
+
+model original_destruction {
+    ..original_quit;
+    const MISTAKE = CountsWhatIsDestroyed;
+}
+
+model original_gift {
+    ..original_quit;
+    const MISTAKE = CountsWhatIsRefused;
+}
+
+model original_password {
+    ..original_quit;
+    const MISTAKE = EndsWhatItOnlyRead;
+}
+
+model original_damaged_save {
+    ..original_quit;
+    const MISTAKE = StopsCountingAtADamagedSave;
+}
+
+model bug_ends_a_part_of_a_save {
+    ..original_quit;
+    const MISTAKE = EndsWhatItReadOfADamagedSave;
+}
+
+model original_save_from_before {
+    ..original_quit;
+    const MISTAKE = NeverCountsWhatIsFromBefore;
+}

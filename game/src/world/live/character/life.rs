@@ -14,7 +14,7 @@
 //! /// learned from it.
 //! fn strike(world: &mut World, killer: CharacterId, who: CharacterId, corpse: Item) {
 //!     if let Some(death) = world.hurt(who, 10) {
-//!         let (death, _rewards) = world.reward(death, killer, |_| false);
+//!         let (death, _rewards) = world.reward(death, killer);
 //!         let buried = world.bury(death, corpse).expect("they were there just now");
 //!         assert!(buried.corpse.is_none_or(|corpse| world.item(corpse).is_some()));
 //!     }
@@ -42,8 +42,8 @@
 //! ```compile_fail,E0382
 //! use game::world::live::{CharacterId, Death, World};
 //! fn both(world: &mut World, death: Death, one: CharacterId, other: CharacterId) {
-//!     let _ = world.reward(death, one, |_| false);
-//!     let _ = world.reward(death, other, |_| false);
+//!     let _ = world.reward(death, one);
+//!     let _ = world.reward(death, other);
 //! }
 //! ```
 //!
@@ -63,8 +63,8 @@ use rules::position::Position;
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
-use super::super::{Counting, Item, ItemId, Place, Things};
-use super::{Character, CharacterId, World};
+use super::super::{Item, ItemId, Place, Things};
+use super::{Character, CharacterId, Player, World};
 use crate::class::Levels;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +106,7 @@ pub struct Buried {
     /// As in [`Left`](super::super::Left).
     pub followers: Vec<CharacterId>,
     pub rider: Option<CharacterId>,
+    pub attackers: Vec<CharacterId>,
 }
 
 impl Death {
@@ -263,36 +264,25 @@ impl World {
     }
 
     /// Somebody gains experience. None for monsters and gods, and for whoever is gone.
-    ///
-    /// Who is a god is for the caller to say, until a [`Character`] has the record of its player
-    /// (#14).
-    pub fn learn(
-        &mut self,
-        who: CharacterId,
-        by: i32,
-        is_god: impl Fn(CharacterId) -> bool,
-    ) -> Option<Learned> {
-        let life = self.learner(who, is_god)?;
+    pub fn learn(&mut self, who: CharacterId, by: i32) -> Option<Learned> {
+        let life = self.learner(who)?;
         let learned = experience::learned(life.experience, life.levels.learner(), by);
         life.experience = learned.experience;
         Some(learned)
     }
 
     /// Somebody loses experience, as for running away. Monsters and gods keep theirs.
-    pub fn forget(&mut self, who: CharacterId, by: i32, is_god: impl Fn(CharacterId) -> bool) {
-        if let Some(life) = self.learner(who, is_god) {
+    pub fn forget(&mut self, who: CharacterId, by: i32) {
+        if let Some(life) = self.learner(who) {
             life.experience = experience::lost(life.experience, by);
         }
     }
 
     /// The life of somebody who learns and forgets.
-    fn learner(
-        &mut self,
-        id: CharacterId,
-        is_god: impl Fn(CharacterId) -> bool,
-    ) -> Option<&mut Life> {
+    fn learner(&mut self, id: CharacterId) -> Option<&mut Life> {
         let who = self.characters.get_mut(id)?;
-        (who.is_player() && !is_god(id)).then_some(&mut who.life)
+        let is_god = who.player().is_some_and(Player::is_god);
+        (who.is_player() && !is_god).then_some(&mut who.life)
     }
 
     /// The dead live on, with one hit point: in the arena.
@@ -311,11 +301,11 @@ impl World {
         let who = death.who;
         self.character(who)?;
         let floor = self.room_of(who).map(Place::Room);
-        let corpse = floor.map(|floor| self.add_item(corpse, Counting::Changes, floor));
+        let corpse = floor.map(|floor| self.add_item(corpse, floor));
         let corpse = corpse.map(|corpse| corpse.expect("somebody was in that room"));
         let things = match corpse {
             Some(corpse) => Things::To(Place::Inside(corpse)),
-            None => Things::Go(Counting::Changes),
+            None => Things::Go,
         };
         if let Some(who) = self.characters.get_mut(who)
             && who.is_player()
@@ -331,6 +321,7 @@ impl World {
             corpse,
             followers: left.followers,
             rider: left.rider,
+            attackers: left.attackers,
         })
     }
 
@@ -354,7 +345,10 @@ impl World {
         let (now, outcome) = change(life.before(body), body);
         life.settle(now);
         match outcome {
-            Outcome::Died => Some(Death { who }),
+            Outcome::Died => {
+                self.disarm(who);
+                Some(Death { who })
+            }
             Outcome::Nothing => None,
         }
     }

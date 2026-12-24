@@ -457,16 +457,31 @@ fn word(text: &[u8]) -> (&[u8], &[u8]) {
     text.split_at(end.unwrap_or(text.len()))
 }
 
+/// The server has room for so many bytes of a name, of parameters with their parentheses, and of code
+/// with its braces: what runs a function copies parts of it.
+const LONGEST_NAME: usize = 254;
+const LONGEST_PARAMETERS: usize = 254;
+const LONGEST_CODE: usize = 4095;
+
 /// Reads `name (parameters) { code }` behind a `>`, which is at `at`, and gives where it ends.
 fn function(text: &[u8], start: usize, at: Place) -> Result<(Function, usize), &'static str> {
     let (name, rest) = word(without_space(&text[start..]));
     if rest.is_empty() {
         return Err("a function has no name");
     }
+    if name.len() > LONGEST_NAME {
+        return Err("the name of a function is too long");
+    }
     let rest = without_space(rest);
     let parameters = between(rest, b'(', b')').ok_or("a function has no parameters")?;
+    if parameters.len() + 2 > LONGEST_PARAMETERS {
+        return Err("the parameters of a function are too long");
+    }
     let rest = without_space(&rest[parameters.len() + 2..]);
     let code = between(rest, b'{', b'}').ok_or("a function has no code")?;
+    if code.len() + 2 > LONGEST_CODE {
+        return Err("the code of a function is too long");
+    }
     let before_code = &text[start..text.len() - rest.len()];
     let lines = before_code.iter().filter(|byte| **byte == b'\n').count();
     let rest = &rest[code.len() + 2..];

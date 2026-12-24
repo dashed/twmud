@@ -4,9 +4,11 @@
 use super::code::ItemKind;
 use super::known::Known;
 use super::live::{
-    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Newcomer, Traits,
+    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Newcomer, OwnFlags,
+    Traits,
 };
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
+use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::Effects;
 use crate::effects::change::Flags;
@@ -111,8 +113,13 @@ fn abilities(level: u8, random: &mut impl Random) -> Numbers {
     }
 }
 
-/// A new monster: `clone_mobile` and `random_mob_points` in db.mobile.c.
-pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Random) -> Newcomer {
+/// A new monster: `clone_mobile` and `random_mob_points` in db.mobile.c. It is born now.
+pub fn monster(
+    template: &MonsterTemplate,
+    rolled: Rolled,
+    now: UnixTime,
+    random: &mut impl Random,
+) -> Newcomer {
     let abilities = abilities(template.level, random);
     let beat = beat(random);
     // Up to a fifth more or less.
@@ -125,6 +132,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
     let gold = template.gold() + about(template.gold().into());
     let experience = rolled.experience + i64::from(about(rolled.experience as f64));
     let own = Numbers {
+        born: now.0,
         sex: template.sex.number(),
         weight: 200,
         height: 198,
@@ -139,7 +147,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
         sides: template.damage.sides,
         ..abilities
     };
-    let own_flags = Flags {
+    let flags = Flags {
         affected: template.affected_by,
         immunity: template.immunity,
         ..Flags::default()
@@ -166,7 +174,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
             beat,
         },
         feelings: Feelings::default(),
-        causes: Causes::new(own, own_flags, Effects::default()),
+        causes: Causes::new(own, OwnFlags::OfRecord(flags), Effects::default()),
         energy: Energy::new(MANA, MOVEMENT),
         life: Life::new(
             hit_points,
