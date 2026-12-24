@@ -459,3 +459,27 @@ fn a_long_line_waits_for_its_end() {
     server.stop();
     world.delete();
 }
+
+/// The help says that what an alias stands for is done when its word is typed, and that `unalias`
+/// takes it away. With a capital letter in the word neither was so, and with `at` or another of the
+/// words that commands pass over, the second was not.
+#[test]
+fn an_alias_works_and_goes_whatever_its_word() {
+    let world = quiet_world("aliases");
+    person(&world, MORTAL, |save| save.aliases.clear());
+    let server = world.start();
+    let mut client = enter(&server, MORTAL);
+    for word in ["Hey", "at", "hey"] {
+        let defined = shown(&mut client, &format!("alias {word} say as {word}"));
+        assert!(!defined.contains("Sorry"), "{defined}");
+        for typed in [word.to_owned(), word.to_uppercase()] {
+            let said = shown(&mut client, &typed);
+            assert!(said.contains(&format!("as {word}")), "{typed}: {said}");
+        }
+        shown(&mut client, &format!("unalias {word}"));
+        let listed = shown(&mut client, "alias");
+        assert!(listed.contains("(0/20)"), "{word}: {listed}");
+    }
+    server.stop();
+    world.delete();
+}

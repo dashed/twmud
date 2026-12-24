@@ -1,0 +1,125 @@
+Let an alias work, and go, whatever its word is.
+
+The help says that typing an alias does what it stands for, and that
+"unalias" takes it away. With a capital letter in its word, neither was
+so: what is typed was looked up in small letters, and the word was kept
+as it had been written. "alias" listed it all the same, and defining it
+again made another one, until all 20 places were taken for good.
+
+"unalias" read its word as other commands do, which pass over "at",
+"in", "from", "with", "the", "on" and "to". So an alias with one of
+these worked, but "unalias at" did nothing and said nothing.
+
+One function finds an alias now, for all who look for one, and capital
+letters make no difference to it. An old save can hold "Hey" and "hey":
+then what is written as it was typed comes first, so "hey" does what it
+did. "unalias" takes its word as it is.
+
+diff --git a/src/act.h b/src/act.h
+index f344738..da75aac 100755
+--- a/src/act.h
++++ b/src/act.h
+@@ -24,6 +24,7 @@ void do_advance(struct char_data *ch, char *arg, int cmd);
+ void do_affect(struct char_data *ch, char *arg, int cmd);
+ void do_afk(struct char_data *ch, char *arg, int cmd);
+ void do_alias(struct char_data *ch, char *arg, int cmd);
++int find_alias(struct char_data *ch, const char *word);
+ void do_allow(struct char_data *ch, char *arg, int cmd);
+ void do_animal_friendship(struct char_data *ch, char *arg, int cmd);
+ void do_ansum(struct char_data* ch, char* argument, int cmd);
+diff --git a/src/act.other.c b/src/act.other.c
+index 89781e7..3efc346 100755
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1219,6 +1219,29 @@ void do_use(struct char_data *ch, char *argument, int cmd)
+     send_to_char("Use is normally only for wand's and staff's.\n\r", ch);
+ }
+ 
++/* The place of the alias that a word stands for, or -1. Whether letters are
++   capital makes no difference, but if two differ in nothing else, as they can in
++   an old save, the word gets the one that is written as it is. */
++int find_alias(struct char_data *ch, const char *word)
++{
++    int i, found = -1;
++
++    if(!ch->aliases)
++	return -1;
++    for(i = 0; i < MAX_ALIAS_SAVE; i++)
++    {
++	const char *pattern = ch->aliases->pattern[i];
++
++	if(!strcmp(pattern, "!") || strcasecmp(pattern, word))
++	    continue;		/* a free place, or another word */
++	if(!strcmp(pattern, word))
++	    return i;
++	if(found == -1)
++	    found = i;
++    }
++    return found;
++}
++
+ void do_alias(struct char_data *ch, char *argument, int cmd)
+ {
+     int  num, count;
+@@ -1275,8 +1298,7 @@ void do_alias(struct char_data *ch, char *argument, int cmd)
+ 	return;
+     }
+ 
+-    if((num = search_block(ptr1, (const char**)(ch->aliases->pattern),
+-			   TRUE)) != -1)
++    if((num = find_alias(ch, ptr1)) != -1)
+     {				/* alias exists -> replace */
+ 	if(ch->aliases->alias[num])
+ 	    FREE(ch->aliases->alias[num]);
+@@ -1315,12 +1337,16 @@ void do_unalias(struct char_data *ch, char *argument, int cmd)
+ 	return;
+     }
+ 
+-    one_argument(argument, buf);
++    /* not one_argument, which passes over words such as "at" */
++    while(*argument == ' ')
++	argument++;
++    for(num = 0; *argument && *argument != ' ' && num < (int) sizeof(buf) - 1; )
++	buf[num++] = *argument++;
++    buf[num] = '\0';
+     if(*buf == '\0' || *buf == '!')
+ 	return;
+ 
+-    if((num = search_block(buf, (const char**)(ch->aliases->pattern),
+-			   TRUE)) == -1)
++    if((num = find_alias(ch, buf)) == -1)
+     {
+ 	send_to_char("You don't have that alias defined !\n\r", ch);
+ 	return;
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 1909baa..3b73fcc 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -183,10 +183,8 @@ static const char *loggable_line(struct char_data *ch, char *line, int expand)
+     while(*rest && !isspace(*rest))
+       rest++;
+   }
+-  else if(*word && ch->desc && expand && IS_PC(ch) && ch->aliases &&
+-	  ((index = search_block(word, (const char**)(ch->aliases->pattern),
+-				 TRUE)) != -1) &&
+-	  strcmp(ch->aliases->pattern[index], "!"))
++  else if(*word && ch->desc && expand && IS_PC(ch) &&
++	  ((index = find_alias(ch, word)) != -1))
+   {
+     first_word(ch->aliases->alias[index], alias_word, sizeof(alias_word));
+     if(!chpwd_word(alias_word))
+@@ -271,11 +269,11 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
+       *ptr = 0;
+     }
+ 
+-  if(ch->desc && expand && IS_PC(ch) && ch->aliases)
++  if(ch->desc && expand && IS_PC(ch))
+     {
+-      index = search_block(command, (const char**)(ch->aliases->pattern), TRUE);
++      index = find_alias(ch, command);
+ 
+-      if((index != -1) && strcmp(ch->aliases->pattern[index], "!"))
++      if(index != -1)
+ 	{			/* Alias found, expand it */
+ 	  if(strlen(ch->aliases->alias[index]) + 2 + strlen(arg) > sizeof(buf))
+ 	    {

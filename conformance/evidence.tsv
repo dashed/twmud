@@ -240,6 +240,7 @@ position	live	suite	game::whoever_is_put_down_is_told	ok	any
 commands	live	suite	game::a_line_without_end_is_cut	ok	any
 commands	live	suite	game::a_long_line_waits_for_its_end	ok	any
 commands	live	suite	game::the_rest_of_a_line_that_changes_nothing_is_not_done	ok	any
+commands	live	suite	game::an_alias_works_and_goes_whatever_its_word	ok	any
 commands	live	suite	inventory::a_change_to_a_command_is_named	ok	linux
 commands	live	suite	inventory::a_row_that_claims_too_much_is_refused	ok	linux
 commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux
