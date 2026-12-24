@@ -115,6 +115,7 @@ extern struct room_data *room_db[];
 extern struct zone_data *zone_table;
 extern struct index_data *mob_index, *obj_index;
 extern array_t character_list, object_list;
+int stun_event(struct affected_type *aff, int now);
 
 static int persons;
 static struct person {
@@ -481,8 +482,9 @@ static void state(void)
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
                IS_NPC(ch) ? (int)ch->fight_delay : (int)person[i].line.wait);
         for (struct affected_type *af = ch->affected; af; af = af->next)
-            printf(" %d %d %ld %d %ld %d %d", af->type, af->duration, (long)af->modifier,
-                   af->location, (long)af->bitvector, af->mana_cost, number_of(af->caster));
+            printf(" %d %d %ld %d %ld %d %d %d %d", af->type, af->duration, (long)af->modifier,
+                   af->location, (long)af->bitvector, af->mana_cost, number_of(af->caster),
+                   af->save_bonus, af->timer.proc == (event_func)stun_event);
         putchar('\n');
     }
     for (int i = 0; i < things; i++)

@@ -181,9 +181,9 @@ pub struct After {
     pub mana: i64,
     /// For so many pulses they get no other command.
     pub waits: i64,
-    /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana and
-    /// caster.
-    pub effects: Vec<[i64; 7]>,
+    /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
+    /// caster, how much it helps a saving throw against it, and whether it goes by rounds.
+    pub effects: Vec<[i64; 9]>,
 }
 
 const DEAD: After = After {
@@ -520,7 +520,7 @@ impl Seen {
                     mana: number(6),
                     waits: number(7),
                     effects: numbers(&words[8..].join(" "))
-                        .chunks(7)
+                        .chunks(9)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
                 }),
@@ -721,6 +721,8 @@ impl<'a> Ours<'a> {
                         flags,
                         mana.into(),
                         caster.map_or(-1, |caster| self.number(caster)),
+                        effect.bonus.into(),
+                        matches!(effect.lasts, Lasts::Rounds).into(),
                     ]
                 });
             let flags = self.world.flags_of(*id).unwrap();

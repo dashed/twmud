@@ -14,11 +14,10 @@ use conformance::spells::{
 use ephyra::Source;
 use game::class::{Class, Classes};
 use game::effects::change::Change;
-use game::skills::Skill;
+use game::skills::{Skill, Targets};
 use game::slot::Slot;
 use game::spells::gives::Step;
 use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
-use game::spells::things;
 use game::spells::working::{self, Doing};
 use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags};
@@ -123,6 +122,14 @@ fn change(on: i8, by: i64, flags: u64) -> Change {
         by,
         flags: flags.cast_signed(),
     }
+}
+
+/// Whether it can be cast on a thing, by the list of the server.
+fn takes_things(spell: Skill) -> bool {
+    let targets = spell.terms().targets;
+    [Targets::OBJ_INV, Targets::OBJ_ROOM, Targets::OBJ_EQUIP]
+        .into_iter()
+        .any(|things| targets.has(things))
 }
 
 /// What a cure takes away, by magic.c, with the flag that it gives. The table of `game` is no help
@@ -298,7 +305,7 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
     let on = match source {
         working::Source::Staff => None,
         _ if rarely(g, 6) => None,
-        _ if things::of(spell).is_some() && !things.is_empty() && rarely(g, 2) => {
+        _ if takes_things(spell) && !things.is_empty() && rarely(g, 2) => {
             Some(On::Thing(g.int(0..things.len())))
         }
         _ => Some(On::Person(g.int(0..people.len()))),
@@ -505,7 +512,7 @@ fn spells_give_what_they_give_in_the_server() {
 #[test]
 fn spells_do_to_things_what_they_do_in_the_server() {
     let spells: Vec<Skill> = (Skill::ALL.iter().copied())
-        .filter(|spell| things::of(*spell).is_some())
+        .filter(|spell| takes_things(*spell) && working::doing(*spell).is_some())
         .collect();
     let outcomes = [
         "is cursed",
