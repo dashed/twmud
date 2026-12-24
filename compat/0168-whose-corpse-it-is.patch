@@ -74,7 +74,7 @@ diff --git a/src/skills.c b/src/skills.c
      {
        send_to_char("Sorry, I cannot seem to make a sample.\n\r",ch);
        log_msg("Sample: Couldn't find object 544.");
-@@ -5330,7 +5335,7 @@
+@@ -5328,7 +5333,7 @@
      return;
    }
  
@@ -83,7 +83,7 @@ diff --git a/src/skills.c b/src/skills.c
      send_to_char("That's not a corpse.\n\r", ch);
      return;
    }
-@@ -5343,7 +5348,7 @@
+@@ -5341,7 +5346,7 @@
      return;
    }
  
@@ -92,7 +92,7 @@ diff --git a/src/skills.c b/src/skills.c
      mob=make_mobile(corpse->obj_flags.value[2], VIRTUAL);
    else
      mob=make_mobile(corpse->char_vnum,VIRTUAL);
-@@ -5366,7 +5371,7 @@
+@@ -5364,7 +5369,7 @@
      return;
    }
  
@@ -101,7 +101,7 @@ diff --git a/src/skills.c b/src/skills.c
      {
        send_to_char("It seems that you cannot find enough material to shift into.\n\r",ch);
        extract_char(mob);
-@@ -7081,7 +7086,8 @@
+@@ -7079,7 +7084,8 @@
    }
  
    for(obj=real_roomp(as->caster->in_room)->contents; obj; obj=obj->next_content) {

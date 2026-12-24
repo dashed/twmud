@@ -32,6 +32,7 @@ mod gmcp;
 mod gold;
 mod gone;
 mod inventory;
+mod items;
 mod life;
 mod login;
 mod mail;

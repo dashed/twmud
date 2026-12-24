@@ -310,7 +310,7 @@ diff --git a/src/act.social.c b/src/act.social.c
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -3940,12 +3940,25 @@
+@@ -3941,12 +3941,25 @@
    send_to_char("The zone is now loaded and reset.\n\r", ch);
  }
  
@@ -336,7 +336,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  
      char loadtype[MAX_INPUT_LENGTH];
      char randomname[MAX_INPUT_LENGTH];
-@@ -4166,8 +4179,10 @@
+@@ -4167,8 +4180,10 @@
          ptr++;
  
  	if(is_abbrev(num, "actions") || is_abbrev(num, "socials")) {
@@ -349,7 +349,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	} else if(is_abbrev(num, "motd")) {
  	    file_to_string(MOTD_FILE, motd, sizeof(motd));
  	    send_to_char("MOTD re-loaded.\n\r", ch);
-@@ -4178,9 +4193,10 @@
+@@ -4179,9 +4194,10 @@
  	    file_to_string(HELP_PAGE_FILE, help, sizeof(help));
  	    send_to_char("Help re-loaded.\n\r", ch);
  	} else if(is_abbrev(num, "helptable")) {
@@ -363,7 +363,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	} else if(is_abbrev(num, "credits")) {
  	    file_to_string(CREDITS_FILE, credits, sizeof(credits));
  	    send_to_char("Credits re-loaded.\n\r", ch);
-@@ -4188,8 +4204,10 @@
+@@ -4189,8 +4205,10 @@
  	    file_to_string(INFO_FILE, info, sizeof(info));
  	    send_to_char("Info re-loaded.\n\r", ch);
  	} else if(is_abbrev(num, "message")) {
@@ -376,7 +376,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	} else if(is_abbrev(num, "news")) {
  	    file_to_string(NEWS_FILE, news, sizeof(news));
  	    send_to_char("News re-loaded.\n\r", ch);
-@@ -4197,8 +4215,10 @@
+@@ -4198,8 +4216,10 @@
  	    file_to_string(POLICY_FILE, policy, sizeof(policy));
  	    send_to_char("Policy re-loaded.\n\r", ch);
  	} else if(is_abbrev(num, "poses")) {

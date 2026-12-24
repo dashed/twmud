@@ -1,0 +1,216 @@
+Let every item into the game by one way.
+
+An item that the clone spell or the clan's donation shop makes was not
+counted as one of its kind, and was not in the list of all items either. When
+it was used up it counted off all the same, or since 0143 not at all, so the
+zones brought more of a limited kind than its limit. Pieces of bodies, and
+what a god makes with "make", were not in the list, and a corpse was
+there twice, or three times after a druid had taken a sample.
+
+enter_object is now the only one that writes to the list. It lets the item
+be heard and counts it, once. A copy comes from copy_object, which calls it,
+and clone_object can only be called in db.object.c.
+
+What else changes for these items: "locate object", "where" and the programs
+find them, and each corpse once. A copy makes its sound, and its own random
+programs run. A copy counts for the next clone as well, so each further
+clone of a limited item succeeds less often.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1739,6 +1739,7 @@
+   GET_OBJ_RENT(miscobj) = -1;
+   (miscobj)->obj_flags.weight = 1;
+ 
++  enter_object(miscobj);
+   obj_to_char(miscobj, ch);
+ 
+   act("$n skillfully creates something!\r\n", FALSE, ch, 0, 0, TO_ROOM);
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -111,7 +111,8 @@
+ struct obj_data* create_object(void);
+ struct obj_data *create_money( int amount );
+ struct obj_data* make_object(int nr, int type, int rnum=-2);
+-struct obj_data* clone_object(struct obj_data* obj, int rnum=-2);
++struct obj_data* copy_object(struct obj_data* obj);
++void enter_object(struct obj_data* obj);
+ 
+ void obj_to_room(struct obj_data *object, room_num room);
+ void obj_from_room(struct obj_data *object);
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -149,6 +149,50 @@
+   return obj;
+ }
+ 
++static struct obj_data* clone_object(struct obj_data* obj, int rnum=-2);
++
++/* From here to extract_obj the item is in the game: in the list of all items,
++   heard, and counted as one of its kind.  Whoever makes one calls this once. */
++void enter_object(struct obj_data* obj)
++{
++    char buf[256];
++
++    array_insert(&object_list, obj);
++
++    if((ITEM_TYPE(obj) == ITEM_AUDIO) && obj->obj_flags.value[0])
++    {
++	object_event*	event;
++	int		when =
++	  next_pulse(pulse ? obj->obj_flags.value[0] :
++		     number(0, obj->obj_flags.value[0]));
++
++	CREATE(event, object_event, 1);
++	event->object = obj;
++
++	snprintf(buf, sizeof(buf), "object sound %s", OBJ_NAME(obj));
++	obj->sound_timer = event_queue_pulse((event_t*) event,
++					     when,
++					     (event_func) obj_sound_timer,
++					     buf);
++    }
++
++    if(count_objects && (obj->item_number >= 0))
++    {
++	obj->counted = obj->item_number;
++	obj_index[obj->counted].number++;
++    }
++}
++
++/* Another item like this one, in the game as well. */
++struct obj_data* copy_object(struct obj_data* obj)
++{
++    struct obj_data* copy = clone_object(obj);
++
++    if(copy)
++	enter_object(copy);
++    return copy;
++}
++
+ /* create a new instance of an object */
+ struct obj_data* make_object(int nr, int type, int rnum) {
+     int rl;
+@@ -197,32 +241,7 @@
+ #endif
+ 
+     if(obj)
+-    {
+-	array_insert(&object_list, obj);
+-
+-	if((ITEM_TYPE(obj) == ITEM_AUDIO) && obj->obj_flags.value[0])
+-	{
+-	    object_event*	event;
+-	    int			when =
+-	      next_pulse(pulse ? obj->obj_flags.value[0] :
+-			 number(0, obj->obj_flags.value[0]));
+-	    
+-	    CREATE(event, object_event, 1);
+-	    event->object = obj;
+-
+-	    sprintf(buf, "object sound %s", OBJ_NAME(obj));
+-	    obj->sound_timer = event_queue_pulse((event_t*) event,
+-						 when,
+-						 (event_func) obj_sound_timer,
+-						 buf);
+-	}
+-	
+-	if(count_objects)
+-	{
+-	    obj->counted = rl;
+-	    obj_index[rl].number++;
+-	}
+-    }
++	enter_object(obj);
+ 
+     return obj;
+ }
+@@ -400,7 +419,7 @@
+ /* make an exact duplicate of an object */
+ 
+ /* Following code modified by Min 1997 to allow for completely unique items */
+-struct obj_data* clone_object(struct obj_data* obj, int rnum)
++static struct obj_data* clone_object(struct obj_data* obj, int rnum)
+ {
+     struct obj_data* clone;
+     struct extra_descr_data* descr;
+@@ -860,7 +879,7 @@
+     obj->obj_flags.cost = amount;
+     obj->item_number = -1;
+   
+-    array_insert(&object_list, obj);
++    enter_object(obj);
+   
+     return(obj);
+ }
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -2449,7 +2449,7 @@
+ 	obj->obj_flags.type_flag = 0;
+     }
+     obj->obj_flags.type_flag = tmpl->obj_flags.type_flag;
+-    array_insert(&object_list, obj);
++    enter_object(obj);
+     if(ch) {
+       snprintf(buf, sizeof(buf), "%s: Made %s from whole cloth!",
+ 	      GET_IDENT(ch), OBJ_NAME(obj));
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -622,6 +622,7 @@
+ 	       		                  buffer);
+ 
+   /* and thats all folks! */
++  enter_object(piece);
+   obj_to_room(piece, ch->in_room);
+ }
+ 
+@@ -879,8 +880,6 @@
+   corpse->carried_by = 0;
+   corpse->equipped_by = 0;
+ 
+-  array_insert(&object_list, corpse);
+-
+   if(IS_PC(ch))
+     savecorpse(corpse, ch->in_room);
+ /* Temp change by Novak during saving spell testing */
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -715,7 +715,7 @@
+                         GET_NAME(ch), OBJ_NAME(obj),
+                         count, limit, success);
+ 
+-            if(!(clone = clone_object(obj)))
++            if(!(clone = copy_object(obj)))
+             {
+                 send_to_char("Serious error in clone_object\n", ch);
+                 return;
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -5210,8 +5210,6 @@
+ 
+   obj_to_char(sample,ch);
+ 
+-  array_insert(&object_list, corpse);
+-
+   WAIT_STATE(ch,PULSE_VIOLENCE*3);
+ 
+ }
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1270,7 +1270,7 @@
+ 	 return TRUE;
+       }
+ 
+-      if(!(robj=clone_object(obj))) {
++      if(!(robj=copy_object(obj))) {
+ 	 send_to_char("Err...for some reason this isn't working...\n\r", ch);
+ 	 log_msg("Error loading obj in clan_donation_shop");
+ 	 return TRUE;

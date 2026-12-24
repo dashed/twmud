@@ -45,6 +45,7 @@
  *   authorize WHAT         a god does `authorize all` with yes, no or ask, and reads this
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
+ *   items                  what does not fit together about the items in the game, see items() below
  *
  * `connect` to `tear` have the answer
  *
@@ -65,6 +66,8 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+
+#include <map>
 
 struct descriptor_data;
 static void noted_nanny(struct descriptor_data *d, const char *line);
@@ -395,6 +398,11 @@ static int set(const char *name, const char *what, long value)
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 1;
         ch->skills[SKILL_MELT].learned = value;
     }
+    else if (!strcmp(what, "sampling")) {  /* as a shifter of this level, who has learned it all */
+        GET_LEVEL(ch, SHIFTER_LEVEL_IND) = value;
+        UpdateMaxLevel(ch);
+        ch->skills[SKILL_SAMPLE].learned = 100;
+    }
     else
         return 0;
     return 1;
@@ -491,6 +499,59 @@ static void making(void)
         fprintf(answers, "class %d %d %d %d %d %d %d %d\n", 1 << i, r->str_req, r->int_req,
                 r->wis_req, r->dex_req, r->con_req, r->cha_req, align);
     }
+}
+
+/* How often each item is somewhere: in a room, on somebody, or in one of these; and how many there
+ * are of each kind. */
+static std::map<struct obj_data *, int> somewhere;
+static std::map<int, int> kinds;
+
+static void there_is(struct obj_data *obj)
+{
+    for (; obj; obj = obj->next_content) {
+        somewhere[obj]++;
+        if (obj->item_number >= 0) kinds[obj->item_number]++;
+        there_is(obj->contains);
+    }
+}
+
+/* Each item in the game is in the list of all items once, and of each kind there are as many as the
+ * server counts, which has those in the saves of who is away, too. What is not so is told:
+ *
+ *   listed N NAME          it is somewhere, and so many times in the list
+ *   nowhere NAME           it is in the list, and nowhere
+ *   counted N of M NUMBER  the server counts N of a kind, and M are somewhere */
+static void items(void)
+{
+    std::map<struct obj_data *, int> listed;
+    struct char_data *ch;
+    struct obj_data *obj;
+
+    somewhere.clear();
+    kinds.clear();
+    for (int i = 0; i < WORLD_SIZE; i++)
+        if (real_roomp(i)) there_is(real_roomp(i)->contents);
+    EACH_CHARACTER(iter, ch) {
+        there_is(ch->carrying);
+        for (int i = 0; i < MAX_WEAR; i++) there_is(ch->equipment[i]);
+    }
+    END_AITER(iter);
+    EACH_OBJECT(iter, obj) {
+        listed[obj]++;
+    }
+    END_AITER(iter);
+
+    std::map<struct obj_data *, int>::iterator i;
+    for (i = somewhere.begin(); i != somewhere.end(); ++i)
+        if (listed[i->first] != 1)
+            fprintf(answers, "listed %d %s\n", listed[i->first], OBJ_NAME(i->first));
+    for (i = listed.begin(); i != listed.end(); ++i)
+        if (i->second && !somewhere.count(i->first))
+            fprintf(answers, "nowhere %s\n", OBJ_NAME(i->first));
+    for (int kind = 0; kind <= top_of_objt; kind++)
+        if (obj_index[kind].number != kinds[kind])
+            fprintf(answers, "counted %ld of %d %d\n", (long)obj_index[kind].number, kinds[kind],
+                    obj_index[kind].virt);
 }
 
 static char *written[MOST_CLIENTS + 1]; /* by each client */
@@ -602,6 +663,9 @@ static void answer(char *request)
         for (i = 0; i <= top_of_mobt; i++)
             found |= isname(word[1], mob_index[i].name);
         fprintf(answers, "%d\n", !!found);
+        return;
+    } else if (IS("items", 0)) {
+        items();
         return;
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
