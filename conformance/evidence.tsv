@@ -458,6 +458,7 @@ evidence	live	suite	evidence::the_evidence_of_the_inventory_must_run	ok	any
 evidence	live	suite	evidence::whatever_a_mistake_breaks_the_design_keeps	ok	any
 evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
+programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux
 checkers	tool	tool	spock	0.18.0	any
 checkers	tool	tool	everystate	0.4.6	any
 checkers	tool	tool	kani	0.69.0	any

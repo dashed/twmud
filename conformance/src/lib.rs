@@ -11,6 +11,7 @@ pub mod inventory;
 pub mod lockstep;
 pub mod playable;
 pub mod position;
+pub mod program_list;
 pub mod pulse;
 pub mod random;
 pub mod save;

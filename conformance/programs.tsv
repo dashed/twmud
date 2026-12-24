@@ -1,0 +1,739 @@
+kind	name	state	uses	where
+old trigger	act_prog	used	48	mob 160 699 2999 3016 3072-3073 5402 5404 5406-5412 5421 5423 5426 5429-5431 5436 5440 5443 5445 16701 18656 25000 32218-32219 32229 32307 32444 32575
+old trigger	all_greet_prog	used	18	mob 143 160-161 320 327 329 336-337 340-341 351 355 359 1184 3280 4131 5443 30031
+old trigger	bribe_prog	used	8	mob 699 3016 3061 3065 3072-3073 5413 7500 18216 30007
+old trigger	death_prog	used	19	mob 5404-5405 5409 5411-5412 5417 5424 5436-5437 5443 5445-5446 30031 32124 32210 32222 32229 32436 32447 32574
+old trigger	entry_prog	used	1	mob 4131
+old trigger	fight_prog	used	90	mob 113 143 147 150 320 355 581 721 1170 2020 3081 3160 3280-3282 3288 3300-3301 3303 3308 3505 5400-5415 5417 5424 5426 5429-5431 5435-5437 5439 5443 5445-5446 6601 7500 11001 12014 14005 16701 21017 30007 30030-30031 32210 32219-32220 32222 32228-32229 32307 32436-32438 32444 32447-32448 32574-32575
+old trigger	give_prog	used	4	mob 336 359 699 3160
+old trigger	greet_prog	used	83	mob 2 113 150 699 721-722 1176 3000 3009 3016 3046 3065 3072-3074 3081 3170-3173 3281 3505 5400 5402 5404-5415 5417 5424 5426 5429-5431 5436 5439-5440 5445-5446 6601 7500 11001 12014 16700-16701 18506 21010 25000 30007 30030 30040 30471 32125 32200-32201 32210 32218-32220 32222 32228 32307 32432 32437 32444 32447-32448 32574
+old trigger	health_prog	used	2	mob 4131 14005
+old trigger	in_file_prog	never used	0	-
+old trigger	rand_prog	used	106	mob 1 6 150 699 1170 1176 2999-3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3281 3286 4006-4007 5400 5402-5403 5413 5415 5423 5426 9599 11001 14005 18216 21010 25000 30001 30003 30007 30030-30031 30471 32201 32220 32229
+old trigger	speech_prog	used	215	mob 161 359 581 699 3015-3016 3074 3160 4008 5400 5402 5408 5415 5417 5421 5426 16700-16701 30007 32200
+old trigger	spell_prog	never used	0	-
+old trigger	weather_prog	used	2	mob 5408 5447
+old check	class	used	23	mob 699 5404 5412 5429
+old check	goldamt	never used	0	-
+old check	hasobj	used	3	mob 5412 5429 5445
+old check	health	never used	0	-
+old check	inroom	never used	0	-
+old check	isaffected	never used	0	-
+old check	ischarmed	used	2	mob 25000
+old check	isevil	used	6	mob 3000 3072-3073 6601 21010
+old check	isfight	used	3	mob 3046 3281 4007
+old check	isfollow	never used	0	-
+old check	isfollowing	never used	0	-
+old check	isgood	used	4	mob 3000 3015 3072-3073 5402
+old check	isimmort	used	6	mob 1176 1184 4131 5402
+old check	isinroom	used	12	mob 721 3280-3281 3300-3301 3303 3308 5430 5437 30030 32218
+old check	isneutral	used	2	mob 3000 3072-3073
+old check	isnpc	used	2	mob 3016 16701
+old check	ispc	used	393	mob 2 143 150 160-161 320 327 329 336-337 340-341 351 355 359 581 699 722 1170 1184 2020 2999 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3170-3173 3281 3288 3505 4006-4008 5400 5402 5404-5415 5417 5421 5424 5426 5429-5431 5435-5436 5439-5440 5443 5445-5446 6601 7500 11001 12014 14005 16700-16701 18216 18506 18656 21010 25000 30007 30030-30031 30040 30471 32125 32200-32201 32210 32218-32219 32222 32228 32307 32432 32437 32444 32447-32448 32574-32575
+old check	ispeaceroom	never used	0	-
+old check	level	used	37	mob 699 3000 3009 3016 3072-3073 3160 5402 5405 5408 11001
+old check	mpstate	never used	0	-
+old check	mvar	never used	0	-
+old check	name	used	22	mob 150 1176 3016 3280 3300-3301 3303 3308 4131 5402 21017 30030
+old check	number	never used	0	-
+old check	objtype	never used	0	-
+old check	objval0	never used	0	-
+old check	objval1	never used	0	-
+old check	objval2	never used	0	-
+old check	objval3	never used	0	-
+old check	position	never used	0	-
+old check	qnum	never used	0	-
+old check	rand	used	203	mob 2 150 699 722 1170 1176 1184 3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3505 4131 5402 5404-5415 5417 5421 5424 5426 5430-5431 5435-5436 5439 5445-5446 6601 7500 11001 12014 14005 18216 30007 30030 30471 32201 32229 32307
+old check	sex	never used	0	-
+old operator	==	used	18	mob 699 3016 5402 5412 5429 5445
+old operator	!/	used	6	mob 150 1176 4131 5402
+old operator	!=	never used	0	-
+old operator	<	never used	0	-
+old operator	<=	used	31	mob 699 3016 3072-3073 3160 5402 5405 5408 11001
+old operator	>	used	3	mob 699 3009 3016
+old operator	>=	used	2	mob 3000 3072-3073
+old operator	/	used	6	mob 3280 3300-3301 3303 3308 21017 30030
+old operator	&	used	19	mob 699 5404
+old operator	|	never used	0	-
+old variable	$	never used	0	-
+old variable	A	never used	0	-
+old variable	E	never used	0	-
+old variable	I	used	16	mob 3000 3016 3072-3073 3160 5404 5411
+old variable	J	never used	0	-
+old variable	K	never used	0	-
+old variable	L	never used	0	-
+old variable	M	never used	0	-
+old variable	N	used	1	mob 3016
+old variable	O	used	2	mob 3160
+old variable	P	never used	0	-
+old variable	R	used	3	mob 3000 3072-3073 5402
+old variable	S	never used	0	-
+old variable	T	never used	0	-
+old variable	a	never used	0	-
+old variable	e	never used	0	-
+old variable	i	used	38	mob 150 721 1170 3046 3081 3160 3281 4007 5401 5403-5405 5408-5409 5412 5415 5421 5423-5424 5429-5430 5436-5437 5445-5446
+old variable	j	never used	0	-
+old variable	k	never used	0	-
+old variable	l	used	4	mob 3061 5424 5446 18216
+old variable	m	used	2	mob 5405
+old variable	n	used	998	mob 2 113 143 150 160-161 320 327 329 336-337 340-341 351 355 359 581 699 721-722 1170 1176 1184 2020 2999-3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3170-3173 3280-3282 3288 3300-3301 3303 3308 3505 4007-4008 4131 5400-5415 5417 5421 5424 5426 5429-5431 5435-5437 5439-5440 5443 5445-5446 6601 7500 11001 12014 14005 16700-16701 18216 18506 18656 21010 21017 25000 30007 30030-30031 30040 30471 32124-32125 32200-32201 32210 32218-32219 32222 32228-32229 32307 32432 32436-32437 32444 32447-32448 32574-32575
+old variable	o	never used	0	-
+old variable	p	never used	0	-
+old variable	r	used	172	mob 150 1170 1176 2999-3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 4006 5400 5402 5404 5412-5413 5423 11001 14005 18216 21010 25000 30030-30031 30471 32219 32444
+old variable	s	never used	0	-
+old variable	t	never used	0	-
+old variable	~	never used	0	-
+new trigger	rand_prog	used	11	mob 1807 32402-32403
+new trigger	all_greet_prog	used	8	mob 1805 1820 32126-32127 32402-32403 36008
+new trigger	greet_prog	used	8	mob 1800-1801 1807 1819 6811 6815 6817 18656
+new trigger	give_prog	used	13	mob 3034 29522 32400-32403 36002 36018
+new trigger	weather_prog	never used	0	-
+new trigger	speech_prog	used	15	mob 1807 6817 32127 32400-32403
+new trigger	death_prog	used	5	mob 32127 32402-32403, zone 16 142
+new trigger	fight_prog	used	5	mob 32400-32403, object 4
+new trigger	entry_prog	never used	0	-
+new trigger	kill_prog	never used	0	-
+new trigger	command_prog	used	9	mob 1807, room 1820 33300 33338 33396
+new trigger	wear_prog	used	1	object 4
+new trigger	remove_prog	used	1	object 4
+new trigger	get_prog	never used	0	-
+new trigger	drop_prog	never used	0	-
+new trigger	arena_prog	used	2	zone 16 142
+new trigger	track_prog	not in the table	1	zone 11
+new function	Dice	never used	0	-
+new function	GetCarriedBy	never used	0	-
+new function	GetChar	used	8	mob 32400-32403, room 33300 33338
+new function	GetCharInRoom	used	3	mob 32127
+new function	GetClan	never used	0	-
+new function	GetDesc	never used	0	-
+new function	GetEquippedBy	never used	0	-
+new function	GetFlags	used	17	mob 1800 1805 1807 1819-1820, room 1820, zone 16 142
+new function	GetInRoom	used	15	mob 32127 32402-32403, object 4, room 33300 33338, zone 142
+new function	GetInsideOf	never used	0	-
+new function	GetLong	never used	0	-
+new function	GetName	used	13	mob 1800-1801 1805 1807 1819-1820 6811 18656 32402-32403, room 33300 33338
+new function	GetNum	used	12	mob 1807 32400-32403, room 33300 33338, zone 142
+new function	GetOnChar	never used	0	-
+new function	GetObj	used	3	mob 32402-32403
+new function	GetObjEquip	never used	0	-
+new function	GetShort	used	15	mob 32400-32401, object 4
+new function	GetTime	never used	0	-
+new function	GetUName	used	3	mob 32400-32403, room 33300 33338, zone 142
+new function	GetVar	used	21	mob 32126-32127 32400-32403, room 33300 33338, zone 142
+new function	GetZone	used	7	mob 32402-32403, room 33300 33338
+new function	HasObj	used	26	mob 1800-1801 1805 1819-1820 6811 6817 18656 32402-32403 36008, room 33300 33338
+new function	HmHr	used	1	room 33300 33338
+new function	HsHr	used	2	object 4
+new function	HsSh	used	1	room 33300 33338
+new function	InStr	used	1	room 33300 33338
+new function	IsNpc	used	5	mob 32402-32403 36008
+new function	IsFighting	used	1	mob 32402-32403
+new function	IsFollowing	never used	0	-
+new function	IsImmortal	used	7	mob 32402-32403, room 33396
+new function	IsNumber	used	3	mob 32402-32403, room 33300 33338
+new function	IsPeaceful	never used	0	-
+new function	IsTracking	used	4	mob 32402-32403
+new function	Left	used	9	mob 32400-32401, room 1820 33300 33338 33396
+new function	LoadObjOnChar	used	48	mob 1800-1801 1805 1819-1820 3034 6817 29522 36002 36018
+new function	Log	used	2	mob 32402-32403, room 33300 33338
+new function	Mid	used	2	mob 32400-32401, room 1820 33300 33338 33396
+new function	Num	used	4	mob 32402-32403, room 33300 33338 33396
+new function	Number	used	2	mob 32402-32403
+new function	Rand	never used	0	-
+new function	Right	used	13	mob 32400-32403, room 1820 33300 33338 33396
+new function	SendCharToRoom	used	8	mob 32127 32400-32403, zone 16 142
+new function	SendToChar	used	20	object 4, room 1820 33300 33338 33396, zone 16
+new function	SendToRoom	never used	0	-
+new function	SendToRoomExcept	used	2	object 4
+new function	SendToRoomExceptTwo	used	1	object 4
+new function	SetFlags	used	8	mob 1807, room 1820, zone 16 142
+new function	SetHuntChar	used	1	mob 32402-32403
+new function	SetHuntObj	used	3	mob 32402-32403
+new function	SetHuntRoom	used	1	mob 32402-32403
+new function	SetDesc	never used	0	-
+new function	SetLong	never used	0	-
+new function	SetName	never used	0	-
+new function	SetShort	never used	0	-
+new function	SetVar	used	35	mob 32126-32127 32400-32403, room 33300 33338 33396, zone 142
+new function	SetWaitState	never used	0	-
+new function	Str	used	2	room 33300 33338
+new function	StrLen	used	20	mob 32400-32403, room 1820 33300 33338 33396
+new function	StringName	used	7	mob 1800-1801 1805 1807 1819-1820 32402-32403
+new function	StopFighting	never used	0	-
+new function	StopTracking	used	1	mob 32402-32403
+new function	ToUpper	never used	0	-
+new function	ToLower	used	5	room 33300 33338
+new function	Val	never used	0	-
+new function	VarType	never used	0	-
+new block	DoAt	used	2	mob 32400-32403, room 33300 33338, zone 142
+new block	DoWith	used	31	mob 3034 6811 6815 6817 18656 29522 32126-32127 36002 36008 36018, room 33300 33338 33396, zone 11 16 142
+new block	ForEachMobInDir	never used	0	-
+new block	ForEachMobInGroup	never used	0	-
+new block	ForEachMobInRoom	used	2	mob 32127 32400-32403, room 33300 33338, zone 142
+new block	ForEachMobInZone	used	5	mob 32402-32403, room 33300 33338
+new block	MakeString	used	5	mob 32400-32401, room 1820 33300 33338 33396, zone 16
+new block	While	used	15	mob 32400-32403, room 1820 33300 33338 33396
+new operator	==	used	46	mob 1807 32400-32403, room 1820 33300 33338 33396, zone 142
+new operator	!=	used	13	mob 32400-32403, room 1820 33300 33338 33396
+new operator	<	used	8	mob 1807 32400-32403, room 1820 33300 33338 33396
+new operator	<<	used	144	zone 142
+new operator	<=	used	8	mob 1800 1805 1819-1820, zone 16 142
+new operator	>	used	8	mob 32126-32127 32400-32403, room 1820 33300 33338 33396
+new operator	>>	never used	0	-
+new operator	>=	used	3	mob 32402-32403, zone 142
+new operator	/	never used	0	-
+new operator	&	used	1	zone 142
+new operator	&&	used	24	mob 1800 1805 1807 1819-1820 32400-32403 36008, room 1820 33300 33338, zone 142
+new operator	|	never used	0	-
+new operator	||	used	8	mob 32400-32403, room 1820 33300 33338 33396, zone 142
+new operator	+	used	88	mob 32400-32403, object 4, room 1820 33300 33338 33396, zone 142
+new operator	-	used	13	mob 32126-32127 32400-32403, room 1820 33300 33338 33396
+new operator	*	used	8	zone 142
+new operator	^	never used	0	-
+new operator	~	never used	0	-
+new operator	%	used	1	mob 32400-32401, room 1820 33300 33338 33396
+new operator	!	not between two values	61	mob 1800-1801 1805 1819-1820 6811 6817 18656 32126-32127 32400-32403 36008, room 1820 33300 33338 33396, zone 142
+new operator	;	not between two values	2	room 33300 33338
+new assignment	=	used	176	mob 1800-1801 1805 1807 1819-1820 6811 6817 18656 32126-32127 32400-32403 36008, object 4, room 1820 33300 33338 33396, zone 142
+new assignment	<<=	never used	0	-
+new assignment	>>=	never used	0	-
+new assignment	/=	never used	0	-
+new assignment	&=	never used	0	-
+new assignment	|=	never used	0	-
+new assignment	+=	used	1	mob 32400-32401, room 1820 33300 33338 33396
+new assignment	-=	never used	0	-
+new assignment	*=	never used	0	-
+new assignment	^=	never used	0	-
+new assignment	~=	never used	0	-
+new assignment	%=	never used	0	-
+new constant	ARENA 32768	used	1	zone 142
+new constant	306 others	never used	0	-
+old command	'	used	2	mob 5436 5447
+old command	/	no such command	1	mob 4008
+old command	>	no such command	1	mob 5402
+old command	accuse	used	1	mob 3072-3073
+old command	ack	used	1	mob 5404
+old command	adren	is adrenalize	1	mob 5411
+old command	are	no such command	1	mob 32200
+old command	ask	used	3	mob 699 30007 32201
+old command	ass	is assist	1	mob 327
+old command	assist	used	2	mob 355 3160
+old command	awe	used	2	mob 5410 5415
+old command	backstab	used	2	mob 5404 32201
+old command	bash	used	18	mob 1176 3072-3073 3081 3160 3288 5402 5412 5429 6601 32437 32448 32574
+old command	beg	used	5	mob 3065 5413 32201
+old command	berserk	used	7	mob 5403 32219 32222 32437-32438 32444 32448
+old command	bind	used	2	mob 5424 5446
+old command	blast	used	4	mob 5430
+old command	blush	used	6	mob 1 5409-5411 32200
+old command	boggle	used	2	mob 6 32200
+old command	bonk	used	1	mob 5402
+old command	bounce	used	4	mob 1 5423
+old command	bow	used	14	mob 699 3016 3072-3073 5402 5412 5421 5426 5429 6601 12014 30030
+old command	brainstorm	used	1	mob 5430
+old command	breathe	no such command	2	mob 5405
+old command	burp	used	2	mob 1 30001
+old command	cac	is cackle	5	mob 5404 5423 5429
+old command	cackle	used	11	mob 2020 3065 3081 3286 5413 5415 21010 30001 30471 32222
+old command	cas	is cast	31	mob 147 320 337 5407 5414 5417 5426 5431 5436 5445 32575
+old command	cast	used	148	mob 355 2999 3016 3282 3505 5401-5402 5404 5406 5408-5411 5421 5424 5431 5435-5436 5439 5443 5445-5446 30007 30031 32210 32218-32220 32222 32228-32229 32307 32436 32438 32444 32447-32448 32574
+old command	cheer	used	1	mob 160
+old command	chuckle	used	11	mob 1 699 3015-3016 3072-3073 5404 5413 5415 5443 30003
+old command	circle	used	2	mob 5404 5412
+old command	city...you'll	no such command	1	mob 340
+old command	constrict	used	1	mob 5424 5446
+old command	cough	used	2	mob 1 699
+old command	cringe	used	2	mob 1
+old command	cry	used	2	mob 3160 14005
+old command	curse	used	1	mob 5409
+old command	dance	used	1	mob 699
+old command	daydream	used	1	mob 7500
+old command	disarm	used	7	mob 1170 3072-3073 5404
+old command	divert	used	2	mob 143 5404
+old command	drain	used	1	mob 5430
+old command	dream	no such command	1	mob 5436
+old command	drop	used	6	mob 160 336 5404 5417 5424 5446 18656
+old command	east	used	1	mob 5430
+old command	ego	used	1	mob 5415
+old command	em	is emote	1	mob 18656
+old command	emote	used	91	mob 2 150 161 351 355 359 699 721-722 3000 3015 3046 3061 3072-3074 3081 3160 3281 4131 5404-5406 5409-5412 5414 5417 5424 5426 5443 5446 11001 14005 16700-16701 18216 18656 30007 30040 32124 32200 32307 32574
+old command	flail	used	8	mob 5404 5406 5412 5423 32437
+old command	flex	used	1	mob 5423
+old command	follow	used	3	mob 5411 5440
+old command	form	used	2	mob 5430
+old command	french	used	3	mob 699 5410-5411
+old command	frown	used	1	mob 3015
+old command	get	used	10	mob 160 359 5404 5424 5446 18656 25000 32219
+old command	gibber	used	1	mob 5423
+old command	giggle	used	5	mob 1 5410 5439 30001 32200
+old command	give	used	9	mob 359 3160 5402 5404 5412-5413 16701
+old command	glare	used	6	mob 2 3061 3072-3073 3081 5412 6601 18216
+old command	grim	is grimace	1	mob 30003
+old command	grimace	used	2	mob 21010
+old command	grin	used	12	mob 147 355 5400 5402 5411 5430 21010 30471 32574
+old command	growl	used	8	mob 355 3072-3073 5403 16701 32574
+old command	grumble	used	2	mob 3286 30007
+old command	high	is highfive	1	mob 113
+old command	hit	used	2	mob 5424 5446 32229
+old command	hold	used	1	mob 5404
+old command	holler	used	16	mob 329 351 1184 5402 5408 32124 32229 32444 32575
+old command	hug	used	5	mob 699 3009 3072-3073 5409
+old command	hypno	is hypnotize	5	mob 5408 25000 32219
+old command	is	no such command	1	mob 30030
+old command	junk	used	1	mob 336
+old command	kick	used	2	mob 14005
+old command	kill	used	26	mob 150 351 1170 1184 3016 3072-3073 4007 4131 5412 5423 5429-5430 25000 32222
+old command	kiss	used	2	mob 699 5410
+old command	laugh	used	11	mob 1 581 3015 5402 5404 5411 5413 5429 30001 30003 32201
+old command	lgate	used	1	mob 7500
+old command	lick	used	1	mob 30001
+old command	look	used	13	mob 2 722 3015-3016 3072-3073 3160 5402 6601 11001 30007
+old command	lunge	no such command	3	mob 5400 5404 5443
+old command	melt	used	4	mob 5424 5430 5446
+old command	mindblast	no such command	2	mob 7500
+old command	moan	used	1	mob 3286
+old command	mpat	used	7	mob 5430 5445 16701 32124
+old command	mpforce	used	69	mob 355 721 3160 3280-3281 3300-3301 3303 3308 4006 5401-5402 5409 5430 5437 5443 21017 30030-30031 32210 32218 32222 32229 32436 32447 32574
+old command	mpgo	is mpgoto	4	mob 3280 3300-3301 3303 3308 30030
+old command	mpgoto	used	2	mob 16701
+old command	mpjunk	used	1	mob 160
+old command	mpkill	used	1	mob 5405
+old command	mpload	used	39	mob 160 355 721 3160 3280-3281 4006 4131 5401-5402 5404 5408-5409 5412 5424 5429-5430 5437 5443 5446 9599 16701 18656 32229 32574
+old command	mppurge	used	5	mob 3281 4007 5437 5445 5447
+old command	mpsend	used	152	mob 150 160 320 327 329 336-337 340-341 721 1170 3000 3016 3046 3072-3073 3081 3160 3170-3173 3280-3281 3288 4006-4007 4131 5400-5406 5408-5409 5411-5412 5414-5415 5421 5423-5424 5429-5430 5436-5437 5443 5445-5446 7500 16701 18506 18656 21017 30007 32124 32200 32219-32220
+old command	mptransfer	used	17	mob 3280 3300-3301 3303 3308 5408 16701 30030-30031 32210 32218 32222 32229 32436 32447
+old command	my	no such command	1	mob 160
+old command	nod	used	3	mob 6 5402 30001
+old command	nohassle	used	1	mob 16701
+old command	north	used	1	mob 5430
+old command	open	used	1	mob 4008
+old command	order	used	15	mob 327 329 1184 5408 5430 25000 32219
+old command	phant	is phantkiller	1	mob 5430
+old command	point	used	1	mob 3072-3073
+old command	poke	used	5	mob 3016 3072-3073 3081 11001
+old command	ponder	used	15	mob 1 6 699 3015 5400 5402 5407 5415 30003 30030
+old command	purr	used	2	mob 5406
+old command	raise	used	4	mob 722 3015 5417
+old command	remove	used	1	mob 32201
+old command	return	used	4	mob 5424 5430 5446
+old command	rofl	used	1	mob 5423
+old command	roll	used	3	mob 6 3016 3046
+old command	ruffle	used	1	mob 5413
+old command	rumor	used	5	mob 320 5402 5429 32307
+old command	say	used	980	mob 1-2 6 113 143 147 160-161 327 329 336-337 340-341 351 355 359 581 699 721-722 3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3170-3173 3280-3282 3286 3300-3301 3303 3308 5400 5402 5404-5405 5407-5413 5415 5417 5421 5423 5426 5429-5431 5436 5440 5443 5445 6601 7500 11001 12014 16700-16701 18216 21010 21017 25000 30001 30003 30007 30030-30031 30471 32200 32210 32218 32220 32228 32432 32437 32444 32447-32448 32574
+old command	scan	used	6	mob 1-2 722 1170 32229
+old command	scream	used	5	mob 351 3016 5402 5426 30031
+old command	shake	used	1	mob 32200
+old command	shiver	used	10	mob 1 3015 3074 5426 30007
+old command	shout	used	40	mob 150 355 721 1176 2020 3505 5402 5408 5429 5443 25000 30007 30031 32125 32210 32219 32222 32229 32436 32447 32575
+old command	shrug	used	6	mob 1 3015 5415 16700 30007
+old command	sigh	used	27	mob 1 161 699 721 3000 3015 3065 3074 5402 5408 16700 30003 30007 30030 32201 32229
+old command	sing	used	2	mob 5404 5410
+old command	slap	used	1	mob 3016
+old command	smile	used	34	mob 1 340 699 3009 3015 3072-3073 3280-3281 3300-3301 3303 3308 5402 5406 5436 6601 7500 12014 21017 25000 30001 30007 30030 32200
+old command	smirk	used	4	mob 3016 3046 5408 5431
+old command	sneer	used	3	mob 30007 30031 30471
+old command	snicker	used	4	mob 6 581 5430 30003
+old command	snif	is sniff	2	mob 5411 5423
+old command	sniff	used	4	mob 147 5440 30031
+old command	snort	no such command	1	mob 30003
+old command	snuggle	used	4	mob 5406 5410-5411 5439
+old command	south	used	2	mob 3016 5430
+old command	spit	used	9	mob 581 3072-3073 5400 5402 5404 14005 21010 32200
+old command	stand	used	18	mob 143 150 1176 3072-3073 5402 5404 5412 5423-5424 5429 5446 6601 32201
+old command	stare	used	6	mob 6 3015 5426 30001 30030
+old command	startle	used	1	mob 150
+old command	strut	used	1	mob 3061 18216
+old command	suggest	is suggestion	7	mob 5404 5409-5411
+old command	swear	used	5	mob 143 150 5443 12014
+old command	t	is tell	2	mob 699
+old command	tell	used	11	mob 3016 3505 5402 6601 7500 32307
+old command	thank	used	2	mob 3065 3072-3073
+old command	thought	used	4	mob 5405 5408 5415 5430
+old command	throw	used	2	mob 5443 32575
+old command	tol	is tolerance	1	mob 5430
+old command	tolerance	used	1	mob 5404
+old command	trip	used	12	mob 150 3081 5404 5412 5423-5424 5443 5446 12014 32437
+old command	unlock	used	1	mob 4008
+old command	west	used	2	mob 3016 5430
+old command	whine	used	1	mob 3061 18216
+old command	whisper	used	1	mob 16701
+old command	whistle	used	2	mob 1 11001
+old command	wield	used	4	mob 5412 5424 5446 32201 32229
+old command	wiggle	used	1	mob 5411
+old command	wipe	used	1	mob 3061 18216
+old command	yodel	used	1	mob 2
+old command	you	no such command	1	mob 160
+old command	you're	no such command	1	mob 5408
+old command	zerbert	used	1	mob 161
+new command	'	used	116	mob 1800-1801 1805 1807 1819-1820 3034 6811 6815 6817 18656 29522 32126-32127 32400-32403 36002 36008
+new command	at	used	4	room 33396
+new command	boggle	used	1	mob 32402-32403
+new command	bow	used	1	mob 36002
+new command	cac	is cackle	1	mob 32402-32403
+new command	cas	is cast	7	mob 1807 32402-32403
+new command	cast	used	1	mob 32127
+new command	drop	used	4	mob 32400-32403 36018
+new command	em	is emote	7	mob 1805 18656
+new command	emote	used	14	mob 3034 6817 18656 29522 32126-32127 36018
+new command	fol	is follow	2	mob 32402-32403
+new command	frown	used	2	mob 3034 29522
+new command	gasp	used	1	mob 3034
+new command	get	used	2	mob 32402-32403
+new command	give	used	18	mob 1800-1801 1805 1819-1820 3034 6817 29522 32402-32403 36002
+new command	grin	used	1	mob 32126
+new command	groan	used	1	mob 32402-32403
+new command	growl	used	1	mob 36008
+new command	grumble	used	1	mob 6815
+new command	guard	used	2	mob 32402-32403
+new command	hide	used	1	zone 11
+new command	hit	used	1	mob 36008
+new command	holler	used	4	mob 32400-32403, zone 11
+new command	junk	used	8	mob 3034 18656 29522 36002 36018
+new command	kill	used	4	mob 32402-32403
+new command	laugh	used	1	mob 32400-32401
+new command	load	used	2	room 33396
+new command	look	used	2	zone 16 142
+new command	mpat	used	4	mob 32400-32401
+new command	mpload	used	3	mob 32127 32400-32403, room 33300 33338, zone 142
+new command	mppurge	used	1	mob 32402-32403
+new command	mpquestup	used	2	mob 32400-32403, room 33300 33338, zone 142
+new command	mpset	used	3	mob 32400-32403
+new command	nod	used	2	mob 3034 29522
+new command	ponder	used	4	mob 3034 29522
+new command	put	used	4	mob 3034 29522
+new command	retreat	used	3	mob 32402-32403
+new command	rofl	used	1	mob 32402-32403
+new command	say	used	3	mob 32400-32403
+new command	scream	used	1	mob 32402-32403
+new command	settask	no such command	2	room 33300 33338
+new command	shake	used	1	mob 3034
+new command	sigh	used	3	mob 6817 18656 32402-32403
+new command	smile	used	6	mob 3034 6811 6817 18656 32126
+new command	tell	used	2	mob 32400-32401
+new command	whistle	used	1	mob 3034
+new command	wipe	used	2	mob 3034 6811
+number	mob 1807	exists	1	mob 1807
+number	mob 1808	does not exist	1	mob 1807
+number	mob 20114	exists	1	mob 32229
+number	mob 32147	exists	1	mob 32127
+number	mob 32148	exists	1	mob 32127
+number	mob 32581	exists	4	mob 32574
+number	mob 3288	exists	4	mob 3280-3281
+number	mob 349	exists	2	mob 355
+number	mob 356	exists	2	mob 355
+number	mob 4007	exists	1	mob 4006
+number	mob 4131	exists	1	mob 4131
+number	mob 5401	exists	2	mob 5401-5402
+number	mob 5403	exists	1	mob 5402
+number	mob 5409	exists	1	mob 5437
+number	mob 5427	exists	1	mob 5430
+number	mob 5431	exists	1	mob 5430
+number	mob 5437	exists	1	mob 5409
+number	mob 5444	exists	3	mob 5443
+number	mob 5447	exists	1	mob 5408
+number	mob 791	exists	1	mob 721
+number	mob 9599	exists	1	mob 9599
+number	object 160	exists	1	mob 160
+number	object 1802	exists	2	mob 1819
+number	object 1808	exists	2	mob 1820
+number	object 1825	exists	2	mob 1800
+number	object 18531	exists	3	mob 18656
+number	object 3052	exists	2	mob 1805
+number	object 36003	exists	2	mob 36008
+number	object 36006	exists	1	mob 36002
+number	object 36007	exists	1	mob 36018
+number	object 3847	exists	1	mob 3160
+number	object 56	exists	4	mob 3034 29522
+number	object 6705	exists	2	mob 5404 5424 5446
+number	object 6725	exists	2	mob 5412
+number	object 6745	exists	1	mob 5429
+number	object 6777	exists	1	mob 5404
+number	object 6783	exists	1	mob 5443
+number	object 6843	exists	6	mob 6811 6817
+number	object 8755	exists	1	mob 3034
+number	object 8756	exists	8	mob 3034
+number	object 8757	exists	1	mob 3034
+number	object 8758	exists	8	mob 3034
+number	object 8759	exists	1	mob 3034
+number	object 8760	exists	8	mob 3034
+number	object 8761	exists	1	mob 29522
+number	object 8762	exists	8	mob 29522
+number	room 0	exists	1	mob 32402-32403
+number	room 1000	exists	2	mob 32400-32403, room 33300 33338, zone 142
+number	room 16737	exists	2	mob 16701
+number	room 1846	exists	1	zone 16
+number	room 21026	exists	1	mob 21017
+number	room 3156	exists	3	mob 3300-3301 3303 3308 30030
+number	room 33300	exists	1	mob 32400-32401
+number	room 33338	exists	1	mob 32400-32401
+number	room 33397	exists	1	zone 142
+number	room 33398	exists	1	zone 142
+number	room 3384	exists	1	mob 3280
+number	room 3385	exists	2	mob 3280
+number	room 6024	exists	3	mob 16701
+number	room 8855	exists	2	mob 32127
+file	mobprogs/achilles.prg	used	1	mob 581
+file	mobprogs/actgabriel.prg	used	1	mob 18656
+file	mobprogs/alkian_bane.prg	used	1	mob 32228
+file	mobprogs/alkian_beggar.prg	used	1	mob 32201
+file	mobprogs/alkian_berserk.prg	used	1	mob 32222
+file	mobprogs/alkian_father.prg	used	1	mob 32229
+file	mobprogs/alkian_guardian.prg	used	1	mob 32200
+file	mobprogs/alkian_magiwarrior.prg	used	1	mob 32220
+file	mobprogs/alkian_manmaster.prg	used	1	mob 32218
+file	mobprogs/alkian_master.prg	used	1	mob 32210
+file	mobprogs/alkian_womaster.prg	used	1	mob 32219
+file	mobprogs/amrita.prg	used	1	mob 3173
+file	mobprogs/aye.prg	used	1	mob 3160
+file	mobprogs/aye.prog	never loaded	0	-
+file	mobprogs/balrog.prg	used	1	mob 3505
+file	mobprogs/barbguard.prg	used	1	mob 147
+file	mobprogs/barbleader.prg	used	1	mob 160
+file	mobprogs/bard.prg	used	1	mob 3074
+file	mobprogs/beggar.prg	used	1	mob 3065
+file	mobprogs/beylead.prg	used	1	mob 30040
+file	mobprogs/bilbo.prg	used	1	mob 721
+file	mobprogs/birdking.prg	used	1	mob 3281
+file	mobprogs/bolgard.prg	used	1	mob 21017
+file	mobprogs/brucey.prg	used	1	mob 18506
+file	mobprogs/camel.prg	used	1	mob 14005
+file	mobprogs/champ.prg	used	1	mob 1176
+file	mobprogs/chghost.prg	used	1	mob 16701
+file	mobprogs/cityguard.prg	used	2	mob 3072-3073
+file	mobprogs/crit.prg	used	1	mob 3303
+file	mobprogs/cry.prg	used	1	mob 3015
+file	mobprogs/deep_orca.prg	used	1	mob 32575
+file	mobprogs/deep_squid.prg	used	1	mob 32574
+file	mobprogs/demi.prg	used	1	mob 25000
+file	mobprogs/door.prg	used	1	mob 4008
+file	mobprogs/dummy.prg	never loaded	0	-
+file	mobprogs/elrek.prg	used	1	mob 3172
+file	mobprogs/enos.prg	used	1	mob 30031
+file	mobprogs/erok.prg	used	1	mob 699
+file	mobprogs/fenric.prg	used	1	mob 7500
+file	mobprogs/fido.prg	never loaded	0	-
+file	mobprogs/filthy.prg	used	1	mob 3046
+file	mobprogs/forestelf.prg	used	1	mob 359
+file	mobprogs/garg.prg	used	1	mob 21010
+file	mobprogs/githg.prg	used	1	mob 1170
+file	mobprogs/gmawoman.prg	never loaded	0	-
+file	mobprogs/granny.prg	used	1	mob 341
+file	mobprogs/hawkmask.prg	used	1	mob 3081
+file	mobprogs/healer.prg	used	1	mob 2999
+file	mobprogs/herb.prg	used	1	mob 3170
+file	mobprogs/hobchief.prg	used	1	mob 327
+file	mobprogs/hutch.prg	used	1	mob 340
+file	mobprogs/janitor.prg	used	2	mob 3061 18216
+file	mobprogs/janni.prg	used	1	mob 3301
+file	mobprogs/jorge.prg	used	1	mob 113
+file	mobprogs/kama.prg	used	1	mob 3308
+file	mobprogs/kefka.prg	used	1	mob 32125
+file	mobprogs/kelly.prg	used	1	mob 3171
+file	mobprogs/kost.prg	used	1	mob 32307
+file	mobprogs/laron.prg	used	1	mob 3000
+file	mobprogs/launce.prg	used	1	mob 6601
+file	mobprogs/lizard.prg	used	1	mob 150
+file	mobprogs/magpie.prg	used	1	mob 3286
+file	mobprogs/maris.prg	used	1	mob 1184
+file	mobprogs/mayor.prg	used	1	mob 336
+file	mobprogs/minorgod.prg	used	1	mob 320
+file	mobprogs/morg.prg	used	1	mob 3009
+file	mobprogs/mwyrm.prg	never loaded	0	-
+file	mobprogs/nazgul.prg	used	1	mob 2
+file	mobprogs/niko.prg	used	1	mob 3300
+file	mobprogs/ninja.prg	used	1	mob 4131
+file	mobprogs/nopoke.prg	used	1	mob 3016
+file	mobprogs/nudge.prg	never loaded	0	-
+file	mobprogs/oldman.prg	used	1	mob 16700
+file	mobprogs/pony.prg	used	1	mob 4006
+file	mobprogs/prophecy/amilia.prg	used	1	mob 5411
+file	mobprogs/prophecy/ant.prg	used	1	mob 5401
+file	mobprogs/prophecy/bakaban.prg	used	1	mob 5412
+file	mobprogs/prophecy/bear.prg	used	1	mob 5403
+file	mobprogs/prophecy/creader.prg	used	1	mob 5407
+file	mobprogs/prophecy/demmin.prg	used	1	mob 5443
+file	mobprogs/prophecy/dsister.prg	used	1	mob 5435
+file	mobprogs/prophecy/gar.prg	used	1	mob 5405
+file	mobprogs/prophecy/healer.prg	used	1	mob 5421
+file	mobprogs/prophecy/hunter.prg	used	1	mob 5400
+file	mobprogs/prophecy/ischade.prg	used	1	mob 5408
+file	mobprogs/prophecy/jagang.prg	used	1	mob 5430
+file	mobprogs/prophecy/kitten.prg	never loaded	0	-
+file	mobprogs/prophecy/lsister.prg	used	1	mob 5439
+file	mobprogs/prophecy/merissa.prg	used	1	mob 5431
+file	mobprogs/prophecy/mriswith.prg	used	1	mob 5404
+file	mobprogs/prophecy/mriswith2.prg	used	2	mob 5424 5446
+file	mobprogs/prophecy/murra.prg	used	1	mob 5406
+file	mobprogs/prophecy/nathan.prg	used	1	mob 5415
+file	mobprogs/prophecy/pasha.prg	used	1	mob 5410
+file	mobprogs/prophecy/paul.prg	used	1	mob 5423
+file	mobprogs/prophecy/prelate.prg	used	1	mob 5436
+file	mobprogs/prophecy/prophet.prg	used	1	mob 5417
+file	mobprogs/prophecy/qtraven.prg	used	1	mob 5437
+file	mobprogs/prophecy/qtspirit.prg	used	1	mob 5414
+file	mobprogs/prophecy/quesada.prg	used	1	mob 5409
+file	mobprogs/prophecy/siddin.prg	used	1	mob 5440
+file	mobprogs/prophecy/sjekso.prg	used	1	mob 5447
+file	mobprogs/prophecy/spose.prg	used	1	mob 5413
+file	mobprogs/prophecy/squir.prg	used	1	mob 5402
+file	mobprogs/prophecy/stein.prg	used	1	mob 5429
+file	mobprogs/prophecy/ulicia.prg	used	1	mob 5445
+file	mobprogs/prophecy/warren.prg	used	1	mob 5426
+file	mobprogs/proverb1.prg	used	1	mob 1
+file	mobprogs/proverb2.prg	used	1	mob 6
+file	mobprogs/proverb3.prg	used	1	mob 30003
+file	mobprogs/proverb4.prg	used	1	mob 30001
+file	mobprogs/pwyrm.prg	never loaded	0	-
+file	mobprogs/python.prg	used	1	mob 11001
+file	mobprogs/queen.prg	used	1	mob 3280
+file	mobprogs/randal.prg	used	1	mob 30007
+file	mobprogs/random.prg	never loaded	0	-
+file	mobprogs/raven.prg	used	1	mob 3282
+file	mobprogs/royal.prg	used	1	mob 3288
+file	mobprogs/satan.prg	used	1	mob 30471
+file	mobprogs/scottish_bandit.prg	used	1	mob 32438
+file	mobprogs/scottish_duncan.prg	used	1	mob 32447
+file	mobprogs/scottish_knight.prg	used	1	mob 32444
+file	mobprogs/scottish_lopper.prg	used	1	mob 32437
+file	mobprogs/scottish_lune.prg	used	1	mob 32448
+file	mobprogs/scottish_victor.prg	used	1	mob 32436
+file	mobprogs/sephiroth.prg	used	1	mob 32124
+file	mobprogs/sly.prg	used	1	mob 32432
+file	mobprogs/smurf.prg	used	1	mob 9599
+file	mobprogs/spec.prg	used	1	mob 351
+file	mobprogs/spirit.prg	never loaded	0	-
+file	mobprogs/storyteller.prg	used	1	mob 161
+file	mobprogs/straton.prg	used	1	mob 30030
+file	mobprogs/sybil.prg	used	1	mob 12014
+file	mobprogs/tentacle.prg	used	1	mob 4007
+file	mobprogs/thorin.prg	used	1	mob 722
+file	mobprogs/thorn.prg	used	1	mob 143
+file	mobprogs/thrac.prg	used	1	mob 355
+file	mobprogs/tiamat.prg	used	1	mob 2020
+file	mobprogs/warlord.prg	used	1	mob 329
+file	mobprogs/wisewoman.prg	used	1	mob 337
+file	progs/include/capture_flag/blueteam.prg	used	3	mob 32401 32403, room 33338
+file	progs/include/capture_flag/general.prg	used	7	mob 32400-32403, room 33300 33338, zone 142
+file	progs/include/capture_flag/redteam.prg	used	3	mob 32400 32402, room 33300
+file	progs/include/defines.prg	used	1	zone 142
+file	progs/include/num.prg	used	4	mob 32402-32403, room 33300 33338
+file	progs/include/string.prg	used	6	mob 32400-32401, room 1820 33300 33338 33396
+file	progs/mobprogs/alkian/demonspawn_father.prg	never loaded	0	-
+file	progs/mobprogs/capture_flag/blueflag.prg	used	1	mob 32401
+file	progs/mobprogs/capture_flag/bluehunter.prg	used	1	mob 32403
+file	progs/mobprogs/capture_flag/flag_commands.prg	used	2	mob 32400-32401
+file	progs/mobprogs/capture_flag/flag_general.prg	used	2	mob 32400-32401
+file	progs/mobprogs/capture_flag/hunter_commands.prg	used	2	mob 32402-32403
+file	progs/mobprogs/capture_flag/hunter_general.prg	used	2	mob 32402-32403
+file	progs/mobprogs/capture_flag/hunter_routines.prg	used	2	mob 32402-32403
+file	progs/mobprogs/capture_flag/redflag.prg	used	1	mob 32400
+file	progs/mobprogs/capture_flag/redhunter.prg	used	1	mob 32402
+file	progs/mobprogs/celest/gabriel.prg	used	1	mob 18656
+file	progs/mobprogs/ice_haven/office_clerk.prg	used	1	mob 6817
+file	progs/mobprogs/ice_haven/stablemaster.prg	used	1	mob 6815
+file	progs/mobprogs/ice_haven/tavernkeeper.prg	used	1	mob 6811
+file	progs/mobprogs/mage_bookquest/laron.prg	never loaded	0	-
+file	progs/mobprogs/muntham_house/hobbyhorse.prg	used	1	mob 36018
+file	progs/mobprogs/muntham_house/iandury.prg	used	1	mob 36002
+file	progs/mobprogs/muntham_house/prefect.prg	used	1	mob 36008
+file	progs/mobprogs/newbie/eraush.prg	used	1	mob 1820
+file	progs/mobprogs/newbie/evenita.prg	used	1	mob 1800
+file	progs/mobprogs/newbie/healer.prg	used	1	mob 1807
+file	progs/mobprogs/newbie/jamie.prg	used	1	mob 1801
+file	progs/mobprogs/newbie/shephard.prg	used	1	mob 1819
+file	progs/mobprogs/newbie/tiliclya.prg	used	1	mob 1805
+file	progs/mobprogs/quests/realmquest/guardian.prg	used	1	mob 32126
+file	progs/mobprogs/quests/realmquest/inquisitor_one.prg	used	1	mob 32127
+file	progs/mobprogs/ranger_bowcode/andrewArcher_storeOwner.prg	used	1	mob 3034
+file	progs/mobprogs/ranger_bowcode/silverbowSeaelf.prg	used	1	mob 29522
+file	progs/mobprogs/rentacleric.prg	never loaded	0	-
+file	progs/mobprogs/testhealer.prg	never loaded	0	-
+file	progs/objprogs/drow_longsword.prg	never loaded	0	-
+file	progs/objprogs/test.prg	used	1	object 4
+file	progs/roomprogs/capture_flag/blueroom.prg	used	1	room 33338
+file	progs/roomprogs/capture_flag/commands.prg	used	2	room 33300 33338
+file	progs/roomprogs/capture_flag/instructions.prg	used	1	room 33396
+file	progs/roomprogs/capture_flag/redroom.prg	used	1	room 33300
+file	progs/roomprogs/newbie/exitroom.prg	used	1	room 1820
+file	progs/zoneprogs/alkian.prg	used	1	zone 11
+file	progs/zoneprogs/capture_flag.prg	used	1	zone 142
+file	progs/zoneprogs/newbie.prg	used	1	zone 16
+special	mob 20 dungeon_master	taken away, no flag	0	-
+special	mob 162 generic_ranger	replaced by shop_keeper	0	-
+special	mob 1163 githyanki_mage	replaced by shop_keeper	0	-
+special	mob 1505 generic_mage	replaced by shop_keeper	0	-
+special	mob 1506 generic_mage	replaced by shop_keeper	0	-
+special	mob 1808 githyanki_mage	nobody has this number	0	-
+special	mob 2935 astral_ranger	taken away, no flag	0	-
+special	mob 3000 generic_mage	replaced by shop_keeper	0	-
+special	mob 3003 generic_warrior	replaced by shop_keeper	0	-
+special	mob 3004 generic_warrior	replaced by shop_keeper	0	-
+special	mob 3004 generic_warrior	replaced by shop_keeper	0	-
+special	mob 3034 generic_ranger	replaced by shop_keeper	0	-
+special	mob 3040 generic_warrior	replaced by shop_keeper	0	-
+special	mob 3042 generic_mage	replaced by shop_keeper	0	-
+special	mob 3043 old_generic_cleric	replaced by shop_keeper	0	-
+special	mob 3044 generic_thief	replaced by shop_keeper	0	-
+special	mob 3045 generic_warrior	replaced by shop_keeper	0	-
+special	mob 3161 generic_mage	replaced by shop_keeper	0	-
+special	mob 3166 generic_warrior	replaced by shop_keeper	0	-
+special	mob 3167 generic_cleric	replaced by shop_keeper	0	-
+special	mob 3169 generic_ranger	replaced by shop_keeper	0	-
+special	mob 3605 generic_mage	replaced by shop_keeper	0	-
+special	mob 3679 generic_mage	replaced by shop_keeper	0	-
+special	mob 3680 generic_mage	replaced by shop_keeper	0	-
+special	mob 3838 old_generic_cleric	replaced by shop_keeper	0	-
+special	mob 6813 generic_ranger	replaced by shop_keeper	0	-
+special	mob 6814 generic_ranger	replaced by shop_keeper	0	-
+special	mob 8003 generic_warrior	replaced by shop_keeper	0	-
+special	mob 8005 generic_psi	replaced by shop_keeper	0	-
+special	mob 8007 githyanki_mage	replaced by shop_keeper	0	-
+special	mob 8023 generic_warrior	replaced by shop_keeper	0	-
+special	mob 16116 generic_warrior	replaced by shop_keeper	0	-
+special	mob 16117 generic_warrior	replaced by shop_keeper	0	-
+special	mob 16118 generic_mage	replaced by shop_keeper	0	-
+special	mob 31570 generic_warrior	replaced by shop_keeper	0	-
+special	mob 32432 generic_alkian	taken away, no flag	0	-
+procedure	AbyssGateKeeper	never runs	0	-
+procedure	BirdKing	never runs	0	-
+procedure	Blocker	assigned to nobody	1	spec_mobs.c
+procedure	ClassMaster	never runs	0	-
+procedure	Demon	never runs	0	-
+procedure	Devil	never runs	0	-
+procedure	House	assigned to nobody	1	recept.c
+procedure	Inquisitor	never runs	0	-
+procedure	Keftab	never runs	0	-
+procedure	MidgaardCitizen	never runs	0	-
+procedure	N_Sonic_Wall	never runs	0	-
+procedure	NewThalosMayor	never runs	0	-
+procedure	PaladinGuildGuard	never runs	0	-
+procedure	StormGiant	never runs	0	-
+procedure	Summoner	assigned to nobody	1	spec_mobs.c
+procedure	ThrowerMob	never runs	0	-
+procedure	Tytan	never runs	0	-
+procedure	WeaponGuy	never runs	0	-
+procedure	astral_cleric	never runs	0	-
+procedure	astral_psionist	never runs	0	-
+procedure	attack_evil	assigned to nobody	1	smart_mobs.c
+procedure	banana	never runs	0	-
+procedure	citizen	assigned to nobody	2	recept.c shop.c
+procedure	ctfhunter	never runs	0	-
+procedure	erok	never runs	0	-
+procedure	feed_lock	never runs	0	-
+procedure	fighter	never runs	0	-
+procedure	generic_guildmasters	never runs	0	-
+procedure	geyser	never runs	0	-
+procedure	green_slime	never runs	0	-
+procedure	guardian	never runs	0	-
+procedure	guild_guard	never runs	0	-
+procedure	kings_hall	never runs	0	-
+procedure	mana_regen	never runs	0	-
+procedure	ninja_master	never runs	0	-
+procedure	nodrop	assigned to nobody	1	spec_obj.c
+procedure	sisyphus	never runs	0	-
+procedure	soap	never runs	0	-
+procedure	to_donate	never runs	0	-
+procedure	vampire_ss	never runs	0	-
+procedure	warrior_blocker	never runs	0	-
+procedure	wraith	never runs	0	-

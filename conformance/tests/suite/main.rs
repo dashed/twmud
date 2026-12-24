@@ -24,6 +24,7 @@ mod passwords;
 mod patch;
 mod play;
 mod position;
+mod program_list;
 mod pulse;
 mod random;
 mod replay;

@@ -250,10 +250,10 @@ pub struct Tables {
 }
 
 /// Names and addresses in a program.
-struct Symbols(Vec<(u64, String)>);
+pub(crate) struct Symbols(Vec<(u64, String)>);
 
 impl Symbols {
-    fn of(binary: &Path) -> Symbols {
+    pub(crate) fn of(binary: &Path) -> Symbols {
         let output = Command::new("nm").arg("-C").arg(binary).output().unwrap();
         assert!(output.status.success(), "nm {}", binary.display());
         let text = String::from_utf8_lossy(&output.stdout);
@@ -271,7 +271,7 @@ impl Symbols {
         Symbols(all)
     }
 
-    fn name(&self, address: &str) -> String {
+    pub(crate) fn name(&self, address: &str) -> String {
         let address = u64::from_str_radix(address, 16).unwrap();
         let first = self.0.partition_point(|(a, _)| *a < address);
         match self.0.get(first) {
@@ -354,7 +354,7 @@ pub fn tables(build: Build) -> Tables {
 }
 
 /// Numbers in order, with `a-b` for those that follow each other.
-fn numbers(all: &BTreeSet<i64>) -> String {
+pub(crate) fn numbers(all: &BTreeSet<i64>) -> String {
     let mut runs: Vec<(i64, i64)> = Vec::new();
     for &n in all {
         match runs.last_mut() {

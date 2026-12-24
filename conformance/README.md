@@ -35,6 +35,8 @@ CONFORMANCE_SEED=N cargo test -p conformance compare   # another history
 # Bring inventory.tsv up to date after a change that is meant, and which commands the sweep runs
 INVENTORY_UPDATE=1 cargo test -p conformance inventory::the_list
 INVENTORY_UPDATE=1 cargo test -p conformance no_command_overflows_on_the_longest
+# Bring programs.tsv up to date
+INVENTORY_UPDATE=1 cargo test -p conformance program_list::the_list
 
 # Two players type anything for ten minutes; then the shortest session for each problem
 PLAY_SECONDS=600 cargo test -p conformance -- --ignored --nocapture play_finds_no_bug
@@ -91,6 +93,7 @@ them out. The `calendar`, `character`, `commands`, `position`, `pulse`, `supervi
 | `gmcp` | A client whose connection takes a part of what the server writes, or nothing for a while, still gets every GMCP message whole, with no other text inside one, and the last message names the room it is in. One that takes nothing for 120 pulses is dropped, not earlier; until then the server answers others as before, and the character can be taken up again | each message must be one that the server has, with sound JSON; the rooms are the world's; the sanitizers |
 | `sweep` | No command overflows a buffer on a line of 254 characters, the longest that the server takes: one command for each function of the server, in four forms. A long run, ignored by default, tries every command at five lengths, in a room, in a shop, in a fight and as a god | AddressSanitizer, and a server that still answers |
 | `inventory` | `inventory.tsv` lists every command, special procedure, program and zone reset of the server as it is, and what each prefix of a command selects; the sanitizer build and the one that `tw` makes for players have the same. An entry that goes, comes, changes or moves is named. The tests that the list gives as evidence exist, run by default on Linux, and make the handler of each command run that they are given for | the tables of a server that has booted, read by `interpose/inventory.cc` |
+| `program_list` | `programs.tsv` lists what the shipped programs use of their two languages, with everything that the languages have, and the files, special procedures and entries that never run | the server's own tables and functions after it has loaded the shipped files (`drive/program_list.c`) |
 | `evidence` | The program `evidence` names whatever `evidence.tsv` or `inventory.tsv` asks for and the logs do not show: a test that is gone, ignored or failed, a model that breaks another rule, a log that is malformed, breaks off or is about another commit. Each rule that a broken model of a spec breaks is one that another model of that spec keeps. The tests that need a Mac are still in the source | every line of the list, taken away or changed in turn; logs cut at every byte |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
@@ -384,3 +387,27 @@ The tables do not name the handler of a program or a reset, so that is written b
 kind of either gets a `?`, and the test fails until somebody fills it in.
 
 The list is of the Linux build, and is not checked on macOS.
+
+## The inventory of programs
+
+[programs.tsv](programs.tsv) says what the shipped programs of monsters, items, rooms and zones use,
+and what there is that nobody uses, never runs or does not exist. `new` is the language in
+`lib/progs`, `old` the one in `lib/mobprogs`. `drive/program_list.c` has the server load the shipped
+files and tells what it then has; nothing in it is written by hand.
+
+| Kind | Its rows |
+|---|---|
+| `... trigger`, `... function`, `... block`, `... check`, `... operator`, `... assignment`, `... variable` | All that the server has, used or not, and what the programs use although it does not have it. The server has no table of checks, variables and operators, so it was asked about each: every check that the source names, every character after a `$`, and every one, two or three marks. |
+| `... command` | The word that a line begins with, and the command that it selects. A word that selects none does nothing. A line that begins with `>` or `/` is a mistake in a file. |
+| `number` | The rooms, items and monsters that a program names by a number of its own. It may give the number to a variable first. One that it works out is not here. |
+| `new constant` | What a `#define` gave a name, with its value, and how many such names nobody uses. An operator in such a value counts too. |
+| `file` | The files of programs, with who has them. Nobody has those that are `never loaded`. |
+| `special` | The entries of `spec_assign.c` that have no effect: another entry or a shop comes after them, or the monster has no flag for a procedure in its file. Those that have one are in `inventory.tsv`. |
+| `procedure` | Functions with the parameters of a special procedure that no monster, item or room has. If other code calls it, `where` says which. |
+
+`uses` counts how often it is written, and a text that several owners have counts once. For a
+`file` it is the number of owners.
+
+Three places switch something off before it is compiled, so no row shows it: `spec_assign.c` has
+`replicant` for monster 31015 under `#if 0`, `judge` for monster 29903 under `#if NEWPKILL`, and the
+houses of rooms 71, 76, 78 and 80 in comments.
