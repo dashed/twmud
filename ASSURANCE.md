@@ -218,9 +218,9 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A7 Experience and levels are neither lost nor doubled
 
-- **Ways around it:** whoever has somebody learn says who is a god, and gods learn nothing: `is_god` of
-  `World::learn`, `forget` and `reward`. Whoever says it wrong lets somebody learn who must not. It
-  goes when a `Character` has the record of its player (#14).
+- **Ways around it:** in Rust, none that compiles: only `live/character/life.rs` writes experience and
+  levels. It asks the record of the player who is a god and learns nothing. A god in the shape of a
+  monster has no such record yet, and would learn (#14).
 - **Shown:** `rules::experience`, for every input, by Kani. Generated lives and kills leave everybody
   with as much as in the C++ server. A death pays and costs once: anything else does not compile.
   `spec/character.spock` for logins.

@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use game::class::{Class, Levels};
 use game::world::code::Coded;
 use game::world::flags::AffectFlags;
+use game::world::live::player::Rank;
 use game::world::live::{
     CharacterId, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot, Things, World,
 };
@@ -431,7 +432,7 @@ impl Rust {
                     self.dies(who, death.unrewarded());
                     return (alive, 0);
                 }
-                let (death, rewards) = self.world.reward(death, self.killer, |_| false);
+                let (death, rewards) = self.world.reward(death, self.killer);
                 self.dies(who, death);
                 let learned = rewards.iter().filter_map(|reward| reward.learned);
                 (alive, learned.filter(|learned| learned.gained > 0).count())
@@ -601,6 +602,23 @@ impl Rust {
 
 /// Somebody who plays, with the body of a monster.
 pub fn player(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
+    with_record(world, experience, levels, Player::default())
+}
+
+/// One of the gods, who plays as well.
+pub fn god(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
+    let rank = Rank {
+        trust: 1,
+        ..Rank::default()
+    };
+    let god = Player {
+        rank,
+        ..Player::default()
+    };
+    with_record(world, experience, levels, god)
+}
+
+fn with_record(world: &mut World, experience: i64, levels: Levels, player: Player) -> CharacterId {
     let body = world.new_monster(MonsterNumber(1), &mut Lowest).unwrap();
     let (body, _) = world.extract_character(body, WITH_ALL).unwrap();
     let standing = Coded::from(Position::Standing);
@@ -609,6 +627,6 @@ pub fn player(world: &mut World, experience: i64, levels: Levels) -> CharacterId
             life: Life::new(HEALTHY, standing, experience, levels),
             ..body.into()
         },
-        Player::default(),
+        player,
     )
 }

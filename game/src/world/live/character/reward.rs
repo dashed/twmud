@@ -17,17 +17,12 @@ pub struct Reward {
 
 impl World {
     /// Whoever killed gets what the dead were worth, and shares it with their group in the order of
-    /// the list. Nobody gets anything for a player. For `is_god` see [`World::learn`].
-    pub fn reward(
-        &mut self,
-        death: Death,
-        killer: CharacterId,
-        is_god: impl Fn(CharacterId) -> bool,
-    ) -> (Settled, Vec<Reward>) {
+    /// the list. Nobody gets anything for a player.
+    pub fn reward(&mut self, death: Death, killer: CharacterId) -> (Settled, Vec<Reward>) {
         let shares = self.shares(death.who(), killer);
         let rewards = shares.into_iter().map(|(who, by)| Reward {
             who,
-            learned: self.learn(who, by, &is_god),
+            learned: self.learn(who, by),
         });
         let rewards = rewards.collect();
         (death.unrewarded(), rewards)
