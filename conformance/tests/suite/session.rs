@@ -435,6 +435,45 @@ fn together(game: &Game, name: &str) -> Vec<String> {
     group
 }
 
+// ---- compat/0218 ----
+
+/// Whom a god loads who has never entered the game was not in the list either. All who play through
+/// the web come from one address, so here are several of them, in the list and not.
+#[test]
+fn whoever_is_loaded_is_known_at_the_same_address() {
+    let mut game = Game::start(Build::Sanitize);
+    let reports = game.sanitizer_reports();
+    game.start_again(1);
+    let god = makes_a_god(&mut game, "melkorin");
+    for (name, plays) in [
+        ("korbath", true),
+        ("azure", true),
+        ("zorbane", false),
+        ("quillon", false),
+    ] {
+        makes(&mut game, name, plays);
+        if plays {
+            game.see(&format!("gone {name}"));
+        }
+    }
+    enters(&mut game, "azure");
+    for name in ["zorbane", "quillon"] {
+        game.types(god, &format!("load player {name}"));
+        let client = comes_back(&mut game, name);
+        assert_eq!(game.types(client, "look").state, Some(state::PLAYING));
+    }
+    enters(&mut game, "korbath");
+    let new = game.make("wendel");
+    assert_eq!(game.types(new, "1").state, Some(state::PLAYING));
+    // Those who have played were made at the address of the god, and so was the last one.
+    let all = [
+        "azure", "korbath", "melkorin", "quillon", "wendel", "zorbane",
+    ];
+    assert_eq!(together(&game, "zorbane"), all);
+    assert_eq!(game.sanitizer_reports(), reports);
+    game.end();
+}
+
 // ---- compat/0132 ----
 
 /// They log in with this password on both servers. Whether that lets them in.

@@ -1,0 +1,137 @@
+Know everybody who comes from the same address.
+
+The server lists who comes from the same address. When somebody enters the game,
+CheckChar looks for everybody there who comes from the same one, and took for
+granted that each of them is in the list. Whom a god brings into the game with
+"load player" need not be: nobody is who has made a character and never entered
+the game, and in the shipped data about half of the players with a save are not.
+Their player could come back to that body, and the next one in the list who
+entered from the same address ended the server for everybody. To a server behind
+a web page all players come from one address.
+
+If the one who entered was not in the list, nothing happened, and they were not
+put into it. So there was one more whom the server did not know.
+
+Now one function gives the group of somebody in the game and makes one for
+whoever has none. What the list is made of cannot be used outside of it any more.
+The address in a save can be missing if the save is old enough, and that would
+have ended the server when the entry was made.
+
+diff --git a/src/trackchar.c b/src/trackchar.c
+index 14475f1..f546428 100755
+--- a/src/trackchar.c
++++ b/src/trackchar.c
+@@ -46,7 +46,7 @@ void CharTrackerNode::SetLaston(time_t l) {
+ }
+ 
+ void CharTrackerNode::SetHost(char *buf) {
+-   strcpy(host, buf);
++   strcpy(host, buf ? buf : ""); // an old save has none
+ }
+ 
+ 
+@@ -499,7 +499,6 @@ void CharTracker::UpdateCharHost(char *buf, char *host) {
+ void CharTracker::CheckChar(char_data *ch) {
+    char_data *match;
+    char thishost[MAX_STRING_LENGTH];
+-   int found=0;
+    
+    if(!ch->desc->host) return;
+    
+@@ -507,35 +506,36 @@ void CharTracker::CheckChar(char_data *ch) {
+    
+    EACH_CHARACTER(iter,match) {
+       if((ch != match) && (match->desc && match->desc->host))
+-	if(!strcmp(match->desc->host, thishost)) {
+-	   DoCheck(GET_REAL_NAME(ch), GET_REAL_NAME(match));
+-	   found = 1;
+-	}
++	if(!strcmp(match->desc->host, thishost))
++	   DoCheck(ch, match);
+    } END_AITER(iter);
+    
+-   if(found) {
+-      UpdateCharFull(ch);
+-      Save();
+-      return;
+-   }
+-   
+-   if(GetGroupChar(GET_REAL_NAME(ch))) {
+-      UpdateCharFull(ch);
+-      Save();
+-      return;
+-   }
+-   
++   Listed(ch);
++   UpdateCharFull(ch);
++}
++
++// Most have been here since they entered the game. But a god can bring somebody
++// who never did, and then their player comes back to that body.
++CharTrackerGroup *CharTracker::Listed(char_data *ch) {
++   CharTrackerGroup *group;
++
++   ch = real_character(ch);
++   group = GetGroupChar(GET_REAL_NAME(ch));
++   if(group) return group;
++
+    dlog("Adding Character %s to database", GET_REAL_NAME(ch));
+-   NewGroupChar(GET_REAL_NAME(ch));
++   group = NewGroupChar(GET_REAL_NAME(ch));
+    UpdateCharFull(ch);
+-   Save();
+-   return;
++   return group;
+ }
+ 
+-void CharTracker::DoCheck(char *ch, char *match) {
++// These two come from the same address.
++void CharTracker::DoCheck(char_data *who, char_data *other) {
+    CharTrackerGroup *group, *ogroup, *prev, *iter;
++   char *ch=GET_REAL_NAME(who), *match=GET_REAL_NAME(other);
++
+    group  = GetGroupChar(ch);
+-   ogroup = GetGroupChar(match);
++   ogroup = Listed(other);
+    
+    if(group == ogroup) {
+       return;
+diff --git a/src/trackchar.h b/src/trackchar.h
+index 7cec9c7..dd0cb8a 100755
+--- a/src/trackchar.h
++++ b/src/trackchar.h
+@@ -63,15 +63,21 @@ class CharTrackerGroup {
+ };
+ 
+ class CharTracker {
+- public:
+    CharTrackerGroup *groups;
+-   
+-   CharTracker();
+-   ~CharTracker();
++
++   // Everybody in the game has a group: Listed gives it, and makes one for
++   // whoever has none. GetGroupChar is for names that can be anybody's, and
++   // gives NULL for whom it does not know.
++   CharTrackerGroup *Listed(char_data *);
+    CharTrackerGroup *GetGroupChar(char *);
+    CharTrackerGroup *NewGroupChar(char *);
+-   void             DeleteCharConst(const char *);
+    void             DeleteChar(char *);
++   void             DoCheck(char_data *, char_data *);
++
++ public:
++   CharTracker();
++   ~CharTracker();
++   void             DeleteCharConst(const char *);
+    void             RenameChar(const char *, const char *);
+    void             UpdateChar(char *, long, long);
+    void             UpdateCharLast(char *, time_t); 
+@@ -81,7 +87,6 @@ class CharTracker {
+    
+    //requires stuff from mud
+    void             CheckChar(char_data *);
+-   void             DoCheck(char *, char *);
+    void             Show(char_data *, char *);
+    void             ShowSingle(char_data *, CharTrackerGroup *,long);
+    int              UpdateCharFull(char_data *);
