@@ -4,11 +4,16 @@
 use std::fmt::Write;
 use std::path::Path;
 
+use game::calendar::UnixTime;
+use game::commands::{Command, Handler};
+use game::random::generators::{Generators, Library};
 use game::sight::{Rank, View};
+use game::socials;
 use game::telling::{
     self, Attention, Audience, Connections, Line, Noticed, Phrase, Target, Telling, To,
 };
 use game::world::live::{CharacterId, RoomId, World};
+use game::world::template::Deeds;
 use game::world::text::Text;
 use serde_json::Value;
 
@@ -36,6 +41,15 @@ pub struct Scene {
 pub enum Say {
     Act(Act),
     Send(How, Text),
+    Do(Does),
+}
+
+/// Somebody types a command, and this behind it.
+#[derive(Clone, Debug)]
+pub struct Does {
+    pub who: usize,
+    pub command: Command,
+    pub argument: Text,
 }
 
 #[derive(Clone, Debug)]
@@ -121,6 +135,10 @@ impl Server {
     pub fn say(&mut self, say: &Say) -> Vec<Event> {
         let request = match say {
             Say::Act(act) => act_request(act),
+            Say::Do(does) => {
+                let argument = hex(does.argument.as_bytes());
+                format!("do {} {} {argument}", does.command.name(), does.who)
+            }
             Say::Send(how, text) => {
                 let (function, a, b) = match *how {
                     How::One(who) => ("char", who, 0),
@@ -141,6 +159,16 @@ impl Server {
         let events: Value = serde_json::from_str(&self.0.ask(&request)).expect("events");
         let events = events.as_array().unwrap().iter();
         events.filter_map(event).collect()
+    }
+
+    /// Reads what socials show, for good.
+    pub fn read_deeds(&mut self, lib: &Path) {
+        self.0.ask(&format!("deeds {}", lib.display()));
+    }
+
+    /// What random numbers come next: see [`seeded`].
+    pub fn seed(&mut self, seed: u32) {
+        self.0.tell(&format!("seed {seed}"));
     }
 
     /// `format_string`
@@ -188,13 +216,15 @@ fn act_request(act: &Act) -> String {
 /// Nothing for what only the C++ server says: that it does not know a color, to its log and to the
 /// gods, each time that somebody reads it.
 fn event(event: &Value) -> Option<Event> {
-    let text = unhex(event[1].as_str().unwrap()).into();
+    let text: Text = unhex(event[1].as_str().unwrap()).into();
     let number = |value: &Value| match value.as_i64().unwrap() {
         -1 => None,
         number => Some(usize::try_from(number).expect("somebody who is there")),
     };
     let who = number(&event[2]);
     Some(match event[0].as_str().unwrap() {
+        // Nobody notices an empty text.
+        "read" if text.as_bytes().is_empty() => return None,
         "read" => Event::Read(who.expect("they play"), text),
         "saw" => {
             let other = &event[5];
@@ -217,11 +247,22 @@ fn event(event: &Value) -> Option<Event> {
     })
 }
 
+/// Both generators, the first as `srandom` leaves it.
+pub fn seeded(seed: u32) -> Generators {
+    Generators {
+        library: Library::seeded(seed),
+        ..Generators::at(UnixTime(0))
+    }
+}
+
 /// The same scene in the world of `game`.
 pub struct Ours<'a> {
     scene: &'a Scene,
     pub land: land::Ours<'a>,
     events: Vec<Event>,
+    /// What a command needs besides.
+    pub deeds: Option<&'a Deeds>,
+    pub random: Generators,
 }
 
 impl<'a> Ours<'a> {
@@ -230,6 +271,8 @@ impl<'a> Ours<'a> {
             scene,
             land: land::Ours::new(&scene.land),
             events: Vec::new(),
+            deeds: None,
+            random: seeded(0),
         }
     }
 
@@ -237,8 +280,25 @@ impl<'a> Ours<'a> {
         match say {
             Say::Act(act) => self.act_out(act),
             Say::Send(how, text) => self.send_out(*how, text.as_bytes()),
+            Say::Do(does) => self.obey(does),
         }
         std::mem::take(&mut self.events)
+    }
+
+    fn obey(&mut self, does: &Does) {
+        let who = self.land.characters[does.who];
+        let deeds = self.deeds.expect("the texts of the files");
+        let argument = does.argument.as_bytes();
+        let mut random = self.random.clone();
+        match does.command.handler() {
+            Handler::Action => {
+                socials::act_out(self, deeds, who, does.command.number(), argument);
+            }
+            Handler::Insult => socials::insult(self, &mut random, who, argument),
+            Handler::Pose => socials::pose(self, &mut random, deeds, who),
+            other => panic!("nobody does {other:?} here"),
+        }
+        self.random = random;
     }
 
     fn act_out(&mut self, act: &Act) {
@@ -325,6 +385,9 @@ impl Connections for Ours<'_> {
 
     fn send(&mut self, who: CharacterId, text: &[u8]) {
         assert_ne!(self.attention(who), Attention::Away, "nobody gets this");
+        if text.is_empty() {
+            return;
+        }
         self.events
             .push(Event::Read(self.land.number(who), text.into()));
     }
