@@ -764,6 +764,10 @@ world	live	suite	world::live::everything_of_the_shipped_world_can_be_made	ok	any
 world	live	suite	world::history::who_comes_and_goes_is_met_in_the_same_order	ok	any
 world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_is	ok	any
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
+recovery	proof	kani	game::world::live::character::conditions::proofs::what_never_changes_stays_and_the_rest_is_from_0_to_24	proved	any
+recovery	proof	kani	game::world::live::character::conditions::proofs::nothing_else_changes	proved	any
+recovery	proof	kani	game::world::live::character::conditions::proofs::only_the_drunk_get_sober	proved	any
+recovery	refused	doc-tests of game	world::live::character::conditions - compile fail #1	ok	any
 zones	live	suite	zones::nobody_goes_on_without_numbers	ok	any
 zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
 zones	live	suite	zones::every_limit_is_as_in_the_original	ok	any

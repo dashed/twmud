@@ -9,6 +9,7 @@
 //! |---|---|---|
 //! | [`About`] | here | anybody, with [`World::about_mut`] |
 //! | [`Traits`] | here | a zone and its hatreds, for the flags |
+//! | [`Conditions`] | `conditions` | the hours, food and drink |
 //! | [`Causes`] | `causes` | effects and flags that come and go |
 //! | [`Feelings`] | `feelings` | whatever makes somebody hate or fear others |
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
@@ -34,6 +35,7 @@ use crate::class::{ClassSet, Classes};
 use crate::effects::change::Flags;
 
 mod causes;
+mod conditions;
 mod energy;
 mod feelings;
 pub mod life;
@@ -43,6 +45,7 @@ pub mod player;
 mod reward;
 
 pub use causes::{Causes, EffectsMut, OwnFlags};
+pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feelings};
 pub use life::{Buried, Death, Life, Settled};
@@ -88,6 +91,7 @@ pub struct Character {
     who: Who,
     about: About,
     traits: Traits,
+    conditions: Conditions,
     feelings: Feelings,
     causes: Causes,
     energy: Energy,
@@ -101,6 +105,7 @@ pub struct Character {
 pub struct Newcomer {
     pub about: About,
     pub traits: Traits,
+    pub conditions: Conditions,
     pub feelings: Feelings,
     pub causes: Causes,
     pub energy: Energy,
@@ -115,7 +120,6 @@ pub struct About {
     pub long_description: Text,
     pub description: Text,
     pub sounds: Option<Sounds>,
-    pub conditions: Conditions,
 }
 
 /// What somebody is, whatever happens to them. What changes it has a function of the [`World`] for
@@ -162,19 +166,12 @@ pub enum Kind {
     Monster(MonsterNumber),
 }
 
-/// How drunk, full and quenched somebody is. A monster has -1 everywhere.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Conditions {
-    pub drunk: i8,
-    pub full: i8,
-    pub thirst: i8,
-}
-
 impl Character {
     pub(super) fn new(who: Who, newcomer: Newcomer) -> Character {
         let Newcomer {
             about,
             traits,
+            conditions,
             feelings,
             causes,
             energy,
@@ -185,6 +182,7 @@ impl Character {
             who,
             about,
             traits,
+            conditions,
             feelings,
             causes,
             energy,
@@ -258,6 +256,10 @@ impl Character {
 
     pub fn traits(&self) -> &Traits {
         &self.traits
+    }
+
+    pub fn conditions(&self) -> &Conditions {
+        &self.conditions
     }
 
     pub fn feelings(&self) -> &Feelings {
@@ -334,6 +336,7 @@ impl From<Character> for Newcomer {
             who: _,
             about,
             traits,
+            conditions,
             feelings,
             causes,
             energy,
@@ -343,6 +346,7 @@ impl From<Character> for Newcomer {
         Newcomer {
             about,
             traits,
+            conditions,
             feelings,
             causes,
             energy,

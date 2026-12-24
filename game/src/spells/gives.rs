@@ -20,7 +20,7 @@ use crate::skills::{Ability, Contest, Skill, Stun};
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
-use crate::world::live::CharacterId;
+use crate::world::live::{CharacterId, Condition};
 use rules::position::Position;
 
 /// One of the two whom a spell is about.
@@ -1514,8 +1514,10 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         If::NoInstrument => !has_instrument(stage, both.working.caster),
         If::Rides(who) => world.mount(both.who(who)).is_some(),
         If::Needy(who) => world.character(both.who(who)).is_some_and(|one| {
-            let now = one.about().conditions;
-            now.full == 0 || now.thirst == 0 || now.drunk > 7
+            let now = one.conditions();
+            now.of(Condition::Full) == 0
+                || now.of(Condition::Quenched) == 0
+                || now.of(Condition::Drunk) > 7
         }),
         If::Tired(who, least) => {
             let one = world.character(both.who(who));

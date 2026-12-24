@@ -16,7 +16,7 @@ use crate::skills::Skill;
 use crate::telling::{Act, Attention, Line, Stage, Telling, To};
 use crate::world::code::{ItemKind, Sector};
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
-use crate::world::live::{CharacterId, Kind, Place, RoomId, World};
+use crate::world::live::{CharacterId, Condition, Kind, Place, RoomId, World};
 use crate::world::number::{Direction, ZoneNumber};
 use crate::world::template::{Exit, Room};
 use crate::zones::{Sweeps, wake_for};
@@ -219,7 +219,7 @@ impl Walker {
             has_lift: carries(ItemKind::Sky),
             position: is.life().position().known(),
             moves: is.energy().movement().into(),
-            drunk: is.about().conditions.drunk.into(),
+            drunk: is.conditions().of(Condition::Drunk).into(),
             attackers: scene.world().attackers(who).count(),
         })
     }

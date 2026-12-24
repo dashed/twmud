@@ -162,11 +162,6 @@ pub fn monster(
             long_description: template.long_description.clone(),
             description: template.description.clone(),
             sounds: template.sounds.clone(),
-            conditions: Conditions {
-                drunk: -1,
-                full: -1,
-                thirst: -1,
-            },
         },
         traits: Traits {
             flags: template.flags,
@@ -176,6 +171,7 @@ pub fn monster(
             default_position: template.default_position,
             beat,
         },
+        conditions: Conditions::FOR_EVER,
         feelings: Feelings::default(),
         causes: Causes::new(own, OwnFlags::OfRecord(flags), Effects::default()),
         energy: Energy::new(MANA, MOVEMENT),

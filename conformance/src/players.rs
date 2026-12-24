@@ -7,7 +7,7 @@ use game::effects::numbers::skill;
 use game::save::Skills;
 use game::skills::Skill;
 use game::slot::Slot;
-use game::world::live::{CharacterId, Conditions, ItemId, Place, World};
+use game::world::live::{CharacterId, Condition, ItemId, Place, World};
 use game::world::number::ItemNumber;
 
 use crate::effects::counted;
@@ -139,13 +139,8 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     seen.saving_throws
         .iter()
         .for_each(|throw| l.number("saving throw", *throw));
-    let Conditions {
-        drunk,
-        full,
-        thirst,
-    } = about.conditions;
-    for condition in [drunk, full, thirst] {
-        l.number("condition", condition);
+    for condition in [Condition::Drunk, Condition::Full, Condition::Quenched] {
+        l.number("condition", c.conditions().of(condition));
     }
     for (n, e) in effects.kept().iter().enumerate() {
         let Change { on, by, flags } = e.change;

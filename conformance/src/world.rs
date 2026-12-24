@@ -10,7 +10,7 @@ use game::class::ClassSet;
 use game::random::Random;
 use game::world::code::Code;
 use game::world::flags::AffectFlags;
-use game::world::live::{self, Item, Kind, Newcomer, World};
+use game::world::live::{self, Condition, Item, Kind, Newcomer, World};
 use game::world::making::{self, Rolled};
 use game::world::number::{ItemNumber, PerDirection, RoomNumber};
 use game::world::template::{
@@ -665,9 +665,8 @@ fn describe_monster(
     lines.put("immune", own_flags.immunity.resistant.0);
     lines.put("M_immune", own_flags.immunity.immune.0);
     lines.put("susc", own_flags.immunity.susceptible.0);
-    let conditions = about.conditions;
-    for condition in [conditions.drunk, conditions.full, conditions.thirst] {
-        lines.put("specials.conditions[i]", condition);
+    for condition in [Condition::Drunk, Condition::Full, Condition::Quenched] {
+        lines.put("specials.conditions[i]", mob.conditions.of(condition));
     }
     for saving_throw in own.saving_throws {
         lines.put("specials.apply_saving_throw[i]", saving_throw);

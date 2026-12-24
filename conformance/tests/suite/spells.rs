@@ -34,11 +34,7 @@ pub(super) fn program() -> &'static Path {
 }
 
 /// Neither hungry nor thirsty nor drunk.
-const SATED: Conditions = Conditions {
-    drunk: 0,
-    full: 20,
-    thirst: 20,
-};
+const SATED: Conditions = Conditions::new(0, 20, 20);
 
 /// One time in `many`.
 pub(super) fn rarely(g: &mut Source, many: u32) -> bool {

@@ -60,11 +60,8 @@ fn user(g: &mut Source, skill: Skill) -> Person {
     user.mana = *g.weighted(&[(10, 200), (2, price), (1, price - 1)]);
     user.moves = *g.weighted(&[(6, 100), (1, 10), (1, 9), (1, 0)]);
     let full = |g: &mut Source| *g.weighted(&[(12, 20), (2, -1), (1, 0)]);
-    user.conditions = Conditions {
-        drunk: *g.weighted(&[(6, 0), (2, 7), (1, 8), (1, -1)]),
-        full: full(g),
-        thirst: full(g),
-    };
+    let drunk = *g.weighted(&[(6, 0), (2, 7), (1, 8), (1, -1)]);
+    user.conditions = Conditions::new(drunk, full(g), full(g));
     user.position = *g.weighted(&[
         (12, Position::Standing),
         (1, Position::Sitting),
