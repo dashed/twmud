@@ -20,6 +20,7 @@ use game::world::live::{
     CharacterId, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Slot, Things, World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
+use rules::abilities::{CutAbilities, Limit};
 use rules::position::Position;
 use serde_json::Value;
 
@@ -126,31 +127,41 @@ pub const DRAGON: i16 = 24;
 /// Of the player, in all scenes.
 const SEX: Sex = Sex::Female;
 
+/// Strength, intelligence, wisdom, dexterity, constitution and charisma, as they count.
+pub fn cut(abilities: [i8; 6], limit: Limit) -> CutAbilities {
+    let [
+        points,
+        intelligence,
+        wisdom,
+        dexterity,
+        constitution,
+        charisma,
+    ] = abilities;
+    let numbers = Numbers {
+        strength: Strength { points, percent: 0 },
+        intelligence,
+        wisdom,
+        dexterity,
+        constitution,
+        charisma,
+        ..Numbers::default()
+    };
+    CutAbilities::of(&numbers, limit)
+}
+
 impl Hero {
+    fn limit(&self) -> Limit {
+        match self.is_god || self.is_monster {
+            true => Limit::GodOrMonster,
+            false => Limit::Mortal { race: self.race },
+        }
+    }
+
     pub fn learner(&self) -> Learner {
-        let [
-            strength,
-            intelligence,
-            wisdom,
-            dexterity,
-            constitution,
-            charisma,
-        ] = self.abilities;
         Learner {
             classes: self.classes,
-            numbers: Numbers {
-                strength: Strength {
-                    points: strength,
-                    percent: 0,
-                },
-                intelligence,
-                wisdom,
-                dexterity,
-                constitution,
-                charisma,
-                sex: SEX as i8,
-                ..Numbers::default()
-            },
+            abilities: cut(self.abilities, self.limit()),
+            sex: SEX as i8,
             alignment: self.alignment,
             race: self.race,
         }
