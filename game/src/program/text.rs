@@ -1,39 +1,18 @@
 //! What the C++ server makes of the letters in a program: its small functions in `util_str.c`,
 //! and those of the C library that it calls.
 
-/// `isspace`, which also takes a vertical tab for one.
-pub(super) fn is_space(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t'..=b'\r')
-}
-
-pub(super) fn without_space(text: &[u8]) -> &[u8] {
-    let start = text.iter().position(|byte| !is_space(*byte));
-    &text[start.unwrap_or(text.len())..]
-}
+use crate::commands::{is_space, without_space};
+use crate::world::template;
 
 /// Whether this can be part of a name in the newer language.
 pub(super) fn is_word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// The number that a text begins with, after any space, or nothing if it does not begin with
-/// one. What does not fit is the nearest number that does.
-pub fn number(text: &[u8]) -> Option<i64> {
-    let text = without_space(text);
-    let (negative, digits) = match text {
-        [b'-', rest @ ..] => (true, rest),
-        [b'+', rest @ ..] => (false, rest),
-        _ => (false, text),
-    };
-    if !digits.first()?.is_ascii_digit() {
-        return None;
-    }
-    let digits = digits.iter().take_while(|byte| byte.is_ascii_digit());
-    let value = digits.fold(0_i128, |value, digit| {
-        (value * 10 + i128::from(digit - b'0')).min(1 << 64)
-    });
-    let value = if negative { -value } else { value };
-    Some(value.clamp(i64::MIN.into(), i64::MAX.into()) as i64)
+/// The number that a text begins with, after any space, or nothing if it does not begin with one.
+/// What does not fit is the nearest number that does.
+pub(super) fn number(text: &[u8]) -> Option<i64> {
+    template::number(text).map(|(number, _)| number)
 }
 
 /// The number as the older language takes one: `atoi`, which gives 0 for what is none and keeps

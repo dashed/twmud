@@ -470,7 +470,7 @@ fn digits(bytes: &[u8]) -> Option<(bool, &[u8], &[u8])> {
 }
 
 /// `strtol`: a number that is too large becomes the largest.
-pub(super) fn number(bytes: &[u8]) -> Option<(i64, &[u8])> {
+pub(crate) fn number(bytes: &[u8]) -> Option<(i64, &[u8])> {
     let (minus, digits, rest) = digits(bytes)?;
     let sign = if minus { -1 } else { 1 };
     let number = digits.iter().try_fold(0i64, |number, digit| {

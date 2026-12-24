@@ -9,9 +9,10 @@
 use super::MOST_LEVELS;
 use super::builtin::{Block as BlockName, Builtin};
 use super::head::{Trigger, wrong_head};
-use super::text::{is_space, is_word, number, without_space};
+use super::text::{is_word, number};
 use super::value::{Assignment, Operator, Text, Value};
 use super::wrong::{Problem, Wrong};
+use crate::commands::{is_space, without_space};
 use crate::world::template;
 
 /// The most arguments that a call has. Those after them are left out.

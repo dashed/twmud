@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::MOST_LEVELS;
-use super::text::{first_word, small_number, without_space};
+use super::text::{first_word, small_number};
 use super::world::{CharacterNumber, ItemNumber, Pronoun};
+use crate::commands::without_space;
 use crate::world::number::MonsterNumber;
 use crate::world::template::{self, Trigger};
 
