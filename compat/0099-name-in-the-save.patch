@@ -1,0 +1,25 @@
+Refuse a save that has the name of another character in it.
+
+A save has the name of its character, and the server wrote the next one
+to that name. So whoever logged in as a copy of somebody's file, or with
+a file whose name was damaged, was saved over the other character.
+
+The server does not count such a file at its start. Now a login refuses
+it too, like any other that cannot be read, and leaves it alone.
+
+diff --git a/src/recept.c b/src/recept.c
+index 229428a..4b0cd62 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -465,7 +465,10 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+     if(!ch->skills)
+ 	SpaceForSkills(ch);
+     
+-    if(read_player(ch, fp, parts))
++    /* A copy of somebody else's save, or one with a damaged name, would be
++       saved over the character whose name is in it. */
++    if(read_player(ch, fp, parts) ||
++       ((parts & READ_PLAYER) && str_cmp(GET_IDENT(ch), name)))
+     {
+ 	sprintf(buf, "Error reading char %s", name);
+ 	perror(buf);

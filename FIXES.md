@@ -67,6 +67,7 @@ so whether there were any is not known.
 | When the line of a seller dropped, the auction ended and whoever had made the last bid lost that gold. | They get it back. Somebody whose own line drops still loses their bid. | [0080](compat/0080-auction-forgets-the-gone.patch) |
 | After `unalias` of any alias but the last, the next login had lost others: all of them after the first was removed, and otherwise the last ones. `tw` then took the save for a damaged one. | All that are left are saved. Aliases that an old save counts too few of are not given back. | [0096](compat/0096-alias-count.patch) |
 | An item that the world does not define lost its number at the next save, so it did not become itself again when the world had it back. | It keeps the number. | [0098](compat/0098-keep-item-number.patch) |
+| Whoever logged in with a file that has the name of another character in it, such as a copy of their save under a new name, was saved over that other character. | The login is refused, as for any file that cannot be read, and both files are left alone. | [0099](compat/0099-name-in-the-save.patch) |
 
 ## Crashes and hangs that a player or a god could cause
 

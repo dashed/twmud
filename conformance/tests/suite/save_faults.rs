@@ -1,10 +1,10 @@
-//! What the C++ server lost or broke with the saves of players: patches 0096 to 0098.
+//! What the C++ server lost or broke with the saves of players: patches 0096 to 0099.
 
 use std::fs;
 
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, item, named, plain_character};
-use conformance::save::{Affect, Object, Save};
+use conformance::save::{Affect, Object, Points, Save};
 use conformance::saved::Server;
 use conformance::server::World;
 use ephyra::Source;
@@ -159,6 +159,33 @@ fn an_unknown_item_keeps_its_number() {
     server.save(3_001, 1_900_000_000).unwrap();
     let saved = Save::decode(&fs::read(world.save_path("propone")).unwrap()).unwrap();
     assert_eq!(saved.objects[0].vnum, 31_078);
+    drop(server);
+    world.delete();
+}
+
+/// Somebody copied the file of one character to the name of another, or the name in it is damaged.
+/// The server read it, and saved over the character whose name it was.
+#[test]
+fn a_file_with_another_name_is_refused() {
+    let world = World::new("saved");
+    let one = named(character(&mut Source::new(1, 30)), "propone");
+    let kept = one.encode();
+    fs::write(world.save_path("propone"), &kept).unwrap();
+    let richer = Save {
+        points: Points {
+            bank: 7,
+            ..one.points.clone()
+        },
+        ..one
+    };
+    fs::write(world.save_path("proptwo"), richer.encode()).unwrap();
+    let mut server = Server::start(&world, Build::Normal);
+    let said = server.login("proptwo").unwrap();
+    if said[0] == "read" {
+        server.save(3_001, 1_900_000_000).unwrap();
+    }
+    assert_eq!(fs::read(world.save_path("propone")).unwrap(), kept);
+    assert_eq!(said, ["refused 1"]);
     drop(server);
     world.delete();
 }
