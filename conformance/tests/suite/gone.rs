@@ -788,6 +788,19 @@ const SCENES: &[Scene] = &[
         heard: &[("A pal says 'hush'", 3), ("pal is here", 0)],
         leaves: false,
     },
+    Scene {
+        name: "an aura ends with who has it",
+        room: QUIET_ROOM,
+        actors: &[],
+        play: |god, anna, _, name, _| {
+            assert!(shown(anna, "aura fire").contains("You create a fire aura"));
+            // Whoever leaves when they are nearly dead dies, and that ends their spells.
+            shown(god, &format!("@set hitpts {name} -7"));
+            shown(god, &format!("load mob {}", number_of("martyr")));
+        },
+        heard: &[("Follow me.", 1)],
+        leaves: true,
+    },
 ];
 
 /// Somebody who is back can do all that they could before: the server does not take them for gone.
