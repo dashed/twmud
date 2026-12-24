@@ -1,0 +1,75 @@
+Let no password open a save whose hash is of another kind.
+
+What is kept of a password is what crypt makes of it, 13 letters, or the first
+10 of them after chpwd. Only 10 were compared. The C library knows newer kinds,
+which begin with $1$, $6$ or $2b$ and the salt, and crypt gives these back
+in front of the hash. If somebody had put one into a save by hand, every
+password was right. The server makes none like that itself.
+
+Now a hash has a password only if it can be one that the server makes. For
+others each password is wrong, as it was for one that is cut off or damaged.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 8b51d22..4f68ae9 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -627,6 +627,23 @@ char* hash_password(const char* password, const char* name)
+   return crypt(password, salt);
+ }
+ 
++/* Is this the password of which hash is kept?  crypt makes 13 letters, and
++   do_chpwd keeps the first 10 of them.  Nothing else in a save has a
++   password.  A hash of a newer kind, which begins with $ and a salt, would
++   have any: crypt gives the salt back, and that is 10 letters or more. */
++static bool password_is(const char* typed, const char* hash)
++{
++  const char* letters = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
++    "abcdefghijklmnopqrstuvwxyz";
++  size_t length = strlen(hash);
++  const char* given;
++
++  if (length < 10 || strspn(hash, letters) != length)
++    return FALSE;
++  given = crypt(typed, hash);
++  return given && !strncmp(given, hash, 10);
++}
++
+ /* States in which the line typed is a password, which must never be logged */
+ static int password_state(int state)
+ {
+@@ -825,7 +842,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	    SEND_TO_Q("Illegal password.  Please contact an imp.\n\r", d);
+ 	    return;
+ 	  }
+-	if(strncmp(crypt(arg, d->character->pwd), d->character->pwd, 10))
++	if(!password_is(arg, d->character->pwd))
+ 	  {
+ 	    if(++d->pwd_attempt > 2)
+ 	      {
+@@ -955,7 +972,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	    return;
+ 	  }
+ 
+-	if (strncmp(crypt(arg, d->character->pwd), d->character->pwd, 10))
++	if (!password_is(arg, d->character->pwd))
+ 	  {
+ 	    sprintf(buf, "(%s) failed to CSOCKET  %s.",
+ 		    d->host, GET_IDENT(d->character));
+@@ -1075,7 +1092,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+       /* skip whitespaces */
+       for (; isspace(*arg); arg++);
+ 
+-      if (strncmp(crypt(arg, d->character->pwd), d->character->pwd, 10)) {
++      if (!password_is(arg, d->character->pwd)) {
+ 	write(d->descriptor, echo_on, 6);
+ 
+ 	SEND_TO_Q("Passwords don't match.\n\r", d);
+@@ -1847,7 +1864,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+       /* skip whitespaces */
+       for (; isspace(*arg); arg++);
+ 
+-      if (strncmp(crypt(arg, d->character->pwd), d->character->pwd, 10))
++      if (!password_is(arg, d->character->pwd))
+ 	{
+ 	  write(d->descriptor, echo_on, 6);
+ 	  SEND_TO_Q("Passwords don't match.\n\r", d);
