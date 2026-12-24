@@ -1,0 +1,212 @@
+Say so when a file ends in a monster or an item.
+
+ss_fread took whatever its memory held for the text when there was
+nothing more to read, and a line of numbers that was not there was read
+from address 0. That happens when the first monster or item of the last
+kind in the file is made, which can be long after the start: a zone
+brings it, or somebody comes back with one. A file of rooms that broke
+off in a text was read from address 0 as well, and at the start.
+
+Both say now that nothing is there. The kind cannot be made then, as
+with any other damage of its record, and the log has its number. The
+message was switched off in log_expect, so that no damage of such a
+record was ever told: its declaration in db.h did not fit it.
+
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+index b543568..75a9ba0 100755
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -359,6 +359,15 @@ struct char_data *read_mobile(int nr)
+ 	return 0; \
+     fld = tmp; \
+ }
++/* a text, unless the file ends in it */
++#define GETSS(fld) \
++{ \
++    if(!((fld) = ss_fread(mob_f))) \
++    { \
++	log_expect("mob file", virt, "the ~ of a text", ""); \
++	return 0; \
++    } \
++}
+ #define GETUN(fld) \
+ { \
+     unsigned long tmp; \
+@@ -469,10 +478,10 @@ struct char_data* parse_mobile(FILE* mob_f, int nr)
+   
+     /***** String data *** */
+   
+-    mob->player.name = ss_fread(mob_f);
+-    mob->player.short_descr = ss_fread(mob_f);
+-    mob->player.long_descr = ss_fread(mob_f);
+-    mob->player.description = ss_fread(mob_f);
++    GETSS(mob->player.name);
++    GETSS(mob->player.short_descr);
++    GETSS(mob->player.long_descr);
++    GETSS(mob->player.description);
+     mob->player.title = 0;
+   
+     /* *** Numeric data *** */
+@@ -679,8 +688,8 @@ struct char_data* parse_mobile(FILE* mob_f, int nr)
+ 	 *   read in the sound string for a mobile
+ 	 */
+ 	if (letter == 'L') {
+-	    mob->player.sounds = ss_fread(mob_f);
+-	    mob->player.distant_snds = ss_fread(mob_f);
++	    GETSS(mob->player.sounds);
++	    GETSS(mob->player.distant_snds);
+ 	} else {
+ 	    mob->player.sounds = 0;
+ 	    mob->player.distant_snds = 0;
+diff --git a/src/db.object.c b/src/db.object.c
+index b9fb76b..9055bbc 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -260,6 +260,15 @@ struct obj_data *read_object(int nr)
+ 	return 0; \
+     fld = tmp; \
+ }
++/* a text, unless the file ends in it */
++#define GETSS(fld) \
++{ \
++    if(!((fld) = ss_fread(obj_f))) \
++    { \
++	log_expect("obj file", virt, "the ~ of a text", ""); \
++	return 0; \
++    } \
++}
+ #define GETUN(fld) \
+ { \
+     unsigned long tmp; \
+@@ -284,17 +293,17 @@ struct obj_data* parse_object(FILE* obj_f, int nr) {
+     
+     /* *** string data *** */
+   
+-    obj->name = ss_fread(obj_f);
++    GETSS(obj->name);
+     if (*OBJ_NAME(obj)) {
+ 	bc += strlen(OBJ_NAME(obj));
+     }
+-    obj->short_description = ss_fread(obj_f);
++    GETSS(obj->short_description);
+     if (*OBJ_SHORT(obj))
+ 	bc += strlen(OBJ_SHORT(obj));
+-    obj->description = ss_fread(obj_f);
++    GETSS(obj->description);
+     if (*OBJ_DESC(obj))
+ 	bc += strlen(OBJ_DESC(obj));
+-    obj->action_description = ss_fread(obj_f);
++    GETSS(obj->action_description);
+     if (*OBJ_ACTION(obj))
+ 	bc += strlen(OBJ_ACTION(obj));
+   
+diff --git a/src/db.utility.c b/src/db.utility.c
+index 3174639..3750c98 100755
+--- a/src/db.utility.c
++++ b/src/db.utility.c
+@@ -133,16 +133,14 @@ char *fread_string_or_null(FILE *fl)
+ 
+ /* log a syntax error while reading a mob/object */
+ void log_syntax(const char* file, int ident,
+-		const char* message, char* found)
++		const char* message, const char* found)
+ {
+     char buf[512];
+-    char* ptr;
+     
+     sprintf(buf, "Syntax Error at Identifier: %d in File: %s", ident, file);
+     log_msg(buf);
+-    if((ptr = strchr(found, '\n')))
+-	*ptr = 0;
+-    sprintf(buf, "%s: at text \"%s\"", message, found);
++    sprintf(buf, "%s: at text \"%.*s\"", message,
++	    MIN((int) strcspn(found, "\n"), 200), found);
+     log_msg(buf);
+ }
+ 
+@@ -153,7 +151,7 @@ void log_expect(const char* file, int ident,
+     char buf[512];
+     
+     sprintf(buf, "Expected %s", expect);
+-    // log_syntax(file, ident, buf, found);
++    log_syntax(file, ident, buf, found);
+ }
+ 
+ /* read a number from a buffer and complain if we don't get one */
+@@ -162,6 +160,8 @@ int parse_number(const char* file, const char* field, int ident,
+ {
+     char*	next;
+     
++    if(!*ptr)			/* the file has ended */
++	*ptr = "";
+     *num = strtol(*ptr, &next, 10);
+     if(*ptr == next)
+     {
+@@ -179,6 +179,8 @@ int parse_unumber(const char* file, const char* field, int ident,
+ {
+     char*	next;
+     
++    if(!*ptr)
++	*ptr = "";
+     *num = strtoul(*ptr, &next, 10);
+     if(*ptr == next)
+     {
+diff --git a/src/sstring.c b/src/sstring.c
+index 3c061d2..5a8b324 100755
+--- a/src/sstring.c
++++ b/src/sstring.c
+@@ -111,8 +111,9 @@ void ss_free(sstring_t* ss)
+     }
+ }
+ 
+-/* Read over the rest of a text, up to the line that ends it with '~'. */
+-void ss_skip(FILE* fp)
++/* Read over the rest of a text, up to the line that ends it with '~'.
++   FALSE if the file ends before. */
++int ss_skip(FILE* fp)
+ {
+     char rest[MAX_STRING_LENGTH];
+     int n;
+@@ -125,10 +126,13 @@ void ss_skip(FILE* fp)
+ 	while((n > 0) && isspace((unsigned char) rest[n - 1]))
+ 	    n--;
+ 	if((n > 0) && (rest[n - 1] == '~'))
+-	    break;
++	    return 1;
+     }
++
++    return 0;
+ }
+ 
++/* NULL if the file ends in the text, or before it */
+ sstring_t* ss_fread(FILE* fp)
+ {
+     char	buf[16384];
+@@ -162,12 +166,13 @@ sstring_t* ss_fread(FILE* fp)
+ 	/* full: keep what fits */
+ 	if(off + len + 5 > (int) sizeof(buf))
+ 	{
+-	    ss_skip(fp);
++	    if(!ss_skip(fp))
++		return 0;
+ 	    break;
+ 	}
+     }
+ 
+-    return ss_make(buf);
++    return ptr ? ss_make(buf) : 0;
+ }
+ 
+ void ss_insert_hash(sstring_t* string)
+diff --git a/src/sstring.h b/src/sstring.h
+index 2edb77e..23c4f4a 100755
+--- a/src/sstring.h
++++ b/src/sstring.h
+@@ -31,6 +31,6 @@ sstring_t*		ss_share(sstring_t* ss);
+ sstring_t*		ss_split(sstring_t* ss);
+ void			ss_free(sstring_t* ss);
+ sstring_t*		ss_fread(FILE* fp);
+-void			ss_skip(FILE* fp);
++int			ss_skip(FILE* fp);
+ 
+ #endif

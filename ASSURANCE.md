@@ -321,7 +321,10 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
   What is in a save counts while its owner is away: `player::enter` and `leave` see to that, and
   whoever writes or deletes the save of somebody who is away has to tell `player::away`, which
-  nothing makes them do yet. Another way around it is that of A3, `*item_mut(id) = other`. Shown:
+  nothing makes them do yet. To close when the saves are a crate of their own: one function writes a
+  save and one deletes it, both tell the world, and nothing else can do either. Must fail: a save
+  that is written or deleted without the world, which must not compile. Another way around it is
+  that of A3, `*item_mut(id) = other`. Shown:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).

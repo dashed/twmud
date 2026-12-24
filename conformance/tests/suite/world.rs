@@ -202,7 +202,15 @@ fn assert_same(cpp: &str, rust: &str) {
 fn the_shipped_world_is_as_in_the_original() {
     let lib = copy_of_shipped();
     let seeds = [1, 20_261_224];
-    let cpp = original(Build::Normal, &lib, &seeds, 2_000).world.unwrap();
+    let cpp = original(Build::Normal, &lib, &seeds, 2_000);
+    // Since compat/0172 it says what it cannot read.
+    let unread: Vec<&str> = cpp
+        .log
+        .lines()
+        .filter(|line| line.contains("Syntax Error"))
+        .collect();
+    assert_eq!(unread, Vec::<&str>::new());
+    let cpp = cpp.world.unwrap();
     let loaded = load(&lib);
     let rust = world::describe(&loaded.definitions, &seeds);
     assert_same(&cpp, &rust);
@@ -561,6 +569,62 @@ fn what_is_not_found_has_no_limit() {
     }
 }
 
+/// A file that breaks off in its last monster or item, at any line of it, in a word and in a text
+/// that is too long. Before compat/0172 the server took what its memory held for a text, and read a
+/// number at address 0, when it made the first one of that kind.
+#[test]
+fn a_file_may_break_off_in_a_monster_or_an_item() {
+    // One that howls: its record ends with two texts.
+    let wolf = "wolf~\na wolf~\nA wolf.\n~\nGrey.\n~\n0 0 0 L 1\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n\
+                It howls.~\nSomething howls.~\n";
+    let sword = "sword~\na sword~\nA sword.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n";
+    let mut wrong = Vec::new();
+    for (file, number, record, [made, which_one]) in [
+        ("tinyworld.mob", 4, wolf, ["first_mob", "monster 4: "]),
+        ("tinyworld.obj", 5, sword, ["exact_obj", "item 5: "]),
+    ] {
+        let long = "a line\n".repeat(3_000);
+        let mut ends = vec![format!("{record}$~\n"), long.clone()];
+        // Nothing is missing behind the last text of the monster but its end.
+        ends.extend(record.strip_suffix("~\n").map(|all| all.to_owned() + &long));
+        ends.extend(
+            (0..record.len())
+                .filter(|at| *at == 0 || *at == 2 || record[..*at].ends_with('\n'))
+                .map(|at| record[..at].to_owned()),
+        );
+        for (which, end) in ends.iter().enumerate() {
+            let mut lib = live::lib();
+            let (_, bytes) = lib.0.iter_mut().find(|(name, _)| name == file).unwrap();
+            let before = String::from_utf8(bytes.clone()).unwrap();
+            let (before, _) = before.split_once(&format!("#{number}\n")).unwrap();
+            *bytes = format!("{before}#{number}\n{end}").into_bytes();
+            let refused = template::load(&files(&lib)).err();
+            let dir = write(&lib);
+            let cpp = original(Build::Sanitize, &dir, &[1], 20);
+            delete(dir);
+            let world = cpp.world.unwrap_or_default();
+            // The first one is whole.
+            let seen = [
+                refused.is_some_and(|error| error.to_string().contains(which_one)),
+                world.contains(&format!("\n{made}\t{number}\tunreadable\t1\n")),
+                cpp.log
+                    .contains(&format!("Syntax Error at Identifier: {number} ")),
+            ];
+            let harmed = ["Sanitizer", "runtime error"]
+                .iter()
+                .any(|word| cpp.log.contains(word));
+            if seen != [which > 0; 3] || world.is_empty() || harmed {
+                let end: String = end.chars().take(80).collect();
+                let log = cpp.log.lines().take(8).collect::<Vec<_>>().join("\n  ");
+                wrong.push(format!(
+                    "{file}, {end:?}: {seen:?}, harmed: {harmed}\n  {log}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// With another text in one of its files, the world is the one that the C++ server makes of it.
 /// Gives all that is in it.
 fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) -> String {
@@ -797,7 +861,7 @@ fn what_the_original_cannot_read_is_an_error_that_says_where() {
             "B~\n~\n0 0 0\nS\n$~\n",
             "B",
             "11, room 2: the file ends in a text",
-            Does::WrongMemory,
+            Does::GoesOn,
         ),
         (
             "tinyworld.wld",
