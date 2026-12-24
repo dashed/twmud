@@ -242,3 +242,10 @@ committed; with the patches applied some of them move by a few lines.
   from what the save has, so there it is over at once, on purpose.
 - **`animate dead` and `possession` raise a corpse that belongs to the world**
   (`magic.c:3955, 4021`), as they never ask whose it is. Only read, not tried.
+- **Poison from a shield is as strong as whoever is struck** (`fight.c:1947`),
+  and not as whoever has the shield, whose level counts for all else that
+  the shield does.
+- **A weapon that snaps in a backstab counts its own bonus each time**
+  (`fight.c:2929`). A backstab counts the bonus of strength and items once,
+  and what the dice give as often as the thief is good. It takes the bonus
+  off after the weapon is gone. Only a weapon without sides snaps.

@@ -1,0 +1,616 @@
+//! A blow from its first draw to its last, in the server and in `game::fight`.
+
+use conformance::blow::{Body, Flight, Ours, Person, Played, Setting, Step, Thing, Where, theirs};
+use conformance::combat::Event;
+use ephyra::Source;
+use game::effects::change::{Change, Flags};
+use game::effects::numbers::Strength;
+use game::fight::{Blow, Breath, Choices, Means, Strike};
+use game::skills::Skill;
+use game::slot::Slot;
+use game::world::code::{ItemKind, Sector};
+use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, RoomFlags};
+use game::world::template::{Effect, Immunity};
+use rules::flags::Immunities;
+use rules::position::Position;
+
+use super::server;
+use crate::{cover, reaches};
+
+/// What a fight looks at, of the first word of flags. A shield counts as often as all others.
+const FIRST: [AffectFlags; 13] = [
+    AffectFlags::BLIND,
+    AffectFlags::INVISIBLE,
+    AffectFlags::DETECT_INVISIBLE,
+    AffectFlags::SANCTUARY,
+    AffectFlags::PARALYSIS,
+    AffectFlags::BERSERK,
+    AffectFlags::ILLUSION,
+    AffectFlags::SLEEP,
+    AffectFlags::DODGE,
+    AffectFlags::SNEAK,
+    AffectFlags::HIDE,
+    AffectFlags::FIRESHIELD,
+    AffectFlags::LIFE_PROT,
+];
+
+const SECOND: [MoreAffectFlags; 10] = [
+    MoreAffectFlags::DESPAIR,
+    MoreAffectFlags::TOLERANCE,
+    MoreAffectFlags::ELECSHIELD,
+    MoreAffectFlags::COLDSHIELD,
+    MoreAffectFlags::POISONSHIELD,
+    MoreAffectFlags::ENERGYSHIELD,
+    MoreAffectFlags::ACIDSHIELD,
+    MoreAffectFlags::VAMPSHIELD,
+    MoreAffectFlags::MANASHIELD,
+    MoreAffectFlags::MOVESHIELD,
+];
+
+/// What gives such a flag for a while, and goes when somebody strikes or stops fighting.
+const PASSING: [(Skill, AffectFlags); 8] = [
+    (Skill::Invisibility, AffectFlags::INVISIBLE),
+    (Skill::Sneak, AffectFlags::SNEAK),
+    (Skill::Hide, AffectFlags::HIDE),
+    (Skill::ChameleonSkin, AffectFlags::HIDE),
+    (Skill::Camouflage, AffectFlags::HIDE),
+    (Skill::Sleep, AffectFlags::SLEEP),
+    (Skill::Berserk, AffectFlags::BERSERK),
+    (Skill::Web, AffectFlags(0)),
+];
+
+/// `APPLY_*`
+const HIT_BONUS: i16 = 18;
+const FLAGS: i16 = 29;
+const SPELL: i16 = 30;
+const HIT_AND_DAMAGE: i16 = 40;
+
+/// Once in so many times.
+fn once(g: &mut Source, times: u32) -> bool {
+    g.int(0..times) == 0
+}
+
+fn played(g: &mut Source) -> Played {
+    Played {
+        is_god: once(g, 12),
+        sees_colors: g.bool(),
+        choices: Choices {
+            reads_numbers: g.bool(),
+            is_wimpy: g.bool(),
+            weak_at: *g.pick(&[0, 0, 10, 60]),
+        },
+        // The temple by default, the room next door, or one that is not there.
+        home: *g.pick(&[0, 3003, 9]),
+        blocks: *g.pick(&[0, 50]),
+        dodges: *g.pick(&[0, 40, 100]),
+        fights_blind: *g.pick(&[0, 50]),
+    }
+}
+
+fn immunity(g: &mut Source) -> Immunity {
+    let mut some = || match once(g, 4) {
+        true => Immunities(1 << g.int(0..Immunities::BARD.0.trailing_zeros())),
+        false => Immunities(0),
+    };
+    Immunity {
+        resistant: some(),
+        immune: some(),
+        susceptible: some(),
+    }
+}
+
+fn own(g: &mut Source) -> Flags {
+    let mut own = Flags {
+        immunity: immunity(g),
+        ..Flags::NONE
+    };
+    for _ in 0..g.int(0..3) {
+        own.affected = own.affected.with(*g.pick(&FIRST));
+    }
+    for _ in 0..g.int(0..3) {
+        own.more = own.more.with(*g.pick(&SECOND));
+    }
+    if once(g, 6) {
+        own.affected = own.affected.with(AffectFlags::ILLUSION);
+    }
+    own
+}
+
+fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
+    let played = (g.int(0..3) > 0).then(|| played(g));
+    let most_hit_points = g.int(20..=300);
+    let hit_points = match g.int(0..8) {
+        0..3 => most_hit_points,
+        3..5 => g.int(1..=most_hit_points / 4),
+        5 => g.int(-5..=0),
+        _ => g.int(1..=most_hit_points),
+    };
+    let rides = (who > 0 && !mounts.is_empty() && once(g, 4)).then(|| {
+        let which = g.index(mounts.len());
+        mounts.remove(which)
+    });
+    mounts.push(who);
+    let under = (0..g.int(0..3)).map(|_| {
+        let (of, flags) = *g.pick(&PASSING);
+        let change = Change {
+            on: 0,
+            by: 0,
+            flags: flags.0.cast_signed(),
+        };
+        (of, change)
+    });
+    Person {
+        under: under.collect(),
+        at: if once(g, 15) {
+            Where::Near
+        } else {
+            Where::Here
+        },
+        warrior: *g.pick(&[1, 9, 10, 19, 20, 35, 50, 60]),
+        thief: if played.is_some() {
+            *g.pick(&[0, 9, 20, 58])
+        } else {
+            0
+        },
+        flags: match g.int(0..12) {
+            0..5 => MonsterFlags::WIMPY,
+            5 => MonsterFlags::IMMORTAL,
+            _ => MonsterFlags(0),
+        },
+        most_hit_points,
+        hit_points,
+        mana: *g.pick(&[-300, 0, 20, 100, 100]),
+        movement: *g.pick(&[-300, 0, 3, 150, 150, 150]),
+        position: match rides {
+            Some(_) => Position::Mounted,
+            None => *g.pick(&[
+                Position::Standing,
+                Position::Standing,
+                Position::Standing,
+                Position::Sitting,
+                Position::Resting,
+                Position::Sleeping,
+            ]),
+        },
+        strength: Strength {
+            points: g.int(3..=25),
+            percent: g.int(0..=100),
+        },
+        dexterity: g.int(3..=25),
+        armor: g.int(-10..=10),
+        hit_bonus: *g.pick(&[-10, 0, 10, 40]),
+        damage_bonus: *g.pick(&[-20, 0, 5, 40]),
+        dice: g.int(0..=4),
+        sides: g.int(0..=10),
+        bare_hands: g.bool().then(|| *g.pick(&Strike::ALL)),
+        own: own(g),
+        follows: (who > 0 && once(g, 4)).then(|| g.index(who)),
+        rides,
+        stays_mounted: g.bool(),
+        flight: match g.int(0..5) {
+            0 => Flight::Leaves,
+            1 => Flight::OtherLeaves,
+            2 => Flight::Stays,
+            _ => Flight::Gets(Where::Near),
+        },
+        played,
+    }
+}
+
+fn weapon(g: &mut Source, by: usize, on: Slot) -> Thing {
+    let mut effects = Vec::new();
+    for _ in 0..g.int(0..3) {
+        effects.push(match g.int(0..5) {
+            0 => Effect {
+                on: HIT_BONUS,
+                by: g.int(-1..=4),
+            },
+            1 => Effect {
+                on: HIT_AND_DAMAGE,
+                by: g.int(-1..=4),
+            },
+            2 => Effect { on: SPELL, by: 0 },
+            _ => Effect {
+                on: SPELL,
+                by: *g.pick(&[5, 32]),
+            },
+        });
+    }
+    let sides = if once(g, 8) { 0 } else { g.int(1..=10) };
+    Thing {
+        by,
+        on,
+        kind: if once(g, 8) {
+            ItemKind::Light
+        } else {
+            ItemKind::Weapon
+        },
+        values: [0, g.int(1..=5), sides, g.int(0..=13)],
+        flags: if once(g, 5) {
+            ItemFlags::BRITTLE
+        } else {
+            ItemFlags(0)
+        },
+        effects,
+    }
+}
+
+fn setting(g: &mut Source) -> Setting {
+    let mut mounts = Vec::new();
+    let many = g.int(2..=4);
+    let mut people: Vec<Person> = (0..many).map(|who| person(g, who, &mut mounts)).collect();
+    let mut things = Vec::new();
+    for by in 0..many {
+        if g.bool() {
+            things.push(weapon(g, by, Slot::Wielded));
+        }
+        if once(g, 3) {
+            things.push(weapon(g, by, Slot::Held));
+        }
+        for (on, times) in [(Slot::Shield, 2), (Slot::Body, 3), (Slot::Head, 5)] {
+            if !once(g, times) {
+                continue;
+            }
+            let saves = Effect {
+                on: FLAGS,
+                by: AffectFlags::LIFE_PROT.0.cast_signed(),
+            };
+            things.push(Thing {
+                by,
+                on,
+                kind: ItemKind::Armor,
+                values: [g.int(0..=5), 0, 0, 0],
+                flags: if once(g, 6) {
+                    ItemFlags::BRITTLE
+                } else {
+                    ItemFlags(0)
+                },
+                effects: if on != Slot::Shield && g.bool() {
+                    vec![saves]
+                } else {
+                    Vec::new()
+                },
+            });
+        }
+    }
+    // What a skill set stays in the Rust game when an effect or an item ends that gives the same, and
+    // goes in the server. FIXES.md has a row for it, and `effects::tables::what_a_skill_set_stays`
+    // shows it. So no player here has a flag from both.
+    for (who, person) in people.iter_mut().enumerate() {
+        if person.played.is_none() {
+            continue;
+        }
+        let spells = person.under.iter().map(|(_, change)| change.flags);
+        let worn = things.iter().filter(|thing| thing.by == who);
+        let worn = worn.flat_map(|thing| &thing.effects);
+        let worn = worn.filter(|effect| effect.on == FLAGS);
+        let given = spells.chain(worn.map(|effect| effect.by));
+        for flags in given {
+            let own = person.own.affected.0;
+            person.own.affected = AffectFlags(own & !flags.cast_unsigned());
+        }
+    }
+    Setting {
+        flags: match g.int(0..15) {
+            0 => RoomFlags::PEACEFUL,
+            1..4 => RoomFlags::NO_MAGIC,
+            _ => RoomFlags(0),
+        },
+        sector: *g.pick(&[Sector::Inside, Sector::Field, Sector::Underwater]),
+        people,
+        things,
+    }
+}
+
+fn means(g: &mut Source) -> Means {
+    match g.int(0..10) {
+        0..4 => Means::Strike(*g.pick(&Strike::ALL)),
+        4 => Means::Breath(*g.pick(&[Breath::Fire, Breath::Frost, Breath::PoisonGas])),
+        5 => Means::Suffering,
+        6 => Means::Skill(Skill::Poison),
+        7 => Means::Skill(Skill::Pulse),
+        _ => Means::Skill(*g.pick(Skill::ALL)),
+    }
+}
+
+fn steps(g: &mut Source, people: &[Person]) -> Vec<Step> {
+    let many = people.len();
+    let two = |g: &mut Source| {
+        let who = g.index(many);
+        // Now and then themselves.
+        let other = if once(g, 20) {
+            who
+        } else {
+            (who + g.int(1..many)) % many
+        };
+        (who, other)
+    };
+    let mut steps = Vec::new();
+    for _ in 0..g.int(0..=many) {
+        let (who, whom) = two(g);
+        if who != whom {
+            steps.push(Step::Begins(who, whom));
+        }
+    }
+    for _ in 0..g.int(1..=4) {
+        let (by, who) = two(g);
+        let points = |g: &mut Source| match g.int(0..5) {
+            0 => 0,
+            1 => g.int(-2..=2),
+            _ => g.int(1..=150),
+        };
+        steps.push(match g.int(0..10) {
+            0 => Step::Stops(by),
+            1..3 => Step::Hurts(by, who, points(g), means(g)),
+            3 => Step::Shoots(by, who, points(g), means(g)),
+            4 => Step::Strikes(Blow::Missile, by, who),
+            5 => Step::Strikes(Blow::Backstab, by, who),
+            6 => Step::Strikes(Blow::OffHand, by, who),
+            _ => Step::Strikes(Blow::Plain, by, who),
+        });
+    }
+    steps
+}
+
+/// The first two go on for longer, for each shield acts once in five blows, and a spell in a weapon as
+/// seldom: all shields and a weapon with a spell against somebody who can take it. Half the time
+/// whoever has them lies there, and only a shield can get them up.
+fn duel(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+    for one in &mut setting.people[..2] {
+        one.at = Where::Here;
+        one.most_hit_points = 300;
+        one.hit_points = 300;
+    }
+    let one = &mut setting.people[0];
+    one.warrior = *g.pick(&[9, 10, 19]);
+    one.thief = 0;
+    one.own.affected = one.own.affected.with(AffectFlags::FIRESHIELD);
+    // Behind despair and tolerance come the shields.
+    for flag in SECOND.into_iter().skip(2) {
+        one.own.more = one.own.more.with(flag);
+    }
+    let lies_there = g.bool();
+    if lies_there {
+        one.hit_points = g.int(-5..=0);
+    }
+    let things = &mut setting.things;
+    things.retain(|thing| (thing.by, thing.on) != (0, Slot::Wielded));
+    let mut weapon = weapon(g, 0, Slot::Wielded);
+    weapon.effects.push(Effect { on: SPELL, by: 5 });
+    things.push(weapon);
+    let step = |g: &mut Source| {
+        if lies_there {
+            Step::Hurts(0, 1, g.int(1..=5), Means::Strike(*g.pick(&Strike::ALL)))
+        } else {
+            Step::Strikes(Blow::Plain, 0, 1)
+        }
+    };
+    (0..8).map(|_| step(g)).collect()
+}
+
+/// Somebody whom nothing of theirs protects or changes, and who can take a blow.
+fn plain(one: &mut Person) {
+    one.at = Where::Here;
+    one.most_hit_points = 300;
+    one.hit_points = 300;
+    one.position = Position::Standing;
+    one.own = Flags::NONE;
+    one.under.clear();
+    one.rides = None;
+    one.follows = None;
+}
+
+/// More than two on each side, and both have as many around them as can be, or one more or less.
+fn crowd(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+    let (first, second) = (*g.pick(&[1, 4, 5, 6, 10, 11, 12]), g.int(4..=7));
+    let like = setting.people[1].clone();
+    setting.people.truncate(2);
+    setting.things.retain(|thing| thing.by < 2);
+    setting.people.resize(2 + first + second, like);
+    for one in &mut setting.people {
+        plain(one);
+    }
+    // Whoever has this avoids one blow in two.
+    let avoids = &mut setting.people[1].own;
+    avoids.affected = avoids.affected.with(AffectFlags::ILLUSION);
+    let around = |whom: usize, from: usize, many: usize| {
+        (0..many).map(move |who| Step::Begins(2 + from + who, whom))
+    };
+    let mut steps: Vec<Step> = around(0, 0, first)
+        .chain(around(1, first, second))
+        .collect();
+    // Whoever fights somebody already can strike them, however many are in the way.
+    if g.bool() {
+        steps.push(Step::Begins(0, 1));
+    }
+    steps.extend([Step::Strikes(Blow::Plain, 0, 1); 3]);
+    steps
+}
+
+/// A thief whose weapon is good, and snaps at the first blow.
+fn snap(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+    for one in &mut setting.people[..2] {
+        plain(one);
+    }
+    let one = &mut setting.people[0];
+    one.warrior = 1;
+    one.thief = *g.pick(&[9, 20, 58]);
+    one.hit_bonus = 40;
+    let things = &mut setting.things;
+    things.retain(|thing| (thing.by, thing.on) != (0, Slot::Wielded));
+    let mut weapon = weapon(g, 0, Slot::Wielded);
+    weapon.kind = ItemKind::Weapon;
+    weapon.values[2] = 0;
+    weapon.effects = vec![Effect {
+        on: HIT_AND_DAMAGE,
+        by: g.int(1..=4),
+    }];
+    things.push(weapon);
+    vec![Step::Strikes(Blow::Backstab, 0, 1)]
+}
+
+/// Somebody has a thing that saves their life, and is hurt by all that they have, or nearly.
+fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+    for one in &mut setting.people[..2] {
+        plain(one);
+    }
+    setting.flags = RoomFlags(0);
+    setting.sector = Sector::Inside;
+    let hit_points = g.int(5..=60);
+    let one = &mut setting.people[1];
+    one.hit_points = hit_points;
+    // Whoever is tired loses more.
+    one.movement = 150;
+    if let Some(played) = &mut one.played {
+        played.is_god = false;
+    }
+    setting.things.retain(|thing| thing.by != 1);
+    setting.things.push(Thing {
+        by: 1,
+        on: Slot::Body,
+        kind: ItemKind::Armor,
+        values: [0; 4],
+        flags: ItemFlags(0),
+        effects: vec![Effect {
+            on: FLAGS,
+            by: AffectFlags::LIFE_PROT.0.cast_signed(),
+        }],
+    });
+    let points = hit_points + *g.pick(&[-2, -1, -1, 0]);
+    vec![Step::Hurts(0, 1, points, Means::Suffering)]
+}
+
+const KILLS: &str = "somebody dies";
+const LIFTS: &str = "somebody lay there and gets up by their shield";
+const TAKES_NOTHING: &str = "a shield finds less than nothing";
+const SNAPS: &str = "a weapon snaps in a backstab";
+const LAST_POINT: &str = "somebody whose life could be saved is left with one hit point";
+const FREE: &str = "somebody avoids a blow in a crowd, and fights back";
+const FULL: &str = "somebody avoids a blow in a crowd, and has no room to fight back";
+
+/// What comes of a blow and is not so in every other one: by a part of the game that it asks, or a text
+/// that somebody reads.
+const OUTCOMES: [(&str, Mark); 13] = [
+    (KILLS, Mark::Part("killed")),
+    ("a weapon breaks", Mark::Part("scrap")),
+    ("a weapon lets a spell out", Mark::Part("spell")),
+    ("somebody poisons", Mark::Part("poison")),
+    ("somebody flees", Mark::Part("flee")),
+    (
+        "somebody leaves a leader who struck them",
+        Mark::Part("unfollow"),
+    ),
+    ("their life is saved", Mark::Part("look")),
+    ("somebody falls off", Mark::Text("loses control")),
+    ("somebody dodges", Mark::Text("You dodge")),
+    (
+        "a shield is in the way",
+        Mark::Text("blocked by your shield"),
+    ),
+    (
+        "somebody hits an illusion",
+        Mark::Text("lands on an illusion"),
+    ),
+    ("somebody is tired", Mark::Text("You're exhausted!")),
+    ("somebody is desperate", Mark::Text("You fight HARDER!")),
+];
+
+enum Mark {
+    Part(&'static str),
+    Text(&'static str),
+}
+
+impl Mark {
+    fn is_in(&self, events: &[Event]) -> bool {
+        events.iter().any(|event| match (self, event) {
+            (Mark::Part(name), Event::Part(part, _)) => part == name,
+            (Mark::Text(text), Event::Told(_, _, read)) => read.contains(text),
+            _ => false,
+        })
+    }
+}
+
+#[test]
+fn a_whole_blow_is_as_in_the_server() {
+    let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
+    outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, FREE, FULL]);
+    let fights = |g: &mut Source| {
+        let mut setting = setting(g);
+        let steps = match g.int(0..24) {
+            0..4 => duel(g, &mut setting),
+            4 | 5 => crowd(g, &mut setting),
+            6 => snap(g, &mut setting),
+            7 => last_point(g, &mut setting),
+            _ => steps(g, &setting.people),
+        };
+        let choices: Vec<u32> = (0..80).map(|_| g.int(0..100_000)).collect();
+        (setting, steps, choices)
+    };
+    let mut server = server();
+    // Of all steps, those that are left out below.
+    let (mut all, mut of_the_gone, mut of_the_fallen) = (0, 0, 0);
+    reaches(&outcomes, 400, fights, |(setting, steps, choices)| {
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &choices);
+        let mut gone = vec![false; setting.people.len()];
+        let mut down: Vec<_> = setting.people.iter().map(|is| is.hit_points <= 0).collect();
+        for step in steps {
+            let (one, other) = match step {
+                Step::Stops(who) => (who, who),
+                Step::Begins(one, other)
+                | Step::Strikes(_, one, other)
+                | Step::Hurts(one, other, ..)
+                | Step::Shoots(one, other, ..) => (one, other),
+            };
+            all += 1;
+            // The driver knows nobody who has left.
+            if gone[one] || gone[other] {
+                of_the_gone += 1;
+                continue;
+            }
+            // Whoever lies there gives no command, and has no turn in a round. The world lets them
+            // begin no fight, which `fights::some_cannot_begin` shows.
+            if matches!(step, Step::Strikes(..) | Step::Begins(..)) && down[one] {
+                of_the_fallen += 1;
+                continue;
+            }
+            let theirs = theirs(&mut server, step);
+            let ours = ours.does(step);
+            let [by, to] = [one, other].map(|who| &setting.people[who]);
+            let things = &setting.things;
+            assert_eq!(ours, theirs, "{step:?}\nby {by:?}\nto {to:?}\n{things:?}");
+            for (outcome, mark) in OUTCOMES {
+                cover(mark.is_in(&ours.events), outcome);
+            }
+            let Some(then) = ours.then else {
+                break;
+            };
+            gone = then.people.iter().map(Option::is_none).collect();
+            let stunned = i64::from(Position::Stunned as i8);
+            let lies = |is: &Option<Body>| is.as_ref().is_some_and(|is| is.position <= stunned);
+            let still: Vec<_> = then.people.iter().map(lies).collect();
+            cover(down[one] && !still[one] && !gone[one], LIFTS);
+            if step == Step::Strikes(Blow::Backstab, one, other) {
+                cover(Mark::Part("scrap").is_in(&ours.events), SNAPS);
+            }
+            if let Some(struck) = &then.people[other] {
+                let is_saved = struck.affected[0] & AffectFlags::LIFE_PROT.0.cast_signed() != 0;
+                cover(struck.hit_points == 1 && is_saved, LAST_POINT);
+                if setting.people.len() > 4
+                    && Mark::Text("lands on an illusion").is_in(&ours.events)
+                {
+                    cover(struck.fights == Some(one), FREE);
+                    cover(struck.fights.is_none(), FULL);
+                }
+                let below = |has: i64, text| has < 0 && Mark::Text(text).is_in(&ours.events);
+                let nothing = below(struck.mana, "energies are replenished")
+                    || below(struck.movement, "movement is replenished");
+                cover(nothing, TAKES_NOTHING);
+            }
+            down = still;
+        }
+    });
+    println!("{all} steps, {of_the_gone} of the gone, {of_the_fallen} of the fallen");
+    assert!(of_the_gone * 10 < all, "{of_the_gone} of {all}");
+    assert!(of_the_fallen * 10 < all, "{of_the_fallen} of {all}");
+}

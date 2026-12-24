@@ -151,25 +151,48 @@ pub fn appear(effects: &mut Effects) {
     effects.clear(first(AffectFlags::INVISIBLE));
 }
 
-/// A fight begins, for both sides: `set_fighting` in fight.c. Nobody hides or sneaks then.
-/// What they read, a line each.
-pub fn show_themselves(effects: &mut Effects, besides: Besides) -> Vec<&'static str> {
-    let mut texts = Vec::new();
-    for disguise in [CHAMELEON, CAMOUFLAGE] {
-        if effects.any_of(disguise) {
-            effects.end_all_of(disguise);
-            texts.push("You reveal yourself...");
+/// How somebody keeps from being seen until a fight begins. Whoever strikes throws all of them off,
+/// and so does whoever is struck: `set_fighting` in fight.c.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Disguise {
+    Chameleon,
+    Camouflage,
+    Hiding,
+    Sneaking,
+}
+
+impl Disguise {
+    /// In the order in which they go.
+    pub const ALL: [Disguise; 4] = [
+        Disguise::Chameleon,
+        Disguise::Camouflage,
+        Disguise::Hiding,
+        Disguise::Sneaking,
+    ];
+
+    /// What they read, and what the others in the room do.
+    pub fn texts(self) -> (&'static str, &'static str) {
+        match self {
+            Disguise::Chameleon | Disguise::Camouflage => {
+                ("You reveal yourself...\n\r", "$n reveals $mself...")
+            }
+            Disguise::Hiding => ("You come out of hiding...\n\r", "$n comes out of hiding..."),
+            Disguise::Sneaking => ("You stop sneaking...\n\r", "$n stops sneaking..."),
         }
     }
-    for (flag, text) in [
-        (AffectFlags::HIDE, "You come out of hiding..."),
-        (AffectFlags::SNEAK, "You stop sneaking..."),
-    ] {
-        if takes_away(effects, first(flag), besides) {
-            texts.push(text);
-        }
-    }
-    texts
+}
+
+/// False if they had no such disguise.
+pub fn throw_off(effects: &mut Effects, besides: Besides, disguise: Disguise) -> bool {
+    let spell = match disguise {
+        Disguise::Chameleon => CHAMELEON,
+        Disguise::Camouflage => CAMOUFLAGE,
+        Disguise::Hiding => return takes_away(effects, first(AffectFlags::HIDE), besides),
+        Disguise::Sneaking => return takes_away(effects, first(AffectFlags::SNEAK), besides),
+    };
+    let is_under = effects.any_of(spell);
+    effects.end_all_of(spell);
+    is_under
 }
 
 /// Whoever begins to fight, and did not fight before, wakes up from a spell.

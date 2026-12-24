@@ -361,8 +361,8 @@ fn nobody_fights_on_who_is_gone() {
         cover(is_monster && about.get(1) == Some(&gone), NO_OPPONENT);
         cover(is_monster && about[0] == gone, ITSELF);
         cover(kind == "death1" && about[1] == gone, KILLER);
-        // Its level, whose it is and at whom. The next one is the same but for what it does.
-        let is_first = whole.events.get(place + 1) == whole.events.get(*place);
+        let next = whole.events.get(place + 1);
+        let is_first = matches!(next, Some(Event::Part(next, _)) if next == "spell");
         cover(kind == "spell" && is_first && about[1] == gone, FIRST_SPELL);
     });
 }

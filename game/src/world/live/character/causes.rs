@@ -6,7 +6,7 @@ use rules::abilities::CutAbilities;
 
 use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
-use crate::effects::cuts::{self, Dispelling, Dispels};
+use crate::effects::cuts::{self, Disguise, Dispelling, Dispels};
 use crate::effects::lasting::{Caster, Effect, Joining, Over};
 use crate::effects::numbers::Numbers;
 use crate::effects::race;
@@ -328,8 +328,8 @@ impl EffectsMut<'_> {
         cuts::appear(&mut self.causes.effects);
     }
 
-    pub fn show_themselves(&mut self) -> Vec<&'static str> {
-        self.with(cuts::show_themselves)
+    pub fn throw_off(&mut self, disguise: Disguise) -> bool {
+        self.with(|effects, besides| cuts::throw_off(effects, besides, disguise))
     }
 
     pub fn wake_up(&mut self) {

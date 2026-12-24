@@ -1,0 +1,432 @@
+//! One blow with a weapon, claws, teeth or the bare hands: `root_hit` and what it calls in fight.c.
+
+use rules::blows::{Sight, Striker, Struck, chance_to_hit};
+use rules::flags::AffectFlags;
+use rules::position::Position;
+
+use super::damage::{is_affected, name_of};
+use super::means::{backstabs, damage_of_strength};
+use super::{Fate, Means, Scene, Strike, begin, damage, falls, shot, stop};
+use crate::class::Class;
+use crate::random::Random;
+use crate::sight::is_immortal;
+use crate::skills::Skill;
+use crate::slot::Slot;
+use crate::telling::{Act, Telling, To};
+use crate::world::code::ItemKind;
+use crate::world::flags::RoomFlags;
+use crate::world::live::{CharacterId, ItemId, World};
+
+/// Which blow it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blow {
+    Plain,
+    /// With what they hold in the other hand: `SKILL_DUAL_WIELD`.
+    OffHand,
+    /// `SKILL_BACKSTAB`
+    Backstab,
+    /// With something that flies. Whoever sent it does not begin to fight: `MissileHit`.
+    Missile,
+}
+
+/// Around somebody there is room for so many who strike them, or whom they strike.
+const ROOM: usize = 25;
+
+/// `APPLY_WEAPON_SPELL`
+const HAS_SPELL: i16 = 30;
+
+/// With what somebody strikes this time.
+struct Weapon {
+    item: Option<ItemId>,
+    strike: Strike,
+}
+
+/// What comes of a blow, before any damage.
+enum Comes {
+    Hit,
+    Miss,
+    /// The other one was not there, or held something against it. That was read already.
+    Avoided,
+}
+
+/// Somebody strikes somebody once, if they can.
+pub fn strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow) {
+    if !can_strike(scene, by, who) {
+        return;
+    }
+    let Some(weapon) = weapon(scene, by, blow) else {
+        return;
+    };
+    let with = Means::Strike(weapon.strike);
+    match comes(scene, by, who) {
+        Comes::Hit => lands(scene, by, who, blow, &weapon),
+        Comes::Miss => {
+            let _ = hurts(scene, by, who, 0, with, blow);
+        }
+        Comes::Avoided => {
+            let world = scene.world();
+            if world.attackers(by).count() < 11 && world.opponent(who).is_none() {
+                begin(scene, who, by);
+            }
+            let world = scene.world();
+            if world.attackers(who).count() < 6 && world.opponent(by).is_none() {
+                begin(scene, by, who);
+            }
+        }
+    }
+}
+
+fn hurts(
+    scene: &mut impl Scene,
+    by: CharacterId,
+    who: CharacterId,
+    points: i32,
+    with: Means,
+    blow: Blow,
+) -> Fate {
+    match blow {
+        Blow::Missile => shot(scene, by, who, points, with),
+        _ => damage(scene, by, who, points, with),
+    }
+}
+
+/// `HitCheckDeny`
+fn can_strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> bool {
+    let world = scene.world();
+    let (Some(_), Some(struck)) = (world.character(by), world.character(who)) else {
+        return false;
+    };
+    let is_dead = struck.life().is_dead();
+    let (here, there) = (world.room_of(by), world.room_of(who));
+    let number = |room| {
+        let room = Option::and_then(room, |room| world.room(room));
+        room.map_or(-1, |room| room.number().0)
+    };
+    let is_peaceful = |room| {
+        world
+            .room(room)
+            .is_some_and(|is| is.flags.has(RoomFlags::PEACEFUL))
+    };
+    let why_not = if here.is_some_and(is_peaceful) {
+        let room = number(here);
+        Some(format!("hit() called in PEACEFUL room [{room}]").into_bytes())
+    } else if here != there {
+        let mut text = b"NOT in same room when fighting : ".to_vec();
+        text.extend(name_of(world, by));
+        text.extend(b", ");
+        text.extend(name_of(world, who));
+        text.extend(format!(", [{}, {}]", number(here), number(there)).as_bytes());
+        Some(text)
+    } else {
+        None
+    };
+    if let Some(why_not) = why_not {
+        scene.log(&why_not);
+        stop(scene, by);
+        return false;
+    }
+
+    let fights_them = world.opponent(by) == Some(who);
+    if !fights_them && world.attackers(who).count() >= ROOM {
+        scene.tell(by, "You can't attack them,  no room!\n\r");
+        return false;
+    }
+    let is_their_fight = fights_them || world.opponent(who) == Some(by);
+    if !is_their_fight && world.attackers(by).count() >= ROOM {
+        scene.tell(by, "There are too many other people in the way.\n\r");
+        return false;
+    }
+    if by == who || is_dead {
+        return false;
+    }
+
+    let (rider, ease) = match (world.mount(by), world.rider(by)) {
+        (Some(_), _) => (by, -5),
+        (None, Some(rider)) => (rider, -10),
+        (None, None) => return true,
+    };
+    let stays = scene.stays_mounted(rider, ease);
+    if !stays {
+        falls(scene, rider);
+    }
+    stays
+}
+
+/// None if they cannot strike so.
+fn weapon(scene: &mut impl Scene, by: CharacterId, blow: Blow) -> Option<Weapon> {
+    let world = scene.world();
+    let slot = match blow {
+        Blow::OffHand => Slot::Held,
+        _ => Slot::Wielded,
+    };
+    let held = world.worn(by, slot);
+    let is = held.and_then(|item| world.item(item));
+    let weapon = is.filter(|is| is.kind == ItemKind::Weapon.into());
+    let strike = match weapon {
+        Some(is) => Strike::of_weapon(is.values[3]),
+        None if blow == Blow::OffHand && is.is_some() => {
+            let mut text = world.name_of(by).unwrap_or_default().to_vec();
+            text.extend(b": using dual wield without a weapon...");
+            scene.log(&text);
+            return None;
+        }
+        None if blow == Blow::OffHand => Strike::Hit,
+        None => scene.bare_hands(by).unwrap_or(Strike::Hit),
+    };
+    let item = held.filter(|_| weapon.is_some());
+    Some(Weapon { item, strike })
+}
+
+/// `HitOrMiss`
+fn comes(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> Comes {
+    let world = scene.world();
+    let (Some(striker), Some(struck)) = (world.character(by), world.character(who)) else {
+        return Comes::Miss;
+    };
+    let (mine, theirs) = (striker.life().level(), struck.life().level());
+    let position = struck.life().position().number();
+    let is_caught = struck.causes().effects().any_of(Skill::Web.number() as i16);
+    if is_affected(world, who, AffectFlags::PARALYSIS)
+        || is_caught
+        || position < Position::Fighting as i8
+    {
+        return Comes::Hit;
+    }
+
+    if is_affected(world, who, AffectFlags::ILLUSION) && is_drawn(scene, theirs / 10) {
+        let act = |text| Act::new(text, who).towards(by);
+        scene.act(&act("$Cw$N attacks an illusion of $n$CN"), To::Room);
+        scene.act(&act("$N misses"), To::Actor);
+        scene.act(&act("$CwYour blow lands on an illusion$CN"), To::Other);
+        return Comes::Avoided;
+    }
+    let world = scene.world();
+    let has_shield = world.worn(who, Slot::Shield).is_some();
+    let blocks = has_shield && knows(world, who, Skill::ShieldBlock) != 0;
+    if blocks && is_drawn(scene, theirs / 20) {
+        let act = |text| Act::new(text, who).towards(by);
+        scene.act(&act("$Cc$n blocks $N's hit with $s shield"), To::Room);
+        scene.act(&act("$Cc$N is blocked by your shield"), To::Actor);
+        scene.act(&act("$CcYour blow is deflected by $n's shield"), To::Other);
+        return Comes::Avoided;
+    }
+    if let Some(chance) = chance_to_dodge(scene.world(), who, mine, theirs)
+        && chance >= scene.random().percent()
+    {
+        let act = |text| Act::new(text, who).towards(by);
+        scene.act(&act("$Cb$n dodges $N$CN"), To::Room);
+        scene.act(&act("$CbYou dodge $N$CN"), To::Actor);
+        scene.act(&act("$Cb$n dodges$CN"), To::Other);
+        return Comes::Avoided;
+    }
+
+    let world = scene.world();
+    let sight = if !is_affected(world, by, AffectFlags::BLIND) {
+        Sight::Sees
+    } else {
+        match knows(world, by, Skill::BlindFighting) {
+            0 => Sight::Blind,
+            learned if scene.random().number(1, 101) > learned.into() => Sight::Blind,
+            _ => Sight::Feels,
+        }
+    };
+    let world = scene.world();
+    let dexterity = |one| world.abilities_of(one).map_or(1, |has| has.dexterity());
+    let striker = Striker {
+        level: mine,
+        hit_bonus: world.numbers_of(by).map_or(0, |has| has.hit_bonus),
+        dexterity: dexterity(by),
+        sight,
+    };
+    let struck = Struck {
+        level: theirs,
+        armor: world.numbers_of(who).map_or(0, |has| has.armor),
+        dexterity: dexterity(who),
+        attackers: world.attackers(who).count() as u32,
+    };
+    match scene.random().number(1, 100) < chance_to_hit(striker, struck) {
+        true => Comes::Hit,
+        false => Comes::Miss,
+    }
+}
+
+/// Whether two numbers are the same: one up to `most`, and one up to 5.
+fn is_drawn(scene: &mut impl Scene, most: u8) -> bool {
+    let number = scene.random().number(1, most.into());
+    number == scene.random().number(1, 5)
+}
+
+/// How well somebody has learned something. A monster has learned nothing.
+fn knows(world: &World, who: CharacterId, skill: Skill) -> u8 {
+    world.skill_of(who, skill).unwrap_or(0)
+}
+
+/// How often of a hundred times somebody gets out of the way. None for who never tries.
+///
+/// The server works with `float`, and so does this: a tenth of a percent decides at times.
+fn chance_to_dodge(world: &World, who: CharacterId, mine: u8, theirs: u8) -> Option<i32> {
+    let has_spell = is_affected(world, who, AffectFlags::DODGE);
+    let is_player = world.character(who)?.player().is_some();
+    if !has_spell && !is_player {
+        return None;
+    }
+    let dexterity = world.abilities_of(who)?.dexterity();
+    let learned = (!has_spell).then(|| knows(world, who, Skill::Dodge));
+    Some(dodges(
+        dexterity,
+        learned,
+        i32::from(mine) - i32::from(theirs),
+    ))
+}
+
+/// How often of a hundred times somebody of this dexterity gets out of the way. `learned` is none for
+/// a spell, which is as good as the best skill. `above` is by how many levels whoever strikes is
+/// better.
+pub fn dodges(dexterity: u8, learned: Option<u8>, above: i32) -> i32 {
+    let times = |chance: f32, by: f64| (f64::from(chance) * by) as f32;
+    let mut chance = 0.4_f32;
+    if dexterity <= 18 {
+        chance = times(chance, f64::from(dexterity) / 18.0);
+    }
+    if let Some(learned) = learned {
+        chance = times(chance, f64::from(learned) / 100.0);
+    }
+    if above > 11 {
+        chance = 0.1;
+    }
+    let part = f64::from((10 - above.max(0)) as f32) / 10.0;
+    times(times(chance, part), 100.0) as i32
+}
+
+/// What a blow can do that hits, with a weapon or the bare hands. To ask this changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Power {
+    /// Of strength and of all that somebody has on.
+    bonus: i32,
+    dice: i32,
+    /// Without any, a weapon snaps when it hits: [`Power::snaps`].
+    sides: i32,
+    is_weapon: bool,
+    /// Whoever is berserk hits harder, by a hundredth for each level.
+    rage: Option<u8>,
+}
+
+impl Power {
+    /// Of somebody with this weapon, or with none. None if they are gone.
+    pub fn of(world: &World, who: CharacterId, weapon: Option<ItemId>) -> Option<Power> {
+        let is = world.character(who)?;
+        let numbers = world.numbers_of(who)?;
+        let weapon = weapon.and_then(|weapon| world.item(weapon));
+        let (dice, sides) = match weapon {
+            Some(weapon) => (weapon.values[1], weapon.values[2]),
+            None => (numbers.dice.into(), numbers.sides.into()),
+        };
+        let rages = is.player().is_some() && is_affected(world, who, AffectFlags::BERSERK);
+        Some(Power {
+            bonus: bonus_of(world, who)?,
+            dice,
+            sides,
+            is_weapon: weapon.is_some(),
+            rage: rages.then(|| is.life().level()),
+        })
+    }
+
+    pub fn snaps(&self) -> bool {
+        self.is_weapon && self.sides <= 0
+    }
+
+    /// How much one blow does: `GetWeaponDam`.
+    pub fn draw(&self, random: &mut impl Random) -> i32 {
+        let drawn = match self.snaps() {
+            true => 1,
+            false => random.dice(self.dice, self.sides),
+        };
+        let points = self.bonus.wrapping_add(drawn);
+        let more = self.rage.map_or(0, |level| {
+            (f64::from(points) * (f64::from(level) / 100.0)) as i32
+        });
+        points.wrapping_add(more).max(1)
+    }
+}
+
+/// What strength and all that somebody has on add to a blow.
+fn bonus_of(world: &World, who: CharacterId) -> Option<i32> {
+    let strength = world.abilities_of(who)?.strength_step();
+    let on = world.numbers_of(who)?.damage_bonus;
+    Some(damage_of_strength(strength) + i32::from(on))
+}
+
+/// A blow that hits: `HitVictim`.
+fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow, weapon: &Weapon) {
+    let Some(power) = Power::of(scene.world(), by, weapon.item) else {
+        return;
+    };
+    // Also what breaks in this blow lets its spells out.
+    let spells = weapon.item.map(|item| spells_of(scene.world(), item));
+    let points = power.draw(scene.random());
+    if let Some(item) = weapon.item.filter(|_| power.snaps()) {
+        let act = Act::new("$p snaps into pieces!", by).with(item).hidden();
+        scene.act(&act, To::Actor);
+        scene.act(&act, To::Room);
+        scene.breaks(by, item);
+    }
+
+    let (points, with) = match blow {
+        Blow::Backstab => {
+            let levels = scene.world().character(by).map(|is| is.life().levels());
+            let times = backstabs(levels.map_or(0, |levels| levels.of(Class::Thief)));
+            // What strength and items add counts once, but for those of a weapon that has just
+            // snapped, as in the server.
+            let bonus = bonus_of(scene.world(), by).unwrap_or_default();
+            let more = (points - bonus).wrapping_mul(times - 1);
+            (points.wrapping_add(more), Means::Skill(Skill::Backstab))
+        }
+        _ => (points, Means::Strike(weapon.strike)),
+    };
+    let fate = hurts(scene, by, who, points, with, blow);
+    if fate == Fate::Lives && scene.random().number(1, 10) < 3 && weapon.strike != Strike::Hit {
+        let wields = || scene.world().worn(by, Slot::Wielded);
+        let spells = spells.or_else(|| Some(spells_of(scene.world(), wields()?)));
+        let (name, spells) = spells.unwrap_or_default();
+        for spell in spells {
+            lets_out(scene, by, who, &name, spell);
+        }
+    }
+}
+
+/// What a weapon is called, and the numbers of the spells in it.
+fn spells_of(world: &World, weapon: ItemId) -> (Vec<u8>, Vec<i64>) {
+    let Some(is) = world.item(weapon) else {
+        return Default::default();
+    };
+    let spells = is.effects.iter().filter(|effect| effect.on == HAS_SPELL);
+    let name = is.short_description.as_bytes().to_vec();
+    (name, spells.map(|effect| effect.by).collect())
+}
+
+/// One of the spells of a weapon goes off: `WeaponSpell`.
+fn lets_out(scene: &mut impl Scene, by: CharacterId, who: CharacterId, weapon: &[u8], spell: i64) {
+    let world = scene.world();
+    let (Some(is), Some(_)) = (world.character(by), world.character(who)) else {
+        return;
+    };
+    let here = world.room_of(by);
+    if here != world.room_of(who) {
+        return;
+    }
+    let is_god = is_immortal(is, &scene.rank(by));
+    let known = i32::try_from(spell).ok().and_then(Skill::from_number);
+    let Some(known) = known else {
+        let mut text = format!("Illegal weapon spell: {spell} on ").into_bytes();
+        text.extend(weapon);
+        return scene.log(&text);
+    };
+    let free = here.filter(|here| {
+        let room = world.room(*here);
+        !is_god && room.is_some_and(|room| room.flags.has(RoomFlags::NO_MAGIC))
+    });
+    match free {
+        Some(room) => scene.tell_room(room, "The magic fades away.\n\r", &[]),
+        None => scene.lets_out(known, by, who),
+    }
+}

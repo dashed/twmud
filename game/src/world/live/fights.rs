@@ -48,6 +48,8 @@ pub enum Turn {
 pub(super) struct Fights {
     fights: Aims,
     charges: Aims,
+    /// Those who have attacked first, in no order.
+    aggressors: Vec<CharacterId>,
 }
 
 /// Who aims at whom, from the last who began to the first.
@@ -90,15 +92,22 @@ impl World {
     }
 
     /// Somebody fights nobody any more, and stands or sits on their mount, unless their wounds do not
-    /// let them. Says whom they fought. Nothing changes for who fights nobody.
+    /// let them. Nothing is held against them any more. Says whom they fought. Whoever fights nobody
+    /// stays as they are.
     pub fn stop_fight(&mut self, who: CharacterId) -> Option<CharacterId> {
+        self.acquit(who);
         let whom = self.fights.fights.stop(who.birth())?;
+        self.get_up(who);
+        Some(Id::new(whom))
+    }
+
+    /// They stand or sit on their mount, unless their wounds do not let them.
+    pub fn get_up(&mut self, who: CharacterId) {
         let up = match self.mount(who) {
             Some(_) => Position::Mounted,
             None => Position::Standing,
         };
         self.take_position(who, up);
-        Some(Id::new(whom))
     }
 
     /// All who fight have one turn from now on: [`World::next_turn`].
@@ -123,6 +132,25 @@ impl World {
     /// Those who have not had their turn in this round. Whoever is next is first.
     pub fn waiting(&self) -> impl Iterator<Item = CharacterId> {
         pairs(self.fights.fights.waiting()).map(|(who, _)| who)
+    }
+
+    /// Somebody attacks somebody. If the other one has not attacked first, they have. That lasts until
+    /// they stop fighting or leave: `ACT_PATTACK`.
+    pub fn accuse(&mut self, who: CharacterId, whom: CharacterId) {
+        let known = self.is_aggressor(whom) || self.is_aggressor(who);
+        if !known && self.character(who).is_some() {
+            self.fights.aggressors.push(who);
+        }
+    }
+
+    /// Whether they are the one who attacked first.
+    pub fn is_aggressor(&self, who: CharacterId) -> bool {
+        self.fights.aggressors.contains(&who)
+    }
+
+    /// Nothing is held against them any more.
+    fn acquit(&mut self, who: CharacterId) {
+        self.fights.aggressors.retain(|one| *one != who);
     }
 
     /// Whom somebody is going to charge.
@@ -212,6 +240,7 @@ impl World {
     /// the oldest, as the server goes through all: they stand now.
     pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> Vec<CharacterId> {
         self.disarm(gone);
+        self.acquit(gone);
         while let Some(who) = self.fights.charges.last_at(gone.birth()) {
             self.fights.charges.stop(who);
         }
@@ -234,6 +263,8 @@ impl World {
             let bad = pairs(aims.all()).filter(|(who, whom)| !lives(*who) || !is_there(*whom));
             wrong.extend(bad.map(|(who, whom)| format!("{who:?} {what} {whom:?}")));
         }
+        let gone = (self.fights.aggressors.iter()).filter(|who| !is_there(**who));
+        wrong.extend(gone.map(|who| format!("{who:?} has attacked first")));
         wrong
     }
 }

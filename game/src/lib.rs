@@ -12,6 +12,7 @@ pub mod decay;
 pub mod doors;
 pub mod effects;
 pub mod feelings;
+pub mod fight;
 pub mod find;
 pub mod following;
 pub mod hunt;

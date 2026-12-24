@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use game::effects::change::{Change, Flags};
-use game::effects::cuts::Dispelling;
+use game::effects::cuts::{Disguise, Dispelling};
 use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
 use game::effects::{Besides, EffectId, Effects, saved};
@@ -566,8 +566,10 @@ impl Rust {
 
     /// They begin to fight the other one, or fight on.
     fn fight(&mut self) {
-        for text in self.effects_mut().show_themselves() {
-            self.says(text);
+        for disguise in Disguise::ALL {
+            if self.effects_mut().throw_off(disguise) {
+                self.text.push_str(disguise.texts().0);
+            }
         }
         if !self.fights {
             self.fights = true;

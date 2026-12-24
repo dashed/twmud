@@ -20,6 +20,7 @@ pub mod number {
     pub const AFF_GROUP: i64 = 1 << 8;
     pub const AFF_PARALYSIS: i64 = 1 << 14;
     pub const AFF_BLIND: i64 = 1 << 0;
+    pub const AFF_DODGE: i64 = 1 << 18;
     pub const AFF_SANCTUARY: i64 = 1 << 7;
     pub const AFF2_HASTE: i64 = 1 << 0;
     pub const AFF2_SLOW: i64 = 1 << 1;
@@ -212,6 +213,16 @@ pub struct Body {
     pub most_hit_points: i64,
     pub most_movement: i64,
     pub most_mana: i64,
+    pub leader: Option<Who>,
+    pub mount: Option<Who>,
+    /// `ACT_*`
+    pub body: i64,
+    /// `AFF_*` and `AFF2_*`
+    pub affected: [i64; 2],
+    /// The spells and skills that they are under. The last one is first.
+    pub spells: Vec<i64>,
+    /// So many pulses pass until a player's next command, or a monster's next blow.
+    pub waits: i64,
     pub experience: i64,
     pub alignment: i64,
     /// By slot.
@@ -356,6 +367,12 @@ impl Body {
             most_hit_points: int(&body["most"][0]),
             most_movement: int(&body["most"][1]),
             most_mana: int(&body["most"][2]),
+            leader: one(&body["leader"]),
+            mount: one(&body["mount"]),
+            body: int(&body["body"]),
+            affected: [int(&body["affected"][0]), int(&body["affected"][1])],
+            spells: all(&body["spells"], int),
+            waits: int(&body["waits"]),
             experience: int(&body["experience"]),
             alignment: int(&body["alignment"]),
             worn: all(&body["worn"], one),
