@@ -4784,12 +4784,13 @@ def experience.Learned.Insts.CoreFmtDebug.fmt
   (self : experience.Learned) (f : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
   := do
-  let dyn := Dyn.mk _ core.fmt.DebugI64 self.experience
-  let dyn1 := Dyn.mk _ core.fmt.DebugI64 self.gained
-  let dyn2 := Dyn.mk _ core.fmt.DebugI64 self.wasted
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.full
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr
-    "Learned experience gained wasted full") dyn dyn1 dyn2 dyn3
+  let dyn := Dyn.mk _ core.fmt.DebugI64 self.before
+  let dyn1 := Dyn.mk _ core.fmt.DebugI64 self.experience
+  let dyn2 := Dyn.mk _ core.fmt.DebugI64 self.gained
+  let dyn3 := Dyn.mk _ core.fmt.DebugI64 self.wasted
+  let dyn4 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.full
+  core.fmt.Formatter.debug_struct_field5_finish f (toStr
+    "Learned before experience gained wasted full") dyn dyn1 dyn2 dyn3 dyn4
 
 /-- Trait implementation: [rules::experience::{impl core::fmt::Debug for rules::experience::Learned}]
  -/
@@ -4804,12 +4805,15 @@ def experience.Learned.Insts.CoreFmtDebug : core.fmt.Debug experience.Learned
     Visibility: public -/
 def experience.Learned.Insts.CoreCmpPartialEqLearned.eq
   (self : experience.Learned) (other : experience.Learned) : Result Bool := do
-  if self.experience = other.experience
+  if self.before = other.before
   then
-    if self.gained = other.gained
+    if self.experience = other.experience
     then
-      if self.wasted = other.wasted
-      then ok (self.full = other.full)
+      if self.gained = other.gained
+      then
+        if self.wasted = other.wasted
+        then ok (self.full = other.full)
+        else ok false
       else ok false
     else ok false
   else ok false
@@ -4939,10 +4943,22 @@ def experience.kept
     let i ← «by» - gained
     let i1 ← lift (core.num.I64.saturating_sub sum full)
     let i2 ← lift (core.num.I64.saturating_add i i1)
-    ok { experience := full, gained, wasted := i2, full := true }
+    ok { before, experience := full, gained, wasted := i2, full := true }
   else
     let i ← «by» - gained
-    ok { experience := sum, gained, wasted := i, full := false }
+    ok { before, experience := sum, gained, wasted := i, full := false }
+
+/-- [rules::experience::for_beginners]:
+ -/
+def experience.for_beginners
+  («by» : Std.I32) (highest : Std.U8) : Result Std.I64 := do
+  let by1 ←
+    if «by» < 0#i32
+    then ok 0#i64
+    else ok (IScalar.cast .I64 «by»)
+  if highest < 5#u8
+  then by1 * 2#i64
+  else ok by1
 
 /-- [rules::experience::counted]:
  -/
@@ -4950,24 +4966,18 @@ def experience.counted
   («by» : Std.I32) (highest : Std.U8) (classes : Std.U8) :
   Result (Std.I64 × Std.I64)
   := do
-  let by1 ←
-    if «by» < 0#i32
-    then ok 0#i64
-    else ok (IScalar.cast .I64 «by»)
-  let by2 ← if highest < 5#u8
-              then by1 * 2#i64
-              else ok by1
+  let by1 ← experience.for_beginners «by» highest
   match classes with
-  | 0#uscalar => ok (by2, 0#i64)
-  | 1#uscalar => ok (by2, experience.MOST_AT_ONCE)
+  | 0#uscalar => ok (by1, 0#i64)
+  | 1#uscalar => ok (by1, experience.MOST_AT_ONCE)
   | 2#uscalar =>
-    let i ← by2 * 3#i64
+    let i ← by1 * 3#i64
     let i1 ← i / 4#i64
     let i2 ← experience.MOST_AT_ONCE * 3#i64
     let i3 ← i2 / 4#i64
     ok (i1, i3)
   | _ =>
-    let i ← by2 * 13#i64
+    let i ← by1 * 13#i64
     let i1 ← i / 20#i64
     let i2 ← experience.MOST_AT_ONCE * 13#i64
     let i3 ← i2 / 20#i64
@@ -4983,6 +4993,17 @@ def experience.learned
   let (by1, most) ← experience.counted «by» who.highest who.classes
   let i ← experience.limit who
   experience.kept before by1 most i
+
+/-- [rules::experience::learned_by_healing]:
+
+    Visibility: public -/
+def experience.learned_by_healing
+  (before : Std.I64) (who : experience.Learner) («by» : Std.I32) :
+  Result experience.Learned
+  := do
+  let i ← experience.for_beginners «by» who.highest
+  let i1 ← experience.limit who
+  experience.kept before i experience.MOST_AT_ONCE i1
 
 /-- [rules::experience::lost]:
 

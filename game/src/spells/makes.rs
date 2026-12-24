@@ -13,6 +13,8 @@ use crate::world::number::ItemNumber;
 /// A thing that a spell makes, always one of the same kind.
 #[derive(Clone, Copy, Debug)]
 pub struct Makes {
+    /// What the log calls it, if the world has no such kind.
+    called: &'static str,
     needs: Needs,
     kind: ItemNumber,
     filled: Filled,
@@ -47,6 +49,7 @@ const APPEARS: Own = Own::Sees("You wave your hands and $p suddenly appears.");
 const SHOWS_UP: &str = "$n waves $s hands and $p suddenly appears.";
 
 const MEAL: Makes = Makes {
+    called: "create food",
     needs: Needs(&[]),
     kind: ItemNumber(4052),
     filled: Filled::Meal(2),
@@ -55,6 +58,7 @@ const MEAL: Makes = Makes {
 };
 
 const LIGHT: Makes = Makes {
+    called: "create light spell",
     kind: ItemNumber(20),
     filled: Filled::ForEver,
     ..MEAL
@@ -68,6 +72,7 @@ const SONG_OF_LIGHT: Makes = Makes {
 };
 
 const SCROLL: Makes = Makes {
+    called: "succor",
     kind: ItemNumber(3052),
     filled: Filled::AsUsual,
     own: Own::Sees("$CyYou wave your hands and $p suddenly appears."),
@@ -83,6 +88,7 @@ pub fn of(spell: Skill) -> Option<&'static Makes> {
         Skill::CreateWater => {
             &const {
                 Makes {
+                    called: "create water",
                     kind: ItemNumber(6013),
                     filled: Filled::Water,
                     ..MEAL
@@ -92,6 +98,7 @@ pub fn of(spell: Skill) -> Option<&'static Makes> {
         Skill::Goodberry => {
             &const {
                 Makes {
+                    called: "goodberry",
                     needs: Needs(&[(
                         Around::Wilderness,
                         "You are not near any fruit bearing plants.\n\r",
@@ -109,6 +116,7 @@ pub fn of(spell: Skill) -> Option<&'static Makes> {
         Skill::Moonbeam => {
             &const {
                 Makes {
+                    called: "moonbeam spell",
                     needs: Needs(&[
                         (
                             Around::Outdoors,
@@ -128,6 +136,7 @@ pub fn of(spell: Skill) -> Option<&'static Makes> {
         Skill::Knowledge => {
             &const {
                 Makes {
+                    called: "knowledge",
                     kind: ItemNumber(3050),
                     ..SCROLL
                 }
@@ -152,7 +161,7 @@ pub(super) fn carry_out(stage: &mut impl Magic, working: &Working, makes: &Makes
 
 fn make(stage: &mut impl Magic, working: &Working, makes: &Makes) {
     let caster = working.caster;
-    let Some(item) = bring(stage, caster, makes.kind) else {
+    let Some(item) = bring(stage, caster, makes.kind, makes.called) else {
         return;
     };
     let level = i32::from(working.level);
@@ -187,9 +196,17 @@ fn shows_up(
 }
 
 /// Something of this kind that the caster has now, exactly as its file describes it. If the world
-/// has no such kind, they read so.
-fn bring(stage: &mut impl Magic, caster: CharacterId, kind: ItemNumber) -> Option<ItemId> {
+/// has no such kind, they read so, and the log says in which spell, unless that has no name there.
+fn bring(
+    stage: &mut impl Magic,
+    caster: CharacterId,
+    kind: ItemNumber,
+    spell: &str,
+) -> Option<ItemId> {
     let Some(template) = stage.world().item_kinds().find(kind).cloned() else {
+        if !spell.is_empty() {
+            stage.log(format!("screwup in {spell}.").as_bytes());
+        }
         let text = "This spell is experiencing technical difficulty.\n\r";
         reads(stage, caster, text);
         return None;
@@ -213,7 +230,7 @@ pub(super) fn create(stage: &mut impl Magic, caster: CharacterId, words: &[u8]) 
             return;
         }
     };
-    if let Some(item) = bring(stage, caster, ItemNumber(kind)) {
+    if let Some(item) = bring(stage, caster, ItemNumber(kind), "") {
         shows_up(stage, caster, item, APPEARS, SHOWS_UP);
     }
 }

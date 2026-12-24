@@ -45,7 +45,7 @@ fn one(game: &mut impl Scene, who: CharacterId, random: &mut impl Random) {
     if leader.is_some_and(|leader| zone_of(game.world(), who) != zone_of(game.world(), leader)) {
         following::stop(game, who);
     }
-    let Some(body) = body(game, who) else {
+    let Some(body) = body(game.world(), game.now(), who) else {
         return;
     };
     // Whoever lies there worse than stunned does not recover by themselves.
@@ -86,15 +86,16 @@ fn one(game: &mut impl Scene, who: CharacterId, random: &mut impl Random) {
 /// The most that they can have: `hit_limit` in limits.c, which is also `GET_MAX_HIT`. 0 for whoever is
 /// gone or nowhere.
 pub fn most_hit_points(game: &impl Scene, who: CharacterId) -> i32 {
-    body(game, who).map_or(0, |body| body.most_hit_points())
+    body(game.world(), game.now(), who).map_or(0, |body| body.most_hit_points())
 }
 
 fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
     Some(world.room(world.room_of(who)?)?.zone)
 }
 
-fn body(game: &impl Scene, who: CharacterId) -> Option<Body> {
-    let world = game.world();
+/// Somebody as they are now, with what they can have of everything. None for whoever is gone or
+/// nowhere.
+pub fn body(world: &World, now: UnixTime, who: CharacterId) -> Option<Body> {
     let is = world.character(who)?;
     let (affected, numbers) = (world.flags_of(who)?.affected, world.numbers_of(who)?);
     let room = world.room(world.room_of(who)?)?;
@@ -107,7 +108,7 @@ fn body(game: &impl Scene, who: CharacterId) -> Option<Body> {
         classes: world.classes_of(who)?,
         level: is.life().level(),
         race: is.traits().race,
-        age: Span::between(UnixTime(numbers.born), game.now()).years,
+        age: Span::between(UnixTime(numbers.born), now).years,
         constitution: world.abilities_of(who)?.constitution(),
         meditation: world.skill_of(who, Skill::Meditate).unwrap_or_default(),
         is_hungry: has(Condition::Full) == 0,

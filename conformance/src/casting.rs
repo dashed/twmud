@@ -471,16 +471,18 @@ impl<'a> Ours<'a> {
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let things = Things::Go;
         let (pattern, left) = world.extract_character(pattern, things).unwrap();
-        let mut body = |name: &str, room: i64, position: Position| {
+        let mut body = |name: &str, room: i64, position: Position, classes: ClassSet| {
             let mut one = pattern.clone().with(left.money);
             one.about.short_description = name.into();
             one.life = Life::new(1, position.into(), 0, Levels::one(Class::Warrior, 1));
-            let one = world.enter_player(login(name), one, Player::default());
+            let mut player = Player::default();
+            player.learned.classes = classes.0;
+            let one = world.enter_player(login(name), one, player);
             let room = world.find_room(RoomNumber(room)).unwrap();
             let _ = world.enter(one, room).unwrap();
             one
         };
-        let hero = body("Hero", 1, scene.hero.position);
+        let hero = body("Hero", 1, scene.hero.position, scene.hero.classes.set);
         let others: Vec<CharacterId> = (scene.others.iter())
             .map(|other| {
                 let room = if other.is_near { 1 } else { 2 };
@@ -488,7 +490,7 @@ impl<'a> Ours<'a> {
                     true => Position::Dead,
                     false => Position::Standing,
                 };
-                body(other.name, room, position)
+                body(other.name, room, position, other.classes)
             })
             .collect();
         let is = &scene.hero;
@@ -636,7 +638,7 @@ impl UserScene for Ours<'_> {
 }
 
 impl game::spells::casting::Scene for Ours<'_> {
-    fn caster(&self) -> Caster {
+    fn caster(&self) -> Option<Caster> {
         let is = &self.scene.hero;
         let silence = match (is.silenced, self.scene.is_silent && !is.is_god) {
             (true, _) => Some(Silence::Theirs),
@@ -644,7 +646,7 @@ impl game::spells::casting::Scene for Ours<'_> {
             (false, false) => None,
         };
         let pages = self.pages.iter().filter(|_| self.has_book);
-        Caster {
+        Some(Caster {
             is_god: is.is_god,
             learner: is.learner(),
             has_skills: is.has_skills,
@@ -657,7 +659,7 @@ impl game::spells::casting::Scene for Ours<'_> {
             pages: pages.map(|(spell, _)| *spell).collect(),
             silence,
             in_peace: self.scene.is_peaceful,
-        }
+        })
     }
 
     fn is_dead(&self, who: CharacterId) -> bool {
@@ -667,13 +669,6 @@ impl game::spells::casting::Scene for Ours<'_> {
 
     fn is_magic_free(&self) -> bool {
         self.scene.is_magic_free
-    }
-
-    fn classes_of(&self, who: CharacterId) -> ClassSet {
-        match self.number(who) {
-            0 => self.scene.hero.classes.set,
-            other => self.scene.others[other - 1].classes,
-        }
     }
 
     fn works(&mut self, art: Art, spell: Skill, on: Target, argument: &[u8]) {

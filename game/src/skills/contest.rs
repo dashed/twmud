@@ -176,22 +176,24 @@ impl Stun {
 }
 
 impl World {
+    /// What of somebody counts when they use a skill or learn from it. None if they are gone.
+    pub fn learner_of(&self, who: CharacterId) -> Option<Learner> {
+        let character = self.character(who)?;
+        Some(Learner {
+            classes: self.classes_of(who)?,
+            abilities: self.abilities_of(who)?,
+            sex: self.numbers_of(who)?.sex,
+            alignment: character.traits().alignment,
+            race: character.traits().race,
+        })
+    }
+
     /// How likely somebody is to do this well, in percent: [`Skill::chance`]. 0 for those who are gone
     /// and for monsters, who have learned nothing.
     pub fn chance_of(&self, who: CharacterId, skill: Skill) -> i32 {
-        let learner = || {
-            let character = self.character(who)?;
-            Some(Learner {
-                classes: self.classes_of(who)?,
-                abilities: self.abilities_of(who)?,
-                sex: self.numbers_of(who)?.sex,
-                alignment: character.traits().alignment,
-                race: character.traits().race,
-            })
-        };
         let known = self.skill_of(who, skill).map(Known);
         known
-            .zip(learner())
+            .zip(self.learner_of(who))
             .map_or(0, |(known, who)| skill.chance(known, &who))
     }
 

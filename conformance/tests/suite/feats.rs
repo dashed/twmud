@@ -13,12 +13,12 @@ use game::skills::feats::{Feat, Whom, feat};
 use game::skills::{Known, NOBODY, Refusal, Skill};
 use game::telling::Line;
 use game::world::code::Sector;
-use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
+use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags, RoomFlags};
 use game::world::live::{Conditions, Slot, World};
 use game::world::number::ItemNumber;
 use rules::position::Position;
 
-use crate::spells::{change, person, rarely, read_in, rig};
+use crate::spells::{change, classes, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
 /// All that are in the table, with their commands.
@@ -36,12 +36,14 @@ fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
 /// They know this skill, have the class and the level for it, the mana and the peace of mind, or
 /// one of these is missing. Some are monsters, which have no class, and many of these know nothing.
 /// Some are players in the shape of a monster.
-fn user(g: &mut Source, skill: Skill) -> Person {
+pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
     let mut user = Person {
         is_monster: false,
         follows: None,
         flees: false,
+        avenged: false,
         hit_points: 100_000,
+        classes: classes(g),
         ..person(g, &[])
     };
     user.affected = AffectFlags::default();
@@ -55,9 +57,7 @@ fn user(g: &mut Source, skill: Skill) -> Person {
         .collect();
     if !able.is_empty() && !rarely(g, 12) {
         let class = *g.pick(&able);
-        user.classes.set.0 |= 1 << class as u16;
-        let level = user.classes.levels.of(class).max(least(&class));
-        user.classes.levels.0[class as usize] = level;
+        user.is_also(class, user.classes.levels.of(class).max(least(&class)));
     }
     let price = i16::try_from(terms.mana).unwrap();
     user.mana = *g.weighted(&[(10, 200), (2, price), (1, price - 1)]);
@@ -179,7 +179,10 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
     };
     let scene = Scene {
         sector: Sector::Field,
-        is_indoors: rarely(g, 5),
+        flags: match rarely(g, 5) {
+            true => RoomFlags::INDOORS,
+            false => RoomFlags::default(),
+        },
         sky: 0,
         sun: g.int(0..4),
         is_dark: rarely(g, 10),
@@ -210,7 +213,7 @@ fn a_fight_teaches_a_monster_its_moves() {
         let sword = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
         let scene = Scene {
             sector: Sector::Field,
-            is_indoors: false,
+            flags: RoomFlags::default(),
             sky: 0,
             sun: 1,
             is_dark: false,

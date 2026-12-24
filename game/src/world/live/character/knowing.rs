@@ -13,7 +13,7 @@ use crate::skills::{Known, Skill};
 impl World {
     /// Whether they can know any spells or skills: a player, in whatever shape, and a monster that was
     /// taught one.
-    fn can_know(&self, who: CharacterId) -> bool {
+    pub fn can_know(&self, who: CharacterId) -> bool {
         match self.character(self.whose(who)).map(|own| &own.who) {
             Some(Who::Monster(monster)) => monster.skills != Skills::default(),
             is => is.is_some(),
@@ -48,6 +48,14 @@ impl World {
             Known(0) => known,
             before => before,
         });
+    }
+
+    /// A player has got better at this skill, by so many percent: what they have learned, without what is
+    /// worn for it. No monster learns anything by doing it.
+    pub fn improve(&mut self, who: CharacterId, which: Skill, by: u8) {
+        if self.player_of(who).is_some() {
+            self.write_known(who, which, |Known(before)| Known(before.saturating_add(by)));
+        }
     }
 
     /// Whoever is in a shape knows what they have learned themselves.

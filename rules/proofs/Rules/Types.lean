@@ -281,6 +281,7 @@ structure experience.Learner where
 
     Visibility: public -/
 structure experience.Learned where
+  before : Std.I64
   experience : Std.I64
   gained : Std.I64
   wasted : Std.I64

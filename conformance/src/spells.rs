@@ -10,24 +10,30 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+use game::calendar::UnixTime;
 use game::class::{Class, Classes};
 use game::commands::Actor;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
+use game::learning;
 use game::random::Random;
 use game::save::record::Skill as Learned;
 use game::sight::{Rank, View};
 use game::skills::feats::use_skill;
 use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
+use game::spells::use_magic;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
-use game::world::code::{Coded, Sector};
-use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
+use game::world::code::{Coded, Sector, Sex};
+use game::world::flags::{
+    AffectFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, RoomFlags,
+};
 use game::world::live::{
-    Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Money, OwnFlags,
+    Causes, CharacterId, Condition, Conditions, Death, Energy, Item, ItemId, Life, Money, Monster,
+    OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
@@ -64,6 +70,14 @@ impl Place {
 }
 
 /// Somebody who is around. The first of them lets out the spell.
+/// What somebody can have of hit points, mana and movement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Most {
+    pub hit_points: i32,
+    pub mana: i16,
+    pub moves: i16,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Person {
     pub place: Place,
@@ -85,10 +99,16 @@ pub struct Person {
     pub saving_throws: [i16; 5],
     /// Below 1 they lie as their wounds have it.
     pub hit_points: i32,
+    /// What they can have, before their age and what else counts.
+    pub most: Most,
+    pub experience: i64,
+    pub sex: Sex,
     /// They read colors.
     pub sees_colors: bool,
     /// To another room, as soon as they are hurt.
     pub flees: bool,
+    /// Whoever kills them dies first, of their last wish.
+    pub avenged: bool,
     /// Flags of their own.
     pub affected: AffectFlags,
     pub more: MoreAffectFlags,
@@ -170,7 +190,8 @@ pub enum Kinds {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
     pub sector: Sector,
-    pub is_indoors: bool,
+    /// Of the room where the spell goes off.
+    pub flags: RoomFlags,
     /// `SKY_*` in structs.h: from 2 on it rains.
     pub sky: u8,
     /// `SUN_*` in structs.h: at 0 it is night.
@@ -190,6 +211,8 @@ pub enum Event {
         who: i64,
         text: String,
     },
+    /// Those who run the server read it.
+    Logged(String),
     Hurt {
         by: i64,
         who: i64,
@@ -219,6 +242,10 @@ pub enum Event {
     Peace {
         who: i64,
     },
+    /// The file of a player is written.
+    Saved {
+        who: i64,
+    },
 }
 
 /// What came of it.
@@ -230,8 +257,10 @@ pub struct Seen {
     pub things: Vec<ThingAfter>,
     /// How many are in the game who were not there before.
     pub newcomers: i64,
-    /// What is left around the caster: of which spell, and on whom it was cast.
+    /// What is left around the caster, the newest first: of which spell, and on whom it was cast.
     pub charges: Vec<(i64, i64)>,
+    /// What the players know who are still there: who, which skill, and how well in percent.
+    pub known: Vec<[i64; 3]>,
     pub drawn: u32,
 }
 
@@ -250,6 +279,10 @@ pub struct After {
     pub waits: i64,
     pub moves: i64,
     pub hit_points: i64,
+    pub experience: i64,
+    pub alignment: i64,
+    /// Drunk, full and quenched.
+    pub conditions: [i64; 3],
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, and whether it goes by rounds.
     pub effects: Vec<[i64; 9]>,
@@ -283,6 +316,9 @@ const DEAD: After = After {
     waits: 0,
     moves: 0,
     hit_points: 0,
+    experience: 0,
+    alignment: 0,
+    conditions: [0; 3],
     effects: Vec::new(),
 };
 
@@ -390,6 +426,13 @@ impl Person {
             saving_throws: numbers.saving_throws,
             hit_points: life.hit_points(),
             conditions,
+            most: Most {
+                hit_points: numbers.most_hit_points,
+                mana: numbers.more_mana,
+                moves: numbers.more_movement,
+            },
+            experience: life.experience(),
+            sex: Coded::<Sex>::from_number(numbers.sex).known().unwrap(),
             affected: flags.affected.with(self.affected),
             more: flags.more.with(self.more),
             kind: Some(kind),
@@ -429,6 +472,13 @@ impl Person {
         self.classes.levels.0.into_iter().max().unwrap_or_default()
     }
 
+    /// They have this class besides, at this level. So they are a player: no monster has a class.
+    pub fn is_also(&mut self, class: Class, level: u8) {
+        self.is_monster = false;
+        self.classes.set.0 |= 1 << class as u16;
+        self.classes.levels.0[class as usize] = level;
+    }
+
     fn numbers(&self) -> Numbers {
         let [strength, intelligence, wisdom, dexterity, charisma] = self.abilities;
         Numbers {
@@ -442,6 +492,10 @@ impl Person {
             charisma,
             constitution: self.constitution,
             saving_throws: self.saving_throws,
+            most_hit_points: self.most.hit_points,
+            more_mana: self.most.mana,
+            more_movement: self.most.moves,
+            sex: Coded::from(self.sex).number(),
             ..Numbers::default()
         }
     }
@@ -450,14 +504,10 @@ impl Person {
 impl Scene {
     /// Sets all this up in the C++ server, and says against whom the caster may fight.
     pub fn enter(&self, server: &mut Program) -> Vec<bool> {
-        let flags = match self.is_indoors {
-            true => RoomFlags::default().with(RoomFlags::INDOORS),
-            false => RoomFlags::default(),
-        };
         let mut all = vec![format!(
             "scene {} {} {} {} {}",
             self.sector as i32,
-            flags.0,
+            self.flags.0,
             self.sky,
             self.sun,
             u8::from(self.is_dark)
@@ -479,6 +529,12 @@ impl Scene {
                     write!(line, " level {} {level}", class as usize).unwrap();
                 }
             }
+            let Most {
+                hit_points,
+                mana,
+                moves,
+            } = person.most;
+            write!(line, " most {hit_points} {mana} {moves}").unwrap();
             for (kind, own) in person.saving_throws.iter().enumerate() {
                 write!(line, " save {kind} {own}").unwrap();
             }
@@ -500,8 +556,11 @@ impl Scene {
                 ("immune", immune.0.into()),
                 ("susceptible", susceptible.0.into()),
                 ("life", person.hit_points.into()),
+                ("experience", person.experience),
+                ("sex", person.sex as i64),
                 ("colors", person.sees_colors.into()),
                 ("flees", person.flees.into()),
+                ("avenged", person.avenged.into()),
                 ("away", person.is_away.into()),
                 ("affected", person.affected.0.cast_signed()),
                 ("more", person.more.0.cast_signed()),
@@ -587,7 +646,7 @@ impl Scene {
         Seen::read(&server.lines(&format!("types {line}")))
     }
 
-    /// The same with `game::commands` and `game::skills`.
+    /// The same with `game::commands`, `game::spells` and `game::skills`.
     pub fn ours_reads(&self, line: &str, seed: u64, may_fight: Vec<bool>) -> Seen {
         let mut ours = Ours::new(self, seed, may_fight);
         let me = ours.ids[0];
@@ -605,7 +664,9 @@ impl Scene {
             )
         };
         types(&mut ours, actor, me, line, Ours::come_out, |ours, call| {
-            use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
+            if !use_magic(ours, &call) {
+                use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
+            }
         });
         ours.seen()
     }
@@ -671,6 +732,7 @@ impl Seen {
             things: Vec::new(),
             newcomers: 0,
             charges: Vec::new(),
+            known: Vec::new(),
             drawn: 0,
         };
         let text = |hex: &str| {
@@ -695,6 +757,7 @@ impl Seen {
                     (Some(Event::Reads { who, text }), now, more) if *who == now => *text += &more,
                     (_, who, text) => seen.events.push(Event::Reads { who, text }),
                 },
+                "log" => (seen.events).push(Event::Logged(text(words[0]).trim_end().to_owned())),
                 "hurt" => seen.events.push(Event::Hurt {
                     by: number(0),
                     who: number(1),
@@ -719,6 +782,7 @@ impl Seen {
                     whom: number(1),
                 }),
                 "peace" => seen.events.push(Event::Peace { who: number(0) }),
+                "saves" => seen.events.push(Event::Saved { who: number(0) }),
                 "thing" => seen.things.push(ThingAfter {
                     at: [number(0), number(1)],
                     number: number(2),
@@ -743,12 +807,16 @@ impl Seen {
                     waits: number(7),
                     moves: number(8),
                     hit_points: number(9),
-                    effects: numbers(&words[10..].join(" "))
+                    experience: number(10),
+                    alignment: number(11),
+                    conditions: [12, 13, 14].map(number),
+                    effects: numbers(&words[15..].join(" "))
                         .chunks(9)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
                 }),
                 "charge" => seen.charges.push((number(0), number(1))),
+                "knows" => seen.known.push([number(0), number(1), number(2)]),
                 "newcomers" => seen.newcomers = number(0),
                 "drawn" => seen.drawn = number(0).try_into().unwrap(),
                 _ => panic!("what is {line}?"),
@@ -775,6 +843,9 @@ struct Ours<'a> {
     charges: Vec<(i64, i64)>,
 }
 
+/// Somebody has to be in a monster that types something: a god of this trust, whose own body is nowhere.
+const BEHIND_A_MONSTER: i8 = 9;
+
 impl<'a> Ours<'a> {
     fn new(scene: &'a Scene, seed: u64, may_fight: Vec<bool>) -> Ours<'a> {
         let mut world = World::new(scene.kinds.known().clone());
@@ -782,9 +853,7 @@ impl<'a> Ours<'a> {
         let here = room(&world, Place::Here);
         let here = world.room_mut(here).unwrap();
         here.sector = scene.sector.into();
-        if scene.is_indoors {
-            here.flags = here.flags.with(RoomFlags::INDOORS);
-        }
+        here.flags = scene.flags;
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let (pattern, _) = world.extract_character(pattern, Things::Go).unwrap();
         let pattern = pattern.with(Money::default());
@@ -802,7 +871,7 @@ impl<'a> Ours<'a> {
             let position = person.position.into();
             // Nobody comes dying: they are wounded here.
             let whole = person.hit_points.max(1);
-            newcomer.life = Life::new(whole, position, 0, person.classes.levels);
+            newcomer.life = Life::new(whole, position, person.experience, person.classes.levels);
             newcomer.conditions = person.conditions;
             newcomer.energy = Energy::new(person.mana, person.moves);
             newcomer.traits.race = person.race();
@@ -810,6 +879,7 @@ impl<'a> Ours<'a> {
             let player = |world: &mut World, newcomer| {
                 let mut player = Player::default();
                 player.learned.classes = person.classes.set.0;
+                player.rank.trust = person.is_god.into();
                 let mut skills = Vec::new();
                 for (spell, percent) in &person.knows {
                     let place = usize::from(spell.number());
@@ -820,6 +890,14 @@ impl<'a> Ours<'a> {
                 world.enter_player(login(&name), newcomer, player)
             };
             let id = match person.kind {
+                None if person.is_monster => {
+                    newcomer.traits.flags = match person.is_god {
+                        true => MonsterFlags::ISNPC.with(MonsterFlags::IMMORTAL),
+                        false => MonsterFlags::ISNPC,
+                    };
+                    let monster = Monster::new(MONSTER, name.as_str().into());
+                    world.enter_monster(monster, newcomer).unwrap()
+                }
                 None => player(&mut world, newcomer),
                 Some(kind) if person.is_shape() => {
                     let about = newcomer.about.clone();
@@ -838,20 +916,27 @@ impl<'a> Ours<'a> {
                     let made = *world.character(id).unwrap().energy();
                     world.pay_mana(id, i32::from(made.mana()) - i32::from(person.mana));
                     world.pay_movement(id, i32::from(made.movement()) - i32::from(person.moves));
-                    for (spell, percent) in &person.knows {
-                        world.teach(id, *spell, Known(*percent));
-                    }
                     let _ = world.take_position(id, person.position);
                     id
                 }
             };
+            if person.is_monster {
+                for (spell, percent) in &person.knows {
+                    world.teach(id, *spell, Known(*percent));
+                }
+            }
             // As in the server, nothing gives them these: the first effect that gives the same takes
             // it with it when it ends.
             world.effects_mut(id).unwrap().set(flags);
             let room = room(&world, person.place);
             let _ = world.enter(id, room).unwrap();
-            let wound = world.hurt(id, whole - person.hit_points);
+            // One that its kind describes has come with other numbers than these.
+            let is = world.character(id).unwrap();
+            let (has, was) = (is.life().hit_points(), is.traits().alignment);
+            world.heal(id, person.hit_points - has, person.hit_points);
+            let wound = world.hurt(id, (has - person.hit_points).max(0));
             assert!(wound.is_none(), "nobody is dead at the start");
+            world.leans(id, person.alignment - was);
             for (of, hours, change) in &person.under {
                 let effect = Effect {
                     of: of.number().try_into().unwrap(),
@@ -869,7 +954,14 @@ impl<'a> Ours<'a> {
             bind(&mut world, id, bonds);
             ids.push(id);
         }
-        for (who, person) in ids.iter().zip(&scene.people) {
+        for (place, (who, person)) in ids.iter().zip(&scene.people).enumerate() {
+            if person.is_monster && !person.is_away {
+                let mut god = Player::default();
+                god.rank.trust = BEHIND_A_MONSTER;
+                let name = format!("behind{place}");
+                let god = world.enter_player(login(&name), pattern.clone(), god);
+                world.borrow(god, *who).unwrap();
+            }
             if let Some(mount) = person.rides {
                 world.ride(*who, ids[mount]).unwrap();
             }
@@ -927,6 +1019,12 @@ impl<'a> Ours<'a> {
 
     fn person(&self, who: CharacterId) -> &Person {
         &self.scene.people[self.place(who)]
+    }
+
+    fn bury(&mut self, death: Death) {
+        let corpse = Item::new(ItemNumber::NONE);
+        let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
+        self.corpses.extend(buried.expect("they die once").corpse);
     }
 
     /// Something happens, after all that was read until now.
@@ -988,6 +1086,10 @@ impl<'a> Ours<'a> {
                 waits: self.waits[self.place(*id)],
                 moves: character.energy().movement().into(),
                 hit_points: character.life().hit_points().into(),
+                experience: character.life().experience(),
+                alignment: character.traits().alignment.into(),
+                conditions: [Condition::Drunk, Condition::Full, Condition::Quenched]
+                    .map(|which| character.conditions().of(which).into()),
                 effects: effects.collect(),
             }
         };
@@ -1020,6 +1122,15 @@ impl<'a> Ours<'a> {
                 .map(|effect| [effect.on.into(), effect.by])
                 .collect(),
         };
+        let known = self.ids.iter().filter_map(|id| {
+            self.world.character(*id)?.player()?;
+            // The server keeps what is worn for a skill in the same number as what was learned.
+            let known = |skill: &Skill| Some((*skill, self.world.skill_of(*id, *skill)?));
+            let known = Skill::ALL.iter().filter_map(known);
+            let known = known.filter(|(_, percent)| *percent > 0);
+            Some(known.map(|(skill, percent)| [whose(id), skill.number().into(), percent.into()]))
+        });
+        let known = known.flatten().collect();
         let items: Vec<_> = self.world.items().collect();
         let items = items.into_iter().rev();
         Seen {
@@ -1029,9 +1140,12 @@ impl<'a> Ours<'a> {
             people: self.ids.iter().map(after).collect(),
             newcomers: (self.world.characters())
                 .filter(|(id, _)| !self.ids.contains(&self.world.body_of(*id)))
+                // A god who was in a monster that is dead is nowhere, as before.
+                .filter(|(id, _)| self.world.room_of(*id).is_some())
                 .count() as i64,
             events: self.events,
             charges: self.charges,
+            known,
             drawn: self.random.drawn,
         }
     }
@@ -1043,7 +1157,16 @@ impl View for Ours<'_> {
     }
 
     fn rank(&self, who: CharacterId) -> Rank {
-        let person = self.person(who);
+        let body = self.world.body_of(who);
+        let place = self.ids.iter().position(|id| *id == body);
+        let person = place.map(|place| &self.scene.people[place]);
+        // A player in a shape is the person themselves; behind a monster is somebody else.
+        let Some(person) = person.filter(|person| who == body || person.is_shape()) else {
+            return Rank {
+                trust: BEHIND_A_MONSTER.into(),
+                ..Rank::default()
+            };
+        };
         let is_purely = |class| person.classes.is_pure() && person.classes.set.has(class);
         Rank {
             trust: person.is_god.into(),
@@ -1089,7 +1212,8 @@ impl Connections for Ours<'_> {
     }
 
     fn log(&mut self, text: &[u8]) {
-        panic!("{} is in the log", String::from_utf8_lossy(text));
+        let text = String::from_utf8(text.to_vec()).unwrap();
+        self.happens(Some(Event::Logged(text)));
     }
 }
 
@@ -1108,6 +1232,14 @@ impl Played for Ours<'_> {
 impl Stage for Ours<'_> {
     fn world_mut(&mut self) -> &mut World {
         &mut self.world
+    }
+}
+
+impl learning::Scene for Ours<'_> {
+    fn saves(&mut self, who: CharacterId) {
+        self.happens(Some(Event::Saved {
+            who: self.number(who),
+        }));
     }
 }
 
@@ -1182,17 +1314,34 @@ impl Magic for Ours<'_> {
         }
     }
 
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Skill) -> Fate {
+        // As in the server, nobody hurts who is gone, or hurts after that.
+        if [by, who]
+            .iter()
+            .any(|one| self.world.character(*one).is_none())
+        {
+            return Fate::Lives;
+        }
         self.happens(Some(Event::Hurt {
             by: self.number(by),
             who: self.number(who),
             points: points.into(),
             with: with.number().into(),
         }));
+        // As in the server, nobody hurts themselves.
+        if by == who {
+            return Fate::Lives;
+        }
         if let Some(death) = self.world.hurt(who, points) {
-            let corpse = Item::new(ItemNumber::NONE);
-            let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
-            self.corpses.extend(buried.expect("they die once").corpse);
+            if self.person(who).avenged {
+                let killer = self.world.kill(by).expect("they are there");
+                self.bury(killer);
+            }
+            self.bury(death);
             return Fate::Died;
         }
         let place = self.place(who);
@@ -1208,7 +1357,8 @@ impl Magic for Ours<'_> {
         let of = i64::from(spell.number());
         // What is there already stays as it is.
         if self.charges.iter().all(|(there, _)| *there != of) {
-            self.charges.push((of, self.number(on)));
+            // The server puts each before those that it has.
+            self.charges.insert(0, (of, self.number(on)));
         }
     }
 

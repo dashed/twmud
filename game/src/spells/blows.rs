@@ -1,16 +1,20 @@
-//! Two blows of their own kind: the one that gods deal the undead, and a gust of wind.
+//! Three of their own kind: the blow that gods deal the undead, a gust of wind, and a web.
 
-use super::harm::{Near, how_near, throw_down};
+use super::harm::{Near, as_felt, begin, how_near, throw_down};
+use super::heals::UNDEAD;
 use super::saving::Saving;
-use super::working::{Fate, Magic, Working, is_god, level_of, reads, saves, show};
+use super::working::{Fate, Magic, Source, Working, is_god, level_of, reads, saves, show};
+use crate::effects::change::Change;
+use crate::effects::lasting::{Effect, Lasts};
 use crate::random::Random;
+use crate::recovery::body;
 use crate::skills::{Ability, Contest, Skill};
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::flags::Immunities;
 use crate::world::live::CharacterId;
 
-/// `RACE_UNDEAD` in race.h.
-const UNDEAD: i16 = 25;
+/// `APPLY_MOVE` in structs.h.
+const MOVEMENT: i8 = 14;
 
 /// `spell_turn`. Everybody turns on the caster for it, and only the undead are hurt: the more, the
 /// further the two are apart in how good they are.
@@ -102,4 +106,54 @@ pub(super) fn gust(stage: &mut impl Magic, working: &Working, target: CharacterI
             None => (),
         }
     }
+}
+
+/// `spell_web`. It takes movement for a while, and as much at once. But whoever is rested has all of
+/// it afterwards: the server asks as if it gave some.
+pub(super) fn web(stage: &mut impl Magic, working: &Working, target: CharacterId) {
+    let &Working {
+        level,
+        caster,
+        source,
+        spell,
+        ..
+    } = working;
+    stage.attacks(target, caster);
+    if saves(stage, target, Saving::Paralysis, 2) {
+        reads(stage, target, "You avoid some sticky webbing!\n\r");
+        let text = "$n avoids getting encased in a sticky webbing!\n\r";
+        return show(stage, text, target, true);
+    }
+    let by = as_felt(stage.world(), target, level.into(), Immunities::HOLD);
+    let is_cast = source == Source::Spell;
+    let effect = Effect {
+        of: spell.number() as i16,
+        left: if is_cast { 0 } else { level.into() },
+        change: Change {
+            on: MOVEMENT,
+            by: by.into(),
+            flags: 0,
+        },
+        lasts: match is_cast {
+            true => Lasts::Mana {
+                cost: 1,
+                form: false,
+            },
+            false => Lasts::Hours,
+        },
+        bonus: 0,
+        caster: is_cast.then_some(caster),
+    };
+    begin(stage, target, effect, None);
+    let now = stage.world().character(target).map(|one| one.energy());
+    let now = now.map_or(0, |energy| i32::from(energy.movement()));
+    let most = body(stage.world(), stage.now(), target).map_or(0, |body| body.most_movement());
+    let world = stage.world_mut();
+    if now + by > most.into() {
+        world.movement_comes_back(target, by.unsigned_abs(), most);
+    } else {
+        world.pay_movement(target, by);
+    }
+    reads(stage, target, "You are encased in a sticky webbing!\n\r");
+    show(stage, "$n is encased in a sticky webbing!", target, true);
 }

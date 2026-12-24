@@ -1,0 +1,382 @@
+//! Spells that give hit points, mana and movement back, or take them from one for another.
+//!
+//! How much somebody can have is the business of [`recovery`], what they have that of the world, and
+//! what a healer learns that of [`learning`].
+
+use rules::position::Position;
+
+use super::saving::Saving;
+use super::working::{
+    Fate, Magic, Source, Working, also, classes_of, is_god, is_under, level_of, people_around,
+    reads, saves, show, show_actor,
+};
+use crate::class::Class;
+use crate::learning;
+use crate::random::Random;
+use crate::recovery::{amounts::Body, body};
+use crate::skills::Skill;
+use crate::telling::{Act, Telling, To};
+use crate::world::code::Coded;
+use crate::world::flags::{MonsterFlags, RoomFlags};
+use crate::world::live::{CharacterId, Condition, World};
+
+/// `RACE_UNDEAD` in race.h.
+pub(super) const UNDEAD: i16 = 25;
+
+const ROUND: u8 = 12;
+
+/// One of the four spells that heal wounds. The undead are hurt by them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Heals {
+    /// What it cures besides, before anything else.
+    pub cures: &'static [Skill],
+    /// A cleric throws a die with so many sides for each of their levels, and heals at least `least`.
+    pub sides: i32,
+    pub least: i32,
+    /// Everybody else heals this.
+    pub others: Others,
+    /// How much of it each point is worth to a cleric, as experience.
+    pub worth: i32,
+    pub own: &'static str,
+    pub around: &'static str,
+}
+
+/// What somebody heals who is no cleric.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Others {
+    Dice(i32, i32),
+    Points(i32),
+}
+
+const CURE_LIGHT: Heals = Heals {
+    cures: &[],
+    sides: 1,
+    least: 10,
+    others: Others::Dice(2, 3),
+    worth: 4,
+    own: "You feel a little better.\n\r",
+    around: "$n feels a little better.",
+};
+
+const CURE_SERIOUS: Heals = Heals {
+    cures: &[],
+    sides: 2,
+    least: 25,
+    others: Others::Points(25),
+    worth: 3,
+    own: "You feel better.\n\r",
+    around: "$n feels better.",
+};
+
+const CURE_CRITIC: Heals = Heals {
+    cures: &[],
+    sides: 3,
+    least: 50,
+    others: Others::Points(50),
+    worth: 2,
+    own: "You feel much better.\n\r",
+    around: "$n feels much better.",
+};
+
+/// The level of a potion counts for whoever drinks it, cleric or not.
+const HEAL: Heals = Heals {
+    cures: &[Skill::CureBlind, Skill::RemovePoison],
+    sides: 4,
+    least: 100,
+    others: Others::Points(100),
+    worth: 1,
+    own: "A warm feeling fills your body.\n\r",
+    around: "$n is healed.",
+};
+
+pub(super) fn of(spell: Skill) -> Option<&'static Heals> {
+    Some(match spell {
+        Skill::CureLight => &CURE_LIGHT,
+        Skill::CureSerious => &CURE_SERIOUS,
+        Skill::CureCritic => &CURE_CRITIC,
+        Skill::Heal => &HEAL,
+        _ => return None,
+    })
+}
+
+/// What somebody can have of everything, and how they are.
+fn body_of(stage: &impl Magic, who: CharacterId) -> Option<Body> {
+    body(stage.world(), stage.now(), who)
+}
+
+fn hit_points(stage: &impl Magic, who: CharacterId) -> i32 {
+    let one = stage.world().character(who);
+    one.map_or(0, |one| one.life().hit_points())
+}
+
+/// Nobody hurts themselves by healing, nor another player, whatever they are.
+fn is_hurt_by_it(world: &World, caster: CharacterId, target: CharacterId) -> bool {
+    let is_played = world.player_in(target).is_some();
+    let is_undead = world.character(target).is_some_and(|one| {
+        let traits = one.traits();
+        let is_a_player = one.is_player() || traits.flags.has(MonsterFlags::POLYSELF);
+        traits.race == UNDEAD && !is_a_player
+    });
+    caster != target && is_undead && !is_played
+}
+
+/// `spell_cure_light`, `spell_cure_serious`, `spell_cure_critic` and `spell_heal`.
+pub(super) fn carry_out(
+    stage: &mut impl Magic,
+    working: Working,
+    target: CharacterId,
+    heals: &Heals,
+) {
+    let Working { caster, level, .. } = working;
+    for spell in heals.cures {
+        also(stage, working, *spell, target);
+    }
+    let classes = classes_of(stage.world(), caster);
+    let is_cleric = classes.set.has(Class::Cleric);
+    // The server asks what lets it out only for the one that cures besides.
+    let is_strong = working.source == Source::Potion && !heals.cures.is_empty();
+    let dice = match (is_strong, is_cleric) {
+        (true, _) => Some(level),
+        (false, true) => Some(classes.levels.of(Class::Cleric)),
+        (false, false) => None,
+    };
+    let points = match (dice, heals.others) {
+        (Some(dice), _) => heals
+            .least
+            .max(stage.random().dice(dice.into(), heals.sides)),
+        (None, Others::Dice(dice, sides)) => stage.random().dice(dice, sides),
+        (None, Others::Points(points)) => points,
+    };
+    if is_hurt_by_it(stage.world(), caster, target) {
+        return hurt(stage, caster, target, points * 4);
+    }
+    let Some(most) = body_of(stage, target).map(|body| body.most_hit_points()) else {
+        return;
+    };
+    let healed = stage.world_mut().heal(target, points, most);
+    reads(stage, target, heals.own);
+    show(stage, heals.around, target, true);
+    if is_cleric {
+        learning::by_healing(stage, caster, healed.saturating_mul(heals.worth));
+    }
+}
+
+fn hurt(stage: &mut impl Magic, caster: CharacterId, target: CharacterId, points: i32) {
+    let world = stage.world();
+    let room = world.room_of(target).and_then(|room| world.room(room));
+    if room.is_some_and(|room| room.flags.has(RoomFlags::PEACEFUL)) {
+        let own = "Your heal spell has no effect in this room.\n\r";
+        reads(stage, caster, own);
+        let around = "The heal spell quickly dissipates upon touching $n's undead flesh.\n\r";
+        return show(stage, around, target, true);
+    }
+    reads(stage, target, "Pain rushes through your undead body!\n\r");
+    show(stage, "$n is hurt by healing forces!", target, true);
+    let _: Fate = stage.hurt(caster, target, points, Skill::Heal);
+}
+
+/// `spell_refresh`
+pub(super) fn refresh(stage: &mut impl Magic, level: u8, target: CharacterId) {
+    let gain = 50 * u32::from(level / 10).max(1);
+    if let Some(most) = body_of(stage, target).map(|body| body.most_movement()) {
+        stage.world_mut().movement_comes_back(target, gain, most);
+    }
+    reads(stage, target, "You feel refreshed.\n\r");
+    show(stage, "$n feels refreshed.", target, true);
+}
+
+/// `spell_mana`. What the caster gives up for it is only the price of the spell.
+pub(super) fn give_mana(stage: &mut impl Magic, caster: CharacterId, target: CharacterId) {
+    if let Some(most) = body_of(stage, target).map(|body| body.most_mana()) {
+        stage.world_mut().mana_comes_back(target, 50, most);
+    }
+    let name = |who| {
+        let one = stage.world().character(who);
+        one.map_or(Vec::new(), |one| one.name().to_vec())
+    };
+    let (from, to) = (name(caster), name(target));
+    let theirs = b" restores some of your arcane powers.\n\r";
+    stage.tell(target, &[from.as_slice(), theirs].concat());
+    let own = b"You sacrifice some of your mana to restore ";
+    stage.tell(caster, &[own, to.as_slice(), b"'s\r\n"].concat());
+}
+
+/// `spell_empathic_heal`: the caster takes the wounds of somebody, and falls down if they have few
+/// hit points left.
+pub(super) fn take_wounds(stage: &mut impl Magic, working: Working, target: CharacterId) {
+    let caster = working.caster;
+    let can_give = hit_points(stage, caster) - 1;
+    if can_give < 10 {
+        let text = "You cannot possibly assist in your condition!\n\r";
+        return reads(stage, caster, text);
+    }
+    let Some(most) = body_of(stage, target).map(|body| body.most_hit_points()) else {
+        return;
+    };
+    reads(stage, target, "Healing power courses through you.\n\r");
+    let to = |text| Act::new(text, caster).towards(target);
+    stage.act(&to("$n uses empathic heal on $N.").hidden(), To::Room);
+    stage.act(&to("You use empathic healing to aid $N."), To::Actor);
+    let gives = stage.world_mut().heal(target, can_give, most);
+    for spell in [Skill::CureBlind, Skill::RemovePoison] {
+        also(stage, working, spell, target);
+    }
+    if !is_god(stage, caster) {
+        let lies = Coded::from(Position::Stunned);
+        let own = stage.world().character(caster);
+        let lay_there = own.is_some_and(|own| own.life().position() == lies);
+        let death = stage.world_mut().hurt(caster, gives);
+        debug_assert!(death.is_none(), "they keep one hit point");
+        if lay_there {
+            // For the one before, out of the same staff. This gets nobody up.
+            stage.world_mut().stun(caster);
+        }
+        if hit_points(stage, caster) < 200 {
+            let own = "You collapse from the great physical and mental effort of healing.";
+            let around = "$n collapses from the great physical and mental effort of healing.";
+            show_actor(stage, own, caster);
+            show(stage, around, caster, true);
+            stage.waits(caster, 6 * ROUND);
+            stage.world_mut().stun(caster);
+        }
+    }
+    let own_most = body_of(stage, caster).map_or(1, |body| body.most_hit_points());
+    let part = f64::from(gives as f32 / own_most as f32);
+    stage.world_mut().leans(caster, (25.0 * part) as i32);
+}
+
+/// `spell_heroes_feast`
+pub(super) fn feast(stage: &mut impl Magic, working: Working) {
+    let caster = working.caster;
+    for who in people_around(stage, caster) {
+        let asleep = Coded::from(Position::Sleeping).number();
+        let own = stage.world().character(caster);
+        let is_awake = own.is_some_and(|own| own.life().position().number() > asleep);
+        if !stage.world().are_grouped(who, caster) || !is_awake {
+            continue;
+        }
+        for condition in [Condition::Full, Condition::Quenched] {
+            // Whoever had nothing left still reads nothing: they have more now.
+            let _ = stage.world_mut().gain_condition(who, condition, 24);
+        }
+        let Some(can) = body_of(stage, who) else {
+            continue;
+        };
+        if hit_points(stage, who) < can.most_hit_points() {
+            also(stage, working, Skill::CureLight, who);
+        }
+        let one = stage.world().character(who);
+        if one.is_some_and(|one| one.energy().movement() < can.most_movement()) {
+            also(stage, working, Skill::Refresh, who);
+        }
+        reads(stage, who, "You partake of a magnificent feast!\n\r");
+    }
+}
+
+/// `spell_vampyric_touch`: half of what it takes from somebody goes to the caster.
+pub(super) fn drain(stage: &mut impl Magic, working: Working, target: CharacterId) {
+    let Working { caster, level, .. } = working;
+    stage.attacks(target, caster);
+    let own_level = level_of(stage.world(), caster);
+    let (blows, saving) = match working.source {
+        Source::Wand => (1, Saving::Rod),
+        _ => (
+            (own_level / 40).clamp(1, 3) + u8::from(own_level == 125),
+            Saving::Spell,
+        ),
+    };
+    let sides = match classes_of(stage.world(), caster).is_pure() {
+        true => 14,
+        false => 10,
+    };
+    for _ in 0..blows {
+        let points = stage.random().dice(level.into(), sides);
+        let points = match saves(stage, target, saving, -2) {
+            true => points / 2,
+            false => points,
+        };
+        let before = hit_points(stage, target);
+        let fate = stage.hurt(caster, target, points, Skill::VampyricTouch);
+        let after = match fate {
+            Fate::Lives => hit_points(stage, target),
+            Fate::Died => 0,
+        };
+        let gain = (before - after) / 2;
+        if gain <= 0 {
+            return;
+        }
+        stage.world_mut().leans(caster, -20);
+        if let Some(most) = body_of(stage, caster).map(|body| body.most_hit_points()) {
+            stage.world_mut().heal(caster, gain, most);
+        }
+        if fate == Fate::Died {
+            return;
+        }
+    }
+}
+
+/// `spell_blessing`, which only a potion has. The server means to give less by it than a paladin
+/// does, and by a slip gives everything up to 34, whoever drinks it.
+pub(super) fn bless(stage: &mut impl Magic, working: Working) {
+    let Working {
+        caster,
+        level,
+        source,
+        ..
+    } = working;
+    if source != Source::Potion {
+        let text =
+            "A paladins blessing was cast as a spell, this is a serious bug - fix immediately";
+        return stage.log(text.as_bytes());
+    }
+    let one = stage.world().character(caster);
+    let alignment = one.map_or(0, |one| one.traits().alignment);
+    let factor = match alignment {
+        ..0 => -1,
+        0..350 => 0,
+        350 => 1,
+        1000 => 3,
+        _ => 2,
+    };
+    let rating = i32::from(level) * alignment / 1000 + 2 * factor;
+    let rating = (rating - 35).max(34);
+
+    let working = Working {
+        source: Source::Spell,
+        ..working
+    };
+    // More than so much is needed for each, and some are not given twice.
+    let gifts = [
+        (0, Skill::Bless, true),
+        (1, Skill::Armor, true),
+        (4, Skill::Strength, true),
+        (6, Skill::Refresh, false),
+        (9, Skill::SenseLife, true),
+        (14, Skill::TrueSight, true),
+        (19, Skill::CureCritic, false),
+        (24, Skill::Sanctuary, true),
+        (29, Skill::Heal, false),
+        (34, Skill::RemovePoison, false),
+        (34, Skill::RemoveParalysis, false),
+        (39, Skill::Heal, false),
+    ];
+    for (above, spell, is_once) in gifts {
+        if rating > above && !(is_once && is_under(stage.world(), caster, spell)) {
+            also(stage, working, spell, caster);
+        }
+    }
+    if rating > 44 {
+        for condition in [Condition::Quenched, Condition::Full] {
+            let _ = stage.world_mut().gain_condition(caster, condition, 24);
+        }
+    }
+    if rating > 54 {
+        also(stage, working, Skill::Heal, caster);
+        let text = "An awesome feeling of holy power overcomes you!\n\r";
+        reads(stage, caster, text);
+    }
+    show(stage, "$n has just been blessed by the gods!", caster, true);
+    let own = Act::new("You have been truly blessed!", caster);
+    stage.act(&own.hidden(), To::Actor);
+    stage.waits(caster, ROUND);
+}

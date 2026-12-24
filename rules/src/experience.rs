@@ -83,6 +83,8 @@ const HIGHEST_MORTAL: u8 = 125;
 /// What comes of a gain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Learned {
+    /// What they had until then.
+    pub before: i64,
     /// All that they have now.
     pub experience: i64,
     /// What they are told that they get. They may not get all of it: see `wasted`.
@@ -101,10 +103,27 @@ pub fn learned(before: i64, who: Learner, by: i32) -> Learned {
     kept(before, by, most, limit(who))
 }
 
+/// The same for whoever heals somebody: `gain_exp_heal`. Here nobody learns less for having several
+/// classes.
+#[must_use]
+pub fn learned_by_healing(before: i64, who: Learner, by: i32) -> Learned {
+    kept(
+        before,
+        for_beginners(by, who.highest),
+        MOST_AT_ONCE,
+        limit(who),
+    )
+}
+
+/// Beginners learn twice as much.
+fn for_beginners(by: i32, highest: u8) -> i64 {
+    let by = if by < 0 { 0 } else { by as i64 };
+    if highest < 5 { by * 2 } else { by }
+}
+
 /// What a gain comes to for somebody, and the most of it that they get at once.
 fn counted(by: i32, highest: u8, classes: u8) -> (i64, i64) {
-    let by = if by < 0 { 0 } else { by as i64 };
-    let by = if highest < 5 { by * 2 } else { by };
+    let by = for_beginners(by, highest);
     // Whoever has more than one class learns less.
     match classes {
         0 => (by, 0),
@@ -121,6 +140,7 @@ fn kept(before: i64, by: i64, most: i64, limit: i64) -> Learned {
     if sum > limit {
         let full = limit - 1;
         Learned {
+            before,
             experience: full,
             gained,
             wasted: (by - gained).saturating_add(sum.saturating_sub(full)),
@@ -128,6 +148,7 @@ fn kept(before: i64, by: i64, most: i64, limit: i64) -> Learned {
         }
     } else {
         Learned {
+            before,
             experience: sum,
             gained,
             wasted: by - gained,
@@ -314,6 +335,9 @@ mod proofs {
         let (counted, most) = counted(by, highest, classes);
         assert!(0 <= counted && counted <= LARGEST);
         assert!(0 <= most && most <= MOST_AT_ONCE);
+        // Whoever heals learns as much as somebody of one class, and nobody more.
+        assert!(counted <= for_beginners(by, highest));
+        assert!(classes != 1 || counted == for_beginners(by, highest));
         kani::cover!(by < 0, "less than nothing");
         kani::cover!(counted > by as i64, "twice as much for beginners");
         kani::cover!(classes == 2 && counted > most, "two classes");

@@ -370,6 +370,15 @@ impl Character {
 }
 
 impl World {
+    /// What somebody does makes them so much better, or worse below 0, and leaves nobody beyond 1,000
+    /// on either side: `lean` in fight.c.
+    pub fn leans(&mut self, who: CharacterId, by: i32) {
+        if let Some(who) = self.characters.get_mut(who) {
+            let alignment = &mut who.traits.alignment;
+            *alignment = alignment.saturating_add(by).clamp(-1000, 1000);
+        }
+    }
+
     /// The classes of somebody, and their level in each. None if they are gone.
     ///
     /// No monster comes with a class: the server drops what a file says of it, so that `HasClass` says

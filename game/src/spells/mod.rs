@@ -1,11 +1,18 @@
 //! Casting spells: who can, on whom, what it takes, and what comes of it.
 
+use crate::commands::Call;
+use crate::skills::Played;
+use casting::{Art, cast};
+
 mod blows;
+mod caster;
 pub mod casting;
 mod ends;
 pub mod gives;
 pub mod harm;
+pub mod heals;
 mod identify;
+mod items;
 mod locate;
 pub mod makes;
 pub mod saving;
@@ -14,3 +21,18 @@ pub mod target;
 pub mod things;
 mod words;
 pub mod working;
+
+/// Somebody types a command that lets a spell out: their own, or one of a thing that they have.
+/// False for any other command.
+pub fn use_magic<S: Played>(stage: &mut S, call: &Call) -> bool {
+    let line = call.argument();
+    match call.command().name() {
+        "cast" => cast(stage, Art::Magic, line),
+        "sing" => cast(stage, Art::Song, line),
+        "quaff" => items::quaff(stage, line),
+        "recite" => items::recite(stage, line),
+        "use" => items::use_held(stage, line),
+        _ => return false,
+    }
+    true
+}

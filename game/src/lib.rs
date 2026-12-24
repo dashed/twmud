@@ -15,6 +15,7 @@ pub mod feelings;
 pub mod find;
 pub mod following;
 pub mod hunt;
+pub mod learning;
 pub mod lightning;
 pub mod looking;
 pub mod map;
