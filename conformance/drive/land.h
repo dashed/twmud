@@ -30,7 +30,11 @@
  *                                hit points and the most of them, mana and what is added to the most,
  *                                the same of movement, the Unix time of the birth, and how well they
  *                                have learned to meditate. Whoever has less than one hit point lies
- *                                there as that makes them (update_pos) */
+ *                                there as that makes them (update_pos)
+ *   own C STR DEX INT WIS CON CHA MORE BIRTH SINCE WEIGHT HEIGHT PLAYED HERO GOLD BANK
+ *       PARA ROD PETRI BREATH SPELL IMMUNE RESISTANT SUSCEPTIBLE RACE
+ *                                what else somebody may ask about themselves: MORE is behind a strength
+ *                                of 18, and they play SINCE this Unix time and PLAYED seconds before */
 
 #include "fight.h"
 #include "find.h"
@@ -342,6 +346,32 @@ static void vitals(void)
     if (GET_HIT(ch) < 1) update_pos(ch);
 }
 
+static void own(void)
+{
+    struct char_data *ch = who[number()];
+
+    ch->abilities.str = number();
+    ch->abilities.dex = number();
+    ch->abilities.intel = number();
+    ch->abilities.wis = number();
+    ch->abilities.con = number();
+    ch->abilities.cha = number();
+    ch->abilities.str_add = number();
+    ch->player.time.birth = number();
+    ch->player.time.logon = number();
+    ch->player.weight = number();
+    ch->player.height = number();
+    ch->player.time.played = number();
+    ch->points.hero_points = number();
+    GET_GOLD(ch) = number();
+    GET_BANK(ch) = number();
+    for (int i = 0; i < 5; i++) ch->specials.apply_saving_throw[i] = number();
+    ch->M_immune = number();
+    ch->immune = number();
+    ch->susc = number();
+    GET_RACE(ch) = number();
+}
+
 /* Whether it was one of these requests. Each is answered with "done". */
 static bool land_obey(char *kind)
 {
@@ -359,6 +389,7 @@ static bool land_obey(char *kind)
     else if (!strcmp(kind, "extra")) new_extra();
     else if (!strcmp(kind, "swept")) swept();
     else if (!strcmp(kind, "vitals")) vitals();
+    else if (!strcmp(kind, "own")) own();
     else return false;
     puts("done");
     return true;

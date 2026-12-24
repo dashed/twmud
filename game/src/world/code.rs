@@ -54,7 +54,7 @@ impl<T: Named> Coded<T> {
 }
 
 /// What the server says of whatever it has no word for.
-pub(super) const UNDEFINED: &str = "UNDEFINED";
+pub(crate) const UNDEFINED: &str = "UNDEFINED";
 
 impl<T: Code> From<T> for Coded<T> {
     fn from(known: T) -> Coded<T> {

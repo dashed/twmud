@@ -17,11 +17,11 @@ use game::world::flags::{
 };
 use game::world::live::player::Player;
 use game::world::live::{
-    self, Causes, CharacterId, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags, RoomId,
-    Slot, Things, World,
+    self, Causes, CharacterId, Conditions, Energy, Item, ItemId, Life, Money, Newcomer, OwnFlags,
+    RoomId, Slot, Things, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
-use game::world::template::{self, Extra};
+use game::world::template::{self, Extra, Immunity};
 use game::world::text::Text;
 
 use crate::commands::hex;
@@ -127,6 +127,8 @@ pub struct Character {
     pub opponent: Option<usize>,
     /// Who has none is healthy, with [`Character::hit_points`]: for a test in which it does not matter.
     pub vitals: Option<Vitals>,
+    /// The same for what somebody may ask about themselves. Nobody has both.
+    pub own: Option<Own>,
 }
 
 impl Character {
@@ -169,6 +171,7 @@ impl Character {
             requests.push(format!("be {n} kind {kind}"));
         }
         requests.extend(self.vitals.map(|vitals| vitals.request(n)));
+        requests.extend(self.own.as_ref().map(|own| own.request(n)));
         if let Some(behind) = self.shape_of {
             requests.push(format!("be {n} shape_of {behind}"));
         }
@@ -221,7 +224,81 @@ impl Character {
             skills.last_mut().expect("there is one").learned = vitals.meditation;
             player.learned.skills = skills.into_iter().collect();
         }
+        if let Some(own) = &self.own {
+            (player.account.played, player.account.logon) = (own.played, own.since);
+            player.learned.hero = own.hero;
+        }
         player
+    }
+}
+
+/// What somebody may ask about themselves.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Own {
+    /// Only their abilities, birth, weight, height and saving throws count.
+    pub numbers: Numbers,
+    pub race: i16,
+    pub immunity: Immunity,
+    /// In hand, and in the bank.
+    pub gold: [i32; 2],
+    pub hero: i32,
+    /// In seconds.
+    pub played: i32,
+    /// Since when they play, in seconds since 1970.
+    pub since: i64,
+}
+
+impl Own {
+    /// What a monster has from its kind.
+    fn of_a_monster(is: &live::Character) -> Own {
+        let flags = is.own_flags();
+        let numbers = *is.causes().own();
+        Own {
+            numbers,
+            race: is.traits().race,
+            immunity: flags.immunity,
+            gold: [is.money().in_hand(), is.money().in_bank()],
+            hero: 0,
+            played: 0,
+            since: numbers.born,
+        }
+    }
+
+    fn request(&self, who: usize) -> String {
+        let is = &self.numbers;
+        let small = [
+            is.strength.points,
+            is.dexterity,
+            is.intelligence,
+            is.wisdom,
+            is.constitution,
+            is.charisma,
+        ];
+        let kinds = [
+            self.immunity.immune,
+            self.immunity.resistant,
+            self.immunity.susceptible,
+        ];
+        let numbers = small.map(i64::from).into_iter();
+        let numbers = numbers
+            .chain([is.strength.percent.into(), is.born, self.since])
+            .chain([is.weight, is.height, self.played, self.hero].map(i64::from))
+            .chain(self.gold.map(i64::from))
+            .chain(is.saving_throws.map(i64::from))
+            .chain(kinds.map(|kinds| i64::from(kinds.0)))
+            .chain([self.race.into()]);
+        let numbers: Vec<_> = numbers.map(|number| number.to_string()).collect();
+        format!("own {who} {}", numbers.join(" "))
+    }
+
+    fn give(&self, to: &mut Newcomer) {
+        let own_flags = OwnFlags::OfRecord(Flags {
+            immunity: self.immunity,
+            ..Flags::default()
+        });
+        to.causes = Causes::new(self.numbers, own_flags, Effects::default());
+        to.money = Money::new(self.gold[0], self.gold[1]);
+        to.traits.race = self.race;
     }
 }
 
@@ -373,6 +450,18 @@ pub(crate) fn or_none(number: Option<usize>) -> i64 {
 }
 
 impl Land {
+    /// Gives each monster what it has from its kind, so that the server has the same.
+    pub fn ask_monsters(&mut self) {
+        let ours = Ours::new(self);
+        let own = |id: &CharacterId| ours.world.character(*id).map(Own::of_a_monster);
+        let all: Vec<_> = ours.characters.iter().map(own).collect();
+        for (who, own) in self.characters.iter_mut().zip(all) {
+            if who.body & ACT_ISNPC != 0 {
+                who.own = own;
+            }
+        }
+    }
+
     fn number_of(&self, room: usize) -> i64 {
         self.rooms_before + 1 + room as i64
     }
@@ -539,11 +628,20 @@ impl<'a> Ours<'a> {
             if let Some(vitals) = &is.vitals {
                 vitals.give(&mut player, is.position as i8, is.levels());
             }
+            if let Some(own) = &is.own {
+                own.give(&mut player);
+                let (alive, position) = (is.hit_points().max(1), is.position as i8);
+                player.life = Life::new(alive, Coded::from_number(position), 0, is.levels());
+            }
             id = world.enter_player(login(is.words.as_bytes()), player, is.player());
         } else {
             assert!(world.name_monster(id, is.words.clone()));
             if let Some(vitals) = &is.vitals {
                 vitals.give_monster(world, id);
+            }
+            if let Some(own) = &is.own {
+                let theirs = Own::of_a_monster(world.character(id).unwrap());
+                assert_eq!(*own, theirs, "see Land::ask_monsters");
             }
         }
         let about = world.about_mut(id).unwrap();

@@ -468,6 +468,17 @@ impl World {
         carried.fold(0, |sum, item| sum.saturating_add(self.weight(item)))
     }
 
+    /// How much the character is able to carry: `CAN_CARRY_W`. None if they are gone.
+    pub fn most_weight(&self, character: CharacterId) -> Option<i32> {
+        /// For a strength from 0 to 25, and then for one of 18 and so many percent.
+        const MOST: [i16; 31] = [
+            0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 165, 185, 210,
+            240, 275, 315, 360, 410, 465, 525, 210, 220, 230, 240, 250,
+        ];
+        let strength = self.abilities_of(character)?.strength_step();
+        Some(MOST[usize::from(strength)].into())
+    }
+
     /// How many things the character carries, each container as one. What they wear does not count.
     pub fn carried_count(&self, character: CharacterId) -> usize {
         self.items_in(Place::Carried(character)).count()

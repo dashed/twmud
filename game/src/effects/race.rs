@@ -1,8 +1,79 @@
-//! What a player has by race: `race_affects` in db.player.c.
+//! What a player has by race: `race_affects` in db.player.c, and what the races are called.
 
+use crate::world::code::UNDEFINED;
 use crate::world::flags::{AffectFlags, MoreAffectFlags};
 
 use super::change::Flags;
+
+/// `RaceName` in constants.c.
+const NAMES: [&str; 60] = [
+    "Human",
+    "Elf",
+    "Dwarf",
+    "Hobbit",
+    "Gnome",
+    "Doppleganger",
+    "Felis",
+    "Canis",
+    "Reptile",
+    "Insect",
+    "Avian",
+    "Marine",
+    "Amphibian",
+    "Carnivore",
+    "Herbivore",
+    "Omnivore",
+    "Flora",
+    "Elemental",
+    "Planar",
+    "Ogre",
+    "Giant",
+    "Troll",
+    "Orc",
+    "Goblin",
+    "Dragon",
+    "Undead",
+    "Underworld",
+    "Heaven",
+    "Demi",
+    "Drow",
+    "Golem",
+    "Enfan",
+    "Minotaur",
+    "Cyclops",
+    "Mindflayer",
+    "Gargoyle",
+    "Skexie",
+    "Troglodyte",
+    "Gnoll",
+    "Bugbear",
+    "Quickling",
+    "Patryn",
+    "Sartan",
+    "Tytan",
+    "Halfbreed",
+    "Kobold",
+    "Rodent",
+    "Githyanki",
+    "Treant",
+    "Half Elf",
+    "Forest Elf",
+    "Half Orc",
+    "Hill Giant",
+    "Stone Giant",
+    "Frost Giant",
+    "Fire Giant",
+    "Cloud Giant",
+    "Storm Giant",
+    "Pixie",
+    "Sherrinpip",
+];
+
+/// What a race is called, by its number in race.h.
+pub fn name(race: i16) -> &'static str {
+    let name = usize::try_from(race).ok().and_then(|race| NAMES.get(race));
+    name.copied().unwrap_or(UNDEFINED)
+}
 
 /// The flags of a race, by its number in race.h. A monster has those of its record instead,
 /// whatever its race is.

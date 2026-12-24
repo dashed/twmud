@@ -13,6 +13,7 @@ use game::commands::{Command, Handler};
 use game::effects::lasting::Lasts;
 use game::following::{by_magic, charm, part, stop};
 use game::looking::{self, Eyes, Face, Form, Habits};
+use game::oneself;
 use game::random::generators::{Generators, Library};
 use game::reading::{self, Help};
 use game::session::{Pager, Reader};
@@ -38,6 +39,7 @@ use crate::following;
 use crate::land::{self, Land, or_none};
 use crate::movement::flag::{ACT_ISNPC, ACT_SHIFTER, CLASS_PALADIN, CLASS_THIEF};
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
+use crate::world::NOW;
 
 pub const PLR_BRIEF: i64 = 1;
 pub const PLR_CONTINUOUS: i64 = 1 << 1;
@@ -535,6 +537,11 @@ impl<'a> Ours<'a> {
                 let help = Help::new(&writings().help, &writings().topics);
                 reading::topics(self, who, &help);
             }
+            Handler::Gold => oneself::gold(self, who),
+            Handler::Affect => oneself::affects(self, who),
+            Handler::Attribute => oneself::attributes(self, who, NOW),
+            Handler::Name => oneself::name(self, who, argument),
+            Handler::Points => oneself::points(self, who, NOW),
             Handler::Zones => reading::zones(self, who, argument, &writings().guides),
             Handler::News => reading::read(self, who, &writings().news),
             Handler::Policy => reading::read(self, who, &writings().policy),

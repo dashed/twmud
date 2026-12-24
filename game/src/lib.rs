@@ -19,6 +19,7 @@ pub mod looking;
 pub mod map;
 pub mod movement;
 pub mod newcomers;
+pub mod oneself;
 pub mod player;
 pub mod program;
 pub mod pulse;

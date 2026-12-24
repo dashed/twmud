@@ -24,6 +24,7 @@ mod affects;
 mod asking;
 mod crowds;
 mod looking;
+mod oneself;
 mod reading;
 mod socials;
 

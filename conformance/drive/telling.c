@@ -60,7 +60,13 @@ int RawMove(struct char_data *ch, int dir);
 int affect_event(struct affected_type *aff, int now);
 void fix_mob_bits(struct char_data *mob);
 
-enum { MOST_EVENTS = 8192 };
+enum { MOST_EVENTS = 8192, NOW = 1750000000 };
+
+time_t time(time_t *out) __THROW
+{
+    if (out) *out = NOW;
+    return NOW;
+}
 
 static int connections, events;
 static struct descriptor_data *connection[MOST];

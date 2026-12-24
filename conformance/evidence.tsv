@@ -1080,6 +1080,8 @@ reading	live	suite	telling::reading::a_long_line_stays_a_line	ok	any
 reading	live	suite	telling::reading::small_files_of_texts_are_the_servers	ok	any
 reading	live	suite	telling::reading::the_help_on_every_zone_is_the_servers	ok	any
 reading	live	suite	telling::reading::the_shipped_texts_are_the_servers	ok	any
+oneself	live	suite	telling::oneself::everybody_reads_the_same_about_themselves	ok	any
+oneself	live	suite	telling::oneself::every_race_is_called_the_same	ok	any
 play	live	suite	play::generator_and_shrinker_hold	ok	any
 play	live	suite	play::the_server_is_confined	ok	macos
 play	live	play	a_new_character_is_found_as_it_was_after_a_restart	ok	any
