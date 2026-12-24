@@ -75,6 +75,17 @@ impl Direction {
     pub fn number(self) -> u8 {
         self as u8
     }
+
+    /// "north"
+    pub fn name(self) -> &'static str {
+        ["north", "east", "south", "west", "up", "down"][self as usize]
+    }
+
+    /// The way back.
+    pub fn opposite(self) -> Direction {
+        use Direction::*;
+        [South, West, North, East, Down, Up][self as usize]
+    }
 }
 
 /// One of something for each direction.

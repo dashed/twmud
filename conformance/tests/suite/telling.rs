@@ -20,6 +20,7 @@ use game::world::text::Text;
 
 use crate::{cover, reaches, spock_test};
 
+mod affects;
 mod socials;
 
 const STANDING: i64 = 8;

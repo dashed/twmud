@@ -1,0 +1,46 @@
+Know whom a second psi probes who joins a probe
+
+A psi who types "probe" where another one waits joins them, and the victim is
+the one whom the first chose. do_probe looked that up only after the draw. If
+the draw failed, it told whoever joined that they had failed to probe a pointer
+to nobody, and the server crashed. That is six times in 100.
+
+The victim is looked up before the draw now. The draw itself is as it was: it
+is against nobody for whoever joins, so the level and the mind of the victim do
+not count a second time.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -7364,9 +7364,17 @@
+       cprintf(ch, "You can't use probe on other players!\n\r");
+       return;
+     }
++  } else {
++    /* They join the probe of somebody else, who chose the victim. */
++    SPEVENT_CHECK_CHAR(slist,snext,caster[0],SKILL_PROBE) {
++      SPEVENT_CAST(slist,snext,caster[0],SKILL_PROBE);
++      vict = slist->sp_event->victim;
++      break;
++    }
+   }
+ 
+-  if(!SkillChance(ch, vict, 100, 0,
++  /* Whoever joins draws against nobody. */
++  if(!SkillChance(ch, casters ? NULL : vict, 100, 0,
+ 		  SPLMOD_INT | SPLMOD_WIS | SPLMOD_SPELLSAVE,
+ 		  SKILL_PROBE)) {
+     cprintf(ch, "You try to probe %s, but fail probe their conscience.\n\r", GET_NAME(vict));
+@@ -7375,12 +7383,6 @@
+   }
+ 
+   if(casters > 0) {
+-    SPEVENT_CHECK_CHAR(slist,snext,caster[0],SKILL_PROBE) {
+-      SPEVENT_CAST(slist,snext,caster[0],SKILL_PROBE);
+-      vict = slist->sp_event->victim;
+-      break;
+-    }
+-
+     for(i=0;i<casters;i++) {
+       probe_info(caster[i], vict);
+       charge_mana(caster[i], SKILL_PROBE, TRUE);

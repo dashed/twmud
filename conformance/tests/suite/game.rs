@@ -10,8 +10,11 @@ use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, item, named};
 use conformance::save::{Object, Save};
 use conformance::server::{Client, QUICK, Server, World};
+use conformance::world;
 use ephyra::Source;
 use game::class::Class;
+use game::world::number::{Direction, RoomNumber};
+use game::world::template;
 
 pub const GOD: &str = "propgod";
 const MORTAL: &str = "propmortal";
@@ -859,6 +862,103 @@ fn no_spell_goes_on_after_its_caster_has_quit() {
         }
     }
     drop((god, stays, server));
+    world.delete();
+}
+
+/// Whoever joined the probe of another psi and failed ended the server: it wanted to say whom they
+/// had not probed, and had not looked that up yet.
+#[test]
+fn who_joins_a_probe_can_fail() {
+    const JOINS: &str = "propjoins";
+    let world = quiet_world("probe");
+    // They have to try some twenty times, and gods need not wait after each.
+    for name in [MORTAL, JOINS] {
+        person(&world, name, |save| {
+            skilled(save, 0x7ff, 0..11, 50);
+            save.trust = 1;
+        });
+    }
+    god(&world);
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    shown(&mut god, "load mob 3065");
+    let mut first = enter(&server, MORTAL);
+    let mut second = enter(&server, JOINS);
+
+    let (mut failed, mut probed) = (false, false);
+    for _ in 0..300 {
+        let waits = ["Waiting for another psi", "currently using probe"];
+        until(&mut first, "probe beggar", &waits);
+        let said = shown(&mut second, "probe");
+        if said.contains("You try to probe a beggar, but fail") {
+            failed = true;
+            // The first one waits on.
+            let still = shown(&mut first, "probe beggar");
+            assert!(still.contains("currently using probe"), "{still}");
+        } else {
+            assert!(said.contains("Probing a beggar:"), "{said}");
+            probed = true;
+        }
+        if failed && probed {
+            break;
+        }
+    }
+    assert!(
+        failed && probed,
+        "of 300 probes failed: {failed}, went well: {probed}"
+    );
+    drop((god, first, second, server));
+    world.delete();
+}
+
+/// Some exits of the shipped world lead to rooms that do not exist. Whoever charged up through one
+/// ended the server, and through any other one they fell into the void.
+#[test]
+fn nobody_charges_through_an_exit_to_nowhere() {
+    const NAMELESS: i32 = 33773; // its door to the east
+    let world = quiet_world("doorbash");
+    person(&world, GOD, |save| {
+        skilled(save, 0x7ff, 0..11, 50);
+        save.skills = vec![(100, 1); 350];
+        save.trust = 9;
+        save.god_info = [1, -1]; // position, and every command group
+    });
+    let loaded = template::load(&world::files(&world.lib())).unwrap();
+    let rooms = &loaded.definitions.rooms;
+    let mut to_nowhere: Vec<_> = (rooms.iter())
+        .flat_map(|(room, of)| of.exits.iter().map(move |(way, exit)| (room, way, exit)))
+        .filter_map(|(room, way, exit)| Some((room, way, exit.as_ref()?)))
+        .filter(|(_, _, exit)| exit.to != RoomNumber::NOWHERE && !rooms.contains_key(&exit.to))
+        .collect();
+    // Those that ended the server come first.
+    to_nowhere.sort_by_key(|(_, way, _)| *way != Direction::Up);
+    let up = (to_nowhere.iter()).filter(|(_, way, _)| *way == Direction::Up);
+    assert_eq!((to_nowhere.len(), up.count()), (50, 4));
+
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    for (room, way, exit) in to_nowhere {
+        let name = String::from_utf8_lossy(exit.keyword.as_bytes()).into_owned();
+        let name = name.split(' ').next_back().unwrap_or_default();
+        let name = if name.is_empty() { "door" } else { name };
+        shown(&mut god, &format!("goto {}", room.0));
+        let way = format!("{way:?}").to_lowercase();
+        let said = shown(&mut god, &format!("doorbash {name} {way}"));
+        assert!(
+            said.contains("Alas, you cannot go that way"),
+            "{room:?}: {said}"
+        );
+    }
+
+    shown(&mut god, &format!("goto {NAMELESS}"));
+    let said = shown(&mut god, "doorbash door east");
+    assert!(
+        said.contains("You slam into the door, and it bursts open!"),
+        "{said}"
+    );
+    drop((god, server));
     world.delete();
 }
 

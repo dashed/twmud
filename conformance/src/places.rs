@@ -15,12 +15,13 @@ use game::world::flags::{AffectFlags, RoomFlags};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
 use game::world::live::{CharacterId, ItemId, RoomId, Things};
-use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
-use game::world::template::{self, Definitions, Effect, Files};
+use game::world::number::{ItemNumber, MonsterNumber, ZoneNumber};
+use game::world::template::{Definitions, Effect};
+use rules::position::Position;
 use serde_json::Value;
 
 use crate::session::login;
-use crate::world::NOW;
+use crate::world::{NOW, body, room_number, small};
 
 // structs.h
 pub const LIGHT: i64 = 1; // ITEM_LIGHT
@@ -410,43 +411,10 @@ pub enum Refused {
 
 pub const MONSTER: MonsterNumber = MonsterNumber(1);
 
-/// Rooms enough for a test and one in another zone, and one kind of monster and of item.
+/// The small world, with one kind of monster to use.
 pub fn definitions() -> &'static Definitions {
     static DEFINITIONS: OnceLock<Definitions> = OnceLock::new();
-    DEFINITIONS.get_or_init(|| {
-        definitions_with(
-            "#1\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n",
-        )
-    })
-}
-
-/// The same with these kinds of monsters, as their file has them.
-pub(crate) fn definitions_with(monsters: &str) -> Definitions {
-    let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
-    let rooms: String = (1..=8).chain([1000]).map(room).collect();
-    let mut files = Files::default();
-    for (name, text) in [
-        (
-            "tinyworld.zon",
-            "#1\nTown~\n999 30 2\nS\n#2\nWood~\n1999 30 2\nS\n$~\n",
-        ),
-        ("tinyworld.wld", &format!("{rooms}$~\n")),
-        ("tinyworld.mob", &format!("{monsters}$~\n")),
-        (
-            "tinyworld.obj",
-            "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n",
-        ),
-        ("tinyworld.shp", "$~\n"),
-        ("mobprogs/mobprog.ini", "1 none"),
-        ("progs/mobprog.ini", ""),
-        ("progs/objprog.ini", ""),
-        ("progs/roomprog.ini", ""),
-        ("progs/zoneprog.ini", ""),
-    ] {
-        files.insert(name, text.into());
-    }
-    let loaded = template::load(&files).unwrap_or_else(|e| panic!("{e}"));
-    loaded.definitions
+    DEFINITIONS.get_or_init(|| small(&body(1)))
 }
 
 /// Always the lowest number.
@@ -488,8 +456,7 @@ impl Ours {
             .iter()
             .enumerate()
             .map(|(room, &(always_dark, night))| {
-                let number = RoomNumber(1 + room as i64);
-                let id = world.find_room(number).expect("no more than the file has");
+                let id = world.find_room(room_number(room)).unwrap();
                 let flags = if always_dark {
                     RoomFlags::DARK
                 } else {
@@ -622,9 +589,10 @@ impl Ours {
             Step::Mount(one, mount) => {
                 let (one, mount) = (who(one), who(mount));
                 self.world.ride(one, mount).map_err(Refused::Mount)?;
+                assert!(self.world.take_position(one, Position::Mounted));
             }
             Step::Dismount(one) => {
-                self.world.dismount(who(one));
+                self.world.dismount(who(one), Position::Standing);
             }
         }
         Ok(())
@@ -651,8 +619,7 @@ impl Ours {
             .retain(|_, item| self.world.item(*item).is_some());
     }
 
-    /// All there is, but for what the places have nothing to do with: armor, hitroll and position
-    /// are 0.
+    /// All there is, but for what the places have nothing to do with: armor and hitroll are 0.
     pub fn seen(&self) -> Seen {
         let world = &self.world;
         assert_eq!(world.check(), Vec::<String>::new());
@@ -681,6 +648,7 @@ impl Ours {
                 .into_iter()
                 .filter_map(|slot| Some((slot.number(), what(world.worn(id, slot)?))));
             let flags = world.flags_of(id).unwrap().affected;
+            let position = world.character(id).unwrap().life().position();
             let seen = CharacterSeen {
                 room: world.room_of(id).map(room),
                 carried: items(live::Place::Carried(id)),
@@ -692,6 +660,7 @@ impl Ours {
                 mount: world.mount(id).map(who),
                 rider: world.rider(id).map(who),
                 flags: flags.0.cast_signed(),
+                position: position.number().into(),
                 ..CharacterSeen::default()
             };
             (name, seen)

@@ -1,0 +1,50 @@
+Let nobody charge through an exit whose room does not exist
+
+50 exits of the shipped world lead to rooms that do not exist, and the server
+keeps them as they are. "doorbash" up through one of the four that lead up
+looked at the ground of that room, and the server crashed. Through any other one
+the player ended up in the void, room 0. Walking says "Alas, you cannot go that
+way..." to all of them, and so does doorbash now.
+
+A door without a name was called "(null)" when it burst open. It is a "door"
+now, as raw_open_door calls it for those on the other side.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4606,6 +4606,7 @@
+   struct room_direction_data *exitp;
+   int was_in, roll;
+   char buf[256], type[MAX_INPUT_LENGTH], direction[MAX_INPUT_LENGTH];
++  const char *name;
+ 
+   if (!can_do(ch, SKILL_DOORBASH))
+     return;
+@@ -4634,6 +4635,12 @@
+     return;
+   }
+ 
++  /* The room behind it may not exist: this is what walking says then. */
++  if (!exit_ok(exitp, NULL)) {
++    send_to_char("Alas, you cannot go that way...\n\r", ch);
++    return;
++  }
++
+   if (dir == UP) {
+     if (real_roomp(exitp->to_room)->sector_type == SECT_AIR &&
+ 	!IS_AFFECTED(ch, AFF_FLYING)) {
+@@ -4688,11 +4695,10 @@
+ 	/*
+ 	  unlock and open the door
+ 	*/
+-	sprintf(buf, "$n slams into the %s, and it bursts open!",
+-		fname(exitp->keyword));
++	name = exitp->keyword && *exitp->keyword ? fname(exitp->keyword) : "door";
++	sprintf(buf, "$n slams into the %s, and it bursts open!", name);
+ 	act(buf, FALSE, ch, 0, 0, TO_ROOM);
+-	sprintf(buf, "You slam into the %s, and it bursts open!\n\r",
+-		fname(exitp->keyword));
++	sprintf(buf, "You slam into the %s, and it bursts open!\n\r", name);
+ 	send_to_char(buf, ch);
+ 	raw_unlock_door(ch, exitp, dir);
+ 	raw_open_door(ch, dir);

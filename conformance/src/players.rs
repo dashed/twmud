@@ -49,8 +49,8 @@ fn weight(world: &World, items: impl Iterator<Item = ItemId>, here: i32) -> i32 
     sum as i32
 }
 
-/// A player in the world as the driver prints them.
-pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
+/// A player in the world as the driver prints them, whose last save has this room.
+pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     let c = world.character(who).unwrap();
     let (about, traits, effects) = (c.about(), c.traits(), c.causes().effects());
     let (life, energy, money) = (c.life(), c.energy(), c.money());
@@ -64,8 +64,6 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
         l.number("tongue", tongue);
     }
     l.number("rent", p.home.rent);
-    // The server has it once.
-    assert_eq!(login.name().as_bytes(), about.name.as_bytes());
     l.text("name", login.name().as_bytes());
     l.text("short", about.short_description.as_bytes());
     l.text("description", about.description.as_bytes());
@@ -75,7 +73,7 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     l.number("played", p.account.played);
     l.number("logon", p.account.logon);
     l.number("home", p.home.town);
-    l.number("room", p.home.room);
+    l.number("room", room);
     l.number("weight", seen.weight);
     l.number("height", seen.height);
     l.number("sex", seen.sex);

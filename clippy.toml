@@ -1,0 +1,6 @@
+# The way from a file to a character and back goes through `game::save`, so that nothing is lost
+# without a word: see `Reading` and `Writable` there.
+disallowed-methods = [
+    { path = "savefile::read::read", reason = "`game::save::read` keeps what was lost beside the save" },
+    { path = "savefile::write::write", reason = "only a `game::save::Writable` has bytes for a file" },
+]

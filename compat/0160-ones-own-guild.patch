@@ -22,7 +22,7 @@ board of a guild or a god asks for it.
 
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -2273,7 +2273,7 @@ void do_stat(struct char_data *ch, char *argument, int cmd)
+@@ -2274,7 +2274,7 @@ void do_stat(struct char_data *ch, char *argument, int cmd)
      strcat(buf, buf2);
  
      sprintf(buf2,"Align[%d] Guild[%d] GuildLevel[%d]\n\r",

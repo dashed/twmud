@@ -29,7 +29,7 @@ parts. `capability` is the name in `evidence.tsv`.
 
 | | Guarantee | Owner in Rust | capability | C++ now | Rust now | Rust goal | Order |
 |---|---|---|---|---|---|---|---|
-| A1 | A character that is saved comes back as they were | `game::save` | `saves` | L3 | L3 part | L5 | 2 |
+| A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L3 part | L5 | 2 |
 | A2 | A save is never lost or half written, whenever the machine stops | to be made | `saves` | L3 | - | L5 | 5 |
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
@@ -41,7 +41,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | A11 | Whoever has left the game is in nothing, and no program goes on with them | `World`, `game::program` | `programs` | L3 | L3 part | L5 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
-| B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L3 part | L5 | 6 |
+| B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
 | B4 | The date follows from the time alone, so that a restart keeps it | `calendar` | `calendar` | L3 | L5 | L5 | done |
 | B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
@@ -107,6 +107,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 |---|---|---|---|
 | A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
+| B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
@@ -125,8 +126,10 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A1 A character that is saved comes back as they were
 
-- **Ways around it:** none known in `game::save`: reader and writer go through the file by one
-  description, and only a `Writable` has bytes for a file: a save that was read exactly, or whose
+- **Ways around it:** none known: the crate `savefile` has the format, and its reader and writer go
+  through the file by one description. Clippy refuses both of them outside of `game::save`: that is a
+  lint and not the compiler, so somebody can get round it, but only with an `allow` that one sees. In
+  `game::save` only a `Writable` has bytes for a file: a save that was read exactly, or whose
   losses somebody accepted, with the notes in hand, or that `game::player` made of somebody in the
   world. `player::enter` takes the save away, so nobody has an old one while they play, and the name
   of the file stays with the player, whatever is written into the name that others see. What the
@@ -315,10 +318,15 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   from anywhere else; examples that do so do not compile. Shown: `spec/flags.spock` and
   `spec/effects.spock`, proved for any number of items and effects; both servers driven by them, and
   compared after each step of generated histories. Kani proves on the code how long an effect lasts,
-  and that two changes give the same flags in either order. To prove of it for any number, under the
-  names that the specs have: `the_flag_has_a_cause`, `whoever_goes_takes_only_their_own` for flags and
-  numbers, `what_has_ended_does_nothing` and `each_effect_counts_once`; and that no order of the
-  changes matters for a number. In C++ the tests cover what 0062 and the patches after it mended.
+  and that two changes give the same flags in either order. Lean proves on the code, for any number of
+  effects and items: a flag is seen if something gives it and nothing holds it down; what ends takes
+  its own flags and numbers with it and nothing else; what has ended does nothing; each effect of a
+  save counts once; and no order of the changes matters for a number, as long as only one of them is
+  about the guild. Two wrong ends are refuted: one that takes a flag away that something else still
+  gives, as the server did, and one that brings back what an attack took away. Missing for the
+  whole: a file in `live/` that puts a whole character in the place of another, and what `World` does
+  with the effects when somebody comes and goes, which is only compared. In C++ the tests cover what
+  0062 and the patches after it mended.
   Continual light and continual darkness take each other away when somebody comes into a room:
   `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to `Telling`, or
   the build warns, which CI refuses.
@@ -338,7 +346,10 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
   What is in a save counts while its owner is away: `player::enter` and `leave` see to that, and
   whoever writes or deletes the save of somebody who is away has to tell `player::away`, which
-  nothing makes them do yet. Another way around it is that of A3, `*item_mut(id) = other`. Shown:
+  nothing makes them do yet. To close when the saves are a crate of their own: one function writes a
+  save and one deletes it, both tell the world, and nothing else can do either. Must fail: a save
+  that is written or deleted without the world, which must not compile. Another way around it is
+  that of A3, `*item_mut(id) = other`. Shown:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).

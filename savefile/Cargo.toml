@@ -1,0 +1,15 @@
+[package]
+name = "savefile"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "The file that a character of Thieves' World is saved in"
+publish = false
+
+# conformance/ tests it, against the C++ server.
+[lib]
+test = false
+
+# The proofs, which only Kani compiles: see conformance/prove.sh.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

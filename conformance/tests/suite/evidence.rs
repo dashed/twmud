@@ -120,7 +120,9 @@ fn what_needs_a_mac_is_still_there() {
 #[test]
 fn whatever_must_not_compile_says_why() {
     let mut examples = 0;
-    let mut folders = vec![repo().join("game/src"), repo().join("rules/src")];
+    let mut folders = ["game/src", "rules/src", "savefile/src"]
+        .map(|dir| repo().join(dir))
+        .to_vec();
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();

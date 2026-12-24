@@ -47,8 +47,8 @@ pub fn arrival(name: &[u8]) -> Arrival {
 }
 
 /// Somebody who has no save.
-pub fn login(name: &str) -> Login {
-    let name = name.as_bytes();
+pub fn login(name: impl AsRef<[u8]>) -> Login {
+    let name = name.as_ref();
     let login = Login::new(arrival(name), Name::saved(name.to_vec()), Password::Missing);
     login.expect("the same name")
 }

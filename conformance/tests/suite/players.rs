@@ -57,6 +57,7 @@ impl Both {
             let entered = enter(&mut self.world, arrival(NAME.as_bytes()), file, &mut Lowest);
             let Entered {
                 who,
+                room,
                 adjustments: now,
             } = match entered {
                 Ok(entered) => entered,
@@ -68,11 +69,11 @@ impl Both {
             };
             adjustments.get_or_insert(now);
             let there = self.server.login(NAME).unwrap();
-            self.is_same(there, who, &format!("login {cycle}"));
+            self.is_same(there, (who, room), &format!("login {cycle}"));
 
             let there = self.server.save(LEFT.0, time).unwrap();
             let saved = save(&mut self.world, who, LEFT.0, time.into()).unwrap();
-            self.is_same(there, who, &format!("save {cycle}"));
+            self.is_same(there, (who, room), &format!("save {cycle}"));
             self.is_written(&saved.save, &format!("save {cycle}"));
 
             assert_eq!(self.server.leave(LEFT.0, time).unwrap(), ["left"]);
@@ -94,8 +95,8 @@ impl Both {
         adjustments
     }
 
-    fn is_same(&self, there: Vec<String>, who: CharacterId, when: &str) {
-        let here = lines(&self.world, who);
+    fn is_same(&self, there: Vec<String>, (who, room): (CharacterId, i32), when: &str) {
+        let here = lines(&self.world, who, room);
         assert_eq!(first_other(&there[1..], &here), None, "{when}");
     }
 
@@ -373,7 +374,12 @@ fn two_logins_change_only_what_they_should() {
         let mut login = |save: &Save, at: i32| {
             let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
             let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
-            let Entered { who, adjustments } = entered.unwrap();
+            let Entered {
+                who,
+                room,
+                adjustments,
+            } = entered.unwrap();
+            assert_eq!(room, save.in_room, "of {seed}");
             assert_eq!(adjustments, [], "of {seed}");
             let left = leave(&mut both.world, who, save.in_room, at.into()).unwrap();
             assert_eq!(left.saved.lost, 0);
@@ -456,10 +462,11 @@ fn a_save_gives_back_a_flag() {
     fs::write(both.files.save_path(NAME), save.encode()).unwrap();
     let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
     let who = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
-    let who = who.unwrap().who;
+    let Entered { who, room, .. } = who.unwrap();
+    let is = (who, room);
     let has = |both: &Both| both.world.flags_of(who).unwrap().affected.0 & FLAGS;
     let there = both.server.login(NAME).unwrap();
-    both.is_same(there, who, "login");
+    both.is_same(there, is, "login");
     assert_eq!(has(&both), FLAGS);
 
     let there = both.server.clear(SHOWN).unwrap();
@@ -468,26 +475,28 @@ fn a_save_gives_back_a_flag() {
         affected: AffectFlags(FLAGS),
         ..Flags::default()
     });
-    both.is_same(there, who, "without the flags");
+    both.is_same(there, is, "without the flags");
     assert_eq!(has(&both), 0);
 
     let there = both.server.save(LEFT.0, LEFT.1).unwrap();
     let saved = save_of(&mut both, who);
-    both.is_same(there, who, "after the save");
+    both.is_same(there, is, "after the save");
     both.is_written(&saved, "the save");
     assert_eq!(has(&both), FLAGS);
     both.stop();
 }
 
-/// Anybody may write the name that others see, but no save becomes that of somebody else by it.
+/// Whatever names a monster cannot name a player, so no save becomes that of somebody else by it.
 #[test]
-fn a_save_is_theirs_whatever_others_see() {
+fn nothing_that_names_a_monster_names_a_player() {
     let mut both = Both::start();
     let file = game::save::read(&plain_character(NAME).encode()).unwrap();
     let file = file.exact().unwrap();
     let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
     let who = entered.unwrap().who;
-    both.world.about_mut(who).unwrap().name = Text::from(&b"another"[..]);
+    assert!(!both.world.name_monster(who, Text::from(&b"another"[..])));
+    let name = both.world.name_of(who).unwrap();
+    assert!(name.eq_ignore_ascii_case(NAME.as_bytes()));
     let saved = save_of(&mut both, who);
     let written = saved.save().character.names.name.as_bytes();
     assert_eq!(written, plain_character(NAME).name);

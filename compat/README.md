@@ -145,6 +145,15 @@ committed; with the patches applied some of them move by a few lines.
   `comm.c`): the server throws the rest away and goes on as if it had been
   sent. Only GMCP messages wait for a client that is slow (patch 0063). In Rust
   all text waits (`game::client`), and the connection ends if it waits too long.
+- **Whoever sneaks can walk in the sky** (`RawMove`, `act.move.c`). The sky
+  above the Neverland (27 rooms from 13467 on) asks for a flag of the second
+  set, "flight", in the first set, where the same bit is that of `sneak`.
+  Nothing in the game gives "flight". The other way in is an item for the
+  sky, and there is one kind, 9402. No exit leads there from the rest of the
+  world, and from four places the sky is the only way out on foot: to mend
+  the test alone would lock people in there.
+- **By day a dark room shows its items but not who is there** (`look`), and
+  camouflage lasts for the first step out of the wilds (`RawMove`).
 - **The month of the Renegade never comes** (`periodic.c:162, 252, 320`):
   characters would heal faster in month 15, and a year has 12.
 - **A giant weighs 255 pounds at most** (`db.player.c:1260`): the six races of
@@ -159,5 +168,11 @@ committed; with the patches applied some of them move by a few lines.
   takes another format, which older servers cannot read. And the game would
   have to be balanced for it: with the weight that is meant, the shield punch
   of a giant of level 50 throws 25 dice of up to 2,000 sides.
+- **Hands that a monk trained stay strong until the next login** when the monk
+  gains a level in another class (`advance_level`, `db.player.c:2180`): it
+  clears what the save has of them and not the dice in play. Two can meet
+  this: a monk to whom a god gave a second class, and whoever changes from
+  monk to another class. In the Rust server the dice in play are worked out
+  from what the save has, so there it is over at once, on purpose.
 - **`animate dead` and `possession` raise a corpse that belongs to the world**
   (`magic.c:3955, 4021`), as they never ask whose it is. Only read, not tried.

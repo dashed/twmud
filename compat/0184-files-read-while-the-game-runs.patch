@@ -1,0 +1,575 @@
+Keep the old texts when a god loads a damaged file of them.
+
+"load file actions", "load file poses" and "load file message" read what
+the socials, "pose" and the blows of a fight show. When the file broke off,
+or could not be opened, the server ended for everybody. The poses and the
+blows had no room for more than 59 and 60 either: one pose more was written
+over other memory, and one blow more ended the server.
+
+"load file helptable" threw away the topics of the help before it opened
+their file. If there was no file, nobody had any help from then on, the god
+read that it was loaded, and the next "load file helptable" crashed.
+
+The files are read into new tables now, which take the place of the old
+ones only when all of it is good. Else the god and the log read what is
+wrong and where, and everybody goes on with the old texts. When the server
+starts, a damaged file still ends it, and the log says which and why.
+
+A good file did not do what the god was told, either. The socials were put
+behind those that were there, and the search for a social found the old one
+of the two: everybody went on to read the old texts. After a second time it
+found 95 new ones of the 188. And what was there before was never given
+back, which is as much as the files hold: 33,000 bytes for the socials,
+27,000 for the blows and 7,000 for the poses, each time.
+
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -339,6 +339,8 @@
+ void do_start(struct char_data* ch);
+ void boot_social_messages(void);
+ void boot_pose_messages(void);
++int load_social_messages(char *why);
++int load_pose_messages(char *why);
+ 
+ int find_door(struct char_data* ch, char* type, char* dir);
+ void open_door(struct char_data* ch, int dir);
+diff --git a/src/act.social.c b/src/act.social.c
+--- a/src/act.social.c
++++ b/src/act.social.c
+@@ -54,87 +54,142 @@
+ 
+ 
+ 
+-char *fread_action(FILE *fl)
++/* The next text, or null for a line that begins with a '#'. At the end of the
++ * file FAULT says so, and after that nothing more is read. */
++static char *fread_action(FILE *fl, const char **fault)
+ {
+ 	char buf[MAX_STRING_LENGTH], *rslt;
+ 
+-	for (;;)	{
+-		fgets(buf, MAX_STRING_LENGTH, fl);
+-		if (feof(fl))		{
+-			log_msg("Fread_action - unexpected EOF.");
+-			exit(0);
+-		}
+-
+-		if (*buf == '#')
+-			return(0);
+-		else {
+-			*(buf + strlen(buf) - 1) = '\0';
+-			CREATE(rslt, char, strlen(buf) + 1);
+-			strcpy(rslt, buf);
+-			return(rslt);
+-		}
++	if (*fault)
++		return(0);
++	if (!fgets(buf, MAX_STRING_LENGTH, fl) || feof(fl))
++	{
++		*fault = "it ends inside of a text";
++		return(0);
+ 	}
++	if (*buf == '#')
++		return(0);
++
++	*(buf + strlen(buf) - 1) = '\0';
++	CREATE(rslt, char, strlen(buf) + 1);
++	strcpy(rslt, buf);
++	return(rslt);
+ }
+ 
+ 
++static void free_socials(struct social_messg *list, int top)
++{
++    int i;
++
++    for (i = 0; i <= top; i++)
++    {
++	FREE(list[i].char_no_arg);
++	FREE(list[i].others_no_arg);
++	FREE(list[i].char_found);
++	FREE(list[i].others_found);
++	FREE(list[i].vict_found);
++	FREE(list[i].not_found);
++	FREE(list[i].char_auto);
++	FREE(list[i].others_auto);
++    }
++    FREE(list);
++}
+ 
+ 
+-void boot_social_messages(void)
++/* Reads the socials anew. Of a damaged file nothing is taken: then those from
++ * before stay, and WHY says what is wrong. */
++int load_social_messages(char *why)
+ {
+     FILE *fl;
+-    int tmp, hide, min_pos;
++    struct social_messg *list = 0, *is, *old;
++    const char *fault = 0;
++    int tmp = 0, hide = 0, min_pos = 0, top = -1, old_top;
+ 
+     if (!(fl = fopen(SOCMESS_FILE, "r")))
+     {
+-	perror("boot_social_messages");
+-	exit(0);
++	strcpy(why, "it cannot be opened");
++	return(FALSE);
+     }
+ 
+-    for (;;)
++    while (!fault)
+     {
+-	fscanf(fl, " %d ", &tmp);
++	if (fscanf(fl, " %d ", &tmp) != 1)
++	{
++	    fault = "there is no number for a social";
++	    break;
++	}
+ 	if (tmp < 0)
+ 	    break;
+-	fscanf(fl, " %d ", &hide);
++	if (fscanf(fl, " %d ", &hide) != 1)
++	{
++	    fault = "nothing says whether a social is hidden";
++	    break;
++	}
++	/* "beg" has none, and takes that of the social before it */
+ 	fscanf(fl, " %d \n", &min_pos);
+ 
+ 	/* alloc a new cell */
+-	if (!soc_mess_list)
+-	{
+-	    CREATE(soc_mess_list, struct social_messg, 1);
+-	    list_top = 0;
+-	} else
+-	    RECREATE(soc_mess_list, struct social_messg, (++list_top + 1));
++	RECREATE(list, struct social_messg, (++top + 1));
++	is = &list[top];
++	memset(is, 0, sizeof(*is));
+ 
+ 	/* read the stuff */
+-	soc_mess_list[list_top].act_nr = tmp;
+-	soc_mess_list[list_top].hide = hide;
+-	soc_mess_list[list_top].min_victim_position = min_pos;
++	is->act_nr = tmp;
++	is->hide = hide;
++	is->min_victim_position = min_pos;
+ 
+-	soc_mess_list[list_top].char_no_arg = fread_action(fl);
+-	soc_mess_list[list_top].others_no_arg = fread_action(fl);
++	is->char_no_arg = fread_action(fl, &fault);
++	is->others_no_arg = fread_action(fl, &fault);
+ 
+-	soc_mess_list[list_top].char_found = fread_action(fl);
++	is->char_found = fread_action(fl, &fault);
+ 
+ 	/* if no char_found, the rest is to be ignored */
+-	if (!soc_mess_list[list_top].char_found)
++	if (!is->char_found)
+ 	    continue;
+ 
+-	soc_mess_list[list_top].others_found = fread_action(fl);
+-	soc_mess_list[list_top].vict_found = fread_action(fl);
++	is->others_found = fread_action(fl, &fault);
++	is->vict_found = fread_action(fl, &fault);
+ 
+-	soc_mess_list[list_top].not_found = fread_action(fl);
++	is->not_found = fread_action(fl, &fault);
+ 
+-	soc_mess_list[list_top].char_auto = fread_action(fl);
++	is->char_auto = fread_action(fl, &fault);
+ 
+-	soc_mess_list[list_top].others_auto = fread_action(fl);
++	is->others_auto = fread_action(fl, &fault);
+     }
+     fclose(fl);
++
++    if (fault)
++    {
++	free_socials(list, top);
++	sprintf(why, "%s, at or behind social %d", fault, tmp);
++	return(FALSE);
++    }
++
++    old = soc_mess_list;
++    old_top = list_top;
++    soc_mess_list = list;
++    list_top = top;
++    free_socials(old, old_top);
++    return(TRUE);
++}
++
++
++void boot_social_messages(void)
++{
++    char why[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
++
++    if (!load_social_messages(why))
++    {
++	sprintf(buf, "The file %s is damaged: %s.", SOCMESS_FILE, why);
++	log_msg(buf);
++	exit(0);
++    }
+ }
+ 
+ 
+ 
+ 
++
+ int find_action(int cmd)
+ {
+ 	int bot, top, mid;
+@@ -274,30 +329,70 @@
+ 
+ 
+ 
+-void boot_pose_messages(void)
++/* The poses, as load_social_messages does it. */
++int load_pose_messages(char *why)
+ {
+   FILE *fl;
+-  int counter, clss;
++  struct pose_type list[MAX_MESSAGES], old[MAX_MESSAGES];
++  const char *fault = 0;
++  int counter, clss, level = 0;
+ 
+   if (!(fl = fopen(POSEMESS_FILE, "r")))
+   {
+-    perror("boot_pose_messages");
+-    exit(0);
++    strcpy(why, "it cannot be opened");
++    return(FALSE);
+   }
+ 
+-  for (counter = 0;;counter++)
++  memset(list, 0, sizeof(list));
++  for (counter = 0; !fault; counter++)
+   {
+-    fscanf(fl, " %d ", &pose_messages[counter].level);
+-    if (pose_messages[counter].level < 0)
++    if (fscanf(fl, " %d ", &level) != 1)
++      fault = "there is no level for a pose";
++    else if (counter == MAX_MESSAGES - 1 && level >= 0)
++      fault = "it has too many poses";
++    if (fault)
+       break;
+-		for (clss = 0;clss < 4;clss++)
+-		{
+-			pose_messages[counter].poser_msg[clss] = fread_action(fl);
+-			pose_messages[counter].room_msg[clss] = fread_action(fl);
+-		}
+-	}
++    list[counter].level = level;
++    if (level < 0)
++      break;
++    for (clss = 0; clss < 4; clss++)
++    {
++      list[counter].poser_msg[clss] = fread_action(fl, &fault);
++      list[counter].room_msg[clss] = fread_action(fl, &fault);
++    }
++  }
++  fclose(fl);
+ 
+-	fclose(fl);
++  if (!fault)
++  {
++    memcpy(old, pose_messages, sizeof(old));
++    memcpy(pose_messages, list, sizeof(list));
++    memcpy(list, old, sizeof(list));
++  }
++  /* what is not used, or not any more */
++  for (counter = 0; counter < MAX_MESSAGES; counter++)
++    for (clss = 0; clss < 4; clss++)
++    {
++      FREE(list[counter].poser_msg[clss]);
++      FREE(list[counter].room_msg[clss]);
++    }
++
++  if (fault)
++    sprintf(why, "%s, at or behind the pose for level %d", fault, level);
++  return(!fault);
++}
++
++
++void boot_pose_messages(void)
++{
++  char why[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
++
++  if (!load_pose_messages(why))
++  {
++    sprintf(buf, "The file %s is damaged: %s.", POSEMESS_FILE, why);
++    log_msg(buf);
++    exit(0);
++  }
+ }
+ 
+ void do_pose(struct char_data *ch, char *argument, int cmd)
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -3941,12 +3941,25 @@
+   send_to_char("The zone is now loaded and reset.\n\r", ch);
+ }
+ 
++/* A file of texts was damaged, and the game goes on without it. */
++static void not_loaded(struct char_data *ch, const char *file, const char *why)
++{
++    char buf[MAX_STRING_LENGTH];
++
++    sprintf(buf, "The file %s was not loaded: %s. The old texts stay.",
++	    file, why);
++    log_msg(buf);
++    strcat(buf, "\n\r");
++    send_to_char(buf, ch);
++}
++
+ void do_make(struct char_data *ch, char *argument, int cmd)
+ {
+     struct char_data *mob;
+     struct obj_data *obj;
+     char type[MAX_INPUT_LENGTH], num[MAX_INPUT_LENGTH];
+     char fname[MAX_INPUT_LENGTH], buf[80], helpbuf[MAX_STRING_LENGTH];
++    char why[MAX_INPUT_LENGTH];
+ 
+     char loadtype[MAX_INPUT_LENGTH];
+     char randomname[MAX_INPUT_LENGTH];
+@@ -4167,8 +4180,10 @@
+         ptr++;
+ 
+ 	if(is_abbrev(num, "actions") || is_abbrev(num, "socials")) {
+-	    boot_social_messages();
+-	    send_to_char("Actions/Socials re-loaded.\n\r", ch);
++	    if (load_social_messages(why))
++		send_to_char("Actions/Socials re-loaded.\n\r", ch);
++	    else
++		not_loaded(ch, SOCMESS_FILE, why);
+ 	} else if(is_abbrev(num, "motd")) {
+ 	    file_to_string(MOTD_FILE, motd, sizeof(motd));
+ 	    send_to_char("MOTD re-loaded.\n\r", ch);
+@@ -4179,9 +4194,10 @@
+ 	    file_to_string(HELP_PAGE_FILE, help, sizeof(help));
+ 	    send_to_char("Help re-loaded.\n\r", ch);
+ 	} else if(is_abbrev(num, "helptable")) {
+-	    delete_help_index();
+-	    build_help_index();
+-	    send_to_char("Help Table Reloaded\n\r", ch);
++	    if (reload_help_index(why))
++		send_to_char("Help Table Reloaded\n\r", ch);
++	    else
++		not_loaded(ch, HELP_KWRD_FILE, why);
+ 	} else if(is_abbrev(num, "credits")) {
+ 	    file_to_string(CREDITS_FILE, credits, sizeof(credits));
+ 	    send_to_char("Credits re-loaded.\n\r", ch);
+@@ -4189,8 +4205,10 @@
+ 	    file_to_string(INFO_FILE, info, sizeof(info));
+ 	    send_to_char("Info re-loaded.\n\r", ch);
+ 	} else if(is_abbrev(num, "message")) {
+-	    load_messages();
+-	    send_to_char("Messages re-loaded.\n\r", ch);
++	    if (reload_messages(why))
++		send_to_char("Messages re-loaded.\n\r", ch);
++	    else
++		not_loaded(ch, MESS_FILE, why);
+ 	} else if(is_abbrev(num, "news")) {
+ 	    file_to_string(NEWS_FILE, news, sizeof(news));
+ 	    send_to_char("News re-loaded.\n\r", ch);
+@@ -4198,8 +4216,10 @@
+ 	    file_to_string(POLICY_FILE, policy, sizeof(policy));
+ 	    send_to_char("Policy re-loaded.\n\r", ch);
+ 	} else if(is_abbrev(num, "poses")) {
+-	    boot_pose_messages();
+-	    send_to_char("Poses re-loaded.\n\r", ch);
++	    if (load_pose_messages(why))
++		send_to_char("Poses re-loaded.\n\r", ch);
++	    else
++		not_loaded(ch, POSEMESS_FILE, why);
+ 	} else if(is_abbrev(num, "twstory")) {
+ 	    file_to_string(TWSTORY_FILE, twstory, sizeof(twstory));
+ 	    send_to_char("TWStory re-loaded.\n\r", ch);
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -135,45 +135,64 @@
+   }
+ }
+ 
+-void load_messages(void)
++static void free_messages(struct message_list *list)
++{
++  int i;
++  struct message_type *messages, *next;
++
++  for (i = 0; i < MAX_MESSAGES; i++)
++    for (messages = list[i].msg; messages; messages = next)	{
++      next = messages->next;
++      FREE(messages->die_msg.attacker_msg);
++      FREE(messages->die_msg.victim_msg);
++      FREE(messages->die_msg.room_msg);
++      FREE(messages->miss_msg.attacker_msg);
++      FREE(messages->miss_msg.victim_msg);
++      FREE(messages->miss_msg.room_msg);
++      FREE(messages->hit_msg.attacker_msg);
++      FREE(messages->hit_msg.victim_msg);
++      FREE(messages->hit_msg.room_msg);
++      FREE(messages->god_msg.attacker_msg);
++      FREE(messages->god_msg.victim_msg);
++      FREE(messages->god_msg.room_msg);
++      FREE(messages);
++    }
++}
++
++/* Reads the messages anew. Of a damaged file nothing is taken: then those from
++   before stay, and WHY says what is wrong. */
++int reload_messages(char *why)
+ {
+   FILE *f1;
+-  int i,type;
++  int i,type = 0;
+   struct message_type *messages;
++  struct message_list list[MAX_MESSAGES], old[MAX_MESSAGES];
++  const char *fault = 0;
+   char chk[100];
+ 
+   if (!(f1 = fopen(MESS_FILE, "r"))){
+-    perror("read messages");
+-    exit(0);
+-  }
+-
+-  /*
+-    find the memset way of doing this...
+-    */
+-
+-  for (i = 0; i < MAX_MESSAGES; i++)	{
+-    fight_messages[i].a_type = 0;
+-    fight_messages[i].number_of_attacks=0;
+-    fight_messages[i].msg = 0;
++    strcpy(why, "it cannot be opened");
++    return(FALSE);
+   }
+ 
+-  fscanf(f1, " %s \n", chk);
++  memset(list, 0, sizeof(list));
+ 
+-  i = 0;
+-
+-  while(*chk == 'M')	{
+-    fscanf(f1," %d\n", &type);
+-    
+-    if(i>=MAX_MESSAGES){
+-      log_msg("Too many combat messages.");
+-      exit(0);
+-    }
++  for (i = 0; ; i++)	{
++    if (fscanf(f1, " %99s \n", chk) != 1)
++      fault = "it ends without a word behind the last message";
++    else if (*chk != 'M')
++      break;
++    else if (fscanf(f1," %d\n", &type) != 1)
++      fault = "there is no number for an attack";
++    else if (i>=MAX_MESSAGES)
++      fault = "it has too many messages";
++    if (fault)
++      break;
+ 
+     CREATE(messages,struct message_type,1);
+-    fight_messages[i].number_of_attacks++;
+-    fight_messages[i].a_type=type;
+-    messages->next=fight_messages[i].msg;
+-    fight_messages[i].msg=messages;
++    list[i].number_of_attacks++;
++    list[i].a_type=type;
++    list[i].msg=messages;
+ 
+     messages->die_msg.attacker_msg      = fread_string(f1);
+     messages->die_msg.victim_msg        = fread_string(f1);
+@@ -187,11 +206,35 @@
+     messages->god_msg.attacker_msg      = fread_string(f1);
+     messages->god_msg.victim_msg        = fread_string(f1);
+     messages->god_msg.room_msg          = fread_string(f1);
+-    fscanf(f1, " %s \n", chk);
+-    i++;
++    if (feof(f1))	{
++      fault = "it ends inside of a message";
++      break;
++    }
+   }
+ 
+   fclose(f1);
++
++  if (fault)	{
++    free_messages(list);
++    sprintf(why, "%s, at or behind attack %d", fault, type);
++    return(FALSE);
++  }
++
++  memcpy(old, fight_messages, sizeof(old));
++  memcpy(fight_messages, list, sizeof(list));
++  free_messages(old);
++  return(TRUE);
++}
++
++void load_messages(void)
++{
++  char why[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
++
++  if (!reload_messages(why))	{
++    sprintf(buf, "The file %s is damaged: %s.", MESS_FILE, why);
++    log_msg(buf);
++    exit(0);
++  }
+ }
+ 
+ 
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -26,6 +26,7 @@
+ void stun(struct char_data* victim);
+ void death_cry(struct char_data* ch);
+ void load_messages(void);
++int reload_messages(char *why);
+ struct char_data* FindAnAttacker(struct char_data* ch);
+ struct char_data* FindAnyVictim(struct char_data* ch);
+ struct char_data* FindVictim(struct char_data* ch);
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -1274,6 +1274,25 @@
+ 
+ }
+ 
++/* Reads the topics of the help anew. If there is no file those from before
++ * stay, and WHY says so. */
++int reload_help_index(char *why)
++{
++    FILE *fl;
++
++    if (!(fl = fopen(HELP_KWRD_FILE, "r")))
++    {
++	strcpy(why, "it cannot be opened");
++	return(FALSE);
++    }
++    fclose(fl);
++
++    if (help_fl)
++	delete_help_index();
++    build_help_index();
++    return(TRUE);
++}
++
+ void delete_help_index(void)
+ {
+     int i;
+diff --git a/src/modify.h b/src/modify.h
+--- a/src/modify.h
++++ b/src/modify.h
+@@ -7,5 +7,6 @@
+ //		 int keep_internal);
+ void build_help_index(void);
+ void delete_help_index(void);
++int reload_help_index(char *why);
+ 
+ #endif

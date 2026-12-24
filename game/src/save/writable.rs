@@ -1,6 +1,6 @@
 //! What may go into the file of a player.
 
-use super::{Items, Note, Reading, Save, TooLong, write};
+use super::{Items, Note, Reading, Save, TooLong};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
 ///
@@ -28,9 +28,9 @@ use super::{Items, Note, Reading, Save, TooLong, write};
 /// let save = game::save::Writable(reading.save().clone());
 /// ```
 ///
-/// ```compile_fail,E0603
+/// ```compile_fail,E0425
 /// # let reading = game::save::read(&[]).unwrap();
-/// game::save::write::write(reading.save());
+/// game::save::write(reading.save());
 /// ```
 ///
 /// ```compile_fail,E0599
@@ -57,8 +57,9 @@ impl Writable {
     }
 
     /// The bytes of the file.
+    #[expect(clippy::disallowed_methods, reason = "this is the door")]
     pub fn to_bytes(&self) -> Result<Vec<u8>, TooLong> {
-        write(&self.0)
+        savefile::write(&self.0)
     }
 }
 

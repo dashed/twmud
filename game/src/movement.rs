@@ -1,0 +1,788 @@
+//! How somebody walks from one room to the next, alone or before those who follow: `act.move.c`.
+//!
+//! [`walk`] is the whole of it. What it needs of the world, and what other parts of the game do on
+//! the way, it asks of a [`Scene`]: special procedures, traps, programs, `look`, death. Any of these
+//! can move somebody or end them, so nothing that was asked before is held to be true after.
+//!
+//! Two decisions need values only, and are apart: [`may_pass`], whether the way is open to somebody,
+//! and [`toll`], what the ground asks of them.
+
+use rules::position::Position;
+
+use crate::commands::BETRAYED;
+use crate::effects::change::Flags;
+use crate::sight::{View, can_see, is_immortal, is_player, trust};
+use crate::skills::Skill;
+use crate::telling::{Act, Attention, Line, Stage, Telling, To};
+use crate::world::code::{ItemKind, Sector};
+use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
+use crate::world::live::{CharacterId, Kind, Place, RoomId, World};
+use crate::world::number::{Direction, ZoneNumber};
+use crate::world::template::{Exit, Room};
+
+#[cfg(kani)]
+mod proofs;
+
+/// Where somebody comes from who went this way.
+fn origin(direction: Direction) -> &'static str {
+    match direction {
+        Direction::North => "from the south",
+        Direction::East => "from the west",
+        Direction::South => "from the north",
+        Direction::West => "from the east",
+        Direction::Up => "from below",
+        Direction::Down => "from above",
+    }
+}
+
+fn heading(direction: Direction) -> &'static str {
+    match direction {
+        Direction::North => "to the north",
+        Direction::East => "to the east",
+        Direction::South => "to the south",
+        Direction::West => "to the west",
+        Direction::Up => "upwards",
+        Direction::Down => "downwards",
+    }
+}
+
+/// The movement points for a step from here to the same: `movement_loss`.
+fn cost(sector: Sector) -> i32 {
+    match sector {
+        Sector::Inside => 1,
+        Sector::City | Sector::Field | Sector::Air | Sector::Sky => 2,
+        Sector::Forest => 3,
+        Sector::Hills | Sector::Desert => 4,
+        Sector::Mountain => 6,
+        Sector::WaterSwim => 8,
+        Sector::WaterNoSwim => 10,
+        Sector::Underwater => 20,
+    }
+}
+
+/// Where camouflage helps: `wilderness`.
+fn is_wild(sector: Sector) -> bool {
+    use Sector::*;
+    matches!(sector, Field | Forest | Hills | Mountain | Desert)
+}
+
+/// A room, for those who walk in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ground {
+    /// Two rooms of the world have a number that stands for no sector. A step costs as little there
+    /// as inside.
+    pub sector: Option<Sector>,
+    pub zone: ZoneNumber,
+    pub indoors: bool,
+    /// Whoever comes here dies.
+    pub deadly: bool,
+    /// Only for gods: `IMMORT_RM`.
+    pub for_gods: bool,
+    /// Only for the greatest of them: `GOD_RM`.
+    pub for_lords: bool,
+    /// Only for the brotherhood: `BRUJAH_RM`.
+    pub for_brujah: bool,
+    /// More than so many find no room: `TUNNEL`, with `moblim`.
+    pub tunnel: Option<u8>,
+    /// Nobody can sneak here: `NO_SNEAK`.
+    pub no_sneaking: bool,
+}
+
+impl Ground {
+    pub fn new(room: &Room) -> Ground {
+        let has = |flag| room.flags.has(flag);
+        let tunnel = room.most_monsters.filter(|_| has(RoomFlags::TUNNEL));
+        Ground {
+            sector: room.sector.known(),
+            zone: room.zone,
+            indoors: has(RoomFlags::INDOORS),
+            deadly: has(RoomFlags::DEATH),
+            for_gods: has(RoomFlags::IMMORT_RM),
+            for_lords: has(RoomFlags::GOD_RM),
+            for_brujah: has(RoomFlags::BRUJAH_RM),
+            tunnel,
+            no_sneaking: has(RoomFlags::NO_SNEAK),
+        }
+    }
+}
+
+/// What is between two rooms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Door {
+    /// It has a keyword.
+    pub named: bool,
+    pub closed: bool,
+    pub secret: bool,
+}
+
+impl Door {
+    pub fn new(exit: &Exit) -> Door {
+        Door {
+            named: !exit.keyword.is_empty(),
+            closed: exit.flags.has(DoorFlags::CLOSED),
+            secret: exit.flags.has(DoorFlags::SECRET),
+        }
+    }
+}
+
+/// What is told of a door: the letters that its keywords begin with.
+pub fn door_name(keyword: &[u8]) -> &[u8] {
+    let letters = keyword.iter().take_while(|byte| byte.is_ascii_alphabetic());
+    &keyword[..letters.count()]
+}
+
+/// `TRUST_LORD`
+const TRUST_OF_A_LORD: i32 = 8;
+
+/// What a character is like at one moment, as far as walking depends on it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Walker {
+    /// A player, also in the shape of a monster: `IS_PC`.
+    pub player: bool,
+    /// `IS_IMMORTAL`: the ground asks nothing of them.
+    pub immortal: bool,
+    /// They have the trust of a god: `IS_GOD`.
+    pub god: bool,
+    /// The trust of a lord or more.
+    pub lord: bool,
+    /// `PLR_BRUJAH`
+    pub brujah: bool,
+    /// `PLR_STEALTH`
+    pub stealthy: bool,
+    pub huge: bool,
+    pub liquid: bool,
+    /// Monsters that leave their zone, and those that do not even when they roam.
+    pub roams: bool,
+    pub stays_in_zone: bool,
+    /// They follow a trail.
+    pub hunting: bool,
+    /// Somebody is connected to the character.
+    pub connected: bool,
+    pub charmed: bool,
+    pub flies: bool,
+    pub breathes_water: bool,
+    pub sneaks: bool,
+    /// They hide, and not as a chameleon, whom nothing betrays.
+    pub hidden: bool,
+    pub webbed: bool,
+    pub shielded: bool,
+    pub camouflaged: bool,
+    /// They carry a boat, or what lifts them into the sky.
+    pub has_boat: bool,
+    pub has_lift: bool,
+    /// Nothing stands for a number above those that structs.h names.
+    pub position: Option<Position>,
+    pub moves: i32,
+    /// From 0 to 24.
+    pub drunk: i32,
+    /// How many fight them.
+    pub attackers: usize,
+}
+
+impl Walker {
+    /// Nothing if they are no longer in the world.
+    fn new(scene: &impl Scene, who: CharacterId) -> Option<Walker> {
+        let world = scene.world();
+        let is = world.character(who)?;
+        let rank = scene.rank(who);
+        let flag = |flag| is.traits().flags.has(flag);
+        let flags = world.flags_of(who)?.affected;
+        let affected = |flag| flags.has(flag);
+        let under = |spell: Skill| is.causes().effects().any_of(spell as i16);
+        let carries = |kind| {
+            let mut items = world.items_in(Place::Carried(who));
+            items.any(|id| world.item(id).is_some_and(|i| i.kind.known() == Some(kind)))
+        };
+        Some(Walker {
+            player: is_player(is),
+            immortal: is_immortal(is, &rank),
+            god: rank.trust != 0,
+            lord: trust(is, &rank) >= TRUST_OF_A_LORD,
+            brujah: rank.brujah,
+            stealthy: rank.stealthy,
+            huge: flag(MonsterFlags::HUGE),
+            liquid: flag(MonsterFlags::LIQUID),
+            roams: flag(MonsterFlags::ROAM),
+            stays_in_zone: flag(MonsterFlags::STAY_ZONE),
+            hunting: scene.hunts(who),
+            connected: scene.attention(who) != Attention::Away,
+            charmed: affected(AffectFlags::CHARM),
+            flies: affected(AffectFlags::FLYING),
+            breathes_water: affected(AffectFlags::WATERBREATH),
+            sneaks: affected(AffectFlags::SNEAK),
+            hidden: affected(AffectFlags::HIDE) && !under(Skill::ChameleonSkin),
+            webbed: under(Skill::Web),
+            shielded: under(Skill::SpellShield),
+            camouflaged: under(Skill::Camouflage),
+            has_boat: carries(ItemKind::Boat),
+            has_lift: carries(ItemKind::Sky),
+            position: is.life().position().known(),
+            moves: is.energy().movement().into(),
+            drunk: is.about().conditions.drunk.into(),
+            attackers: scene.world().attackers(who).count(),
+        })
+    }
+
+    fn is_at_least(&self, position: Position) -> bool {
+        self.position.is_none_or(|p| p >= position)
+    }
+}
+
+/// What other parts of the game do for those who walk in the world.
+pub trait Scene: Stage {
+    /// Whether they follow a trail.
+    fn hunts(&self, who: CharacterId) -> bool;
+
+    /// A mortal is about to get into a room of this zone. If it was swept, all that belongs there has to
+    /// come back before they see it: [`Zones::visit`](crate::zones::Zones::visit).
+    fn wake(&mut self, zone: ZoneNumber);
+
+    /// Ask every special procedure around for the command of this direction, as a line that
+    /// somebody types does. Whether one of them takes it.
+    fn special(&mut self, who: CharacterId, direction: Direction) -> bool;
+    /// Set off the first trap in the room for whoever goes this way. If one goes off, they get no
+    /// further, whatever it does to them.
+    fn trap(&mut self, who: CharacterId, direction: Direction) -> bool;
+    /// Whether they save themselves from a web: a throw against paralysis.
+    fn breaks_free(&mut self, who: CharacterId) -> bool;
+    /// Whether they stay on their mount when it goes its own way: `RideCheck`.
+    fn stays_mounted(&mut self, rider: CharacterId) -> bool;
+    /// Where somebody drunk goes: one of the first four directions, by chance.
+    fn stumble(&mut self) -> Direction;
+    /// Everybody reads how the rider falls: `FallOffMount`.
+    fn fall_off(&mut self, rider: CharacterId, mount: CharacterId);
+    /// They look around.
+    fn look(&mut self, who: CharacterId);
+    /// They die in a room that kills, with whoever rides them or whom they ride.
+    fn die(&mut self, who: CharacterId);
+    /// Run the program of a monster for coming into a room.
+    fn run_entry(&mut self, who: CharacterId);
+    /// Run the programs of the monsters that greet them.
+    fn run_greetings(&mut self, who: CharacterId);
+
+    /// No command of theirs is looked at for a round of fighting: `WAIT_STATE`.
+    fn wait(&mut self, who: CharacterId);
+}
+
+/// Why somebody stays where they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    NoWay,
+    Closed,
+    ForGods,
+    ForLords,
+    ForBrujah,
+    NoRoom,
+    MountRefuses,
+    TooBig,
+    /// A monster that does not leave its zone. One that is told to stay there is told nothing.
+    OutOfZone,
+    MountIsDown,
+    MountCannotCross,
+    CannotSwim,
+    NeedsBoat,
+    MountCannotFly,
+    CannotFly,
+    NeedsLift,
+    NeedsGills,
+    MountNeedsGills,
+    Exhausted,
+    MountIsExhausted,
+}
+
+impl Refusal {
+    /// What they read, when the door is called `door`.
+    pub fn text(self, door: &[u8]) -> Vec<u8> {
+        let text = match self {
+            Refusal::Closed => return [b"The ", door, b" seems to be closed.\n\r"].concat(),
+            Refusal::NoWay => "Alas, you cannot go that way...\n\r",
+            Refusal::ForGods => "Who do you think you are, an Immortal?\n\r",
+            Refusal::ForLords => "Who do you think you are, a God?\n\r",
+            Refusal::ForBrujah => "You do not have the ability to go here.\n\r",
+            Refusal::NoRoom => "Sorry, there is no room to get in there.\n\r",
+            Refusal::MountRefuses => "Your mount refuses to go that way.\n\r",
+            Refusal::TooBig => "Sorry, but you are much too big to fit in there.\n\r",
+            Refusal::OutOfZone => "Mobs can't leave their zones!",
+            Refusal::MountIsDown => "Your mount must be standing.\n\r",
+            Refusal::MountCannotCross => "Your mount would have to fly or swim to go there.\n\r",
+            Refusal::CannotSwim => "You would need to swim to go there.\n\r",
+            Refusal::NeedsBoat => "You need a boat to go there.\n\r",
+            Refusal::MountCannotFly => "Your mount would have to fly to go there!\n\r",
+            Refusal::CannotFly => "You would have to fly to go there!\n\r",
+            Refusal::NeedsLift => "You need assistance to fly that high.\n\r",
+            Refusal::NeedsGills => "You would need gills to go there!\n\r",
+            Refusal::MountNeedsGills => "Your mount would need gills to go there!\n\r",
+            Refusal::Exhausted => "You are too exhausted.\n\r",
+            Refusal::MountIsExhausted => "Your mount is too exhausted.\n\r",
+        };
+        text.as_bytes().to_vec()
+    }
+}
+
+/// How somebody goes through an exit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Passage {
+    Open,
+    /// Through a closed door, as a god who is stealthy does.
+    ThroughTheDoor,
+    /// Under it, as what is liquid does.
+    ThroughTheCracks,
+}
+
+/// Whether the way is open: `ValidMove`. `crowd` is how many are in the room that it leads to.
+///
+/// Of all that stops somebody, the first says why. A closed door comes before the room, so that nobody
+/// learns from the answer what is behind it. Whoever passes one is asked all the rest.
+pub fn may_pass(
+    walker: &Walker,
+    mounted: bool,
+    door: Door,
+    from: &Ground,
+    to: &Ground,
+    crowd: usize,
+) -> Result<Passage, Refusal> {
+    let passage = match door.closed {
+        false => Passage::Open,
+        true if walker.stealthy && walker.immortal => Passage::ThroughTheDoor,
+        true => Passage::ThroughTheCracks,
+    };
+    let under_it = passage == Passage::ThroughTheCracks;
+    let at_home = walker.player || walker.charmed || walker.roams || walker.hunting;
+    let rules = [
+        (door.closed && !door.named, Refusal::NoWay),
+        (under_it && door.secret, Refusal::NoWay),
+        (under_it && !walker.liquid, Refusal::Closed),
+        (to.for_gods && !walker.god, Refusal::ForGods),
+        (to.for_brujah && !walker.brujah, Refusal::ForBrujah),
+        (to.for_lords && !walker.lord, Refusal::ForLords),
+        (
+            to.tunnel.is_some_and(|most| crowd > most.into()) && !walker.immortal,
+            Refusal::NoRoom,
+        ),
+        ((to.indoors || to.deadly) && mounted, Refusal::MountRefuses),
+        (to.indoors && walker.huge, Refusal::TooBig),
+        (to.zone != from.zone && !at_home, Refusal::OutOfZone),
+    ];
+    match rules.into_iter().find(|(refused, _)| *refused) {
+        Some((_, why)) => Err(why),
+        None => Ok(passage),
+    }
+}
+
+/// How many movement points a step costs whoever pays for it, the walker or their mount, if they can
+/// take it.
+///
+/// What helps into the sky is to sneak: the C++ server means `AFF2_FLIGHT`, which nothing in the
+/// world gives, and looks at the same bit of the other word, `AFF_SNEAK`.
+pub fn toll(
+    walker: &Walker,
+    mount: Option<&Walker>,
+    from: &Ground,
+    to: &Ground,
+) -> Result<i32, Refusal> {
+    let cost = |ground: &Ground| cost(ground.sector.unwrap_or(Sector::Inside));
+    let mut points = match walker.flies {
+        true if to.indoors => 3,
+        true => 1,
+        false => (cost(from) + cost(to)) / 2,
+    };
+    let crosses = |sector| !walker.immortal && [from.sector, to.sector].contains(&Some(sector));
+
+    if crosses(Sector::WaterNoSwim) {
+        match mount {
+            Some(mount) if mount.flies => {}
+            Some(mount) if !mount.breathes_water => return Err(Refusal::MountCannotCross),
+            Some(_) if !walker.breathes_water => return Err(Refusal::CannotSwim),
+            Some(_) => {}
+            None if walker.flies => {}
+            None if walker.has_boat => points = 1,
+            None if !walker.breathes_water => return Err(Refusal::NeedsBoat),
+            None => {}
+        }
+    }
+    if crosses(Sector::Air) {
+        match mount {
+            Some(mount) if !mount.flies => return Err(Refusal::MountCannotFly),
+            None if !walker.flies => return Err(Refusal::CannotFly),
+            _ => {}
+        }
+    }
+    if crosses(Sector::Sky) && !walker.sneaks {
+        if !walker.has_lift {
+            return Err(Refusal::NeedsLift);
+        }
+        points = 1;
+    }
+    if crosses(Sector::Underwater) {
+        if !walker.breathes_water {
+            return Err(Refusal::NeedsGills);
+        }
+        if mount.is_some_and(|mount| !mount.breathes_water) {
+            return Err(Refusal::MountNeedsGills);
+        }
+    }
+    if walker.liquid {
+        points *= 15;
+    }
+    match mount {
+        Some(mount) if mount.moves < points => Err(Refusal::MountIsExhausted),
+        None if walker.moves < points => Err(Refusal::Exhausted),
+        _ => Ok(points),
+    }
+}
+
+/// So many different ones, at most, are told of together when a group arrives, and so many who lead
+/// others are greeted.
+const MOST_IN_A_GROUP: usize = 50;
+
+/// Somebody goes this way, with those who follow them: `do_move`. On whom somebody rides goes where
+/// the rider does.
+pub fn walk(scene: &mut impl Scene, who: CharacterId, direction: Direction) {
+    if let Some(rider) = scene.world().rider(who) {
+        if scene.stays_mounted(rider) {
+            return walk(scene, rider, direction);
+        }
+        scene.fall_off(rider, who);
+        scene.world_mut().dismount(rider, Position::Sitting);
+    }
+    let Some(walker) = Walker::new(scene, who) else {
+        return;
+    };
+    let direction = match walker.drunk > 5 {
+        true => scene.stumble(),
+        false => direction,
+    };
+    if walker.attackers > 1 {
+        let text = b"There's too many people around, no place to flee!\n\r";
+        return scene.tell(who, text);
+    }
+    if scene.world().followers(who).next().is_none() {
+        step(scene, who, direction);
+        return;
+    }
+    let mut leaders = Vec::new();
+    lead(scene, who, direction, &mut leaders);
+    // Programs can move or end anybody, so they wait until everybody has come.
+    for leader in leaders {
+        arrive(scene, leader);
+    }
+}
+
+/// Somebody goes this way without those who follow them: `MoveOne`. Whether they went.
+pub fn step(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> bool {
+    let Some(from) = pass(scene, who, direction) else {
+        return false;
+    };
+    show(scene, who, direction, from);
+    arrive(scene, who);
+    true
+}
+
+/// `MoveGroup`, but for the programs. `leaders` gets those who went and had followers.
+///
+/// Whoever goes can end others: a mount and its rider die together. So each follower is looked up
+/// again when it is their turn, as in the C++ server since patch 0142.
+fn lead(
+    scene: &mut impl Scene,
+    who: CharacterId,
+    direction: Direction,
+    leaders: &mut Vec<CharacterId>,
+) {
+    let Some(from) = pass(scene, who, direction) else {
+        return;
+    };
+    show(scene, who, direction, from);
+    if leaders.len() < MOST_IN_A_GROUP {
+        leaders.push(who);
+    }
+    let mut came = Vec::new();
+    let followers: Vec<_> = scene.world().followers(who).collect();
+    for follower in followers {
+        let world = scene.world();
+        if world.leader(follower) != Some(who) || world.room_of(follower) != Some(from) {
+            continue;
+        }
+        let Some(walker) = Walker::new(scene, follower) else {
+            continue;
+        };
+        if !walker.is_at_least(Position::Standing) {
+            continue;
+        }
+        if walker.hidden {
+            betray(scene, follower);
+        }
+        let text = "$CwYou follow $N.$CN";
+        scene.act(&Act::new(text, follower).towards(who), To::Actor);
+        if scene.world().followers(follower).next().is_some() {
+            lead(scene, follower, direction, leaders);
+        } else if pass(scene, follower, direction).is_some() {
+            came.push(follower);
+        }
+    }
+    // One of each kind of monster is told of, who must not have ended since they came.
+    let mut kinds: Vec<CharacterId> = Vec::new();
+    for one in came {
+        if kinds.len() >= MOST_IN_A_GROUP {
+            show(scene, one, direction, from);
+        } else if scene.world().character(one).is_some()
+            && !kinds.iter().any(|kind| is_like(scene.world(), one, *kind))
+        {
+            kinds.push(one);
+        }
+    }
+    for one in kinds {
+        show(scene, one, direction, from);
+    }
+}
+
+/// The programs for somebody who has come into a room. Each can move them or end them.
+fn arrive(scene: &mut impl Scene, who: CharacterId) {
+    if scene.world().room_of(who).is_some() {
+        scene.run_entry(who);
+    }
+    if scene.world().room_of(who).is_some() {
+        scene.run_greetings(who);
+    }
+}
+
+/// They hide no longer, which they and the room are told: `hide_test`.
+fn betray(scene: &mut impl Scene, who: CharacterId) {
+    if let Some(mut effects) = scene.world_mut().effects_mut(who) {
+        effects.clear(Flags::affected(AffectFlags::HIDE));
+    }
+    for (text, to) in BETRAYED.into_iter().zip([To::Actor, To::Room]) {
+        scene.act(&Act::new(text, who).hidden(), to);
+    }
+}
+
+fn end_spell(scene: &mut impl Scene, who: CharacterId, spell: Skill) {
+    if let Some(mut effects) = scene.world_mut().effects_mut(who) {
+        effects.end_all_of(spell as i16);
+    }
+}
+
+/// Whether both are monsters of the same kind and with the same keywords.
+fn is_like(world: &World, one: CharacterId, other: CharacterId) -> bool {
+    let (Some(one), Some(other)) = (world.character(one), world.character(other)) else {
+        return false;
+    };
+    matches!(one.kind(), Kind::Monster(_))
+        && one.kind() == other.kind()
+        && one.name() == other.name()
+}
+
+/// The exit, if it leads to a room.
+fn exit(world: &World, room: RoomId, direction: Direction) -> Option<(&Exit, RoomId)> {
+    let exit = world.room(room)?.exits[direction].as_ref()?;
+    Some((exit, world.find_room(exit.to)?))
+}
+
+fn ground(world: &World, room: RoomId) -> Option<Ground> {
+    world.room(room).map(Ground::new)
+}
+
+/// `RawMove`: somebody goes through an exit, with their mount, and nobody else is told. The room
+/// that they left, if they went and are still alive.
+fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Option<RoomId> {
+    scene.world().room_of(who)?;
+    if scene.special(who, direction) {
+        return None;
+    }
+    let from = scene.world().room_of(who)?;
+    let walker = Walker::new(scene, who)?;
+    if walker.webbed {
+        if !scene.breaks_free(who) {
+            scene.tell(who, b"You are entrapped in sticky webs!\n\r");
+            scene.wait(who);
+            return None;
+        }
+        end_spell(scene, who, Skill::Web);
+        scene.tell(who, b"You pull free from the sticky webbing!\n\r");
+    }
+    let (way, door) = match exit(scene.world(), from, direction) {
+        Some((exit, to)) => {
+            let name = door_name(exit.keyword.as_bytes()).to_vec();
+            (Some((Door::new(exit), to)), name)
+        }
+        None => (None, Vec::new()),
+    };
+    let refuse = |scene: &mut _, why: Refusal| {
+        Telling::tell(scene, who, &why.text(&door));
+        None
+    };
+    if let Some(mount) = scene.world().mount(who) {
+        let up = |mount: Walker| mount.is_at_least(Position::Fighting);
+        if !Walker::new(scene, mount).is_some_and(up) {
+            return refuse(scene, Refusal::MountIsDown);
+        }
+        if scene.world().room_of(mount) != Some(from) {
+            scene.world_mut().dismount(who, Position::Standing);
+        }
+    }
+
+    let Some((exit, to)) = way else {
+        return refuse(scene, Refusal::NoWay);
+    };
+    let (here, there) = (ground(scene.world(), from)?, ground(scene.world(), to)?);
+    let crowd = scene.world().people(to).count();
+    let mounted = scene.world().mount(who).is_some();
+    match may_pass(&walker, mounted, exit, &here, &there, crowd) {
+        Ok(Passage::Open | Passage::ThroughTheCracks) => {}
+        Ok(Passage::ThroughTheDoor) => {
+            let text = [b"You move right through the ", &door[..], b".\n\r"].concat();
+            scene.tell(who, &text);
+        }
+        Err(why) => return refuse(scene, why),
+    }
+    let leader = scene.world().leader(who).filter(|_| walker.charmed);
+    if let Some(leader) = leader.filter(|leader| scene.world().room_of(*leader) == Some(from)) {
+        scene.act(&Act::new("$n bursts into tears.", who), To::Room);
+        let text = "You burst into tears at the thought of leaving $N";
+        scene.act(&Act::new(text, who).towards(leader), To::Actor);
+        return None;
+    }
+    if walker.stays_in_zone && !walker.player && !walker.charmed && here.zone != there.zone {
+        return None;
+    }
+    end_what_ends(scene, who, &walker, here.sector);
+
+    let walker = Walker::new(scene, who)?;
+    let mount = scene.world().mount(who);
+    let steed = mount.and_then(|mount| Walker::new(scene, mount));
+    let points = match toll(&walker, steed.as_ref(), &here, &there) {
+        Ok(points) => points,
+        Err(why) => return refuse(scene, why),
+    };
+    let feet = mount.unwrap_or(who);
+    if !walker.immortal {
+        scene.world_mut().pay_movement(feet, points);
+    }
+    if scene.trap(feet, direction) {
+        return None;
+    }
+    if exit.closed && walker.liquid {
+        scene.tell(who, b"You seep through the cracks and crevices...\n\r");
+    }
+    let mount = scene.world().mount(who);
+    for one in [Some(who), mount].into_iter().flatten() {
+        come_into(scene, one, to);
+    }
+    scene.look(who);
+    if there.deadly && !walker.immortal {
+        scene.die(who);
+        return None;
+    }
+    if walker.hunting && walker.connected {
+        if walker.player {
+            scene.tell(who, b"You search for a trail.\n\r");
+        }
+        scene.wait(who);
+    }
+    Some(from)
+}
+
+/// Puts somebody into a room, as whoever moves them has to: `char_to_room`. Nothing happens if one
+/// of the two is gone.
+///
+/// Rivers, and rooms that send everybody on, are not here yet: both begin when somebody comes.
+pub fn come_into(scene: &mut impl Scene, who: CharacterId, room: RoomId) {
+    let world = scene.world();
+    let (Some(is), Some(ground)) = (world.character(who), world.room(room)) else {
+        return;
+    };
+    let zone = ground.zone;
+    if is_player(is) && !is_immortal(is, &scene.rank(who)) {
+        scene.wake(zone);
+    }
+    if let Ok(entered) = scene.world_mut().enter(who, room) {
+        scene.arrived(entered);
+    }
+}
+
+/// The spells that do not last when somebody moves.
+fn end_what_ends(
+    scene: &mut impl Scene,
+    who: CharacterId,
+    walker: &Walker,
+    sector: Option<Sector>,
+) {
+    if walker.shielded {
+        end_spell(scene, who, Skill::SpellShield);
+        let text = "As $n moves, the globe around $m flares and dies.";
+        scene.act(&Act::new(text, who).hidden(), To::Room);
+        let text = b"As you move, the globe around you flares and dies!\n\r";
+        scene.tell(who, text);
+    }
+    // It lasts for one step out of the wilds.
+    if walker.camouflaged && !sector.is_some_and(is_wild) {
+        end_spell(scene, who, Skill::Camouflage);
+        let text = "As $n leaves the wilds, $s camouflage is lost.";
+        scene.act(&Act::new(text, who).hidden(), To::Room);
+        let text = b"As you leave the wilds, your camouflage is lost.\n\r";
+        scene.tell(who, text);
+    }
+}
+
+/// Those in both rooms read who has gone: `DisplayMove`.
+fn show(scene: &mut impl Scene, who: CharacterId, direction: Direction, from: RoomId) {
+    let (Some(walker), Some(to)) = (Walker::new(scene, who), scene.world().room_of(who)) else {
+        return;
+    };
+    let mount = scene.world().mount(who);
+    let sneaking_ends = |room| ground(scene.world(), room).is_some_and(|g| g.no_sneaking);
+    let sneaks = [from, to].map(|room| walker.sneaks && !walker.liquid && !sneaking_ends(room));
+    let sector = ground(scene.world(), to).and_then(|ground| ground.sector);
+    let under_water = sector == Some(Sector::Underwater);
+    let way = exit(scene.world(), from, direction);
+    let closed = way.is_some_and(|(exit, _)| Door::new(exit).closed);
+    let (leaves, comes) = match (walker.liquid, closed) {
+        (true, true) => ("seeps between the cracks", "seeps between the cracks"),
+        (true, false) => ("slithers off", "slithers in"),
+        _ if under_water => ("swims", "swims in"),
+        _ if walker.flies => ("floats", "floats in"),
+        _ => ("leaves", "walks in"),
+    };
+    let (towards, origin) = (direction.name(), origin(direction));
+    let ways = match (walker.liquid, mount) {
+        (true, _) => [
+            format!(" {leaves} {}.\n\r", heading(direction)),
+            format!(" {comes} {origin}.\n\r"),
+        ],
+        (false, None) => [
+            format!(" {leaves} {towards}.\n\r"),
+            format!(" {comes} {origin}.\n\r"),
+        ],
+        (false, Some(_)) => [
+            format!(" leaves {towards}, riding on "),
+            format!(" has arrived {origin}, riding on "),
+        ],
+    };
+    let name = |scene: &_, who| {
+        let who = View::world(scene).character(who);
+        who.map_or(Vec::new(), |who| {
+            who.about().short_description.as_bytes().to_vec()
+        })
+    };
+    for ((room, way), sneaks) in [from, to].into_iter().zip(ways).zip(sneaks) {
+        let people: Vec<_> = scene.world().people(room).collect();
+        for viewer in people {
+            let notices = |v: Walker| v.immortal || !sneaks;
+            if viewer == who
+                || !scene.world().is_awake(viewer)
+                || !Walker::new(scene, viewer).is_some_and(notices)
+                || !can_see(scene, viewer, who)
+            {
+                continue;
+            }
+            let mut text = [&name(scene, who)[..], way.as_bytes()].concat();
+            if let (Some(mount), false) = (mount, walker.liquid) {
+                match can_see(scene, viewer, mount) {
+                    true => text.extend(name(scene, mount)),
+                    false => text.extend(b"someone"),
+                }
+                text.extend(b".\n\r");
+            }
+            scene.tell(viewer, Line::Colored(&text));
+        }
+    }
+}

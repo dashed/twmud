@@ -32,6 +32,7 @@
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
 | `body/Body.tla` | What becomes of a character's body when its player loses the link, says nothing for hours, comes back, is taken over, rents, quits or dies, and where the character starts the next time. It begins where `login/Login.tla` ends: whoever comes has the password |
 | `midnight/Midnight.tla` | In which order things happen as an hour begins, above all at midnight: the programs of monsters see hour 24 of the old day, then the date moves on, then players are told of the month, then the weather changes |
+| `group/Group.tla` | How somebody goes through an exit with all who follow them, while a trap or a program can move or end anybody: everybody comes before the first is greeted, whoever was taken away stays there, nobody follows from another room, and a walk that is refused costs nothing |
 | `pulse/Pulse.tla` | What a pulse is for the players: their commands, the text, the prompt, then the world. Whoever reads has a turn in each pulse, whatever the clients of others do. A client that does not read has none, gets its text whole when it reads again, and is given up after 30 seconds |
 
 Models named `bug_*`, `original_*`, `limit_*` and `Broken*.cfg` are there to fail: each shows that
@@ -79,7 +80,8 @@ skill's script, with `--engine everystate`. Arrows from a box apply to every sta
 first or second wrong password asks again, and the chart does not draw that. `body/Body.mmd` is
 about the character, whoever has it, and leaves out lines and hours that change nothing.
 `midnight/Midnight.mmd` is made in the same way. It draws an hour that does not end a day as a
-single box. So is `pulse/Pulse.mmd`, for one player.
+single box. So is `pulse/Pulse.mmd`, for one player, and `group/Group.mmd`, for you and one
+follower. It draws what a trap or a program does only where it ends a walk.
 
 ## Check a recording of the real programs
 
@@ -91,6 +93,7 @@ everystate conform -trace RUN.jsonl -config Recording.cfg Login.tla   # in spec/
 everystate conform -trace late_end.jsonl -config Recording.cfg Body.tla   # in spec/body
 everystate conform -hidden 1 -stutter -trace RUN.jsonl -config Recording.cfg Midnight.tla
 everystate conform -trace RUN.jsonl -config Recording.cfg Pulse.tla   # in spec/pulse
+everystate conform -trace RUN.jsonl -config Recording.cfg Group.tla   # in spec/group
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.

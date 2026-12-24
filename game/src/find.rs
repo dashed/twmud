@@ -60,9 +60,8 @@ pub fn person(
 ) -> Option<CharacterId> {
     let world = view.world();
     let counts = |who: CharacterId| {
-        let about = world.character(who).map(|one| one.about());
-        about.is_some_and(|about| is_named(wanted.name(), about.name.as_bytes()))
-            && can_see(view, finder, who)
+        let name = world.name_of(who);
+        name.is_some_and(|name| is_named(wanted.name(), name)) && can_see(view, finder, who)
     };
     match among {
         People::Here if wanted.is_oneself() => world.character(finder).map(|_| finder),

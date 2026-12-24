@@ -12,15 +12,63 @@ use game::world::code::Code;
 use game::world::flags::AffectFlags;
 use game::world::live::{self, Item, Kind, Newcomer, World};
 use game::world::making::{self, Rolled};
-use game::world::number::{ItemNumber, PerDirection};
+use game::world::number::{ItemNumber, PerDirection, RoomNumber};
 use game::world::template::{
-    Action, Constant, Definitions, Extra, Files, OldProgram, Room, Script, Shop, Table, Target,
-    Trigger, Zone,
+    self, Action, Constant, Definitions, Extra, Files, OldProgram, Room, Script, Shop, Table,
+    Target, Trigger, Zone,
 };
 use game::world::text::Text;
 
 /// The time in tests that need one, and in `drive/world.c`.
 pub const NOW: UnixTime = UnixTime(1_750_000_000);
+
+/// The rooms of [`small`] that a test uses have the numbers from here on.
+const FIRST_ROOM: usize = 3001;
+
+/// The room that a test counts as this one.
+pub(crate) fn room_number(room: usize) -> RoomNumber {
+    RoomNumber((FIRST_ROOM + room) as i64)
+}
+
+/// The entry of a kind of monster with this number, as the file has it.
+pub(crate) fn body(number: u32) -> String {
+    format!(
+        "#{number}\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
+    )
+}
+
+/// A world to try things in: rooms enough for a test, two more in two other zones, one kind of item,
+/// and these kinds of monsters, as their file has them. One more is behind them that no test uses,
+/// because no server starts without any.
+pub(crate) fn small(monsters: &str) -> Definitions {
+    let unused = body(9_999);
+    let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
+    let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..FIRST_ROOM + 12);
+    let rooms: String = rooms.map(room).collect();
+    let mut files = Files::default();
+    for (name, text) in [
+        (
+            "tinyworld.zon",
+            "#1\nTown~\n999 30 2\nS\n#2\nWood~\n1999 30 2\nS\n#3\nField~\n9999 30 2\nS\n$~\n",
+        ),
+        ("tinyworld.wld", &format!("{rooms}$~\n")),
+        ("tinyworld.mob", &format!("{monsters}{unused}$~\n")),
+        (
+            "tinyworld.obj",
+            "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n$~\n",
+        ),
+        ("tinyworld.shp", "$~\n"),
+        ("mobprogs/mobprog.ini", "1 none"),
+        ("progs/mobprog.ini", ""),
+        ("progs/objprog.ini", ""),
+        ("progs/roomprog.ini", ""),
+        ("progs/zoneprog.ini", ""),
+    ] {
+        files.insert(name, text.into());
+    }
+    let loaded = template::load(&files).unwrap_or_else(|e| panic!("{e}"));
+    loaded.definitions
+}
 
 /// The names of the world's files in `lib`, and of no other.
 pub fn names(lib: &Path) -> Vec<String> {
@@ -517,15 +565,16 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
             lines.kind = kind;
             match rolled {
                 Some(rolled) => {
-                    let made = making::monster(monster, rolled, NOW, &mut random);
-                    describe_monster(lines, &made, ClassSet::default(), place);
+                    let (named, made) = making::monster(monster, rolled, NOW, &mut random);
+                    let name = named.name.as_bytes();
+                    describe_monster(lines, name, &made, ClassSet::default(), place);
                 }
                 None => {
                     let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
                     let classes = world.classes_of(made).unwrap();
                     let made = world.character(made).unwrap();
                     assert_eq!(made.kind(), Kind::Monster(monster.number));
-                    describe_monster(lines, &made.clone().into(), classes.set, place);
+                    describe_monster(lines, made.name(), &made.clone().into(), classes.set, place);
                 }
             }
         }
@@ -557,13 +606,19 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
 }
 
 /// `place` is the one in the server's table.
-fn describe_monster(lines: &mut Lines, mob: &Newcomer, classes: ClassSet, place: usize) {
+fn describe_monster(
+    lines: &mut Lines,
+    name: &[u8],
+    mob: &Newcomer,
+    classes: ClassSet,
+    place: usize,
+) {
     // It has just come, so nothing else changes them.
     let own = mob.causes.own();
     let own_flags = mob.own_flags();
     let (about, traits) = (&mob.about, &mob.traits);
     let (life, energy) = (mob.life, mob.energy);
-    lines.text("player.name", &about.name);
+    lines.put("player.name", readable(name));
     lines.text("player.short_descr", &about.short_description);
     lines.text("player.long_descr", &about.long_description);
     lines.text("player.description", &about.description);
