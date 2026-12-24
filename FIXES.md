@@ -57,6 +57,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | When you looked at somebody on a horse, you read your own name for that of the horse: Ben read "Ann is mounted on Ben." It was the same for the rider when you looked at the horse, and `score` said that you ride on yourself. | You read who rides on what. | [0127](compat/0127-who-rides-whom.patch) |
 | `open the chest` said "I see no chest here", and `look at the chest` and `look in the chest` found nothing: the server looked for something that is called "the". So did a space at the end, and `in`, `on` and `at`. One of two receptionists is called "the": `noshout the bob` silenced them. | "the", "in", "on" and "at" are passed over, and spaces do not matter. | [0152](compat/0152-small-words-around-a-name.patch) |
 | `look in bag` and `examine bag` said "(carried)" also of a bag that lies on the floor. | They say "(here)". | [0153](compat/0153-where-a-thing-was-found.patch) |
+| A monster killed somebody, and its program for that took it out of the game. If a piece of the body was left, once in ten deaths, the room read that the dead had torn it from themselves: `Anna disembowels Anna!` | Nobody is said to do it. The piece lies there. | [0177](compat/0177-who-tears-off-a-piece.patch) |
 
 ## Characters and items that could be lost
 

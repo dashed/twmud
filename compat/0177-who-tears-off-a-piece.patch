@@ -1,0 +1,61 @@
+Say of nobody that they tore themselves apart
+
+When a monster kills somebody, its program for that may take it out of the
+game: it purges itself, or it was only there for that one fight. The rest of
+what follows a death was then done as if the dead had killed themselves,
+which patch 0144 chose so that nothing was given to somebody who had left.
+Once in ten deaths a piece of the body is left, and the room read that the
+dead had torn it from themselves.
+
+The killer is still the one who did it now, and gets nothing: no loot, and no
+point for a kill. Who tears off the piece is not said, as nobody is there to
+be seen, and the piece lies there as before.
+
+The other line is a comment, about the end of extract_char: what stands after
+has_left is about whoever leaves alone, and gives them nothing, so nothing of
+it is refused for being about somebody who has left.
+
+diff --git a/src/fight.c b/src/fight.c
+index 7b76761..9a68170 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -602,8 +602,10 @@ void make_fun_body_pieces(struct char_data *ch, struct char_data *killer)
+   GET_OBJ_WEAR(piece) = ITEM_TAKE;
+   }
+  /*  and lets see how it got here in the first place neh? */
+-  act(parts[i].actout,FALSE,killer,0,ch,TO_ROOM);
+-  act(parts[i].actkil,FALSE,killer,0,ch,TO_CHAR);
++  if (!killer->gone) {	/* or nobody sees who does it */
++    act(parts[i].actout,FALSE,killer,0,ch,TO_ROOM);
++    act(parts[i].actkil,FALSE,killer,0,ch,TO_CHAR);
++  }
+ 
+ /* setup the rest of the stats any object needs */
+   piece->item_number = NOTHING;
+@@ -2535,10 +2537,8 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+     /* what if a program took one of them out of the game */
+     if (victim->gone)
+       return(TRUE);
+-    if (ch->gone) {
+-      ch = victim;
+-      loot = ispkill = FALSE;
+-    }
++    if (ch->gone)
++      loot = ispkill = FALSE;	/* it was still they, but they get nothing */
+     act("$n is dead! $CGR.I.P.$CN", TRUE, victim, 0, 0, TO_ROOM);
+ 
+ 
+diff --git a/src/handler.c b/src/handler.c
+index e8c1292..c8daaf3 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -1125,7 +1125,8 @@ void extract_char(struct char_data *ch)
+     }
+     END_AITER(iter);
+ 	   
+-    /* pull the char from the list */
++    /* pull the char from the list. All below is about them alone, and is
++       still done for one who has left: no refusal of is_gone is on its way */
+     has_left(ch);
+     
+     GET_AC(ch) = 200;

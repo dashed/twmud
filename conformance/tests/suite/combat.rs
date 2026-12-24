@@ -10,7 +10,7 @@ use conformance::combat::number::{
     ACT_ISNPC, ITEM_ARMOR, ITEM_NODROP, ITEM_TRASH, ITEM_WEAPON, MAX_WEAR, TYPE_HIT, WEAR_BODY,
     WEAR_HEAD,
 };
-use conformance::combat::{Answer, Event, Server};
+use conformance::combat::{Answer, Event, Server, Who};
 use conformance::compile::{Build, driver};
 
 /// Memory that is not the server's own any more ends it.
@@ -167,6 +167,59 @@ fn a_killer_does_not_get_what_is_cursed() {
     assert_eq!((cursed.by, cursed.on, cursed.room), (None, None, None));
     let corpse = killed.thing(cursed.within.expect("a corpse"));
     assert!(corpse.items.contains(&1) && !corpse.items.contains(&0));
+}
+
+// ---- What patch 0177 mended ----------------------------------------------------------------
+
+/// Who does something to whom.
+type Act = (Option<Who>, Option<Who>);
+
+/// A monster, 0, kills another, 1, and tears a piece off: who does what to whom after the death,
+/// and how many things lie there then. If `leaves`, the program of 0 for this ends 0.
+fn kill_and_tear_off(leaves: bool) -> (Vec<Act>, usize) {
+    let play = |set: &[String]| {
+        let mut server = Server::new(program());
+        server.set("room 0 0");
+        for who in 0..2 {
+            server.set("character 0");
+            server.set(format_args!("be {who} body {ACT_ISNPC}"));
+        }
+        server.set("be 1 hit 1");
+        set.iter().for_each(|request| server.set(request));
+        server.does(format_args!("damage 0 1 60 {TYPE_HIT}"))
+    };
+    let is = |event: &Event, name: &str| matches!(event, Event::Part(part, _) if part == name);
+    let usual = play(&[]).events;
+    let program = usual.iter().position(|event| is(event, "kill2")).unwrap();
+    let mut drawn = usual.iter().filter_map(|event| match event {
+        Event::Drew(_, bounds, _) => Some(*bounds),
+        _ => None,
+    });
+    // 19 and 20 are for a piece, and 0 is the first of them.
+    let before = drawn.position(|bounds| bounds == [1, 20]).unwrap();
+    let mut set = vec![format!("choices {} 19 0", "0 ".repeat(before))];
+    if leaves {
+        set.push(format!("then {program} gone 0"));
+    }
+    let killed = play(&set);
+    let after = killed.events.iter().skip_while(|event| !is(event, "kill2"));
+    let acts = after.filter_map(|event| match event {
+        Event::Act { actor, other, .. } => Some((*actor, *other)),
+        _ => None,
+    });
+    (acts.collect(), killed.seen.rooms[0].items.len())
+}
+
+#[test]
+fn a_killer_who_has_left_is_not_taken_for_the_dead() {
+    let (dies, cries) = ((Some(1), None), (Some(1), None));
+    let tears = (Some(0), Some(1));
+    // A piece and the corpse.
+    assert_eq!(
+        kill_and_tear_off(false),
+        (vec![dies, tears, tears, cries], 2)
+    );
+    assert_eq!(kill_and_tear_off(true), (vec![dies, cries], 2));
 }
 
 // ---- What patch 0124 mended ----------------------------------------------------------------
