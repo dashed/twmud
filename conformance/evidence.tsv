@@ -183,7 +183,7 @@ deaths	model	spec/death.spock	original_typed_ahead	invariant(Deaths::marks_only_
 deaths	model	spec/death.spock	original_trap	invariant(Deaths::marks_only_deaths)	any
 deaths	live	gmcp	a_death_is_told_with_its_room	ok	any
 deaths	live	page.test.mjs	a death marks the room that the game names	ok	any
-auction	live	suite	auction::who_bids_as_an_orc_and_dies_gets_the_item	ok	any
+auction	live	suite	auction::who_trades_as_an_orc_and_dies_gets_their_due	ok	any
 auction	live	suite	auction::a_bid_comes_back_to_the_shape_that_plays	ok	any
 auction	live	suite	auction::a_bid_comes_back_when_the_seller_is_gone	ok	any
 auction	live	suite	auction::an_auction_ends_with_the_line_or_the_life_of_a_bidder	ok	any

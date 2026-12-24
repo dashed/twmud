@@ -143,14 +143,17 @@ fn change_shape(client: &mut Client) {
 }
 
 #[test]
-fn who_bids_as_an_orc_and_dies_gets_the_item() {
-    let world = world("orcdies");
+fn who_trades_as_an_orc_and_dies_gets_their_due() {
+    let world = world("orcsdie");
     let mut house = House::open(&world);
     let [mut seller, mut buyer] = [SELLER, BUYER].map(|name| house.player(name));
+    change_shape(&mut seller);
     change_shape(&mut buyer);
     house.sale(&mut seller, &mut buyer);
-    house.god.send(format!("kill {BUYER}"));
-    buyer.expect("Pick one: ");
+    for (name, dead) in [(SELLER, &mut seller), (BUYER, &mut buyer)] {
+        house.god.send(format!("kill {name}"));
+        dead.expect("Pick one: ");
+    }
     the_clock_brings(&mut house.god, "Auction Concluded.");
     let ends = house.close(&[SELLER, BUYER]);
     assert_eq!(ends, [(600, 0), (0, 1)], "gold and items");
