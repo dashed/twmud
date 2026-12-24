@@ -12,7 +12,8 @@ struct Row<'a> {
     capability: &'a str,
     /// On the C++ server, and on the Rust one.
     now: [Option<u8>; 2],
-    goal: u8,
+    /// Whether the Rust server is at the goal, and not in part only.
+    reached: bool,
     order: &'a str,
 }
 
@@ -46,7 +47,7 @@ fn rows(text: &str) -> Vec<Row<'_>> {
         id,
         capability: capability.trim_matches('`'),
         now: [level(cpp), level(rust)],
-        goal: level(goal).unwrap(),
+        reached: level(rust) >= level(goal) && !rust.ends_with(" part"),
         order,
     };
     lines(text).into_iter().map(row).collect()
@@ -111,7 +112,7 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
             continue;
         };
         let ran = there.contains(&Kind::Trace) || there.contains(&Kind::Live);
-        let [cpp, rust] = row.now;
+        let [cpp, _] = row.now;
         if cpp.is_some_and(|level| level > 3) {
             say("nothing proves C++ code");
         }
@@ -127,8 +128,7 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
                 _ => {}
             }
         }
-        let reached = rust.is_some_and(|level| level >= row.goal);
-        if reached != (row.order == "done") {
+        if row.reached != (row.order == "done") {
             say("is done when its goal is reached, and not before");
         }
     }
@@ -163,23 +163,23 @@ fn a_claim_too_many_is_noticed() {
         assert_eq!(text.matches(from).count(), 1, "{from}");
         problems(&text.replacen(from, to, 1), &evidence)
     };
-    let places = "| `places` | L3 | L3 | L5 | 1 |";
+    let position = "| `position` | L3 part | - | L5 | 3 |";
     for (from, to, expected) in [
         (
-            places,
-            "| `places` | L3 | L4 | L5 | 1 |",
-            "A3: nothing shows what does not compile",
+            position,
+            "| `position` | L3 part | L4 | L5 | 3 |",
+            "A6: nothing shows what does not compile",
+        ),
+        // There are proofs under this name, but none about who dies.
+        (
+            position,
+            "| `position` | L3 part | L5 | L5 | done |",
+            "A6: 0 lines say what carries it",
         ),
         (
-            places,
-            "| `places` | L3 | L5 | L5 | done |",
-            "A3: 0 lines say what carries it",
-        ),
-        // There are proofs under this name, but none about handles.
-        (
-            "| `world` | - | L3 | L5 | 1 |",
-            "| `world` | - | L5 | L5 | done |",
-            "A4: 0 lines say what carries it",
+            "| `world` | - | L5 part | L5 | 1 |",
+            "| `world` | - | L5 part | L5 | done |",
+            "A4: is done when its goal is reached, and not before",
         ),
         (
             "| B6 | `game::commands::actor::proofs::who_may_use_a_command` |",
@@ -197,19 +197,19 @@ fn a_claim_too_many_is_noticed() {
             "B4: nothing is ok",
         ),
         (
-            places,
-            "| `places` | L5 | L3 | L5 | 1 |",
-            "A3: nothing proves C++ code",
+            position,
+            "| `position` | L5 | - | L5 | 3 |",
+            "A6: nothing proves C++ code",
         ),
         (
-            places,
-            "| `nothing` | L3 | L3 | L5 | 1 |",
-            "A3: its capability has no evidence",
+            position,
+            "| `nothing` | L3 part | - | L5 | 3 |",
+            "A6: its capability has no evidence",
         ),
         (
-            places,
-            "| `places` | L3 | L3 | L5 | done |",
-            "A3: is done when its goal is reached, and not before",
+            position,
+            "| `position` | L3 part | L3 | L5 | done |",
+            "A6: is done when its goal is reached, and not before",
         ),
         ("### A3 ", "### ", "A3: has no text"),
         ("| A4 | A handle", "| A3 | A handle", "A3: is there twice"),

@@ -98,7 +98,7 @@ static struct char_data *new_player(const char *name)
     ch->desc->character = ch;
     ch->desc->connected = CON_PLYNG;
     connected++;
-    array_insert(&character_list, ch);
+    has_come(ch);
     char_to_room(ch, ROOM);
     return ch;
 }
@@ -236,12 +236,11 @@ static void steps(void)
             if (it->kind == 'i') ((struct obj_data *)it->there)->gone = FALSE;
             else ((struct char_data *)it->there)->gone = FALSE;
         } else if (!strcmp(what, "enter")) {
-            /* as do_enter_game in interpreter.c does it, but for the save */
+            /* as enter_game in interpreter.c does it, but for the save */
             struct char_data *ch = (struct char_data *)it->there;
-            ch->gone = ch->gone_told = FALSE;
             ch->desc->connected = CON_PLYNG;
             connected++;
-            array_insert(&character_list, ch);
+            has_come(ch);
             char_to_room(ch, ROOM);
         } else {
             fprintf(stderr, "gone: %s?\n", what);

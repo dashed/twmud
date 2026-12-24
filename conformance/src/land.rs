@@ -62,7 +62,8 @@ pub struct Thing {
     pub name: Text,
 }
 
-fn or_none(number: Option<usize>) -> i64 {
+/// As a driver has it.
+pub(crate) fn or_none(number: Option<usize>) -> i64 {
     number.map_or(-1, |number| number as i64)
 }
 
@@ -220,6 +221,11 @@ impl<'a> Ours<'a> {
         self.characters.iter().position(|id| *id == who).unwrap()
     }
 
+    /// What was asked of them.
+    pub fn about(&self, who: CharacterId) -> &Character {
+        &self.land.characters[self.number(who)]
+    }
+
     pub fn item_number(&self, item: ItemId) -> usize {
         self.items.iter().position(|id| *id == item).unwrap()
     }
@@ -231,7 +237,7 @@ impl View for Ours<'_> {
     }
 
     fn rank(&self, who: CharacterId) -> Rank {
-        let who = &self.land.characters[self.number(who)];
+        let who = self.about(who);
         Rank {
             trust: who.trust as i32,
             sees_everybody: who.all_seeing,

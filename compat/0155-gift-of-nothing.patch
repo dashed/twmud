@@ -1,0 +1,61 @@
+Let nobody end the server with a gift of nothing.
+
+"give 0 coins beggar" ended the server for everybody, and nobody was saved.
+The beggar, the city guards, the janitor and some others have a program for
+whoever gives them gold. Before it runs, the server makes a pile of as many
+coins as were given, and it ended itself when it was to make one of none.
+Any mortal could do that, without a coin of their own.
+
+Whoever gives 0 coins now reads "Ok." and nothing else happens, as with
+"drop 0 coins". And a pile of no coins is not made, but no longer the end of
+the server: the log says so, and the program does not run.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -871,6 +871,12 @@
+ 	    return;
+ 	}
+ 
++	if(amount==0)
++	{
++	    send_to_char("Ok.\n\r",ch);
++	    return;
++	}
++
+ 	    MOBTrigger = FALSE;
+         if (IS_SET(vict->specials.mob_act, ACT_LIQUID)) {
+           send_to_char("You can't give anything to that.\n\r", ch);
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -801,6 +801,7 @@
+     has_left(obj);
+ }
+ 
++/* NULL if that is not at least one coin. */
+ struct obj_data *create_money( int amount )
+ {
+     struct obj_data *obj;
+@@ -809,7 +810,7 @@
+   
+     if(amount<=0) {
+ 	log_msg("ERROR: Try to create negative money.");
+-	exit(1);
++	return(NULL);
+     }
+   
+     obj = create_object();
+diff --git a/src/mobprog.c b/src/mobprog.c
+--- a/src/mobprog.c
++++ b/src/mobprog.c
+@@ -2081,7 +2081,8 @@
+   if ( IS_NPC( mob )
+       && ( mob_index[mob->nr].progtypes & BRIBE_PROG ) )
+     {
+-      obj = create_money(amount);
++      if ( !( obj = create_money(amount) ) )
++	return;
+       obj_to_char( obj, mob );
+       GET_GOLD(mob) -= amount;
+ 

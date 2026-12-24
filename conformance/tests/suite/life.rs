@@ -1,0 +1,300 @@
+//! Who lives and who dies, and what a death leaves: the server's own functions (`drive/combat.c`)
+//! and the `World` of `game` do the same, and what spec/life.spock says.
+
+use rules::position::Position;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use conformance::combat::Server;
+use conformance::combat::number::MAX_WEAR;
+use conformance::compile::{Build, driver};
+use conformance::life::{
+    Body, Comes, Cpp, HEALTHY, Next, Outcome, Rust, STANDING, Seen, Step, Whose,
+};
+use ephyra::Source;
+use ephyra::prelude::*;
+
+use crate::{reaches, spock_test};
+
+fn program() -> &'static PathBuf {
+    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+    PROGRAM.get_or_init(|| driver("combat", Build::Normal))
+}
+
+/// Spock has people hurt, healed, killed and buried in the C++ server and in Rust, and compares who
+/// is there and who has what with the model after each step.
+#[test]
+fn both_do_what_the_spec_says() {
+    let driver = concat!("life-driver=", env!("CARGO_BIN_EXE_life-driver"));
+    let results = spock_test("spec/life.spock", |spock| {
+        spock.args(["--entry-bin", driver]).env("COMBAT", program());
+    });
+    let expected = [
+        ("corpses_cpp", "ok"),
+        ("corpses_rust", "ok"),
+        ("arena_cpp", "ok"),
+        ("arena_rust", "ok"),
+        ("lives_rust", "ok"),
+        ("lives_too_long", "diverges"),
+    ];
+    assert_eq!(results, expected.map(|(n, r)| (n.to_owned(), r.to_owned())));
+}
+
+/// What somebody does or suffers, and to which of those who live: see [`meant`].
+type Choice = (u8, u8, u8);
+
+/// From this kind on, a choice is an hour for all: up to how many hit points is the last number.
+const HOUR: u8 = 19;
+/// Each outcome comes up in 8% of the histories or more, so that 200 of them reach it.
+const KINDS: u8 = 22;
+
+const DIED: &str = "somebody died of a wound";
+const KILLED: &str = "somebody died, and not of a wound";
+const DOWN: &str = "somebody was hurt who lay there";
+const HEALED: &str = "somebody was healed who lay there";
+const LEFT: &str = "somebody left";
+const AS_MADE: &str = "somebody lay there without a wound, and was hurt";
+const PARALYSED: &str = "somebody had hit points again, and could not get up";
+const RESTED: &str = "an hour got somebody up";
+const CUT: &str = "an hour took hit points from somebody";
+const CURED_DOWN: &str = "a cure took what somebody had above their most";
+const BOTH: &str = "a corpse with things that were worn, and things that were carried";
+const OUTCOMES: [&str; 11] = [
+    DIED, KILLED, DOWN, HEALED, LEFT, AS_MADE, PARALYSED, RESTED, CUT, CURED_DOWN, BOTH,
+];
+
+/// In which somebody comes. Files have monsters in all of these: "An aunt" lies there mortally
+/// wounded with 4,300 hit points, and the last of them is no position.
+const POSITIONS: [i8; 7] = [STANDING.position, 1, 2, 3, 5, 9, 10];
+
+/// The step that a choice means now. None if there is nobody for it, or if the C++ server has no
+/// meaning for it.
+fn meant(now: &Seen, worn: &[(usize, usize)], (kind, who, more): Choice) -> Option<Step> {
+    let there: Vec<usize> = (0..now.people.len())
+        .filter(|who| now.people[*who].is_some())
+        .collect();
+    if kind < 2 {
+        return Some(Step::Come(Comes {
+            position: POSITIONS[usize::from(more) % POSITIONS.len()],
+            paralysed: who % 4 == 3,
+        }));
+    }
+    let who = *there.get(usize::from(who) % there.len().max(1))?;
+    let more = usize::from(more);
+    Some(match kind {
+        2..=8 => {
+            let slot = more % (2 * MAX_WEAR as usize);
+            let free = slot < MAX_WEAR as usize && !worn.contains(&(who, slot));
+            Step::Give(who, free.then_some(slot))
+        }
+        9..=12 => Step::Hurt(who, i32::try_from(more % 18).unwrap()),
+        13..=15 => Step::Heal(who),
+        16 => Step::End(who),
+        _ => {
+            let has = |thing: &Option<Whose>| *thing == Some(Whose::With(who));
+            if now.things.iter().any(has) {
+                return None;
+            }
+            Step::Leave(who)
+        }
+    })
+}
+
+/// Hit points, positions, who dies of what, and the order of all that lies in a corpse.
+#[test]
+fn people_live_and_die_as_in_the_server() {
+    let mut last = None;
+    let histories = |g: &mut Source| -> Vec<Choice> {
+        let steps = g.int(1..=50);
+        let any = |g: &mut Source| g.int(0..=u8::MAX);
+        let then: Vec<_> = (0..steps)
+            .map(|_| (g.int(0..KINDS), any(g), any(g)))
+            .collect();
+        [vec![(0, 0, 0)], then].concat()
+    };
+    reaches(&OUTCOMES, 200, histories, |choices| {
+        // One that ended is not asked again.
+        let server = last.take().unwrap_or_else(|| Server::new(program()));
+        let mut theirs = Cpp::new(server, Next::Corpse);
+        let mut ours = Rust::new(Next::Corpse);
+        let mut worn = Vec::new();
+        let mut reached = BTreeSet::new();
+        for choice in choices {
+            let now = ours.seen();
+            if let (HOUR.., luck, most) = choice {
+                let most = i32::from(most % 12);
+                ours.hour(most, &theirs.hour(most, luck));
+                let then = ours.seen();
+                assert_eq!(theirs.seen(), then, "an hour of {now:?}, up to {most}");
+                reached.extend(came_of_hour(&now, &then));
+                continue;
+            }
+            let Some(step) = meant(&now, &worn, choice) else {
+                continue;
+            };
+            if let Step::Give(who, Some(slot)) = step {
+                worn.push((who, slot));
+            }
+            let outcome = ours.step(step);
+            assert_eq!(theirs.step(step), outcome, "{step:?} of {now:?}");
+            let then = ours.seen();
+            assert_eq!(theirs.seen(), then, "{step:?} of {now:?}");
+            reached.extend(came_of(&now, step, outcome));
+            let lies = |body: &Body| body.hit_points > 0 && body.position == 3;
+            let is_healed =
+                matches!(step, Step::Heal(who) if then.people[who].as_ref().is_some_and(lies));
+            reached.extend(is_healed.then_some(PARALYSED));
+            let hit_points = |of: &Seen, who: usize| of.people[who].map(|body| body.hit_points);
+            let is_cut =
+                matches!(step, Step::Heal(who) if hit_points(&then, who) < hit_points(&now, who));
+            reached.extend(is_cut.then_some(CURED_DOWN));
+            if then.corpses.len() > now.corpses.len() {
+                let (who, inside) = then.corpses.last().unwrap();
+                let worn = worn.iter().filter(|(other, _)| other == who).count();
+                reached.extend((0 < worn && worn < inside.len()).then_some(BOTH));
+            }
+        }
+        for outcome in OUTCOMES {
+            cover(reached.contains(outcome), outcome);
+        }
+        last = Some(theirs.server());
+    });
+}
+
+/// Whoever dies in the arena is up again, with one hit point, whatever they died of and however they
+/// lay there.
+#[test]
+fn the_arena_gives_back_one_hit_point() {
+    let mut theirs = Cpp::new(Server::new(program()), Next::Arena);
+    let mut ours = Rust::new(Next::Arena);
+    let ends: [fn(usize) -> Step; 3] = [
+        |who| Step::Hurt(who, 16),
+        |who| Step::Hurt(who, 1_000),
+        Step::End,
+    ];
+    let mut who = 0;
+    for position in POSITIONS {
+        for end in ends {
+            let paralysed = false;
+            for step in [
+                Step::Come(Comes {
+                    position,
+                    paralysed,
+                }),
+                end(who),
+            ] {
+                assert_eq!(theirs.step(step), ours.step(step), "{step:?}, {position}");
+            }
+            let up = Some(Body {
+                hit_points: 1,
+                position: STANDING.position.into(),
+            });
+            assert_eq!(theirs.seen().people[who], up, "{position}");
+            assert_eq!(ours.seen().people[who], up, "{position}");
+            who += 1;
+        }
+    }
+}
+
+/// Items take 300 hit points from the most that somebody can have, and more. A cure cuts to the most,
+/// but kills nobody and wounds nobody: whoever had a hit point has one afterwards.
+#[test]
+fn a_cure_wounds_nobody() {
+    let mut theirs = Cpp::new(Server::new(program()), Next::Corpse);
+    let mut ours = Rust::new(Next::Corpse);
+    for (who, (most, wound)) in [-666, -300, -11, -10, -1, 0, 1, 2, 4, 5, 6]
+        .into_iter()
+        .flat_map(|most| (0..=15).map(move |wound| (most, wound)))
+        .enumerate()
+    {
+        for step in [Step::Come(STANDING), Step::Hurt(who, wound)] {
+            assert_eq!(theirs.step(step), ours.step(step));
+        }
+        let before = ours.seen().people[who].expect("nobody dies of 15");
+        theirs.cure(who, most);
+        ours.cure(who, most);
+        let after = theirs.seen().people[who].expect("nobody is taken away");
+        assert_eq!(
+            Some(after),
+            ours.seen().people[who],
+            "{before:?}, up to {most}"
+        );
+        assert!(
+            after.hit_points >= before.hit_points.min(1),
+            "{before:?}, up to {most}"
+        );
+        assert_eq!(theirs.step(Step::Leave(who)), ours.step(Step::Leave(who)));
+    }
+}
+
+/// Wounds decide who is down, and nobody gets up from that by wanting to.
+#[test]
+fn nobody_stands_up_from_their_wounds() {
+    const DOWN: [Position; 4] = [
+        Position::Dead,
+        Position::MortallyWounded,
+        Position::Incapacitated,
+        Position::Stunned,
+    ];
+    const UP: [Position; 6] = [
+        Position::Sleeping,
+        Position::Resting,
+        Position::Sitting,
+        Position::Fighting,
+        Position::Standing,
+        Position::Mounted,
+    ];
+    let mut world = Rust::new(Next::Later);
+    world.step(Step::Come(STANDING));
+    for position in UP {
+        assert!(world.takes(0, position));
+        assert_eq!(world.position(0), Some(position));
+    }
+    for position in DOWN {
+        assert!(!world.takes(0, position), "{position:?} without a wound");
+        assert_eq!(world.position(0), Some(Position::Mounted));
+    }
+    // 0 hit points, then -4, -8 and -12.
+    for (by, down) in [HEALTHY, 4, 4, 4].into_iter().zip(DOWN.into_iter().rev()) {
+        world.step(Step::Hurt(0, by));
+        for position in UP.into_iter().chain(DOWN) {
+            assert!(!world.takes(0, position), "{position:?} of who is {down:?}");
+            assert_eq!(world.position(0), Some(down));
+        }
+    }
+    world.step(Step::Bury(0));
+    assert!(!world.takes(0, Position::Standing), "who is gone");
+}
+
+fn came_of(now: &Seen, step: Step, outcome: Outcome) -> Option<&'static str> {
+    let was_down = |who: usize| now.people[who].is_some_and(|body| body.hit_points < 1);
+    let lies = |who: usize| now.people[who].is_some_and(|body| body.position < 4);
+    match step {
+        Step::Hurt(..) if outcome == (Outcome::Done { paid: 1 }) => Some(DIED),
+        Step::Hurt(who, by) if by > 0 && was_down(who) => Some(DOWN),
+        Step::Hurt(who, _) if lies(who) => Some(AS_MADE),
+        Step::Heal(who) if was_down(who) => Some(HEALED),
+        Step::End(_) => Some(KILLED),
+        Step::Leave(_) => Some(LEFT),
+        _ => None,
+    }
+}
+
+fn came_of_hour(now: &Seen, then: &Seen) -> Vec<&'static str> {
+    let both = now
+        .people
+        .iter()
+        .flatten()
+        .zip(then.people.iter().flatten());
+    let of = |(now, then): (&Body, &Body)| {
+        if then.hit_points < now.hit_points {
+            Some(CUT)
+        } else if now.position < then.position {
+            Some(RESTED)
+        } else {
+            None
+        }
+    };
+    both.filter_map(of).collect()
+}

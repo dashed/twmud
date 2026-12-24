@@ -20,11 +20,15 @@ in handler.c). From then on two rules hold.
 
 Who is gone is in nothing. The few functions that put somebody into a room, a
 fight, a group, an effect or a list of those who are hated, or an item into a
-room, an inventory, another item or on a body, do nothing for them. An item for
-somebody who is gone goes with them. No blow or damage comes from them or
+room, an inventory, another item or on a body, do nothing for them. No blow or damage comes from them or
 reaches them, they do no command, and they die no second time. extract_char and
 extract_obj do nothing for them either: before, somebody was counted down and
 freed twice.
+
+An item for somebody who is gone goes with them (nobody_gets). It was lost
+before, too: whoever comes back from the menu is read from their save again.
+The auction and the post do not come here for a player at the menu, for they
+put the item into that save.
 
 All these ask is_gone, which says in the log what would have become of them,
 once for each who has left. Their memory is still good, so the sanitizers see
@@ -51,11 +55,15 @@ The pulse is over at the end of each round of the main loop, when all are done
 who wrote something, move, fight or have a timer. A shutdown and a reboot let
 the round come to its end, and so does a signal: the loop looks for them only
 at its top. Nothing leaves the round in the middle but a failed select(), before
-anybody has done anything. So those who wait are at most all who left in one
-round: with "purge room" for all rooms, the whole world.
+anybody has done anything. So those who wait are at most everybody who is in the
+game.
 
-A player who enters the game again is not gone any more, before their items are
-loaded.
+Nobody who is in the game is gone. All come into it by has_come, the only one
+that adds to the list of characters, as has_left is the only one that takes out
+of it: a monster, a player from the menu, and one whom a god loads. A player who
+is in another shape, or whose link is lost, has never left. A resurrection
+changes the save of a player at the menu, in a copy of its own. The loop over
+followers of patch 0142 asks for the mark now, and not the whole list.
 
 A shot that a monster survives is remembered for its revenge (patch 0122), and
 the function that does that leaves out who is gone, too. No way leads there
@@ -117,6 +125,61 @@ index 4a52104..6a3cc5b 100755
    amnt = SkipImmortals(v, amnt);
    if (amnt == -1) {
      return;
+diff --git a/src/act.move.c b/src/act.move.c
+index a155189..67c4f94 100755
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -414,28 +414,18 @@ int RawMove(struct char_data *ch, int dir)
+ 
+ 
+ 
+-/* Whether a program has left `ch` in the game, and in a room. */
+-static int still_here(struct char_data *ch)
+-{
+-  int i;
+-
+-  for (i = character_list.first; i < character_list.last; i++)
+-    if (character_list.elements[i] == ch)
+-      return ch->in_room != NOWHERE;
+-  return FALSE;
+-}
+ 
+ /* The programs for somebody who has come into a room: their own, and those of whoever greets them.
+    Any of them can end `ch`. */
+ static void Arrive(struct char_data *ch)
+ {
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_entry_trigger(ch);
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_entry_trigger2(ch);
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_greet_trigger(ch);
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_greet_trigger2(ch);
+ }
+ 
+@@ -486,7 +476,7 @@ static void MoveFollowers(struct char_data *ch, int dir, struct leaders *led)
+ 		all[count++] = k->follower;
+ 	    /* A room that kills, or a trap, can also end the leader, those who have come, and those
+ 	       whose turn is still to come. */
+-	    for(next = 0; next < count && still_here(ch); next++) {
++	    for(next = 0; next < count && !ch->gone; next++) {
+ 		for(k = ch->followers; k && k->follower != all[next]; k = k->next)
+ 		    ;
+ 		if(!k)
+@@ -510,7 +500,7 @@ static void MoveFollowers(struct char_data *ch, int dir, struct leaders *led)
+ 	    }
+ 	    /* One of each kind is told of, so it has to be one who is still here. */
+ 	    for(next = 0; next < came; next++) {
+-		if (still_here(all[next]) &&
++		if (!all[next]->gone &&
+ 		    !AddToCharHeap(heap_ptr, &heap_top, heap_tot, all[next]))
+ 		{
+ 		    DisplayOneMove(all[next], dir, was_in);
 diff --git a/src/act.obj1.c b/src/act.obj1.c
 index c1e0dd2..d66f099 100755
 --- a/src/act.obj1.c
@@ -218,6 +281,19 @@ index 8940f53..347233a 100755
  	    keyword = -2;
  	    if (CAN_SEE_OBJ(ch, obj_object))
  	    {
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 55fca4c..bcdd8d9 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4266,7 +4266,7 @@ void do_make(struct char_data *ch, char *argument, int cmd)
+ 	    return;
+ 	}
+ 
+-	array_insert(&character_list, victim);
++	has_come(victim);
+ 
+ 	char_to_room(victim, ch->in_room);
+ 
 diff --git a/src/comm.c b/src/comm.c
 index 3920bf7..f909380 100755
 --- a/src/comm.c
@@ -276,6 +352,19 @@ index 3920bf7..f909380 100755
      for (player = real_roomp(room)->people; player; player = player->next_in_room)
        if (player != ch1 && player != ch2 && player->desc && !IS_WRITING(player))
  	send_to_char_formatted(messg, player);
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+index b3e0416..b543568 100755
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -124,7 +124,7 @@ struct char_data* make_mobile(int nr, int type)
+ 						 buf);
+ 	}
+ 
+-	array_insert(&character_list, mob);
++	has_come(mob);
+ 
+ 	mob_index[rl].number++;
+ 
 diff --git a/src/db.object.c b/src/db.object.c
 index c080544..834fd2b 100755
 --- a/src/db.object.c
@@ -441,7 +530,7 @@ index efc5157..119f96b 100755
    if (rp && rp->room_flags&PEACEFUL) {
      sprintf(buf, "hit() called in PEACEFUL room [%ld]", ch->in_room);
 diff --git a/src/handler.c b/src/handler.c
-index 5d1fa96..9554748 100755
+index 5d1fa96..303c9d6 100755
 --- a/src/handler.c
 +++ b/src/handler.c
 @@ -28,6 +28,9 @@
@@ -474,7 +563,7 @@ index 5d1fa96..9554748 100755
    assert(pos>=0 && pos<MAX_WEAR);
    assert(!(ch->equipment[pos]));
    
-@@ -865,6 +874,98 @@ void update_char_objects( struct char_data *ch )
+@@ -865,6 +874,106 @@ void update_char_objects( struct char_data *ch )
  
  
  
@@ -547,10 +636,18 @@ index 5d1fa96..9554748 100755
 +    keep_gone(0, obj);
 +}
 +
-+/* From here on no program holds ch: also not a player who is at the menu,
-+   and may come back. */
++/* Whoever is in the list of characters is not gone: this and has_left are all
++   that change it. A player who was at the menu has come again. */
++void has_come(struct char_data *ch)
++{
++    ch->gone = ch->gone_told = FALSE;
++    array_insert(&character_list, ch);
++}
++
++/* From here on no program holds ch: also not a player who is at the menu. */
 +void has_left(struct char_data *ch)
 +{
++    array_delete(&character_list, ch);
 +    ch->gone = TRUE;
 +    Held::LetGo(ch);
 +}
@@ -573,7 +670,7 @@ index 5d1fa96..9554748 100755
  /* Extract a ch completely from the world, and leave his stuff behind */
  void extract_char(struct char_data *ch)
  {
-@@ -874,6 +975,9 @@ void extract_char(struct char_data *ch)
+@@ -874,6 +983,9 @@ void extract_char(struct char_data *ch)
      struct descriptor_data *t_desc;
      int was_in, j;
    
@@ -583,15 +680,16 @@ index 5d1fa96..9554748 100755
      if (ch->followers || ch->master)
  	die_follower(ch);
  
-@@ -1010,6 +1114,7 @@ void extract_char(struct char_data *ch)
+@@ -1009,7 +1121,7 @@ void extract_char(struct char_data *ch)
+     END_AITER(iter);
  	   
      /* pull the char from the list */
-     array_delete(&character_list, ch);
+-    array_delete(&character_list, ch);
 +    has_left(ch);
      
      GET_AC(ch) = 200;
    
-@@ -1022,11 +1127,11 @@ void extract_char(struct char_data *ch)
+@@ -1022,11 +1134,11 @@ void extract_char(struct char_data *ch)
  	if (ch->nr > -1)	/* if mobile */
  	    mob_index[ch->nr].number--;
  	mob_count--;
@@ -606,15 +704,16 @@ index 5d1fa96..9554748 100755
    
      if (t_desc)
 diff --git a/src/handler.h b/src/handler.h
-index 8ea0104..2491a17 100755
+index 8ea0104..0bf9028 100755
 --- a/src/handler.h
 +++ b/src/handler.h
-@@ -30,6 +30,21 @@ void update_char_objects(struct char_data* ch);
+@@ -30,6 +30,22 @@ void update_char_objects(struct char_data* ch);
  
  void extract_char(struct char_data *ch);
  
 +/* Who and what leaves the game stays in memory until the pulse is over, for
 +   whoever still has a pointer to them: `gone' is set then. */
++void has_come(struct char_data *ch);
 +void has_left(struct char_data *ch);
 +void has_left(struct obj_data *obj);
 +void free_the_gone(void);
@@ -632,7 +731,7 @@ index 8ea0104..2491a17 100755
  int apply_ac(struct char_data *ch, int eq_pos);
  
 diff --git a/src/interpreter.c b/src/interpreter.c
-index 4f68ae9..a984dd7 100755
+index 4f68ae9..f485604 100755
 --- a/src/interpreter.c
 +++ b/src/interpreter.c
 @@ -213,6 +213,9 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
@@ -658,16 +757,15 @@ index 4f68ae9..a984dd7 100755
  
    cmd = lookup_command(command, 0);
  
-@@ -1968,6 +1971,9 @@ void enter_game(struct descriptor_data* d, int to_room)
-     return;
-   } /* maarek */
+@@ -2045,7 +2048,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+   if(PKILLABLE==2)
+     send_to_char("Arena PKILL is turned On! Go House!\n\r",ch);
  
-+  /* here again, or nothing could be put into their hands */
-+  ch->gone = ch->gone_told = FALSE;
-+
-   if(ChargeRent(ch))
-     /* if they run out of rent, just load the aliases */
-     loaded = LoadChar(ch, GET_IDENT(ch), READ_ALIASES);
+-  array_insert(&character_list, ch);
++  has_come(ch);
+ 
+   if((to_room == NOWHERE) ||
+      (to_room == AUTO_RENT) ||
 diff --git a/src/magic.c b/src/magic.c
 index 7201feb..05e5ed6 100755
 --- a/src/magic.c

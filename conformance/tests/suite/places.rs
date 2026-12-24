@@ -10,9 +10,9 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver, sources};
 use conformance::places::{
-    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, HITNDAM, Item, LIGHT, Ours,
-    Place, Refused, RoomSeen, SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step, WEAPON, WORN,
-    makes_sense,
+    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, GROUP, HITNDAM, Item, LIGHT,
+    Ours, Place, Refused, RoomSeen, SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step, WEAPON,
+    WORN, makes_sense,
 };
 use ephyra::Source;
 use ephyra::prelude::*;
@@ -208,6 +208,40 @@ fn an_item_that_loses_its_darkness_keeps_the_rest() {
         assert_eq!(last.items[&1].effects, [], "the light");
         let bare = &last.characters[&0];
         assert_eq!((bare.armor, bare.hitroll), (200, 0), "of {before:?}");
+    }
+}
+
+/// Who is in both rooms after 0 has taken their group to the other one. 1, 2 and 3 are in it, 4 is
+/// not, and all but `first` are in the same room as 0.
+fn after_astral(first: Option<usize>) -> [Vec<usize>; 2] {
+    let mut server = Server::new(program());
+    server.begin(&[(false, false); 2]);
+    for who in 0..5 {
+        server.step(&somebody(usize::from(Some(who) == first)));
+    }
+    for who in 1..4 {
+        server.step(&Step::Follow(who, 0));
+    }
+    for who in 0..4 {
+        server.step(&Step::Flags(who, GROUP));
+    }
+    let rooms = server.astral(0, 1).rooms;
+    [0, 1].map(|room| rooms[room].people.clone())
+}
+
+/// Only 3 and 0 did, before.
+#[test]
+fn a_group_goes_to_the_astral_plane_together() {
+    assert_eq!(after_astral(None), [vec![4], vec![0, 1, 2, 3]]);
+}
+
+/// The server never came to an end with it, before.
+#[test]
+fn a_group_meets_one_of_its_own_on_the_astral_plane() {
+    for first in 1..4 {
+        let mut there: Vec<_> = (0..4).filter(|who| *who != first).collect();
+        there.push(first);
+        assert_eq!(after_astral(Some(first)), [vec![4], there]);
     }
 }
 

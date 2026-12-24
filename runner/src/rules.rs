@@ -78,15 +78,19 @@ const FLAGS: [&str; 3] = ["--edition=2024", "-Copt-level=2", "-Cpanic=abort"];
 impl Library {
     fn read(repo: &Path) -> Result<Library> {
         let mut sources = Files::new();
-        for dir in ["src", "bridge/src"] {
-            let path = repo.join("rules").join(dir);
+        let mut dirs = vec!["src".to_owned(), "bridge/src".to_owned()];
+        while let Some(dir) = dirs.pop() {
+            let path = repo.join("rules").join(&dir);
             for entry in fs::read_dir(&path).context(format_args!("reading {}", path.display()))? {
                 let path = entry?.path();
-                if path.extension() == Some(OsStr::new("rs")) {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let name = format!("{dir}/{name}");
+                if path.is_dir() {
+                    dirs.push(name);
+                } else if path.extension() == Some(OsStr::new("rs")) {
                     let bytes =
                         fs::read(&path).context(format_args!("reading {}", path.display()))?;
-                    sources.insert(format!("{dir}/{name}"), bytes);
+                    sources.insert(name, bytes);
                 }
             }
         }

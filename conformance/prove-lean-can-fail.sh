@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Shows that prove-lean.sh fails when it should, and for the reason that is meant. Each case is a copy
+# of rules/proofs with the claim about positions alone, and one thing wrong. It needs what
+# prove-lean.sh needs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+theorem=rules::position::updated_is_the_rule
+position=Proofs/Position.lean
+statement='theorem updated_is_the_rule : UpdatedIsTheRule := by'
+refutation='theorem one_wrong_number_is_noticed : ¬ UpdatedIsTheRule := by'
+
+# new CASE: a copy that is right.
+new() {
+  mkdir -p "$work/$1"
+  cp -r rules/proofs "$work/$1/proofs"
+  find "$work/$1/proofs"/{Claims,Proofs,Refuted} -type f ! -name 'Position.*' -delete
+  awk -F'\t' '$3 == "lean" && $4 ~ /^rules::position::/' conformance/evidence.tsv > "$work/$1/evidence.tsv"
+}
+# swap FILE OLD NEW: the first OLD becomes NEW, and it has to be there.
+swap() {
+  OLD=$2 NEW=$3 perl -0pi -e '$n = s/\Q$ENV{OLD}\E/$ENV{NEW}/; END { exit($n ? 0 : 1) }' "$1"
+}
+
+new right
+new sorry
+swap "$work/sorry/proofs/$position" "$statement" "$statement
+  sorry
+theorem another : UpdatedIsTheRule := by"
+new timeout
+swap "$work/timeout/proofs/$position" "$statement" "set_option maxHeartbeats 5 in
+$statement"
+new axiom
+swap "$work/axiom/proofs/$position" "$statement" "axiom it_is_so : UpdatedIsTheRule
+theorem updated_is_the_rule : UpdatedIsTheRule := it_is_so
+theorem another : UpdatedIsTheRule := by"
+new other-statement
+swap "$work/other-statement/proofs/$position" "$statement" "theorem updated_is_the_rule : 1 + 1 = 2 := by simp
+theorem another : UpdatedIsTheRule := by"
+new condition
+swap "$work/condition/proofs/$position" "$statement" "theorem updated_is_the_rule (never : False) : UpdatedIsTheRule := never.elim
+theorem another : UpdatedIsTheRule := by"
+new special-case
+swap "$work/special-case/proofs/Claims/Position.lean" "end rules.position" "def AllAreTheSame (T : Type) : Prop := ∀ a b : T, a = b
+end rules.position"
+swap "$work/special-case/proofs/$position" "$statement" "theorem updated_is_the_rule : AllAreTheSame Unit := fun _ _ => rfl
+theorem another : UpdatedIsTheRule := by"
+new refuted-with-a-condition
+swap "$work/refuted-with-a-condition/proofs/Refuted/Position.lean" "$refutation" "theorem one_wrong_number_is_noticed (never : False) : ¬ UpdatedIsTheRule := never.elim
+private theorem another : ¬ UpdatedIsTheRule := by"
+new stale
+swap "$work/stale/proofs/Rules/Funs.lean" '(-11)#i32' '(-12)#i32'
+new missing
+printf 'position\tproof\tlean\trules::position::it_was_here\tproved\tany\n' >> "$work/missing/evidence.tsv"
+new foreign
+swap "$work/foreign/proofs/Rules/FunsExternal.lean" 'v.val.eraseIdx i.val)' 'v.val.eraseIdx (i.val + 1))'
+new harmless
+swap "$work/harmless/proofs/Refuted/Position.patch" '+            ..=-10 =>' '+            ..=-11 =>'
+swap "$work/harmless/proofs/Refuted/Position.patch" '+            -9..=-6 =>' '+            -10..=-6 =>'
+new not-official
+
+# What has to be the last line for each.
+declare -A why=(
+  [right]=""
+  [sorry]="$theorem: it rests on sorryAx"
+  [timeout]="prove-lean: slean does not accept the proofs"
+  [axiom]="$theorem: it rests on rules.position.it_is_so"
+  [other-statement]="$theorem: what it says is not a claim of Claims/"
+  [condition]="$theorem: there is a condition in front of it"
+  [special-case]="$theorem: it is only about a special case"
+  [refuted-with-a-condition]="rules::position::one_wrong_number_is_noticed: there is a condition in front of it"
+  [stale]="prove-lean: Rules/Funs.lean is not what the Rust code says now"
+  [missing]="rules::position::it_was_here: there is no such theorem"
+  [foreign]="prove-lean: Rules/FunsExternal.lean is not what Rust does"
+  [harmless]="prove-lean: it is not proved that Position makes a claim false"
+  [not-official]="is not the official Lean that is wanted"
+)
+
+try() {
+  local case=$1 code=0 lean=$LEAN
+  [ "$case" != not-official ] || lean=$SLEAN
+  LEAN=$lean conformance/prove-lean.sh "$work/$case/proofs" "$work/$case/evidence.tsv" \
+    > "$work/$case/out" 2> "$work/$case/err" || code=$?
+  if [ -z "${why[$case]}" ]; then
+    [ "$code" = 0 ] && [ "$(wc -l < "$work/$case/out")" = 3 ] && return
+  else
+    [ "$code" != 0 ] && ! [ -s "$work/$case/out" ] && grep -qF -- "${why[$case]}" "$work/$case/err" && return
+  fi
+  echo "$case: exit code $code, and not because \"${why[$case]}\":" >&2
+  tail -n 30 "$work/$case/err" "$work/$case/out" >&2
+  return 1
+}
+
+bad=0
+# Two at a time: each may take 3 GB.
+printf '%s\n' "${!why[@]}" | LC_ALL=C sort > "$work/cases"
+while mapfile -t -n 2 cases && [ "${#cases[@]}" -gt 0 ]; do
+  pids=()
+  for case in "${cases[@]}"; do try "$case" & pids+=("$!"); done
+  for i in "${!cases[@]}"; do
+    if wait "${pids[$i]}"; then echo "prove-lean.sh	${cases[$i]}	ok"; else bad=1; fi
+  done
+done < "$work/cases"
+exit "$bad"

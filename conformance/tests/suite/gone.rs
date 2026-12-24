@@ -552,7 +552,11 @@ const SCENES: &[Scene] = &[
             shown(anna, "look");
             anna.send("hit slayer");
         },
-        heard: &[("A ghoul is dead!", 1), ("is dead!", 2), ("stops following", 1)],
+        heard: &[
+            ("A ghoul is dead!", 1),
+            ("is dead!", 2),
+            ("stops following", 1),
+        ],
         leaves: true,
     },
     Scene {
@@ -566,6 +570,71 @@ const SCENES: &[Scene] = &[
             plays_on(god, anna, name);
         },
         heard: &[("is dead!", 1)],
+        leaves: false,
+    },
+    Scene {
+        name: "somebody is raised from the dead at the menu",
+        room: QUIET_ROOM,
+        actors: &["slayer"],
+        play: |god, anna, _, name, _| {
+            anna.send("hit slayer");
+            has_left(anna);
+            shown(god, "goto 3032"); // where the corpses of players are
+            shown(god, "@set skill resurrection 95");
+            for _ in 0..TRIES {
+                god.send("cast 'resurrection' corpse");
+                let answers = [
+                    "You collapse from the effort",
+                    "You lost your concentration",
+                ];
+                if let Some((0, _)) = god.wait_for(&answers, SOON) {
+                    break;
+                }
+            }
+            shown(god, &format!("goto {QUIET_ROOM}"));
+            anna.enter_game();
+            plays_on(god, anna, name);
+        },
+        heard: &[("is dead!", 1), ("You collapse from the effort", 1)],
+        leaves: false,
+    },
+    Scene {
+        name: "another connection takes over at the menu",
+        room: QUIET_ROOM,
+        actors: &[],
+        play: |god, anna, _, name, _| {
+            anna.send("quit");
+            has_left(anna);
+            let mut second = anna.again();
+            second.send(name);
+            second.expect("Enter Password:");
+            second.send(PASSWORD);
+            second.expect("PRESS RETURN: ");
+            second.send("");
+            second.expect("Pick one: ");
+            second.enter_game();
+            *anna = second;
+            plays_on(god, anna, name);
+        },
+        heard: &[],
+        leaves: false,
+    },
+    Scene {
+        name: "a god loads a player who has left",
+        room: QUIET_ROOM,
+        actors: &[],
+        play: |god, anna, _, name, _| {
+            let mut again = anna.again();
+            anna.leave();
+            shown(god, &format!("load player {name}"));
+            again.send(name);
+            again.expect("Password: ");
+            again.send(PASSWORD);
+            again.expect("Reconnecting.");
+            *anna = again;
+            plays_on(god, anna, name);
+        },
+        heard: &[("out of the smoke steps", 1)],
         leaves: false,
     },
     Scene {
@@ -851,7 +920,11 @@ fn programs_take_people_out_of_a_running_server() {
             }
         }
         if let Ok(texts) = std::env::var("GONE_TEXTS") {
-            for (who, client, from) in [("god", &god, before), ("anna", &players[0], 0), ("bella", &players[1], 0)] {
+            for (who, client, from) in [
+                ("god", &god, before),
+                ("anna", &players[0], 0),
+                ("bella", &players[1], 0),
+            ] {
                 let text = String::from_utf8_lossy(&client.received()[from..]).into_owned();
                 fs::write(format!("{texts}/{}-{who}", scene.name), text).unwrap();
             }

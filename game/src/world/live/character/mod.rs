@@ -33,7 +33,7 @@ pub mod money;
 
 pub use causes::{Causes, EffectsMut};
 pub use energy::Energy;
-pub use life::Life;
+pub use life::{Buried, Death, Life};
 pub use money::Money;
 
 /// Somebody in the game.

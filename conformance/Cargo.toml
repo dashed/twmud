@@ -71,6 +71,16 @@ path = "src/bin/session-driver.rs"
 test = false
 
 [[bin]]
+name = "life-driver"
+path = "src/bin/life-driver.rs"
+test = false
+
+[[bin]]
+name = "telling-driver"
+path = "src/bin/telling-driver.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false

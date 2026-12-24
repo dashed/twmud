@@ -226,6 +226,36 @@ position	model	spec/position.spock	bug_healing_wakes	invariant(State::a_choice_i
 position	model	spec/position.spock	limit_the_dead_get_up	step_property(State::dead_stay_dead)	any
 position	proof	kani	rules::position::proofs::the_rule_is_that_of_the_spec	proved	any
 position	proof	kani	rules::position::proofs::one_wrong_number_is_noticed	refuted	any
+position	proof	lean	rules::position::updated_is_the_rule	proved	any
+position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted	any
+life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	any
+life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	any
+life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	any
+life	proof	kani	rules::life::proofs::whatever_is_set_kills_once	proved	any
+life	proof	kani	rules::life::proofs::an_end_comes_once	proved	any
+life	proof	kani	rules::life::proofs::nobody_lies_down_dead_or_stands_wounded	proved	any
+life	proof	kani	rules::life::proofs::an_hour_is_not_healing	proved	any
+life	proof	kani	rules::life::proofs::only_the_dead_rise	proved	any
+life	model	spec/life.spock	any_lives	proved	any
+life	model	spec/life.spock	lives	ok	any
+life	model	spec/life.spock	deaths_end	ok	any
+life	model	spec/life.spock	corpses	ok	any
+life	model	spec/life.spock	arena	ok	any
+life	model	spec/life.spock	bug_dying_like_anybody	invariant(Lives::nothing_comes_twice_of_a_death)	any
+life	model	spec/life.spock	bug_forgets_the_position	invariant(Lives::wounds_show)	any
+life	model	spec/life.spock	bug_leaves_on_the_way	step_property(Lives::a_death_has_an_end)	any
+life	model	spec/life.spock	bug_forgets_the_things	invariant(Lives::things_are_found)	any
+life	model	spec/life.spock	limit_somebody_must_see_to_it	property(Lives::every_death_is_seen_to)	any
+life	live	doc-tests of game	world::live::character::life #1	ok	any
+life	refused	doc-tests of game	world::live::character::life - compile fail #1	ok	any
+life	refused	doc-tests of game	world::live::character::life - compile fail #2	ok	any
+life	refused	doc-tests of game	world::live::character::life - compile fail #3	ok	any
+life	live	suite	life::both_do_what_the_spec_says	ok	any
+life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
+life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
+life	live	suite	life::a_cure_wounds_nobody	ok	any
+life	live	suite	life::the_arena_gives_back_one_hit_point	ok	any
+life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any
@@ -393,7 +423,7 @@ pulse	live	suite	pulse::a_client_that_does_not_read_is_given_up_and_nobody_waits
 pulse	live	suite	pulse::what_a_client_is_sent_arrives_whole_or_it_is_given_up	ok	any
 pulse	live	suite	pulse::one_slow_client_among_a_hundred_costs_little	ok	any
 pulse	live	suite	pulse::a_million_bytes_at_once_are_lost_only_in_the_cpp_server	ok	any
-pulse	live	suite	pulse::a_timer_does_not_find_what_took_the_place	ok	any
+pulse	live	suite	pulse::a_timer_does_not_find_what_came_later	ok	any
 pulse	live	suite	pulse::whole_hours_from_one_seed_are_the_same_in_rust	ok	linux
 pulse	live	suite	pulse::each_mistake_shows_at_the_first_wrong_event	ok	any
 random	proof	kani	game::random::generators::proofs::a_number_is_between_its_bounds	proved	any
@@ -420,6 +450,7 @@ commands	live	suite	game::a_code_for_what_is_not_there_is_shown_as_typed	ok	any
 commands	live	suite	game::a_text_that_ends_in_a_dollar_ends_there	ok	any
 commands	live	suite	game::names_make_no_line_longer_than_there_is_room_for	ok	any
 commands	live	suite	game::a_name_may_have_as_many_words_as_a_line	ok	any
+commands	live	suite	game::whoever_looks_at_a_rider_reads_what_they_ride	ok	any
 commands	live	suite	game::what_is_of_no_kind_is_no_key	ok	any
 commands	live	suite	mail::mail_brings_what_was_sent	ok	any
 commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any
@@ -448,14 +479,14 @@ commands	live	suite	commands::an_alias_that_leads_to_itself_ends	ok	any
 commands	live	suite	commands::whoever_takes_a_line_keeps_it	ok	any
 commands	live	suite	commands::whoever_may_not_use_a_command_reads_why	ok	any
 commands	live	suite	commands::the_longest_line_is_said_in_full	ok	any
-world	model	spec/handles.spock	three_places	ok	any
-world	model	spec/handles.spock	any_places_and_numbers	proved	any
-world	model	spec/handles.spock	bug_the_place_alone_counts	invariant(State::nothing_else_is_reached)	any
+world	model	spec/handles.spock	five_numbers	ok	any
+world	model	spec/handles.spock	any_numbers	proved	any
+world	model	spec/handles.spock	bug_a_number_is_given_again	invariant(State::nothing_else_is_reached)	any
 world	model	spec/handles.spock	bug_an_old_handle_removes	step_property(State::only_what_is_meant_goes)	any
 world	model	spec/handles.spock	bug_numbers_start_again	invariant(State::nothing_else_is_reached)	any
 world	model	spec/handles.spock	bug_the_order_starts_again	invariant(State::handles_are_in_order)	any
-world	model	spec/handles.spock	bug_things_move_together	invariant(State::what_is_there_is_found)	any
-world	model	spec/handles.spock	limit_nothing_more_gets_in	invariant(State::an_empty_place_can_be_taken)	any
+world	model	spec/handles.spock	bug_what_is_gone_comes_back	step_property(State::what_is_gone_stays_gone)	any
+world	model	spec/handles.spock	limit_nothing_more_gets_in	invariant(State::something_can_come)	any
 world	proof	kani	game::world::proofs::six_numbers_are_directions	proved	any
 world	proof	kani	game::world::proofs::a_flag_that_brings_others_is_noticed	refuted	any
 world	proof	kani	game::world::proofs::item_flags_are_sets_of_bits	proved	any
@@ -472,12 +503,32 @@ world	proof	kani	game::world::template::reader::proofs::an_i32_has_the_lower_bit
 world	proof	kani	game::world::template::reader::proofs::an_i8_has_the_lower_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::an_i16_has_the_lower_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits	proved	any
+world	proof	lean	rules::table::new_is_empty	proved	any
+world	proof	lean	rules::table::get_gives_what_is_there	proved	any
+world	proof	lean	rules::table::insert_changes_one_key	proved	any
+world	proof	lean	rules::table::remove_changes_one_key	proved	any
+world	proof	lean	rules::table::get_mut_changes_one_key	proved	any
+world	proof	lean	rules::table::at_goes_through_all	proved	any
+world	proof	lean	rules::table::before_is_next_to_it	proved	any
+world	proof	lean	rules::table::len_counts_all	proved	any
+world	proof	lean	rules::table::what_comes_after_is_not_found	refuted	any
+world	proof	lean	rules::handles::every_step_is_done	proved	any
+world	proof	lean	rules::handles::what_is_there_is_found	proved	any
+world	proof	lean	rules::handles::nothing_else_is_reached	proved	any
+world	proof	lean	rules::handles::what_is_gone_stays_gone	proved	any
+world	proof	lean	rules::handles::what_is_taken_is_gone	proved	any
+world	proof	lean	rules::handles::handles_are_in_order	proved	any
+world	proof	lean	rules::handles::only_what_is_meant_goes	proved	any
+world	proof	lean	rules::handles::only_the_end_refuses	proved	any
+world	proof	lean	rules::handles::all_are_gone_through	proved	any
+world	proof	lean	rules::handles::a_number_that_is_given_again_is_noticed	refuted	any
+world	live	lean	Vec::remove	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #2	ok	any
-world	refused	doc-tests of game	world::live::arena::Birth - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #2	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #3	ok	any
+world	refused	doc-tests of rules	handles::Birth - compile fail #1	ok	any
 world	live	doc-tests of game	world::live::arena::Id #1	ok	any
 world	trace	suite	world::live::the_arena_does_what_the_spec_says	ok	any
 world	live	suite	world::live::an_arena_is_as_good_as_a_list_of_all_that_came	ok	any
@@ -530,17 +581,34 @@ places	model	spec/company.spock	bug_two_ride_one	invariant(Company::one_rider)	a
 places	model	spec/company.spock	bug_joins_at_the_end	step_property(Company::newest_first)	any
 places	model	spec/company.spock	bug_leaves_them_pointing	invariant(Company::only_with_those_there)	any
 places	model	spec/company.spock	bug_stays_in_the_list	invariant(Company::both_ends_agree)	any
+places	live	doc-tests of rules	within::Within #1	ok	any
+places	refused	doc-tests of rules	within::Within - compile fail #1	ok	any
+places	proof	lean	rules::within::every_step_is_done	proved	any
+places	proof	lean	rules::within::both_ends_agree	proved	any
+places	proof	lean	rules::within::nothing_is_in_itself	proved	any
+places	proof	lean	rules::within::one_thing_moves	proved	any
+places	proof	lean	rules::within::what_is_taken_is_nowhere	proved	any
+places	proof	lean	rules::within::clear_takes_all	proved	any
+places	proof	lean	rules::within::every_answer_fits	proved	any
+places	proof	lean	rules::within::who_stays_with_the_old_holder_is_noticed	refuted	any
+places	proof	lean	rules::within::whoever_goes_into_themselves_is_noticed	refuted	any
+places	proof	kani	game::world::live::within::proofs::every_holder_is_read_as_it_was	proved	any
+places	proof	kani	game::world::live::within::proofs::two_places_with_one_number_are_noticed	refuted	any
 places	live	suite	places::a_torch_gives_light_where_it_is_lit	ok	any
 places	live	suite	places::whoever_leaves_takes_only_their_own_light	ok	any
 places	live	suite	places::darkness_takes_in_the_light_that_was_there_before	ok	any
 places	live	suite	places::an_item_that_ends_leaves_no_weight_behind	ok	any
 places	live	suite	places::an_item_that_ends_while_worn_gives_nothing_more	ok	any
 places	live	suite	places::an_item_that_loses_its_darkness_keeps_the_rest	ok	any
+places	live	suite	places::a_group_goes_to_the_astral_plane_together	ok	any
+places	live	suite	places::a_group_meets_one_of_its_own_on_the_astral_plane	ok	any
 places	trace	suite	places::both_do_what_the_specs_say	ok	any
 places	live	suite	places::everything_is_where_it_is_in_the_server	ok	any
 places	live	suite	places::every_slot_has_the_servers_number	ok	any
 places	live	suite	places::every_slot_has_place_for_one	ok	any
+gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
+movement	live	suite	movement::a_god_leads_a_horse_and_its_rider_to_their_end	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any
 movement	proof	kani	game::sight::proofs::whoever_sees_people_sees_things	proved	any
 movement	proof	kani	game::sight::proofs::some_are_never_seen_and_some_always	proved	any
@@ -554,6 +622,30 @@ find	proof	kani	game::find::proofs::the_nth_is_the_nth	proved	any
 find	proof	kani	game::find::proofs::any_word_can_be_read	proved	any
 find	live	doc-tests of game	find::name::Wanted #1	ok	any
 find	live	doc-tests of game	find::name::Asked #1	ok	any
+movement	live	suite	movement::a_mount_and_its_rider_who_die_together_follow_no_more	ok	any
+movement	live	suite	movement::monsters_are_told_of_by_one_who_lives	ok	any
+movement	live	suite	movement::whoever_has_come_can_still_end	ok	any
+movement	live	suite	movement::whoever_leads_can_end_before_all_have_come	ok	any
+telling	model	spec/telling.spock	any_company	proved	any
+telling	model	spec/telling.spock	three	ok	any
+telling	model	spec/telling.spock	bug_overheard	invariant(Telling::private_stays_private)	any
+telling	model	spec/telling.spock	bug_sight_turned_around	invariant(Telling::nobody_names_the_unseen)	any
+telling	model	spec/telling.spock	bug_wakes_sleepers	invariant(Telling::sleepers_sleep)	any
+telling	model	spec/telling.spock	bug_disturbs_writers	invariant(Telling::writers_write)	any
+telling	model	spec/telling.spock	bug_tells_the_two_again	invariant(Telling::others_are_others)	any
+telling	model	spec/telling.spock	bug_shows_the_unseen	invariant(Telling::the_unseen_are_not_shown)	any
+telling	model	spec/telling.spock	bug_leaves_them_out	invariant(Telling::nobody_is_left_out)	any
+telling	trace	suite	telling::both_tell_as_the_model_does	ok	any
+telling	live	suite	telling::everybody_reads_what_the_server_tells_them	ok	any
+telling	live	suite	telling::every_code_is_the_servers	ok	any
+telling	live	suite	telling::every_letter_makes_the_servers_article	ok	any
+telling	live	suite	telling::colors_are_the_servers	ok	any
+telling	proof	kani	game::telling::sign::proofs::a_sign_goes_on_and_stays_inside	proved	any
+telling	proof	kani	game::telling::sign::proofs::only_a_dollar_means_something	proved	any
+telling	proof	kani	game::telling::sign::proofs::a_dollar_takes_two_bytes	refuted	any
+telling	live	doc-tests of game	telling::Phrase #1	ok	any
+telling	refused	doc-tests of game	telling::Phrase - compile fail #1	ok	any
+telling	refused	doc-tests of game	telling::Phrase - compile fail #2	ok	any
 play	live	suite	play::generator_and_shrinker_hold	ok	any
 play	live	suite	play::the_server_is_confined	ok	macos
 play	live	play	a_new_character_is_found_as_it_was_after_a_restart	ok	any
@@ -646,6 +738,7 @@ evidence	live	suite	evidence::whatever_a_mistake_breaks_the_design_keeps	ok	any
 evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
 evidence	live	suite	scratch::only_what_ended_runs_left_is_deleted	ok	any
+evidence	live	suite	chance::chance_alone_fails_no_test	ok	any
 programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
@@ -690,3 +783,19 @@ programs	trace	suite	programs::model::both_do_what_the_spec_says	ok	linux
 checkers	tool	tool	spock	0.18.0	any
 checkers	tool	tool	everystate	0.4.6	any
 checkers	tool	tool	kani	0.69.0	any
+checkers	tool	tool	lean	4.36.0	any
+checkers	tool	tool	slean	1.12.0	any
+checkers	tool	tool	aeneas	nightly-2026.12.24-e70d34e	any
+checkers	live	prove-lean.sh	axiom	ok	any
+checkers	live	prove-lean.sh	condition	ok	any
+checkers	live	prove-lean.sh	foreign	ok	any
+checkers	live	prove-lean.sh	harmless	ok	any
+checkers	live	prove-lean.sh	missing	ok	any
+checkers	live	prove-lean.sh	not-official	ok	any
+checkers	live	prove-lean.sh	other-statement	ok	any
+checkers	live	prove-lean.sh	refuted-with-a-condition	ok	any
+checkers	live	prove-lean.sh	right	ok	any
+checkers	live	prove-lean.sh	special-case	ok	any
+checkers	live	prove-lean.sh	sorry	ok	any
+checkers	live	prove-lean.sh	stale	ok	any
+checkers	live	prove-lean.sh	timeout	ok	any

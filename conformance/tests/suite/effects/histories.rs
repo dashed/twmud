@@ -9,6 +9,7 @@ use conformance::effects::{Server, State};
 use ephyra::{Source, cover};
 use game::effects::change::{Change, Flags, On};
 use game::effects::lasting::Joining;
+use game::effects::race;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::template::Immunity;
 
@@ -194,6 +195,30 @@ fn step(g: &mut Source, is_monster: bool) -> Step {
     }
 }
 
+/// Mostly one step, and sometimes a few that belong together, for by themselves they hardly ever
+/// meet.
+fn scene(g: &mut Source, start: &Step) -> Vec<Step> {
+    match (g.int(0..60u8), start) {
+        // What somebody does by hand, a spell does too, and is over.
+        (0, _) => {
+            let flag = g.pick(&FIRST[..6]).0;
+            let change = Change {
+                flags: flag as i64,
+                ..Change::default()
+            };
+            let same = Cast { change, ..cast(g) };
+            vec![Step::On(flag, 0), Step::Begin(same), Step::End(0)]
+        }
+        (1, Step::Player(race)) => {
+            let Flags { affected, more, .. } = race::flags(*race);
+            vec![Step::Off(affected.0, more.0), Step::Save]
+        }
+        (2 | 3, _) => vec![Step::Charm(*g.pick(&CHARMS)), Step::Pulses(598)],
+        (4, _) => vec![Step::Stun(51), Step::Stun(51)],
+        _ => vec![step(g, matches!(start, Step::Monster(_)))],
+    }
+}
+
 /// The step if it can be done: an item is taken off where one is worn already, and the number of an
 /// effect goes round.
 ///
@@ -355,8 +380,7 @@ fn who_follows_is_in_no_group_yet() {
 fn every_step_does_the_same() {
     let (mut server, beginning) = begin();
     let histories = |g: &mut Source| {
-        let is_monster = g.bool_with(0.3);
-        let start = match is_monster {
+        let start = match g.bool_with(0.3) {
             true => Step::Monster(Flags {
                 affected: AffectFlags(first_flag(g)),
                 more: MoreAffectFlags(second_flag(g)),
@@ -369,7 +393,7 @@ fn every_step_does_the_same() {
             false => Step::Player(*g.pick(&RACES)),
         };
         let steps = g.int(4..40usize);
-        let steps: Vec<Step> = (0..steps).map(|_| step(g, is_monster)).collect();
+        let steps: Vec<Step> = (0..steps).flat_map(|_| scene(g, &start)).collect();
         (start, steps)
     };
     reaches(

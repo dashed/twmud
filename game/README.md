@@ -19,9 +19,9 @@ gives the same game, which is what makes two servers comparable. Files are read 
 the program around it, but the formats are here.
 
 **One world has one owner.** The world owns every room, character and item. Everything else
-holds a handle: a place in the world and its generation. A handle to what is gone finds
-nothing, also when something else has taken the place. Nobody can keep a reference, so what
-the C++ server does with a pointer to a freed character cannot be written here.
+holds a handle: a number that the world gives once and never again. A handle to what is gone
+finds nothing, whatever has come since. Nobody can keep a reference, so what the C++ server
+does with a pointer to a freed character cannot be written here.
 
 **Each kind of number has its own type.** The number of a room, a monster or an item in the
 world's files is not a handle, not a place in a table and not a number of another kind. A
@@ -42,7 +42,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 
 | Crate | What it is | It may use |
 |---|---|---|
-| `rules/` | rules that need only values, also for the C++ server | nothing |
+| `rules/` | rules that need only values, also for the C++ server; the tables that the world is kept in | nothing |
 | `game/` | the world and all that happens in it | `rules` |
 | `runner/` | `tw`: starts, watches and repairs; later the program around `game` | `game`, `rules` |
 | `conformance/` | the tests, with readers of its own that `game` must agree with | all of them |
@@ -64,6 +64,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `client` | What is kept for the connection of a player: lines that wait for their turn, and text that is not sent or not taken yet. Who has a turn, and when a client that does not read is given up | `gmcp_busy`, `gmcp_update`, the turns in `game_loop` |
 | `session` | What each connection is in the middle of, from the greeting to the game and back: names, passwords, new characters, the menu, the line editor and texts of many pages. It is the only place that knows who controls which body. An `Outside` answers what only the saves and the world know, until those are here | `nanny`, `enter_game` and `close_socket`, `char_create.c`, `modify.c`, `editor.c` |
 | `program` | The two languages in which builders have programmed monsters, items, rooms and zones: reads the texts into trees, says with file and line what is wrong in them, and runs them when what they wait for happens. A program asks the game and changes it through a `World`, where each change is a whole operation of whoever owns the thing, and none gives gold or levels. One count, for both languages, ends programs that never end | `mobprog2.c` and `mobprog.c`, each call, change, random number and line in the log, one after the other |
+| `telling` | All that a player reads goes through here: a line for one, for a room or for all, and what somebody does, in which each reads only the names of those whom they see. Codes such as `$n` are read in what our own source says, and what somebody typed is kept apart from it, so that it never means anybody | `act`, `format_string` and the functions `send_to_...` in `comm.c` |
 | `world::template` | Reads the files of the world: rooms, zones with their commands, kinds of monsters and items, shops, and programs as text. It gets bytes and names, and gives the whole world or an error with a file and a line | what the C++ server has in its memory after it read the same files |
 | `world::live` | Owns the rooms, characters and items that are in the game, and gives out their handles. Who fights whom will be in `World` too, once for both sides | `spec/handles.spock`, proved for any number of places and handles; and the lists and counts of the C++ server, while everything comes and goes |
 | `world::live`, places | Who and what is where: characters in rooms, their leaders and mounts, and items on floors, carried, worn and in each other. `World` has it once for both directions, in a file of its own, and works out weights and light from it. Who takes a character away is told what they leave behind | `spec/places.spock` and `spec/company.spock`, proved for any number of characters and items; and `db.relate.c`, `extract_obj`, `extract_char`, the lists of followers and `do_mount` of the C++ server, list by list |

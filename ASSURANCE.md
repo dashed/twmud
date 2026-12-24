@@ -31,13 +31,13 @@ parts. `capability` is the name in `evidence.tsv`.
 |---|---|---|---|---|---|---|---|
 | A1 | A character that is saved comes back as they were | `game::save` | `saves` | L3 | L3 part | L5 | 2 |
 | A2 | A save is never lost or half written, whenever the machine stops | to be made | `saves` | L3 | - | L5 | 5 |
-| A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L3 | L5 | 1 |
-| A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L3 | L5 | 1 |
+| A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
+| A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 part | L5 | 1 |
 | A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | to be made | `position` | L3 part | - | L5 | 3 |
 | A7 | Experience and levels are neither lost nor doubled | to be made | `copies` | L3 part | - | L5 | 3 |
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L3 | L5 | 4 |
-| A9 | What a player types is text, and never a code | `game::telling` | `client` | - | - | L5 | 4 |
+| A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
 | B2 | What effects and items give ends with them | `game::effects` | `effects` | L3 part | L3 part | L5 | 6 |
@@ -102,6 +102,8 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 
 | | Proved | Refuted | Refused |
 |---|---|---|---|
+| A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
+| A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
@@ -111,6 +113,10 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 The Rust compiler; Charon and Aeneas, and what they say of Rust's own library, `BTreeMap` above all;
 Kani with its solver; z3; the kernel of Lean; and that each theorem says what we mean, which a person
 has to read. The proofs know nothing of memory running out, the disk, the network or the clock.
+
+What `Vec::remove` does is written by hand, in `rules/proofs/Rules/FunsExternal.lean`: it is compared
+with Rust for lengths up to 7. The theorems about a table that takes something in are about one with
+fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks all that it accepts.
 
 ## Each guarantee
 
@@ -143,13 +149,16 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 - **Ways around it:** `World::take` and `World::remove_character` leave items nowhere, and trust the
   caller to put them somewhere. `*item_mut(id) = other` replaces an item.
-- **Shown:** `spec/places.spock`, proved for any number of items; both servers driven by it.
-- **Missing:** a proof of the code itself.
-- **Change:** `Within` moves to `rules`. Taking a character away needs to be told where their things
-  go: to the floor, into a corpse, into a save. An item goes from place to place in one call.
-- **How:** Lean: `Within` is a function from members to holders, and the lists are what follows.
-- **Must fail:** one end of the table not updated; a member that stays with the old holder.
-- **Done when:** the theorem is proved for any number, and "nowhere" cannot be reached from outside.
+- **Closed:** writing one end alone: `rules::within` owns both, and nobody else can write either.
+- **Shown:** `rules::within`, by Lean, for any steps of any number of members: each is with one
+  holder or none, both ends agree, nobody is in themselves, whoever comes is the first on the list,
+  and whoever moves changes nothing for the others. That each `Place` has a number of its own there,
+  by Kani. `spec/places.spock`, proved for any number of items; both servers driven by it.
+- **Missing:** that an item is never nowhere. One thing to a slot, and what a container weighs, are
+  shown by the model and the tests alone.
+- **Change:** taking a character away needs to be told where their things go: to the floor, into a
+  corpse, into a save. An item goes from place to place in one call.
+- **Done when:** "nowhere" cannot be reached from outside.
 
 ### A4 A handle finds what it was made for, or nothing
 
@@ -158,12 +167,13 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
   `*item_mut(id) = other` puts another item there.
 - **Closed:** writing an `Id` or a `Birth`; putting another character behind an `Id` from outside.
   Examples that go these ways do not compile.
-- **Shown:** `spec/handles.spock`, proved for any number; the code driven by it.
-- **Missing:** a proof of the code itself.
-- **Change:** `Arena` moves to `rules`; nobody gets a `&mut` to a whole character or item.
-- **How:** Lean, on the same crate as A3.
-- **Must fail:** comparing the place alone; numbers that start again.
-- **Done when:** proved for any number of things that come and go.
+- **Shown:** `rules::handles`, by Lean, for any steps by any number of things: a handle finds what
+  came with it, with the changes made to it since, or nothing; once it finds nothing it never finds
+  anything again; a number is never given twice. `spec/handles.spock`, and the code driven by it. In
+  `game`, `Arena` only adds the type to the number.
+- **Missing:** nothing about handles. The ways above are left.
+- **Change:** nobody gets a `&mut` to a whole character or item.
+- **Done when:** the ways above do not compile.
 
 ### A5 Gold only moves
 
@@ -185,7 +195,8 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 - **Ways around it:** the rule for positions is proved, but nobody has to call it: only
   `live/character/life.rs` writes hit points and position, but its `World::set_life` takes any until
   the rules are there. In C++, `explode` has a rule of its own.
-- **Shown:** `rules::position`, for every input; the C++ server agrees in every case that was made.
+- **Shown:** `rules::position`, for every input, by Kani and by Lean
+  (`rules::position::updated_is_the_rule`); the C++ server agrees in every case that was made.
   Nothing shows yet that nobody dies twice.
 - **Missing:** an owner of life and death.
 - **Change:** `Life`: one call changes the hit points and gives the position. If somebody died, it
@@ -217,11 +228,20 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 ### A9 What a player types is text, and never a code
 
-- **Ways around it:** in C++, whoever hands typed text to `act()` as its first text.
-- **Shown:** nothing for this yet; a fault is suspected and being looked at.
-- **Change:** a `Phrase` takes typed words only so that they mean nobody.
+- **Ways around it:** in C++, whoever hands typed text to `act()` as its first text without
+  `escape()`, and names that have codes in the middle of such a text. In Rust, whoever leaks the
+  memory of a text (`String::leak`), so that it passes for one of our source. Colors that somebody
+  types are read as colors in both, on purpose.
+- **Shown:** in C++, `order`, `force`, `suggest` and the title on a board were read for codes and
+  could end the server; patch 0126 mends them, and each has a test. A `Phrase` of `game::telling`
+  keeps what is typed apart from what our source says, and other text does not compile as codes.
+  Both servers tell the same in generated scenes in which people type codes; Kani proves that a text
+  is read sign by sign to its end and not past it.
+- **Missing:** the commands themselves, which are not in Rust yet, and the texts with codes that come
+  from files: socials, and what is read in a fight.
+- **Change:** those texts get a type that `game::world` alone makes.
 - **How:** Lean: what a reader gets of any typed words is those words.
-- **Must fail:** a `$` that is not doubled.
+- **Must fail:** a typed part whose `$` is read.
 - **Done when:** proved for a text of any length, and `Phrase` has no other door.
 
 ### A10 Nothing that a client or a file sends stops the game
@@ -248,8 +268,8 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 
 ## Order
 
-1. The crate, the translation and the gate in CI, with A4 and A3: they are done and stable, and
-   everything else holds their handles.
+1. The crate, the translation and the gate in CI, with A4 and A3, which are proved. What is left is
+   to close the last ways around them.
 2. A1, which is written and compared already.
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.

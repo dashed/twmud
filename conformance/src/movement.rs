@@ -322,6 +322,7 @@ impl Server {
     /// `program` is `drive/movement.c`, built.
     pub fn new(program: &Path) -> Server {
         let mut process = Command::new(program)
+            .env("ASAN_OPTIONS", "detect_leaks=0:alloc_dealloc_mismatch=0")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

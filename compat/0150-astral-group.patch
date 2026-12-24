@@ -1,0 +1,34 @@
+Take the whole group to the astral plane.
+
+"group astral" moved the first member of the group in the room, and then went
+on with whoever came next to them, which was somebody in the other room by
+then. So everybody else of the group was left behind, and only the caster still
+followed. If a member was there already, the two were moved to the front of the
+list there in turns, for ever, and the game stood still for everybody.
+
+Now the next one is known before the present one goes, as in the other spell
+that moves a group (spell_recall_group).
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -6111,7 +6111,7 @@
+ void spell_astral_group(ubyte level, struct char_data *ch, int type,
+                      struct char_data *victim, struct obj_data *obj)
+ {
+-  struct char_data *k;
++  struct char_data *k, *next;
+   char buf[MAX_STRING_LENGTH];
+   struct room_data *rp;
+   int rnum;
+@@ -6144,8 +6144,9 @@
+     return;
+   }
+ 
+-  for(k=real_roomp(ch->in_room)->people;k;k=k->next_in_room)
++  for(k=real_roomp(ch->in_room)->people;k;k=next)
+   {
++    next = k->next_in_room;	/* k's own is that of the other room soon */
+     if(in_group(k,ch) && (ch!=k))
+     {
+       char_from_room(k);

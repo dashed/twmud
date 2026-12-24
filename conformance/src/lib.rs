@@ -12,6 +12,7 @@ pub mod fileops;
 pub mod find;
 pub mod inventory;
 pub mod land;
+pub mod life;
 pub mod lockstep;
 pub mod movement;
 pub mod places;
@@ -25,6 +26,7 @@ pub mod save;
 pub mod saved;
 pub mod server;
 pub mod session;
+pub mod telling;
 pub mod world;
 
 use std::path::{Path, PathBuf};

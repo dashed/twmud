@@ -17,9 +17,11 @@
 | `handles.spock` | What a timer or a follower holds of a monster or an item that comes and goes: an old handle never reaches what has taken the place, for any number of places and handles, also when the numbers for handles run out |
 | `places.spock` | Where every item is, and what it weighs with all that is in it: in one place at most and in the list there, never in itself, nothing lost or counted twice, whoever came last first in the list. Proved for any number of items and of whatever holds them |
 | `company.spock` | Who follows and who rides whom: never in a circle, one rider to a mount, and nobody is still with somebody who is gone. Proved for any number of characters |
+| `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
 | `flags.spock` | Who gives a character a flag, such as to fly: race, items, effects, or a skill. It is there while one of them gives it and nothing took it away, whoever goes in between. Proved for any number of items and effects |
 | `effects.spock` | How long effects last: each counts once from its beginning to its end, over saves, deaths and logins, and whatever ends one a second time does nothing. Proved for any number of effects |
 | `session.spock` | Which connection controls which body: a body has one controller, a connection has one body, and what an old connection still sends, or its end, changes nothing for whoever came after it. Proved for any number of connections and characters |
+| `life.spock` | Who lives, who has died, and what a death leaves: one corpse or another life, paid for once, with all that they had in it, whatever happens to them on the way. Proved for any number of people and things |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
@@ -110,7 +112,10 @@ Rust, and for a Rust one where whoever has left still counts as there.
 for one that looks at the place alone, which must be noticed. `places.spock` and `company.spock`
 have five each: for the C++ server and for Rust, each with items and with characters or with
 followers and with riders, and one with a mistake. `flags.spock` and `effects.spock` have four each:
-for Rust, for the C++ server, and two with a mistake. These need the driver programs from
+for Rust, for the C++ server, and two with a mistake. `life.spock` has six: for the C++ server
+and for Rust, each with corpses and in the arena, for Rust with other things between a death and its
+end, and one with a mistake. `telling.spock` has three: for the C++ server, for Rust, and for one in
+which others read what is for one. These need the driver programs from
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
 and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test
 spec/walk.spock` runs them.

@@ -1,0 +1,11 @@
+--- a/src/within.rs
++++ b/src/within.rs
+@@ -108,7 +108,7 @@
+     /// if they were there before. Says where they were.
+     pub fn put(&mut self, member: Birth, holder: Holder) -> Result<Option<Holder>, Circle> {
+         let circle = match holder {
+-            Holder::Member(other) => self.leads_to(other, member),
++            Holder::Member(_) => false,
+             Holder::Other(..) => false,
+         };
+         if circle {

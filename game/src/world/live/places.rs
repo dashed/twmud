@@ -15,12 +15,10 @@
 //! `spec/places.spock` and `spec/company.spock` say what must hold, and conformance/ compares this
 //! with them and with the C++ server.
 
-use std::cmp::Reverse;
-use std::collections::BTreeMap;
-
 use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
+use super::within::{Circle, Within};
 use super::{CharacterId, ItemId, Kind, RoomId, World};
 use crate::slot::Slot;
 
@@ -117,80 +115,6 @@ pub struct Left {
     pub rider: Option<CharacterId>,
 }
 
-/// Who is with whom: each member with one holder or with none, and the members of a holder from the
-/// last who came to the first.
-#[derive(Clone, Debug)]
-struct Within<M, H> {
-    /// The holder, and which arrival this was.
-    holders: BTreeMap<M, (H, u64)>,
-    /// The same from the other end.
-    members: BTreeMap<(H, Reverse<u64>), M>,
-    arrivals: u64,
-}
-
-impl<M, H> Default for Within<M, H> {
-    fn default() -> Self {
-        Within {
-            holders: BTreeMap::new(),
-            members: BTreeMap::new(),
-            arrivals: 0,
-        }
-    }
-}
-
-impl<M: Copy + Ord, H: Copy + Ord> Within<M, H> {
-    fn holder(&self, member: M) -> Option<H> {
-        self.holders.get(&member).map(|(holder, _)| *holder)
-    }
-
-    fn members(&self, holder: H) -> impl Iterator<Item = M> {
-        let all = (holder, Reverse(u64::MAX))..=(holder, Reverse(0));
-        self.members.range(all).map(|(_, member)| *member)
-    }
-
-    /// Takes the member away from where it was, also if that is the same holder.
-    fn insert(&mut self, member: M, holder: H) -> Option<H> {
-        let before = self.remove(member);
-        self.arrivals += 1;
-        self.holders.insert(member, (holder, self.arrivals));
-        self.members
-            .insert((holder, Reverse(self.arrivals)), member);
-        before
-    }
-
-    fn remove(&mut self, member: M) -> Option<H> {
-        let (holder, arrival) = self.holders.remove(&member)?;
-        self.members.remove(&(holder, Reverse(arrival)));
-        Some(holder)
-    }
-
-    /// Takes away all that a holder has.
-    fn clear(&mut self, holder: H) -> Vec<M> {
-        let members: Vec<_> = self.members(holder).collect();
-        for member in &members {
-            self.remove(*member);
-        }
-        members
-    }
-
-    /// Whether both ends say the same, of nobody but those who are there.
-    fn check(&self, member: impl Fn(M) -> bool, holder: impl Fn(H) -> bool) -> bool {
-        let both = self.holders.iter().all(|(one, (by, arrival))| {
-            let other = self.members.get(&(*by, Reverse(*arrival)));
-            other == Some(one) && *arrival <= self.arrivals && member(*one) && holder(*by)
-        });
-        both && self.holders.len() == self.members.len()
-    }
-}
-
-impl<M: Copy + Ord> Within<M, M> {
-    /// Whether `member` is `holder`, or with somebody who is with `holder`, over any number.
-    fn leads_to(&self, member: M, holder: M) -> bool {
-        let mut chain = std::iter::successors(Some(member), |m| self.holder(*m));
-        chain.any(|m| m == holder)
-    }
-}
-
 /// See the head of this module.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Places {
@@ -217,12 +141,13 @@ impl World {
     pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Option<RoomId>, Gone> {
         self.character(character).ok_or(Gone)?;
         self.room(room).ok_or(Gone)?;
-        Ok(self.places.people.insert(character, room))
+        let put = self.places.people.put(character, room);
+        Ok(put.expect("a room is in nobody"))
     }
 
     /// The character is in no room any more. Whom they follow and what they ride stays.
     pub fn leave(&mut self, character: CharacterId) -> Option<RoomId> {
-        self.places.people.remove(character)
+        self.places.people.take(character)
     }
 
     /// The players in the rooms of a zone. The server asks of those who are playing alone, which
@@ -256,10 +181,8 @@ impl World {
         if self.character(character).is_none() || self.character(leader).is_none() {
             return Err(CannotFollow::Gone);
         }
-        if self.places.followers.leads_to(leader, character) {
-            return Err(CannotFollow::Circle);
-        }
-        let before = self.places.followers.insert(character, leader);
+        let put = self.places.followers.put(character, leader);
+        let before = put.map_err(|Circle| CannotFollow::Circle)?;
         if before.is_some() {
             self.free(character);
         }
@@ -270,7 +193,7 @@ impl World {
     /// Says whom they followed. If they were charmed, they no longer are: `stop_follower` in
     /// spell_parser.c.
     pub fn stop_following(&mut self, character: CharacterId) -> Option<CharacterId> {
-        let leader = self.places.followers.remove(character)?;
+        let leader = self.places.followers.take(character)?;
         self.free(character);
         Some(leader)
     }
@@ -280,7 +203,7 @@ impl World {
     }
 
     pub fn rider(&self, mount: CharacterId) -> Option<CharacterId> {
-        self.places.riders.members(mount).next()
+        self.places.riders.first(mount)
     }
 
     pub fn ride(&mut self, rider: CharacterId, mount: CharacterId) -> Result<(), CannotMount> {
@@ -293,15 +216,12 @@ impl World {
         if self.rider(mount).is_some() {
             return Err(CannotMount::Ridden);
         }
-        if self.places.riders.leads_to(mount, rider) {
-            return Err(CannotMount::Circle);
-        }
-        self.places.riders.insert(rider, mount);
-        Ok(())
+        let put = self.places.riders.put(rider, mount);
+        put.map(|_| ()).map_err(|Circle| CannotMount::Circle)
     }
 
     pub fn dismount(&mut self, rider: CharacterId) -> Option<CharacterId> {
-        self.places.riders.remove(rider)
+        self.places.riders.take(rider)
     }
 }
 
@@ -318,7 +238,7 @@ impl World {
     }
 
     pub fn worn(&self, character: CharacterId, slot: Slot) -> Option<ItemId> {
-        self.items_in(Place::Worn(character, slot)).next()
+        self.places.items.first(Place::Worn(character, slot))
     }
 
     /// The item goes from wherever it is to this place, with all that is in it, and is the first of
@@ -334,23 +254,20 @@ impl World {
         if !is_there || self.item(item).is_none() {
             return Err(CannotPut::Gone);
         }
-        match place {
-            Place::Inside(container) if self.is_part_of(container, item) => {
-                Err(CannotPut::InItself)
-            }
-            Place::Worn(who, slot) if self.worn(who, slot).is_some_and(|i| i != item) => {
-                Err(CannotPut::SlotTaken)
-            }
-            _ => {
-                self.gives_flags(item, place);
-                Ok(self.places.items.insert(item, place))
-            }
+        if let Place::Worn(who, slot) = place
+            && self.worn(who, slot).is_some_and(|other| other != item)
+        {
+            return Err(CannotPut::SlotTaken);
         }
+        let put = self.places.items.put(item, place);
+        let before = put.map_err(|Circle| CannotPut::InItself)?;
+        self.gives_flags(item, place);
+        Ok(before)
     }
 
     /// The item is nowhere, and all that is in it stays in it. Says where it was.
     pub fn take(&mut self, item: ItemId) -> Option<Place> {
-        self.places.items.remove(item)
+        self.places.items.take(item)
     }
 
     /// The item, and all that is in it, however deep: each after what it is in.
@@ -371,11 +288,6 @@ impl World {
             _ => None,
         })
         .skip(1)
-    }
-
-    /// Whether the item is `container`, or in it, however deep.
-    fn is_part_of(&self, item: ItemId, container: ItemId) -> bool {
-        item == container || self.containers(item).any(|c| c == container)
     }
 
     /// The room that the item is in, or that whoever has it is in, however deep it is in something:
@@ -449,7 +361,7 @@ impl World {
     pub(super) fn forget_character(&mut self, character: CharacterId) -> Left {
         self.leave(character);
         // Whoever leaves keeps what charmed them, as in a save.
-        self.places.followers.remove(character);
+        self.places.followers.take(character);
         let followers = self.places.followers.clear(character);
         followers.iter().for_each(|follower| self.free(*follower));
         self.dismount(character);
@@ -474,8 +386,8 @@ impl World {
     }
 
     pub(super) fn is_in_use(&self, room: RoomId) -> bool {
-        let people = self.people(room).next().is_some();
-        people || self.items_in(Place::Room(room)).next().is_some()
+        let people = self.places.people.first(room).is_some();
+        people || self.places.items.first(Place::Room(room)).is_some()
     }
 
     /// What does not fit, for [`World::check`].

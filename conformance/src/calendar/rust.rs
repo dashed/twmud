@@ -1,11 +1,12 @@
 //! `game::calendar`, in a world that does what the one in `drive/calendar.c` does. It answers in the
 //! same words as the C++ clock, so what the two say can be compared as it is.
 
-use game::calendar::hour::{Audience, Calendar, Event, Pirates};
+use game::calendar::hour::{Calendar, Event, Pirates};
 use game::calendar::weather::Sky;
 use game::calendar::{Shown, Sunlight, UnixTime};
 use game::random::Random;
 use game::random::generators::Generators;
+use game::telling::{Audience, Line};
 
 use super::{Answer, Clock, HOUR, Note, State, When};
 
@@ -131,9 +132,15 @@ impl Rust {
                     Audience::Everybody => "all",
                     Audience::Outdoors => "outdoor",
                     Audience::Indoors => "indoor",
+                    Audience::EvenWriters | Audience::AllBut(_) => {
+                        unreachable!("the calendar speaks to nobody else")
+                    }
                 };
-                let coloured = if told.coloured { "_formatted" } else { "" };
-                let text = escaped(told.text);
+                let (text, coloured) = match told.line {
+                    Line::Plain(text) => (text, ""),
+                    Line::Colored(text) => (text, "_formatted"),
+                };
+                let text = escaped(str::from_utf8(text).unwrap());
                 world.note(shown, &format!("send_to_{to}{coloured}"), text);
             }
             Event::Logged(line) => world.note(shown, "slog", line.into()),

@@ -1,20 +1,19 @@
 //! Lets `spock test` drive the owner of the things that come and go: the driver for the tests in
 //! spec/handles.spock.
 //!
-//! With `--arena` it is `game::world::live::Arena`, with room for three things at a time and for
-//! five in all. The things are numbered as they come. `--place-alone` asks the same arena, but
-//! for whatever is in the place of a handle now, which spock must notice.
+//! With `--arena` it is `game::world::live::Arena`, with room for five things in all. The things are
+//! numbered as they come. `--the-newest` asks the same arena, but for whatever came last when the
+//! thing of a handle is gone, which spock must notice.
 
 use std::io::{BufRead, Write};
 
-use game::world::live::{Arena, Birth, Id};
+use game::world::live::{Arena, Id};
 use serde_json::{Value, json};
 
-const PLACES: u32 = 3;
 const IN_ALL: u64 = 5;
 
 struct Driver {
-    place_alone: bool,
+    the_newest: bool,
     arena: Arena<u64>,
     came: u64,
     /// Every handle that the arena gave, with what it was given for.
@@ -23,10 +22,10 @@ struct Driver {
     meant: Option<u64>,
 }
 
-fn new(place_alone: bool) -> Driver {
+fn new(the_newest: bool) -> Driver {
     Driver {
-        place_alone,
-        arena: Arena::limited(PLACES, IN_ALL),
+        the_newest,
+        arena: Arena::limited(IN_ALL),
         came: 0,
         handles: Vec::new(),
         reached: None,
@@ -35,32 +34,23 @@ fn new(place_alone: bool) -> Driver {
 }
 
 /// As the model counts, from 0.
-fn number(birth: Birth) -> u64 {
-    IN_ALL - birth.left()
+fn number(id: Id<u64>) -> u64 {
+    id.birth().number() - (u64::MAX - IN_ALL)
 }
 
-fn place(id: Id<u64>) -> String {
-    format!("p{}", id.place())
-}
-
-fn handle((id, thing): &(Id<u64>, u64)) -> Value {
-    json!({"place": place(*id), "birth": number(id.birth()), "thing": thing})
+fn numbered(id: Id<u64>, thing: u64) -> Value {
+    json!({"birth": number(id), "thing": thing})
 }
 
 impl Driver {
     fn state(&self) -> Value {
-        let mut places = json!({});
-        for which in 0..PLACES {
-            places[format!("p{which}")] = Value::Null;
-        }
-        for (id, thing) in self.arena.iter() {
-            places[place(id)] = json!({"birth": number(id.birth()), "thing": thing});
-        }
+        let things = self.arena.iter().map(|(id, thing)| numbered(id, *thing));
+        let handles = self.handles.iter().map(|(id, thing)| numbered(*id, *thing));
         json!({
-            "places": places,
-            "next": number(self.arena.next_birth()),
+            "things": things.collect::<Vec<_>>(),
+            "next": IN_ALL - self.arena.left(),
             "came": self.came,
-            "handles": self.handles.iter().map(handle).collect::<Vec<_>>(),
+            "handles": handles.collect::<Vec<_>>(),
             "reached": self.reached,
             "meant": self.meant,
         })
@@ -68,21 +58,21 @@ impl Driver {
 
     /// The handle that spock means, and what it was given for.
     fn meant(&self, argument: &Value) -> Option<(Id<u64>, u64)> {
-        let found = self.handles.iter().find(|known| handle(known) == *argument);
-        let (id, thing) = *found?;
-        if !self.place_alone {
-            return Some((id, thing));
+        let mut handles = self.handles.iter();
+        let (id, thing) = *handles.find(|(id, thing)| numbered(*id, *thing) == *argument)?;
+        let newest = self.arena.iter().next_back().map(|(id, _)| id);
+        match newest {
+            Some(newest) if self.the_newest && self.arena.get(id).is_none() => {
+                Some((newest, thing))
+            }
+            _ => Some((id, thing)),
         }
-        let mut all = self.arena.iter().map(|(there, _)| there);
-        let there = all.find(|there| there.place() == id.place());
-        Some((there.unwrap_or(id), thing))
     }
 
     /// Whether the arena did it.
     fn step(&mut self, action: &str, argument: &Value) -> bool {
         match action {
             "State::insert" => {
-                // The arena chooses the place. The model has any of the empty ones.
                 let Ok(id) = self.arena.insert(self.came) else {
                     return false;
                 };
@@ -115,17 +105,17 @@ impl Driver {
 
 fn main() {
     let mode = std::env::args().nth(1);
-    let place_alone = match mode.as_deref() {
+    let the_newest = match mode.as_deref() {
         Some("--arena") => false,
-        Some("--place-alone") => true,
-        _ => panic!("--arena or --place-alone"),
+        Some("--the-newest") => true,
+        _ => panic!("--arena or --the-newest"),
     };
-    let mut driver = new(place_alone);
+    let mut driver = new(the_newest);
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).expect("a JSON line");
         let done = match request["op"].as_str() {
             Some("reset") => {
-                driver = new(place_alone);
+                driver = new(the_newest);
                 true
             }
             Some("step") => {
@@ -135,7 +125,6 @@ fn main() {
             Some("quit") => break,
             _ => panic!("no such request: {request}"),
         };
-        driver.arena.check().expect("an arena that fits together");
         let outcome = if done { "took" } else { "refused" };
         println!("{}", json!({"outcome": outcome, "state": driver.state()}));
         std::io::stdout().flush().unwrap();

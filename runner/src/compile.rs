@@ -756,10 +756,11 @@ mod tests {
         assert_eq!(builds(&repo), 4);
     }
 
-    /// `rules/` with something that rustc takes.
+    /// `rules/` with something that rustc takes, one file of it in a folder.
     fn rust_rules(repo: &Path) {
         for (file, text) in [
-            ("src/lib.rs", "pub fn one() -> i32 { 1 }\n"),
+            ("src/lib.rs", "mod small;\npub use small::one;\n"),
+            ("src/small/mod.rs", "pub fn one() -> i32 { 1 }\n"),
             (
                 "bridge/src/lib.rs",
                 "#[unsafe(no_mangle)] pub extern \"C\" fn one() -> i32 { rules::one() }\n",
@@ -811,7 +812,7 @@ mod tests {
         }
 
         // A change in a rule is one of the servers that have it.
-        let rule = repo.join("rules/src/lib.rs");
+        let rule = repo.join("rules/src/small/mod.rs");
         fs::write(&rule, "pub fn one() -> i32 { 2 }\n").unwrap();
         assert!(!build(Rules::Cpp, &out(Rules::Cpp)).unwrap().rebuilt);
         assert!(build(Rules::Rust, &out(Rules::Rust)).unwrap().rebuilt);

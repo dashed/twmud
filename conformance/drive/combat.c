@@ -80,7 +80,10 @@
  *   stop C                  stop_fighting
  *   start C OTHER           set_fighting
  *   die C                   die
+ *   cure C                  spell_cure_light, which they cast on themselves
  *   leave C                 extract_char
+ *   hour                    give_regens. `limit C N MOST` says with how many hit points somebody
+ *                           would come out of it, and how many they can have
  *   pick C HOW              FindVictim, FindMetaVictim, FindAnAttacker
  *   see                     nothing
  *
@@ -115,16 +118,18 @@
 #define ban_list_element ban_list_element_for_telling
 #define special_affect_type special_affect_type_for_telling
 #define specialaffects specialaffects_for_telling
+/* Of the types that the server's headers give them. */
+typedef __typeof__(act) act_type;
+typedef __typeof__(send_to_char) tells_somebody;
+typedef __typeof__(send_to_room) tells_room;
 #define act comm_act
 #define send_to_char comm_send_to_char
 #define send_to_char_formatted comm_send_to_char_formatted
 #define send_to_room comm_send_to_room
 #define send_to_room_formatted comm_send_to_room_formatted
-void act(const char *, int, struct char_data *, struct obj_data *, const act_other &, int);
-void send_to_char(const char *, struct char_data *);
-void send_to_char_formatted(const char *, struct char_data *);
-void send_to_room(const char *, int);
-void send_to_room_formatted(const char *, int);
+act_type act;
+tells_somebody send_to_char, send_to_char_formatted;
+tells_room send_to_room, send_to_room_formatted;
 /* inet.h declares these otherwise than the C library, whose header main.c has. */
 #define inet_addr comm_inet_addr
 #define inet_network comm_inet_network
@@ -338,6 +343,14 @@ void send_to_room_formatted(const char *text, int number)
     told("tell_room_colored", room(number), text);
 }
 
+/* With another type than the server's these would be functions beside its own, which nobody calls:
+ * then a name means two things, and this does not compile. */
+typedef __typeof__(act) one_act;
+typedef __typeof__(send_to_char) one_send_to_char;
+typedef __typeof__(send_to_char_formatted) one_send_to_char_formatted;
+typedef __typeof__(send_to_room) one_send_to_room;
+typedef __typeof__(send_to_room_formatted) one_send_to_room_formatted;
+
 /* ---- What other parts of the server would do ---- */
 
 static struct descriptor_data ear;     /* somebody far away, who reads what everybody does */
@@ -527,6 +540,40 @@ static void told_dead(struct char_data *ch)
 
 static void told_file(const char *text, const char *) { told("log_kill", -1, text); }
 static void told_ring(const char *, ...) {}
+
+/* magic.c */
+void spell_cure_light(ubyte, struct char_data *, int, struct char_data *, struct obj_data *);
+
+/* ---- An hour is the server's own: give_regens ---- */
+
+static int told_limit(struct char_data *ch)
+{
+    int most = hit_limit(ch);
+    event("limit");
+    printf(",%d,%d,%d", character(ch), GET_HIT(ch), most);
+    done();
+    return most;
+}
+
+#define hit_limit told_limit
+#define ban_list_element ban_list_element_for_resting
+#define special_affect_type special_affect_type_for_resting
+#define specialaffects specialaffects_for_resting
+#define attack_hit_type attack_hit_type_for_resting
+#include "periodic.c"
+#undef hit_limit
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+
+static void pass_hour(void)
+{
+    /* Nobody is idle for so long that they are sent to another room. */
+    for (int i = 0; i < characters; i++)
+        if (who[i]) who[i]->specials.timer = 0;
+    give_regens(0);
+}
 
 /* ---- The file itself ---- */
 
@@ -974,8 +1021,9 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
     } else if (!strcmp(kind, "start")) { ch = somebody(); other = somebody(); }
     else if (!strcmp(kind, "pick")) { ch = somebody(); n = given(); }
-    else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")) ch = somebody();
-    else if (strcmp(kind, "round") && strcmp(kind, "see")) return false;
+    else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
+             || !strcmp(kind, "cure")) ch = somebody();
+    else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "see")) return false;
 
     events = 0;
     printf("{\"events\":[");
@@ -986,7 +1034,9 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "start")) set_fighting(ch, other);
     else if (!strcmp(kind, "stop")) stop_fighting(ch);
     else if (!strcmp(kind, "die")) die(ch);
+    else if (!strcmp(kind, "cure")) spell_cure_light(1, ch, 0, ch, 0);
     else if (!strcmp(kind, "leave")) leave_the_world(ch);
+    else if (!strcmp(kind, "hour")) pass_hour();
     else if (!strcmp(kind, "pick")) {
         answers = true;
         n = character(n == 0 ? FindVictim(ch) : n == 1 ? FindMetaVictim(ch) : FindAnAttacker(ch));

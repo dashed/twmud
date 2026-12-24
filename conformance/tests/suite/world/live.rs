@@ -115,10 +115,8 @@ fn an_old_handle_does_not_find_the_replacement() {
     fits(&world);
     let second = world.new_monster(WOLF, &mut Lowest).unwrap();
     let another = world.enter_item(lost, Counting::Changes);
-    assert_eq!(
-        (second.place(), another.place()),
-        (wolf.place(), sword.place())
-    );
+    // Later ones are above earlier ones, and nobody gets the handle of who is gone.
+    assert!(second > follower && follower > wolf && another > sword);
 
     // The spell goes on, and takes mana from who cast it.
     let before = world.character(second).unwrap().clone();
@@ -250,13 +248,13 @@ fn a_number_has_one_room() {
     );
     let new = world.enter_room(room).unwrap();
     assert_eq!(world.find_room(RoomNumber(1)), Some(new));
-    assert_eq!((new.place(), world.room(id)), (id.place(), None));
+    assert!(new != id && world.room(id).is_none());
     let numbers = world.rooms().map(|(_, room)| room.number().0);
     assert_eq!(numbers.collect::<Vec<_>>(), [1, 2]);
     fits(&world);
 }
 
-/// The arena against a plain list of all that ever came, with room for a few at a time and in all.
+/// The arena against a plain list of all that ever came, with room for a few in all.
 #[test]
 fn an_arena_is_as_good_as_a_list_of_all_that_came() {
     #[derive(Clone, Copy, Debug)]
@@ -266,46 +264,29 @@ fn an_arena_is_as_good_as_a_list_of_all_that_came() {
         Ask(usize),
     }
     let histories = |g: &mut Source| {
-        let (most, in_all) = (g.int(0..5u32), g.int(0..40u64));
+        let in_all = g.int(0..40u64);
         let steps = (0..g.int(0..60)).map(|_| match g.int(0..5) {
             0 | 1 => Step::Insert,
             2 | 3 => Step::Remove(g.int(0..12)),
             _ => Step::Ask(g.int(0..12)),
         });
         let steps: Vec<Step> = steps.collect();
-        (most, in_all, steps)
+        (in_all, steps)
     };
-    let outcomes = [
-        "place taken again",
-        "no place",
-        "no number",
-        "stale",
-        "found",
-    ];
-    reaches(&outcomes, 2_000, histories, |(most, in_all, steps)| {
-        let mut arena = Arena::limited(most, in_all);
+    let outcomes = ["no number", "stale", "found"];
+    reaches(&outcomes, 2_000, histories, |(in_all, steps)| {
+        let mut arena = Arena::limited(in_all);
         // Every handle, with whether its thing is there. The thing is its place in this list.
         let mut list: Vec<(Id<usize>, bool)> = Vec::new();
         // Counted from the newest.
         let pick = |list: &Vec<(Id<usize>, bool)>, back: usize| list.len().checked_sub(back + 1);
         for step in steps {
-            let here = list.iter().filter(|(_, there)| *there).count();
             match step {
                 Step::Insert => match arena.insert(list.len()) {
-                    Ok(id) => {
-                        assert!(here < most as usize && (list.len() as u64) < in_all);
-                        cover(
-                            list.iter().any(|(old, _)| old.place() == id.place()),
-                            "place taken again",
-                        );
-                        list.push((id, true));
-                    }
+                    Ok(id) => list.push((id, true)),
                     Err(Full(value)) => {
-                        assert_eq!(value, list.len());
-                        let no_place = here == most as usize;
-                        assert!(no_place || list.len() as u64 == in_all);
-                        cover(no_place, "no place");
-                        cover(!no_place, "no number");
+                        assert_eq!((value, list.len() as u64), (list.len(), in_all));
+                        cover(true, "no number");
                     }
                 },
                 Step::Remove(back) | Step::Ask(back) => {
@@ -324,7 +305,7 @@ fn an_arena_is_as_good_as_a_list_of_all_that_came() {
                     }
                 }
             }
-            arena.check().unwrap();
+            assert_eq!(arena.left(), in_all - list.len() as u64);
             let left: Vec<usize> = (0..list.len()).filter(|which| list[*which].1).collect();
             let walk: Vec<usize> = arena.iter().map(|(_, value)| *value).collect();
             assert_eq!(walk, left);

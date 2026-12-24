@@ -3,15 +3,25 @@
 
 use super::*;
 
-fn any_looks() -> Looks {
-    let level: u8 = kani::any();
-    Looks {
-        sees_everybody: kani::any(),
-        immortal: kani::any(),
+fn any_rank() -> Rank {
+    Rank {
         trust: kani::any(),
+        sees_everybody: kani::any(),
         unseen_below: kani::any(),
         sees_unseen: kani::any(),
         masked: kani::any(),
+        stealthy: kani::any(),
+        brujah: kani::any(),
+        pure_thief: kani::any(),
+        pure_psionicist: kani::any(),
+    }
+}
+
+fn any_looks() -> Looks {
+    let level: u8 = kani::any();
+    Looks {
+        rank: any_rank(),
+        immortal: kani::any(),
         blind: kani::any(),
         great_sight: kani::any(),
         true_sight: kani::any(),
@@ -19,8 +29,6 @@ fn any_looks() -> Looks {
         hidden: kani::any(),
         invisible: kani::any(),
         detects_invisible: kani::any(),
-        pure_thief: kani::any(),
-        pure_psionicist: kani::any(),
         level: level.into(),
     }
 }
@@ -48,18 +56,19 @@ fn some_are_never_seen_and_some_always() {
     let (viewer, other) = (any_looks(), any_looks());
     let (light, others) = (any_light(), any_light());
     let seen = sees(&viewer, Some(light), &other, Some(others));
-    let is_above = other.unseen_below > viewer.trust && other.unseen_below > viewer.sees_unseen;
-    if viewer.sees_everybody {
+    let is_above = other.rank.unseen_below > viewer.rank.trust
+        && other.rank.unseen_below > viewer.rank.sees_unseen;
+    if viewer.rank.sees_everybody {
         assert!(seen);
     } else if is_above {
         assert!(!seen);
     } else if viewer.immortal {
         assert!(seen);
-    } else if viewer.blind || other.masked {
+    } else if viewer.blind || other.rank.masked {
         assert!(!seen);
     }
     let special = viewer.great_sight || viewer.true_sight || viewer.infravision;
-    let mortal = !viewer.sees_everybody && !viewer.immortal;
+    let mortal = !viewer.rank.sees_everybody && !viewer.immortal;
     if mortal && !special && !(light.shows_people() && others.shows_people()) {
         assert!(!seen);
     }
@@ -92,7 +101,10 @@ fn better_eyes_see_no_less() {
     let covered = Looks {
         hidden: other.hidden || kani::any(),
         invisible: other.invisible || kani::any(),
-        masked: other.masked || kani::any(),
+        rank: Rank {
+            masked: other.rank.masked || kani::any(),
+            ..other.rank
+        },
         ..other
     };
     let before = sees(&viewer, Some(light), &covered, Some(others));
@@ -106,8 +118,10 @@ fn better_eyes_see_no_less() {
 #[kani::should_panic]
 fn great_sight_shows_everybody() {
     let (viewer, other) = (any_looks(), any_looks());
-    kani::assume(viewer.great_sight && !viewer.blind && !other.masked && other.unseen_below <= 0);
-    kani::assume(viewer.trust >= 0);
+    kani::assume(
+        viewer.great_sight && !viewer.blind && !other.rank.masked && other.rank.unseen_below <= 0,
+    );
+    kani::assume(viewer.rank.trust >= 0);
     let seen = sees(&viewer, Some(any_light()), &other, Some(any_light()));
     kani::cover!(seen, "somebody is seen");
     assert!(seen);

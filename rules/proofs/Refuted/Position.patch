@@ -1,0 +1,13 @@
+--- a/src/position.rs
++++ b/src/position.rs
+@@ -34,8 +34,8 @@
+     #[must_use]
+     pub fn updated(self, condition: Condition) -> Position {
+         match condition.hit_points {
+-            ..=-11 => Position::Dead,
+-            -10..=-6 => Position::MortallyWounded,
++            ..=-10 => Position::Dead,
++            -9..=-6 => Position::MortallyWounded,
+             -5..=-3 => Position::Incapacitated,
+             -2..=0 => Position::Stunned,
+             1.. if self > Position::Stunned => self,

@@ -129,7 +129,7 @@ jobs:
   # The only job that may write anything, so it runs none of this repository's code.
   publish:
     name: Publish the container image
-    needs: [rust, server, image, models, proofs, conformance, evidence]
+    needs: [rust, server, image, models, proofs, lean, conformance, evidence]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -192,6 +192,33 @@ jobs:
           cargo kani --version | awk '/^Kani/ { print "tool\tkani\t" $4 }' |
             tee "$RUNNER_TEMP/evidence/tools.tsv"
       - run: conformance/prove.sh | tee "$RUNNER_TEMP/evidence/proofs.tsv"
+      - *keep_logs
+
+  # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.
+  lean:
+    name: Proofs (Lean)
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      # Without a cache, which would take 280 MB for each branch, of the 10 GB that a repository has,
+      # and save less than a minute.
+      - name: Get Lean, slean, Aeneas, Charon and Mathlib
+        run: conformance/lean-tools.sh "$RUNNER_TEMP/lean" > "$RUNNER_TEMP/lean.env"
+      - *start_logs
+      - run: cp "$RUNNER_TEMP/lean/tools.tsv" "$RUNNER_TEMP/evidence/tools.tsv"
+      - name: Prove
+        run: |
+          . "$RUNNER_TEMP/lean.env"
+          conformance/prove-lean.sh | tee "$RUNNER_TEMP/evidence/lean.tsv"
+      - name: Show that a proof which is missing or wrong is noticed
+        run: |
+          . "$RUNNER_TEMP/lean.env"
+          conformance/prove-lean-can-fail.sh | tee "$RUNNER_TEMP/evidence/lean-can-fail.tsv"
       - *keep_logs
 
   conformance:
@@ -257,7 +284,7 @@ jobs:
   # and fails unless their logs show all that conformance/evidence.tsv asks for.
   evidence:
     name: Evidence (what must have run)
-    needs: [rust, server, models, proofs, conformance]
+    needs: [rust, server, models, proofs, lean, conformance]
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
