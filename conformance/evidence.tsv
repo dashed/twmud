@@ -561,9 +561,36 @@ world	live	suite	world::history::who_comes_and_goes_is_met_in_the_same_order	ok	
 world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_is	ok	any
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
 zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
+zones	live	suite	zones::every_limit_is_as_in_the_original	ok	any
+zones	live	suite	zones::resets::every_shipped_zone_is_reset_as_in_the_original	ok	any
+zones	live	suite	zones::resets::every_shipped_zone_comes_back	ok	any
+zones	live	suite	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original	ok	any
 zones	live	suite	zones::faults::a_reset_with_numbers_of_nothing_does_nothing	ok	any
 zones	live	suite	zones::faults::a_god_can_reset_the_last_zone	ok	any
 zones	live	suite	zones::faults::a_zone_that_lives_for_999_hours_is_reset	ok	any
+zones	live	suite	zones::resets::both_servers_follow_the_model_of_zones	ok	any
+zones	proof	kani	game::zones::clock::proofs::a_zone_grows_until_it_is_too_old	proved	any
+zones	proof	kani	game::zones::clock::proofs::only_a_zone_that_grows_gets_a_timer	proved	any
+zones	proof	kani	game::zones::clock::proofs::players_are_left_alone	proved	any
+zones	proof	kani	game::zones::limit::proofs::a_monster_does_not_come_over_the_limit	proved	any
+zones	proof	kani	game::zones::limit::proofs::an_item_does_not_stay_over_the_limit	proved	any
+zones	proof	kani	game::zones::limit::proofs::a_later_reset_does_not_bring_a_second_one	proved	any
+zones	refused	doc-tests of game	zones::Waiting - compile fail #1	ok	any
+zones	refused	doc-tests of game	zones::Waiting - compile fail #2	ok	any
+zones	refused	doc-tests of game	sounds::Sounding - compile fail #1	ok	any
+zones	model	spec/zones.spock	zones	ok	any
+zones	model	spec/zones.spock	zones_open	ok	any
+zones	model	spec/zones.spock	zones_for_ever	proved	any
+zones	model	spec/zones.spock	zones_come_back	ok	any
+zones	model	spec/zones.spock	bug_an_age_is_a_mark	invariant(Zones::none_is_forgotten)	any
+zones	model	spec/zones.spock	bug_waits_for_nothing	invariant(Zones::none_is_forgotten)	any
+zones	model	spec/zones.spock	bug_looks_for_nobody	invariant(Zones::players_are_left_alone)	any
+zones	model	spec/zones.spock	bug_grows_and_waits	invariant(Zones::none_is_due_twice)	any
+zones	model	spec/zones.spock	bug_leaves_the_idle	invariant(Zones::mortals_are_in_no_swept_zone)	any
+zones	model	spec/zones.spock	bug_opens_nothing	invariant(Zones::mortals_are_in_no_swept_zone)	any
+zones	model	spec/zones.spock	bug_over_the_limit	invariant(Zones::the_limit_holds)	any
+zones	model	spec/zones.spock	bug_brings_it_again	invariant(Zones::what_is_unique_comes_once)	any
+zones	model	spec/zones.spock	limit_no_timer_goes_off	property(Zones::each_comes_back)	any
 world	live	suite	world::small_worlds_are_as_in_the_original	ok	any
 world	live	suite	world::a_damaged_file_gives_an_error_or_the_world_of_the_original	ok	any
 world	live	suite	world::what_the_original_cannot_read_is_an_error_that_says_where	ok	any

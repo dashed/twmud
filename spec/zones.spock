@@ -1,0 +1,533 @@
+// When a zone gets its monsters and items back, and when it is cleared.
+//
+// Source: `Zones` in game/src/zones.rs, clock.rs and sweep.rs; zone_update, zone_update_proc, reset_zone
+// and swap_zone in db.world.c and char_to_room in db.relate.c, of the patched source.
+// spec/zones_driven.slow drives both.
+//
+// Writers of each field:
+//   grows, age        hour and whatever resets or sweeps a zone
+//   swept             goes_off, and whatever resets a zone
+//   timers            hour and goes_off
+//   is_in             goes, and goes_off for those who are idle in a zone that is swept
+//   playing           goes, loses_the_line
+//   monsters, relic   resets and sweeps, and the players: dies, taken
+//
+// A timer goes off within an hour: spec/timers.spock. When exactly does not matter here, and an hour
+// may begin before. What a reset does is one step, as it is in the servers, where nobody can
+// do anything meanwhile. Here it brings one monster, up to a limit, and one item that is unique.
+//
+// Left out: the chances and all other commands. conformance/tests/suite/zones.rs compares those.
+
+// A proof leaves open how many there are of each.
+type Zone;
+
+type Player;
+
+const NEVER: Set<Zone>; // reset_mode 0: not reset by itself
+const ALWAYS: Set<Zone>; // reset_mode 2: also while somebody plays there
+const SWEEPS: Set<Zone>; // can_swap: cleared when nobody plays there
+const VOID: Zone; // that of room 0, to which whoever has to go somewhere is sent
+const GODS: Set<Player>;
+const LIFE: Int; // the hours after which a zone is too old
+const LIMIT: Int; // the most monsters
+const BY_HAND: Int; // not in the game: a god resets no zone with so many timers
+
+// What can be wrong in the code. The right one makes none of these mistakes.
+type Mistake =
+    | NoMistake
+    // One age marks a zone that has a timer. The original had 999 for it, and a zone that lives so long
+    // (compat/0131-zone-of-999-hours.patch).
+    | AnAgeIsAMark
+    // While somebody plays there, nobody asks for the next hour.
+    | WaitsForNothing
+    // Nobody looks whether somebody plays there.
+    | LooksForNobody
+    // A zone that has a timer goes on growing older.
+    | GrowsAndWaits
+    // Whoever is idle there stays when a zone is swept.
+    | LeavesTheIdle
+    // A mortal goes into a zone that is swept, and nothing is there.
+    | OpensNothing
+    // A reset brings a monster also when there are enough.
+    | OverTheLimit
+    // And what is unique, each time.
+    | BringsItAgain
+
+const MISTAKE: Mistake;
+
+struct Zones {
+    // Those that grow older, and by how many hours since their reset. The others have 0.
+    grows: Set<Zone>,
+    age: Map<Zone, Int>,
+    // Those in which nobody and nothing is.
+    swept: Set<Zone>,
+    // The timers that each has. A god who resets one that has a timer does not take that back, so
+    // there can be more than one.
+    timers: Map<Zone, Int>,
+    // Where everybody is who has come to the game. Whoever has lost the connection is still there, but
+    // does not play.
+    is_in: Set<(Player, Zone)>,
+    playing: Set<Player>,
+    monsters: Map<Zone, Int>,
+    relic: Set<Zone>,
+    #taken: Set<Zone>,
+    // Those that a god has reset.
+    #by_hand: Set<Zone>,
+    // Zones that were reset with somebody there who should have been left alone, and players who
+    // were swept away while they played.
+    #disturbed: Set<Zone>,
+    #swept_away: Set<Player>,
+}
+
+impl Zones {
+    // The server has started: each zone that is not swept is reset.
+    action init() -> Zones {
+        Zones {
+            grows: {z for z: Zone if !(z in SWEEPS) && !(z in NEVER)},
+            age: {z -> 0 for z: Zone},
+            swept: SWEEPS,
+            timers: {z -> 0 for z: Zone},
+            is_in: {},
+            playing: {},
+            monsters: {z -> if z in SWEEPS { 0 } else { 1 } for z: Zone},
+            relic: {z for z: Zone if !(z in SWEEPS)},
+            #taken: {},
+            #by_hand: {},
+            #disturbed: {},
+            #swept_away: {},
+        }
+    }
+
+    // ---- What a zone does ----
+
+    fn is_too_old(self, z: Zone) -> Bool {
+        z in self.grows && self.age[z] > LIFE
+    }
+
+    // zone_update.
+    action hour(self) -> Zones {
+        Zones {
+            ..self,
+            grows:
+                {
+                    z for z in self.grows if (!self.is_too_old(z) || MISTAKE == GrowsAndWaits)
+                    && !(MISTAKE == AnAgeIsAMark && self.age[z] == LIFE)
+                },
+            age:
+                {
+                    z -> if z in self.grows && !self.is_too_old(z) {
+                        self.age[z] + 1
+                    } else {
+                        0
+                    } for z: Zone
+                },
+            timers:
+                {
+                    z -> if self.is_too_old(z) {
+                        self.timers[z] + 1
+                    } else {
+                        self.timers[z]
+                    } for z: Zone
+                },
+        }
+    }
+
+    // zone_update_proc.
+    action goes_off(self, z: Zone) -> Zones {
+        require self.timers[z] > 0;
+        let less = Zones {
+            ..self,
+            timers: self.timers.update(z, self.timers[z] - 1),
+        };
+        if !self.is_empty(z) && MISTAKE != LooksForNobody && !(z in ALWAYS) {
+            if MISTAKE == WaitsForNothing { less } else { self }
+        } else if z in SWEEPS
+        && !(z in self.swept)
+        && (self.is_empty(z) || MISTAKE == LooksForNobody) {
+            let swept = less.cleared(z);
+            // The void waits for its first mortal, too.
+            let opens = VOID in self.swept
+            && MISTAKE != OpensNothing
+            && (
+                exists p: Player {
+                    (p, z) in self.is_in && !(p in GODS)
+                }
+            );
+            Zones {
+                ..(if opens { swept.renewed(VOID) } else { swept }),
+                #swept_away: self.#swept_away | {p for p in self.playing if (p, z) in self.is_in},
+            }
+        } else {
+            Zones {
+                ..less.renewed(z),
+                #disturbed:
+                    if self.is_empty(z) || z in ALWAYS {
+                        self.#disturbed
+                    } else {
+                        self.#disturbed | {z}
+                    },
+            }
+        }
+    }
+
+    fn is_empty(self, z: Zone) -> Bool {
+        all p: Player {
+            p in self.playing ==> !((p, z) in self.is_in)
+        }
+    }
+
+    // reset_zone, at any time after the start.
+    fn renewed(self, z: Zone) -> Zones {
+        Zones {
+            ..self,
+            grows: if z in NEVER { self.grows - {z} } else { self.grows | {z} },
+            age: self.age.update(z, 0),
+            swept: self.swept - {z},
+            monsters:
+                self.monsters.update(
+                    z,
+                    if self.monsters[z] < LIMIT || MISTAKE == OverTheLimit {
+                        self.monsters[z] + 1
+                    } else {
+                        self.monsters[z]
+                    },
+                ),
+            relic: if MISTAKE == BringsItAgain { self.relic | {z} } else { self.relic },
+        }
+    }
+
+    // swap_zone.
+    fn cleared(self, z: Zone) -> Zones {
+        Zones {
+            ..self,
+            grows: self.grows - {z},
+            age: self.age.update(z, 0),
+            swept: self.swept | {z},
+            monsters: self.monsters.update(z, 0),
+            relic: self.relic - {z},
+            is_in:
+                if MISTAKE == LeavesTheIdle {
+                    self.is_in
+                } else {
+                    {
+                        (p, y) for p: Player,
+                        y: Zone if y != z
+                        && (p, y) in self.is_in
+                        || y == VOID && (p, z) in self.is_in
+                    }
+                },
+        }
+    }
+
+    // ---- What others do ----
+
+    // `zreset`.
+    action god_resets(self, z: Zone) -> Zones {
+        require self.timers[z] < BY_HAND;
+        Zones {
+            ..self.renewed(z),
+            #by_hand: self.#by_hand | {z},
+        }
+    }
+
+    // Somebody goes to a zone, begins to play there, or is connected again.
+    action goes(self, p: Player, z: Zone) -> Zones {
+        let ready = if z in self.swept && !(p in GODS) && MISTAKE != OpensNothing {
+            self.renewed(z)
+        } else {
+            self
+        };
+        Zones {
+            ..ready,
+            is_in:
+                {
+                    (q, y) for q: Player,
+                    y: Zone if if q == p { y == z } else { (q, y) in self.is_in }
+                },
+            playing: self.playing | {p},
+        }
+    }
+
+    action loses_the_line(self, p: Player) -> Zones {
+        require p in self.playing;
+        Zones {
+            ..self,
+            playing: self.playing - {p},
+        }
+    }
+
+    action dies(self, z: Zone) -> Zones {
+        require self.monsters[z] > 0;
+        Zones {
+            ..self,
+            monsters: self.monsters.update(z, self.monsters[z] - 1),
+        }
+    }
+
+    // Somebody finds what is unique, and uses it up.
+    action taken(self, z: Zone) -> Zones {
+        require z in self.relic;
+        Zones {
+            ..self,
+            relic: self.relic - {z},
+            #taken: self.#taken | {z},
+        }
+    }
+
+    action next(self) -> Zones {
+        any {
+            self.hour(),
+            any z: Zone { self.goes_off(z), self.god_resets(z), self.dies(z), self.taken(z), },
+            any p: Player,
+            z: Zone {
+                self.goes(p, z)
+            },
+            any p: Player {
+                self.loses_the_line(p)
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // Each zone that should be reset grows older, or has a timer, or waits for a player.
+    fn none_is_forgotten(self) -> Bool {
+        all z: Zone {
+            z in NEVER || z in self.grows || z in self.swept || self.timers[z] > 0
+        }
+    }
+
+    // It has one timer at most, if no god meddles.
+    fn none_is_due_twice(self) -> Bool {
+        all z: Zone {
+            z in self.#by_hand || self.timers[z] + (if z in self.grows { 1 } else { 0 }) <= 1
+        }
+    }
+
+    fn mortals_are_in_no_swept_zone(self) -> Bool {
+        all p: Player,
+        z: Zone {
+            (p, z) in self.is_in && z in self.swept ==> p in GODS
+        }
+    }
+
+    fn nothing_is_in_a_swept_zone(self) -> Bool {
+        all z: Zone {
+            z in self.swept ==> self.monsters[z] == 0 && !(z in self.relic)
+        }
+    }
+
+    fn players_are_left_alone(self) -> Bool {
+        self.#disturbed == {} && self.#swept_away == {}
+    }
+
+    fn the_limit_holds(self) -> Bool {
+        all z: Zone {
+            0 <= self.monsters[z] && self.monsters[z] <= LIMIT
+        }
+    }
+
+    fn what_is_unique_comes_once(self) -> Bool {
+        all z: Zone {
+            z in self.#taken ==> !(z in self.relic)
+        }
+    }
+
+    // A zone in which nobody plays gets everything back, or is swept.
+    fn each_comes_back() -> Temporal {
+        all z: Zone {
+            leads_to(
+                fn(s: Zones) {
+                    !(z in NEVER) && s.is_too_old(z)
+                },
+                fn(s: Zones) {
+                    z in s.grows
+                    && !s.is_too_old(z)
+                    || z in s.swept
+                    || !s.is_empty(z) && !(z in ALWAYS)
+                },
+            )
+        }
+    }
+
+    // ---- For the proof ----
+
+    fn everything_has_a_number(self) -> Bool {
+        all z: Zone {
+            z in self.age.keys() && z in self.timers.keys() && z in self.monsters.keys()
+        }
+    }
+
+    fn nobody_is_in_two_zones(self) -> Bool {
+        all p: Player,
+        y: Zone,
+        z: Zone {
+            (p, y) in self.is_in && (p, z) in self.is_in ==> y == z
+        }
+    }
+
+    fn timers_are_counted(self) -> Bool {
+        all z: Zone {
+            self.timers[z] >= 0
+            && (z in self.swept ==> !(z in self.grows))
+            && (z in self.swept ==> z in SWEEPS)
+            && (z in self.swept ==> self.timers[z] == 0 || z in self.#by_hand)
+            && (z in NEVER ==> !(z in self.grows) && self.timers[z] == 0)
+        }
+    }
+}
+
+// The zone of the void is never swept while the game runs. It is not in the shipped world.
+fn the_void_stays() -> Bool {
+    (VOID in NEVER || !(VOID in SWEEPS)) && LIMIT > 0
+}
+
+// The void, which waits for its first player as in the shipped world, a zone that is reset when
+// nobody plays there, and one that is then swept, with a god and a mortal.
+model zones {
+    type Zone = {void, quiet, stage};
+    type Player = {mortal, god};
+    const NEVER = {void};
+    const ALWAYS = {};
+    const SWEEPS = {void, stage};
+    const VOID = void;
+    const GODS = {god};
+    const LIFE = 0;
+    const LIMIT = 1;
+    const BY_HAND = 1;
+    const MISTAKE = NoMistake;
+    init = Zones::init;
+    next = Zones::next;
+    invariants = [
+        Zones::none_is_forgotten,
+        Zones::none_is_due_twice,
+        Zones::mortals_are_in_no_swept_zone,
+        Zones::nothing_is_in_a_swept_zone,
+        Zones::players_are_left_alone,
+        Zones::the_limit_holds,
+        Zones::what_is_unique_comes_once,
+    ];
+    deadlock = false;
+}
+
+// A void that is always there, a zone that is reset also while somebody plays there, and one that never
+// is.
+model zones_open {
+    ..zones;
+    type Zone = {void, open, shut};
+    const NEVER = {shut};
+    const ALWAYS = {open};
+    const SWEEPS = {};
+}
+
+// For any number of zones of each kind, of players and of hours.
+model zones_for_ever {
+    const MISTAKE = NoMistake;
+    init = Zones::init;
+    next = Zones::next;
+    invariants = [
+        Zones::none_is_forgotten,
+        Zones::none_is_due_twice,
+        Zones::mortals_are_in_no_swept_zone,
+        Zones::nothing_is_in_a_swept_zone,
+        Zones::players_are_left_alone,
+        Zones::the_limit_holds,
+        Zones::what_is_unique_comes_once,
+    ];
+    inductive = [
+        Zones::everything_has_a_number,
+        Zones::nobody_is_in_two_zones,
+        Zones::timers_are_counted,
+        Zones::none_is_forgotten,
+        Zones::none_is_due_twice,
+        Zones::mortals_are_in_no_swept_zone,
+        Zones::nothing_is_in_a_swept_zone,
+        Zones::players_are_left_alone,
+        Zones::the_limit_holds,
+        Zones::what_is_unique_comes_once,
+    ];
+    assumptions = [the_void_stays];
+    deadlock = false;
+}
+
+// ---- Progress -----------------------------------------------------------------------------------
+
+// If the hours go on, and each timer goes off.
+model zones_come_back {
+    ..zones;
+    type Player = {mortal};
+    const GODS = {};
+    invariants = [];
+    properties = [Zones::each_comes_back];
+    fairness = [
+        weakly_fair(fn(s: Zones) { s.hour() }),
+        all z: Zone {
+            weakly_fair(fn(s: Zones) { s.goes_off(z) })
+        },
+    ];
+}
+
+// ---- Deliberate mistakes ------------------------------------------------------------------------
+
+model bug_an_age_is_a_mark {
+    ..zones;
+    const MISTAKE = AnAgeIsAMark;
+    invariants = [Zones::none_is_forgotten];
+    expect = invariant(Zones::none_is_forgotten);
+}
+
+model bug_waits_for_nothing {
+    ..zones;
+    const MISTAKE = WaitsForNothing;
+    invariants = [Zones::none_is_forgotten];
+    expect = invariant(Zones::none_is_forgotten);
+}
+
+model bug_looks_for_nobody {
+    ..zones;
+    const MISTAKE = LooksForNobody;
+    invariants = [Zones::players_are_left_alone];
+    expect = invariant(Zones::players_are_left_alone);
+}
+
+model bug_grows_and_waits {
+    ..zones;
+    const MISTAKE = GrowsAndWaits;
+    invariants = [Zones::none_is_due_twice];
+    expect = invariant(Zones::none_is_due_twice);
+}
+
+model bug_leaves_the_idle {
+    ..zones;
+    const MISTAKE = LeavesTheIdle;
+    invariants = [Zones::mortals_are_in_no_swept_zone];
+    expect = invariant(Zones::mortals_are_in_no_swept_zone);
+}
+
+model bug_opens_nothing {
+    ..zones;
+    const MISTAKE = OpensNothing;
+    invariants = [Zones::mortals_are_in_no_swept_zone];
+    expect = invariant(Zones::mortals_are_in_no_swept_zone);
+}
+
+model bug_over_the_limit {
+    ..zones;
+    const MISTAKE = OverTheLimit;
+    invariants = [Zones::the_limit_holds];
+    expect = invariant(Zones::the_limit_holds);
+}
+
+model bug_brings_it_again {
+    ..zones;
+    const MISTAKE = BringsItAgain;
+    invariants = [Zones::what_is_unique_comes_once];
+    expect = invariant(Zones::what_is_unique_comes_once);
+}
+
+// A timer that never goes off is what the progress rests on.
+model limit_no_timer_goes_off {
+    ..zones_come_back;
+    fairness = [weakly_fair(fn(s: Zones) { s.hour() })];
+    expect = property(Zones::each_comes_back);
+}

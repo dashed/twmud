@@ -134,7 +134,7 @@ fn load(lib: &Path) -> Loaded {
 }
 
 /// A copy of the shipped files without the players, for a driver that may do what it likes.
-fn copy_of_shipped() -> PathBuf {
+pub fn copy_of_shipped() -> PathBuf {
     let dir = scratch("shipped-world").join("lib");
     for name in world::names(&shipped()) {
         let path = dir.join(&name);
