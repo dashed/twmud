@@ -41,6 +41,7 @@ mod save_faults;
 mod save_trace;
 mod saved;
 mod saves;
+mod scratch;
 mod session;
 mod skills;
 mod supervisor;

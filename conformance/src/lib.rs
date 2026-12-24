@@ -26,8 +26,9 @@ pub mod session;
 pub mod world;
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, Once};
+use std::time::{Duration, SystemTime};
 
 /// The top of the checkout.
 pub fn repo() -> &'static Path {
@@ -36,15 +37,42 @@ pub fn repo() -> &'static Path {
         .expect("conformance/ is in the repository")
 }
 
+/// The first directory that a process makes takes away what others left behind: see
+/// [`delete_abandoned`].
+const LEFT_TO_LOOK_AT: Duration = Duration::from_secs(4 * 60 * 60);
+
 /// A new empty directory under the system's temporary directory. Tests delete theirs when
-/// they pass; one that fails leaves its directory behind to look at.
+/// they pass; one that fails leaves its directory behind to look at, for some hours.
 pub fn scratch(label: &str) -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
+    static OLD_ONES: Once = Once::new();
+    OLD_ONES.call_once(|| delete_abandoned(&std::env::temp_dir(), LEFT_TO_LOOK_AT));
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("tw-conf-{}-{n}-{label}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create a scratch directory");
     dir
+}
+
+/// Deletes the directories of [`scratch`] in `dir` whose process has ended, and in which nothing came
+/// or went for so long.
+pub fn delete_abandoned(dir: &Path, unchanged: Duration) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let process = name.to_str().and_then(|name| {
+            let (process, _) = name.strip_prefix("tw-conf-")?.split_once('-')?;
+            process.parse().ok().filter(|process| *process > 0)
+        });
+        let Some(process) = process else { continue };
+        // SAFETY: signal 0 is not sent. It only asks whether there is such a process.
+        let has_ended = unsafe { libc::kill(process, 0) } != 0
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+        let age = |changed: SystemTime| changed.elapsed().ok();
+        let age = entry.metadata().and_then(|about| about.modified()).map(age);
+        if has_ended && age.is_ok_and(|age| age.is_some_and(|age| age >= unchanged)) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 /// A scratch directory that this process needs until it ends, and that nobody has to look at.
