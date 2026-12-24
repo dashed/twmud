@@ -193,6 +193,7 @@ effects	live	suite	effects::coming_back_from_the_menu_is_a_new_login	ok	any
 effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
 effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any
+effects	live	suite	effects::steps::a_save_in_another_shape_leaves_every_effect_alone	ok	any
 effects	live	suite	effects::steps::a_strength_that_is_set_counts	ok	any
 effects	live	suite	effects::steps::poison_and_a_trap_wear_off	ok	any
 effects	live	suite	effects::steps::strength_comes_back	ok	any

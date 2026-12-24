@@ -1,0 +1,55 @@
+Let effects go on as they are when a player takes on another shape.
+
+trans_affects cast each effect anew on the other body. So it began the
+hour of each again, and not only for a change of shape: SaveChar moves
+everything to the player's own body and back again. Who saved in another
+shape at least once in each hour of the game kept every effect for ever,
+and never paid mana for the spells that cost it. A stun, which counts
+rounds, went on by the hour. And of two effects of the same spell that
+change the same thing, one came out, with the durations of both added.
+
+The effects themselves go over to the other body now, in their order and
+with their timers. What they change is taken from the one and given to
+the other.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index c2bc568..774fcdd 100644
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -546,18 +546,28 @@ void stop_all_followers(struct char_data *ch)
+ void trans_affects(struct char_data *from, struct char_data *to)
+ {
+   register struct char_data *i;
+-  struct affected_type *af, *next_af_dude, afcopy;
++  struct affected_type *af, *next_af_dude, *moved, **end;
++  struct char_bits before;
+ 
+   shifter_normalize(from);
+ 
+-  for (af = from->affected ; af ; af = next_af_dude) {
+-    next_af_dude = af->next;
+-
+-    afcopy = *af;
+-
+-    affect_join(to, &afcopy, FALSE, FALSE);
+-    affect_remove(from, af);
++  /* The effects themselves move, with their timers: to cast them anew
++     would begin the hour of each again, at every save in another shape. */
++  get_char_bits(from, &before);
++  for (af = from->affected ; af ; af = af->next)
++    affect_modify(from, af->location, af->modifier, af->bitvector, FALSE);
++  moved = from->affected;
++  from->affected = 0;
++  keep_given_bits(from, &before);
++
++  for (af = moved ; af ; af = af->next) {
++    affect_modify(to, af->location, af->modifier, af->bitvector, TRUE);
++    af->holder = to;
+   }
++  for (end = &moved ; *end ; end = &(*end)->next)
++    ;
++  *end = to->affected;
++  to->affected = moved;
+ 
+   EACH_CHARACTER(m_iter, i) {
+     for (af = i->affected ; af ; af = next_af_dude) {

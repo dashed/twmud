@@ -10,6 +10,9 @@ use conformance::effects::Server;
 /// Pulses after which an effect counts down: `next_pulse(-1)` in events.c.
 const HOUR: u32 = 299;
 
+// AFF_* in structs.h.
+const PARALYSIS: u64 = 1 << 14;
+
 pub fn program() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     PROGRAM.get_or_init(|| driver("effects", Build::Normal))
@@ -93,4 +96,33 @@ fn poison_and_a_trap_wear_off() {
         let after = server.ask(&format!("pulses {HOUR}"));
         assert_eq!((after.effects.len(), after.flags), (0, [0; 5]), "{what}");
     }
+}
+
+/// A player in another shape saves: their effects are what they were, and go on.
+#[test]
+fn a_save_in_another_shape_leaves_every_effect_alone() {
+    let mut server = Server::new(program());
+    server.ask("player 58");
+    // Two effects of one spell on the same thing, one that costs mana, and a stun.
+    server.ask("effect 3 6 1 18 0 0 0 0 0");
+    server.ask("effect 3 4 2 18 0 0 0 0 0");
+    server.ask("effect 69 0 0 0 2048 5 0 1 0");
+    server.ask("stun 51");
+    let before = server.ask("pulses 8");
+    assert_eq!(before.effects.len(), 4);
+    assert_eq!(before.effects[0].due, 4, "a stun counts rounds");
+    assert_eq!(server.ask("shape"), before);
+
+    // The effects end when they would, and are paid for, however often one saves.
+    let mut paid = Vec::new();
+    for _ in 0..12 {
+        server.ask("pulses 150");
+        let state = server.ask("shape");
+        paid.push(before.mana - state.mana);
+    }
+    assert_eq!(paid, [0, 5, 5, 10, 10, 15, 15, 20, 20, 25, 25, 30]);
+    let state = server.ask("pulses 300");
+    let left: Vec<_> = state.effects.iter().map(|e| (e.of, e.hours)).collect();
+    assert_eq!(left, [(69, 0)], "seven hours have passed");
+    assert_eq!(state.flags[0] & PARALYSIS, 0);
 }
