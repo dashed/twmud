@@ -796,6 +796,7 @@ world	live	suite	world::a_damaged_file_gives_an_error_or_the_world_of_the_origin
 world	live	suite	world::what_the_original_cannot_read_is_an_error_that_says_where	ok	any
 world	live	suite	world::the_oddities_of_the_shipped_world_are_counted	ok	any
 world	live	suite	world::flags_and_codes_are_those_of_the_original	ok	any
+world	live	suite	world::names_are_those_of_the_original	ok	any
 world	live	suite	world::a_code_keeps_every_number	ok	any
 world	live	suite	world::a_world_is_only_what_its_files_say	ok	any
 world	live	suite	world::what_is_of_no_kind_has_an_entry_of_its_own	ok	any

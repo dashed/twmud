@@ -13,9 +13,11 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 
 use conformance::compile::{self, Build};
+use conformance::drive::Program;
 use conformance::{repo, scratch, world};
 use ephyra::Source;
-use game::world::code::{Code, Coded, ItemKind, Sector, Sex};
+use game::class::ClassSet;
+use game::world::code::{Code, Coded, ItemKind, Named, Sector, Sex, name_of_change};
 use game::world::flags::*;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Files, Loaded, Oddity, Problem, Reference};
@@ -365,6 +367,52 @@ fn flags_and_codes_are_those_of_the_original() {
     }
     assert_eq!(compared, 217);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Every word that `identify` and `stat` have for a flag, a kind, a place or a position is that of
+/// the server. So is what they say where it has none: a number behind the last word, one below 0,
+/// and a set without flags.
+#[test]
+fn names_are_those_of_the_original() {
+    let mut server = Program::new(&compile::driver("names", Build::Normal));
+
+    fn kinds<T: Named>() -> Vec<&'static str> {
+        (i8::MIN..=i8::MAX)
+            .map(|number| Coded::<T>::from_number(number).name())
+            .collect()
+    }
+    assert_eq!(server.lines("kinds sector"), kinds::<Sector>());
+    assert_eq!(server.lines("kinds item"), kinds::<ItemKind>());
+    assert_eq!(server.lines("kinds position"), kinds::<Position>());
+    let changes: Vec<_> = (i16::MIN..=i16::MAX).map(name_of_change).collect();
+    assert_eq!(server.lines("changes"), changes);
+
+    // As a field of the server has them, and as an item gives them.
+    type Names = fn(u64) -> String;
+    let sets: [(&str, Names); 12] = [
+        ("flags room", |bits| RoomFlags(bits as i64).names()),
+        ("flags exit", |bits| DoorFlags(bits as i16).names()),
+        ("flags monster", |bits| MonsterFlags(bits).names()),
+        ("flags classes", |bits| ClassSet(bits as u16).names()),
+        ("flags affected", |bits| AffectFlags(bits).names()),
+        ("flags more", |bits| MoreAffectFlags(bits).names()),
+        ("flags immune", |bits| Immunities(bits as u32).names()),
+        ("flags wear", |bits| WearFlags(bits as i32).names()),
+        ("flags item", |bits| ItemFlags(bits).names()),
+        ("given affected", names::<AffectFlags>),
+        ("given more", names::<MoreAffectFlags>),
+        ("given immune", names::<Immunities>),
+    ];
+    let pure = ItemFlags::PURE_CLASS.0;
+    let each = (0..u64::BITS).flat_map(|bit| [1 << bit, 1 << bit | pure]);
+    // Each half of the bits together, a quarter, and so on.
+    let many = (0..6).map(|half| u64::MAX / ((1 << (1 << half)) + 1));
+    for bits in each.chain(many).chain([0, u64::MAX]) {
+        for (set, ours) in sets {
+            let theirs = server.ask(&format!("{set} {bits}"));
+            assert_eq!(ours(bits), theirs, "{set} {bits:#x}");
+        }
+    }
 }
 
 /// Two loads give the same world, and files that nobody asked for change nothing.

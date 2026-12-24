@@ -41,6 +41,21 @@ impl<T: Code> Coded<T> {
     }
 }
 
+/// One of a list that the server has a word for each of. `identify` and a god's `stat` show it.
+pub trait Named: Code {
+    fn name(self) -> &'static str;
+}
+
+impl<T: Named> Coded<T> {
+    /// The word for it, also for a number that is on no list: `sprinttype` in util_str.c.
+    pub fn name(self) -> &'static str {
+        self.known().map_or(UNDEFINED, T::name)
+    }
+}
+
+/// What the server says of whatever it has no word for.
+pub(super) const UNDEFINED: &str = "UNDEFINED";
+
 impl<T: Code> From<T> for Coded<T> {
     fn from(known: T) -> Coded<T> {
         Coded::from_number(known.number())
@@ -86,23 +101,72 @@ macro_rules! codes {
     )*};
 }
 
-codes! {
+/// The same with the word that the server has for each: `sector_types` and `item_types` in
+/// constants.c.
+macro_rules! named {
+    ($($(#[$doc:meta])* $list:ident { $($name:ident = $number:literal $word:literal,)* })*) => {
+        codes! { $($(#[$doc])* $list { $($name = $number,)* })* }
+        $(
+            impl Named for $list {
+                fn name(self) -> &'static str {
+                    match self {
+                        $($list::$name => $word,)*
+                    }
+                }
+            }
+        )*
+    };
+}
+
+named! {
     /// What it is like to move in a room.
     Sector {
-        Inside = 0,
-        City = 1,
-        Field = 2,
-        Forest = 3,
-        Hills = 4,
-        Mountain = 5,
-        WaterSwim = 6,
-        WaterNoSwim = 7,
-        Air = 8,
-        Underwater = 9,
-        Desert = 10,
-        Sky = 11,
+        Inside = 0 "Inside",
+        City = 1 "City",
+        Field = 2 "Field",
+        Forest = 3 "Forest",
+        Hills = 4 "Hills",
+        Mountain = 5 "Mountains",
+        WaterSwim = 6 "Water Swim",
+        WaterNoSwim = 7 "Water NoSwim",
+        Air = 8 "Air",
+        Underwater = 9 "Underwater",
+        Desert = 10 "Desert",
+        Sky = 11 "Sky",
     }
 
+    /// What an item is. It also says what the four values of the item mean.
+    ItemKind {
+        Light = 1 "LIGHT",
+        Scroll = 2 "SCROLL",
+        Wand = 3 "WAND",
+        Staff = 4 "STAFF",
+        Weapon = 5 "WEAPON",
+        FireWeapon = 6 "FIRING WEAPON",
+        Missile = 7 "MISSILE",
+        Treasure = 8 "TREASURE",
+        Armor = 9 "ARMOR",
+        Potion = 10 "POTION",
+        Worn = 11 "WORN",
+        Other = 12 "OTHER",
+        Trash = 13 "TRASH",
+        Trap = 14 "TRAP",
+        Container = 15 "CONTAINER",
+        Note = 16 "NOTE",
+        DrinkContainer = 17 "LIQUID CONTAINER",
+        Key = 18 "KEY",
+        Food = 19 "FOOD",
+        Money = 20 "MONEY",
+        Pen = 21 "PEN",
+        Boat = 22 "BOAT",
+        Audio = 23 "AUDIO",
+        Board = 24 "BOARD",
+        SpellBook = 25 "SPELLBOOK",
+        Sky = 26 "AIR",
+    }
+}
+
+codes! {
     /// What can be in a bottle: `drinks`.
     Liquid {
         Water = 0,
@@ -123,36 +187,7 @@ codes! {
         Coke = 15,
     }
 
-    /// What an item is. It also says what the four values of the item mean.
-    ItemKind {
-        Light = 1,
-        Scroll = 2,
-        Wand = 3,
-        Staff = 4,
-        Weapon = 5,
-        FireWeapon = 6,
-        Missile = 7,
-        Treasure = 8,
-        Armor = 9,
-        Potion = 10,
-        Worn = 11,
-        Other = 12,
-        Trash = 13,
-        Trap = 14,
-        Container = 15,
-        Note = 16,
-        DrinkContainer = 17,
-        Key = 18,
-        Food = 19,
-        Money = 20,
-        Pen = 21,
-        Boat = 22,
-        Audio = 23,
-        Board = 24,
-        SpellBook = 25,
-        Sky = 26,
-    }
-
+    /// A god's `stat` has words of its own for them.
     Sex {
         Neutral = 0,
         Male = 1,
@@ -177,4 +212,86 @@ impl Code for Position {
     fn number(self) -> i8 {
         self as i8
     }
+}
+
+impl Named for Position {
+    fn name(self) -> &'static str {
+        match self {
+            Position::Dead => "Dead",
+            Position::MortallyWounded => "Mortally wounded",
+            Position::Incapacitated => "Incapacitated",
+            Position::Stunned => "Stunned",
+            Position::Sleeping => "Sleeping",
+            Position::Resting => "Resting",
+            Position::Sitting => "Sitting",
+            Position::Fighting => "Fighting",
+            Position::Standing => "Standing",
+            // The server's list ends before it.
+            Position::Mounted => UNDEFINED,
+        }
+    }
+}
+
+/// The word for what an effect or an item [changes](rules::effects::change::Change::on), also for
+/// a number that is on no list: `apply_types` in constants.c.
+pub fn name_of_change(on: i16) -> &'static str {
+    const NAMES: [&str; 53] = [
+        "NONE",
+        "STR",
+        "DEX",
+        "INT",
+        "WIS",
+        "CON",
+        "SEX",
+        "CLASS",
+        "LEVEL",
+        "AGE",
+        "CHAR_WEIGHT",
+        "CHAR_HEIGHT",
+        "MANA",
+        "HIT",
+        "MOVE",
+        "GOLD",
+        "EXP",
+        "ARMOR",
+        "HITROLL",
+        "DAMROLL",
+        "SAVING_PARA",
+        "SAVING_ROD",
+        "SAVING_PETRI",
+        "SAVING_BREATH",
+        "SAVING_SPELL",
+        "SAVING_ALL",
+        "RESISTANCE",
+        "SUSCEPTIBILITY",
+        "IMMUNITY",
+        "SPELL AFFECT",
+        "WEAPON SPELL",
+        "EAT SPELL",
+        "BACKSTAB",
+        "KICK",
+        "SNEAK",
+        "HIDE",
+        "BASH",
+        "PICK",
+        "STEAL",
+        "TRACK",
+        "HIT-N-DAM",
+        "NUM-DICE",
+        "SIZE-DICE",
+        "BARE-HAND-DAM",
+        "APPLY44",
+        "APPLY45",
+        "APPLY46",
+        "RIDE",
+        "SPELL AFFECT2",
+        "AFFECT BY",
+        "CHARISMA",
+        "SPELLBOOK",
+        "HP DRAIN",
+    ];
+    let on = usize::try_from(on).ok();
+    on.and_then(|on| NAMES.get(on))
+        .copied()
+        .unwrap_or(UNDEFINED)
 }
