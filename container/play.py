@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Play through `tw web` as a browser behind the proxy would: see container/smoke.sh.
 
-play.py PORT new     nobody plays without the proxy's header; a new character is made and saved
-play.py PORT again   the character is still there, and has its password
+play.py PORT new SEEN     nobody plays without the proxy's header; a new character is made and saved,
+                          and what they are, have, wear and say is written to the file SEEN
+play.py PORT again SEEN   the character is still there, has its password, and is the same
 """
 
 import base64
+import json
 import os
+import re
 import socket
 import sys
 import time
@@ -68,17 +71,29 @@ class Page:
             self.text += body[1:]
 
     def expect(self, text):
+        """Wait for a text. What came before it."""
         until = time.time() + PATIENCE
         while text not in self.text:
             assert time.time() < until, f"no {text!r} in {self.text[-300:]!r}"
             self.read()
-        self.text = self.text.split(text, 1)[1]
+        before, self.text = self.text.split(text, 1)
+        return before
 
     def say(self, line):
         body = b"L" + line.encode()
         mask = os.urandom(4)
         masked = bytes(b ^ mask[i % 4] for i, b in enumerate(body))
         self.socket.sendall(bytes([0x81, 0x80 | len(body)]) + mask + masked)
+
+    def shown(self, command):
+        """What a command shows, without colors, prompts and what the clock changes. The save
+        after it marks the end."""
+        self.say(command)
+        self.say("save")
+        text = re.sub(r"\x1b\[[0-9;]*m", "", self.expect("Saving."))
+        lines = [re.sub(r"^[^<\[]*> ?", "", line).strip() for line in text.splitlines()]
+        clock = ("You have been alive for", "It's your birthday")
+        return [line for line in lines if line and not line.startswith(clock)]
 
     def answer(self, *steps):
         for prompt, line in steps:
@@ -87,7 +102,7 @@ class Page:
 
 
 def main():
-    port, phase = int(sys.argv[1]), sys.argv[2]
+    port, phase, seen = int(sys.argv[1]), sys.argv[2], sys.argv[3]
     assert request(port, "/")[1] == 200, "the page"
     assert open_game(port)[1] == 403, "a game without the proxy's header"
     page = Page(port)
@@ -98,8 +113,23 @@ def main():
     else:
         page.answer(("known? ", NAME), ("Password: ", PASSWORD))
     page.answer(("PRESS RETURN: ", ""), ("Pick one: ", "1"))
-    page.say("save")
-    page.expect("Saving.")
+    page.shown("look")
+    if phase == "new":
+        for command in ["put bread bag", "wear helmet", "wear shield", "alias hail say Well met", "alias bye wave"]:
+            page.shown(command)
+    commands = ["attribute", "inventory", "equipment", "look in bag", "alias"]
+    now = {command: page.shown(command) for command in commands}
+    # What they carry turns around with each login.
+    for command in ["inventory", "look in bag"]:
+        now[command] = sorted(re.sub(r"^\[ *\d+\] ", "", line) for line in now[command])
+    if phase == "new":
+        print(json.dumps(now, indent=1))
+        assert all(now.values()), "a command showed nothing"
+        with open(seen, "w") as file:
+            json.dump(now, file)
+    with open(seen) as file:
+        before = json.load(file)
+    assert now == before, f"it was {before}, and is {now}"
     print(f"{phase}: played as {NAME}")
 
 

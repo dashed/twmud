@@ -535,8 +535,10 @@ Five jobs run side by side, and a sixth looks at what they ran:
   `k/krin` and `m/maxx`. Then `runner/tests/gmcp.rs`: what the game tells the
   browser client, on the real server and through `tw web`.
 - **Container image**: `container/smoke.sh`. A new character plays through the
-  page, and is there after both containers were stopped and replaced; so does one
-  on an image with `RULES=rust`, which is not published. On `main`,
+  page, and is there after both containers were stopped and replaced, or killed
+  in the middle of a save, and also on the published image from before the port
+  and on this one again. So does one on an image with `RULES=rust`, which is not
+  published. On `main`,
   once every other job has passed, that same image is published as
   `ghcr.io/dashed/thieves-world`, tagged with its commit. The run's summary shows
   its digest.
