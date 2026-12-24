@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use rules::abilities::{CutAbilities, Limit};
 use rules::position::Position;
 
 use crate::class::{Class, Levels};
@@ -19,17 +20,11 @@ use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
-use crate::world::live::{About, Causes, CharacterId, Conditions, Counting, Energy, ItemId, Life};
+use crate::world::live::{About, Causes, CharacterId, Conditions, Counting, Energy, Life};
 use crate::world::live::{Feelings, Money, Newcomer, Place, Traits, World};
 use crate::world::text::Text;
 
 use super::item;
-
-/// What has to be known of the game to read a save, and has no table here yet.
-pub trait Lore {
-    /// The best dexterity that a mortal of this race can have.
-    fn most_dexterity(&self, race: i16) -> i8;
-}
 
 /// Somebody who is in the world, though in no room yet, and what is not as it was in the save.
 #[derive(Clone, Debug, PartialEq)]
@@ -92,9 +87,9 @@ const NO_ARMOR: i16 = 200;
 /// The save is gone then. What is written after this is all that there is of them:
 ///
 /// ```compile_fail,E0382
-/// # use game::{player::{Lore, enter}, random::Random, save::Writable, world::live::World};
-/// # fn login(world: &mut World, save: Writable, lore: &impl Lore, random: &mut impl Random) {
-/// let entered = enter(world, b"ann", save, lore, random);
+/// # use game::{player::enter, random::Random, save::Writable, world::live::World};
+/// # fn login(world: &mut World, save: Writable, random: &mut impl Random) {
+/// let entered = enter(world, b"ann", save, random);
 /// save.to_bytes();
 /// # }
 /// ```
@@ -102,7 +97,6 @@ pub fn enter(
     world: &mut World,
     name: &[u8],
     save: Writable,
-    lore: &impl Lore,
     random: &mut impl Random,
 ) -> Result<Entered, AnotherName> {
     let save = save.save();
@@ -110,14 +104,14 @@ pub fn enter(
         return Err(AnotherName);
     }
     let mut adjustments = Vec::new();
-    let (newcomer, player) = character(save, lore, &mut adjustments);
+    let (newcomer, player) = character(save, &mut adjustments);
     let who = world.enter_player(newcomer, player);
     bring_items(world, who, &save.items, random, &mut adjustments);
     Ok(Entered { who, adjustments })
 }
 
 /// The character by themselves: `read_player` and `reset_char` in db.player.c.
-fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
+fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
     let c = &save.character;
     let mut player = player(save);
     let levels = Levels(std::array::from_fn(|class| c.levels.now[class]));
@@ -158,12 +152,7 @@ fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (
         adjusted.push(Adjustment::Trust);
     }
     let is_god = player.is_god();
-    let most = if is_god {
-        25
-    } else {
-        lore.most_dexterity(c.race)
-    };
-    let own = numbers(c, &player.hands, c.abilities.dexterity.min(most).max(1));
+    let own = numbers(c, &player.hands, player.limit(c.race));
 
     let (mut hit, mut mana, mut movement) = (c.points.hit, c.points.mana, c.points.movement);
     if hit <= 0 || mana <= 0 || movement <= 0 {
@@ -270,12 +259,11 @@ fn player(save: &Save) -> Player {
     }
 }
 
-/// Their own numbers. Armor comes from the dexterity, saving throws and bonuses begin at 0, and the
+/// Their own numbers. Armor comes from the dexterity as it counts, saving throws and bonuses begin at 0, and the
 /// dice of the bare hands are 1 of 2 sides and what is added for good.
-fn numbers(c: &Saved, hands: &Hands, dexterity: i8) -> Numbers {
-    let dodging = DODGING.get(dexterity as usize).copied().unwrap_or(0);
+fn numbers(c: &Saved, hands: &Hands, limit: Limit) -> Numbers {
     let abilities = &c.abilities;
-    Numbers {
+    let mut numbers = Numbers {
         strength: Strength {
             points: abilities.strength,
             percent: abilities.more_strength.into(),
@@ -292,14 +280,18 @@ fn numbers(c: &Saved, hands: &Hands, dexterity: i8) -> Numbers {
         more_mana: c.points.more_mana,
         more_movement: c.points.more_movement,
         most_hit_points: c.points.most_hit,
-        armor: NO_ARMOR + dodging.min(0),
+        armor: NO_ARMOR,
         hit_bonus: 0,
         damage_bonus: 0,
         saving_throws: [0; 5],
         dice: 1_i8.wrapping_add(hands.dice as i8),
         sides: 2_i8.wrapping_add(hands.sides as i8),
         guild: c.guild.number.into(),
-    }
+    };
+    let dexterity = CutAbilities::of(&numbers, limit).dexterity();
+    let dodging = DODGING.get(usize::from(dexterity)).copied().unwrap_or(0);
+    numbers.armor += dodging.min(0);
+    numbers
 }
 
 fn kept(effect: &Effect) -> Kept {
@@ -355,8 +347,6 @@ fn bring_items(
             adjusted.push(Adjustment::Shoots);
         }
         let fits_a_hand = item.wear.has(in_hand);
-        let id = world.enter_item(item, Counting::Stays);
-        brought.insert(index, id);
         let place = match holder {
             Holder::Carried => Place::Carried(who),
             Holder::In(other) => Place::Inside(brought[&other]),
@@ -370,7 +360,8 @@ fn bring_items(
                 }
             }
         };
-        put(world, id, place);
+        let id = world.add_item(item, Counting::Stays, place);
+        brought.insert(index, id.expect("they are there, and so is what it is in"));
     }
     let two_handed = |slot| {
         let item = world.worn(who, slot).and_then(|item| world.item(item));
@@ -379,14 +370,8 @@ fn bring_items(
     if (two_handed(Slot::Held) || two_handed(Slot::Wielded))
         && let Some(held) = world.worn(who, Slot::Held)
     {
-        put(world, held, Place::Carried(who));
+        let put = world.put(held, Place::Carried(who));
+        put.expect("they are there, and do not carry themselves");
         adjusted.push(Adjustment::TakenOff(Slot::Held));
-    }
-}
-
-/// The item is there, and so is the place: either has just been made.
-fn put(world: &mut World, item: ItemId, place: Place) {
-    if let Err(why) = world.put(item, place) {
-        unreachable!("{item:?} cannot be at {place:?}: {why:?}");
     }
 }

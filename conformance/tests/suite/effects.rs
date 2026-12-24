@@ -9,6 +9,7 @@
 //! listed effects taken off again (`write_player`), so a save that equals the twin's says that
 //! each effect was there exactly once.
 
+mod abilities;
 mod energy;
 mod histories;
 mod numbers;

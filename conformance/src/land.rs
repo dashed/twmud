@@ -5,7 +5,8 @@ use game::find::unseen::Bodies;
 use game::sight::{Rank, View};
 use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, RoomFlags};
 use game::world::live::player::Player;
-use game::world::live::{self, CharacterId, Counting, Item, ItemId, Newcomer, RoomId, Slot, World};
+use game::world::live::{self, CharacterId, Counting, Item, ItemId, Newcomer, RoomId, Slot};
+use game::world::live::{Things, World};
 use game::world::number::{ItemNumber, MonsterNumber};
 use game::world::text::Text;
 
@@ -68,17 +69,6 @@ pub(crate) fn or_none(number: Option<usize>) -> i64 {
     number.map_or(-1, |number| number as i64)
 }
 
-/// As the driver has it in a request; nothing for nowhere.
-pub(crate) fn request(place: Place) -> Option<String> {
-    Some(match place {
-        Place::Nowhere => return None,
-        Place::Room(room) => format!("room {room}"),
-        Place::Carried(who) => format!("carried {who}"),
-        Place::Inside(item) => format!("inside {item}"),
-        Place::Worn(who, slot) => format!("worn {who} {slot}"),
-    })
-}
-
 impl Land {
     /// What a driver is asked for to have it.
     pub fn requests(&self) -> Vec<String> {
@@ -118,9 +108,7 @@ impl Land {
             let (words, name) = (hex(item.words.as_bytes()), hex(item.name.as_bytes()));
             let flags = i64::from(item.invisible) * ITEM_INVISIBLE;
             ask(format!("item {flags} {words} {name}"));
-            if let Some(place) = request(item.place) {
-                ask(format!("put {n} {place}"));
-            }
+            ask(format!("put {n} {}", item.place));
         }
         requests
     }
@@ -176,7 +164,8 @@ impl<'a> Ours<'a> {
         let kind = MonsterNumber(self.characters.len() as i32 + 1);
         let mut id = world.new_monster(kind, &mut Lowest).unwrap();
         if is.body & ACT_ISNPC == 0 {
-            let (body, _) = world.remove_character(id).unwrap();
+            let things = Things::Go(Counting::Changes);
+            let (body, _) = world.extract_character(id, things).unwrap();
             let mut player = Newcomer::from(body);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
             id = world.enter_player(player, Player::default());
@@ -198,23 +187,20 @@ impl<'a> Ours<'a> {
         if thing.invisible {
             item.flags = ItemFlags::INVISIBLE;
         }
-        let id = self.world.enter_item(item, Counting::Changes);
-        if let Some(place) = self.place(thing.place) {
-            self.world.put(id, place).unwrap();
-        }
-        self.items.push(id);
+        let place = self.place(thing.place);
+        let id = self.world.add_item(item, Counting::Changes, place);
+        self.items.push(id.unwrap());
     }
 
-    pub fn place(&self, place: Place) -> Option<live::Place> {
-        Some(match place {
-            Place::Nowhere => return None,
+    pub fn place(&self, place: Place) -> live::Place {
+        match place {
             Place::Room(room) => live::Place::Room(self.rooms[room]),
             Place::Carried(who) => live::Place::Carried(self.characters[who]),
             Place::Worn(who, slot) => {
                 live::Place::Worn(self.characters[who], Slot::from_number(slot).unwrap())
             }
             Place::Inside(item) => live::Place::Inside(self.items[item]),
-        })
+        }
     }
 
     /// Which of the land it is.

@@ -4,6 +4,7 @@
 //! and what it costs, is taken from the C++ server. Nor is what a login makes of a save, except for
 //! the effects.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use game::calendar::UnixTime;
@@ -19,13 +20,14 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
 use game::world::live::player::Player;
 use game::world::live::{
-    Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, ItemId, Newcomer, Place,
+    Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, Newcomer, Place, Things,
     World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
+use rules::abilities::CutAbilities;
 
-use super::{Listed, State};
+use super::{Listed, State, numbers};
 use crate::places::{Lowest, MONSTER, definitions};
 
 /// One in each of two zones, in the small world of [`definitions`].
@@ -35,8 +37,9 @@ const ELSEWHERE: RoomNumber = RoomNumber(1000);
 /// Any time: no effect waits for the clock.
 const NOW: UnixTime = UnixTime(1_750_000_000);
 
-/// The other one knows their spells, so that it is luck whether somebody shakes off their charm.
-const LEARNED: &str = "set learned 90";
+/// The other one knows their spells, and is not much above this one, so that luck and the bonus say
+/// whether somebody shakes off their charm.
+const LEARNED: &str = "set learned 90\nset level 12";
 
 /// Something that is put on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,8 +79,9 @@ pub enum Step {
     Mana(i16),
     /// The other one goes into another zone, or comes back.
     Away(bool),
-    /// Whoever can be saved from a spell is, and nobody shakes off a charm; or the other way round.
-    Lucky(bool),
+    /// What is drawn from now on, from 0 to 99. The more, the better against spells, and the worse
+    /// for shaking off a charm.
+    Luck(u8),
     Wear(usize, Worn),
     Take(usize),
     Begin(Cast),
@@ -138,7 +142,7 @@ impl fmt::Display for Step {
             }
             Step::Mana(mana) => write!(f, "set mana {mana}"),
             Step::Away(away) => write!(f, "set zone 1\nset far {}", *away as u8),
-            Step::Lucky(lucky) => write!(f, "set luck {}", if *lucky { 99 } else { 0 }),
+            Step::Luck(drawn) => write!(f, "set luck {drawn}"),
             Step::Wear(place, worn) => {
                 write!(f, "wear {place} {} {} 1", worn.kind, worn.value)?;
                 worn.changes
@@ -180,19 +184,60 @@ pub struct Rust {
     /// The other one.
     other: CharacterId,
     is_monster: bool,
-    lucky: bool,
+    luck: u8,
     fights: bool,
-    /// What the C++ server makes of the best throw against paralysis and against spells.
-    throws: [i32; 2],
+    throws: Throws,
     text: String,
     log: Vec<String>,
+    decided: BTreeSet<&'static str>,
+}
+
+/// What luck alone did not decide, once or more: see [`Rust::decided`].
+pub const DECIDE: [&str; 4] = [
+    "a bonus decides",
+    "an effect counts against dispel magic",
+    "what was dispelled counts no more",
+    "too susceptible to shake off a charm",
+];
+
+/// What the C++ server has for the throws of this character.
+#[derive(Clone, Debug)]
+pub struct Throws {
+    /// The best one against paralysis, and against spells.
+    saving: [i32; 2],
+    /// How many of 100 draws free them of a charm: for each of [`CHARMS`] twice, the second time
+    /// for somebody immune, and for each bonus.
+    freeing: Vec<Vec<u8>>,
+}
+
+/// The spells and skills that charm. When one is over, the server asks how well the caster knows it.
+pub const CHARMS: [i16; 3] = [7, 130, 140];
+
+impl Throws {
+    /// `lines` are what the driver says to `throws`.
+    pub fn read(lines: &[String]) -> Throws {
+        let saving = numbers(&lines[0]);
+        let row = |line: &String| numbers(line).iter().map(|n| *n as u8).collect();
+        Throws {
+            saving: [saving[0] as i32, saving[4] as i32],
+            freeing: lines[1..].iter().map(row).collect(),
+        }
+    }
+
+    /// Those of somebody whom a spell always gets, and who shakes off every charm.
+    pub fn of_no_use() -> Throws {
+        Throws {
+            saving: [20, 20],
+            freeing: vec![vec![100; 100]; 2 * CHARMS.len()],
+        }
+    }
 }
 
 /// Who is not in the game, with what is in their save.
 #[derive(Clone, Debug)]
 pub struct Left {
     who: Newcomer,
-    worn: [Option<ItemId>; 19],
+    worn: [Option<Item>; 19],
     own: Numbers,
     own_flags: Flags,
     pub effects: Vec<Kept>,
@@ -206,14 +251,14 @@ pub fn world() -> World {
 /// Somebody to come into it.
 pub fn somebody(world: &mut World) -> Newcomer {
     let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
-    let (body, _) = world.remove_character(body).expect("they have just come");
+    let gone = world.extract_character(body, Things::Go(Counting::Changes));
+    let (body, _) = gone.expect("they have just come");
     body.into()
 }
 
 impl Rust {
-    /// The `numbers` are those of a character without anything, as the C++ server begins with, and
-    /// `throws` those that its table has for them.
-    pub fn new(numbers: Numbers, throws: [i32; 2]) -> Rust {
+    /// The `numbers` are those of a character without anything, as the C++ server begins with.
+    pub fn new(numbers: Numbers, throws: Throws) -> Rust {
         let mut world = world();
         let new = Newcomer {
             causes: Causes::new(numbers, Flags::default(), Effects::default()),
@@ -228,11 +273,12 @@ impl Rust {
             heart: Heart::start(NOW),
             other,
             is_monster: false,
-            lucky: false,
+            luck: 0,
             fights: false,
             throws,
             text: String::new(),
             log: Vec::new(),
+            decided: BTreeSet::new(),
         };
         new.goes_to(who, HERE);
         new.goes_to(other, HERE);
@@ -241,21 +287,25 @@ impl Rust {
     }
 
     /// They are somebody else now, who has these flags and nothing else.
-    fn begin_as(&mut self, own_flags: Flags, is_monster: bool) {
+    /// A player has a race here.
+    fn begin_as(&mut self, own_flags: Flags, race: Option<i16>) {
         assert_eq!(self.effects().list().len(), 0);
-        self.is_monster = is_monster;
+        self.is_monster = race.is_none();
         let mut left = self.leave();
+        left.who.traits.race = race.unwrap_or(0);
         left.own_flags = own_flags;
         self.enter(left, 0);
     }
 
     /// They leave the game, and this is saved.
     pub fn leave(&mut self) -> Left {
-        let worn = Slot::ALL.map(|slot| self.world.worn(self.who, slot));
-        let (who, _) = self
-            .world
-            .remove_character(self.who)
-            .expect("they are there");
+        let worn = Slot::ALL.map(|slot| {
+            let item = self.world.worn(self.who, slot)?;
+            self.world.item(item).cloned()
+        });
+        let things = Things::Go(Counting::Stays);
+        let gone = self.world.extract_character(self.who, things);
+        let (who, _) = gone.expect("they are there");
         let causes = who.causes();
         Left {
             worn,
@@ -274,11 +324,16 @@ impl Rust {
             causes: Causes::new(left.own, left.own_flags, effects),
             ..left.who
         };
-        self.who = self.world.enter_player(newcomer, Player::default());
+        // A monster comes from its record only, which has not these numbers. The abilities of a god
+        // are cut in the same way.
+        let mut player = Player::default();
+        player.rank.trust = self.is_monster.into();
+        self.who = self.world.enter_player(newcomer, player);
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);
-                self.world.put(item, place).expect("it is free");
+                let item = self.world.add_item(item, Counting::Stays, place);
+                item.expect("it is free");
             }
         }
         self.goes_to(self.who, HERE);
@@ -348,6 +403,12 @@ impl Rust {
         own.with_all(&self.changes())
     }
 
+    /// Which of [`DECIDE`] a saving throw has hung on so far. A test in which none ever does would
+    /// not notice that one is forgotten.
+    pub fn decided(&self) -> &BTreeSet<&'static str> {
+        &self.decided
+    }
+
     fn says(&mut self, line: &str) {
         self.text.push_str(line);
         self.text.push_str("\n\r");
@@ -395,13 +456,13 @@ impl Rust {
     fn saves(&self, which: usize, bonus: i32, changes: &[Change]) -> bool {
         let own = self.character().causes().own();
         let seen = own.changed(changes).saving_throws[[0, 4][which]];
-        self.lucky && (i32::from(seen) - bonus + self.throws[which]).max(1) < 20
+        let drawn = 1 + i32::from(self.luck) % 20;
+        (i32::from(seen) - bonus + self.throws.saving[which]).max(1) < drawn
     }
 
-    /// Whether they shake off a charm: `NewSkillSave`, which draws once, twice more for somebody
-    /// immune, once more for whoever resists, and once less for the susceptible. Here every draw
-    /// gives the same, and it does the opposite of what luck does to a saving throw.
-    fn is_freed(&self) -> bool {
+    /// How often `NewSkillSave` draws for them against a charm: once, twice more for somebody immune,
+    /// once more for whoever resists, and once less for the susceptible.
+    fn draws(&self) -> i32 {
         let Immunity {
             resistant,
             immune,
@@ -409,22 +470,35 @@ impl Rust {
         } = self.flags().immunity;
         let [resists, is_immune, is_open] =
             [resistant, immune, susceptible].map(|to| to.has(Immunities::CHARM));
-        let draws = 1 + if is_immune { 2 } else { i32::from(resists) } - i32::from(is_open);
-        draws > 0 && !self.lucky
+        1 + if is_immune { 2 } else { i32::from(resists) } - i32::from(is_open)
     }
 
-    pub fn is_lucky(&self) -> bool {
-        self.lucky
+    /// Whether a draw frees them of a charm.
+    fn draw_frees(&self, of: i16, bonus: i32) -> bool {
+        let place = CHARMS.iter().position(|charm| *charm == of);
+        let place = place.expect("nothing else charms in these tests");
+        let is_immune = self.flags().immunity.immune.has(Immunities::CHARM);
+        let row = &self.throws.freeing[2 * place + usize::from(is_immune)];
+        self.luck < row[usize::try_from(bonus).expect("only more")]
     }
 
     fn goes_off(&mut self, who: CharacterId, id: EffectId) {
         let this = self.clone();
-        let now = self
-            .world
-            .effect_is_due(who, id, |_, effect| match effect.lasts {
-                Lasts::Rounds => this.saves(0, effect.bonus, &this.changes()),
-                Lasts::Hours | Lasts::Mana { .. } => this.is_freed(),
-            });
+        let mut decided = None;
+        let now = self.world.effect_is_due(who, id, |_, effect| {
+            let saves = |bonus| match effect.lasts {
+                Lasts::Rounds => this.saves(0, bonus, &this.changes()),
+                Lasts::Hours | Lasts::Mana { .. } => this.draw_frees(effect.of, bonus),
+            };
+            let is_asked = effect.lasts == Lasts::Rounds || this.draws() > 0;
+            decided = match (is_asked, saves(effect.bonus), saves(0)) {
+                (true, with, without) if with != without => Some(DECIDE[0]),
+                (false, true, _) => Some(DECIDE[3]),
+                _ => None,
+            };
+            is_asked && saves(effect.bonus)
+        });
+        self.decided.extend(decided);
         match now.expect("the loop asks whether it is there") {
             Now::GoesOn(due) => {
                 self.heart.in_pulses(due.pulses(), (who, id));
@@ -484,8 +558,8 @@ impl Rust {
         self.text.clear();
         self.log.clear();
         match step {
-            Step::Player(race) => self.begin_as(race::flags(*race), false),
-            Step::Monster(own) => self.begin_as(*own, true),
+            Step::Player(race) => self.begin_as(race::flags(*race), Some(*race)),
+            Step::Monster(own) => self.begin_as(*own, None),
             Step::On(first, second) => {
                 let flags = Flags::affected(AffectFlags(*first))
                     .with(Flags::more(MoreAffectFlags(*second)));
@@ -501,7 +575,7 @@ impl Rust {
                 self.world.pay_mana(self.other, cost.into());
             }
             Step::Away(away) => self.goes_to(self.other, if *away { ELSEWHERE } else { HERE }),
-            Step::Lucky(lucky) => self.lucky = *lucky,
+            Step::Luck(drawn) => self.luck = *drawn,
             Step::Wear(place, new) => {
                 let mut item = Item::new(ItemNumber(0));
                 item.kind = Coded::from_number(new.kind);
@@ -512,9 +586,9 @@ impl Rust {
                         by: *by,
                     };
                 }
-                let item = self.world.enter_item(item, Counting::Changes);
                 let place = Place::Worn(self.who, slot(*place));
-                self.world.put(item, place).expect("nothing is worn there");
+                let item = self.world.add_item(item, Counting::Changes, place);
+                item.expect("nothing is worn there");
             }
             Step::Take(place) => {
                 let item = self.world.worn(self.who, slot(*place));
@@ -609,9 +683,15 @@ impl Rust {
                 // more for the next throw.
                 let before = self.clone();
                 let worn = self.world.worn_changes(self.who);
-                let dispelled = self
-                    .effects_mut()
-                    .dispel(|effects| *level < 10 && before.saves(1, -2, &effects.changes(&worn)));
+                let saves = |with: &[Change]| *level < 10 && before.saves(1, -2, with);
+                let mut decided = Vec::new();
+                let dispelled = self.effects_mut().dispel(|effects| {
+                    let saved = saves(&effects.changes(&worn));
+                    decided.extend((saved != saves(&worn)).then_some(DECIDE[1]));
+                    decided.extend((saved != saves(&before.changes())).then_some(DECIDE[2]));
+                    saved
+                });
+                self.decided.extend(decided);
                 for text in &dispelled.texts {
                     self.says(text);
                 }
@@ -673,6 +753,11 @@ impl Rust {
             self.world.numbers_of(self.who).expect("they are there"),
             skills,
         )
+    }
+
+    /// As they count.
+    pub fn abilities(&self) -> CutAbilities {
+        self.world.abilities_of(self.who).expect("they are there")
     }
 
     fn listed(&self, id: EffectId, effect: &Effect) -> Listed {

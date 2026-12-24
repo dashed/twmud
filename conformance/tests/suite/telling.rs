@@ -42,7 +42,7 @@ fn somebody(name: &str) -> Character {
 
 fn thing(words: &str, name: &str) -> Thing {
     Thing {
-        place: Place::Nowhere,
+        place: Place::Room(0),
         invisible: false,
         words: words.into(),
         name: name.into(),

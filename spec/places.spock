@@ -1,5 +1,6 @@
-// Where every item is: on the floor of a room, carried, worn, in another item, or nowhere yet; and
-// what each weighs with all that is in it.
+// Where every item is: on the floor of a room, carried, worn or in another item; and what each weighs
+// with all that is in it. An item comes somewhere, goes from place to place in one step, and ends. The
+// same table says where a character is, who may also be nowhere.
 //
 // Source: obj_to_room, obj_from_room, obj_to_char, obj_from_char, equip_char, unequip_char,
 // obj_to_obj and obj_from_obj in src/db.relate.c, and extract_obj in src/db.object.c, of the
@@ -9,12 +10,13 @@
 // from which it takes. Here it is the set of those that are counted in it, so that one that is
 // counted twice, or stays when it should go, can be told from one that belongs there.
 //
-// Writers of each field: put_in and put_inside write all but `there`; take_from and take_out undo
-// that; make and end write `there`, and end also does what take_from or take_out does.
+// Writers of each field: `out` and `into_holder` or `into_item` write all but `there`; make, make_in,
+// make_inside and end write `there`, and besides that do what those three do.
 //
 // Left out: carry_items, the length of a list here; what an item gives to whoever wears it; what
 // moves several things by these same steps (StuffToRoom, ObjFromCorpse, extract_char). The tests in
-// conformance/tests/suite/places.rs have those.
+// conformance/tests/suite/places.rs have those. The one item at an auction, which the server has in
+// no place while it lasts, has to get a place of its own when that is ported.
 
 // A proof leaves open how many there are of each.
 type Item;
@@ -25,6 +27,7 @@ type Holder;
 const HANDS: Set<Holder>; // those that feel the weight: carried is, worn is not
 const SLOTS: Set<Holder>; // those that have place for one thing
 const HOLLOW: Set<Item>; // the items that can hold others
+const ADRIFT: Set<Item>; // those that may be nowhere: characters may, items may not
 
 // What can be wrong in the code. The right one makes none of these mistakes.
 type Mistake =
@@ -41,14 +44,16 @@ type Mistake =
     | WeightStays
     // What an item held does not end with it.
     | ContentsStay
-    // What is taken out stays in the list.
+    // What goes elsewhere stays in the list.
     | StaysInTheList
     // The others in the list are taken out, too.
     | TakesTheOthers
     // They get another order.
     | TurnsTheList
-    // No pointer says where the item is, and nobody notes that.
+    // What is taken out is put nowhere, and nobody notes that.
     | Forgets
+    // An item is made, and it is up to somebody else to put it somewhere.
+    | ComesNowhere;
 
 const MISTAKE: Mistake;
 
@@ -90,9 +95,14 @@ impl Things {
         x == a || (x, a) in self.counted
     }
 
-    // Something comes, and is nowhere yet: make_object.
+    // Somebody comes, and is nowhere yet: make_mobile.
     action make(self, i: Item) -> Things {
         require !(i in self.there);
+        require i in ADRIFT || MISTAKE == ComesNowhere;
+        self.made(i)
+    }
+
+    fn made(self, i: Item) -> Things {
         Things {
             ..self,
             there: self.there | {i},
@@ -100,49 +110,168 @@ impl Things {
         }
     }
 
-    // obj_to_room, obj_to_char and equip_char.
+    // Something comes somewhere: make_object, and then as below.
+    action make_in(self, i: Item, h: Holder) -> Things {
+        require !(i in self.there);
+        require self.has_place(h);
+        self.made(i).into_holder(i, h)
+    }
+
+    action make_inside(self, i: Item, c: Item) -> Things {
+        require !(i in self.there);
+        require c in self.there;
+        require c in HOLLOW;
+        self.made(i).into_item(i, c)
+    }
+
+    // What is somewhere is taken out of there by obj_from_room, obj_from_char, unequip_char or
+    // obj_from_obj. Then obj_to_room, obj_to_char or equip_char.
     action put_in(self, i: Item, h: Holder) -> Things {
         require i in self.there;
-        require i in self.nowhere || MISTAKE == StaysWhereItWas;
-        require !(h in SLOTS)
+        require !((i, h) in self.held);
+        require self.has_place(h);
+        self.taken(i).into_holder(i, h)
+    }
+
+    // The same, and then obj_to_obj.
+    action put_inside(self, i: Item, c: Item) -> Things {
+        require i in self.there;
+        require c in self.there;
+        require c in HOLLOW;
+        require !((i, c) in self.inside);
+        require MISTAKE == GoesIntoItself || !self.part_of(c, i);
+        self.taken(i).into_item(i, c)
+    }
+
+    // char_from_room, without a char_to_room.
+    action take(self, i: Item) -> Things {
+        require i in self.there;
+        require i in ADRIFT;
+        require !(i in self.nowhere);
+        self.taken(i)
+    }
+
+    // extract_obj, from wherever it is.
+    action end(self, i: Item) -> Things {
+        require i in self.there;
+        let out = self.out(i);
+        // The original forgets this for what is in an item.
+        if MISTAKE == WeightStays
+        && !(
+            exists h: Holder {
+                (i, h) in self.held
+            }
+        ) {
+            Things {
+                ..out,
+                counted: self.counted,
+                load: self.load,
+            }.ended(i)
+        } else {
+            out.ended(i)
+        }
+    }
+
+    // A slot has place for one.
+    fn has_place(self, h: Holder) -> Bool {
+        !(h in SLOTS)
         || MISTAKE == GoesOverAnother
         || (
             all x: Item {
                 !((h, x) in self.holds)
             }
-        );
+        )
+    }
+
+    // What is left when `i` is out of wherever it was, and all that is in it still is in it.
+    fn out(self, i: Item) -> Things {
         Things {
             ..self,
-            nowhere: self.nowhere - {i},
-            held: self.held | {(i, h)},
-            holds: self.holds | {(h, i)},
-            before:
+            nowhere: self.nowhere | {i},
+            held: {(x, h) for x: Item, h: Holder if (x, h) in self.held && x != i},
+            inside: {(x, c) for x: Item, c: Item if (x, c) in self.inside && x != i},
+            holds: {(h, x) for h: Holder, x: Item if (h, x) in self.holds && x != i},
+            contains: {(c, x) for c: Item, x: Item if (c, x) in self.contains && x != i},
+            before: {(x, y) for x: Item, y: Item if (x, y) in self.before && x != i && y != i},
+            counted:
                 {
-                    (x, y) for x: Item,
-                    y: Item if (x, y) in self.before
-                    || (
-                        if MISTAKE != GoesToTheEnd {
-                            x == i && (h, y) in self.holds
-                        } else {
-                            y == i && (h, x) in self.holds
-                        }
-                    )
+                    (x, d) for x: Item,
+                    d: Item if (x, d) in self.counted
+                    && !(self.part_of(x, i) && (i, d) in self.counted)
                 },
-            load:
-                {
-                    (x, g) for x: Item,
-                    g: Holder if (x, g) in self.load || g == h && h in HANDS && self.part_of(x, i)
-                },
+            load: {(x, h) for x: Item, h: Holder if (x, h) in self.load && !self.part_of(x, i)},
         }
     }
 
-    // obj_to_obj.
-    action put_inside(self, i: Item, c: Item) -> Things {
-        require i in self.there;
-        require c in self.there;
-        require c in HOLLOW;
-        require i in self.nowhere || MISTAKE == StaysWhereItWas;
-        require MISTAKE == GoesIntoItself || !self.part_of(c, i);
+    // What a step makes of that, with the mistakes that it can make.
+    fn taken(self, i: Item) -> Things {
+        let out = self.out(i);
+        match MISTAKE {
+            StaysWhereItWas => Things {
+                ..self,
+                nowhere: out.nowhere,
+            },
+            StaysInTheList => Things {
+                ..out,
+                holds: self.holds,
+                contains: self.contains,
+            },
+            TakesTheOthers => Things {
+                ..out,
+                nowhere: out.nowhere | {x for x: Item if self.are_together(x, i)},
+                held:
+                    {(x, h) for x: Item, h: Holder if (x, h) in out.held && !((i, h) in self.held)},
+            },
+            TurnsTheList => Things {
+                ..out,
+                before: {(x, y) for x: Item, y: Item if (y, x) in out.before},
+            },
+            _ => out,
+        }
+    }
+
+    fn are_together(self, x: Item, i: Item) -> Bool {
+        exists h: Holder {
+            (x, h) in self.held && (i, h) in self.held
+        }
+    }
+
+    // `i`, which is nowhere, is there now, and the first of those there.
+    fn into_holder(self, i: Item, h: Holder) -> Things {
+        let there = Things {
+            ..self,
+            nowhere: self.nowhere - {i},
+        };
+        if MISTAKE == Forgets {
+            there
+        } else {
+            Things {
+                ..there,
+                held: self.held | {(i, h)},
+                holds: self.holds | {(h, i)},
+                before:
+                    {
+                        (x, y) for x: Item,
+                        y: Item if (x, y) in self.before
+                        || (
+                            if MISTAKE != GoesToTheEnd {
+                                x == i && (h, y) in self.holds
+                            } else {
+                                y == i && (h, x) in self.holds
+                            }
+                        )
+                    },
+                load:
+                    {
+                        (x, g) for x: Item,
+                        g: Holder if (x, g) in self.load
+                        || g == h && h in HANDS && self.part_of(x, i)
+                    },
+            }
+        }
+    }
+
+    fn into_item(self, i: Item, c: Item) -> Things {
         Things {
             ..self,
             nowhere: self.nowhere - {i},
@@ -173,80 +302,6 @@ impl Things {
         }
     }
 
-    // What is left when `i` is out of `h`, and all that is in it still is in it.
-    fn out_of_holder(self, i: Item, h: Holder) -> Things {
-        Things {
-            ..self,
-            nowhere: self.nowhere | {i},
-            held: self.held - {(i, h)},
-            holds: self.holds - {(h, i)},
-            before: {(x, y) for x: Item, y: Item if (x, y) in self.before && x != i && y != i},
-            load:
-                {
-                    (x, g) for x: Item,
-                    g: Holder if (x, g) in self.load && !(g == h && self.part_of(x, i))
-                },
-        }
-    }
-
-    fn out_of_item(self, i: Item, c: Item) -> Things {
-        Things {
-            ..self,
-            nowhere: self.nowhere | {i},
-            inside: self.inside - {(i, c)},
-            contains: self.contains - {(c, i)},
-            before: {(x, y) for x: Item, y: Item if (x, y) in self.before && x != i && y != i},
-            counted:
-                {
-                    (x, d) for x: Item,
-                    d: Item if (x, d) in self.counted && !(self.part_of(x, i) && self.part_of(c, d))
-                },
-            load:
-                {
-                    (x, g) for x: Item,
-                    g: Holder if (x, g) in self.load && !(self.part_of(x, i) && (c, g) in self.load)
-                },
-        }
-    }
-
-    // obj_from_room, obj_from_char and unequip_char.
-    action take_from(self, i: Item, h: Holder) -> Things {
-        require (i, h) in self.held;
-        self.taken_from(i, h, self.out_of_holder(i, h))
-    }
-
-    // What the step leaves, with the mistakes that it can make.
-    fn taken_from(self, i: Item, h: Holder, after: Things) -> Things {
-        Things {
-            ..after,
-            nowhere:
-                {
-                    x for x: Item if x in after.nowhere
-                    && !(MISTAKE == Forgets && x == i)
-                    || MISTAKE == TakesTheOthers && (x, h) in self.held
-                },
-            held:
-                {
-                    (x, g) for x: Item,
-                    g: Holder if (x, g) in after.held && !(MISTAKE == TakesTheOthers && g == h)
-                },
-            holds: if MISTAKE == StaysInTheList { self.holds } else { after.holds },
-            before:
-                {
-                    (x, y) for x: Item,
-                    y: Item if (x, y) in after.before
-                    && MISTAKE != TurnsTheList
-                    || (y, x) in after.before && MISTAKE == TurnsTheList
-                },
-        }
-    }
-
-    // obj_from_obj.
-    action take_out(self, i: Item, c: Item) -> Things {
-        require (i, c) in self.inside;
-        self.out_of_item(i, c)
-    }
-
     // What goes when `i` ends.
     fn ends_with(self, x: Item, i: Item) -> Bool {
         x == i || MISTAKE != ContentsStay && (x, i) in self.counted
@@ -270,37 +325,13 @@ impl Things {
         }
     }
 
-    // extract_obj, from each kind of place.
-    action end(self, i: Item) -> Things {
-        require i in self.nowhere;
-        self.ended(i)
-    }
-
-    action end_in(self, i: Item, h: Holder) -> Things {
-        require (i, h) in self.held;
-        self.out_of_holder(i, h).ended(i)
-    }
-
-    action end_inside(self, i: Item, c: Item) -> Things {
-        require (i, c) in self.inside;
-        let after = self.out_of_item(i, c);
-        if MISTAKE != WeightStays {
-            after.ended(i)
-        } else {
-            Things {
-                ..after,
-                counted: self.counted,
-                load: self.load,
-            }.ended(i)
-        }
-    }
-
     action next(self) -> Things {
         any i: Item {
             self.make(i),
+            self.take(i),
             self.end(i),
-            any h: Holder { self.put_in(i, h), self.take_from(i, h), self.end_in(i, h), },
-            any c: Item { self.put_inside(i, c), self.take_out(i, c), self.end_inside(i, c), },
+            any h: Holder { self.make_in(i, h), self.put_in(i, h), },
+            any c: Item { self.make_inside(i, c), self.put_inside(i, c), },
         }
     }
 
@@ -348,6 +379,13 @@ impl Things {
         )
     }
 
+    // An item is never nowhere, after no step at all.
+    fn no_item_is_nowhere(self) -> Bool {
+        all i: Item {
+            i in self.nowhere ==> i in ADRIFT
+        }
+    }
+
     fn nothing_is_in_what_is_gone(self) -> Bool {
         all i: Item,
         c: Item {
@@ -358,18 +396,7 @@ impl Things {
     // What is there and not nowhere is somewhere. The proof has it as `nothing_gets_lost`.
     fn nothing_is_lost(self) -> Bool {
         all i: Item {
-            i in self.there
-            && !(i in self.nowhere)
-            ==> (
-                exists h: Holder {
-                    (i, h) in self.held
-                }
-            )
-            || (
-                exists c: Item {
-                    (i, c) in self.inside
-                }
-            )
+            i in self.there && !(i in self.nowhere) ==> self.is_somewhere(i)
         }
     }
 
@@ -436,7 +463,8 @@ impl Things {
         && (
             all x: Item,
             c: Item {
-                (x, c) in self.counted ==> x in self.there && !(x in self.nowhere)
+                (x, c) in self.counted
+                ==> x in self.there && !(x in self.nowhere) && c in self.there
             }
         )
     }
@@ -585,15 +613,27 @@ impl Things {
         )
     }
 
-    // What was somewhere is still there, or nowhere, or gone; what was nowhere and is not any more is
-    // somewhere, or gone.
+    fn is_somewhere(self, i: Item) -> Bool {
+        (
+            exists h: Holder {
+                (i, h) in self.held
+            }
+        )
+        || (
+            exists c: Item {
+                (i, c) in self.inside
+            }
+        )
+    }
+
+    // What was somewhere still is, or it is nowhere or gone; and so is what was nowhere or has come.
     fn nothing_gets_lost(self, after: Things) -> Bool {
         (
             all i: Item,
             h: Holder {
                 (i, h) in self.held
                 && i in after.there
-                ==> (i, h) in after.held || i in after.nowhere
+                ==> i in after.nowhere || after.is_somewhere(i)
             }
         )
         && (
@@ -601,29 +641,14 @@ impl Things {
             c: Item {
                 (i, c) in self.inside
                 && i in after.there
-                ==> (i, c) in after.inside || i in after.nowhere
+                ==> i in after.nowhere || after.is_somewhere(i)
             }
         )
         && (
             all i: Item {
-                i in self.nowhere
+                (i in self.nowhere || !(i in self.there))
                 && i in after.there
-                && !(i in after.nowhere)
-                ==> (
-                    exists h: Holder {
-                        (i, h) in after.held
-                    }
-                )
-                || (
-                    exists c: Item {
-                        (i, c) in after.inside
-                    }
-                )
-            }
-        )
-        && (
-            all i: Item {
-                i in after.there && !(i in self.there) ==> i in after.nowhere
+                ==> i in after.nowhere || after.is_somewhere(i)
             }
         )
     }
@@ -685,6 +710,7 @@ model any_places {
     next = Things::next;
     inductive = [
         Things::in_one_place,
+        Things::no_item_is_nowhere,
         Things::nothing_is_in_what_is_gone,
         Things::both_ends_agree,
         Things::nothing_is_in_itself,
@@ -714,9 +740,11 @@ model places {
     const HANDS = {ann, ben};
     const SLOTS = {head};
     const HOLLOW = {bag, box, coin};
+    const ADRIFT = {};
     inductive = [];
     invariants = [
         Things::in_one_place,
+        Things::no_item_is_nowhere,
         Things::nothing_is_in_what_is_gone,
         Things::nothing_is_lost,
         Things::both_ends_agree,
@@ -739,6 +767,7 @@ model people {
     const HANDS = {};
     const SLOTS = {};
     const HOLLOW = {};
+    const ADRIFT = {ann, ben, cat};
 }
 
 // ---- The real servers, driven by spock ----
@@ -757,6 +786,7 @@ test places_cpp {
     seeds = 150;
     steps = 40;
     disabled_every = 5;
+    coverage = partial; // no item is ever nowhere, so none is only made or taken
 }
 
 test places_rust {
@@ -776,7 +806,6 @@ test people_cpp {
     model = people;
     args = ["--cpp", "--people"];
     seeds = 50;
-    coverage = partial; // nobody carries anybody
 }
 
 test people_rust {
@@ -885,4 +914,13 @@ model bug_gets_lost {
     invariants = [];
     step_properties = [Things::nothing_gets_lost];
     expect = step_property(Things::nothing_gets_lost);
+}
+
+// As the world did it before: whoever made an item, or took somebody away, had to put it somewhere.
+model bug_comes_nowhere {
+    ..places;
+    const MISTAKE = ComesNowhere;
+    invariants = [Things::no_item_is_nowhere];
+    step_properties = [];
+    expect = invariant(Things::no_item_is_nowhere);
 }

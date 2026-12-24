@@ -16,7 +16,7 @@
 //!     if let Some(death) = world.hurt(who, 10) {
 //!         let (death, _rewards) = world.reward(death, killer, |_| false);
 //!         let buried = world.bury(death, corpse).expect("they were there just now");
-//!         assert!(world.item(buried.corpse).is_some());
+//!         assert!(buried.corpse.is_none_or(|corpse| world.item(corpse).is_some()));
 //!     }
 //! }
 //! ```
@@ -63,7 +63,7 @@ use rules::position::Position;
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
-use super::super::{Counting, Item, ItemId, Left, Place, Slot};
+use super::super::{Counting, Item, ItemId, Place, Things};
 use super::{Character, CharacterId, World};
 use crate::class::Levels;
 
@@ -100,10 +100,10 @@ pub struct Settled {
 pub struct Buried {
     /// They have paid with experience. Their gold is still with them.
     pub character: Character,
-    /// It is in the room in which they died, or nowhere if they were nowhere. What they carried is
-    /// in it, and what they wore, the last slot and the last thing first.
-    pub corpse: ItemId,
-    /// As in [`Left`].
+    /// It is in the room in which they died; none if that was in no room. What they carried is in
+    /// it, and what they wore, the last slot and the last thing first.
+    pub corpse: Option<ItemId>,
+    /// As in [`Left`](super::super::Left).
     pub followers: Vec<CharacterId>,
     pub rider: Option<CharacterId>,
 }
@@ -305,22 +305,18 @@ impl World {
     }
 
     /// The dead leave the game, with one hit point for the next time, and all that they had is in
-    /// their corpse, which lies where they died. None if they died in another world than this.
+    /// their corpse, which lies where they died. Whoever died in no room leaves no corpse, and what
+    /// they had goes with them. None if they died in another world than this.
     pub fn bury(&mut self, death: Settled, corpse: Item) -> Option<Buried> {
         let who = death.who;
-        let place = self.room_of(who).map(Place::Room);
         self.character(who)?;
-        let corpse = self.enter_item(corpse, Counting::Changes);
-        let worn = Slot::ALL.map(|slot| self.worn(who, slot));
-        let carried: Vec<ItemId> = self.items_in(Place::Carried(who)).collect();
-        for item in worn.into_iter().flatten().chain(carried) {
-            let put = self.put(item, Place::Inside(corpse));
-            debug_assert!(put.is_ok(), "a new corpse is in nothing, and holds all");
-        }
-        if let Some(room) = place {
-            let put = self.put(corpse, room);
-            debug_assert!(put.is_ok(), "somebody was in that room");
-        }
+        let floor = self.room_of(who).map(Place::Room);
+        let corpse = floor.map(|floor| self.add_item(corpse, Counting::Changes, floor));
+        let corpse = corpse.map(|corpse| corpse.expect("somebody was in that room"));
+        let things = match corpse {
+            Some(corpse) => Things::To(Place::Inside(corpse)),
+            None => Things::Go(Counting::Changes),
+        };
         if let Some(who) = self.characters.get_mut(who)
             && who.is_player()
         {
@@ -328,18 +324,13 @@ impl World {
             who.life.experience = experience::after_death(who.life.experience, levels);
         }
         self.revive(death);
-        let (character, left) = self.remove_character(who)?;
-        let Left {
-            items,
-            followers,
-            rider,
-        } = left;
-        debug_assert!(items.is_empty(), "all of it is in the corpse");
+        let gone = self.extract_character(who, things);
+        let (character, left) = gone.expect("they are there, and a new corpse is in nothing");
         Some(Buried {
             character,
             corpse,
-            followers,
-            rider,
+            followers: left.followers,
+            rider: left.rider,
         })
     }
 

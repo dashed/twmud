@@ -19,7 +19,7 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{CharacterId, ItemId, Kind, RoomId, World};
+use super::{CharacterId, Counting, ItemId, Kind, RoomId, World};
 use crate::slot::Slot;
 
 /// Where an item is.
@@ -36,15 +36,36 @@ pub enum Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gone;
 
-/// Why an item stays where it is.
+/// Why an item stays where it is, or does not come into the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CannotPut {
     /// The item, or the place, is not there any more.
     Gone,
     /// It would be in itself, or in something that is in it.
     InItself,
-    /// Something else is worn there.
+    /// Something else is worn there, or would be: a slot has place for one.
     SlotTaken,
+}
+
+/// Why somebody stays in the world. Nothing has changed, and nothing of theirs has moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotLeave {
+    /// They are not there any more.
+    Gone,
+    /// Whoever has their death sees to it: [`World::bury`].
+    Dead,
+    /// What they have cannot go to that place: it is not there, or is with them, or is a slot.
+    Things(CannotPut),
+}
+
+/// What becomes of the things of somebody who goes, each with all that is in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Things {
+    /// They are in this place from now on, such as a floor or a corpse. They come there in the
+    /// order of [`World::belongings`].
+    To(Place),
+    /// They go out of the world too, and are counted like this.
+    Go(Counting),
 }
 
 /// Why somebody follows whom they followed before.
@@ -108,6 +129,7 @@ impl Light {
 pub struct Left {
     /// What they carried, then what they wore, each with all that is in it. They are in the world,
     /// but nowhere: whoever took the character away has to put them somewhere or end them.
+    #[deprecated(note = "`World::extract_character` leaves nothing nowhere")]
     pub items: Vec<ItemId>,
     /// They follow nobody now, and are no longer charmed.
     pub followers: Vec<CharacterId>,
@@ -241,23 +263,23 @@ impl World {
         self.places.items.first(Place::Worn(character, slot))
     }
 
-    /// The item goes from wherever it is to this place, with all that is in it, and is the first of
+    /// What somebody wears, slot by slot, and then what they carry. In this order it falls to the
+    /// floor or goes into their corpse: what they had carried for the longest time ends up on top,
+    /// and what they wore at the bottom.
+    pub fn belongings(&self, character: CharacterId) -> Vec<ItemId> {
+        let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
+        let places = worn.into_iter().chain([Place::Carried(character)]);
+        places.flat_map(|place| self.items_in(place)).collect()
+    }
+
+    /// The item goes from where it is to this place, with all that is in it, and is the first of
     /// those there, also if it was there before. Says where it was.
     ///
     /// Whoever puts it on has the flags that it gives, also if something had taken them away.
     pub fn put(&mut self, item: ItemId, place: Place) -> Result<Option<Place>, CannotPut> {
-        let is_there = match place {
-            Place::Room(room) => self.room(room).is_some(),
-            Place::Carried(who) | Place::Worn(who, _) => self.character(who).is_some(),
-            Place::Inside(container) => self.item(container).is_some(),
-        };
-        if !is_there || self.item(item).is_none() {
-            return Err(CannotPut::Gone);
-        }
-        if let Place::Worn(who, slot) = place
-            && self.worn(who, slot).is_some_and(|other| other != item)
-        {
-            return Err(CannotPut::SlotTaken);
+        self.item(item).ok_or(CannotPut::Gone)?;
+        if self.place(item) != Some(place) {
+            self.has_room_for_one(place)?;
         }
         let put = self.places.items.put(item, place);
         let before = put.map_err(|Circle| CannotPut::InItself)?;
@@ -265,7 +287,42 @@ impl World {
         Ok(before)
     }
 
+    /// Whether the place is there, and takes one more thing.
+    pub(super) fn has_room_for_one(&self, place: Place) -> Result<(), CannotPut> {
+        let is_there = match place {
+            Place::Room(room) => self.room(room).is_some(),
+            Place::Carried(who) | Place::Worn(who, _) => self.character(who).is_some(),
+            Place::Inside(container) => self.item(container).is_some(),
+        };
+        match place {
+            _ if !is_there => Err(CannotPut::Gone),
+            Place::Worn(who, slot) if self.worn(who, slot).is_some() => Err(CannotPut::SlotTaken),
+            _ => Ok(()),
+        }
+    }
+
+    /// All that somebody has goes to this place, or none of it does.
+    pub(super) fn hand_over(&mut self, who: CharacterId, to: Place) -> Result<(), CannotPut> {
+        self.has_room_for_one(to)?;
+        if matches!(to, Place::Worn(..)) {
+            return Err(CannotPut::SlotTaken);
+        }
+        if let Place::Carried(has) | Place::Worn(has, _) = self.outermost(to)
+            && has == who
+        {
+            return Err(CannotPut::InItself);
+        }
+        for item in self.belongings(who) {
+            let put = self.put(item, to);
+            put.expect("the place is there, and not in what they have");
+        }
+        Ok(())
+    }
+
     /// The item is nowhere, and all that is in it stays in it. Says where it was.
+    #[deprecated(
+        note = "`World::put` goes from place to place, `World::remove_item` out of the world"
+    )]
     pub fn take(&mut self, item: ItemId) -> Option<Place> {
         self.places.items.take(item)
     }
@@ -281,23 +338,23 @@ impl World {
         all
     }
 
-    /// The containers around an item, from the inside out.
-    fn containers(&self, item: ItemId) -> impl Iterator<Item = ItemId> {
-        std::iter::successors(Some(item), |item| match self.place(*item) {
-            Some(Place::Inside(container)) => Some(container),
-            _ => None,
-        })
-        .skip(1)
+    /// The place itself, or where the container is that it is in, however deep that is in others.
+    fn outermost(&self, mut place: Place) -> Place {
+        while let Place::Inside(container) = place
+            && let Some(around) = self.place(container)
+        {
+            place = around;
+        }
+        place
     }
 
     /// The room that the item is in, or that whoever has it is in, however deep it is in something:
     /// `room_of_object`.
     pub fn room_around(&self, item: ItemId) -> Option<RoomId> {
-        let outermost = self.containers(item).last().unwrap_or(item);
-        match self.place(outermost)? {
+        match self.outermost(self.place(item)?) {
             Place::Room(room) => Some(room),
             Place::Carried(who) | Place::Worn(who, _) => self.room_of(who),
-            Place::Inside(_) => unreachable!("nothing is around the outermost"),
+            Place::Inside(_) => None,
         }
     }
 }
@@ -369,6 +426,7 @@ impl World {
         let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
         let places = [Place::Carried(character)].into_iter().chain(worn);
         let items = places.flat_map(|place| self.places.items.clear(place));
+        #[allow(deprecated)]
         Left {
             items: items.collect(),
             followers,
@@ -380,7 +438,7 @@ impl World {
     pub(super) fn forget_item(&mut self, item: ItemId) -> Vec<ItemId> {
         let all = self.with_all_inside(item);
         for item in &all {
-            self.take(*item);
+            self.places.items.take(*item);
         }
         all
     }

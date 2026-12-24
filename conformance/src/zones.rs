@@ -16,7 +16,7 @@ use game::world::code::Coded;
 use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
 use game::world::live::player::Player as Saved;
 use game::world::live::{
-    CharacterId, Counting, Dislikes, Item, Kind, Life, Place, RoomId, Slot, World,
+    CharacterId, Counting, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
 };
 use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
@@ -456,10 +456,8 @@ impl Game {
 
     /// `extract_char`.
     fn ends(&mut self, who: CharacterId) {
-        let (_, left) = self.world.remove_character(who).unwrap();
-        for item in left.items {
-            self.world.remove_item(item, Counting::Changes);
-        }
+        let things = Things::Go(Counting::Changes);
+        let _ = self.world.extract_character(who, things).unwrap();
     }
 
     // ---- What there is, as the driver prints it ----

@@ -8,7 +8,7 @@ use std::{fs, io};
 use game::random::Random;
 use game::world::code::Code;
 use game::world::flags::AffectFlags;
-use game::world::live::{Counting, Item, Kind, Newcomer, World};
+use game::world::live::{self, Counting, Item, Kind, Newcomer, World};
 use game::world::making::{self, Rolled};
 use game::world::number::{ItemNumber, PerDirection};
 use game::world::template::{
@@ -522,6 +522,8 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         let count = world.monster_count(monster.number).filter(|_| !hidden);
         lines.put("more", count.map_or(2, |count| count.in_game));
     }
+    let (floor, _) = world.rooms().next().expect("a room");
+    let floor = live::Place::Room(floor);
     for (place, item) in definitions.items.iter().enumerate() {
         lines.which = item.number.0.into();
         let mut random = Seeded::new(seed.wrapping_add_signed(lines.which));
@@ -531,12 +533,12 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         lines.kind = "exact_obj";
         let exact = making::exact_item(item, &mut random);
         describe_item(lines, &exact, place);
-        world.enter_item(exact, Counting::Changes);
+        world.add_item(exact, Counting::Changes, floor).unwrap();
         lines.kind = "varied_obj";
         let varied = making::varied_item(item, &mut random);
         describe_item(lines, &varied, place);
         lines.put("drawn", random.drawn);
-        world.enter_item(varied, Counting::Changes);
+        world.add_item(varied, Counting::Changes, floor).unwrap();
         let more = (in_game(&world).zip(before)).map(|(now, before)| now - before);
         lines.put("more", more.filter(|_| !hidden).unwrap_or(2));
     }

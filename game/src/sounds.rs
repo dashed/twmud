@@ -1,13 +1,13 @@
 //! What monsters and items can be heard doing by themselves: a dog barks, a fountain splashes.
 //!
 //! Each has a timer all the time, and when it goes off there is a sound one time in six. Whoever
-//! makes a monster or an item asks for the first one with `begin`; [`crate::newcomers`] does so.
+//! makes a monster or an item asks for the first one; [`crate::newcomers`] does so.
 
 use crate::pulse::Heart;
 use crate::random::Random;
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, MonsterFlags};
-use crate::world::live::{Character, CharacterId, ItemId, Kind, RoomId, World};
+use crate::world::live::{Character, CharacterId, Item, ItemId, Kind, RoomId, World};
 use crate::world::number::Direction;
 use rules::position::Position;
 
@@ -30,7 +30,7 @@ impl Source {
     }
 
     /// The pulses from one time to the next, if it makes any sound.
-    fn pulses(self, world: &World) -> Option<i32> {
+    pub(crate) fn pulses(self, world: &World) -> Option<i32> {
         match self {
             Source::Monster(who) => world
                 .character(who)?
@@ -38,13 +38,15 @@ impl Source {
                 .sounds
                 .as_ref()
                 .map(|_| MONSTER),
-            Source::Item(item) => {
-                let item = world.item(item)?;
-                let pulses = item.values[0];
-                (item.kind.known() == Some(ItemKind::Audio) && pulses != 0).then_some(pulses)
-            }
+            Source::Item(item) => of_item(world.item(item)?),
         }
     }
+}
+
+/// The pulses from one sound of an item to the next, if it makes any.
+pub(crate) fn of_item(item: &Item) -> Option<i32> {
+    let pulses = item.values[0];
+    (item.kind.known() == Some(ItemKind::Audio) && pulses != 0).then_some(pulses)
 }
 
 /// The timer of a [`Source`]. There is one for each, and only this module makes them:
@@ -65,22 +67,25 @@ impl Sounding {
     }
 }
 
-/// Something new makes its first sound in a while. In the first pulse of an hour, which is that in
-/// which a server starts, not all begin together.
-pub(crate) fn begin<T: From<Sounding>>(
-    what: Source,
-    world: &World,
-    heart: &mut Heart<T>,
+/// After how many pulses something new makes its first sound, if it makes one every so many. In the
+/// first pulse of an hour, which is that in which a server starts, not all begin together.
+pub(crate) fn first<T>(
+    pulses: Option<i32>,
+    heart: &Heart<T>,
     random: &mut impl Random,
-) {
-    let Some(pulses) = what.pulses(world) else {
-        return;
-    };
-    let first = match heart.tick().of_the_hour().number() {
+) -> Option<i32> {
+    let pulses = pulses?;
+    Some(match heart.tick().of_the_hour().number() {
         0 => random.number(0, pulses),
         _ => pulses,
-    };
-    heart.in_pulses(first, Sounding(what).into());
+    })
+}
+
+/// Something new makes its [`first`] sound after so many pulses.
+pub(crate) fn wait<T: From<Sounding>>(what: Source, first: Option<i32>, heart: &mut Heart<T>) {
+    if let Some(first) = first {
+        heart.in_pulses(first, Sounding(what).into());
+    }
 }
 
 /// Somebody hears a sound, and is to read this.

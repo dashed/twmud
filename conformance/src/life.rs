@@ -9,7 +9,7 @@ use game::world::code::Coded;
 use game::world::flags::AffectFlags;
 use game::world::live::{
     CharacterId, Counting, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot,
-    World,
+    Things, World,
 };
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::Definitions;
@@ -18,6 +18,9 @@ use rules::position::Position;
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
 use crate::places::{Lowest, definitions_with, set_flags};
+
+/// Whoever goes has nothing in the server then: see `Step::Leave`.
+const WITH_ALL: Things = Things::Go(Counting::Changes);
 
 /// Somebody or something, by the order in which they came.
 pub type Who = usize;
@@ -412,13 +415,12 @@ impl Rust {
                     return (false, 0);
                 }
                 let thing = Item::new(ItemNumber::NONE);
-                let thing = self.world.enter_item(thing, Counting::Changes);
                 let one = self.people[who];
                 let place = slot.map_or(Place::Carried(one), |slot| {
                     Place::Worn(one, Slot::from_number(slot).expect("a slot"))
                 });
-                self.world.put(thing, place).expect("a free place");
-                self.things.push(thing);
+                let thing = self.world.add_item(thing, Counting::Changes, place);
+                self.things.push(thing.expect("a free place"));
                 (true, 0)
             }
             Step::Hurt(who, by) => {
@@ -465,7 +467,8 @@ impl Rust {
                 if has(Place::Carried(one)) || wears {
                     return (false, 0);
                 }
-                (self.world.remove_character(one).is_some(), 0)
+                let gone = self.world.extract_character(one, WITH_ALL);
+                (gone.is_ok(), 0)
             }
             Step::Bury(who) => {
                 let death = self.deaths.remove(&who);
@@ -523,7 +526,8 @@ impl Rust {
         let life = *self.world.character(monster).unwrap().life();
         assert_eq!((life.hit_points(), life.experience()), (HEALTHY, WORTH));
         let who = if self.next == Next::Arena {
-            let (body, _) = self.world.remove_character(monster).unwrap();
+            let gone = self.world.extract_character(monster, WITH_ALL);
+            let (body, _) = gone.expect("they have just come");
             self.world.enter_player(body.into(), Player::default())
         } else {
             monster
@@ -554,9 +558,10 @@ impl Rust {
     fn bury(&mut self, who: Who, death: Settled) {
         let corpse = Item::new(ItemNumber::NONE);
         let buried = self.world.bury(death, corpse).expect("they are there");
-        let at = self.world.place(buried.corpse);
+        let corpse = buried.corpse.expect("they died in a room");
+        let at = self.world.place(corpse);
         assert_eq!(at, Some(Place::Room(self.room)));
-        self.corpses.push((who, buried.corpse));
+        self.corpses.push((who, corpse));
     }
 
     pub fn seen(&self) -> Seen {
@@ -598,7 +603,7 @@ impl Rust {
 /// Somebody who plays, with the body of a monster.
 pub fn player(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
     let body = world.new_monster(MonsterNumber(1), &mut Lowest).unwrap();
-    let (body, _) = world.remove_character(body).unwrap();
+    let (body, _) = world.extract_character(body, WITH_ALL).unwrap();
     let standing = Coded::from(Position::Standing);
     world.enter_player(
         Newcomer {

@@ -9,12 +9,12 @@
  *   new FLAGS...            start again with so many rooms. 1: ROOM_DARK, 2: it is night there.
  *                           Every second one is in the same zone
  *   character KIND ROOM     KIND 0 is a player, 1 a monster. ROOM -1 is none
- *   item WEIGHT TYPE V2 [ON BY]...   its value[2] says how long a light burns; its effects
+ *   item WEIGHT TYPE V2 PLACE [ON BY]...   its value[2] says how long a light burns; its effects.
+ *                           PLACE is that of a put: room N, carried N, inside N or worn N SLOT
  *   flags C BITS            AFF_FLAGS, as a spell or the file of monsters sets them
  *   go C ROOM               char_from_room, if they are in one, and char_to_room; -1: only the first
  *   put I room|carried|inside N      out of where it is, by the function for that, and in there
  *   put I worn N SLOT       with equip_char
- *   put I nowhere 0
  *   weigh I BY              weight_change_object
  *   used I                  extract_obj
  *   dissolve I              ObjFromCorpse: what is in it stays where it was
@@ -245,9 +245,35 @@ static void new_character(void)
     if (where >= 0) char_to_room(ch, FIRST_ROOM + where);
 }
 
+struct place {
+    char *kind;
+    long number, slot;
+};
+
+static struct place place(void)
+{
+    struct place place = { strtok(0, " \n") };
+    place.number = number();
+    if (!strcmp(place.kind, "worn")) place.slot = number();
+    return place;
+}
+
+static void to(struct obj_data *obj, struct place place)
+{
+    if (!strcmp(place.kind, "room")) obj_to_room(obj, FIRST_ROOM + place.number);
+    else if (!strcmp(place.kind, "carried")) obj_to_char(obj, who[place.number]);
+    else if (!strcmp(place.kind, "inside")) obj_to_obj(obj, what[place.number]);
+    else if (!strcmp(place.kind, "worn")) equip_char(who[place.number], obj, place.slot);
+    else {
+        fprintf(stderr, "no such place: %s\n", place.kind);
+        exit(2);
+    }
+}
+
 static void new_item(void)
 {
     struct obj_data *obj = create_object();
+    struct place at;
     char *word;
 
     /* what parse_object makes of the numbers of a file */
@@ -260,12 +286,14 @@ static void new_item(void)
     obj->obj_flags.weight = number();
     obj->obj_flags.type_flag = number();
     obj->obj_flags.value[2] = number();
+    at = place();
     for (int j = 0; j < MAX_OBJ_AFFECT && (word = strtok(0, " \n")); j++) {
         obj->affected[j].location = atol(word);
         obj->affected[j].modifier = number();
     }
     array_insert(&object_list, obj); /* as make_object does */
     what[items++] = obj;
+    to(obj, at);
 }
 
 /* The way out of each place that the commands take: get, drop, remove, get from a bag. */
@@ -280,14 +308,10 @@ static void take_out(struct obj_data *obj)
 static void put(void)
 {
     struct obj_data *obj = what[number()];
-    char *place = strtok(0, " \n");
-    long n = number();
+    struct place at = place();
 
     take_out(obj);
-    if (!strcmp(place, "room")) obj_to_room(obj, FIRST_ROOM + n);
-    else if (!strcmp(place, "carried")) obj_to_char(obj, who[n]);
-    else if (!strcmp(place, "inside")) obj_to_obj(obj, what[n]);
-    else if (!strcmp(place, "worn")) equip_char(who[n], obj, number());
+    to(obj, at);
 }
 
 /* Whatever place on the astral plane the spell draws, it is this room. SIGALRM ends a loop that does

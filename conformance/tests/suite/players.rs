@@ -4,7 +4,7 @@ use std::fs;
 
 use conformance::compile::{Build, driver};
 use conformance::playable::{character, item, named, plain_character};
-use conformance::players::{Tables, lines};
+use conformance::players::lines;
 use conformance::repo;
 use conformance::save::{Affect, Object, Save};
 use conformance::saved::{Server, plain};
@@ -30,7 +30,6 @@ use crate::{cover, reaches, spock_test};
 struct Both {
     files: server::World,
     server: Server,
-    tables: Tables,
     /// Nobody and nothing is in it between two cases.
     world: World,
 }
@@ -38,13 +37,11 @@ struct Both {
 impl Both {
     fn start() -> Both {
         let files_of_server = server::World::new("saved");
-        let mut server = Server::start(&files_of_server, Build::Normal);
-        let tables = Tables::of(&mut server);
+        let server = Server::start(&files_of_server, Build::Normal);
         let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
         Both {
             files: files_of_server,
             server,
-            tables,
             world: World::new(loaded.definitions),
         }
     }
@@ -55,13 +52,7 @@ impl Both {
         fs::write(self.files.save_path(NAME), first).unwrap();
         let mut adjustments = None;
         for (cycle, time) in [LEFT.1, LEFT.1 + 1_000].into_iter().enumerate() {
-            let entered = enter(
-                &mut self.world,
-                NAME.as_bytes(),
-                file,
-                &self.tables,
-                &mut Lowest,
-            );
+            let entered = enter(&mut self.world, NAME.as_bytes(), file, &mut Lowest);
             let Entered {
                 who,
                 adjustments: now,
@@ -376,13 +367,7 @@ fn two_logins_change_only_what_they_should() {
         let before = named(character(&mut Source::new(seed, 30)), NAME);
         let mut login = |save: &Save, at: i32| {
             let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
-            let entered = enter(
-                &mut both.world,
-                NAME.as_bytes(),
-                file,
-                &both.tables,
-                &mut Lowest,
-            );
+            let entered = enter(&mut both.world, NAME.as_bytes(), file, &mut Lowest);
             let Entered { who, adjustments } = entered.unwrap();
             assert_eq!(adjustments, [], "of {seed}");
             let left = leave(&mut both.world, who, save.in_room, at.into()).unwrap();
@@ -465,13 +450,7 @@ fn a_save_gives_back_a_flag() {
     }];
     fs::write(both.files.save_path(NAME), save.encode()).unwrap();
     let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
-    let who = enter(
-        &mut both.world,
-        NAME.as_bytes(),
-        file,
-        &both.tables,
-        &mut Lowest,
-    );
+    let who = enter(&mut both.world, NAME.as_bytes(), file, &mut Lowest);
     let who = who.unwrap().who;
     let has = |both: &Both| both.world.flags_of(who).unwrap().affected.0 & FLAGS;
     let there = both.server.login(NAME).unwrap();
@@ -501,13 +480,7 @@ fn a_save_is_theirs_whatever_others_see() {
     let mut both = Both::start();
     let file = game::save::read(&plain_character(NAME).encode()).unwrap();
     let file = file.exact().unwrap();
-    let entered = enter(
-        &mut both.world,
-        NAME.as_bytes(),
-        file,
-        &both.tables,
-        &mut Lowest,
-    );
+    let entered = enter(&mut both.world, NAME.as_bytes(), file, &mut Lowest);
     let who = entered.unwrap().who;
     both.world.about_mut(who).unwrap().name = Text::from(&b"another"[..]);
     let saved = save_of(&mut both, who);
@@ -536,13 +509,7 @@ fn what_is_in_a_save_still_counts() {
     let (file, _) = game::save::read(&save.encode()).unwrap().accept_losses();
     fs::write(both.files.save_path(NAME), save.encode()).unwrap();
     both.server.login(NAME).unwrap();
-    let entered = enter(
-        &mut both.world,
-        NAME.as_bytes(),
-        file,
-        &both.tables,
-        &mut Lowest,
-    );
+    let entered = enter(&mut both.world, NAME.as_bytes(), file, &mut Lowest);
     let who = entered.unwrap().who;
     assert_eq!(both.count(kind), before);
     let here = both.world.item_count(ItemNumber(kind)).unwrap();
@@ -604,13 +571,7 @@ fn the_first_save_tells_what_the_second_login_hides() {
         let mut save = save.clone();
         change(&mut save);
         let (save, _) = game::save::read(&save.encode()).unwrap().accept_losses();
-        let entered = enter(
-            &mut both.world,
-            NAME.as_bytes(),
-            save,
-            &both.tables,
-            &mut Lowest,
-        );
+        let entered = enter(&mut both.world, NAME.as_bytes(), save, &mut Lowest);
         let who = entered.unwrap().who;
         let left = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
         plain(left.saved.save.save())

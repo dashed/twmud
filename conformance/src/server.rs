@@ -380,20 +380,26 @@ impl Server<'_> {
     /// Connect and wait for the greeting. One at a time, because the server takes one new
     /// connection per pulse and lets only five wait (`listen` in comm.c).
     pub fn connect(&self) -> Client {
-        self.try_connect().expect("connect")
+        self.connect_as(Parser::new())
     }
 
     /// None when nothing answers.
     pub fn try_connect(&self) -> Option<Client> {
-        self.open(Parser::new())
+        self.open(Parser::new()).ok()
     }
 
     /// [`Server::connect`] with a client that takes GMCP: see [`Client::gmcp`].
     pub fn connect_gmcp(&self) -> Client {
-        self.open(Parser::with_gmcp()).expect("connect")
+        self.connect_as(Parser::with_gmcp())
     }
 
-    fn open(&self, parser: Parser) -> Option<Client> {
+    fn connect_as(&self, parser: Parser) -> Client {
+        self.open(parser)
+            .unwrap_or_else(|why| panic!("{why}\n{}", tail(&self.world.log(), 40)))
+    }
+
+    /// Or why there is no greeting.
+    fn open(&self, parser: Parser) -> Result<Client, String> {
         let _turn = self.connecting.lock().unwrap_or_else(|e| e.into_inner());
         Client::open(self.ports.first, parser)
     }
@@ -435,22 +441,26 @@ pub struct Client {
 impl Client {
     /// Connect and wait for the greeting. None when nothing answers.
     pub fn connect(port: u16) -> Option<Client> {
-        Client::open(port, Parser::new())
+        Client::open(port, Parser::new()).ok()
     }
 
-    fn open(port: u16, parser: Parser) -> Option<Client> {
-        let mut client = Client::dial(port, parser)?;
-        client
-            .wait_for(&["wish to be known? "], PATIENCE)
-            .map(|_| client)
+    fn open(port: u16, parser: Parser) -> Result<Client, String> {
+        let client = Client::dial(port, parser);
+        let mut client = client.map_err(|e| format!("cannot connect: {e}"))?;
+        if client.wait_for(&["wish to be known? "], PATIENCE).is_some() {
+            return Ok(client);
+        }
+        let end = if client.closed { ", and hung up" } else { "" };
+        let said = String::from_utf8_lossy(&client.transcript);
+        Err(format!("no greeting. The server said {said:?}{end}"))
     }
 
-    fn dial(port: u16, parser: Parser) -> Option<Client> {
+    fn dial(port: u16, parser: Parser) -> std::io::Result<Client> {
         let address = SocketAddr::from((HOST, port));
-        let stream = TcpStream::connect_timeout(&address, PATIENCE).ok()?;
+        let stream = TcpStream::connect_timeout(&address, PATIENCE)?;
         stream.set_read_timeout(Some(POLL)).unwrap();
         stream.set_nodelay(true).unwrap();
-        Some(Client {
+        Ok(Client {
             stream,
             parser,
             unread: Vec::new(),

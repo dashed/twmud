@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use crate::places::{Lowest, definitions};
 use crate::playable::plain_character;
-use crate::players::{Tables, lines};
+use crate::players::lines;
 use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
@@ -257,12 +257,19 @@ impl Ours {
         let found = items.find(|(_, item)| item.name.as_bytes() == name.as_bytes());
         found.expect("an item of the character").0
     }
+
+    fn place(&self, name: &str) -> Place {
+        match name {
+            HANDS => Place::Carried(self.who()),
+            FINGER => Place::Worn(self.who(), Slot::from_number(1).unwrap()),
+            container => Place::Inside(self.item(container)),
+        }
+    }
 }
 
 pub struct Logins {
     files: server::World,
     server: Server,
-    tables: Tables,
     ours: Ours,
     plays: Plays,
     /// Whether they are, or were the last time, in the Rust one.
@@ -275,12 +282,10 @@ impl Logins {
     /// `start` begins the C++ server (`drive/save.c`) in a folder.
     pub fn new(plays: Plays, start: impl FnOnce(&server::World) -> Server) -> Logins {
         let files = server::World::new("logins");
-        let mut server = start(&files);
-        let tables = Tables::of(&mut server);
+        let server = start(&files);
         let mut new = Logins {
             files,
             server,
-            tables,
             ours: Ours::empty(),
             plays,
             in_rust: false,
@@ -398,7 +403,7 @@ impl Logins {
         let reading = game::save::read(&file).expect("the save of one of the servers");
         let save = reading.exact().expect("nothing to mend");
         let name = NAME.as_bytes();
-        let entered = player::enter(&mut self.ours.world, name, save, &self.tables, &mut Lowest);
+        let entered = player::enter(&mut self.ours.world, name, save, &mut Lowest);
         self.ours.who = Some(entered.expect("their own save").who);
         self.looks()
     }
@@ -430,9 +435,9 @@ impl Logins {
                     on: HIT,
                     by: by.into(),
                 };
-                let item = self.ours.world.enter_item(item, Counting::Changes);
-                if !self.goes(name, place) {
-                    self.ours.world.remove_item(item, Counting::Changes);
+                let place = self.ours.place(place);
+                let added = self.ours.world.add_item(item, Counting::Changes, place);
+                if added.is_err() {
                     return false;
                 }
             }
@@ -464,12 +469,7 @@ impl Logins {
                 container => format!("inside {name} {container}"),
             });
         }
-        let who = self.ours.who();
-        let place = match to {
-            HANDS => Place::Carried(who),
-            FINGER => Place::Worn(who, Slot::from_number(1).unwrap()),
-            container => Place::Inside(self.ours.item(container)),
-        };
+        let place = self.ours.place(to);
         let item = self.ours.item(name);
         self.ours.world.put(item, place).is_ok() && self.looks()
     }

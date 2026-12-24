@@ -20,6 +20,58 @@ set_option maxRecDepth 2048
 
 namespace rules
 
+/-- [rules::abilities::Limit]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive abilities.Limit where
+| Mortal : Std.I16 → abilities.Limit
+| GodOrMonster : abilities.Limit
+
+/-- [rules::abilities::CutAbilities]
+
+    Visibility: public -/
+structure abilities.CutAbilities where
+  strength : Std.U8
+  strength_percent : Std.U8
+  dexterity : Std.U8
+  constitution : Std.U8
+  intelligence : Std.U8
+  wisdom : Std.U8
+  charisma : Std.U8
+
+/-- [rules::effects::numbers::Strength]
+
+    Visibility: public -/
+structure effects.numbers.Strength where
+  points : Std.I8
+  percent : Std.I16
+
+/-- [rules::effects::numbers::Numbers]
+
+    Visibility: public -/
+structure effects.numbers.Numbers where
+  strength : effects.numbers.Strength
+  dexterity : Std.I8
+  intelligence : Std.I8
+  wisdom : Std.I8
+  constitution : Std.I8
+  charisma : Std.I8
+  sex : Std.I8
+  birth : Std.I64
+  weight : Std.I32
+  height : Std.I32
+  more_mana : Std.I16
+  more_movement : Std.I16
+  most_hit_points : Std.I32
+  armor : Std.I16
+  hit_bonus : Std.I16
+  damage_bonus : Std.I16
+  saving_throws : Array Std.I16 5#usize
+  dice : Std.I8
+  sides : Std.I8
+  guild : Std.I32
+
 /-- [rules::flags::Immunities]
 ; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
     Visibility: public -/
@@ -186,38 +238,6 @@ structure effects.Over (W : Type _) where
   paid : Std.I32
   ends : Bool
   is_last_of_its_spell : Bool
-
-/-- [rules::effects::numbers::Strength]
-
-    Visibility: public -/
-structure effects.numbers.Strength where
-  points : Std.I8
-  percent : Std.I16
-
-/-- [rules::effects::numbers::Numbers]
-
-    Visibility: public -/
-structure effects.numbers.Numbers where
-  strength : effects.numbers.Strength
-  dexterity : Std.I8
-  intelligence : Std.I8
-  wisdom : Std.I8
-  constitution : Std.I8
-  charisma : Std.I8
-  sex : Std.I8
-  birth : Std.I64
-  weight : Std.I32
-  height : Std.I32
-  more_mana : Std.I16
-  more_movement : Std.I16
-  most_hit_points : Std.I32
-  armor : Std.I16
-  hit_bonus : Std.I16
-  damage_bonus : Std.I16
-  saving_throws : Array Std.I16 5#usize
-  dice : Std.I8
-  sides : Std.I8
-  guild : Std.I32
 
 /-- [rules::experience::Learner]
 

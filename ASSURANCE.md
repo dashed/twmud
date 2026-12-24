@@ -154,18 +154,23 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A3 Each item is in one place
 
-- **Ways around it:** `World::take` and `World::remove_character` leave items nowhere, and trust the
-  caller to put them somewhere. `*item_mut(id) = other` replaces an item.
+- **Ways around it:** the old functions of `World`: `enter_item`, `take` and `remove_character` leave
+  items nowhere, and trust the caller to put them somewhere. Nothing on `main` calls them any more,
+  and they go when no open branch does.
+- **In the C++ server:** one item is in no place for as long as an auction of it lasts
+  (`auction->item` in `act.obj1.c`). When the auction is ported (#22), it needs a `Place` of its own.
 - **Closed:** writing one end alone: `rules::within` owns both, and nobody else can write either.
+  Replacing an item by another. `World::add_item` brings an item to a place, `World::put` takes it
+  from place to place, and `World::extract_character` has to be told where the things of somebody
+  go who goes: to the floor, into a corpse, out of the world with them.
 - **Shown:** `rules::within`, by Lean, for any steps of any number of members: each is with one
   holder or none, both ends agree, nobody is in themselves, whoever comes is the first on the list,
   and whoever moves changes nothing for the others. That each `Place` has a number of its own there,
   by Kani. `spec/places.spock`, proved for any number of items; both servers driven by it.
 - **Missing:** that an item is never nowhere. One thing to a slot, and what a container weighs, are
   shown by the model and the tests alone.
-- **Change:** taking a character away needs to be told where their things go: to the floor, into a
-  corpse, into a save. An item goes from place to place in one call.
-- **Done when:** "nowhere" cannot be reached from outside.
+- **Change:** remove the old functions, and the flag in `ci.yml` that lets others call them.
+- **Done when:** "nowhere" cannot be reached from outside, and examples that try do not compile.
 
 ### A4 A handle finds what it was made for, or nothing
 

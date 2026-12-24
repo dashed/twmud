@@ -141,6 +141,7 @@ login	live	suite	passwords::no_passwords_only_on_this_machine	ok	any
 login	live	serve	passwords_are_skipped_only_when_asked_and_only_on_this_machine	ok	any
 login	live	suite	session::nobody_crashes_the_game_from_the_line_editor	ok	any
 login	live	suite	session::the_line_editor_does_what_its_help_says	ok	any
+login	live	suite	session::the_last_line_of_whoever_hangs_up_is_written	ok	any
 login	live	suite	session::who_dies_while_writing_or_reading_is_done_with_it	ok	any
 login	live	suite	session::whom_a_god_turns_away_stays_away	ok	any
 login	live	suite	session::nobody_is_led_into_a_dead_end_at_the_login	ok	any
@@ -322,11 +323,16 @@ effects	live	suite	effects::steps::a_strength_that_is_set_counts	ok	any
 effects	live	suite	effects::steps::poison_and_a_trap_wear_off	ok	any
 effects	live	suite	effects::steps::strength_comes_back	ok	any
 effects	live	suite	effects::steps::who_is_neither_stays_so	ok	any
+effects	refused	doc-tests of rules	abilities::CutAbilities - compile fail #1	ok	any
+effects	refused	doc-tests of rules	abilities::CutAbilities - compile fail #2	ok	any
 effects	refused	doc-tests of rules	effects::Effects - compile fail #1	ok	any
 effects	refused	doc-tests of rules	effects::Effects - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #1	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::energy::Energy - compile fail #1	ok	any
+effects	live	suite	effects::abilities::each_race_has_its_most	ok	any
+effects	live	suite	effects::abilities::they_count_as_there	ok	any
+effects	live	suite	effects::abilities::the_world_cuts_by_who_it_is	ok	any
 effects	live	suite	effects::energy::a_drain_stops_at_nothing	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
 effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
@@ -342,6 +348,7 @@ effects	live	suite	effects::tables::each_end_is_read	ok	any
 effects	live	suite	effects::tables::each_flag_has_its_givers	ok	any
 effects	live	suite	effects::tables::each_race_has_its_flags	ok	any
 effects	live	suite	effects::tables::what_a_skill_set_stays	ok	any
+effects	proof	kani	rules::abilities::proofs::each_has_its_row	proved	any
 effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	any
 effects	proof	kani	rules::effects::proofs::mana_keeps_it_up	proved	any
 effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	any
@@ -658,6 +665,7 @@ places	model	spec/places.spock	bug_takes_the_others	step_property(Things::one_th
 places	model	spec/places.spock	bug_turns_the_list	step_property(Things::others_keep_their_order)	any
 places	model	spec/places.spock	bug_forgets	invariant(Things::nothing_is_lost)	any
 places	model	spec/places.spock	bug_gets_lost	step_property(Things::nothing_gets_lost)	any
+places	model	spec/places.spock	bug_comes_nowhere	invariant(Things::no_item_is_nowhere)	any
 places	model	spec/company.spock	following	ok	any
 places	model	spec/company.spock	riding	ok	any
 places	model	spec/company.spock	any_company	proved	any
@@ -693,6 +701,8 @@ places	trace	suite	places::both_do_what_the_specs_say	ok	any
 places	live	suite	places::everything_is_where_it_is_in_the_server	ok	any
 places	live	suite	places::every_slot_has_the_servers_number	ok	any
 places	live	suite	places::every_slot_has_place_for_one	ok	any
+places	live	suite	world::live::what_somebody_had_goes_where_one_says	ok	any
+places	live	suite	world::live::whoever_dies_in_no_room_leaves_no_corpse	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any
@@ -828,6 +838,8 @@ evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
 evidence	live	suite	scratch::only_what_ended_runs_left_is_deleted	ok	any
 evidence	live	suite	chance::chance_alone_fails_no_test	ok	any
+evidence	live	suite	chance::a_rare_outcome_is_waited_for	ok	any
+evidence	live	suite	chance::an_outcome_that_never_comes_up_is_missed	ok	any
 programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
