@@ -1,0 +1,1217 @@
+//! The game around the programs in Rust, for one history that the C++ server has played.
+//!
+//! [`Host`] goes along the server's trace. Each time that a program asks for something or does
+//! something, the next line of the trace must be the same call with the same arguments, and the
+//! program gets the answer that the server gave. What a program changes itself, and whom it finds
+//! in a list, is asked of a copy of the world here, which must be the same as the server's at
+//! every call.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use game::program::{
+    Act, ActIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description, Entry, From,
+    Handled, ItemFlags, ItemNumber, ItemText, Line, OfZone, Owner, PLACES_TO_WEAR, Pile, Programs,
+    SpellKind, Time, Value, ValueIn, VariablesIn, World, is_named, old,
+};
+use game::random::Random;
+use game::world::number::ZoneNumber;
+
+use super::complaint::Log;
+use super::play::{About, Event, Fire, Hex, Request, from_hex};
+use super::tables::Tables;
+use super::thing::{Id, Memory, Thing, What, Where, Who};
+
+/// `ACT_ISNPC`, `ACT_IMMORTAL` and `ACT_POLYSELF`; `AFF_PARALYSIS` and `AFF_CHARM`.
+const IS_MONSTER: i64 = 1 << 3;
+const IS_IN_SHAPE: i64 = 1 << 14;
+const IS_PARALYSED: i64 = 0x4000;
+const IS_CHARMED: i64 = 0x40_0000;
+const SLEEPING: i64 = 4;
+/// `PULSE_MOBILE`
+const PULSES_OF_A_ROUND: i64 = 10;
+/// `MAX_ROOMS`, and `HUNT_THRU_DOORS | HUNT_GLOBAL`.
+const HOW_FAR: &str = "10000 3";
+
+/// The rest of what the server did.
+struct Trace<'a> {
+    lines: &'a [String],
+    at: usize,
+    /// Everybody and everything as the server last described them.
+    said: BTreeMap<Id, (Thing, Thing)>,
+}
+
+pub struct Host<'a> {
+    tables: &'a Tables,
+    programs: &'a Programs,
+    history: &'a [Request],
+    trace: RefCell<Trace<'a>>,
+    /// The same as the programs here have changed it.
+    now: BTreeMap<Id, Thing>,
+    seen: BTreeMap<Who, Act<Who, What>>,
+    commands: usize,
+    time: Time,
+    pulse: i64,
+    /// The zone whose program runs, for the log.
+    zone: Option<ZoneNumber>,
+    /// What was asked and done here, and who left.
+    notes: Notes,
+    remembers: bool,
+    reached: Reached,
+}
+
+/// Lines as the server's trace has them.
+pub type Notes = Rc<RefCell<Vec<String>>>;
+
+/// The most that a history came to.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reached {
+    pub calls: usize,
+    pub complaints: usize,
+    /// How often somebody or something left, and a trigger was fired by a command.
+    pub gone: usize,
+    pub nested: usize,
+}
+
+fn first_name(names: &[u8]) -> &[u8] {
+    let end = names.iter().position(|byte| !byte.is_ascii_alphabetic());
+    &names[..end.unwrap_or(names.len())]
+}
+
+impl<'a> Trace<'a> {
+    fn peek(&self) -> &'a str {
+        let line = self.lines.get(self.at);
+        line.map_or("the end of the trace", |line| line.as_str())
+    }
+
+    /// What the server says that its programs have changed.
+    fn take_said(&mut self) {
+        while let Some(line) = self.peek().strip_prefix("= ") {
+            let words: Vec<&str> = line.split(' ').collect();
+            let id = Id::read(words[0], words[1]);
+            self.said.insert(id, Thing::read(&words[2..]));
+            self.at += 1;
+        }
+    }
+
+    /// Where it is, for a message.
+    #[track_caller]
+    fn fail(&self, wanted: &str) -> ! {
+        let from = self.at.saturating_sub(12);
+        let mut text = String::new();
+        for (place, line) in self.lines.iter().enumerate().take(self.at + 4).skip(from) {
+            let mark = if place == self.at { "->" } else { "  " };
+            text += &format!("{mark} {}\n", readable(line));
+        }
+        panic!("Rust: {}\nand the server:\n{text}", readable(wanted));
+    }
+}
+
+/// A line with its texts as letters.
+pub fn readable(line: &str) -> String {
+    let word = |word: &str| {
+        let (name, text) = word.rsplit_once('=').unwrap_or(("", word));
+        let is_hex = text.len() >= 4
+            && text.len().is_multiple_of(2)
+            && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+            && text
+                .bytes()
+                .any(|byte| byte.is_ascii_alphabetic() || text.len() > 6);
+        if !is_hex {
+            return word.to_owned();
+        }
+        let text = String::from_utf8_lossy(&from_hex(text)).into_owned();
+        if name.is_empty() {
+            format!("{text:?}")
+        } else {
+            format!("{name}={text:?}")
+        }
+    };
+    line.split(' ').map(word).collect::<Vec<_>>().join(" ")
+}
+
+impl<'a> Host<'a> {
+    pub fn new(
+        tables: &'a Tables,
+        programs: &'a Programs,
+        history: &'a [Request],
+        lines: &'a [String],
+    ) -> Host<'a> {
+        let trace = Trace {
+            lines,
+            at: 0,
+            said: BTreeMap::new(),
+        };
+        Host {
+            tables,
+            programs,
+            history,
+            trace: RefCell::new(trace),
+            now: BTreeMap::new(),
+            seen: BTreeMap::new(),
+            commands: 0,
+            time: Time {
+                hour: 0,
+                day: 0,
+                month: 0,
+                year: 0,
+            },
+            pulse: 1,
+            zone: None,
+            notes: Notes::default(),
+            remembers: false,
+            reached: Reached::default(),
+        }
+    }
+
+    /// Writes down what is asked and done here, also when that is not what the server did.
+    pub fn noting(mut self, notes: Notes) -> Host<'a> {
+        self.notes = notes;
+        self
+    }
+
+    /// A deliberate mistake: whoever has left still counts as there.
+    pub fn remembering_the_gone(mut self, remembers: bool) -> Host<'a> {
+        self.remembers = remembers;
+        self
+    }
+
+    /// Goes through the whole history.
+    pub fn play(mut self) -> Reached {
+        for request in self.history {
+            match request {
+                Request::Time(hour, day, month, year) => {
+                    self.time = Time {
+                        hour: *hour,
+                        day: *day,
+                        month: *month,
+                        year: *year,
+                    };
+                }
+                Request::Pulse(pulse) => self.pulse = *pulse,
+                Request::Fire(fire) => {
+                    self.skip_programs();
+                    self.others_changed();
+                    self.fire(fire);
+                }
+                _ => {}
+            }
+        }
+        self.skip_programs();
+        self.expect("over");
+        self.reached
+    }
+
+    /// The driver repeats the programs that a history brings.
+    fn skip_programs(&self) {
+        let mut trace = self.trace.borrow_mut();
+        let about_a_file = ["program\t", "constant\t", "load "];
+        while about_a_file
+            .iter()
+            .any(|kind| trace.peek().starts_with(kind))
+        {
+            trace.at += 1;
+        }
+    }
+
+    // ---- The two worlds ----
+
+    fn thing(&self, id: Id) -> &Thing {
+        self.now
+            .get(&id)
+            .unwrap_or_else(|| panic!("{id:?} is gone"))
+    }
+
+    fn set_number_of(&mut self, who: Who, what: CharacterNumber, value: i64) {
+        let name = field(what).unwrap_or_else(|name| panic!("{name} is set"));
+        self.thing_mut(Id::Character(who.0)).set_number(name, value);
+    }
+
+    fn thing_mut(&mut self, id: Id) -> &mut Thing {
+        self.now
+            .get_mut(&id)
+            .unwrap_or_else(|| panic!("{id:?} is gone"))
+    }
+
+    fn who(&self, who: Who) -> &Thing {
+        self.thing(Id::Character(who.0))
+    }
+
+    fn what(&self, what: What) -> &Thing {
+        self.thing(Id::Item(what.0))
+    }
+
+    /// What the server has said of somebody follows from the rest, so it is not in the copy.
+    fn follows(&self, id: Id, name: &str) -> i64 {
+        self.trace.borrow().said[&id].1.number(name)
+    }
+
+    /// Variables as they are now: whoever is gone is nobody.
+    fn settled(&self, memory: &Memory) -> Memory {
+        let mut settled = Memory::default();
+        let all: Vec<_> = memory.iter().collect();
+        for (name, value) in all.into_iter().rev() {
+            let value = match value {
+                Value::Character(who) => {
+                    Value::Character(who.filter(|who| self.has_character(*who)))
+                }
+                Value::Item(item) => Value::Item(item.filter(|item| self.has_item(*item))),
+                value => value.clone(),
+            };
+            settled.set(name, value);
+        }
+        settled
+    }
+
+    /// Reads what the language has written itself since the last call, and compares: all of it
+    /// must have been done here, and nothing else.
+    fn compare(&self) {
+        let mut trace = self.trace.borrow_mut();
+        trace.take_said();
+        for (id, thing) in &self.now {
+            let Some((said, _)) = trace.said.get(id) else {
+                trace.fail(&format!("{id:?} is there"));
+            };
+            let mut mine = thing.clone();
+            mine.memory = self.settled(&thing.memory);
+            let differences = mine.differences(said);
+            if !differences.is_empty() {
+                trace.at = trace.at.saturating_sub(1);
+                trace.fail(&format!("{id:?} has {}", differences.join("; ")));
+            }
+        }
+        assert_eq!(self.now.len(), trace.said.len(), "somebody more is there");
+    }
+
+    /// Takes over what the rest of the server has changed.
+    fn others_changed(&mut self) {
+        let Host {
+            trace,
+            now,
+            reached,
+            notes,
+            ..
+        } = self;
+        let trace = trace.get_mut();
+        let mut remembered = Vec::new();
+        while let Some(line) = trace.peek().strip_prefix("! ") {
+            let words: Vec<&str> = line.split(' ').collect();
+            trace.at += 1;
+            if words[0] == "gone" {
+                let id = Id::read(words[1], words[2]);
+                now.remove(&id);
+                trace.said.remove(&id);
+                reached.gone += 1;
+                notes.borrow_mut().push(format!("! {line}"));
+                continue;
+            }
+            let id = Id::read(words[0], words[1]);
+            let new = Thing::read(&words[2..]);
+            let before = trace.said.insert(id, new.clone());
+            match (now.get_mut(&id), before) {
+                (Some(mine), Some((before, _))) => mine.follow(&before, &new.0),
+                _ => {
+                    now.insert(id, new.0.clone());
+                }
+            }
+            remembered.push((id, new.0.memory));
+        }
+        for (id, memory) in remembered {
+            if self.now.contains_key(&id) && self.settled(&self.now[&id].memory) != memory {
+                self.thing_mut(id).memory = memory;
+            }
+        }
+    }
+
+    // ---- Calls ----
+
+    fn expect(&self, line: &str) {
+        self.notes.borrow_mut().push(line.to_owned());
+        self.compare();
+        let mut trace = self.trace.borrow_mut();
+        if trace.peek() != line {
+            trace.fail(line);
+        }
+        trace.at += 1;
+    }
+
+    /// Two calls of the server look at nothing but their arguments. Here they are no calls, and
+    /// so it is looked at once whether they are right. What the server shows just before such a
+    /// call is from the middle of what is one step here, so it is compared behind them.
+    fn skip_pure(&self) {
+        loop {
+            let mut trace = self.trace.borrow_mut();
+            let mut lines = trace.lines[trace.at..].iter();
+            let next = lines.find(|line| !line.starts_with("= "));
+            let pure = ["? isname ", "? get_obj_in_list_num "];
+            if !next.is_some_and(|line| pure.iter().any(|call| line.starts_with(call))) {
+                break;
+            }
+            trace.take_said();
+            let words: Vec<&str> = trace.peek().split(' ').collect();
+            let answer = |trace: &Trace| trace.lines[trace.at + 1].clone();
+            match words[..] {
+                ["?", "isname", name, names] => {
+                    assert_eq!(answer(&trace), ": 1");
+                    if !is_named(&from_hex(name), &from_hex(names)) {
+                        trace.fail("this is not its name");
+                    }
+                }
+                ["?", "get_obj_in_list_num", first, kind] => {
+                    let [first, kind] = [first, kind].map(|word| word.parse::<i64>().unwrap());
+                    let found = self.list_from(first).into_iter();
+                    let mut found =
+                        found.filter(|item| self.what(What(*item)).number("nr") == kind);
+                    let found = format!(": {}", found.next().unwrap_or(0));
+                    if found != answer(&trace) {
+                        trace.fail(&found);
+                    }
+                }
+                _ => unreachable!(),
+            }
+            trace.at += 2;
+        }
+        self.compare();
+    }
+
+    /// The items of the list that begins with this one.
+    fn list_from(&self, first: i64) -> Vec<i64> {
+        let lists = self.now.iter().filter_map(|(id, thing)| match id {
+            Id::Character(_) => Some(thing.list("carrying")),
+            Id::Room(_) => Some(thing.list("contents")),
+            Id::Item(_) => Some(thing.list("contains")),
+            Id::World => None,
+        });
+        let mut lists = lists.filter(|list| list.first() == Some(&first));
+        lists.next().map(<[i64]>::to_vec).unwrap_or_default()
+    }
+
+    /// A call that changes nothing, and its answer.
+    fn ask(&self, call: &str) -> i64 {
+        self.skip_pure();
+        self.expect(&format!("? {call}"));
+        let mut trace = self.trace.borrow_mut();
+        let Some(answer) = trace.peek().strip_prefix(": ") else {
+            trace.fail("an answer");
+        };
+        trace.at += 1;
+        answer.parse().unwrap()
+    }
+
+    fn ask_who(&self, call: &str) -> Option<Who> {
+        Some(self.ask(call)).filter(|who| *who > 0).map(Who)
+    }
+
+    fn ask_what(&self, call: &str) -> Option<What> {
+        Some(self.ask(call)).filter(|item| *item > 0).map(What)
+    }
+
+    /// A call that may change anything.
+    fn call(&mut self, call: &str) -> i64 {
+        self.skip_pure();
+        self.expect(&format!("? {call}"));
+        self.reached.calls += 1;
+        self.others_changed();
+        let mut trace = self.trace.borrow_mut();
+        let Some(answer) = trace.peek().strip_prefix(":") else {
+            trace.fail("an answer");
+        };
+        trace.at += 1;
+        answer.trim().parse().unwrap_or(0)
+    }
+
+    // ---- Triggers ----
+
+    /// Starts what the server started here, with what it was given.
+    fn fire(&mut self, fire: &Fire) {
+        self.expect(&format!("> {}", fire.name()));
+        let is_there = |about: &About| match about {
+            About::Character(who) => self.now.contains_key(&Id::Character(*who)),
+            About::Item(item) => self.now.contains_key(&Id::Item(*item)),
+        };
+        if !fire.about().iter().all(is_there) {
+            return self.expect("<");
+        }
+        let result = self.start(fire);
+        self.skip_pure();
+        match result {
+            Some(result) => self.expect(&format!("< {result}")),
+            None => self.expect("<"),
+        }
+    }
+
+    fn there(&self, who: i64) -> Option<Who> {
+        Some(Who(who)).filter(|who| self.has_character(*who))
+    }
+
+    fn start(&mut self, fire: &Fire) -> Option<i64> {
+        let programs = self.programs;
+        let old = programs.old();
+        match fire {
+            Fire::Who(name, who) => {
+                let who = self.there(*who)?;
+                match *name {
+                    "greet2" => programs.greet(self, who),
+                    "random2" => programs.random(self, who),
+                    "entry2" => programs.entry(self, who),
+                    "greet" => old.greet(self, who),
+                    "random" => old.random(self, who),
+                    "entry" => old.entry(self, who),
+                    "acts" => old.react(self, who),
+                    "zdeath" => return Some(self.of_zone(OfZone::Death, who)),
+                    "zarena" => return Some(self.of_zone(OfZone::Arena, who)),
+                    "ztrack" => return Some(self.of_zone(OfZone::Track, who)),
+                    _ => panic!("{name}?"),
+                }
+            }
+            Fire::Two(name, first, second) => {
+                let other = self.there(*second);
+                match *name {
+                    "death2" => programs.death(self, Who(*first), other),
+                    "fight2" => programs.fight(self, Who(*first), other),
+                    "kill2" => programs.kill(self, Who(*first), other?),
+                    "ofight" => programs.fight_of_items(self, Who(*first), other?),
+                    "death" => old.death(self, Who(*first), other),
+                    "fight" => old.fight(self, Who(*first), other),
+                    "health" => old.health(self, Who(*first), other),
+                    "wear" => programs.handled(self, Handled::Worn, What(*first), other?),
+                    "remove" => programs.handled(self, Handled::Removed, What(*first), other?),
+                    "get" => programs.handled(self, Handled::Taken, What(*first), other?),
+                    "drop" => programs.handled(self, Handled::Dropped, What(*first), other?),
+                    "weather2" => programs.weather(self, Who(*first), *second),
+                    "weather" => old.weather(self, Who(*first), *second as i32),
+                    _ => panic!("{name}?"),
+                }
+            }
+            Fire::Three(name, first, second, third) => match *name {
+                "give2" => programs.give(self, Who(*first), Who(*second), What(*third)),
+                "give" => old.give(self, Who(*first), Who(*second), What(*third)),
+                "bribe" => old.bribe(self, Who(*first), Who(*second), *third as i32),
+                "spell" => old.spell(self, Who(*first), Who(*second), *third as i32),
+                _ => panic!("{name}?"),
+            },
+            Fire::Said(name, who, said) => {
+                let who = self.there(*who)?;
+                match *name {
+                    "speech2" => programs.speech(self, who, said.as_bytes()),
+                    "rspeech" => programs.speech_in_room(self, who, said.as_bytes()),
+                    "speech" => old.speech(self, who, said.as_bytes()),
+                    _ => panic!("{name}?"),
+                }
+            }
+            Fire::Typed(name, who, word, argument) => {
+                let line = Line {
+                    word: word.as_bytes(),
+                    argument: argument.as_bytes(),
+                };
+                return Some(self.typed(name, Who(*who), line));
+            }
+            Fire::Act {
+                mob,
+                actor,
+                item,
+                target,
+                text,
+            } => {
+                let number: i64 = target[1..].parse().unwrap();
+                let target = match &target[..1] {
+                    "c" => self.there(number).map(old::Target::Character),
+                    _ => Some(What(number))
+                        .filter(|item| self.has_item(*item))
+                        .map(old::Target::Item),
+                };
+                let act = Act {
+                    text: text.clone().into_bytes(),
+                    actor: self.there(*actor),
+                    item: Some(What(*item)).filter(|item| self.has_item(*item)),
+                    target,
+                };
+                old.saw(self, Who(*mob), act);
+            }
+            Fire::All(name) => match *name {
+                "orandom" => {
+                    for item in self.thing(Id::World).list("items").to_vec() {
+                        if self.has_item(What(item)) {
+                            programs.random_of_item(self, What(item), self.tick());
+                        }
+                    }
+                }
+                "rrandom" => {
+                    let rooms: Vec<i64> = self.tables.rooms.keys().copied().collect();
+                    for room in rooms {
+                        programs.random_of_room(self, Where(room), self.tick());
+                    }
+                }
+                _ => panic!("{name}?"),
+            },
+        }
+        None
+    }
+
+    /// Which of the rounds this is, for programs that run in some of them only.
+    fn tick(&self) -> i64 {
+        self.pulse / PULSES_OF_A_ROUND
+    }
+
+    fn of_zone(&mut self, what: OfZone, who: Who) -> i64 {
+        self.zone = self.zone_of_programs(self.place_of(who));
+        let result = self.programs.zone(self, what, who);
+        self.zone = None;
+        result.unwrap_or(0)
+    }
+
+    /// Who hears a command: what the server does before it looks for it in its table.
+    fn typed(&mut self, trigger: &str, who: Who, line: Line) -> i64 {
+        let programs = self.programs;
+        let Some(room) = self.room(self.place_of(who)) else {
+            return 0;
+        };
+        // As `game::commands` has it: no program hears what a monster does.
+        if !self.is(who, Being::Player) {
+            return 0;
+        }
+        let owners: Vec<Owner<Self>> = match trigger {
+            "command" => {
+                let people = self.people_in(room).into_iter();
+                people.map(Owner::Character).collect()
+            }
+            "ocommand" => {
+                let floor = self.floor_of(room);
+                let worn = (0..PLACES_TO_WEAR).filter_map(|at| self.worn_by(who, at));
+                let mine = self.carried_by(who).into_iter().chain(worn);
+                floor.into_iter().chain(mine).map(Owner::Item).collect()
+            }
+            _ => vec![Owner::Room(room)],
+        };
+        for owner in owners {
+            if !self.has_character(who) {
+                return 1;
+            }
+            let is_there = match owner {
+                Owner::Character(other) => self.place_of_anybody(other) == Some(room.0),
+                Owner::Item(item) => self.has_item(item),
+                Owner::Room(_) => true,
+            };
+            if !is_there {
+                continue;
+            }
+            let result = programs.command(self, owner, who, line);
+            if !self.has_character(who) {
+                return 1;
+            }
+            match result {
+                Some(0) | None => {}
+                Some(-1) if trigger == "ocommand" => {}
+                Some(result) => return result,
+            }
+        }
+        0
+    }
+
+    fn place_of_anybody(&self, who: Who) -> Option<i64> {
+        self.has_character(who).then(|| self.place_of(who))
+    }
+
+    fn happen(&mut self, event: &Event) {
+        if let Event::Fire(fire) = event {
+            self.reached.nested += 1;
+            self.fire(fire);
+        }
+        self.others_changed();
+    }
+
+    fn names_of_character(what: CharacterText) -> &'static str {
+        match what {
+            CharacterText::Name => "name",
+            CharacterText::NameInShape => "inshape",
+            CharacterText::Short => "short",
+            CharacterText::Title => "title",
+            CharacterText::Description => "desc",
+            CharacterText::Long => "long",
+        }
+    }
+}
+
+/// The field of a number that a program can set, or one that follows from others.
+fn field(what: CharacterNumber) -> Result<&'static str, &'static str> {
+    Ok(match what {
+        CharacterNumber::Number => "virt",
+        CharacterNumber::Behaviour => "act",
+        CharacterNumber::Settings => "flags",
+        CharacterNumber::Affections => "aff",
+        CharacterNumber::MoreAffections => "aff2",
+        CharacterNumber::Hit => "hit",
+        CharacterNumber::Mana => "mana",
+        CharacterNumber::Experience => "exp",
+        CharacterNumber::Home => "home",
+        CharacterNumber::Gold => "gold",
+        CharacterNumber::Alignment => "align",
+        CharacterNumber::Class => "class",
+        CharacterNumber::Position => "pos",
+        CharacterNumber::Sex => "sex",
+        CharacterNumber::Trust => "trust",
+        CharacterNumber::State => "mpstate",
+        CharacterNumber::Quest => "qnum",
+        CharacterNumber::Level => return Err("level"),
+        CharacterNumber::MostHit => return Err("maxhit"),
+        CharacterNumber::MostMana => return Err("maxmana"),
+        CharacterNumber::Clan => return Err("clan"),
+    })
+}
+
+fn field_of_item(what: ItemNumber) -> String {
+    match what {
+        ItemNumber::Number => "virt".into(),
+        ItemNumber::Wear => "wear".into(),
+        ItemNumber::Extra => "extra".into(),
+        ItemNumber::Type => "type".into(),
+        ItemNumber::Value(place) => format!("value{place}"),
+        ItemNumber::Tick => "tick".into(),
+    }
+}
+
+fn text_of_item(what: ItemText) -> &'static str {
+    match what {
+        ItemText::Name => "name",
+        ItemText::Short => "short",
+        ItemText::Description => "desc",
+    }
+}
+
+fn zero(who: Option<Who>) -> i64 {
+    who.map_or(0, |who| who.0)
+}
+
+impl Random for Host<'_> {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        self.call(&format!("number {from} {to}")) as i32
+    }
+
+    fn dice(&mut self, count: i32, sides: i32) -> i32 {
+        self.call(&format!("dice {count} {sides}")) as i32
+    }
+
+    fn number_range(&mut self, _: i32, _: i32) -> i32 {
+        unreachable!("no program draws from this one")
+    }
+}
+
+impl World for Host<'_> {
+    type Character = Who;
+    type Item = What;
+    type Room = Where;
+    /// The place in the server's table.
+    type ItemKind = usize;
+
+    fn has_character(&self, who: Who) -> bool {
+        self.remembers || self.now.contains_key(&Id::Character(who.0))
+    }
+
+    fn has_item(&self, item: What) -> bool {
+        self.now.contains_key(&Id::Item(item.0))
+    }
+
+    fn number_of(&self, who: Who, what: CharacterNumber) -> i64 {
+        match field(what) {
+            Ok(name) => self.who(who).number(name),
+            Err(name) => self.follows(Id::Character(who.0), name),
+        }
+    }
+
+    fn text_of(&self, who: Who, what: CharacterText) -> &[u8] {
+        self.who(who).text(Self::names_of_character(what))
+    }
+
+    fn is(&self, who: Who, what: Being) -> bool {
+        let thing = self.who(who);
+        let act = thing.number("act");
+        let player = act & IS_MONSTER == 0 || act & IS_IN_SHAPE != 0;
+        match what {
+            Being::Monster => act & IS_MONSTER != 0,
+            Being::Player => player,
+            Being::Awake => {
+                thing.number("pos") > SLEEPING && thing.number("aff") & IS_PARALYSED == 0
+            }
+            Being::Charmed => thing.number("aff") & IS_CHARMED != 0,
+            Being::Hunting => thing.number("hunting") != 0,
+        }
+    }
+
+    fn place_of(&self, who: Who) -> i64 {
+        self.who(who).number("room")
+    }
+
+    fn enemy_of(&self, who: Who) -> Option<Who> {
+        self.who(who).other("fighting").map(Who)
+    }
+
+    fn leader_of(&self, who: Who) -> Option<Who> {
+        self.who(who).other("master").map(Who)
+    }
+
+    fn followers_of(&self, who: Who) -> Vec<Who> {
+        self.who(who)
+            .list("followers")
+            .iter()
+            .copied()
+            .map(Who)
+            .collect()
+    }
+
+    fn carried_by(&self, who: Who) -> Vec<What> {
+        self.who(who)
+            .list("carrying")
+            .iter()
+            .copied()
+            .map(What)
+            .collect()
+    }
+
+    fn worn_by(&self, who: Who, place: usize) -> Option<What> {
+        self.who(who).pair("worn", place).map(What)
+    }
+
+    fn rank_of(&self, who: Who) -> i64 {
+        // The driver has who asks as well, which changes nothing.
+        self.skip_pure();
+        let line = self.trace.borrow().peek().to_owned();
+        let asks = line.split(' ').nth(2).unwrap_or("nobody").to_owned();
+        self.ask(&format!("which_number_mobile {asks} {}", who.0))
+    }
+
+    fn can_see(&self, who: Who, whom: Who) -> bool {
+        self.ask(&format!("CAN_SEE {} {}", who.0, whom.0)) != 0
+    }
+
+    fn can_see_item(&self, who: Who, item: What) -> bool {
+        self.ask(&format!("CAN_SEE_OBJ {} {}", who.0, item.0)) != 0
+    }
+
+    fn number_of_item(&self, item: What, what: ItemNumber) -> i64 {
+        self.what(item).number(&field_of_item(what))
+    }
+
+    fn text_of_item(&self, item: What, what: ItemText) -> &[u8] {
+        self.what(item).text(text_of_item(what))
+    }
+
+    fn carrier_of(&self, item: What) -> Option<Who> {
+        self.what(item).other("by").map(Who)
+    }
+
+    fn wearer_of(&self, item: What) -> Option<Who> {
+        self.what(item).other("on").map(Who)
+    }
+
+    fn container_of(&self, item: What) -> Option<What> {
+        self.what(item).other("in").map(What)
+    }
+
+    fn place_of_item(&self, item: What) -> i64 {
+        self.what(item).number("room")
+    }
+
+    fn holder_of(&self, item: What) -> Option<Who> {
+        let call = format!("char_holding {}", item.0);
+        let holder = self.ask_who(&call);
+        // The server sometimes asks twice, first whether there is one and then who it is.
+        let again = format!("? {call}");
+        let mut trace = self.trace.borrow_mut();
+        if trace.peek() == again {
+            trace.at += 2;
+        }
+        holder
+    }
+
+    fn rank_of_item(&self, item: What) -> i64 {
+        let names = self.what(item).text("name");
+        let mut count = 0;
+        for other in self.thing(Id::World).list("items") {
+            let other_names = self.what(What(*other)).text("name");
+            count += i64::from(is_named(first_name(other_names), names));
+            if *other == item.0 {
+                break;
+            }
+        }
+        count
+    }
+
+    fn kind_of(&self, item: What) -> Option<usize> {
+        usize::try_from(self.what(item).number("nr")).ok()
+    }
+
+    fn kind_with_number(&self, number: i64) -> Option<usize> {
+        self.tables
+            .items
+            .iter()
+            .position(|(other, _)| *other == number)
+    }
+
+    fn kind_named(&self, name: &[u8]) -> Option<usize> {
+        self.tables
+            .items
+            .iter()
+            .position(|(_, names)| is_named(name, names))
+    }
+
+    fn room(&self, number: i64) -> Option<Where> {
+        self.tables
+            .rooms
+            .contains_key(&number)
+            .then_some(Where(number))
+    }
+
+    fn number_of_room(&self, room: Where) -> i64 {
+        room.0
+    }
+
+    fn zone_of(&self, room: Where) -> i64 {
+        self.tables.rooms[&room.0].zone
+    }
+
+    fn name_of_room(&self, room: Where) -> &[u8] {
+        let watched = self.now.get(&Id::Room(room.0));
+        watched.map_or(&self.tables.rooms[&room.0].name, |room| room.text("name"))
+    }
+
+    fn flags_of_room(&self, room: Where) -> i64 {
+        let watched = self.now.get(&Id::Room(room.0));
+        watched.map_or(self.tables.rooms[&room.0].flags, |room| {
+            room.number("flags")
+        })
+    }
+
+    fn exit(&self, room: Where, direction: usize) -> Option<i64> {
+        match self.now.get(&Id::Room(room.0)) {
+            Some(room) => room.pair("exits", direction),
+            None => self.tables.rooms[&room.0].exits.get(&direction).copied(),
+        }
+    }
+
+    fn people_in(&self, room: Where) -> Vec<Who> {
+        // Nobody has come into a room that the driver does not watch.
+        let watched = self.now.get(&Id::Room(room.0));
+        let people = watched.map_or(&[][..], |room| room.list("people"));
+        people.iter().copied().map(Who).collect()
+    }
+
+    fn floor_of(&self, room: Where) -> Vec<What> {
+        let watched = self.now.get(&Id::Room(room.0));
+        let floor = watched.map_or(&[][..], |room| room.list("contents"));
+        floor.iter().copied().map(What).collect()
+    }
+
+    fn people_in_zone(&self, zone: i64) -> Vec<Who> {
+        let everybody = self.thing(Id::World).list("characters").iter();
+        let zone_of = |who: &Who| {
+            self.room(self.place_of(*who))
+                .map(|room| self.zone_of(room))
+        };
+        everybody
+            .copied()
+            .map(Who)
+            .filter(|who| zone_of(who) == Some(zone))
+            .collect()
+    }
+
+    fn zone_of_programs(&self, room: i64) -> Option<ZoneNumber> {
+        let zone = self.tables.zones.iter().position(|(top, _)| *top > room);
+        zone.map(|zone| ZoneNumber(zone as _))
+    }
+
+    fn find(&self, name: &[u8]) -> Option<Who> {
+        self.ask_who(&format!("get_char {}", Hex(name)))
+    }
+
+    fn find_in_room(&self, name: &[u8], room: i64) -> Option<Who> {
+        self.ask_who(&format!("get_char_room {room} {}", Hex(name)))
+    }
+
+    fn find_item(&self, name: &[u8]) -> Option<What> {
+        self.ask_what(&format!("get_obj {}", Hex(name)))
+    }
+
+    fn find_item_for(&self, who: Who, name: &[u8]) -> Option<What> {
+        self.ask_what(&format!("get_obj_vis {} {}", who.0, Hex(name)))
+    }
+
+    fn find_item_in(&self, pile: Pile<Who, Where>, name: &[u8]) -> Option<What> {
+        let pile = match pile {
+            Pile::Carried(who) => self.carried_by(who),
+            Pile::Floor(room) => self.floor_of(room),
+        };
+        let first = pile.first().map_or(0, |item| item.0);
+        self.ask_what(&format!("get_obj_in_list {first} {}", Hex(name)))
+    }
+
+    fn variables(&self, of: Owner<Self>) -> &VariablesIn<Self> {
+        &self.thing(id_of(of)).memory
+    }
+
+    fn set_variable(&mut self, of: Owner<Self>, name: &[u8], value: ValueIn<Self>) {
+        self.thing_mut(id_of(of)).memory.set(name, value);
+    }
+
+    fn put_flags(&mut self, who: Who, which: CharacterFlags, flags: i64) {
+        let what = match which {
+            CharacterFlags::Behaviour => CharacterNumber::Behaviour,
+            CharacterFlags::Settings => CharacterNumber::Settings,
+            CharacterFlags::Affections => CharacterNumber::Affections,
+            CharacterFlags::MoreAffections => CharacterNumber::MoreAffections,
+        };
+        self.set_number_of(who, what, flags);
+    }
+
+    fn put_hit_points(&mut self, who: Who, hit: i32) {
+        self.set_number_of(who, CharacterNumber::Hit, hit.into());
+    }
+
+    fn put_mana(&mut self, who: Who, mana: i16) {
+        self.set_number_of(who, CharacterNumber::Mana, mana.into());
+    }
+
+    fn lose_experience(&mut self, who: Who, lost: u64) {
+        let left = self.number_of(who, CharacterNumber::Experience);
+        let left = left.wrapping_sub_unsigned(lost);
+        self.set_number_of(who, CharacterNumber::Experience, left);
+    }
+
+    fn put_home(&mut self, who: Who, room: i32) {
+        self.set_number_of(who, CharacterNumber::Home, room.into());
+    }
+
+    fn stand_up(&mut self, who: Who) {
+        const STANDING: i64 = 8;
+        self.set_number_of(who, CharacterNumber::Position, STANDING);
+    }
+
+    fn heap_of_gold(&mut self, who: Who, amount: i32) -> Option<What> {
+        let item = self.call(&format!("create_money {amount}"));
+        let item = self.hand_over(item, who);
+        let left = self.number_of(who, CharacterNumber::Gold) as i32;
+        let left = left.wrapping_sub(amount);
+        self.set_number_of(who, CharacterNumber::Gold, left.into());
+        item
+    }
+
+    fn put_flags_of_item(&mut self, item: What, which: ItemFlags, flags: i64) {
+        let what = match which {
+            ItemFlags::Wear => ItemNumber::Wear,
+            ItemFlags::Extra => ItemNumber::Extra,
+        };
+        let thing = self.thing_mut(Id::Item(item.0));
+        thing.set_number(&field_of_item(what), flags);
+    }
+
+    fn put_flags_of_room(&mut self, room: Where, flags: i64) {
+        self.thing_mut(Id::Room(room.0)).set_number("flags", flags);
+    }
+
+    fn lead_exit(&mut self, room: Where, direction: usize, to: i64) {
+        let thing = self.thing_mut(Id::Room(room.0));
+        thing.set_pair("exits", direction, to);
+    }
+
+    fn describe(&mut self, who: Who, what: Description, text: &[u8]) {
+        let what = match what {
+            Description::Name => CharacterText::Name,
+            Description::Short => CharacterText::Short,
+            Description::Long => CharacterText::Long,
+            Description::Close => CharacterText::Description,
+        };
+        let thing = self.thing_mut(Id::Character(who.0));
+        thing.set_text(Self::names_of_character(what), text);
+        // Only a monster gets a name, and that is in no other shape.
+        if what == CharacterText::Name {
+            thing.set_text("inshape", text);
+        }
+    }
+
+    fn describe_item(&mut self, item: What, what: ItemText, text: &[u8]) {
+        let thing = self.thing_mut(Id::Item(item.0));
+        thing.set_text(text_of_item(what), text);
+    }
+
+    fn name_room(&mut self, room: Where, name: &[u8]) {
+        self.thing_mut(Id::Room(room.0)).set_text("name", name);
+    }
+
+    fn command(&mut self, who: Who, line: &[u8]) {
+        self.skip_pure();
+        self.expect(&format!("? command {} 1 {}", who.0, Hex(line)));
+        self.reached.calls += 1;
+        self.commands += 1;
+        let (now, history) = (self.commands, self.history);
+        for request in history {
+            if let Request::When(command, event) = request
+                && *command == now
+            {
+                self.happen(event);
+            }
+        }
+        self.expect(":");
+    }
+
+    fn move_to(&mut self, who: Who, room: i64) {
+        self.call(&format!("char_from_room {}", who.0));
+        self.compare();
+        self.others_changed(); // the room that is watched now
+        self.call(&format!("char_to_room {} {room}", who.0));
+    }
+
+    fn tell(&mut self, who: Who, text: &[u8]) {
+        self.call(&format!("cprintf {} {}", who.0, Hex(text)));
+    }
+
+    fn tell_room(&mut self, room: i64, text: &[u8], but: [Option<Who>; 2]) {
+        let [one, other] = but.map(zero);
+        self.call(&format!("send_to_room {room} {one} {other} {}", Hex(text)));
+    }
+
+    fn load_item(&mut self, kind: usize, onto: Who) -> Option<What> {
+        let item = self.call(&format!("make_object {kind} 1"));
+        self.hand_over(item, onto)
+    }
+
+    fn hunt(&mut self, who: Who, prey: Who) {
+        self.call(&format!("SetHunting {} {}", who.0, prey.0));
+        self.keep_hunting(who);
+    }
+
+    fn walk_to_item(&mut self, who: Who, item: What) {
+        let from = self.place_of(who);
+        self.on_the_way(who, &format!("path_to_obj {from} {} {HOW_FAR}", item.0));
+    }
+
+    fn walk_to_room(&mut self, who: Who, room: i64) {
+        let from = self.place_of(who);
+        self.on_the_way(who, &format!("path_to_room {from} {room} {HOW_FAR}"));
+    }
+
+    fn stop_hunting(&mut self, who: Who) {
+        let hunts = self.who(who).number("hunting");
+        self.call(&format!("path_kill {hunts}"));
+        let thing = self.thing_mut(Id::Character(who.0));
+        thing.set_number("hunting", 0);
+        thing.set_number("persist", 0);
+    }
+
+    fn forgive(&mut self, who: Who) {
+        self.call(&format!("DeleteHatreds {}", who.0));
+    }
+
+    fn stop_fighting(&mut self, who: Who) {
+        self.call(&format!("stop_fighting {}", who.0));
+    }
+
+    fn stop_opponents(&mut self, who: Who) {
+        let room = self.place_of(who);
+        self.call(&format!("stop_opponents {} {room}", who.0));
+    }
+
+    fn wait(&mut self, who: Who, pulses: i64) {
+        self.call(&format!("wait {} {pulses}", who.0));
+    }
+
+    fn cry_out(&mut self, who: Who) {
+        self.call(&format!("death_cry {}", who.0));
+    }
+
+    fn time(&self) -> Time {
+        self.time
+    }
+
+    fn keep_seen(&mut self, who: Who, act: ActIn<Self>) {
+        self.seen.insert(who, act);
+    }
+
+    fn take_seen(&mut self, who: Who) -> Option<ActIn<Self>> {
+        self.seen.remove(&who)
+    }
+
+    fn spell_is(&self, spell: i32, what: SpellKind) -> bool {
+        let call = match what {
+            SpellKind::Offensive => "Is_Offensive_Spell",
+            SpellKind::OnAnArea => "Is_AreaFX_Spell",
+            SpellKind::Healing => "Is_Heal_Spell",
+        };
+        self.ask(&format!("{call} {spell}")) != 0
+    }
+
+    fn log(&mut self, from: &From<Self>, entry: Entry) {
+        self.skip_pure();
+        let mut from_whom = String::new();
+        if from.function.is_some() {
+            if let Some(who) = from.actor {
+                from_whom += &format!(" [Mob #{}]", self.who(who).number("virt"));
+            }
+            match from.owner {
+                Some(Owner::Room(room)) => from_whom += &format!(" [Room #{}]", room.0),
+                Some(Owner::Item(item)) if self.has_item(item) => {
+                    from_whom += &format!(" [Obj #{}]", self.what(item).number("virt"));
+                }
+                _ => {}
+            }
+            if let Some(zone) = self.zone {
+                let name = &self.tables.zones[zone.0 as usize].1;
+                from_whom += &format!(" [Zone {}]", String::from_utf8_lossy(name));
+            }
+        }
+        self.reached.complaints += usize::from(!matches!(entry, Entry::Said(_)));
+        let mut trace = self.trace.borrow_mut();
+        let lines = trace.lines[trace.at..].iter();
+        let lines: Vec<String> = lines
+            .map_while(|line| line.strip_prefix("log "))
+            .map(|hex| String::from_utf8_lossy(&from_hex(hex)).into_owned())
+            .collect();
+        let log = Log {
+            lines: &lines,
+            whose: &from_whom,
+        };
+        let (count, what) = match entry {
+            Entry::Said(text) => {
+                let text = String::from_utf8_lossy(text).into_owned();
+                (log.said(&text), text)
+            }
+            Entry::Wrong(wrong) => (log.complains(wrong), format!("{wrong:?}")),
+            Entry::Old(wrong) => (log.complains_of_old(wrong), format!("{wrong:?}")),
+        };
+        match count {
+            Some(count) => trace.at += count,
+            None => trace.fail(&format!("log {what}{from_whom}, not {lines:?}")),
+        }
+    }
+}
+
+fn id_of(of: Owner<Host>) -> Id {
+    match of {
+        Owner::Character(who) => Id::Character(who.0),
+        Owner::Item(item) => Id::Item(item.0),
+        Owner::Room(room) => Id::Room(room.0),
+    }
+}
+
+impl Host<'_> {
+    fn hand_over(&mut self, item: i64, onto: Who) -> Option<What> {
+        if item == 0 {
+            return None;
+        }
+        self.call(&format!("obj_to_char {item} {}", onto.0));
+        Some(What(item))
+    }
+
+    /// The server looks for them for so long.
+    fn keep_hunting(&mut self, who: Who) {
+        const LONG: i64 = 250;
+        self.thing_mut(Id::Character(who.0))
+            .set_number("persist", LONG);
+    }
+
+    fn on_the_way(&mut self, who: Who, call: &str) {
+        let found = self.call(call);
+        self.thing_mut(Id::Character(who.0))
+            .set_number("hunting", found);
+        self.keep_hunting(who);
+    }
+}

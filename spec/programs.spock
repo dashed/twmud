@@ -1,0 +1,603 @@
+// Programs of monsters that run inside each other, while those whom they know leave the game.
+//
+// Source: `Running` and the triggers in game/src/program, and has_left, free_the_gone and Held in
+// src/handler.c and src/varfunc.h of the C++ server with patches 0144 and 0145. What a program says
+// or does can start another one, and can make anybody leave: the one it is about, its own monster,
+// or somebody whom a program further out is about. A monster also remembers the last thing that it
+// saw, and acts on it at its next turn, when whoever did that may be gone.
+//
+// Writers of each field:
+//   here      come, and leave and replace: what the rest of the game does while a program waits
+//   level     begin, start, act_on_it, act_on_nobody and finish
+//   old       the same
+//   owner     the same; leave and replace take people out of it
+//   about     the same
+//   saw       see, act_on_it and act_on_nobody; leave and replace take people out of it
+//   seen      the same
+//   steps     every step of a program
+//   last      the step that was just done
+//
+// Left out: what the languages can say, which is compared line by line, and items, for which the
+// server and the Rust do the same as for characters. That an old handle never finds somebody new
+// is in handles.spock; here it is a mistake that two models make.
+
+type Person;
+
+// A program that runs, or that will. A proof leaves open how many there are of both.
+type Run;
+
+const DEEPEST: Nat; // how many programs run inside each other: 40 in both servers
+const MOST: Nat; // how many steps the first one and all that it starts can do: 100,000
+// What the servers are built with. The comment gives the right value.
+const FORGETS: Bool; // true: who has left is nobody for every program from then on
+const KEPT: Bool; // true: the memory of who has left stays until no program runs
+const BOUNDED: Bool; // true: after MOST steps programs can only end
+
+// The one in lib/progs, and the one in lib/mobprogs.
+type Language =
+    | New
+    | Old
+
+type Deed =
+    | Nobody
+    | Said(Person)
+    | Told(Person)
+
+struct Game {
+    here: Set<Person>,
+    // Who was here and has left. Nobody comes back: a new monster of the same kind is another one.
+    left: Set<Person>,
+    // 0 for a program that does not run. The first is at 1, and it is the turn of the one at `depth`,
+    // for which the others wait.
+    level: Map<Run, Nat>,
+    // Those in the older language.
+    old: Set<Run>,
+    // Whose program it is, and whom it is about: one of them each, or nobody. These are pairs, here
+    // and in `seen`, because the prover cannot confirm what the solver says about a map to persons, or
+    // about pairs that are chosen by a pattern: so it is `x.1`.
+    owner: Set<(Run, Person)>,
+    about: Set<(Run, Person)>,
+    depth: Nat,
+    // The monsters that saw something and have not acted on it yet, and who did that, for as long as
+    // they are there.
+    saw: Set<Person>,
+    seen: Set<(Person, Person)>,
+    steps: Nat,
+    last: Deed,
+    // Those whose memory was given back, and those to whom the functions of the server that started
+    // the running programs still have plain pointers.
+    #freed: Set<Person>,
+    #callers: Set<Person>,
+}
+
+impl Game {
+    action init() -> Game {
+        Game {
+            here: {},
+            left: {},
+            level: {r -> 0 for r: Run},
+            old: {},
+            owner: {},
+            about: {},
+            depth: 0,
+            saw: {},
+            seen: {},
+            steps: 0,
+            last: Nobody,
+            #freed: {},
+            #callers: {},
+        }
+    }
+
+    fn turn_of(self, r: Run) -> Bool {
+        self.depth > 0 && self.level[r] == self.depth && (!BOUNDED || self.steps < MOST)
+    }
+
+    // Whether `r` can have its monster give a command, whatever comes of that.
+    fn commands(self, r: Run) -> Bool {
+        self.turn_of(r)
+        && exists o: Person {
+            (r, o) in self.owner
+        }
+    }
+
+    // `r` is a program at this level of `o`, about nobody yet. All others stay as they are.
+    fn with_program(self, r: Run, level: Nat, language: Language, o: Person) -> Game {
+        Self {
+            ..self,
+            level: self.level.update(r, level),
+            old: if language == Old { self.old | {r} } else { self.old - {r} },
+            owner: {x for x in self.owner if x.0 != r} | {(r, o)},
+            about: {x for x in self.about if x.0 != r},
+            depth: level,
+            last: Nobody,
+        }
+    }
+
+    // Without its monster a program in the older language can only end, and then it knows nobody. One
+    // in the newer language goes on with what needs no monster.
+    fn ends_without(self, r: Run, gone: Person) -> Bool {
+        r in self.old && (r, gone) in self.owner
+    }
+
+    fn counted(self) -> Nat {
+        if BOUNDED { self.steps + 1 } else { self.steps }
+    }
+
+    // ---- What the rest of the game does ----
+
+    action come(self, p: Person) -> Game {
+        require self.depth == 0;
+        require !(p in self.here) && !(p in self.left);
+        Self {
+            ..self,
+            here: self.here | {p},
+            last: Nobody,
+        }
+    }
+
+    // `m` sees something that `p` does. Only the last thing counts.
+    action see(self, m: Person, p: Person) -> Game {
+        require self.depth == 0;
+        require m in self.here && p in self.here && m != p;
+        Self {
+            ..self,
+            saw: self.saw | {m},
+            seen: {x for x in self.seen if x.0 != m} | {(m, p)},
+            last: Nobody,
+        }
+    }
+
+    // `gone` leaves the game, whatever else happens. Whoever holds them holds nobody then, unless the
+    // server is one that does not see to that.
+    fn without(self, gone: Person) -> Game {
+        Self {
+            ..self,
+            here: self.here - {gone},
+            left: self.left | {gone},
+            owner: if FORGETS { {x for x in self.owner if x.1 != gone} } else { self.owner },
+            about:
+                if FORGETS {
+                    {x for x in self.about if x.1 != gone && !self.ends_without(x.0, gone)}
+                } else {
+                    self.about
+                },
+            saw: self.saw - {gone},
+            seen: {x for x in self.seen if x.0 != gone && (x.1 != gone || !FORGETS)},
+            steps: self.counted(),
+            last: Nobody,
+        }
+    }
+
+    // ---- What programs do ----
+
+    // Something happens that a program of `o` is for, and that `a` did.
+    action begin(self, r: Run, l: Language, o: Person, a: Person) -> Game {
+        require self.depth == 0 && DEEPEST > 0;
+        require o in self.here && a in self.here && o != a;
+        let with = self.with_program(r, 1, l, o);
+        Self {
+            ..with,
+            about: with.about | {(r, a)},
+            steps: 0,
+            #callers: {o, a},
+        }
+    }
+
+    // The same, but it is the running program `by` that brings it about.
+    action start(self, by: Run, r: Run, l: Language, o: Person, a: Person) -> Game {
+        require self.commands(by);
+        require self.level[r] == 0 && self.depth < DEEPEST;
+        require o in self.here && a in self.here && o != a;
+        let with = self.with_program(r, self.depth + 1, l, o);
+        Self {
+            ..with,
+            about: with.about | {(r, a)},
+            steps: self.counted(),
+            #callers: self.#callers | {o, a},
+        }
+    }
+
+    // It is the turn of `m`, who saw something that `p` did. Only the older language has programs for
+    // that.
+    action act_on_it(self, r: Run, m: Person, p: Person) -> Game {
+        require self.depth == 0 && DEEPEST > 0;
+        require m in self.here && m in self.saw && (m, p) in self.seen;
+        let with = self.with_program(r, 1, Old, m);
+        Self {
+            ..with,
+            about: with.about | {(r, p)},
+            saw: self.saw - {m},
+            seen: {x for x in self.seen if x.0 != m},
+            steps: 0,
+            #callers: {m},
+        }
+    }
+
+    // Whoever did it has left.
+    action act_on_nobody(self, r: Run, m: Person) -> Game {
+        require self.depth == 0 && DEEPEST > 0;
+        require m in self.here
+        && m in self.saw
+        && all p: Person {
+            !((m, p) in self.seen)
+        };
+        Self {
+            ..self.with_program(r, 1, Old, m),
+            saw: self.saw - {m},
+            seen: {x for x in self.seen if x.0 != m},
+            steps: 0,
+            #callers: {m},
+        }
+    }
+
+    action say(self, r: Run, o: Person) -> Game {
+        require self.turn_of(r) && (r, o) in self.owner;
+        Self {
+            ..self,
+            steps: self.counted(),
+            last: Said(o),
+        }
+    }
+
+    // The program does something to the one that it is about.
+    action tell(self, r: Run, a: Person) -> Game {
+        require self.turn_of(r) && (r, a) in self.about;
+        Self {
+            ..self,
+            steps: self.counted(),
+            last: Told(a),
+        }
+    }
+
+    // What the program does makes `p` leave: also itself, or somebody that others are about.
+    action leave(self, r: Run, p: Person) -> Game {
+        require self.commands(r);
+        require p in self.here;
+        Self {
+            ..self.without(p),
+            #freed: if KEPT { self.#freed } else { self.#freed | {p} },
+        }
+    }
+
+    // The same, and another one comes that looks like them, in the same memory.
+    action replace(self, r: Run, p: Person, q: Person) -> Game {
+        require self.commands(r);
+        require p in self.here && !(q in self.here) && !(q in self.left);
+        let after = self.without(p);
+        Self {
+            ..after,
+            here: after.here | {q},
+            #freed: if KEPT { self.#freed } else { self.#freed | {p} },
+        }
+    }
+
+    // The program is through, or cannot go on, and the one that started it does.
+    action finish(self, r: Run) -> Game {
+        require self.depth > 0 && self.level[r] == self.depth;
+        let ends = self.depth == 1;
+        Self {
+            ..self,
+            level: self.level.update(r, 0),
+            old: self.old - {r},
+            owner: {x for x in self.owner if x.0 != r},
+            about: {x for x in self.about if x.0 != r},
+            depth: (self.depth - 1).to_nat(),
+            steps: if ends { 0 } else { self.steps },
+            last: Nobody,
+            #freed: if ends { self.#freed | self.left } else { self.#freed },
+            #callers: if ends { {} } else { self.#callers },
+        }
+    }
+
+    action run(self) -> Game {
+        any r: Run {
+            self.finish(r),
+            any p: Person { self.say(r, p), self.tell(r, p), self.leave(r, p) },
+            any p: Person,
+            q: Person {
+                self.replace(r, p, q)
+            },
+            any s: Run,
+            l: Language,
+            o: Person,
+            a: Person {
+                self.start(r, s, l, o, a)
+            },
+        }
+    }
+
+    action next(self) -> Game {
+        any {
+            self.run(),
+            any p: Person {
+                self.come(p)
+            },
+            any r: Run,
+            m: Person {
+                self.act_on_nobody(r, m)
+            },
+            any r: Run,
+            m: Person,
+            p: Person {
+                self.act_on_it(r, m, p)
+            },
+            any r: Run,
+            l: Language,
+            o: Person,
+            a: Person {
+                self.begin(r, l, o, a)
+            },
+            any m: Person,
+            p: Person {
+                self.see(m, p)
+            },
+        }
+    }
+
+    // ---- A deliberate mistake ----
+
+    // Somebody is replaced in a server where whoever held `p` finds `q` from then on.
+    action replace_for_all(self, r: Run, p: Person, q: Person) -> Game {
+        require self.commands(r);
+        require p in self.here && !(q in self.here) && !(q in self.left);
+        let after = self.without(p);
+        Self {
+            ..after,
+            here: after.here | {q},
+            owner: after.owner | {(s, q) for s: Run if (s, p) in self.owner},
+            about: after.about | {(s, q) for s: Run if (s, p) in self.about},
+            seen: after.seen | {(m, q) for m: Person if m != p && (m, p) in self.seen},
+        }
+    }
+
+    action next_but_confused(self) -> Game {
+        any {
+            self.next(),
+            any r: Run,
+            p: Person,
+            q: Person {
+                self.replace_for_all(r, p, q)
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // Nothing is said by somebody who has left, or done to them.
+    fn only_those_here_act(self) -> Bool {
+        match self.last {
+            Said(p) | Told(p) => p in self.here,
+            Nobody => true,
+        }
+    }
+
+    // A program knows those who are here, or nobody.
+    fn nobody_gone_is_known(self) -> Bool {
+        all r: Run,
+        p: Person {
+            (r, p) in self.owner || (r, p) in self.about ==> p in self.here
+        }
+    }
+
+    // So does a monster that has not acted yet on what it saw.
+    fn nobody_gone_was_seen(self) -> Bool {
+        all m: Person,
+        p: Person {
+            (m, p) in self.seen ==> p in self.here
+        }
+    }
+
+    // Whoever started a program can still look at those whom it was about when it is through.
+    fn no_freed_memory_is_used(self) -> Bool {
+        self.#callers & self.#freed == {}
+    }
+
+    fn not_too_deep(self) -> Bool {
+        self.depth <= DEEPEST
+    }
+
+    // ---- What the proof needs besides ----
+
+    fn each_has_a_level(self) -> Bool {
+        (
+            all r: Run {
+                self.level[r] <= self.depth
+            }
+        )
+        && all r: Run,
+        s: Run {
+            r != s && self.level[r] > 0 ==> self.level[r] != self.level[s]
+        }
+    }
+
+    fn all_are_listed(self) -> Bool {
+        all r: Run {
+            r in self.level.keys()
+        }
+    }
+
+    fn callers_were_here(self) -> Bool {
+        self.#callers <= self.here | self.left
+        && self.#freed <= self.left
+        && (self.depth == 0 ==> self.#callers == {})
+    }
+
+    fn nobody_comes_back(self) -> Bool {
+        self.here & self.left == {}
+    }
+
+    // ---- What must hold of every step ----
+
+    fn goes_on(self, next: Game, r: Run) -> Bool {
+        self.level[r] > 0 && next.level[r] > 0
+    }
+
+    // Those that wait go on where they were.
+    fn all_keep_their_level(self, next: Game) -> Bool {
+        all r: Run {
+            self.goes_on(next, r) ==> next.level[r] == self.level[r]
+        }
+    }
+
+    // Whom a program is about never changes to somebody else, and neither does its monster. All
+    // that can happen is that they leave.
+    fn nobody_else_is_meant(self, next: Game) -> Bool {
+        all r: Run,
+        p: Person {
+            self.goes_on(next, r) && (r, p) in next.about ==> (r, p) in self.about
+        }
+    }
+
+    fn nobody_else_is_the_owner(self, next: Game) -> Bool {
+        all r: Run,
+        p: Person {
+            self.goes_on(next, r) && (r, p) in next.owner ==> (r, p) in self.owner
+        }
+    }
+
+    // What a monster saw stays that while a program runs, but for whoever has left.
+    fn nobody_else_was_seen(self, next: Game) -> Bool {
+        self.depth > 0
+        ==> all m: Person,
+        q: Person {
+            (m, q) in next.seen ==> (m, q) in self.seen
+        }
+    }
+
+    // ---- What must come true ----
+
+    // Whatever they do and whoever leaves, all programs end.
+    fn programs_end() -> Temporal {
+        leads_to(fn(s: Game) { s.depth > 0 }, fn(s: Game) { s.depth == 0 })
+    }
+}
+
+// Three of them, and programs three deep.
+model programs {
+    type Person = {guard, thief, rat};
+    type Run = {one, two, three};
+    const DEEPEST = 3;
+    const MOST = 4;
+    const FORGETS = true;
+    const KEPT = true;
+    const BOUNDED = true;
+    init = Game::init;
+    next = Game::next;
+    invariants = [
+        Game::only_those_here_act,
+        Game::nobody_gone_is_known,
+        Game::nobody_gone_was_seen,
+        Game::no_freed_memory_is_used,
+        Game::not_too_deep,
+    ];
+    step_properties = [
+        Game::all_keep_their_level,
+        Game::nobody_else_is_the_owner,
+        Game::nobody_else_is_meant,
+        Game::nobody_else_was_seen,
+    ];
+    symmetry = [
+        Person,
+        Run,
+    ];
+    deadlock = false;
+}
+
+// The same for any number of them.
+model programs_of_anybody {
+    const FORGETS = true;
+    const KEPT = true;
+    const BOUNDED = true;
+    init = Game::init;
+    next = Game::next;
+    invariants = [
+        Game::only_those_here_act,
+        Game::nobody_gone_is_known,
+        Game::nobody_gone_was_seen,
+        Game::no_freed_memory_is_used,
+        Game::not_too_deep,
+    ];
+    inductive = [
+        Game::only_those_here_act,
+        Game::nobody_gone_is_known,
+        Game::nobody_gone_was_seen,
+        Game::no_freed_memory_is_used,
+        Game::not_too_deep,
+        Game::all_are_listed,
+        Game::each_has_a_level,
+        Game::callers_were_here,
+        Game::nobody_comes_back,
+    ];
+    step_properties = [
+        Game::all_keep_their_level,
+        Game::nobody_else_is_the_owner,
+        Game::nobody_else_is_meant,
+        Game::nobody_else_was_seen,
+    ];
+    deadlock = false;
+}
+
+model programs_end {
+    ..programs;
+    type Person = {guard, thief};
+    type Run = {one, two};
+    const DEEPEST = 2;
+    const MOST = 3;
+    invariants = [];
+    step_properties = [];
+    properties = [Game::programs_end];
+    fairness = [weakly_fair(fn(s: Game) { s.run() })];
+    symmetry = [];
+}
+
+// ---- Deliberate mistakes -----------------------------------------------------------------------------
+
+// Both languages before patch 0144: the programs go on with whoever has left.
+model bug_the_gone_are_remembered {
+    ..programs;
+    const FORGETS = false;
+    invariants = [Game::only_those_here_act];
+    step_properties = [];
+    expect = invariant(Game::only_those_here_act);
+}
+
+model bug_what_was_seen_is_remembered {
+    ..programs;
+    const FORGETS = false;
+    invariants = [Game::nobody_gone_was_seen];
+    step_properties = [];
+    expect = invariant(Game::nobody_gone_was_seen);
+}
+
+// A program that knew a monster goes on with the one that came in its place.
+model bug_the_next_one_is_taken_for_them {
+    ..programs;
+    next = Game::next_but_confused;
+    invariants = [];
+    step_properties = [Game::nobody_else_is_meant];
+    expect = step_property(Game::nobody_else_is_meant);
+}
+
+model bug_the_next_one_was_seen {
+    ..programs;
+    next = Game::next_but_confused;
+    invariants = [];
+    step_properties = [Game::nobody_else_was_seen];
+    expect = step_property(Game::nobody_else_was_seen);
+}
+
+model bug_memory_is_given_back_at_once {
+    ..programs;
+    const KEPT = false;
+    invariants = [Game::no_freed_memory_is_used];
+    step_properties = [];
+    expect = invariant(Game::no_freed_memory_is_used);
+}
+
+// Without a bound, a program that says something for ever keeps the others waiting.
+model bug_nothing_is_counted {
+    ..programs_end;
+    const BOUNDED = false;
+    expect = property(Game::programs_end);
+}

@@ -6,7 +6,14 @@
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use conformance::compile::Build;
+use conformance::programs::both;
 use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, from_hex};
+
+mod entries;
+mod generated;
+mod model;
+mod scene;
+mod shipped;
 
 /// A monster, a player and a room without programs of their own.
 const GUARD: i64 = 3009;
@@ -98,6 +105,15 @@ fn check(histories: &[(&str, Vec<Request>, &[&str])]) {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    rust_does_the_same(histories.iter().map(|(_, history, _)| history));
+}
+
+/// With the server that has no sanitizers, which does what the other one did.
+fn rust_does_the_same<'a>(histories: impl Iterator<Item = &'a Vec<Request>>) {
+    let mut both = both::both();
+    for history in histories {
+        both.same(1, history);
+    }
 }
 
 /// Patch 0108.
@@ -350,6 +366,8 @@ fn a_program_ends() {
                   }\n Log(\"after\")\n}\n";
     let grows = ">speech_prog(any, me=$t) {\n %x = \"0123456789\"\n %n = 0\n While(n < 30) {\n  \
                  %x += x\n  %n += 1\n }\n Log(Str(StrLen(x)))\n [\n  say $x\n ]\n}\n";
+    let histories = [recursive, rounds, grows].map(guard);
+    rust_does_the_same(histories.iter());
     let mut original = sanitized();
     let mut play = |text: &str| {
         let lines = original.play(1, &guard(text));

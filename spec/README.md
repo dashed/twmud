@@ -12,6 +12,7 @@
 | `command_table.spock` | Which command a word selects: the first that begins with it, proved for any table and any words |
 | `commands.spock` | Who gets a line that a player typed before its command does: programs, then special procedures, each in their order. Whoever takes it keeps it from everybody after them. Proved for any number of them |
 | `timers.spock` | What waits for its pulse or its time: each timer goes off once, not before it is due, not after it was taken back and not for somebody who is gone, the newest first of those that are due together, and in the end if the game goes on. Proved for any number of timers, pulses and seconds |
+| `programs.spock` | Programs of monsters that start each other while those whom they know leave the game: nobody who has left says or does anything, nobody who comes in their place is taken for them, the memory of somebody whom a caller still looks at is not given back, and in the end all programs end. PROVED |
 | `gone.spock` | Who leaves the game while programs run, and when their memory is given back: once, not before all programs are through, and never not at all. Whoever has left is in nothing any more, whatever old pointer somebody has. Proved for any number of characters and items, and programs of any depth |
 | `handles.spock` | What a timer or a follower holds of a monster or an item that comes and goes: an old handle never reaches what has taken the place, for any number of places and handles, also when the numbers for handles run out |
 | `places.spock` | Where every item is, and what it weighs with all that is in it: in one place at most and in the list there, never in itself, nothing lost or counted twice, whoever came last first in the list. Proved for any number of items and of whatever holds them |
@@ -103,6 +104,8 @@ the C++ server, for those in Rust, and for two games with a mistake. Its models 
 `timers.spock` with an hour as it is and a game without end, too large to check in full.
 `session.spock` has four: for the logins of the C++ server, for `game::session`, and for two that go
 by the name of a character, not by the connection, when an old one ends or still sends a line.
+`programs_driven.slow` has three in the same way: for the programs of the C++ server, for those in
+Rust, and for a Rust one where whoever has left still counts as there.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
 for one that looks at the place alone, which must be noticed. `places.spock` and `company.spock`
 have five each: for the C++ server and for Rust, each with items and with characters or with

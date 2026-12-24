@@ -41,6 +41,11 @@ path = "src/bin/timers-driver.rs"
 test = false
 
 [[bin]]
+name = "programs-driver"
+path = "src/bin/programs-driver.rs"
+test = false
+
+[[bin]]
 name = "gone-driver"
 path = "src/bin/gone-driver.rs"
 test = false

@@ -1,0 +1,59 @@
+// Programs of the two servers, driven through the steps of programs.spock:
+//   spock test spec/programs_driven.slow --entry-bin programs-driver=PROGRAM
+//
+// conformance/tests/suite/programs/model.rs runs these. The driver makes real programs of the
+// steps, in both languages, and runs them where only three more fit inside each other. It answers
+// with what the server shows of them. It has no number for the steps: `steps` is what it leaves
+// out, and no run here comes near the bound. A step out of turn must be refused.
+//
+// This is the model `programs` with a bound that nobody comes to, which is far too many states to
+// check them all. The name of the file keeps it out of `spock check spec`.
+
+type Person;
+
+type Run;
+
+use programs as game {
+    type Person = Person;
+    type Run = Run;
+    const DEEPEST = 3;
+    const MOST = 1000;
+    const FORGETS = true;
+    const KEPT = true;
+    const BOUNDED = true;
+}
+
+model driven {
+    type Person = {guard, thief, rat};
+    type Run = {one, two, three};
+    init = game::Game::init;
+    next = game::Game::next;
+    invariants = [game::Game::only_those_here_act];
+    deadlock = false;
+}
+
+test programs_cpp {
+    model = driven;
+    mode = drive;
+    runtime = exec;
+    entry = "programs-driver";
+    args = ["--cpp"];
+    seeds = 40;
+    steps = 24;
+    // With `coverage`, which is the usual one, everybody has left before much has begun.
+    strategy = random;
+    disabled_every = 4;
+    coverage = partial; // for `steps`; the test looks at the rest
+}
+
+test programs_rust {
+    ..programs_cpp;
+    args = ["--rust"];
+}
+
+// Whoever has left still counts as there.
+test programs_remember {
+    ..programs_rust;
+    args = ["--remembers"];
+    expect = diverges;
+}
