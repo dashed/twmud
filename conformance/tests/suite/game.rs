@@ -403,3 +403,59 @@ fn whoever_is_put_down_is_told() {
     world.shows_commands("game::whoever_is_put_down_is_told");
     world.delete();
 }
+
+/// Somebody who sent 4,095 bytes without the end of a line was not heard again: there was no room
+/// for more, and so no end of the line could come.
+#[test]
+fn a_line_without_end_is_cut() {
+    let world = quiet_world("endless");
+    person(&world, MORTAL, |_| {});
+    let server = world.start();
+    let mut client = enter(&server, MORTAL);
+    client.send(vec![b'x'; 10_000]);
+    client.expect("Line too long. Truncated to:");
+    // And what follows it is a line of its own again.
+    client.expect("Wanna try typing that again?");
+    let shown = shown(&mut client, "look");
+    assert_eq!(shown.matches("Wanna try").count(), 0, "{shown}");
+    server.stop();
+    world.delete();
+}
+
+/// What was left of a line that was too long became a command of its own when the line should have
+/// changed the last one, and nothing in that was to be changed.
+#[test]
+fn the_rest_of_a_line_that_changes_nothing_is_not_done() {
+    let world = quiet_world("rest");
+    person(&world, MORTAL, |_| {});
+    let server = world.start();
+    let mut client = enter(&server, MORTAL);
+    let cut = format!("{:y<254}", "^zzz^");
+    let shown = shown(&mut client, &format!("{cut}say this is the rest"));
+    assert!(!shown.contains("this is the rest"), "{shown}");
+    server.stop();
+    world.delete();
+}
+
+/// A line that was too long was cut before its end had come, when it came in one piece with a whole
+/// line before it. What came later of it was then a line of its own, and done as a command.
+#[test]
+fn a_long_line_waits_for_its_end() {
+    let world = quiet_world("pieces");
+    person(&world, MORTAL, |_| {});
+    let server = world.start();
+    let mut client = enter(&server, MORTAL);
+    client.send_raw(format!("say this is whole\n{:x<300}", "").as_bytes());
+    // The server has read all of that.
+    client.expect("You say 'this is whole'");
+    let shown = shown(&mut client, "say this is the rest");
+    assert!(!shown.contains("this is the rest"), "{shown}");
+    let cut = format!("Line too long. Truncated to:\n\r{:x<254}\n\r", "");
+    assert!(
+        client.transcript().contains(&cut),
+        "{}",
+        client.transcript()
+    );
+    server.stop();
+    world.delete();
+}

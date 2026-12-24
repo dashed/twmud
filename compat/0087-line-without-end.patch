@@ -1,0 +1,98 @@
+Take a line only when its end is there, and go on hearing a long one.
+
+What a player sends waits in a buffer of 4,095 bytes until a line of it
+is whole. Whoever sent that many without the end of a line, as a client
+that pastes a long text may, was not heard again: the server read
+nothing more as the buffer was full, and so never saw the end. All they
+could do was to connect again.
+
+When the buffer is full, only what counts of the line is kept now: its
+first 254 characters, and one more if there were more. The line is cut
+when its end comes, and the player told so, as with any that is too
+long.
+
+A long line that came in one piece with a whole one before it was cut
+before its end had come. The rest, which came later, was then a line of
+its own, and done as a command. Now no line is taken before its end is
+there.
+
+A line that was too long and began with "^", but replaced nothing, left
+its rest in the buffer, where it was taken for the next line and done as
+a command, too. The rest is skipped now, as with the others.
+
+diff --git a/src/comm.c b/src/comm.c
+index 8eeb148..3a3b704 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -545,6 +545,31 @@ int write_to_descriptor(int desc, const char *txt)
+ 
+ 
+ 
++/* The buffer is full of a line that has no end yet. Keep what counts of it, so
++   that its end can still be read: as many characters as a line can have, and
++   one more if it is too long. */
++static void shorten_line(char *buf)
++{
++    int i, k;
++
++    for (i = k = 0; buf[i]; i++)
++    {
++	if (k >= MAX_LINE_LENGTH - 2)
++	{
++	    buf[k++] = buf[i];
++	    break;
++	}
++	if (buf[i] == '\b')
++	{
++	    if (k > 0)
++		k--;
++	}
++	else if (isascii(buf[i]) && isprint(buf[i]))
++	    buf[k++] = buf[i];
++    }
++    buf[k] = 0;
++}
++
+ int process_input(struct descriptor_data *t)
+ {
+     int sofar, thisround, begin, i, k, flag, failed, taken;
+@@ -596,9 +621,13 @@ int process_input(struct descriptor_data *t)
+   
+     t->buf[begin + sofar] = 0;
+   
+-    /* if no newline is contained in input, return without proc'ing */
+-    if(!flag)
++    /* a line is only taken when its end is there: until then, wait for more */
++    if(!strpbrk(t->buf, "\n\r"))
++    {
++	if (begin + sofar >= MAX_STRING_LENGTH - 1)
++	    shorten_line(t->buf);
+ 	return(0);
++    }
+   
+     /* input contains 1 or more newlines; process the stuff */
+     for (flag = i = 0, k = 0; t->buf[i]; )
+@@ -646,17 +675,20 @@ int process_input(struct descriptor_data *t)
+ 		    if (!gmcp_busy(t) &&
+ 			write_to_descriptor(t->descriptor, buffer) < 0)
+ 			return(-1);
+-	  
+-		    /* skip the rest of the line */
+-		    for (; t->buf[i] && !ISNEWL(t->buf[i]); i++);
+ 		}
+ 	    }
+ 
++	    /* skip the rest of a line that is too long */
++	    if (flag)
++		for (; t->buf[i] && !ISNEWL(t->buf[i]); i++);
++
+ 	    /* find end of entry */
+ 	    for (; ISNEWL(t->buf[i]); i++);
+ 	
+ 	    /* squelch the entry from the buffer */
+ 	    memmove(t->buf, t->buf + i, strlen(t->buf + i) + 1);
++	    if(!strpbrk(t->buf, "\n\r"))
++		break;
+ 	    k = 0;
+ 	    i = 0;
+ 	}
