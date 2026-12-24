@@ -1,0 +1,126 @@
+Let what began as snow also end as snow.
+
+Each line about the weather decided for itself whether it rains or snows in
+this month, and they did not agree. In Eseris, the fifth month, "It starts to
+snow and soon a white blanket covers the earth", and then "The rain has
+stopped, leaving the ground wet and muddy". In Volanr, the last one, "It
+starts to rain", and then "The snow has finally stopped", or a "ferocious
+lightning storm" that ends as a blizzard. The spell that controls the weather
+had its own four conditions, and one of them did not agree with the others.
+
+There is now one rule, it_rains, for all of these lines: it rains from Eseris
+to Escharia, and snows from Volanr to Drellan. That is what five of the eight
+conditions said. So in Eseris it now starts to rain, and in Volanr to snow.
+
+diff --git a/src/spells.c b/src/spells.c
+index 6e784c3..e472cd5 100755
+--- a/src/spells.c
++++ b/src/spells.c
+@@ -21,6 +21,7 @@
+ #include "util_str.h"
+ #include "statistic.h"
+ #include "vnum_mob.h"
++#include "weather.h"
+ 
+ void do_spell(ubyte level, struct char_data* ch,
+               int type, int spell_no,
+@@ -1278,14 +1279,14 @@ void cast_control_weather(ubyte level,struct char_data *ch, char *arg, int type,
+                 weather_info.sky=SKY_CLOUDLESS;
+             }
+             if (weather_info.sky == SKY_RAINING) {
+-                if ((time_info.month>3)&&(time_info.month < 11))
++                if (it_rains())
+                     send_to_outdoor("The rain has stopped.\n\r");
+                 else
+                     send_to_outdoor("The snow has stopped. \n\r");
+                 weather_info.sky=SKY_CLOUDY;
+             }
+             if (weather_info.sky == SKY_LIGHTNING) {
+-                if ((time_info.month>3)&&(time_info.month<11))
++                if (it_rains())
+                     send_to_outdoor("The lightning has gone, but it is still raining.\n\r");
+                 else
+                     send_to_outdoor("The blizzard is over, but it is still snowing.\n\r");
+@@ -1299,14 +1300,14 @@ void cast_control_weather(ubyte level,struct char_data *ch, char *arg, int type,
+                 return;
+             }
+             if (weather_info.sky == SKY_CLOUDY) {
+-                if ((time_info.month > 3) && (time_info.month < 11))
++                if (it_rains())
+                     send_to_outdoor("It starts to rain.\n\r");
+                 else
+                     send_to_outdoor("It starts to snow. \n\r");
+                 weather_info.sky=SKY_RAINING;
+             }
+             if (weather_info.sky == SKY_RAINING) {
+-                if ((time_info.month> 3)&&(time_info.month <= 11))
++                if (it_rains())
+                     send_to_outdoor("You are caught in lightning storm.\n\r");
+                 else
+                     send_to_outdoor("You are caught in a blizzard. \n\r");
+diff --git a/src/weather.c b/src/weather.c
+index f32bdb5..6b0f82f 100755
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -650,15 +650,23 @@ void weather_change(void)
+ 
+ }
+ 
++/* What falls from the clouds in this month: rain, or else snow. */
++int it_rains(void)
++{
++    return time_info.month > 3 && time_info.month < 11;
++}
++
+ void ChangeWeather( int change)
+ {
++    int rains = it_rains();
++
+     switch(change){
+     case 1 :
+ 	send_to_outdoor("The sky is getting cloudy.\n\r");
+ 	weather_info.sky=SKY_CLOUDY;
+ 	break;
+     case 2 :
+-	if ((time_info.month > 4) && (time_info.month < 12))
++	if (rains)
+ 	    send_to_outdoor("It starts to rain.\n\r");
+ 	else
+ 	    send_to_outdoor("It starts to snow and soon a white blanket covers the earth.\n\r");
+@@ -669,21 +677,21 @@ void ChangeWeather( int change)
+ 	weather_info.sky=SKY_CLOUDLESS;
+ 	break;
+     case 4 :
+-	if ((time_info.month > 3) && (time_info.month <= 11))
++	if (rains)
+ 	    send_to_outdoor("You are caught in a ferocious lightning storm.\n\r");
+ 	else
+ 	    send_to_outdoor("You feel extremely cold as you are caught in a blizzard.\n\r");
+ 	weather_info.sky=SKY_LIGHTNING;
+ 	break;
+     case 5 :
+-	if ((time_info.month > 3) && (time_info.month < 11))
++	if (rains)
+ 	    send_to_outdoor("The rain has stopped, leaving the ground wet and muddy.\n\r");
+ 	else
+ 	    send_to_outdoor("The snow has finally stopped.\n\r");
+ 	weather_info.sky=SKY_CLOUDY;
+ 	break;
+     case 6 :
+-	if ((time_info.month > 3) && (time_info.month < 11))
++	if (rains)
+ 	    send_to_outdoor("The lightning has gone, but it is still raining.\n\r");
+ 	else
+ 	    send_to_outdoor("The blizzard is over, but it is still snowing.\n\r");
+diff --git a/src/weather.h b/src/weather.h
+index e121761..23cb4f7 100755
+--- a/src/weather.h
++++ b/src/weather.h
+@@ -3,6 +3,7 @@
+ 
+ void weather_and_time(int mode);
+ void beware_lightning(void);
++int it_rains(void);
+ 
+ #define MOON_STAGES 28
+ extern unsigned char moontype;

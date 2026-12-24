@@ -4,6 +4,7 @@
 //! `drive/calendar.c` lets the hours of the real server pass without the rest of the game.
 //! What a date should be is worked out here, from the time alone.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -11,7 +12,7 @@ use std::time::Duration;
 
 use crate::game::{GOD, enter, god, shown};
 use crate::sweep::quiet_world;
-use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, State, at_hour};
+use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, Note, State, at_hour};
 use conformance::compile::{Build, driver};
 use conformance::server::{Client, Server, World};
 
@@ -331,4 +332,60 @@ fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     server.stop();
     world.shows_commands("calendar::a_player_sees_the_new_year_and_a_restart_keeps_it");
     world.delete();
+}
+
+// ---- What patches 0081 to 0083 mended ----------------------------------------------------------
+
+/// A line of the weather that speaks of rain, or of snow.
+fn falls(line: &str) -> Option<&'static str> {
+    let of = |words: &[&str]| words.iter().any(|word| line.contains(word));
+    match (of(&["rain", "lightning"]), of(&["snow", "blizzard"])) {
+        (true, false) => Some("rain"),
+        (false, true) => Some("snow"),
+        (false, false) => None,
+        (true, true) => panic!("both: {line}"),
+    }
+}
+
+/// What falls from the clouds depends on the month, and every line says the same of it: as it
+/// begins, as it turns into a storm, as that ends, and as it stops, by itself or by a spell.
+#[test]
+fn what_begins_as_snow_ends_as_snow() {
+    let mut clock = cpp();
+    let mut wrong = BTreeSet::new();
+    let mut lines = BTreeSet::new();
+    for month in 0..12 {
+        let should = if (4..=10).contains(&month) {
+            "rain"
+        } else {
+            "snow"
+        };
+        let mut check = |line: &str| {
+            if let Some(falls) = falls(line) {
+                lines.insert(line.to_owned());
+                if falls != should {
+                    wrong.insert(format!("{}: {line}", MONTHS[month as usize].0));
+                }
+            }
+        };
+        for seed in 0..4 {
+            clock.start(at_hour(month * MONTH), seed);
+            for _ in 0..MONTH - 1 {
+                let answer = clock.hour(&[]);
+                let weather = |note: &&Note| note.what == "send_to_outdoor";
+                let told = answer.notes.iter().filter(weather);
+                told.for_each(|note| check(note.with.trim_end_matches(r"\n\r")));
+            }
+        }
+        for (how, skies) in [("better", [2, 3]), ("worse", [1, 2])] {
+            for sky in skies {
+                clock.set_sky(sky);
+                let told = clock.control_weather(how);
+                told.split(r"\n\r").for_each(&mut check);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // Eight that the weather has by itself, and eight of the spell, of which three are the same.
+    assert_eq!(lines.len(), 13, "{lines:#?}");
 }
