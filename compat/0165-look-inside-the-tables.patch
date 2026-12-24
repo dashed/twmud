@@ -1,0 +1,225 @@
+Look for the name of a number only where there are names.
+
+A god who looked around in one of the rooms 944, 8990 and 8999 had the
+server read outside its table of sectors: their files give them the sectors
+-1 and 34. It says "UNDEFINED" now, as "stat room" does. Whoever walked in
+or out there paid whatever stood behind the table of costs. It costs as much
+as inside now. And "show rooms" made such a room one that is inside, and
+also every room of the desert and of the sky that it listed, until the next
+start: it only lists them now.
+
+In the same way a bottle could name a liquid that is not on the list, which
+"look in", "drink", "pour" and "sip" looked up. Such a one is water now. One
+with more in it than there is room for is full, and one with no room at all
+no longer ends the server when somebody looks into it. No file has such a
+bottle, but whoever builds can make one.
+
+And two monsters alike with a description of nothing had the server look at
+what is in front of its buffer.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1260,9 +1260,9 @@
+ 
+ 	    if (num > 1)
+ 	    {
+-		while ((buffer[strlen(buffer)-1]=='\r') ||
++		while (*buffer && ((buffer[strlen(buffer)-1]=='\r') ||
+ 		       (buffer[strlen(buffer)-1]=='\n') ||
+-		       (buffer[strlen(buffer)-1]==' ')) {
++		       (buffer[strlen(buffer)-1]==' '))) {
+ 		    buffer[strlen(buffer)-1] = '\0';
+ 		}
+ 		sprintf(tmp," [%d]\n\r", num);
+@@ -1951,9 +1951,12 @@
+ 	    if (tmp_object->obj_flags.value[1] <= 0) {
+ 	      act("It is empty.", FALSE, ch, 0, 0, TO_CHAR);
+ 	    } else {
+-	      temp=((tmp_object->obj_flags.value[1]*3)/tmp_object->obj_flags.value[0]);
++	      temp = 3;
++	      if (tmp_object->obj_flags.value[1] < tmp_object->obj_flags.value[0])
++		temp = (int) (tmp_object->obj_flags.value[1] * 3LL /
++			      tmp_object->obj_flags.value[0]);
+ 	      sprintf(buffer,"It's %sfull of a %s liquid.\n\r",
+-		      fullness[temp],color_liquid[tmp_object->obj_flags.value[2]]);
++		      fullness[temp],color_liquid[liquid_in(tmp_object)]);
+ 	      send_to_char(buffer, ch);
+ 	    }
+ 	  } else if (GET_ITEM_TYPE(tmp_object) == ITEM_CONTAINER) {
+@@ -2105,7 +2108,7 @@
+ 		     room_bits, buf);
+ 	   send_to_char(buf, ch);
+ 	   send_to_char("\n\rSector Type: ", ch);
+-	   send_to_char(sector_types[real_roomp(ch->in_room)->sector_type], ch);
++	   send_to_char(sector_name(real_roomp(ch->in_room)), ch);
+        }
+        send_to_char("\n\r", ch);
+        if (!IS_SET(ch->specials.flags, PLR_BRIEF))
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -119,14 +119,14 @@
+   
+   if (temp->obj_flags.type_flag==ITEM_DRINKCON){
+     if (temp->obj_flags.value[1]>0)  /* Not empty */ {
+-      sprintf(buf,"$n drinks %s from $p",drinks[temp->obj_flags.value[2]]);
++      sprintf(buf,"$n drinks %s from $p",drinks[liquid_in(temp)]);
+       act(buf, TRUE, ch, temp, 0, TO_ROOM);
+-      sprintf(buf,"You drink the %s.\n\r",drinks[temp->obj_flags.value[2]]);
++      sprintf(buf,"You drink the %s.\n\r",drinks[liquid_in(temp)]);
+       send_to_char(buf,ch);
+       
+-      if (drink_aff[temp->obj_flags.value[2]][DRUNK] > 0 )
++      if (drink_aff[liquid_in(temp)][DRUNK] > 0 )
+ 	amount = (25-GET_COND(ch,THIRST))/
+-	  drink_aff[temp->obj_flags.value[2]][DRUNK];
++	  drink_aff[liquid_in(temp)][DRUNK];
+       else
+ 	amount = number(3,10);
+       
+@@ -137,16 +137,16 @@
+ 	weight_change_object(temp, -amount);
+       
+       gain_condition(ch,DRUNK,(int)((int)drink_aff
+-				    [temp->obj_flags.value[2]][DRUNK]*amount)/4
++				    [liquid_in(temp)][DRUNK]*amount)/4
+ );
+       
+       if(GET_COND(ch, FULL) != -1)
+ 	gain_condition(ch,FULL,(int)((int)drink_aff
+-				     [temp->obj_flags.value[2]][FULL]*amount)/4);
++				     [liquid_in(temp)][FULL]*amount)/4);
+       
+       if(GET_COND(ch, THIRST) != -1)
+ 	gain_condition(ch,THIRST,(int)((int)drink_aff
+-				       [temp->obj_flags.value[2]][THIRST]*amount)
++				       [liquid_in(temp)][THIRST]*amount)
+ /4);
+       
+       if(GET_COND(ch,DRUNK)>10)
+@@ -356,12 +356,12 @@
+     }
+     
+     sprintf(buf,"You pour the %s into the %s.",
+-	    drinks[from_obj->obj_flags.value[2]],arg2);
++	    drinks[liquid_in(from_obj)],arg2);
+     send_to_char(buf,ch);
+   
+     /* New alias */
+     if (to_obj->obj_flags.value[1]==0) 
+-	name_to_drinkcon(to_obj,from_obj->obj_flags.value[2]);
++	name_to_drinkcon(to_obj,liquid_in(from_obj));
+   
+     /* First same type liq. */
+     to_obj->obj_flags.value[2]=from_obj->obj_flags.value[2];
+@@ -425,16 +425,16 @@
+     }
+   
+   act("$n sips from the $o",TRUE,ch,temp,0,TO_ROOM);
+-  sprintf(buf,"It tastes like %s.\n\r",drinks[temp->obj_flags.value[2]]);
++  sprintf(buf,"It tastes like %s.\n\r",drinks[liquid_in(temp)]);
+   send_to_char(buf,ch);
+   
+-  gain_condition(ch,DRUNK,(int)(drink_aff[temp->obj_flags.value[2]][DRUNK]/4));
++  gain_condition(ch,DRUNK,(int)(drink_aff[liquid_in(temp)][DRUNK]/4));
+   
+   if (GET_COND(ch,FULL) != -1)
+-    gain_condition(ch,FULL,(int)(drink_aff[temp->obj_flags.value[2]][FULL]/4));
++    gain_condition(ch,FULL,(int)(drink_aff[liquid_in(temp)][FULL]/4));
+   
+   if (GET_COND(ch,THIRST) != -1)
+-    gain_condition(ch,THIRST,(int)(drink_aff[temp->obj_flags.value[2]][THIRST]/4));
++    gain_condition(ch,THIRST,(int)(drink_aff[liquid_in(temp)][THIRST]/4));
+   
+   if(!IS_SET(temp->obj_flags.value[3],DRINK_PERM) ||
+      (temp->obj_flags.value[0] > 19))
+diff --git a/src/constants.c b/src/constants.c
+--- a/src/constants.c
++++ b/src/constants.c
+@@ -618,6 +618,15 @@
+   { 0, 0, 0}
+ };
+ 
++/* The place of what is in there in drinks[] and the tables beside it: water,
++   if it is nothing that one knows. */
++int liquid_in(const struct obj_data *obj)
++{
++  int liquid = obj->obj_flags.value[2];
++
++  return liquid >= LIQ_WATER && liquid <= LIQ_COKE ? liquid : LIQ_WATER;
++}
++
+ const char *color_liquid[]=
+ {
+   "clear",
+@@ -815,6 +824,21 @@
+   "\n"
+ };
+ 
++/* Its place in the tables of sectors: inside, if nobody knows it. */
++int sector_in(const struct room_data *room)
++{
++  int sector = room->sector_type;
++
++  return sector >= SECT_INSIDE && sector <= SECT_SKY ? sector : SECT_INSIDE;
++}
++
++const char *sector_name(const struct room_data *room)
++{
++  if (sector_in(room) != room->sector_type)
++    return "UNDEFINED";
++  return sector_types[sector_in(room)];
++}
++
+ const char *sector_types[] =
+ {
+   "Inside",
+diff --git a/src/constants.h b/src/constants.h
+--- a/src/constants.h
++++ b/src/constants.h
+@@ -37,6 +37,7 @@
+ extern const int ItemSaveThrows[26][5];
+ extern const int drink_aff[][3];
+ extern const char* color_liquid[];
++int liquid_in(const struct obj_data* obj);
+ extern const char* fullness[];
+ #ifndef FLEDIT
+ extern const struct title_type titles[MAX_LEVEL_IND+1][ABS_MAX_LVL+1];
+@@ -49,6 +50,8 @@
+ extern const char* room_bits[];
+ extern const char* exit_bits[];
+ extern const char* sector_types[];
++int sector_in(const struct room_data* room);
++const char* sector_name(const struct room_data* room);
+ extern const char* equipment_types[];
+ extern const char* affected_bits[];
+ extern const char* affected2_bits[];
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -24,7 +24,7 @@
+ #include "varfunc.h"
+ 
+ // Trial to remove expense of moving
+-#define WALKING_MOVE_COST (movement_loss[(int) from_here->sector_type]+movement_loss[(int) to_here->sector_type]) / 2;
++#define WALKING_MOVE_COST (movement_loss[sector_in(from_here)]+movement_loss[sector_in(to_here)]) / 2;
+ #define FLY_MOVE_COST 1
+ #define BOAT_MOVE_COST 1
+ #define AIR_MOVE_COST 1
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -5000,11 +5000,8 @@
+   char	buf[MAX_STRING_LENGTH];
+   char buf2[MAX_STRING_LENGTH];
+ 
+-  if ((rp->sector_type < 0) || (rp->sector_type > 9)) { /* non-optimal */
+-    rp->sector_type = 0;
+-  }
+   sprintf(buf, "%5ld %4ld %-12s %s", rp->number, rnum,
+-	  sector_types[(int)rp->sector_type], (rp->name?rp->name:"Empty"));
++	  sector_name(rp), (rp->name?rp->name:"Empty"));
+   strcat(buf, " [");
+ 
+   sprintbit(rp->room_flags, room_bits, buf2);

@@ -36,12 +36,12 @@ diff --git a/src/act.info.c b/src/act.info.c
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -5004,7 +5004,7 @@
-     rp->sector_type = 0;
-   }
+@@ -5001,7 +5001,7 @@
+   char buf2[MAX_STRING_LENGTH];
+ 
    sprintf(buf, "%5ld %4ld %-12s %s", rp->number, rnum,
--	  sector_types[(int)rp->sector_type], (rp->name?rp->name:"Empty"));
-+	  sector_types[(int)rp->sector_type], (rp->name && *rp->name?rp->name:"Empty"));
+-	  sector_name(rp), (rp->name?rp->name:"Empty"));
++	  sector_name(rp), (rp->name && *rp->name?rp->name:"Empty"));
    strcat(buf, " [");
  
    sprintbit(rp->room_flags, room_bits, buf2);
