@@ -74,7 +74,7 @@ const PLAIN: Actor = Actor {
 };
 
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 15] = [
+const ACTORS: [Actor; 14] = [
     Actor {
         number: 530,
         name: "greeter",
@@ -155,14 +155,6 @@ const ACTORS: [Actor; 15] = [
         new: ">speech_prog(weak, me=$t) {\n SetFlags(me, \"Hp\", 1000)\n SendToRoom(\"It trembles.\", \
               GetInRoom(me))\n}\n>entry_prog(100, me=$t) {\n SendToRoom(\"Away.\", GetInRoom(me))\n [\n  \
               mppurge hare\n ]\n}\n",
-        ..PLAIN
-    },
-    // Ends the one who nods.
-    Actor {
-        number: 546,
-        name: "usher",
-        new: ">command_prog(nod, who=$n) {\n SendToRoom(\"Out.\", GetInRoom(who))\n [\n  mppurge pal\n ]\n return \
-              0\n}\n",
         ..PLAIN
     },
     // It kills whoever hits it, and has no program.
@@ -322,6 +314,9 @@ fn ends_with(received: &[u8], text: &str) -> bool {
 
 /// A skill can fail: nobody is better at any than 90 in 100.
 const TRIES: usize = 10;
+
+/// So many run at the same time, each with its share of the scenes.
+const SERVERS: usize = 4;
 
 fn until_she_leaves(client: &mut Client, command: &str) {
     for _ in 0..TRIES {
@@ -591,6 +586,7 @@ const SCENES: &[Scene] = &[
                     break;
                 }
             }
+            god.send(&format!("restore {GOD}")); // the spell stuns
             shown(god, &format!("goto {QUIET_ROOM}"));
             anna.enter_game();
             plays_on(god, anna, name);
@@ -744,15 +740,17 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "an order that ends who follows it",
         room: QUIET_ROOM,
-        actors: &["usher"],
+        actors: &[],
         play: |god, _, _, _, _| {
             for _ in 0..3 {
                 shown(god, &format!("load mob {}", number_of("pal")));
                 shown(god, &format!("force pal follow {GOD}"));
             }
-            shown(god, "order followers nod");
+            // The last to come is the first to follow, and the first pal whom each of them sees.
+            shown(god, "order followers mppurge pal");
+            shown(god, "look");
         },
-        heard: &[("Out.", 3)],
+        heard: &[("A pal starts following you.", 3), ("pal is here", 0)],
         leaves: false,
     },
     Scene {
@@ -857,12 +855,28 @@ fn mount(client: &mut Client) {
 /// back, and nobody is taken out twice.
 #[test]
 fn programs_take_people_out_of_a_running_server() {
+    let only = std::env::var("GONE_SCENES").unwrap_or_default();
+    let scenes: Vec<&Scene> = SCENES.iter().filter(|s| s.name.contains(&only)).collect();
+    let share = scenes.len().div_ceil(SERVERS);
+    let problems: Vec<String> = std::thread::scope(|scope| {
+        let played: Vec<_> = scenes
+            .chunks(share)
+            .map(|scenes| scope.spawn(|| play(scenes)))
+            .collect();
+        let ended = played.into_iter().map(|played| played.join());
+        ended.flat_map(|problems| problems.unwrap()).collect()
+    });
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Play them one after the other on a server of their own, and say what went wrong.
+fn play(scenes: &[&Scene]) -> Vec<String> {
     let world = stage();
     person(&world, GOD, |save| {
         save.trust = 9;
         save.god_info = [1, -1];
     });
-    let names: Vec<[String; 2]> = (0..SCENES.len())
+    let names: Vec<[String; 2]> = (0..scenes.len())
         .map(|scene| {
             let letter = char::from(b'a' + scene as u8);
             ["anna", "bella"].map(|name| format!("{name}{letter}"))
@@ -879,11 +893,7 @@ fn programs_take_people_out_of_a_running_server() {
     };
     let (mut server, mut god) = start();
     let mut problems = Vec::new();
-    let only = std::env::var("GONE_SCENES").unwrap_or_default();
-    for (scene, [anna, bella]) in SCENES.iter().zip(&names) {
-        if !scene.name.contains(&only) {
-            continue;
-        }
+    for (scene, [anna, bella]) in scenes.iter().zip(&names) {
         shown(&mut god, &format!("goto {}", scene.room));
         for actor in scene.actors {
             shown(&mut god, &format!("load mob {}", number_of(actor)));
@@ -958,6 +968,6 @@ fn programs_take_people_out_of_a_running_server() {
         shown(&mut god, "purge");
     }
     server.stop();
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
     world.delete();
+    problems
 }
