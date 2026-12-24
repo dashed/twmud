@@ -11,6 +11,7 @@ pub mod effects;
 pub mod pulse;
 pub mod random;
 pub mod save;
+pub mod sight;
 pub mod session;
 pub mod skills;
 pub mod slot;
