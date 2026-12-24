@@ -167,7 +167,7 @@ fn close(room: &str) -> String {
 }
 
 /// A monster that lasts: many hit points, and blows that hardly hurt.
-fn toughen(monster: &str) -> String {
+pub fn toughen(monster: &str) -> String {
     let mut lines: Vec<String> = monster.lines().map(str::to_owned).collect();
     lines[1] = "dummy~".into();
     let flags = lines.iter().position(|l| l.contains(" A ")).unwrap();

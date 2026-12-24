@@ -1,0 +1,1036 @@
+/* A fight in the C++ server, without the rest of the game: this program has the server's own
+ * fight.c, and is linked with its other objects (compile::driver). All random numbers and all that
+ * is told to somebody, whoever in the server asks for it, come through here, in the order in which
+ * they come. What fight.c calls in parts of the server that are not about fighting is replaced by
+ * functions that say so and answer what they were told to: fleeing, programs, special procedures,
+ * spells, riding, hatred, wear of items, saving.
+ *
+ * ---- What one round draws ----
+ *
+ * perform_violence goes through combat_list, the one who began last first. Whoever begins to fight
+ * in a round is put before all, and strikes in the next one. For each:
+ *
+ *   in a peaceful room, or against themselves: they stop, without a draw
+ *   who holds somebody (`binding`) does not strike, and draws nothing
+ *   who is held: NewSkillSave, and if it fails dice(3, level) of damage, as below from (D)
+ *   everybody else:
+ *     a monster hates whom it fights: number(1,40), unless it does already. What comes of the draw
+ *       changes nothing
+ *     attacks (get_attack_count), for players only: with SKILL_LIMB number(1,101), at level 50 and
+ *       100 of a shifter once more each; then eleven number(1,101), one for each SKILL_MELEE,
+ *       whether they know it or not, unless they have another shape
+ *     each attack is a blow (B). After it, for who fights with two weapons and still has an
+ *       opponent, number(1,100), and maybe another blow
+ *     then a special procedure, programs of the monster, and those of items
+ *
+ * (B) A blow, root_hit:
+ *     RideCheck of who strikes from a mount, or of who sits on who strikes
+ *     HitOrMiss, each only if it applies, and the first that says so ends it:
+ *       paralysed, webbed, or not on their feet: it hits, without a draw
+ *       AFF_ILLUSION: number(1, level/10), number(1,5): equal is a miss
+ *       a shield and the skill: number(1, level/20), number(1,5): equal is a miss
+ *       who has skills or AFF_DODGE: percent(), of the other generator
+ *       who strikes is blind and has learned to fight so: number(1,101)
+ *       number(1,100) below the chance is a hit
+ *     a hit: the dice of the weapon, or of the bare hands. number(1, n) with n below 1 is no draw if
+ *       n is 0
+ * (D) damage:
+ *     tired: number(1,2) for the text; nearly dead: number(1,2) for the text
+ *     DamageStuff, which draws for the items; the life saver; RideCheck of who is struck
+ *     number(1,60): 55 is double, 50 half as much again
+ *     in the same room nine times number(1,5), for the shields of fire, electricity, cold, poison,
+ *       energy, acid, vampires, mana and movement, whether there is one or not. One that acts draws
+ *       dice(level, 3), for movement dice(level, 1); and poison number(1,10) after it
+ *     the text: number(0,3) for a miss with a weapon, dice(1, texts) for a spell
+ *     badly hurt: number(1,2) for a text, and then they may flee
+ *     RideCheck of who is struck
+ *     who dies: see below
+ *     a hit that did not kill: number(1,10), and below 3 the spells of the weapon
+ *
+ * A death, in DamageEpilog and die:
+ *     a player: number(0,13) for what a monster brags, then the announcement: number(0,11), or
+ *       number(0,2) in the arena
+ *     programs. A monster cries as mprog_death_trigger ends, and again below
+ *     number(0,18) for the slot of each of at most two items that a player takes from a player
+ *     number(1,20): 19 and 20 are for a piece of the body, number(0,20)
+ *     the cry: number(0,13), 5 leaves a head; then number(0,13) for each open exit, north first
+ *     the corpse
+ *
+ * ---- Requests ----
+ *
+ * A request on each line, with numbers. Rooms, characters and items count from 0.
+ *
+ *   new                     start again, with nothing there
+ *   room FLAGS SECTOR       exits: exit ROOM DIRECTION TO INFO
+ *   character ROOM          a player, standing, a warrior of level 1. They come before those who are there
+ *   be C WHAT VALUE         as be() has it
+ *   effect C SPELL          affected by it
+ *   item TYPE V0 V1 V2 V3 EXTRA RENT WEIGHT        then carry I C, wear I C SLOT, fall I ROOM
+ *   apply I LOCATION MODIFIER
+ *   follow C LEADER, mount C MOUNT, hold C OTHER. Who fights and who charges comes only of what the
+ *                           server does: start and shot, below
+ *   choices N...            what the next draws choose: the number N % size of those from the
+ *                           lowest on. When there are none left, a generator of its own goes on
+ *   then N gone C           what comes of the event number N, from 0: a program may end somebody,
+ *   then N go C ROOM        or move them
+ *   blow C OTHER TYPE       hit
+ *   damage C OTHER N TYPE   damage
+ *   shot C OTHER I DIRECTION RANGE   range_hit, with an item that nobody has
+ *   round                   perform_violence
+ *   stop C                  stop_fighting
+ *   start C OTHER           set_fighting
+ *   die C                   die
+ *   leave C                 extract_char
+ *   pick C HOW              FindVictim, FindMetaVictim, FindAnAttacker
+ *   see                     nothing
+ *
+ * From `blow` on they answer with a line of JSON: everything that happened, and all that is so. */
+
+#define main server_main
+#include "main.c"
+#undef main
+
+#include "act.h"
+#include "constants.h"
+#include "find.h"
+#include "handler.h"
+#include "interpreter.h"
+#include "mobprog2.h"
+#include "multiclass.h"
+#include "opinion.h"
+#include "proto.h"
+#include "race.h"
+#include "scrap.h"
+#include "spell_util.h"
+#include "spells.h"
+#include "spelltab.h"
+#include "statistic.h"
+#include "track.h"
+#include "util_str.h"
+#include "utility.h"
+
+/* ---- Files of the server of which some functions are replaced for all of it ---- */
+
+/* db.h and spells.h define these each time that they are included. */
+#define ban_list_element ban_list_element_for_telling
+#define special_affect_type special_affect_type_for_telling
+#define specialaffects specialaffects_for_telling
+#define act comm_act
+#define send_to_char comm_send_to_char
+#define send_to_char_formatted comm_send_to_char_formatted
+#define send_to_room comm_send_to_room
+#define send_to_room_formatted comm_send_to_room_formatted
+void act(const char *, int, struct char_data *, struct obj_data *, const act_other &, int);
+void send_to_char(const char *, struct char_data *);
+void send_to_char_formatted(const char *, struct char_data *);
+void send_to_room(const char *, int);
+void send_to_room_formatted(const char *, int);
+/* inet.h declares these otherwise than the C library, whose header main.c has. */
+#define inet_addr comm_inet_addr
+#define inet_network comm_inet_network
+#define inet_makeaddr comm_inet_makeaddr
+#define inet_lnaof comm_inet_lnaof
+#define inet_netof comm_inet_netof
+#include "comm.c"
+#undef inet_addr
+#undef inet_network
+#undef inet_makeaddr
+#undef inet_lnaof
+#undef inet_netof
+#undef act
+#undef send_to_char
+#undef send_to_char_formatted
+#undef send_to_room
+#undef send_to_room_formatted
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+
+#define number library_number
+#define dice library_dice
+#include "util_num.c"
+#undef number
+#undef dice
+
+#define number_range second_number_range
+#define number_percent second_number_percent
+#include "xrand.c"
+#undef number_range
+#undef number_percent
+
+extern struct room_data *room_db[];
+extern struct index_data *mob_index, *obj_index;
+extern int top_of_mobt, top_of_objt;
+extern struct zone_data *zone_table;
+extern array_t character_list, object_list;
+extern struct char_data *combat_list, *charging_list, *combat_next_dude, *charging_next_dude;
+
+enum { MOST = 4096, FIRST_ROOM = 3001 };
+
+static int rooms, characters, items, events, effects;
+static struct char_data *who[MOST];
+static struct obj_data *what[MOST];
+static struct { int after; bool gone; int who; long room; } effect[MOST];
+/* What somebody is told to do, or has done to them. */
+static struct {
+    long rides, saves, flees, hates, clear, sees, special, dies, survives, wears;
+} fate[MOST];
+
+/* -1 is none. */
+static int character(const struct char_data *ch)
+{
+    for (int i = 0; i < characters; i++)
+        if (ch && who[i] == ch) return i;
+    return -1;
+}
+
+/* An item that the server made itself gets the next number when it is first seen. */
+static int item(struct obj_data *obj)
+{
+    if (!obj) return -1;
+    for (int i = 0; i < items; i++)
+        if (what[i] == obj) return i;
+    if (items == MOST) exit(3);
+    what[items] = obj;
+    return items++;
+}
+
+static int room(long number) { return number < FIRST_ROOM ? -1 : number - FIRST_ROOM; }
+
+static void put_text(const char *text)
+{
+    putchar('"');
+    for (; text && *text; text++) printf("%02x", (unsigned char)*text);
+    putchar('"');
+}
+
+/* ---- What happens ---- */
+
+static void leave_the_world(struct char_data *ch)
+{
+    int n = character(ch);
+    if (n < 0) return;
+    /* What becomes of a connection is not asked here. */
+    ch->desc = 0;
+    extract_char(ch);
+    who[n] = 0;
+}
+
+/* An event is a list: its name, and what it is about. What comes of it is done when it is told. */
+static void event(const char *name) { printf(events ? ",[\"%s\"" : "[\"%s\"", name); }
+
+static void done(void)
+{
+    putchar(']');
+    int now = events++;
+    for (int i = 0; i < effects; i++) {
+        struct char_data *ch = who[effect[i].who];
+        if (effect[i].after != now || !ch) continue;
+        if (effect[i].gone) leave_the_world(ch);
+        else {
+            if (ch->in_room != NOWHERE) char_from_room(ch);
+            char_to_room(ch, FIRST_ROOM + effect[i].room);
+        }
+    }
+}
+
+static void about(const char *name, struct char_data *ch)
+{
+    event(name);
+    printf(",%d", character(ch));
+    done();
+}
+
+static void about_two(const char *name, struct char_data *ch, struct char_data *other)
+{
+    event(name);
+    printf(",%d,%d", character(ch), character(other));
+    done();
+}
+
+static void about_number(const char *name, struct char_data *ch, long number)
+{
+    event(name);
+    printf(",%d,%ld", character(ch), number);
+    done();
+}
+
+/* ---- Random numbers ---- */
+
+static unsigned choice[MOST];
+static int choices, chosen;
+static unsigned more;
+
+/* One of `size` numbers from 0 on. */
+static unsigned choose(unsigned size)
+{
+    if (chosen < choices) return choice[chosen++] % size;
+    more = more * 1103515245u + 12345u;
+    return (more >> 8) % size;
+}
+
+static int drew(const char *how, int a, int b, int result)
+{
+    event(how);
+    printf(",%d,%d,%d", a, b, result);
+    done();
+    return result;
+}
+
+/* As the server's own: with `to` below `from` it counts up from `from`, and with `to` one below
+ * there is no draw. */
+int number(int from, int to)
+{
+    int span = to - from + 1;
+    if (!span) return from;
+    return drew("number", from, to, from + (int)choose(span < 0 ? -span : span));
+}
+
+int dice(int count, int sides)
+{
+    if (sides <= 0 || count <= 0) return library_dice(count, sides);
+    return drew("dice", count, sides, count + (int)choose(count * (sides - 1) + 1));
+}
+
+int number_range(int from, int to)
+{
+    if (to <= from) return from;
+    return drew("range", from, to, from + (int)choose(to - from + 1));
+}
+
+int number_percent(void) { return drew("percent", 1, 100, 1 + (int)choose(100)); }
+
+/* ---- What somebody reads ---- */
+
+/* The rest of the server says things too, such as that somebody stops following. Their words are
+ * for the part that they belong to. */
+static bool silent;
+
+void act(const char *text, int hide, struct char_data *ch, struct obj_data *obj,
+         const act_other &other, int to)
+{
+    if (silent || !text || !*text) return;
+    event("act");
+    printf(",");
+    put_text(text);
+    printf(",%s,%d,%d,%d,%d", hide ? "true" : "false", character(ch), item(obj),
+           character(other.who), to);
+    done();
+}
+
+static void told(const char *how, int n, const char *text)
+{
+    if (silent || !text) return;
+    event(how);
+    printf(",%d,", n);
+    put_text(text);
+    done();
+}
+
+void send_to_char(const char *text, struct char_data *ch) { told("tell", character(ch), text); }
+void send_to_char_formatted(const char *text, struct char_data *ch)
+{
+    told("tell_colored", character(ch), text);
+}
+void send_to_room(const char *text, int number) { told("tell_room", room(number), text); }
+void send_to_room_formatted(const char *text, int number)
+{
+    told("tell_room_colored", room(number), text);
+}
+
+/* ---- What other parts of the server would do ---- */
+
+static struct descriptor_data ear;     /* somebody far away, who reads what everybody does */
+static struct char_data listener;
+
+static void told_brag(struct char_data *ch, struct char_data *vict)
+{
+    char text[MAX_STRING_LENGTH];
+    brag(ch, vict);
+    if (get_from_q(&ear.output, text, sizeof text)) told("tell_all", -1, text);
+}
+
+static int asked_ride(struct char_data *ch, int modifier)
+{
+    int n = character(ch);
+    about_number("ride", ch, modifier);
+    return n < 0 ? 0 : fate[n].rides;
+}
+
+static void told_fall(struct char_data *ch, struct char_data *mount) { about_two("fall", ch, mount); }
+
+static void told_wear(struct char_data *ch, int type, int dam)
+{
+    event("wear");
+    printf(",%d,%d,%d", character(ch), type, dam);
+    done();
+}
+
+static void told_scrap(struct char_data *ch, struct obj_data *obj, int)
+{
+    int n = item(obj);
+    event("scrap");
+    printf(",%d,%d", character(ch), n);
+    done();
+    what[n] = 0;
+    extract_obj(obj);
+}
+
+static void told_poison(ubyte level, struct char_data *ch, struct char_data *victim)
+{
+    event("poison");
+    printf(",%d,%d,%d", level, character(ch), character(victim));
+    done();
+}
+
+static int asked_save(struct char_data *by, struct char_data *ch, int skill, int modifier, long)
+{
+    int n = character(ch);
+    event("save");
+    printf(",%d,%d,%d,%d", character(by), n, skill, modifier);
+    done();
+    return n < 0 ? 0 : fate[n].saves;
+}
+
+static void told_flee(struct char_data *ch, char *, int) { about("flee", ch); }
+static void told_look(struct char_data *ch, char *, int) { about("look", ch); }
+static void told_move(struct char_data *ch, char *, int cmd) { about_number("move", ch, cmd); }
+static void told_get(struct char_data *ch, char *text, int) { told("get", character(ch), text); }
+static void told_hunt(struct char_data *ch, struct char_data *v) { about_two("hunt", ch, v); }
+static void told_stand(struct char_data *ch) { about("stand", ch); }
+static void told_save(struct char_data *ch, int, int) { about("saved", ch); }
+
+static int asked_clear(struct char_data *ch, long, int dir)
+{
+    int n = character(ch);
+    about_number("clear", ch, dir);
+    return n < 0 ? 0 : fate[n].clear;
+}
+
+static int asked_sight(struct char_data *ch, struct char_data *other, int *range, int *dir)
+{
+    int n = character(ch);
+    about_two("sight", ch, other);
+    *range = *dir = 0;
+    return n < 0 ? -1 : fate[n].sees - 1;
+}
+
+/* Whom somebody hates is not for a fight to know. */
+static void told_hatred(struct char_data *ch, struct char_data *v) { about_two("hatred", ch, v); }
+static int told_hated(struct char_data *ch, struct char_data *v) { about_two("hates", ch, v); return 1; }
+static int asked_hates(struct char_data *, struct char_data *) { return 0; }
+static void told_forgets(struct char_data *ch) { about("forgets", ch); }
+static void told_calm(struct char_data *) {}
+static struct char_data *asked_hatee(struct char_data *ch)
+{
+    int n = character(ch);
+    about("whom", ch);
+    return n < 0 || !fate[n].hates ? 0 : who[fate[n].hates - 1];
+}
+
+static void told_follow(struct char_data *ch)
+{
+    int leader = character(ch->master);
+    silent = true;
+    stop_follower(ch);
+    silent = false;
+    event("unfollow");
+    printf(",%d,%d", character(ch), leader);
+    done();
+}
+
+static void told_experience(struct char_data *ch, int gain) { about_number("experience", ch, gain); }
+
+static void told_kill2(struct char_data *ch, struct char_data *v) { about_two("kill2", ch, v); }
+static void told_death1(struct char_data *ch, struct char_data *k) { about_two("death1", ch, k); }
+static void told_death2(struct char_data *ch, struct char_data *k) { about_two("death2", ch, k); }
+static void told_health(struct char_data *ch, struct char_data *v) { about_two("health", ch, v); }
+static void told_fight1(struct char_data *ch, struct char_data *v) { about_two("fight1", ch, v); }
+static void told_fight2(struct char_data *ch, struct char_data *v) { about_two("fight2", ch, v); }
+static void told_items(struct char_data *ch, struct char_data *v) { about_two("items", ch, v); }
+
+static int asked_zone_death(struct char_data *ch)
+{
+    int n = character(ch);
+    about("zone_death", ch);
+    return n < 0 ? 0 : fate[n].dies;
+}
+
+static int asked_arena(struct char_data *ch)
+{
+    int n = character(ch);
+    about("arena", ch);
+    return n < 0 ? 0 : fate[n].survives;
+}
+
+static int told_special(void *, struct char_data *ch, int, char *, int)
+{
+    about("special", ch);
+    return 0;
+}
+
+static void told_spell(ubyte level, struct char_data *ch, char *, int, struct char_data *v,
+                       struct obj_data *)
+{
+    event("spell");
+    printf(",%d,%d,%d", level, character(ch), character(v));
+    done();
+}
+
+static struct spell_info *asked_spell(int number)
+{
+    static struct spell_info spell;
+    if (number <= 0) return 0;
+    spell.spell_pointer = told_spell;
+    return &spell;
+}
+
+static struct obj_data *told_make(int number, int, int = 0)
+{
+    struct obj_data *obj = create_object();
+    obj->item_number = NOTHING;
+    obj->in_room = NOWHERE;
+    event("make");
+    printf(",%d,%d", number, item(obj));
+    done();
+    return obj;
+}
+
+static event_t *told_timer(event_t *event_, long, event_func, char *)
+{
+    struct obj_data *obj = ((object_event *)event_)->object;
+    event("timer");
+    printf(",%d", item(obj));
+    done();
+    return event_;
+}
+
+static int told_rent(struct char_data *ch, struct obj_cost *, int, int)
+{
+    about("rent", ch);
+    return 1;
+}
+
+static int told_corpse(struct obj_data *obj, long at)
+{
+    event("corpse_saved");
+    printf(",%d,%d", item(obj), room(at));
+    done();
+    return 1;
+}
+
+static void told_dead(struct char_data *ch)
+{
+    about("dead", ch);
+    leave_the_world(ch);
+}
+
+static void told_file(const char *text, const char *) { told("log_kill", -1, text); }
+static void told_ring(const char *, ...) {}
+
+/* ---- The file itself ---- */
+
+#define brag told_brag
+#define RideCheck asked_ride
+#define FallOffMount told_fall
+#define DamageStuff told_wear
+#define MakeScrap told_scrap
+#define poison_effect told_poison
+#define NewSkillSave asked_save
+#define do_flee told_flee
+#define do_look told_look
+#define do_move told_move
+#define do_get told_get
+#define SetHunting told_hunt
+#define StandUp told_stand
+#define SaveChar told_save
+#define clearpath asked_clear
+#define can_see_linear asked_sight
+#define DevelopHatred told_hatred
+#define AddHated told_hated
+#define RemHated told_hated
+#define Hates asked_hates
+#define DeleteHatreds told_forgets
+#define DeleteFears told_calm
+#define FindAHatee asked_hatee
+#define stop_follower told_follow
+#define gain_exp told_experience
+#define mprog_kill_trigger2 told_kill2
+#define mprog_death_trigger told_death1
+#define mprog_death_trigger2 told_death2
+#define mprog_health_trigger told_health
+#define mprog_fight_trigger told_fight1
+#define mprog_fight_trigger2 told_fight2
+#define oprog_fight_trigger told_items
+#define zprog_death_trigger asked_zone_death
+#define zprog_arena_trigger asked_arena
+#define spell_by_number asked_spell
+#define make_object told_make
+#define event_queue_pulse told_timer
+#define OfferChar told_rent
+#define savecorpse told_corpse
+#define extract_dead_char told_dead
+#define file_log told_file
+#define ring_log told_ring
+#define ban_list_element ban_list_element_for_fighting
+#define special_affect_type special_affect_type_for_fighting
+#define specialaffects specialaffects_for_fighting
+#define attack_hit_type attack_hit_type_for_fighting
+#include "fight.c"
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#undef stop_follower
+#undef make_object
+#undef brag
+
+/* ---- What there is ---- */
+
+static void put_people(const char *name, struct char_data *first, struct char_data *char_data::*next)
+{
+    /* A list that leads back into itself is a fault, and must not go on for ever. */
+    int length = 0;
+    printf("\"%s\":[", name);
+    for (struct char_data *ch = first; ch && length < MOST; ch = ch->*next)
+        printf(length++ ? ",%d" : "%d", character(ch));
+    printf("]");
+}
+
+static void put_items(const char *name, struct obj_data *first)
+{
+    int length = 0;
+    printf("\"%s\":[", name);
+    for (struct obj_data *obj = first; obj; obj = obj->next_content)
+        printf(length++ ? ",%d" : "%d", item(obj));
+    printf("]");
+}
+
+static void everything(void)
+{
+    put_people("combat", combat_list, &char_data::next_fighting);
+    putchar(',');
+    put_people("charging", charging_list, &char_data::next_charging);
+    printf(",\"rooms\":[");
+    for (int r = 0; r < rooms; r++) {
+        struct room_data *rp = room_db[FIRST_ROOM + r];
+        printf(r ? ",{" : "{");
+        put_people("people", rp->people, &char_data::next_in_room);
+        putchar(',');
+        put_items("items", rp->contents);
+        putchar('}');
+    }
+    printf("],\"characters\":[");
+    for (int c = 0; c < characters; c++) {
+        struct char_data *ch = who[c];
+        if (c) putchar(',');
+        if (!ch) {
+            printf("null");
+            continue;
+        }
+        printf("{\"room\":%d,\"fights\":%d,\"attackers\":%d,\"holds\":%d,\"held_by\":%d,"
+               "\"charges\":%d,\"leader\":%d,\"mount\":%d,\"rider\":%d,", room(ch->in_room),
+               character(ch->specials.fighting), ch->attackers, character(ch->specials.binding),
+               character(ch->specials.binded_by), character(ch->specials.charging),
+               character(ch->master), character(MOUNTED(ch)), character(RIDDEN(ch)));
+        printf("\"position\":%d,\"hit\":%d,\"mana\":%d,\"move\":%d,\"gold\":%d,\"bank\":%d,"
+               "\"experience\":%lld,\"alignment\":%d,\"body\":%lu,\"flags\":%lu,"
+               "\"affected\":[%lu,%lu],\"bonus\":%d,\"delay\":%d,\"kills\":[%d,%d,%d],"
+               "\"back\":[%d,%d,%d,%ld],\"conditions\":[%d,%d,%d],\"spells\":[", GET_POS(ch),
+               GET_HIT(ch), GET_MANA(ch), GET_MOVE(ch), GET_GOLD(ch), GET_BANK(ch),
+               (long long)GET_EXP(ch), GET_ALIGNMENT(ch), ch->specials.mob_act, ch->specials.flags,
+               AFF_FLAGS(ch), AFF2_FLAGS(ch), ch->specials.bonus_attks, ch->fight_delay,
+               ch->player.pkillinfo.count, ch->player.pkillinfo.killed,
+               (int)ch->player.pkillinfo.status, ch->res_info.valid, ch->res_info.clss,
+               ch->res_info.level, ch->res_info.exp, GET_COND(ch, 0), GET_COND(ch, 1),
+               GET_COND(ch, 2));
+        int length = 0;
+        for (struct affected_type *af = ch->affected; af; af = af->next)
+            printf(length++ ? ",%d" : "%d", af->type);
+        printf("],\"worn\":[");
+        for (int i = 0; i < MAX_WEAR; i++)
+            printf(i ? ",%d" : "%d", item(ch->equipment[i]));
+        printf("],");
+        put_items("carried", ch->carrying);
+        putchar('}');
+    }
+    /* The list gets longer while it is told: what is in a corpse is first seen here. */
+    printf("],\"items\":[");
+    for (int i = 0; i < items; i++) {
+        struct obj_data *obj = what[i];
+        if (i) putchar(',');
+        if (!obj) {
+            printf("null");
+            continue;
+        }
+        printf("{\"type\":%d,\"values\":[%d,%d,%d,%d],\"wear\":%ld,\"extra\":%ld,\"weight\":%d,"
+               "\"rent\":%d,\"timer\":%d,\"room\":%d,\"by\":%d,\"on\":%d,\"in\":%d,",
+               obj->obj_flags.type_flag, obj->obj_flags.value[0], obj->obj_flags.value[1],
+               obj->obj_flags.value[2], obj->obj_flags.value[3], (long)obj->obj_flags.wear_flags,
+               (long)obj->obj_flags.extra_flags, obj->obj_flags.weight,
+               obj->obj_flags.cost_per_day, obj->obj_flags.timer, room(obj->in_room),
+               character(obj->carried_by), character(obj->equipped_by), item(obj->in_obj));
+        printf("\"name\":");
+        put_text(ss_data(obj->name));
+        printf(",\"short\":");
+        put_text(ss_data(obj->short_description));
+        printf(",\"long\":");
+        put_text(ss_data(obj->description));
+        printf(",\"of\":");
+        put_text(ss_data(obj->char_name));
+        putchar(',');
+        put_items("items", obj->contains);
+        putchar('}');
+    }
+    printf("]}\n");
+}
+
+/* ---- The requests ---- */
+
+static bool has_more;
+
+static long next_number(void)
+{
+    char *word = strtok(0, " \n");
+    has_more = word != 0;
+    return word ? atol(word) : 0;
+}
+
+static long given(void)
+{
+    long n = next_number();
+    if (!has_more) {
+        fprintf(stderr, "a number is missing\n");
+        exit(2);
+    }
+    return n;
+}
+
+static struct char_data *somebody(void)
+{
+    long n = given();
+    if (n < 0 || n >= characters || !who[n]) {
+        fprintf(stderr, "nobody is number %ld\n", n);
+        exit(2);
+    }
+    return who[n];
+}
+
+static struct obj_data *something(void)
+{
+    long n = given();
+    if (n < 0 || n >= items || !what[n]) {
+        fprintf(stderr, "nothing is number %ld\n", n);
+        exit(2);
+    }
+    return what[n];
+}
+
+static void start_again(void)
+{
+    /* Nothing of the last time is given back. */
+    character_list.first = character_list.last = 0;
+    object_list.first = object_list.last = 0;
+    combat_list = charging_list = combat_next_dude = charging_next_dude = 0;
+    for (int r = 0; r < rooms; r++) room_db[FIRST_ROOM + r] = 0;
+    rooms = characters = items = effects = choices = chosen = 0;
+    more = 1;
+    memset(fate, 0, sizeof fate);
+    top_of_world = FIRST_ROOM + MOST;
+}
+
+static void new_room(void)
+{
+    static char name[MOST][32];
+    struct room_data *rp;
+    CREATE(rp, struct room_data, 1);
+    rp->number = FIRST_ROOM + rooms;
+    sprintf(name[rooms], "Room %d", rooms);
+    rp->name = name[rooms];
+    rp->room_flags = given();
+    rp->sector_type = given();
+    room_db[FIRST_ROOM + rooms++] = rp;
+}
+
+static void new_exit(void)
+{
+    struct room_direction_data *exit;
+    CREATE(exit, struct room_direction_data, 1);
+    struct room_data *rp = room_db[FIRST_ROOM + given()];
+    rp->dir_option[given()] = exit;
+    long to = given();
+    exit->to_room = to < 0 ? NOWHERE : FIRST_ROOM + to;
+    exit->exit_info = given();
+}
+
+static void new_character(void)
+{
+    struct char_data *ch;
+    char name[16];
+
+    CREATE(ch, struct char_data, 1);
+    clear_char(ch);
+    sprintf(name, "Body%d", characters);
+    ch->player.name = ss_make(name);
+    ch->player.short_descr = ss_make(name);
+    ch->nr = -1;
+    ch->abilities.str = ch->abilities.dex = ch->abilities.con = ch->abilities.intel = 12;
+    GET_RACE(ch) = RACE_HUMAN;
+    GET_HIT(ch) = ch->points.max_hit = 100;
+    GET_MOVE(ch) = ch->points.max_move = 100;
+    GET_MANA(ch) = ch->points.max_mana = 100;
+    array_insert(&character_list, ch);
+    who[characters++] = ch;
+    /* Whoever has no class at all is a fault of its own to the server. */
+    ch->player.clss = CLASS_WARRIOR;
+    GET_LEVEL(ch, WARRIOR_LEVEL_IND) = 1;
+    UpdateMaxLevel(ch);
+    UpdateMinLevel(ch);
+    char_to_room(ch, FIRST_ROOM + given());
+}
+
+static void new_item(void)
+{
+    struct obj_data *obj = create_object();
+    char name[16];
+    sprintf(name, "thing%d", items);
+    obj->name = ss_make(name);
+    obj->short_description = ss_make(name);
+    obj->item_number = NOTHING;
+    obj->in_room = NOWHERE;
+    obj->obj_flags.type_flag = given();
+    for (int i = 0; i < 4; i++) obj->obj_flags.value[i] = given();
+    obj->obj_flags.extra_flags = given();
+    obj->obj_flags.cost_per_day = given();
+    obj->obj_flags.weight = given();
+    array_insert(&object_list, obj);
+    item(obj);
+}
+
+static void learn(struct char_data *ch, int skill, long percent)
+{
+    if (!ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+    ch->skills[skill].learned = percent;
+}
+
+static void be(void)
+{
+    static struct descriptor_data line[MOST];
+    struct char_data *ch = somebody();
+    int n = character(ch);
+    char *of = strtok(0, " \n");
+    long value = given();
+
+    if (!strcmp(of, "body")) {                                         /* ACT_* */
+        ch->specials.mob_act = value;
+        if (ch->nr < 0) ch->nr = 0;                                    /* a monster is of a kind */
+    }
+    else if (!strcmp(of, "flags")) ch->specials.flags = value;         /* PLR_* */
+    else if (!strcmp(of, "affected")) AFF_FLAGS(ch) = value;           /* AFF_* */
+    else if (!strcmp(of, "affected2")) AFF2_FLAGS(ch) = value;         /* AFF2_* */
+    else if (!strcmp(of, "trust")) ch->player.trust = value;
+    else if (!strcmp(of, "race")) GET_RACE(ch) = value;
+    else if (!strcmp(of, "kind")) ch->nr = value;
+    else if (!strcmp(of, "position")) GET_POS(ch) = value;
+    else if (!strcmp(of, "hit")) GET_HIT(ch) = value;
+    else if (!strcmp(of, "max_hit")) ch->points.max_hit = value;
+    else if (!strcmp(of, "mana")) GET_MANA(ch) = value;
+    else if (!strcmp(of, "max_mana")) ch->points.max_mana = value;
+    else if (!strcmp(of, "move")) GET_MOVE(ch) = value;
+    else if (!strcmp(of, "max_move")) ch->points.max_move = value;
+    else if (!strcmp(of, "strength")) ch->abilities.str = value;
+    else if (!strcmp(of, "strength_add")) ch->abilities.str_add = value;
+    else if (!strcmp(of, "dexterity")) ch->abilities.dex = value;
+    else if (!strcmp(of, "wits")) ch->abilities.intel = value;
+    else if (!strcmp(of, "armor")) GET_AC(ch) = value;
+    else if (!strcmp(of, "to_hit")) GET_HITROLL(ch) = value;
+    else if (!strcmp(of, "to_damage")) GET_DAMROLL(ch) = value;
+    else if (!strcmp(of, "dice")) ch->specials.damnodice = value;
+    else if (!strcmp(of, "sides")) ch->specials.damsizedice = value;
+    else if (!strcmp(of, "attack")) ch->specials.attack_type = value;  /* TYPE_* */
+    else if (!strcmp(of, "attacks")) ch->mult_att = value;
+    else if (!strcmp(of, "bonus")) ch->specials.bonus_attks = value;
+    else if (!strcmp(of, "attackers")) ch->attackers = value;
+    else if (!strcmp(of, "alignment")) GET_ALIGNMENT(ch) = value;
+    else if (!strcmp(of, "experience")) GET_EXP(ch) = value;
+    else if (!strcmp(of, "gold")) GET_GOLD(ch) = value;
+    else if (!strcmp(of, "wimpy")) GET_WIMPY(ch) = value;
+    else if (!strcmp(of, "immune")) ch->M_immune = value;              /* IMM_* */
+    else if (!strcmp(of, "resists")) ch->immune = value;
+    else if (!strcmp(of, "suffers")) ch->susc = value;
+    else if (!strcmp(of, "delay")) ch->fight_delay = value;
+    else if (!strcmp(of, "home")) GET_HOME(ch) = value < 0 ? 1 : FIRST_ROOM + value;
+    else if (!strcmp(of, "class")) {                                   /* and level_N */
+        ch->player.clss = value;
+    } else if (!strncmp(of, "level_", 6)) {
+        GET_LEVEL(ch, atoi(of + 6)) = value;
+        UpdateMaxLevel(ch);
+        UpdateMinLevel(ch);
+    } else if (!strncmp(of, "skill_", 6)) learn(ch, atoi(of + 6), value);
+    else if (!strcmp(of, "connected")) {
+        ch->desc = value ? &line[n] : 0;
+        if (value) line[n].character = ch;
+    }
+    else if (!strcmp(of, "rides")) fate[n].rides = value;
+    else if (!strcmp(of, "saves")) fate[n].saves = value;
+    else if (!strcmp(of, "hates")) fate[n].hates = value;              /* C + 1 */
+    else if (!strcmp(of, "clear")) fate[n].clear = value;
+    else if (!strcmp(of, "sees")) fate[n].sees = value;
+    else if (!strcmp(of, "dies")) fate[n].dies = value;
+    else if (!strcmp(of, "survives")) fate[n].survives = value;
+    else {
+        fprintf(stderr, "nobody can be %s\n", of);
+        exit(2);
+    }
+}
+
+static void affect(struct char_data *ch, int spell)
+{
+    struct affected_type af;
+    memset(&af, 0, sizeof af);
+    af.type = spell;
+    af.duration = 10;
+    affect_to_char(ch, &af);
+}
+
+static void apply(struct obj_data *obj)
+{
+    for (int i = 0; i < MAX_OBJ_AFFECT; i++)
+        if (obj->affected[i].location == APPLY_NONE) {
+            obj->affected[i].location = given();
+            obj->affected[i].modifier = given();
+            return;
+        }
+    exit(2);
+}
+
+static bool sets(const char *kind)
+{
+    if (!strcmp(kind, "new")) start_again();
+    else if (!strcmp(kind, "room")) new_room();
+    else if (!strcmp(kind, "exit")) new_exit();
+    else if (!strcmp(kind, "character")) new_character();
+    else if (!strcmp(kind, "item")) new_item();
+    else if (!strcmp(kind, "be")) be();
+    else if (!strcmp(kind, "effect")) {
+        struct char_data *ch = somebody();
+        affect(ch, given());
+    } else if (!strcmp(kind, "apply")) apply(something());
+    else if (!strcmp(kind, "carry")) {
+        struct obj_data *obj = something();
+        obj_to_char(obj, somebody());
+    } else if (!strcmp(kind, "wear")) {
+        struct obj_data *obj = something();
+        struct char_data *ch = somebody();
+        /* Without equip_char, which is about who may wear what. */
+        int slot = given();
+        ch->equipment[slot] = obj;
+        obj->equipped_by = ch;
+        obj->eq_pos = slot;
+    } else if (!strcmp(kind, "fall")) {
+        struct obj_data *obj = something();
+        obj_to_room(obj, FIRST_ROOM + given());
+    } else if (!strcmp(kind, "follow")) {
+        struct char_data *ch = somebody();
+        silent = true;
+        add_follower(ch, somebody(), 1);
+        silent = false;
+    } else if (!strcmp(kind, "mount")) {
+        struct char_data *ch = somebody();
+        MOUNTED(ch) = somebody();
+        RIDDEN(MOUNTED(ch)) = ch;
+    } else if (!strcmp(kind, "hold")) {
+        struct char_data *ch = somebody();
+        ch->specials.binding = somebody();
+        ch->specials.binding->specials.binded_by = ch;
+    } else if (!strcmp(kind, "choices")) {
+        choices = chosen = 0;
+        for (long n = next_number(); has_more; n = next_number()) {
+            if (choices == MOST) exit(3);
+            choice[choices++] = n;
+        }
+    } else if (!strcmp(kind, "then")) {
+        effect[effects].after = given();
+        effect[effects].gone = !strcmp(strtok(0, " \n"), "gone");
+        effect[effects].who = given();
+        effect[effects].room = effect[effects].gone ? 0 : given();
+        effects++;
+    } else return false;
+    return true;
+}
+
+static bool plays(const char *kind)
+{
+    struct char_data *ch = 0, *other = 0;
+    struct obj_data *missile = 0;
+    long n = 0, type = 0, range = 0;
+    bool answers = false;
+
+    /* All that it takes is read before anything is written. */
+    if (!strcmp(kind, "blow")) { ch = somebody(); other = somebody(); type = given(); }
+    else if (!strcmp(kind, "damage")) {
+        ch = somebody(); other = somebody(); n = given(); type = given();
+    } else if (!strcmp(kind, "shot")) {
+        ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
+    } else if (!strcmp(kind, "start")) { ch = somebody(); other = somebody(); }
+    else if (!strcmp(kind, "pick")) { ch = somebody(); n = given(); }
+    else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")) ch = somebody();
+    else if (strcmp(kind, "round") && strcmp(kind, "see")) return false;
+
+    events = 0;
+    printf("{\"events\":[");
+    if (!strcmp(kind, "blow")) hit(ch, other, type);
+    else if (!strcmp(kind, "damage")) { answers = true; n = damage(ch, other, n, type); }
+    else if (!strcmp(kind, "shot")) range_hit(ch, other, missile, n, range);
+    else if (!strcmp(kind, "round")) perform_violence(0);
+    else if (!strcmp(kind, "start")) set_fighting(ch, other);
+    else if (!strcmp(kind, "stop")) stop_fighting(ch);
+    else if (!strcmp(kind, "die")) die(ch);
+    else if (!strcmp(kind, "leave")) leave_the_world(ch);
+    else if (!strcmp(kind, "pick")) {
+        answers = true;
+        n = character(n == 0 ? FindVictim(ch) : n == 1 ? FindMetaVictim(ch) : FindAnAttacker(ch));
+    }
+    printf("],\"answer\":%ld,", answers ? n : 0);
+    everything();
+    effects = 0;
+    return true;
+}
+
+int main(void)
+{
+    char *request = 0;
+    size_t size = 0;
+
+    list_init(&descriptor_list, 0);
+    array_init(&character_list, 1, 1);
+    array_init(&object_list, 1, 1);
+    CREATE(mob_index, struct index_data, 100);
+    CREATE(obj_index, struct index_data, 2);
+    top_of_mobt = 99;
+    top_of_objt = 1;
+    CREATE(zone_table, struct zone_data, 1);
+    zone_table[0].name = strdup("A zone");
+    for (int i = 0; i < 100; i++) {
+        mob_index[i].virt = i;
+        mob_index[i].func = told_special;
+    }
+    clear_char(&listener);
+    listener.player.name = listener.player.short_descr = ss_make("Listener");
+    listener.desc = &ear;
+    ear.character = &listener;
+    list_insert(&descriptor_list, &ear.link);
+    load_messages();
+    assign_max_race_attributes();
+
+    while (getline(&request, &size, stdin) > 0) {
+        char *kind = strtok(request, " \n");
+        if (!kind || !(sets(kind) || plays(kind))) {
+            fprintf(stderr, "no such request: %s\n", kind ? kind : "");
+            return 2;
+        }
+        if (rooms == MOST || characters == MOST || effects == MOST) return 3;
+        fflush(stdout);
+    }
+    return 0;
+}

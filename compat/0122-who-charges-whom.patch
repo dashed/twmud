@@ -1,0 +1,194 @@
+Whoever leaves the game leaves the list of those who charge.
+
+A monster that is shot at from another room charges the archer: it is put
+into charging_list, and perform_violence goes through that list in the
+next round. Nobody owned the list, and three things went wrong with it.
+
+Two arrows at the same monster before the next round, which takes two
+archers, put it into the list twice. Its next_charging then pointed to
+itself, and the round met it again after its `charging` was cleared: the
+assert there ended the server.
+
+extract_char took somebody who left out of all fights, but not out of this
+list, and left the pointer of whoever charged them. The next round used
+memory that was given back.
+
+And perform_violence went on with the head of the list after do_move and
+hit, in which the monster may have died or left. Then the head was the
+next one, who was taken for it, or nobody.
+
+Now only start_charging and stop_charging change the list and the field:
+somebody has one place in it, and charges the last one who shot. Whoever
+leaves is taken out from both sides, and after the step perform_violence
+asks whether the monster still charges before it goes on.
+
+diff --git a/src/fight.c b/src/fight.c
+index ce52d63..31b445f 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -627,10 +627,28 @@ void make_fun_body_pieces(struct char_data *ch, struct char_data *killer)
+ }
+ 
+ 
++/* Who is in charging_list has somebody in specials.charging, and nobody
++   else has: only these two change either. */
++
++/* ch charges victim in the next round, and nobody whom they meant to
++   charge before. */
++static void start_charging(struct char_data *ch, struct char_data *victim,
++			   int dir)
++{
++  if (!ch->specials.charging) {
++    ch->next_charging = charging_list;
++    charging_list = ch;
++  }
++  ch->specials.charging = victim;
++  ch->charge_dir = dir;
++}
++
+ void stop_charging(struct char_data *ch)
+ {
+   struct char_data **tmp;
+ 
++  ch->specials.charging = 0;
++
+   if (ch == charging_next_dude)
+     charging_next_dude = ch->next_charging;
+ 
+@@ -645,6 +663,17 @@ void stop_charging(struct char_data *ch)
+   ch->next_charging = 0;
+ }
+ 
++/* Asks the list, as ch may be gone. */
++static bool is_charging(struct char_data *ch)
++{
++  struct char_data *k;
++
++  for (k = charging_list; k; k = k->next_charging)
++    if (k == ch)
++      return TRUE;
++  return FALSE;
++}
++
+ int corpse_timer(object_event* event, long now)
+ {
+     struct obj_data* j = event->object;
+@@ -3105,15 +3134,7 @@ void range_hit(struct char_data *ch, struct char_data *targ,
+          StandUp(targ);
+          act("$n roars angrily and charges!",TRUE,targ,0,0,TO_ROOM);
+ 
+-         targ->specials.charging = ch;
+-         if (!ch || !targ->specials.charging) {
+-            sprintf(buf, "Problem with range_hit() -- not setting target's charging:  %s\n\r", GET_NAME(targ));
+-	    log_msg(buf);
+-         }
+-         targ->charge_dir = cdir;
+-
+-	 targ->next_charging = charging_list;
+-	 charging_list = targ;
++         start_charging(targ, ch, cdir);
+        }
+      }
+      return;
+@@ -3137,11 +3158,7 @@ dam=dice(missile->obj_flags.value[1],GetMaxLevel(ch));
+            GET_POS(targ)<POSITION_MOUNTED && !targ->specials.fighting) {
+          StandUp(targ);
+          act("$n roars angrily and charges!",TRUE,targ,0,0,TO_ROOM);
+-         targ->specials.charging = ch;
+-         targ->charge_dir = cdir;
+-
+-	 targ->next_charging = charging_list;
+-	 charging_list = targ;
++         start_charging(targ, ch, cdir);
+        }
+      }
+    } else {
+@@ -3623,31 +3640,32 @@ void perform_violence(int pulse)
+     }
+ 
+     STATE0("perform_violence - check charging");
+-    for (; charging_list; charging_list=charging_next_dude)
++    for (ch = charging_list; ch; ch = charging_next_dude)
+     {
+-        STATE1("perform_violence - charging: %s", GET_NAME(charging_list));
+-	charging_next_dude = charging_list->next_charging;
+-	assert(charging_list->specials.charging);
++	struct char_data *vict;
++
++        STATE1("perform_violence - charging: %s", GET_NAME(ch));
++	charging_next_dude = ch->next_charging;
++
++	if (clearpath(ch, ch->in_room, ch->charge_dir))
++	    do_move(ch,"\0",ch->charge_dir+1);
+ 
+-	if (charging_list->specials.charging)
++	/* On the way they may have died or left, or the other one has. */
++	if (!is_charging(ch))
++	    continue;
++	vict = ch->specials.charging;
++	stop_charging(ch);
++
++	if (ch->in_room == vict->in_room)
+ 	{
+-	    STATE1("perform_violence - charging2: %s", GET_NAME(charging_list));
+-	    if (clearpath(charging_list, charging_list->in_room, charging_list->charge_dir))
+-		do_move(charging_list,"\0",charging_list->charge_dir+1);
+-	    if (charging_list->in_room == (charging_list->specials.charging)->in_room)
+-	    {
+-	        STATE1("perform_violence - charging3: %s", GET_NAME(charging_list));
+-		act("$n sees $N, and attacks!",
+-		    TRUE,charging_list,0,charging_list->specials.charging,TO_NOTVICT);
+-		act("$n sees you, and attacks!",
+-		    TRUE,charging_list,0,charging_list->specials.charging,TO_VICT);
+-		hit(charging_list,charging_list->specials.charging,TYPE_UNDEFINED);
+-	    } else {
+-		act("$n growls and starts searching for $N.",
+-		    TRUE,charging_list,0,charging_list->specials.charging,TO_ROOM);
+-		SetHunting(charging_list, charging_list->specials.charging);
+-	    }
+-	    charging_list->specials.charging=NULL;
++	    STATE1("perform_violence - charging3: %s", GET_NAME(ch));
++	    act("$n sees $N, and attacks!", TRUE,ch,0,vict,TO_NOTVICT);
++	    act("$n sees you, and attacks!", TRUE,ch,0,vict,TO_VICT);
++	    hit(ch,vict,TYPE_UNDEFINED);
++	} else {
++	    act("$n growls and starts searching for $N.",
++		TRUE,ch,0,vict,TO_ROOM);
++	    SetHunting(ch, vict);
+ 	}
+     }
+     STATE0("perform_violence - done");
+diff --git a/src/fight.h b/src/fight.h
+index dd25f55..50f39b0 100755
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -18,6 +18,7 @@ void raw_kill(struct char_data* ch);
+ int damage(struct char_data* ch, struct char_data* vict,
+ 	   int dam, int attacktype);
+ void stop_fighting(struct char_data* ch);
++void stop_charging(struct char_data* ch);
+ void set_fighting(struct char_data* ch, struct char_data* opp);
+ void shoot(struct char_data* ch, struct char_data* victim);
+ void update_pos(struct char_data* vict);
+diff --git a/src/handler.c b/src/handler.c
+index 7734a4b..5d1fa96 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -945,6 +945,7 @@ void extract_char(struct char_data *ch)
+ 	count_objects = TRUE;
+     
+     stop_fighting(ch);
++    stop_charging(ch);
+   
+     if (MOUNTED(ch))
+ 	Dismount(ch, MOUNTED(ch), POSITION_STANDING);    
+@@ -962,6 +963,9 @@ void extract_char(struct char_data *ch)
+ 	if(k->specials.fighting == ch)
+ 	    stop_fighting(k);
+ 
++	if(k->specials.charging == ch)
++	    stop_charging(k);
++
+ 	if(k->specials.binding == ch)
+ 	    k->specials.binding = 0;
+ 

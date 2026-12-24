@@ -14,6 +14,7 @@ mod auction;
 mod bodies;
 mod calendar;
 mod character;
+mod combat;
 mod commands;
 mod compare;
 mod effects;
