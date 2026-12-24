@@ -14,7 +14,7 @@ use crate::random::Random;
 use crate::save::record::{Character as Saved, Conditions as SavedConditions, Skill};
 use crate::save::{Effect, Holder, Items, LongText, Save, Skills, Writable};
 use crate::session::{Arrival, Name, Password};
-use crate::skills;
+use crate::skills::{self, dodging};
 use crate::slot::Slot;
 use crate::world::code::{Code, Coded, ItemKind};
 use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
@@ -76,11 +76,6 @@ const GOLD_OF_A_GOD: i32 = 100_000;
 const ANY_SKILL: u16 = 512 | 1024;
 /// The kind of damage of a weapon that shoots.
 const SHOOTS: i32 = 12;
-/// `dex_app` in constants.c: what is added to the armor for a dexterity of 0 to 25.
-const DODGING: [i16; 26] = [
-    60, 50, 50, 40, 30, 20, 10, 0, 0, 0, 0, 0, 0, 0, 0, -5, -10, -15, -20, -25, -35, -45, -50, -50,
-    -50, -50,
-];
 /// Of somebody without any.
 const NO_ARMOR: i16 = 200;
 
@@ -294,9 +289,7 @@ fn numbers(c: &Saved, limit: Limit) -> Numbers {
         sides: 2,
         guild: c.guild.number.into(),
     };
-    let dexterity = CutAbilities::of(&numbers, limit).dexterity();
-    let dodging = DODGING.get(usize::from(dexterity)).copied().unwrap_or(0);
-    numbers.armor += dodging.min(0);
+    numbers.armor += dodging(&CutAbilities::of(&numbers, limit)).min(0);
     numbers
 }
 

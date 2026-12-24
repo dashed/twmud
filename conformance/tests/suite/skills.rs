@@ -12,10 +12,13 @@ use conformance::world::Seeded;
 use ephyra::{Gen, GenExt, gens};
 use game::class::{ClassSet, Classes, Levels};
 use game::commands::Command;
-use game::skills::{Known, Learner, Learning, NOBODY, Skill};
+use game::skills::{
+    Ability, Contender, Contest, Known, Learner, Learning, Modifiers, NOBODY, Skill, Stun,
+};
 use game::spells::saving::{Saver, Saving, best_throw};
 use game::world::code::{ItemKind, Sex};
-use game::world::template;
+use game::world::flags::Immunities;
+use game::world::template::{self, Immunity};
 use rules::abilities::Limit;
 
 use crate::{cover, reaches};
@@ -346,4 +349,213 @@ fn a_command_is_for_the_servers_skill() {
         asked += 1;
     }
     assert_eq!(asked, 81);
+}
+
+/// Armor, weight and height.
+type Body = (i16, i32, i32);
+
+fn build() -> impl Gen<Value = Body> {
+    (
+        gens::int(-300..=300i16),
+        gens::int(0..=600i32),
+        gens::int(0..=400i32),
+    )
+}
+
+/// A monster of any kind, on whom somebody tries something.
+fn foe() -> impl Gen<Value = Contender> {
+    let kinds = || {
+        gens::frequency(vec![
+            (2, gens::constant(0).boxed()),
+            (1, gens::int(0..1u32 << 19).boxed()),
+            (1, gens::constant(u32::MAX >> 13).boxed()),
+        ])
+    };
+    (
+        gens::int(1..=125u8),
+        gens::vec(gens::int(1..=25i8)).len(6..=6),
+        build(),
+        (kinds(), kinds(), kinds()),
+    )
+        .map(
+            |(level, abilities, (armor, weight, height), (a, b, c))| Contender {
+                level,
+                abilities: cut(abilities.try_into().unwrap(), Limit::GodOrMonster),
+                armor,
+                weight,
+                height,
+                immunity: Immunity {
+                    resistant: Immunities(a),
+                    immune: Immunities(b),
+                    susceptible: Immunities(c),
+                },
+            },
+        )
+}
+
+impl Somebody {
+    /// They are built like this, and the server knows it.
+    fn contender(&self, server: &mut Program, who: &Learner, build: Body) -> Contender {
+        let (armor, weight, height) = build;
+        server.tell(&format!("build {armor} {weight} {height}"));
+        Contender {
+            level: *who.classes.levels.0.iter().max().unwrap(),
+            abilities: who.abilities,
+            armor,
+            weight,
+            height,
+            immunity: Immunity::default(),
+        }
+    }
+}
+
+fn enter_foe(server: &mut Program, foe: &Contender) {
+    let abilities = &foe.abilities;
+    let words = [
+        i64::from(foe.level),
+        abilities.strength().into(),
+        abilities.intelligence().into(),
+        abilities.wisdom().into(),
+        abilities.dexterity().into(),
+        abilities.constitution().into(),
+        abilities.charisma().into(),
+        foe.armor.into(),
+        foe.weight.into(),
+        foe.height.into(),
+        foe.immunity.resistant.0.into(),
+        foe.immunity.immune.0.into(),
+        foe.immunity.susceptible.0.into(),
+    ];
+    let words = words.map(|word| format!(" {word}")).concat();
+    assert_eq!(server.ask(&format!("foe{words}")), "done");
+}
+
+/// How likely somebody is to do something to somebody else, for anything that a skill could count:
+/// the abilities, the armor, what somebody is immune against, and how well the skill is known.
+#[test]
+fn it_goes_as_well_against_somebody_as_in_the_server() {
+    const ABILITIES: [(Ability, Modifiers); 6] = [
+        (Ability::Strength, Modifiers::STR),
+        (Ability::Dexterity, Modifiers::DEX),
+        (Ability::Intelligence, Modifiers::INT),
+        (Ability::Wisdom, Modifiers::WIS),
+        (Ability::Constitution, Modifiers::CON),
+        (Ability::Charisma, Modifiers::CHA),
+    ];
+    let mut server = Program::new(program());
+    let outcomes = [
+        "against nobody",
+        "against themselves",
+        "as bad as it gets",
+        "as good as it gets",
+        "in between",
+        "immune",
+        "resists",
+        "susceptible",
+    ];
+    let skill = gens::frequency(vec![
+        (1, gens::constant(None).boxed()),
+        (3, gens::pick_from(Skill::ALL.to_vec()).map(Some).boxed()),
+    ]);
+    let tries = (
+        gens::int(-20..=110i32),
+        gens::frequency(vec![
+            (1, gens::constant(0).boxed()),
+            (2, gens::int(0..19u32).map(|bit| 1 << bit).boxed()),
+            (1, gens::int(0..1u32 << 19).boxed()),
+        ]),
+        gens::int(0..128u32),
+        (skill, gens::int(0..=100u8)),
+        gens::int(0..=4u8),
+    );
+    let inputs = (somebody(), build(), foe(), tries);
+    reaches(
+        &outcomes,
+        20_000,
+        inputs,
+        |(somebody, build, foe, (between_equals, against, counts, (skill, known), whom))| {
+            let who = somebody.enter(&mut server);
+            enter_foe(&mut server, &foe);
+            let own = somebody.contender(&mut server, &who, build);
+            let counted: Vec<(Ability, Modifiers)> = (ABILITIES.iter().copied().enumerate())
+                .filter(|(place, _)| counts >> place & 1 != 0)
+                .map(|(_, ability)| ability)
+                .collect();
+            let armor = counts & 64 != 0;
+            let abilities: Vec<Ability> = counted.iter().map(|(ability, _)| *ability).collect();
+            let contest = Contest {
+                between_equals,
+                counts: abilities.leak(),
+                armor,
+                against: Immunities(against),
+            };
+            let (number, whom) = match whom {
+                0 => (0, None),
+                1 => (2, Some(&own)),
+                _ => (1, Some(&foe)),
+            };
+            let chance = contest.chance(
+                skill.map_or(0, |skill| skill.chance(Known(known), &who)),
+                &own,
+                whom,
+            );
+            cover(number == 0, "against nobody");
+            cover(number == 2, "against themselves");
+            cover(chance.percent() == 5, "as bad as it gets");
+            cover(chance.percent() == 100, "as good as it gets");
+            cover((6..100).contains(&chance.percent()), "in between");
+            if let Some(whom) = whom {
+                let has = |kinds: Immunities| kinds.0 & against != 0;
+                cover(has(whom.immunity.immune), "immune");
+                cover(has(whom.immunity.resistant), "resists");
+                cover(has(whom.immunity.susceptible), "susceptible");
+            }
+            let modifiers = counted
+                .iter()
+                .fold(if armor { Modifiers::AC.0 } else { 0 }, |all, (_, one)| {
+                    all | one.0
+                });
+            let theirs = server.ask(&format!(
+                "contest {between_equals} {against} {modifiers} {} {known} {number}",
+                skill.map_or(0, Skill::number),
+            ));
+            assert_eq!(
+                theirs,
+                (chance.percent() - 1).to_string(),
+                "{contest:?} {chance:?}"
+            );
+        },
+    );
+}
+
+/// For how many rounds a blow or a spell stuns, for all five that do.
+#[test]
+fn a_stun_is_as_long_as_in_the_server() {
+    let mut server = Program::new(program());
+    let outcomes = ["none", "one", "more", "immune", "resists", "susceptible"];
+    let stun = gens::pick_from(vec![
+        Stun::Bash,
+        Stun::Trip,
+        Stun::Pinch,
+        Stun::Stun,
+        Stun::Paralysis,
+    ]);
+    let inputs = (somebody(), build(), foe(), stun);
+    reaches(&outcomes, 20_000, inputs, |(somebody, build, foe, stun)| {
+        let who = somebody.enter(&mut server);
+        enter_foe(&mut server, &foe);
+        let own = somebody.contender(&mut server, &who, build);
+        let rounds = stun.rounds(&own, &foe);
+        cover(rounds == 0, "none");
+        cover(rounds == 1, "one");
+        cover(rounds > 1, "more");
+        cover(foe.immunity.immune.has(Immunities::HOLD), "immune");
+        cover(foe.immunity.resistant.has(Immunities::HOLD), "resists");
+        cover(
+            foe.immunity.susceptible.has(Immunities::HOLD),
+            "susceptible",
+        );
+        let theirs = server.ask(&format!("rounds {}", stun.skill().number()));
+        assert_eq!(theirs, rounds.to_string());
+    });
 }
