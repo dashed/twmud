@@ -1,0 +1,195 @@
+//! What everybody may ask of the world and its rules: `game::asking` must answer what the server's
+//! own act.info.c and act.other.c answer.
+
+use conformance::movement::flag::{ACT_POLYSELF, ACT_SHIFTER};
+use conformance::telling::{PLR_CONTINUOUS, seeded};
+use game::calendar::hour::Calendar;
+use game::calendar::{EPOCH, UnixTime};
+use game::class::Class;
+use game::telling::{Attention, Connections};
+
+use super::looking::{does as asks, in_one, shown};
+use super::*;
+
+/// Up to that of the level behind the last one.
+#[test]
+fn every_title_is_the_servers() {
+    let theirs = Server::new(program()).titles();
+    let levels = |class: Class| (1..=126).map(move |level| (class, level));
+    let all = Class::ALL.into_iter().flat_map(levels);
+    let ours: Vec<Text> = all
+        .flat_map(|(class, level)| [false, true].map(|woman| class.title(level, woman).into()))
+        .collect();
+    assert_eq!(ours.len(), 11 * 126 * 2);
+    assert!(ours == theirs);
+}
+
+/// Whoever reads all at once, a man and a woman of each level, and each class in its list.
+#[test]
+fn every_line_of_the_lists_is_the_servers() {
+    let mut server = Server::new(program());
+    let person = |sex, level, trust| Character {
+        flags: PLR_CONTINUOUS,
+        sex,
+        level,
+        trust,
+        ..somebody("Alia")
+    };
+    let people = [
+        person(0, 1, 0),
+        person(1, 1, 0),
+        person(2, 1, 0),
+        person(1, 1, 1),
+    ];
+    let scene_of_them = scene(people.into());
+    server.lay_out(&scene_of_them);
+    let mut ours = Ours::new(&scene_of_them);
+    for who in 0..4 {
+        for class in ["c", "W", "mage", "t", "k", "d", "s", "r", "h", "o", "bard"] {
+            shown(&mut server, &mut ours, &asks(who, "levels", class));
+        }
+        for list in ["allspells", "allskills"] {
+            shown(&mut server, &mut ours, &asks(who, list, ""));
+        }
+    }
+    for levels in (0..=255).collect::<Vec<_>>().chunks(16) {
+        let scene = scene(levels.iter().map(|level| person(1, *level, 0)).collect());
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        for who in 0..levels.len() {
+            shown(&mut server, &mut ours, &asks(who, "commands", ""));
+        }
+    }
+}
+
+const SEEN: [&str; 11] = [
+    "a class",
+    "a god",
+    "a page",
+    "bad weather",
+    "good weather",
+    "in another form",
+    "indoors",
+    "monsters need no list",
+    "no class",
+    "no such class",
+    "undefined ground",
+];
+
+#[derive(Clone, Debug)]
+struct Case {
+    scene: Scene,
+    now: i64,
+    hours: usize,
+    asks: Vec<Say>,
+}
+
+fn some_case(g: &mut Source) -> Case {
+    let who = Character {
+        body: *g.pick(&[0, 0, 0, ACT_ISNPC, ACT_ISNPC | ACT_POLYSELF, ACT_SHIFTER]),
+        trust: *g.pick(&[0, 0, 0, 1, 10]),
+        flags: some_of(g, &[PLR_COLOR, PLR_CONTINUOUS], 0.5),
+        level: g.int(1..=125),
+        sex: g.int(0..=2),
+        position: g.int(0..=9),
+        ..somebody("Alia")
+    };
+    let mut scene = scene(vec![who, somebody("Borin")]);
+    scene.land.rooms = vec![Room {
+        flags: some_of(g, &[INDOORS], 0.35),
+        sector: *g.pick(&[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 34]),
+        ..Room::default()
+    }];
+    if g.bool_with(0.1) {
+        scene.connections = vec![Some(1)];
+    }
+    let ask = |g: &mut Source| {
+        let command = *g.pick(&[
+            "time",
+            "weather",
+            "weather",
+            "terrain",
+            "terrain",
+            "levels",
+            "levels",
+            "commands",
+            "allspells",
+            "allskills",
+        ]);
+        let argument = *g.pick(&["", " ", " c", "  Knight", " x", " $CRyou", "9"]);
+        asks(0, command, argument)
+    };
+    Case {
+        scene,
+        now: EPOCH.0 + g.int(0..=2_000_000_000),
+        hours: g.int(0..=30),
+        asks: (0..8).map(|_| ask(g)).collect(),
+    }
+}
+
+/// A calendar that has gone on for so many hours.
+fn clock(now: i64, hours: usize) -> Calendar {
+    let mut chance = seeded(1);
+    let mut calendar = Calendar::start(UnixTime(now), &mut chance).expect("a time after the first");
+    for _ in 0..hours {
+        while calendar.advance(&mut chance, |_| false).is_some() {}
+    }
+    calendar
+}
+
+/// What both answer. The server's log gets the address of a room on undefined ground, and ours its
+/// number.
+fn answered(server: &mut Server, ours: &mut Ours, ask: &Say) -> Vec<Text> {
+    let [theirs, our] = [server.say(ask), ours.say(ask)].map(in_one);
+    let is_log = |event: &Event| matches!(event, Event::Log(_));
+    let (logs, our): (Vec<_>, Vec<_>) = our.into_iter().partition(is_log);
+    assert_eq!(our, theirs, "{ask:?} {:#?}", ours.land.land);
+    let texts = our.into_iter().map(|event| match event {
+        Event::Read(0, text) => text,
+        other => panic!("{other:?} is for nobody else"),
+    });
+    let texts: Vec<_> = texts.collect();
+    let undefined = "Ack! Please report this room to a god, it's undefined.\n\r";
+    let logged = match texts.contains(&undefined.into()) {
+        true => vec![Event::Log("Illegal sector type in room 1".into())],
+        false => vec![],
+    };
+    // Whoever is not connected reads nothing of it.
+    let away = ours.attention(ours.land.characters[0]) == Attention::Away;
+    assert!(logs == logged || away, "{logs:?}");
+    texts
+}
+
+/// Whoever they are, wherever they are and whatever the weather is.
+#[test]
+fn everybody_gets_the_servers_answers() {
+    let mut server = Server::new(program());
+    reaches(&SEEN, 1000, some_case, |case| {
+        let calendar = clock(case.now, case.hours);
+        server.lay_out(&case.scene);
+        server.begin(&calendar);
+        let mut ours = Ours::new(&case.scene);
+        ours.calendar = Some(&calendar);
+        let who = &case.scene.land.characters[0];
+        cover(who.trust > 0, "a god");
+        cover(who.body & ACT_POLYSELF != 0, "in another form");
+        for ask in &case.asks {
+            for text in answered(&mut server, &mut ours, ask) {
+                let text = String::from_utf8_lossy(text.as_bytes());
+                cover(text.lines().count() > 11, "a page");
+                for (part, outcome) in [
+                    ("[Level]", "a class"),
+                    ("bad weather", "bad weather"),
+                    ("warm wind", "good weather"),
+                    ("indoor", "indoors"),
+                    ("hound-dog", "monsters need no list"),
+                    ("must supply", "no class"),
+                    ("don't recognize", "no such class"),
+                    ("undefined", "undefined ground"),
+                ] {
+                    cover(text.contains(part), outcome);
+                }
+            }
+        }
+    });
+}

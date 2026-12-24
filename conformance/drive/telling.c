@@ -20,6 +20,9 @@
  *   seed N                       srandom()
  *   do COMMAND C TEXT            C types a command, by its whole name, and TEXT after it. Nobody
  *                                hears the line first, and who may use the command is not looked at
+ *   sky HOUR DAY MONTH SKY CHANGE  what the clock and the weather are
+ *   titles                       prints those of each class and level that a mortal can read, for a
+ *                                man and a woman: one more line of JSON
  *   next C                       C presses return, for the next page of what is shown to them
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
@@ -34,6 +37,7 @@
 #undef main
 
 #include "act.h"
+#include "constants.h"
 #include "magicutils.h"
 #include "proto.h"
 #include "land.h"
@@ -409,6 +413,18 @@ static void magic(void)
     printf("]]\n");
 }
 
+static void put_titles(void)
+{
+    for (int c = 0; c <= MAX_LEVEL_IND; c++)
+        for (int level = 1; level <= MAX_MORT + 1; level++) {
+            printf(c || level > 1 ? "," : "[");
+            put_text(titles[c][level].title_m);
+            putchar(',');
+            put_text(titles[c][level].title_f);
+        }
+    printf("]\n");
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "act")) do_act();
@@ -423,6 +439,15 @@ static bool obey(char *kind)
         tell_events();
     }
     else if (!strcmp(kind, "deeds")) read_deeds();
+    else if (!strcmp(kind, "titles")) put_titles();
+    else if (!strcmp(kind, "sky")) {
+        time_info.hours = number();
+        time_info.day = number();
+        time_info.month = number();
+        weather_info.sky = number();
+        weather_info.change = number();
+        puts("done");
+    }
     else if (!strcmp(kind, "seed")) {
         srandom(number());
         puts("done");
@@ -438,6 +463,7 @@ static bool obey(char *kind)
 int main(void)
 {
     assign_command_pointers();
+    assign_spell_pointers();
     land_forget = forget;
     return land_serve(obey);
 }

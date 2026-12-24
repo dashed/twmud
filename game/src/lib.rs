@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod asking;
 pub mod calendar;
 pub mod class;
 pub mod client;

@@ -45,7 +45,7 @@ const LEVELS_FOR_ONE: [[u8; 5]; Class::ALL.len()] = [
 
 /// What a die with 20 sides has to beat for somebody of this class and level: `saving_throws` in
 /// spell_parser.c.
-fn throw(class: Class, level: u8, saving: Saving) -> i32 {
+pub fn throw(class: Class, level: u8, saving: Saving) -> i32 {
     // The server's table has one number too few for them, so that the last level finds a 0.
     if class == Class::Psionicist && saving == Saving::Rod && level >= 125 {
         return 0;

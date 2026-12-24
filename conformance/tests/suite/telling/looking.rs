@@ -28,7 +28,7 @@ fn both<'a>(server: &mut Server, scene: &'a Scene, seed: u32) -> Ours<'a> {
     ours
 }
 
-fn does(who: usize, command: &str, argument: &str) -> Say {
+pub(super) fn does(who: usize, command: &str, argument: &str) -> Say {
     let named = |is: &Command| is.name() == command;
     Say::Do(Does {
         who,
@@ -39,13 +39,13 @@ fn does(who: usize, command: &str, argument: &str) -> Say {
 
 /// What both show, which has to be the same bytes for everybody. In how many pieces they come nobody
 /// notices.
-fn shown(server: &mut Server, ours: &mut Ours, say: &Say) -> Vec<Event> {
+pub(super) fn shown(server: &mut Server, ours: &mut Ours, say: &Say) -> Vec<Event> {
     let [theirs, our] = [server.say(say), ours.say(say)].map(in_one);
     assert_eq!(our, theirs, "{say:?} {:#?}", ours.land.land);
     our
 }
 
-fn in_one(events: Vec<Event>) -> Vec<Event> {
+pub(super) fn in_one(events: Vec<Event>) -> Vec<Event> {
     let mut all: Vec<Event> = Vec::new();
     for event in events {
         match (all.last_mut(), event) {

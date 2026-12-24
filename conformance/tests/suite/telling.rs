@@ -21,6 +21,7 @@ use game::world::text::Text;
 use crate::{cover, reaches, spock_test};
 
 mod affects;
+mod asking;
 mod crowds;
 mod looking;
 mod socials;

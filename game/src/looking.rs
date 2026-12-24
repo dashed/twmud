@@ -9,7 +9,7 @@ use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
 use crate::random::Random;
 use crate::sight::{can_see_item, is_immortal, trust};
 use crate::slot::Slot;
-use crate::telling::{Act, Attention, Connections, Line, Telling, To};
+use crate::telling::{Act, Attention, Line, Pages, Telling, To};
 use crate::world::code::{Code, ItemKind};
 use crate::world::flags::{AffectFlags, DoorFlags, RoomFlags};
 use crate::world::live::{CharacterId, Kind, Place, RoomId};
@@ -31,10 +31,7 @@ pub use rooms::exits;
 const TRUST_LORD: i32 = 8;
 
 /// What looking needs to know, besides the world and who is connected.
-pub trait Eyes: Connections + Sweeps {
-    /// For one alone, page by page if they want pages, with [colors](crate::telling::colored):
-    /// `page_string`.
-    fn page(&mut self, who: CharacterId, text: &[u8]);
+pub trait Eyes: Pages + Sweeps {
     fn face(&self, who: CharacterId) -> Face;
     fn habits(&self, who: CharacterId) -> Habits;
     /// Whoever follows a trail reads where it leads from here, or that it ends: `track`.

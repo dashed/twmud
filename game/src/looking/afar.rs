@@ -3,7 +3,7 @@
 use super::{Eyes, Face, Habits, rooms, sees_a_room};
 use crate::random::Random;
 use crate::sight::{Rank, View};
-use crate::telling::{Attention, Connections, Noticed};
+use crate::telling::{Attention, Connections, Noticed, Pages};
 use crate::world::live::{CharacterId, Light, RoomId, World};
 use crate::world::number::ZoneNumber;
 use crate::zones::{Sweeps, wake_for};
@@ -91,11 +91,13 @@ impl<G: Eyes> Connections for Afar<'_, G> {
     }
 }
 
-impl<G: Eyes> Eyes for Afar<'_, G> {
+impl<G: Eyes> Pages for Afar<'_, G> {
     fn page(&mut self, who: CharacterId, text: &[u8]) {
         self.game.page(who, text);
     }
+}
 
+impl<G: Eyes> Eyes for Afar<'_, G> {
     fn face(&self, who: CharacterId) -> Face {
         self.game.face(who)
     }

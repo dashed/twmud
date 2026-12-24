@@ -2,6 +2,8 @@
 
 use rules::experience::Learner;
 
+mod titles;
+
 /// The value is the place of its level in the files and in the server's tables: `*_LEVEL_IND`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]

@@ -52,6 +52,12 @@ pub trait Connections: View {
     fn log(&mut self, text: &[u8]);
 }
 
+/// Whoever shows more than fits on a screen asks for this.
+pub trait Pages: Connections {
+    /// For one alone, page by page if they want pages, with [colors](colored): `page_string`.
+    fn page(&mut self, who: CharacterId, text: &[u8]);
+}
+
 /// All of telling, and the world to change. What is done in the game asks for a trait that is one of
 /// these, with what it needs besides. Whoever only tells or shows something asks for
 /// [`Connections`], and changes nothing.

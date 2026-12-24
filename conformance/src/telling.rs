@@ -5,7 +5,10 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
+use game::asking;
 use game::calendar::UnixTime;
+use game::calendar::hour::Calendar;
+use game::calendar::weather::Sky;
 use game::commands::{Command, Handler};
 use game::looking::{self, Eyes, Face, Form, Habits};
 use game::random::generators::{Generators, Library};
@@ -13,7 +16,8 @@ use game::session::{Pager, Reader};
 use game::sight::{Rank, View};
 use game::socials;
 use game::telling::{
-    self, Attention, Audience, Connections, Line, Noticed, Phrase, Stage, Target, Telling, To,
+    self, Attention, Audience, Connections, Line, Noticed, Pages, Phrase, Stage, Target, Telling,
+    To,
 };
 use game::world::live::{CharacterId, ItemId, RoomId, World};
 use game::world::number::ZoneNumber;
@@ -214,6 +218,27 @@ impl Server {
         self.events(&format!("next {who}"))
     }
 
+    /// Sets the clock and the weather.
+    pub fn begin(&mut self, calendar: &Calendar) {
+        let (clock, weather) = (calendar.shows(), calendar.weather);
+        let sky = match weather.sky() {
+            Sky::Cloudless => 0,
+            Sky::Cloudy => 1,
+            Sky::Raining => 2,
+            Sky::Lightning => 3,
+        };
+        let (hour, day, month) = (clock.hour(), clock.day(), clock.month().number());
+        let change = weather.change();
+        self.0
+            .tell(&format!("sky {hour} {day} {month} {sky} {change}"));
+    }
+
+    /// For each class and level that of a man and that of a woman.
+    pub fn titles(&mut self) -> Vec<Text> {
+        let all: Vec<String> = serde_json::from_str(&self.0.ask("titles")).expect("titles");
+        all.iter().map(|text| unhex(text).into()).collect()
+    }
+
     /// Reads what socials show, for good.
     pub fn read_deeds(&mut self, lib: &Path) {
         self.0.ask(&format!("deeds {}", lib.display()));
@@ -325,6 +350,7 @@ pub struct Ours<'a> {
     swept: BTreeSet<usize>,
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
+    pub calendar: Option<&'a Calendar>,
     pub random: Generators,
 }
 
@@ -339,6 +365,7 @@ impl<'a> Ours<'a> {
                 .map(|(n, room)| room.zone(n))
                 .collect(),
             deeds: None,
+            calendar: None,
             random: seeded(0),
         }
     }
@@ -360,6 +387,7 @@ impl<'a> Ours<'a> {
     fn obey(&mut self, does: &Does) {
         let who = self.land.characters[does.who];
         let deeds = || self.deeds.expect("the texts of the files");
+        let calendar = || self.calendar.expect("a clock");
         let argument = does.argument.as_bytes();
         let mut random = self.random.clone();
         match does.command.handler() {
@@ -373,6 +401,12 @@ impl<'a> Ours<'a> {
             Handler::Exits => looking::exits(self, who),
             Handler::Inventory => looking::inventory(self, who),
             Handler::Equipment => looking::equipment(self, who),
+            Handler::Time => asking::time(self, who, calendar().shows()),
+            Handler::Weather => asking::weather(self, who, calendar().weather),
+            Handler::Terrain => asking::terrain(self, who),
+            Handler::Levels => asking::levels(self, who, argument),
+            Handler::Commands => asking::commands(self, who),
+            Handler::Spells => asking::spells(self, who, does.command.name() == "allskills"),
             other => panic!("nobody does {other:?} here"),
         }
         self.random = random;
@@ -475,7 +509,7 @@ impl Stage for Ours<'_> {
     }
 }
 
-impl Eyes for Ours<'_> {
+impl Pages for Ours<'_> {
     fn page(&mut self, who: CharacterId, text: &[u8]) {
         if self.attention(who) == Attention::Away {
             return;
@@ -491,7 +525,9 @@ impl Eyes for Ours<'_> {
         let (page, _) = Pager::show(text.into(), reader);
         self.send(who, &page);
     }
+}
 
+impl Eyes for Ours<'_> {
     fn face(&self, who: CharacterId) -> Face {
         let is = self.land.about(who);
         Face {
