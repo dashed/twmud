@@ -1,0 +1,23 @@
+Say that a monster is invisible where it stands as described.
+
+Whoever sees what is invisible reads "(invisible)" behind the name of
+somebody who is. In front of the description of a monster, which is what one
+reads of most, it was written and then written over, with "(hidden)" or with
+nothing. Only two or more of the same had it.
+
+"(invisible)" stays now, and "(hidden)" comes behind it.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -882,9 +882,7 @@
+ 	    *buffer = '\0';
+ 
+ 	  if (IS_AFFECTED(i,AFF_HIDE))
+-	    strcpy(buffer,"(hidden) ");
+-	  else
+-	    *buffer = '\0';
++	    strcat(buffer,"(hidden) ");
+ 
+ 	  if (IS_AFFECTED(ch, AFF_SENSE_AURA) || HasClass(ch, CLASS_PALADIN))
+ 	    {

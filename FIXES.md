@@ -59,6 +59,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | `look in bag` and `examine bag` said "(carried)" also of a bag that lies on the floor. | They say "(here)". | [0153](compat/0153-where-a-thing-was-found.patch) |
 | A monster killed somebody, and its program for that took it out of the game. If a piece of the body was left, once in ten deaths, the room read that the dead had torn it from themselves: `Anna disembowels Anna!` | Nobody is said to do it. The piece lies there. | [0177](compat/0177-who-tears-off-a-piece.patch) |
 | Whoever could see into the next room, by the scry spell or as an immortal, and looked there from the saddle fell off their mount. | They stay on it. | [0162](compat/0162-look-from-the-saddle.patch) |
+| Whoever sees what is invisible did not read that a monster is, if it stood there as its description says. Several alike had the mark, and so had players. | "(invisible)" stands in front of the description, and "(hidden)" behind it for a god. | [0163](compat/0163-invisible-as-described.patch) |
 
 ## Characters and items that could be lost
 
