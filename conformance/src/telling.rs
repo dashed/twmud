@@ -10,17 +10,21 @@ use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::calendar::weather::Sky;
 use game::commands::{Command, Handler};
+use game::effects::lasting::Lasts;
+use game::following::{by_magic, charm, part, stop};
 use game::looking::{self, Eyes, Face, Form, Habits};
 use game::random::generators::{Generators, Library};
 use game::reading::{self, Help};
 use game::session::{Pager, Reader};
 use game::sight::{Rank, View};
+use game::skills::Skill;
 use game::socials;
 use game::telling::{
     self, Attention, Audience, Connections, Line, Noticed, Pages, Phrase, Stage, Target, Telling,
     To,
 };
-use game::world::live::{CharacterId, ItemId, RoomId, World};
+use game::world::flags::AffectFlags;
+use game::world::live::{CharacterId, ItemId, RoomId, Things, World};
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
 use game::world::text::Text;
@@ -30,9 +34,10 @@ use serde_json::Value;
 
 use crate::commands::{hex, unhex};
 use crate::drive::Program;
+use crate::following;
 use crate::land::{self, Land, or_none};
 use crate::movement::flag::{ACT_ISNPC, ACT_SHIFTER, CLASS_PALADIN, CLASS_THIEF};
-use crate::places::{effects_of, without_the_last_empty};
+use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
 
 pub const PLR_BRIEF: i64 = 1;
 pub const PLR_CONTINUOUS: i64 = 1 << 1;
@@ -55,6 +60,8 @@ pub struct Scene {
     pub writing: Vec<usize>,
     /// Monsters with a program for what others do.
     pub watching: Vec<usize>,
+    /// Who follows whom. Each comes to the head of the list of the leader.
+    pub follows: Vec<(usize, usize)>,
 }
 
 /// Something that is said or done.
@@ -151,6 +158,32 @@ pub struct Seen {
     pub other: Other,
 }
 
+/// With whom somebody goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Company {
+    pub leader: Option<usize>,
+    /// From the head of the list.
+    pub followers: Vec<usize>,
+    pub heard_from: Option<Text>,
+    /// The effects that charm them.
+    pub charms: Vec<Charming>,
+    /// `ACT_` of whether they attack others, and stay where they are.
+    pub ways: i64,
+}
+
+/// An effect that charms somebody, as long as somebody else pays for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Charming {
+    pub skill: i64,
+    pub hours: i64,
+    pub mana: i64,
+    pub bonus: i64,
+    pub caster: Option<usize>,
+}
+
+/// `ACT_SENTINEL`, `ACT_AGGRESSIVE` and `ACT_META_AGG`.
+const WAYS: i64 = 1 << 1 | 1 << 5 | 1 << 15;
+
 /// The driver, with a scene laid out.
 pub struct Server(Program);
 
@@ -167,6 +200,8 @@ impl Server {
             let writes = who.is_some_and(|who| scene.writing.contains(&who));
             format!("connect {} {}", or_none(*who), i64::from(writes))
         }));
+        let follows = scene.follows.iter();
+        requests.extend(follows.map(|(who, leader)| format!("follow {who} {leader}")));
         self.0.tell_all(&requests);
     }
 
@@ -262,6 +297,71 @@ impl Server {
         (flags, items.collect())
     }
 
+    /// Everybody has the hit points, mana and movement there that they have in this world.
+    pub fn takes_points_of(&mut self, ours: &Ours) {
+        for (n, who) in ours.land.characters.iter().enumerate() {
+            let is = ours.world().character(*who).expect("they are there");
+            let (life, energy) = (is.life(), is.energy());
+            let mind = ours.world().abilities_of(*who).unwrap().intelligence();
+            for (what, points) in [
+                ("int", mind.into()),
+                ("hit", life.hit_points()),
+                ("mana", energy.mana().into()),
+                ("move", energy.movement().into()),
+            ] {
+                self.0.tell(&format!("be {n} {what} {points}"));
+            }
+        }
+    }
+
+    /// Somebody obeys this one from now on, as after a spell.
+    pub fn charm(&mut self, who: usize, leader: usize) -> Vec<Event> {
+        self.events(&format!("charm {who} {leader}"))
+    }
+
+    /// The spell that charms somebody is over.
+    pub fn wears_off(&mut self, who: usize) -> Vec<Event> {
+        self.events(&format!("wears_off {who}"))
+    }
+
+    /// Somebody leaves the world.
+    pub fn leaves(&mut self, who: usize) -> Vec<Event> {
+        self.events(&format!("gone {who}"))
+    }
+
+    /// Who follows whom, was told something by whom and is charmed by what. None for those who are
+    /// gone.
+    pub fn company(&mut self) -> Vec<Option<Company>> {
+        let company: Value = serde_json::from_str(&self.0.ask("company")).expect("company");
+        let one = |one: &Value| {
+            let number = |of: &Value| usize::try_from(of.as_i64().unwrap()).ok();
+            let followers = one[1].as_array()?.iter();
+            let charming = |of: &Value| {
+                let count = |n: usize| of[n].as_i64().unwrap();
+                Charming {
+                    skill: count(0),
+                    hours: count(1),
+                    mana: count(2),
+                    bonus: count(3),
+                    caster: number(&of[4]),
+                }
+            };
+            Some(Company {
+                leader: number(&one[0]),
+                followers: followers.map(|of| number(of).unwrap()).collect(),
+                heard_from: one[2].as_str().map(|name| unhex(name).into()),
+                charms: one[3].as_array().unwrap().iter().map(charming).collect(),
+                ways: one[4].as_i64().unwrap() & WAYS,
+            })
+        };
+        company.as_array().unwrap().iter().map(one).collect()
+    }
+
+    /// How many bytes of memory it has and has not given back.
+    pub fn held(&mut self) -> i64 {
+        self.0.ask("held").trim().parse().unwrap()
+    }
+
     /// `format_string`
     pub fn colored(&mut self, text: &[u8], sees: bool) -> Text {
         let request = format!("colored {} {}", i64::from(sees), hex(text));
@@ -354,6 +454,8 @@ pub struct Ours<'a> {
     events: Vec<Event>,
     /// The zones that sleep.
     swept: BTreeSet<usize>,
+    /// Who was away from the keyboard at the beginning, and is back.
+    pub(crate) back: Vec<CharacterId>,
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
     pub calendar: Option<&'a Calendar>,
@@ -363,14 +465,22 @@ pub struct Ours<'a> {
 
 impl<'a> Ours<'a> {
     pub fn new(scene: &'a Scene) -> Ours<'a> {
+        let mut land = land::Ours::new(&scene.land);
+        for (who, leader) in &scene.follows {
+            let [id, leader] = [*who, *leader].map(|who| land.characters[who]);
+            land.world.follow(id, leader).expect("no circle");
+            let flags = AffectFlags(scene.land.characters[*who].affected.cast_unsigned());
+            set_flags(&mut land.world, id, flags);
+        }
         Ours {
             scene,
-            land: land::Ours::new(&scene.land),
+            land,
             events: Vec::new(),
             swept: (scene.land.rooms.iter().enumerate())
                 .filter(|(_, room)| room.is_swept)
                 .map(|(n, room)| room.zone(n))
                 .collect(),
+            back: Vec::new(),
             deeds: None,
             calendar: None,
             writings: None,
@@ -394,9 +504,10 @@ impl<'a> Ours<'a> {
 
     fn obey(&mut self, does: &Does) {
         let who = self.land.characters[does.who];
-        let deeds = || self.deeds.expect("the texts of the files");
-        let calendar = || self.calendar.expect("a clock");
-        let writings = || self.writings.expect("the news and the help");
+        let (deeds, calendar, writings) = (self.deeds, self.calendar, self.writings);
+        let deeds = || deeds.expect("the texts of the files");
+        let calendar = || calendar.expect("a clock");
+        let writings = || writings.expect("the news and the help");
         let argument = does.argument.as_bytes();
         let mut random = self.random.clone();
         match does.command.handler() {
@@ -432,7 +543,10 @@ impl<'a> Ours<'a> {
             Handler::ReadMotd => reading::read(self, who, &writings().today),
             Handler::ReadImotd => reading::read(self, who, &writings().today_for_gods),
             Handler::Twstory => reading::read(self, who, &writings().story),
-            other => panic!("nobody does {other:?} here"),
+            handler => {
+                let is_known = following::obey(self, who, handler, does.command.number(), argument);
+                assert!(is_known, "nobody does {handler:?} here");
+            }
         }
         self.random = random;
     }
@@ -455,9 +569,70 @@ impl<'a> Ours<'a> {
         std::mem::take(&mut self.events)
     }
 
+    pub fn charm(&mut self, who: usize, leader: usize) -> Vec<Event> {
+        let [who, leader] = [who, leader].map(|who| self.land.characters[who]);
+        let by_magic = by_magic(self.world(), who, leader, Skill::Charm, 0);
+        // Whoever cannot follow is not charmed.
+        let _ = charm(self, who, leader, by_magic.expect("both are there"));
+        std::mem::take(&mut self.events)
+    }
+
+    /// What they read of the spell itself is not here.
+    pub fn wears_off(&mut self, who: usize) -> Vec<Event> {
+        stop(self, self.land.characters[who]);
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn leaves(&mut self, who: usize) -> Vec<Event> {
+        let who = self.land.characters[who];
+        part(self, who);
+        let gone = self.land.world.extract_character(who, Things::Go);
+        let (_, left) = gone.expect("they are there, and live");
+        assert!(left.followers.is_empty(), "each of them has read of it");
+        std::mem::take(&mut self.events)
+    }
+
+    /// As [`Server::company`].
+    pub fn company(&self) -> Vec<Option<Company>> {
+        let world = self.world();
+        let number = |who| self.land.number(who);
+        let one = |who: &CharacterId| {
+            let is = world.character(*who)?;
+            let effects = is
+                .causes()
+                .effects()
+                .list()
+                .iter()
+                .map(|(_, effect)| effect);
+            let charms = effects
+                .filter(|effect| effect.charms() && effect.of != NO_SKILL)
+                .map(|effect| Charming {
+                    skill: effect.of.into(),
+                    hours: effect.left.into(),
+                    mana: match effect.lasts {
+                        Lasts::Mana { cost, .. } => cost.into(),
+                        Lasts::Hours | Lasts::Rounds => 0,
+                    },
+                    bonus: effect.bonus.into(),
+                    caster: effect.caster.map(number),
+                });
+            Some(Company {
+                leader: world.leader(*who).map(number),
+                followers: world.followers(*who).map(number).collect(),
+                heard_from: is.heard_from().cloned(),
+                charms: charms.collect(),
+                ways: is.traits().flags.0.cast_signed() & WAYS,
+            })
+        };
+        self.land.characters.iter().map(one).collect()
+    }
+
     pub fn magic(&self) -> Magic {
         let world = &self.land.world;
-        let flags = |who: &CharacterId| world.flags_of(*who).unwrap().affected.0.cast_signed();
+        let flags = |who: &CharacterId| {
+            let flags = world.flags_of(*who);
+            flags.map_or(0, |flags| flags.affected.0.cast_signed())
+        };
         let effects = |item: &ItemId| effects_of(&world.item(*item).unwrap().effects);
         let (characters, items) = (&self.land.characters, &self.land.items);
         (

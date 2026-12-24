@@ -307,6 +307,10 @@ static void be(void)
         RIDDEN(who[value]) = ch;
     }
     else if (!strcmp(what, "fighting")) ch->specials.fighting = who[value];
+    else if (!strcmp(what, "hit")) GET_HIT(ch) = value;
+    else if (!strcmp(what, "mana")) GET_MANA(ch) = value;
+    else if (!strcmp(what, "move")) GET_MOVE(ch) = value;
+    else if (!strcmp(what, "int")) ch->abilities.intel = value;
     /* The number of a character who is in this body. */
     else if (!strcmp(what, "shape_of")) ch->orig = who[value];
     /* Which kind of monster. A driver may give 0 or 1 something of its own. */

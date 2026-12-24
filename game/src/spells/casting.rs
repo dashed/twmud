@@ -33,6 +33,7 @@ use crate::class::{Class, ClassSet};
 use crate::commands::first_that_counts;
 use crate::random::Random;
 use crate::skills::{Learner, Skill, Targets, UserScene};
+pub use crate::sounds::Silence;
 use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::live::CharacterId;
 
@@ -74,15 +75,6 @@ pub struct Caster {
     pub silence: Option<Silence>,
     /// Whether the room is a peaceful one.
     pub in_peace: bool,
-}
-
-/// Why somebody cannot make a sound: `apply_soundproof`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Silence {
-    /// They are under a spell.
-    Theirs,
-    /// Of the room, for all but gods.
-    Around,
 }
 
 /// Why nothing is cast. Whoever tried reads [why](Refusal::text), and may try again at once.
@@ -135,10 +127,7 @@ impl Refusal {
                 Class::Mage => "You can barely chant - and you want to sing?\n\r",
                 Class::Cleric => "You should probably just stick to hymns!\n\r",
             },
-            (Silence(self::Silence::Theirs), _) => "You are silenced, you can't make a sound!\n\r",
-            (Silence(self::Silence::Around), _) => {
-                "You are in a silence zone, you can't make a sound!\n\r"
-            }
+            (Silence(why), _) => why.text(),
             (NoSpell, _) => "Cast which what where?\n\r",
             (NoQuotes, Magic) => "Magic must always be enclosed by the holy magic symbols : '\n\r",
             (NoQuotes, Song) => "Lyrics should be encased by the musical symbols : '\n\r",

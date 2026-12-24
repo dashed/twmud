@@ -30,6 +30,7 @@ mod experience;
 mod feats;
 mod fights;
 mod find;
+mod following;
 mod game;
 mod gmcp;
 mod goes_round;

@@ -18,9 +18,9 @@ use crate::world::template::WithCodes;
 mod color;
 mod sign;
 
-pub(crate) use color::NORMAL;
 use color::code_in_act;
 pub use color::colored;
+pub(crate) use color::{GREEN, NORMAL, RED};
 use sign::{Sign, sign};
 
 /// Whether somebody is connected to a character, and reads.
