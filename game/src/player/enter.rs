@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use rules::abilities::{CutAbilities, Limit};
 use rules::position::Position;
 
+use crate::channels::Blocked;
 use crate::class::{Class, Levels};
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::saved::{self, Lost};
@@ -240,7 +241,7 @@ fn player(save: &Save) -> Player {
         settings: Settings {
             flags: PlayerFlags(c.flags.into()),
             prompt: c.prompt.clone(),
-            channels: c.channels,
+            channels: Blocked::from_bits(c.channels),
             wimpy: c.wimpy,
             aliases: save.aliases.clone(),
         },

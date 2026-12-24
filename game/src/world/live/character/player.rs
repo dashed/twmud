@@ -5,6 +5,7 @@ use rules::abilities::Limit;
 
 use super::super::{CharacterId, World};
 use super::Who;
+use crate::channels::Blocked;
 use crate::class::Class;
 use crate::effects::numbers::Numbers;
 use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth};
@@ -95,8 +96,8 @@ impl Hands {
 pub struct Settings {
     pub flags: PlayerFlags,
     pub prompt: ShortText,
-    /// Those that they do not listen to.
-    pub channels: i32,
+    /// The channels to which they do not listen.
+    pub channels: Blocked,
     /// The hit points at which they flee.
     pub wimpy: i16,
     pub aliases: Aliases,

@@ -83,8 +83,8 @@ impl Driver {
                 .map(Some)
                 .collect(),
             writing: all.filter(|who| mind(*who) == "Writes").collect(),
-            watching: Vec::new(),
-            follows: Vec::new(),
+
+            ..Scene::default()
         }
     }
 

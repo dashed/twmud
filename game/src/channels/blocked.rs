@@ -1,0 +1,134 @@
+//! To which channels somebody does not listen: a word of a save.
+
+use super::Channel;
+
+/// The channels that `deafen` is for: all but those of gods and of the server's log.
+const FOR_ALL: [Channel; 12] = [
+    Channel::Shout,
+    Channel::Auction,
+    Channel::Rumor,
+    Channel::Guild,
+    Channel::Holler,
+    Channel::Quest,
+    Channel::Swear,
+    Channel::Trivia,
+    Channel::RumorInCharacter,
+    Channel::Brujah,
+    Channel::Newbie,
+    Channel::Vote,
+];
+
+/// The channels that somebody has blocked. Each has a bit of its own, and what a save has in the
+/// other bits stays.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Blocked(i32);
+
+impl Blocked {
+    /// As a save has it.
+    pub const fn from_bits(bits: i32) -> Blocked {
+        Blocked(bits)
+    }
+
+    pub const fn bits(self) -> i32 {
+        self.0
+    }
+
+    pub const fn hears(self, channel: Channel) -> bool {
+        self.0 & bit(channel) == 0
+    }
+
+    pub const fn block(&mut self, channel: Channel) {
+        self.0 |= bit(channel);
+    }
+
+    pub const fn listen(&mut self, channel: Channel) {
+        self.0 &= !bit(channel);
+    }
+
+    /// They block all channels for all, or listen to all of them if they had blocked one. True if
+    /// they hear none of them now.
+    pub(super) fn deafen(&mut self) -> bool {
+        let was_deaf = FOR_ALL.iter().any(|channel| !self.hears(*channel));
+        for channel in FOR_ALL {
+            match was_deaf {
+                true => self.listen(channel),
+                false => self.block(channel),
+            }
+        }
+        !was_deaf
+    }
+}
+
+/// `COM_*` in channels.h.
+const fn bit(channel: Channel) -> i32 {
+    match channel {
+        Channel::Think => 0x1,
+        Channel::Imp => 0x2,
+        Channel::Shout => 0x4,
+        Channel::Auction => 0x8,
+        Channel::Rumor => 0x10,
+        Channel::Log => 0x20,
+        Channel::Guild => 0x40,
+        Channel::Holler => 0x80,
+        Channel::Quest => 0x100,
+        Channel::Swear => 0x200,
+        Channel::Trivia => 0x400,
+        Channel::RumorInCharacter => 0x800,
+        Channel::Brujah => 0x1000,
+        Channel::Newbie => 0x2000,
+        Channel::Vote => 0x4000,
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn any_channel() -> Channel {
+        let n: usize = kani::any();
+        kani::assume(n < Channel::ALL.len());
+        Channel::ALL[n]
+    }
+
+    /// Whatever a save has: what is done to a channel changes no other one, nor what is no channel.
+    #[kani::proof]
+    fn a_channel_is_blocked_by_itself() {
+        let before = Blocked(kani::any());
+        let (channel, other) = (any_channel(), any_channel());
+        kani::cover!(
+            channel != other && !before.hears(other),
+            "another is blocked"
+        );
+        let mut now = before;
+        if kani::any() {
+            now.block(channel);
+            assert!(!now.hears(channel));
+        } else {
+            now.listen(channel);
+            assert!(now.hears(channel));
+        }
+        assert!(channel == other || now.hears(other) == before.hears(other));
+        assert!((now.0 ^ before.0) & !bit(channel) == 0);
+    }
+
+    /// `deafen` leaves the channels of gods and what is no channel, and the others are all alike.
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn deafen_is_for_all_or_none() {
+        let before = Blocked(kani::any());
+        let mut now = before;
+        let is_deaf = now.deafen();
+        kani::cover!(is_deaf, "all are blocked");
+        kani::cover!(!is_deaf, "none is blocked");
+        let channel = any_channel();
+        if FOR_ALL.contains(&channel) {
+            assert!(now.hears(channel) != is_deaf);
+        } else {
+            assert!(now.hears(channel) == before.hears(channel));
+        }
+        let channels = Channel::ALL
+            .iter()
+            .fold(0, |all, channel| all | bit(*channel));
+        assert!((now.0 ^ before.0) & !channels == 0);
+    }
+}

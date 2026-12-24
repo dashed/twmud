@@ -1,0 +1,199 @@
+//! What somebody says to those around them: `say`, `rpsay`, `whisper` and `ask` of act.comm.c, and
+//! `write` on something that they carry.
+
+use crate::commands::{first_that_counts, halves};
+use crate::find::{self, People, Things, Wanted};
+use crate::sounds::{is_deaf, silence};
+use crate::telling::{Act, Attention, GREEN, Line, NORMAL, Phrase, RED, Telling, To};
+use crate::tells::Talking;
+use crate::world::code::ItemKind;
+use crate::world::live::{CharacterId, ItemId};
+
+/// What speaking needs besides telling and the world.
+pub trait Speaking: Talking {
+    /// The programs of the monsters and of the room hear what somebody has said there, with the
+    /// space before it.
+    fn overhear(&mut self, speaker: CharacterId, words: &[u8]);
+    /// Somebody writes on something from now on: what they type is the text of it.
+    fn write_on(&mut self, who: CharacterId, paper: ItemId);
+}
+
+/// How somebody says something to all in the room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    /// As the one whose role they play: `rpsay`.
+    InCharacter,
+}
+
+/// Somebody types `say` or `rpsay` and this behind it: `do_say` and `do_rpsay`.
+pub fn say(game: &mut impl Speaking, who: CharacterId, argument: &[u8], tone: Tone) {
+    if let Some(silence) = silence(game, who) {
+        return game.tell(who, silence.text());
+    }
+    let start = argument.iter().position(|byte| *byte != b' ');
+    let words = &argument[start.unwrap_or(argument.len())..];
+    let (nothing, says, own) = match tone {
+        Tone::Plain => (
+            "You must type something to say.\n\r",
+            "$Cg$n$CN says $CY'",
+            &b"$CgYou say$CN$Cy '"[..],
+        ),
+        Tone::InCharacter => (
+            "You must type something to say in character.\n\r",
+            "$Cg$n$CN says $Cm(IC) $CY'",
+            &b"$CgYou say (IC)$CN$Cy '"[..],
+        ),
+    };
+    if words.is_empty() {
+        return game.tell(who, nothing);
+    }
+    let text = Phrase::from(says).words(words).then("'$CN");
+    game.act(&Act::new(text, who).unnoticed(), To::Room);
+    if game.manners(who).reads_own_words {
+        let text = [own, words, b"'\n\r"].concat();
+        game.tell(who, Line::Colored(&text));
+    }
+    game.overhear(who, argument);
+}
+
+/// How somebody says something to one in the room, so that the others do not hear what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aside {
+    Whisper,
+    Ask,
+}
+
+/// What everybody reads of an [`Aside`].
+struct Texts {
+    to_nobody: &'static str,
+    to_oneself: [&'static str; 2],
+    /// Behind the name of who says it.
+    heard: &'static str,
+    /// Before the name of the other one, and behind it.
+    own: [&'static str; 2],
+    seen: &'static str,
+}
+
+impl Aside {
+    fn texts(self) -> Texts {
+        match self {
+            Aside::Whisper => Texts {
+                to_nobody: "Who do you want to whisper to.. and what??\n\r",
+                to_oneself: [
+                    "$n whispers quietly to $mself.",
+                    "You can't seem to get your mouth close enough to your ear...\n\r",
+                ],
+                heard: " whispers to you, '",
+                own: ["You whisper to ", ", '"],
+                seen: "$n whispers something to $N.",
+            },
+            Aside::Ask => Texts {
+                to_nobody: "Who do you want to ask something.. and what??\n\r",
+                to_oneself: [
+                    "$n quietly asks $mself a question.",
+                    "You think about it for a while...\n\r",
+                ],
+                heard: " asks you '",
+                own: ["You ask ", ", '"],
+                seen: "$n asks $N a question.",
+            },
+        }
+    }
+}
+
+/// Somebody types `whisper` or `ask` and this behind it: `do_whisper` and `do_ask`.
+pub fn aside(game: &mut impl Speaking, who: CharacterId, argument: &[u8], how: Aside) {
+    if let Some(silence) = silence(game, who) {
+        return game.tell(who, silence.text());
+    }
+    let texts = how.texts();
+    let (name, words) = halves(argument);
+    if name.is_empty() || words.is_empty() {
+        return game.tell(who, texts.to_nobody);
+    }
+    let Some(other) = find::person(game, who, Wanted::read(name), People::Here) else {
+        return game.tell(who, "No-one by that name here..\n\r");
+    };
+    if other == who {
+        let [seen, own] = texts.to_oneself;
+        game.act(&Act::new(seen, who), To::Room);
+        return game.tell(who, own);
+    }
+    if is_deaf(game.world(), other) {
+        return;
+    }
+    let text = match game.sees_colors(other) {
+        true => Phrase::from(RED).then("$n").then(GREEN).then(texts.heard),
+        false => Phrase::from("$n").then(texts.heard),
+    };
+    let end = if game.sees_colors(other) { NORMAL } else { "" };
+    let text = text.words(words).then("'").then(end);
+    game.act(&Act::new(text, who).towards(other), To::Other);
+
+    let is = game.world().character(other);
+    let name = is.map_or(&b""[..], |is| is.about().short_description.as_bytes());
+    let own = if game.manners(other).is_away {
+        let delivered = b"Your message was delivered, but ";
+        Some([delivered, name, b" is AFK\n\r"].concat())
+    } else if game.manners(who).reads_own_words {
+        let [before, behind] = texts.own.map(str::as_bytes);
+        Some([before, name, behind, words, b"'\n\r"].concat())
+    } else {
+        None
+    };
+    if let Some(text) = own {
+        game.tell(who, &text);
+    }
+    game.act(&Act::new(texts.seen, who).towards(other), To::Room);
+}
+
+/// Somebody types `write` and this behind it: `do_write`. The paper has the text that they type
+/// then, up to [`LONGEST_NOTE`].
+pub fn write(game: &mut impl Speaking, who: CharacterId, argument: &[u8]) {
+    let (paper, rest) = first_that_counts(argument);
+    let (pen, _) = first_that_counts(rest);
+    if game.attention(who) == Attention::Away {
+        return;
+    }
+    if paper.is_empty() || pen.is_empty() {
+        return game.tell(who, "write (on) papername (with) penname.\n\r");
+    }
+    let carried = |name: &[u8]| {
+        let item = find::item(game, who, Wanted::read(name), Things::Carried);
+        item.ok_or(name.to_vec())
+    };
+    let both = carried(&paper).and_then(|paper| Ok((paper, carried(&pen)?)));
+    let (paper, pen) = match both {
+        Ok(both) => both,
+        Err(name) => {
+            let text = [b"You have no ", &name[..], b".\n\r"].concat();
+            return game.tell(who, &text);
+        }
+    };
+    let world = game.world();
+    let is = |item, kind| {
+        world
+            .item(item)
+            .is_some_and(|item| item.kind.known() == Some(kind))
+    };
+    if !is(pen, ItemKind::Pen) {
+        let text = Act::new("$p is no good for writing with.", who).with(pen);
+        return game.act(&text, To::Actor);
+    }
+    if !is(paper, ItemKind::Note) {
+        let text = Act::new("You can't write on $p.", who).with(paper);
+        return game.act(&text, To::Actor);
+    }
+    let text = world.item(paper).map(|paper| &paper.action_description);
+    if text.is_some_and(|text| !text.is_empty()) {
+        return game.tell(who, "There's something written on it already.\n\r");
+    }
+    game.tell(who, "Ok.. go ahead and write.. end the note with a @.\n\r");
+    let text = Act::new("$n begins to jot down a note.", who).hidden();
+    game.act(&text, To::Room);
+    game.write_on(who, paper);
+}
+
+/// The most bytes of a note: `MAX_NOTE_LENGTH`.
+pub const LONGEST_NOTE: usize = 1000;

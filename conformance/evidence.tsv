@@ -1107,6 +1107,13 @@ gold	model	spec/gold.spock	bug_goes_with_the_gold	invariant(Gold::all_gold_is_in
 gold	model	spec/gold.spock	original_the_rest_is_lost	invariant(Gold::all_gold_is_in_the_ledger)	any
 gold	model	spec/purses.spock	purses	ok	any
 gold	model	spec/purses.spock	played	ok	any
+channels	proof	kani	game::channels::blocked::proofs::a_channel_is_blocked_by_itself	proved	any
+channels	proof	kani	game::channels::blocked::proofs::deafen_is_for_all_or_none	proved	any
+channels	live	suite	speech::everybody_hears_the_same_as_in_the_server	ok	any
+channels	live	suite	speech::a_name_of_any_length_is_heard	ok	any
+channels	live	suite	speech::whoever_is_in_no_guild_that_there_is_speaks_to_none	ok	any
+channels	live	suite	speech::each_channel_is_blocked_by_itself	ok	any
+channels	live	suite	speech::everybody_reads_the_words	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::nobody_takes_off_what_is_at_no_place	ok	any
 ends	live	suite	ends::the_number_behind_the_last_guild_is_none	ok	any

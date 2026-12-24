@@ -164,7 +164,7 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     l.number("guild", seen.guild);
     l.number("own guild", c.causes().own().guild);
     l.number("guild level", p.guild.level);
-    l.number("channels", p.settings.channels);
+    l.number("channels", p.settings.channels.bits());
     l.text("host", p.account.host.0.as_bytes());
     let death = p.learned.death.clone().unwrap_or_default();
     l.number("reserve", p.learned.death.is_some());

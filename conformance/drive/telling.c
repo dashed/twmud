@@ -26,6 +26,13 @@
  *   company                      for everybody whom they follow, who follows them from the head of the
  *                                list, who told them something last, and what charms them: the skill,
  *                                the hours, the mana, the bonus and who did it. Then their ACT_*
+ *   blocks C CHANNELS            the COM_* that C does not listen to
+ *   guild C N                    C has the number N for their guild, or 0 for none. From 1 to 25
+ *                                there is one then
+ *   quests N                     whether the gods have quests on
+ *   announce WHAT TEXT           what is said of an "auction" or a "vote"
+ *   voices                       [whether quests are on, for everybody the channels that they do not
+ *                                listen to, their mana, and the item that they write on or -1]
  *   held                         how many bytes of memory are in use
  *   seed N                       srandom()
  *   do COMMAND C TEXT            C types a command, by its whole name, and TEXT after it. Nobody
@@ -184,7 +191,32 @@ static void noticed(char *text, struct char_data *mob, struct char_data *ch, str
 #define reset_zone told_reset
 #include "db.relate.c"
 #undef reset_zone
+/* What somebody says is for the programs of monsters and of the room. The server has three functions
+ * for them, which it calls one after the other. */
+static void spoken(char *text, struct char_data *ch) { new_event("said", text)->actor = ch; }
+static void spoken_again(char *text, struct char_data *ch)
+{
+    struct happened *last = &happened[events - 1];
+    if (last->actor != ch || strcmp(last->text, text)) abort();
+}
+#define ban_list_element ban_list_element_for_speech
+#define special_affect_type special_affect_type_for_speech
+#define specialaffects specialaffects_for_speech
+#define mprog_speech_trigger spoken
+#define mprog_speech_trigger2 spoken_again
+#define rprog_speech_trigger spoken_again
+#include "act.comm.c"
+#undef rprog_speech_trigger
+#undef mprog_speech_trigger2
+#undef mprog_speech_trigger
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#include "guilds.h"
 #include "cmdtab.h"
+
+extern int questinfo;
+extern struct Guild guilds[];
 
 /* ---- What happened ---- */
 
@@ -228,6 +260,7 @@ static void forget(void)
     list_init(&descriptor_list, 0);
     connections = events = 0;
     MOBTrigger = TRUE;
+    questinfo = 0;
     mob_index[1].progtypes = ACT_PROG;
 }
 
@@ -590,6 +623,33 @@ static void company(void)
     printf("]\n");
 }
 
+static void guild(void)
+{
+    struct char_data *ch = who[number()];
+    long n = number();
+    ch->player.guildinfo.makenew(n);
+    if (n > 0 && n <= MAXGUILD) guilds[n].guildflags = GUILD_ACTIVE;
+}
+
+static void announce(void)
+{
+    bool of_vote = !strcmp(word(), "vote");
+    (of_vote ? talk_vote : talk_auction)(text());
+    tell_events();
+}
+
+static void voices(void)
+{
+    printf("[%s,[", questinfo ? "true" : "false");
+    for (int c = 0; c < characters; c++) {
+        struct obj_data *paper = 0;
+        for (int i = 0; who[c]->desc && i < items; i++)
+            if (who[c]->desc->sstr == &what[i]->action_description) paper = what[i];
+        printf(c ? ",[%d,%d,%d]" : "[%d,%d,%d]", who[c]->channels, GET_MANA(who[c]), item(paper));
+    }
+    printf("]]\n");
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "act")) do_act();
@@ -603,6 +663,8 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "wears_off")) wears_off();
     else if (!strcmp(kind, "gone")) gone();
     else if (!strcmp(kind, "held")) printf("%zu\n", bytes_held());
+    else if (!strcmp(kind, "announce")) announce();
+    else if (!strcmp(kind, "voices")) voices();
     else if (!strcmp(kind, "send")) do_send();
     else if (!strcmp(kind, "colored")) do_colored();
     else if (!strcmp(kind, "fits")) fits();
@@ -632,6 +694,16 @@ static bool obey(char *kind)
         puts("done");
     } else if (!strcmp(kind, "follow")) {
         company_follow();
+        puts("done");
+    } else if (!strcmp(kind, "blocks")) {
+        struct char_data *ch = who[number()];
+        ch->channels = number();
+        puts("done");
+    } else if (!strcmp(kind, "guild")) {
+        guild();
+        puts("done");
+    } else if (!strcmp(kind, "quests")) {
+        questinfo = number();
         puts("done");
     }
     else return false;

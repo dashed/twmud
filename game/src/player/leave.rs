@@ -245,7 +245,7 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
             number: own.guild as u8,
             level: player.guild.level,
         },
-        channels: player.settings.channels,
+        channels: player.settings.channels.bits(),
         host: account.host.clone(),
         death: learned.death.clone(),
         wimpy: player.settings.wimpy,

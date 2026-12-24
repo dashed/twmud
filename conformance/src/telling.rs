@@ -8,6 +8,7 @@ use game::asking;
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::calendar::weather::Sky;
+use game::channels::{self, Announced};
 use game::commands::{Command, Handler};
 use game::effects::lasting::Lasts;
 use game::following::{by_magic, charm, part, stop};
@@ -39,6 +40,7 @@ use crate::following;
 use crate::land::{self, Land, or_none};
 use crate::movement::flag::{ACT_ISNPC, ACT_SHIFTER, CLASS_PALADIN, CLASS_THIEF};
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
+use crate::speech::{self, Voices};
 use crate::world::NOW;
 use crate::zones::EmptyZones;
 
@@ -65,6 +67,19 @@ pub struct Scene {
     pub watching: Vec<usize>,
     /// Who follows whom. Each comes to the head of the list of the leader.
     pub follows: Vec<(usize, usize)>,
+    /// Of the first of the characters. Whoever is not among them listens to everything, and is in no
+    /// guild.
+    pub listeners: Vec<Listener>,
+    /// The gods have quests on.
+    pub has_quests: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Listener {
+    /// `COM_*` in channels.h.
+    pub blocks: i32,
+    /// The number of their guild, or 0. Only those from 1 to 25 are of one that there is.
+    pub guild: i32,
 }
 
 /// Something that is said or done.
@@ -148,6 +163,8 @@ pub enum Event {
     /// The program of a monster is told of it.
     Saw(usize, Seen),
     Log(Text),
+    /// The programs of the monsters and of the room are told what somebody has said.
+    Said(usize, Text),
     /// What belongs into this zone comes back.
     Wakes(usize),
     /// Whoever typed a command gets no other one for so many pulses: `WAIT_STATE`.
@@ -207,6 +224,11 @@ impl Server {
         }));
         let follows = scene.follows.iter();
         requests.extend(follows.map(|(who, leader)| format!("follow {who} {leader}")));
+        for (who, listener) in scene.listeners.iter().enumerate() {
+            requests.push(format!("blocks {who} {}", listener.blocks));
+            requests.push(format!("guild {who} {}", listener.guild));
+        }
+        requests.push(format!("quests {}", i64::from(scene.has_quests)));
         self.0.tell_all(&requests);
     }
 
@@ -362,6 +384,20 @@ impl Server {
         company.as_array().unwrap().iter().map(one).collect()
     }
 
+    /// Who listens to what, and writes on what.
+    pub fn voices(&mut self) -> Voices {
+        Voices::read(&self.0.ask("voices"))
+    }
+
+    /// What is said of an auction or an election.
+    pub fn announce(&mut self, what: Announced, text: &[u8]) -> Vec<Event> {
+        let what = match what {
+            Announced::Auction => "auction",
+            Announced::Vote => "vote",
+        };
+        self.events(&format!("announce {what} {}", hex(text)))
+    }
+
     /// How many bytes of memory it has and has not given back.
     pub fn held(&mut self) -> i64 {
         self.0.ask("held").trim().parse().unwrap()
@@ -453,6 +489,7 @@ fn event(event: &Value) -> Option<Event> {
             Event::Saw(who.unwrap(), seen)
         }
         "log" => Event::Log(text),
+        "said" => Event::Said(number(&event[3]).expect("somebody said it"), text),
         "wake" => Event::Wakes(String::from_utf8_lossy(text.as_bytes()).parse().unwrap()),
         "waits" => {
             let pulses = String::from_utf8_lossy(text.as_bytes()).parse();
@@ -473,11 +510,12 @@ pub fn seeded(seed: u32) -> Generators {
 
 /// The same scene in the world of `game`.
 pub struct Ours<'a> {
-    scene: &'a Scene,
+    pub(crate) scene: &'a Scene,
     pub land: land::Ours<'a>,
-    events: Vec<Event>,
+    pub(crate) events: Vec<Event>,
     /// Who was away from the keyboard at the beginning, and is back.
     pub(crate) back: Vec<CharacterId>,
+    pub(crate) voices: speech::Ours,
     zones: EmptyZones,
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
@@ -501,6 +539,7 @@ impl<'a> Ours<'a> {
             land,
             events: Vec::new(),
             back: Vec::new(),
+            voices: speech::Ours::new(scene),
             deeds: None,
             calendar: None,
             writings: None,
@@ -582,7 +621,9 @@ impl<'a> Ours<'a> {
             Handler::ReadImotd => reading::read(self, who, &writings().today_for_gods),
             Handler::Twstory => reading::read(self, who, &writings().story),
             handler => {
-                let is_known = following::obey(self, who, handler, does.command.number(), argument);
+                let number = does.command.number();
+                let is_known = following::obey(self, who, handler, number, argument)
+                    || speech::obey(self, who, handler, number, argument);
                 assert!(is_known, "nobody does {handler:?} here");
             }
         }
@@ -633,6 +674,15 @@ impl<'a> Ours<'a> {
     }
 
     /// As [`Server::company`].
+    pub fn voices(&self) -> Voices {
+        self.voices.voices(&self.land)
+    }
+
+    pub fn announce(&mut self, what: Announced, text: &[u8]) -> Vec<Event> {
+        channels::announce(self, what, text);
+        self.happened()
+    }
+
     pub fn company(&self) -> Vec<Option<Company>> {
         let world = self.world();
         let number = |who| self.land.number(who);

@@ -72,6 +72,7 @@ mod scratch;
 mod session;
 mod shapes;
 mod skills;
+mod speech;
 mod spells;
 mod supervisor;
 mod sweep;

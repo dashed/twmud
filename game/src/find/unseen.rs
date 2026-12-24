@@ -7,7 +7,7 @@ use crate::sight::is_player;
 use crate::world::live::{Character, CharacterId, ItemId, Place, RoomId, World};
 
 /// The names of whoever is in a body: `GET_REAL_NAME`.
-fn real_names(world: &World, body: CharacterId) -> &[u8] {
+pub(crate) fn real_names(world: &World, body: CharacterId) -> &[u8] {
     world.name_of(world.who_is(body)).unwrap_or_default()
 }
 
