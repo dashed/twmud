@@ -615,6 +615,7 @@ places	live	suite	places::everything_is_where_it_is_in_the_server	ok	any
 places	live	suite	places::every_slot_has_the_servers_number	ok	any
 places	live	suite	places::every_slot_has_place_for_one	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
+ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
 movement	live	suite	movement::a_god_leads_a_horse_and_its_rider_to_their_end	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any
