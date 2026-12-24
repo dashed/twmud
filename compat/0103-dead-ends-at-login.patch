@@ -1,0 +1,125 @@
+Lead nobody into a dead end at the login and the menu.
+
+A character with a name of one letter could not get a password. The name is
+the salt of the password, which needs two characters: glibc answers with an
+error, and no password is like that. "Passwords don't match." came for ever.
+The letter counts twice now. Longer names give the same as before.
+
+Choice 6 of the menu, another place to start from, said "This choice is only
+valid when you have been auto-saved" to whoever had been: the menu of a new
+login knows that as AUTO_RENT, and only NOWHERE was let through, which is a
+quit in the same connection. Both are now. Who has rented at an inn still
+starts there.
+
+Some who are turned away in the middle of a login were not told why: the text
+was put into a queue that is thrown away with the connection.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 15128fb..5f5fea3 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -926,7 +926,7 @@ void do_passwd(struct char_data *ch, char *argument, int cmdnum)
+        return;
+    }
+ 
+-   strncpy(pass, crypt(npasswd, name), 10);
++   strncpy(pass, hash_password(npasswd, name), 10);
+ 
+    *(pass+10) = '\0';
+ 
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 9a5258e..8c7c486 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -614,6 +614,19 @@ char *nanny_stats(struct char_data *ch,char *buf)
+   return buf;
+ }
+ 
++/* What is kept of a password.  The salt is the first two letters of the
++   name.  A name of one letter gives that one twice: one alone is no salt,
++   and crypt would answer with an error, which no password matches. */
++char* hash_password(const char* password, const char* name)
++{
++  char salt[3];
++
++  salt[0] = name[0];
++  salt[1] = name[1] ? name[1] : name[0];
++  salt[2] = 0;
++  return crypt(password, salt);
++}
++
+ /* States in which the line typed is a password, which must never be logged */
+ static int password_state(int state)
+ {
+@@ -929,8 +942,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+       if (!*arg)
+ 	{
+ 	  slog("Zero length password in Csocket stuff");
+-	  SEND_TO_Q("Sorry zero length password is illegal.\n\r", d);
+-	  close_socket(d, TRUE);
++	  turn_away(d, "Sorry zero length password is illegal.\n\r");
+ 	  return;		/* d is freed: do not fall into CON_NMECNF */
+ 	}
+       else {
+@@ -939,8 +951,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	if(!d->character->pwd)
+ 	  {
+ 	    slog("Illegal password in CSocket Code");
+-	    SEND_TO_Q("Illegal password.  Please contact an imp.\n\r", d);
+-	    close_socket(d, TRUE);
++	    turn_away(d, "Illegal password.  Please contact an imp.\n\r");
+ 	    return;
+ 	  }
+ 
+@@ -1049,7 +1060,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 
+       if(d->character->pwd)
+ 	FREE(d->character->pwd);
+-      d->character->pwd = strdup((char*) crypt(arg,
++      d->character->pwd = strdup(hash_password(arg,
+ 					       GET_IDENT(d->character)));
+       write(d->descriptor, echo_on, 6);
+       SEND_TO_Q("Please retype password: ", d);
+@@ -1595,10 +1606,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 
+ 	  if (d->character->act_ptr == 0)
+ 	    {
+-	      SEND_TO_Q("Goodbye.", d);
+-	      free_char(d->character);
+-	      d->character = 0;
+-	      close_socket(d, TRUE);
++	      turn_away(d, "Goodbye.");
+ 	    }
+ 	  else
+ 	    {
+@@ -1671,7 +1679,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+     case CON_CITY_CHOICE:
+       /* skip whitespaces */
+       for (; isspace(*arg); arg++);
+-      if (d->character->in_room != NOWHERE) {
++      if (d->character->in_room != NOWHERE &&
++	  d->character->in_room != AUTO_RENT) {
+ 	SEND_TO_Q("This choice is only valid when you have been auto-saved\n\r",d);
+ 	STATE(d) = CON_SLCT;
+       } else {
+@@ -1821,7 +1830,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 
+       if(d->character->pwd)
+ 	FREE(d->character->pwd);
+-      d->character->pwd = strdup((char*) crypt(arg,
++      d->character->pwd = strdup(hash_password(arg,
+ 					       GET_IDENT(d->character)));
+       write(d->descriptor, echo_on, 6);
+ 
+diff --git a/src/interpreter.h b/src/interpreter.h
+index 20da0b0..e8378b7 100755
+--- a/src/interpreter.h
++++ b/src/interpreter.h
+@@ -6,6 +6,7 @@ void argument_interpreter(char *argument, char *first_arg, char *second_arg);
+ bool at_menu(struct descriptor_data *d);
+ 
+ void nanny(struct descriptor_data *d, const char *arg);
++char* hash_password(const char* password, const char* name);
+ int find_plyr_race(struct char_data *ch);
+ void nanny_race_stats(struct char_data *ch, int unmapped_race);
+ int can_reroll_parents(struct char_data *ch);

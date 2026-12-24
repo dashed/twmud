@@ -258,3 +258,71 @@ fn whom_a_god_turns_away_stays_away() {
     assert_eq!(game.saved("korbath").len(), 0);
     game.end();
 }
+
+// ---- compat/0103 ----
+
+#[test]
+fn nobody_is_led_into_a_dead_end_at_the_login() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    // A name of one letter, twice: to make it, and to come back.
+    let client = game.make("q");
+    assert_eq!(game.types(client, "1").state, Some(state::PLAYING));
+    assert_eq!(
+        game.saved("q")["hash"],
+        game.ask("hash 736563726574 5151")[0]
+    );
+    game.see("hangup 1");
+    game.see("pulse");
+    let (client, answer) = log_in(&mut game, "q");
+    assert_eq!(answer.state, Some(state::PLAYING));
+
+    // Choice 6 is for whoever was saved in the world and not at an inn.
+    game.see("gone q");
+    game.types(client, "0");
+    let elsewhere = |game: &mut Game| {
+        let (client, _) = log_in(game, "q");
+        game.types(client, "");
+        game.types(client, "6");
+        (client, game.types(client, "1"))
+    };
+    let (client, answer) = elsewhere(&mut game);
+    assert_eq!(answer.state, Some(state::PLAYING), "{}", answer.text());
+    game.see("place q 3008");
+    game.see("pulse");
+    assert_eq!(game.types(client, "rent").state, Some(state::MENU));
+    game.types(client, "0");
+    let (_, answer) = elsewhere(&mut game);
+    assert_eq!(answer.state, Some(state::MENU));
+    assert!(
+        answer
+            .text()
+            .contains("only valid when you have been auto-saved")
+    );
+
+    // Who types a name that somebody is making a character with.
+    let (client, _) = game.connect("10.0.0.1");
+    game.see("pulse");
+    game.types(client, "zorbane");
+    for (password, told) in [
+        ("foo", "Illegal password.  Please contact an imp.\n\r"),
+        ("", "Sorry zero length password is illegal.\n\r"),
+    ] {
+        let (other, _) = game.connect("10.0.0.2");
+        game.see("pulse");
+        game.types(other, "zorbane");
+        let answer = game.types(other, password);
+        let got = [ECHO_ON, told.as_bytes()].concat();
+        assert_eq!((answer.state, answer.got), (None, got));
+    }
+
+    // Who has asked the gods for the last time to be let in.
+    game.ask("door newcomers 1");
+    for line in ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", ""] {
+        assert!(game.types(client, line).state.is_some());
+    }
+    let answer = game.types(client, "");
+    assert_eq!(answer.state, None);
+    assert!(answer.text().ends_with("Goodbye."), "{}", answer.text());
+    game.end();
+}
