@@ -3,14 +3,11 @@
 use super::color::colored;
 use super::login::Answer;
 use super::outside::Reader;
-use crate::commands::is_space;
+use crate::commands::{first_that_counts, is_space};
 
 const LINES: usize = 22;
 /// A page ends before this many bytes, also in the middle of a line (compat/0100).
 const BYTES: usize = 4092;
-
-/// Words that say nothing: `fill` in `util_str.c`.
-const FILL: [&[u8]; 7] = [b"in", b"from", b"with", b"the", b"on", b"at", b"to"];
 
 /// What is left to read of a text. There is always something.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,8 +27,7 @@ impl Pager {
     /// The reader has pressed return, which gives the next page, or typed something else, which
     /// ends it. A line with nothing but words such as `the` counts as empty.
     pub(super) fn line(self, line: &[u8], reader: Reader, answer: &mut Answer) -> Option<Pager> {
-        let mut words = line.split(|b| is_space(*b)).filter(|word| !word.is_empty());
-        if words.any(|word| !FILL.iter().any(|fill| word.eq_ignore_ascii_case(fill))) {
+        if !first_that_counts(line).0.is_empty() {
             return None;
         }
         let (page, more) = self.next(reader);
