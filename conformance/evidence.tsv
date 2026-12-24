@@ -195,6 +195,17 @@ calendar	live	suite	calendar::the_midnight_after_12_months_begins_a_year	ok	any
 calendar	live	suite	calendar::the_midnight_after_30_days_begins_a_month	ok	any
 calendar	live	suite	calendar::what_begins_as_snow_ends_as_snow	ok	any
 calendar	live	suite	calendar::pirates_leave_a_pier_that_is_gone	ok	any
+calendar	live	suite	calendar::every_hour_of_a_year_is_the_same_in_rust	ok	any
+calendar	live	suite	calendar::a_start_at_any_hour_is_the_same_in_rust	ok	any
+calendar	live	suite	calendar::a_start_draws_the_same_weather_in_rust	ok	any
+calendar	live	suite	calendar::the_year_after_the_last_is_the_same_in_rust	ok	any
+calendar	live	suite	calendar::rust_has_no_date_before_the_first	ok	any
+calendar	live	suite	calendar::the_date_in_rust_goes_through_every_hour	ok	any
+calendar	live	suite	calendar::an_age_is_the_same_in_rust	ok	any
+calendar	live	suite	calendar::the_time_played_is_the_same_in_rust	ok	any
+calendar	live	suite	calendar::any_history_is_the_same_in_rust	ok	any
+calendar	live	suite	calendar::a_disaster_strikes_the_same_in_rust	ok	any
+calendar	live	suite	calendar::a_lost_hour_24_is_noticed_although_the_date_is_right	ok	any
 commands	live	suite	game::a_gift_to_lattimore_changes_him_and_not_the_giver	ok	any
 commands	live	suite	game::a_god_can_only_set_a_race_that_the_character_can_have	ok	any
 commands	live	suite	game::a_god_creates_rooms_only_inside_the_world	ok	any

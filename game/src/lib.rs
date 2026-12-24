@@ -2,3 +2,6 @@
 //! crate says how it is built up, and what has to be true of each part.
 
 #![forbid(unsafe_code)]
+
+pub mod calendar;
+pub mod random;

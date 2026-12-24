@@ -3,6 +3,10 @@
 //!
 //! `drive/calendar.c` lets the hours of the real server pass without the rest of the game.
 //! What a date should be is worked out here, from the time alone.
+//!
+//! The second half compares `game::calendar` with that program, call by call: every random number
+//! with its bounds, every text, every program of a monster with the hour that it is given, and
+//! what the game's clock shows at that moment.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -10,11 +14,18 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use ephyra::{cover, gens};
+
 use crate::game::{GOD, enter, god, shown};
+use crate::reaches;
 use crate::sweep::quiet_world;
+use conformance::calendar::rust::{Mistake, Rust};
 use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, Note, State, at_hour};
 use conformance::compile::{Build, driver};
 use conformance::server::{Client, Server, World};
+use game::calendar::hour::Disaster;
+use game::calendar::{Date as RustDate, Played, Span, UnixTime};
+use game::random::Random;
 
 /// In game hours.
 const DAY: i64 = 24;
@@ -403,4 +414,448 @@ fn pirates_leave_a_pier_that_is_gone() {
     let last = (5..=21).map(|_| clock.hour(&[]).state).last().unwrap();
     let [.., here, visits] = last.town;
     assert_eq!((last.date[0], here, visits), (21, 0, 1));
+}
+
+// ---- The calendar in Rust, compared with the C++ one -------------------------------------------
+
+/// Both clocks. They must give the same answer to everything.
+struct Both {
+    cpp: Cpp,
+    rust: Rust,
+}
+
+impl Both {
+    fn new() -> Both {
+        Both {
+            cpp: cpp(),
+            rust: Rust::new(Mistake::None),
+        }
+    }
+
+    fn start(&mut self, unix: i64, seed: u64) -> State {
+        let state = self.cpp.start(unix, seed);
+        assert_eq!(self.rust.start(unix, seed), state, "a start at {unix}");
+        state
+    }
+
+    fn hour(&mut self, first: &[i64]) -> Answer {
+        let answer = self.cpp.hour(first);
+        assert_eq!(self.rust.hour(first), answer);
+        answer
+    }
+
+    fn each(&mut self, change: impl Fn(&mut dyn Clock)) {
+        change(&mut self.cpp);
+        change(&mut self.rust);
+    }
+}
+
+/// Two servers that run for more than a year, with every disaster and every ship of pirates. All
+/// that weather.c asks of the game is the same, in the same order, with 72 different texts for
+/// players and the log. That is all that it has, but for what a disaster says to one character
+/// and for the thunder between the hours (`beware_lightning`), which are not ported yet.
+#[test]
+fn every_hour_of_a_year_is_the_same_in_rust() {
+    let mut both = Both::new();
+    let mut texts = BTreeSet::new();
+    let mut skies = BTreeSet::new();
+    for (seed, start) in [(1, 0), (2, YEAR_1770 - 5 * MONTH + 100)] {
+        let mut sky = both.start(at_hour(start), seed).weather[2];
+        both.each(|clock| clock.set_pier(true));
+        for hour in 0..YEAR + MONTH + DAY {
+            if hour % DAY == 0 {
+                let day = (hour / DAY) as i32;
+                both.each(|clock| {
+                    clock.order_disaster(day % 7);
+                    clock.order_pirates(day % 5);
+                });
+            }
+            let Answer { notes, state } = both.hour(&[]);
+            let is_text = |note: &&Note| note.what.starts_with("send_to") || note.what == "slog";
+            let told = notes.iter().filter(is_text);
+            texts.extend(told.map(|note| (note.what.clone(), note.with.clone())));
+            skies.insert((sky, state.weather[2]));
+            sky = state.weather[2];
+        }
+    }
+    let texts: Vec<_> = texts.iter().collect();
+    assert_eq!(texts.len(), 72, "{texts:#?}");
+    // From each sky to itself and to its neighbours.
+    assert_eq!(skies.len(), 10, "{skies:?}");
+}
+
+/// The first and the last second of every hour of a year, and of the hours around the turn of
+/// many more, up to the last year that 16 bits can count, and beyond.
+#[test]
+fn a_start_at_any_hour_is_the_same_in_rust() {
+    let mut both = Both::new();
+    let mut seed = 0;
+    let mut both_ends = |hour: i64| {
+        for second in [0, HOUR - 1] {
+            seed += 1;
+            both.start(at_hour(hour) + second, seed);
+        }
+    };
+    (0..YEAR).for_each(&mut both_ends);
+    let years = (1..=2000).chain([32_767, 32_768, 32_769, 65_535, 65_536, 65_537]);
+    for year in years {
+        (year * YEAR - 1..=year * YEAR).for_each(&mut both_ends);
+    }
+}
+
+/// How a server draws the pressure that it starts with depends on the month.
+#[test]
+fn a_start_draws_the_same_weather_in_rust() {
+    let mut both = Both::new();
+    for month in 0..12 {
+        let mut pressures = BTreeSet::new();
+        for seed in 0..1500 {
+            pressures.insert(both.start(at_hour(month * MONTH), seed).weather[0]);
+        }
+        let most = if (7..=10).contains(&month) { 50 } else { 80 };
+        assert!(
+            pressures.iter().copied().eq(961..=960 + most),
+            "month {month}: {pressures:?}"
+        );
+    }
+}
+
+/// The year is a number of 16 bits. After 32767, in the year 2663 of the real world, comes
+/// -32768, and nothing else changes.
+#[test]
+fn the_year_after_the_last_is_the_same_in_rust() {
+    let mut both = Both::new();
+    both.start(at_hour(32_768 * YEAR - DAY - 3), 1);
+    let days: Vec<_> = (0..DAY * 2)
+        .map(|_| {
+            let State { date, time, .. } = both.hour(&[]).state;
+            (date, time)
+        })
+        .collect();
+    let turn = days.iter().position(|(date, _)| date[3] < 0).unwrap();
+    assert_eq!(days[turn - 1].0, [23, 29, 11, 32_767]);
+    assert_eq!(days[turn].0, [0, 0, 0, -32_768]);
+    assert!(days[turn].1.contains("The 1st day of the month of Breen."));
+}
+
+/// Before the calendar begins, a C++ server has hours, days and months below 0, for which `time`
+/// has no names. In Rust there is no such date, and a start says so.
+#[test]
+fn rust_has_no_date_before_the_first() {
+    let mut clock = cpp();
+    let before = [
+        1,
+        74,
+        75,
+        76,
+        DAY * HOUR,
+        MONTH * HOUR,
+        YEAR * HOUR + 1,
+        EPOCH,
+        EPOCH + 1,
+    ];
+    for seconds in before.into_iter().chain([EPOCH - i64::from(i32::MIN)]) {
+        let unix = EPOCH - seconds;
+        let refused = RustDate::at(UnixTime(unix)).unwrap_err();
+        assert!(refused.to_string().contains(&unix.to_string()), "{refused}");
+        let State { date, .. } = clock.start(unix, 1);
+        assert!(date.iter().all(|part| *part <= 0), "{unix}: {date:?}");
+        let begun = seconds < HOUR; // the C++ server takes the last seconds for hour 0
+        assert_eq!(
+            date.iter().all(|part| *part == 0),
+            begun,
+            "{unix}: {date:?}"
+        );
+        assert_eq!(when(Span::between(UnixTime(EPOCH), UnixTime(unix))), date);
+    }
+    assert!(RustDate::at(UnixTime(i64::MIN)).is_err());
+    assert!(RustDate::at(UnixTime(EPOCH)).is_ok());
+}
+
+fn when(span: Span) -> [i64; 4] {
+    let Span {
+        hours,
+        days,
+        months,
+        years,
+    } = span;
+    [hours.into(), days.into(), months.into(), years.into()]
+}
+
+/// Every hour until the real year 2100, 46 million of them, one after the other. A date is a
+/// number of hours, and its parts are what a clock with hands would show.
+#[test]
+fn the_date_in_rust_goes_through_every_hour() {
+    let end = (4_102_444_800 - EPOCH) / HOUR;
+    let mut date = RustDate::at(UnixTime(EPOCH)).unwrap();
+    let mut hands = [0i64; 4];
+    for hours in 0..=end {
+        let shown: [i64; 4] = [
+            date.hour().into(),
+            date.day().into(),
+            date.month().number().into(),
+            date.year().into(),
+        ];
+        // The C++ server's `another_hour` moves on like this. That each is also what a start
+        // gives is one more question.
+        assert!(shown == hands, "{hours}: {shown:?}, not {hands:?}");
+        assert!(
+            RustDate::at(UnixTime(at_hour(hours))) == Ok(date),
+            "{hours}"
+        );
+        date = date.next();
+        hands[0] += 1;
+        for (part, most) in [(0, 24), (1, 30), (2, 12)] {
+            if hands[part] == most {
+                hands[part] = 0;
+                hands[part + 1] += 1;
+            }
+        }
+    }
+    assert_eq!(hands[3], 5327, "years");
+}
+
+/// How old a character is, from any birth to any time, also where one of them is damaged.
+#[test]
+fn an_age_is_the_same_in_rust() {
+    let mut clock = cpp();
+    let same = |clock: &mut Cpp, birth: i64, now: i64| {
+        let age = Span::between(UnixTime(birth), UnixTime(now));
+        assert_eq!(when(age), clock.age(birth, now), "born {birth}, now {now}");
+        age
+    };
+    for hours in [1, DAY, MONTH, YEAR, 18 * YEAR, 32_768 * YEAR, 65_536 * YEAR] {
+        for birth in [EPOCH, 0, -1, i64::from(i32::MAX)] {
+            for second in [-HOUR, -1, 0, 1, HOUR - 1, HOUR] {
+                let lasted = hours * HOUR + second;
+                same(&mut clock, birth, birth + lasted);
+                same(&mut clock, birth + lasted, birth);
+            }
+        }
+    }
+    let births = gens::int(i32::MIN..=i32::MAX);
+    let near = (
+        gens::int(-3i64..=3),
+        gens::int(-2 * DAY * HOUR..=2 * DAY * HOUR),
+    );
+    let far = gens::int(i64::from(i32::MIN)..=1 << 40);
+    reaches(
+        &[
+            "a birthday",
+            "nobody is born yet",
+            "more than 16 bits of years",
+        ],
+        10_000,
+        (births, gens::bool(), near, far),
+        |(birth, is_near, (years, seconds), far)| {
+            let birth = i64::from(birth);
+            let near = birth + years * YEAR * HOUR + seconds;
+            let now = if is_near { near } else { far };
+            let age = same(&mut clock, birth, now);
+            cover(age.is_birthday(), "a birthday");
+            cover(now < birth, "nobody is born yet");
+            let years = (now - birth) / (YEAR * HOUR);
+            cover(years != i64::from(age.years), "more than 16 bits of years");
+        },
+    );
+}
+
+/// How long somebody has played, which a save counts in seconds of the real world.
+#[test]
+fn the_time_played_is_the_same_in_rust() {
+    let mut clock = cpp();
+    let mut same = |seconds: i64| {
+        let Played { hours, days } = Played::seconds(seconds);
+        let played = [hours.into(), days.into(), -1, -1];
+        assert_eq!(played, clock.played(seconds), "{seconds}");
+    };
+    for hours in [0, 1, 24, 25, 32_767 * 24, 32_768 * 24, 65_536 * 24] {
+        for second in [-1, 0, 1, 3599] {
+            same(hours * 3600 + second);
+            same(-(hours * 3600 + second));
+        }
+    }
+    ephyra::check(
+        &ephyra::Config::default().tests(5_000),
+        gens::int(i32::MIN..=i32::MAX),
+        |seconds| same(seconds.into()),
+    )
+    .assert_passed();
+}
+
+/// One random number, whatever is asked for.
+struct Drawn(i64);
+
+impl Random for Drawn {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        (self.0 % i64::from(to - from + 1)) as i32 + from
+    }
+}
+
+/// For each disaster, every number that decides whether it strikes the first character. The C++
+/// server tells a player of a low level who has been struck that somebody spared them.
+#[test]
+fn a_disaster_strikes_the_same_in_rust() {
+    const SPARED: [&str; 2] = ["Someone ", "God pulls the heavy debris"];
+    let mut clock = cpp();
+    for disaster in Disaster::ALL {
+        let mut struck = Vec::new();
+        for drawn in 0..1000 {
+            let (stroke, begins) = DISASTERS[match disaster {
+                Disaster::DarkCloud => 0,
+                Disaster::Volcano => 1,
+                Disaster::Earthquake => 2,
+                Disaster::LightningStorm => 3,
+                Disaster::Tornado => 4,
+            }];
+            clock.start(at_hour(stroke - 1), 1);
+            clock.hour(&[begins, drawn]);
+            let spared = SPARED.iter().any(|words| clock.told.contains(words));
+            let strikes = disaster.strikes(&mut Drawn(drawn));
+            assert_eq!(strikes, spared, "{disaster:?}, {drawn}: {}", clock.told);
+            struck.extend(spared.then_some(drawn));
+        }
+        assert_eq!(struck.len(), 1, "{disaster:?}: {struck:?}");
+    }
+}
+
+/// What gods, spells and restarts do between the hours, near the end of a day, a month, a year
+/// and the last year. A step is a pair of numbers, so that a failure becomes a short one.
+#[test]
+fn any_history_is_the_same_in_rust() {
+    let starts = [0, DAY, MONTH, YEAR, YEAR_1770, 32_768 * YEAR];
+    let start = (
+        gens::int(0usize..=5),
+        gens::int(0i64..=30),
+        gens::int(0u64..=u64::MAX),
+    );
+    let steps = gens::vec((gens::int(0u8..=19), gens::int(0u8..=5))).len(1..=90);
+    let mut both = Both::new();
+    reaches(
+        &OUTCOMES,
+        1000,
+        (start, steps),
+        |((boundary, before, seed), steps)| {
+            let mut happened = BTreeSet::new();
+            let start = (starts[boundary] - before).max(0);
+            both.each(|clock| clock.set_pier(true));
+            let mut state = both.start(at_hour(start), seed);
+            let mut pier = true;
+            for (step, value) in steps {
+                let number = i32::from(value);
+                match step {
+                    0 => both.each(|clock| clock.order_disaster(number)),
+                    1 => both.each(|clock| clock.order_pirates(number)),
+                    2 => both.each(|clock| clock.set_sky(number % 4)),
+                    3 => {
+                        pier = value > 1;
+                        both.each(|clock| clock.set_pier(pier));
+                    }
+                    4 if value < 2 => {
+                        let down = 23 * i64::from(value);
+                        state = both.start(state.unix + down * HOUR, seed);
+                        happened.insert("a restart");
+                    }
+                    _ => {
+                        let first = first_number(state.date[0] + 1, step < 12, value);
+                        let before = state;
+                        state = both.hour(&first).state;
+                        happened.extend(what_happened(&before, &state, !first.is_empty(), pier));
+                    }
+                }
+            }
+            for outcome in OUTCOMES {
+                cover(happened.contains(outcome), outcome);
+            }
+        },
+    );
+}
+
+/// The first random number of an hour that brings a disaster by chance: at 1, 2, 11, 23 and
+/// 24 o'clock. And those that bring pirates at 4.
+const DISASTERS: [(i64, i64); 5] = [(1, 358), (2, 49), (11, 923), (23, 216), (24, 513)];
+const SHIPS: [i64; 3] = [4, 24, 49];
+
+fn first_number(stroke: i64, lucky: bool, value: u8) -> Vec<i64> {
+    let number = match stroke {
+        4 => SHIPS.get(usize::from(value)).copied(),
+        _ => DISASTERS.iter().find(|d| d.0 == stroke).map(|d| d.1),
+    };
+    number.filter(|_| lucky).into_iter().collect()
+}
+
+const OUTCOMES: [&str; 10] = [
+    "a month begins",
+    "a year begins",
+    "a disaster by chance",
+    "a disaster by order",
+    "pirates come by chance",
+    "pirates come by order",
+    "pirates find no pier",
+    "pirates leave",
+    "pirates leave a pier that is gone",
+    "a restart",
+];
+
+/// What an hour brought. `by_chance` is whether its first random number was given to bring it.
+fn what_happened(before: &State, after: &State, by_chance: bool, pier: bool) -> Vec<&'static str> {
+    let begins = |part: usize| after.date[part] != before.date[part];
+    let [
+        ordered,
+        disasters_before,
+        pirates,
+        here_before,
+        visits_before,
+    ] = before.town;
+    let [_, disasters, _, here, visits] = after.town;
+    let struck = disasters > disasters_before;
+    let came = here > here_before;
+    let left = visits > visits_before;
+    let could_come = before.date[0] == 3 && here_before == 0 && (by_chance || pirates > 0);
+    let outcomes = [
+        begins(2),
+        begins(3),
+        struck && by_chance,
+        struck && !by_chance && ordered > 0,
+        came && by_chance,
+        came && !by_chance && pirates > 0,
+        could_come && !pier,
+        left && pier,
+        left && !pier,
+        false,
+    ];
+    let happened = OUTCOMES.into_iter().zip(outcomes);
+    happened
+        .filter(|(_, it)| *it)
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// A game around the Rust calendar that puts the hour into 0 to 23 before it calls the programs
+/// of monsters. All that players see is right, every hour, and no random number is another one.
+/// Only what the programs were given tells, at midnight and at no other hour.
+#[test]
+fn a_lost_hour_24_is_noticed_although_the_date_is_right() {
+    let mut cpp = cpp();
+    let mut wrong = Rust::new(Mistake::MidnightIsHour0);
+    let start = at_hour(YEAR_1770 - 2 * DAY);
+    assert_eq!(wrong.start(start, 1), cpp.start(start, 1));
+    let mut midnights = 0;
+    for _ in 0..4 * DAY {
+        let [right, wrong] = [cpp.hour(&[]), wrong.hour(&[])];
+        assert_eq!(wrong.state, right.state);
+        let midnight = right.state.date[0] == 0;
+        assert_eq!(wrong.notes != right.notes, midnight, "{:?}", right.state);
+        if midnight {
+            midnights += 1;
+            assert_eq!(hours_given(&right), [24; 4]);
+            assert_eq!(hours_given(&wrong), [0; 4]);
+        }
+    }
+    assert_eq!(midnights, 4);
+}
+
+fn hours_given(answer: &Answer) -> Vec<i64> {
+    let programs = answer.notes.iter().filter_map(Note::program);
+    programs.map(|(_, hour)| hour).collect()
 }

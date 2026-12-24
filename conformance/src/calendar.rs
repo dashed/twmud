@@ -4,6 +4,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+pub mod rust;
+
 /// When the game's year 0 began, in Unix time: `beginning_of_time` in db.c.
 pub const EPOCH: i64 = 650_336_715;
 /// Seconds in a game hour.

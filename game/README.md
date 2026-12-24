@@ -49,6 +49,13 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 
 `game` knows nothing of `runner` or `conformance`, and has no unsafe code.
 
+## The parts
+
+| Part | What it does | Compared with |
+|---|---|---|
+| `calendar` | The date, the sun and the moon from the time alone; how old a character is. `calendar::hour`: what happens as an hour begins, one event after the other. `calendar::weather`: what becomes of the sky | `weather.c`, `reset_time`, `mud_time_passed` |
+| `random` | What a source of random numbers has to do. There is none here | `number` and `dice` |
+
 ## How a part is shown to be right
 
 By proofs as far as they reach, and it is said where they end. There are three claims, and each

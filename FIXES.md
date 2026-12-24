@@ -141,3 +141,11 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A character made in a client that takes GMCP, such as the page of `tw web`, starts with colour on. Anywhere else a new character starts without it, as before, and typing `color` switches it. | [0072](compat/0072-colour-for-new-characters.patch) |
 | A client that takes GMCP is told when its character dies, and in which room. The page marked the room by guessing: after `quit` and another line typed at once it marked a safe one, and after a death trap the room before it. | [0077](compat/0077-gmcp-death.patch) |
 | `tw serve --rules rust` has the rules of the game that are ported to Rust decide instead of the C++ ones: so far, what hit points make of a character's position, from dead to standing. You cannot notice a difference, and without the option nothing changes. | [0078](compat/0078-rust-position-rule.patch) |
+
+## Only in the Rust server
+
+Here the C++ server does something that has no meaning, and so nothing to compare with.
+
+| What was wrong | What happens now | Test |
+|---|---|---|
+| If the machine's clock stood before August 1990, where the game's calendar begins, the server started with days and months below 0. `time` then looked for the name of a month outside the list, and could crash. | There is no such date, and the start says that the clock is wrong. | `calendar::rust_has_no_date_before_the_first` |
