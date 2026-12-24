@@ -70,6 +70,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A shifter whose `gills` did not grow read "You form scaly gills on your neck.", as if they had, and the room read "forms scaly gills on %s neck.". | Both read that it failed, as with wings. | [0193](compat/0193-gills-that-fail.patch) |
 | `canibalize a5`, a word with a digit that does not begin with one, took as many hit points as some number that happened to be in the memory, and gave mana for them. | It asks for a number. | [0192](compat/0192-canibalize-a-number.patch) |
 | A copy that `clone` made of a corpse, of a piece of a body or of scraps never rotted. It lay there until somebody took it or the server ended. | It rots when the first one would have. | [0159](compat/0159-copies-rot.patch) |
+| Nobody could play a song on the Bardic Flute, which a wandering bard carries, or on the Orb of Sounds: "You cannot play on the Bardic Flute!!!". | Both can be played, like the other eight instruments. | [0207](compat/0207-every-instrument.patch) |
 
 ## Characters and items that could be lost
 

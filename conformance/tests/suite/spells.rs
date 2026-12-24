@@ -192,10 +192,9 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
     all
 }
 
-/// Everything that a song can be played on, the two that the server means and does not play, and two
-/// that are no instruments.
-const INSTRUMENTS: [i32; 12] = [
-    32311, 32312, 32313, 32314, 32315, 32316, 6705, 6720, 6722, 6778, 1, -1,
+/// Everything that a song can be played on.
+const INSTRUMENTS: [i32; 10] = [
+    32311, 32312, 32313, 32314, 32315, 32316, 6705, 6720, 6722, 6778,
 ];
 
 /// What they have. The first one holds something, but for one time in six.
@@ -209,7 +208,10 @@ fn things(g: &mut Source, people: usize) -> Vec<Thing> {
                 true => Some(Slot::Held),
                 false => rarely(g, 2).then(|| *g.pick(&Slot::ALL)),
             },
-            number: ItemNumber(*g.pick(&INSTRUMENTS)),
+            number: ItemNumber(match rarely(g, 6) {
+                true => *g.pick(&[1, -1]),
+                false => *g.pick(&INSTRUMENTS),
+            }),
             kind: *g.pick(&[ItemKind::Food, ItemKind::DrinkContainer, ItemKind::Light]),
             flags: ItemFlags::default(),
             poison: g.int(0..2),
@@ -521,6 +523,38 @@ fn songs_need_an_instrument_as_in_the_server() {
             scene.people[0].classes.set.0 |= 1 << Class::Bard as u16;
         }
     });
+}
+
+/// Any song can be played on any instrument in both servers, also the best one, `unweave`, on the
+/// first of the list and on the last. Before compat/0207 nobody could play these two.
+#[test]
+fn every_instrument_can_be_played() {
+    let mut server = Program::new(program());
+    for number in INSTRUMENTS {
+        for spell in [Skill::Blur, Skill::Unweave] {
+            let mut scene = in_a_field(vec![somebody(); 2]);
+            scene.things = vec![Thing {
+                whose: 0,
+                worn: Some(Slot::Held),
+                number: ItemNumber(number),
+                kind: ItemKind::Treasure,
+                flags: ItemFlags::default(),
+                poison: 0,
+            }];
+            let cast = Cast {
+                spell,
+                level: 100,
+                source: working::Source::Spell,
+                on: Some(On::Person(1)),
+                seed: 7,
+            };
+            let may_fight = scene.enter(&mut server);
+            let (seen, said) = scene.server(&mut server, &cast);
+            let refused = said.iter().any(|text| text.contains("cannot play"));
+            assert!(!refused, "{number}: {said:?}");
+            assert_eq!(scene.ours(&cast, may_fight), seen, "{number}");
+        }
+    }
 }
 
 /// Those after which somebody can do nothing, or is faster, slower, sad or inspired: how well the

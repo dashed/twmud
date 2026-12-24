@@ -149,6 +149,15 @@ committed; with the patches applied some of them move by a few lines.
   on a machine with much else to do, half were done in 0.5 ms with a flush and
   nine in ten in 3.8 ms, and the slowest took 109 ms. Without one, half were
   done in 0.04 ms. `tw` flushes what it writes, and so does the Rust server.
+- **Any song can be played on any instrument** (`is_hold_instrument`,
+  `magic.c`). Its list says "flute 1-10", "Harp 11-20" and so on up to 60, and
+  what stood behind it meant to ask for a better instrument for a better song.
+  It never did, so patch 0207 took it out. With such a rule a bard with the
+  flute could play light and fly, and nothing else. Lullabye and friends would
+  ask for the second of the list, and so would blur and silence, which ask as
+  if they were lullabye. Inspire and terror would ask for the third, despair,
+  slow and suggestion for the fourth, haste for the sixth, and unweave (level
+  90) for one of the last four. That is a question of balance.
 - **Text that does not fit into a connection is lost** (`write_to_descriptor`,
   `comm.c`): the server throws the rest away and goes on as if it had been
   sent. Only GMCP messages wait for a client that is slow (patch 0063). In Rust

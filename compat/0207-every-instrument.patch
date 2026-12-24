@@ -1,0 +1,84 @@
+Let a bard play the first and the last instrument of the list.
+
+The Bardic Flute stands first in it. Its place, 0, was taken for "not found".
+The loop stopped before the last one, the Orb of Sounds. Whoever held one of
+the two read "You cannot play on the Bardic Flute!!!".
+
+What stood behind that meant to ask for a better instrument for a better song.
+It let any through whose place is above 0, which were all that got there, so it
+goes. See "Known and left alone" in compat/README.md.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -201,7 +201,6 @@
+ 
+ int is_hold_instrument(struct char_data *ch, int spell_number) {
+   struct obj_data *obj;
+-  struct spell_info *spell;
+   char buffer[MAX_STRING_LENGTH];
+ 
+   /* make the table of instrument numbers here */
+@@ -218,7 +217,6 @@
+   6722,               /* Brown ornate staff */
+   6778,               /* The Orb of Sounds */
+   };
+-  int level_of_instrument=0;
+ 
+    /*find out what the player is holding, and if its an instrument*/
+ 
+@@ -229,47 +227,13 @@
+      return (FALSE);
+   }
+ 
+-  for (int inst_list=0;inst_list != (MAX_INSTRUMENTS-1); inst_list++) {
+-    if (obj_index[(obj->item_number)].virt == instruments[inst_list]) {
+-      level_of_instrument=inst_list;
+-    }
+-  }
+-  if (level_of_instrument == 0) {
+-    sprintf(buffer,"You cannot play on %s!!!\n\r",ss_data(obj->short_description));
+-    act(buffer,TRUE,ch,0,0,TO_CHAR);
+-    return FALSE;
+-  }
+-
+-  spell=spell_by_number(spell_number);
+-  if (spell->min_level[BARD_LEVEL_IND] <= 10 ||
+-               level_of_instrument > 0) {
+-    return (TRUE);
+-  }
+-  else if (spell->min_level[BARD_LEVEL_IND] <= 20 ||
+-               level_of_instrument > 1) {
+-    return (TRUE);
+-  }
+-  else if (spell->min_level[BARD_LEVEL_IND] <= 30 ||
+-               level_of_instrument > 2) {
+-    return (TRUE);
+-  }
+-  else if (spell->min_level[BARD_LEVEL_IND] <= 40 ||
+-               level_of_instrument > 3) {
+-    return (TRUE);
+-  }
+-  else if (spell->min_level[BARD_LEVEL_IND] <= 50 ||
+-               level_of_instrument > 4) {
+-    return (TRUE);
+-  }
+-  else if (spell->min_level[BARD_LEVEL_IND] <= 60 ||
+-               level_of_instrument > 5) {
+-    return (TRUE);
+-  }
+-  else {
+-    sprintf(buffer,"%s is not the correct instrument for that song!\n\r",ss_data(obj->name));
+-    act(buffer,TRUE,ch,0,0,TO_CHAR);
+-    return (FALSE);
+-  }
++  for (int inst_list=0;inst_list != MAX_INSTRUMENTS; inst_list++) {
++    if (obj_index[(obj->item_number)].virt == instruments[inst_list])
++      return (TRUE);
++  }
++  sprintf(buffer,"You cannot play on %s!!!\n\r",ss_data(obj->short_description));
++  act(buffer,TRUE,ch,0,0,TO_CHAR);
++  return FALSE;
+ }
+ 
+ 

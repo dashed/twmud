@@ -6,10 +6,10 @@ use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::live::CharacterId;
 use crate::world::number::ItemNumber;
 
-/// What a song can be played on. The server has two more in its list, and cannot play them: the
-/// Bardic Flute (32311), which stands first, and the Orb of Sounds (6778), which stands last. It
-/// also means to ask for a better one for a better song, and never does.
-const INSTRUMENTS: [ItemNumber; 8] = [
+/// What a song can be played on: any song on any of them. Before compat/0207 nobody could play the
+/// first and the last.
+const INSTRUMENTS: [ItemNumber; 10] = [
+    ItemNumber(32311),
     ItemNumber(32312),
     ItemNumber(32313),
     ItemNumber(32314),
@@ -18,6 +18,7 @@ const INSTRUMENTS: [ItemNumber; 8] = [
     ItemNumber(6705),
     ItemNumber(6720),
     ItemNumber(6722),
+    ItemNumber(6778),
 ];
 
 /// Whether they hold something to play on. If not, they read so: `is_hold_instrument` in magic.c.
