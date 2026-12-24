@@ -460,6 +460,26 @@ fn a_long_line_waits_for_its_end() {
     world.delete();
 }
 
+/// A telnet client sends a return as CR and a byte 0. The server kept what it read as a string,
+/// which ends at that byte, so every other line that came with the first one was lost.
+#[test]
+fn a_byte_0_after_a_line_loses_nothing() {
+    let world = quiet_world("zeros");
+    person(&world, MORTAL, |_| {});
+    let server = world.start();
+    let mut client = enter(&server, MORTAL);
+    client.send_raw(b"say one\r\0say two\r\0say th\0ree\r\0");
+    let shown = shown(&mut client, "say four");
+    for said in ["one", "two", "three", "four"] {
+        assert!(
+            shown.contains(&format!("You say '{said}'")),
+            "{said}: {shown}"
+        );
+    }
+    server.stop();
+    world.delete();
+}
+
 /// The help says that what an alias stands for is done when its word is typed, and that `unalias`
 /// takes it away. With a capital letter in the word neither was so, and with `at` or another of the
 /// words that commands pass over, the second was not.

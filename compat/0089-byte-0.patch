@@ -1,0 +1,39 @@
+Lose nothing after a byte 0 that a player's client sends.
+
+Telnet sends a return alone as CR and a byte 0 (RFC 854). The server
+keeps what it has read as a string, which ends at such a byte: of
+several lines that came together only the first was done, and the others
+were lost without a word. A 0 within a line lost the rest of it, with
+its end.
+
+The bytes 0 are left out now where the telnet commands are, before the
+game sees what was typed. They say nothing, there or anywhere else.
+
+diff --git a/src/gmcp.c b/src/gmcp.c
+index 79f47d1..9235f9b 100644
+--- a/src/gmcp.c
++++ b/src/gmcp.c
+@@ -660,7 +660,7 @@ int gmcp_filter(struct descriptor_data *d, char *bytes, int n)
+ 	case IN_DATA:
+ 	    if (c == T_IAC)
+ 		g->telnet = IN_IAC;
+-	    else
++	    else if (c)		/* a 0 says nothing: CR 0 is a return alone */
+ 		bytes[kept++] = c;
+ 	    break;
+ 	case IN_IAC:
+diff --git a/src/gmcp.h b/src/gmcp.h
+index 0439314..677c75f 100644
+--- a/src/gmcp.h
++++ b/src/gmcp.h
+@@ -43,8 +43,8 @@ struct char_data;
+ void gmcp_offer(struct descriptor_data *d);
+ /* Whether the client took the offer. */
+ int gmcp_on(const struct descriptor_data *d);
+-/* Take the telnet commands out of `n` bytes just read, in place, and act on them.
+-   Returns how many bytes are left. */
++/* Take the telnet commands and the bytes 0 out of `n` bytes just read, in place, and act
++   on the commands. Returns how many bytes are left. */
+ int gmcp_filter(struct descriptor_data *d, char *bytes, int n);
+ /* Send what a full socket left of a message. Nonzero while some of it still waits:
+    then nothing else may be written to the connection. */
