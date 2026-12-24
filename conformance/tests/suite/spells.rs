@@ -1,5 +1,6 @@
 //! What each spell does: `game::spells::working` and the C++ server, through `drive/spells.c`.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -743,7 +744,8 @@ fn in_a_field(people: Vec<Person>) -> Scene {
 }
 
 /// Each of the spells does the same on both sides in scenes that are changed like this, and somebody
-/// reads each of its texts.
+/// reads each of its texts. Among many spells a text of one comes up seldom, so those with a text
+/// that nobody has read by then are cast again.
 fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Source, &mut Scene)) {
     let mut server = Program::new(program());
     let mut texts = BTreeMap::new();
@@ -754,51 +756,66 @@ fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Sour
                 .map(|text| ((*spell, text), 0)),
         );
     }
-    let mut done = 0;
-    let all = spells.to_vec();
-    let scenes = move |g: &mut Source| {
-        let (mut scene, cast) = scene(g, &all);
-        change(g, &mut scene);
-        for person in &mut scene.people {
-            // The server forgets that a skill gave somebody a flag when an effect ends that gave it
-            // as well. `game` does not (compat/README.md).
-            for (_, _, Change { on, flags, .. }) in &person.under {
-                let flags = flags.cast_unsigned();
-                match on {
-                    49 => person.more = person.more.without(MoreAffectFlags(flags)),
-                    _ => person.affected = person.affected.without(AffectFlags(flags)),
+    let done = Cell::new(0);
+    let scenes = |spells: Vec<Skill>| {
+        move |g: &mut Source| {
+            let (mut scene, cast) = scene(g, &spells);
+            change(g, &mut scene);
+            for person in &mut scene.people {
+                // The server forgets that a skill gave somebody a flag when an effect ends that gave it
+                // as well. `game` does not (compat/README.md).
+                for (_, _, Change { on, flags, .. }) in &person.under {
+                    let flags = flags.cast_unsigned();
+                    match on {
+                        49 => person.more = person.more.without(MoreAffectFlags(flags)),
+                        _ => person.affected = person.affected.without(AffectFlags(flags)),
+                    }
                 }
+            }
+            (scene, cast, rarely(g, 4).then(|| g.int(0..11)))
+        }
+    };
+    let mut compare = |outcomes: &[&str], texts: &mut BTreeMap<_, _>, case| {
+        let (mut scene, cast, wound): (Scene, Cast, Option<i32>) = case;
+        let (mut theirs, mut said) = scene.server(&mut server, &cast);
+        if let Some(wound) = wound
+            && let Some((who, points)) = first_hurt(&theirs)
+            && scene.people.iter().all(|other| other.rides != Some(who))
+        {
+            // The same once more, and now the first blow leaves them dying: what comes after it has
+            // to do with somebody who is down.
+            scene.people[who].hit_points = points - wound;
+            (theirs, said) = scene.server(&mut server, &cast);
+        }
+        for outcome in noted(&theirs, &said, &cast, texts) {
+            if outcomes.contains(&outcome) {
+                cover(true, outcome);
             }
         }
-        (scene, cast, rarely(g, 4).then(|| g.int(0..11)))
+        done.set(done.get() + 1);
+        let may_fight = scene.enter(&mut server);
+        assert_eq!(scene.ours(&cast, may_fight), theirs);
     };
-    reaches(
-        outcomes,
-        cases as u64,
-        scenes,
-        |(mut scene, cast, wound)| {
-            let (mut theirs, mut said) = scene.server(&mut server, &cast);
-            if let Some(wound) = wound
-                && let Some((who, points)) = first_hurt(&theirs)
-                && scene.people.iter().all(|other| other.rides != Some(who))
-            {
-                // The same once more, and now the first blow leaves them dying: what comes after it has
-                // to do with somebody who is down.
-                scene.people[who].hit_points = points - wound;
-                (theirs, said) = scene.server(&mut server, &cast);
-            }
-            for outcome in noted(&theirs, &said, &cast, &mut texts) {
-                if outcomes.contains(&outcome) {
-                    cover(true, outcome);
-                }
-            }
-            done += 1;
-            let may_fight = scene.enter(&mut server);
-            assert_eq!(scene.ours(&cast, may_fight), theirs);
-        },
-    );
+    reaches(outcomes, cases as u64, scenes(spells.to_vec()), |case| {
+        compare(outcomes, &mut texts, case);
+    });
+    for _ in 0..10 {
+        let unread = texts.iter().filter(|(_, times)| **times == 0);
+        let mut again: Vec<Skill> = unread.map(|((spell, _), _)| *spell).collect();
+        again.dedup();
+        // Whoever asked for fewer cases, or for one again, gets no others.
+        if again.is_empty() || done.get() < cases {
+            break;
+        }
+        reaches(&[], 1_000, scenes(again), |case| {
+            compare(&[], &mut texts, case)
+        });
+    }
     let rare: Vec<_> = texts.iter().filter(|(_, times)| **times == 0).collect();
-    assert!(done < cases || rare.is_empty(), "nobody read {rare:?}");
+    assert!(
+        done.get() < cases || rare.is_empty(),
+        "nobody read {rare:?}"
+    );
 }
 
 /// Who is hurt first, and how badly.
