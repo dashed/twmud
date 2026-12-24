@@ -5,8 +5,8 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::places::{
-    CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, Item, LIGHT, Place, SLOT_HEAD, SLOT_LIGHT, Seen,
-    Server, Step, WORN,
+    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, Item, LIGHT, Place, SLOT_HEAD,
+    SLOT_LIGHT, Seen, Server, Step, WORN,
 };
 
 fn program() -> &'static Path {
@@ -113,4 +113,49 @@ fn darkness_takes_in_the_light_that_was_there_before() {
         lit[3..],
         [true, true, true, false, false, false, true, false, true]
     );
+}
+
+#[test]
+fn an_item_that_ends_leaves_no_weight_behind() {
+    let bag = |weight| worn(weight, CONTAINER, &[]);
+    let all = after(&[
+        somebody(OTHER_ROOM),
+        bag(3),
+        bag(2),
+        worn(200, WORN, &[]),
+        Step::Put(0, Place::Carried(0)),
+        Step::Put(1, Place::Inside(0)),
+        Step::Put(2, Place::Inside(1)),
+        Step::Used(2),
+        Step::Used(1),
+        Step::Used(0),
+    ]);
+    let weights: Vec<_> = all[4..]
+        .iter()
+        .map(|seen| {
+            let outer = seen.items.get(&0).map(|bag| bag.weight);
+            (seen.characters[&0].weight, seen.characters[&0].count, outer)
+        })
+        .collect();
+    let bag = |weight| (weight, 1, Some(weight));
+    assert_eq!(
+        weights,
+        [bag(3), bag(5), bag(205), bag(5), bag(3), (0, 0, None)]
+    );
+}
+
+#[test]
+fn an_item_that_ends_while_worn_gives_nothing_more() {
+    let armor = [(ARMOR_CLASS, -20), (FLAGS, CONTINUAL_LIGHT)];
+    let all = after(&[
+        somebody(OTHER_ROOM),
+        worn(5, WORN, &armor),
+        Step::Put(0, Place::Worn(0, SLOT_HEAD)),
+        Step::Used(0),
+    ]);
+    let given: Vec<_> = all
+        .iter()
+        .map(|seen| (seen.characters[&0].armor, seen.characters[&0].flags))
+        .collect();
+    assert_eq!(given[1..], [(200, 0), (180, CONTINUAL_LIGHT), (200, 0)]);
 }

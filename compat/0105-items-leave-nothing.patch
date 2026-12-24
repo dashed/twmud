@@ -1,0 +1,58 @@
+Take what an item gave and weighed away with it.
+
+An item that ended while it was worn, or in a container, was only taken off
+the list. What it gave its wearer stayed until the next login: its armor
+class, its flags, its bonuses. And its weight stayed on the container and on
+whoever carried that: a severed head weighed on after it had dissolved in a
+bag. extract_obj takes both out as everything else does, with unequip_char and
+obj_from_obj.
+
+diff --git a/src/db.object.c b/src/db.object.c
+index 85e1240..ef72ffd 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -755,40 +755,22 @@ int ObjVnum( struct obj_data *o)
+ /* Extract an object from the world */
+ void extract_obj(struct obj_data *obj)
+ {
+-    struct obj_data *temp1, *temp2;
+-  
+     if(obj->in_room != NOWHERE)
+ 	obj_from_room(obj);
+     else if(obj->carried_by)
+ 	obj_from_char(obj);
+     else if (obj->equipped_by) {
+ 	if (obj->eq_pos > -1) {
+-	    /*
+-	     **  set players equipment slot to 0; that will avoid the garbage items.
+-	     */
+-	    obj->equipped_by->equipment[(int)obj->eq_pos] = 0;
+-      
++	    /* what it gives ends with it */
++	    unequip_char(obj->equipped_by, obj->eq_pos);
+ 	} else {
+ 	    log_msg("Extract on equipped item in slot -1 on:");
+ 	    log_msg(GET_NAME(obj->equipped_by));
+ 	    log_msg(OBJ_NAME(obj));
+ 	    return;
+ 	}
+-    } else if(obj->in_obj)	{
+-	temp1 = obj->in_obj;
+-	if(temp1->contains == obj) /* head of list */
+-	    temp1->contains = obj->next_content;
+-	else		{
+-	    for( temp2 = temp1->contains ;
+-		temp2 && (temp2->next_content != obj);
+-		temp2 = temp2->next_content );
+-      
+-	    if(temp2) {
+-		temp2->next_content =
+-		    obj->next_content; 
+-	    }
+-	}
+-    }
++    } else if(obj->in_obj)
++	obj_from_obj(obj);	/* and its weight comes off all around it */
+   
+     array_delete(&object_list, obj);
+ 
