@@ -251,8 +251,9 @@ impl Reset {
             Action::Item { item, limit, room } => match world.find_room(room) {
                 None => complain(Complaint::ItemWithoutRoom(room)),
                 Some(room) => {
-                    let made = self.item(item, limit, world, heart, random);
-                    put(made, Place::Room(room), world)
+                    let place = Place::Room(room);
+                    let made = self.item(item, limit, place, world, heart, random);
+                    (made.is_some(), None)
                 }
             },
             Action::Put { item, limit, into } => {
@@ -262,20 +263,19 @@ impl Reset {
                     return (false, None);
                 }
                 let Ok(container) = world.newest_item(into) else {
-                    // The server has made it by then, and throws it away.
-                    if let Ok(made) = newcomers::item(item, world, heart, random) {
-                        world.remove_item(made, Counting::Changes);
-                    }
+                    newcomers::item_for_nobody(item, world, heart, random);
                     return complain(Complaint::NoContainer(into));
                 };
-                let made = self.item(item, limit, world, heart, random);
-                put(made, Place::Inside(container), world)
+                let place = Place::Inside(container);
+                let made = self.item(item, limit, place, world, heart, random);
+                (made.is_some(), None)
             }
             Action::Give { item, limit } => match newest {
                 None => complain(Complaint::NobodyToGive(known_item(world, item))),
                 Some(who) => {
-                    let made = self.item(item, limit, world, heart, random);
-                    put(made, Place::Carried(who), world)
+                    let place = Place::Carried(who);
+                    let made = self.item(item, limit, place, world, heart, random);
+                    (made.is_some(), None)
                 }
             },
             Action::Equip { item, limit, at } => {
@@ -301,7 +301,8 @@ impl Reset {
                     };
                     return complain(Complaint::SlotTaken(monster, slot));
                 }
-                match self.item(item, limit, world, heart, random) {
+                let hands = Place::Carried(who);
+                match self.item(item, limit, hands, world, heart, random) {
                     None => (false, None),
                     Some(item) => (true, wear(who, slot, item, world)),
                 }
@@ -390,16 +391,17 @@ impl Reset {
         Some(Event::Follows { follower, leader })
     }
 
-    /// A new item, if there are not too many of its kind with it.
+    /// A new item at this place, if there are not too many of its kind with it.
     fn item<T: From<Sounding>>(
         &self,
         number: ItemNumber,
         limit: i32,
+        place: Place,
         world: &mut World,
         heart: &mut Heart<T>,
         random: &mut impl Random,
     ) -> Option<ItemId> {
-        let id = newcomers::item(number, world, heart, random).ok()?;
+        let id = newcomers::item(number, place, world, heart, random).ok()?;
         let (item, count) = (world.item(id)?, world.item_count(number)?.all());
         if is_item_wanted(limit, count, self.start, item.kind, item.level, random) {
             Some(id)
@@ -421,13 +423,7 @@ fn known_item(world: &World, item: ItemNumber) -> ItemNumber {
     if known { item } else { ItemNumber::NONE }
 }
 
-/// Puts an item where it belongs. It is there, if there is one.
-fn put(item: Option<ItemId>, place: Place, world: &mut World) -> (bool, Option<Event>) {
-    let there = item.is_some_and(|item| world.put(item, place).is_ok());
-    (there, None)
-}
-
-/// The monster puts it on, or is zapped: `equip_char`.
+/// The monster puts on what they carry, or is zapped: `equip_char`.
 fn wear(who: CharacterId, slot: Slot, item: ItemId, world: &mut World) -> Option<Event> {
     let alignment = world.character(who)?.traits().alignment;
     if world.item(item)?.suits(alignment) {

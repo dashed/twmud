@@ -213,7 +213,7 @@ fn some_place(g: &mut Source, n: usize, characters: usize, rooms: usize) -> Plac
         // Each has a place of its own on the body.
         8..=9 => Place::Worn(who(g), n),
         10 if n > 0 => Place::Inside(g.int(0..=n - 1)),
-        _ => Place::Nowhere,
+        _ => Place::Room(rooms - 1),
     }
 }
 

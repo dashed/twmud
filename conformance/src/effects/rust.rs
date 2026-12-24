@@ -19,7 +19,7 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
 use game::world::live::player::Player;
 use game::world::live::{
-    Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, ItemId, Newcomer, Place,
+    Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, Newcomer, Place, Things,
     World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
@@ -192,7 +192,7 @@ pub struct Rust {
 #[derive(Clone, Debug)]
 pub struct Left {
     who: Newcomer,
-    worn: [Option<ItemId>; 19],
+    worn: [Option<Item>; 19],
     own: Numbers,
     own_flags: Flags,
     pub effects: Vec<Kept>,
@@ -206,7 +206,8 @@ pub fn world() -> World {
 /// Somebody to come into it.
 pub fn somebody(world: &mut World) -> Newcomer {
     let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
-    let (body, _) = world.remove_character(body).expect("they have just come");
+    let gone = world.extract_character(body, Things::Go(Counting::Changes));
+    let (body, _) = gone.expect("they have just come");
     body.into()
 }
 
@@ -251,11 +252,13 @@ impl Rust {
 
     /// They leave the game, and this is saved.
     pub fn leave(&mut self) -> Left {
-        let worn = Slot::ALL.map(|slot| self.world.worn(self.who, slot));
-        let (who, _) = self
-            .world
-            .remove_character(self.who)
-            .expect("they are there");
+        let worn = Slot::ALL.map(|slot| {
+            let item = self.world.worn(self.who, slot)?;
+            self.world.item(item).cloned()
+        });
+        let things = Things::Go(Counting::Stays);
+        let gone = self.world.extract_character(self.who, things);
+        let (who, _) = gone.expect("they are there");
         let causes = who.causes();
         Left {
             worn,
@@ -278,7 +281,8 @@ impl Rust {
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);
-                self.world.put(item, place).expect("it is free");
+                let item = self.world.add_item(item, Counting::Stays, place);
+                item.expect("it is free");
             }
         }
         self.goes_to(self.who, HERE);
@@ -512,9 +516,9 @@ impl Rust {
                         by: *by,
                     };
                 }
-                let item = self.world.enter_item(item, Counting::Changes);
                 let place = Place::Worn(self.who, slot(*place));
-                self.world.put(item, place).expect("nothing is worn there");
+                let item = self.world.add_item(item, Counting::Changes, place);
+                item.expect("nothing is worn there");
             }
             Step::Take(place) => {
                 let item = self.world.worn(self.who, slot(*place));

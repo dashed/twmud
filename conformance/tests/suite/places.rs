@@ -44,22 +44,25 @@ fn somebody(room: usize) -> Step {
     }
 }
 
+/// It lies in the other room.
 fn torch(burns: i64) -> Step {
-    Step::Item(Item {
+    let torch = Item {
         weight: 1,
         kind: LIGHT,
         burns,
         effects: vec![],
-    })
+    };
+    Step::Item(torch, Place::Room(OTHER_ROOM))
 }
 
 fn worn(weight: i64, kind: i64, effects: &[(i64, i64)]) -> Step {
-    Step::Item(Item {
+    let item = Item {
         weight,
         kind,
         burns: 0,
         effects: effects.to_vec(),
-    })
+    };
+    Step::Item(item, Place::Room(OTHER_ROOM))
 }
 
 // ---- What patches 0104 to 0106 mended ------------------------------------------------------
@@ -311,12 +314,22 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             monster: a % 4 != 0,
             room: (b % 8 != 0).then(|| room(c)),
         },
-        4..=11 => Step::Item(Item {
-            weight: (b % 50).into(),
-            kind: [CONTAINER, CONTAINER, WORN, LIGHT][usize::from(a) % 4],
-            burns: [0, 24, -1][usize::from(c) % 3],
-            effects: Vec::new(),
-        }),
+        4..=11 => {
+            let item = Item {
+                weight: (b % 50).into(),
+                kind: [CONTAINER, CONTAINER, WORN, LIGHT][usize::from(a) % 4],
+                burns: [0, 24, -1][usize::from(c) % 3],
+                effects: Vec::new(),
+            };
+            let n = b / 50;
+            let place = match a / 4 % 8 {
+                0 => who(n).map(Place::Carried),
+                1 => who(n).map(|who| Place::Worn(who, slot(a / 32))),
+                2 => what(n).map(Place::Inside),
+                _ => None,
+            };
+            Step::Item(item, place.unwrap_or(Place::Room(room(n))))
+        }
         12..=13 => {
             let flags = [0, CONTINUAL_LIGHT, CONTINUAL_DARK][usize::from(b) % 3];
             Step::Flags(who(a)?, flags)
@@ -335,8 +348,7 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             let light = pick(lights.map(|(n, _)| *n).collect(), a)?;
             Step::Put(light, Place::Worn(who(b)?, SLOT_LIGHT))
         }
-        49..=66 => Step::Put(what(a)?, Place::Inside(what(b)?)),
-        67..=68 => Step::Put(what(a)?, Place::Nowhere),
+        49..=68 => Step::Put(what(a)?, Place::Inside(what(b)?)),
         // The server changes the weight of what somebody carries or of what lies in a room: of
         // what is drunk or poured. In a container it would forget whoever carries that.
         69..=71 => {
@@ -350,11 +362,11 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
         75..=77 => {
             let item = few(nested(), b).or_else(|| what(a))?;
             let seen = &now.items[&item];
-            // The server ends when a container is worn or nowhere, or its bearer is in no room.
+            // The server ends when a container is worn, or its bearer is in no room.
             let falls = match seen.place {
                 Place::Room(_) | Place::Inside(_) => true,
                 Place::Carried(_) => seen.around.is_some(),
-                Place::Worn(..) | Place::Nowhere => false,
+                Place::Worn(..) => false,
             };
             (falls || seen.items.is_empty()).then_some(Step::Dissolve(item))?
         }
@@ -639,21 +651,18 @@ fn every_slot_has_place_for_one() {
         room: Some(0),
     });
     for what in 0..2 * Slot::ALL.len() {
-        step(Step::Item(Item {
+        let item = Item {
             weight: 1 + what as i64,
             kind: WORN,
             burns: 0,
             effects: Vec::new(),
-        }));
-        let slot = Place::Worn(0, what / 2);
-        step(Step::Put(
-            what,
-            if what % 2 == 0 {
-                slot
-            } else {
-                Place::Carried(0)
-            },
-        ));
+        };
+        let place = if what % 2 == 0 {
+            Place::Worn(0, what / 2)
+        } else {
+            Place::Carried(0)
+        };
+        step(Step::Item(item, place));
     }
     for (slot, what) in (0..2 * Slot::ALL.len()).step_by(2).enumerate() {
         // The other one does not go over it, and the same one can be put on again.

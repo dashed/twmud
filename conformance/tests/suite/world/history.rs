@@ -11,7 +11,7 @@ use game::world::live::player::Player;
 use game::world::live::{CharacterId, Counting, Item, ItemId, Kind, Missing, World};
 use game::world::number::ItemNumber;
 
-use super::live::{COIN, GUARD, Lowest, SWORD, WOLF, fits, lib, make, world};
+use super::live::{COIN, GUARD, Lowest, SWORD, WITH_ALL, WOLF, add, fits, lib, make, world};
 use crate::{cover, reaches};
 
 /// What `drive/world.c` calls a step of a history.
@@ -274,25 +274,25 @@ impl Rust {
                 }
                 Step::Item(sword, counting) => {
                     let item = make(&self.world, if *sword { SWORD } else { COIN });
-                    let id = self.world.enter_item(item, *counting);
+                    let id = add(&mut self.world, item, *counting);
                     self.comes(Who::Item(id));
                 }
                 Step::Coins => {
                     let coins = Item::new(ItemNumber::NONE);
-                    let id = self.world.enter_item(coins, Counting::Changes);
+                    let id = add(&mut self.world, coins, Counting::Changes);
                     self.comes(Who::Item(id));
                 }
                 Step::Player => {
                     // A wolf that becomes one.
                     let mut other = world();
                     let wolf = other.new_monster(WOLF, &mut Lowest).unwrap();
-                    let (player, _) = other.remove_character(wolf).unwrap();
+                    let (player, _) = other.extract_character(wolf, WITH_ALL).unwrap();
                     let id = self.world.enter_player(player.into(), Player::default());
                     self.comes(Who::Character(id));
                 }
                 Step::Gone(which) => {
                     if let Some(Who::Character(id)) = self.goes(*which, true) {
-                        let _ = self.world.remove_character(id).unwrap();
+                        let _ = self.world.extract_character(id, WITH_ALL).unwrap();
                     }
                 }
                 Step::Used(which, counting) => {

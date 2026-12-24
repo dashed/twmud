@@ -88,8 +88,28 @@ fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
     wrong
 }
 
-/// What is wrong with the claims of `text`.
-fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
+/// What still lets an item be nowhere, of the workflow and of the code of the world: the old
+/// functions, and the flag that lets others call them. The commit that removes both takes this out.
+fn old_ways(workflow: &str, world: &str) -> Vec<&'static str> {
+    let flag = workflow.contains("--force-warn deprecated");
+    let functions = world.contains("#[deprecated");
+    let flag = flag.then_some("ci.yml lets others call old functions");
+    let functions = functions.then_some("`World` has old functions");
+    flag.into_iter().chain(functions).collect()
+}
+
+fn old_ways_now() -> Vec<&'static str> {
+    let workflow = fs::read_to_string(repo().join(".github/workflows/ci.yml")).unwrap();
+    let files = fs::read_dir(repo().join("game/src/world/live")).unwrap();
+    let files = files
+        .map(|file| file.unwrap().path())
+        .filter(|p| p.is_file());
+    let world: String = files.map(|p| fs::read_to_string(p).unwrap()).collect();
+    old_ways(&workflow, &world)
+}
+
+/// What is wrong with the claims of `text`, while there are these `old_ways`.
+fn problems(text: &str, evidence: &[Need], old_ways: &[&str]) -> Vec<String> {
     let mut wrong = Vec::new();
     let mut kinds: BTreeMap<&str, BTreeSet<Kind>> = BTreeMap::new();
     for need in evidence {
@@ -128,6 +148,11 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
                 _ => {}
             }
         }
+        if row.id == "A3" && row.reached {
+            for way in old_ways {
+                say(&format!("an item can still be nowhere: {way}"));
+            }
+        }
         if row.reached != (row.order == "done") {
             say("is done when its goal is reached, and not before");
         }
@@ -151,7 +176,8 @@ fn each_level_has_its_evidence() {
     // Nor is there anything about a level that nobody claims.
     let proved = rows.iter().filter(|row| row.now[1] == Some(5)).count();
     assert_eq!(lines::<4>(&text).len(), proved);
-    assert_eq!(problems(&text, &evidence()), Vec::<String>::new());
+    let found = problems(&text, &evidence(), &old_ways_now());
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// Each kind of wrong claim is noticed, and named with its guarantee.
@@ -161,7 +187,7 @@ fn a_claim_too_many_is_noticed() {
     let evidence = evidence();
     let changed = |from: &str, to: &str| {
         assert_eq!(text.matches(from).count(), 1, "{from}");
-        problems(&text.replacen(from, to, 1), &evidence)
+        problems(&text.replacen(from, to, 1), &evidence, &["an old one"])
     };
     let position = "| `position` | L3 part | - | L5 | 3 |";
     for (from, to, expected) in [
@@ -180,6 +206,11 @@ fn a_claim_too_many_is_noticed() {
             "| `places` | L3 | L5 part | L5 | 1 |",
             "| `places` | L3 | L5 part | L5 | done |",
             "A3: is done when its goal is reached, and not before",
+        ),
+        (
+            "| `places` | L3 | L5 part | L5 | 1 |",
+            "| `places` | L3 | L5 | L5 | done |",
+            "A3: an item can still be nowhere: an old one",
         ),
         (
             "| B6 | `game::commands::actor::proofs::who_may_use_a_command` |",
@@ -221,9 +252,20 @@ fn a_claim_too_many_is_noticed() {
         .into_iter()
         .filter(|n| n.outcome != "refuted")
         .collect();
-    let found = problems(&text, &without);
+    let found = problems(&text, &without, &[]);
     assert!(
         found.iter().any(|p| p.ends_with("is not there as refuted")),
         "{found:?}"
     );
+    for (workflow, world, ways) in [
+        ("-- -D warnings", "pub fn take(", 0),
+        ("-- -D warnings --force-warn deprecated", "pub fn take(", 1),
+        (
+            "-- -D warnings",
+            "#[deprecated(note = \"\")]\npub fn take(",
+            1,
+        ),
+    ] {
+        assert_eq!(old_ways(workflow, world).len(), ways, "{workflow}, {world}");
+    }
 }

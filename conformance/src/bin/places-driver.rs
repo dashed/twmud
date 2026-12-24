@@ -110,13 +110,57 @@ impl Driver {
         true
     }
 
-    fn place(&self, number: usize) -> Place {
+    /// None for a character who is in no room.
+    fn place(&self, number: usize) -> Option<Place> {
         if self.about == About::People {
-            let room = self.seen.characters[&number].room;
-            room.map_or(Place::Nowhere, Place::Room)
+            self.seen.characters[&number].room.map(Place::Room)
         } else {
-            self.seen.items[&number].place
+            Some(self.seen.items[&number].place)
         }
+    }
+
+    /// Where the name is that a step has with it: a holder, or an item.
+    fn there(&self, name: &str) -> Option<Place> {
+        if ITEMS.contains(&name) {
+            self.known.get(name).copied().map(Place::Inside)
+        } else {
+            Some(holder(name))
+        }
+    }
+
+    /// Somebody or something comes, into this place or into none.
+    fn comes(&mut self, name: String, place: Option<Place>) -> bool {
+        let step = match (self.about, place) {
+            (About::Items, Some(place)) => {
+                // The weight of each is a bit of its own.
+                let bit = ITEMS.iter().position(|n| *n == name).unwrap();
+                let item = Item {
+                    weight: 1 << bit,
+                    kind: WORN,
+                    ..Item::default()
+                };
+                Step::Item(item, place)
+            }
+            (About::Items, None) => return false,
+            (About::People, Some(Place::Room(room))) => Step::Character {
+                monster: true,
+                room: Some(room),
+            },
+            (About::People, _) => Step::Character {
+                monster: true,
+                room: None,
+            },
+            (About::Following | About::Riding, _) => Step::Character {
+                monster: true,
+                room: Some(0),
+            },
+        };
+        if !self.does(&step) {
+            return false;
+        }
+        self.known.insert(name, self.came);
+        self.came += 1;
+        true
     }
 
     /// Whom somebody is with: the leader or the mount.
@@ -144,28 +188,13 @@ impl Driver {
         let name = |n: usize| args[n].as_str().unwrap().to_owned();
         let known = |driver: &Driver, n: usize| driver.known.get(&name(n)).copied();
         let someone = known(self, 0);
-        if matches!(action, "make" | "come") {
-            if someone.is_some() {
-                return false;
-            }
-            let step = if self.about == About::Items {
-                // The weight of each is a bit of its own.
-                let bit = ITEMS.iter().position(|n| *n == name(0)).unwrap();
-                Step::Item(Item {
-                    weight: 1 << bit,
-                    kind: WORN,
-                    ..Item::default()
-                })
-            } else {
-                let room = (self.about != About::People).then_some(0);
-                Step::Character {
-                    monster: true,
-                    room,
-                }
+        if matches!(action, "make" | "come" | "make_in" | "make_inside") {
+            let place = args.get(1).map(|_| self.there(&name(1)));
+            return match place {
+                _ if someone.is_some() => false,
+                Some(None) => false,
+                place => self.comes(name(0), place.flatten()),
             };
-            self.known.insert(name(0), self.came);
-            self.came += 1;
-            return self.does(&step);
         }
         let Some(one) = someone else {
             return false;
@@ -175,33 +204,26 @@ impl Driver {
         } else {
             Step::Gone(one)
         };
-        let goes = |place| match (self.about, place) {
-            (About::People, Place::Room(room)) => Step::Go(one, Some(room)),
-            (About::People, _) => Step::Go(one, None),
-            _ => Step::Put(one, place),
-        };
         let done = match action {
-            "put_in" => self.place(one) == Place::Nowhere && self.does(&goes(holder(&name(1)))),
-            "put_inside" => match known(self, 1) {
-                Some(c) if self.place(one) == Place::Nowhere => {
-                    self.does(&Step::Put(one, Place::Inside(c)))
+            "put_in" | "put_inside" => match self.there(&name(1)) {
+                // What is there already would only become the first, and the model leaves that out.
+                to if to == self.place(one) => false,
+                None => false,
+                Some(Place::Room(room)) if self.about == About::People => {
+                    self.does(&Step::Go(one, Some(room)))
                 }
-                _ => false,
+                Some(place) => self.does(&Step::Put(one, place)),
             },
-            "take_from" => self.place(one) == holder(&name(1)) && self.does(&goes(Place::Nowhere)),
-            "take_out" => {
-                let from = known(self, 1).map(Place::Inside);
-                from == Some(self.place(one)) && self.does(&goes(Place::Nowhere))
+            "take" => {
+                let leaves = self.about == About::People && self.place(one).is_some();
+                leaves && self.does(&Step::Go(one, None))
             }
-            "end" => self.place(one) == Place::Nowhere && self.does(&ends),
-            "end_in" => self.place(one) == holder(&name(1)) && self.does(&ends),
-            "end_inside" => {
-                let from = known(self, 1).map(Place::Inside);
-                if from != Some(self.place(one)) {
-                    return false;
-                }
-                if matches!(self.table, Table::Rust(_, Mistake::WeighsOn)) {
-                    self.stale.push((name(0), name(1)));
+            "end" => {
+                if let (Some(Place::Inside(from)), Table::Rust(_, Mistake::WeighsOn)) =
+                    (self.place(one), &self.table)
+                {
+                    let from = self.name(from).to_owned();
+                    self.stale.push((name(0), from));
                 }
                 self.does(&ends)
             }
@@ -280,7 +302,7 @@ impl Driver {
         let held = self.known.iter().filter_map(|(name, n)| {
             let all = FLOORS.iter().chain(&HANDS).chain([&HEAD.0]);
             let at = all.copied().find(|h| holder(h) == place(n));
-            assert!(at.is_some() || matches!(place(n), Place::Nowhere | Place::Inside(_)));
+            assert!(at.is_some() || matches!(place(n), Place::Inside(_)));
             Some((name.as_str(), at?))
         });
         let inside = self.known.iter().filter_map(|(name, n)| match place(n) {
@@ -310,13 +332,10 @@ impl Driver {
         let load = HANDS.iter().enumerate().flat_map(|(who, name)| {
             parts(seen.characters[&who].weight).map(move |part| (part, *name))
         });
-        let nowhere = self
-            .known
-            .iter()
-            .filter(|(_, n)| place(n) == Place::Nowhere);
+        let none: [(); 0] = [];
         json!({
             "there": self.known.keys().collect::<Vec<_>>(),
-            "nowhere": nowhere.map(|(name, _)| name).collect::<Vec<_>>(),
+            "nowhere": none,
             "held": held.collect::<Vec<_>>(),
             "inside": inside.collect::<Vec<_>>(),
             "holds": holds.collect::<Vec<_>>(),
@@ -338,10 +357,7 @@ impl Driver {
             let room = self.seen.characters[n].room?;
             Some((name.as_str(), FLOORS[room]))
         });
-        let nowhere = self
-            .known
-            .iter()
-            .filter(|(_, n)| self.place(**n) == Place::Nowhere);
+        let nowhere = self.known.iter().filter(|(_, n)| self.place(**n).is_none());
         let lists: Vec<_> = self
             .seen
             .rooms

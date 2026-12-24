@@ -19,7 +19,7 @@ use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
-use crate::world::live::{About, Causes, CharacterId, Conditions, Counting, Energy, ItemId, Life};
+use crate::world::live::{About, Causes, CharacterId, Conditions, Counting, Energy, Life};
 use crate::world::live::{Feelings, Money, Newcomer, Place, Traits, World};
 use crate::world::text::Text;
 
@@ -355,8 +355,6 @@ fn bring_items(
             adjusted.push(Adjustment::Shoots);
         }
         let fits_a_hand = item.wear.has(in_hand);
-        let id = world.enter_item(item, Counting::Stays);
-        brought.insert(index, id);
         let place = match holder {
             Holder::Carried => Place::Carried(who),
             Holder::In(other) => Place::Inside(brought[&other]),
@@ -370,7 +368,8 @@ fn bring_items(
                 }
             }
         };
-        put(world, id, place);
+        let id = world.add_item(item, Counting::Stays, place);
+        brought.insert(index, id.expect("they are there, and so is what it is in"));
     }
     let two_handed = |slot| {
         let item = world.worn(who, slot).and_then(|item| world.item(item));
@@ -379,14 +378,8 @@ fn bring_items(
     if (two_handed(Slot::Held) || two_handed(Slot::Wielded))
         && let Some(held) = world.worn(who, Slot::Held)
     {
-        put(world, held, Place::Carried(who));
+        let put = world.put(held, Place::Carried(who));
+        put.expect("they are there, and do not carry themselves");
         adjusted.push(Adjustment::TakenOff(Slot::Held));
-    }
-}
-
-/// The item is there, and so is the place: either has just been made.
-fn put(world: &mut World, item: ItemId, place: Place) {
-    if let Err(why) = world.put(item, place) {
-        unreachable!("{item:?} cannot be at {place:?}: {why:?}");
     }
 }

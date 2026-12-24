@@ -659,6 +659,7 @@ places	model	spec/places.spock	bug_takes_the_others	step_property(Things::one_th
 places	model	spec/places.spock	bug_turns_the_list	step_property(Things::others_keep_their_order)	any
 places	model	spec/places.spock	bug_forgets	invariant(Things::nothing_is_lost)	any
 places	model	spec/places.spock	bug_gets_lost	step_property(Things::nothing_gets_lost)	any
+places	model	spec/places.spock	bug_comes_nowhere	invariant(Things::no_item_is_nowhere)	any
 places	model	spec/company.spock	following	ok	any
 places	model	spec/company.spock	riding	ok	any
 places	model	spec/company.spock	any_company	proved	any
@@ -694,6 +695,8 @@ places	trace	suite	places::both_do_what_the_specs_say	ok	any
 places	live	suite	places::everything_is_where_it_is_in_the_server	ok	any
 places	live	suite	places::every_slot_has_the_servers_number	ok	any
 places	live	suite	places::every_slot_has_place_for_one	ok	any
+places	live	suite	world::live::what_somebody_had_goes_where_one_says	ok	any
+places	live	suite	world::live::whoever_dies_in_no_room_leaves_no_corpse	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any

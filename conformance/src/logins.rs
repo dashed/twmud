@@ -257,6 +257,14 @@ impl Ours {
         let found = items.find(|(_, item)| item.name.as_bytes() == name.as_bytes());
         found.expect("an item of the character").0
     }
+
+    fn place(&self, name: &str) -> Place {
+        match name {
+            HANDS => Place::Carried(self.who()),
+            FINGER => Place::Worn(self.who(), Slot::from_number(1).unwrap()),
+            container => Place::Inside(self.item(container)),
+        }
+    }
 }
 
 pub struct Logins {
@@ -430,9 +438,9 @@ impl Logins {
                     on: HIT,
                     by: by.into(),
                 };
-                let item = self.ours.world.enter_item(item, Counting::Changes);
-                if !self.goes(name, place) {
-                    self.ours.world.remove_item(item, Counting::Changes);
+                let place = self.ours.place(place);
+                let added = self.ours.world.add_item(item, Counting::Changes, place);
+                if added.is_err() {
                     return false;
                 }
             }
@@ -464,12 +472,7 @@ impl Logins {
                 container => format!("inside {name} {container}"),
             });
         }
-        let who = self.ours.who();
-        let place = match to {
-            HANDS => Place::Carried(who),
-            FINGER => Place::Worn(who, Slot::from_number(1).unwrap()),
-            container => Place::Inside(self.ours.item(container)),
-        };
+        let place = self.ours.place(to);
         let item = self.ours.item(name);
         self.ours.world.put(item, place).is_ok() && self.looks()
     }

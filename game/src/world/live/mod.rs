@@ -28,7 +28,8 @@ pub use character::{
 pub use character::{life, money, player};
 pub use item::{Item, ItemTraits};
 pub use kept::Kept;
-pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place};
+pub use places::Things;
+pub use places::{CannotFollow, CannotLeave, CannotMount, CannotPut, Gone, Left, Light, Place};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;
@@ -273,13 +274,40 @@ impl World {
         enter(&mut self.characters, player)
     }
 
-    /// Takes somebody out of the world: who left, or a monster that is cleaned away. Nothing else
-    /// has to be told, but what they had is still there and nowhere. None if they are gone, or
-    /// dead: those leave with [`World::bury`], once, whoever else wants them away.
+    /// Takes somebody out of the world: who left, or a monster that is cleaned away. What they had
+    /// goes where `things` says. Nothing else has to be told. The dead leave with [`World::bury`],
+    /// once, whoever else wants them away.
+    pub fn extract_character(
+        &mut self,
+        id: CharacterId,
+        things: Things,
+    ) -> Result<(Character, Left), CannotLeave> {
+        let character = self.character(id).ok_or(CannotLeave::Gone)?;
+        if character.life().is_dead() {
+            return Err(CannotLeave::Dead);
+        }
+        match things {
+            Things::To(place) => self.hand_over(id, place).map_err(CannotLeave::Things)?,
+            Things::Go(counting) => {
+                for item in self.belongings(id) {
+                    self.remove_item(item, counting);
+                }
+            }
+        }
+        self.end_character(id).ok_or(CannotLeave::Gone)
+    }
+
+    /// Takes somebody out of the world, and what they had is still there and nowhere. None if they
+    /// are gone, or dead.
+    #[deprecated(note = "say what becomes of what they had: `World::extract_character`")]
     pub fn remove_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         if self.character(id)?.life().is_dead() {
             return None;
         }
+        self.end_character(id)
+    }
+
+    fn end_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         let character = self.characters.remove(id)?;
         if let Kind::Monster(number) = character.kind()
             && let Some(count) = self.monsters.count_mut(number)
@@ -324,8 +352,28 @@ impl World {
     }
 
     /// Takes in an item that was made from a template ([`making`]), or read from a save, or that
-    /// is nothing that a file describes.
+    /// is nothing that a file describes. It comes to this place, and is the first of those there; if
+    /// it cannot, it does not come at all. What is to be in it comes after it.
+    pub fn add_item(
+        &mut self,
+        item: Item,
+        counting: Counting,
+        place: Place,
+    ) -> Result<ItemId, CannotPut> {
+        self.has_room_for_one(place)?;
+        let id = self.begin_item(item, counting);
+        let put = self.put(id, place);
+        put.expect("the place takes one more, and nothing is in a new item");
+        Ok(id)
+    }
+
+    /// Takes in an item that is nowhere yet.
+    #[deprecated(note = "say where it comes: `World::add_item`")]
     pub fn enter_item(&mut self, item: Item, counting: Counting) -> ItemId {
+        self.begin_item(item, counting)
+    }
+
+    fn begin_item(&mut self, item: Item, counting: Counting) -> ItemId {
         if let Some(count) = self.items.count_mut(item.number()) {
             match counting {
                 Counting::Changes => {}

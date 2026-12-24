@@ -9,7 +9,7 @@ use crate::save::record::{
 use crate::save::{Effect, Effects, Holder, Items, LongText, NotAdded, Save, Writable};
 use crate::slot::Slot;
 use crate::world::live::player::Player;
-use crate::world::live::{Character, CharacterId, Counting, ItemId, Left, Place, World};
+use crate::world::live::{Character, CharacterId, Counting, ItemId, Left, Place, Things, World};
 use crate::world::text::Text;
 
 use super::item;
@@ -67,15 +67,11 @@ pub fn leave(
     now: i64,
 ) -> Result<Departed, CannotSave> {
     let saved = save(world, who, room, now)?;
-    let (_, left) = world.remove_character(who).ok_or(CannotSave::NoPlayer)?;
+    let gone = world.extract_character(who, Things::Go(Counting::Stays));
+    let (_, left) = gone.map_err(|_| CannotSave::NoPlayer)?;
     let Left {
-        items,
-        followers,
-        rider,
+        followers, rider, ..
     } = left;
-    for item in items {
-        world.remove_item(item, Counting::Stays);
-    }
     Ok(Departed {
         saved,
         followers,

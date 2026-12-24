@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::commands::{hex, unhex};
 use crate::drive::Program;
-use crate::land::{Land, Ours, request};
+use crate::land::{Land, Ours};
 use crate::places::Place;
 
 /// One function of find.c.
@@ -144,15 +144,11 @@ impl Server {
 
     pub fn find(&mut self, search: Search, word: &[u8]) -> Answer {
         let word = hex(word);
-        let place = |place| request(place).expect("somewhere");
         let (request, people) = match search {
             Search::Here(by) => (format!("get_char_room_vis {by} {word}"), true),
             Search::World(by) => (format!("get_char_vis_world {by} {word}"), true),
             Search::HereOrInTheWorld(by) => (format!("get_char_vis {by} {word}"), true),
-            Search::In(by, at) => (
-                format!("get_obj_in_list_vis {by} {word} {}", place(at)),
-                false,
-            ),
+            Search::In(by, at) => (format!("get_obj_in_list_vis {by} {word} {at}"), false),
             Search::AtHand(by) => (format!("get_obj_vis_accessible {by} {word}"), false),
             Search::Worn(by) => (format!("get_obj_in_equip_vis {by} {word}"), false),
             Search::AnyItem(by) => (format!("get_obj_vis_world {by} {word}"), false),
@@ -161,7 +157,7 @@ impl Server {
             Search::PersonIn(room) => (format!("get_char_room {word} {room}"), true),
             Search::Person => (format!("get_char {word}"), true),
             Search::Player => (format!("find_player_in_world {word}"), true),
-            Search::ItemIn(at) => (format!("get_obj_in_list {word} {}", place(at)), false),
+            Search::ItemIn(at) => (format!("get_obj_in_list {word} {at}"), false),
             Search::Item => (format!("get_obj {word}"), false),
         };
         match (number(&self.ask(&request)), people) {
@@ -245,7 +241,6 @@ pub fn asked(word: &[u8]) -> (String, Text) {
 pub fn found(ours: &Ours, search: Search, word: &[u8]) -> Answer {
     let wanted = Wanted::read(word);
     let by = |who: usize| ours.characters[who];
-    let place = |place| ours.place(place).expect("somewhere");
     let person = |who, among| {
         let found = find::person(ours, by(who), wanted, among);
         found.map(|who| Answer::Person(ours.number(who)))
@@ -262,7 +257,7 @@ pub fn found(ours: &Ours, search: Search, word: &[u8]) -> Answer {
         Search::In(who, Place::Room(room)) if ours.land.characters[who].room == Some(room) => {
             item(who, Things::OnTheFloor)
         }
-        Search::In(who, at) => item(who, Things::In(place(at))),
+        Search::In(who, at) => item(who, Things::In(ours.place(at))),
         Search::AtHand(who) => item(who, Things::AtHand),
         Search::Worn(who) => item(who, Things::Worn),
         Search::AnyItem(who) => item(who, Things::World),
@@ -294,7 +289,7 @@ pub fn found(ours: &Ours, search: Search, word: &[u8]) -> Answer {
             unseen::person(&ours.world, wanted).map(|who| Answer::Person(ours.number(who)))
         }
         Search::Player => unseen::player(ours, word).map(|who| Answer::Person(ours.number(who))),
-        Search::ItemIn(at) => unseen::item_in(&ours.world, place(at), wanted)
+        Search::ItemIn(at) => unseen::item_in(&ours.world, ours.place(at), wanted)
             .map(|item| Answer::Item(ours.item_number(item))),
         Search::Item => {
             unseen::item(&ours.world, wanted).map(|item| Answer::Item(ours.item_number(item)))

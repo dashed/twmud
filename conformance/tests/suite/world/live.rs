@@ -6,8 +6,8 @@ use ephyra::Source;
 use game::random::Random;
 use game::world::live::player::Player;
 use game::world::live::{
-    Arena, CannotFollow, CannotMount, CannotPut, CannotRemove, CharacterId, Counting, Full, Gone,
-    Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, World,
+    Arena, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove, CharacterId, Counting,
+    Full, Gone, Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, World,
 };
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -82,6 +82,14 @@ pub fn make(world: &World, number: ItemNumber) -> Item {
     making::exact_item(world.item_kinds().find(number).unwrap(), &mut Lowest)
 }
 
+/// It comes to lie in the first room.
+pub fn add(world: &mut World, item: Item, counting: Counting) -> ItemId {
+    let floor = Place::Room(world.find_room(RoomNumber(1)).unwrap());
+    world.add_item(item, counting, floor).unwrap()
+}
+
+pub const WITH_ALL: Things = Things::Go(Counting::Changes);
+
 pub fn fits(world: &World) {
     assert_eq!(world.check(), Vec::<String>::new());
 }
@@ -94,7 +102,7 @@ fn an_old_handle_does_not_find_the_replacement() {
     let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
     let follower = world.new_monster(GUARD, &mut Lowest).unwrap();
     let sword = make(&world, SWORD);
-    let sword = world.enter_item(sword, Counting::Changes);
+    let sword = add(&mut world, sword, Counting::Changes);
     // Who holds a handle: a spell that ends later, a follower, a program with a target, and what
     // the wolf wields.
     struct Holders {
@@ -110,12 +118,12 @@ fn an_old_handle_does_not_find_the_replacement() {
         wielded: sword,
     };
 
-    let (gone, _) = world.remove_character(wolf).unwrap();
+    let (gone, _) = world.extract_character(wolf, WITH_ALL).unwrap();
     let lost = world.remove_item(sword, Counting::Changes).unwrap();
     assert_eq!((gone.kind(), lost.number()), (Kind::Monster(WOLF), SWORD));
     fits(&world);
     let second = world.new_monster(WOLF, &mut Lowest).unwrap();
-    let another = world.enter_item(lost, Counting::Changes);
+    let another = add(&mut world, lost, Counting::Changes);
     // Later ones are above earlier ones, and nobody gets the handle of who is gone.
     assert!(second > follower && follower > wolf && another > sword);
 
@@ -144,15 +152,112 @@ fn an_old_handle_does_not_find_the_replacement() {
     ] {
         assert_eq!(world.put(item, place), Err(CannotPut::Gone));
     }
-    assert_eq!(
-        (world.place(another), world.people(town).next()),
-        (None, None)
-    );
+    assert_eq!(world.place(another), Some(Place::Room(town)));
+    assert_eq!(world.people(town).next(), None);
+    // Nor does anything new come to them, and what cannot come is not counted.
+    let coin = make(&world, COIN);
+    for place in [Place::Carried(old), Place::Inside(old_sword)] {
+        let added = world.add_item(coin.clone(), Counting::Changes, place);
+        assert_eq!(added, Err(CannotPut::Gone));
+    }
+    assert_eq!(world.newest_item(COIN), Err(Missing::NoneInGame));
+    assert_eq!(world.item_count(COIN).unwrap().all(), 0);
     // Nor does an old handle take away the replacement.
-    assert!(world.remove_character(holders.timer).is_none());
+    let gone = world.extract_character(holders.timer, WITH_ALL);
+    assert_eq!(gone.err(), Some(CannotLeave::Gone));
     assert_eq!(world.remove_item(holders.wielded, Counting::Changes), None);
     assert!(world.character(second).is_some() && world.item(another).is_some());
     fits(&world);
+}
+
+/// Whoever goes leaves what they had where one says, or takes it out of the world. If it cannot go
+/// there, nobody goes and nothing moves.
+#[test]
+fn what_somebody_had_goes_where_one_says() {
+    let mut world = world();
+    let [wolf, guard] = [WOLF, GUARD].map(|kind| world.new_monster(kind, &mut Lowest).unwrap());
+    let town = Place::Room(world.find_room(RoomNumber(1)).unwrap());
+    let mut comes = |number, place| {
+        let item = make(&world, number);
+        world.add_item(item, Counting::Changes, place).unwrap()
+    };
+    let bag = comes(COIN, Place::Carried(wolf));
+    let inside = comes(COIN, Place::Inside(bag));
+    let sword = comes(SWORD, Place::Worn(wolf, Slot::Wielded));
+    let last = comes(COIN, Place::Carried(wolf));
+    let old = comes(COIN, town);
+    for (place, why) in [
+        (Place::Carried(wolf), CannotPut::InItself),
+        (Place::Inside(bag), CannotPut::InItself),
+        (Place::Inside(inside), CannotPut::InItself),
+        (Place::Inside(sword), CannotPut::InItself),
+        // A slot has place for one, and nobody counts first how many they have.
+        (Place::Worn(guard, Slot::Wielded), CannotPut::SlotTaken),
+    ] {
+        let gone = world.extract_character(wolf, Things::To(place));
+        assert_eq!(gone.err(), Some(CannotLeave::Things(why)), "{place:?}");
+        assert_eq!(world.belongings(wolf), [sword, last, bag]);
+    }
+
+    let _ = world.extract_character(wolf, Things::To(town)).unwrap();
+    // One after the other, and each is on top then.
+    let there: Vec<_> = world.items_in(town).collect();
+    assert_eq!(there, [bag, last, sword, old]);
+    assert_eq!(world.place(inside), Some(Place::Inside(bag)));
+    fits(&world);
+
+    // Into a save: with what is in the bag, and still counted.
+    world.put(bag, Place::Carried(guard)).unwrap();
+    let things = Things::Go(Counting::Stays);
+    let _ = world.extract_character(guard, things).unwrap();
+    assert_eq!((world.item(bag), world.item(inside)), (None, None));
+    let coins = world.item_count(COIN).unwrap();
+    assert_eq!((coins.in_game, coins.elsewhere), (2, 2));
+    fits(&world);
+}
+
+/// Whoever fights is in a room, and so is their corpse. In no room are only those who have not come
+/// into one yet, and those whom [`World::leave`] took out of theirs. They leave no corpse, and what
+/// they had is not left without a place.
+#[test]
+fn whoever_dies_in_no_room_leaves_no_corpse() {
+    let mut world = world();
+    let town = world.find_room(RoomNumber(1)).unwrap();
+    for (enters, leaves) in [(false, false), (true, true), (true, false)] {
+        let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
+        let bag = add(&mut world, Item::new(ItemNumber::NONE), Counting::Changes);
+        let sword = make(&world, SWORD);
+        world.put(bag, Place::Carried(wolf)).unwrap();
+        let sword = world.add_item(sword, Counting::Changes, Place::Inside(bag));
+        let sword = sword.unwrap();
+        if enters {
+            world.enter(wolf, town).unwrap();
+        }
+        if leaves {
+            world.leave(wolf);
+        }
+        let death = world.kill(wolf).expect("they live");
+        // Nobody else takes them away in the meantime, nor what they have.
+        let gone = world.extract_character(wolf, Things::To(Place::Room(town)));
+        assert_eq!(gone.err(), Some(CannotLeave::Dead));
+        assert_eq!(world.belongings(wolf), [bag]);
+
+        let buried = world
+            .bury(death.unrewarded(), Item::new(ItemNumber::NONE))
+            .unwrap();
+        assert!(world.character(wolf).is_none());
+        if enters && !leaves {
+            let corpse = buried.corpse.expect("a corpse in the room");
+            assert_eq!(world.place(corpse), Some(Place::Room(town)));
+            assert_eq!(world.place(bag), Some(Place::Inside(corpse)));
+            assert_eq!(world.place(sword), Some(Place::Inside(bag)));
+        } else {
+            assert_eq!(buried.corpse, None);
+            assert_eq!((world.item(bag), world.item(sword)), (None, None));
+            assert_eq!(world.item_count(SWORD).unwrap().all(), 0);
+        }
+        fits(&world);
+    }
 }
 
 /// An item of an old save, whose number no file has any more, is in the world with its number.
@@ -161,7 +266,7 @@ fn a_number_that_names_nothing_is_kept() {
     let mut world = world();
     let mut legacy = Item::new(ItemNumber(4711));
     legacy.name = "relic".into();
-    let id = world.enter_item(legacy.clone(), Counting::Stays);
+    let id = add(&mut world, legacy.clone(), Counting::Stays);
     // It gets no kind, and nobody else's count.
     assert_eq!(world.item_count(ItemNumber(4711)), None);
     assert_eq!(world.newest_item(ItemNumber(4711)), Err(Missing::Unknown));
@@ -189,7 +294,7 @@ fn missing_and_unknown_are_two_things() {
     assert_eq!(world.newest_item(ItemNumber(77)), Err(Missing::Unknown));
     assert_eq!(world.newest_item(SWORD), Err(Missing::NoneInGame));
     let sword = make(&world, SWORD);
-    let sword = world.enter_item(sword, Counting::Changes);
+    let sword = add(&mut world, sword, Counting::Changes);
     assert_eq!(world.newest_item(SWORD), Ok(sword));
     fits(&world);
 }
@@ -203,19 +308,19 @@ fn items_are_counted_as_they_come_and_go() {
         (count.in_game, count.elsewhere, count.all())
     };
     let sword = make(&world, SWORD);
-    let id = world.enter_item(sword, Counting::Changes);
+    let id = add(&mut world, sword, Counting::Changes);
     assert_eq!(count(&world, SWORD), (1, 0, 1));
     // Into a save it still counts, and out of it no second time.
     let sword = world.remove_item(id, Counting::Stays).unwrap();
     assert_eq!(count(&world, SWORD), (0, 1, 1));
-    let id = world.enter_item(sword, Counting::Stays);
+    let id = add(&mut world, sword, Counting::Stays);
     assert_eq!(count(&world, SWORD), (1, 0, 1));
     world.remove_item(id, Counting::Changes).unwrap();
     assert_eq!(count(&world, SWORD), (0, 0, 0));
     // So does what is in a bag that goes into a save, or that is gone.
     for (counting, after) in [(Counting::Stays, (0, 2, 2)), (Counting::Changes, (0, 2, 2))] {
         let two = [(); 2].map(|()| make(&world, SWORD));
-        let two = two.map(|sword| world.enter_item(sword, Counting::Changes));
+        let two = two.map(|sword| add(&mut world, sword, Counting::Changes));
         world.put(two[0], Place::Inside(two[1])).unwrap();
         world.remove_item(two[1], counting).unwrap();
         assert_eq!((count(&world, SWORD), world.item(two[0])), (after, None));
@@ -236,7 +341,7 @@ fn a_number_has_one_room() {
     // Not while somebody or something is there.
     let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
     let sword = make(&world, SWORD);
-    let sword = world.enter_item(sword, Counting::Changes);
+    let sword = add(&mut world, sword, Counting::Changes);
     world.enter(wolf, id).unwrap();
     assert_eq!(world.remove_room(id), Err(CannotRemove::InUse));
     world.leave(wolf);
@@ -365,14 +470,15 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                             5..10 => make(&world, COIN),
                             _ => Item::new(ItemNumber(back as i32 * 100)),
                         };
-                        items.push(world.enter_item(item, counting));
+                        items.push(add(&mut world, item, counting));
                     }
                     4 | 5 => {
                         let Some(at) = characters.len().checked_sub(back + 1) else {
                             continue;
                         };
                         let there = world.character(characters[at]).is_some();
-                        assert_eq!(world.remove_character(characters[at]).is_some(), there);
+                        let gone = world.extract_character(characters[at], WITH_ALL);
+                        assert_eq!(gone.is_ok(), there);
                         cover(there, "monster gone");
                         cover(!there, "stale");
                     }
@@ -423,7 +529,7 @@ fn everything_of_the_shipped_world_can_be_made() {
     }
     for kind in definitions.items.iter() {
         let item = making::varied_item(kind, &mut Lowest);
-        let id = world.enter_item(item, Counting::Changes);
+        let id = add(&mut world, item, Counting::Changes);
         assert_eq!(world.item(id).unwrap().number(), kind.number);
     }
     assert_eq!(world.rooms().count(), 11_320);
