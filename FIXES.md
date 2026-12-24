@@ -48,6 +48,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A severed head that dissolved in a bag went on weighing in it, and on whoever carried it, until the next login. An item that a monster's program took out of the world while somebody wore it left its armor and its magic on them as long. | What an item weighed and gave goes with it. | [0105](compat/0105-items-leave-nothing.patch) |
 | When continual light and continual darkness met, both items lost it, and some lost everything else that they gave, too: nightbringer its spell, and the whip of snorklewacker hide its 4 to hit and damage and its 100 movement points. Whoever held it kept those until the next login. | Only the light and the darkness go. | [0106](compat/0106-other-effects-stay.patch) |
 | A monster that greets whoever comes in greeted nobody who led a pet or a group: its greeting was for those who were about to leave. When a greeting is a fireball, as from the balrog, and killed the leader, the server crashed. | Everybody in the group walks first, and then whoever led others is greeted where they arrive. | [0107](compat/0107-greet-a-group-that-arrives.patch) |
+| When you looked at somebody on a horse, you read your own name for that of the horse: Ben read "Ann is mounted on Ben." It was the same for the rider when you looked at the horse, and `score` said that you ride on yourself. | You read who rides on what. | [0127](compat/0127-who-rides-whom.patch) |
 
 ## Characters and items that could be lost
 

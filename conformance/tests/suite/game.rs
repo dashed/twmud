@@ -812,3 +812,40 @@ fn a_name_may_have_as_many_words_as_a_line() {
     let test = "game::a_name_may_have_as_many_words_as_a_line";
     three_in_a_room(test, |_, _| {}, scene);
 }
+
+/// Whoever looked at somebody on a horse read their own name in the place of the horse's, and in
+/// that of the rider when they looked at the horse. By their score, riders sat on themselves.
+#[test]
+fn whoever_looks_at_a_rider_reads_what_they_ride() {
+    let change = |mortal: &mut Save, _: &mut Save| {
+        mortal.class = 0x7ff;
+        mortal.level[..11].fill(40);
+        mortal.max_level = mortal.level;
+        mortal.skills = vec![(100, 0); 250];
+    };
+    let scene = |god: &mut Client, mortal: &mut Client, hearer: &mut Client| {
+        shown(god, "load mob 3012");
+        // Now and then, they fall off, or it moves out of the way.
+        let mounted = (0..20).any(|_| {
+            shown(mortal, "stand");
+            shown(mortal, "mount horse").contains("You hop on A small horse's back.")
+        });
+        if !mounted {
+            return vec![format!("they never got on: {}", mortal.transcript())];
+        }
+        let problems = [
+            lacks(
+                "Propmortal is mounted on A small horse.",
+                &shown(hearer, "look propmortal"),
+            ),
+            lacks(
+                "A small horse is ridden by Propmortal.",
+                &shown(hearer, "look horse"),
+            ),
+            lacks("riding on A small horse.", &shown(mortal, "score")),
+        ];
+        problems.into_iter().flatten().collect()
+    };
+    let test = "game::whoever_looks_at_a_rider_reads_what_they_ride";
+    three_in_a_room(test, change, scene);
+}

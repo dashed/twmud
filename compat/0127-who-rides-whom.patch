@@ -1,0 +1,46 @@
+Tell whoever looks at a rider what it is that they ride.
+
+PERS(who, reader) is what the reader calls somebody. Two of its lines in
+act.info.c had whoever looks in the place of whom they look at, so that to
+look at somebody on a horse gave "Ann is mounted on Ben." to Ben, and to
+look at the horse "A small horse is ridden by Ben." The score of a rider
+said that they ride on themselves.
+
+The name also was "someone" by the wrong eyes: by whether the horse saw
+Ben, and not by whether Ben saw the horse.
+
+The names went into the text of act(), where a `$` in one was read as a
+code. act_to_char() gets the two people instead, and finds the names itself.
+
+The line 1306 has the same mistake, for the condition of somebody looked at.
+Nothing calls show_mult_char_to_char() for that, so it stays.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1059,14 +1059,12 @@
+ 
+       if (MOUNTED(i))
+ 	{
+-	  sprintf(buffer,"$n is mounted on %s.", PERS(ch, MOUNTED(i)));
+-	  act(buffer, FALSE, i, 0, ch, TO_VICT);
++	  act_to_char(ch, "$n is mounted on $N.", FALSE, i, 0, MOUNTED(i));
+ 	}
+ 
+       if (RIDDEN(i))
+ 	{
+-	  sprintf(buffer,"$n is ridden by %s.", PERS(ch, RIDDEN(i)));
+-	  act(buffer, FALSE, i, 0, ch, TO_VICT);
++	  act_to_char(ch, "$n is ridden by $N.", FALSE, i, 0, RIDDEN(i));
+ 	}
+ 
+ 
+@@ -2511,7 +2509,7 @@
+   case POSITION_MOUNTED:
+     if (MOUNTED(ch)) {
+       send_to_char_formatted("$Cwriding on ", to);
+-      send_to_char_formatted(PERS(ch, MOUNTED(ch)), to);
++      send_to_char_formatted(PERS(MOUNTED(ch), to), to);
+       send_to_char_formatted(".$CN\n\r", to);
+     } else {
+       send_to_char_formatted("$Cwstanding.$CN\n\r", to);
