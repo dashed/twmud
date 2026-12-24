@@ -221,9 +221,10 @@ static void set(const char *what, long value)
         char_from_room(other);
         char_to_room(other, value ? ELSEWHERE : HERE);
     }
-    /* how well they know every spell and skill: how hard it is to shake off their charm */
+    /* how well they know every spell and skill: how hard it is to shake off their charm. No class
+     * has a level for charm, so below 51 they have no chance with it, and it ends at once */
     else if (!strcmp(what, "learned")) {
-        for (int i = 0; i <= MAX_LEVEL_IND; i++) GET_LEVEL(other, i) = 50;
+        for (int i = 0; i <= MAX_LEVEL_IND; i++) GET_LEVEL(other, i) = MAX_MORT + 1;
         for (int i = 0; i < MAX_SKILLS; i++) other->skills[i].learned = value;
     }
     /* what random() gives from now on */

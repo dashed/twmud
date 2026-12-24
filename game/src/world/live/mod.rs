@@ -9,25 +9,20 @@ use super::template::{Numbered, Target, Zone};
 use crate::random::Random;
 
 mod arena;
-mod causes;
 mod character;
 pub mod due;
-mod energy;
 mod item;
-pub mod life;
-pub mod money;
 mod places;
 
 use places::Places;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Birth, Full, Id};
-pub use causes::{Causes, EffectsMut};
-pub use character::{About, Character, Conditions, Kind, Newcomer, Traits};
-pub use energy::Energy;
+pub use character::{
+    About, Causes, Character, Conditions, EffectsMut, Energy, Kind, Life, Money, Newcomer, Traits,
+};
+pub use character::{life, money};
 pub use item::Item;
-pub use life::Life;
-pub use money::Money;
 pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place};
 
 pub type RoomId = Id<Room>;
@@ -236,11 +231,6 @@ impl World {
 
     pub fn character(&self, id: CharacterId) -> Option<&Character> {
         self.characters.get(id)
-    }
-
-    /// What anybody may write. For everything else see the table in [`character`].
-    pub fn about_mut(&mut self, id: CharacterId) -> Option<&mut About> {
-        Some(&mut self.characters.get_mut(id)?.about)
     }
 
     /// From the newest to the oldest, as the server goes through them.

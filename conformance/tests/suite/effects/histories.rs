@@ -2,6 +2,8 @@
 //! (`drive/effects.c`) agree after each step on every number and flag, on the list of effects with
 //! the pulse in which each counts down, on the mana that they cost, and on what the player reads.
 
+use std::collections::BTreeSet;
+
 use conformance::effects::rust::{Cast, Rust, Step, Worn};
 use conformance::effects::{Server, State};
 use ephyra::{Source, cover};
@@ -13,6 +15,26 @@ use game::world::template::Immunity;
 use super::steps::program;
 use crate::reaches;
 
+/// What has to happen in some of the histories.
+const OUTCOMES: [&str; 16] = [
+    "a flag has two givers and one goes",
+    "a flag is held down",
+    "a save brings a flag back",
+    "the race's flag stays away after a save",
+    "a flag by hand is lost there",
+    "one is over",
+    "one was paid for",
+    "nobody pays",
+    "a charm is over",
+    "resisted",
+    "dispelled",
+    "joined",
+    "stunned",
+    "slapped",
+    "kept by a login",
+    "18 and more",
+];
+
 /// Races that give flags, and a human.
 const RACES: [i16; 14] = [0, 1, 2, 6, 7, 8, 10, 33, 36, 54, 55, 56, 57, 58];
 
@@ -21,6 +43,9 @@ const RACES: [i16; 14] = [0, 1, 2, 6, 7, 8, 10, 33, 36, 54, 55, 56, 57, 58];
 const SPELLS: [i16; 22] = [
     29, 166, 80, 45, 38, 36, 81, 1, 3, 4, 59, 33, 7, 214, 222, 69, 163, 51, 140, 176, 97, 0,
 ];
+
+/// Those that charm. When one is over, the server asks how well the caster knows it.
+const CHARMS: [i16; 3] = [7, 130, 140];
 
 /// The flags of the first word that something looks at.
 const FIRST: [AffectFlags; 11] = [
@@ -68,6 +93,14 @@ fn second_flag(g: &mut Source) -> u64 {
 /// What an effect or an item changes. No guild: only one item of the game gives one, and
 /// `numbers::the_own_guild_is_kept` has it.
 fn change(g: &mut Source) -> Change {
+    if g.bool_with(0.05) {
+        // Enough to be stronger than 18, where each step has a percent.
+        return Change {
+            on: 1,
+            by: g.int(4..=20i64),
+            flags: 0,
+        };
+    }
     let on = match g.bool_with(0.5) {
         // Flags, in all the ways there are.
         true => *g.pick(&[0, 26, 27, 28, 29, 48, 49]),
@@ -88,12 +121,20 @@ fn change(g: &mut Source) -> Change {
     Change { on, by, flags }
 }
 
+fn charms(change: Change) -> bool {
+    AffectFlags(change.flags as u64).has(AffectFlags::CHARM)
+}
+
 fn cast(g: &mut Source) -> Cast {
     let mana = if g.bool_with(0.3) { g.int(1..=60) } else { 0 };
+    let change = change(g);
     Cast {
-        of: *g.pick(&SPELLS),
+        of: match charms(change) {
+            true => *g.pick(&CHARMS),
+            false => *g.pick(&SPELLS),
+        },
         left: g.int(0..=3),
-        change: change(g),
+        change,
         mana,
         bonus: g.int(0..=3),
         by_the_other: g.bool_with(0.8),
@@ -129,7 +170,7 @@ fn step(g: &mut Source, is_monster: bool) -> Step {
         }
         22 => Step::Stun(51),
         23 if g.bool_with(0.2) => Step::Free,
-        23 => Step::Charm(*g.pick(&[7, 130, 140])),
+        23 => Step::Charm(*g.pick(&CHARMS)),
         24 | 25 => Step::Attack,
         26 => Step::Peace,
         27 => Step::Fog,
@@ -155,6 +196,10 @@ fn step(g: &mut Source, is_monster: bool) -> Step {
 
 /// The step if it can be done: an item is taken off where one is worn already, and the number of an
 /// effect goes round.
+///
+/// When an effect ends, the C++ server forgets that somebody had set its flag by hand, too. What
+/// ends effects and then looks for flags finds nothing then, and says nothing. So neither is done
+/// to somebody with such a flag: `tables::what_a_skill_set_stays` shows what comes of it.
 fn fitting(step: Step, now: &Rust) -> Option<Step> {
     let count = now.effects().iter().count();
     match step {
@@ -165,11 +210,20 @@ fn fitting(step: Step, now: &Rust) -> Option<Step> {
             // With one that is there, mostly.
             if let Some((_, other)) = now.effects().iter().next() {
                 (new.of, new.change.on) = (other.of, other.change.on);
-                if matches!(On::of(new.change.on), On::FlagsOfMore) {
+                let of_more = matches!(On::of(new.change.on), On::FlagsOfMore);
+                if of_more || charms(new.change) {
                     new.change.flags = other.change.flags;
                 }
             }
             Some(Step::Join(joining, new))
+        }
+        Step::Attack | Step::Fog | Step::Dispel(_) | Step::Pulses(_) => {
+            let changes = now.effects().changes();
+            let given = changes
+                .map(Change::flags)
+                .fold(Flags::default(), Flags::with);
+            let alone = given.without(now.by_hand()) == given;
+            alone.then_some(step)
         }
         step => Some(step),
     }
@@ -281,6 +335,22 @@ fn each_spell_and_flag_ends_as_there() {
     assert_eq!(gone, 8 + 3 + 3 + 3);
 }
 
+/// Whoever led a group and follows somebody now is not in the group of that one, before they are
+/// taken into it. Nor are they in one when they stop.
+#[test]
+fn who_follows_is_in_no_group_yet() {
+    let (mut server, mut rust) = begin();
+    let group = Flags::affected(AffectFlags::GROUP);
+    both(&mut server, &mut rust, &Step::Player(0));
+    both(&mut server, &mut rust, &Step::On(AffectFlags::GROUP.0, 0));
+    assert_eq!(rust.flags(), group);
+    both(&mut server, &mut rust, &Step::Charm(7));
+    assert_eq!(rust.flags(), Flags::affected(AffectFlags::CHARM));
+    both(&mut server, &mut rust, &Step::On(AffectFlags::GROUP.0, 0));
+    both(&mut server, &mut rust, &Step::Free);
+    assert_eq!(rust.flags(), Flags::default());
+}
+
 #[test]
 fn every_step_does_the_same() {
     let (mut server, beginning) = begin();
@@ -303,44 +373,39 @@ fn every_step_does_the_same() {
         (start, steps)
     };
     reaches(
-        &[
-            "a flag has two givers and one goes",
-            "a flag is held down",
-            "a save brings a flag back",
-            "the race's flag stays away after a save",
-            "a flag by hand is lost there",
-            "one is over",
-            "one was paid for",
-            "nobody pays",
-            "a charm is over",
-            "resisted",
-            "dispelled",
-            "joined",
-            "stunned",
-            "slapped",
-            "kept by a login",
-            "18 and more",
-        ],
+        &OUTCOMES,
         400,
         histories,
         |(start, steps): (Step, Vec<Step>)| {
             let mut rust = beginning.clone();
             both(&mut server, &mut rust, &start);
+            let mut seen = BTreeSet::new();
             for step in steps {
                 let Some(step) = fitting(step, &rust) else {
                     continue;
                 };
                 let before = rust.clone();
                 let lost = both(&mut server, &mut rust, &step);
-                cover(lost, "a flag by hand is lost there");
-                notes(&before, &step, &rust);
+                if lost {
+                    seen.insert("a flag by hand is lost there");
+                }
+                notes(&mut seen, &before, &step, &rust);
+            }
+            for outcome in OUTCOMES {
+                cover(seen.contains(outcome), outcome);
             }
         },
     );
 }
 
 /// Which of the cases that matter this step was.
-fn notes(before: &Rust, step: &Step, after: &Rust) {
+fn notes(seen: &mut BTreeSet<&'static str>, before: &Rust, step: &Step, after: &Rust) {
+    let mut cover = |met: bool, outcome| {
+        assert!(OUTCOMES.contains(&outcome), "{outcome}");
+        if met {
+            seen.insert(outcome);
+        }
+    };
     let count = |of: &Rust| of.effects().iter().count();
     let (had, has) = (before.flags(), after.flags());
     let fewer = after.changes().len() < before.changes().len();

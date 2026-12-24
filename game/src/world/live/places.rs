@@ -263,6 +263,7 @@ impl World {
         if before.is_some() {
             self.free(character);
         }
+        self.leaves_group(character);
         Ok(before)
     }
 

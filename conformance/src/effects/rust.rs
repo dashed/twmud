@@ -10,7 +10,7 @@ use game::calendar::UnixTime;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
-use game::effects::{EffectId, Effects, Kept, race};
+use game::effects::{Besides, EffectId, Effects, Kept, race};
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::slot::Slot;
@@ -305,6 +305,16 @@ impl Rust {
 
     pub fn flags(&self) -> Flags {
         self.world.flags_of(self.who).expect("they are there")
+    }
+
+    /// The flags that a skill or a program has set.
+    pub fn by_hand(&self) -> Flags {
+        let mut effects = self.effects().clone();
+        effects.end_all();
+        effects.flags(Besides {
+            own: Flags::default(),
+            worn: &[],
+        })
     }
 
     pub fn effects(&self) -> &Effects {

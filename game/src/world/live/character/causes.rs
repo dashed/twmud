@@ -2,7 +2,7 @@
 //! what they wear. What counts in play is worked out from these each time, so it is always what
 //! they say. Only here is anything of that written.
 
-use super::{CharacterId, ItemId, Place, World};
+use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
 use crate::effects::cuts::Dispelled;
 use crate::effects::lasting::{Effect, Joining};
@@ -91,7 +91,7 @@ impl World {
     }
 
     /// An item is put on: whoever wears it has the flags that it gives.
-    pub(super) fn gives_flags(&mut self, item: ItemId, place: Place) {
+    pub(in super::super) fn gives_flags(&mut self, item: ItemId, place: Place) {
         let Place::Worn(who, slot) = place else {
             return;
         };
@@ -100,8 +100,16 @@ impl World {
         }
     }
 
+    /// They follow somebody now, but are not in that one's group, nor in one of their own, until
+    /// they are taken into it: `add_follower` in spell_parser.c.
+    pub(in super::super) fn leaves_group(&mut self, character: CharacterId) {
+        if let Some(character) = self.characters.get_mut(character) {
+            character.causes.effects.leave_group();
+        }
+    }
+
     /// They follow nobody any more, so nobody has charmed them.
-    pub(super) fn free(&mut self, character: CharacterId) {
+    pub(in super::super) fn free(&mut self, character: CharacterId) {
         if let Some(character) = self.characters.get_mut(character) {
             character.causes.effects.free();
         }
@@ -129,7 +137,7 @@ impl EffectsMut<'_> {
         self.causes.effects.end_all();
     }
 
-    pub(super) fn passed(&mut self, id: EffectId, now: Effect) {
+    pub(in super::super) fn passed(&mut self, id: EffectId, now: Effect) {
         self.causes.effects.passed(id, now);
     }
 

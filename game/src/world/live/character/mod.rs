@@ -1,18 +1,21 @@
 //! Monsters and players in the game.
 //!
-//! What a rule protects can change in one place only. Nobody gets a `&mut Character`, and nobody
-//! can put one in the place of another: whoever comes into the game is a [`Newcomer`], and the
-//! [`World`](super::World) alone makes a character of that. Each part has its own module, which
-//! alone can write its fields:
+//! What a rule protects can change in one place only. Outside of `live/` nobody gets a
+//! `&mut Character`, and nobody can put one in the place of another: whoever comes into the game is
+//! a [`Newcomer`], and the [`World`] alone makes a character of that. Each part has its own module
+//! in this folder, which alone can write the fields of the part:
 //!
 //! | Part | Module | What changes it |
 //! |---|---|---|
-//! | [`About`] | here | anybody, with [`World::about_mut`](super::World::about_mut) |
+//! | [`About`] | here | anybody, with [`World::about_mut`] |
 //! | [`Traits`] | here | nothing yet |
 //! | [`Causes`] | `causes` | effects and flags that come and go |
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life` | fights, and what kills |
 //! | [`Money`] | `money` | whoever pays |
+//!
+//! What the compiler does not stop: a file in this folder could put a whole part in the place of
+//! another, and a file in `live/` a whole character.
 
 use rules::position::Position;
 
@@ -21,24 +24,34 @@ use super::super::flags::MonsterFlags;
 use super::super::number::MonsterNumber;
 use super::super::template::Sounds;
 use super::super::text::Text;
-use super::{Causes, Energy, Life, Money};
+use super::{CharacterId, World};
+
+mod causes;
+mod energy;
+pub mod life;
+pub mod money;
+
+pub use causes::{Causes, EffectsMut};
+pub use energy::Energy;
+pub use life::Life;
+pub use money::Money;
 
 /// Somebody in the game.
 ///
 /// Where they are is not here, nor whom they follow or ride and what they carry: that is between
-/// things, and the [`World`](super::World) has it once. So it will be with who fights whom.
+/// things, and the [`World`] has it once. So it will be with who fights whom.
 ///
 /// What others see and what counts in play is not here either, for whatever they wear changes it:
-/// see [`World::flags_of`](super::World::flags_of) and [`World::numbers_of`](super::World::numbers_of).
+/// see [`World::flags_of`] and [`World::numbers_of`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Character {
     kind: Kind,
-    pub(super) about: About,
+    about: About,
     traits: Traits,
-    pub(super) causes: Causes,
-    pub(super) energy: Energy,
-    pub(super) life: Life,
-    pub(super) money: Money,
+    causes: Causes,
+    energy: Energy,
+    life: Life,
+    money: Money,
 }
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
@@ -65,7 +78,7 @@ pub struct About {
 }
 
 /// What somebody is, whatever happens to them. Nothing changes it yet. What will gets a function of
-/// the [`World`](super::World) for just that.
+/// the [`World`] for just that.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Traits {
     pub flags: MonsterFlags,
@@ -139,6 +152,13 @@ impl Character {
 
     pub fn money(&self) -> &Money {
         &self.money
+    }
+}
+
+impl World {
+    /// What anybody may write.
+    pub fn about_mut(&mut self, id: CharacterId) -> Option<&mut About> {
+        Some(&mut self.characters.get_mut(id)?.about)
     }
 }
 

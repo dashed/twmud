@@ -158,7 +158,13 @@ impl Effects {
     /// They follow nobody's will any more, nor anybody: what `stop_follower` ends.
     pub fn free(&mut self) {
         self.list.retain(|(_, effect)| !effect.charms());
-        self.clear(Flags::affected(AffectFlags::CHARM.with(AffectFlags::GROUP)));
+        self.clear(Flags::affected(AffectFlags::CHARM));
+        self.leave_group();
+    }
+
+    /// Whatever put them into a group, they are in none now.
+    pub fn leave_group(&mut self) {
+        self.clear(Flags::affected(AffectFlags::GROUP));
     }
 
     // ---- Saves ----
@@ -174,7 +180,12 @@ impl Effects {
             .map(|effect| Kept {
                 of: effect.of,
                 left: effect.left,
-                change: effect.change,
+                // A save has 32 bits with a sign for both. No flag is above these.
+                change: Change {
+                    by: i64::from(effect.change.by as i32),
+                    flags: i64::from(effect.change.flags as i32),
+                    ..effect.change
+                },
             })
     }
 
