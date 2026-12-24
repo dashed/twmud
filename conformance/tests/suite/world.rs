@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 
 use conformance::compile::{self, Build};
@@ -24,6 +24,7 @@ use rules::position::Position;
 use crate::reaches;
 use small::Lib;
 
+mod history;
 mod live;
 mod small;
 
@@ -46,9 +47,29 @@ struct Original {
     log: String,
 }
 
-/// Has the C++ server load the world in `lib`, and make copies of everything for these seeds. It
-/// may write so many megabytes: when it never ends, it always writes the same.
+/// Has the C++ server load the world in `lib`, and make copies of everything for these seeds.
 fn original(build: Build, lib: &Path, seeds: &[u64], megabytes: u64) -> Original {
+    let seeds: Vec<String> = seeds.iter().map(u64::to_string).collect();
+    let ran = run(build, lib, &seeds, megabytes);
+    // exit(0) is also what it does about a file that it cannot use.
+    let done = ran.status.success() && ran.out.contains("\ntotal\t0\t");
+    Original {
+        world: done.then_some(ran.out),
+        never_ended: ran.status.signal() == Some(libc::SIGXFSZ),
+        log: ran.log,
+    }
+}
+
+/// What the driver did and said.
+struct Ran {
+    status: ExitStatus,
+    out: String,
+    log: String,
+}
+
+/// Runs the driver in `lib`. It may write so many megabytes: when it never ends, it always writes
+/// the same.
+fn run(build: Build, lib: &Path, args: &[String], megabytes: u64) -> Ran {
     let dir = scratch("world");
     let [out, log] = ["out", "log"].map(|name| dir.join(name));
     // In blocks of 512 bytes.
@@ -56,7 +77,7 @@ fn original(build: Build, lib: &Path, seeds: &[u64], megabytes: u64) -> Original
         .args(["-c", "ulimit -f $0 && exec \"$@\""])
         .arg((megabytes * 2048).to_string())
         .arg(driver(build))
-        .args(seeds.iter().map(u64::to_string))
+        .args(args)
         .current_dir(lib)
         .env("ASAN_OPTIONS", "detect_leaks=0:alloc_dealloc_mismatch=0")
         .stdin(Stdio::null())
@@ -64,19 +85,16 @@ fn original(build: Build, lib: &Path, seeds: &[u64], megabytes: u64) -> Original
         .stderr(File::create(&log).unwrap())
         .status()
         .unwrap();
-    let world = String::from_utf8_lossy(&fs::read(&out).unwrap()).into_owned();
     let mut beginning = Vec::new();
     let file = File::open(&log).unwrap();
     file.take(100_000).read_to_end(&mut beginning).unwrap();
-    // exit(0) is also what it does about a file that it cannot use.
-    let done = status.success() && world.contains("\ntotal\t0\t");
-    let original = Original {
-        world: done.then_some(world),
-        never_ended: status.signal() == Some(libc::SIGXFSZ),
+    let ran = Ran {
+        status,
+        out: String::from_utf8_lossy(&fs::read(&out).unwrap()).into_owned(),
         log: String::from_utf8_lossy(&beginning).into_owned(),
     };
     fs::remove_dir_all(dir).unwrap();
-    original
+    ran
 }
 
 /// The files of a world, in a directory with the name that the server wants.
@@ -531,6 +549,31 @@ fn space_may_stand_behind_the_end_of_a_text() {
     let definitions = template::load(&files(&lib)).unwrap().definitions;
     assert_same(&cpp, &world::describe(&definitions, &[1]));
     delete(dir);
+}
+
+/// A cleric is promised at least 25, 50 and 100 points by their three greater healing spells (patch
+/// 0094). The levels are those where the dice give about as much on average.
+#[test]
+fn a_healing_spell_gives_the_least_that_it_promises() {
+    let dir = write(&live::lib());
+    let args = ["heal", "500", "20", "25", "30", "40"].map(str::to_owned);
+    let ran = run(Build::Normal, &dir, &args, 20);
+    delete(dir);
+    let (_, said) = ran.out.split_once("heal\n").unwrap();
+    let mut wrong = Vec::new();
+    for line in said.lines() {
+        let words: Vec<&str> = line.split(' ').collect();
+        let promised = match words[0] {
+            "serious" => 25,
+            "critic" => 50,
+            _ => 100,
+        };
+        if words[2].parse::<i32>().unwrap() < promised {
+            wrong.push(line);
+        }
+    }
+    assert_eq!(said.lines().count(), 12, "{said}\n{}", ran.log);
+    assert!(wrong.is_empty(), "{wrong:?} of {said}");
 }
 
 /// What the C++ server does about a damaged file.

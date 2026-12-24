@@ -2,11 +2,15 @@
  * (compile::driver) and has nothing in it that reads a file of the world or draws a copy.
  *
  *   world [SEED...]
+ *   world history FILE
+ *   world heal TIMES LEVEL...
  *
  * In the folder that the server would run in, it calls what boot_db (db.c) calls for the world,
  * in the same order, and prints all that the server then holds. Players, saved corpses, resets,
  * help and messages are left out. Then, for each SEED, it has the server make copies of every
- * monster and item, with random numbers that follow from the seed.
+ * monster and item, with random numbers that follow from the seed. With a history it prints none of
+ * this, but has monsters and items come and go: see "Who comes and goes". With `heal`, a cleric of
+ * each level casts each healing spell so many times, and it prints the least that one gave.
  *
  * A line has a tab between its parts: a kind (room, mob, obj, zone, shop, ...), which one, the
  * name of a field, and the value. Text is as it is in memory, with \xNN for each byte that is
@@ -25,6 +29,7 @@
 #include "db.random.h"
 #include "varfunc.h"
 #include "proto.h"
+#include "spells.h"
 
 #ifndef __THROW
 #define __THROW
@@ -540,6 +545,263 @@ static void print_copies(uint64_t s)
     }
 }
 
+/* ---- Healing ---- */
+
+/* In magic.c. */
+#define SPELL(name) \
+    void name(ubyte level, struct char_data *ch, int type, struct char_data *victim, \
+              struct obj_data *obj)
+SPELL(spell_cure_serious);
+SPELL(spell_cure_critic);
+SPELL(spell_heal);
+
+static void print_least(const char *name, SPELL((*spell)), int level, int times)
+{
+    struct char_data *cleric = make_mobile(0, REAL);
+    int least = 0, i;
+
+    cleric->player.clss = CLASS_CLERIC;
+    GET_LEVEL(cleric, CLERIC_LEVEL_IND) = level;
+    cleric->points.max_hit = 30000;
+    for (i = 0; i < times; i++) {
+        GET_HIT(cleric) = 1;
+        spell(level, cleric, SPELL_TYPE_SPELL, cleric, 0);
+        if (!i || GET_HIT(cleric) - 1 < least)
+            least = GET_HIT(cleric) - 1;
+    }
+    printf("%s %d %d\n", name, level, least);
+}
+
+/* ---- Who comes and goes ---- */
+
+/* In find.c. No header has these. */
+struct char_data *get_char_num(int nr);
+struct obj_data *get_obj(char *name);
+
+/* A history has a step on each line:
+ *
+ *   monster N            make_mobile
+ *   item N [saved]       make_object; `saved`: out of a save, where it counted all the time
+ *   coins                create_money, an item that no file describes
+ *   player               somebody without a line, as the server has them who lost it
+ *   gone N, used N [saved]   extract_char, extract_obj: of those who are there, the oldest is 0
+ *   look                 who is found, the counts, and how many walks are under way
+ *   seek                 get_obj, which finds an item by its name
+ *   program              the program of the first kind of monster, for the oldest of them
+ *   walk characters, walk items      EACH_CHARACTER, EACH_OBJECT
+ *
+ * Behind a walk are the steps that are done at the first of those whom it comes to, up to `turn`,
+ * then those at the second, and so on up to `end`, from where on it goes on alone, or `leave`,
+ * where it breaks off. All who come are counted from 0, and are called by that number. */
+
+static char **script;
+static int step_at, steps;
+
+static struct {
+    void *what;
+    int is_character, is_here;
+} *came;
+static int all_who_came;
+
+static void arrives(void *what, int is_character)
+{
+    came = (typeof(came))realloc(came, (all_who_came + 1) * sizeof(*came));
+    came[all_who_came].what = what;
+    came[all_who_came].is_character = is_character;
+    came[all_who_came].is_here = 1;
+    printf("comes %d\n", all_who_came++);
+}
+
+/* Looks at the address only: what is there may be gone. */
+static void print_who(const char *what, const void *there)
+{
+    int i;
+
+    printf("%s ", what);
+    for (i = 0; i < all_who_came; i++)
+        if (came[i].is_here && came[i].what == there)
+            break;
+    if (!there)
+        printf("nobody\n");
+    else if (i == all_who_came)
+        printf("one who is gone\n");
+    else
+        printf("%d\n", i);
+}
+
+static void goes(int which, int is_character, int counts)
+{
+    int i, there = 0;
+
+    for (i = 0; i < all_who_came; i++)
+        there += came[i].is_here && came[i].is_character == is_character;
+    if (!there)
+        return;
+    which %= there;
+    for (i = 0; !came[i].is_here || came[i].is_character != is_character || which--; i++)
+        ;
+    printf("goes %d\n", i);
+    came[i].is_here = 0;
+    count_objects = counts;
+    if (is_character)
+        extract_char((struct char_data *)came[i].what);
+    else
+        extract_obj((struct obj_data *)came[i].what);
+    count_objects = TRUE;
+}
+
+/* All are in this room, for as long as it takes. */
+static void all_in_room(long room)
+{
+    int i;
+
+    for (i = 0; i < all_who_came; i++)
+        if (came[i].is_here && came[i].is_character)
+            ((struct char_data *)came[i].what)->in_room = room;
+}
+
+static void run_program(void)
+{
+    struct char_data *ch;
+    int i;
+
+    all_in_room(1);
+    for (i = 0; i < all_who_came; i++) {
+        ch = (struct char_data *)came[i].what;
+        if (came[i].is_here && came[i].is_character && IS_NPC(ch) && !ch->nr) {
+            mprog_random_trigger2(ch);
+            break;
+        }
+    }
+    all_in_room(NOWHERE);
+}
+
+static void look(void)
+{
+    int i;
+
+    for (i = 0; i <= top_of_mobt; i++) {
+        struct char_data *found = get_char_num(i);
+
+        printf("monster %d: %d, ", mob_index[i].virt, mob_index[i].number);
+        print_who(found && !IS_NPC(found) ? "found a player," : "found", found);
+    }
+    for (i = 0; i <= top_of_objt; i++) {
+        printf("item %d: %d, ", obj_index[i].virt, obj_index[i].number);
+        print_who("found", get_obj_num(i));
+    }
+    printf("walks: %d, %d\n", character_list.iters, object_list.iters);
+}
+
+enum so { TURN, END, LEAVE };
+
+static enum so do_steps(void);
+
+/* The steps of the next one, if there are any left. */
+static int take_turn(enum so *more, const void *there)
+{
+    print_who("comes to", there);
+    if (*more == TURN)
+        *more = do_steps();
+    return *more != LEAVE;
+}
+
+static void walk(int characters)
+{
+    enum so more = TURN;
+    struct char_data *ch;
+    struct obj_data *obj;
+    int depth;
+
+    if (characters) {
+        EACH_CHARACTER(iter, ch)
+        {
+            if (!take_turn(&more, ch))
+                break;
+        }
+        END_AITER(iter);
+    } else {
+        EACH_OBJECT(iter, obj)
+        {
+            if (!take_turn(&more, obj))
+                break;
+        }
+        END_AITER(iter);
+    }
+    printf("walked\n");
+    /* Steps for more than there are. */
+    for (depth = 1; more == TURN && depth; step_at++) {
+        depth += !strncmp(script[step_at], "walk", 4);
+        depth -= !strcmp(script[step_at], "end") || !strcmp(script[step_at], "leave");
+    }
+}
+
+static enum so do_steps(void)
+{
+    while (step_at < steps) {
+        const char *step = script[step_at++];
+        const char *rest = strchr(step, ' ');
+        int number = rest ? atoi(rest) : 0, counts = !strstr(step, "saved");
+
+        fflush(stdout); /* for when it crashes */
+        if (!strcmp(step, "turn"))
+            return TURN;
+        if (!strcmp(step, "end"))
+            return END;
+        if (!strcmp(step, "leave"))
+            return LEAVE;
+        if (!strncmp(step, "monster", 7))
+            arrives(make_mobile(number, VIRTUAL), 1);
+        else if (!strncmp(step, "item", 4)) {
+            count_objects = counts;
+            arrives(make_object(number, VIRTUAL), 0);
+            count_objects = TRUE;
+        } else if (!strcmp(step, "coins"))
+            arrives(create_money(7), 0);
+        else if (!strcmp(step, "player")) {
+            struct char_data *ch;
+
+            CREATE(ch, struct char_data, 1);
+            clear_char(ch);
+            array_insert(&character_list, ch);
+            arrives(ch, 1);
+        } else if (!strncmp(step, "gone", 4))
+            goes(number, 1, TRUE);
+        else if (!strncmp(step, "used", 4))
+            goes(number, 0, counts);
+        else if (!strcmp(step, "look"))
+            look();
+        else if (!strcmp(step, "seek")) {
+            char name[] = "sword";
+
+            print_who("sword", get_obj(name));
+        } else if (!strcmp(step, "program"))
+            run_program();
+        else if (!strncmp(step, "walk", 4))
+            walk(!strcmp(step, "walk characters"));
+        else {
+            fprintf(stderr, "no such step: %s\n", step);
+            exit(1);
+        }
+    }
+    return END;
+}
+
+/* Does what is in the file. */
+static void do_history(const char *file)
+{
+    char line[80];
+    FILE *f = fopen(file, "r");
+
+    while (f && fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\n")] = 0;
+        script = (char **)realloc(script, (steps + 1) * sizeof(*script));
+        script[steps++] = strdup(line);
+    }
+    with_seed(1);
+    do_steps();
+}
+
 int main(int argc, char **argv)
 {
     int i;
@@ -565,6 +827,24 @@ int main(int argc, char **argv)
     renum_zone_table();
     boot_the_shops();
 
+    if (argc > 2 && !strcmp(argv[1], "heal")) {
+        printf("heal\n");
+        with_seed(1);
+        for (i = 3; i < argc; i++) {
+            print_least("serious", spell_cure_serious, atoi(argv[i]), atoi(argv[2]));
+            print_least("critic", spell_cure_critic, atoi(argv[i]), atoi(argv[2]));
+            print_least("heal", spell_heal, atoi(argv[i]), atoi(argv[2]));
+        }
+        fflush(stdout);
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[1], "history")) {
+        printf("history\n");
+        do_history(argv[2]);
+        printf("done\n");
+        fflush(stdout);
+        return 0;
+    }
     print_found();
     room_iterate((room_iterate_func)print_room, 0);
     print_index("mob_index", mob_index, top_of_mobt);
