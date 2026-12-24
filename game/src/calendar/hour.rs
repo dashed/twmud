@@ -26,6 +26,7 @@ use std::collections::VecDeque;
 use super::weather::Weather;
 use super::{BeforeTheCalendar, Date, Month, Phase, Shown, Stroke, UnixTime};
 use crate::random::Random;
+use crate::telling::{Audience, Line};
 
 /// What the game has to do next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -52,36 +53,25 @@ pub enum Event {
     WeatherPrograms(Stroke),
 }
 
-/// What players are told who are not writing something.
+/// What players are told, by [`tell_all`](crate::telling::Telling::tell_all).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Announcement {
     pub to: Audience,
-    /// With the end of the line.
-    pub text: &'static str,
-    /// Whether the `$C` in it are colours.
-    pub coloured: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Audience {
-    Everybody,
-    Outdoors,
-    Indoors,
+    /// With its end.
+    pub line: Line<'static>,
 }
 
 fn told(to: Audience, text: &'static str) -> Event {
     Event::Told(Announcement {
         to,
-        text,
-        coloured: false,
+        line: text.into(),
     })
 }
 
 fn told_in_colour(to: Audience, text: &'static str) -> Event {
     Event::Told(Announcement {
         to,
-        text,
-        coloured: true,
+        line: Line::Colored(text.as_bytes()),
     })
 }
 

@@ -245,6 +245,16 @@ impl World {
         })
     }
 
+    /// Whether somebody notices what happens around them: `AWAKE`. A number above all positions
+    /// that have a name counts as one of somebody awake. Nobody does who is gone.
+    pub fn is_awake(&self, who: CharacterId) -> bool {
+        let (Some(is), Some(flags)) = (self.character(who), self.flags_of(who)) else {
+            return false;
+        };
+        is.life.position().number() > Coded::from(Position::Sleeping).number()
+            && !flags.affected.has(AffectFlags::PARALYSIS)
+    }
+
     fn live(
         &mut self,
         who: CharacterId,
