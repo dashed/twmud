@@ -2,7 +2,6 @@
 //! runs, so what it says of the same texts then is compared.
 
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
 use std::thread;
 
 use ephyra::Source;
@@ -12,19 +11,9 @@ use game::world::number::MonsterNumber;
 use game::world::template::{self, OldProgram};
 use game::world::text::Text;
 
-use super::{GUARD, ROOM, anna, said, sanitized};
+use super::{GUARD, ROOM, anna, damaged, said, sanitized, shipped};
 use crate::{cover, reaches};
 use conformance::programs::play::{Fire, Request};
-use conformance::{repo, world};
-
-/// Every program of the older language in the shipped files, of all monsters.
-fn shipped() -> &'static template::Programs {
-    static SHIPPED: OnceLock<template::Programs> = OnceLock::new();
-    SHIPPED.get_or_init(|| {
-        let files = world::files(&repo().join("lib"));
-        template::load(&files).unwrap().definitions.programs
-    })
-}
 
 /// Reads them as those of one monster, with little of a stack.
 fn read(programs: Vec<OldProgram>) -> Problems {
@@ -235,6 +224,9 @@ fn what_is_too_deep_is_said() {
     }
 }
 
+/// The server reads no program that is longer.
+const LONGEST: usize = 4_095;
+
 /// What can be in a program, and what is hard to read: also many times over.
 const PIECES: [&str; 25] = [
     "if isnpc($i)\n",
@@ -263,34 +255,6 @@ const PIECES: [&str; 25] = [
     "or mpstate($i) => 1\n",
     "cast 'fire bell' $n\n",
 ];
-
-/// A text with a few parts taken out, written twice, or put into it.
-fn damaged(g: &mut Source, text: &[u8]) -> Vec<u8> {
-    let mut text = text.to_vec();
-    for _ in 0..g.int(1..=4) {
-        let from = g.int(0..=text.len());
-        let to = g.int(from..=text.len().min(from + 200));
-        match g.int(0..=3) {
-            0 => drop(text.drain(from..to)),
-            1 => {
-                let twice = text[from..to].to_vec();
-                text.splice(from..from, twice);
-            }
-            _ => {
-                let times = if g.bool_with(0.05) {
-                    g.int(90..=400)
-                } else {
-                    1
-                };
-                let piece = g.pick(&PIECES).repeat(times);
-                text.splice(from..from, piece.into_bytes());
-            }
-        }
-    }
-    // The server reads no program that is longer.
-    text.truncate(4_095);
-    text
-}
 
 /// Whatever is in a file, all of it is read, and what is wrong is said with a line that is there.
 /// The server complains of nothing when it runs the same text but of what was said here, and says
@@ -354,7 +318,9 @@ fn the_server_complains_of_nothing_else() {
     let inputs = move |g: &mut Source| {
         let one = |g: &mut Source| {
             let mut program = (*g.pick(&all)).clone();
-            program.commands = Text::from(damaged(g, program.commands.as_bytes()));
+            let mut code = damaged(g, program.commands.as_bytes(), &PIECES, 90..=400);
+            code.truncate(LONGEST);
+            program.commands = Text::from(code);
             program
         };
         (0..AT_ONCE).map(|_| one(g)).collect::<Vec<_>>()

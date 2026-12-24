@@ -64,19 +64,25 @@ static void boot_programs(void)
 /* ---- What the files have ----
  *
  *   program OWNER NUMBER NAME HEAD CODE     a function of a script (the newer language)
- *   constant OWNER NUMBER NAME VALUE        what a #define in a script gave a name
+ *   constant OWNER NUMBER NAME VALUE        what a #define in a script gave a name: a number,
+ *                                           "text:" and a text, or "type" and the number of that
  *   old NUMBER TRIGGER HEAD CODE            a program of a monster (the older language)
  *
- * with tabs between the words, and head and code in hexadecimal. */
+ * with tabs between the words, and texts, head and code in hexadecimal. */
 
 char *mprog_type_to_name(int);
+
+static void hex(const char *text)
+{
+    for (; *text; text++) printf("%02x", (unsigned char)*text);
+}
 
 static void code(const char *head, const char *text)
 {
     putchar('\t');
-    for (; *head; head++) printf("%02x", (unsigned char)*head);
+    hex(head);
     putchar('\t');
-    for (; *text; text++) printf("%02x", (unsigned char)*text);
+    hex(text);
     putchar('\n');
 }
 
@@ -86,7 +92,11 @@ static void scripts(const char *owner, long number, Function *f, Variable *const
         printf("constant\t%s\t%ld\t%s\t", owner, number, constants->name);
         if (constants->type == 0)
             printf("%ld\n", constants->Value());
-        else
+        else if (constants->type == 1) {
+            printf("text:");
+            hex(constants->CValue());
+            putchar('\n');
+        } else
             printf("type %d\n", constants->type);
     }
     for (; f; f = f->next) {

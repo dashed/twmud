@@ -4,10 +4,21 @@
 use crate::commands::{is_space, without_space};
 use crate::world::template;
 
-/// The number that a text begins with, after any space: `atoi`, which gives 0 for what is none and
-/// keeps the low 32 bits of what is too large.
+/// Whether this can be part of a name in the newer language.
+pub(super) fn is_word(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// The number that a text begins with, after any space, or nothing if it does not begin with one.
+/// What does not fit is the nearest number that does.
+pub(super) fn number(text: &[u8]) -> Option<i64> {
+    template::number(text).map(|(number, _)| number)
+}
+
+/// The number as the older language takes one: `atoi`, which gives 0 for what is none and keeps
+/// the low 32 bits of what is too large.
 pub(super) fn small_number(text: &[u8]) -> i32 {
-    template::number(text).map_or(0, |(number, _)| number as i32)
+    number(text).unwrap_or(0) as i32
 }
 
 /// The first word in small letters, and what follows it. Some words are passed over, as in

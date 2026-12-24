@@ -4,8 +4,13 @@
 //! that they ask of the rest of the game and do to it.
 
 mod old_reader;
+mod reader;
 
+use std::ops::RangeInclusive;
 use std::sync::{Mutex, MutexGuard, OnceLock};
+
+use ephyra::Source;
+use game::world::template;
 
 use conformance::compile::Build;
 use conformance::effects::rust::{somebody, world};
@@ -19,6 +24,39 @@ use rules::life::Living;
 const GUARD: i64 = 3009;
 const OTHER_GUARD: i64 = 3010;
 const ROOM: i64 = 3001;
+
+/// The shipped programs as text.
+fn shipped() -> &'static template::Programs {
+    static SHIPPED: OnceLock<template::Programs> = OnceLock::new();
+    SHIPPED.get_or_init(|| {
+        let files = conformance::world::files(&conformance::repo().join("lib"));
+        template::load(&files).unwrap().definitions.programs
+    })
+}
+
+/// A text with a few parts taken out, written twice, or one of `pieces` put into it, now and then as
+/// often as `times` says.
+fn damaged(g: &mut Source, text: &[u8], pieces: &[&str], times: RangeInclusive<usize>) -> Vec<u8> {
+    let mut text = text.to_vec();
+    for _ in 0..g.int(1..=4) {
+        let from = g.int(0..=text.len());
+        let to = g.int(from..=text.len().min(from + 200));
+        match g.int(0..=2) {
+            0 => drop(text.drain(from..to)),
+            1 => {
+                let twice = text[from..to].to_vec();
+                text.splice(from..from, twice);
+            }
+            _ => {
+                let many = g.bool_with(0.1);
+                let times = if many { g.int(times.clone()) } else { 1 };
+                let piece = g.pick(pieces).repeat(times);
+                text.splice(from..from, piece.into_bytes());
+            }
+        }
+    }
+    text
+}
 
 /// The server with the sanitizers. It takes long to load, so all share one.
 fn sanitized() -> MutexGuard<'static, Original> {
@@ -405,6 +443,21 @@ fn nested(way: &str, count: usize, inner: &str) -> String {
     }
 }
 
+/// What can be inside itself: how many of each fit into the code of a function, and how many are not
+/// too deep.
+const WAYS: [(&str, usize, usize); 10] = [
+    ("(", 2_020, 98),
+    ("-", 4_000, 98),
+    ("+", 1_000, 98),
+    ("!", 1_340, 49),
+    ("a function", 670, 97),
+    ("a function of the game", 800, 98),
+    ("if", 400, 98),
+    ("else", 200, 98),
+    ("While", 200, 98),
+    ("DoWith", 260, 98),
+];
+
 /// Patch 0209. Without it the server ends at the last ones of each, also without the sanitizers.
 #[test]
 fn parts_of_programs_are_only_so_deep_in_each_other() {
@@ -420,20 +473,7 @@ fn parts_of_programs_are_only_so_deep_in_each_other() {
             ">speech_prog(any, me=$t) {{\n{lines} Log(\"after\")\n}}\n>same(x) {{\n return x\n}}\n"
         )
     };
-    // How many of each fit into the code of a function, and how many are not too deep.
-    let ways = [
-        ("(", 2_020, 98),
-        ("-", 4_000, 98),
-        ("+", 1_000, 98),
-        ("!", 1_340, 49),
-        ("a function", 670, 97),
-        ("a function of the game", 800, 98),
-        ("if", 400, 98),
-        ("else", 200, 98),
-        ("While", 200, 98),
-        ("DoWith", 260, 98),
-    ];
-    for (way, most, fits) in ways {
+    for (way, most, fits) in WAYS {
         let is_line = nested(way, 1, "").ends_with("}\n");
         let inner = if is_line { "Log(\"in\")\n" } else { "1" };
         for count in [1, 2, 10, fits - 1, fits, fits + 1, fits + 2, most] {
@@ -449,7 +489,7 @@ fn parts_of_programs_are_only_so_deep_in_each_other() {
         let who = 1 + place as i64 % 2;
         Request::When(place, Event::Fire(Fire::Said("speech2", who, "x".into())))
     };
-    for (way, most, _) in ways {
+    for (way, most, _) in WAYS {
         let is_line = nested(way, 1, "").ends_with("}\n");
         for count in [1, 3, 8, 50, most.min(110)] {
             let again = nested(way, count, if is_line { "again()\n" } else { "again()" });

@@ -71,7 +71,7 @@ impl Trigger {
         Trigger::ALL[self as usize].1
     }
 
-    fn named(word: &[u8]) -> Option<Trigger> {
+    pub fn named(word: &[u8]) -> Option<Trigger> {
         let named = |(_, name): &&(Trigger, &str)| name.as_bytes().eq_ignore_ascii_case(word);
         Trigger::ALL.iter().find(named).map(|(trigger, _)| *trigger)
     }
@@ -94,6 +94,10 @@ pub struct Function {
     pub parameters: Text,
     /// What is between its braces.
     pub code: Text,
+    /// The line with its name.
+    pub at: Place,
+    /// The number of the line on which the code begins.
+    pub code_line: usize,
 }
 
 /// `#define`.
@@ -101,6 +105,7 @@ pub struct Function {
 pub struct Constant {
     pub name: Text,
     pub expression: Text,
+    pub at: Place,
 }
 
 /// A line with a `#` as the server takes it: spaces at its end do not count, but a tab does, and
@@ -390,7 +395,7 @@ impl<'a> Splitter<'a, '_> {
             let went_on = if text[next] == b'#' {
                 self.directive(text, at, &mut file)?
             } else {
-                match function(text, at) {
+                match function(text, at, file.place()) {
                     Err(why) => Err(why),
                     Ok((function, _)) if self.is_taken(&function) => {
                         Err("a function has the name of another one")
@@ -469,6 +474,7 @@ impl<'a> Splitter<'a, '_> {
             let constant = Constant {
                 name: name.into(),
                 expression: without_space(expression).trim_ascii_end().into(),
+                at: file.place(),
             };
             let mut constants = self.script.constants.iter_mut();
             match constants.find(|other| other.name == constant.name) {
@@ -502,8 +508,8 @@ const LONGEST_NAME: usize = 254;
 const LONGEST_PARAMETERS: usize = 254;
 const LONGEST_CODE: usize = 4095;
 
-/// Reads `name (parameters) { code }`, and gives where it ends.
-fn function(text: &[u8], start: usize) -> Result<(Function, usize), &'static str> {
+/// Reads `name (parameters) { code }` behind a `>`, which is at `at`, and gives where it ends.
+fn function(text: &[u8], start: usize, at: Place) -> Result<(Function, usize), &'static str> {
     let (name, rest) = word(without_space(&text[start..]));
     if rest.is_empty() {
         return Err("a function has no name");
@@ -521,11 +527,15 @@ fn function(text: &[u8], start: usize) -> Result<(Function, usize), &'static str
     if code.len() + 2 > LONGEST_CODE {
         return Err("the code of a function is too long");
     }
+    let before_code = &text[start..text.len() - rest.len()];
+    let lines = before_code.iter().filter(|byte| **byte == b'\n').count();
     let rest = &rest[code.len() + 2..];
     let function = Function {
         name: name.into(),
         parameters: parameters.into(),
         code: code.into(),
+        code_line: at.line + lines,
+        at,
     };
     Ok((function, text.len() - rest.len()))
 }
