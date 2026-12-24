@@ -177,6 +177,75 @@ fn fought(server: &mut Server, fight: &Fight, leaves: Option<(usize, Who)>) -> A
     server.does(&fight.last)
 }
 
+/// Somebody weak flees from a blow that hits, and one of the two leaves the game on the way. Then
+/// nobody fights any more, and whoever asked for the damage learns whether it is over for the one who
+/// was struck. This is a scene of its own, so that it does not hang on what is generated.
+#[test]
+fn a_blow_ends_in_flight() {
+    const WIMPY: i64 = 1 << 7;
+    let mut server = Server::new(program());
+    let mut scene = |last: &str, leaves: Option<(usize, Who)>| {
+        for request in ["new", "room 0 0", "character 0", "character 0"] {
+            server.set(request);
+        }
+        server.set("be 0 to_hit 1000");
+        server.set(format_args!("be 1 flags {WIMPY}"));
+        server.set("be 1 hit 15");
+        // One that lets out spells, if the draw after the blow says so.
+        server.set(format_args!("item {ITEM_WEAPON} 0 1 1 0 0 0 1"));
+        server.set("apply 0 30 5");
+        server.set("apply 0 30 6");
+        server.set(format_args!("wear 0 0 {WIELD}"));
+        server.set(format_args!("choices{}", " 0".repeat(40)));
+        if let Some((event, who)) = leaves {
+            server.set(format_args!("then {event} gone {who}"));
+        }
+        let logged = server.log().len();
+        let answer = server.does(last);
+        let log = server.log();
+        // Whoever has left is asked to do nothing, or the server would write that it refuses.
+        let tried = log[logged..]
+            .lines()
+            .find(|line| line.contains("has left the game, and"));
+        assert_eq!(tried, None, "{last}, {leaves:?}");
+        answer
+    };
+    for last in ["blow 0 1 -1", "damage 0 1 1 498"] {
+        let flees = |event: &Event| matches!(event, Event::Part(part, _) if part == "flee");
+        let whole = scene(last, None);
+        let flight = whole.events.iter().position(flees).expect("a flight");
+        // They go on while both are there: a blow with the draw for the spells, and both spells.
+        let is_blow = last.starts_with("blow");
+        let spells = if is_blow { 2 } else { 0 };
+        assert_eq!(whole.parts("spell").len(), spells);
+        assert_eq!(whole.answer, 0);
+        for gone in [0, 1] {
+            let over = scene(last, Some((flight, gone)));
+            assert_eq!(over.events[..=flight], whole.events[..=flight]);
+            let rest = over.events[flight + 1..].iter();
+            let rest = rest.filter(|event| matches!(event, Event::Drew(..) | Event::Part(..)));
+            // Whoever was struck still lives if the other one leaves, so that there is a draw for the
+            // spells of the weapon. Nobody is there from whom one could come.
+            let draws = usize::from(is_blow && gone == 0);
+            let rest: Vec<_> = rest.collect();
+            assert_eq!(rest.len(), draws, "{last}, {gone} is gone: {rest:?}");
+            assert!(over.parts("spell").is_empty());
+            assert_eq!(over.answer, i64::from(!is_blow && gone == 1));
+            assert_eq!(over.seen.combat, []);
+            assert!(over.seen.characters[gone].is_none());
+            assert!(over.seen.characters[1 - gone].is_some());
+        }
+        // If either leaves at the first of the two spells, the second one does not come.
+        let is_spell = |event: &Event| matches!(event, Event::Part(part, _) if part == "spell");
+        if let Some(first) = whole.events.iter().position(is_spell) {
+            for gone in [0, 1] {
+                let over = scene(last, Some((first, gone)));
+                assert_eq!(over.parts("spell").len(), 1, "{gone} is gone");
+            }
+        }
+    }
+}
+
 #[test]
 fn nobody_fights_on_who_is_gone() {
     const SHOT: &str = "something is thrown at somebody, who flees from it";

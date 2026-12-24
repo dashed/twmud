@@ -534,6 +534,7 @@ combat	live	suite	combat::played::a_killer_leaves_what_is_cursed_in_the_corpse	o
 combat	live	suite	combat::many_things_that_cannot_be_rented_fall	ok	any
 combat	live	suite	combat::played::who_carries_many_heads_can_die	ok	any
 combat	live	suite	combat::gone::nobody_fights_on_who_is_gone	ok	any
+combat	live	suite	combat::gone::a_blow_ends_in_flight	ok	any
 combat	live	suite	combat::the_weapon_that_struck_snaps	ok	any
 combat	live	suite	combat::a_skill_breaks_the_weapon_that_struck	ok	any
 combat	live	suite	combat::to_consider_somebody_breaks_no_weapon	ok	any
