@@ -8,7 +8,7 @@ use std::process::Command;
 
 use conformance::repo;
 use conformance::server::World;
-use ephyra::{Config, Gen};
+use ephyra::{Config, Gen, GenExt};
 use serde_json::Value;
 
 mod assurance;
@@ -126,11 +126,12 @@ pub fn cover(condition: bool, outcome: impl Into<String>) {
     }
 }
 
-/// A property that has to hold for `cases` generated inputs, and that is about these outcomes,
-/// which it notes with [`cover`]. The inputs must give each once in a hundred cases or more: for one
-/// that never comes up, nothing was checked. Ephyra itself only warns of that. How few may do so by
-/// chance is for [`chance::fewest`] to say.
-pub fn reaches<G: Gen<Value: Clone + Debug>>(
+/// A property that has to hold for `cases` generated inputs or more, and that is about these
+/// outcomes, which it notes with [`cover`]. The inputs must give each once in a hundred cases or
+/// more: for one that never comes up, nothing was checked. Ephyra itself only warns of that. How few
+/// may do so by chance is for [`chance::fewest`] to say. In a few hundred cases chance alone leaves
+/// out an outcome now and then, so there are as many cases again, until [`chance::ENOUGH`] have run.
+pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
     outcomes: &[&str],
     cases: u64,
     inputs: G,
@@ -140,33 +141,47 @@ pub fn reaches<G: Gen<Value: Clone + Debug>>(
     let asked = std::env::var("EPHYRA_TESTS").ok();
     let asked = asked.map(|n| n.parse().expect("EPHYRA_TESTS is a number"));
     let cases = asked.unwrap_or(cases);
-    let report = ephyra::check(&Config::default().tests(cases), inputs, |input| {
-        OUTCOMES.take();
-        property(input);
-        let seen = OUTCOMES.take();
-        for outcome in &seen {
-            assert!(
-                outcomes.contains(&outcome.as_str()),
-                "{outcome}: not in the list"
-            );
+    let inputs = inputs.boxed();
+    let mut came_up = vec![0; outcomes.len()];
+    let mut all = 0;
+    loop {
+        let report = ephyra::check(&Config::default().tests(cases), inputs.clone(), |input| {
+            OUTCOMES.take();
+            property(input);
+            let seen = OUTCOMES.take();
+            for outcome in &seen {
+                assert!(
+                    outcomes.contains(&outcome.as_str()),
+                    "{outcome}: not in the list"
+                );
+            }
+            for outcome in outcomes {
+                // Ephyra's share is one of its calls, so there is one for each case.
+                #[allow(clippy::disallowed_methods)]
+                ephyra::cover(seen.contains(*outcome), *outcome);
+            }
+        });
+        report.assert_passed();
+        if asked.is_some() {
+            println!("{report}");
         }
-        for outcome in outcomes {
-            // Ephyra's share is one of its calls, so there is one for each case.
-            #[allow(clippy::disallowed_methods)]
-            ephyra::cover(seen.contains(*outcome), *outcome);
+        // EPHYRA_REPLAY repeats one case, which has one outcome.
+        if report.replay.is_some() {
+            return;
         }
-    });
-    report.assert_passed();
-    if asked.is_some() {
-        println!("{report}");
-    }
-    // EPHYRA_REPLAY repeats one case, which has one outcome.
-    if report.replay.is_none() {
-        for outcome in outcomes {
+        all += cases;
+        for (times, outcome) in came_up.iter_mut().zip(outcomes) {
             let share = report.covers.get(*outcome).copied().unwrap_or(0.0);
-            let enough = (share * cases as f64).round() >= chance::fewest(cases) as f64;
-            assert!(enough, "{outcome}: {share} of the cases\n{report}");
+            *times += (share * cases as f64).round() as u64;
         }
+        let mut each = came_up.iter().zip(outcomes);
+        let Some((times, outcome)) = each.find(|(times, _)| **times < chance::fewest(all)) else {
+            return;
+        };
+        assert!(
+            all < chance::ENOUGH,
+            "{outcome}: {times} of {all} cases\n{report}"
+        );
     }
 }
 

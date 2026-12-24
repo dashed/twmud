@@ -370,7 +370,8 @@ Three things keep a check from passing without having looked:
   `save_trace` and `compare` say which fields of the state their recordings must tell.
 - A generated case may never get to the outcome that a property is about. `reaches`, in
   `tests/suite/main.rs`, fails when one of the outcomes comes up so seldom that the inputs cannot
-  give it in 1% of the cases, or never. `tests/suite/chance.rs` says how seldom that is.
+  give it in 1% of the cases, or never. `tests/suite/chance.rs` says how seldom that is. A test
+  with a few hundred cases runs more of them while an outcome is missing, up to 1,000.
   An outcome counts once for each case, and one that no list has fails.
 - `save_trace` and `login` change one true observation, and every later look at the same thing,
   to the same wrong value. The recording then agrees with itself, and the checker must still name

@@ -828,6 +828,8 @@ evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
 evidence	live	suite	scratch::only_what_ended_runs_left_is_deleted	ok	any
 evidence	live	suite	chance::chance_alone_fails_no_test	ok	any
+evidence	live	suite	chance::a_rare_outcome_is_waited_for	ok	any
+evidence	live	suite	chance::an_outcome_that_never_comes_up_is_missed	ok	any
 programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
