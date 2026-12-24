@@ -2,7 +2,8 @@
 //!
 //! To pay is only to pay: whether somebody has enough is for the skill to ask, and most do. A few do
 //! not, such as a gouge, and leave less than 0, as in the C++ server, but never more than there was.
-//! What drains somebody stops at 0, and what comes back stops at the most that they can have.
+//! What drains somebody stops at 0, and what comes back stops at the most that they can have, as long
+//! as that is not below 0.
 
 use super::{CharacterId, World};
 
@@ -35,6 +36,9 @@ fn drained(left: i16, by: i32) -> i16 {
 }
 
 /// With what comes back, up to the most. Who has more than that is cut down to it.
+///
+/// It keeps 16 bits, as the server does. That matters for one: a druid whom effects leave with less than
+/// no mana loses some each hour, and what is below -32,768 comes out above 32,000 for an hour.
 fn come_back(left: i16, gain: i32, most: i32) -> i16 {
     let left = i32::from(left).saturating_add(gain);
     if left < most {

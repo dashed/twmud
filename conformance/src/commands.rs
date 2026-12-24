@@ -186,7 +186,7 @@ pub struct Server {
     folder: PathBuf,
 }
 
-pub(crate) fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     match bytes {
         [] => "-".to_owned(),
         _ => bytes.iter().map(|b| format!("{b:02x}")).collect(),

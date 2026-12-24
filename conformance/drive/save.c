@@ -43,6 +43,9 @@
  *   over SPELL               affect_remove
  *   hour SPELL               affect_event, as the server does when its hour is over
  *   clear FLAGS              these of affected_by are taken away, whatever gives them
+ *   rots NAME HOW HOURS      it is gone after so many hours from now on: HOW is as in drive/recovery.c
+ *   pass TIME                an hour passes for them in a street, from this time on: 300 pulses, with
+ *                            give_regens in the first and the events of each
  *
  * A line of an answer has a tab between a name and its value. Text is as it is in memory, with \xNN
  * for each byte that is not printable ASCII and for the backslash. An item is "item N" and where
@@ -334,6 +337,52 @@ static void take_out(struct obj_data *o)
     else if (o->in_obj) obj_from_obj(o);
 }
 
+/* ---- An hour ---- */
+
+extern int pulse;
+extern struct room_data *room_db[];
+int corpse_timer(object_event *event, long now);
+int pc_corpse_timer(object_event *event, long now);
+int scraps_timer(object_event *event, long now);
+int reimb_timer(object_event *event, long now);
+
+/* As make_corpse, scrap and do_reimb ask for it, which all have it in a function of their own. */
+static void rots(struct obj_data *o, int how, int hours)
+{
+    static const event_func timers[] = {(event_func)corpse_timer, (event_func)pc_corpse_timer,
+                                        (event_func)scraps_timer, (event_func)reimb_timer};
+    object_event *event;
+    char name[] = "rots";
+
+    CREATE(event, object_event, 1);
+    event->object = o;
+    o->obj_flags.timer = hours;
+    o->corpse_timer = event_queue_pulse((event_t *)event, pulse, timers[how], name);
+}
+
+/* They are nowhere before and after it, as there is no world here. */
+static void pass(struct char_data *ch)
+{
+    enum { STREET = 1800 };
+    static struct room_data street;
+    int before = ch->in_room;
+
+    if (!zone_table) CREATE(zone_table, struct zone_data, 1);
+    street.number = STREET;
+    street.sector_type = SECT_CITY;
+    room_db[STREET] = &street;
+    top_of_world = STREET;
+    char_to_room(ch, STREET);
+    for (int i = 0; i < PULSE_PER_MUD_HOUR; i++) {
+        pulse = (pulse + 1) % PULSE_PER_MUD_HOUR;
+        if (!pulse) give_regens(pulse);
+        event_process(pulse);
+    }
+    char_from_room(ch);
+    ch->in_room = before;
+    ch->specials.timer = 0; /* they are not idle */
+}
+
 static bool happens(struct char_data *ch, const char *line)
 {
     char name[64], other[64];
@@ -371,7 +420,12 @@ static bool happens(struct char_data *ch, const char *line)
         obj_to_obj(o, item_of(ch, other));
     } else if (sscanf(line, "gone %63s", name) == 1)
         extract_obj(item_of(ch, name));
-    else if (sscanf(line, "cast %d %d %d", &a, &b, &c) == 3) {
+    else if (sscanf(line, "rots %63s %d %d", name, &a, &b) == 3)
+        rots(item_of(ch, name), a, b);
+    else if (sscanf(line, "pass %d", &a) == 1) {
+        now = a;
+        pass(ch);
+    } else if (sscanf(line, "cast %d %d %d", &a, &b, &c) == 3) {
         struct affected_type spell;
         memset(&spell, 0, sizeof(spell));
         spell.type = a;

@@ -236,11 +236,11 @@ static void do_send(void)
     else if (!strcmp(how, "outdoor")) send_to_outdoor(line);
     else if (!strcmp(how, "indoor")) send_to_indoor(line);
     else if (!strcmp(how, "except")) send_to_except(line, who[a]);
-    else if (!strcmp(how, "room")) send_to_room(line, FIRST_ROOM + a);
-    else if (!strcmp(how, "room_formatted")) send_to_room_formatted(line, FIRST_ROOM + a);
-    else if (!strcmp(how, "room_except")) send_to_room_except(line, FIRST_ROOM + a, who[b]);
+    else if (!strcmp(how, "room")) send_to_room(line, first_room + a);
+    else if (!strcmp(how, "room_formatted")) send_to_room_formatted(line, first_room + a);
+    else if (!strcmp(how, "room_except")) send_to_room_except(line, first_room + a, who[b]);
     else if (!strcmp(how, "room_except_formatted"))
-        send_to_room_except_formatted(line, FIRST_ROOM + a, who[b]);
+        send_to_room_except_formatted(line, first_room + a, who[b]);
     else {
         fprintf(stderr, "there is no send_to_%s\n", how);
         exit(2);
@@ -378,7 +378,7 @@ static void come(void)
 {
     char *how = word(), number_of[16];
     struct char_data *ch = who[number()];
-    long room = FIRST_ROOM + number();
+    long room = first_room + number();
 
     if (!strcmp(how, "alone")) {
         if (ch->in_room != NOWHERE) char_from_room(ch);

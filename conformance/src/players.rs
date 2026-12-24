@@ -236,13 +236,13 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
         l.number("weight", item.weight);
         let all = weight(world, [id].into_iter(), world.weight(id));
         l.number("weight inside", all.wrapping_sub(item.weight));
-        l.number("timer", item.kept.timer);
+        l.number("timer", item.hours());
         l.number("cost", item.cost);
         l.number("rent", item.rent);
         l.number("level", item.level);
         l.number("durability", item.durability);
         l.number("encumbrance", item.encumbrance);
-        l.number("no loot", item.kept.no_loot);
+        l.number("no loot", item.no_loot);
         l.text("name", item.name.as_bytes());
         l.text("short", item.short_description.as_bytes());
         l.text("description", item.description.as_bytes());

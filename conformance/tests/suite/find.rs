@@ -240,6 +240,7 @@ fn some_land(g: &mut Source) -> Land {
             })
             .collect(),
         characters,
+        ..Land::default()
     }
 }
 
@@ -417,6 +418,7 @@ fn no_word_finds_nothing() {
             ..Character::default()
         }],
         items: vec![thing("lamp"), thing("sword"), thing("at")],
+        ..Land::default()
     };
     let mut server = Server::new(program());
     server.lay_out(&land);

@@ -78,6 +78,9 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `newcomers` | New monsters and items for whoever wants one, with all that they need: `make_mobile` and `make_object` | with `zones` |
 | `sounds` | What monsters and items are heard doing by themselves, and who hears it: `mob_sound_proc`, `obj_sound_timer` and `MakeNoise` | with `zones` |
 | `zones` | When a zone gets its monsters and items back and when it is swept, and what a reset does, one command after the other. It asks for its timers itself, and only it can make one, so no zone is forgotten and none comes twice; and it keeps what has begun until it is over, so nobody leaves a zone half reset | `spec/zones.spock`, proved for any number of zones and players; and `db.world.c` of the C++ server, on every shipped zone and on generated ones |
+| `recovery` | What every hour does to everybody: hit points, mana and movement come back, and players get hungry, thirsty and sober while their lights burn down. `recovery::amounts` is only arithmetic. How drunk, full and quenched somebody is changes in `World::gain_condition` alone | `give_regens` with `limits.c`, for generated groups of players and monsters, number by number |
+| `following` | What everybody reads when somebody no longer goes with somebody else | `stop_follower`, with `recovery` |
+| `decay` | What is gone after some hours: corpses and parts of them, scraps, and what the gods gave back. Each has one timer, which only this module makes. How many hours an item has left is one number, which its save has too, and only `world::live::perishing` writes it: something that perishes cannot begin to do so again. Making a corpse and scraps is for whoever has fights and items | `corpse_timer`, `pc_corpse_timer`, `scraps_timer`, `reimb_timer` and `ObjFromCorpse`, with `recovery` |
 
 ## How a part is shown to be right
 

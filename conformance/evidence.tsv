@@ -759,6 +759,24 @@ world	live	suite	world::live::everything_of_the_shipped_world_can_be_made	ok	any
 world	live	suite	world::history::who_comes_and_goes_is_met_in_the_same_order	ok	any
 world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_is	ok	any
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
+recovery	live	suite	recovery::an_hour_does_the_same_to_everybody	ok	any
+recovery	live	suite	recovery::as_much_comes_back_as_in_the_original	ok	any
+recovery	live	suite	recovery::age_and_level_count_as_in_the_original	ok	any
+decay	live	suite	recovery::what_decays_is_gone_as_soon_as_in_the_original	ok	any
+decay	live	suite	players::hours::hours_go_on_from_save_to_save	ok	any
+decay	proof	kani	game::world::live::perishing::proofs::every_hour_brings_the_end_closer	proved	any
+decay	proof	kani	game::world::live::perishing::proofs::nothing_begins_to_perish_twice	proved	any
+decay	proof	kani	game::world::live::perishing::proofs::wear_only_takes	proved	any
+decay	refused	doc-tests of game	decay::Decaying - compile fail #1	ok	any
+decay	refused	doc-tests of game	world::live::perishing::Perishing - compile fail #1	ok	any
+decay	refused	doc-tests of game	world::live::perishing::Perishing - compile fail #2	ok	any
+decay	refused	doc-tests of game	world::live::perishing::Item::has_hours - compile fail #1	ok	any
+recovery	proof	kani	game::recovery::amounts::proofs::age_gives_within_the_tables	proved	any
+recovery	proof	kani	game::recovery::amounts::proofs::every_limit_is_a_number	proved	any
+recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_hit_points_is_a_number	proved	any
+recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_mana_is_a_number	proved	any
+recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_movement_is_a_number	proved	any
+recovery	proof	kani	game::world::live::character::energy::proofs::an_hour_leaves_nobody_above_the_most	proved	any
 recovery	proof	kani	game::world::live::character::conditions::proofs::what_never_changes_stays_and_the_rest_is_from_0_to_24	proved	any
 recovery	proof	kani	game::world::live::character::conditions::proofs::nothing_else_changes	proved	any
 recovery	proof	kani	game::world::live::character::conditions::proofs::only_the_drunk_get_sober	proved	any

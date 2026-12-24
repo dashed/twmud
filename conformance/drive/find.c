@@ -36,7 +36,7 @@ static struct obj_data *list(void)
 {
     char *place = word();
     long n = number();
-    if (!strcmp(place, "room")) return room_db[FIRST_ROOM + n]->contents;
+    if (!strcmp(place, "room")) return room_db[first_room + n]->contents;
     if (!strcmp(place, "carried")) return who[n]->carrying;
     if (!strcmp(place, "inside")) return what[n]->contains;
     fprintf(stderr, "there is no list %s\n", place);
@@ -93,7 +93,7 @@ static bool unseen(char *kind)
         found = character(find_player_in_world(copy(text())));
     else if (!strcmp(kind, "get_char_room")) {
         char *name = copy(text());
-        found = character(get_char_room(name, FIRST_ROOM + number()));
+        found = character(get_char_room(name, first_room + number()));
     } else if (!strcmp(kind, "get_obj_in_list")) {
         char *name = copy(text());
         found = item(get_obj_in_list(name, list()));

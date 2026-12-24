@@ -1,17 +1,25 @@
 //! A small land that a test makes: rooms, and who and what is in them. It is laid out in the C++ server
 //! (`drive/land.h`) and in the world of `game`, where the two are then asked the same.
 
+use game::calendar::SECONDS_IN_A_YEAR;
+use game::class::{Class, ClassSet, Levels};
+use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
+use game::effects::numbers::Numbers;
 use game::find::unseen::Bodies;
+use game::save::Skill;
 use game::sight::{Rank, View};
+use game::skills::Skill::Meditate;
 use game::world::code::Coded;
 use game::world::flags::{
     AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, RoomFlags,
 };
 use game::world::live::player::Player;
-use game::world::live::{self, CharacterId, Item, ItemId, Newcomer, RoomId, Slot};
-use game::world::live::{Things, World};
+use game::world::live::{
+    self, Causes, CharacterId, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags, RoomId,
+    Slot, Things, World,
+};
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Extra};
 use game::world::text::Text;
@@ -26,11 +34,18 @@ const ITEM_INVISIBLE: i64 = 1 << 5;
 
 /// Behind the two that a driver may give something of its own.
 const FIRST_KIND: usize = 2;
+const APPLY_CON: i8 = 5;
+const APPLY_AGE: i8 = 9;
+const APPLY_MANA: i8 = 12;
+const APPLY_HIT: i8 = 13;
+const APPLY_MOVE: i8 = 14;
 
 /// Rooms, characters and items count from 0. The words of flags are the server's own, and those of
 /// the characters are in [`crate::movement::flag`].
 #[derive(Clone, Debug, Default)]
 pub struct Land {
+    /// The numbers of the rooms follow each other. So many come before that of the first.
+    pub rooms_before: i64,
     pub rooms: Vec<Room>,
     /// Each comes into its room after those before it.
     pub characters: Vec<Character>,
@@ -60,7 +75,7 @@ impl Room {
 
 #[derive(Clone, Debug, Default)]
 pub struct Exit {
-    /// The first room of the land has number 1.
+    /// The number of a room: 1 for the first, if [`Land::rooms_before`] says nothing else.
     pub to: i64,
     pub flags: i64,
     pub keyword: Text,
@@ -110,6 +125,138 @@ pub struct Character {
     /// Those whom they ride, and fight.
     pub mount: Option<usize>,
     pub opponent: Option<usize>,
+    /// Who has none is healthy, with [`Character::hit_points`]: for a test in which it does not matter.
+    pub vitals: Option<Vitals>,
+}
+
+impl Character {
+    fn hit_points(&self) -> i32 {
+        let some = self.hit_points.unwrap_or(5);
+        self.vitals.map_or(some, |vitals| vitals.hit_points)
+    }
+
+    /// As good in each class that they have. Who has none is a warrior, as every monster.
+    fn levels(&self) -> Levels {
+        let (set, level) = (ClassSet(self.classes as u16), self.level as u8);
+        match self.classes {
+            0 => Levels::one(Class::Warrior, level),
+            _ => Levels(Class::ALL.map(|class| if set.has(class) { level } else { 0 })),
+        }
+    }
+
+    fn player(&self) -> Player {
+        let mut player = Player::default();
+        player.rank.trust = self.trust as i8;
+        player.learned.classes = self.classes as u16;
+        if let Some(vitals) = &self.vitals {
+            let mut skills = vec![Skill::default(); usize::from(Meditate.number()) + 1];
+            skills.last_mut().expect("there is one").learned = vitals.meditation;
+            player.learned.skills = skills.into_iter().collect();
+        }
+        player
+    }
+}
+
+/// How somebody is, and what it depends on.
+#[derive(Clone, Copy, Debug)]
+pub struct Vitals {
+    /// Above -11: nobody here is dead. With less than one, their position follows from it.
+    pub hit_points: i32,
+    pub most_hit_points: i32,
+    pub mana: i16,
+    pub more_mana: i16,
+    pub movement: i16,
+    pub more_movement: i16,
+    pub drunk: i8,
+    pub full: i8,
+    pub quenched: i8,
+    /// In seconds since 1970; whole years of the game for a monster.
+    pub birth: i64,
+    pub constitution: i8,
+    pub race: i16,
+    /// How well they can meditate, in percent. Not for a monster, who has not learned anything.
+    pub meditation: u8,
+}
+
+impl Vitals {
+    fn request(&self, who: usize) -> String {
+        let numbers = [
+            self.hit_points.into(),
+            self.most_hit_points.into(),
+            self.mana.into(),
+            self.more_mana.into(),
+            self.movement.into(),
+            self.more_movement.into(),
+            self.drunk.into(),
+            self.full.into(),
+            self.quenched.into(),
+            self.birth,
+            self.constitution.into(),
+            self.race.into(),
+            self.meditation.into(),
+        ];
+        let numbers = numbers.map(|number: i64| number.to_string());
+        format!("vitals {who} {}", numbers.join(" "))
+    }
+
+    fn give(&self, to: &mut Newcomer, position: i8, level: Levels) {
+        let own = Numbers {
+            most_hit_points: self.most_hit_points,
+            more_mana: self.more_mana,
+            more_movement: self.more_movement,
+            born: self.birth,
+            constitution: self.constitution,
+            ..*to.causes.own()
+        };
+        // The driver gives them a race, and nothing that comes with it.
+        let own_flags = OwnFlags::OfRecord(Flags::default());
+        to.causes = Causes::new(own, own_flags, Effects::default());
+        to.life = Life::new(
+            self.hit_points.max(1),
+            Coded::from_number(position),
+            0,
+            level,
+        );
+        to.energy = Energy::new(self.mana, self.movement);
+        to.conditions = Conditions::new(self.drunk, self.full, self.quenched);
+        to.traits.race = self.race;
+    }
+
+    /// A monster has its race and hit points from its kind, and the rest like any other in the
+    /// game: from effects, and from what it did.
+    fn give_monster(&self, world: &mut World, who: CharacterId) {
+        let never = (self.drunk, self.full, self.quenched) == (-1, -1, -1);
+        assert!(never, "no monster is ever hungry, thirsty or drunk");
+        let is = world.character(who).expect("it has just come");
+        let has = *is.causes().own();
+        let (mana, movement) = (is.energy().mana(), is.energy().movement());
+        let years = (has.born - self.birth) / SECONDS_IN_A_YEAR;
+        let mana_by = i64::from(self.more_mana) - i64::from(has.more_mana);
+        let hit_points_by = i64::from(self.most_hit_points) - i64::from(has.most_hit_points);
+        let movement_by = i64::from(self.more_movement) - i64::from(has.more_movement);
+        let constitution_by = i64::from(self.constitution) - i64::from(has.constitution);
+        for (on, by) in [
+            (APPLY_AGE, years),
+            (APPLY_MANA, mana_by),
+            (APPLY_HIT, hit_points_by),
+            (APPLY_MOVE, movement_by),
+            (APPLY_CON, constitution_by),
+        ] {
+            let mut effects = world.effects_mut(who).expect("it has just come");
+            effects.begin(Effect {
+                of: 0,
+                left: 100,
+                change: Change { on, by, flags: 0 },
+                lasts: Lasts::Hours,
+                bonus: 0,
+                caster: None,
+            });
+        }
+        let born = world.numbers_of(who).expect("it has just come").born;
+        assert_eq!(born, self.birth, "a monster ages by whole years");
+        world.pay_mana(who, i32::from(mana) - i32::from(self.mana));
+        world.pay_movement(who, i32::from(movement) - i32::from(self.movement));
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -158,9 +305,13 @@ pub(crate) fn or_none(number: Option<usize>) -> i64 {
 }
 
 impl Land {
+    fn number_of(&self, room: usize) -> i64 {
+        self.rooms_before + 1 + room as i64
+    }
+
     /// What a driver is asked for to have it.
     pub fn requests(&self) -> Vec<String> {
-        let mut requests = vec!["new".to_string()];
+        let mut requests = vec![format!("new {}", self.number_of(0))];
         let mut ask = |request: String| requests.push(request);
         let extra = |kind: &str, n: usize, is: &Extra| {
             let [words, text] = [&is.keywords, &is.description].map(|text| hex(text.as_bytes()));
@@ -217,6 +368,9 @@ impl Land {
                     "be {n} kind {}",
                     FIRST_KIND + who.like.unwrap_or(n)
                 ));
+            }
+            if let Some(vitals) = &who.vitals {
+                ask(vitals.request(n));
             }
             if let Some(behind) = who.shape_of {
                 ask(format!("be {n} shape_of {behind}"));
@@ -296,24 +450,23 @@ impl<'a> Ours<'a> {
         let kind = |(n, is): (usize, &Character)| {
             let (flags, level) = (is.body & !ACT_ISNPC, is.level);
             let (position, at_rest, sex) = (is.position, is.at_rest, is.sex);
-            let (alignment, more) = (
-                is.alignment,
-                is.hit_points.map_or(4, |some| some.max(1) - 1),
-            );
+            let (hit_points, alignment) = (is.hit_points().max(1), is.alignment);
+            let race = is.vitals.map_or(0, |vitals| vitals.race);
             format!(
-                "#{}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 {alignment} S\n\
-                 {level} 20 10 1d1+{more} 1d2+0\n10 50\n{position} {at_rest} {sex}\n",
+                "#{}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 {alignment} N\n\
+                 {level} 20 10 {hit_points} 1d2+0\n-1 10 50 {race}\n{position} {at_rest} {sex}\n",
                 n + 1
             )
         };
         let kinds: String = land.characters.iter().enumerate().map(kind).collect();
         let world = World::new(small(&kinds));
-        let ids: Vec<_> = world.rooms().map(|(id, _)| id).collect();
-        assert!(land.rooms.len() <= ids.len(), "too many rooms");
+        let id = |room| world.find_room(RoomNumber(land.number_of(room)));
+        let ids = (0..land.rooms.len()).map(|room| id(room).expect("too many rooms"));
+        let ids: Vec<_> = ids.collect();
         let mut ours = Ours {
             land,
             world,
-            rooms: ids.into_iter().take(land.rooms.len()).collect(),
+            rooms: ids,
             characters: Vec::new(),
             items: Vec::new(),
         };
@@ -360,9 +513,15 @@ impl<'a> Ours<'a> {
             let (body, _) = world.extract_character(id, things).unwrap();
             let mut player = Newcomer::from(body);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
-            id = world.enter_player(login(is.words.as_bytes()), player, Player::default());
+            if let Some(vitals) = &is.vitals {
+                vitals.give(&mut player, is.position as i8, is.levels());
+            }
+            id = world.enter_player(login(is.words.as_bytes()), player, is.player());
         } else {
             assert!(world.name_monster(id, is.words.clone()));
+            if let Some(vitals) = &is.vitals {
+                vitals.give_monster(world, id);
+            }
         }
         let about = world.about_mut(id).unwrap();
         about.short_description = is.name.clone();
@@ -379,13 +538,17 @@ impl<'a> Ours<'a> {
         for of in &is.under {
             effects.begin(lasting(*of));
         }
-        if let Some(hit_points @ ..1) = is.hit_points {
+        let wounds = 1 - is.hit_points();
+        if wounds > 0 {
             // Nobody comes like that, and here nobody buries them.
-            let _ = world.hurt(id, 1 - hit_points);
+            let _ = world.hurt(id, wounds);
         }
         let life = world.character(id).unwrap().life();
-        assert_eq!(life.hit_points(), is.hit_points.unwrap_or(5), "{is:?}");
-        assert_eq!(i64::from(life.position().number()), is.position, "{is:?}");
+        assert_eq!(life.hit_points(), is.hit_points(), "{is:?}");
+        // With their vitals, whoever is wounded like that lies there as it makes them.
+        let lies = is.vitals.is_some() && wounds > 0;
+        let position = i64::from(life.position().number());
+        assert!(lies || position == is.position, "{is:?}");
         self.characters.push(id);
     }
 
@@ -427,6 +590,11 @@ impl<'a> Ours<'a> {
     /// What was asked of them.
     pub fn about(&self, who: CharacterId) -> &Character {
         &self.land.characters[self.number(who)]
+    }
+
+    /// The number of a room of the land.
+    pub fn room_number(&self, room: RoomId) -> usize {
+        self.rooms.iter().position(|id| *id == room).unwrap()
     }
 
     pub fn item_number(&self, item: ItemId) -> usize {

@@ -1,0 +1,271 @@
+//! What an hour does to everybody in a small land, in the C++ server (`drive/recovery.c`) and in
+//! `game::recovery`. What the two say of it must be the same, line for line.
+
+use std::path::Path;
+
+use game::calendar::UnixTime;
+use game::decay::{self, Decaying, How};
+use game::pulse::{Event as Beat, Heart, PULSES_IN_AN_HOUR, Phase};
+use game::random::Random;
+use game::recovery;
+use game::sight::{Rank, View};
+use game::telling::{Attention, Connections, Noticed, Stage};
+use game::world::code::Coded;
+use game::world::live::{CharacterId, Condition, Place, RoomId, World};
+use game::world::number::ZoneNumber;
+
+use crate::commands::hex;
+use crate::drive::Program;
+use crate::telling::{self, Event};
+use crate::world::{NOW, Seeded};
+
+/// Everybody has vitals here.
+#[derive(Clone, Debug, Default)]
+pub struct Scene {
+    pub listeners: telling::Scene,
+    /// The zone and the sector of each room.
+    pub lies: Vec<(u16, i8)>,
+    /// What each item is.
+    pub things: Vec<Thing>,
+    /// Who follows whom.
+    pub follows: Vec<(usize, usize)>,
+    pub seed: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Thing {
+    /// The number of its [`game::world::code::ItemKind`].
+    pub kind: i8,
+    pub timer: i32,
+    pub light: i32,
+    /// The timer runs by itself, too.
+    pub decays: Option<How>,
+}
+
+pub struct Server(Program);
+
+impl Server {
+    pub fn new(program: &Path) -> Server {
+        Server(Program::new(program))
+    }
+
+    pub fn lay_out(&mut self, scene: &Scene) {
+        let mut requests = scene.listeners.land.requests();
+        for (room, (zone, sector)) in scene.lies.iter().enumerate() {
+            requests.push(format!("lies {room} {zone} {sector}"));
+        }
+        for (item, is) in scene.things.iter().enumerate() {
+            requests.push(format!(
+                "thing {item} {} {} {}",
+                is.kind, is.timer, is.light
+            ));
+            if let Some(how) = is.decays {
+                requests.push(format!("decays {item} {}", how as i32));
+            }
+        }
+        for (who, leader) in &scene.follows {
+            requests.push(format!("follow {who} {leader}"));
+        }
+        for who in scene.listeners.connections.iter().flatten() {
+            requests.push(format!("connect {who}"));
+        }
+        requests.push(format!("seed {}", scene.seed));
+        self.0.tell_all(&requests);
+    }
+
+    pub fn hour(&mut self) -> Vec<String> {
+        self.0.lines("hour")
+    }
+}
+
+/// 300 pulses: what comes back and goes on in the first of an hour, and what decays when it is due.
+pub fn an_hour(
+    game: &mut impl recovery::Scene,
+    heart: &mut Heart<Decaying>,
+    random: &mut impl Random,
+) {
+    for _ in 0..PULSES_IN_AN_HOUR {
+        heart.begin(game.now());
+        loop {
+            let there = |timer: &Decaying| game.world().item(timer.item()).is_some();
+            match heart.advance(there) {
+                Some(Beat::Phase(Phase::Regeneration)) => recovery::hour(game, random),
+                Some(Beat::Timer { what, .. }) => decay::due(what, game, heart),
+                Some(Beat::Phase(_)) => {}
+                None => break,
+            }
+        }
+    }
+}
+
+/// The same in the world of `game`.
+pub struct Ours<'a> {
+    scene: &'a Scene,
+    inner: telling::Ours<'a>,
+    random: Seeded,
+    heart: Heart<Decaying>,
+    idle: Vec<usize>,
+}
+
+impl<'a> Ours<'a> {
+    pub fn new(scene: &'a Scene) -> Ours<'a> {
+        let mut inner = telling::Ours::new(&scene.listeners);
+        let land = &mut inner.land;
+        for (room, &(zone, sector)) in land.rooms.iter().zip(&scene.lies) {
+            let room = land.world.room_mut(*room).unwrap();
+            room.zone = ZoneNumber(zone);
+            room.sector = Coded::from_number(sector);
+        }
+        let mut heart = Heart::start(NOW);
+        for (&id, is) in land.items.iter().zip(&scene.things) {
+            let item = land.world.item_mut(id).unwrap();
+            item.kind = Coded::from_number(is.kind);
+            item.values[2] = is.light;
+            match is.decays {
+                Some(how) => assert!(decay::begin(id, how, is.timer, &mut land.world, &mut heart)),
+                // It only has the hours, as something out of a save.
+                None => drop(land.world.perishes_in(id, is.timer)),
+            }
+        }
+        for &(who, leader) in &scene.follows {
+            let (who, leader) = (land.characters[who], land.characters[leader]);
+            land.world.follow(who, leader).unwrap();
+        }
+        Ours {
+            scene,
+            inner,
+            random: Seeded::new(scene.seed),
+            heart,
+            idle: Vec::new(),
+        }
+    }
+
+    pub fn hour(&mut self) -> Vec<String> {
+        let mut random = std::mem::replace(&mut self.random, Seeded::new(0));
+        let mut heart = std::mem::replace(&mut self.heart, Heart::start(NOW));
+        an_hour(self, &mut heart, &mut random);
+        self.heart = heart;
+        let mut lines: Vec<_> = self
+            .idle
+            .drain(..)
+            .map(|who| format!("idles {who}"))
+            .collect();
+        let read = self.inner.happened();
+        let land = &self.inner.land;
+        for (n, &id) in land.characters.iter().enumerate() {
+            let who = land.world.character(id).unwrap();
+            let has = |which| who.conditions().of(which);
+            lines.push(format!(
+                "character {n} {} {} {} {} {} {} {} {} {} {}",
+                who.life().hit_points(),
+                who.energy().mana(),
+                who.energy().movement(),
+                who.life().position().number(),
+                has(Condition::Drunk),
+                has(Condition::Full),
+                has(Condition::Quenched),
+                land.world.flags_of(id).unwrap().affected.0.cast_signed(),
+                land.world
+                    .leader(id)
+                    .map_or(-1, |leader| land.number(leader) as i64),
+                land.world.abilities_of(id).unwrap().constitution(),
+            ));
+        }
+        for (n, &id) in land.items.iter().enumerate() {
+            let Some(item) = land.world.item(id) else {
+                lines.push(format!("item {n} gone"));
+                continue;
+            };
+            let place = match land.world.place(id) {
+                None => "nowhere".to_string(),
+                Some(Place::Room(room)) => format!("room {}", land.room_number(room)),
+                Some(Place::Carried(who)) => format!("carried {}", land.number(who)),
+                Some(Place::Worn(who, slot)) => {
+                    format!("worn {} {}", land.number(who), slot.number())
+                }
+                Some(Place::Inside(around)) => format!("inside {}", land.item_number(around)),
+            };
+            let there = land.world.place(id).into_iter();
+            let mut there = there.flat_map(|place| land.world.items_in(place));
+            there.find(|other| *other == id);
+            let next = there
+                .next()
+                .map_or(-1, |next| land.item_number(next) as i64);
+            let (timer, light) = (item.hours(), item.values[2]);
+            lines.push(format!("item {n} {timer} {light} before {next} {place}"));
+        }
+        for listener in self.scene.listeners.connections.iter().flatten() {
+            for event in &read {
+                if let Event::Read(who, text) = event
+                    && who == listener
+                {
+                    lines.push(format!("read {who} \"{}\"", hex(text.as_bytes())));
+                }
+            }
+        }
+        lines.push(format!("drawn {}", random.drawn));
+        lines.push(format!("next {}", random.number_range(0, 1023)));
+        self.random = random;
+        lines
+    }
+}
+
+impl View for Ours<'_> {
+    fn world(&self) -> &World {
+        self.inner.world()
+    }
+
+    fn rank(&self, who: CharacterId) -> Rank {
+        self.inner.rank(who)
+    }
+
+    fn night(&self, room: RoomId) -> bool {
+        self.inner.night(room)
+    }
+}
+
+impl Connections for Ours<'_> {
+    fn attention(&self, who: CharacterId) -> Attention {
+        self.inner.attention(who)
+    }
+
+    fn sees_colors(&self, who: CharacterId) -> bool {
+        self.inner.sees_colors(who)
+    }
+
+    fn playing(&self) -> Vec<CharacterId> {
+        self.inner.playing()
+    }
+
+    fn send(&mut self, who: CharacterId, text: &[u8]) {
+        self.inner.send(who, text);
+    }
+
+    fn watches(&self, who: CharacterId) -> bool {
+        self.inner.watches(who)
+    }
+
+    fn noticed(&mut self, who: CharacterId, what: Noticed) {
+        self.inner.noticed(who, what);
+    }
+
+    fn log(&mut self, text: &[u8]) {
+        self.inner.log(text);
+    }
+}
+
+impl Stage for Ours<'_> {
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.inner.land.world
+    }
+}
+
+impl recovery::Scene for Ours<'_> {
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+
+    fn idles(&mut self, who: CharacterId) {
+        self.idle.push(self.inner.land.number(who));
+    }
+}

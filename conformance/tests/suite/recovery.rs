@@ -1,0 +1,520 @@
+//! What comes back to somebody with every hour, in `game::recovery` and in the server's periodic.c
+//! and limits.c, through `drive/recovery.c`.
+
+use std::path::Path;
+use std::sync::OnceLock;
+
+use conformance::commands::hex;
+use conformance::compile::{self, Build};
+use conformance::drive::Program;
+use conformance::land::{self, Character, Land, Room, Vitals};
+use conformance::movement::flag::{ACT_ISNPC, PLR_STEALTH};
+use conformance::places::Place;
+use conformance::recovery::{Ours, Scene, Server, Thing};
+use conformance::telling;
+use conformance::world::{NOW, Seeded};
+use ephyra::{Gen, Source};
+use game::calendar::SECONDS_IN_A_YEAR;
+use game::class::{Class, ClassSet, Classes, Levels};
+use game::decay::How;
+use game::random::Random;
+use game::recovery::amounts::Body;
+use game::world::code::Coded;
+use game::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
+
+use crate::{cover, reaches};
+
+fn program() -> &'static Path {
+    static DRIVER: OnceLock<&Path> = OnceLock::new();
+    let build = || Box::leak(compile::driver("recovery", Build::Normal).into_boxed_path());
+    DRIVER.get_or_init(|| build())
+}
+
+/// The same numbers for both, and the same random numbers.
+struct Both {
+    driver: Program,
+    random: Seeded,
+}
+
+impl Both {
+    fn new(seed: u64) -> Both {
+        let mut driver = Program::new(program());
+        driver.tell(&format!("seed {seed}"));
+        let random = Seeded::new(seed);
+        Both { driver, random }
+    }
+
+    #[track_caller]
+    fn compare(&mut self, body: &Body) {
+        let numbers = [
+            i64::from(!body.is_player),
+            body.flags.0 as i64,
+            body.affected.0 as i64,
+            body.position.number().into(),
+            body.classes.set.0.into(),
+            body.level.into(),
+            body.race.into(),
+            body.age.into(),
+            body.constitution.into(),
+            body.meditation.into(),
+            if body.is_hungry { 0 } else { 7 },
+            if body.is_thirsty { 0 } else { -1 },
+            body.sector.number().into(),
+            if body.is_outside {
+                0
+            } else {
+                RoomFlags::INDOORS.0
+            },
+            body.most_hit_points.into(),
+            body.more_mana.into(),
+            body.more_movement.into(),
+        ];
+        let levels = body.classes.levels.0.map(i64::from);
+        let numbers: Vec<_> = numbers.iter().chain(&levels).map(i64::to_string).collect();
+        let said = self.driver.ask(&format!("body {}", numbers.join(" ")));
+        // Their constitution as it counts depends on the race, and is not worked out here.
+        let (constitution, theirs) = said.split_once(' ').unwrap();
+        let constitution = constitution.parse().unwrap();
+        let counts = Body {
+            constitution,
+            ..*body
+        };
+        let random = &mut self.random;
+        let hit = counts.hit_gain(random);
+        let mana = counts.mana_gain(random);
+        let movement = counts.movement_gain(random);
+        let ours = format!(
+            "{} {} {} {} {mana} {movement} {} {}",
+            counts.most_mana(),
+            counts.most_hit_points(),
+            counts.most_movement(),
+            hit.points,
+            i32::from(hit.feels_at_home),
+            self.random.drawn,
+        );
+        assert_eq!(ours, theirs, "{body:?}");
+    }
+}
+
+/// Numbers for the test itself, which the game does not see.
+struct Chance(Seeded);
+
+impl Chance {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        self.0.number(from, to)
+    }
+
+    fn coin(&mut self) -> bool {
+        self.number(0, 1) == 1
+    }
+
+    fn body(&mut self) -> Body {
+        let mut flags = MonsterFlags::default();
+        for flag in [
+            MonsterFlags::IT,
+            MonsterFlags::STEED,
+            MonsterFlags::SHIFTER,
+            MonsterFlags::POLYSELF,
+        ] {
+            if self.number(0, 3) == 0 {
+                flags = flags.with(flag);
+            }
+        }
+        Body {
+            is_player: self.coin(),
+            flags,
+            affected: AffectFlags::default(),
+            position: Coded::from_number(self.number(0, 9) as i8),
+            classes: Classes {
+                set: ClassSet(self.number(0, (1 << 11) - 1) as u16),
+                levels: Levels(std::array::from_fn(|_| self.number(0, 125) as u8)),
+            },
+            level: self.number(0, 255) as u8,
+            race: self.number(0, 3) as i16,
+            age: self.number(-3, 130) as i16,
+            constitution: self.number(0, 25) as u8,
+            meditation: self.number(0, 101) as u8,
+            is_hungry: self.number(0, 7) == 0,
+            is_thirsty: self.number(0, 7) == 0,
+            sector: Coded::from_number(self.number(-1, 12) as i8),
+            is_outside: self.coin(),
+            most_hit_points: self.number(-100, 5000),
+            more_mana: self.number(-300, 300) as i16,
+            more_movement: self.number(-300, 300) as i16,
+        }
+    }
+}
+
+const AFFECTS: [AffectFlags; 4] = [
+    AffectFlags::POISON,
+    AffectFlags::CHARM,
+    AffectFlags::REGENERATE,
+    AffectFlags::MEDITATE,
+];
+
+/// Each class by itself, no class and several of them, in every position, in every kind of place,
+/// with each effect that counts and each mixture of these. The rest is drawn.
+#[test]
+fn as_much_comes_back_as_in_the_original() {
+    let mut both = Both::new(11);
+    let mut chance = Chance(Seeded::new(12));
+    let alone = Class::ALL.map(|class| Some(ClassSet(1 << class as u8)));
+    for class in alone.into_iter().chain([Some(ClassSet(0)), None]) {
+        for position in 0..=9 {
+            for sector in -1..=12 {
+                for affects in 0..1 << AFFECTS.len() {
+                    let mut body = chance.body();
+                    body.classes.set = class.unwrap_or(body.classes.set);
+                    body.position = Coded::from_number(position);
+                    body.sector = Coded::from_number(sector);
+                    for (bit, flag) in AFFECTS.into_iter().enumerate() {
+                        if affects >> bit & 1 != 0 {
+                            body.affected = body.affected.with(flag);
+                        }
+                    }
+                    both.compare(&body);
+                }
+            }
+        }
+    }
+}
+
+/// Every age of a player, and every level of a monster.
+#[test]
+fn age_and_level_count_as_in_the_original() {
+    let mut both = Both::new(13);
+    let mut chance = Chance(Seeded::new(14));
+    for age in -5..=200 {
+        for _ in 0..10 {
+            let is_player = true;
+            let body = chance.body();
+            both.compare(&Body {
+                age,
+                is_player,
+                ..body
+            });
+        }
+    }
+    for level in 0..=255 {
+        for _ in 0..10 {
+            let is_player = false;
+            let body = chance.body();
+            both.compare(&Body {
+                level,
+                is_player,
+                ..body
+            });
+        }
+    }
+}
+
+// ---- An hour for all ----------------------------------------------------------------------------
+
+fn some_vitals(g: &mut Source, is_monster: bool) -> Vitals {
+    // A damaged save may have anything here.
+    let condition = |g: &mut Source| match is_monster {
+        true => -1,
+        false => *g.pick(&[-1, 0, 1, 1, 2, 3, 24, -2, 100, -128]),
+    };
+    // Items can take more than somebody has.
+    let most_hit_points = match g.int(0..=7) {
+        0 => g.int(-40..=0),
+        _ => g.int(1..=60),
+    };
+    let years = i64::from(g.int(-2..=120));
+    let birth = NOW.0 - years * SECONDS_IN_A_YEAR;
+    Vitals {
+        hit_points: match g.int(0..=3) {
+            0 => g.int(-10..=1),
+            1 => most_hit_points.max(1) + g.int(-3..=3),
+            _ => g.int(1..=most_hit_points.max(1)),
+        },
+        most_hit_points,
+        mana: g.int(-5..=300),
+        more_mana: g.int(-120..=100),
+        movement: g.int(-5..=300),
+        more_movement: g.int(-120..=100),
+        drunk: condition(g),
+        full: condition(g),
+        quenched: condition(g),
+        birth: match is_monster {
+            true => birth,
+            false => birth - g.int(0..=SECONDS_IN_A_YEAR - 1),
+        },
+        // Less than anybody can have, and more than any race.
+        constitution: g.int(-1..=25),
+        race: g.int(0..=4),
+        meditation: if is_monster {
+            0
+        } else {
+            *g.pick(&[0, 50, 100])
+        },
+    }
+}
+
+fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
+    let some = |g: &mut Source, flags: &[u64], often: f64| {
+        let picked = flags.iter().filter(|_| g.bool_with(often));
+        picked.fold(0, |all, flag| all | flag.cast_signed())
+    };
+    let shape = *g.pick(&[
+        0,
+        0,
+        MonsterFlags::ISNPC.0,
+        MonsterFlags::ISNPC.0 | MonsterFlags::POLYSELF.0,
+    ]);
+    let more = [MonsterFlags::IT, MonsterFlags::STEED, MonsterFlags::SHIFTER];
+    let affects = [
+        AffectFlags::POISON,
+        AffectFlags::CHARM,
+        AffectFlags::GROUP,
+        AffectFlags::REGENERATE,
+        AffectFlags::MEDITATE,
+        AffectFlags::BLIND,
+    ];
+    Character {
+        room: Some(g.int(0..=rooms - 1)),
+        words: format!("name{n}").as_str().into(),
+        name: format!("Name{n}").as_str().into(),
+        body: shape.cast_signed() | some(g, &more.map(|flag| flag.0), 0.1),
+        flags: if g.bool_with(0.25) { PLR_STEALTH } else { 0 },
+        affected: some(g, &affects.map(|flag| flag.0), 0.2),
+        trust: *g.pick(&[0, 0, 0, 3, 4, 6]),
+        classes: match g.int(0..=3) {
+            // No monster comes with one.
+            _ if shape != 0 => 0,
+            0 => 0,
+            1 => g.int(0..=(1 << 11) - 1),
+            _ => 1 << g.int(0..=10),
+        },
+        level: g.int(0..=60),
+        // Every one that has a name, and one that has none. More stand than anything else.
+        position: *g.pick(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 8, 8, 8, 8, 8]),
+        sex: g.int(0..=2),
+        vitals: Some(some_vitals(g, shape != 0)),
+        ..Character::default()
+    }
+}
+
+fn some_scene(g: &mut Source) -> Scene {
+    let rooms: usize = *g.pick(&[1, 2, 2, 3, 3]);
+    let mut characters: Vec<_> = (0..g.int(1..=5))
+        .map(|n| some_character(g, n, rooms))
+        .collect();
+    let count = characters.len();
+    // Nobody follows somebody who came later, so that there is no circle.
+    let follows = (1..count).filter(|_| g.bool_with(0.7)).collect::<Vec<_>>();
+    let follows = follows.into_iter().map(|who| (who, g.int(0..=who - 1)));
+    let follows: Vec<_> = follows.collect();
+    for (who, _) in &follows {
+        if g.bool() {
+            characters[*who].affected |= AffectFlags::CHARM.0.cast_signed();
+        }
+    }
+    let mut taken = Vec::new();
+    let items: Vec<_> = (0..g.int(0..=6))
+        .map(|n| {
+            let who = g.int(0..=count - 1);
+            let slot = if g.bool() { 0 } else { g.int(1..=5) };
+            let place = match g.int(0..=9) {
+                0 => Place::Room(g.int(0..=rooms - 1)),
+                1..=3 => Place::Carried(who),
+                4..=6 if n > 0 => Place::Inside(g.int(0..=n - 1)),
+                _ if taken.contains(&(who, slot)) => Place::Carried(who),
+                _ => {
+                    taken.push((who, slot));
+                    Place::Worn(who, slot)
+                }
+            };
+            land::Thing {
+                place,
+                words: "thing".into(),
+                name: "a thing".into(),
+                ..land::Thing::default()
+            }
+        })
+        .collect();
+    let things = items.iter().map(|_| Thing {
+        // A light, or a corpse in the shape of a container.
+        kind: *g.pick(&[1, 1, 15]),
+        timer: g.int(-1..=5),
+        light: g.int(-1..=3),
+        decays: None,
+    });
+    let things = things.collect();
+    let is_monster = |who: &usize| characters[*who].body & ACT_ISNPC != 0;
+    let connections = (0..count).filter(|who| !is_monster(who) || g.bool_with(0.5));
+    let connections = connections.map(Some).collect();
+    let zone = |g: &mut Source, room: usize| if g.bool_with(0.8) { room as u16 % 2 } else { 0 };
+    let lies = (0..rooms).map(|room| (zone(g, room), g.int(-1..=12)));
+    let lies = lies.collect();
+    let rooms = (0..rooms).map(|_| Room {
+        flags: if g.bool() { RoomFlags::INDOORS.0 } else { 0 },
+        night: g.bool_with(0.1),
+        ..Room::default()
+    });
+    Scene {
+        listeners: telling::Scene {
+            land: Land {
+                rooms: rooms.collect(),
+                characters,
+                items,
+                ..Land::default()
+            },
+            connections,
+            ..telling::Scene::default()
+        },
+        lies,
+        things,
+        follows,
+        seed: g.int(0..=i64::from(u32::MAX)).cast_unsigned(),
+    }
+}
+
+/// The morgue is room 3032 (`game::decay`).
+const BEFORE: i64 = 3000;
+const MORGUE: usize = 31;
+
+/// The same with things that will be gone in some hours.
+fn some_remains(g: &mut Source) -> Scene {
+    let mut scene = some_scene(g);
+    let land = &mut scene.listeners.land;
+    if g.bool_with(0.3) {
+        land.rooms_before = BEFORE;
+        land.rooms.resize(MORGUE + 1, Room::default());
+        scene.lies.resize(MORGUE + 1, (0, 0));
+        for who in &mut land.characters {
+            if g.bool() {
+                who.room = Some(MORGUE);
+            }
+        }
+        for thing in &mut land.items {
+            if g.bool() && !matches!(thing.place, Place::Inside(_)) {
+                thing.place = Place::Room(MORGUE);
+            }
+        }
+    }
+    for (item, thing) in scene.things.iter_mut().enumerate() {
+        let is_around = |other: &land::Thing| other.place == Place::Inside(item);
+        // The server ends itself when something is gone that somebody wears with things in it.
+        let is_worn = matches!(land.items[item].place, Place::Worn(..));
+        if g.bool_with(0.7) && !(is_worn && land.items.iter().any(is_around)) {
+            thing.timer = g.int(-1..=6);
+            thing.decays =
+                Some(*g.pick(&[How::Rots, How::RotsAsPlayer, How::FallsApart, How::Fades]));
+        }
+    }
+    scene
+}
+
+/// What the hours of a scene have to come to in some of the cases.
+const SEEN: [(&str, &str); 9] = [
+    ("idles", ""),
+    ("read", "You are hungry."),
+    ("read", "You are thirsty."),
+    ("read", "You are now sober."),
+    ("read", "Being in your natural environment"),
+    ("read", "You no longer follow"),
+    ("read", "You stop following"),
+    ("read", "no longer follows you!"),
+    ("read", "stops following"),
+];
+
+const ENDS: [(&str, &str); 7] = [
+    ("item", "gone"),
+    ("read", "dissolves."),
+    ("read", "falls apart in your hands."),
+    ("read", "falls apart."),
+    ("read", "begins to fade."),
+    ("read", "fades away in your hands."),
+    ("read", "fades away."),
+];
+
+#[test]
+fn an_hour_does_the_same_to_everybody() {
+    three_hours_are_the_same(SEEN, some_scene);
+}
+
+/// A druid outdoors gets back a quarter of the most mana that they can have, and below 0 that takes
+/// some away. What 16 bits do not hold comes out as a fortune, for one hour. It stays as it is: see
+/// compat/README.md.
+#[test]
+fn a_druid_with_less_than_nothing_is_rich_for_an_hour() {
+    const FIELD: i8 = 2;
+    let druid = Character {
+        room: Some(0),
+        words: "ann".into(),
+        name: "Ann".into(),
+        classes: 1 << 5,
+        level: 50,
+        position: 8,
+        vitals: Some(Vitals {
+            hit_points: 10,
+            most_hit_points: 10,
+            mana: i16::MIN + 30,
+            more_mana: -500,
+            movement: 0,
+            more_movement: 0,
+            drunk: 0,
+            full: 24,
+            quenched: 24,
+            birth: NOW.0 - 20 * SECONDS_IN_A_YEAR,
+            constitution: 11,
+            race: 1,
+            meditation: 0,
+        }),
+        ..Character::default()
+    };
+    let scene = Scene {
+        listeners: telling::Scene {
+            land: Land {
+                rooms: vec![Room::default()],
+                characters: vec![druid],
+                ..Land::default()
+            },
+            ..telling::Scene::default()
+        },
+        lies: vec![(0, FIELD)],
+        ..Scene::default()
+    };
+    let mut server = Server::new(program());
+    server.lay_out(&scene);
+    let mut ours = Ours::new(&scene);
+    // 100 and 6 for each level, less 500, and a quarter of that each hour.
+    for mana in [i16::MIN + 5, i16::MAX - 19, -100] {
+        let lines = ours.hour();
+        assert_eq!(server.hour(), lines);
+        let line = lines.iter().find(|line| line.starts_with("character 0 "));
+        let has = line.unwrap().split(' ').nth(3);
+        assert_eq!(has, Some(mana.to_string().as_str()));
+    }
+}
+
+#[test]
+fn what_decays_is_gone_as_soon_as_in_the_original() {
+    three_hours_are_the_same(ENDS, some_remains);
+}
+
+/// `seen` is what kinds of lines have to say in some of the cases.
+fn three_hours_are_the_same<const N: usize>(
+    seen: [(&'static str, &'static str); N],
+    scenes: impl Gen<Value = Scene> + 'static,
+) {
+    let mut server = Server::new(program());
+    reaches(&seen.map(|(_, words)| words), 1_000, scenes, |scene| {
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        let mut said = Vec::new();
+        for hour in 0..3 {
+            let theirs = server.hour();
+            assert_eq!(ours.hour(), theirs, "hour {hour}");
+            said.extend(theirs);
+        }
+        for (kind, words) in seen {
+            let hex = hex(words.as_bytes());
+            let hex = if kind == "read" { &hex } else { words };
+            let has = |line: &String| line.starts_with(kind) && line.contains(hex);
+            cover(said.iter().any(has), words);
+        }
+    });
+}
