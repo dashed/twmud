@@ -1,1 +1,1558 @@
+//! What a connection is in the middle of, from the greeting to the menu and back, and who
+//! controls which body.
 
+// ephyra passes a reference to the generated type, which is a Vec here.
+#![allow(clippy::ptr_arg)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use conformance::compile::{self, Build};
+use conformance::session::both::{Both, COLOR, COMPACT, CONTINUOUS, DENIED, Step};
+use conformance::session::{Client, Game, PASSWORD, hex, state, unhex};
+use ephyra::gens;
+use game::session::{At, CLASSES, Choice, Door, Name, Newcomers, RACES, Size};
+
+use crate::{cover, reaches, spock_test};
+
+/// What the server sends before every answer to a line that is not a command.
+const ECHO_ON: &[u8] = b"\xff\xfc\x01\r\n\0";
+
+/// Somebody at the menu begins a description of themselves.
+fn describing(game: &mut Game) -> u32 {
+    game.start_again(1);
+    let client = game.make("zorbane");
+    assert_eq!(game.types(client, "2").state, Some(state::DESCRIBING));
+    client
+}
+
+/// Somebody in the game writes a text of at most so many bytes.
+fn writing(game: &mut Game, most: usize) -> u32 {
+    game.start_again(1);
+    let client = game.make("zorbane");
+    assert_eq!(game.types(client, "1").state, Some(state::PLAYING));
+    game.see(&format!("write zorbane {most}"));
+    client
+}
+
+// ---- compat/0100 ----
+
+/// Each of these ended the server, or used memory that was not its own.
+#[test]
+fn nobody_crashes_the_game_from_the_line_editor() {
+    let mut game = Game::start(Build::Sanitize);
+    let before = game.sanitizer_reports();
+
+    // compat/0101: the paper that somebody writes on is gone.
+    game.start_again(1);
+    let client = game.make("zorbane");
+    game.types(client, "1");
+    game.see("give zorbane 16"); // a quill
+    game.see("give zorbane 18"); // a parchment
+    game.types(client, "write parchment with quill");
+    assert_eq!(game.types(client, "dear").text(), "02] ");
+    game.see(&format!("do zorbane {}", hex(b"junk parchment")));
+    let answer = game.types(client, "friend").text();
+    assert!(
+        answer.contains("You have nothing left to write on."),
+        "{answer}"
+    );
+
+    let client = describing(&mut game);
+    let answer = game.types(client, ".m").text();
+    assert!(answer.contains("Used: [0]"), "{answer}");
+
+    let client = describing(&mut game);
+    for line in ["one", "two", "three", "four", "five"] {
+        game.types(client, line);
+    }
+    let answer = game.types(client, ".d 5 2").text();
+    assert_eq!(answer, "\n\r0 line(s) deleted.\n\r06] ");
+
+    let client = describing(&mut game);
+    game.types(client, "a");
+    let long = "x".repeat(60);
+    let mut answers = (0..6).map(|_| game.types(client, &format!(".i 1 {long}")).text());
+    assert_eq!(answers.next().unwrap(), "\n\rLine inserted...\n\r03] ");
+    assert_eq!(answers.last().unwrap(), "\n\rString too long.\n\r05] ");
+    // 3 lines of 62 and one of 3: 51 are left.
+    let answer = game.types(client, &format!(".r 4 {}", &long[..53])).text();
+    assert_eq!(answer, "\n\rString too long.\n\r05] ");
+    let answer = game.types(client, &format!(".r 4 {}", &long[..52])).text();
+    assert_eq!(answer, "\n\r1 line(s) replaced.\n\r05] ");
+    let answer = game.types(client, "b").text();
+    assert!(
+        answer.starts_with("String too long - Truncated.\n\r"),
+        "{answer}"
+    );
+
+    let client = writing(&mut game, 2048);
+    for _ in 0..600 {
+        game.types(client, "");
+    }
+    let answer = game.types(client, ".l 598").text();
+    assert!(answer.contains("598] \n\r"), "{answer}");
+    game.types(client, ".i 1 first");
+    let answer = game.types(client, ".d 600 601").text();
+    assert!(answer.contains("2 line(s) deleted."), "{answer}");
+
+    // A page, and the one after it; and a page of more than 4096 bytes.
+    let client = writing(&mut game, 10_000);
+    let line = "y".repeat(254);
+    for _ in 0..30 {
+        game.types(client, &line);
+    }
+    let answer = game.types(client, ".v 7").text();
+    assert_eq!(answer.matches(&line).count(), 1, "{answer}");
+    let mut pages = game.types(client, ".p").text();
+    for _ in 0..2 {
+        pages += &game.types(client, "").text();
+    }
+    let lines = pages.matches(&line[..200]).count();
+    assert!((29..=31).contains(&lines), "{lines} of 30 lines: {pages}");
+
+    assert_eq!(game.sanitizer_reports(), before);
+    game.end();
+}
+
+/// `help lineeditor`, command by command.
+#[test]
+fn the_line_editor_does_what_its_help_says() {
+    let mut game = Game::start(Build::Normal);
+    let deleted = "\n\r1 line(s) deleted.\n\r";
+    let replaced = "\n\r1 line(s) replaced.\n\r";
+    let inserted = "\n\rLine inserted...\n\r";
+    let all = "one\n\rtwo\n\rthree\n\rfour\n\r";
+    for (command, answer, text) in [
+        (".l", " 1] one\n\r 2] two\n\r 3] three\n\r 4] four\n\r", all),
+        (".l 2", " 2] two\n\r", all),
+        (".l 2 3", " 2] two\n\r 3] three\n\r", all),
+        (".l 3 9", " 3] three\n\r 4] four\n\r", all),
+        (".l 3 2", "", all),
+        (".v 4", "four\n\r", all),
+        (".v 2 3", "two\n\rthree\n\r", all),
+        (".p 4", "four\n\r", all),
+        (".p 2 3", "two\n\rthree\n\r", all),
+        (".d", deleted, "one\n\rtwo\n\rthree\n\r"),
+        (".d 2", deleted, "one\n\rthree\n\rfour\n\r"),
+        (".d 2 3", "\n\r2 line(s) deleted.\n\r", "one\n\rfour\n\r"),
+        (
+            ".i 3 x y",
+            inserted,
+            "one\n\rtwo\n\rx y\n\rthree\n\rfour\n\r",
+        ),
+        (".i x y", inserted, "one\n\rtwo\n\rthree\n\rx y\n\rfour\n\r"),
+        (
+            ".i 2 3 x",
+            inserted,
+            "one\n\r3 x\n\rtwo\n\rthree\n\rfour\n\r",
+        ),
+        (".i 2", inserted, "one\n\r\n\rtwo\n\rthree\n\rfour\n\r"),
+        (".r 3 x y", replaced, "one\n\rtwo\n\rx y\n\rfour\n\r"),
+        (".r x y", replaced, "one\n\rtwo\n\rthree\n\rx y\n\r"),
+        (".r 2 3 x", replaced, "one\n\r3 x\n\rthree\n\rfour\n\r"),
+        (".r 2", replaced, "one\n\r\n\rthree\n\rfour\n\r"),
+    ] {
+        let client = describing(&mut game);
+        for line in ["one", "two", "three", "four"] {
+            game.types(client, line);
+        }
+        let said = game.types(client, command).text();
+        let prompt = format!("{:02}] ", text.matches("\n\r").count() + 1);
+        assert_eq!(said, format!("{answer}{prompt}"), "{command}");
+        let shown = game.types(client, ".v").text();
+        assert_eq!(shown, format!("{text}{prompt}"), "{command}");
+    }
+    game.end();
+}
+
+// ---- compat/0101 ----
+
+const BOARD: i64 = 399;
+
+#[test]
+fn who_dies_while_writing_or_reading_is_done_with_it() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let story = unhex(game.ask("texts")[2].strip_prefix("story ").unwrap());
+
+    let writer = game.make("zorbane");
+    game.types(writer, "1");
+    game.see(&format!("place zorbane {BOARD}"));
+    game.types(writer, "write hello");
+    assert_eq!(game.types(writer, "line").text(), "02] ");
+    game.see("kill zorbane");
+    game.see("pulse");
+    let menu = game.types(writer, "3");
+    assert_eq!(menu.state, Some(state::MENU));
+    assert!(menu.got == [ECHO_ON, &story].concat(), "{}", menu.text());
+
+    let other = game.make("melkorin");
+    game.types(other, "1");
+    game.see(&format!("place melkorin {BOARD}"));
+    let answer = game.types(other, "write foo").text();
+    assert!(answer.contains("Write your message."), "{answer}");
+    game.types(other, "@");
+    let answer = game.types(other, "read 1").text();
+    assert!(
+        answer.contains("line\n\r"),
+        "what was written stays: {answer}"
+    );
+    assert!(!answer.contains("3\n\r"), "{answer}");
+
+    // The same for whoever has more pages to read.
+    game.types(writer, "1");
+    game.see(&format!(
+        "page zorbane {}",
+        hex("a line\n\r".repeat(50).as_bytes())
+    ));
+    game.see("kill zorbane");
+    game.types(writer, "1");
+    let answer = game.types(writer, "say hi").text();
+    assert!(answer.contains("You say 'hi'"), "{answer}");
+    game.end();
+}
+
+// ---- compat/0121 ----
+
+/// One god writes on something, and another one takes it away: what the one types, and the other.
+const GONE: [(&[&str], &str); 7] = [
+    (&["load mob 1", "string char herald long"], "purge herald"),
+    (
+        &["load obj 18", "drop parchment", "string obj parchment long"],
+        "purge parchment",
+    ),
+    (
+        &[
+            "load obj 18",
+            "drop parchment",
+            "string obj parchment description note",
+        ],
+        "purge parchment",
+    ),
+    (
+        &[
+            "load obj 18",
+            "drop parchment",
+            "string obj parchment description note",
+        ],
+        "string obj parchment delete-description note",
+    ),
+    (
+        &["goto 3005", "rsave 3005 3005 area", "edit desc"],
+        "rload 3005 3005 area",
+    ),
+    (
+        &["goto 3005", "rsave 3005 3005 area", "edit extra sign"],
+        "rload 3005 3005 area",
+    ),
+    (&["edit exdsc n"], "edit exit n -1"),
+];
+
+/// Beginners who die look around where they wake up. A thing on the floor is shown as a text of a
+/// page, which takes the place of what they were reading; without one they read on.
+#[test]
+fn whoever_wakes_up_elsewhere_may_read_on() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let client = both.connect("10.0.0.1");
+    both.pulse();
+    for line in [
+        "zorbane", "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", "", "1",
+    ] {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    let name = Name::saved(b"Zorbane".to_vec());
+    let pages = "a line\n\r".repeat(100);
+    for thing in [false, true] {
+        both.page(&name, pages.as_bytes());
+        both.write(&name, 24);
+        both.pulse();
+        both.take_out(&name, "kill");
+        both.pulse();
+        let reads_on = both.seen.clients[&client].text().ends_with("to exit ***");
+        assert_eq!(reads_on, !thing);
+        // Out of the text that they read, and out of the one that they write.
+        for line in ["q", "@"] {
+            both.send(client, line.as_bytes());
+            both.pulse();
+        }
+        let drops = hex(b"drop shield");
+        both.game.ask("give Zorbane 1100");
+        both.game.ask(&format!("do Zorbane {drops}"));
+        both.game.see("pulse");
+    }
+    both.game.end();
+}
+
+/// Whoever has typed a line and hung up is heard once more. The answer finds that nobody is there,
+/// and ends the connection in that pulse, but what they have written is still theirs. A line that is
+/// only added to it is answered with a prompt alone, which ends nothing.
+#[test]
+fn the_last_line_of_whoever_hangs_up_is_written() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let client = both.connect("10.0.0.1");
+    both.pulse();
+    for line in [
+        "zorbane", "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", "", "1",
+    ] {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    let name = Name::saved(b"Zorbane".to_vec());
+    both.write(&name, 100);
+    for line in ["one", "two"] {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    both.send(client, b".l");
+    both.hang_up(client);
+    both.pulse();
+    assert!(!both.controlled(&name), "{}", both.story());
+    assert_eq!(both.bodies(), [name]);
+    let written = both.game.ask(&format!("written {client}"));
+    assert_eq!(written, [format!("text {}", hex(b"one\n\rtwo\n\r"))]);
+    both.game.end();
+}
+
+#[test]
+fn a_god_stops_writing_on_what_goes_away() {
+    let mut game = Game::start(Build::Sanitize);
+    let reports = game.sanitizer_reports();
+    for (before, takes) in GONE {
+        game.start_again(1);
+        let [writer, other] = ["melkorin", "zorbane"].map(|name| {
+            let client = game.make(name);
+            game.types(client, "1");
+            game.see(&format!("set {name} trust 9"));
+            game.see(&format!("set {name} level 60"));
+            client
+        });
+        let mut answer = String::new();
+        for line in before {
+            answer = game.types(writer, line).text();
+        }
+        assert!(answer.ends_with("01] "), "{before:?}: {answer}");
+        assert_eq!(game.types(writer, "one").text(), "02] ");
+        game.send(other, takes);
+        let seen = game.see("pulse");
+        let told = seen.clients[&writer].text();
+        assert!(
+            told.contains("You have nothing left to write on."),
+            "{takes}: {told}, and the other reads {}",
+            seen.clients[&other].text()
+        );
+        let answer = game.types(writer, "say hi").text();
+        assert!(answer.contains("You say 'hi'"), "{takes}: {answer}");
+    }
+    assert_eq!(game.sanitizer_reports(), reports);
+    game.end();
+}
+
+// ---- compat/0178 ----
+
+const ADDRESS: &str = "10.0.0.7";
+
+/// Somebody who has played before logs in from [`ADDRESS`], up to the menu or into their body.
+fn comes_back(game: &mut Game, name: &str) -> u32 {
+    let (client, _) = game.connect(ADDRESS);
+    game.see("pulse");
+    for line in [name, PASSWORD, ""] {
+        game.types(client, line);
+    }
+    client
+}
+
+/// They make a character, and have played or not. Their link is lost.
+fn makes(game: &mut Game, name: &str, plays: bool) {
+    let client = game.make(name);
+    if plays {
+        assert_eq!(game.types(client, "1").state, Some(state::PLAYING));
+    }
+    game.see(&format!("hangup {client}"));
+    game.see("pulse");
+}
+
+fn makes_a_god(game: &mut Game, name: &str) -> u32 {
+    let god = game.make(name);
+    game.types(god, "1");
+    game.see(&format!("set {name} trust 9"));
+    game.see(&format!("set {name} level 60"));
+    god
+}
+
+fn enters(game: &mut Game, name: &str) -> u32 {
+    let client = comes_back(game, name);
+    assert_eq!(
+        game.types(client, "1").state,
+        Some(state::PLAYING),
+        "{name}"
+    );
+    client
+}
+
+/// The server keeps a list of who comes from the same address, and looks there for everybody from
+/// that address when somebody enters. Whoever is not in it ended the server. So whoever gets a new
+/// name while their link is lost has to stay in it.
+#[test]
+fn a_new_name_is_known_at_the_same_address() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let god = makes_a_god(&mut game, "melkorin");
+    makes(&mut game, "korbath", true);
+    game.see("gone korbath");
+    makes(&mut game, "zorbane", true);
+    let told = game.types(god, "string char zorbane name azure").text();
+    assert!(told.contains("changed the name of a player"), "{told}");
+    let client = comes_back(&mut game, "azure");
+    assert!(game.types(client, "say hi").text().contains("You say 'hi'"));
+    enters(&mut game, "korbath");
+    // All were made at the address of the god.
+    let all = ["azure", "korbath", "melkorin"];
+    assert_eq!(together(&game, "azure"), all);
+    game.end();
+}
+
+/// Who is in the same group of that list as `name`, in order. Everybody is in one group only.
+fn together(game: &Game, name: &str) -> Vec<String> {
+    let list = std::fs::read_to_string(game.lib().join("trackchar.list")).unwrap();
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    for line in list.lines() {
+        match line.split(' ').next().unwrap() {
+            "---" => groups.push(Vec::new()),
+            word if word.starts_with(['*', '$']) => {}
+            word => groups.last_mut().unwrap().push(word.to_ascii_lowercase()),
+        }
+    }
+    let mut with: Vec<_> = groups
+        .into_iter()
+        .filter(|group| group.iter().any(|one| one == name))
+        .collect();
+    assert_eq!(with.len(), 1, "groups with {name}: {with:?}");
+    let mut group = with.remove(0);
+    group.sort();
+    group
+}
+
+// ---- compat/0218 ----
+
+/// Whom a god loads who has never entered the game was not in the list either. All who play through
+/// the web come from one address, so here are several of them, in the list and not.
+#[test]
+fn whoever_is_loaded_is_known_at_the_same_address() {
+    let mut game = Game::start(Build::Sanitize);
+    let reports = game.sanitizer_reports();
+    game.start_again(1);
+    let god = makes_a_god(&mut game, "melkorin");
+    for (name, plays) in [
+        ("korbath", true),
+        ("azure", true),
+        ("zorbane", false),
+        ("quillon", false),
+    ] {
+        makes(&mut game, name, plays);
+        if plays {
+            game.see(&format!("gone {name}"));
+        }
+    }
+    enters(&mut game, "azure");
+    for name in ["zorbane", "quillon"] {
+        game.types(god, &format!("load player {name}"));
+        let client = comes_back(&mut game, name);
+        assert_eq!(game.types(client, "look").state, Some(state::PLAYING));
+    }
+    enters(&mut game, "korbath");
+    let new = game.make("wendel");
+    assert_eq!(game.types(new, "1").state, Some(state::PLAYING));
+    // Those who have played were made at the address of the god, and so was the last one.
+    let all = [
+        "azure", "korbath", "melkorin", "quillon", "wendel", "zorbane",
+    ];
+    assert_eq!(together(&game, "zorbane"), all);
+    assert_eq!(game.sanitizer_reports(), reports);
+    game.end();
+}
+
+// ---- compat/0132 ----
+
+/// They log in with this password on both servers. Whether that lets them in.
+fn both_let_in(both: &mut Both, name: &Name, typed: &str) -> (u32, bool) {
+    let client = both.connect("10.0.0.2");
+    both.pulse();
+    for line in [name.as_bytes(), typed.as_bytes()] {
+        both.send(client, line);
+        both.pulse();
+    }
+    (client, both.at(client) == Some(At::News))
+}
+
+/// Every kind of hash that can be in a save, with the right password and with a wrong one. The
+/// server makes only the first, and `chpwd` keeps ten letters of it.
+#[test]
+fn a_password_opens_only_its_own_hash() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let client = both.connect("10.0.0.1");
+    both.pulse();
+    for line in [
+        "zorbane", "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "",
+    ] {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    both.hang_up(client);
+    both.pulse();
+    let name = Name::saved(b"Zorbane".to_vec());
+
+    let mut of = |salt: &str| both.game.crypt(PASSWORD.as_bytes(), salt.as_bytes());
+    let made = of("Zo");
+    assert_eq!(made.len(), 13);
+    let newer = [
+        "$1$abcdefgh$",
+        "$6$abcdefgh$",
+        "$2b$05$abcdefghijklmnopqrstuu",
+    ]
+    .map(&mut of);
+    let mut hashes = vec![(made.clone(), true)];
+    let cut = |length: usize| (made[..length].to_vec(), length >= 10);
+    hashes.extend([0, 1, 2, 9, 10, 12].map(cut));
+    hashes.push(([b"!!", &made[2..]].concat(), false));
+    hashes.push((b"*0".to_vec(), false));
+    hashes.extend(newer.map(|hash| (hash, false)));
+    for (hash, has_one) in hashes {
+        for (typed, right) in [(PASSWORD, true), ("another", false)] {
+            let shown = String::from_utf8_lossy(&hash).into_owned();
+            // From the login, and from somebody who has the character at the menu.
+            both.rehash(&name, &hash);
+            let (client, is_in) = both_let_in(&mut both, &name, typed);
+            assert_eq!(is_in, has_one && right, "{typed} for {shown:?}");
+            both.hang_up(client);
+            both.pulse();
+
+            both.rehash(&name, &made);
+            let (first, is_in) = both_let_in(&mut both, &name, PASSWORD);
+            assert!(is_in);
+            both.rehash(&name, &hash);
+            let (second, is_in) = both_let_in(&mut both, &name, typed);
+            assert_eq!(is_in, has_one && right, "{typed} for {shown:?} of another");
+            assert_eq!(both.at(first).is_none(), is_in);
+            for client in [first, second] {
+                if both.at(client).is_some() {
+                    both.hang_up(client);
+                }
+            }
+            both.pulse();
+        }
+    }
+    both.game.end();
+}
+
+#[test]
+fn a_new_password_from_a_god_opens_the_save() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    for name in ["zorbane", "melkorin"] {
+        let client = game.make(name);
+        game.types(client, "1");
+    }
+    let [player, god] = [1, 2];
+    game.see("set melkorin trust 9");
+    game.see("set melkorin level 60");
+    game.types(player, "quit");
+    game.ask(&format!("hangup {player}"));
+    game.see("pulse");
+    game.types(god, "chpwd zorbane another");
+    assert_eq!(game.saved("zorbane")["hash"].len(), 10);
+    for (typed, opens) in [(PASSWORD, false), ("another", true)] {
+        let (client, _) = game.connect("10.0.0.2");
+        game.see("pulse");
+        game.types(client, "zorbane");
+        let answer = game.types(client, typed).text();
+        assert_eq!(answer.contains("Wrong password."), !opens, "{answer}");
+        game.ask(&format!("hangup {client}"));
+        game.see("pulse");
+    }
+    game.end();
+}
+
+// ---- compat/0102 ----
+
+/// Somebody connects and types this name and password.
+fn log_in(game: &mut Game, name: &str) -> (u32, Client) {
+    let (client, _) = game.connect("10.0.0.2");
+    game.see("pulse");
+    game.types(client, name);
+    (client, game.types(client, PASSWORD))
+}
+
+#[test]
+fn whom_a_god_turns_away_stays_away() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let victim = game.make("zorbane");
+    game.types(victim, "1");
+    let god = game.make("melkorin");
+    game.types(god, "1");
+    game.see("set melkorin trust 9");
+    game.see("set melkorin level 60");
+
+    game.send(god, "deny zorbane");
+    let seen = game.see("pulse");
+    assert_eq!(seen.clients[&victim].state, None);
+    let answer = seen.clients[&victim].text();
+    assert!(
+        answer.contains("You have been Denied Access. Bye."),
+        "{answer}"
+    );
+    let denied = "\n\rYou have been denied access.\n\r";
+    let (_, answer) = log_in(&mut game, "zorbane");
+    assert_eq!(
+        (answer.state, answer.got),
+        (None, [ECHO_ON, denied.as_bytes()].concat())
+    );
+    // Without a body it is the save that says so.
+    game.see("gone zorbane");
+    let (client, _) = log_in(&mut game, "zorbane");
+    game.types(client, "");
+    let answer = game.types(client, "1");
+    assert_eq!(
+        (answer.state, answer.got),
+        (None, [ECHO_ON, denied.as_bytes()].concat())
+    );
+
+    let victim = game.make("korbath");
+    game.types(victim, "1");
+    game.types(god, "meteor korbath");
+    let mut seen = game.see("pulse");
+    for _ in 0..12 {
+        seen = game.see("hour");
+    }
+    assert!(seen.bodies.iter().all(|body| body.name != "Korbath"));
+    assert_eq!(game.saved("korbath").len(), 0);
+    game.end();
+}
+
+// ---- compat/0103 ----
+
+#[test]
+fn nobody_is_led_into_a_dead_end_at_the_login() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    // A name of one letter, twice: to make it, and to come back.
+    let client = game.make("q");
+    assert_eq!(game.types(client, "1").state, Some(state::PLAYING));
+    assert_eq!(
+        game.saved("q")["hash"],
+        game.ask("hash 736563726574 5151")[0]
+    );
+    game.see("hangup 1");
+    game.see("pulse");
+    let (client, answer) = log_in(&mut game, "q");
+    assert_eq!(answer.state, Some(state::PLAYING));
+
+    // Choice 6 is for whoever was saved in the world and not at an inn.
+    game.see("gone q");
+    game.types(client, "0");
+    let elsewhere = |game: &mut Game| {
+        let (client, _) = log_in(game, "q");
+        game.types(client, "");
+        game.types(client, "6");
+        (client, game.types(client, "1"))
+    };
+    let (client, answer) = elsewhere(&mut game);
+    assert_eq!(answer.state, Some(state::PLAYING), "{}", answer.text());
+    game.see("place q 3008");
+    game.see("pulse");
+    assert_eq!(game.types(client, "rent").state, Some(state::MENU));
+    game.types(client, "0");
+    let (_, answer) = elsewhere(&mut game);
+    assert_eq!(answer.state, Some(state::MENU));
+    assert!(
+        answer
+            .text()
+            .contains("only valid when you have been auto-saved")
+    );
+
+    // Who types a name that somebody is making a character with.
+    let (client, _) = game.connect("10.0.0.1");
+    game.see("pulse");
+    game.types(client, "zorbane");
+    for (password, told) in [
+        ("foo", "Illegal password.  Please contact an imp.\n\r"),
+        ("", "Sorry zero length password is illegal.\n\r"),
+    ] {
+        let (other, _) = game.connect("10.0.0.2");
+        game.see("pulse");
+        game.types(other, "zorbane");
+        let answer = game.types(other, password);
+        let got = [ECHO_ON, told.as_bytes()].concat();
+        assert_eq!((answer.state, answer.got), (None, got));
+    }
+
+    // Who has asked the gods for the last time to be let in.
+    game.ask("door newcomers 1");
+    for line in ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", ""] {
+        assert!(game.types(client, line).state.is_some());
+    }
+    let answer = game.types(client, "");
+    assert_eq!(answer.state, None);
+    assert!(answer.text().ends_with("Goodbye."), "{}", answer.text());
+    game.end();
+}
+
+/// Somebody takes over a character while another connection has no name: its player said no when
+/// asked whether the name is right, or cannot come in, or waits to take over a character that
+/// somebody is still making.
+#[test]
+fn whoever_takes_over_can_be_beside_somebody_without_a_name() {
+    let mut game = Game::start(Build::Normal);
+    for (seed, nameless) in ["says no", "is refused", "takes over"].iter().enumerate() {
+        game.start_again(seed as u64);
+        let old = game.make("zorbane");
+        for client in [2, 3] {
+            game.connect("10.0.0.2");
+            game.see("pulse");
+            match *nameless {
+                "says no" => {
+                    game.types(client, "korbath");
+                    assert_eq!(game.types(client, "n").state, Some(state::NAME));
+                }
+                "is refused" => {
+                    game.ask("door locked 1");
+                    assert_eq!(game.types(client, "korbath").state, Some(state::REFUSED));
+                }
+                _ => {
+                    game.types(client, "korbath");
+                }
+            }
+        }
+        let (client, _) = game.connect("10.0.0.3");
+        game.see("pulse");
+        game.types(client, "zorbane");
+        game.send(client, &format!("{PASSWORD}\n"));
+        let seen = game.see("pulse");
+        assert_eq!(seen.clients[&client].state, Some(state::NEWS), "{nameless}");
+        assert_eq!(seen.clients[&old].state, None, "{nameless}");
+        for client in [2, 3] {
+            assert!(seen.clients[&client].state.is_some(), "{nameless}");
+        }
+    }
+    game.end();
+}
+
+// ---- game::session ----
+
+/// Entry by entry, in the same order: what each race asks for, changes and can be, and what each
+/// class asks for.
+#[test]
+fn the_tables_of_new_characters_are_the_servers() {
+    let mut game = Game::start(Build::Normal);
+    let theirs = game.ask("making");
+    game.end();
+    let words =
+        |numbers: &[i32]| -> String { numbers.iter().map(|number| format!(" {number}")).collect() };
+    let mut ours = Vec::new();
+    for race in &RACES {
+        let rolls: Vec<i32> = race.rolls.iter().flat_map(|(a, b)| [*a, *b]).collect();
+        let sizes = race.sizes.iter().flat_map(|Size(a, b, c)| [*a, *b, *c]);
+        ours.push(format!(
+            "race {} {}{}{} {}{}",
+            race.number,
+            hex(race.name.as_bytes()),
+            words(&rolls),
+            words(&race.changes),
+            race.alignments,
+            words(&sizes.collect::<Vec<_>>()),
+        ));
+        for Choice(name, classes) in race.classes {
+            ours.push(format!("may-be {} {}", classes.0, hex(name.as_bytes())));
+        }
+    }
+    for needs in &CLASSES {
+        ours.push(format!("class {}{} {}", needs.0, words(&needs.1), needs.2));
+    }
+    assert_eq!(ours, theirs);
+}
+
+/// The players of a history, and what they know.
+struct Players {
+    both: Both,
+    /// The password that opens each character.
+    opens: BTreeMap<String, &'static str>,
+    /// The client of a god.
+    gods: Option<u32>,
+    /// What each client has typed as a name, and as a new password.
+    typed: BTreeMap<u32, (String, &'static str)>,
+}
+
+const NAMES: [&str; 4] = ["zorbane", "MELKORIN", "q", "korbathxyzabcdef"];
+const PASSWORDS: [&str; 3] = ["secret", "a", "tenletters"];
+/// What fits nowhere in particular, or somewhere by chance.
+const ODD: [&str; 24] = [
+    "",
+    " ",
+    "y",
+    "N",
+    "?",
+    "r",
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "99",
+    "4294967297",
+    "1.5",
+    ".",
+    "elevenchars",
+    "GET / HTTP/1.1",
+    "ann",
+    "Zorbane",
+    "zorbane2",
+    "seventeenletterss",
+];
+const WRITTEN: [&str; 20] = [
+    "a line",
+    "",
+    "more@",
+    "@",
+    ".l",
+    ".l 2",
+    ".p",
+    ".v 1 2",
+    ".d",
+    ".d 1",
+    ".i 1 first",
+    ".r 2 other",
+    ".m",
+    ".s",
+    ".x",
+    ".h",
+    ".h 1 2",
+    ".H 1 2 3 rent",
+    ".? 0 2 rent",
+    "twenty letters of it, and as many again, and then as many as before to fill it",
+];
+/// A room with a receptionist.
+const INN: i64 = 3008;
+const GODLY: [&str; 12] = [
+    "auth NAME yes",
+    "auth NAME no",
+    "auth NAME wait  a bit",
+    "auth all yes",
+    "auth all no",
+    "auth all ask",
+    "auth all ask",
+    "auth list",
+    "deny NAME",
+    "load player NAME",
+    "load player NAME",
+    "quit",
+];
+const HOSTS: [&str; 3] = ["10.0.0.1", "10.0.0.2", "192.168.7.7"];
+
+/// What leads on, and nothing odd.
+const STRAIGHT_ON: u8 = 255;
+
+/// One step of a history: what happens, to whom, and two numbers more.
+type Act = (u8, u8, u8, u8);
+
+impl Players {
+    fn new(both: Both) -> Players {
+        Players {
+            both,
+            opens: BTreeMap::new(),
+            gods: None,
+            typed: BTreeMap::new(),
+        }
+    }
+
+    /// A new world, and up to two characters that are made and led into it.
+    fn start_again(&mut self, seed: u64) {
+        self.both.start_again(seed);
+        let nobody_yet = seed % 6 == 4;
+        self.both.starts_with(Door {
+            locked: false,
+            // Then they are let in without being asked for.
+            newcomers: if nobody_yet {
+                Newcomers::Asked
+            } else {
+                Newcomers::Welcome
+            },
+            passwords: seed % 6 != 5,
+            nobody_yet,
+        });
+        self.opens.clear();
+        self.typed.clear();
+        self.gods = None;
+        for made in 0..(seed % 3) as u8 {
+            self.both.connect(HOSTS[0]);
+            self.pulse();
+            let client = u32::from(made) + 1;
+            for _ in 0..20 {
+                if matches!(self.both.at(client), Some(At::Playing) | None) {
+                    break;
+                }
+                let line = self.line(client, STRAIGHT_ON, made);
+                self.both.send(client, &line);
+                self.pulse();
+            }
+        }
+        if seed % 5 < 2
+            && let Some(first) = self.both.bodies().first()
+        {
+            self.both.make_god(first);
+            self.gods = self.both.controller(first);
+        }
+    }
+
+    /// What this client types: mostly what leads on.
+    fn line(&mut self, client: u32, a: u8, b: u8) -> Vec<u8> {
+        let pick = |from: &[&'static str]| from[usize::from(b) % from.len()];
+        let typed = self.typed.entry(client).or_default();
+        let line: &str = match self.both.at(client) {
+            Some(At::Describing) => pick(&WRITTEN),
+            _ if a < 40 => pick(&ODD),
+            Some(At::Name) => pick(&NAMES),
+            // Some never know the password.
+            Some(At::Password) if client % 4 == 3 || a < 70 => "wrong",
+            Some(At::Password | At::TakeOver) => {
+                let name = typed.0.to_ascii_lowercase();
+                self.opens.get(&name).copied().unwrap_or("wrong")
+            }
+            Some(At::NewName | At::Deleting) => "y",
+            Some(At::NewPassword | At::ChangePassword) => pick(&PASSWORDS),
+            Some(At::Retype | At::RetypeChange) => typed.1,
+            Some(At::Race | At::Class | At::Behavior) => pick(&["1", "2", "3", "4", "5"]),
+            Some(At::Sex) => pick(&["m", "F"]),
+            Some(At::Menu) => pick(&["1", "1", "1", "2", "3", "4", "5", "5", "6", "6", "0"]),
+            Some(At::City) => pick(&["1", "2", "1", "3"]),
+            Some(At::Playing) if self.gods == Some(client) => {
+                let name = NAMES[usize::from(a) % NAMES.len()].to_ascii_lowercase();
+                let line = pick(&GODLY).replace("NAME", &name);
+                // One who turns themselves out is no use any more.
+                let own = line == format!("deny {}", typed.0.to_ascii_lowercase());
+                return if own { Vec::new() } else { line.into_bytes() };
+            }
+            Some(At::Playing) => pick(&["say hi", "quit", "", "look", ".l", ".h 1 2", "@"]),
+            Some(At::Approval | At::News | At::Refused) | None => "",
+        };
+        line.as_bytes().to_vec()
+    }
+
+    fn act(&mut self, (what, who, a, b): Act) {
+        let clients = self.both.clients();
+        let client = clients
+            .get(usize::from(who) % clients.len().max(1))
+            .copied();
+        let bodies = self.both.bodies();
+        let body = bodies.get(usize::from(who) % bodies.len().max(1));
+        match what {
+            0..25 => {
+                let host = HOSTS[usize::from(a) % HOSTS.len()];
+                let client = self.both.connect(host);
+                if b % 4 == 0 {
+                    self.pulse();
+                    self.both.speaks_gmcp(client);
+                }
+            }
+            25..210 => {
+                let Some(client) = client else { return };
+                let line = self.line(client, a, b);
+                self.both.send(client, &line);
+                // Now and then somebody else does something in the same pulse.
+                if what < 50 {
+                    return;
+                }
+            }
+            210..220 => {
+                let Some(client) = client else { return };
+                self.both.hang_up(client);
+                cover(self.both.waits(client), "gone with a line");
+            }
+            220..222 => {
+                if let Some(body) = body.filter(|body| self.both.controlled(body)) {
+                    self.both.tear(body);
+                }
+            }
+            222..225 => {
+                let Some(body) = body else { return };
+                self.both
+                    .take_out(body, if a < 128 { "kill" } else { "gone" });
+            }
+            225..232 => {
+                let Some(body) = body.filter(|body| self.both.controlled(body)) else {
+                    return;
+                };
+                if a < 128 {
+                    let lines = "$CRa line of it\n\r".repeat(usize::from(b));
+                    self.both.page(body, lines.as_bytes());
+                    cover(true, "has pages to read");
+                } else {
+                    self.both.write(body, usize::from(b) * 2);
+                    cover(true, "writes in the game");
+                }
+            }
+            232..236 => {
+                let Some(body) = body else { return };
+                let Some(client) = self.both.controller(body) else {
+                    return;
+                };
+                // They heal while they are away, but not if they only wait at the menu.
+                self.both.place(body, INN);
+                self.both.hurt(body);
+                self.both.send(client, b"rent");
+                self.pulse();
+                self.both.wait(3600);
+                self.pulse();
+                if a < 128 {
+                    self.comes_again(client);
+                } else {
+                    self.both.send(client, b"1");
+                }
+            }
+            236..240 => {
+                let Some(body) = body else { return };
+                let of = [COLOR, COMPACT, CONTINUOUS, DENIED, 0, COLOR | COMPACT];
+                self.both.set_flags(body, of[usize::from(a) % of.len()]);
+            }
+            240..244 => {
+                // Rather that of somebody at the menu, who will want to play.
+                let clients = self.both.clients().into_iter();
+                let mut at_menu = clients.filter(|client| self.both.at(*client) == Some(At::Menu));
+                let client = at_menu.next_back();
+                let name = match client {
+                    Some(client) => self.typed[&client].0.clone(),
+                    None => NAMES[usize::from(who) % NAMES.len()].to_owned(),
+                };
+                self.both.spoil(&name);
+                if let Some(client) = client {
+                    self.both.send(client, b"1");
+                }
+            }
+            244..250 => {
+                self.both.lock(a % 4 == 3);
+                let all = [Newcomers::Welcome, Newcomers::Asked, Newcomers::Refused];
+                self.both.authorize_all(all[usize::from(b) % 3]);
+                if a < 128 {
+                    self.somebody_comes(b);
+                }
+            }
+            250 => self.both.ban("192.168"),
+            251..=253 => {
+                let Some(body) = body else { return };
+                let client = self.both.controller(body);
+                self.both.protect(body, a < 192);
+                if let Some(client) = client.filter(|_| b < 128) {
+                    self.both.send(client, b"quit");
+                    self.pulse();
+                    self.both.send(client, b"5");
+                }
+            }
+            254.. => {
+                // Where others see it, one loses their link, or somebody takes them over.
+                let Some(body) = body else { return };
+                let Some(client) = self.both.controller(body) else {
+                    return;
+                };
+                for body in &bodies {
+                    self.both.place(body, INN);
+                }
+                if a < 128 {
+                    self.both.hang_up(client);
+                } else {
+                    let name = String::from_utf8_lossy(body.as_bytes()).into_owned();
+                    self.logs_in(&name);
+                }
+            }
+        }
+        self.pulse();
+    }
+
+    /// Somebody at the door as it is now, up to the menu or for as long as they are let in.
+    fn somebody_comes(&mut self, name: u8) {
+        let client = self.both.connect(HOSTS[0]);
+        self.pulse();
+        for _ in 0..12 {
+            if matches!(self.both.at(client), Some(At::Menu | At::Playing) | None) {
+                return;
+            }
+            let line = self.line(client, STRAIGHT_ON, name);
+            self.both.send(client, &line);
+            self.pulse();
+        }
+    }
+
+    /// Whoever is at the menu goes, and logs in and plays again.
+    fn comes_again(&mut self, client: u32) {
+        if self.both.at(client) != Some(At::Menu) {
+            return;
+        }
+        let name = self.typed[&client].0.clone();
+        self.both.hang_up(client);
+        self.pulse();
+        let client = self.logs_in(&name);
+        for line in ["", "1"] {
+            self.both.send(client, line.as_bytes());
+            self.pulse();
+        }
+    }
+
+    /// Somebody new, with the right name and password.
+    fn logs_in(&mut self, name: &str) -> u32 {
+        let password = self.opens.get(&name.to_ascii_lowercase()).copied();
+        let client = self.both.connect(HOSTS[0]);
+        self.pulse();
+        for line in [name, password.unwrap_or("")] {
+            self.both.send(client, line.as_bytes());
+            self.pulse();
+        }
+        client
+    }
+
+    fn pulse(&mut self) {
+        self.both.pulse();
+        self.both.compare_saves(&NAMES);
+        for step in std::mem::take(&mut self.both.steps) {
+            self.note(&step);
+        }
+        for event in self.both.events() {
+            cover(true, *event);
+        }
+    }
+
+    /// What it means for what the players know that this line was answered.
+    fn note(&mut self, step: &Step) {
+        let (before, after) = (step.before, step.after);
+        let line = String::from_utf8(step.line.clone()).unwrap();
+        let line = line.trim_start();
+        let typed = self.typed.entry(step.client).or_default();
+        let name = typed.0.to_ascii_lowercase();
+        if let Some(at) = after {
+            cover(true, format!("{at:?}"));
+        }
+        if before.is_none() {
+            cover(true, "a line of a connection that is gone");
+        }
+        let door = self.both.door();
+        match (before, after) {
+            (Some(At::Name), Some(At::News | At::Playing)) => cover(true, "a name is enough"),
+            (Some(At::Name), Some(At::Refused)) => {
+                let new = !line.contains('/') && !self.both.has_save(line);
+                cover(door.locked && new, "the lock keeps a newcomer out");
+            }
+            (Some(At::News), Some(At::Refused) | None) => {
+                cover(door.locked, "the lock keeps a player out");
+            }
+            (Some(At::Menu), Some(At::Menu)) => cover(line == "5", "may not be deleted"),
+            _ => (),
+        }
+        match (before, after) {
+            (Some(At::Name), _) => line.clone_into(&mut typed.0),
+            (Some(At::NewPassword | At::ChangePassword), _) => {
+                let known = PASSWORDS.iter().chain(&ODD).find(|p| **p == line);
+                typed.1 = known.copied().unwrap_or("");
+            }
+            (Some(At::Approval), Some(At::News)) => {
+                let first = door.nobody_yet && door.newcomers != Newcomers::Welcome;
+                cover(first, "nobody was there yet");
+                self.opens.insert(name, typed.1);
+            }
+            (Some(At::RetypeChange), Some(At::Menu)) => {
+                cover(true, "another password");
+                self.opens.insert(name, typed.1);
+            }
+            (Some(At::TakeOver), Some(At::Playing)) => cover(true, "takes over a body"),
+            (Some(At::TakeOver), Some(At::News)) => cover(true, "takes over a login"),
+            (Some(At::Password), Some(At::Playing)) => cover(true, "back to a body"),
+            (Some(At::Deleting), None) => cover(true, "deleted"),
+            (Some(At::Password), Some(At::Refused)) => cover(true, "too many wrong passwords"),
+            (Some(At::Menu), None) if line == "1" => cover(true, "is not let in"),
+            (Some(At::City), Some(At::Playing)) => cover(true, "starts elsewhere"),
+            (Some(At::Menu), Some(At::Playing)) => {
+                let mut bodies = self.both.seen.bodies.iter();
+                let body = bodies.find(|body| body.by == Some(step.client));
+                cover(
+                    body.is_some_and(|body| body.room == INN),
+                    "starts at an inn",
+                );
+            }
+            _ => (),
+        }
+    }
+}
+
+/// What a history gets to.
+const OUTCOMES: [&str; 43] = [
+    "gone with a line",
+    "a line of a connection that is gone",
+    "has pages to read",
+    "writes in the game",
+    "another password",
+    "takes over a body",
+    "takes over a login",
+    "back to a body",
+    "deleted",
+    "too many wrong passwords",
+    "is not let in",
+    "starts elsewhere",
+    "starts at an inn",
+    "recovers in a rented room",
+    "does not recover at the menu",
+    "others read of a lost link",
+    "others read of a takeover",
+    "asks for help while writing",
+    "may not be deleted",
+    "a name is enough",
+    "nobody was there yet",
+    "the lock keeps a newcomer out",
+    "the lock keeps a player out",
+    // The stages.
+    "Name",
+    "Password",
+    "TakeOver",
+    "NewName",
+    "NewPassword",
+    "Retype",
+    "Race",
+    "Sex",
+    "Class",
+    "Behavior",
+    "Approval",
+    "News",
+    "Menu",
+    "Describing",
+    "ChangePassword",
+    "RetypeChange",
+    "Deleting",
+    "City",
+    "Playing",
+    "Refused",
+];
+
+/// Somebody whom a god loads before they have ever played can die. Then the gold that they were made
+/// with goes to their bank, as with everybody who dies. Where beginners are, they keep it.
+#[test]
+fn whoever_dies_before_they_have_played_has_their_gold_in_the_bank() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let makes = |both: &mut Both, name: &str, more: &[&str]| {
+        let client = both.connect("10.0.0.1");
+        both.pulse();
+        let new = ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", ""];
+        for line in [&[name], &new[..], more].concat() {
+            both.send(client, line.as_bytes());
+            both.pulse();
+        }
+        client
+    };
+    let god = makes(&mut both, "melkorin", &["1"]);
+    both.make_god(&Name::saved(b"Melkorin".to_vec()));
+    let player = makes(&mut both, "zorbane", &[]);
+    assert_eq!(both.at(player), Some(At::Menu));
+    both.hang_up(player);
+    both.pulse();
+    let made: i32 = both.saved("zorbane")["gold"].parse().unwrap();
+    assert!((15_000..=25_000).contains(&made));
+    both.compare_saves(&["zorbane"]);
+
+    let say = |both: &mut Both, line: &str| {
+        both.send(god, line.as_bytes());
+        both.pulse();
+    };
+    say(&mut both, "load player zorbane");
+    both.compare_saves(&["zorbane"]);
+    let name = Name::saved(b"Zorbane".to_vec());
+    both.take_out(&name, "kill");
+    assert_eq!(both.saved("zorbane")["gold"], made.to_string());
+    both.place(&name, INN);
+    both.take_out(&name, "kill");
+    let dead = both.saved("zorbane");
+    assert_eq!(
+        (&dead["gold"], &dead["bank"]),
+        (&"0".into(), &made.to_string())
+    );
+    both.compare_saves(&["zorbane"]);
+}
+
+/// Whoever has pages left to read can be made to read everything at once, by a god who has them type
+/// `continuous`. The next text comes whole, and then the pages go on.
+#[test]
+fn a_whole_text_leaves_the_pages_of_another() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let client = both.connect("10.0.0.1");
+    both.pulse();
+    let new = ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", "1"];
+    for line in [&["zorbane"], &new[..]].concat() {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    assert_eq!(both.at(client), Some(At::Playing));
+    let name = Name::saved(b"Zorbane".to_vec());
+    let text = |line: &str, lines| line.repeat(lines).into_bytes();
+    both.page(&name, &text("one\n\r", 60));
+    both.pulse();
+    both.set_flags(&name, CONTINUOUS);
+    both.page(&name, &text("two\n\r", 60));
+    both.pulse();
+    // Two more pages.
+    for _ in 0..2 {
+        both.send(client, b"");
+        both.pulse();
+    }
+    both.send(client, b"look");
+    both.pulse();
+}
+
+/// Everything that a god can do to the connections of others, on both servers. In the histories
+/// some of it comes up too rarely.
+#[test]
+fn gods_do_the_same_to_others() {
+    const NEW: [&str; 8] = ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", ""];
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let mut deeds = BTreeSet::new();
+    let mut say = |both: &mut Both, client: u32, lines: &[&str]| {
+        for line in lines {
+            both.send(client, line.as_bytes());
+            both.pulse();
+            deeds.extend(both.by_gods.iter().copied());
+        }
+    };
+    let comes = |both: &mut Both| {
+        let client = both.connect("10.0.0.1");
+        both.pulse();
+        client
+    };
+    let [god_is, name] = [&b"Melkorin"[..], b"Zorbane"].map(|name| Name::saved(name.to_vec()));
+
+    let god = comes(&mut both);
+    say(&mut both, god, &["melkorin"]);
+    say(&mut both, god, &NEW);
+    say(&mut both, god, &["", "1"]);
+    assert_eq!(both.at(god), Some(At::Playing));
+    both.make_god(&god_is);
+    say(&mut both, god, &["auth list", "auth all ask"]);
+
+    let [first, second] = ["zorbane", "korbath"].map(|name| {
+        let client = comes(&mut both);
+        both.speaks_gmcp(client);
+        say(&mut both, client, &[name]);
+        say(&mut both, client, &NEW);
+        assert_eq!(both.at(client), Some(At::Approval));
+        client
+    });
+    say(&mut both, god, &["auth list", "auth zorbane wait  a bit"]);
+    say(&mut both, god, &["auth zorbane yes", "auth korbath no"]);
+    say(&mut both, god, &["auth thalgrin yes"]);
+    say(&mut both, second, &[""]);
+    assert_eq!(both.at(second), None);
+    say(&mut both, first, &["", ""]);
+    assert_eq!(both.at(first), Some(At::Menu));
+
+    say(&mut both, god, &["load player zorbane"]);
+    say(&mut both, first, &["1"]);
+    say(&mut both, god, &["load player zorbane"]);
+    both.write(&name, 100);
+    say(&mut both, first, &["one"]);
+    both.tear(&name);
+    say(&mut both, first, &["say hi"]);
+    both.tear(&name);
+    both.pulse();
+    say(&mut both, god, &["deny zorbane"]);
+    assert_eq!(both.at(first), None);
+    let back = comes(&mut both);
+    say(&mut both, back, &["zorbane", PASSWORD]);
+    assert_eq!(both.at(back), None);
+    say(&mut both, god, &["deny zorbane"]);
+    let back = comes(&mut both);
+    say(&mut both, back, &["zorbane", PASSWORD]);
+    assert_eq!(both.at(back), Some(At::Playing));
+
+    say(&mut both, back, &["quit"]);
+    both.hang_up(back);
+    both.pulse();
+    say(&mut both, god, &["load player zorbane"]);
+    let back = comes(&mut both);
+    say(&mut both, back, &["zorbane", PASSWORD]);
+    assert_eq!(both.at(back), Some(At::Playing));
+
+    for (all, at) in [("auth all yes", Some(At::News)), ("auth all no", None)] {
+        say(&mut both, god, &["auth all ask"]);
+        let client = comes(&mut both);
+        say(&mut both, client, &["thalgrin"]);
+        say(&mut both, client, &NEW);
+        assert_eq!(both.at(client), Some(At::Approval));
+        say(&mut both, god, &[all]);
+        say(&mut both, client, &[""]);
+        assert_eq!(both.at(client), at, "{all}");
+        if at.is_some() {
+            say(&mut both, client, &["", "5", "yes"]);
+            both.hang_up(client);
+            both.pulse();
+        }
+    }
+    let all = [
+        "accepts somebody",
+        "cannot load somebody at the menu",
+        "loads somebody",
+        "reads who waits",
+        "refuses somebody",
+        "tells somebody who waits",
+        "turns somebody out",
+    ];
+    assert_eq!(deeds, BTreeSet::from(all));
+    both.game.end();
+}
+
+/// With `--no-passwords` a name is enough, also to take over. Only a character without any password
+/// cannot be taken from whoever uses it: that is how somebody looks whose character is still being
+/// made.
+#[test]
+fn without_passwords_a_name_is_enough() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    let name = Name::saved(b"Zorbane".to_vec());
+    for (has_password, in_use) in [(true, true), (true, false), (false, true), (false, false)] {
+        let what = format!("a password: {has_password}, in use: {in_use}");
+        both.start_again(1);
+        both.starts_with(Door {
+            locked: false,
+            newcomers: Newcomers::Welcome,
+            nobody_yet: false,
+            passwords: false,
+        });
+        let comes = |both: &mut Both, lines: &[&str]| {
+            let client = both.connect("10.0.0.1");
+            both.pulse();
+            for line in lines {
+                both.send(client, line.as_bytes());
+                both.pulse();
+            }
+            client
+        };
+        let made = [
+            "zorbane", "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "",
+        ];
+        let first = comes(&mut both, &made);
+        assert_eq!(both.at(first), Some(At::Menu), "{what}");
+        if !has_password {
+            both.rehash(&name, b"");
+        }
+        if !in_use {
+            both.hang_up(first);
+            both.pulse();
+        }
+        let second = comes(&mut both, &["zorbane"]);
+        if in_use && !has_password {
+            assert_eq!(both.at(second), Some(At::TakeOver), "{what}");
+            both.send(second, PASSWORD.as_bytes());
+            both.pulse();
+            assert_eq!(both.at(second), None, "{what}");
+            assert_eq!(both.at(first), Some(At::Menu), "{what}");
+        } else {
+            assert_eq!(both.at(second), Some(At::News), "{what}");
+            assert_eq!(both.at(first), None, "{what}");
+        }
+    }
+    both.game.end();
+}
+
+/// A copy of the save of somebody else is that of whom its file is named after, wherever the login
+/// reads it: as the name is typed, whether somebody uses that name or not; after the right password,
+/// of nobody else or of somebody at the menu; and as the character comes into the game. By the name
+/// in it two could play one character.
+#[test]
+fn a_copied_save_is_of_whom_its_file_is_named_after() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    let is = |both: &mut Both, lines: &[&str]| {
+        let client = both.connect("10.0.0.1");
+        both.pulse();
+        for line in lines {
+            both.send(client, line.as_bytes());
+            both.pulse();
+        }
+        client
+    };
+    // What they type before the saves are mixed up, and after it.
+    let ways: [(&str, bool, &[&str], &str); 5] = [
+        ("a name", false, &[], "zorbane"),
+        ("the name of somebody at the menu", true, &[], "zorbane"),
+        ("a password", false, &["zorbane"], PASSWORD),
+        ("a password to take over", true, &["zorbane"], PASSWORD),
+        ("1", false, &["zorbane", PASSWORD, ""], "1"),
+    ];
+    for (what, in_use, before, line) in ways {
+        both.start_again(1);
+        for name in ["zorbane", "melkorin"] {
+            let client = is(&mut both, &[name, "y"]);
+            for line in [PASSWORD, PASSWORD, "1", "m", "1", "1", "", ""] {
+                both.send(client, line.as_bytes());
+                both.pulse();
+            }
+            assert_eq!(both.at(client), Some(At::Menu), "{name}");
+            both.hang_up(client);
+            both.pulse();
+        }
+        if in_use {
+            is(&mut both, &["zorbane", PASSWORD]);
+        }
+        let client = is(&mut both, before);
+        both.mix_up("zorbane", "melkorin");
+        both.send(client, line.as_bytes());
+        both.pulse();
+        assert_eq!(both.events(), ["the save of somebody else"], "{what}");
+        assert!(
+            !matches!(both.at(client), Some(At::Refused) | None),
+            "{what} lets nobody in"
+        );
+        both.compare_saves(&["zorbane", "melkorin"]);
+    }
+    both.game.end();
+}
+
+/// Up to three clients or more do what players do, right and wrong, lose their links, take over
+/// from each other, die, and gods turn them away, on both servers. Each client receives the same
+/// bytes, each connection is in the middle of the same, the same one controls each body, and the
+/// saves have the same.
+#[test]
+fn logins_go_the_same_way() {
+    let mut players = Players::new(Both::new(Game::start(Build::Normal)));
+    let byte = || gens::int(0u8..=255);
+    let acts = gens::vec((byte(), byte(), byte(), byte())).len(40..=160);
+    let histories = (gens::int(1u64..=1 << 40), acts);
+    reaches(&OUTCOMES, 120, histories, |(seed, acts)| {
+        players.start_again(seed);
+        for act in acts.iter() {
+            players.act(*act);
+        }
+    });
+}
+
+// ---- Who controls whom ----
+
+/// The C++ server and `game::session` do what the model `control` says, and two mistakes are
+/// noticed: the late end of an old connection that counts for the new one, and its late line.
+#[test]
+fn both_control_bodies_as_the_spec_says() {
+    let driver = concat!("session-driver=", env!("CARGO_BIN_EXE_session-driver"));
+    let results = spock_test("spec/session.spock", |spock| {
+        spock
+            .args(["--entry-bin", driver])
+            .env("SESSION", compile::driver("session", Build::Normal));
+    });
+    let expected = [
+        ("control_cpp", "ok"),
+        ("control_rust", "ok"),
+        ("control_ends_by_name", "diverges"),
+        ("control_does_lines_by_name", "diverges"),
+    ];
+    assert_eq!(
+        results,
+        expected.map(|(name, result)| (name.into(), result.into()))
+    );
+}

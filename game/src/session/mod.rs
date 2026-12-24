@@ -431,7 +431,11 @@ impl Sessions {
     pub fn read(&mut self, body: &Name, text: Vec<u8>, reader: Reader) -> Option<Sent> {
         let to = self.controller(body)?;
         let (text, more) = Pager::show(text, reader);
-        self.busy(to)?.reading = more;
+        let busy = self.busy(to)?;
+        // Whoever reads everything at once still has the pages of a text from before.
+        if reader.pages {
+            busy.reading = more;
+        }
         Some(Sent::text(to, text))
     }
 
