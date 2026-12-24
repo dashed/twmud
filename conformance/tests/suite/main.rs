@@ -31,6 +31,7 @@ mod places;
 mod play;
 mod position;
 mod program_list;
+mod programs;
 mod pulse;
 mod random;
 mod replay;

@@ -16,6 +16,7 @@ pub mod places;
 pub mod playable;
 pub mod position;
 pub mod program_list;
+pub mod programs;
 pub mod pulse;
 pub mod random;
 pub mod save;

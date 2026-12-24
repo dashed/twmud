@@ -1,0 +1,245 @@
+Take the values in programs for what they are
+
+A variable of a program (mobprog2.c) holds a number, a text, a character, an
+item or a room, and its value was read as a number whatever it held. For a
+text that gave its first 8 bytes, which a text of fewer letters does not have.
+So `if("")` and `%x = ""` with `if(x)` read past the end of the memory, and
+could be true or false. Where a text was wanted and there was none, the server
+crashed on a null pointer: `Log(x)` was looked after, but not a text in an
+assignment such as `%x -= "a"`, which also took a text for a number.
+
+An empty text is false now and any other one true, as && and || always had it.
+A character, an item or a room is true if there is one. Nothing but a text has
+letters.
+
+Two characters, items or rooms are the same if they are the same one. Before,
+the bytes of two pointers were compared, and `GetChar("nosuch") == 0` with
+none of them read from address 0.
+
+A division by 0, in / and %, ended the server. It gives 0 now, and the log
+says so. Numbers that grow past 64 bits come round, and << and >> take the
+last 6 bits of how far: that is what they did, but C++ does not promise it.
+
+No shipped program does any of this today, but one letter in a program was
+enough to end the server.
+
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index 9b4387f..d4e9377 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -1143,7 +1143,7 @@ int EvalExpression(Function *F, char *ptr, Variable *VTo) {
+ 	    return 0;
+ 	 }
+ 	 
+-	 VTo->SetData(-lhs.Value());
++	 VTo->SetData((long)(0 - (unsigned long)lhs.Value()));
+ 	 return 1;
+       case '!':
+ 	 ptr2=++ptr;
+diff --git a/src/varfunc.h b/src/varfunc.h
+index 64682de..754c334 100755
+--- a/src/varfunc.h
++++ b/src/varfunc.h
+@@ -32,7 +32,8 @@ public:
+       char *data_c=NULL;
+       char buf[255];
+       
+-      if((v1->type) > 1 || (v2->type > 1)) {
++      if((v1->type < 0) || (v1->type > 1) ||
++	 (v2->type < 0) || (v2->type > 1)) {
+ 	 mlog(NULL, "Improper types in Variable Add");
+ 	 return;
+       }
+@@ -40,7 +41,7 @@ public:
+       switch(v1->type) {
+       case 0:		//easy, longs
+ 	 if(v2->type == 0) {
+-	    SetData(v1->Value() + v2->Value());
++	    SetData((long)((unsigned long)v1->Value() + v2->Value()));
+ 	    break;
+ 	 } else {
+ 	    sprintf(buf, "%ld", v1->Value());
+@@ -70,21 +71,11 @@ public:
+    }
+    
+    int CheckLogical(char *opr) {
+-      if(!strcmp(opr, "&&")) {
+-	 if(type == 1) {
+-	    return !*CValue();
+-	 } else {
+-	    return !Value();
+-	 }
+-      }
++      if(!strcmp(opr, "&&"))
++	 return !Value();
+       
+-      if(!strcmp(opr, "||")) {
+-	 if(type == 1) {
+-	    return *CValue();
+-	 } else {
+-	    return Value();
+-	 }
+-      }
++      if(!strcmp(opr, "||"))
++	 return Value() != 0;
+       
+       return 0;
+    }
+@@ -103,13 +94,8 @@ public:
+        	 SetData(!strcasecmp(v1->CValue(), v2->CValue()));
+ 	 
+        	 break;
+-      default:		//byte by byte
+-       	 if(v1->size != v2->size) {
+-       	    SetData((long)0);
+-       	    break;
+-       	 }
+-
+-       	 SetData(!memcmp(v1->data, v2->data, v1->size));
++      default:		//the same one, or both nothing
++       	 SetData(v1->Value() == v2->Value());
+       }
+    }
+ 
+@@ -138,6 +124,17 @@ public:
+       data = NULL;
+    }
+ 
++   /* a / b, or what is left of a. Nothing can be divided by 0: that gives 0. */
++   static long Divide(long a, long b, int left) {
++      if(b == 0) {
++	 mlog(NULL, "Division by 0");
++	 return 0;
++      }
++      if(b == -1)	//the smallest number has no opposite
++	 return left ? 0 : (long)(0 - (unsigned long)a);
++      return left ? a % b : a / b;
++   }
++
+    int Math(Variable *lhs, Variable *rhs, char *opr) {
+       if(!strcmp(opr, "+")) {
+       	 Add(lhs, rhs);
+@@ -159,17 +156,17 @@ public:
+       }
+ 
+       if(!strcmp(opr, "-")) {
+-       	 SetData(lhs->Value()-rhs->Value());
++       	 SetData((long)((unsigned long)lhs->Value() - rhs->Value()));
+ 	 return 1;
+       }
+ 
+       if(!strcmp(opr, "*")) {
+-       	 SetData(lhs->Value()*rhs->Value());
++       	 SetData((long)((unsigned long)lhs->Value() * rhs->Value()));
+ 	 return 1;
+       }
+ 
+       if(!strcmp(opr, "/")) {
+-       	 SetData(lhs->Value()/rhs->Value());
++       	 SetData(Divide(lhs->Value(), rhs->Value(), 0));
+        	 return 1;
+       }
+ 
+@@ -224,17 +221,17 @@ public:
+       }
+       
+       if(!strcmp(opr, "%")) {
+-	 SetData(lhs->Value() % (rhs->Value()));
++	 SetData(Divide(lhs->Value(), rhs->Value(), 1));
+ 	 return 1;
+       }
+       
+       if(!strcmp(opr, "<<")) {
+-	 SetData(lhs->Value() << rhs->Value());
++	 SetData((long)((unsigned long)lhs->Value() << (rhs->Value() & 63)));
+ 	 return 1;
+       }
+       
+       if(!strcmp(opr, ">>")) {
+-	 SetData(lhs->Value() >> rhs->Value());
++	 SetData(lhs->Value() >> (rhs->Value() & 63));
+ 	 return 1;
+       }
+       
+@@ -259,24 +256,24 @@ public:
+ 	 return 1;
+       }
+ 
+-      if(type != 0) {
++      if((type != 0) || (to->type != 0)) {
+        	 mlog(NULL, "MathAssign called with %s, and %s was not numeric!",
+ 	      opr, name);
+        	 return 0;
+       }
+ 
+       if(!strcmp(opr, "-=")) {
+-       	 SetData(Value()-to->Value());
++       	 SetData((long)((unsigned long)Value() - to->Value()));
+ 	 return 1;
+       }
+ 
+       if(!strcmp(opr, "*=")) {
+-       	 SetData(Value()*to->Value());
++       	 SetData((long)((unsigned long)Value() * to->Value()));
+ 	 return 1;
+       }
+ 
+       if(!strcmp(opr, "/=")) {
+-       	 SetData(Value()/to->Value());
++       	 SetData(Divide(Value(), to->Value(), 0));
+        	 return 1;
+       }
+ 
+@@ -301,17 +298,17 @@ public:
+       }
+       
+       if(!strcmp(opr, "%=")) {
+-       	 SetData(Value()%to->Value());
++       	 SetData(Divide(Value(), to->Value(), 1));
+ 	 return 1;
+       }
+       
+       if(!strcmp(opr, "<<=")) {
+-       	 SetData(Value() << to->Value());
++       	 SetData((long)((unsigned long)Value() << (to->Value() & 63)));
+ 	 return 1;
+       }
+       
+       if(!strcmp(opr, ">>=")) {
+-       	 SetData(Value() >> to->Value());
++       	 SetData(Value() >> (to->Value() & 63));
+ 	 return 1;
+       }
+       
+@@ -386,18 +383,25 @@ public:
+       type = -1;
+    }
+ 
++   /* As a number, or as a condition: a text is 1, or 0 if it is empty, and
++      nothing is 0. A character, item or room is where it is in memory. */
+    long Value() {
+-      if(data)
+-       	return *(long *)data;
++      switch(type) {
++      case 0:
++      case 2:
++      case 3:
++      case 4:
++       	 return *(long *)data;
++      case 1:
++	 return *(char *)data != 0;
++      }
+ 
+       return 0;
+    }
+ 
++   /* As a text: only a text has one. */
+    char *CValue() {
+-      if(data)
+-       	return (char *)data;
+-
+-      return NULL;
++      return (type == 1) ? (char *)data : (char *)"";
+    }
+ };
+ 
