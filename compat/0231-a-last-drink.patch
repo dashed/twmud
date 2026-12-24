@@ -48,7 +48,7 @@ diff --git a/src/act.obj2.c b/src/act.obj2.c
 diff --git a/src/act.other.c b/src/act.other.c
 --- a/src/act.other.c
 +++ b/src/act.other.c
-@@ -982,8 +982,6 @@
+@@ -983,8 +983,6 @@
  	    TRUE, ch, temp, 0, TO_ROOM);
  	act("You arm is jolted and $p flies from your hand, *SMASH*",
  	    TRUE, ch, temp, 0, TO_CHAR);
@@ -57,7 +57,7 @@ diff --git a/src/act.other.c b/src/act.other.c
  	extract_obj(temp);
  	return;
        }
-@@ -999,7 +997,8 @@
+@@ -1000,7 +998,8 @@
      }
    }
  
@@ -67,7 +67,7 @@ diff --git a/src/act.other.c b/src/act.other.c
      if (temp->obj_flags.value[i] >= 1)
      {
        struct spell_info* spell;
-@@ -1019,12 +1018,10 @@
+@@ -1020,12 +1019,10 @@
        }
      }
  
@@ -83,7 +83,7 @@ diff --git a/src/act.other.c b/src/act.other.c
  
  }
  
-@@ -1034,10 +1031,9 @@
+@@ -1035,10 +1032,9 @@
      char buf[MAX_INPUT_LENGTH];
      struct obj_data *scroll, *obj;
      struct char_data *victim;
@@ -95,7 +95,7 @@ diff --git a/src/act.other.c b/src/act.other.c
      obj = 0;
      victim = 0;
  
-@@ -1054,7 +1050,6 @@
+@@ -1055,7 +1051,6 @@
  
      if (!(scroll = get_obj_in_list_vis(ch,buf,ch->carrying))) {
  	scroll = ch->equipment[HOLD];
@@ -103,7 +103,7 @@ diff --git a/src/act.other.c b/src/act.other.c
  	if ((scroll==0) || !isname(buf, OBJ_NAME(scroll))) {
  	    act("You do not have that item.",FALSE,ch,0,0,TO_CHAR);
  	    return;
-@@ -1101,7 +1096,7 @@
+@@ -1102,7 +1097,7 @@
  
      if(!check_nomagic(ch))
      {
@@ -112,7 +112,7 @@ diff --git a/src/act.other.c b/src/act.other.c
  	    if (scroll->obj_flags.value[i] >= 1) {
  		struct spell_info* spell;
  		if((spell = spell_by_number(scroll->obj_flags.value[i])) &&
-@@ -1118,10 +1113,7 @@
+@@ -1119,10 +1114,7 @@
  		}
  	    }
      }

@@ -2,7 +2,7 @@
 //! server, and for the scenes of other tests.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use conformance::compile::{self, Build};
 use conformance::effects::rust::somebody;
@@ -337,12 +337,13 @@ fn a_borrowed_monster_ends_without_the_god() {
 }
 
 /// The save of somebody who has the shape of a wolf is the one that they would have in their own body,
-/// byte for byte, also when the server crashes. So is that of a god who is in a horse then.
+/// byte for byte: when they type `save`, when they lose their link, and when the server crashes. So is
+/// that of a god who is in a horse then.
 #[test]
 fn a_save_in_another_body_is_the_same() {
     /// A bottle, too.
     const THINGS: [u32; 2] = [3001, SWORD];
-    for is_shape in [true, false] {
+    for (is_shape, crashes) in [(true, true), (true, false), (false, true), (false, false)] {
         let mut play = Play::new(if is_shape { 0 } else { 5 });
         play.see(&format!("set {OTHER} gold 777"));
         for thing in THINGS {
@@ -354,28 +355,34 @@ fn a_save_in_another_body_is_the_same() {
         play.does(OTHER, "save");
         let file = play.save();
         let before = fs::read(&file).unwrap();
+        fs::remove_file(&file).unwrap();
         if is_shape {
             play.see(&format!("shape {OTHER} {WOLF}"));
-            play.does(OTHER, "save");
-            assert_same(&fs::read(&file).unwrap(), &before, "a save as a wolf");
         } else {
             play.does(GOD, &format!("load mob {HORSE}"));
             play.does(OTHER, "switch horse");
         }
-        fs::remove_file(&file).unwrap();
-        // The whole server makes the folder as it starts.
-        let crashes = play.0.lib().join("panic.d");
-        fs::create_dir_all(&crashes).unwrap();
-        play.0.crash_by(libc::SIGSEGV);
-        let kept = crashes.join(OTHER);
-        assert_same(&fs::read(kept).unwrap(), &before, "a crash");
+        if crashes {
+            // The whole server makes the folder as it starts.
+            let folder = play.0.lib().join("panic.d");
+            fs::create_dir_all(&folder).unwrap();
+            play.0.crash_by(libc::SIGSEGV);
+            assert_same(&folder.join(OTHER), &before, "a crash");
+        } else {
+            play.does(OTHER, "save");
+            assert_same(&file, &before, "a save");
+            fs::remove_file(&file).unwrap();
+            play.loses_the_link(2);
+            assert_same(&file, &before, "a lost link");
+        }
         play.end();
     }
 }
 
-fn assert_same(save: &[u8], before: &[u8], what: &str) {
+fn assert_same(file: &Path, before: &[u8], what: &str) {
+    let save = fs::read(file).unwrap_or_else(|e| panic!("{what}: {e}"));
     let read = |save| Save::decode(save).expect("a whole save");
-    assert_eq!(read(save), read(before), "{what}");
+    assert_eq!(read(&save), read(before), "{what}");
     assert!(save == before, "{what}: other bytes, and nobody reads them");
 }
 

@@ -15,7 +15,7 @@ in the group with whom it obeys, as before.
 diff --git a/src/act.other.c b/src/act.other.c
 --- a/src/act.other.c
 +++ b/src/act.other.c
-@@ -819,10 +819,7 @@
+@@ -820,10 +820,7 @@
  
      if (found) {
        if (IS_AFFECTED(victim, AFF_GROUP)) {

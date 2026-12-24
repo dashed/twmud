@@ -1,23 +1,37 @@
 A save is of the player, whichever body acts
 
 A player in another shape has two bodies, and so has a god who has switched
-into a monster. When the server stops or crashes it saves everybody who has a
-connection, by the body that has it.
+into a monster.
 
-- For a god that is the monster, which is not saved, and nobody asked for the
-  god: what they had done since their last save was lost.
+- A god in a monster was not saved: `save` said and did nothing, and neither
+  did a lost link. If the server stopped before they were back, what they had
+  done since the save before was gone. Only a crash saved them, since it goes
+  over the bodies that have no connection, too.
 - A save has the room in which somebody left the game: the number of an inn,
-  or -2 for whoever was not at one. save_char() wrote that number into the
+  or -2 for whoever was not at one. SaveChar() wrote that number into the
   body that acts, and write_player() reads it from their own one. That waits
   in room 3 while they have another shape, so their save said that they rent
-  there. The next login took them for the guest of an inn: they paid rent for
-  less than an hour, were healed as in a bed, and woke up in the temple and
-  not at home.
+  there. If it was the last one, after a crash or a lost link, the next login
+  took them for the guest of an inn: they paid rent for less than an hour,
+  were healed as in a bed, and woke up in the temple and not at home.
 
-save_char() goes from a monster to the god in it, and both bodies have the
-number of the room while the save is written. In the same way the address from
-which they play goes to the body that is saved.
+SaveChar() goes from a monster to the god in it, do_save() lets it, and both
+bodies have the number of the room while the save is written. In the same way
+the address from which they play goes to the body that is saved.
 
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -295,7 +295,8 @@
+       then dont save him/her!!
+       */
+ 
+-    if(!IS_PC(ch) || (ch->in_room == 3))
++    /* for a monster with a god in it SaveChar saves the god */
++    if((!IS_PC(ch) && !ch->orig) || (ch->in_room == 3))
+ 	return;
+ 
+     if(cmd)
 diff --git a/src/recept.c b/src/recept.c
 --- a/src/recept.c
 +++ b/src/recept.c
