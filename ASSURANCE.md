@@ -111,7 +111,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | | Proved | Refuted | Refused |
 |---|---|---|---|
 | A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
-| A2 | `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
+| A2 | `rules::install::there_is_always_a_whole_save`, `rules::install::installed_is_true`, `rules::install::failed_says_how_far`, `rules::install::the_rest_is_finished`, `rules::install::what_is_read_stays`, `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::a_name_before_the_bytes_is_noticed`, `rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::a_cut_save_that_is_taken_is_noticed`, `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
 | A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
@@ -198,21 +198,33 @@ player who goes on changing, and may promise this and no more:
 - **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust, whoever writes there
   without `rules::install`: no type stops that yet. `Installed` is made there alone, so nobody can
   say that a save is in place who has not put it there.
-- **Shown, the order of steps (L5):** `install` is five operations on a `Disk`. Kani stops it before,
-  in and after each of them, lets any of them fail, takes the power away or not, and then lets
-  `recovery::plan` and a second stop follow, on the code of both: NAME is the last save or the new
-  one, whole, and the new one if somebody was told so. `spec/install.spock` is proved for any number
-  of saves.
+- **Shown, the order of steps (L5):** `install` is five operations on a `Disk`. Lean proves on the code
+  of `install` and `recovery::plan`, for any number of saves, kills, losses of power and starts of
+  `tw`, in any order, whatever each operation does and whatever the program hears of it:
+  - NAME has all its bytes. It is the last save of which somebody was told, or a later one.
+  - `Installed` means that NAME is the new save and that a loss of power changes nothing of it.
+  - `Failed` says how far it came.
+  - `tw` finds that NAME is readable, or puts the whole NAME.tmp of a new character in place. While it
+    does, NAME.tmp stays as it was.
+
+  Kani shows the same of each single step, and which copy is taken when there are more of them.
+  `spec/install.spock` is proved for any number of saves.
+- **Assumed:** what a disk does, as `rules/proofs/Claims/Install.lean` writes it down: what was flushed
+  stays, and a folder whose flush has failed is flushed by the next one. Nobody deletes a character
+  there, and there is no NAME.bak and no crash save.
 - **Shown, the files (L3):** the Rust writer and `tw` are killed before each operation, and fail in
   each. The recordings are behaviors of the model, and a wrong order is refused at the operation that
-  is wrong. The C++ server goes on from what Rust has written, and Rust from what it has.
+  is wrong. The C++ server goes on from what Rust has written, and Rust from what it has. Each
+  operation with which `tw` brings a save back fails once, too: after the next start NAME is that save,
+  as old as it was, in a file of which no flush has failed.
 - **Missing:** the server around the game, which has to keep two saves of one character apart, and
   has to keep whoever leaves until there is an `Installed`. A loss of power is only in the model and
   in the proof: no test takes it away, and a disk that says it has flushed and has not breaks both
   promises.
-- **How:** Lean for `install`, so that a history has no largest length.
-- **Must fail:** renaming before the file is on the disk; saying so before the folder is; writing in
-  place.
+- **How:** Lean for the steps; the files are killed for real.
+- **Must fail:** renaming before the file is on the disk; saying so before the folder is; putting a save
+  in place that was cut off; writing in place; flushing a file again whose flush has failed, and
+  believing it.
 - **Done when:** nothing but a `Disk` gets the path of a save, and leaving asks for an `Installed`.
 
 ### A3 Each item is in one place

@@ -1,0 +1,11 @@
+--- a/src/recovery.rs
++++ b/src/recovery.rs
+@@ -111,7 +111,7 @@
+ pub fn plan(files: &Files) -> Plan {
+     let restored = match (files.live.found, files.tmp.found, files.bak.found) {
+         (Found::Exact, _, _) => Restored::Nothing,
+-        (_, Found::Exact, _) => Restored::Tmp,
++        (_, Found::Exact | Found::Cut, _) => Restored::Tmp,
+         (_, _, Found::Exact) => Restored::Bak,
+         _ => Restored::Nothing,
+     };

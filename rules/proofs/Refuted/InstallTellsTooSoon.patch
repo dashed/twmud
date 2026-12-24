@@ -1,0 +1,16 @@
+--- a/src/install.rs
++++ b/src/install.rs
+@@ -90,12 +90,7 @@
+             why,
+         });
+     }
+-    if let Err(why) = disk.flush_folder() {
+-        return Err(Failed {
+-            step: Step::FlushFolder,
+-            why,
+-        });
+-    }
++    let _ = disk.flush_folder();
+     Ok(Installed(()))
+ }
+ 

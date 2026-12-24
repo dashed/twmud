@@ -124,6 +124,15 @@ saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_no
 saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	any
 saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	any
 saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	any
+saves	proof	lean	rules::install::there_is_always_a_whole_save	proved	any
+saves	proof	lean	rules::install::installed_is_true	proved	any
+saves	proof	lean	rules::install::failed_says_how_far	proved	any
+saves	proof	lean	rules::install::the_rest_is_finished	proved	any
+saves	proof	lean	rules::install::always_answers	proved	any
+saves	proof	lean	rules::install::what_is_read_stays	proved	any
+saves	proof	lean	rules::install::a_name_before_the_bytes_is_noticed	refuted	any
+saves	proof	lean	rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted	any
+saves	proof	lean	rules::recovery::a_cut_save_that_is_taken_is_noticed	refuted	any
 saves	live	suite	save_faults::a_damaged_save_does_no_harm	ok	any
 saves	live	suite	save_faults::a_key_opens_its_door_after_a_login	ok	any
 saves	live	suite	save_faults::a_file_that_is_no_save_does_not_stop_the_start	ok	any

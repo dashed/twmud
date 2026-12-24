@@ -1,0 +1,22 @@
+--- a/src/install.rs
++++ b/src/install.rs
+@@ -78,15 +78,15 @@
+             why,
+         });
+     }
+-    if let Err(why) = disk.flush() {
++    if let Err(why) = disk.swap() {
+         return Err(Failed {
+-            step: Step::Flush,
++            step: Step::Swap,
+             why,
+         });
+     }
+-    if let Err(why) = disk.swap() {
++    if let Err(why) = disk.flush() {
+         return Err(Failed {
+-            step: Step::Swap,
++            step: Step::Flush,
+             why,
+         });
+     }

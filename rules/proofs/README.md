@@ -54,5 +54,7 @@ What Lean prints about a theorem is not looked at:
 - `FunsExternal.lean`: what `Vec::remove` does, which is compared with Rust for lengths up to 7.
 - That a `Vec` has fewer than `usize::MAX` entries before something comes in. The claims that need it
   say so. Memory that runs out is not in the translation at all.
+- What a disk does. `Claims/Install.lean` says that at its top: `install` is proved for such a disk, and
+  not for a file system that is another.
 - The kernel of Lean, and its axioms `propext`, `Classical.choice` and `Quot.sound`. Mathlib and
   Aeneas's library are taken as their authors built them.
