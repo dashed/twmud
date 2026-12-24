@@ -95,9 +95,6 @@ committed; with the patches applied some of them move by a few lines.
   `mob_index[ch->nr]` for anybody would read in front of the table.
 - **After renting, the menu is not the same as a new login**: 1 enters the
   game at home, and a new login at the inn. Patch 0061 leaves this.
-- **A new character has no flags of its race until its next login**:
-  `do_start` (`act.wizard.c:4489`) clears the first set of flags when a new
-  character first enters the game, so a new pixie does not fly yet.
 - **The days of the week do not go on over the turn of a year**
   (`act.info.c:2559`): the last day of Volanr is an Eshisday and the first of
   Breen an Orulsday, because a year of 360 days is not a number of whole weeks.

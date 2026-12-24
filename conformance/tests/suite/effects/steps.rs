@@ -11,6 +11,8 @@ use conformance::effects::Server;
 const HOUR: u32 = 299;
 
 // AFF_* in structs.h.
+const INFRAVISION: u64 = 1 << 15;
+const FLYING: u64 = 1 << 11;
 const PARALYSIS: u64 = 1 << 14;
 
 pub fn program() -> &'static Path {
@@ -125,4 +127,16 @@ fn a_save_in_another_shape_leaves_every_effect_alone() {
     let left: Vec<_> = state.effects.iter().map(|e| (e.of, e.hours)).collect();
     assert_eq!(left, [(69, 0)], "seven hours have passed");
     assert_eq!(state.flags[0] & PARALYSIS, 0);
+}
+
+/// Somebody who enters the game for the first time is of their race at once.
+#[test]
+fn a_new_character_has_the_flags_of_the_race() {
+    let mut server = Server::new(program());
+    for (race, flags) in [(0, 0), (58, FLYING), (2, INFRAVISION), (55, 1 << 27)] {
+        server.ask(&format!("player {race}"));
+        let new = server.ask("start");
+        assert_eq!(new.flags, [flags, 0, 0, 0, 0], "race {race}");
+        assert_eq!(server.ask("login").flags, new.flags, "race {race}");
+    }
 }

@@ -1,0 +1,32 @@
+Give a new character the flags of its race at once.
+
+do_start clears the first set of flags of a character who enters the
+game for the first time, and with it what the race gives (race_affects
+in db.player.c): a new pixie or avian could not fly, a dwarf or drow did
+not see in the dark, and a fire giant had no shield of fire, until the
+next login.
+
+It sets the flags of the race instead of none.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 774fcdd..606bc17 100644
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4455,6 +4455,7 @@ void roll_abilities(struct char_data *ch)
+ 
+ void do_start(struct char_data *ch)
+ {
++  unsigned long race[2];
+   int start_objs[] =
+   {12,
+    12,
+@@ -4523,7 +4524,8 @@ void do_start(struct char_data *ch)
+     }
+   }
+ 
+-  AFF_FLAGS(ch) = 0;
++  race_affects(GET_RACE(ch), race);
++  AFF_FLAGS(ch) = race[0];
+   ch->specials.spells_to_learn = 0;
+ 
+   ch->specials.flags = PLR_ECHO | PLR_WIMPY | PLR_AUTOEXIT;
