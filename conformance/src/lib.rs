@@ -43,6 +43,7 @@ pub mod steps;
 pub mod telling;
 pub mod trails;
 pub mod typed;
+pub mod waking;
 pub mod world;
 pub mod zones;
 

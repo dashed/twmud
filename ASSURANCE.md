@@ -433,11 +433,16 @@ player who goes on changing, and may promise this and no more:
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
   and hours, and both servers driven by it; every shipped zone compared, command by command. Kani
   proves the limit and the clock of one zone on the code.
-  Ways around it: `World::enter` lets a mortal into a swept zone if nobody asks `Zones::visit` first;
-  `World::new_monster` and `making::varied_item` make somebody or something without asking for a
-  limit, beside `newcomers`; and whoever gets a `Waiting` from the heart and drops it takes the zone
-  its timer. Missing for L5: that a zone has one timer or grows, for all zones and any history, on
-  the code; this needs `Timers` in `rules`.
+  Closed: no mortal player is in a zone that sleeps. `World::enter` answers `Asleep`, and a zone does
+  not fall asleep around them; it wakes when its reset is over. Only `Zones` may say either, which
+  clippy sees to. Shown: `spec/waking.spock`, proved for any number of players and steps, and the Rust
+  server driven by it.
+  Ways around it: `room_mut` can put a room into another zone, and a god who becomes a mortal in a
+  zone that sleeps would be there, which nothing does yet; `World::new_monster` and
+  `making::varied_item` make somebody or something without asking for a limit, beside `newcomers`;
+  and whoever gets a `Waiting` from the heart and drops it takes the zone its timer. Missing for L5:
+  that a zone has one timer or grows, for all zones and any history, on the code; this needs
+  `Timers` in `rules`.
   The C++ side runs `boot_db` itself up to the last zone, but without players, help, socials and
   special procedures.
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.

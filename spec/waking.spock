@@ -1,0 +1,363 @@
+// Who comes into a zone that was cleared, and when everything is back there.
+//
+// Source: `World::enter` in game/src/world/live/places.rs, asleep.rs beside it, and `Zones` in
+// game/src/zones.rs; char_to_room in db.relate.c, swap_zone and reset_zone in db.world.c, of the
+// patched source. The test at the end drives the Rust ones through these steps.
+//
+// spec/zones.spock says when a zone is reset or cleared, and takes each of them for one step. So it is
+// in the C++ server, where nobody can do anything meanwhile. In the Rust server the rest of the game
+// has to do something after each step of a reset, and somebody can come because of that. One zone is
+// enough: what holds for one does not depend on another.
+//
+// Writers of each field:
+//   closes, sleeps    clears, goes_on
+//   left              tries, goes_on
+//   is_in             tries, leaves, goes_on
+//   wants, waits      wants_in, tries
+//   gods              becomes_mortal
+
+type Player;
+
+const GODS: Set<Player>; // who is one at the start
+const STEPS: Int; // of a reset
+
+// What can be wrong in the code. The right one makes none of these mistakes.
+type Mistake =
+    | NoMistake
+    // The world lets a mortal in while the zone sleeps.
+    | LetsThemIn
+    // Or while it is cleared.
+    | IsOpenAsItCloses
+    // The zone is awake as soon as its reset begins.
+    | WakesTooSoon
+    // Whoever cannot come in does not wake the zone.
+    | WakesNobody
+    // Each who comes begins the reset again.
+    | BeginsAgain
+    // Whoever was idle there stays when it is cleared.
+    | LeavesTheIdle
+    // A god becomes a mortal in a zone that sleeps.
+    | BecomesOneThere
+
+const MISTAKE: Mistake;
+
+struct Zone {
+    // It is being cleared, or was.
+    closes: Bool,
+    sleeps: Bool,
+    // The steps that are left of a reset. One that is to come after the zone is cleared has them all.
+    left: Int,
+    is_in: Set<Player>,
+    // Those who are on their way, and those of them who were told that the zone sleeps.
+    wants: Set<Player>,
+    waits: Set<Player>,
+    gods: Set<Player>,
+    // The steps that were done since the zone was cleared.
+    #there: Int,
+    // Mortals who came before everything was there.
+    #too_early: Set<Player>,
+}
+
+impl Zone {
+    // The server has started.
+    action init() -> Zone {
+        Zone {
+            closes: false,
+            sleeps: true,
+            left: 0,
+            is_in: {},
+            wants: {},
+            waits: {},
+            gods: GODS,
+            #there: 0,
+            #too_early: {},
+        }
+    }
+
+    // Somebody walks here, comes into the game here, or is brought here.
+    action wants_in(self, p: Player) -> Zone {
+        require !(p in self.is_in);
+        Zone {
+            ..self,
+            wants: self.wants | {p},
+        }
+    }
+
+    fn is_open(self) -> Bool {
+        (!self.sleeps || MISTAKE == LetsThemIn) && (!self.closes || MISTAKE == IsOpenAsItCloses)
+    }
+
+    // `enter`. Who is told that the zone sleeps sees to it that it wakes (`visit`), and tries again. A
+    // reset that is on its way already is the one that they wait for.
+    action tries(self, p: Player) -> Zone {
+        require p in self.wants;
+        let gets_in = self.is_open() || p in self.gods;
+        let begins = self.left == 0 || MISTAKE == BeginsAgain;
+        if gets_in {
+            Zone {
+                ..self,
+                is_in: self.is_in | {p},
+                wants: self.wants - {p},
+                waits: self.waits - {p},
+                #too_early:
+                    if self.#there == STEPS || p in self.gods {
+                        self.#too_early
+                    } else {
+                        self.#too_early | {p}
+                    },
+            }
+        } else {
+            Zone {
+                ..self,
+                waits: self.waits | {p},
+                left: if begins && MISTAKE != WakesNobody { STEPS } else { self.left },
+                sleeps: self.sleeps && MISTAKE != WakesTooSoon,
+                #there: if begins { 0 } else { self.#there },
+            }
+        }
+    }
+
+    // `advance`. What was begun first is done first, and when a zone is cleared nobody is there: all
+    // of that is one step here.
+    action goes_on(self) -> Zone {
+        require self.closes || self.left > 0;
+        if self.closes {
+            Zone {
+                ..self,
+                closes: false,
+                sleeps: true,
+                is_in: if MISTAKE == LeavesTheIdle { self.is_in } else { {} },
+            }
+        } else {
+            Zone {
+                ..self,
+                left: self.left - 1,
+                sleeps: self.sleeps && self.left > 1,
+                #there: self.#there + 1,
+            }
+        }
+    }
+
+    action leaves(self, p: Player) -> Zone {
+        require p in self.is_in;
+        Zone {
+            ..self,
+            is_in: self.is_in - {p},
+        }
+    }
+
+    // `due`, when nobody plays there: those who are in it are idle. No timer goes off while something
+    // else goes on.
+    action clears(self) -> Zone {
+        require !self.sleeps && !self.closes && self.left == 0 && self.waits == {};
+        Zone {
+            ..self,
+            closes: true,
+            #there: 0,
+        }
+    }
+
+    // A god takes the trust of somebody away.
+    action becomes_mortal(self, p: Player) -> Zone {
+        require p in self.gods;
+        require self.is_open() || !(p in self.is_in) || MISTAKE == BecomesOneThere;
+        Zone {
+            ..self,
+            gods: self.gods - {p},
+        }
+    }
+
+    action next(self) -> Zone {
+        any {
+            self.goes_on(),
+            self.clears(),
+            any p: Player {
+                self.wants_in(p),
+                self.tries(p),
+                self.leaves(p),
+                self.becomes_mortal(p),
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn no_mortal_is_in_a_zone_that_sleeps(self) -> Bool {
+        self.sleeps ==> self.is_in <= self.gods
+    }
+
+    fn a_mortal_finds_everything(self) -> Bool {
+        self.#too_early == {}
+    }
+
+    fn awake_is_full(self) -> Bool {
+        self.sleeps || self.closes || self.#there == STEPS && self.left == 0
+    }
+
+    // Whoever wants in gets in.
+    fn all_get_in() -> Temporal {
+        all p: Player {
+            leads_to(fn(s: Zone) { p in s.wants }, fn(s: Zone) { p in s.is_in })
+        }
+    }
+
+    // ---- For the proof ----
+
+    fn steps_are_counted(self) -> Bool {
+        self.left >= 0
+        && self.#there >= 0
+        && (self.left == 0 || self.left + self.#there == STEPS)
+        && (self.left > 0 ==> self.sleeps || self.closes)
+        && (self.closes ==> !self.sleeps && self.#there == 0)
+    }
+}
+
+fn a_reset_has_steps() -> Bool {
+    STEPS > 0
+}
+
+// ---- What is checked -----------------------------------------------------------------------------
+
+// Two mortals and a god.
+model waking {
+    type Player = {anna, ben, zeus};
+    const GODS = {zeus};
+    const STEPS = 2;
+    const MISTAKE = NoMistake;
+    init = Zone::init;
+    next = Zone::next;
+    invariants = [
+        Zone::no_mortal_is_in_a_zone_that_sleeps,
+        Zone::a_mortal_finds_everything,
+        Zone::awake_is_full,
+    ];
+    properties = [Zone::all_get_in];
+    fairness = [
+        weakly_fair(fn(s: Zone) { s.goes_on() }),
+        all p: Player {
+            weakly_fair(fn(s: Zone) { s.tries(p) })
+        },
+    ];
+    deadlock = false;
+}
+
+// For any number of players and gods, and a reset of any length.
+model waking_for_ever {
+    const MISTAKE = NoMistake;
+    init = Zone::init;
+    next = Zone::next;
+    invariants = [
+        Zone::no_mortal_is_in_a_zone_that_sleeps,
+        Zone::a_mortal_finds_everything,
+        Zone::awake_is_full,
+    ];
+    inductive = [
+        Zone::steps_are_counted,
+        Zone::no_mortal_is_in_a_zone_that_sleeps,
+        Zone::a_mortal_finds_everything,
+        Zone::awake_is_full,
+    ];
+    assumptions = [a_reset_has_steps];
+    deadlock = false;
+}
+
+// ---- Deliberate mistakes ------------------------------------------------------------------------
+
+model bug_lets_them_in {
+    ..waking;
+    const MISTAKE = LetsThemIn;
+    invariants = [Zone::no_mortal_is_in_a_zone_that_sleeps];
+    properties = [];
+    expect = invariant(Zone::no_mortal_is_in_a_zone_that_sleeps);
+}
+
+model bug_is_open_as_it_closes {
+    ..waking;
+    const MISTAKE = IsOpenAsItCloses;
+    invariants = [Zone::a_mortal_finds_everything];
+    properties = [];
+    expect = invariant(Zone::a_mortal_finds_everything);
+}
+
+model bug_wakes_too_soon {
+    ..waking;
+    const MISTAKE = WakesTooSoon;
+    invariants = [Zone::a_mortal_finds_everything];
+    properties = [];
+    expect = invariant(Zone::a_mortal_finds_everything);
+}
+
+model bug_wakes_nobody {
+    ..waking;
+    const MISTAKE = WakesNobody;
+    invariants = [];
+    expect = property(Zone::all_get_in);
+}
+
+model bug_begins_again {
+    ..waking;
+    const MISTAKE = BeginsAgain;
+    invariants = [];
+    expect = property(Zone::all_get_in);
+}
+
+model bug_leaves_the_idle {
+    ..waking;
+    const MISTAKE = LeavesTheIdle;
+    invariants = [Zone::no_mortal_is_in_a_zone_that_sleeps];
+    properties = [];
+    expect = invariant(Zone::no_mortal_is_in_a_zone_that_sleeps);
+}
+
+model bug_becomes_one_there {
+    ..waking;
+    const MISTAKE = BecomesOneThere;
+    invariants = [Zone::no_mortal_is_in_a_zone_that_sleeps];
+    properties = [];
+    expect = invariant(Zone::no_mortal_is_in_a_zone_that_sleeps);
+}
+
+// What the progress rests on: that whoever began a reset takes it to its end.
+model limit_stops_halfway {
+    ..waking;
+    invariants = [];
+    fairness = [
+        all p: Player {
+            weakly_fair(fn(s: Zone) { s.tries(p) })
+        },
+    ];
+    expect = property(Zone::all_get_in);
+}
+
+// ---- The code -------------------------------------------------------------------------------------
+//
+//   spock test spec/waking.spock --entry-bin waking-driver=PROGRAM
+//
+// conformance/tests/suite/zones runs these. In the C++ server nobody can come in between, so it has
+// none of the steps here: spec/zones_driven.slow drives it.
+
+// As many steps as the reset of the zone in the driver.
+model driven {
+    ..waking;
+    const STEPS = 4;
+    properties = [];
+    fairness = [];
+}
+
+test waking_rust {
+    model = driven;
+    mode = drive;
+    runtime = exec;
+    entry = "waking-driver";
+    args = ["--rust"];
+    seeds = 100;
+    steps = 60;
+    disabled_every = 5;
+}
+
+// Each who comes begins a reset of their own: `reset` in place of `visit`.
+test waking_begins_again {
+    ..waking_rust;
+    args = ["--begins-again"];
+    expect = diverges;
+}

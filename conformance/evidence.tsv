@@ -921,6 +921,8 @@ zones	live	suite	zones::faults::a_reset_with_numbers_of_nothing_does_nothing	ok	
 zones	live	suite	zones::faults::a_god_can_reset_the_last_zone	ok	any
 zones	live	suite	zones::faults::a_zone_that_lives_for_999_hours_is_reset	ok	any
 zones	live	suite	zones::resets::both_servers_follow_the_model_of_zones	ok	any
+zones	live	suite	zones::resets::the_rust_server_wakes_a_zone_as_the_model_does	ok	any
+zones	live	suite	zones::resets::no_zone_falls_asleep_around_a_player	ok	any
 zones	proof	kani	game::zones::clock::proofs::a_zone_grows_until_it_is_too_old	proved	any
 zones	proof	kani	game::zones::clock::proofs::only_a_zone_that_grows_gets_a_timer	proved	any
 zones	proof	kani	game::zones::clock::proofs::players_are_left_alone	proved	any
@@ -945,6 +947,17 @@ zones	model	spec/zones.spock	bug_opens_nothing	invariant(Zones::mortals_are_in_n
 zones	model	spec/zones.spock	bug_over_the_limit	invariant(Zones::the_limit_holds)	any
 zones	model	spec/zones.spock	bug_brings_it_again	invariant(Zones::what_is_unique_comes_once)	any
 zones	model	spec/zones.spock	limit_no_timer_goes_off	property(Zones::each_comes_back)	any
+zones	model	spec/waking.spock	waking	ok	any
+zones	model	spec/waking.spock	driven	ok	any
+zones	model	spec/waking.spock	waking_for_ever	proved	any
+zones	model	spec/waking.spock	bug_lets_them_in	invariant(Zone::no_mortal_is_in_a_zone_that_sleeps)	any
+zones	model	spec/waking.spock	bug_is_open_as_it_closes	invariant(Zone::a_mortal_finds_everything)	any
+zones	model	spec/waking.spock	bug_wakes_too_soon	invariant(Zone::a_mortal_finds_everything)	any
+zones	model	spec/waking.spock	bug_wakes_nobody	property(Zone::all_get_in)	any
+zones	model	spec/waking.spock	bug_begins_again	property(Zone::all_get_in)	any
+zones	model	spec/waking.spock	bug_leaves_the_idle	invariant(Zone::no_mortal_is_in_a_zone_that_sleeps)	any
+zones	model	spec/waking.spock	bug_becomes_one_there	invariant(Zone::no_mortal_is_in_a_zone_that_sleeps)	any
+zones	model	spec/waking.spock	limit_stops_halfway	property(Zone::all_get_in)	any
 world	live	suite	world::small_worlds_are_as_in_the_original	ok	any
 world	live	suite	world::a_damaged_file_gives_an_error_or_the_world_of_the_original	ok	any
 world	live	suite	world::what_the_original_cannot_read_is_an_error_that_says_where	ok	any

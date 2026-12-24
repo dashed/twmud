@@ -1,0 +1,298 @@
+//! The Rust server through the steps of `spec/waking.spock`: a zone that sleeps, and three who want to
+//! go there. What a step does there is done here by `game`, and how things are is read from its world.
+
+use game::calendar::UnixTime;
+use game::pulse::Heart;
+use game::world::live::{CannotEnter, CharacterId, RoomId, Things, World};
+use game::world::number::{RoomNumber, ZoneNumber};
+use game::world::template::{self, Files};
+use game::zones::reset::Event as Resets;
+use game::zones::sweep::Event as Sweeps;
+use game::zones::{Event, Going, Zones};
+use rules::position::Position;
+use serde_json::{Value, json};
+
+use crate::world::Seeded;
+use crate::zones::small;
+use crate::zones::{Timer, new_player};
+
+/// The last is a god at the start.
+const PLAYERS: [&str; 3] = ["anna", "ben", "zeus"];
+/// The zone that can be swept, of [`small::driven`], and one that is always there.
+const STAGE: usize = 2;
+const QUIET: usize = 1;
+/// How often [`Zones::advance`] is asked until its reset is over: one is for the beginning, two for the
+/// monster, and then there is nothing more.
+const STEPS: i64 = 4;
+const STANDING: i8 = Position::Standing as i8;
+
+pub struct Waking {
+    /// Who wants to come in begins a reset of their own, also when one is on its way.
+    begins_again: bool,
+    world: World,
+    zones: Zones,
+    heart: Heart<Timer>,
+    random: Seeded,
+    here: RoomId,
+    outside: RoomId,
+    players: [CharacterId; 3],
+    wants: [bool; 3],
+    waits: [bool; 3],
+    going: Option<Going>,
+    left: i64,
+    /// The sweep ended, and the first step of the reset after it came with the same answer.
+    came_early: bool,
+}
+
+impl Waking {
+    pub fn new(begins_again: bool) -> Waking {
+        let mut files = Files::default();
+        for (name, bytes) in small::files(&small::driven()) {
+            files.insert(name, bytes);
+        }
+        let loaded = template::load(&files).unwrap_or_else(|e| panic!("{e}"));
+        let mut world = World::new(loaded.definitions);
+        let room = |zone| world.find_room(RoomNumber(small::room(zone, 0).into()));
+        let (here, outside) = (room(STAGE).unwrap(), room(QUIET).unwrap());
+        let players = [false, false, true].map(|god| new_player(&mut world, STANDING, god));
+        for who in players {
+            let _ = world.enter(who, outside).unwrap();
+        }
+        let mut zones = Zones::new(&world);
+        let mut heart = Heart::start(UnixTime(1));
+        let mut random = Seeded::new(1);
+        let start = zones.start();
+        while let Some(event) = zones.advance(&start, &mut world, &mut heart, &mut random) {
+            drop(event);
+        }
+        Waking {
+            begins_again,
+            world,
+            zones,
+            heart,
+            random,
+            here,
+            outside,
+            players,
+            wants: [false; 3],
+            waits: [false; 3],
+            going: None,
+            left: 0,
+            came_early: false,
+        }
+    }
+
+    /// Whether this step was possible.
+    pub fn step(&mut self, action: &str, args: &[&str]) -> bool {
+        let who = args.first().map(|name| {
+            let place = PLAYERS.iter().position(|one| one == name);
+            place.unwrap_or_else(|| panic!("nobody is called {name}"))
+        });
+        match (action, who) {
+            ("wants_in", Some(who)) => self.wants_in(who),
+            ("tries", Some(who)) => self.tries(who),
+            ("leaves", Some(who)) => self.leaves(who),
+            ("becomes_mortal", Some(who)) => self.becomes_mortal(who),
+            ("goes_on", None) => self.goes_on(),
+            ("clears", None) => self.clears(),
+            _ => panic!("no such step: {action} {args:?}"),
+        }
+    }
+
+    /// The zone is swept while a player there is idle, who does not go: the game forgets it, or the
+    /// `void` to which they go is in the same zone. How many resets begin then, and whether the zone
+    /// sleeps after that.
+    pub fn sweeps_around_somebody(void: bool) -> (usize, bool) {
+        let mut game = Waking::new(false);
+        assert!(game.wants_in(0) && game.tries(0));
+        while game.goes_on() {}
+        assert!(game.tries(0) && game.is_in(0) && game.clears());
+        let mut told = Vec::new();
+        game.sweeps_and_keeps(void, &mut told);
+        assert!(game.is_in(0));
+        let count = |what| told.iter().filter(|told| **told == what).count();
+        assert_eq!(count("banishes"), 1);
+        let resets = count("begins");
+        (resets, game.world.is_asleep(game.zone()))
+    }
+
+    fn sweeps_and_keeps(&mut self, void: bool, told: &mut Vec<&'static str>) {
+        while let Some(event) = self.advance() {
+            told.push(match event {
+                Event::Sweep(Sweeps::Banishes(_)) => "banishes",
+                Event::Reset(Resets::Begins(..)) => "begins",
+                _ => "",
+            });
+            assert!(told.len() < 99, "it goes on for ever: {told:?}");
+            match event {
+                Event::Sweep(Sweeps::Banishes(who)) if void => {
+                    // `movement::come_into`
+                    let zone = self.zone();
+                    let (world, heart, random) = (&self.world, &self.heart, &mut self.random);
+                    let sweep = self.going.take();
+                    self.going = self.zones.visit(zone, world, heart, random);
+                    self.sweeps_and_keeps(void, told);
+                    self.going = sweep;
+                    let _ = self.world.enter(who, self.here).unwrap();
+                }
+                Event::Sweep(Sweeps::Banishes(_)) | Event::Reset(_) => {}
+                Event::Sweep(event) => self.sweeps(event),
+            }
+        }
+    }
+
+    pub fn state(&self) -> Value {
+        let set = |is: &dyn Fn(usize) -> bool| -> Vec<&str> {
+            let all = (0..PLAYERS.len()).filter(|who| is(*who));
+            all.map(|who| PLAYERS[who]).collect()
+        };
+        json!({
+            "closes": self.closes(),
+            "sleeps": self.world.is_asleep(self.zone()),
+            "left": self.left,
+            "is_in": set(&|who| self.is_in(who)),
+            "wants": set(&|who| self.wants[who]),
+            "waits": set(&|who| self.waits[who]),
+            "gods": set(&|who| self.is_god(who)),
+        })
+    }
+
+    fn zone(&self) -> ZoneNumber {
+        ZoneNumber(STAGE as u16)
+    }
+
+    fn closes(&self) -> bool {
+        !self.world.is_open(self.zone()) && !self.world.is_asleep(self.zone())
+    }
+
+    fn is_in(&self, who: usize) -> bool {
+        self.world.room_of(self.players[who]) == Some(self.here)
+    }
+
+    fn is_god(&self, who: usize) -> bool {
+        let who = self.world.character(self.players[who]).unwrap();
+        who.player().unwrap().is_god()
+    }
+
+    fn wants_in(&mut self, who: usize) -> bool {
+        if self.is_in(who) {
+            return false;
+        }
+        self.wants[who] = true;
+        true
+    }
+
+    /// As `movement::come_into` does, but others come before the zone is awake.
+    fn tries(&mut self, who: usize) -> bool {
+        if !self.wants[who] {
+            return false;
+        }
+        match self.world.enter(self.players[who], self.here) {
+            Ok(_) => (self.wants[who], self.waits[who]) = (false, false),
+            Err(CannotEnter::Gone) => panic!("{} is gone", PLAYERS[who]),
+            Err(CannotEnter::Asleep(zone)) => {
+                self.waits[who] = true;
+                let (world, heart, random) = (&self.world, &self.heart, &mut self.random);
+                self.going = match self.begins_again {
+                    true => Some(self.zones.reset(zone, world, heart, random)),
+                    false => self.zones.visit(zone, world, heart, random),
+                };
+                assert!(self.going.is_some(), "it can be woken");
+                if self.left == 0 {
+                    self.left = STEPS;
+                }
+            }
+        }
+        true
+    }
+
+    fn leaves(&mut self, who: usize) -> bool {
+        if !self.is_in(who) {
+            return false;
+        }
+        let _ = self.world.enter(self.players[who], self.outside).unwrap();
+        true
+    }
+
+    /// Nothing takes the trust of somebody yet. So here comes somebody else, who has none, and is
+    /// where they were.
+    fn becomes_mortal(&mut self, who: usize) -> bool {
+        let is_open = self.world.is_open(self.zone());
+        if !self.is_god(who) || self.is_in(who) && !is_open {
+            return false;
+        }
+        let room = self.world.room_of(self.players[who]).unwrap();
+        let things = Things::Go;
+        drop(
+            self.world
+                .extract_character(self.players[who], things)
+                .unwrap(),
+        );
+        self.players[who] = new_player(&mut self.world, STANDING, false);
+        let _ = self.world.enter(self.players[who], room).unwrap();
+        true
+    }
+
+    fn advance(&mut self) -> Option<Event> {
+        let (world, heart, random) = (&mut self.world, &mut self.heart, &mut self.random);
+        self.zones
+            .advance(self.going.as_ref()?, world, heart, random)
+    }
+
+    fn goes_on(&mut self) -> bool {
+        if self.closes() {
+            // All of the sweep.
+            while self.closes() {
+                match self.advance() {
+                    Some(Event::Sweep(event)) => self.sweeps(event),
+                    Some(Event::Reset(event)) => {
+                        self.came_early = matches!(event, Resets::Begins(..))
+                    }
+                    None => {}
+                }
+            }
+            return true;
+        }
+        if self.left == 0 {
+            return false;
+        }
+        let is_over = !std::mem::take(&mut self.came_early) && self.advance().is_none();
+        self.left = if is_over { 0 } else { (self.left - 1).max(1) };
+        true
+    }
+
+    fn sweeps(&mut self, event: Sweeps) {
+        match event {
+            Sweeps::Cleans(_) => {}
+            Sweeps::Ends(who) => drop(self.world.extract_character(who, Things::Go).unwrap()),
+            Sweeps::Removes(item) => drop(self.world.remove_item(item)),
+            Sweeps::Banishes(who) => drop(self.world.enter(who, self.outside).unwrap()),
+        }
+    }
+
+    /// Its timer goes off, and nobody plays there.
+    fn clears(&mut self) -> bool {
+        let is_busy = self.left > 0 || self.waits.contains(&true);
+        if is_busy || !self.world.is_open(self.zone()) {
+            return false;
+        }
+        let its = |what: &Timer| matches!(what, Timer::Zone(of) if of.zone().0 == STAGE as u16);
+        let timer = (0..9).find_map(|_| {
+            let mut all = self.heart.timers().waiting();
+            let timer = all.find(|(_, what)| its(what)).map(|(timer, _)| timer);
+            drop(all);
+            if timer.is_none() {
+                self.zones
+                    .hour(&self.world, &mut self.heart, &mut self.random);
+            }
+            timer
+        });
+        let what = self.heart.cancel(timer.expect("it grows too old"));
+        let Some(Timer::Zone(waiting)) = what else {
+            unreachable!("it is the timer of the zone")
+        };
+        let (world, heart, random) = (&mut self.world, &mut self.heart, &mut self.random);
+        self.going = Some(self.zones.due(waiting, true, world, heart, random));
+        true
+    }
+}
