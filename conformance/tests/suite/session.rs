@@ -350,6 +350,91 @@ fn a_god_stops_writing_on_what_goes_away() {
     game.end();
 }
 
+// ---- compat/0178 ----
+
+const ADDRESS: &str = "10.0.0.7";
+
+/// Somebody who has played before logs in from [`ADDRESS`], up to the menu or into their body.
+fn comes_back(game: &mut Game, name: &str) -> u32 {
+    let (client, _) = game.connect(ADDRESS);
+    game.see("pulse");
+    for line in [name, PASSWORD, ""] {
+        game.types(client, line);
+    }
+    client
+}
+
+/// They make a character, and have played or not. Their link is lost.
+fn makes(game: &mut Game, name: &str, plays: bool) {
+    let client = game.make(name);
+    if plays {
+        assert_eq!(game.types(client, "1").state, Some(state::PLAYING));
+    }
+    game.see(&format!("hangup {client}"));
+    game.see("pulse");
+}
+
+fn makes_a_god(game: &mut Game, name: &str) -> u32 {
+    let god = game.make(name);
+    game.types(god, "1");
+    game.see(&format!("set {name} trust 9"));
+    game.see(&format!("set {name} level 60"));
+    god
+}
+
+fn enters(game: &mut Game, name: &str) -> u32 {
+    let client = comes_back(game, name);
+    assert_eq!(
+        game.types(client, "1").state,
+        Some(state::PLAYING),
+        "{name}"
+    );
+    client
+}
+
+/// The server keeps a list of who comes from the same address, and looks there for everybody from
+/// that address when somebody enters. Whoever is not in it ended the server. So whoever gets a new
+/// name while their link is lost has to stay in it.
+#[test]
+fn a_new_name_is_known_at_the_same_address() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let god = makes_a_god(&mut game, "melkorin");
+    makes(&mut game, "korbath", true);
+    game.see("gone korbath");
+    makes(&mut game, "zorbane", true);
+    let told = game.types(god, "string char zorbane name azure").text();
+    assert!(told.contains("changed the name of a player"), "{told}");
+    let client = comes_back(&mut game, "azure");
+    assert!(game.types(client, "say hi").text().contains("You say 'hi'"));
+    enters(&mut game, "korbath");
+    // All were made at the address of the god.
+    let all = ["azure", "korbath", "melkorin"];
+    assert_eq!(together(&game, "azure"), all);
+    game.end();
+}
+
+/// Who is in the same group of that list as `name`, in order. Everybody is in one group only.
+fn together(game: &Game, name: &str) -> Vec<String> {
+    let list = std::fs::read_to_string(game.lib().join("trackchar.list")).unwrap();
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    for line in list.lines() {
+        match line.split(' ').next().unwrap() {
+            "---" => groups.push(Vec::new()),
+            word if word.starts_with(['*', '$']) => {}
+            word => groups.last_mut().unwrap().push(word.to_ascii_lowercase()),
+        }
+    }
+    let mut with: Vec<_> = groups
+        .into_iter()
+        .filter(|group| group.iter().any(|one| one == name))
+        .collect();
+    assert_eq!(with.len(), 1, "groups with {name}: {with:?}");
+    let mut group = with.remove(0);
+    group.sort();
+    group
+}
+
 // ---- compat/0132 ----
 
 /// They log in with this password on both servers. Whether that lets them in.

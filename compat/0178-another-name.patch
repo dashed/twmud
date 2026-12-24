@@ -19,8 +19,10 @@ nobody is locked out, and nobody is written over. All else, such as whether they
 are a god, comes out of the same file as before: a name inside a file gives
 nobody the rights of another.
 
-The letters that wait for the player, their corpses in the world and their place
-among the heroes move along. Not so:
+The letters that wait for the player, their corpses in the world, their place
+among the heroes and their entry in the list of who comes from the same address
+move along. Whoever is in the game has to be in that list: CheckChar crashes the
+server if somebody is not, when the next one enters from there. Not so:
 
 - houses, which belong to whoever has the name that the room begins with, and
   the list of those who may enter Rhyodin;
@@ -36,7 +38,7 @@ Deleting a player also removes an unfinished save of theirs now. After a save
 that failed at its last step it was whole, and the next start brought them back.
 
 diff --git a/src/act.h b/src/act.h
-index da75aac..238cd6c 100755
+index 2955827..efa93aa 100755
 --- a/src/act.h
 +++ b/src/act.h
 @@ -159,6 +159,7 @@ void do_lose(struct char_data* ch, char* argument, int cmd);
@@ -110,7 +112,7 @@ index ac1fae3..9080f99 100755
  /*             reading the letters of a player                     */
  /* --------------------------------------------------------------- */
 diff --git a/src/modify.c b/src/modify.c
-index 86a7212..8cf6a8c 100755
+index 3d9e925..5d6f02b 100755
 --- a/src/modify.c
 +++ b/src/modify.c
 @@ -255,6 +255,7 @@ void do_string(struct char_data *ch, char *arg, int cmd)
@@ -121,7 +123,7 @@ index 86a7212..8cf6a8c 100755
      if (IS_NPC(ch))
  	return;
    
-@@ -302,27 +303,19 @@ void do_string(struct char_data *ch, char *arg, int cmd)
+@@ -302,27 +303,17 @@ void do_string(struct char_data *ch, char *arg, int cmd)
  				 ch);
  		    return;
  		}
@@ -150,13 +152,11 @@ index 86a7212..8cf6a8c 100755
 -		mob->player.short_descr = ss_share(mob->player.name);
  		do_save(mob, "", 69);
 -	        TrackingSystem.CheckChar(mob);
-+		if(mob->desc)
-+		    TrackingSystem.CheckChar(mob);
  		send_to_char("WARNING: You have changed the name of a "
  			     "player.\n\r", ch);
  		return;
 diff --git a/src/recept.c b/src/recept.c
-index f9599df..f721ff1 100755
+index f9599df..a28f541 100755
 --- a/src/recept.c
 +++ b/src/recept.c
 @@ -28,6 +28,7 @@
@@ -266,10 +266,10 @@ index f9599df..f721ff1 100755
 +	snprintf(file, sizeof(file), "eqlist.d/%c/%s", *lold, lold);
 +	remove(file);
 +	rename_mail(old, name);
-+	TrackingSystem.DeleteCharConst(old);
 +    }
 +
 +    take_name(ch, name);
++    TrackingSystem.RenameChar(old, GET_IDENT(ch));
 +    rename_hero(old, ch->player.name);
 +    EACH_OBJECT(iter, obj)
 +    {
@@ -332,3 +332,44 @@ index 4e1c7ed..666c012 100755
  void enters_world(struct char_data* ch);
  struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
  void extract_dead_char(struct char_data* ch);
+diff --git a/src/trackchar.c b/src/trackchar.c
+index 1e96852..14475f1 100755
+--- a/src/trackchar.c
++++ b/src/trackchar.c
+@@ -425,6 +425,24 @@ void CharTracker::DeleteChar(char *buf) {
+    Save();
+ }
+ 
++// Whoever plays has to stay in the list: CheckChar looks for them there.
++void CharTracker::RenameChar(const char *old, const char *name) {
++   CharTrackerGroup *group;
++   char from[MAX_INPUT_LENGTH], to[MAX_INPUT_LENGTH];
++
++   snprintf(from, sizeof(from), "%s", old);
++   snprintf(to, sizeof(to), "%s", name);
++
++   group = GetGroupChar(from);
++   if(!group) return;
++
++   // The new name is free, so this is somebody who is gone.
++   if(strcasecmp(from, to) && GetGroupChar(to)) DeleteChar(to);
++
++   group->GetChar(from)->SetName(to);
++   Save();
++}
++
+ void CharTracker::UpdateChar(char *buf, long lvl, long objs) {
+    CharTrackerGroup *group=NULL;
+    CharTrackerNode  *ch=NULL;
+diff --git a/src/trackchar.h b/src/trackchar.h
+index e0e4d8b..7cec9c7 100755
+--- a/src/trackchar.h
++++ b/src/trackchar.h
+@@ -72,6 +72,7 @@ class CharTracker {
+    CharTrackerGroup *NewGroupChar(char *);
+    void             DeleteCharConst(const char *);
+    void             DeleteChar(char *);
++   void             RenameChar(const char *, const char *);
+    void             UpdateChar(char *, long, long);
+    void             UpdateCharLast(char *, time_t); 
+    void             UpdateCharHost(char *, char *);
