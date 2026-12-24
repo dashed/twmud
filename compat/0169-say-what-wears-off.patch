@@ -739,7 +739,7 @@ diff --git a/src/magic.c b/src/magic.c
 index 6f5b3d0..ecdb291 100755
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -5860,13 +5860,7 @@ void spell_dispel_magic(ubyte level, struct char_data *ch, int type,
+@@ -5858,13 +5858,7 @@ void spell_dispel_magic(ubyte level, struct char_data *ch, int type,
             !af->expire_proc_pointer) { 
  	    act("Some of the magic around $n's body fades.",
  		TRUE,victim,0,0,TO_ROOM);

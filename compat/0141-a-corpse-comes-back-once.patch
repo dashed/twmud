@@ -1,0 +1,185 @@
+Forget the copy of a corpse when it is no longer whole
+
+When a player dies, corpsedata.dat gets a copy of their corpse with all that
+is in it, and the next start of the server puts it into the game: whoever dies
+just before a crash loses nothing. The copy stayed until somebody took
+something out of a player's corpse with "get", or a monster ate one.
+
+But a corpse has other ends. When its time was over, all that was in it fell to
+the ground. Whoever picked it up had it, and after the next start the whole
+corpse lay there again: they had everything twice. The same was so for what a
+spell or a program took out of a corpse. And "get" from the corpse of anybody
+else took the copy away from whoever had died last.
+
+What came back was wrong as well. The name of the player and the mark that a
+corpse cannot be kept went to the thing that was written last. The corpse
+belonged to nobody, so that no one could be raised from it, and it could be
+kept with all that was in it. The last thing could not be kept any more: its
+owner lost it when they next left the game.
+
+The server knows now which corpse the copy is of. corpse_has_changed() removes
+the copy as soon as anything leaves that corpse, by obj_from_obj, which is the
+only way out, or when the corpse itself is gone. "get", the spell and the
+monsters no longer have to think of it. The name and the mark go to the corpse.
+And a file that cannot be written no longer ends the server.
+
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -297,9 +297,6 @@
+ 		      sprintf(buffer,"PLAYER LOOT:  %s just looted from %s", GET_REAL_NAME(ch), OBJ_SHORT(sub_object));
+ 		      log_msg(buffer);
+ 		    }
+-		if (found && IS_PC_CORPSE(sub_object)) {
+-		    remove("corpsedata.dat");
+-		}
+ 		if (!found && !fail) {
+ 		    sprintf(buffer,"You do not see anything in %s.\n\r",
+ 			    OBJ_SHORT(sub_object));
+@@ -367,10 +364,6 @@
+ 	    log_msg(buffer);
+ 	  }
+ 
+-	  if(!fail && found && IS_PC_CORPSE(sub_object)) {
+-	    remove("corpsedata.dat");
+-	  }
+-
+ 	  if(!found && !fail && cmd){
+ 	    sprintf(buffer,"%s does not contain the %s.\n\r",
+ 		    OBJ_SHORT(sub_object), arg1);
+--- a/src/db.h
++++ b/src/db.h
+@@ -137,6 +137,7 @@
+ int getcorpse(FILE* fp);
+ int savecorpse(struct obj_data *obj, room_num room);
+ int loadcorpse();
++void corpse_has_changed(struct obj_data *obj);
+ 
+ /* structure for the reset commands */
+ struct reset_com
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -784,6 +784,7 @@
+     if(obj->corpse_timer)
+ 	event_cancel(obj->corpse_timer, 1);
+     obj->corpse_timer = 0;
++    corpse_has_changed(obj);
+     
+     if(obj->sound_timer)
+ 	event_cancel(obj->sound_timer, 1);
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1162,6 +1162,21 @@
+     return 0;
+ }
+ 
++/* The corpse of which corpsedata.dat has a copy, for a server that crashes.
++   The copy counts as long as all is in the corpse that was in it. */
++static struct obj_data* saved_corpse = 0;
++
++/* Something was taken out of it, or it is gone: with the copy, all of it would
++   come a second time. */
++void corpse_has_changed(struct obj_data* obj)
++{
++    if(obj != saved_corpse)
++	return;
++
++    saved_corpse = 0;
++    remove("corpsedata.dat");
++}
++
+ int getcorpse(FILE* fp)
+ {
+     object_map*	map;
+@@ -1170,6 +1185,7 @@
+     int		roomn;
+     sstring_t*	cname;
+     struct obj_data* obj;
++    struct obj_data* corpse = 0;
+ 
+     if(getword(&count, fp) ||
+        getword((short *) &file_version, fp) ||
+@@ -1185,12 +1201,16 @@
+     {
+ 	if(getobject(&obj, 0, map, 0, fp, file_version, roomn))
+ 	    return 1;
++	if(!corpse)		/* it comes before all that is in it */
++	    corpse = saved_corpse = obj;
+     }
+-    obj->obj_flags.cost_per_day = -1;
++    if(!corpse)
++	return 1;
++    corpse->obj_flags.cost_per_day = -1;
+ 
+-    if(obj->char_name != cname) {
+-	ss_free(obj->char_name);
+-	obj->char_name = cname;
++    if(corpse->char_name != cname) {
++	ss_free(corpse->char_name);
++	corpse->char_name = cname;
+     } else
+ 	ss_free(cname);
+ 
+@@ -1208,7 +1228,12 @@
+     log_msg(buf);
+ 
+     savefile = fopen("corpsedata.dat", "w+");
++    if(!savefile) {
++	log_msg("Error in saving corpse to file!");
++	return 1;
++    }
+ 
++    saved_corpse = obj;
+     if(putcorpse(obj, roomn, savefile)) {
+ 	log_msg("Error in saving corpse to file!");
+ 	fclose(savefile);
+@@ -1239,10 +1264,7 @@
+ 
+     fclose(savefile);
+ 
+-//  This was commented out in case of multiple crashes. It'll be deleted
+-//  -anyways-, if the person 'gets' anything from the corpse. (Quilan)
+-
+-//    remove("corpsedata.dat");
++    /* The file stays, for the next crash: see corpse_has_changed. */
+ 
+     return 0;
+ }
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -70,6 +70,7 @@
+         
+ 	for(tmp = obj->in_obj ; tmp ; tmp = tmp->in_obj)
+ 	{
++	    corpse_has_changed(tmp);
+ 	    tmp->obj_flags.cont_weight -= GET_OBJ_WEIGHT(obj);
+ 
+ 	    if(tmp->carried_by)
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2129,8 +2129,6 @@
+     } else {			/* corpse is a pc  */
+       int	in_game = 0;
+ 
+-      remove("corpsedata.dat");
+-
+       /* find them already playing */
+       if((tmp_ch = find_player_in_world(ss_data(obj->char_name))))
+       {
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -1720,7 +1720,6 @@
+ 	next_r_obj = i->next_content;
+ 	if (IS_CORPSE(i)) {
+ 	    act("$n savagely devours a corpse.", FALSE, fido, 0, 0, TO_ROOM);
+-	    if(IS_PC_CORPSE(i)) remove("corpsedata.dat");
+ 	    for(temp = i->contains; temp; temp=next_obj)	{
+ 		next_obj = temp->next_content;
+ 		obj_from_obj(temp);
+@@ -4147,7 +4146,6 @@
+ 	if (IS_CORPSE(i)) {
+ 	    act("$n plunders a corpse and then hungrily devours it!",
+ 		FALSE, troll, 0, 0, TO_ROOM);
+-	    if(IS_PC_CORPSE(i)) remove("corpsedata.dat");
+ 
+ 	    /*** go through items contained in the corpse ***/
+ 	    for (temp=i->contains; temp; temp=next_obj) {

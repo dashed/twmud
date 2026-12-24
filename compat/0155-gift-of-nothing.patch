@@ -13,7 +13,7 @@ the server: the log says so, and the program does not run.
 diff --git a/src/act.obj1.c b/src/act.obj1.c
 --- a/src/act.obj1.c
 +++ b/src/act.obj1.c
-@@ -865,6 +865,12 @@
+@@ -858,6 +858,12 @@
  	    return;
  	}
  
@@ -29,7 +29,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
 diff --git a/src/db.object.c b/src/db.object.c
 --- a/src/db.object.c
 +++ b/src/db.object.c
-@@ -803,6 +803,7 @@
+@@ -804,6 +804,7 @@
      has_left(obj);
  }
  
@@ -37,7 +37,7 @@ diff --git a/src/db.object.c b/src/db.object.c
  struct obj_data *create_money( int amount )
  {
      struct obj_data *obj;
-@@ -811,7 +812,7 @@
+@@ -812,7 +813,7 @@
    
      if(amount<=0) {
  	log_msg("ERROR: Try to create negative money.");

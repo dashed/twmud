@@ -235,7 +235,7 @@ index c1e0dd2..d66f099 100755
  		    /* check for trap (jdb - 11/9) */
  		    if(CAN_SEE_OBJ(ch, obj_object)){
  			found = TRUE;
-@@ -344,7 +341,7 @@ void do_get(struct char_data *ch, char *argument, int cmd)
+@@ -341,7 +338,7 @@ void do_get(struct char_data *ch, char *argument, int cmd)
  	    num = 1;
  	  }
  
@@ -244,7 +244,7 @@ index c1e0dd2..d66f099 100755
  
  	    obj_object = get_obj_in_list_vis(ch, arg1,
  					     sub_object->contains);
-@@ -512,10 +509,8 @@ void do_drop(struct char_data *ch, char *argument, int cmd)
+@@ -505,10 +502,8 @@ void do_drop(struct char_data *ch, char *argument, int cmd)
  
    if (*arg) {
      if (!str_cmp(arg,"all")) {
@@ -257,7 +257,7 @@ index c1e0dd2..d66f099 100755
  	if ((! IS_SET(tmp_object->obj_flags.extra_flags, ITEM_NODROP)) ||
              IS_IMMORTAL(ch))
  	{
-@@ -809,6 +804,7 @@ int clearpath(struct char_data *ch, room_num room, int direc)
+@@ -802,6 +797,7 @@ int clearpath(struct char_data *ch, room_num room, int direc)
     int opdir[] = {2, 3, 0, 1, 5, 4};
     struct room_direction_data	*exitdata;
  
@@ -409,7 +409,7 @@ index c080544..6f06dab 100755
      array_delete(&object_list, obj);
  
      if(obj->corpse_timer)
-@@ -799,7 +800,7 @@ void extract_obj(struct obj_data *obj)
+@@ -800,7 +801,7 @@ void extract_obj(struct obj_data *obj)
      for( ; obj->contains; extract_obj(obj->contains)); 
      /* leaves nothing ! */
    
@@ -444,7 +444,7 @@ index d6f84ae..2c43e7d 100755
      obj->next_content = obj_to->contains;
      obj_to->contains = obj;
      obj->in_obj = obj_to;
-@@ -91,6 +94,9 @@ void obj_to_room(struct obj_data *object, room_num room)
+@@ -92,6 +95,9 @@ void obj_to_room(struct obj_data *object, room_num room)
  {
      struct room_data* roomp;
    
@@ -454,7 +454,7 @@ index d6f84ae..2c43e7d 100755
      if (room == NOWHERE)
  	room = 4;
  
-@@ -547,6 +553,9 @@ void char_to_room(struct char_data *ch, room_num room)
+@@ -548,6 +554,9 @@ void char_to_room(struct char_data *ch, room_num room)
    struct room_data *rp;
    char		buf[256];
      
@@ -464,7 +464,7 @@ index d6f84ae..2c43e7d 100755
    rp = real_roomp(room);
    if (!rp) {
      room = 0;
-@@ -632,6 +641,9 @@ stat_log(buf,0);
+@@ -633,6 +642,9 @@ stat_log(buf,0);
  /* give an object to a char   */
  void obj_to_char(struct obj_data *object, struct char_data *ch)
  {
@@ -828,7 +828,7 @@ index 05f1314..2d1ac1a 100755
  	  act(mes2, FALSE, vict, 0, 0, TO_CHAR);
      }
    END_AITER(iter);
-@@ -3275,8 +3274,7 @@ void spell_unweave(ubyte level, struct char_data *ch, int type,
+@@ -3273,8 +3272,7 @@ void spell_unweave(ubyte level, struct char_data *ch, int type,
  	     
  	   }
  	   }
@@ -838,7 +838,7 @@ index 05f1314..2d1ac1a 100755
           act("You here a song off in the distance",FALSE, vict, 0,0,TO_CHAR);
          
      }
-@@ -4461,7 +4459,7 @@ void spell_shocking_grasp(ubyte level, struct char_data *ch, int type,
+@@ -4459,7 +4457,7 @@ void spell_shocking_grasp(ubyte level, struct char_data *ch, int type,
         area_affect (level, (int)dam/3, ch, SPELL_SHOCKING_GRASP, IMM_ELEC,
  	   "Electrical current flows around you!",
  	   "You feel a slight tingling around you!");
@@ -847,7 +847,7 @@ index 05f1314..2d1ac1a 100755
           i=num;
       }
  	}
-@@ -4503,7 +4501,7 @@ void spell_electrocute(ubyte level, struct char_data *ch, int type,
+@@ -4501,7 +4499,7 @@ void spell_electrocute(ubyte level, struct char_data *ch, int type,
         area_affect (level, (int)dam/3, ch, SPELL_ELECTROCUTE, IMM_ELEC,
  		 "Electrical current flows around you!",
  		 "You feel a slight tingling of energy!");
@@ -856,7 +856,7 @@ index 05f1314..2d1ac1a 100755
           i=num;
       }
         
-@@ -5292,7 +5290,7 @@ void spell_call_lightning(ubyte level, struct char_data *ch, int type,
+@@ -5290,7 +5288,7 @@ void spell_call_lightning(ubyte level, struct char_data *ch, int type,
  	    area_affect (level, dam, ch, SPELL_CALL_LIGHTNING, IMM_ELEC,
  			 "Electrical Energy surges through the water around you!",
  			 "You feel a slight tingling of electricity in the water around you!");
@@ -865,7 +865,7 @@ index 05f1314..2d1ac1a 100755
  	      i=num;
  	  }
  	}
-@@ -6390,8 +6388,7 @@ void spell_gust(ubyte level, struct char_data *ch, int type,
+@@ -6388,8 +6386,7 @@ void spell_gust(ubyte level, struct char_data *ch, int type,
  	         if(can_pkill(ch, vict))
                     wind_effect(level, vict);
  	    }

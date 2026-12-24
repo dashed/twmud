@@ -25,6 +25,7 @@ pub mod number {
     pub const ITEM_WEAPON: i64 = 5;
     pub const ITEM_ARMOR: i64 = 9;
     pub const ITEM_TRASH: i64 = 13;
+    pub const ITEM_CONTAINER: i64 = 15;
 
     pub const WEAR_BODY: i64 = 5;
     pub const WEAR_HEAD: i64 = 6;
@@ -215,6 +216,10 @@ pub struct Thing {
     pub on: Option<Who>,
     pub within: Option<What>,
     pub items: Vec<What>,
+    /// What it costs for a day to keep it, or less than 0 for what cannot be kept.
+    pub rent: i64,
+    /// Whose corpse it is.
+    pub of: String,
 }
 
 impl Seen {
@@ -352,6 +357,8 @@ impl Thing {
             on: one(&thing["on"]),
             within: one(&thing["in"]),
             items: all(&thing["items"], known),
+            rent: int(&thing["rent"]),
+            of: text(&thing["of"]),
         }
     }
 }

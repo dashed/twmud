@@ -32,7 +32,7 @@ diff --git a/src/find.c b/src/find.c
 diff --git a/src/act.obj1.c b/src/act.obj1.c
 --- a/src/act.obj1.c
 +++ b/src/act.obj1.c
-@@ -595,7 +595,6 @@
+@@ -588,7 +588,6 @@
    struct obj_data *obj_object;
    struct obj_data *sub_object;
    struct char_data *tmp_char;
@@ -40,7 +40,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
    char newarg[MAX_INPUT_LENGTH];
    int num, p;
  
-@@ -622,8 +621,8 @@
+@@ -615,8 +614,8 @@
        } else {
  	while (num != 0) {
  #if 1
@@ -51,7 +51,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  #else
  	  obj_object = get_obj_in_list_vis(ch, arg1, ch->carrying);
  #endif
-@@ -636,8 +635,8 @@
+@@ -629,8 +628,8 @@
  		    ("You can't let go of it, it must be CURSED!\n\r", ch);
  		return;
  	    }
@@ -62,7 +62,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  	    if (sub_object) {
  	      if (GET_ITEM_TYPE(sub_object) == ITEM_CONTAINER) {
  		if (!IS_SET(sub_object->obj_flags.value[1], CONT_CLOSED)) {
-@@ -649,13 +648,8 @@
+@@ -642,13 +641,8 @@
  		       obj_object->obj_flags.cont_weight) <
  		      sub_object->obj_flags.value[0]) {
  		    act("You put $p in $P",TRUE, ch, obj_object, sub_object, TO_CHAR);

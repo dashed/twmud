@@ -52,7 +52,7 @@ diff --git a/src/magic.c b/src/magic.c
        }
    }
    }
-@@ -2834,7 +2834,7 @@
+@@ -2832,7 +2832,7 @@
      stun_opponent(ch, victim, SPELL_PARALYSIS, paraSpellMod);
      act("Your limbs freeze in place!",FALSE,victim,0,0,TO_CHAR|ACT_FELT);
      act("$n is paralyzed!",TRUE,victim,0,0,TO_ROOM);

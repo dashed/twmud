@@ -68,6 +68,8 @@
  *   go C ROOM               they are somewhere else
  *   item TYPE V0 V1 V2 V3 EXTRA RENT WEIGHT        then carry I C, wear I C SLOT, fall I ROOM
  *   apply I LOCATION MODIFIER
+ *   put I J                 into another item
+ *   folder PATH             from now on the copy of a player's corpse is written, in this folder
  *   follow C LEADER, mount C MOUNT, hold C OTHER. Who fights and who charges comes only of what the
  *                           server does: start and shot, below
  *   choices N...            what the next draws choose: the number N % size of those from the
@@ -94,6 +96,10 @@
  *   consider C OTHER        do_consider
  *   skill C OTHER N         do_thrust, do_pinch or do_stun, by the number of the skill: C at OTHER
  *   leave C                 extract_char
+ *   take I C                out of the item in which it is, as with get
+ *   dissolve I              the time of a player's corpse is over: pc_corpse_timer
+ *   end I                   extract_obj
+ *   restart                 loadcorpse: what comes of the copy lies in a room
  *   hour                    give_regens. `limit C N MOST` says with how many hit points somebody
  *                           would come out of it, and how many they can have
  *   pick C HOW              FindVictim, FindMetaVictim, FindAnAttacker
@@ -512,7 +518,7 @@ static struct spell_info *asked_spell(int number)
 static struct obj_data *told_make(int number, int, int = 0)
 {
     struct obj_data *obj = create_object();
-    obj->item_number = NOTHING;
+    obj->item_number = obj->saved_number = NOTHING;
     obj->in_room = NOWHERE;
     event("make");
     printf(",%d,%d", number, item(obj));
@@ -535,12 +541,15 @@ static int told_rent(struct char_data *ch, struct obj_cost *, int, int)
     return 1;
 }
 
+/* There is a folder for the copy of a corpse. */
+static bool has_folder;
+
 static int told_corpse(struct obj_data *obj, long at)
 {
     event("corpse_saved");
     printf(",%d,%d", item(obj), room(at));
     done();
-    return 1;
+    return has_folder ? savecorpse(obj, at) : 1;
 }
 
 static void told_dead(struct char_data *ch)
@@ -770,7 +779,7 @@ static void everything(void)
     for (int i = 0; i < items; i++) {
         struct obj_data *obj = what[i];
         if (i) putchar(',');
-        if (!obj) {
+        if (!obj || obj->gone) {
             printf("null");
             continue;
         }
@@ -908,7 +917,7 @@ static void new_item(void)
     sprintf(name, "thing%d", items);
     obj->name = ss_make(name);
     obj->short_description = ss_make(name);
-    obj->item_number = NOTHING;
+    obj->item_number = obj->saved_number = NOTHING;
     obj->in_room = NOWHERE;
     obj->obj_flags.type_flag = given();
     for (int i = 0; i < 4; i++) obj->obj_flags.value[i] = given();
@@ -1042,6 +1051,13 @@ static bool sets(const char *kind)
     } else if (!strcmp(kind, "fall")) {
         struct obj_data *obj = something();
         obj_to_room(obj, FIRST_ROOM + given());
+    } else if (!strcmp(kind, "put")) {
+        struct obj_data *obj = something();
+        obj_to_obj(obj, something());
+    } else if (!strcmp(kind, "folder")) {
+        char *path = strtok(0, " \n");
+        if (!path || chdir(path)) exit(2);
+        has_folder = true;
     } else if (!strcmp(kind, "follow")) {
         struct char_data *ch = somebody();
         silent = true;
@@ -1115,11 +1131,21 @@ static void noted(const char *what)
     printf("{\"events\":[");
 }
 
+/* The hour of a corpse has come, and it is the last. */
+static void dissolve(struct obj_data *obj)
+{
+    object_event *last;
+    CREATE(last, object_event, 1);
+    last->object = obj;
+    obj->obj_flags.timer = 1;
+    pc_corpse_timer(last, 0);
+}
+
 static bool plays(const char *kind)
 {
     char name[MAX_INPUT_LENGTH];
     struct char_data *ch = 0, *other = 0;
-    struct obj_data *missile = 0;
+    struct obj_data *thing = 0;
     long n = 0, type = 0, range = 0;
     bool answers = false;
 
@@ -1128,7 +1154,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "damage")) {
         ch = somebody(); other = somebody(); n = given(); type = given();
     } else if (!strcmp(kind, "shot")) {
-        ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
+        ch = somebody(); other = somebody(); thing = something(); n = given(); range = given();
     } else if (!strcmp(kind, "start") || !strcmp(kind, "charge") || !strcmp(kind, "shoot")
                || !strcmp(kind, "paralyze") || !strcmp(kind, "bash")
                || !strcmp(kind, "consider")) {
@@ -1136,16 +1162,19 @@ static bool plays(const char *kind)
     }
     else if (!strcmp(kind, "skill")) { ch = somebody(); other = somebody(); type = given(); }
     else if (!strcmp(kind, "pick") || !strcmp(kind, "gain")) { ch = somebody(); n = given(); }
+    else if (!strcmp(kind, "take")) { thing = something(); ch = somebody(); }
+    else if (!strcmp(kind, "dissolve") || !strcmp(kind, "end")) thing = something();
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
              || !strcmp(kind, "stun") || !strcmp(kind, "unseat")) ch = somebody();
-    else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "see")) return false;
+    else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "restart")
+             && strcmp(kind, "see")) return false;
 
     events = 0;
     printf("{\"events\":[");
     if (!strcmp(kind, "blow")) hit(ch, other, type);
     else if (!strcmp(kind, "damage")) { answers = true; n = damage(ch, other, n, type); }
-    else if (!strcmp(kind, "shot")) range_hit(ch, other, missile, n, range);
+    else if (!strcmp(kind, "shot")) range_hit(ch, other, thing, n, range);
     else if (!strcmp(kind, "shoot")) shoot(ch, other);
     else if (!strcmp(kind, "round")) perform_violence(0);
     else if (!strcmp(kind, "start")) set_fighting(ch, other);
@@ -1171,6 +1200,10 @@ static bool plays(const char *kind)
     } else if (!strcmp(kind, "unseat")) Dismount(ch, MOUNTED(ch), POSITION_SITTING);
     else if (!strcmp(kind, "leave")) leave_the_world(ch);
     else if (!strcmp(kind, "hour")) pass_hour();
+    else if (!strcmp(kind, "take")) { obj_from_obj(thing); obj_to_char(thing, ch); }
+    else if (!strcmp(kind, "dissolve")) dissolve(thing);
+    else if (!strcmp(kind, "end")) extract_obj(thing);
+    else if (!strcmp(kind, "restart")) loadcorpse();
     else if (!strcmp(kind, "pick")) {
         answers = true;
         n = character(n == 0 ? FindVictim(ch) : n == 1 ? FindMetaVictim(ch) : FindAnAttacker(ch));

@@ -137,7 +137,7 @@ diff --git a/src/db.object.c b/src/db.object.c
  {
      struct obj_data* clone;
      struct extra_descr_data* descr;
-@@ -860,7 +879,7 @@
+@@ -861,7 +880,7 @@
      obj->obj_flags.cost = amount;
      obj->item_number = -1;
    
@@ -149,7 +149,7 @@ diff --git a/src/db.object.c b/src/db.object.c
 diff --git a/src/db.player.c b/src/db.player.c
 --- a/src/db.player.c
 +++ b/src/db.player.c
-@@ -2449,7 +2449,7 @@
+@@ -2471,7 +2471,7 @@
  	obj->obj_flags.type_flag = 0;
      }
      obj->obj_flags.type_flag = tmpl->obj_flags.type_flag;

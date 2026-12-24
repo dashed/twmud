@@ -535,6 +535,7 @@ combat	live	suite	combat::gone::nobody_fights_on_who_is_gone	ok	any
 combat	live	suite	combat::the_weapon_that_struck_snaps	ok	any
 combat	live	suite	combat::a_skill_breaks_the_weapon_that_struck	ok	any
 combat	live	suite	combat::to_consider_somebody_breaks_no_weapon	ok	any
+combat	live	suite	combat::corpse::nothing_comes_back_twice	ok	any
 calendar	live	suite	calendar::a_midnight_inside_a_month_begins_a_day	ok	any
 calendar	live	suite	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	ok	any
 calendar	live	suite	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give	ok	any

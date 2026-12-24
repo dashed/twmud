@@ -69,7 +69,7 @@ index c080544..6ed860f 100755
      obj->in_room = NOWHERE;
      obj->eq_pos = -1;
  }
-@@ -789,8 +793,8 @@ void extract_obj(struct obj_data *obj)
+@@ -790,8 +794,8 @@ void extract_obj(struct obj_data *obj)
  	event_cancel(obj->sound_timer, 1);
      obj->sound_timer = 0;
      
@@ -92,7 +92,7 @@ index 51bc2b4..813e8eb 100755
  
  #define UCHAR_MAX 255
  
-@@ -1735,18 +1736,12 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+@@ -1757,18 +1758,12 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
        if(fseek(fp, objects_off, 0))
  	return 11;
  
@@ -116,7 +116,7 @@ index 51bc2b4..813e8eb 100755
      }
    }
  
-@@ -1943,6 +1938,8 @@ void boot_players(const char* dir, int flags)
+@@ -1965,6 +1960,8 @@ void boot_players(const char* dir, int flags)
  	else
  	    add_char_to_hero_list(ch);
  
