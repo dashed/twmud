@@ -8,5 +8,6 @@ pub mod client;
 pub mod commands;
 pub mod pulse;
 pub mod random;
+pub mod save;
 pub mod slot;
 pub mod world;
