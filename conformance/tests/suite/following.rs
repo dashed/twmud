@@ -19,7 +19,7 @@ use game::world::text::Text;
 
 use crate::game::{GOD, enter, god, new_reports, person, shown};
 use crate::sweep::{QUIET_ROOM, commands, edit, quiet_world, report};
-use crate::{cover, reaches, side_by_side};
+use crate::{cover, reaches, side_by_side, spock_test};
 
 /// `AFF_SILENCE`, and `SILENCE` of a room.
 const AFF_SILENCE: i64 = 1 << 21;
@@ -664,6 +664,27 @@ fn commands_about_company_are_the_servers() {
             covers(who, &deed, &they, &before, &after);
         }
     });
+}
+
+/// Spock has people come, go, follow, charm, group and order each other in both servers, and compares
+/// who follows, obeys and is in a group with the model after each step.
+#[test]
+fn both_do_what_the_model_says() {
+    let driver = concat!("followers-driver=", env!("CARGO_BIN_EXE_followers-driver"));
+    let results = spock_test("spec/followers.spock", |spock| {
+        spock
+            .args(["--entry-bin", driver])
+            .env("TELLING", program());
+    });
+    let expected = [
+        ("followers_cpp", "ok"),
+        ("followers_rust", "ok"),
+        ("followers_lead_on", "diverges"),
+    ];
+    assert_eq!(
+        results,
+        expected.map(|(name, result)| (name.to_owned(), result.to_owned()))
+    );
 }
 
 /// Whoever is told something remembers by whom, and nothing of those before that.

@@ -20,6 +20,7 @@
 | `casting.spock` | One cast after the other: a spell works once in a cast that ends well and in no other, each end has its price, and it is paid once, with mana or with the page of a book, also when the spell takes the book away. Proved for any price and any mana |
 | `places.spock` | Where every item is, and what it weighs with all that is in it: in one place at most and in the list there, never in itself, nothing lost or counted twice, whoever came last first in the list. Proved for any number of items and of whatever holds them |
 | `company.spock` | Who follows and who rides whom: never in a circle, one rider to a mount, and nobody is still with somebody who is gone. Proved for any number of characters |
+| `followers.spock` | What goes with following somebody. Whoever is under a charm obeys whom they follow, and nobody else; the charm and the place in a group end with the leader. A group is one leader and followers of theirs: it is the same group for each of them. Proved for any number of characters |
 | `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
 | `grudges.spock` | Whom a monster remembers to hate or to fear: only those who gave it a reason and have not been forgiven, and every one of them, also a player who quit and came back and whatever happened while it was paralysed. Nobody who is gone is held on to. Two of its mistakes are what the C++ server did until patch 0173. Proved for any number of people |
 | `flags.spock` | Who gives a character a flag, such as to fly: race, items, effects, or a skill. It is there while one of them gives it and nothing took it away, whoever goes in between. Proved for any number of items and effects |
@@ -160,7 +161,8 @@ with steps that it must refuse, with charges, and with a mistake. `telling.spock
 C++ server, for Rust, and for one in which others read what is for one. `casting.spock` has five: the
 C++ server's `do_cast` and the one in Rust, each for a mortal and for a god, and one that never tells
 who casts that their book is gone. `grudges.spock` has five: the C++ server and Rust, each for hatred
-and for fear, and one that forgets everybody with one. These need the driver programs from
-`conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
-and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test
-spec/walk.spock` runs them.
+and for fear, and one that forgets everybody with one. `followers.spock` has three: for the C++ server,
+for Rust, and for one in which a leader who follows somebody still leads a group. These need the driver
+programs from `conformance/`; see its README. `walk.spock` has two, which need Node only: for the
+page's own map and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
+`spock test spec/walk.spock` runs them.

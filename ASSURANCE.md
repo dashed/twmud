@@ -50,6 +50,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L3 | L4 | 6 |
 | B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L4 part | L5 | 6 |
 | B10 | A monster remembers whom it hates and fears until it forgives them, a player also while they are away, and forgets nobody else with them | `World` | `feelings` | L3 | L4 | L4 | done |
+| B11 | Whoever is under a charm obeys whom they follow, and nobody else; a group is the same for each who is in it; and both end with the leader | `World`, `game::following` | `followers` | L3 | L3 | L4 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -335,7 +336,7 @@ player who goes on changing, and may promise this and no more:
 - **Not said:** that it is the right save. That is A1.
 - **Must fail:** a length that is believed; a loop over a text that stays where it is.
 
-### B1 to B3, and B7 to B9
+### B1 to B3, and B7 to B11
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
@@ -398,6 +399,15 @@ player who goes on changing, and may promise this and no more:
   generated stories, compared after each step. When a monster attacks or flees is no part of this.
   Ways around it: the operations of `World` that make somebody forget are open to every part of the
   game, as programs need them.
+- **B11** `World::obeys` says whose orders somebody carries out, `World::group_of` who is in a group
+  with them, and all ask these two: orders, the reward for a kill, `gtell`, spells for a group.
+  `World::charm` and `World::take_in` need somebody whom they follow, and `World::follow` ends both.
+  Shown: `spec/followers.spock`, proved for any number of people, both servers driven by it, and
+  generated histories in which everybody reads the same in both. Six kinds of monsters are charmed by
+  their file and follow nobody: they obey nobody, and the model has them.
+  Ways around it: an effect that charms or puts somebody into a group can still be begun with
+  `EffectsMut::begin`, or come with a save; and `World::follow` tells nobody that their group has ended,
+  which `following::begin` does, so a caller of the first lets them find out by themselves.
 
 ## Order
 
@@ -407,7 +417,7 @@ player who goes on changing, and may promise this and no more:
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
 4. A8 to A10 with the parts that they belong to.
-5. A2 with the program around the game, then B1 to B3 and B7 to B9.
+5. A2 with the program around the game, then B1 to B3 and B7 to B11.
 
 Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at
 L4 with Kani for its small rules, and this file says so.

@@ -1,0 +1,669 @@
+// What goes with following somebody: being charmed, and being in a group.
+//
+// Source: add_follower, stop_follower and die_follower in src/spell_parser.c, MakeCharmed in
+// src/magic.c, affect_event and extract_char in src/handler.c, do_follow and do_lose in
+// src/act.move.c, do_group in src/act.other.c and do_order in src/act.offensive.c, of the patched
+// source. The lists of followers, and that no circle comes about, are in company.spock.
+//
+// Writers of each field:
+//   there, monsters  come and go
+//   joined, with, under  whatever begins or ends that they follow somebody
+//   charmed   come (from the file of a monster), charm, and whatever ends that they follow somebody
+//   by_magic  the same two, for what an effect does
+//   grouped   take_in, put_out, and whatever ends or begins that they follow somebody
+//
+// Six kinds of monsters of the shipped world are charmed by their file, and follow nobody when they
+// come: 5428, 5440, 5444, 9202, 30304 and 31526. So "nobody is charmed without a leader" is wrong, and
+// what holds is that nobody ends up so.
+//
+// Left out: who may follow or take in whom by rank or number, and whether an order reaches somebody
+// (the room, silence, sleep), which both servers are asked about by following.rs.
+
+// A proof leaves open how many there are.
+type Body;
+
+type Fault =
+    | NoFault
+    // Whoever is charmed goes where they like.
+    | FollowsWhomTheyLike
+    // Who stops following somebody still has the flag.
+    | CharmOutlivesTheLeader
+    // The spell charms, also when it cannot make them follow.
+    | CharmsWithoutALeader
+    // The effect is gone, and the flag is not.
+    | WearsOffInPart
+    // Who follows somebody else is still in a group.
+    | TakesTheGroupAlong
+    // Nobody looks whether they follow.
+    | TakesInAnybody
+    // Whoever leads a group and follows somebody still leads it, as before 0214.
+    | LeadsOn
+
+const FAULT: Fault;
+
+type Kind =
+    | Player
+    | Monster
+    // A monster that its file charms.
+    | Wild
+
+struct Followers {
+    there: Set<Body>,
+    // Those of them whom nobody plays. A player in a shape is none.
+    monsters: Set<Body>,
+    // Those who follow somebody.
+    joined: Set<Body>,
+    // The follower and the leader: master.
+    with: Set<(Body, Body)>,
+    // The first follows the second, over any number of others: what circle_follow finds.
+    under: Set<(Body, Body)>,
+    // AFF_CHARM. They carry out the orders of whom they follow.
+    charmed: Set<Body>,
+    // An effect holds them, which wears off.
+    by_magic: Set<Body>,
+    // AFF_GROUP
+    grouped: Set<Body>,
+}
+
+impl Followers {
+    action init() -> Followers {
+        Followers {
+            there: {},
+            monsters: {},
+            joined: {},
+            with: {},
+            under: {},
+            charmed: {},
+            by_magic: {},
+            grouped: {},
+        }
+    }
+
+    fn follows(self, b: Body, l: Body) -> Bool {
+        (b, l) in self.with
+    }
+
+    fn up_to(self, x: Body, b: Body) -> Bool {
+        x == b || (x, b) in self.under
+    }
+
+    fn from(self, b: Body, y: Body) -> Bool {
+        b == y || (b, y) in self.under
+    }
+
+    // The one question whose order somebody carries out.
+    fn obeys(self, b: Body, l: Body) -> Bool {
+        b in self.charmed && self.follows(b, l)
+    }
+
+    fn follows_somebody(self, b: Body) -> Bool {
+        exists l: Body {
+            self.follows(b, l)
+        }
+    }
+
+    fn is_free(self, b: Body) -> Bool {
+        !(b in self.charmed && b in self.joined)
+    }
+
+    // A monster under a charm. It stays with whom it obeys, whatever group that one is in.
+    fn is_pet(self, b: Body) -> Bool {
+        b in self.monsters && b in self.charmed && b in self.joined
+    }
+
+    // stop_follower: they follow nobody any more, and all that came with it ends.
+    fn parted(self, b: Body) -> Followers {
+        Self {
+            ..self,
+            joined: self.joined - {b},
+            with: {(x, y) for x: Body, y: Body if (x, y) in self.with && x != b},
+            under:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.under && !(self.up_to(x, b) && (b, y) in self.under)
+                },
+            charmed:
+                if FAULT == CharmOutlivesTheLeader { self.charmed } else { self.charmed - {b} },
+            by_magic: self.by_magic - {b},
+            grouped: self.grouped - {b},
+        }
+    }
+
+    // add_follower. Whoever follows somebody leads no group any more: those whom they had taken in
+    // still follow, and are in none. Only a pet of theirs stays in it.
+    fn joined_to(self, b: Body, l: Body) -> Followers {
+        Self {
+            ..self,
+            joined: self.joined | {b},
+            with: self.with | {(b, l)},
+            under:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.under || self.up_to(x, b) && self.from(l, y)
+                },
+            grouped:
+                {
+                    x for x: Body if x in self.grouped
+                    && (FAULT == TakesTheGroupAlong || x != b)
+                    && (FAULT == LeadsOn || !((x, b) in self.with) || self.is_pet(x))
+                },
+        }
+    }
+
+    fn charmed_by_magic(self, b: Body) -> Followers {
+        Self {
+            ..self,
+            charmed: self.charmed | {b},
+            by_magic: self.by_magic | {b},
+        }
+    }
+
+    action come(self, b: Body, kind: Kind) -> Followers {
+        require !(b in self.there);
+        Self {
+            ..self,
+            there: self.there | {b},
+            monsters: if kind == Player { self.monsters } else { self.monsters | {b} },
+            charmed: if kind == Wild { self.charmed | {b} } else { self.charmed },
+        }
+    }
+
+    // extract_char. All who followed them are free.
+    action go(self, b: Body) -> Followers {
+        require b in self.there;
+        let was = self;
+        Followers {
+            there: was.there - {b},
+            monsters: was.monsters - {b},
+            joined: {x for x: Body if x in was.joined && x != b && !((x, b) in was.with)},
+            with: {(x, y) for x: Body, y: Body if (x, y) in was.with && x != b && y != b},
+            under:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in was.under && !(was.up_to(x, b) && was.from(b, y))
+                },
+            charmed:
+                {
+                    x for x: Body if x in was.charmed
+                    && x != b
+                    && (FAULT == CharmOutlivesTheLeader || !((x, b) in was.with))
+                },
+            by_magic: {x for x: Body if x in was.by_magic && x != b && !((x, b) in was.with)},
+            grouped: {x for x: Body if x in was.grouped && x != b && !((x, b) in was.with)},
+        }
+    }
+
+    // do_follow, by whoever follows nobody.
+    action follow(self, b: Body, l: Body) -> Followers {
+        require b in self.there && l in self.there;
+        require !(b in self.joined);
+        require !self.up_to(l, b);
+        self.joined_to(b, l)
+    }
+
+    // do_follow, by whoever follows somebody already, also the same one.
+    action change(self, b: Body, l: Body) -> Followers {
+        require self.follows_somebody(b) && l in self.there;
+        require self.is_free(b) || FAULT == FollowsWhomTheyLike;
+        require !self.up_to(l, b);
+        let free = self.parted(b);
+        free.joined_to(b, l)
+    }
+
+    // "follow self".
+    action stop(self, b: Body) -> Followers {
+        require self.follows_somebody(b);
+        require self.is_free(b);
+        self.parted(b)
+    }
+
+    // do_lose. It asks nobody whether they are charmed.
+    action lose(self, l: Body, b: Body) -> Followers {
+        require self.follows(b, l);
+        self.parted(b)
+    }
+
+    // MakeCharmed for somebody who follows nobody.
+    action charm(self, l: Body, b: Body) -> Followers {
+        require b in self.there && l in self.there;
+        require !(b in self.joined);
+        require !self.up_to(l, b);
+        let follows = self.joined_to(b, l);
+        follows.charmed_by_magic(b)
+    }
+
+    // And for somebody who follows another, or the same.
+    action charm_away(self, l: Body, b: Body) -> Followers {
+        require self.follows_somebody(b) && l in self.there;
+        require !self.up_to(l, b);
+        let free = self.parted(b);
+        let follows = free.joined_to(b, l);
+        follows.charmed_by_magic(b)
+    }
+
+    // They cannot follow, as they lead whoever casts it, or it is themselves.
+    action charm_in_vain(self, l: Body, b: Body) -> Followers {
+        require b in self.there;
+        require self.up_to(l, b);
+        if FAULT == CharmsWithoutALeader {
+            Self {
+                ..self,
+                charmed: self.charmed | {b},
+            }
+        } else {
+            self
+        }
+    }
+
+    // affect_event
+    action wears_off(self, b: Body) -> Followers {
+        require b in self.by_magic && self.follows_somebody(b);
+        if FAULT == WearsOffInPart {
+            Self {
+                ..self,
+                by_magic: self.by_magic - {b},
+            }
+        } else {
+            self.parted(b)
+        }
+    }
+
+    // do_group, by whoever follows nobody.
+    action take_in(self, l: Body, b: Body) -> Followers {
+        require l in self.there && b in self.there;
+        require !(l in self.joined);
+        require l == b || self.follows(b, l) || FAULT == TakesInAnybody;
+        require !(b in self.grouped);
+        Self {
+            ..self,
+            grouped: self.grouped | {b},
+        }
+    }
+
+    action put_out(self, l: Body, b: Body) -> Followers {
+        require !(l in self.joined);
+        require l == b || self.follows(b, l);
+        require b in self.grouped;
+        Self {
+            ..self,
+            grouped: self.grouped - {b},
+        }
+    }
+
+    // do_order: "order b follow m". Whoever obeys is not made free by an order. No player orders
+    // another one, and whoever is under a charm orders nobody.
+    action order(self, l: Body, b: Body, m: Body) -> Followers {
+        require !(l in self.charmed);
+        require l in self.monsters || b in self.monsters;
+        require self.obeys(b, l);
+        require m in self.there;
+        self
+    }
+
+    action next(self) -> Followers {
+        any b: Body {
+            self.come(b, Player),
+            self.come(b, Monster),
+            self.come(b, Wild),
+            self.go(b),
+            self.stop(b),
+            self.wears_off(b),
+            any l: Body {
+                self.follow(b, l),
+                self.change(b, l),
+                self.lose(l, b),
+                self.charm(l, b),
+                self.charm_away(l, b),
+                self.charm_in_vain(l, b),
+                self.take_in(l, b),
+                self.put_out(l, b),
+                any m: Body {
+                    self.order(l, b, m)
+                },
+            },
+        }
+    }
+
+    // ---- What company.spock says ----
+
+    fn with_one_at_most(self) -> Bool {
+        all b: Body,
+        l: Body,
+        m: Body {
+            (b, l) in self.with && (b, m) in self.with ==> l == m
+        }
+    }
+
+    fn only_with_those_there(self) -> Bool {
+        all b: Body,
+        l: Body {
+            (b, l) in self.with ==> b in self.there && l in self.there && b in self.joined
+        }
+    }
+
+    fn no_circle(self) -> Bool {
+        all b: Body {
+            !((b, b) in self.under)
+        }
+    }
+
+    fn a_leader_is_above(self) -> Bool {
+        all b: Body,
+        l: Body {
+            (b, l) in self.with ==> (b, l) in self.under
+        }
+    }
+
+    fn above_the_above(self) -> Bool {
+        all a: Body,
+        b: Body,
+        c: Body {
+            (a, b) in self.under && (b, c) in self.under ==> (a, c) in self.under
+        }
+    }
+
+    fn above_by_the_leader(self) -> Bool {
+        all b: Body,
+        l: Body,
+        y: Body {
+            (b, l) in self.with && (b, y) in self.under ==> l == y || (l, y) in self.under
+        }
+    }
+
+    fn one_way_up(self) -> Bool {
+        all x: Body,
+        y: Body,
+        z: Body {
+            (x, y) in self.under
+            && (x, z) in self.under
+            ==> y == z || (y, z) in self.under || (z, y) in self.under
+        }
+    }
+
+    fn above_is_there(self) -> Bool {
+        all b: Body,
+        y: Body {
+            (b, y) in self.under ==> b in self.joined && y in self.there
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn only_those_there(self) -> Bool {
+        all b: Body {
+            b in self.monsters
+            || b in self.joined
+            || b in self.charmed
+            || b in self.by_magic
+            || b in self.grouped
+            ==> b in self.there
+        }
+    }
+
+    fn an_effect_charms(self) -> Bool {
+        all b: Body {
+            b in self.by_magic ==> b in self.charmed && b in self.joined
+        }
+    }
+
+    // A group is a leader and followers of theirs. Whoever has taken themselves in follows nobody.
+    fn joined_has_a_leader(self) -> Bool {
+        all b: Body {
+            b in self.joined ==> self.follows_somebody(b)
+        }
+    }
+
+    // Whoever is charmed and follows nobody came so: nobody becomes charmed without a leader, and
+    // nobody is still charmed when the leader is gone.
+    fn nobody_ends_up_so(self, next: Followers) -> Bool {
+        all b: Body {
+            b in self.there
+            && b in next.there
+            && b in next.charmed
+            && !(b in next.joined)
+            ==> b in self.charmed && !(b in self.joined)
+        }
+    }
+
+    // The charm ends with the leader, and so does the place in the group: whoever stops following
+    // somebody has neither, unless another one has charmed them in the same moment.
+    fn it_ends_with_the_leader(self, next: Followers) -> Bool {
+        all b: Body,
+        l: Body {
+            self.follows(b, l)
+            && !next.follows(b, l)
+            ==> !(b in next.grouped)
+            && (b in next.charmed ==> b in next.by_magic && b in next.joined)
+        }
+    }
+
+    // Whom an effect held and holds no longer is free.
+    fn an_end_frees(self, next: Followers) -> Bool {
+        all b: Body {
+            b in self.by_magic
+            && !(b in next.by_magic)
+            ==> !(b in next.charmed) && !(b in next.joined)
+        }
+    }
+
+    // Nobody who obeys chooses another leader.
+    fn who_obeys_stays(self, next: Followers) -> Bool {
+        all b: Body,
+        l: Body,
+        m: Body {
+            self.obeys(b, l) && next.follows(b, m) && m != l ==> b in next.by_magic
+        }
+    }
+
+    // Whoever begins to follow somebody is in no group until they are taken in.
+    fn taken_in_anew(self, next: Followers) -> Bool {
+        all b: Body {
+            b in self.there && !(b in self.joined) && b in next.joined ==> !(b in next.grouped)
+        }
+    }
+
+    // Whoever is taken in follows somebody who follows nobody, or is that one.
+    fn taken_in_by_a_leader(self, next: Followers) -> Bool {
+        all b: Body {
+            b in next.grouped
+            && !(b in self.grouped)
+            && b in self.joined
+            ==> (
+                exists l: Body {
+                    self.follows(b, l) && !(l in self.joined)
+                }
+            )
+        }
+    }
+
+    // The one question who is in the group of whom: World::group_of. It has the leader of x, or x if
+    // they follow nobody, and all who follow that one, as far as they are members.
+    fn in_group_of(self, x: Body, y: Body) -> Bool {
+        x in self.grouped
+        && y in self.grouped
+        && (
+            x == y || self.follows(x, y) || !(x in self.joined) && self.follows(y, x)
+            || (
+                exists l: Body {
+                    self.follows(x, l) && self.follows(y, l)
+                }
+            )
+        )
+    }
+
+    // Being in one group is the same from both sides. A pet is left out here and below: what it
+    // earns goes to whom it obeys, and that one's group, and it earns nothing itself.
+    fn both_say_the_same(self) -> Bool {
+        all x: Body,
+        y: Body {
+            !self.is_pet(x) && !self.is_pet(y) && self.in_group_of(x, y) ==> self.in_group_of(y, x)
+        }
+    }
+
+    // And whoever is with one of a group is with all of it.
+    fn a_group_is_one(self) -> Bool {
+        all x: Body,
+        y: Body,
+        z: Body {
+            !self.is_pet(x)
+            && !self.is_pet(y)
+            && !self.is_pet(z)
+            && self.in_group_of(x, y)
+            && self.in_group_of(y, z)
+            ==> self.in_group_of(x, z)
+        }
+    }
+
+    // Whom a member follows, follows nobody.
+    fn a_group_has_a_head(self) -> Bool {
+        all b: Body,
+        l: Body {
+            b in self.grouped && !self.is_pet(b) && self.follows(b, l) ==> !(l in self.joined)
+        }
+    }
+}
+
+// Any number of characters.
+model any_followers {
+    const FAULT = NoFault;
+    init = Followers::init;
+    next = Followers::next;
+    inductive = [
+        Followers::with_one_at_most,
+        Followers::only_with_those_there,
+        Followers::no_circle,
+        Followers::a_leader_is_above,
+        Followers::above_the_above,
+        Followers::above_by_the_leader,
+        Followers::one_way_up,
+        Followers::above_is_there,
+        Followers::only_those_there,
+        Followers::an_effect_charms,
+        Followers::a_group_has_a_head,
+    ];
+    invariants = [
+        Followers::both_say_the_same,
+        Followers::a_group_is_one,
+    ];
+    step_properties = [
+        Followers::nobody_ends_up_so,
+        Followers::it_ends_with_the_leader,
+        Followers::an_end_frees,
+        Followers::who_obeys_stays,
+        Followers::taken_in_anew,
+        Followers::taken_in_by_a_leader,
+    ];
+    deadlock = false;
+}
+
+model followers {
+    ..any_followers;
+    type Body = {ann, ben, cat, dog};
+    symmetry = [Body];
+    inductive = [];
+    invariants = [
+        Followers::only_those_there,
+        Followers::an_effect_charms,
+        Followers::joined_has_a_leader,
+        Followers::both_say_the_same,
+        Followers::a_group_is_one,
+    ];
+}
+
+// Both servers, step by step.
+model followers_named {
+    ..followers;
+    symmetry = [];
+    type Body = {ann, ben, cat};
+}
+
+test followers_cpp {
+    model = followers_named;
+    mode = drive;
+    runtime = exec;
+    entry = "followers-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 4;
+}
+
+test followers_rust {
+    ..followers_cpp;
+    args = ["--rust"];
+}
+
+// The Rust one, in which a leader who follows somebody leads on.
+test followers_lead_on {
+    ..followers_cpp;
+    args = ["--leads-on"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+model bug_follows_whom_they_like {
+    ..followers;
+    type Body = {ann, ben, cat};
+    const FAULT = FollowsWhomTheyLike;
+    invariants = [];
+    step_properties = [Followers::who_obeys_stays];
+    expect = step_property(Followers::who_obeys_stays);
+}
+
+model bug_charm_outlives_the_leader {
+    ..followers;
+    type Body = {ann, ben};
+    const FAULT = CharmOutlivesTheLeader;
+    invariants = [];
+    step_properties = [Followers::nobody_ends_up_so];
+    expect = step_property(Followers::nobody_ends_up_so);
+}
+
+model bug_charms_without_a_leader {
+    ..followers;
+    type Body = {ann, ben};
+    const FAULT = CharmsWithoutALeader;
+    invariants = [];
+    step_properties = [Followers::nobody_ends_up_so];
+    expect = step_property(Followers::nobody_ends_up_so);
+}
+
+model bug_wears_off_in_part {
+    ..followers;
+    type Body = {ann, ben};
+    const FAULT = WearsOffInPart;
+    invariants = [];
+    step_properties = [Followers::an_end_frees];
+    expect = step_property(Followers::an_end_frees);
+}
+
+model bug_takes_the_group_along {
+    ..followers;
+    type Body = {ann, ben};
+    const FAULT = TakesTheGroupAlong;
+    invariants = [];
+    step_properties = [Followers::taken_in_anew];
+    expect = step_property(Followers::taken_in_anew);
+}
+
+model bug_takes_in_anybody {
+    ..followers;
+    type Body = {ann, ben, cat};
+    const FAULT = TakesInAnybody;
+    invariants = [];
+    step_properties = [Followers::taken_in_by_a_leader];
+    expect = step_property(Followers::taken_in_by_a_leader);
+}
+
+// Ann and Ben are a group, and Ben leads. Then Ben follows Cat, who takes Ben in. For Ann, Ben is in
+// her group, and for Ben, she is not in his: he has a part of what she earns, and she has nothing of
+// what he earns.
+model original_leads_on {
+    ..followers;
+    type Body = {ann, ben, cat};
+    const FAULT = LeadsOn;
+    invariants = [Followers::both_say_the_same];
+    step_properties = [];
+    expect = invariant(Followers::both_say_the_same);
+}
