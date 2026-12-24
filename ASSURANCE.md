@@ -184,6 +184,14 @@ first and flushes nothing, on purpose ([compat/README.md](compat/README.md#known
 Rust and `tw` keep both. [spec/README.md](spec/README.md) lists everybody who writes a character's
 file.
 
+So this is L5 for a player only when the Rust server is the one that saves. Until then a loss of power
+can take more than their last minutes: the rename has taken away the old save, and if the system had not
+written the new one yet, NAME is empty or cut off. There is no NAME.tmp any more that `tw` could take.
+It mends a save that ends within the items or the aliases, and no other; a god may have the copy in
+`gods.d`, which is not flushed either. ext4 writes the bytes before it replaces a file like this, unless
+it is told not to (`noauto_da_alloc`), and then NAME is the old save or the new one. That is no help for
+the first save of a character, another file system need not do it, and nothing here tests it.
+
 A flush can take a tenth of a second, and the game must not stand still for it. So a thread will
 write the saves when the Rust parts become one server (#23). It gets a whole `Writable`, never a
 player who goes on changing, and may promise this and no more:
