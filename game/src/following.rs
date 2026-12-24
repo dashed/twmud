@@ -1,9 +1,18 @@
 //! What people read when somebody goes with somebody else, or no longer does. Who follows whom is
 //! the world's: [`World::follow`](crate::world::live::World::follow).
 
+use crate::effects::change::Change;
+use crate::effects::lasting::{Effect, Lasts};
+use crate::skills::Skill;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::flags::AffectFlags;
-use crate::world::live::CharacterId;
+use crate::world::live::{CannotFollow, CharacterId, Charm, World};
+
+mod commands;
+mod orders;
+
+pub use commands::{follow, group, lose};
+pub use orders::{Obeying, order};
 
 /// They go their own way from now on: `stop_follower` in spell_parser.c. Nothing happens if they
 /// do already.
@@ -25,4 +34,122 @@ pub fn stop(game: &mut impl Stage, who: CharacterId) {
         }
     }
     game.world_mut().stop_following(who);
+}
+
+/// How somebody begins to follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Manner {
+    Openly,
+    /// Only they read of it: `shadow`.
+    Shadowing,
+}
+
+/// They follow this leader from now on, and nobody else, and are in no group: `add_follower` in
+/// spell_parser.c. If that cannot be, nobody reads anything, and all stays as it was.
+pub fn begin(
+    game: &mut impl Stage,
+    who: CharacterId,
+    leader: CharacterId,
+    manner: Manner,
+) -> Result<(), CannotFollow> {
+    game.world().may_follow(who, leader)?;
+    stop(game, who);
+    lead_nobody(game, who);
+    game.world_mut().follow(who, leader)?;
+    tell_of(game, who, leader, manner);
+    Ok(())
+}
+
+/// They follow this leader from now on and do what that one says, as after a spell or a skill. If
+/// that cannot be, nobody reads anything, and all stays as it was.
+pub fn charm(
+    game: &mut impl Stage,
+    who: CharacterId,
+    leader: CharacterId,
+    charm: Charm,
+) -> Result<(), CannotFollow> {
+    game.world().may_follow(who, leader)?;
+    stop(game, who);
+    lead_nobody(game, who);
+    let world = game.world_mut();
+    world.charm(who, leader, charm)?;
+    world.becomes_tame(who);
+    tell_of(game, who, leader, Manner::Openly);
+    Ok(())
+}
+
+/// Whoever follows somebody leads no group, and those who were in theirs read that it is over.
+fn lead_nobody(game: &mut impl Stage, who: CharacterId) {
+    for companion in game.world().companions(who) {
+        leave_group(game, companion, who);
+    }
+}
+
+/// They are no longer in the group of this leader, and follow whom they followed: `leave_group` in
+/// spell_parser.c.
+fn leave_group(game: &mut impl Stage, who: CharacterId, leader: CharacterId) {
+    let say = |text: &'static str, actor, other| Act::new(text, actor).towards(other);
+    let all = "$n has been kicked out of $N's group!";
+    game.act(&say(all, who, leader), To::Room);
+    let text = "You are no longer a member of $N's group!";
+    game.act(&say(text, who, leader), To::Actor);
+    let text = "$N is no longer in your group!";
+    game.act(&say(text, leader, who), To::Actor);
+    game.world_mut().put_out(who);
+}
+
+fn tell_of(game: &mut impl Stage, who: CharacterId, leader: CharacterId, manner: Manner) {
+    let say = |text: &'static str| Act::new(text, who).towards(leader);
+    match manner {
+        Manner::Shadowing => game.act(&say("You start shadowing $N."), To::Actor),
+        Manner::Openly => {
+            game.act(&say("You now follow $N."), To::Actor);
+            if !game.rank(who).stealthy {
+                game.act(&say("$n starts following you.").hidden(), To::Other);
+                game.act(&say("$n now follows $N.").hidden(), To::Room);
+            }
+        }
+    }
+}
+
+/// They follow nobody any more, and nobody follows them: `die_follower`. This comes before somebody
+/// leaves the world, whose followers would else be free without a word.
+pub fn part(game: &mut impl Stage, who: CharacterId) {
+    stop(game, who);
+    let followers: Vec<_> = game.world().followers(who).collect();
+    for follower in followers {
+        stop(game, follower);
+    }
+}
+
+/// `APPLY_NONE` in structs.h.
+const NOTHING: i8 = 0;
+
+/// How a spell or a skill holds somebody whom it has charmed: for as long as the leader has the mana
+/// that it costs each hour, and is near: `MakeCharmed` in magic.c. `bonus` is what helps the other one
+/// to shake it off.
+pub fn by_magic(
+    world: &World,
+    who: CharacterId,
+    leader: CharacterId,
+    with: Skill,
+    bonus: i32,
+) -> Option<Charm> {
+    let level = |who| Some(i32::from(world.character(who)?.life().level()));
+    let mind = i32::from(world.abilities_of(who)?.intelligence());
+    Some(Charm::While(Effect {
+        of: with.number() as i16,
+        left: ((level(leader)? - mind) / 2).max(2) as i16,
+        change: Change {
+            on: NOTHING,
+            by: 0,
+            flags: 0,
+        },
+        lasts: Lasts::Mana {
+            cost: (level(who)? + 2) / 3,
+            form: false,
+        },
+        bonus,
+        caster: Some(leader),
+    }))
 }

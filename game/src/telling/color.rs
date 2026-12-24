@@ -3,6 +3,8 @@
 use super::sign::{Sign, sign};
 
 pub(crate) const NORMAL: &str = "\x1b[0m";
+pub(crate) const RED: &str = "\x1b[31m";
+pub(crate) const GREEN: &str = "\x1b[32m";
 
 /// The text as a client gets it. `$C` and a letter is a color, and `$c` and a letter one behind
 /// the text; both are left out for whoever sees none, and a letter that is no color always. `$$`
@@ -37,9 +39,9 @@ fn code(plane: u8, letter: u8) -> Option<&'static str> {
     Some(match (plane, letter) {
         (b'C', b'K' | b'k') => "\x1b[30m",
         (b'C', b'R') => "\x1b[31;1m",
-        (b'C', b'r') => "\x1b[31m",
+        (b'C', b'r') => RED,
         (b'C', b'G') => "\x1b[32;1m",
-        (b'C', b'g') => "\x1b[32m",
+        (b'C', b'g') => GREEN,
         (b'C', b'Y') => "\x1b[33;1m",
         (b'C', b'y') => "\x1b[33m",
         (b'C', b'B') => "\x1b[34;1m",

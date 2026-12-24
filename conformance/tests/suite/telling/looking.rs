@@ -802,7 +802,7 @@ fn some_sight(g: &mut Source) -> Scene {
         },
         connections,
         writing,
-        watching: Vec::new(),
+        ..Scene::default()
     }
 }
 

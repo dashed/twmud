@@ -15,6 +15,7 @@ pub mod evidence;
 pub mod fights;
 pub mod fileops;
 pub mod find;
+pub mod following;
 pub mod inventory;
 pub mod land;
 pub mod life;

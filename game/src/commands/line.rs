@@ -58,6 +58,15 @@ pub fn first_that_counts(argument: &[u8]) -> (Vec<u8>, &[u8]) {
     }
 }
 
+/// The first word of an argument as it was typed, and what follows it from its first word on:
+/// `half_chop` in util_str.c.
+pub(crate) fn halves(argument: &[u8]) -> (&[u8], &[u8]) {
+    let argument = without_space(argument);
+    let end = argument.iter().position(|b| is_space(*b));
+    let (word, rest) = argument.split_at(end.unwrap_or(argument.len()));
+    (word, without_space(rest))
+}
+
 /// A word that a player has given a line to stand for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alias {

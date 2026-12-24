@@ -17,6 +17,14 @@
  *                                ("walk", with their mount if they have one), do_goto ("goto") or
  *                                RawSummon ("summon"), by the last character, who has to be there
  *   magic                        [the AFF_* of everybody], [the five effects of every item]
+ *   follow C LEADER              C follows LEADER, and nobody is told
+ *   charm C LEADER               C obeys LEADER from now on, if they can follow: the end of spell_charm
+ *   wears_off C                  the effect that charms C is over: affect_event
+ *   gone C                       C leaves the world: extract_char. Nothing can be asked of them again
+ *   company                      for everybody whom they follow, who follows them from the head of the
+ *                                list, who told them something last, and what charms them: the skill,
+ *                                the hours, the mana, the bonus and who did it. Then their ACT_*
+ *   held                         how many bytes of memory are in use
  *   seed N                       srandom()
  *   do COMMAND C TEXT            C types a command, by its whole name, and TEXT after it. Nobody
  *                                hears the line first, and who may use the command is not looked at
@@ -28,7 +36,8 @@
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
  *
- * "seed" and those that make the land answer "done". All others answer with a line of JSON:
+ * "follow", "seed" and those that make the land answer "done". All others answer with a line of
+ * JSON:
  * what everybody read and what else happened, in order, or the text. Of what happens when somebody
  * comes, only what is told of magic that fades. A monster of kind 1 has a program that notices what
  * is done. */
@@ -39,11 +48,17 @@
 
 #include "act.h"
 #include "constants.h"
+#include "events.h"
 #include "magicutils.h"
 #include "proto.h"
+#include "race.h"
+#include "spell_util.h"
 #include "land.h"
+#include <malloc.h>
 
 int RawMove(struct char_data *ch, int dir);
+int affect_event(struct affected_type *aff, int now);
+void fix_mob_bits(struct char_data *mob);
 
 enum { MOST_EVENTS = 8192 };
 
@@ -162,9 +177,12 @@ static void find_who_reads(void)
 {
     for (int c = 0; c < connections; c++) {
         struct txt_q *queue = &connection[c]->output;
-        for (struct txt_block *block = queue->head; block; block = block->next)
+        for (struct txt_block *block = queue->head, *next; block; block = next) {
             for (int i = 0; i < events; i++)
                 if (happened[i].text == block->text) happened[i].who = connection[c]->character;
+            next = block->next;
+            free(block);
+        }
         queue->head = queue->tail = 0;
     }
 }
@@ -412,7 +430,8 @@ static void come(void)
 static void magic(void)
 {
     printf("[[");
-    for (int c = 0; c < characters; c++) printf(c ? ",%lu" : "%lu", AFF_FLAGS(who[c]));
+    for (int c = 0; c < characters; c++)
+        printf(c ? ",%lu" : "%lu", who[c] ? AFF_FLAGS(who[c]) : 0);
     printf("],[");
     for (int i = 0; i < items; i++) {
         printf(i ? ",[" : "[");
@@ -454,11 +473,95 @@ static void read_texts(void)
     puts("done");
 }
 
+static void follow(void)
+{
+    struct char_data *ch = who[number()], *leader = who[number()];
+    struct follow_type *k;
+    CREATE(k, struct follow_type, 1);
+    k->follower = ch;
+    k->next = leader->followers;
+    leader->followers = k;
+    ch->master = leader;
+}
+
+static void charm(void)
+{
+    struct char_data *ch = who[number()], *leader = who[number()];
+    if (!circle_follow(ch, leader)) {
+        if (!IS_PC(ch)) fix_mob_bits(ch);
+        if (ch->master) stop_follower(ch);
+        add_follower(ch, leader, 0);
+        MakeCharmed(leader, ch, GetMaxLevel(leader), SPELL_CHARM, 0);
+    }
+    tell_events();
+}
+
+static void wears_off(void)
+{
+    struct affected_type *af = who[number()]->affected;
+    while (af && !IS_SET(af->bitvector, AFF_CHARM)) af = af->next;
+    if (!af) give_up("nothing charms them");
+    event_cancel(&af->timer, 0);
+    /* Without a caster it is over at once. */
+    af->caster = 0;
+    affect_event(af, 0);
+    tell_events();
+}
+
+static void gone(void)
+{
+    long n = number();
+    /* extract_char does this first, too, and it is all that they read of it. */
+    die_follower(who[n]);
+    find_who_reads();
+    for (int c = 0; c < connections; c++) {
+        if (connection[c]->character != who[n]) continue;
+        connection[c]->character = 0;
+        connection[c]->connected = CON_NME;
+        who[n]->desc = 0;
+    }
+    extract_char(who[n]);
+    tell_events();
+    who[n] = 0;
+}
+
+static void company(void)
+{
+    printf("[");
+    for (int c = 0; c < characters; c++) {
+        if (!who[c]) {
+            printf(c ? ",null" : "null");
+            continue;
+        }
+        printf(c ? ",[%d,[" : "[%d,[", character(who[c]->master));
+        for (struct follow_type *k = who[c]->followers; k; k = k->next)
+            printf(k == who[c]->followers ? "%d" : ",%d", character(k->follower));
+        printf("],");
+        if (who[c]->reply) put_text(who[c]->reply);
+        else printf("null");
+        printf(",[");
+        const char *before = "";
+        for (struct affected_type *af = who[c]->affected; af; af = af->next) {
+            if (!IS_SET(af->bitvector, AFF_CHARM)) continue;
+            printf("%s[%d,%d,%d,%d,%d]", before, af->type, af->duration, af->mana_cost,
+                   af->save_bonus, character(af->caster));
+            before = ",";
+        }
+        printf("],%lu]", (unsigned long)who[c]->specials.mob_act);
+    }
+    printf("]\n");
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "act")) do_act();
     else if (!strcmp(kind, "come")) come();
     else if (!strcmp(kind, "magic")) magic();
+    else if (!strcmp(kind, "company")) company();
+    else if (!strcmp(kind, "charm")) charm();
+    else if (!strcmp(kind, "wears_off")) wears_off();
+    else if (!strcmp(kind, "gone")) gone();
+    else if (!strcmp(kind, "held")) printf("%zu\n", mallinfo2().uordblks);
     else if (!strcmp(kind, "send")) do_send();
     else if (!strcmp(kind, "colored")) do_colored();
     else if (!strcmp(kind, "do")) do_command();
@@ -485,6 +588,9 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "connect")) {
         connect();
         puts("done");
+    } else if (!strcmp(kind, "follow")) {
+        follow();
+        puts("done");
     }
     else return false;
     return true;
@@ -495,5 +601,7 @@ int main(void)
     assign_command_pointers();
     assign_spell_pointers();
     land_forget = forget;
+    event_init();
+    assign_max_race_attributes();
     return land_serve(obey);
 }

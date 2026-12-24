@@ -5,14 +5,59 @@
 
 use crate::pulse::Heart;
 use crate::random::Random;
+use crate::sight::{View, is_immortal};
 use crate::world::code::ItemKind;
-use crate::world::flags::{AffectFlags, MonsterFlags};
+use crate::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
 use crate::world::live::{Character, CharacterId, Item, ItemId, Kind, RoomId, World};
 use crate::world::number::Direction;
 use rules::position::Position;
 
 /// A monster is due every so many pulses: `PULSE_SOUND`.
 const MONSTER: i32 = 15;
+
+/// Why somebody cannot make a sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Silence {
+    /// They are under a spell.
+    Theirs,
+    /// Of the room, for all but gods.
+    Around,
+}
+
+impl Silence {
+    pub fn text(self) -> &'static str {
+        match self {
+            Silence::Theirs => "You are silenced, you can't make a sound!\n\r",
+            Silence::Around => "You are in a silence zone, you can't make a sound!\n\r",
+        }
+    }
+}
+
+/// What keeps somebody from making a sound now, if anything does: `apply_soundproof` in utility.c.
+pub fn silence(view: &impl View, who: CharacterId) -> Option<Silence> {
+    let world = view.world();
+    let is = world.character(who)?;
+    if is_silenced(world, who) {
+        return Some(Silence::Theirs);
+    }
+    let heard = is_immortal(is, &view.rank(who)) || !is_in_silence(world, who);
+    (!heard).then_some(Silence::Around)
+}
+
+/// Whether nothing that others say reaches somebody now, gods or not: `check_soundproof`.
+pub fn is_deaf(world: &World, who: CharacterId) -> bool {
+    is_silenced(world, who) || is_in_silence(world, who)
+}
+
+fn is_silenced(world: &World, who: CharacterId) -> bool {
+    let flags = world.flags_of(who).unwrap_or_default();
+    flags.affected.has(AffectFlags::SILENCE)
+}
+
+fn is_in_silence(world: &World, who: CharacterId) -> bool {
+    let room = world.room_of(who).and_then(|room| world.room(room));
+    room.is_some_and(|room| room.flags.has(RoomFlags::SILENCE))
+}
 
 /// What makes a sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
