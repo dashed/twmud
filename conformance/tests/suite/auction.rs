@@ -156,7 +156,8 @@ fn who_trades_as_an_orc_and_dies_gets_their_due() {
     }
     the_clock_brings(&mut house.god, "Auction Concluded.");
     let ends = house.close(&[SELLER, BUYER]);
-    assert_eq!(ends, [(600, 0), (0, 1)], "gold and items");
+    // What the buyer had left when they died is in their bank, as for whoever dies in their own body.
+    assert_eq!(ends, [(600, 0), (400, 1)], "gold and items");
     world.delete();
 }
 
