@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use rules::position::Position;
 
-use crate::class::Levels;
+use crate::class::{Class, Levels};
 use crate::effects::change::Change;
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::{Effects, Kept, race};
@@ -120,8 +120,9 @@ pub fn enter(
 fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
     let c = &save.character;
     let mut player = player(save);
+    let levels = Levels(std::array::from_fn(|class| c.levels.now[class]));
     if !player.is_god() {
-        limit_skills(&mut player.learned, adjusted);
+        limit_skills(&mut player.learned, &levels, adjusted);
     }
     let over = c.effects.0.iter().filter(|effect| effect.duration == 0);
     adjusted.extend(over.map(|effect| Adjustment::EffectOver {
@@ -144,7 +145,11 @@ fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (
         adjusted.push(Adjustment::GodFlags);
     }
     if player.learned.hit_point_rule == 0 {
-        player.learned.hit_point_rule = if player.level() < 28 { 1 } else { 2 };
+        player.learned.hit_point_rule = if levels.learner().highest() < 28 {
+            1
+        } else {
+            2
+        };
         adjusted.push(Adjustment::HitPointRule);
     }
 
@@ -178,7 +183,6 @@ fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (
         thirst,
     } = c.conditions;
     let standing = Coded::from_number(Position::Standing.number());
-    let levels = Levels(std::array::from_fn(|class| c.levels.now[class]));
     let newcomer = Newcomer {
         about: About {
             name: text(&c.names.name),
@@ -225,7 +229,8 @@ fn player(save: &Save) -> Player {
         },
         learned: Learned {
             classes: c.classes,
-            levels: c.levels.clone(),
+            highest: c.levels.highest,
+            of_no_class: std::array::from_fn(|n| c.levels.now[Class::ALL.len() + n]),
             skills: c.skills.clone(),
             practices: c.practices,
             tongues: c.tongues,
@@ -310,10 +315,10 @@ fn kept(effect: &Effect) -> Kept {
 }
 
 /// The end of `getskills` in db.player.c.
-fn limit_skills(learned: &mut Learned, adjusted: &mut Vec<Adjustment>) {
+fn limit_skills(learned: &mut Learned, levels: &Levels, adjusted: &mut Vec<Adjustment>) {
     let is_free = learned.classes & ANY_SKILL != 0;
-    let (now, highest) = (&learned.levels.now, &learned.levels.highest);
-    let levels = Levels(std::array::from_fn(|class| now[class].max(highest[class])));
+    let highest = |class: usize| levels.0[class].max(learned.highest[class]);
+    let levels = Levels(std::array::from_fn(highest));
     let limited = |number| {
         let skill = learned.skills.get(number);
         let was = skill.learned;

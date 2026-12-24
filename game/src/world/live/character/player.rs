@@ -4,7 +4,7 @@
 use super::super::{CharacterId, World};
 use super::Who;
 use crate::class::Class;
-use crate::save::record::{Death, God, GuildPapers, Kills, Levels, Poofs, Tongues, Youth};
+use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth};
 use crate::save::{Aliases, LongText, Private, ShortText, Skills};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -48,7 +48,11 @@ pub struct Account {
 pub struct Learned {
     /// A bit for each class.
     pub classes: u16,
-    pub levels: Levels,
+    /// The highest level that they ever had in each. What they have now is in
+    /// [`Life`](super::Life).
+    pub highest: [u8; 16],
+    /// What a save has as levels of the five classes that there are not.
+    pub of_no_class: [u8; 16 - Class::ALL.len()],
     pub skills: Skills,
     /// How often they can still practice.
     pub practices: i8,
@@ -111,9 +115,6 @@ pub struct Rank {
     pub poofs: Poofs,
 }
 
-/// How many classes there are, of the 16 that a save has room for.
-pub const CLASSES: usize = Class::ALL.len();
-
 impl World {
     /// The server does two things with somebody whom it saves. The time that they have played is
     /// counted from `now` on, in seconds since 1970. And a flag that something of theirs gives,
@@ -138,11 +139,5 @@ impl World {
 impl Player {
     pub fn is_god(&self) -> bool {
         self.rank.trust != 0
-    }
-
-    /// The highest level in any class.
-    pub fn level(&self) -> u8 {
-        let levels = &self.learned.levels.now[..CLASSES];
-        levels.iter().copied().max().unwrap_or(0)
     }
 }

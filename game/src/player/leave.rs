@@ -1,9 +1,10 @@
 //! From the world into a save: `SaveChar` in recept.c and `write_player` in db.player.c.
 
+use crate::class::Class;
 use crate::effects::Kept;
 use crate::save::record::Times;
 use crate::save::record::{
-    Abilities, Body, Character as Written, Conditions, Guild, Names, Points,
+    Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
 use crate::save::{Effect, Effects, Holder, Items, LongText, NotAdded, Save, Writable};
 use crate::slot::Slot;
@@ -174,7 +175,13 @@ fn numbers(character: &Character, player: &Player, names: Names, room: i32) -> W
             sex: own.sex,
         },
         classes: learned.classes,
-        levels: learned.levels.clone(),
+        levels: Levels {
+            now: std::array::from_fn(|n| match n.checked_sub(Class::ALL.len()) {
+                None => life.levels().0[n],
+                Some(n) => learned.of_no_class[n],
+            }),
+            highest: learned.highest,
+        },
         race: character.traits().race,
         abilities: Abilities {
             strength: own.strength.points,
