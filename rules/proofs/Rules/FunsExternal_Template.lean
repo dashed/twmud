@@ -33,7 +33,7 @@ axiom core.fmt.Formatter.debug_c_like_enum_write_str
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- [core::fmt::{impl core::fmt::Debug for (U, T)}::fmt]:
-; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3124:0-3124:46
+
     Name pattern: [core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt"]
@@ -44,7 +44,7 @@ axiom Pair.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- [core::hash::impls::{impl core::hash::Hash for u64}::hash]:
-; this code is generated from a macro invocation at: '/rustc/library/core/src/hash/mod.rs', lines 831:4-844:5
+
     Name pattern: [core::hash::impls::{core::hash::Hash<u64>}::hash]
     Visibility: public -/
 @[rust_fun "core::hash::impls::{core::hash::Hash<u64>}::hash"]

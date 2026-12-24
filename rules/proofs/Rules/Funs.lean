@@ -26,7 +26,7 @@ noncomputable section
 namespace rules
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for (U, T)}]
-; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3124:0-3124:46
+
     Name pattern: [core::fmt::Debug<(@U, @T)>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<(@U, @T)>"]
 def Pair.Insts.CoreFmtDebug {U : Type _} {T : Type _} (DebugInst :
@@ -1033,7 +1033,7 @@ def effects.change.Flags.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}::fmt]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.Insts.CoreFmtDebug.fmt
   (self : flags.Immunities) (f : core.fmt.Formatter) :
@@ -1043,7 +1043,7 @@ def flags.Immunities.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_field1_finish f (toStr "Immunities") dyn
 
 /-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.Immunities.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunities := {
   fmt := flags.Immunities.Insts.CoreFmtDebug.fmt
@@ -1072,7 +1072,7 @@ def flags.Immunity.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunity := {
 }
 
 /-- [rules::flags::{impl core::fmt::Debug for rules::flags::MoreAffectFlags}::fmt]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.Insts.CoreFmtDebug.fmt
   (self : flags.MoreAffectFlags) (f : core.fmt.Formatter) :
@@ -1082,7 +1082,7 @@ def flags.MoreAffectFlags.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_field1_finish f (toStr "MoreAffectFlags") dyn
 
 /-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::MoreAffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.MoreAffectFlags.Insts.CoreFmtDebug : core.fmt.Debug
   flags.MoreAffectFlags := {
@@ -1090,7 +1090,7 @@ def flags.MoreAffectFlags.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [rules::flags::{impl core::fmt::Debug for rules::flags::AffectFlags}::fmt]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.Insts.CoreFmtDebug.fmt
   (self : flags.AffectFlags) (f : core.fmt.Formatter) :
@@ -1100,7 +1100,7 @@ def flags.AffectFlags.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_field1_finish f (toStr "AffectFlags") dyn
 
 /-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::AffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.AffectFlags.Insts.CoreFmtDebug : core.fmt.Debug flags.AffectFlags
   := {
@@ -1131,7 +1131,7 @@ def effects.change.Flags.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [rules::flags::{impl core::default::Default for rules::flags::Immunities}::default]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.Insts.CoreDefaultDefault.default
   : Result flags.Immunities := do
@@ -1146,14 +1146,14 @@ def flags.Immunity.Insts.CoreDefaultDefault.default
   ok { resistant := i, immune := i, susceptible := i }
 
 /-- [rules::flags::{impl core::default::Default for rules::flags::MoreAffectFlags}::default]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.Insts.CoreDefaultDefault.default
   : Result flags.MoreAffectFlags := do
   ok (core.default.DefaultU64.default)
 
 /-- [rules::flags::{impl core::default::Default for rules::flags::AffectFlags}::default]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.Insts.CoreDefaultDefault.default
   : Result flags.AffectFlags := do
@@ -1178,7 +1178,7 @@ def effects.change.Flags.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunities> for rules::flags::Immunities}::eq]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.Insts.CoreCmpPartialEqImmunities.eq
   (self : flags.Immunities) (other : flags.Immunities) : Result Bool := do
@@ -1205,7 +1205,7 @@ def flags.Immunity.Insts.CoreCmpPartialEqImmunity.eq
   else ok false
 
 /-- [rules::flags::{impl core::cmp::PartialEq<rules::flags::MoreAffectFlags> for rules::flags::MoreAffectFlags}::eq]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags.eq
   (self : flags.MoreAffectFlags) (other : flags.MoreAffectFlags) :
@@ -1214,7 +1214,7 @@ def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags.eq
   ok (self = other)
 
 /-- [rules::flags::{impl core::cmp::PartialEq<rules::flags::AffectFlags> for rules::flags::AffectFlags}::eq]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags.eq
   (self : flags.AffectFlags) (other : flags.AffectFlags) : Result Bool := do
@@ -2383,7 +2383,7 @@ def effects.lasting.Passed.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Passed
 }
 
 /-- [rules::flags::{rules::flags::AffectFlags}::has]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.has
   (self : flags.AffectFlags) (others : flags.AffectFlags) : Result Bool := do
@@ -2391,7 +2391,7 @@ def flags.AffectFlags.has
   ok (i != 0#u64)
 
 /-- [rules::flags::{rules::flags::AffectFlags}::CHARM]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.CHARM : Result flags.AffectFlags := do
@@ -3485,7 +3485,7 @@ def effects.Effects.end_all
     }
 
 /-- [rules::flags::{rules::flags::AffectFlags}::GROUP]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.GROUP : Result flags.AffectFlags := do
@@ -3741,7 +3741,7 @@ def effects.Effects.passes
         }, { self with list := v })
 
 /-- [rules::flags::{rules::flags::AffectFlags}::PARALYSIS]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.PARALYSIS : Result flags.AffectFlags := do
@@ -5036,14 +5036,14 @@ def experience.alone (worth : Std.I64) : Result Std.I32 := do
   experience.whole worth1
 
 /-- [rules::flags::{impl core::clone::Clone for rules::flags::AffectFlags}::clone]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.Insts.CoreCloneClone.clone
   (self : flags.AffectFlags) : Result flags.AffectFlags := do
   ok self
 
 /-- Trait implementation: [rules::flags::{impl core::clone::Clone for rules::flags::AffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.AffectFlags.Insts.CoreCloneClone : core.clone.Clone flags.AffectFlags
   := {
@@ -5051,14 +5051,14 @@ def flags.AffectFlags.Insts.CoreCloneClone : core.clone.Clone flags.AffectFlags
 }
 
 /-- [rules::flags::{impl core::clone::Clone for rules::flags::Immunities}::clone]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.Insts.CoreCloneClone.clone
   (self : flags.Immunities) : Result flags.Immunities := do
   ok self
 
 /-- Trait implementation: [rules::flags::{impl core::clone::Clone for rules::flags::Immunities}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.Immunities.Insts.CoreCloneClone : core.clone.Clone flags.Immunities
   := {
@@ -5066,14 +5066,14 @@ def flags.Immunities.Insts.CoreCloneClone : core.clone.Clone flags.Immunities
 }
 
 /-- [rules::flags::{impl core::clone::Clone for rules::flags::MoreAffectFlags}::clone]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.Insts.CoreCloneClone.clone
   (self : flags.MoreAffectFlags) : Result flags.MoreAffectFlags := do
   ok self
 
 /-- Trait implementation: [rules::flags::{impl core::clone::Clone for rules::flags::MoreAffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.MoreAffectFlags.Insts.CoreCloneClone : core.clone.Clone
   flags.MoreAffectFlags := {
@@ -5081,7 +5081,7 @@ def flags.MoreAffectFlags.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::Copy for rules::flags::AffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.AffectFlags.Insts.CoreMarkerCopy : core.marker.Copy flags.AffectFlags
   := {
@@ -5089,7 +5089,7 @@ def flags.AffectFlags.Insts.CoreMarkerCopy : core.marker.Copy flags.AffectFlags
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::Copy for rules::flags::Immunities}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.Immunities.Insts.CoreMarkerCopy : core.marker.Copy flags.Immunities
   := {
@@ -5097,7 +5097,7 @@ def flags.Immunities.Insts.CoreMarkerCopy : core.marker.Copy flags.Immunities
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::Copy for rules::flags::MoreAffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.MoreAffectFlags.Insts.CoreMarkerCopy : core.marker.Copy
   flags.MoreAffectFlags := {
@@ -5105,7 +5105,7 @@ def flags.MoreAffectFlags.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- Trait implementation: [rules::flags::{impl core::default::Default for rules::flags::AffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.AffectFlags.Insts.CoreDefaultDefault : core.default.Default
   flags.AffectFlags := {
@@ -5113,7 +5113,7 @@ def flags.AffectFlags.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- Trait implementation: [rules::flags::{impl core::default::Default for rules::flags::Immunities}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.Immunities.Insts.CoreDefaultDefault : core.default.Default
   flags.Immunities := {
@@ -5121,7 +5121,7 @@ def flags.Immunities.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- Trait implementation: [rules::flags::{impl core::default::Default for rules::flags::MoreAffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.MoreAffectFlags.Insts.CoreDefaultDefault : core.default.Default
   flags.MoreAffectFlags := {
@@ -5129,7 +5129,7 @@ def flags.MoreAffectFlags.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::AffectFlags> for rules::flags::AffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags : core.cmp.PartialEq
   flags.AffectFlags flags.AffectFlags := {
@@ -5137,7 +5137,7 @@ def flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunities> for rules::flags::Immunities}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.Immunities.Insts.CoreCmpPartialEqImmunities : core.cmp.PartialEq
   flags.Immunities flags.Immunities := {
@@ -5145,7 +5145,7 @@ def flags.Immunities.Insts.CoreCmpPartialEqImmunities : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::MoreAffectFlags> for rules::flags::MoreAffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags :
   core.cmp.PartialEq flags.MoreAffectFlags flags.MoreAffectFlags := {
@@ -5153,35 +5153,35 @@ def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags :
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::AffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.AffectFlags.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq flags.AffectFlags := {
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::Immunities}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.Immunities.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq flags.Immunities := {
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::MoreAffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.MoreAffectFlags.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq flags.MoreAffectFlags := {
 }
 
 /-- [rules::flags::{impl core::cmp::Eq for rules::flags::AffectFlags}::assert_fields_are_eq]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.Insts.CoreCmpEq.assert_fields_are_eq
   (self : flags.AffectFlags) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::Eq for rules::flags::AffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.AffectFlags.Insts.CoreCmpEq : core.cmp.Eq flags.AffectFlags := {
   partialEqInst := flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags
@@ -5190,14 +5190,14 @@ def flags.AffectFlags.Insts.CoreCmpEq : core.cmp.Eq flags.AffectFlags := {
 }
 
 /-- [rules::flags::{impl core::cmp::Eq for rules::flags::Immunities}::assert_fields_are_eq]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.Insts.CoreCmpEq.assert_fields_are_eq
   (self : flags.Immunities) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::Eq for rules::flags::Immunities}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.Immunities.Insts.CoreCmpEq : core.cmp.Eq flags.Immunities := {
   partialEqInst := flags.Immunities.Insts.CoreCmpPartialEqImmunities
@@ -5205,14 +5205,14 @@ def flags.Immunities.Insts.CoreCmpEq : core.cmp.Eq flags.Immunities := {
 }
 
 /-- [rules::flags::{impl core::cmp::Eq for rules::flags::MoreAffectFlags}::assert_fields_are_eq]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.Insts.CoreCmpEq.assert_fields_are_eq
   (self : flags.MoreAffectFlags) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::Eq for rules::flags::MoreAffectFlags}]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+ -/
 @[reducible]
 def flags.MoreAffectFlags.Insts.CoreCmpEq : core.cmp.Eq flags.MoreAffectFlags
   := {
@@ -5222,7 +5222,7 @@ def flags.MoreAffectFlags.Insts.CoreCmpEq : core.cmp.Eq flags.MoreAffectFlags
 }
 
 /-- [rules::flags::{rules::flags::AffectFlags}::BERSERK]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.BERSERK : Result flags.AffectFlags := do
@@ -5230,7 +5230,7 @@ def flags.AffectFlags.BERSERK : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::BLIND]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.BLIND : Result flags.AffectFlags := do
@@ -5238,7 +5238,7 @@ def flags.AffectFlags.BLIND : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::CONTINUAL_DARK]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.CONTINUAL_DARK : Result flags.AffectFlags := do
@@ -5246,7 +5246,7 @@ def flags.AffectFlags.CONTINUAL_DARK : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::CONTINUAL_LIGHT]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.CONTINUAL_LIGHT : Result flags.AffectFlags := do
@@ -5254,7 +5254,7 @@ def flags.AffectFlags.CONTINUAL_LIGHT : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::CURSE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.CURSE : Result flags.AffectFlags := do
@@ -5262,7 +5262,7 @@ def flags.AffectFlags.CURSE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::DETECT_INVISIBLE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.DETECT_INVISIBLE : Result flags.AffectFlags := do
@@ -5270,7 +5270,7 @@ def flags.AffectFlags.DETECT_INVISIBLE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::DODGE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.DODGE : Result flags.AffectFlags := do
@@ -5278,7 +5278,7 @@ def flags.AffectFlags.DODGE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::FIRESHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.FIRESHIELD : Result flags.AffectFlags := do
@@ -5286,7 +5286,7 @@ def flags.AffectFlags.FIRESHIELD : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::FLYING]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.FLYING : Result flags.AffectFlags := do
@@ -5294,7 +5294,7 @@ def flags.AffectFlags.FLYING : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::FOLLOW]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.FOLLOW : Result flags.AffectFlags := do
@@ -5302,7 +5302,7 @@ def flags.AffectFlags.FOLLOW : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::GREAT_SIGHT]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.GREAT_SIGHT : Result flags.AffectFlags := do
@@ -5310,7 +5310,7 @@ def flags.AffectFlags.GREAT_SIGHT : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::HIDE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.HIDE : Result flags.AffectFlags := do
@@ -5318,7 +5318,7 @@ def flags.AffectFlags.HIDE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::ILLUSION]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.ILLUSION : Result flags.AffectFlags := do
@@ -5326,7 +5326,7 @@ def flags.AffectFlags.ILLUSION : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::INFRAVISION]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.INFRAVISION : Result flags.AffectFlags := do
@@ -5334,7 +5334,7 @@ def flags.AffectFlags.INFRAVISION : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::INVISIBLE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.INVISIBLE : Result flags.AffectFlags := do
@@ -5342,7 +5342,7 @@ def flags.AffectFlags.INVISIBLE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::LIFE_PROT]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.LIFE_PROT : Result flags.AffectFlags := do
@@ -5350,7 +5350,7 @@ def flags.AffectFlags.LIFE_PROT : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::MEDITATE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.MEDITATE : Result flags.AffectFlags := do
@@ -5358,7 +5358,7 @@ def flags.AffectFlags.MEDITATE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::POISON]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.POISON : Result flags.AffectFlags := do
@@ -5366,7 +5366,7 @@ def flags.AffectFlags.POISON : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::REGENERATE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.REGENERATE : Result flags.AffectFlags := do
@@ -5374,7 +5374,7 @@ def flags.AffectFlags.REGENERATE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::SANCTUARY]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.SANCTUARY : Result flags.AffectFlags := do
@@ -5382,7 +5382,7 @@ def flags.AffectFlags.SANCTUARY : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::SCRYING]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.SCRYING : Result flags.AffectFlags := do
@@ -5390,7 +5390,7 @@ def flags.AffectFlags.SCRYING : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::SENSE_AURA]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.SENSE_AURA : Result flags.AffectFlags := do
@@ -5398,7 +5398,7 @@ def flags.AffectFlags.SENSE_AURA : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::SENSE_LIFE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.SENSE_LIFE : Result flags.AffectFlags := do
@@ -5406,7 +5406,7 @@ def flags.AffectFlags.SENSE_LIFE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::SILENCE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.SILENCE : Result flags.AffectFlags := do
@@ -5414,7 +5414,7 @@ def flags.AffectFlags.SILENCE : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::SLEEP]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.SLEEP : Result flags.AffectFlags := do
@@ -5422,7 +5422,7 @@ def flags.AffectFlags.SLEEP : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::SNEAK]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.SNEAK : Result flags.AffectFlags := do
@@ -5430,7 +5430,7 @@ def flags.AffectFlags.SNEAK : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::TRUE_SIGHT]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.TRUE_SIGHT : Result flags.AffectFlags := do
@@ -5438,7 +5438,7 @@ def flags.AffectFlags.TRUE_SIGHT : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::UNDEF_1]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.UNDEF_1 : Result flags.AffectFlags := do
@@ -5446,7 +5446,7 @@ def flags.AffectFlags.UNDEF_1 : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::WATERBREATH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.WATERBREATH : Result flags.AffectFlags := do
@@ -5454,7 +5454,7 @@ def flags.AffectFlags.WATERBREATH : Result flags.AffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::ACID]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.ACID : Result flags.Immunities := do
@@ -5462,7 +5462,7 @@ def flags.Immunities.ACID : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::BARD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.BARD : Result flags.Immunities := do
@@ -5470,7 +5470,7 @@ def flags.Immunities.BARD : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::BLUNT]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.BLUNT : Result flags.Immunities := do
@@ -5478,7 +5478,7 @@ def flags.Immunities.BLUNT : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::CHARM]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.CHARM : Result flags.Immunities := do
@@ -5486,7 +5486,7 @@ def flags.Immunities.CHARM : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::COLD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.COLD : Result flags.Immunities := do
@@ -5494,7 +5494,7 @@ def flags.Immunities.COLD : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::DRAIN]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.DRAIN : Result flags.Immunities := do
@@ -5502,7 +5502,7 @@ def flags.Immunities.DRAIN : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::ELEC]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.ELEC : Result flags.Immunities := do
@@ -5510,7 +5510,7 @@ def flags.Immunities.ELEC : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::ENERGY]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.ENERGY : Result flags.Immunities := do
@@ -5518,7 +5518,7 @@ def flags.Immunities.ENERGY : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::FIRE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.FIRE : Result flags.Immunities := do
@@ -5526,7 +5526,7 @@ def flags.Immunities.FIRE : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::HOLD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.HOLD : Result flags.Immunities := do
@@ -5534,7 +5534,7 @@ def flags.Immunities.HOLD : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::NONMAG]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.NONMAG : Result flags.Immunities := do
@@ -5542,7 +5542,7 @@ def flags.Immunities.NONMAG : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::PIERCE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.PIERCE : Result flags.Immunities := do
@@ -5550,7 +5550,7 @@ def flags.Immunities.PIERCE : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::PLUS1]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.PLUS1 : Result flags.Immunities := do
@@ -5558,7 +5558,7 @@ def flags.Immunities.PLUS1 : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::PLUS2]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.PLUS2 : Result flags.Immunities := do
@@ -5566,7 +5566,7 @@ def flags.Immunities.PLUS2 : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::PLUS3]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.PLUS3 : Result flags.Immunities := do
@@ -5574,7 +5574,7 @@ def flags.Immunities.PLUS3 : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::PLUS4]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.PLUS4 : Result flags.Immunities := do
@@ -5582,7 +5582,7 @@ def flags.Immunities.PLUS4 : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::POISON]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.POISON : Result flags.Immunities := do
@@ -5590,7 +5590,7 @@ def flags.Immunities.POISON : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::SLASH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.SLASH : Result flags.Immunities := do
@@ -5598,7 +5598,7 @@ def flags.Immunities.SLASH : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::SLEEP]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.SLEEP : Result flags.Immunities := do
@@ -5606,7 +5606,7 @@ def flags.Immunities.SLEEP : Result flags.Immunities := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::ABSORB]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.ABSORB : Result flags.MoreAffectFlags := do
@@ -5614,7 +5614,7 @@ def flags.MoreAffectFlags.ABSORB : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::ACIDSHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.ACIDSHIELD : Result flags.MoreAffectFlags := do
@@ -5622,7 +5622,7 @@ def flags.MoreAffectFlags.ACIDSHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::ACID_BREATH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.ACID_BREATH : Result flags.MoreAffectFlags := do
@@ -5630,7 +5630,7 @@ def flags.MoreAffectFlags.ACID_BREATH : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::COLDSHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.COLDSHIELD : Result flags.MoreAffectFlags := do
@@ -5638,7 +5638,7 @@ def flags.MoreAffectFlags.COLDSHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::DESPAIR]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.DESPAIR : Result flags.MoreAffectFlags := do
@@ -5646,7 +5646,7 @@ def flags.MoreAffectFlags.DESPAIR : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::ELECSHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.ELECSHIELD : Result flags.MoreAffectFlags := do
@@ -5654,7 +5654,7 @@ def flags.MoreAffectFlags.ELECSHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::ENERGYSHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.ENERGYSHIELD : Result flags.MoreAffectFlags := do
@@ -5662,7 +5662,7 @@ def flags.MoreAffectFlags.ENERGYSHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::FIRE_BREATH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.FIRE_BREATH : Result flags.MoreAffectFlags := do
@@ -5670,7 +5670,7 @@ def flags.MoreAffectFlags.FIRE_BREATH : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::FLIGHT]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.FLIGHT : Result flags.MoreAffectFlags := do
@@ -5678,7 +5678,7 @@ def flags.MoreAffectFlags.FLIGHT : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::FROST_BREATH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.FROST_BREATH : Result flags.MoreAffectFlags := do
@@ -5686,7 +5686,7 @@ def flags.MoreAffectFlags.FROST_BREATH : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::HASTE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.HASTE : Result flags.MoreAffectFlags := do
@@ -5694,7 +5694,7 @@ def flags.MoreAffectFlags.HASTE : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::LIGHTNING_BREATH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.LIGHTNING_BREATH : Result flags.MoreAffectFlags := do
@@ -5702,7 +5702,7 @@ def flags.MoreAffectFlags.LIGHTNING_BREATH : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::MANASHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.MANASHIELD : Result flags.MoreAffectFlags := do
@@ -5710,7 +5710,7 @@ def flags.MoreAffectFlags.MANASHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::MINDPROTECT]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.MINDPROTECT : Result flags.MoreAffectFlags := do
@@ -5718,7 +5718,7 @@ def flags.MoreAffectFlags.MINDPROTECT : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::MOVESHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.MOVESHIELD : Result flags.MoreAffectFlags := do
@@ -5726,7 +5726,7 @@ def flags.MoreAffectFlags.MOVESHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::NOSUMMON]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.NOSUMMON : Result flags.MoreAffectFlags := do
@@ -5734,7 +5734,7 @@ def flags.MoreAffectFlags.NOSUMMON : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::POISONGAS_BREATH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.POISONGAS_BREATH : Result flags.MoreAffectFlags := do
@@ -5742,7 +5742,7 @@ def flags.MoreAffectFlags.POISONGAS_BREATH : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::POISONSHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.POISONSHIELD : Result flags.MoreAffectFlags := do
@@ -5750,7 +5750,7 @@ def flags.MoreAffectFlags.POISONSHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::RAGE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.RAGE : Result flags.MoreAffectFlags := do
@@ -5758,7 +5758,7 @@ def flags.MoreAffectFlags.RAGE : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::RESISTANCE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.RESISTANCE : Result flags.MoreAffectFlags := do
@@ -5766,7 +5766,7 @@ def flags.MoreAffectFlags.RESISTANCE : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::ROUGH]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.ROUGH : Result flags.MoreAffectFlags := do
@@ -5774,7 +5774,7 @@ def flags.MoreAffectFlags.ROUGH : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::ROUGHNESS]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.ROUGHNESS : Result flags.MoreAffectFlags := do
@@ -5782,7 +5782,7 @@ def flags.MoreAffectFlags.ROUGHNESS : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::SLOW]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.SLOW : Result flags.MoreAffectFlags := do
@@ -5790,7 +5790,7 @@ def flags.MoreAffectFlags.SLOW : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::TOLERANCE]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.TOLERANCE : Result flags.MoreAffectFlags := do
@@ -5798,7 +5798,7 @@ def flags.MoreAffectFlags.TOLERANCE : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::VAMPSHIELD]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.VAMPSHIELD : Result flags.MoreAffectFlags := do
@@ -5806,7 +5806,7 @@ def flags.MoreAffectFlags.VAMPSHIELD : Result flags.MoreAffectFlags := do
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::NAMES]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.AffectFlags.NAMES : Result (Slice (Str × flags.AffectFlags)) := do
@@ -5859,7 +5859,7 @@ def flags.AffectFlags.NAMES : Result (Slice (Str × flags.AffectFlags)) := do
       ]))
 
 /-- [rules::flags::{rules::flags::Immunities}::NAMES]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.Immunities.NAMES : Result (Slice (Str × flags.Immunities)) := do
@@ -5893,7 +5893,7 @@ def flags.Immunities.NAMES : Result (Slice (Str × flags.Immunities)) := do
       ]))
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::NAMES]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[global_simps, irreducible]
 def flags.MoreAffectFlags.NAMES
@@ -5938,7 +5938,7 @@ def flags.MoreAffectFlags.NAMES
       ]))
 
 /-- [rules::flags::{rules::flags::Immunities}::has]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.has
   (self : flags.Immunities) (others : flags.Immunities) : Result Bool := do
@@ -5946,7 +5946,7 @@ def flags.Immunities.has
   ok (i != 0#u32)
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::has]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.has
   (self : flags.MoreAffectFlags) (others : flags.MoreAffectFlags) :
@@ -5956,7 +5956,7 @@ def flags.MoreAffectFlags.has
   ok (i != 0#u64)
 
 /-- [rules::flags::{rules::flags::AffectFlags}::with]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.with
   (self : flags.AffectFlags) (others : flags.AffectFlags) :
@@ -5966,7 +5966,7 @@ def flags.AffectFlags.with
   ok i
 
 /-- [rules::flags::{rules::flags::Immunities}::with]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.with
   (self : flags.Immunities) (others : flags.Immunities) :
@@ -5976,7 +5976,7 @@ def flags.Immunities.with
   ok i
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::with]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.with
   (self : flags.MoreAffectFlags) (others : flags.MoreAffectFlags) :
@@ -5986,7 +5986,7 @@ def flags.MoreAffectFlags.with
   ok i
 
 /-- [rules::flags::{rules::flags::AffectFlags}::without]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.AffectFlags.without
   (self : flags.AffectFlags) (others : flags.AffectFlags) :
@@ -5997,7 +5997,7 @@ def flags.AffectFlags.without
   ok i1
 
 /-- [rules::flags::{rules::flags::Immunities}::without]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.Immunities.without
   (self : flags.Immunities) (others : flags.Immunities) :
@@ -6008,7 +6008,7 @@ def flags.Immunities.without
   ok i1
 
 /-- [rules::flags::{rules::flags::MoreAffectFlags}::without]:
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 def flags.MoreAffectFlags.without
   (self : flags.MoreAffectFlags) (others : flags.MoreAffectFlags) :

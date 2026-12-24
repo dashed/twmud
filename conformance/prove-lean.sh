@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# prove-lean.sh [PROOFS EVIDENCE]: lets Lean check what rules/proofs says of the Rust code in rules/.
-# Prints a line for each theorem that evidence.tsv lists for `lean`, and fails unless
+# prove-lean.sh CRATE [PROOFS EVIDENCE]: lets Lean check what CRATE/proofs says of the Rust code in
+# CRATE/src, for `rules` or `savefile`. Prints a line for each theorem of this crate that evidence.tsv
+# lists for `lean`, and fails unless
 #
-# - the Rust code of this commit, translated again, is what is in Rules/;
+# - the Rust code of this commit, translated again, is what is in Rules/ (or Savefile/);
 # - slean and the official Lean both accept every file, by their exit codes;
 # - the official Lean's checker accepts each finished file once more;
 # - every listed theorem is there, proves a claim of Claims/, and rests on Lean's three axioms and
@@ -19,8 +20,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
-proofs=$(cd "${1:-rules/proofs}" && pwd)
-evidence=$(realpath "${2:-conformance/evidence.tsv}")
+crate=${1:?rules or savefile}
+Crate=${crate^}
+proofs=$(cd "${2:-$crate/proofs}" && pwd)
+evidence=$(realpath "${3:-conformance/evidence.tsv}")
 : "${SLEAN:?}" "${LEAN:?}" "${LEAN_LIBRARIES:?}"
 # Of the official Lean's programs, for Linux on x86_64. Its version says nothing: slean gives the same.
 OFFICIAL=3d4ef9db03c10ae3fb80786afca63c47cfe66b947453a03bc1a6b275d3ebdb01
@@ -31,7 +34,10 @@ say() { echo "prove-lean: $*" >&2; }
 fail() { say "$*"; exit 1; }
 
 # What has to be there: the names of the theorems with this outcome.
-listed() { awk -F'\t' -v outcome="$1" '$2 == "proof" && $3 == "lean" && $5 == outcome { print $4 }' "$evidence"; }
+listed() {
+  awk -F'\t' -v outcome="$1" -v crate="$crate::" \
+    '$2 == "proof" && $3 == "lean" && $5 == outcome && index($4, crate) == 1 { print $4 }' "$evidence"
+}
 mapfile -t proved < <(listed proved)
 mapfile -t refuted < <(listed refuted)
 [ "${#proved[@]}" -gt 0 ] || fail "$evidence lists no theorem"
@@ -82,10 +88,10 @@ mapfile -t proofs_ < <(files "$proofs" Proofs)
 mapfile -t all < <(ordered "$proofs" "${claims[@]}" "${proofs_[@]}")
 
 say "translating the Rust code"
-conformance/translate.sh rules "$work/translated"
+conformance/translate.sh "$crate" "$work/translated"
 for file in Types Funs FunsExternal_Template; do
-  diff -u "$proofs/Rules/$file.lean" "$work/translated/Rules/$file.lean" >&2 ||
-    fail "Rules/$file.lean is not what the Rust code says now: run conformance/translate.sh rules rules/proofs"
+  diff -u "$proofs/$Crate/$file.lean" "$work/translated/$Crate/$file.lean" >&2 ||
+    fail "$Crate/$file.lean is not what the Rust code says now: run conformance/translate.sh $crate $crate/proofs"
 done
 
 for tools in "$SLEAN" "$LEAN"; do
@@ -104,17 +110,24 @@ done
 
 say "comparing what is said of Rust's own functions with Rust"
 LEAN_PATH="$work/lean:$LEAN_LIBRARIES" use "$LEAN" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
-  fail "External.lean does not run"
+  { cat "$work/external.lean.txt" >&2; fail "External.lean does not run"; }
 rustc --edition 2024 -o "$work/external" "$proofs/external.rs" >&2
 "$work/external" > "$work/external.rust.txt"
-[ "$(wc -l < "$work/external.rust.txt")" -gt 40 ] || fail "external.rs says too little"
-diff "$work/external.rust.txt" "$work/external.lean.txt" >&2 || fail "Rules/FunsExternal.lean is not what Rust does"
+diff "$work/external.rust.txt" "$work/external.lean.txt" >&2 || fail "$Crate/FunsExternal.lean is not what Rust does"
+# Each line begins with the function that it is about, as FunsExternal.lean calls it in the line before
+# it, and none may be missing.
+mapfile -t external < <(sed -nE 's/^\/-- `([^`]*)`.*$/\1/p' "$proofs/$Crate/FunsExternal.lean")
+[ "${#external[@]}" = "$(grep -c '^def ' "$proofs/$Crate/FunsExternal.lean")" ] ||
+  fail "$Crate/FunsExternal.lean does not say what each function is"
+for function in "${external[@]}"; do
+  [ "$(grep -c "^$function " "$work/external.rust.txt")" -ge 2 ] || fail "external.rs says too little of $function"
+done
 
 # look OUT OUTCOME MODULES NAME..: a line for each theorem, from the official Lean.
 look() {
   local out=$1 outcome=$2 modules=$3
   shift 3
-  LEAN_PATH="$out:$LEAN_LIBRARIES" use "$LEAN" lean --run "$proofs/Check.lean" "$outcome" "$modules" "$@"
+  LEAN_PATH="$out:$LEAN_LIBRARIES" use "$LEAN" lean --run "$root/conformance/Check.lean" "$outcome" "$modules" "$@"
 }
 look "$work/lean" proved "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
   fail "not every listed theorem is proved"
@@ -123,11 +136,12 @@ for defect in "$proofs"/Refuted/*.patch; do
   name=$(basename "$defect" .patch)
   say "the Rust code with the defect $name"
   mkdir -p "$work/$name/crate"
-  cp -r rules/src rules/Cargo.toml "$work/$name/crate"
+  cp -r "$crate/src" "$crate/Cargo.toml" "$work/$name/crate"
+  [ ! -e "$crate/proofs/left-out" ] || { mkdir "$work/$name/crate/proofs"; cp "$crate/proofs/left-out" "$work/$name/crate/proofs"; }
   printf '\n[workspace]\n' >> "$work/$name/crate/Cargo.toml"
   patch -s -F0 -p1 -d "$work/$name/crate" < "$defect" >&2 || fail "$name.patch does not fit the Rust code"
   conformance/translate.sh "$work/$name/crate" "$work/$name/lean"
-  cp "$proofs/Rules/FunsExternal.lean" "$work/$name/lean/Rules"
+  cp "$proofs/$Crate/FunsExternal.lean" "$work/$name/lean/$Crate"
   cp -r "$proofs/Claims" "$proofs/Proofs" "$proofs/Refuted" "$work/$name/lean"
   mapfile -t needed < <(ordered "$work/$name/lean" "Refuted/$name")
   build "$LEAN" "$work/$name/lean" "$work/$name/out" "${needed[@]}" ||
@@ -147,4 +161,4 @@ done
 wanted=$({ printf 'lean\t%s\tproved\n' "${proved[@]}"; [ "${#refuted[@]}" = 0 ] || printf 'lean\t%s\trefuted\n' "${refuted[@]}"; } | LC_ALL=C sort)
 diff <(echo "$wanted") <(LC_ALL=C sort "$work/lines") >&2 || fail "what evidence.tsv lists is not what was shown"
 cat "$work/lines"
-printf 'lean\tVec::remove\tok\n'
+printf 'lean\t%s\tok\n' "${external[@]}"

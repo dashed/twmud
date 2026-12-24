@@ -102,7 +102,7 @@ structure aims.Aims where
   waiting : Std.Usize
 
 /-- [rules::flags::Immunities]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[reducible]
 def flags.Immunities := Std.U32
@@ -116,13 +116,13 @@ structure flags.Immunity where
   susceptible : flags.Immunities
 
 /-- [rules::flags::MoreAffectFlags]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[reducible]
 def flags.MoreAffectFlags := Std.U64
 
 /-- [rules::flags::AffectFlags]
-; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+
     Visibility: public -/
 @[reducible]
 def flags.AffectFlags := Std.U64

@@ -199,7 +199,7 @@ jobs:
 
   # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.
   lean:
-    name: Proofs (Lean)
+    name: Proofs (Lean), rules
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -219,7 +219,7 @@ jobs:
       - name: Prove
         run: |
           . "$RUNNER_TEMP/lean.env"
-          conformance/prove-lean.sh | tee "$RUNNER_TEMP/evidence/lean.tsv"
+          conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean.tsv"
       - *keep_logs
 
   # By itself, as both together take some 19 minutes.

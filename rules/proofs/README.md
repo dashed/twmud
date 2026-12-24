@@ -24,13 +24,13 @@ and commit what changes in `Rules/`. A function that Aeneas does not know turns 
 ## How it is checked
 
     eval "$(conformance/lean-tools.sh DIR)"   # the versions and their checksums; 1.2 GB
-    conformance/prove-lean.sh
+    conformance/prove-lean.sh rules
 
 [prove-lean.sh](../../conformance/prove-lean.sh) translates the Rust code again and refuses files in
 `Rules/` that are not the same. slean, which is a faster Lean, builds everything, and so does the
-official Lean, whose checker then goes through the finished files once more. `Check.lean` looks for
-each theorem that `conformance/evidence.tsv` lists. `External.lean` and `external.rs` compare
-`FunsExternal.lean` with Rust.
+official Lean, whose checker then goes through the finished files once more.
+[Check.lean](../../conformance/Check.lean) looks for each theorem that `conformance/evidence.tsv`
+lists. `External.lean` and `external.rs` compare `FunsExternal.lean` with Rust.
 [prove-lean-can-fail.sh](../../conformance/prove-lean-can-fail.sh) shows that each of these notices
 what it is there for.
 

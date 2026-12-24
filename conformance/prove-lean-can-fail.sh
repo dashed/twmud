@@ -81,7 +81,7 @@ declare -A why=(
 try() {
   local case=$1 code=0 lean=$LEAN
   [ "$case" != not-official ] || lean=$SLEAN
-  LEAN=$lean conformance/prove-lean.sh "$work/$case/proofs" "$work/$case/evidence.tsv" \
+  LEAN=$lean conformance/prove-lean.sh rules "$work/$case/proofs" "$work/$case/evidence.tsv" \
     > "$work/$case/out" 2> "$work/$case/err" || code=$?
   if [ -z "${why[$case]}" ]; then
     [ "$code" = 0 ] && [ "$(wc -l < "$work/$case/out")" = 3 ] && return
