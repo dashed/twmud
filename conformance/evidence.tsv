@@ -1053,6 +1053,7 @@ programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux
+programs	live	suite	programs::parts_of_programs_are_only_so_deep_in_each_other	ok	linux
 programs	live	suite	programs::programs_stay_inside_their_buffers	ok	linux
 programs	model	spec/gone.spock	gone	ok	any
 programs	model	spec/gone.spock	gone_are_freed	ok	any
