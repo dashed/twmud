@@ -1,0 +1,79 @@
+Take the first item and the first monster for somebody.
+
+Monsters and items are known by their place in a table, and -1 is
+nobody. Three pieces of code took place 0 for nobody too, which is the
+first of the file: item 1, a dwarven mining helmet, and monster 1.
+
+extract_obj did not count the first item down when one went away. No
+more than 100 of these helmets may be in the game, and the young
+troglodytes of one zone wear one: after a hundred, they came without
+until the server was started again.
+
+boot_the_shops gave a shop whose keeper does not exist to place 0, and
+assign_the_shopkeepers gave a shop to nobody there. So the first monster
+could not keep a shop. A shop without a keeper has -1 now. In the shipped
+files the first monster has none.
+
+clan_forger looked past the first item on the floor. It wants two others,
+so this is only for the day when one of them comes first.
+
+A player has place 0 as well, and that stays: see "Known and left alone"
+in compat/README.md.
+
+diff --git a/src/db.object.c b/src/db.object.c
+index e54db53..85e1240 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -799,7 +799,7 @@ void extract_obj(struct obj_data *obj)
+ 	event_cancel(obj->sound_timer, 1);
+     obj->sound_timer = 0;
+     
+-    if(count_objects && (obj->item_number > 0))
++    if(count_objects && (obj->item_number >= 0))
+ 	obj_index[obj->item_number].number--;
+     
+     for( ; obj->contains; extract_obj(obj->contains)); 
+diff --git a/src/shop.c b/src/shop.c
+index 1162dff..3a9c706 100755
+--- a/src/shop.c
++++ b/src/shop.c
+@@ -632,15 +632,14 @@ void boot_the_shops(void)
+ 		 &shop_index[number_of_shops].keeper);
+ 	  
+ 	  rm = real_mobile(shop_index[number_of_shops].keeper);
+-	  if(rm <= 0)
++	  if(rm < 0)
+ 	  {
+ 	    char bufs[256];
+ 	    sprintf(bufs, "Non-existent shopkeeper vnum = %d\n",
+ 		    shop_index[number_of_shops].keeper);
+ 	    log_msg(bufs);
+-	    rm = 0;
+ 	  }
+-	  shop_index[number_of_shops].keeper = rm;
++	  shop_index[number_of_shops].keeper = rm; /* -1 for nobody */
+ 	  
+ 	  fscanf(shop_f,"%d \n",
+ 		 &shop_index[number_of_shops].with_who);
+@@ -674,7 +673,7 @@ void assign_the_shopkeepers(void)
+   int temp1;
+   
+   for(temp1=0 ; temp1<number_of_shops ; temp1++)
+-    if(shop_index[temp1].keeper)
++    if(shop_index[temp1].keeper >= 0)
+       mob_index[shop_index[temp1].keeper].func = shop_keeper;
+   
+ }
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+index bd922e4..2219320 100755
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1554,7 +1554,7 @@ SPECIAL(clan_forger) {
+ 	added_random = 0;
+ 
+ 	for (objs = real_roomp(ch->in_room)->contents; objs; objs = objs->next_content) {
+-		if(objs->item_number>0) {
++		if(objs->item_number>=0) {
+ 			switch(obj_index[objs->item_number].virt) {
+     		/* Ivory broach */
+ 			case 2221:

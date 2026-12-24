@@ -87,6 +87,12 @@ committed; with the patches applied some of them move by a few lines.
   An attack (`appear`, `fight.c:113`) and faerie fog (`magic.c:2925`) clear
   invisibility although a ring of invisibility is worn; the next save, which
   takes worn items off and puts them on again, brings it back.
+- **A player has place 0 in the table of monsters** (`clear_char` leaves
+  `nr` at 0), which is that of the first kind, monster 1. Only two pieces of
+  code could mix them up. `get_char_num` (`find.c:142`) has no caller, and a
+  `speech_prog` of monster 1 would not hear players (`mobprog2.c:4840`), but
+  it has none. With -1 instead, the many places that read
+  `mob_index[ch->nr]` for anybody would read in front of the table.
 - **After renting, the menu is not the same as a new login**: 1 enters the
   game at home, and a new login at the inn. Patch 0061 leaves this.
 - **A new character has no flags of its race until its next login**:
