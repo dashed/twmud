@@ -3,6 +3,7 @@
 
 pub mod code;
 pub mod flags;
+pub mod known;
 pub mod live;
 pub mod making;
 pub mod number;

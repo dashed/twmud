@@ -32,7 +32,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A1 | A character that is saved comes back as they were | `game::save` | `saves` | L3 | L3 part | L5 | 2 |
 | A2 | A save is never lost or half written, whenever the machine stops | to be made | `saves` | L3 | - | L5 | 5 |
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
-| A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 part | L5 | 1 |
+| A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
 | A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | to be made | `position` | L3 part | - | L5 | 3 |
 | A7 | Experience and levels are neither lost nor doubled | to be made | `copies` | L3 part | - | L5 | 3 |
@@ -103,7 +103,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | | Proved | Refuted | Refused |
 |---|---|---|---|
 | A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
-| A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1` |
+| A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
@@ -162,18 +162,17 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A4 A handle finds what it was made for, or nothing
 
-- **Ways around it:** only `Arena` makes an `Id`. For characters none from outside: nobody gets a
-  `&mut Character`, but a file in `live/` could put somebody else behind an `Id`.
-  `*item_mut(id) = other` puts another item there.
-- **Closed:** writing an `Id` or a `Birth`; putting another character behind an `Id` from outside.
-  Examples that go these ways do not compile.
+- **Ways around it:** none from outside: `World` gives a `&mut` to no whole character, item or room.
+  What is trusted is `Arena`, which adds the type to the number, and the files in
+  `game/src/world/live/`: they own the tables, and could still put something else behind an `Id`.
+- **Closed:** writing an `Id` or a `Birth`; putting another character, item or room behind an `Id`:
+  whoever changes an item or a room gets all about it but its number. Examples that go these ways
+  do not compile.
 - **Shown:** `rules::handles`, by Lean, for any steps by any number of things: a handle finds what
   came with it, with the changes made to it since, or nothing; once it finds nothing it never finds
   anything again; a number is never given twice. `spec/handles.spock`, and the code driven by it. In
   `game`, `Arena` only adds the type to the number.
-- **Missing:** nothing about handles. The ways above are left.
-- **Change:** nobody gets a `&mut` to a whole character or item.
-- **Done when:** the ways above do not compile.
+- **Must fail:** a number that is given again; whatever compiles and goes a way that is closed.
 
 ### A5 Gold only moves
 

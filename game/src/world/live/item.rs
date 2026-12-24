@@ -2,16 +2,22 @@
 
 use super::super::code::{Coded, ItemKind};
 use super::super::flags::{ItemFlags, WearFlags};
+use super::super::known::Known;
 use super::super::number::ItemNumber;
 use super::super::template::{Effect, Extra, MOST_EFFECTS};
 use super::super::text::Text;
 
 /// One item in the game. It has everything of its own: two of the same number may differ.
 ///
+/// Its number is that of its kind. No file may have it: an old save has items that nobody
+/// describes any more, and they keep their number.
+///
 /// Where it is is not here: that is between things, and the [`World`](super::World) has it once.
+pub type Item = Known<ItemNumber, ItemTraits>;
+
+/// All about an item that can change.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Item {
-    pub(in crate::world) number: ItemNumber,
+pub struct ItemTraits {
     pub name: Text,
     pub short_description: Text,
     pub description: Text,
@@ -37,8 +43,14 @@ impl Item {
     /// An item with nothing but a number: [`ItemNumber::NONE`] for one that is made in the game,
     /// and for one from a save the number there, whether any file has it or not.
     pub fn new(number: ItemNumber) -> Item {
-        Item {
-            number,
+        Known::by(number, ItemTraits::default())
+    }
+}
+
+/// Nothing at all.
+impl Default for ItemTraits {
+    fn default() -> ItemTraits {
+        ItemTraits {
             name: Text::default(),
             short_description: Text::default(),
             description: Text::default(),
@@ -57,11 +69,5 @@ impl Item {
             extras: Vec::new(),
             beat: 0,
         }
-    }
-
-    /// The number of its kind, for good. No file may have it: an old save has items that nobody
-    /// describes any more, and they keep their number.
-    pub fn number(&self) -> ItemNumber {
-        self.number
     }
 }

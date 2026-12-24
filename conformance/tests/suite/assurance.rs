@@ -177,9 +177,9 @@ fn a_claim_too_many_is_noticed() {
             "A6: 0 lines say what carries it",
         ),
         (
-            "| `world` | - | L5 part | L5 | 1 |",
-            "| `world` | - | L5 part | L5 | done |",
-            "A4: is done when its goal is reached, and not before",
+            "| `places` | L3 | L5 part | L5 | 1 |",
+            "| `places` | L3 | L5 part | L5 | done |",
+            "A3: is done when its goal is reached, and not before",
         ),
         (
             "| B6 | `game::commands::actor::proofs::who_may_use_a_command` |",
