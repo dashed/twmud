@@ -7,15 +7,23 @@ use super::pass::{Part, Pass};
 use super::{Header, LONGEST, MAGIC, Save, VERSION, write};
 
 /// A save as it was read, and what of the file is not in it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 #[must_use = "the notes say what is lost if this save is written again"]
 pub struct Reading {
-    pub save: Save,
-    /// In the order in which they were found.
-    pub notes: Vec<Note>,
+    pub(super) save: Save,
+    pub(super) notes: Vec<Note>,
 }
 
 impl Reading {
+    pub fn save(&self) -> &Save {
+        &self.save
+    }
+
+    /// In the order in which they were found.
+    pub fn notes(&self) -> &[Note] {
+        &self.notes
+    }
+
     /// Whether writing the save again gives the same file, byte for byte.
     pub fn is_exact(&self) -> bool {
         self.notes.is_empty()

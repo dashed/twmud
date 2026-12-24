@@ -55,9 +55,9 @@ fn a_character_is_read_exactly() {
         |save| {
             let file = save.encode();
             let reading = game::save::read(&file).unwrap();
-            assert!(reading.is_exact(), "{:?}", reading.notes);
-            assert_eq!(plain(&reading.save), save);
-            assert_eq!(game::save::write(&reading.save).unwrap(), file);
+            let reading = reading.exact().unwrap();
+            assert_eq!(plain(reading.save()), save);
+            assert_eq!(reading.to_bytes().unwrap(), file);
             cover(
                 save.objects.iter().any(|item| item.owner != 0),
                 "with items in items",
@@ -84,14 +84,20 @@ fn nothing_is_mended_in_silence() {
             }
         };
         assert!(for_tw.is_ok() || !reading.is_exact(), "{for_tw:?}");
-        let again = game::save::write(&reading.save).unwrap();
-        assert_eq!(reading.is_exact(), again == file, "{:?}", reading.notes);
-        cover(reading.is_exact(), "exact");
-        cover(!reading.is_exact(), "mended");
+        let is_exact = reading.is_exact();
+        let (save, notes) = match reading.exact() {
+            Ok(save) => (save, Vec::new()),
+            Err(reading) => reading.accept_losses(),
+        };
+        let again = save.to_bytes().unwrap();
+        assert_eq!(notes.is_empty(), again == file, "{notes:?}");
+        assert_eq!(notes.is_empty(), is_exact);
+        cover(notes.is_empty(), "exact");
+        cover(!notes.is_empty(), "mended");
         let written = game::save::read(&again).unwrap();
-        assert!(written.is_exact(), "{:?}", written.notes);
-        assert_eq!(written.save, reading.save);
-        assert_eq!(Save::decode(&again).unwrap(), plain(&reading.save));
+        assert!(written.is_exact(), "{:?}", written.notes());
+        assert_eq!(written.save(), save.save());
+        assert_eq!(Save::decode(&again).unwrap(), plain(save.save()));
     });
 }
 
@@ -174,7 +180,7 @@ fn a_note_says_where_the_value_is() {
         };
         let place = field.start + (at >> 8 & 0xffff) as usize % field.len;
         file[place] = if at % 4 == 2 { 0 } else { byte };
-        let notes = game::save::read(&file).unwrap().notes;
+        let (_, notes) = game::save::read(&file).unwrap().accept_losses();
         cover(notes.is_empty(), "not noted");
         for note in notes {
             let there = match note.change {
@@ -289,7 +295,7 @@ fn mended() -> Vec<(Vec<u8>, Said)> {
 #[test]
 fn each_fault_has_its_note() {
     for (file, expected) in mended() {
-        let notes = game::save::read(&file).unwrap().notes;
+        let (_, notes) = game::save::read(&file).unwrap().accept_losses();
         let said = |note: &Note| (note.at.section, note.at.nth, note.at.field, note.change);
         let first = notes.first().map(said);
         assert_eq!(first, Some(expected), "{notes:?}");
@@ -352,8 +358,8 @@ fn any_bytes_are_refused_or_read() {
                 bytes
             };
             if let Ok(reading) = game::save::read(&file) {
-                let again = game::save::write(&reading.save).unwrap();
-                assert_eq!(reading.is_exact(), again == file);
+                let (save, notes) = reading.accept_losses();
+                assert_eq!(notes.is_empty(), save.to_bytes().unwrap() == file);
             }
         },
     )
@@ -383,24 +389,21 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
             return "refused";
         }
     };
-    let name = reading.save.character.names.name.as_bytes();
+    let (save, notes) = reading.accept_losses();
+    let name = save.save().character.names.name.as_bytes();
     if !name.eq_ignore_ascii_case(NAME.as_bytes()) {
         assert!(refused, "the name is damaged");
         return "another name";
     }
-    assert!(!refused, "{:?}", reading.notes);
-    let mended = login(&game::save::write(&reading.save).unwrap());
-    assert_eq!(there, mended, "{:?}", reading.notes);
+    assert!(!refused, "{notes:?}");
+    let mended = login(&save.to_bytes().unwrap());
+    assert_eq!(there, mended, "{notes:?}");
 
     server.save(LEFT.0, LEFT.1).unwrap();
     let written = fs::read(world.save_path(NAME)).unwrap();
     let written = game::save::read(&written).unwrap();
-    assert!(written.is_exact(), "{:?}", written.notes);
-    if reading.is_exact() {
-        "exact"
-    } else {
-        "mended"
-    }
+    assert!(written.is_exact(), "{:?}", written.notes());
+    if notes.is_empty() { "exact" } else { "mended" }
 }
 
 #[test]

@@ -9,7 +9,7 @@ use super::{Header, LONGEST, Save};
 pub struct TooLong;
 
 /// The bytes of a file of the current version, as `write_player` in db.player.c writes it.
-pub fn write(save: &Save) -> Result<Vec<u8>, TooLong> {
+pub(super) fn write(save: &Save) -> Result<Vec<u8>, TooLong> {
     // The way through a save is the same for reading, which changes it.
     let mut save = save.clone();
     let mut to = Writer::default();

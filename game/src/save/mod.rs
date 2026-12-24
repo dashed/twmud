@@ -1,6 +1,6 @@
-//! The file that a player's character is saved in: [`read`] makes a [`Save`] of its bytes, and
-//! [`write`] makes the bytes. No file is opened here, and nothing here knows the game: what the
-//! numbers do to a character is another question.
+//! The file that a player's character is saved in: [`read`] makes a [`Save`] of its bytes, and a
+//! [`Writable`] has the bytes for the next one. No file is opened here, and nothing here knows the
+//! game: what the numbers do to a character is another question.
 //!
 //! # The format
 //!
@@ -26,7 +26,7 @@
 //! What the C++ server refuses is refused here too, as [`Damage`], which says where it is. What
 //! the C++ server takes, and then writes back otherwise, is read in the same way, and each such
 //! place has a [`Note`]. A reading without any is [exact](Reading::is_exact): written again, it is
-//! the same file. So nobody can save a mended character without having been told.
+//! the same file. Only such a one can be written without a word: see [`Writable`].
 //!
 //! The largest counts that a file can have do no harm: a text, a list and the whole file are read
 //! only as far as there are bytes, and only what a [`Save`] can hold is kept.
@@ -49,6 +49,7 @@ mod proofs;
 mod read;
 pub mod record;
 mod text;
+mod writable;
 mod write;
 
 pub use items::{Holder, ItemIndex, Items, NotAdded};
@@ -56,9 +57,11 @@ pub use note::{At, Change, Damage, Note, Problem, Section};
 pub use read::{Reading, read};
 pub use record::{Alias, Aliases, Character, Effect, Effects, Item, Skill, Skills};
 pub use text::{Bounded, LongText, Private, ShortText, Unfit};
-pub use write::{TooLong, write};
+pub use writable::Writable;
+pub use write::TooLong;
 
 use pass::{Part, Pass, record};
+use write::write;
 
 /// The most bytes that a save can have. Those of the game have a few thousand.
 pub const LONGEST: usize = 16 << 20;

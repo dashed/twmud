@@ -68,7 +68,7 @@ code. Whatever is convenient but needs no proof stays in `game`.
 | `Within`: each member is with one holder or none, and both ends agree | lists that disagree, a thing in two places, circles | items in places, people in rooms, followers, riders, and who fights whom |
 | `Purse`: gold leaves one and arrives at another in one call | gold taken and not given, given and not taken, below 0, round the end of the number | trade, bank, auctions, mail, rent, loot |
 | `Life`: wounds, position and death change together, and a death gives one `Death` | standing with 0 hit points, a second corpse, experience lost twice | fights, traps, poison, weather, gods |
-| `Exact`: only a save that was read without loss, or that somebody accepts, can be written back | writing over a damaged character | every save |
+| `Writable`: only a save that was read without loss, or that somebody accepts, can be written back | writing over a damaged character | every save |
 | Worked out, not stored | what stays behind when its cause is gone | weight, light, armor, flags |
 
 **Two proof tools, by size.** [Kani](https://github.com/model-checking/kani) tries every value of a
@@ -117,11 +117,13 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 ### A1 A character that is saved comes back as they were
 
 - **Ways around it:** none known in `game::save`: reader and writer go through the file by one
-  description. The step from a save to the live character is not there yet.
+  description, and only a `Writable` has bytes for a file: a save that was read exactly, or whose
+  losses somebody accepted, with the notes in hand. The step from a save to the live character is not
+  there yet; what comes out of the game will have to be a `Writable`, too.
 - **Shown:** Kani proves the lengths and places; generated saves go through both servers.
 - **Missing:** `read(write(s)) = s` for a save of any size; that `read` ends and never panics,
   whatever the bytes; the way to the live character and back.
-- **Change:** `write` takes an `Exact`, never a save that was read with a loss nobody accepted.
+- **Change:** none in `game::save`. The way back from the game gives a `Writable`.
 - **How:** Lean for both theorems; `spec/logins.spock` drives both servers through logins.
 - **Must fail:** a field written with another width; one item too many counted; an alias left out.
 - **Done when:** both theorems are proved in CI, and no other function makes the bytes of a save.

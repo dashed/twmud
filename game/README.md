@@ -63,7 +63,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `world::live` | Owns the rooms, characters and items that are in the game, and gives out their handles. Who fights whom will be in `World` too, once for both sides | `spec/handles.spock`, proved for any number of places and handles; and the lists and counts of the C++ server, while everything comes and goes |
 | `world::live`, places | Who and what is where: characters in rooms, their leaders and mounts, and items on floors, carried, worn and in each other. `World` has it once for both directions, in a file of its own, and works out weights and light from it. Who takes a character away is told what they leave behind | `spec/places.spock` and `spec/company.spock`, proved for any number of characters and items; and `db.relate.c`, `extract_obj`, `extract_char`, the lists of followers and `do_mount` of the C++ server, list by list |
 | `world::making` | Makes a monster or an item from its template, with the random numbers that the C++ server draws for it | copies that the C++ server makes with the same random numbers |
-| `save` | The file that a player's character is saved in: bytes to a `Save` and back, with an error or a note for whatever is not exact | the functions `get...` and `put...` in `db.player.c` |
+| `save` | The file that a player's character is saved in: bytes to a `Save` and back, with an error or a note for whatever is not exact. It has bytes for a file only for a `Writable`: what was read exactly, or whose losses somebody accepted | the functions `get...` and `put...` in `db.player.c` |
 
 ## How a part is shown to be right
 
