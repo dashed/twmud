@@ -128,13 +128,17 @@ fn every_level_needs_as_much_as_in_the_server() {
 }
 
 const FULL: &str = "somebody is full";
+const JUST_FULL: &str = "one point less, and somebody could learn more";
+const AT_THE_LIMIT: &str = "somebody has exactly as much as they may";
+const TOO_MUCH: &str = "too much at once, and too much in all";
 const TWO: &str = "of two classes";
 const MANY: &str = "of three classes or more";
 const BEGINNER: &str = "a beginner";
 const ALL_LOST: &str = "a death costs everything";
 const ONE_LESS: &str = "a death costs what is above the next level";
 
-/// Levels of some classes, what somebody has, and what they gain.
+/// Levels of some classes, what somebody has, and what they gain: anything, or what brings them to
+/// about as much as they may have, or more than anybody gets at once.
 fn a_gain(g: &mut Source) -> (Levels, i64, i32) {
     let mut levels = Levels::default();
     let highest = [6, 60, 125][g.int(0..=2_usize)];
@@ -143,13 +147,33 @@ fn a_gain(g: &mut Source) -> (Levels, i64, i32) {
     }
     let limit = experience::limit(levels.learner());
     let most = i32::try_from(limit.min(1_000_000_000)).unwrap();
-    (levels, g.int(0..limit), g.int(0..=most))
+    let by = match g.int(0..4) {
+        // Twice as much, for a beginner, is more than an int of the server holds. Nobody gives more.
+        0 => g.int(1_000_000_000..=i32::MAX / 2),
+        _ => g.int(0..=most),
+    };
+    let gained = experience::learned(0, levels.learner(), by).gained;
+    let before = match g.int(0..4) {
+        0 => (limit - gained + g.int(-1..=2_i64)).max(0),
+        _ => g.int(0..limit),
+    };
+    (levels, before, by)
 }
 
 #[test]
 fn everybody_learns_and_forgets_as_in_the_server() {
     let mut server = server();
-    let outcomes = [FULL, TWO, MANY, BEGINNER, ALL_LOST, ONE_LESS];
+    let outcomes = [
+        FULL,
+        JUST_FULL,
+        AT_THE_LIMIT,
+        TOO_MUCH,
+        TWO,
+        MANY,
+        BEGINNER,
+        ALL_LOST,
+        ONE_LESS,
+    ];
     reaches(&outcomes, 400, a_gain, |(levels, before, by)| {
         let (learned, lost, dead) = life_in_rust(levels, before, by);
         somebody(&mut server, levels, before);
@@ -162,7 +186,14 @@ fn everybody_learns_and_forgets_as_in_the_server() {
         assert_eq!(server.does("die 0").parts("dead"), [[0, dead]]);
 
         let of = levels.learner();
+        let limit = experience::limit(of);
         cover(learned.full, FULL);
+        cover(before + learned.gained == limit + 1, JUST_FULL);
+        cover(before + learned.gained == limit, AT_THE_LIMIT);
+        cover(
+            learned.full && experience::learned(0, of, by).wasted > 0,
+            TOO_MUCH,
+        );
         cover(of.classes() == 2, TWO);
         cover(of.classes() > 2, MANY);
         cover(of.highest() < 5, BEGINNER);

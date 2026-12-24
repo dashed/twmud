@@ -34,8 +34,8 @@ parts. `capability` is the name in `evidence.tsv`.
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
 | A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
-| A6 | Wounds decide who lies and who dies, and nobody dies twice | to be made | `position` | L3 part | - | L5 | 3 |
-| A7 | Experience and levels are neither lost nor doubled | to be made | `copies` | L3 part | - | L5 | 3 |
+| A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
+| A7 | Experience and levels are neither lost nor doubled | `Life` in `World` | `experience` | L3 part | L3 part | L5 | 3 |
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L3 | L5 | 4 |
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
@@ -203,24 +203,28 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A6 Wounds decide who lies and who dies, and nobody dies twice
 
-- **Ways around it:** the rule for positions is proved, but nobody has to call it: only
-  `live/character/life.rs` writes hit points and position, but its `World::set_life` takes any until
-  the rules are there. In C++, `explode` has a rule of its own.
-- **Shown:** `rules::position`, for every input, by Kani and by Lean
-  (`rules::position::updated_is_the_rule`); the C++ server agrees in every case that was made.
-  Nothing shows yet that nobody dies twice.
-- **Missing:** an owner of life and death.
-- **Change:** `Life`: one call changes the hit points and gives the position. If somebody died, it
-  gives a `Death`, which nobody else can make or copy, and only a `Death` buys a corpse.
-- **How:** Kani for the call; Lean for any sequence of wounds and healing; Spock for the order.
+- **Ways around it:** in Rust, none that compiles: only `live/character/life.rs` writes hit points and
+  position, both in one call, and only a `Death` buys a corpse or another life. A `Death` that is
+  dropped leaves somebody lying there, which the compiler warns of and `World::check` finds. In C++,
+  `explode` has a rule of its own.
+- **Shown:** `rules::life` and `rules::position`, for every input, by Kani, and the position by Lean
+  (`rules::position::updated_is_the_rule`). `spec/life.spock`, proved for any number of people,
+  drives both servers. Making a `Death`, or using one twice, does not compile.
+- **Missing:** the Rust server has no traps, poison or weather yet that could kill; and a proof that
+  refuses a wrong rule.
+- **How:** Lean for any sequence of wounds and healing.
 - **Must fail:** a second `Death` for one life; hit points that change without the position.
 - **Done when:** fights, traps, poison, weather and gods all go through it.
 
 ### A7 Experience and levels are neither lost nor doubled
 
-- **Ways around it:** `World::set_life`, as for A6. In C++, a group's share can overflow.
-- **Shown:** `spec/character.spock` for logins.
-- **Missing, change, how:** as A5 and A6, with the same owner as A6.
+- **Ways around it:** whoever has somebody learn says who is a god, and gods learn nothing: `is_god` of
+  `World::learn`, `forget` and `reward`. Whoever says it wrong lets somebody learn who must not. It
+  goes when a `Character` has the record of its player (#14).
+- **Shown:** `rules::experience`, for every input, by Kani. Generated lives and kills leave everybody
+  with as much as in the C++ server. A death pays and costs once: anything else does not compile.
+  `spec/character.spock` for logins.
+- **Missing:** gaining a level, in a guild or by a god; and a proof that refuses a wrong rule.
 - **Must fail:** a loss counted twice for one death; a share that goes round the end of the number.
 - **Done when:** a level and its experience can only change together.
 
