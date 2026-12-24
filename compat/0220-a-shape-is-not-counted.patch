@@ -1,0 +1,99 @@
+A shape is not one of its kind
+
+A zone makes a monster only if there are fewer of its kind than it says. Who
+has the shape of a monster does not count for that, but each way into a shape
+and out of it kept the number for itself. Polymorph, melting and a cocoon
+never took it back. do_shift did, but it made a shape of the monster before
+it asked whether the shifter is good enough for it: if not, the monster was
+gone and still counted, as only monsters are counted down when they go. After
+one try in vain at the corpse of the mage's cat, of which there is one, the
+cat never came again until the server was restarted.
+
+becomes_a_shape() is the only one that makes a shape of a monster, and it is
+not counted from then on. do_shift calls it once nothing can go wrong any
+more.
+
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -150,6 +150,7 @@
+ void advance_level(struct char_data* ch, int clss);
+ 
+ struct char_data* make_mobile(int nr, int type);
++void becomes_a_shape(struct char_data *mob);
+ 
+ int write_player(struct char_data* ch, FILE* fp, FILE* eqfp);
+ int read_player(struct char_data* ch, FILE* fp, int parts);
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -39,6 +39,18 @@
+ int top_of_mobt = 0;                  /* top of mobile index table       */
+ array_t character_list;		/* global l-list of chars          */
+ 
++/* This monster is the shape of a player from now on, and no longer one of its
++   kind: no zone counts it, however the player comes back out of it.  So this
++   comes when nothing can refuse the change any more. */
++void becomes_a_shape(struct char_data *mob)
++{
++    if(IS_PC(mob))
++	return;
++    SET_BIT(mob->specials.mob_act, ACT_POLYSELF);
++    mob_index[mob->nr].number--;
++    mob_count--;
++}
++
+ typedef struct 
+ {
+     event_t		event;
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2391,7 +2391,7 @@
+     mob->player.name = ss_make(buf);
+     
+     /* set the polymorphed flag on the player */
+-    SET_BIT(mob->specials.mob_act, ACT_POLYSELF);
++    becomes_a_shape(mob);
+     mob->specials.flags = ch->specials.flags;
+ 
+     if (poly_type==SPELL_TREE) {
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -5066,7 +5066,7 @@
+   mob->player.name = ss_make(buf);
+ 
+   /* set the polymorphed flag on the player */
+-  SET_BIT(mob->specials.mob_act, ACT_POLYSELF);
++  becomes_a_shape(mob);
+   SET_BIT(mob->specials.mob_act, ACT_SHIFTER);
+   mob->specials.flags = ch->specials.flags;
+ 
+@@ -5278,7 +5278,7 @@
+   mob->player.name = ss_make(buf);
+ 
+   /* set the polymorphed flag on the player */
+-  SET_BIT(mob->specials.mob_act, ACT_POLYSELF);
++  becomes_a_shape(mob);
+   SET_BIT(mob->specials.mob_act, ACT_SHIFTER);
+   mob->specials.flags = ch->specials.flags;
+ 
+@@ -5353,8 +5353,6 @@
+ 
+   char_to_room(mob, ch->in_room);
+ 
+-  SET_BIT(mob->specials.mob_act, ACT_POLYSELF);
+-
+   if (GetMaxLevel(mob)>GetMaxLevel(ch)) {
+     send_to_char("You skill is not powerful enough, yet.\n\r", ch);
+     act("$n attempts to shift but is not powerful enough.",TRUE,ch,0,0,TO_ROOM);
+@@ -5372,7 +5370,7 @@
+ 
+   charge_mana(ch, SKILL_SHIFT, TRUE);
+ 
+-  mob_index[mob->nr].number--;
++  becomes_a_shape(mob);
+ 
+   shifter_normalize(ch);
+ 

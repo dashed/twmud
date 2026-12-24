@@ -6,7 +6,7 @@ use conformance::effects::rust::somebody;
 use conformance::land::Character;
 use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use conformance::places::{Lowest, MONSTER, definitions};
-use conformance::session::{Body, Game, hex, login};
+use conformance::session::{Body, Game, hex, login, state};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::change::Change;
@@ -270,6 +270,43 @@ fn a_borrowed_monster_ends_without_the_god() {
     assert_eq!(play.kind(HORSE), horses);
     let body = play.body(OTHER).expect("still in the game");
     assert_eq!(body.room, i64::from(ROOM));
+    play.end();
+}
+
+/// Of the mage's cat a zone makes one, in this room. Whoever is too weak to shift into its corpse
+/// leaves the zone as it was: the cat comes again. Each try counted as one more cat for good.
+#[test]
+fn a_shift_that_fails_counts_nobody() {
+    const CAT: u32 = 3213;
+    const HOME: u32 = 3244;
+    let mut play = Play::new(0);
+    for name in [GOD, OTHER] {
+        play.see(&format!("place {name} {HOME}"));
+    }
+    play.does(GOD, "purge");
+    play.does(GOD, "zreset");
+    assert_eq!(play.kind(CAT), (1, 1));
+    play.does(GOD, "kill cat");
+    assert_eq!(play.kind(CAT), (0, 0));
+    let read = play.does(OTHER, "shift corpse");
+    assert!(read.contains("is not powerful enough"), "{read:?}");
+    assert_eq!(play.kind(CAT), (0, 0));
+    play.does(GOD, "zreset");
+    assert_eq!(play.kind(CAT), (1, 1));
+    play.end();
+}
+
+/// Nor is a shape one of its kind, for the zones, as long as somebody has it and afterwards.
+#[test]
+fn a_shape_is_not_one_of_its_kind() {
+    let mut play = Play::new(0);
+    for _ in 0..3 {
+        play.see(&format!("shape {OTHER} {WOLF}"));
+        assert_eq!(play.kind(WOLF), (0, 0));
+        play.does(OTHER, "return");
+        assert_eq!(play.kind(WOLF), (0, 0));
+    }
+    assert!(play.0.see("see").clients[&2].state == Some(state::PLAYING));
     play.end();
 }
 
