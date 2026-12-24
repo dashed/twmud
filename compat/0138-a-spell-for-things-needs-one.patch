@@ -1,0 +1,129 @@
+Let a spell for things do nothing without a thing.
+
+A potion, a staff and a weapon are for people.  One with a spell for
+things, such as a potion of enchant weapon or a sword that strikes with
+animate dead, ended the server.  So did a staff of minor or major track, and
+one of the breaths that druids brew: they asked for somebody whom a staff
+does not have.  No item of the shipped world is like that, but a god can
+make one.
+
+- do_spell asks for the thing, for all spells.  Locate object goes through it
+  now as well.
+- So do the tracks, and the breaths give it the number that is in the table
+  of spells.  A staff with one of them is for those around, as with other
+  spells.
+
+--- a/src/spells.c
++++ b/src/spells.c
+@@ -23,6 +23,17 @@
+ #include "vnum_mob.h"
+ #include "weather.h"
+ 
++/* Whether a spell is for things only.  Most of these do not ask whether
++   they have one. */
++static int is_for_things(struct spell_info *spell)
++{
++  const long things = TAR_OBJ_INV | TAR_OBJ_ROOM | TAR_OBJ_WORLD | TAR_OBJ_EQUIP | TAR_NAME;
++  const long others = TAR_IGNORE | TAR_CHAR_ROOM | TAR_CHAR_WORLD | TAR_DEFAULT_SELF |
++		      TAR_FIGHT_VICT | TAR_ROOM | TAR_AREA;
++
++  return((spell->targets & things) && !(spell->targets & others));
++}
++
+ void do_spell(ubyte level, struct char_data* ch,
+               int type, int spell_no,
+               struct char_data *victim, struct obj_data *obj,
+@@ -47,6 +58,11 @@
+     file_log(buff, "actions/spells.log");
+   }
+   
++  /* A potion, a staff and a weapon are for people. */
++  if(spell && is_for_things(spell) &&
++     (!obj || type == SPELL_TYPE_POTION || type == SPELL_TYPE_STAFF))
++    return;
++
+   switch(type) {
+     
+   case SPELL_TYPE_SPELL :	/* affect the target */
+@@ -531,20 +547,30 @@
+                     tar_ch, tar_obj, spell_refresh);
+ }
+ 
++void spell_minor_track(ubyte level, struct char_data *ch, int type,
++                       struct char_data *victim, struct obj_data *obj)
++{
++    spell_track(level, ch, type, victim, 0);
++}
++
++void spell_major_track(ubyte level, struct char_data *ch, int type,
++                       struct char_data *victim, struct obj_data *obj)
++{
++    spell_track(level, ch, type, victim, 1);
++}
++
+ void cast_minor_track(ubyte level, struct char_data *ch, char *arg, int type,
+                       struct char_data *tar_ch, struct obj_data *tar_obj)
+ {
+-    if (type==SPELL_TYPE_POTION)
+-      tar_ch=ch;
+-    spell_track (level, ch, type, tar_ch, 0);
++    do_spell(level, ch, type, SPELL_MINOR_TRACK,
++                    tar_ch, tar_obj, spell_minor_track);
+ }
+ 
+ void cast_major_track(ubyte level, struct char_data *ch, char *arg, int type,
+                       struct char_data *tar_ch, struct obj_data *tar_obj)
+ {
+-    if (type==SPELL_TYPE_POTION)
+-      tar_ch=ch;
+-    spell_track (level, ch, type, tar_ch, 1);
++    do_spell(level, ch, type, SPELL_MAJOR_TRACK,
++                    tar_ch, tar_obj, spell_major_track);
+ }
+ 
+ void cast_calm(ubyte level, struct char_data *ch, char *arg, int type,
+@@ -682,7 +708,8 @@
+ void cast_locate_object(ubyte level, struct char_data *ch, char *arg, int type,
+                         struct char_data *tar_ch, struct obj_data *tar_obj)
+ {
+-    spell_locate_object(level, ch, type, 0, tar_obj);
++    do_spell(level, ch, type, SPELL_LOCATE_OBJECT,
++                    0, tar_obj, spell_locate_object);
+ }
+ 
+ void cast_harden_weapon(ubyte level, struct char_data *ch, char *arg, int type,
+@@ -1404,14 +1431,14 @@
+ void cast_frost_breath_aff(ubyte level, struct char_data *ch, char *arg, int type,
+                        struct char_data *victim, struct obj_data *tar_obj )
+ {
+-    do_spell(level, ch, type, SPELL_FROST_BREATH,
++    do_spell(level, ch, type, SPELL_POTION_FROST_BREATH,
+                     victim, tar_obj, spell_frost_breath_aff);
+ }
+ 
+ void cast_acid_breath_aff(ubyte level, struct char_data *ch, char *arg, int type,
+                       struct char_data *victim, struct obj_data *tar_obj )
+ {
+-    do_spell(level, ch, type, SPELL_ACID_BREATH,
++    do_spell(level, ch, type, SPELL_POTION_ACID_BREATH,
+                     victim, tar_obj, spell_acid_breath_aff);
+ }
+ 
+@@ -1419,7 +1446,7 @@
+                       int type,
+                       struct char_data *victim, struct obj_data *tar_obj )
+ {
+-    do_spell(level, ch, type, SPELL_POISON_GAS_BREATH,
++    do_spell(level, ch, type, SPELL_POTION_POISON_GAS_BREATH,
+                     victim, tar_obj, spell_poison_gas_breath_aff);
+ }
+ 
+@@ -1427,7 +1454,7 @@
+                       int type,
+                       struct char_data *victim, struct obj_data *tar_obj )
+ {
+-    do_spell(level, ch, type, SPELL_LIGHTNING_BREATH,
++    do_spell(level, ch, type, SPELL_POTION_LIGHTNING_BREATH,
+                     victim, tar_obj, spell_lightning_breath_aff);
+ }
+ // end fire breath potion

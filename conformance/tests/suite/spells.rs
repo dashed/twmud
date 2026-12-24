@@ -1,6 +1,7 @@
 //! What each spell does: `game::spells::working` and the C++ server, through `drive/spells.c`.
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -343,6 +344,63 @@ fn spells_give_what_they_give_in_the_server() {
         .collect();
     let outcomes = ["given", "a fight", "nothing read"];
     agree(12_000, &spells, &outcomes, |_, _| ());
+}
+
+/// Every spell comes out of a potion, a weapon, a staff and a scroll that is read for nobody,
+/// also one that is for things, which none of them has. Before compat/0138 that ended the server
+/// for 13 spells.
+#[test]
+fn no_spell_misses_what_it_is_for() {
+    let mut server = Program::new(program());
+    let mut gone = Vec::new();
+    let person = Person {
+        place: Place::Here,
+        is_monster: false,
+        is_god: false,
+        classes: Classes::default(),
+        constitution: 10,
+        immunity: against_poison(0),
+        saving_throws: [0; 5],
+        hit_points: 100_000,
+        sees_colors: false,
+        flees: false,
+        affected: AffectFlags::default(),
+        follows: None,
+        rides: None,
+        fights: None,
+        under: Vec::new(),
+    };
+    let scene = Scene {
+        sector: Sector::Field,
+        is_indoors: false,
+        sky: 0,
+        sun: 2,
+        is_dark: false,
+        people: vec![person; 3],
+    };
+    let spells = Skill::ALL.iter().filter(|spell| spell.terms().is_cast);
+    for spell in spells.copied() {
+        for (source, on) in [
+            (working::Source::Potion, Some(0)),
+            (working::Source::Wand, Some(1)),
+            (working::Source::Staff, None),
+            (working::Source::Scroll, None),
+        ] {
+            let cast = Cast {
+                spell,
+                level: 100,
+                source,
+                on,
+                seed: 7,
+            };
+            let done = catch_unwind(AssertUnwindSafe(|| scene.server(&mut server, &cast)));
+            if done.is_err() {
+                gone.push((spell, source));
+                server = Program::new(program());
+            }
+        }
+    }
+    assert!(gone.is_empty(), "{gone:#?}");
 }
 
 /// Each of the spells does the same on both sides in scenes that are changed like this, and somebody
