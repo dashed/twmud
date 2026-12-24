@@ -158,7 +158,10 @@ mod proofs {
     fn nothing_begins_to_perish_twice() {
         let mut hours = any();
         let (before, now) = (hours, kani::any());
-        if hours.begin(now) {
+        let begins = hours.begin(now);
+        kani::cover!(begins, "it begins");
+        kani::cover!(!begins, "it perishes already");
+        if begins {
             assert!(!before.perishes && hours.perishes && hours.left == now);
         } else {
             assert!(before.perishes && hours == before);
