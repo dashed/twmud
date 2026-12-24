@@ -9,6 +9,8 @@ pub struct Program {
     child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
+    /// The line it answered with last. One that has to end says why in it.
+    last: String,
 }
 
 impl Program {
@@ -27,6 +29,7 @@ impl Program {
         Program {
             input: child.stdin.take().unwrap(),
             output: BufReader::new(child.stdout.take().unwrap()),
+            last: String::new(),
             child,
         }
     }
@@ -47,9 +50,11 @@ impl Program {
         let mut line = String::new();
         if self.output.read_line(&mut line).unwrap() == 0 {
             let status = self.child.wait().unwrap();
-            panic!("{command:?}: the program ended with {status}");
+            let last = &self.last;
+            panic!("{command:?}: the program ended with {status} after it said {last:?}");
         }
         assert_eq!(line.pop(), Some('\n'), "{command:?}: half a line");
+        self.last.clone_from(&line);
         line
     }
 
