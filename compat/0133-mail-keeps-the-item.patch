@@ -39,7 +39,7 @@ diff --git a/src/db.h b/src/db.h
 index a253e7e..8b2dc07 100755
 --- a/src/db.h
 +++ b/src/db.h
-@@ -387,6 +387,8 @@ void kill_object_map(object_map* map);
+@@ -389,6 +389,8 @@ void kill_object_map(object_map* map);
  int getobject(struct obj_data** objP, struct obj_data* cont,
  	            object_map* map, struct char_data* ch, FILE* fp, int fv, 
  	            int room);
@@ -52,7 +52,7 @@ diff --git a/src/db.player.c b/src/db.player.c
 index d3a81b3..bb4210e 100755
 --- a/src/db.player.c
 +++ b/src/db.player.c
-@@ -1087,6 +1087,42 @@ int getobjects_v4(struct char_data* ch, FILE* fp)
+@@ -1088,6 +1088,42 @@ int getobjects_v4(struct char_data* ch, FILE* fp)
      return 0;
  }
  

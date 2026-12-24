@@ -1,0 +1,256 @@
+Let gods stop writing on what goes away.
+
+With `string` and `edit` a god writes a text line by line into a monster, an
+item, a room, an exit or an extra description. When that went meanwhile, the
+next line was written into memory that had been freed. A monster that dies or
+is purged and an exit that is deleted crashed the server at once; an extra
+description and a room did damage without a sign.
+
+0101 mended this for the texts of an item itself. Now whatever frees one of
+the five says so, and the writer is told that nothing is left to write on.
+Exits and extra descriptions are freed in one place each, and with an exit go
+its texts, which leaked before.
+
+diff --git a/src/comm.c b/src/comm.c
+index f616543..b337816 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -744,19 +744,26 @@ void stop_writing(struct char_data *ch)
+     }
+ }
+ 
+-/* obj is about to be freed, and somebody may be writing on it. */
+-void stop_writing_on(struct obj_data *obj)
++/* This memory is about to be freed, and somebody may be writing one of the
++   texts that are kept in it.  Whoever frees something that has such texts
++   calls this: a character, an item, a room, an exit, an extra description. */
++void stop_writing_in(const void *memory, size_t size)
+ {
++    const char *from = (const char *) memory, *to = from + size;
+     struct descriptor_data *d;
+ 
+     EACH_DESCRIPTOR(d_iter, d)
+     {
+-	if ((char *) d->sstr >= (char *) obj &&
+-	    (char *) d->sstr < (char *) (obj + 1))
++	const char *text = d->str ? (const char *) d->str : (const char *) d->sstr;
++
++	if (text >= from && text < to)
+ 	{
++	    d->str = 0;
+ 	    d->sstr = 0;
+-	    send_to_char("You have nothing left to write on.\n\r",
+-			 d->character);
++	    /* unless it is they who go */
++	    if (d->character && d->character != memory)
++		send_to_char("You have nothing left to write on.\n\r",
++			     d->character);
+ 	}
+     }
+     END_ITER(d_iter);
+diff --git a/src/comm.h b/src/comm.h
+index 54e8cbd..9436109 100755
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -56,7 +56,7 @@ int init_socket(int port);
+ extern struct in_addr bind_addr;
+ void close_sockets(int s);
+ void stop_writing(struct char_data *ch);
+-void stop_writing_on(struct obj_data *obj);
++void stop_writing_in(const void *memory, size_t size);
+ void close_socket(struct descriptor_data* d, int show_msg);
+ void check_idling(struct char_data* ch);
+ int new_descriptor(int s);
+diff --git a/src/db.h b/src/db.h
+index a253e7e..b589729 100755
+--- a/src/db.h
++++ b/src/db.h
+@@ -91,6 +91,8 @@ void cleanout_room(struct room_data* rp);
+ void set_title(struct char_data* ch);
+ void reset_zone(int zone, int init);
+ void free_obj(struct obj_data* obj);
++void free_extra_descr(struct extra_descr_data* ed);
++void free_exit(struct room_direction_data* exit);
+ int load_one_room(FILE* fl, struct room_data* p);
+ struct index_data* generate_indices(FILE* fl, int* top);
+ int UnderLimit(int rnum, int most, int init, int level, int type);
+diff --git a/src/db.object.c b/src/db.object.c
+index f8853d7..73dc3ee 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -509,6 +509,16 @@ struct obj_data* clone_object(struct obj_data* obj, int rnum)
+    return clone;
+ }
+ 
++void free_extra_descr(struct extra_descr_data *ed)
++{
++    stop_writing_in(ed, sizeof(*ed));
++    if(ed->keyword)
++	FREE(ed->keyword);
++    if(ed->description)
++	FREE(ed->description);
++    FREE(ed);
++}
++
+ /* release memory allocated for an obj struct */
+ void free_obj(struct obj_data *obj)
+ {
+@@ -524,11 +534,7 @@ void free_obj(struct obj_data *obj)
+     for(ptr = obj->ex_description ; ptr != 0 ; ptr = next_one)
+     {
+ 	next_one = ptr->next;
+-	if(ptr->keyword)
+-	    FREE(ptr->keyword);
+-	if(ptr->description)
+-	    FREE(ptr->description);
+-	FREE(ptr);
++	free_extra_descr(ptr);
+     }
+ 
+     ss_free(obj->char_name);
+@@ -537,6 +543,7 @@ void free_obj(struct obj_data *obj)
+     event_cancel(obj->sound_timer, 1);
+     event_cancel(obj->corpse_timer, 1);
+     
++    stop_writing_in(obj, sizeof(*obj));
+     FREE(obj);
+ }
+ 
+@@ -788,7 +795,6 @@ void extract_obj(struct obj_data *obj)
+     for( ; obj->contains; extract_obj(obj->contains)); 
+     /* leaves nothing ! */
+   
+-    stop_writing_on(obj);
+     free_obj(obj);
+ }
+ 
+diff --git a/src/db.player.c b/src/db.player.c
+index 721535a..78aec8e 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -156,6 +156,7 @@ void free_char(struct char_data *ch)
+ {
+     forget_char(ch);
+     empty_char(ch);
++    stop_writing_in(ch, sizeof(*ch));
+     FREE(ch);
+ }
+ 
+diff --git a/src/db.world.c b/src/db.world.c
+index 00707bb..a77f3e6 100755
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -50,28 +50,33 @@ typedef struct
+ } reset_q_element;
+ int zone_update_proc(event_t* element, int now);
+ 
++void free_exit(struct room_direction_data *exit)
++{
++    stop_writing_in(exit, sizeof(*exit));
++    if(exit->general_description)
++	FREE(exit->general_description);
++    if(exit->keyword)
++	FREE(exit->keyword);
++    FREE(exit);
++}
++
+ void cleanout_room(struct room_data *rp)
+ {
+     int	i;
+     struct extra_descr_data *exptr, *nptr;
+     
++    stop_writing_in(rp, sizeof(*rp));
+     FREE(rp->name);
+     FREE(rp->description);
+     for (i=0; i<6; i++)
+ 	if (rp->dir_option[i]) {
+-	    if(rp->dir_option[i]->general_description)
+-		FREE(rp->dir_option[i]->general_description);
+-	    if(rp->dir_option[i]->keyword)
+-		FREE(rp->dir_option[i]->keyword);
+-	    FREE(rp->dir_option[i]);
++	    free_exit(rp->dir_option[i]);
+ 	    rp->dir_option[i] = NULL;
+ 	}
+     
+     for (exptr=rp->ex_description; exptr; exptr = nptr) {
+ 	nptr = exptr->next;
+-	FREE(exptr->keyword);
+-	FREE(exptr->description);
+-	FREE(exptr);
++	free_extra_descr(exptr);
+     }
+ 
+     /* no dangling events */
+diff --git a/src/modify.c b/src/modify.c
+index e85f681..dd0ac6e 100755
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -435,10 +435,6 @@ void do_string(struct char_data *ch, char *arg, int cmd)
+ 		    send_to_char("No field with that keyword.\n\r", ch);
+ 		    return;
+ 		} else if (!str_cmp(ed->keyword, string)) {
+-		    FREE(ed->keyword);
+-		    if (ed->description)
+-			FREE(ed->description);
+-	  
+ 		    /* delete the entry in the desr list */						
+ 		    if (ed == obj->ex_description)
+ 			obj->ex_description = ed->next;
+@@ -447,7 +443,7 @@ void do_string(struct char_data *ch, char *arg, int cmd)
+ 			    tmp = tmp->next);
+ 			tmp->next = ed->next;
+ 		    }
+-		    FREE(ed);
++		    free_extra_descr(ed);
+ 	  
+ 		    send_to_char("Field deleted.\n\r", ch);
+ 		    return;
+@@ -888,7 +884,7 @@ void do_edit(struct char_data *ch, char *arg, int cmd)
+ 	rp->dir_option[dir]->to_room = exroom;
+       } else {
+ 	send_to_char("Deleting exit.\n\r",ch);
+-	FREE(rp->dir_option[dir]);
++	free_exit(rp->dir_option[dir]);
+ 	rp->dir_option[dir] = 0;
+ 	return;
+       }
+@@ -1029,10 +1025,6 @@ void do_edit(struct char_data *ch, char *arg, int cmd)
+ 	send_to_char("No field with that keyword.\n\r", ch);
+ 	return;
+       } else if (!str_cmp(ed->keyword, string)) {
+-	FREE(ed->keyword);
+-	if (ed->description)
+-	  FREE(ed->description);
+-	  
+ 	/* delete the entry in the desr list */						
+ 	if (ed == rp->ex_description)
+ 	  rp->ex_description = ed->next;
+@@ -1041,7 +1033,7 @@ void do_edit(struct char_data *ch, char *arg, int cmd)
+ 	      tmp = tmp->next);
+ 	  tmp->next = ed->next;
+ 	}
+-	FREE(ed);
++	free_extra_descr(ed);
+ 	  
+ 	send_to_char("Field deleted.\n\r", ch);
+ 	return;
+diff --git a/src/weather.c b/src/weather.c
+index 5f9e03d..7cdb645 100755
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -428,7 +428,13 @@ send_to_all_formatted("$CgCasino owner$CN shouts, 'I stole gold!! Come and gambl
+ 		slog("Deleting pirate ship entrance");
+ 		/* a god may have purged the room meanwhile */
+ 		if (real_roomp(3144))
+-		    FREE(real_roomp(3144)->dir_option[1]);
++		{
++		    struct room_data *rp = real_roomp(3144);
++
++		    if (rp->dir_option[1])
++			free_exit(rp->dir_option[1]);
++		    rp->dir_option[1] = 0;
++		}
+ 		PIRATE=0;
+ 		PIRATEQST=0;
+ 		PIRATENUM++;

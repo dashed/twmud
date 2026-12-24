@@ -212,6 +212,76 @@ fn who_dies_while_writing_or_reading_is_done_with_it() {
     game.end();
 }
 
+// ---- compat/0121 ----
+
+/// One god writes on something, and another one takes it away: what the one types, and the other.
+const GONE: [(&[&str], &str); 7] = [
+    (&["load mob 1", "string char herald long"], "purge herald"),
+    (
+        &["load obj 18", "drop parchment", "string obj parchment long"],
+        "purge parchment",
+    ),
+    (
+        &[
+            "load obj 18",
+            "drop parchment",
+            "string obj parchment description note",
+        ],
+        "purge parchment",
+    ),
+    (
+        &[
+            "load obj 18",
+            "drop parchment",
+            "string obj parchment description note",
+        ],
+        "string obj parchment delete-description note",
+    ),
+    (
+        &["goto 3005", "rsave 3005 3005 area", "edit desc"],
+        "rload 3005 3005 area",
+    ),
+    (
+        &["goto 3005", "rsave 3005 3005 area", "edit extra sign"],
+        "rload 3005 3005 area",
+    ),
+    (&["edit exdsc n"], "edit exit n -1"),
+];
+
+#[test]
+fn a_god_stops_writing_on_what_goes_away() {
+    let mut game = Game::start(Build::Sanitize);
+    let reports = game.sanitizer_reports();
+    for (before, takes) in GONE {
+        game.start_again(1);
+        let [writer, other] = ["melkorin", "zorbane"].map(|name| {
+            let client = game.make(name);
+            game.types(client, "1");
+            game.see(&format!("set {name} trust 9"));
+            game.see(&format!("set {name} level 60"));
+            client
+        });
+        let mut answer = String::new();
+        for line in before {
+            answer = game.types(writer, line).text();
+        }
+        assert!(answer.ends_with("01] "), "{before:?}: {answer}");
+        assert_eq!(game.types(writer, "one").text(), "02] ");
+        game.send(other, takes);
+        let seen = game.see("pulse");
+        let told = seen.clients[&writer].text();
+        assert!(
+            told.contains("You have nothing left to write on."),
+            "{takes}: {told}, and the other reads {}",
+            seen.clients[&other].text()
+        );
+        let answer = game.types(writer, "say hi").text();
+        assert!(answer.contains("You say 'hi'"), "{takes}: {answer}");
+    }
+    assert_eq!(game.sanitizer_reports(), reports);
+    game.end();
+}
+
 // ---- compat/0102 ----
 
 /// Somebody connects and types this name and password.

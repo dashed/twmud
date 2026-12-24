@@ -119,6 +119,7 @@ login	live	suite	session::who_dies_while_writing_or_reading_is_done_with_it	ok	a
 login	live	suite	session::whom_a_god_turns_away_stays_away	ok	any
 login	live	suite	session::nobody_is_led_into_a_dead_end_at_the_login	ok	any
 login	live	suite	session::whoever_takes_over_can_be_beside_somebody_without_a_name	ok	any
+login	live	suite	session::a_god_stops_writing_on_what_goes_away	ok	any
 login	live	suite	session::the_tables_of_new_characters_are_the_servers	ok	any
 login	live	suite	session::logins_go_the_same_way	ok	any
 login	live	suite	session::both_control_bodies_as_the_spec_says	ok	any

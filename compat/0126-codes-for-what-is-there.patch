@@ -143,7 +143,7 @@ diff --git a/src/board.c b/src/board.c
 diff --git a/src/comm.c b/src/comm.c
 --- a/src/comm.c
 +++ b/src/comm.c
-@@ -1071,50 +1071,57 @@
+@@ -1078,50 +1078,57 @@
  /* Code Modified by Jan Vandenbos (Min) (c) 1996 to support ANSI Color Codes */
  /* All right reserved */
  
@@ -216,7 +216,7 @@ diff --git a/src/comm.c b/src/comm.c
  	break;
        case '$': i = "$"; 
  	break;
-@@ -1182,25 +1189,19 @@
+@@ -1189,25 +1196,19 @@
  	 else
  	   i = "" ; /* sea above */
  	break;
@@ -252,7 +252,7 @@ diff --git a/src/comm.c b/src/comm.c
  #define HAS_ACTPROG(ch)		(IS_NPC(ch) && \
  				 (mob_index[(ch)->nr].progtypes & ACT_PROG))
  
-@@ -1213,8 +1214,8 @@
+@@ -1220,8 +1221,8 @@
  }
  
  void act_to_char(struct char_data* to, const char* str, int hide_invisible,
@@ -263,7 +263,7 @@ diff --git a/src/comm.c b/src/comm.c
  {
      char buf[MAX_STRING_LENGTH];
      char newtext[MAX_STRING_LENGTH*8];
-@@ -1225,7 +1226,7 @@
+@@ -1232,7 +1233,7 @@
         (!AWAKE(to) && !(felt && to->desc)) || IS_WRITING(to))
  	return;
      
@@ -272,7 +272,7 @@ diff --git a/src/comm.c b/src/comm.c
  
      /* the color SAFETY set */
      if (colorset) /* color was set (only set if CheckColor was true) */
-@@ -1239,11 +1240,12 @@
+@@ -1246,11 +1247,12 @@
      }
  
      if (MOBTrigger && AWAKE(to))
@@ -287,7 +287,7 @@ diff --git a/src/comm.c b/src/comm.c
  {
      struct room_data* rp;
      struct char_data* to;
-@@ -1253,21 +1255,21 @@
+@@ -1260,21 +1262,21 @@
      if(!str || !*str)
  	return;
      
@@ -314,7 +314,7 @@ diff --git a/src/comm.c b/src/comm.c
      }
  
      if(type & ACT_TO_ROOM)
-@@ -1281,8 +1283,8 @@
+@@ -1288,8 +1290,8 @@
  	}
  	for(to = rp->people ; to ; to = to->next_in_room)
  	{
@@ -325,7 +325,7 @@ diff --git a/src/comm.c b/src/comm.c
  	}
      }
  
-@@ -1303,7 +1305,7 @@
+@@ -1310,7 +1312,7 @@
  	    {
  		/* exclude char and victim, they've already seen it if
  		   appropriate */
@@ -334,7 +334,7 @@ diff --git a/src/comm.c b/src/comm.c
  		    continue;
  
  		/* exclude room, it's already been done if appropriate */
-@@ -1323,13 +1325,13 @@
+@@ -1330,13 +1332,13 @@
  		continue;
  	    
  	    /* if we got this far, they might as well see it */
@@ -350,7 +350,7 @@ diff --git a/src/comm.c b/src/comm.c
  	if (colorset) /* see above example */
  	  strcat(buf,ANSI_NORMAL);
  	slog(buf);
-@@ -1714,6 +1716,8 @@
+@@ -1721,6 +1723,8 @@
  	}
  	break;
        }
