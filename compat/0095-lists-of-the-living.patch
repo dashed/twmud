@@ -1,0 +1,97 @@
+Take who is gone out of the list, wherever it begins.
+
+The characters and the items of the game are in two lists. Who goes away
+leaves a hole, and the holes are closed when nobody is walking through
+the list any more. Until then the list may begin behind its first holes.
+
+array_delete looked at as many entries as there are from that beginning
+on, but began at the very first. So it did not see the last ones, which
+are the newest. When a walk was under way, the oldest had gone, and then
+the newest went, its address stayed in the list, and the next walk came
+to a character or an item that was freed.
+
+Two walks were left without an end: get_obj, when it found the item
+(GetObj in a program, which the hunters of the flag game use; no zone
+brings them, a god has to), and
+ForEachMobInZone in a program, when a return was in it. From then on the
+server took a walk to be under way for good. It never closed a hole
+again, and the above could happen at any time. Both end their walk now.
+
+And when a walk began within a walk, the list could be cut at its end, so
+that the outer walk came to somebody who was added after it began. A walk
+now comes to who was there when it began and still is, and to nobody
+else.
+
+diff --git a/src/array.c b/src/array.c
+index 50c7de4..e5e7a99 100755
+--- a/src/array.c
++++ b/src/array.c
+@@ -51,7 +51,7 @@ void array_delete(array_t* array, void* element)
+     int i;
+     void** ptr;
+     
+-    for(i = array->first, ptr = array->elements ; i < array->last ; ++i, ++ptr)
++    for(i = array->first, ptr = array->elements + i ; i < array->last ; ++i, ++ptr)
+ 	if(*ptr == element)
+ 	{
+ 	    *ptr = 0;
+@@ -187,6 +187,10 @@ static void fix_ends(array_t* array)
+     while((array->first < array->last) && !elements[array->first])
+ 	array->first++;
+ 
++    /* A walk that goes on would come to who is added below it. */
++    if(array->iters > 0)
++	return;
++
+     while((array->last > array->first) && !elements[array->last - 1])
+ 	array->last--;
+ }
+diff --git a/src/find.c b/src/find.c
+index b05d9c0..da0410e 100755
+--- a/src/find.c
++++ b/src/find.c
+@@ -80,12 +80,12 @@ struct obj_data *get_obj(char *name)
+     {
+ 	if (isname(name, OBJ_NAME(i)))
+ 	{
+-	    return i;
++	    break;
+ 	}
+     }
+     END_AITER(iter);
+     
+-    return NULL;
++    return i;
+ }
+ 
+ /* search a room for a char, and return a pointer if found..  */
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index 012dc5b..9b4387f 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -4206,7 +4206,7 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+ 	 Var->SetName(VarList[0].CValue());
+       }
+       
+-      int tmp, zone;
++      int tmp = 0, zone;
+       char_data *mob;
+       if(VarList[1].type == 0) {
+ 	 zone = VarList[1].Value();
+@@ -4224,14 +4224,11 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+ 	 
+ 	 tmp = EvalMultipleLines(F, codebuf, &Temp);
+ 
+-	 if(tmp == _RETURN)
+-	   return tmp;
+-	 
+-	 if(tmp == _BREAK)
++	 if(tmp == _RETURN || tmp == _BREAK)
+ 	   break;
+       } END_AITER(iter);
+       
+-      return 0;
++      return tmp == _RETURN ? tmp : 0;
+    }
+    
+    if(!strcasecmp(namebuf, "MakeString")) {
