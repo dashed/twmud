@@ -3,6 +3,7 @@
 
 use super::super::{CharacterId, World};
 use super::Who;
+use crate::class::Class;
 use crate::save::record::{Death, God, GuildPapers, Kills, Levels, Poofs, Tongues, Youth};
 use crate::save::{Aliases, LongText, Private, ShortText, Skills};
 
@@ -111,7 +112,7 @@ pub struct Rank {
 }
 
 /// How many classes there are, of the 16 that a save has room for.
-pub const CLASSES: usize = 11;
+pub const CLASSES: usize = Class::ALL.len();
 
 impl World {
     /// The server does two things with somebody whom it saves. The time that they have played is
