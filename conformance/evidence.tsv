@@ -332,6 +332,7 @@ random	proof	kani	game::random::generators::proofs::the_second_generator_finds_a
 random	live	suite	random::the_library_draws_the_same_numbers	ok	linux
 random	live	suite	random::the_second_generator_draws_the_same_numbers	ok	linux
 random	live	suite	random::every_draw_is_the_same_in_rust	ok	linux
+commands	live	suite	game::a_crash_is_saved_without_another_fault	ok	any
 commands	live	suite	game::a_gift_to_lattimore_changes_him_and_not_the_giver	ok	any
 commands	live	suite	game::a_god_can_only_set_a_race_that_the_character_can_have	ok	any
 commands	live	suite	game::a_god_creates_rooms_only_inside_the_world	ok	any

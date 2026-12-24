@@ -145,6 +145,7 @@ them could have caused odd behaviour or a crash.
 | Two checks of an item's saving throw looked past the end of its effects. They never had a result, so the odds are the same. | [0031](compat/0031-item-save-bounds.patch) |
 | For a room above the last zone of the world files, the server read one place past the end of its list of zones when that was full, as it is with the 150 of the shipped world. No shipped room is there. | [0084](compat/0084-zone-of-a-room.patch) |
 | A corpse, coins and everything else that is made in the game are not in the list of kinds of items. `lock`, `unlock`, the pawnshop, mail and about twenty other places looked there for their number all the same, and read the memory in front of the list. If that was 0, a corpse was the key of any door whose key has the number 0. Now there is an entry that says "of no kind". | [0112](compat/0112-items-of-no-kind.patch) |
+| Before the save that it makes in a crash, the server tried whether the disk had room, and closed the file for that twice, which frees its memory twice. | It closes it once. | [0134](compat/0134-disk-tried-once.patch) |
 
 ## Memory that was never given back
 

@@ -2,6 +2,7 @@
 //! reach them: they need a certain race, or a certain monster and item.
 
 use std::fs;
+use std::os::unix::process::ExitStatusExt;
 use std::time::Duration;
 
 use crate::sweep::{ARENA, KNOWN_UNDEFINED, QUIET_ROOM, edit, quiet_world};
@@ -401,6 +402,29 @@ fn what_is_of_no_kind_is_no_key() {
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
     world.shows_commands("game::what_is_of_no_kind_is_no_key");
+    world.delete();
+}
+
+/// Before a crash save the server tries whether the disk has room, and must not damage its own
+/// memory by that.
+#[test]
+fn a_crash_is_saved_without_another_fault() {
+    let world = quiet_world("panic");
+    person(&world, MORTAL, |_| {});
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mortal = enter(&server, MORTAL);
+    server.signal(libc::SIGSEGV);
+    let status = server.wait(Duration::from_secs(20)).expect("an end");
+    assert_eq!(status.signal(), Some(libc::SIGABRT));
+    let kept = world.lib().join("panic.d").join(MORTAL);
+    assert!(kept.exists(), "no crash save: {}", world.log());
+    let reports = new_reports(&world);
+    assert!(reports.is_empty(), "{reports:#?}");
+    drop((mortal, server));
     world.delete();
 }
 

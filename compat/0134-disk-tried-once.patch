@@ -1,0 +1,22 @@
+Close the file that tries the disk once.
+
+Before the crash save, CheckSpaceFree writes 100,000 bytes to see whether
+the disk has room, and then opens the file again to empty it. It did not
+keep what fopen gave, so it closed the first file a second time, and freed
+its memory twice, in the middle of handling a crash. As a rule the second
+file had got the same memory, and nothing happened. AddressSanitizer sees
+it at every crash save.
+
+diff --git a/src/act.other.c b/src/act.other.c
+index 3efc346..47a5e52 100755
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1628,7 +1628,7 @@ bool CheckSpaceFree(void)
+       return(FALSE);
+     }
+   fclose(tmpfile);
+-  fopen("CheckSpace.junk","w");
++  tmpfile=fopen("CheckSpace.junk","w");
+   fclose(tmpfile);
+   return(TRUE);
+ }
