@@ -798,6 +798,7 @@ fn some_sight(g: &mut Source) -> Scene {
             rooms: (0..rooms).map(|_| some_room(g, rooms)).collect(),
             characters,
             items,
+            ..Land::default()
         },
         connections,
         writing,

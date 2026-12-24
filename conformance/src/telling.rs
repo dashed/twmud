@@ -343,6 +343,11 @@ impl<'a> Ours<'a> {
         }
     }
 
+    /// What has happened since somebody asked last.
+    pub fn happened(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
     pub fn say(&mut self, say: &Say) -> Vec<Event> {
         match say {
             Say::Act(act) => self.act_out(act),

@@ -15,7 +15,7 @@ mod character;
 pub mod due;
 mod fights;
 mod item;
-mod kept;
+mod perishing;
 mod places;
 mod within;
 
@@ -34,7 +34,7 @@ pub use character::{
 pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};
 pub use item::{Item, ItemTraits};
-pub use kept::Kept;
+pub use perishing::{Perishing, Wear};
 pub(crate) use places::Faded;
 pub use places::Things;
 pub use places::{
@@ -383,7 +383,8 @@ impl World {
         self.begin_item(item)
     }
 
-    fn begin_item(&mut self, item: Item) -> ItemId {
+    fn begin_item(&mut self, mut item: Item) -> ItemId {
+        item.hours.come();
         if let Some(count) = self.items.count_mut(item.number()) {
             count.in_game += 1;
         }

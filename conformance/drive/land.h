@@ -5,7 +5,8 @@
  * Each request is a line. Rooms, characters and items count from 0, a text is in hexadecimal, and "-"
  * is an empty one.
  *
- *   new                          start again, with nothing there
+ *   new FIRST                    start again, with nothing there. The number of the first room is FIRST,
+ *                                and the others follow
  *   room FLAGS NIGHT             NIGHT: neither sun nor moon reaches it
  *   character ROOM NAMES SHORT   a player, standing; ROOM -1 is nowhere. NAMES are the words that
  *                                mean them, and SHORT is what others read
@@ -18,14 +19,20 @@
  *   shown R SECTOR NAME DESCRIPTION
  *                                what one sees of a room
  *   exit R DIR TO FLAGS KEYWORD DESCRIPTION
- *                                TO is the number of a room, which is FIRST_ROOM for the first; EX_*
+ *                                TO is the number of a room; EX_*
  *   like I TYPE LEVEL V0 V1 V2 V3 DESCRIPTION ACTION
  *                                ITEM_*, and what one sees of an item where it lies
  *   extra room|item N KEYWORDS TEXT
  *                                the next description that a word is for
  *   swept R                      this room is in a zone of its own, R + 1, which was swept, and sleeps.
- *                                The others are in zone 0. Whoever is put there later wakes it */
+ *                                The others are in zone 0. Whoever is put there later wakes it
+ *   vitals C HIT MOST MANA MORE MOVEMENT MORE DRUNK FULL THIRST BIRTH CONSTITUTION RACE MEDITATE
+ *                                hit points and the most of them, mana and what is added to the most,
+ *                                the same of movement, the Unix time of the birth, and how well they
+ *                                have learned to meditate. Whoever has less than one hit point lies
+ *                                there as that makes them (update_pos) */
 
+#include "fight.h"
 #include "find.h"
 #include "handler.h"
 #include "race.h"
@@ -38,9 +45,9 @@ extern struct index_data *mob_index, *obj_index;
 extern int top_of_mobt, top_of_objt;
 extern array_t character_list, object_list;
 
-enum { MOST = 1024, FIRST_ROOM = 1 };
+enum { MOST = 1024 };
 
-static int rooms, characters, items;
+static int first_room, rooms, characters, items;
 static struct char_data *who[MOST];
 static struct obj_data *what[MOST];
 
@@ -105,14 +112,15 @@ static void start_again(void)
     /* Nothing of the last time is given back. */
     character_list.first = character_list.last = 0;
     object_list.first = object_list.last = 0;
-    for (int r = 0; r < rooms; r++) room_db[FIRST_ROOM + r] = 0;
+    for (int r = 0; r < rooms; r++) room_db[first_room + r] = 0;
     rooms = characters = items = 0;
+    first_room = number();
 }
 
 static void swept(void)
 {
     int room = number();
-    room_db[FIRST_ROOM + room]->zone = 1 + room;
+    room_db[first_room + room]->zone = 1 + room;
     zone_table[1 + room].swapped = 1;
 }
 
@@ -120,12 +128,12 @@ static void new_room(void)
 {
     struct room_data *rp;
     CREATE(rp, struct room_data, 1);
-    rp->number = FIRST_ROOM + rooms;
+    rp->number = first_room + rooms;
     rp->name = strdup("A room");
     rp->room_flags = number();
     rp->dark = number();
-    room_db[FIRST_ROOM + rooms++] = rp;
-    top_of_world = FIRST_ROOM + rooms;
+    room_db[first_room + rooms++] = rp;
+    top_of_world = first_room + rooms;
 }
 
 static void new_character(void)
@@ -144,7 +152,7 @@ static void new_character(void)
     GET_POS(ch) = POSITION_STANDING;
     array_insert(&character_list, ch);
     who[characters++] = ch;
-    if (room >= 0) char_to_room(ch, FIRST_ROOM + room);
+    if (room >= 0) char_to_room(ch, first_room + room);
 }
 
 static void new_item(void)
@@ -193,7 +201,7 @@ static void called(void)
 
 static void shown(void)
 {
-    struct room_data *rp = room_db[FIRST_ROOM + number()];
+    struct room_data *rp = room_db[first_room + number()];
     rp->sector_type = number();
     rp->name = text_or_none();
     rp->description = text_or_none();
@@ -201,7 +209,7 @@ static void shown(void)
 
 static void new_exit(void)
 {
-    struct room_data *rp = room_db[FIRST_ROOM + number()];
+    struct room_data *rp = room_db[first_room + number()];
     struct room_direction_data **exit = &rp->dir_option[number()];
     CREATE(*exit, struct room_direction_data, 1);
     (*exit)->to_room = number();
@@ -226,7 +234,7 @@ static void new_extra(void)
     long n = number();
     struct extra_descr_data **last = strcmp(kind, "room")
                                          ? &what[n]->ex_description
-                                         : &room_db[FIRST_ROOM + n]->ex_description;
+                                         : &room_db[first_room + n]->ex_description;
     while (*last) last = &(*last)->next;
     CREATE(*last, struct extra_descr_data, 1);
     (*last)->keyword = text_or_none();
@@ -239,7 +247,7 @@ static void put(void)
     char *place = word();
     long n = number();
 
-    if (!strcmp(place, "room")) obj_to_room(obj, FIRST_ROOM + n);
+    if (!strcmp(place, "room")) obj_to_room(obj, first_room + n);
     else if (!strcmp(place, "carried")) obj_to_char(obj, who[n]);
     else if (!strcmp(place, "inside")) obj_to_obj(obj, what[n]);
     else if (!strcmp(place, "worn")) equip_char(who[n], obj, number());
@@ -266,7 +274,14 @@ static void be(void)
         ch->player.clss = value;
         for (int i = 0; i <= MAX_LEVEL_IND; i++) ch->player.level[i] = value >> i & 1;
     }
-    else if (!strcmp(what, "level")) ch->player.maxlevel = value;
+    else if (!strcmp(what, "level")) {
+        /* In each class that they have, so after "classes". Without any it is that of a warrior, as
+         * db.mobile.c has it for every monster. */
+        ch->player.maxlevel = value;
+        for (int i = 0; i <= MAX_LEVEL_IND; i++)
+            if (GET_LEVEL(ch, i)) GET_LEVEL(ch, i) = value;
+        if (!ch->player.clss) GET_LEVEL(ch, WARRIOR_LEVEL_IND) = value;
+    }
     else if (!strcmp(what, "position")) GET_POS(ch) = value;
     else if (!strcmp(what, "sex")) ch->player.sex = value;
     else if (!strcmp(what, "default")) ch->specials.default_pos = value;
@@ -302,6 +317,27 @@ static void be(void)
     }
 }
 
+static void vitals(void)
+{
+    struct char_data *ch = who[number()];
+
+    GET_HIT(ch) = number();
+    ch->points.max_hit = number();
+    GET_MANA(ch) = number();
+    ch->points.max_mana = number();
+    GET_MOVE(ch) = number();
+    ch->points.max_move = number();
+    GET_COND(ch, DRUNK) = number();
+    GET_COND(ch, FULL) = number();
+    GET_COND(ch, THIRST) = number();
+    ch->player.time.birth = number();
+    ch->abilities.con = number();
+    GET_RACE(ch) = number();
+    CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+    ch->skills[SKILL_MEDITATE].learned = number();
+    if (GET_HIT(ch) < 1) update_pos(ch);
+}
+
 /* Whether it was one of these requests. Each is answered with "done". */
 static bool land_obey(char *kind)
 {
@@ -318,6 +354,7 @@ static bool land_obey(char *kind)
     else if (!strcmp(kind, "like")) like();
     else if (!strcmp(kind, "extra")) new_extra();
     else if (!strcmp(kind, "swept")) swept();
+    else if (!strcmp(kind, "vitals")) vitals();
     else return false;
     puts("done");
     return true;

@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use game::decay::How;
 use game::save::{Holder, ItemIndex, record};
 
 use crate::compile::{Build, driver};
@@ -76,6 +77,16 @@ impl Server {
     /// These flags of `affected_by` are taken away from the character, whatever gives them.
     pub fn clear(&mut self, flags: i32) -> Answer {
         self.ask(&format!("clear {flags}"))
+    }
+
+    /// From now on the item of theirs with this name is gone after so many hours.
+    pub fn rots(&mut self, item: &str, how: How, hours: i32) -> Answer {
+        self.ask(&format!("rots {item} {} {hours}", how as i32))
+    }
+
+    /// An hour passes for them, in a street.
+    pub fn pass(&mut self, now: i32) -> Answer {
+        self.ask(&format!("pass {now}"))
     }
 
     /// How many items of this kind the server believes to exist, in the game and in saves.

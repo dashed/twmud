@@ -2,7 +2,6 @@
 //! only one that draws numbers for it.
 
 use super::code::ItemKind;
-use super::known::Known;
 use super::live::{
     About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Monster, Newcomer,
     OwnFlags, Traits,
@@ -211,7 +210,7 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
     for (slot, effect) in about.effects.iter_mut().zip(&template.effects) {
         *slot = *effect;
     }
-    Known::by(template.number, about)
+    Item::by(template.number, about)
 }
 
 /// An item as a reset or a shop gets it: `clone_object` in db.object.c. It differs a little from

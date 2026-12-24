@@ -53,6 +53,7 @@ mod program_list;
 mod programs;
 mod pulse;
 mod random;
+mod recovery;
 mod replay;
 mod roundtrip;
 mod runtime;

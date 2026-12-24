@@ -64,6 +64,7 @@ fn scene(characters: Vec<Character>) -> Scene {
                 thing("sword long", "a long sword"),
                 thing("apple", "an apple"),
             ],
+            ..Land::default()
         },
         ..Scene::default()
     }
@@ -302,6 +303,7 @@ fn some_scene(g: &mut Source) -> Scene {
             rooms: (0..rooms).map(|_| room(g)).collect(),
             characters,
             items: items.into(),
+            ..Land::default()
         },
         connections,
         writing,

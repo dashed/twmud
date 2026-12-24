@@ -26,6 +26,8 @@ use crate::saved::{LEFT, NAME, damage, damaged};
 use crate::world::live::Lowest;
 use crate::{cover, reaches, spock_test};
 
+mod hours;
+
 /// Two logins, in both servers, from the same file: what is in the game after each login and after a
 /// save, in every field, and every byte that is written by the save and when they leave. As the bytes
 /// are the same, each server reads what the other wrote.

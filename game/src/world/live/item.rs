@@ -6,15 +6,21 @@ use super::super::known::Known;
 use super::super::number::ItemNumber;
 use super::super::template::{Effect, Extra, MOST_EFFECTS};
 use super::super::text::Text;
-use super::kept::Kept;
+use super::perishing::Hours;
+use std::ops::{Deref, DerefMut};
 
 /// One item in the game. It has everything of its own: two of the same number may differ.
 ///
 /// Its number is that of its kind. No file may have it: an old save has items that nobody
 /// describes any more, and they keep their number.
 ///
-/// Where it is is not here: that is between things, and the [`World`](super::World) has it once.
-pub type Item = Known<ItemNumber, ItemTraits>;
+/// Where it is is not here: that is between things, and the [`World`](super::World) has it once. It
+/// reads and is written like its [`ItemTraits`], but for its [`hours`](Item::hours).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    known: Known<ItemNumber, ItemTraits>,
+    pub(super) hours: Hours,
+}
 
 /// All about an item that can change.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,7 +42,8 @@ pub struct ItemTraits {
     pub effects: [Effect; MOST_EFFECTS],
     /// In the order of the server's list.
     pub extras: Vec<Extra>,
-    pub kept: Kept,
+    /// Its owner has it marked as nothing for a robber, if it is not 0.
+    pub no_loot: i32,
     /// Drawn for each: `tick`, below 200.
     pub beat: u8,
 }
@@ -45,7 +52,24 @@ impl Item {
     /// An item with nothing but a number: [`ItemNumber::NONE`] for one that is made in the game,
     /// and for one from a save the number there, whether any file has it or not.
     pub fn new(number: ItemNumber) -> Item {
-        Known::by(number, ItemTraits::default())
+        Item::by(number, ItemTraits::default())
+    }
+
+    pub(in crate::world) fn by(number: ItemNumber, about: ItemTraits) -> Item {
+        Item {
+            known: Known::by(number, about),
+            hours: Hours::default(),
+        }
+    }
+
+    /// Of which kind it is, for good.
+    pub fn number(&self) -> ItemNumber {
+        self.known.number()
+    }
+
+    /// All that anybody may change.
+    pub(super) fn about_mut(&mut self) -> &mut ItemTraits {
+        self.known.about_mut()
     }
 
     /// Whether somebody of this alignment can wear it. It zaps everybody else but gods.
@@ -65,6 +89,21 @@ impl ItemTraits {
         let number = i8::try_from(self.values[2]).ok();
         let known = number.and_then(|number| Coded::from_number(number).known());
         known.unwrap_or(Liquid::Water)
+    }
+}
+
+impl Deref for Item {
+    type Target = ItemTraits;
+
+    fn deref(&self) -> &ItemTraits {
+        &self.known
+    }
+}
+
+/// For whoever has it, and has not given it to the world.
+impl DerefMut for Item {
+    fn deref_mut(&mut self) -> &mut ItemTraits {
+        &mut self.known
     }
 }
 
@@ -88,7 +127,7 @@ impl Default for ItemTraits {
             encumbrance: 0,
             effects: [Effect::default(); MOST_EFFECTS],
             extras: Vec::new(),
-            kept: Kept::default(),
+            no_loot: 0,
             beat: 0,
         }
     }

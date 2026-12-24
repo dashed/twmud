@@ -24,6 +24,8 @@ pub const NOW: UnixTime = UnixTime(1_750_000_000);
 
 /// The rooms of [`small`] that a test uses have the numbers from here on.
 const FIRST_ROOM: usize = 3001;
+/// The last of them: `RM_MORGUE_HOLDING`.
+const MORGUE: usize = 3032;
 
 /// The room that a test counts as this one.
 pub(crate) fn room_number(room: usize) -> RoomNumber {
@@ -43,7 +45,7 @@ pub(crate) fn body(number: u32) -> String {
 pub(crate) fn small(monsters: &str) -> Definitions {
     let unused = body(9_999);
     let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
-    let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..FIRST_ROOM + 12);
+    let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..=MORGUE);
     let rooms: String = rooms.map(room).collect();
     let mut files = Files::default();
     for (name, text) in [

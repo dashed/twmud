@@ -5,7 +5,7 @@ use crate::save::record::{Item as Saved, ItemEffect};
 use crate::save::{Items, LongText};
 use crate::world::code::Coded;
 use crate::world::flags::{ItemFlags, WearFlags};
-use crate::world::live::{Item, Kept};
+use crate::world::live::Item;
 use crate::world::making;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, ItemTemplate, Table};
@@ -51,10 +51,8 @@ pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl R
         on: effect.applies_to,
         by: effect.modifier.into(),
     });
-    item.kept = Kept {
-        timer: saved.timer,
-        no_loot: saved.no_loot,
-    };
+    item.no_loot = saved.no_loot;
+    item.has_hours(saved.timer);
     item
 }
 
@@ -75,12 +73,12 @@ pub fn to_save(item: &Item) -> (Saved, usize) {
         values: item.values,
         flags: item.flags.0 as u32,
         weight: item.weight,
-        timer: item.kept.timer,
+        timer: item.hours(),
         rent: item.rent,
         level: item.level as i32,
         durability: item.durability as i32,
         encumbrance: item.encumbrance as i32,
-        no_loot: item.kept.no_loot,
+        no_loot: item.no_loot,
         name: text(&item.name),
         short_description: text(&item.short_description),
         description: text(&item.description),

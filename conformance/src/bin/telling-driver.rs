@@ -75,6 +75,7 @@ impl Driver {
                 rooms: vec![Room::default(); 2],
                 characters: self.bodies.iter().zip(NAMES).map(character).collect(),
                 items: Vec::new(),
+                ..Land::default()
             },
             connections: all
                 .clone()

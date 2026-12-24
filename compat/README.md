@@ -179,6 +179,20 @@ committed; with the patches applied some of them move by a few lines.
   camouflage lasts for the first step out of the wilds (`RawMove`).
 - **The month of the Renegade never comes** (`periodic.c:162, 252, 320`):
   characters would heal faster in month 15, and a year has 12.
+- **What perishes does not after a login.** A save keeps how many hours an item
+  has left (`obj_flags.timer`), and `object_from_data` (`db.player.c:2601`)
+  starts no timer for it. So a pile of scraps, and the "REIMB" armor that a god
+  hands out with `reimb`, stay for ever once their owner has quit and come
+  back. Corpses and heads are in no save. `players::hours` shows it on both
+  servers. If a login started the timer again, players would lose things that
+  they have now, so that is the owner's to decide.
+- **A druid who can have less than no mana is rich for an hour**
+  (`mana_gain`, `periodic.c:157`). In the wild a druid gets back a quarter of
+  the most that they can have. The Pebble and the Whiskey Imbued Chainmail
+  take 500 from that, and then each hour takes some away, until 16 bits do not
+  hold it and it comes out above 32,000. After the next hour it is gone. That
+  takes more than a day in the wild with both on. `recovery` shows it on both
+  servers.
 - **A giant weighs 255 pounds at most** (`db.player.c:1260`): the six races of
   giants are made with 1,500 to 2,200 pounds, and a save has one byte for the
   weight. What is left is the rest after 256, from 0 to 255: "you are 10' 10"
