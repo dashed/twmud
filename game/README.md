@@ -55,9 +55,12 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 |---|---|---|
 | `calendar` | The date, the sun and the moon from the time alone; how old a character is. `calendar::hour`: what happens as an hour begins, one event after the other. `calendar::weather`: what becomes of the sky | `weather.c`, `reset_time`, `mud_time_passed` |
 | `commands` | From what a player sends to a command: lines, aliases, what a word selects, whether the character may, and who gets the line first. The handlers are not here yet: a `Scene` gets the command, with the number and the bytes that the C++ handler gets | `process_input`, `command_interpreter`, `special`, the `command` triggers in `mobprog2.c`, `cmd_list` |
-| `random` | What a source of random numbers has to do, and which of the two that the game has each draw comes from. `random::generators`: both of them, which give the same numbers as the C++ server from the same seed | `number` and `dice`, `random` of the C library, `xrand.c` |
+| `random` | What a source of random numbers has to do, and which of the two that the game has each draw comes from. `random::generators`: both of them, which give the same numbers as the C++ server from the same seed | `number`, `dice`, `number_range` and `percent`, `random` of the C library, `xrand.c` |
 | `pulse` | What is done four times in a second and in which order, one thing after the other. `pulse::timers`: what waits for its pulse or for a time, such as an effect that counts down | `game_loop`, `events.c` |
 | `client` | What is kept for the connection of a player: lines that wait for their turn, and text that is not sent or not taken yet. Who has a turn, and when a client that does not read is given up | `gmcp_busy`, `gmcp_update`, the turns in `game_loop` |
+| `world::template` | Reads the files of the world: rooms, zones with their commands, kinds of monsters and items, shops, and programs as text. It gets bytes and names, and gives the whole world or an error with a file and a line | what the C++ server has in its memory after it read the same files |
+| `world::live` | Owns the rooms, characters and items that are in the game, and gives out their handles. Who is where, and who holds, follows or fights whom, will be in `World` too, once for both sides | `spec/handles.spock`, proved for any number of places and handles; and the lists and counts of the C++ server, while everything comes and goes |
+| `world::making` | Makes a monster or an item from its template, with the random numbers that the C++ server draws for it | copies that the C++ server makes with the same random numbers |
 
 ## How a part is shown to be right
 

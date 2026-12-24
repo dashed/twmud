@@ -156,8 +156,11 @@ These were not faults on the 32-bit Linux machines that the game was written for
 
 ## Only in the Rust server
 
-Here the C++ server does something that has no meaning, and so nothing to compare with.
+`tw serve` does not run it yet. Here the C++ server does something that has no meaning, and so there is
+nothing to compare with, or a patch would be out of proportion.
 
 | What was wrong | What happens now | Test |
 |---|---|---|
 | If the machine's clock stood before August 1990, where the game's calendar begins, the server started with days and months below 0. `time` then looked for the name of a month outside the list, and could crash. | There is no such date, and the start says that the clock is wrong. | `calendar::rust_has_no_date_before_the_first` |
+| A damaged file of the world made the server read or write memory that is not its own: when a zone breaks off or lacks a number, an exit has a direction that does not exist, a program includes itself, or the file ends inside a text. It started without a word, with half a room or half a monster, when a room or a kind of monster breaks off, a room is behind the last zone, or a kind of item has the number -1, which stands for none. And it never came to an end when the file of shops or the list of older programs breaks off. | There is no world then, but an error with the file, the line and what is wrong there. | `world::what_the_original_cannot_read_is_an_error_that_says_where` |
+| A pointer to a monster or an item that is gone is only cleared where the server thinks of it, and then points to whatever comes next into that memory. | What a timer, a follower or a program holds finds nothing when the monster is gone, and never another one. | `world::live::an_old_handle_does_not_find_the_replacement` |

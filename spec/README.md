@@ -94,5 +94,5 @@ the C++ server, for those in Rust, and for two games with a mistake. Its models 
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
 for one that looks at the place alone, which must be noticed. These need the driver programs from
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
-and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
-`spock test spec/walk.spock` runs them.
+and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test
+spec/walk.spock` runs them.
