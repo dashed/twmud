@@ -651,6 +651,27 @@ fn with_program(text: &str) -> String {
     cpp
 }
 
+/// Spaces behind a line with a `#` do not count, but a tab does, and so do spaces where the file
+/// ends without a new line: then no file is found that has them in its name.
+#[test]
+fn blanks_may_stand_behind_a_line_that_includes() {
+    let cases = [
+        ("", true, true),
+        ("  ", true, false),
+        ("\t", false, false),
+        (" \t", false, false),
+        ("\t ", false, false),
+        ("\r", true, true),
+    ];
+    for (blanks, is_found, is_found_at_the_end) in cases {
+        for (end, is_found) in [("\n", is_found), ("", is_found_at_the_end)] {
+            let text = format!("#include ../include/more{blanks}{end}");
+            let included = with_program(&text).matches("\tprogram.name\tg").count();
+            assert_eq!(included, usize::from(is_found), "{text:?}");
+        }
+    }
+}
+
 /// Patch 0222. Without it each of these ends the server when it starts, as no function comes before
 /// it. It says what is wrong now, and goes on with the file.
 #[test]

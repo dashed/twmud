@@ -103,6 +103,16 @@ pub struct Constant {
     pub expression: Text,
 }
 
+/// A line with a `#` as the server takes it: spaces at its end do not count, but a tab does, and
+/// so do spaces if the file ends there and not with a new line. A file is then looked for with them
+/// in its name.
+fn without_blanks(mut line: &[u8], is_ended: bool) -> &[u8] {
+    while is_ended && let [rest @ .., b' '] = line {
+        line = rest;
+    }
+    line
+}
+
 /// Names that a script may use for more than one function, because a trigger calls them.
 const TRIGGERS: [&str; 16] = [
     "rand_prog",
@@ -420,7 +430,7 @@ impl<'a> Splitter<'a, '_> {
         file: &mut Reader<'a, '_>,
     ) -> Result<Result<usize, &'static str>, LoadError> {
         let end = find(text, start, |byte| matches!(byte, b'\n' | b'\r')).unwrap_or(text.len());
-        let line = text[start..end].trim_ascii_end();
+        let line = without_blanks(&text[start..end], end < text.len());
         if line.len() > LONGEST_DIRECTIVE {
             file.note(Oddity::DirectiveLeftOut("it is too long"));
             return Ok(Ok(end));
@@ -451,7 +461,7 @@ impl<'a> Splitter<'a, '_> {
             }
             let constant = Constant {
                 name: name.into(),
-                expression: without_space(expression).into(),
+                expression: without_space(expression).trim_ascii_end().into(),
             };
             let mut constants = self.script.constants.iter_mut();
             match constants.find(|other| other.name == constant.name) {
