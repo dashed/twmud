@@ -221,10 +221,14 @@ impl World {
         self.live(who, |life, body| life.wounded(by, body))
     }
 
-    /// Hit points come back, up to `most`; what somebody had above it is gone.
-    pub fn heal(&mut self, who: CharacterId, by: i32, most: i32) {
+    /// Hit points come back, up to `most`, and nobody loses any by it. Says how many they got.
+    pub fn heal(&mut self, who: CharacterId, by: i32, most: i32) -> i32 {
+        let has = |world: &World| world.characters.get(who).map(|who| who.life.hit_points());
+        let before = has(self);
         let death = self.live(who, |life, body| life.healed(by, most, body));
         debug_assert!(death.is_none(), "healing kills nobody: rules::life");
+        let got = has(self).zip(before);
+        got.map_or(0, |(now, before)| now - before)
     }
 
     /// A program says how many hit points somebody has. False if they are gone or dead.

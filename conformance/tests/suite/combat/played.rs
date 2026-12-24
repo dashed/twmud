@@ -276,7 +276,8 @@ const STONE: i32 = 5244;
 /// "A golden potion", which shops sell.
 const POTION: i32 = 3056;
 
-/// The stone takes 300 hit points from the most that somebody can have, and a cure cuts to that.
+/// The stone takes 300 hit points from the most that somebody can have, which leaves less than none
+/// for a cure to give.
 #[test]
 fn a_potion_that_heals_kills_nobody() {
     let world = quiet_world("cure");

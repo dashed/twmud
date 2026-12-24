@@ -942,6 +942,59 @@ fn only_who_has_lived_can_be_raised() {
     world.delete();
 }
 
+/// Whoever has more hit points than they can have keeps them, whoever heals them, and it costs the
+/// healer nothing: a cure took them away and as much of the cleric's experience, and an empathic
+/// healing gave them to the cleric and took of their alignment.
+#[test]
+fn healing_takes_nothing_from_anybody() {
+    /// One of a kind, of who can have 900.
+    const MORE: &str = "Hit p.:[5000/";
+    const WOUNDED: &str = "propwounded";
+    let world = quiet_world("heal");
+    god(&world);
+    person(&world, MORTAL, |save| {
+        let cleric = Class::Cleric as usize;
+        skilled(save, 1 << cleric, cleric..cleric + 1, 50);
+        save.points.exp = 1_000_000;
+        save.alignment = 0;
+    });
+    person(&world, WOUNDED, |save| {
+        (save.points.max_hit, save.points.hit) = (900, 900);
+    });
+    let server = world.start();
+    let mut god = enter(&server, GOD);
+    let mut cleric = enter(&server, MORTAL);
+    let _wounded = enter(&server, WOUNDED);
+    let is = |god: &mut Client, who: &str| {
+        let all = stat(god, who);
+        ["Hit p.", "Exp:", "Align["].map(|part| line_with(&all, part))
+    };
+    let before = is(&mut god, MORTAL);
+    let spells = [
+        ("cure light", "You get"),
+        ("cure serious", "You get"),
+        ("cure critic", "You get"),
+        ("heal", "You get"),
+        ("empathic heal", "You use empathic healing"),
+    ];
+    for (spell, done) in spells {
+        let cast = format!("cast '{spell}' {WOUNDED}");
+        // An hour cuts everybody down to what they can have, and comes every 75 seconds.
+        let mut keeps = |_: &i32| {
+            shown(&mut god, &format!("@set hitpts {WOUNDED} 5000"));
+            let said = until(&mut cleric, &cast, &[done]);
+            assert!(!said.contains("You lost"), "{spell}: {said}");
+            stat(&mut god, WOUNDED).contains(MORE)
+        };
+        assert!((0..3).any(|time| keeps(&time)), "{spell}");
+    }
+    assert_eq!(is(&mut god, MORTAL)[1..], before[1..]);
+    drop((god, cleric));
+    server.stop();
+    world.shows_commands("game::healing_takes_nothing_from_anybody");
+    world.delete();
+}
+
 /// Sampling counts where the server looked for whose corpse it is. So after one sample the corpse of
 /// a monster was that of a player, and whoever took something out of it deleted the corpse of a
 /// player that the server kept for its next start. Whoever sampled nobody's corpse ended the server,

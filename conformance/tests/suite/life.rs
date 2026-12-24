@@ -60,11 +60,11 @@ const STUNNED: &str = "somebody was stunned who has hit points";
 const NOT_LIFTED: &str = "somebody was stunned who lay there worse";
 const RESTED: &str = "an hour got somebody up";
 const CUT: &str = "an hour took hit points from somebody";
-const CURED_DOWN: &str = "a cure took what somebody had above their most";
+const KEEPS_MORE: &str = "a cure left somebody what they had above their most";
 const BOTH: &str = "a corpse with things that were worn, and things that were carried";
 const OUTCOMES: [&str; 13] = [
     DIED, KILLED, DOWN, HEALED, LEFT, AS_MADE, PARALYSED, STUNNED, NOT_LIFTED, RESTED, CUT,
-    CURED_DOWN, BOTH,
+    KEEPS_MORE, BOTH,
 ];
 
 /// The step that a choice means now. None if there is nobody for it, or if the C++ server has no
@@ -146,9 +146,11 @@ fn people_live_and_die_as_in_the_server() {
                 matches!(step, Step::Heal(who) if then.people[who].as_ref().is_some_and(lies));
             reached.extend(is_healed.then_some(PARALYSED));
             let hit_points = |of: &Seen, who: usize| of.people[who].map(|body| body.hit_points);
-            let is_cut =
-                matches!(step, Step::Heal(who) if hit_points(&then, who) < hit_points(&now, who));
-            reached.extend(is_cut.then_some(CURED_DOWN));
+            if let Step::Heal(who) = step {
+                assert!(hit_points(&then, who) >= hit_points(&now, who), "{now:?}");
+                let has_more = hit_points(&now, who) > Some(HEALTHY.into());
+                reached.extend(has_more.then_some(KEEPS_MORE));
+            }
             if then.corpses.len() > now.corpses.len() {
                 let (who, inside) = then.corpses.last().unwrap();
                 let worn = worn.iter().filter(|(other, _)| other == who).count();
@@ -198,10 +200,10 @@ fn the_arena_gives_back_one_hit_point() {
     }
 }
 
-/// In the whole server, `heal` and `heal_fully` alone give hit points to somebody who is in the game:
-/// they see to it that whoever lay there gets up. Only the hours have their own way, as they help
-/// nobody who is incapacitated, and those that somebody has spent at an inn. Somebody new comes
-/// with theirs.
+/// In the whole server, `heal` alone gives hit points to somebody who is in the game: it sees to it
+/// that whoever lay there gets up, and that nobody loses any. Only the hours have their own way, as
+/// they help nobody who is incapacitated, and those that somebody has spent at an inn. Somebody new
+/// comes with theirs.
 #[test]
 fn hit_points_come_from_one_place() {
     let (mut gives, mut calls) = (Vec::new(), 0);
@@ -213,7 +215,7 @@ fn hit_points_come_from_one_place() {
             let Some((into, what)) = part.split_once('=') else {
                 return false;
             };
-            let all = ["MIN(", "hit_limit(", "come_back("]
+            let all = ["MIN(", "MAX(had", "hit_limit(", "come_back("]
                 .iter()
                 .any(|all| what.starts_with(all));
             let all = all || what.starts_with("GET_MAX_HIT(") && what.ends_with(')');
@@ -225,8 +227,7 @@ fn hit_points_come_from_one_place() {
         calls += usize::from(line.contains("heal(") || line.contains("heal_fully("));
     }
     let owner = [
-        "fight.c: GET_HIT(ch)=GET_MAX_HIT(ch);",
-        "fight.c: GET_HIT(ch)=MIN(GET_HIT(ch)+points,most);",
+        "fight.c: GET_HIT(ch)=MAX(had,MIN(had+points,most));",
         "interpreter.c: GET_HIT(ch)=come_back(GET_HIT(ch),gain,time_off,limit);",
         "periodic.c: GET_HIT(i)=come_back(GET_HIT(i),hit_gain(i),1,hit_limit(i));",
     ];
@@ -235,10 +236,37 @@ fn hit_points_come_from_one_place() {
     assert!(calls > 15, "only {calls} places heal");
 }
 
-/// Items take 300 hit points from the most that somebody can have, and more. A cure cuts to the most,
-/// but kills nobody and wounds nobody: whoever had a hit point has one afterwards.
+/// What somebody does moves their alignment in `lean` alone, which keeps it between -1000 and 1000.
+/// All others say what it is from now on, whatever it was.
 #[test]
-fn a_cure_wounds_nobody() {
+fn an_alignment_moves_in_one_place() {
+    let (mut moves, mut calls) = (Vec::new(), 0);
+    for (file, line) in compile::lines(Build::Normal) {
+        let line: String = line.split_whitespace().collect();
+        for part in line.split(';') {
+            let Some((into, what)) = part.split_once('=') else {
+                continue;
+            };
+            let sets = ["GET_ALIGNMENT(", "specials.alignment"]
+                .iter()
+                .any(|of| into.contains(of));
+            let is_test = into.ends_with(['=', '!', '<', '>']) || what.starts_with('=');
+            let is_moved = into.ends_with(['+', '-']) || what.contains("MAX(");
+            if sets && !is_test && is_moved {
+                moves.push(format!("{file}: {part}"));
+            }
+        }
+        calls += usize::from(line.starts_with("lean("));
+    }
+    let owner = "fight.c: GET_ALIGNMENT(ch)=MAX(-1000,MIN(1000,GET_ALIGNMENT(ch)+by))";
+    assert_eq!(moves, [owner]);
+    assert_eq!(calls, 6);
+}
+
+/// Items take 300 hit points from the most that somebody can have, and more. No cure takes anything
+/// from whoever has more than that.
+#[test]
+fn a_cure_takes_nothing() {
     let mut theirs = Cpp::new(Server::new(program()), Next::Corpse);
     let mut ours = Rust::new(Next::Corpse);
     for (who, (most, wound)) in [-666, -300, -11, -10, -1, 0, 1, 2, 4, 5, 6]
@@ -259,7 +287,7 @@ fn a_cure_wounds_nobody() {
             "{before:?}, up to {most}"
         );
         assert!(
-            after.hit_points >= before.hit_points.min(1),
+            after.hit_points >= before.hit_points,
             "{before:?}, up to {most}"
         );
         assert_eq!(theirs.step(Step::Leave(who)), ours.step(Step::Leave(who)));

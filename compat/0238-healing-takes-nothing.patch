@@ -1,0 +1,262 @@
+Let healing take nothing from anybody
+
+Whoever has more hit points than they can have, because something that they
+wore is off or a spell on them is over, keeps them until the next hour. But
+the next cure took them away at once. And the healer paid for it: a cleric
+gets experience for each point that a cure gives back, and that was less than
+nothing here. An empathic healing gives somebody the healer's own hit points,
+so it moved the other's to the healer, without a limit, and turned the healer
+as evil as a good one makes them good, also beyond -1000.
+
+heal never leaves anybody with fewer hit points than before, and says how
+many they got. The cures count experience by that, and an empathic healing
+takes that many from the healer. The hours still cut everybody down to what
+they can have: that is what ends such a loan.
+
+A program sets hit points and does not heal, also to fewer than there are, so
+it does not go through heal.
+
+Six places kept an alignment between -1000 and 1000, each in its own way, and
+four of them only on one side. lean does it for all.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -310,18 +310,20 @@
+ }
+ 
+ /* Nothing else gives hit points to somebody who is in the game, but for the hours, which help
+-   nobody who is incapacitated. Whoever lay there and has some again gets up, and whoever has more
+-   than the most is cut down to it. */
+-void heal( struct char_data *ch, int points, int most )
++   nobody who is incapacitated. Whoever lay there and has some again gets up. Nobody loses any by
++   it: whoever has more than the most keeps them until the next hour. Says how many they got. */
++int heal( struct char_data *ch, int points, int most )
+ {
+-  GET_HIT(ch) = MIN(GET_HIT(ch) + points, most);
++  int had = GET_HIT(ch);
++
++  GET_HIT(ch) = MAX(had, MIN(had + points, most));
+   update_pos(ch);
++  return GET_HIT(ch) - had;
+ }
+ 
+ void heal_fully( struct char_data *ch )
+ {
+-  GET_HIT(ch) = GET_MAX_HIT(ch);
+-  update_pos(ch);
++  heal(ch, GET_MAX_HIT(ch) - GET_HIT(ch), GET_MAX_HIT(ch));
+ }
+ 
+ /* A spell, a blow or a fall leaves them in this position. Whoever has no hit points left lies as
+@@ -1013,6 +1015,12 @@
+ }
+ 
+ 
++/* What somebody does makes them so much better, or worse below 0. */
++void lean( struct char_data *ch, int by )
++{
++  GET_ALIGNMENT(ch) = MAX(-1000, MIN(1000, GET_ALIGNMENT(ch) + by));
++}
++
+ #define ALIGN_MODIFIER 5
+ 
+ /* When ch kills victim */
+@@ -1047,11 +1055,7 @@
+       if(align < 0)
+          align *= 3;
+ 
+-    GET_ALIGNMENT(ch) -= align;
+-    if(GET_ALIGNMENT(ch) < -1000)
+-	GET_ALIGNMENT(ch) = -1000;
+-    else if(GET_ALIGNMENT(ch) > 1000)
+-	GET_ALIGNMENT(ch) = 1000;
++    lean(ch, -align);
+ }
+ 
+ 
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -24,8 +24,9 @@
+ void set_fighting(struct char_data* ch, struct char_data* opp);
+ void shoot(struct char_data* ch, struct char_data* victim);
+ void update_pos(struct char_data* vict);
+-void heal(struct char_data* ch, int points, int most);
++int heal(struct char_data* ch, int points, int most);
+ void heal_fully(struct char_data* ch);
++void lean(struct char_data* ch, int by);
+ void bring_to(struct char_data* victim, int position);
+ void stun(struct char_data* victim);
+ void death_cry(struct char_data* ch);
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -3274,16 +3274,7 @@
+      healpoints = dice(2,3);
+ 
+   if (!IsUndead(victim) || (ch == victim) || IS_PC(real_character(victim))) {
+-    if ((healpoints+GET_HIT(victim)) > hit_limit(victim))
+-    {
+-      gain = 4* ( hit_limit(victim) - GET_HIT(victim));
+-    }
+-    else
+-    {
+-      gain = healpoints * 4;
+-    }
+-
+-    heal(victim, healpoints, hit_limit(victim));
++    gain = 4 * heal(victim, healpoints, hit_limit(victim));
+ 
+     send_to_char("You feel a little better.\n\r", victim);
+     act("$n feels a little better.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3318,15 +3309,7 @@
+ 
+ 
+   if(!IsUndead(victim) || (ch == victim) || IS_PC(real_character(victim))) {
+-    if ( (healpoints + GET_HIT(victim)) > hit_limit(victim) )
+-    {
+-      gain = (hit_limit(victim) - GET_HIT(victim)) * 3;
+-    }
+-    else
+-    {
+-      gain = healpoints *3;
+-    }
+-    heal(victim, healpoints, hit_limit(victim));
++    gain = 3 * heal(victim, healpoints, hit_limit(victim));
+ 
+     send_to_char("You feel better.\n\r", victim);
+     act("$n feels better.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3361,15 +3344,7 @@
+     healpoints = 50;
+     
+   if (!IsUndead(victim) || (ch == victim) || IS_PC(real_character(victim))) {
+-    if ( (healpoints + GET_HIT(victim)) > hit_limit(victim) )
+-    {
+-      gain = 2 * (hit_limit(victim) - GET_HIT(victim));
+-    }
+-    else
+-    {
+-      gain = healpoints * 2;
+-    }
+-    heal(victim, healpoints, hit_limit(victim));
++    gain = 2 * heal(victim, healpoints, hit_limit(victim));
+ 
+     send_to_char("You feel much better.\n\r", victim);
+     act("$n feels much better.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3410,14 +3385,7 @@
+      healpoints = 100;
+      
+   if (!IsUndead(victim) || (ch == victim) || IS_PC(real_character(victim))) {
+-    if ( (healpoints + GET_HIT(victim)) > hit_limit(victim) ) {
+-      gain = hit_limit(victim) - GET_HIT(victim);
+-      }
+-    else {
+-      gain = healpoints;
+-    }
+-   
+-    heal(victim, healpoints, hit_limit(victim));
++    gain = heal(victim, healpoints, hit_limit(victim));
+   
+     send_to_char("A warm feeling fills your body.\n\r", victim);
+     act("$n is healed.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3458,7 +3426,7 @@
+ void spell_empathic_heal(ubyte level, struct char_data *ch, int type,
+                          struct char_data *victim, struct obj_data *obj)
+ {
+-    int max_heal, reqd_heal, will_heal;
++    int max_heal, will_heal;
+     float heal_percent;
+ 
+     assert(ch && victim);
+@@ -3471,16 +3439,10 @@
+ 	return;
+     }
+ 
+-    reqd_heal=GET_MAX_HIT(victim)-GET_HIT(victim);
+-    if (reqd_heal>max_heal)
+-	will_heal=max_heal;
+-    else
+-	will_heal=reqd_heal;
+-
+     send_to_char("Healing power courses through you.\n\r",victim);
+     act("$n uses empathic heal on $N.", TRUE, ch, 0, victim, TO_ROOM);
+     act("You use empathic healing to aid $N.", FALSE, ch, 0, victim, TO_CHAR);
+-    heal(victim, will_heal, GET_MAX_HIT(victim));
++    will_heal = heal(victim, max_heal, GET_MAX_HIT(victim));
+     spell_cure_blind(level, ch, type, victim, obj);
+     spell_remove_poison(level, ch, type, victim, obj);
+ 
+@@ -3497,8 +3459,7 @@
+ 
+     heal_percent = (float) will_heal /
+       (GET_MAX_HIT(ch) ? GET_MAX_HIT(ch) : -1);
+-    GET_ALIGNMENT(ch) =
+-      MIN(1000, (GET_ALIGNMENT(ch) + (int) (25.0 * heal_percent)));
++    lean(ch, (int) (25.0 * heal_percent));
+ }
+ 
+ /****************************************/
+@@ -3965,7 +3926,7 @@
+     }
+     
+     /* Change align for doing such evil things! -Novak */
+-    GET_ALIGNMENT(ch) = MAX(-1000, GET_ALIGNMENT(ch) - 10);
++    lean(ch, -10);
+     /* get rid of corpse */
+     extract_obj(corpse);
+ }
+@@ -4035,7 +3996,7 @@
+     obj_from_obj(obj_object);
+     obj_to_char(obj_object, mob);
+   }
+-  GET_ALIGNMENT(ch) = MAX(-1000, GET_ALIGNMENT(ch) - 20);
++  lean(ch, -20);
+   /* get rid of corpse */
+   extract_obj(corpse);
+ }
+@@ -5080,7 +5041,7 @@
+         if (hp_gain <= 0)
+           return;
+ 
+-        GET_ALIGNMENT(ch) = MAX(-1000, GET_ALIGNMENT(ch)-20);
++        lean(ch, -20);
+         heal(ch, hp_gain, hit_limit(ch));
+   }
+   //    else {
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -1897,7 +1897,8 @@
+       return;
+    if(gets != points)
+       mlog(F, "'SetFlags' gives %s %d HP and not %ld (%s)", GET_NAME(ch), gets, points, F->name);
+-   heal(ch, gets - GET_HIT(ch), gets);
++   GET_HIT(ch) = gets;
++   update_pos(ch);
+ }
+ 
+ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarList, Variable *Passed) {
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -15,6 +15,7 @@
+ #include "structs.h"
+ #include "cmdtab.h"
+ #include "db.h"
++#include "fight.h"
+ #include "find.h"
+ #include "utils.h"
+ #include "comm.h"
+@@ -1067,10 +1068,7 @@
+    }
+    GET_GOLD(ch) -= (IS_SET(ch->player.clss, CLASS_PALADIN)?500000:2000000);
+ 
+-   align += change*350;
+-   align=MAX(-1000, align);
+-   align=MIN(align, 1000);
+-   GET_ALIGNMENT(ch) = align;
++   lean(ch, change*350);
+ 
+    send_to_char("You bow before the altar of your holy diety.\n\r", ch);
+    sprintf(buf, "%s bows before the holy altar of %s diety.\n\r", GET_REAL_NAME(ch), HSHR(ch));

@@ -8093,10 +8093,13 @@ def life.Life.healed
   let most1 ← if most < 1#i32
                 then ok 1#i32
                 else ok most
-  let sum1 ← if sum > most1
-               then ok most1
-               else ok sum
-  life.Life.with self sum1 body
+  let after ← if sum > most1
+                then ok most1
+                else ok sum
+  let had ← if after < self.hit_points
+              then ok self.hit_points
+              else ok after
+  life.Life.with self had body
 
 /-- [rules::life::{rules::life::Life}::recovered]:
 

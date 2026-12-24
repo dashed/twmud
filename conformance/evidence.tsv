@@ -395,7 +395,9 @@ life	live	suite	life::both_do_what_the_spec_says	ok	any
 life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
 life	live	suite	life::what_brings_down_lifts_nobody	ok	any
-life	live	suite	life::a_cure_wounds_nobody	ok	any
+life	live	suite	life::a_cure_takes_nothing	ok	any
+life	live	suite	life::an_alignment_moves_in_one_place	ok	any
+life	live	suite	game::healing_takes_nothing_from_anybody	ok	any
 life	live	suite	life::hit_points_come_from_one_place	ok	any
 life	live	suite	programs::a_program_gives_from_one_hit_point_to_the_most	ok	any
 life	live	suite	combat::a_slatherer_grows_back_from_nothing	ok	any

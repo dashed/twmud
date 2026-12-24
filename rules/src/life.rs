@@ -101,13 +101,15 @@ impl Life {
         self.with(self.hit_points.saturating_sub(by), body)
     }
 
-    /// Hit points come back, up to `most`. Who had more than that has `most` afterwards, as after
-    /// every cure of the C++ server; but a cure leaves everybody one, however low `most` is.
+    /// Hit points come back, up to `most`, or to one if that is less. Nobody loses any by it:
+    /// whoever has more than that keeps them, until [`Life::recovered`].
     pub fn healed(self, by: i32, most: i32, body: Body) -> (Life, Outcome) {
         let by = if by < 0 { 0 } else { by };
         let sum = self.hit_points.saturating_add(by);
         let most = if most < 1 { 1 } else { most };
-        self.with(if sum > most { most } else { sum }, body)
+        let after = if sum > most { most } else { sum };
+        let had = self.hit_points;
+        self.with(if after < had { had } else { after }, body)
     }
 
     /// An hour passes, which adds `gain`. Afterwards nobody has more than `most`, not even who had
@@ -320,19 +322,17 @@ mod proofs {
     fn healing_kills_nobody() {
         let (before, by, most) = (any_life(), kani::any(), kani::any());
         let (after, outcome) = before.healed(by, most, any_body());
-        is_a_heal(before, after, outcome, most);
-    }
-
-    fn is_a_heal(before: Life, after: Life, outcome: Outcome, most: i32) {
         assert!(is_sound(after));
         assert!(outcome == Outcome::Nothing);
-        if !before.is_dead() {
-            assert!(after.hit_points() <= most || after.hit_points() <= 1);
+        // They get what was given or less, and nothing above the most.
+        let got = i64::from(after.hit_points()) - i64::from(before.hit_points());
+        assert!(0 <= got && got <= i64::from(by.max(0)));
+        if got > 0 {
+            assert!(after.hit_points() <= most.max(1));
         }
-        // Whoever loses by it had more than the most, and keeps at least one.
-        if after.hit_points() < before.hit_points() {
-            assert!(before.hit_points() > most && after.hit_points() >= 1);
-            assert!(after.hit_points() == most || after.hit_points() == 1);
+        // Whoever gets less than that has as many as they can have, or more.
+        if !before.is_dead() && got < i64::from(by.max(0)) {
+            assert!(after.hit_points() >= most.max(1));
         }
         kani::cover!(before.is_dead(), "the dead");
         kani::cover!(
@@ -340,7 +340,7 @@ mod proofs {
             "back up"
         );
         kani::cover!(
-            after.hit_points() < before.hit_points(),
+            got == 0 && by > 0 && before.hit_points() > most.max(1),
             "more than the most"
         );
         kani::cover!(most < 1 && after.hit_points() == 1, "a most below one");
