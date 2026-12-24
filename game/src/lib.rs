@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod calendar;
+pub mod class;
 pub mod client;
 pub mod commands;
 pub mod effects;
@@ -11,5 +12,6 @@ pub mod pulse;
 pub mod random;
 pub mod save;
 pub mod session;
+pub mod skills;
 pub mod slot;
 pub mod world;

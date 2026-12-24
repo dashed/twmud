@@ -4,13 +4,15 @@
 //! The names are those of `structs.h`, without the prefix that some of them have there.
 
 macro_rules! flags {
-    ($($(#[$doc:meta])* $set:ident($number:ty) { $($flag:ident = $bit:literal,)* })*) => {$(
+    ($($(#[$doc:meta])* $set:ident($number:ty) {
+        $($(#[$meaning:meta])* $flag:ident = $bit:literal,)*
+    })*) => {$(
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
         pub struct $set(pub $number);
 
         impl $set {
-            $(pub const $flag: $set = $set(1 << $bit);)*
+            $($(#[$meaning])* pub const $flag: $set = $set(1 << $bit);)*
 
             /// Every flag that has a name.
             pub const NAMES: &[(&str, $set)] = &[$((stringify!($flag), $set::$flag)),*];
@@ -32,6 +34,7 @@ macro_rules! flags {
         }
     )*};
 }
+pub(crate) use flags;
 
 flags! {
     /// What is special about a room: `room_flags`.

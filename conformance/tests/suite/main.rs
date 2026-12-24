@@ -42,6 +42,7 @@ mod save_trace;
 mod saved;
 mod saves;
 mod session;
+mod skills;
 mod supervisor;
 mod sweep;
 mod telnet;
