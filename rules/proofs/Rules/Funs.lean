@@ -25,6 +25,462 @@ noncomputable section
 
 namespace rules
 
+/-- [rules::experience::CLASSES]
+ -/
+@[global_simps, irreducible] def experience.CLASSES : Std.U8 := 11#u8
+
+/-- [rules::experience::{impl core::clone::Clone for rules::experience::Learner}::clone]:
+
+    Visibility: public -/
+def experience.Learner.Insts.CoreCloneClone.clone
+  (self : experience.Learner) : Result experience.Learner := do
+  ok self
+
+/-- Trait implementation: [rules::experience::{impl core::clone::Clone for rules::experience::Learner}]
+ -/
+@[reducible]
+def experience.Learner.Insts.CoreCloneClone : core.clone.Clone
+  experience.Learner := {
+  clone := experience.Learner.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::experience::{impl core::marker::Copy for rules::experience::Learner}]
+ -/
+@[reducible]
+def experience.Learner.Insts.CoreMarkerCopy : core.marker.Copy
+  experience.Learner := {
+  cloneInst := experience.Learner.Insts.CoreCloneClone
+}
+
+/-- [rules::experience::{impl core::fmt::Debug for rules::experience::Learner}::fmt]:
+
+    Visibility: public -/
+def experience.Learner.Insts.CoreFmtDebug.fmt
+  (self : experience.Learner) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.classes
+  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.sum
+  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.lowest
+  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.highest
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Learner classes sum lowest highest") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::experience::{impl core::fmt::Debug for rules::experience::Learner}]
+ -/
+@[reducible]
+def experience.Learner.Insts.CoreFmtDebug : core.fmt.Debug experience.Learner
+  := {
+  fmt := experience.Learner.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::experience::{impl core::cmp::PartialEq<rules::experience::Learner> for rules::experience::Learner}::eq]:
+
+    Visibility: public -/
+def experience.Learner.Insts.CoreCmpPartialEqLearner.eq
+  (self : experience.Learner) (other : experience.Learner) : Result Bool := do
+  if self.classes = other.classes
+  then
+    if self.sum = other.sum
+    then
+      if self.lowest = other.lowest
+      then ok (self.highest = other.highest)
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::experience::{impl core::cmp::PartialEq<rules::experience::Learner> for rules::experience::Learner}]
+ -/
+@[reducible]
+def experience.Learner.Insts.CoreCmpPartialEqLearner : core.cmp.PartialEq
+  experience.Learner experience.Learner := {
+  eq := experience.Learner.Insts.CoreCmpPartialEqLearner.eq
+}
+
+/-- Trait implementation: [rules::experience::{impl core::marker::StructuralPartialEq for rules::experience::Learner}]
+ -/
+@[reducible]
+def experience.Learner.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq experience.Learner := {
+}
+
+/-- [rules::experience::{impl core::cmp::Eq for rules::experience::Learner}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def experience.Learner.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : experience.Learner) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::experience::{impl core::cmp::Eq for rules::experience::Learner}]
+ -/
+@[reducible]
+def experience.Learner.Insts.CoreCmpEq : core.cmp.Eq experience.Learner := {
+  partialEqInst := experience.Learner.Insts.CoreCmpPartialEqLearner
+  assert_fields_are_eq :=
+    experience.Learner.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::experience::{rules::experience::Learner}::NONE]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def experience.Learner.NONE : experience.Learner :=
+  { classes := 0#u8, sum := 0#u16, lowest := 0#u8, highest := 0#u8 }
+
+/-- [rules::experience::{rules::experience::Learner}::with]:
+
+    Visibility: public -/
+def experience.Learner.with
+  (self : experience.Learner) (level : Std.U8) :
+  Result experience.Learner
+  := do
+  if level = 0#u8
+  then ok self
+  else
+    if self.classes >= experience.CLASSES
+    then ok self
+    else
+      let i ← self.classes + 1#u8
+      let i1 ← lift (UScalar.cast .U16 level)
+      let i2 ← self.sum + i1
+      let i3 ←
+        if self.classes = 0#u8
+        then ok level
+        else if level < self.lowest
+             then ok level
+             else ok self.lowest
+      if level > self.highest
+      then ok { classes := i, sum := i2, lowest := i3, highest := level }
+      else ok { self with classes := i, sum := i2, lowest := i3 }
+
+/-- [rules::experience::{rules::experience::Learner}::classes]:
+
+    Visibility: public -/
+def experience.Learner.impl.classes
+  (self : experience.Learner) : Result Std.U8 := do
+  ok self.classes
+
+/-- [rules::experience::{rules::experience::Learner}::lowest]:
+
+    Visibility: public -/
+def experience.Learner.impl.lowest
+  (self : experience.Learner) : Result Std.U8 := do
+  ok self.lowest
+
+/-- [rules::experience::{rules::experience::Learner}::highest]:
+
+    Visibility: public -/
+def experience.Learner.impl.highest
+  (self : experience.Learner) : Result Std.U8 := do
+  ok self.highest
+
+/-- [rules::experience::{rules::experience::Learner}::average]:
+
+    Visibility: public -/
+def experience.Learner.average
+  (self : experience.Learner) : Result Std.U8 := do
+  if self.classes = 0#u8
+  then ok 0#u8
+  else
+    let i ← lift (UScalar.cast .U16 self.classes)
+    let i1 ← self.sum / i
+    ok (UScalar.cast .U8 i1)
+
+/-- [rules::experience::MOST_AT_ONCE]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def experience.MOST_AT_ONCE : Std.I64 := 999999999#i64
+
+/-- [rules::experience::MOST_ALONE]
+ -/
+@[global_simps, irreducible] def experience.MOST_ALONE : Std.I64 := 250000#i64
+
+/-- [rules::experience::HIGHEST_MORTAL]
+ -/
+@[global_simps, irreducible] def experience.HIGHEST_MORTAL : Std.U8 := 125#u8
+
+/-- [rules::experience::{impl core::clone::Clone for rules::experience::Learned}::clone]:
+
+    Visibility: public -/
+def experience.Learned.Insts.CoreCloneClone.clone
+  (self : experience.Learned) : Result experience.Learned := do
+  ok self
+
+/-- Trait implementation: [rules::experience::{impl core::clone::Clone for rules::experience::Learned}]
+ -/
+@[reducible]
+def experience.Learned.Insts.CoreCloneClone : core.clone.Clone
+  experience.Learned := {
+  clone := experience.Learned.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::experience::{impl core::marker::Copy for rules::experience::Learned}]
+ -/
+@[reducible]
+def experience.Learned.Insts.CoreMarkerCopy : core.marker.Copy
+  experience.Learned := {
+  cloneInst := experience.Learned.Insts.CoreCloneClone
+}
+
+/-- [rules::experience::{impl core::fmt::Debug for rules::experience::Learned}::fmt]:
+
+    Visibility: public -/
+def experience.Learned.Insts.CoreFmtDebug.fmt
+  (self : experience.Learned) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI64 self.experience
+  let dyn1 := Dyn.mk _ core.fmt.DebugI64 self.gained
+  let dyn2 := Dyn.mk _ core.fmt.DebugI64 self.wasted
+  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.full
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Learned experience gained wasted full") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::experience::{impl core::fmt::Debug for rules::experience::Learned}]
+ -/
+@[reducible]
+def experience.Learned.Insts.CoreFmtDebug : core.fmt.Debug experience.Learned
+  := {
+  fmt := experience.Learned.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::experience::{impl core::cmp::PartialEq<rules::experience::Learned> for rules::experience::Learned}::eq]:
+
+    Visibility: public -/
+def experience.Learned.Insts.CoreCmpPartialEqLearned.eq
+  (self : experience.Learned) (other : experience.Learned) : Result Bool := do
+  if self.experience = other.experience
+  then
+    if self.gained = other.gained
+    then
+      if self.wasted = other.wasted
+      then ok (self.full = other.full)
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::experience::{impl core::cmp::PartialEq<rules::experience::Learned> for rules::experience::Learned}]
+ -/
+@[reducible]
+def experience.Learned.Insts.CoreCmpPartialEqLearned : core.cmp.PartialEq
+  experience.Learned experience.Learned := {
+  eq := experience.Learned.Insts.CoreCmpPartialEqLearned.eq
+}
+
+/-- Trait implementation: [rules::experience::{impl core::marker::StructuralPartialEq for rules::experience::Learned}]
+ -/
+@[reducible]
+def experience.Learned.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq experience.Learned := {
+}
+
+/-- [rules::experience::{impl core::cmp::Eq for rules::experience::Learned}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def experience.Learned.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : experience.Learned) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::experience::{impl core::cmp::Eq for rules::experience::Learned}]
+ -/
+@[reducible]
+def experience.Learned.Insts.CoreCmpEq : core.cmp.Eq experience.Learned := {
+  partialEqInst := experience.Learned.Insts.CoreCmpPartialEqLearned
+  assert_fields_are_eq :=
+    experience.Learned.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::experience::FOR_NEXT]
+ -/
+@[global_simps, irreducible]
+def experience.FOR_NEXT : Array Std.I64 256#usize :=
+  Array.make 256#usize [
+    0#i64, 10#i64, 800#i64, 2700#i64, 6400#i64, 12500#i64, 21500#i64,
+    34300#i64, 51200#i64, 72900#i64, 100000#i64, 133100#i64, 172800#i64,
+    219700#i64, 274400#i64, 337500#i64, 409600#i64, 491300#i64, 583200#i64,
+    685900#i64, 800000#i64, 926100#i64, 1064800#i64, 1216700#i64, 1382400#i64,
+    1562500#i64, 1757600#i64, 1968300#i64, 2195200#i64, 2438900#i64,
+    2700000#i64, 2979100#i64, 3276800#i64, 3593700#i64, 3930400#i64,
+    4287500#i64, 4665600#i64, 5065300#i64, 5487200#i64, 5931900#i64,
+    6400000#i64, 6892100#i64, 7408800#i64, 7950700#i64, 8518400#i64,
+    9112500#i64, 9733600#i64, 10382300#i64, 11059200#i64, 11764900#i64,
+    11980000#i64, 12506660#i64, 13306660#i64, 14106660#i64, 14906660#i64,
+    15806660#i64, 16706660#i64, 17706660#i64, 18706660#i64, 19806660#i64,
+    20906660#i64, 22106660#i64, 23406660#i64, 24706660#i64, 26106660#i64,
+    27506660#i64, 29006660#i64, 30606660#i64, 32206660#i64, 34006660#i64,
+    35806660#i64, 37706660#i64, 39606660#i64, 41706660#i64, 43806660#i64,
+    46106660#i64, 48406660#i64, 50906660#i64, 53406660#i64, 56006660#i64,
+    58806660#i64, 61606660#i64, 64606660#i64, 67706660#i64, 70806660#i64,
+    74106660#i64, 77606660#i64, 81106660#i64, 84806660#i64, 88606660#i64,
+    92506660#i64, 96606660#i64, 100869069#i64, 105169069#i64, 109669069#i64,
+    114269069#i64, 119069069#i64, 123969069#i64, 129069069#i64, 134269069#i64,
+    139569069#i64, 145169069#i64, 150869069#i64, 156669069#i64, 162669069#i64,
+    168869069#i64, 175269069#i64, 181769069#i64, 188469069#i64, 195369069#i64,
+    202469069#i64, 209769069#i64, 217169069#i64, 224769069#i64, 232569069#i64,
+    240669069#i64, 248869069#i64, 257269069#i64, 265869069#i64, 274669069#i64,
+    283669069#i64, 292969069#i64, 302369069#i64, 312069069#i64, 321869069#i64,
+    331969069#i64, 342369069#i64, 352869069#i64, 363669069#i64, 374669069#i64,
+    385869069#i64, 397369069#i64, 409069069#i64, 420969069#i64, 433169069#i64,
+    445569069#i64, 458269069#i64, 471169069#i64, 484369069#i64, 497769069#i64,
+    511469069#i64, 525469069#i64, 539669069#i64, 554169069#i64, 568869069#i64,
+    583869069#i64, 599169069#i64, 614769069#i64, 630569069#i64, 646769069#i64,
+    666666666#i64, 679869069#i64, 696906969#i64, 714069069#i64, 731669069#i64,
+    749569069#i64, 767669069#i64, 786169069#i64, 804969069#i64, 823969069#i64,
+    843369069#i64, 863069069#i64, 883069069#i64, 903369069#i64, 924069069#i64,
+    944969069#i64, 966269069#i64, 987869069#i64, 1009800000#i64,
+    1032012345#i64, 1054612345#i64, 1077612345#i64, 1100912345#i64,
+    1124512345#i64, 1148512345#i64, 1172812345#i64, 1197412345#i64,
+    1222512345#i64, 1247812345#i64, 1273612345#i64, 1299612345#i64,
+    1326112345#i64, 1352912345#i64, 1380112345#i64, 1407612345#i64,
+    1435612345#i64, 1463912345#i64, 1492512345#i64, 1521612345#i64,
+    1551012345#i64, 1580812345#i64, 1611112345#i64, 1641712345#i64,
+    1672612345#i64, 1704012345#i64, 1735812345#i64, 1768012345#i64,
+    1800612345#i64, 1833612345#i64, 1867012345#i64, 1900812345#i64,
+    1935012345#i64, 1969712345#i64, 2004712345#i64, 2040254321#i64,
+    2076154321#i64, 2112554321#i64, 2149254321#i64, 2186454321#i64,
+    2224054321#i64, 2262154321#i64, 2300654321#i64, 2339554321#i64,
+    2378954321#i64, 2418754321#i64, 2459054321#i64, 2499754321#i64,
+    2540954321#i64, 2582554321#i64, 2624654321#i64, 2667254321#i64,
+    2710254321#i64, 2753754321#i64, 2797754321#i64, 2842154321#i64,
+    2887054321#i64, 2932454321#i64, 2978254321#i64, 3024642007#i64,
+    3071442007#i64, 3118742007#i64, 3166542007#i64, 3214842007#i64,
+    3263642007#i64, 3312942007#i64, 3362742007#i64, 3413042007#i64,
+    3463842007#i64, 3515142007#i64, 3566942007#i64, 3619242007#i64,
+    3672042007#i64, 3725442007#i64, 3819342007#i64, 3923642007#i64,
+    4010101010#i64, 1000000000#i64, 1000000000#i64, 1000000000#i64,
+    1000000000#i64, 1000000000#i64, 1000000000#i64, 1000000000#i64,
+    1000000000#i64, 1000000000#i64, 1000000000#i64
+    ]
+
+/-- [rules::experience::for_next]:
+
+    Visibility: public -/
+def experience.for_next (level : Std.U8) : Result Std.I64 := do
+  let i ← lift (UScalar.cast .Usize level)
+  Array.index_usize experience.FOR_NEXT i
+
+/-- [rules::experience::limit]:
+
+    Visibility: public -/
+def experience.limit (who : experience.Learner) : Result Std.I64 := do
+  let i ← experience.for_next who.lowest
+  let i1 ← lift (core.num.U8.saturating_add who.lowest 1#u8)
+  let i2 ← experience.for_next i1
+  i + i2
+
+/-- [rules::experience::kept]:
+ -/
+def experience.kept
+  (before : Std.I64) («by» : Std.I64) (most : Std.I64) (limit : Std.I64) :
+  Result experience.Learned
+  := do
+  let gained ← if «by» < most
+                 then ok «by»
+                 else ok most
+  let sum ← lift (core.num.I64.saturating_add before gained)
+  if sum > limit
+  then
+    let full ← limit - 1#i64
+    let i ← «by» - gained
+    let i1 ← lift (core.num.I64.saturating_sub sum full)
+    let i2 ← lift (core.num.I64.saturating_add i i1)
+    ok { experience := full, gained, wasted := i2, full := true }
+  else
+    let i ← «by» - gained
+    ok { experience := sum, gained, wasted := i, full := false }
+
+/-- [rules::experience::counted]:
+ -/
+def experience.counted
+  («by» : Std.I32) (highest : Std.U8) (classes : Std.U8) :
+  Result (Std.I64 × Std.I64)
+  := do
+  let by1 ←
+    if «by» < 0#i32
+    then ok 0#i64
+    else ok (IScalar.cast .I64 «by»)
+  let by2 ← if highest < 5#u8
+              then by1 * 2#i64
+              else ok by1
+  match classes with
+  | 0#uscalar => ok (by2, 0#i64)
+  | 1#uscalar => ok (by2, experience.MOST_AT_ONCE)
+  | 2#uscalar =>
+    let i ← by2 * 3#i64
+    let i1 ← i / 4#i64
+    let i2 ← experience.MOST_AT_ONCE * 3#i64
+    let i3 ← i2 / 4#i64
+    ok (i1, i3)
+  | _ =>
+    let i ← by2 * 13#i64
+    let i1 ← i / 20#i64
+    let i2 ← experience.MOST_AT_ONCE * 13#i64
+    let i3 ← i2 / 20#i64
+    ok (i1, i3)
+
+/-- [rules::experience::learned]:
+
+    Visibility: public -/
+def experience.learned
+  (before : Std.I64) (who : experience.Learner) («by» : Std.I32) :
+  Result experience.Learned
+  := do
+  let (by1, most) ← experience.counted «by» who.highest who.classes
+  let i ← experience.limit who
+  experience.kept before by1 most i
+
+/-- [rules::experience::lost]:
+
+    Visibility: public -/
+def experience.lost
+  (before : Std.I64) («by» : Std.I32) : Result Std.I64 := do
+  let by1 ←
+    if «by» < 0#i32
+    then ok 0#i64
+    else ok (IScalar.cast .I64 «by»)
+  let left ← lift (core.num.I64.saturating_sub before by1)
+  if left < 0#i64
+  then ok 0#i64
+  else ok left
+
+/-- [rules::experience::after_death]:
+
+    Visibility: public -/
+def experience.after_death
+  (before : Std.I64) (who : experience.Learner) : Result Std.I64 := do
+  if who.highest < 2#u8
+  then ok before
+  else
+    if who.highest > experience.HIGHEST_MORTAL
+    then ok before
+    else
+      let i ← experience.for_next who.highest
+      if before > i
+      then i - 1#i64
+      else ok 0#i64
+
+/-- [rules::experience::whole]:
+
+    Visibility: public -/
+def experience.whole (worth : Std.I64) : Result Std.I32 := do
+  if worth < 0#i64
+  then ok 0#i32
+  else
+    if worth < experience.MOST_AT_ONCE
+    then ok (IScalar.cast .I32 worth)
+    else ok (IScalar.cast .I32 experience.MOST_AT_ONCE)
+
+/-- [rules::experience::alone]:
+
+    Visibility: public -/
+def experience.alone (worth : Std.I64) : Result Std.I32 := do
+  let worth1 ←
+    if worth < experience.MOST_ALONE
+    then ok worth
+    else ok experience.MOST_ALONE
+  experience.whole worth1
+
 /-- [rules::handles::{impl core::clone::Clone for rules::handles::Birth}::clone]:
 
     Visibility: public -/

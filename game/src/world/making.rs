@@ -6,6 +6,7 @@ use super::known::Known;
 use super::live::Traits;
 use super::live::{About, Causes, Conditions, Energy, Item, ItemTraits, Life, Money, Newcomer};
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
+use crate::class::{Class, Levels};
 use crate::effects::Effects;
 use crate::effects::change::Flags;
 use crate::effects::numbers::{Numbers, Strength};
@@ -161,7 +162,12 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
         },
         causes: Causes::new(own, own_flags, Effects::default()),
         energy: Energy::new(MANA, MOVEMENT),
-        life: Life::new(hit_points, template.position, experience, template.level),
+        life: Life::new(
+            hit_points,
+            template.position,
+            experience,
+            Levels::one(Class::Warrior, template.level),
+        ),
         money: Money::new(gold, 0),
     }
 }

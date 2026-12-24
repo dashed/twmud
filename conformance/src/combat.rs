@@ -16,6 +16,7 @@ use crate::repo;
 /// Numbers of structs.h, spells.h and comm.h, each with its name there.
 pub mod number {
     pub const ACT_ISNPC: i64 = 1 << 3;
+    pub const AFF_GROUP: i64 = 1 << 8;
     pub const AFF_PARALYSIS: i64 = 1 << 14;
     pub const ITEM_NODROP: i64 = 1 << 7;
     pub const ITEM_TAKE: i64 = 1 << 0;

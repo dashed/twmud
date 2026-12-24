@@ -3,15 +3,18 @@
 //!
 //! Hit points and position change together, by [`rules::life`]: whoever changes the one cannot
 //! forget the other. Whatever kills, a blow, a trap, poison, the weather or a god, gets a [`Death`]
-//! for it, once for each life. A corpse, the way out of the game and another life cost that death,
-//! so none of them comes twice, and none without somebody who died.
+//! for it, once for each life. [`World::reward`] takes it and gives whoever killed their experience,
+//! and a [`Settled`] back. A corpse, the way out of the game and another life cost that. So none of
+//! all this comes twice, and none without somebody who died.
 //!
 //! ```
 //! use game::world::live::{CharacterId, Item, World};
 //!
-//! /// Whoever this kills lies there no more, and all that they had is in the corpse.
-//! fn strike(world: &mut World, who: CharacterId, corpse: Item) {
+//! /// Whoever this kills lies there no more, all that they had is in the corpse, and the killer has
+//! /// learned from it.
+//! fn strike(world: &mut World, killer: CharacterId, who: CharacterId, corpse: Item) {
 //!     if let Some(death) = world.hurt(who, 10) {
+//!         let (death, _rewards) = world.reward(death, killer, |_| false);
 //!         let buried = world.bury(death, corpse).expect("they were there just now");
 //!         assert!(world.item(buried.corpse).is_some());
 //!     }
@@ -34,15 +37,27 @@
 //! }
 //! ```
 //!
-//! nor use one twice:
+//! nor get experience twice for one,
 //!
 //! ```compile_fail,E0382
-//! fn both(world: &mut game::world::live::World, death: game::world::live::Death) {
+//! use game::world::live::{CharacterId, Death, World};
+//! fn both(world: &mut World, death: Death, one: CharacterId, other: CharacterId) {
+//!     let _ = world.reward(death, one, |_| false);
+//!     let _ = world.reward(death, other, |_| false);
+//! }
+//! ```
+//!
+//! nor two corpses, or a corpse and another life:
+//!
+//! ```compile_fail,E0382
+//! use game::world::live::{Settled, World};
+//! fn both(world: &mut World, death: Settled) {
 //!     world.revive(death);
 //!     world.revive(death);
 //! }
 //! ```
 
+use rules::experience::{self, Learned};
 use rules::life::{self, Body, Outcome};
 use rules::position::Position;
 
@@ -50,6 +65,7 @@ use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
 use super::super::{Counting, Item, ItemId, Left, Place, Slot};
 use super::{Character, CharacterId, World};
+use crate::class::Levels;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life {
@@ -60,13 +76,21 @@ pub struct Life {
     /// Others see that until something happens to the monster that makes it another one.
     as_made: Option<Coded<Position>>,
     experience: i64,
-    level: u8,
+    levels: Levels,
 }
 
-/// Somebody has died, and nobody has seen to it yet: [`World::bury`] or [`World::revive`] does.
+/// Somebody has died, and nobody has seen to it yet. First whoever killed them gets what they are
+/// worth, with [`World::reward`], or nobody does.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "whoever died stays where they are until somebody sees to it"]
 pub struct Death {
+    who: CharacterId,
+}
+
+/// Nobody gets experience for this death any more. [`World::bury`] or [`World::revive`] is next.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "whoever died stays where they are until somebody sees to it"]
+pub struct Settled {
     who: CharacterId,
 }
 
@@ -74,7 +98,7 @@ pub struct Death {
 #[must_use = "somebody has to see to each of these"]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Buried {
-    /// Their gold is still with them.
+    /// They have paid with experience. Their gold is still with them.
     pub character: Character,
     /// It is in the room in which they died, or nowhere if they were nowhere. What they carried is
     /// in it, and what they wore, the last slot and the last thing first.
@@ -88,11 +112,27 @@ impl Death {
     pub fn who(&self) -> CharacterId {
         self.who
     }
+
+    /// Nobody gets experience for it: in the arena, or when it was the weather.
+    pub fn unrewarded(self) -> Settled {
+        Settled { who: self.who }
+    }
+}
+
+impl Settled {
+    pub fn who(&self) -> CharacterId {
+        self.who
+    }
 }
 
 impl Life {
     /// Of somebody who comes into the game. Nobody comes dead.
-    pub fn new(hit_points: i32, position: Coded<Position>, experience: i64, level: u8) -> Life {
+    pub fn new(
+        hit_points: i32,
+        position: Coded<Position>,
+        experience: i64,
+        levels: Levels,
+    ) -> Life {
         let free = Body {
             paralysed: false,
             mounted: false,
@@ -104,7 +144,7 @@ impl Life {
             now,
             as_made: (position != now.position().into()).then_some(position),
             experience,
-            level,
+            levels,
         }
     }
 
@@ -126,8 +166,13 @@ impl Life {
         self.experience
     }
 
+    pub fn levels(&self) -> Levels {
+        self.levels
+    }
+
+    /// The highest that they have in a class.
     pub fn level(&self) -> u8 {
-        self.level
+        self.levels.learner().highest()
     }
 
     /// Whether it is the position of who is down.
@@ -203,9 +248,42 @@ impl World {
         true
     }
 
+    /// Somebody gains experience. None for monsters and gods, and for whoever is gone.
+    ///
+    /// Who is a god is for the caller to say, until a [`Character`] has the record of its player
+    /// (#14).
+    pub fn learn(
+        &mut self,
+        who: CharacterId,
+        by: i32,
+        is_god: impl Fn(CharacterId) -> bool,
+    ) -> Option<Learned> {
+        let life = self.learner(who, is_god)?;
+        let learned = experience::learned(life.experience, life.levels.learner(), by);
+        life.experience = learned.experience;
+        Some(learned)
+    }
+
+    /// Somebody loses experience, as for running away. Monsters and gods keep theirs.
+    pub fn forget(&mut self, who: CharacterId, by: i32, is_god: impl Fn(CharacterId) -> bool) {
+        if let Some(life) = self.learner(who, is_god) {
+            life.experience = experience::lost(life.experience, by);
+        }
+    }
+
+    /// The life of somebody who learns and forgets.
+    fn learner(
+        &mut self,
+        id: CharacterId,
+        is_god: impl Fn(CharacterId) -> bool,
+    ) -> Option<&mut Life> {
+        let who = self.characters.get_mut(id)?;
+        (who.is_player() && !is_god(id)).then_some(&mut who.life)
+    }
+
     /// The dead live on, with one hit point: in the arena.
-    pub fn revive(&mut self, death: Death) {
-        let Death { who } = death;
+    pub fn revive(&mut self, death: Settled) {
+        let Settled { who } = death;
         let body = self.body(who);
         if let Some(who) = self.characters.get_mut(who) {
             who.life.settle(who.life.now.risen(body));
@@ -214,7 +292,7 @@ impl World {
 
     /// The dead leave the game, with one hit point for the next time, and all that they had is in
     /// their corpse, which lies where they died. None if they died in another world than this.
-    pub fn bury(&mut self, death: Death, corpse: Item) -> Option<Buried> {
+    pub fn bury(&mut self, death: Settled, corpse: Item) -> Option<Buried> {
         let who = death.who;
         let place = self.room_of(who).map(Place::Room);
         self.character(who)?;
@@ -228,6 +306,12 @@ impl World {
         if let Some(room) = place {
             let put = self.put(corpse, room);
             debug_assert!(put.is_ok(), "somebody was in that room");
+        }
+        if let Some(who) = self.characters.get_mut(who)
+            && who.is_player()
+        {
+            let levels = who.life.levels.learner();
+            who.life.experience = experience::after_death(who.life.experience, levels);
         }
         self.revive(death);
         let (character, left) = self.remove_character(who)?;

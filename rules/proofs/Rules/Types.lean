@@ -20,6 +20,24 @@ set_option maxRecDepth 2048
 
 namespace rules
 
+/-- [rules::experience::Learner]
+
+    Visibility: public -/
+structure experience.Learner where
+  classes : Std.U8
+  sum : Std.U16
+  lowest : Std.U8
+  highest : Std.U8
+
+/-- [rules::experience::Learned]
+
+    Visibility: public -/
+structure experience.Learned where
+  experience : Std.I64
+  gained : Std.I64
+  wasted : Std.I64
+  full : Bool
+
 /-- [rules::handles::Birth]
 
     Visibility: public -/
