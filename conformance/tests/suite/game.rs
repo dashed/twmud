@@ -11,6 +11,7 @@ use conformance::playable::{PASSWORD, character, item, named};
 use conformance::save::{Object, Save};
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
+use game::class::Class;
 
 pub const GOD: &str = "propgod";
 const MORTAL: &str = "propmortal";
@@ -512,6 +513,43 @@ fn a_staff_and_a_wand_can_have_any_spell() {
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
     world.shows_commands("game::a_staff_and_a_wand_can_have_any_spell");
+    world.delete();
+}
+
+/// A druid brews potions of four times their own level. Before compat/0137 only the rest after 256
+/// counted. So one of level 65 brewed potions of level 4, and level 64 is level 0, with which some
+/// spells ended the server.
+#[test]
+fn a_druid_of_a_high_level_can_brew() {
+    const BREW: usize = 144;
+    const REAGENT_OF_INVISIBILITY: i16 = 8733;
+    let world = quiet_world("druid");
+    person(&world, MORTAL, |save| {
+        save.class = 1 << Class::Druid as i32;
+        save.level = [0; 16];
+        save.level[Class::Druid as usize] = 64;
+        save.max_level = save.level;
+        save.skills = vec![(0, 0); BREW + 1];
+        save.skills[BREW] = (101, 0);
+        save.points.max_mana = 500;
+        save.points.mana = 500;
+        save.objects = vec![Object {
+            vnum: REAGENT_OF_INVISIBILITY,
+            ..item(1, -1)
+        }];
+    });
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut druid = enter(&server, MORTAL);
+    let brewed = shown(&mut druid, "brew invisibility");
+    assert!(brewed.contains("You mix some reagents"), "{brewed}");
+    let drunk = shown(&mut druid, "quaff vial");
+    assert!(
+        drunk.contains("You blend in with the surrounding foliage"),
+        "{drunk}"
+    );
+    drop(server);
+    world.shows_commands("game::a_druid_of_a_high_level_can_brew");
     world.delete();
 }
 

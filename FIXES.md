@@ -123,6 +123,7 @@ so whether there were any is not known.
 | `give 0 coins beggar` ended the server for everybody, and nobody was saved. Any mortal could type it, without a coin of their own. It works with everybody who has a program for gifts of gold: the beggar, the city guards, the janitor and more. | Nothing is given, as with `drop 0 coins`. | [0155](compat/0155-gift-of-nothing.patch) |
 | Some spells went on with a monster that they had just killed, which could end the server: `shocking grasp`, `electrocute` and `call lightning` under water, a scroll with more than one spell, a staff under water, and an item that strikes with several spells. | The spell is over for whoever is dead. A staff also stays in its room when one of those around flees from it into another. | [0135](compat/0135-over-for-the-dead.patch) |
 | Whoever used a staff of creeping doom, such as the Staff of Destruction, ended the server. So did a wand whose spell does not exist, which only a god can make. | The staff works. The wand seems powerless. | [0136](compat/0136-items-with-any-spell.patch) |
+| When a druid of level 64 brewed certain potions, such as the one of invisibility, whoever drank it ended the server. Above that level a druid brewed weak potions: a potion is four times as strong as its druid, and at 256 the server began to count from 0 again. | A potion is never stronger than 255 and never weaker than 1. | [0137](compat/0137-level-of-an-item.patch) |
 
 ## Crashes at startup, and damaged files
 
