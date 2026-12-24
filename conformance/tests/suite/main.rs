@@ -9,6 +9,7 @@ use conformance::server::World;
 use ephyra::{Config, Gen};
 use serde_json::Value;
 
+mod assurance;
 mod auction;
 mod calendar;
 mod character;

@@ -520,6 +520,8 @@ patches	live	suite	patch::a_patch_of_several_files_is_all_or_nothing	ok	any
 patches	live	suite	patch::an_edited_line_blocks_the_patch_only_where_it_shows	ok	any
 patches	live	suite	patch::generator_and_shrinker_hold	ok	any
 patches	live	fixes	every_patch_is_in_the_list_of_fixes	ok	any
+evidence	live	suite	assurance::a_claim_too_many_is_noticed	ok	any
+evidence	live	suite	assurance::each_level_has_its_evidence	ok	any
 evidence	live	suite	evidence::a_log_that_breaks_off_shows_nothing_new	ok	any
 evidence	live	suite	evidence::a_new_test_needs_no_entry	ok	any
 evidence	live	suite	evidence::logs_are_read	ok	any

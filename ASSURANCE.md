@@ -1,0 +1,234 @@
+# What is guaranteed, and how well that is shown
+
+A game that people play for years must not lose what they have. This file lists what has to hold,
+who sees to it, how well it is shown today, and how well it shall be.
+
+The [live game](README.md) still runs on the C++ server. **Nothing here proves C++ code**: what is
+said of it rests on tests, so it stops at L3. The proofs are of the [Rust server](game/README.md),
+and players have them once that one runs.
+
+## Levels
+
+| Level | What it means | What counts as evidence, in [evidence.tsv](conformance/evidence.tsv) |
+|---|---|---|
+| L1 | It is written down exactly | a model or a theorem that states it |
+| L2 | The model of it is right | `model`: spock or everystate, for a small size or proved for any |
+| L3 | The program did as the model says, or as the other server, in all that was tried | `trace`, `live` |
+| L4 | Wrong code does not compile, or there is one way only | a private field and one owner, and a test that the way around it does not compile |
+| L5 | The program's own code is proved, for every input | `proof`: Kani, or Lean on the translated code |
+| L6 | The code is proved to do no more than the model allows, step by step | `proof` of a refinement |
+
+A level is for one guarantee on one server. A higher one does not include the lower ones: a proof
+about code that the game does not call is worth nothing. So L5 here needs L3 and L4 too.
+
+## The list
+
+"Now" is what `main` has; `-` is nothing yet, and "part" means that only some of the ways are shown,
+and the text below says which. The Rust server is not whole yet, so what is said of it holds for its
+parts. `capability` is the name in `evidence.tsv`.
+
+| | Guarantee | Owner in Rust | capability | C++ now | Rust now | Rust goal | Order |
+|---|---|---|---|---|---|---|---|
+| A1 | A character that is saved comes back as they were | `game::save` | `saves` | L3 | L3 part | L5 | 2 |
+| A2 | A save is never lost or half written, whenever the machine stops | to be made | `saves` | L3 | - | L5 | 5 |
+| A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L3 | L5 | 1 |
+| A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L3 | L5 | 1 |
+| A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
+| A6 | Wounds decide who lies and who dies, and nobody dies twice | to be made | `position` | L3 part | - | L5 | 3 |
+| A7 | Experience and levels are neither lost nor doubled | to be made | `copies` | L3 part | - | L5 | 3 |
+| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | - | L5 | 4 |
+| A9 | What a player types is text, and never a code | `game::telling` | `client` | - | - | L5 | 4 |
+| A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
+| B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
+| B2 | What effects and items give ends with them | `game::effects` | `effects` | L3 part | L3 part | L5 | 6 |
+| B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
+| B4 | The date follows from the time alone, so that a restart keeps it | `calendar` | `calendar` | L3 | L5 | L5 | done |
+| B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
+| B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
+| C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
+| C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
+
+What stays at L3 on purpose, also inside a guarantee whose goal is L5: what depends on the disk, the
+network or `crypt`, which no proof of our code reaches; and the hundreds of spells, texts and scripts, where "as in the old game" is the
+guarantee, and only a comparison with the old game can show that.
+
+## How L5 is reached
+
+**One small crate has all that is proved** (`rules/`). It has the fields that a rule protects, and
+they are private, so the compiler refuses every way around it. `game` calls it and has no second
+copy. It is plain Rust, so that the tools can read it: no closures, no iterator chains, no unsafe
+code. Whatever is convenient but needs no proof stays in `game`.
+
+**Few abstractions, each proved once and used many times.** They take away a whole class of faults:
+
+| Abstraction | What can no longer be written | Used for |
+|---|---|---|
+| `Table`: entries in the order of their keys, each key once, in one list | an index that disagrees with what it is an index of | under the next two, and timers |
+| `Arena` and `Id`: a handle has a number that is given once | using what is gone, or what took its place | rooms, characters, items |
+| `Within`: each member is with one holder or none, and both ends agree | lists that disagree, a thing in two places, circles | items in places, people in rooms, followers, riders, and who fights whom |
+| `Purse`: gold leaves one and arrives at another in one call | gold taken and not given, given and not taken, below 0, round the end of the number | trade, bank, auctions, mail, rent, loot |
+| `Life`: wounds, position and death change together, and a death gives one `Death` | standing with 0 hit points, a second corpse, experience lost twice | fights, traps, poison, weather, gods |
+| `Exact`: only a save that was read without loss, or that somebody accepts, can be written back | writing over a damaged character | every save |
+| Worked out, not stored | what stays behind when its cause is gone | weight, light, armor, flags |
+
+**Two proof tools, by size.** [Kani](https://github.com/model-checking/kani) tries every value of a
+few numbers. What has no largest size, such as any number of items or a text of any length, is proved
+in [Lean](https://lean-lang.org): [Aeneas](https://github.com/AeneasVerif/aeneas) translates the
+crate to Lean on each run of CI, so the proof is of the code that is there and not of a copy. Lean is
+[slean](https://github.com/vjeux/slean), which is faster; the official Lean then checks the finished
+proofs again, because slean is young.
+
+**Spock keeps the design and the sequences**: who does what in which order, with every step that can
+come between. The theorem in Lean and the rule in Spock have the same name, so that one can be read
+beside the other. `spock test` drives both servers with the same steps.
+
+### What makes it count
+
+1. CI translates and proves the code of the same commit. A proof that did not run is no evidence.
+2. No `sorry`, no `native_decide`, and no axiom but those that are listed: CI prints them.
+3. Each theorem has a wrong version of the code that it refuses, for the reason that is meant, and an
+   example that shows that what it speaks of can happen.
+4. Each way around an owner has a test that it does not compile.
+5. The proved function is the one that runs: a mistake planted in `rules/` fails a test that plays
+   on the whole server.
+6. A test reads the table above (`conformance/tests/suite/assurance.rs`). It fails if a level has no
+   such evidence, or a guarantee no text.
+
+### What is trusted
+
+The Rust compiler; Charon and Aeneas, and what they say of Rust's own library, `BTreeMap` above all;
+Kani with its solver; z3; the kernel of Lean; and that each theorem says what we mean, which a person
+has to read. The proofs know nothing of memory running out, the disk, the network or the clock.
+
+## Each guarantee
+
+### A1 A character that is saved comes back as they were
+
+- **Ways around it:** none known in `game::save`: reader and writer go through the file by one
+  description. The step from a save to the live character is not there yet.
+- **Shown:** Kani proves the lengths and places; generated saves go through both servers.
+- **Missing:** `read(write(s)) = s` for a save of any size; that `read` ends and never panics,
+  whatever the bytes; the way to the live character and back.
+- **Change:** `write` takes an `Exact`, never a save that was read with a loss nobody accepted.
+- **How:** Lean for both theorems; `spec/logins.spock` drives both servers through logins.
+- **Must fail:** a field written with another width; one item too many counted; an alias left out.
+- **Done when:** both theorems are proved in CI, and no other function makes the bytes of a save.
+
+### A2 A save is never lost or half written
+
+- **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust nobody writes files yet.
+- **Shown:** `spec/save.spock` with a crash between any two steps; servers killed at every step.
+- **Missing:** the Rust writer.
+- **Change:** the order of steps is a value: `rules` says which step comes next, and one function
+  in the program around the game does it. Nothing else gets the path of a save.
+- **How:** L5 for the choice of the next step; for the disk the tests that kill a server.
+- **Must fail:** renaming before the file is on the disk; writing in place.
+- **Done when:** the kill test of the C++ server runs against the Rust one, with the same model.
+
+### A3 Each item is in one place
+
+- **Ways around it:** `World::take` and `World::remove_character` leave items nowhere, and trust the
+  caller to put them somewhere. `*item_mut(id) = other` replaces an item.
+- **Shown:** `spec/places.spock`, proved for any number of items; both servers driven by it.
+- **Missing:** a proof of the code itself.
+- **Change:** `Within` moves to `rules`. Taking a character away needs to be told where their things
+  go: to the floor, into a corpse, into a save. An item goes from place to place in one call.
+- **How:** Lean: `Within` is a function from members to holders, and the lists are what follows.
+- **Must fail:** one end of the table not updated; a member that stays with the old holder.
+- **Done when:** the theorem is proved for any number, and "nowhere" cannot be reached from outside.
+
+### A4 A handle finds what it was made for, or nothing
+
+- **Ways around it:** none: only `Arena` makes an `Id`. `*character_mut(id) = other` puts somebody
+  else behind it.
+- **Shown:** `spec/handles.spock`, proved for any number; the code driven by it.
+- **Missing:** a proof of the code itself.
+- **Change:** `Arena` moves to `rules`; nobody gets a `&mut` to a whole character or item.
+- **How:** Lean, on the same crate as A3.
+- **Must fail:** comparing the place alone; numbers that start again.
+- **Done when:** proved for any number of things that come and go.
+
+### A5 Gold only moves
+
+- **Ways around it:** everywhere. 84 lines of the C++ server write somebody's gold, and in Rust
+  `Character.gold` is a public field.
+- **Shown:** `spec/character.spock` for logins; tests of the auction and of resurrection. Shops,
+  banks, rent, loot and mail are not shown.
+- **Missing:** an owner, a model of all that moves gold, and a proof.
+- **Change:** `Purse`. The sum of all gold changes only by what is made and destroyed, and each of
+  those has a named reason.
+- **How:** Kani for one payment, Lean for the sum over any number of purses, `spock test` on both.
+- **Must fail:** a payment that takes and does not give; one that goes round the end of the number.
+- **Done when:** no other code can write gold, and each of the 84 lines has its call or its reason.
+
+### A6 Wounds decide who lies and who dies, and nobody dies twice
+
+- **Ways around it:** the rule for positions is proved, but nobody has to call it: `hit_points` and
+  `position` are public fields. In C++, `explode` has a rule of its own.
+- **Shown:** `rules::position`, for every input; the C++ server agrees in every case that was made.
+  Nothing shows yet that nobody dies twice.
+- **Missing:** an owner of life and death.
+- **Change:** `Life`: one call changes the hit points and gives the position. If somebody died, it
+  gives a `Death`, which nobody else can make or copy, and only a `Death` buys a corpse.
+- **How:** Kani for the call; Lean for any sequence of wounds and healing; Spock for the order.
+- **Must fail:** a second `Death` for one life; hit points that change without the position.
+- **Done when:** fights, traps, poison, weather and gods all go through it.
+
+### A7 Experience and levels are neither lost nor doubled
+
+- **Ways around it:** `experience` is a public field. In C++, a group's share can overflow.
+- **Shown:** `spec/character.spock` for logins.
+- **Missing, change, how:** as A5 and A6, with the same owner as A6.
+- **Must fail:** a loss counted twice for one death; a share that goes round the end of the number.
+- **Done when:** a level and its experience can only change together.
+
+### A8 A character is played by one player, who gave the password
+
+- **Ways around it:** in C++, a hash that begins with `$1$` lets everybody in; the server never writes
+  one. In Rust the login is in review.
+- **Shown:** `spec/login` and `spec/character.spock`; logins of both kinds on the C++ server.
+- **Missing:** the Rust part on `main`; a proof of its decisions.
+- **Change:** the body in the world can only be entered with a value that the password check gives.
+- **How:** `spock test` on both; Kani or Lean for each decision. `crypt` itself is trusted.
+- **Must fail:** an empty hash that matches; two connections with one body.
+- **Done when:** there is no other way to get such a value, and `--no-passwords` is a named one.
+
+### A9 What a player types is text, and never a code
+
+- **Ways around it:** in C++, whoever hands typed text to `act()` as its first text.
+- **Shown:** nothing for this yet; a fault is suspected and being looked at.
+- **Change:** a `Phrase` takes typed words only so that they mean nobody.
+- **How:** Lean: what a reader gets of any typed words is those words.
+- **Must fail:** a `$` that is not doubled.
+- **Done when:** proved for a text of any length, and `Phrase` has no other door.
+
+### A10 Nothing that a client or a file sends stops the game
+
+- **Ways around it:** each reader of bytes is its own.
+- **Shown:** generated bytes sent to the C++ server and to `tw`; Kani proves the numbers in the
+  world's files. The text editor, scripts and typed codes had crashes that are being mended.
+- **Missing:** a proof for each reader: lines, telnet, saves, the world, the page's messages.
+- **Change:** one small reader in `rules` that cannot go past the end, under all of them.
+- **How:** Lean: it ends, never panics, and keeps no more than its limit.
+- **Must fail:** a length that is believed; a limit that is checked too late.
+- **Done when:** no reader in `game` indexes into bytes by itself.
+
+### B1 to B3
+
+- **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
+- **B2** Numbers and flags are worked out from their causes. To prove: the order does not matter, and
+  nothing stays when a cause is gone. In C++ the tests cover what 0062 and the patches after it mended.
+- **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
+
+## Order
+
+1. The crate, the translation and the gate in CI, with A4 and A3: they are done and stable, and
+   everything else holds their handles.
+2. A1, which is written and compared already.
+3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
+   and the proofs follow; the parts that are being written now already use them.
+4. A8 to A10 with the parts that they belong to.
+5. A2 with the program around the game, then B1 to B3.
+
+Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at
+L4 with Kani for its small rules, and this file says so.
