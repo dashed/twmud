@@ -15,15 +15,19 @@
  *   connect C               C reads from now on
  *   decays I HOW            its timer runs from now on: 0 a corpse, 1 that of a player, 2 scraps, 3
  *                           what a god gave back
+ *   shield C IMMUNE RESISTS
+ *                           what does nothing to C, and what only half (IMM_*)
  *   hour                    300 pulses: give_regens in the first of an hour, and the events of each
+ *   storm PEACE SKY         beware_lightning under this sky (SKY_*); without PEACE no room is peaceful
  *
  * The answer to a body is a line: its constitution as it counts in play, the most that it can have of
  * mana, hit points and movement (limits.c), what it gets back of hit points, mana and movement
  * (periodic.c), whether it reads something about it, and how many random numbers were drawn.
  *
- * The answer to an hour is some lines and an empty one: who idles, then how everybody and everything
- * is, and where, before which other item there, or that it is gone, what each player has read, how
- * often random() was asked, and the next number of the other generator. All others answer "done". */
+ * The answer to an hour or a storm is some lines and an empty one: who idles or dies, then how
+ * everybody and everything is, and where, before which other item there, or that it is gone, what each
+ * player has read, how often random() was asked, and the next number of the other generator. All
+ * others answer "done". */
 
 #define main server_main
 #include "main.c"
@@ -66,6 +70,26 @@ static void noted_check_idling(struct char_data *ch)
 #include "periodic.c"
 #undef check_idling
 #undef send_to_char
+
+/* The same for a death, after which they are there again with one hit point. */
+static void noted_die(struct char_data *ch)
+{
+    printf("dies %d\n", character(ch));
+    GET_HIT(ch) = 1;
+    update_pos(ch);
+}
+
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#define ban_list_element ban_list_element_of_weather
+#define special_affect_type special_affect_type_of_weather
+#define specialaffects specialaffects_of_weather
+#define attack_hit_type attack_hit_type_of_weather
+#define die noted_die
+#include "weather.c"
+#undef die
 
 enum { HERE = 1800, NOW = 1750000000 };
 
@@ -160,6 +184,7 @@ static struct descriptor_data *connection[MOST];
 static void forget(void)
 {
     pulse = 0;
+    last_char_hit = 0;
     event_init();
     list_init(&descriptor_list, 0);
     connections = 0;
@@ -239,6 +264,14 @@ static void print_item(int i)
     else puts("nowhere");
 }
 
+static void shield(void)
+{
+    struct char_data *ch = who[number()];
+
+    ch->M_immune = number();
+    ch->immune = number();
+}
+
 static void hour(void)
 {
     for (int i = 0; i < PULSE_PER_MUD_HOUR; i++) {
@@ -246,6 +279,20 @@ static void hour(void)
         if (!pulse) give_regens(pulse);
         event_process(pulse);
     }
+}
+
+extern char PeacefulFlag;
+
+static void storm(void)
+{
+    PeacefulFlag = number();
+    connected = connections;
+    weather_info.sky = number();
+    beware_lightning();
+}
+
+static void print_all(void)
+{
     for (int i = 0; i < characters; i++) {
         struct char_data *ch = who[i];
 
@@ -258,6 +305,8 @@ static void hour(void)
         struct txt_q *queue = &connection[c]->output;
 
         for (struct txt_block *block = queue->head; block; block = block->next) {
+            /* check_peaceful sends lightning's victims a text without a letter. */
+            if (!*block->text) continue;
             printf("read %d ", character(connection[c]->character));
             put_text(block->text);
             putchar('\n');
@@ -275,12 +324,19 @@ static bool obey(char *kind)
     }
     if (!strcmp(kind, "hour")) {
         hour();
+        print_all();
+        return true;
+    }
+    if (!strcmp(kind, "storm")) {
+        storm();
+        print_all();
         return true;
     }
     if (!strcmp(kind, "seed")) begin_seed();
     else if (!strcmp(kind, "lies")) lies();
     else if (!strcmp(kind, "thing")) thing();
     else if (!strcmp(kind, "decays")) decays();
+    else if (!strcmp(kind, "shield")) shield();
     else if (!strcmp(kind, "follow")) follow();
     else if (!strcmp(kind, "connect")) connect();
     else return false;

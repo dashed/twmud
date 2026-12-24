@@ -10,11 +10,12 @@ use conformance::drive::Program;
 use conformance::land::{self, Character, Land, Room, Vitals};
 use conformance::movement::flag::{ACT_ISNPC, PLR_STEALTH};
 use conformance::places::Place;
-use conformance::recovery::{Ours, Scene, Server, Thing};
+use conformance::recovery::{Ours, Scene, Server, Shield, Storm, Thing};
 use conformance::telling;
 use conformance::world::{NOW, Seeded};
 use ephyra::{Gen, Source};
 use game::calendar::SECONDS_IN_A_YEAR;
+use game::calendar::weather::Sky;
 use game::class::{Class, ClassSet, Classes, Levels};
 use game::decay::How;
 use game::random::Random;
@@ -367,6 +368,7 @@ fn some_scene(g: &mut Source) -> Scene {
         lies,
         things,
         follows,
+        shields: Vec::new(),
         seed: g.int(0..=i64::from(u32::MAX)).cast_unsigned(),
     }
 }
@@ -419,6 +421,108 @@ const SEEN: [(&str, &str); 9] = [
     ("read", "no longer follows you!"),
     ("read", "stops following"),
 ];
+
+/// Storms of all kinds: most of them strike, some only thunder, and some do nothing.
+fn some_storm(g: &mut Source) -> Storm {
+    /// So often is a storm of each kind known.
+    const KNOWN: usize = 50;
+    static SEEDS: OnceLock<[Vec<u64>; 3]> = OnceLock::new();
+    let seeds = SEEDS.get_or_init(|| {
+        let mut seeds = [const { Vec::new() }; 3];
+        for seed in 0.. {
+            let mut random = Seeded::new(seed);
+            let passes = (0..2).take_while(|_| random.number(0, 1000) >= 990).count();
+            if seeds[passes].len() < KNOWN {
+                seeds[passes].push(seed);
+            }
+            if seeds[2].len() == KNOWN {
+                break;
+            }
+        }
+        seeds
+    });
+    let kind = *g.pick(&[0, 1, 2, 2, 2, 2, 2, 2, 2, 2]);
+    Storm {
+        seed: *g.pick(&seeds[kind]),
+        sky: match g.int(0..=20) {
+            0 => Sky::Cloudless,
+            1 => Sky::Cloudy,
+            2 => Sky::Raining,
+            _ => Sky::Lightning,
+        },
+        peace: g.bool_with(0.8),
+    }
+}
+
+fn some_storms(g: &mut Source) -> (Scene, Vec<Storm>) {
+    let mut scene = some_scene(g);
+    let land = &mut scene.listeners.land;
+    for room in &mut land.rooms {
+        room.flags = *g.pick(&[0, 0, 0, RoomFlags::INDOORS.0, RoomFlags::PEACEFUL.0]);
+    }
+    // Most of them can be struck, and some of those not by much.
+    for who in &mut land.characters {
+        if g.bool_with(0.8) {
+            who.body = 0;
+            who.trust = 0;
+            who.level = g.int(28..=60);
+            who.classes = 1 << g.int(0..=10);
+        }
+        if g.bool_with(0.2) {
+            who.affected |= AffectFlags::SANCTUARY.0.cast_signed();
+        }
+    }
+    let shields = [
+        Shield::None,
+        Shield::None,
+        Shield::Resists,
+        Shield::IsImmune,
+    ];
+    scene.shields = land.characters.iter().map(|_| *g.pick(&shields)).collect();
+    let storms = (0..g.int(1..=4)).map(|_| some_storm(g)).collect();
+    (scene, storms)
+}
+
+const STRIKES: [(&str, &str); 7] = [
+    ("read", "You hear the clap of distant thunder."),
+    ("read", "lightning bolt hits you."),
+    ("read", "That Really did HURT!"),
+    ("read", "*BOOM*"),
+    ("dies", ""),
+    ("read", "You are dead!  Sorry..."),
+    ("read", "was just electrocuted to death"),
+];
+
+#[test]
+fn lightning_strikes_the_same_people() {
+    let mut server = Server::new(program());
+    reaches(
+        &STRIKES.map(|(_, words)| words),
+        1_000,
+        some_storms,
+        |(scene, storms)| {
+            server.lay_out(&scene);
+            let mut ours = Ours::new(&scene);
+            let mut said = Vec::new();
+            for storm in storms {
+                let theirs = server.storm(storm);
+                assert_eq!(ours.storm(storm), theirs, "{storm:?}");
+                said.extend(theirs);
+            }
+            note(&said, STRIKES);
+        },
+    );
+}
+
+/// Notes which of these kinds of lines there are, with these words.
+fn note<const N: usize>(said: &[String], seen: [(&'static str, &'static str); N]) {
+    for (kind, words) in seen {
+        let hex = hex(words.as_bytes());
+        let hex = if kind == "read" { &hex } else { words };
+        let has = |line: &String| line.starts_with(kind) && line.contains(hex);
+        cover(said.iter().any(has), words);
+    }
+}
 
 const ENDS: [(&str, &str); 7] = [
     ("item", "gone"),
@@ -510,11 +614,6 @@ fn three_hours_are_the_same<const N: usize>(
             assert_eq!(ours.hour(), theirs, "hour {hour}");
             said.extend(theirs);
         }
-        for (kind, words) in seen {
-            let hex = hex(words.as_bytes());
-            let hex = if kind == "read" { &hex } else { words };
-            let has = |line: &String| line.starts_with(kind) && line.contains(hex);
-            cover(said.iter().any(has), words);
-        }
+        note(&said, seen);
     });
 }
