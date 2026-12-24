@@ -1,0 +1,20 @@
+Leave out of "where" whom a god does not see.
+
+Without a word behind it, "where" lists everybody who plays, for gods. When
+one of them was a god of higher trust who is invisible to the one that
+asks, no line was made for them, but one was added: that of the player
+before was listed once more, or, when there was none before, whatever was
+in memory there.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -3775,6 +3775,8 @@
+ 				GET_REAL_NAME(d->character),
+ 				real_roomp(d->character->in_room)->name,
+ 				d->character->in_room);
++		    else	/* the former line is still in buf */
++			continue;
+ 
+ 		    append_to_string_block(&sb, buf);
+ 		}

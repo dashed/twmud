@@ -73,6 +73,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A copy that `clone` made of a corpse, of a piece of a body or of scraps never rotted. It lay there until somebody took it or the server ended. | It rots when the first one would have. | [0159](compat/0159-copies-rot.patch) |
 | Nobody could play a song on the Bardic Flute, which a wandering bard carries, or on the Orb of Sounds: "You cannot play on the Bardic Flute!!!". | Both can be played, like the other eight instruments. | [0207](compat/0207-every-instrument.patch) |
 | Whoever failed to gouge went on paying with movement that they did not have, and so did whoever flailed, exploded, diverted a fight or punched with a shield; awe took mana in that way. After some thousand times the number ran over: they had more than 32,000. | It stops at the least that there is, -32,768. Nobody is asked for more than before. | [0213](compat/0213-what-something-costs.patch) |
+| A god who typed `where` and did not see another god who plays was shown the player before in the list once more in their place, or, if there was none before, whatever was in memory. | Whoever they do not see is not in the list. | [0186](compat/0186-where-without-the-unseen.patch) |
 
 ## Characters and items that could be lost
 

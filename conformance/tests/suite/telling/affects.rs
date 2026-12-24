@@ -9,7 +9,12 @@ use super::*;
 /// APPLY_SPELL2, and AFF2_HASTE.
 const HASTE: (i64, i64) = (48, 1);
 
-fn answers(server: &mut Server, command: &str, argument: &str, who: usize) -> Vec<(usize, String)> {
+pub fn answers(
+    server: &mut Server,
+    command: &str,
+    argument: &str,
+    who: usize,
+) -> Vec<(usize, String)> {
     let named = |is: &Command| is.name() == command;
     let does = Does {
         who,

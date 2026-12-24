@@ -1,0 +1,65 @@
+//! The lists of everybody who plays, when there are many of them. `game` does not show these lists
+//! yet: this holds what was mended in the server.
+
+use super::affects::answers;
+use super::*;
+
+/// They read all of a text at once, and not page by page.
+const PLR_CONTINUOUS: i64 = 1 << 1;
+
+/// So many as had no room anywhere, but with a text that whoever reads all at once still can read.
+const MANY: usize = 200;
+
+/// With the longest titles that one can choose.
+fn crowd(many: usize) -> Scene {
+    let player = |number: usize| Character {
+        words: format!("Number{number}x").as_str().into(),
+        classes: 1,
+        flags: PLR_CONTINUOUS,
+        title: "a title of 79 letters ".repeat(4)[..79].into(),
+        ..somebody(&format!("Number{number}x"))
+    };
+    let mut scene = scene((0..many).map(player).collect());
+    scene.land.characters[0].trust = 5;
+    scene.land.characters[1].flags |= PLR_COLOR;
+    scene
+}
+
+/// Whatever somebody reads after a command, and only they read something.
+fn read(server: &mut Server, command: &str, argument: &str, who: usize) -> String {
+    let read = answers(server, command, argument, who).into_iter();
+    read.map(|(reader, text)| {
+        assert_eq!(reader, who);
+        text
+    })
+    .collect()
+}
+
+/// Everybody is there once, but for those who are not to be there at all.
+fn assert_lists_all_but(missing: &[usize], many: usize, list: &str) {
+    for number in 0..many {
+        let times = list.matches(&format!("Number{number}x")).count();
+        let expected = usize::from(!missing.contains(&number));
+        assert_eq!(times, expected, "number {number} in\n{list}");
+    }
+}
+
+/// For each god whom they do not see, whoever asked read the line of the player before once more, or
+/// what happened to be in memory if there was none.
+#[test]
+fn nobody_is_twice_in_where() {
+    let mut server = Server::new(program());
+    let mut scene = crowd(MANY);
+    let unseen = [0, 7, 8, 9, MANY - 1];
+    for god in unseen {
+        scene.land.characters[god].invisible = 9;
+    }
+    scene.land.characters[3].trust = 5;
+    server.lay_out(&scene);
+    let list = read(&mut server, "where", "", 3);
+    assert_lists_all_but(&unseen, MANY, &list);
+    assert!(
+        list.starts_with("Players:\n\r--------\n\rNumber198x "),
+        "{list}"
+    );
+}

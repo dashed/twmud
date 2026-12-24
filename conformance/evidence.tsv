@@ -942,6 +942,7 @@ telling	live	suite	world::deeds::the_shipped_deeds_are_the_servers	ok	any
 telling	live	suite	world::deeds::no_damaged_file_ends_a_running_server	ok	any
 telling	live	suite	world::deeds::small_files_of_deeds_are_the_servers	ok	any
 telling	live	suite	telling::affects::affects_begins_anew_each_time	ok	any
+telling	live	suite	telling::crowds::nobody_is_twice_in_where	ok	any
 socials	live	suite	telling::socials::every_social_is_the_servers	ok	any
 socials	live	suite	telling::socials::everybody_sees_what_the_server_shows_of_socials	ok	any
 looking	live	suite	telling::looking::everybody_sees_what_the_server_shows_them	ok	any
