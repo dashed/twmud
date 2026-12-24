@@ -1,13 +1,15 @@
 //! What a reset of a zone does must be the same in `game` and in the C++ server: `drive/zones.c`
 //! calls the server's own functions.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::OnceLock;
 
 use conformance::compile::{self, Build};
 use conformance::drive::Program;
+use conformance::random::Prepared;
 use conformance::world::Seeded;
-use conformance::zones::{self, Script};
+use conformance::zones;
 use game::world::code::{Code, Coded, ItemKind};
 use game::world::live::Item;
 use game::world::making;
@@ -35,6 +37,8 @@ struct Case {
     length: usize,
     taken: usize,
     script: Vec<i64>,
+    /// These are all that it may ask for. Otherwise they go on from a seed.
+    whole: bool,
 }
 
 impl Case {
@@ -45,6 +49,7 @@ impl Case {
             length: 10,
             taken: 0,
             script: script.to_vec(),
+            whole: false,
         }
     }
 
@@ -61,19 +66,28 @@ impl Case {
                 by: which as i64,
             };
         }
-        let mut random = Script::new(&self.script);
+        let mut random = Prepared::new(&self.script);
+        if !self.whole {
+            random = random.then(0);
+        }
         making::add_property(&mut item, &mut random);
         (zones::item(&item), random.asked)
     }
 
+    fn prepare(&self, driver: &mut Program) {
+        let script: Vec<_> = self.script.iter().map(i64::to_string).collect();
+        assert_eq!(
+            driver.lines(&format!("script {}", script.join(" "))),
+            [""; 0]
+        );
+        if !self.whole {
+            assert_eq!(driver.lines("then 0"), [""; 0]);
+        }
+    }
+
     #[track_caller]
     fn compare(&self, driver: &mut Program) {
-        let script: Vec<_> = self.script.iter().map(i64::to_string).collect();
-        assert!(
-            driver
-                .lines(&format!("script {}", script.join(" ")))
-                .is_empty()
-        );
+        self.prepare(driver);
         let request = format!(
             "property {} {} {} {}",
             self.kind, self.level, self.length, self.taken
@@ -123,7 +137,12 @@ fn every_random_property_is_as_in_the_original() {
                 more => {
                     names.push(picked.0);
                     for by in more.map_or(0..=0, |(from, to)| 0..=i64::from(to - from + 1)) {
-                        Case::sword(&[&path[..], &[by]].concat()).compare(driver);
+                        let sword = Case::sword(&[&path[..], &[by]].concat());
+                        Case {
+                            whole: true,
+                            ..sword
+                        }
+                        .compare(driver);
                     }
                 }
             }
@@ -137,16 +156,40 @@ fn every_random_property_is_as_in_the_original() {
     // A name of more than 49 letters stays as it is, and so does an item without a free place.
     for length in 0..=60 {
         for taken in 0..=5 {
-            for path in [&[0, 0, 0, 0][..], &[3, 0, 0, 0, 1, 0]] {
+            for path in [&[0, 0, 0, 0][..], &[3, 0, 0, 0, 1, 0, 0]] {
                 Case {
                     length,
                     taken,
+                    whole: true,
                     ..Case::sword(path)
                 }
                 .compare(&mut driver);
             }
         }
     }
+}
+
+/// Whoever asks for more numbers than were prepared ends with a message, on both sides. This one
+/// throws too high for the first group, and would throw again until something fits.
+#[test]
+fn nobody_goes_on_without_numbers() {
+    fn message(test: impl FnOnce()) -> String {
+        let ended = catch_unwind(AssertUnwindSafe(test)).expect_err("it went on");
+        *ended.downcast().expect("a message with what is wrong")
+    }
+    let sword = Case::sword(&[0, 99_999]);
+    let case = Case {
+        whole: true,
+        ..sword
+    };
+    let ours = message(|| drop(case.rust()));
+    assert_eq!(ours, "one from 0 to 8 is wanted, and only 2 were prepared");
+
+    let mut driver = Program::new(program());
+    case.prepare(&mut driver);
+    let theirs = message(|| drop(driver.lines("property 5 125 10 0")));
+    let why = "random() is asked again, and only 2 numbers were prepared";
+    assert!(theirs.contains(why), "{theirs}");
 }
 
 /// Which items stay: for every kind and the levels where their chance changes, with every limit and

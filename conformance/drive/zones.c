@@ -4,7 +4,8 @@
  * one.
  *
  *   seed N                  the random numbers follow from N, as in drive/world.c
- *   script N...             the next answers of random(), and 0 after them
+ *   script N...             the next answers of random(). Whoever asks for more ends the program
+ *   then N                  and after them they follow from N
  *   property KIND LEVEL LENGTH EFFECTS
  *                           an item of this kind and level gets a random property (add_random_obj).
  *                           Its name has so many letters, and so many effects are taken
@@ -126,6 +127,7 @@ static uint64_t seed;
 static long drawn; /* how often random() was asked */
 static long script[64];
 static int scripted, script_at;
+static int no_more; /* the script is all there is */
 
 /* SplitMix64, as conformance/src/world.rs has it too, or what the script says. */
 long random(void) __THROW
@@ -133,7 +135,11 @@ long random(void) __THROW
     uint64_t z;
 
     drawn++;
-    if (scripted) return script_at < scripted ? script[script_at++] : 0;
+    if (script_at < scripted) return script[script_at++];
+    if (no_more) {
+        printf("random() is asked again, and only %d numbers were prepared\n", scripted);
+        exit(3);
+    }
     z = (seed += 0x9e3779b97f4a7c15ULL);
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
@@ -349,7 +355,7 @@ static void begin_seed(void)
 {
     seed = argument();
     init_mm();
-    drawn = scripted = 0;
+    drawn = scripted = script_at = no_more = 0;
 }
 
 static void begin_script(void)
@@ -357,8 +363,15 @@ static void begin_script(void)
     char *word;
 
     drawn = scripted = script_at = 0;
+    no_more = 1;
     while ((word = strtok(0, " \n")))
         script[scripted++] = atol(word);
+}
+
+static void goes_on(void)
+{
+    seed = argument();
+    no_more = 0;
 }
 
 static void property(void)
@@ -553,6 +566,7 @@ static bool obey(char *request)
 {
     if (!strcmp(request, "seed")) begin_seed();
     else if (!strcmp(request, "script")) begin_script();
+    else if (!strcmp(request, "then")) goes_on();
     else if (!strcmp(request, "property")) property();
     else if (!strcmp(request, "limits")) limits();
     else if (!strcmp(request, "load")) load();
