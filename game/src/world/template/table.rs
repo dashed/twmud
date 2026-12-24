@@ -27,24 +27,20 @@ impl<T: Numbered> Table<T> {
 
     /// Which entry it is, counted from 0.
     pub fn place(&self, number: T::Number) -> Option<usize> {
-        // It looks once more when there is nothing left between the two ends. That may find what
-        // is not in order.
-        let (mut bottom, mut top) = (0, self.entries.len() as isize - 1);
-        loop {
-            let middle = (bottom + top) / 2;
-            let found = self.entries.get(middle as usize)?.number();
+        let (mut bottom, mut top) = (0, self.entries.len());
+        while bottom < top {
+            let middle = (bottom + top - 1) / 2;
+            let found = self.entries[middle].number();
             if found == number {
-                return Some(middle as usize);
-            }
-            if bottom > top {
-                return None;
+                return Some(middle);
             }
             if found > number {
-                top = middle - 1;
+                top = middle;
             } else {
                 bottom = middle + 1;
             }
         }
+        None
     }
 
     /// Those that cannot be found are among them.
