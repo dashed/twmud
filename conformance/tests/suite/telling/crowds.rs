@@ -44,6 +44,21 @@ fn assert_lists_all_but(missing: &[usize], many: usize, list: &str) {
     }
 }
 
+/// `who` had room for 4,096 letters, and more ended the server: anybody could do that when enough
+/// others played.
+#[test]
+fn everybody_fits_into_who() {
+    let mut server = Server::new(program());
+    server.lay_out(&crowd(MANY));
+    for (who, argument) in [(0, ""), (0, " -h"), (1, ""), (2, "")] {
+        let list = read(&mut server, "who", argument, who);
+        assert_lists_all_but(&[], MANY, &list);
+        assert!(list.contains(&MANY.to_string()), "{list}");
+    }
+    let list = read(&mut server, "whozone", "", 2);
+    assert_lists_all_but(&[], MANY, &list);
+}
+
 #[test]
 fn everybody_fits_into_users() {
     let mut server = Server::new(program());

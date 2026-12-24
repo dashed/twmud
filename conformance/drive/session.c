@@ -45,6 +45,8 @@
  *   authorize WHAT         a god does `authorize all` with yes, no or ask, and reads this
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
+ *   guild N                there is guild number 2 now, and Zorbane has brought it 10,001 gold, 10,002
+ *                          and so on, N times
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
  *   items                  what does not fit together about the items in the game, see items() below
  *
@@ -88,6 +90,7 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #include "modify.h"
 #include "act.h"
 #include "multiclass.h"
+#include "guilds.h"
 #include "util_str.h"
 #include "char_create.h"
 #include "race.h"
@@ -107,6 +110,8 @@ void gmcp_boot(void);
 void load_next_greet(void);
 void die(struct char_data *ch);
 int isbanned(char *host);
+extern struct Guild guilds[];
+bool glog(char *name, int type, int amount, int gnum);
 
 enum { MOST_CLIENTS = 128 };
 
@@ -393,6 +398,8 @@ static int set(const char *name, const char *what, long value)
         ch->specials.flags = value;
     else if (!strcmp(what, "hit"))
         GET_HIT(ch) = value;
+    else if (!strcmp(what, "assistant"))    /* of the master of this guild */
+        ch->player.guildinfo.makeassistant(value);
     else if (!strcmp(what, "protected"))
         ch->delete_flag = value ? PROTECT : 0;
     else if (!strcmp(what, "melt")) {   /* how well, as a shapeshifter of the first level */
@@ -675,6 +682,11 @@ static void answer(char *request)
         return;
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
+        return;
+    } else if (IS("guild", 1)) {
+        guilds[2].guildflags = GUILD_ACTIVE;
+        for (int i = 1; i <= atoi(word[1]); i++)
+            glog((char *)"Zorbane", GUILD_DEPOSIT_GOLD, 10000 + i, 2);
         return;
     } else if (IS("stirs", 1)) {
         struct room_data *room = real_roomp(atoi(word[1]));

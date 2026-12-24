@@ -1,0 +1,457 @@
+Give the lists that players can make long room for everything.
+
+Each of them was put together in a buffer of 4,096 letters, and ended the
+server for everybody when it was longer. They are made with the text that
+grows now (0187).
+
+  a board     Its list has a line for each message, and there can be 70 of
+              them. With headlines of 60 letters that is too much. Whoever
+              may write there could bring it about, and then whoever looked
+              at the board ended the server, also after it had been started
+              again. A board that is too long already simply shows now.
+  guild last  It shows as many entries of the log as one asks for, up to
+              499. Some 120 were too many. The master of a guild and their
+              assistants could type it, once a god had made a guild: the
+              game starts without any.
+  who         About 150 players with short titles were too many, and some 30
+              with the longest ones, for whoever sees colors. "whozone" had
+              the same list, and "who -" that of the gods another one, which
+              was full with 45 players for "who -alth".
+  exits       Six rooms with names of 700 letters or more.
+
+"guild list" fits, with 25 guilds, but is made in the same place.
+
+"who" also gave the texts of its list back to the wrong owner of memory:
+with delete, though str_dup had them from calloc, each time that somebody
+typed it. And some lines were made by printing a text into itself, which C
+leaves undefined.
+
+"vprint" puts the variables of a player into a line that they type, and
+does what the line says. A line can grow by that beyond what they could
+type, and no command has room for more. It is cut there now.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -2268,9 +2268,8 @@
+ void do_exits(struct char_data *ch, char *argument, int cmd)
+ {
+   int door;
+-  char buf[MAX_STRING_LENGTH];
+   char buf2[120];
+-  char brett[20];
++  struct string_block sb;
+   char *exits[] =
+     {
+       "North",
+@@ -2282,7 +2281,7 @@
+       };
+   struct room_direction_data	*exitdata;
+ 
+-  *buf = '\0';
++  init_string_block(&sb);
+ 
+   for (door = 0; door <= 5; door++) {
+     exitdata = EXIT(ch,door);
+@@ -2293,34 +2292,33 @@
+         slog(buf2);
+ 	/* don't print unless immortal */
+ 	if (IS_GOD(ch)) {
+-	  sprintf(buf + strlen(buf), "%s - swirling chaos of #%ld\n\r",
++	  add_to_string_block(&sb, "%s - swirling chaos of #%ld\n\r",
+ 	    	  exits[door], exitdata->to_room);
+         }
+       } else if (exitdata->to_room != NOWHERE &&
+ 		 (!IS_SET(exitdata->exit_info, EX_CLOSED) ||
+ 		  IS_IMMORTAL(ch))) {
+ 	if (IS_DARK(real_roomp(exitdata->to_room)) && !IS_IMMORTAL(ch))
+-	  sprintf(buf + strlen(buf), "%s - Too dark to tell", exits[door]);
++	  add_to_string_block(&sb, "%s - Too dark to tell", exits[door]);
+ 	else
+-	  sprintf(buf + strlen(buf), "%s - %s", exits[door],
++	  add_to_string_block(&sb, "%s - %s", exits[door],
+ 		  real_roomp(exitdata->to_room)->name);
+ 	if (IS_SET(exitdata->exit_info, EX_CLOSED))
+-	  strcat(buf, " (closed)");
+-        if(IS_GOD(ch)) {
+-          sprintf(brett," [%ld]", exitdata->to_room);
+-          strcat(buf,brett);
+-        }
+-	strcat(buf, "\n\r");
++	  append_to_string_block(&sb, " (closed)");
++        if(IS_GOD(ch))
++          add_to_string_block(&sb, " [%ld]", exitdata->to_room);
++	append_to_string_block(&sb, "\n\r");
+       }
+     }
+   }
+ 
+   send_to_char("Obvious exits:\n\r", ch);
+ 
+-  if (*buf)
+-    send_to_char(buf, ch);
++  if (*sb.data)
++    send_to_char(sb.data, ch);
+   else
+     send_to_char_formatted("$CrNone.$CN\n\r", ch);
++  destroy_string_block(&sb);
+ }
+ 
+ 
+@@ -2848,44 +2846,40 @@
+ 
+ void who_list_print(struct char_data *ch) {
+   struct who_list_node *ptr;
+-  char buf[MAX_STRING_LENGTH];
++  struct string_block sb;
+   static char *godlevel[15] = {"ADMN","ADMN","AMBA","HLPR","WMSR","QSTR",
+ 			       "BLDR","DRGN","CODR","SCDR","HQSR","HBDR",
+ 			       "AMGR","PMGR","*IMP" };
+ 
+   if (head == NULL) return;
+-  /* Clear the buffer */
+-  strcpy(buf,"");
++  init_string_block(&sb);
+   for (ptr=head;ptr;ptr=ptr->nextptr) {
+  	if ((ptr->lvl > ABS_MAX_LVL) && (ptr->lvl < 660))
+ 		if (CheckColor(ch))
+- 			sprintf(buf,"%s%s[%s%4s%s] ",
+- 				buf,
++ 			add_to_string_block(&sb,"%s[%s%4s%s] ",
+  				ANSI_NORMAL,
+  				ANSI_RED,
+  				godlevel[ptr->lvl - ABS_MAX_LVL],
+  				ANSI_NORMAL);
+ 		else
+-			sprintf(buf,"%s[%4s] ",
+-				buf,
++			add_to_string_block(&sb,"[%4s] ",
+ 				godlevel[ptr->lvl - ABS_MAX_LVL]);
+ 
+  	if ((ptr->lvl <= ABS_MAX_LVL) && (ptr->lvl > 0))
+ 		if (CheckColor(ch))
+- 			sprintf(buf,"%s%s[%s%4d%s] ",
+- 				buf,
++ 			add_to_string_block(&sb,"%s[%s%4d%s] ",
+  				ANSI_NORMAL,
+  				ANSI_CYAN,
+  				ptr->lvl,
+  				ANSI_NORMAL);
+ 		else
+-			sprintf(buf,"%s[%4d] ",
+-				buf,
++			add_to_string_block(&sb,"[%4d] ",
+ 				ptr->lvl);
+ 
+-    sprintf(buf, "%s%s", buf, ptr->text);
++    append_to_string_block(&sb, ptr->text);
+    }
+-  page_string(ch->desc, buf, 1);
++  page_string_block(&sb, ch);
++  destroy_string_block(&sb);
+ }
+ 
+ void who_list_delete(void)
+@@ -2894,7 +2888,7 @@
+ 
+   for (ptr = head;ptr;ptr=nextone) {
+     nextone = ptr->nextptr;
+-    delete(ptr->text);
++    FREE(ptr->text);
+     delete(ptr);
+   }
+   head = NULL;
+@@ -2904,7 +2898,7 @@
+ void do_who(struct char_data *ch, char *argument, int cmd)
+ {
+     char buf[MAX_STRING_LENGTH], line1[MAX_INPUT_LENGTH];
+-    char output[MAX_STRING_LENGTH]; /* the who output buffer */
++    struct string_block output; /* the who output buffer */
+     int count, gods, idle, mort, levels, title, hits, trust;
+     int stats, dead, classes, zone, lcount, listed, live;
+     int rname, flags, wanted;
+@@ -3096,7 +3090,7 @@
+     else
+ 	zone = -1;
+ 
+-    strcpy(output, ""); /* init the string */
++    init_string_block(&output);
+ 
+ 	who_list_init();
+ 
+@@ -3105,7 +3099,7 @@
+ 		     "------------------------------------\n\r");
+ 		who_list_add(666,buf);
+     } else
+-      strcat(output, "Players [God Version -? for help]\n\r---------\n\r");
++      append_to_string_block(&output, "Players [God Version -? for help]\n\r---------\n\r");
+ 
+     EACH_CHARACTER(iter, person) {
+ 
+@@ -3238,20 +3232,20 @@
+ 
+ 	    if (IS_GOD(ch))
+ 		if (person->invis_level > 0)
+-		    sprintf(buf, "%s (I: %2d)", buf, person->invis_level);
++		    sprintf(buf + strlen(buf), " (I: %2d)", person->invis_level);
+ 
+ 	    if (IS_GOD(ch) || wanted)
+ 	    {
+ 		if (CheckColor(ch))
+ 		{
+ 		    if(IS_SET(person->specials.flags, PLR_LOSER))
+-			sprintf(buf, "%s %s(OPEN)%s", buf,
++			sprintf(buf + strlen(buf), " %s(OPEN)%s",
+ 				ANSI_BRIGHT_RED, ANSI_NORMAL);
+ 		    if(IS_SET(person->specials.flags, PLR_PKILLER))
+-			sprintf(buf, "%s %s(PKILLER)%s", buf,
++			sprintf(buf + strlen(buf), " %s(PKILLER)%s",
+ 				ANSI_BRIGHT_MAGENTA, ANSI_NORMAL);
+ 		    if(IS_SET(person->specials.flags, PLR_THIEF))
+-			sprintf(buf, "%s %s(THIEF)%s", buf,
++			sprintf(buf + strlen(buf), " %s(THIEF)%s",
+ 				ANSI_BRIGHT_BLUE, ANSI_NORMAL);
+ 		}
+ 		else
+@@ -3268,7 +3262,7 @@
+ 	    if(IS_AFK(player))
+ 		strcat(buf, " (AFK)");
+             if(IS_GOD(ch) && IS_SET(person->specials.flags,PLR_SHOW_DAM))
+-                sprintf(buf, "%s $CR(SD)$CN", buf);
++                strcat(buf, " $CR(SD)$CN");
+ 	    if(IS_WRITING(player))
+ 		strcat(buf, " (WRITING)");
+ 	    strcat(buf, "\n\r");
+@@ -3357,11 +3351,11 @@
+ 		if(IS_SET(player->specials.flags, PLR_LOGALL))
+ 		    strcat(buf,"(LOG) ");
+ 	    if(trust)
+-		sprintf(buf, "%s (T: %2d I: %2d)", buf, TRUST(player), player->invis_level);
++		sprintf(buf + strlen(buf), " (T: %2d I: %2d)", TRUST(player), player->invis_level);
+ 
+ 	    if (!trust || IS_GOD(player))	   {
+ 	    	strcat(buf, "\n\r");
+-	    	strcat(output, buf);
++	    	append_to_string_block(&output, buf);
+ 	    }
+ 	}
+     }
+@@ -3390,10 +3384,10 @@
+ 		who_list_print(ch);
+ 		who_list_delete();
+ 	} else {
+-		strcat(output, buf);
+-		page_string(ch->desc, output, 1); /* send the output */
+-
++		append_to_string_block(&output, buf);
++		page_string_block(&output, ch); /* send the output */
+ 	}
++	destroy_string_block(&output);
+ 
+ 
+ }
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -38,6 +38,7 @@
+ #include "ansi.h"
+ #include "spell_util.h"
+ #include "proto.h"
++#include "sblock.h"
+ #include "signals.h"
+ #include "varfunc.h"
+ #include "trackchar.h"
+@@ -1667,10 +1668,12 @@
+ }
+ 
+ void do_vprint(struct char_data *ch, char *arg, int cmd) {
+-   char buf[MAX_STRING_LENGTH*3];
+    char vname[MAX_INPUT_LENGTH];
+-   char *bufp=buf, *argp=arg, *vnp;
++   char *argp=arg, *vnp;
+    Variable *vtmp;
++   struct string_block sb;
++
++   init_string_block(&sb);
+ 
+    while(*argp == ' ') argp++;
+ 
+@@ -1682,40 +1685,38 @@
+ 	    *vnp++ = *argp++;
+ 
+ 	 *vnp = '\0';
+-	 *bufp='\0';
+ 
+ 	 for(vtmp=ch->player.vars;vtmp;vtmp=vtmp->next)
+ 	   if(!strcasecmp(vtmp->name, vname))
+ 	      break;
+ 
+-	 strcpy(vname, "");
+ 	 if(vtmp) {
+ 	    switch(vtmp->type) {
+ 	     case 0:
+-	       sprintf(vname, "%ld", vtmp->Value());
++	       add_to_string_block(&sb, "%ld", vtmp->Value());
+ 	       break;
+ 	     case 1:
+-	       sprintf(vname, "%s", vtmp->CValue());
++	       append_to_string_block(&sb, vtmp->CValue());
+ 	       break;
+ 	     case 2:
+-	       sprintf(vname, "%s", GET_NAME((char_data*)vtmp->Value()));
++	       append_to_string_block(&sb, GET_NAME((char_data*)vtmp->Value()));
+ 	       break;
+ 	     default:
+-	       sprintf(vname, "---");
++	       append_to_string_block(&sb, "---");
+ 	    }
+- 	    strcat(buf, vname);
+ 	 }
+-
+-	 bufp += strlen(vname);
+       } else {
+ 	 if(*argp == '~' && *(argp+1) == '~') argp++;
+-	 (*bufp++ = *argp++);
++	 add_to_string_block(&sb, "%c", *argp++);
+       }
+    }
+ 
+-   *bufp = '\0';
++   /* No command has room for more than what one can type. */
++   if(strlen(sb.data) >= MAX_INPUT_LENGTH)
++      sb.data[MAX_INPUT_LENGTH - 1] = '\0';
+ 
+-   command_interpreter(ch, buf, 1);
++   command_interpreter(ch, sb.data, 1);
++   destroy_string_block(&sb);
+ }
+ 
+ ACMD(do_calculate) {
+diff --git a/src/board.c b/src/board.c
+--- a/src/board.c
++++ b/src/board.c
+@@ -20,6 +20,7 @@
+ #include "util_str.h"
+ #include "spec.h"
+ #include "proto.h"
++#include "sblock.h"
+ 
+ /* forward declarations */
+ void board_load_board(struct Board *b);
+@@ -465,7 +466,8 @@
+ int board_show_board(struct char_data *ch, char *arg, struct Board *b)
+ {
+     int i;
+-    char buf[MAX_STRING_LENGTH], tmp[MAX_INPUT_LENGTH];
++    char tmp[MAX_INPUT_LENGTH];
++    struct string_block sb;
+   
+     one_argument(arg, tmp);
+   
+@@ -487,17 +489,19 @@
+   
+     act("$n studies the board.", TRUE, ch, 0, 0, TO_ROOM);
+   
+-    strcpy(buf,
++    init_string_block(&sb);
++    append_to_string_block(&sb,
+ 	   "This is a bulletin board. Usage: READ/REMOVE <messg #>, WRITE <header>\n\r");
+     if (!b->msg_num) {
+-	strcat(buf, "The board is empty.\n\r");
++	append_to_string_block(&sb, "The board is empty.\n\r");
+     } else {
+-	sprintf(buf + strlen(buf), "There are %d messages on the board.\n\r",
++	add_to_string_block(&sb, "There are %d messages on the board.\n\r",
+ 		b->msg_num);
+ 	for (i = 0; i < b->msg_num; i++)
+-	    sprintf(buf + strlen(buf), "%-2d : %s\n\r", i + 1, b->head[i]);
++	    add_to_string_block(&sb, "%-2d : %s\n\r", i + 1, b->head[i]);
+     }
+-    page_string(ch->desc, buf, 1);
++    page_string_block(&sb, ch);
++    destroy_string_block(&sb);
+   
+     return(1);
+ }
+diff --git a/src/guilds.c b/src/guilds.c
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -22,6 +22,7 @@
+ #include "config.h"
+ #include "structs.h"
+ #include "proto.h"
++#include "sblock.h"
+ #include "guilds.h"
+ #include "modify.h"
+ #include "comm.h"
+@@ -80,7 +81,7 @@
+     char command[MAX_INPUT_LENGTH];
+     char parm1[MAX_INPUT_LENGTH];
+     int iter, count,num;
+-    char output[MAX_STRING_LENGTH];
++    struct string_block output;
+     char buf[MAX_STRING_LENGTH];
+     char guild[MAX_STRING_LENGTH];
+     char amounts[MAX_STRING_LENGTH];
+@@ -101,7 +102,8 @@
+     
+     if (is_abbrev( command, "list" )) /* list guilds */
+     {
+-	sprintf(output, "###   Guild Name    Description\n\r"
++	init_string_block(&output);
++	append_to_string_block(&output, "###   Guild Name    Description\n\r"
+ 		"---   ---------- ------------------------------\n\r"); 
+ 	for (iter = 1; iter < MAXGUILDS ; ++iter) 
+ 	{
+@@ -132,14 +134,15 @@
+ 	       ((guilds[iter].guildflags == GUILD_DELETED) && IS_GOD(ch)))
+ 	    {
+ 		strcat(line, "\n\r"); /* terminate line */
+-		strcat(output, line); /* add to output */
++		append_to_string_block(&output, line); /* add to output */
+ 	    }
+ 	}
+ 	
+ 	sprintf(line, "\n\rTotal guilds: %d of %d\n\r", count,MAXGUILD);
+-	strcat(output, line);
++	append_to_string_block(&output, line);
+ 	
+-	page_string(ch->desc, output, 1);
++	page_string_block(&output, ch);
++	destroy_string_block(&output);
+ 	return;
+     }
+     
+@@ -676,7 +679,7 @@
+ 	
+ 	count=0;
+ 	iter=logcount;
+-	strcpy(output,""); /* Clear output buffer */
++	init_string_block(&output);
+ 	while ((iter > 0) && (iter < MAXGUILDLOG) && (count < num)) {
+ 		/* sprintf(line,"num:%d  count:%d  iter:%d",num,count,iter);
+ 		log_msg(line); */
+@@ -698,7 +701,7 @@
+ 									break;
+ 			}
+ 			strcat(line, "\n\r"); /* terminate line */
+-			strcat(output, line); /* add to output */
++			append_to_string_block(&output, line); /* add to output */
+ 	    }
+ 	    if (IS_GOD(ch)) {
+ 	    	count++;
+@@ -721,11 +724,12 @@
+ 			}
+ 			/* log_msg(line); */
+ 			strcat(line, "\n\r"); /* terminate line */
+-			strcat(output, line); /* add to output */
++			append_to_string_block(&output, line); /* add to output */
+ 		}
+ 		iter--;
+ 	}
+-	page_string(ch->desc, output, 1);
++	page_string_block(&output, ch);
++	destroy_string_block(&output);
+ 	return;
+ 	}		
+ }

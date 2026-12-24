@@ -869,6 +869,8 @@ places	live	suite	world::live::whoever_dies_in_no_room_leaves_no_corpse	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any
+ends	live	suite	ends::a_full_board_shows_every_headline	ok	any
+ends	live	suite	ends::the_log_of_a_guild_shows_all_that_is_asked_for	ok	any
 ends	live	suite	ends::a_room_full_of_things_is_shown_whole	ok	any
 items	live	suite	items::a_copy_is_an_item_like_any_other	ok	any
 items	live	suite	items::nobody_else_writes_the_list_or_the_count	ok	any
@@ -943,6 +945,7 @@ telling	live	suite	world::deeds::the_shipped_deeds_are_the_servers	ok	any
 telling	live	suite	world::deeds::no_damaged_file_ends_a_running_server	ok	any
 telling	live	suite	world::deeds::small_files_of_deeds_are_the_servers	ok	any
 telling	live	suite	telling::affects::affects_begins_anew_each_time	ok	any
+telling	live	suite	telling::crowds::everybody_fits_into_who	ok	any
 telling	live	suite	telling::crowds::everybody_fits_into_users	ok	any
 telling	live	suite	telling::crowds::nobody_is_twice_in_where	ok	any
 socials	live	suite	telling::socials::every_social_is_the_servers	ok	any

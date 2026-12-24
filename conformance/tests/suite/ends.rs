@@ -110,6 +110,78 @@ fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
     game.end();
 }
 
+/// Somebody else who plays, in the same room.
+fn mortal(game: &mut Game) -> u32 {
+    let player = game.make("mira");
+    game.types(player, "1");
+    game.see(&format!("place mira {ROOM}"));
+    player
+}
+
+/// All pages of what a line shows. `mark` is in each of them.
+fn pages(game: &mut Game, client: u32, line: &str, mark: &str) -> String {
+    let mut text = String::new();
+    let mut page = game.types(client, line).text();
+    assert!(page.contains(mark), "{page}");
+    while page.contains(mark) {
+        text += &page;
+        page = game.types(client, "").text();
+    }
+    text
+}
+
+/// A board of 70 messages with ordinary headlines was too long for its list. Whoever looked at it
+/// ended the server, and the next one, too, since the board is in a file.
+#[test]
+fn a_full_board_shows_every_headline() {
+    let mut game = Game::start(Build::Normal);
+    let part = |text: &str| {
+        let length = (text.len() + 1) as i32;
+        [&length.to_le_bytes(), text.as_bytes(), b"\0"].concat()
+    };
+    let headline = |number: usize| format!("Headline {number:02} of the quests and what they need");
+    let message = |number| {
+        let line = format!("/Dec 24 18:40 - Zorbane/  {}", headline(number));
+        [part(&line), part("A text.\n\r")].concat()
+    };
+    let messages: Vec<_> = (0..69).map(message).collect();
+    let board = [&69i32.to_le_bytes(), &messages.concat()[..]].concat();
+    fs::write(game.lib().join("3096.messages"), board).unwrap();
+    game.crash();
+
+    let god = god(&mut game);
+    game.see("give zorbane 3096");
+    game.types(god, "drop board");
+    let player = mortal(&mut game);
+    // Any player can write the last one.
+    for line in [&*format!("write {}", headline(69)), "A text.", "@"] {
+        game.types(player, line);
+    }
+    let list = pages(&mut game, player, "look at board", "Headline");
+    assert!(list.len() > 4096 + 500, "{list}");
+    assert!(list.contains("There are 70 messages on the board."));
+    for number in 0..70 {
+        assert_eq!(list.matches(&headline(number)).count(), 1, "{list}");
+    }
+    game.end();
+}
+
+/// The log of the guilds keeps up to 499 entries, and some 120 of them ended the server.
+#[test]
+fn the_log_of_a_guild_shows_all_that_is_asked_for() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let player = mortal(&mut game);
+    game.see("set mira assistant 2");
+    game.ask("guild 400");
+    let list = pages(&mut game, player, "guild last 500", "Zorbane");
+    for number in 1..=400 {
+        let line = format!("Zorbane deposited {} Gold.", 10_000 + number);
+        assert_eq!(list.matches(&line).count(), 1, "{line} in {list}");
+    }
+    game.end();
+}
+
 /// `stat` had room for 16,384 letters. And it left out what a room is called, and where it is.
 #[test]
 fn a_room_full_of_things_is_shown_whole() {
