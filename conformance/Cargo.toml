@@ -31,6 +31,11 @@ path = "src/bin/calendar-driver.rs"
 test = false
 
 [[bin]]
+name = "commands-driver"
+path = "src/bin/commands-driver.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false

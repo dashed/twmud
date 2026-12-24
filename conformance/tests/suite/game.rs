@@ -18,7 +18,7 @@ const ELF: i16 = 1;
 const DRAGON: i16 = 24;
 
 /// Someone in a room that nobody leaves or enters.
-fn person(world: &World, name: &str, change: impl FnOnce(&mut Save)) {
+pub fn person(world: &World, name: &str, change: impl FnOnce(&mut Save)) {
     let mut save = named(character(&mut Source::new(7, 30)), name);
     save.home = QUIET_ROOM;
     save.objects.clear();

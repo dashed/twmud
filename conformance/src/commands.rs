@@ -1,0 +1,639 @@
+//! A line that somebody types, in the C++ server (`drive/commands.c`) and in `game::commands`:
+//! the same character with the same others around them, and what came of it on each side.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command as Process, Stdio};
+
+use game::commands::{
+    Actor, Alias, Argument, Call, Command, CommandNumber, Groups, Handler, Holder, Log, Outcome,
+    Real, Scene, Watched, Words, interpret, starts_at,
+};
+use rules::position::Position;
+
+// structs.h
+pub const AWAY: i64 = 1 << 18; // PLR_AFK
+pub const LOGGED: i64 = 1 << 19; // PLR_LOGALL
+pub const HIDING: i64 = 1 << 20; // AFF_HIDE
+pub const PARALYSED: i64 = 1 << 14; // AFF_PARALYSIS
+
+/// Something about the character that a test sets, or that somebody who hears a line changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Change {
+    Frozen(bool),
+    Connected(bool),
+    /// 0 for a player, 1 for a monster, 2 for a player in the shape of one.
+    Body(i64),
+    /// 0 or 1, or -1 for none.
+    Room(i64),
+    /// Of [`AWAY`] and [`LOGGED`].
+    Flags(i64),
+    /// Of [`HIDING`] and [`PARALYSED`].
+    Affected(i64),
+    Chameleon(bool),
+    /// By its number, also one that has no name.
+    Position(i64),
+    /// Of the body.
+    Trust(i64),
+    /// Somebody else is behind the character, with a level, trust and groups of their own.
+    Behind(bool),
+    RealTrust(i64),
+    Level(i64),
+    Groups(i64),
+    /// 0 for none, 1 in the room, 2 elsewhere.
+    Mount(i64),
+    Editing(bool),
+}
+
+impl Change {
+    fn words(self) -> (&'static str, i64) {
+        match self {
+            Change::Frozen(on) => ("frozen", on.into()),
+            Change::Connected(on) => ("connected", on.into()),
+            Change::Body(body) => ("monster", body),
+            Change::Room(room) => ("room", room),
+            Change::Flags(flags) => ("flags", flags),
+            Change::Affected(flags) => ("affected", flags),
+            Change::Chameleon(on) => ("chameleon", on.into()),
+            Change::Position(position) => ("position", position),
+            Change::Trust(trust) => ("trust", trust),
+            Change::Behind(on) => ("behind", on.into()),
+            Change::RealTrust(trust) => ("real_trust", trust),
+            Change::Level(level) => ("level", level),
+            Change::Groups(groups) => ("groups", groups),
+            Change::Mount(mount) => ("mount", mount),
+            Change::Editing(on) => ("editing", on.into()),
+        }
+    }
+
+    /// The same as a statement of a program, for those that a program can do.
+    fn statement(self) -> String {
+        match self {
+            Change::Room(room) => format!("SendCharToRoom(ch, {})", 3001 + room),
+            Change::Flags(flags) => format!("SetFlags(ch, \"PC\", {flags})"),
+            Change::Affected(flags) => format!("SetFlags(ch, \"Aff\", {flags})"),
+            _ => panic!("no program does {self:?}"),
+        }
+    }
+}
+
+/// An argument in the head of a program: [`Argument`] with its own text.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Head {
+    Number(i64),
+    Text(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Program {
+    pub head: Vec<Head>,
+    /// [`Change::Room`], [`Change::Flags`] or [`Change::Affected`].
+    pub then: Option<Change>,
+    pub returns: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Special {
+    pub then: Option<Change>,
+    pub takes: bool,
+}
+
+/// Somebody or something that may take a line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Owner {
+    pub holder: Holder,
+    /// The room, 0 or 1, or the place where it is worn. Those with the same are in a list, in the
+    /// order in which they are in [`World::owners`].
+    pub place: usize,
+    pub program: Option<Program>,
+    pub special: Option<Special>,
+}
+
+/// The character, who is a player on foot in room 0 before the changes, and the others.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct World {
+    pub character: Vec<Change>,
+    /// Word and line.
+    pub aliases: Vec<(Vec<u8>, Vec<u8>)>,
+    pub owners: Vec<Owner>,
+}
+
+/// What happened to a line, in this order.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// The character, or another player in the room, was told this.
+    Text(String),
+    /// The special procedure of an owner was called.
+    Asked(usize, CommandNumber, String),
+    /// The handler of the command at this place in the table was called.
+    Ran(usize, CommandNumber, String),
+}
+
+/// What came of a line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Result {
+    pub events: Vec<Event>,
+    /// What the server's log keeps, and what the log for a crash does.
+    pub log: Vec<String>,
+    pub recent: String,
+    /// Position, room, flags, what affects them, whether they ride, and whether they edit a file.
+    pub end: [i64; 6],
+}
+
+/// Bytes, for a person to read: each byte is one character.
+fn readable(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| char::from(*b)).collect()
+}
+
+impl Result {
+    fn told(&mut self, text: &str) {
+        match self.events.last_mut() {
+            Some(Event::Text(before)) => before.push_str(text),
+            _ => self.events.push(Event::Text(text.to_owned())),
+        }
+    }
+
+    /// The driver has the real handler of `chpwd`: put that it ran in the place of what that said.
+    /// It knows no players. What it was given cannot be seen: see [`Port::run`].
+    fn name_chpwd(&mut self) {
+        let Some(Event::Text(text)) = self.events.last_mut() else {
+            return;
+        };
+        for said in ["usage: chpwd <name> <passwd>\n\r", "No such player\n\r"] {
+            if let Some(before) = text.strip_suffix(said) {
+                *text = before.to_owned();
+                if text.is_empty() {
+                    self.events.pop();
+                }
+                let mut all = Command::all().enumerate();
+                let (place, chpwd) = all.find(|(_, c)| c.handler() == Handler::Passwd).unwrap();
+                let ran = Event::Ran(place, chpwd.number(), UNSEEN.to_owned());
+                self.events.push(ran);
+                return;
+            }
+        }
+    }
+}
+
+const UNSEEN: &str = "not seen";
+
+// ---- The C++ server ----
+
+pub struct Server {
+    process: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+    folder: PathBuf,
+}
+
+fn hex(bytes: &[u8]) -> String {
+    match bytes {
+        [] => "-".to_owned(),
+        _ => bytes.iter().map(|b| format!("{b:02x}")).collect(),
+    }
+}
+
+fn unhex(hex: &str) -> Vec<u8> {
+    let digits = hex.strip_prefix('-').unwrap_or(hex).as_bytes().chunks(2);
+    digits
+        .map(|two| u8::from_str_radix(std::str::from_utf8(two).unwrap(), 16).unwrap())
+        .collect()
+}
+
+impl Server {
+    /// `program` is `drive/commands.c`, built.
+    pub fn new(program: &Path) -> Server {
+        let folder = crate::scratch("commands");
+        let mut process = Process::new(program)
+            .arg(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        Server {
+            input: process.stdin.take().unwrap(),
+            output: BufReader::new(process.stdout.take().unwrap()),
+            process,
+            folder,
+        }
+    }
+
+    /// The lines that the driver answers a request with.
+    fn answer(&mut self) -> std::result::Result<Vec<String>, String> {
+        let mut lines = Vec::new();
+        loop {
+            let mut line = String::new();
+            if self.output.read_line(&mut line).unwrap() == 0 {
+                let status = self.process.wait().unwrap();
+                return Err(format!("the server ended with {status} after {lines:?}"));
+            }
+            match line.trim_end() {
+                "" => return Ok(lines),
+                line => lines.push(line.to_owned()),
+            }
+        }
+    }
+
+    /// The places in the table of the commands that these words select.
+    pub fn find(&mut self, words: &[Vec<u8>]) -> Vec<Option<usize>> {
+        let mut found = Vec::new();
+        // No more at once than the pipes hold.
+        for some in words.chunks(500) {
+            let requests: String = some.iter().map(|w| format!("find {}\n", hex(w))).collect();
+            self.input.write_all(requests.as_bytes()).unwrap();
+            for _ in some {
+                let answer = self.answer().unwrap();
+                found.push(answer[0].parse().ok());
+            }
+        }
+        found
+    }
+
+    /// What somebody is told, and the lines that the server takes from them, if they send this in
+    /// so many reads: `(kind, bytes)` with the kinds in the head of the driver, for each read.
+    pub fn typed(&mut self, reads: &[Vec<u8>]) -> Vec<Vec<(String, Vec<u8>)>> {
+        let sent: String = reads.iter().map(|read| format!(" {}", hex(read))).collect();
+        writeln!(self.input, "typed{sent}").unwrap();
+        let answer = self.answer().unwrap();
+        let answers = answer.split(|line| line == "read").take(reads.len());
+        answers
+            .map(|lines| {
+                let split = |line: &String| {
+                    let (kind, bytes) = line.split_once(' ').unwrap();
+                    (kind.to_owned(), unhex(bytes))
+                };
+                lines.iter().map(split).collect()
+            })
+            .collect()
+    }
+
+    /// Err is how the server ended, if it did.
+    pub fn interpret(&mut self, world: &World, line: &[u8]) -> std::result::Result<Result, String> {
+        let mut text = "new\n".to_owned();
+        for change in &world.character {
+            let (what, value) = change.words();
+            text += &format!("set {what} {value}\n");
+        }
+        for (word, line) in &world.aliases {
+            text += &format!("alias {} {}\n", hex(word), hex(line));
+        }
+        for (n, owner) in world.owners.iter().enumerate() {
+            let holder = match owner.holder {
+                Holder::Room => "room",
+                Holder::Monsters => "monster",
+                Holder::Floor => "floor",
+                Holder::Carried => "carried",
+                Holder::Worn => "worn",
+            };
+            let program = match &owner.program {
+                None => "- - -".to_owned(),
+                Some(program) => {
+                    let head: Vec<String> = program.head.iter().map(Head::source).collect();
+                    let then = program.then.map_or(String::new(), Change::statement);
+                    let returns = program.returns.map_or(String::new(), |n| n.to_string());
+                    let words = [head.join(", "), returns, then];
+                    words.map(|word| hex(word.as_bytes())).join(" ")
+                }
+            };
+            let special = match &owner.special {
+                None => "-1 -".to_owned(),
+                Some(Special { then, takes }) => {
+                    let then = then.map(Change::words);
+                    let then = then.map_or("-".to_owned(), |(what, n)| format!("{what}={n}"));
+                    format!("{} {then}", u8::from(*takes))
+                }
+            };
+            text += &format!("owner {n} {holder} {} {program} {special}\n", owner.place);
+        }
+        let requests = text.lines().count();
+        text += &format!("do {}\n", hex(line));
+        // It says what is wrong with them itself, by ending.
+        let _ = self.input.write_all(text.as_bytes());
+        for _ in 0..requests {
+            assert_eq!(self.answer()?, [""; 0]);
+        }
+        Ok(Self::result(&self.answer()?))
+    }
+
+    fn result(lines: &[String]) -> Result {
+        let mut result = Result::default();
+        for line in lines {
+            let words: Vec<&str> = line.split(' ').collect();
+            let bytes = |n: usize| readable(&unhex(words[n]));
+            let number = || CommandNumber(words[2].parse().unwrap());
+            match words[0] {
+                "text" => result.told(&bytes(1)),
+                "special" => {
+                    assert_eq!(words.len(), 4, "{line}");
+                    let owner = words[1].parse().unwrap();
+                    result.events.push(Event::Asked(owner, number(), bytes(3)));
+                }
+                "run" => {
+                    assert_eq!(words.len(), 4, "{line}");
+                    let place = words[1].parse().unwrap();
+                    result.events.push(Event::Ran(place, number(), bytes(3)));
+                }
+                "log" => result.log.push(bytes(1)),
+                "recent" => result.recent = bytes(1),
+                "end" => {
+                    let numbers = words[1..].iter().map(|word| word.parse().unwrap());
+                    result.end = numbers.collect::<Vec<i64>>().try_into().unwrap();
+                }
+                _ => panic!("no such answer: {line}"),
+            }
+        }
+        result.name_chpwd();
+        result
+    }
+}
+
+impl Head {
+    fn source(&self) -> String {
+        match self {
+            Head::Number(number) => number.to_string(),
+            Head::Text(text) => text.clone(),
+        }
+    }
+
+    fn argument(&self) -> Argument<'_> {
+        match self {
+            Head::Number(number) => Argument::Number(*number),
+            Head::Text(text) => Argument::Text(text.as_bytes()),
+        }
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+// ---- The Rust one ----
+
+/// What `game::commands` makes of the line, and what it says itself about that.
+pub fn interpreted(world: &World, line: &[u8]) -> (Outcome, Result) {
+    let mut port = Port::new(world);
+    let outcome = interpret(&mut port, line);
+    let Port { is, mut result, .. } = port;
+    let riding = i64::from(is.mount.is_some());
+    let editing = i64::from(is.editing);
+    result.end = [is.position, is.room, is.flags, is.affected, riding, editing];
+    (outcome, result)
+}
+
+/// What the character is like: the fields of `char_data` that [`Change`] sets.
+struct Is {
+    frozen: bool,
+    connected: bool,
+    body: i64,
+    room: i64,
+    flags: i64,
+    affected: i64,
+    chameleon: bool,
+    position: i64,
+    own: Real,
+    behind: Option<Real>,
+    /// The room that the mount is in.
+    mount: Option<i64>,
+    editing: bool,
+}
+
+impl Is {
+    fn change(&mut self, change: Change) {
+        let nobody = Real {
+            level: 0,
+            trust: 0,
+            groups: Groups(0),
+        };
+        let real = self.behind.as_mut().unwrap_or(&mut self.own);
+        match change {
+            Change::Frozen(on) => self.frozen = on,
+            Change::Connected(on) => self.connected = on,
+            Change::Body(body) => self.body = body,
+            Change::Room(room) => self.room = room,
+            Change::Flags(flags) => self.flags = flags,
+            Change::Affected(flags) => self.affected = flags,
+            Change::Chameleon(on) => self.chameleon = on,
+            Change::Position(position) => self.position = position,
+            Change::Trust(trust) => self.own.trust = trust as i8,
+            Change::Behind(on) => self.behind = on.then_some(nobody),
+            Change::RealTrust(trust) => real.trust = trust as i8,
+            Change::Level(level) => real.level = level as u8,
+            Change::Groups(groups) => real.groups = Groups(groups),
+            Change::Mount(0) => self.mount = None,
+            Change::Mount(1) => self.mount = Some(self.room),
+            Change::Mount(_) => self.mount = Some(100),
+            Change::Editing(on) => self.editing = on,
+        }
+    }
+
+    fn awake(&self) -> bool {
+        self.position > Position::Sleeping as i64 && self.affected & PARALYSED == 0
+    }
+}
+
+struct Port<'a> {
+    world: &'a World,
+    aliases: Vec<Alias>,
+    is: Is,
+    result: Result,
+}
+
+impl<'a> Port<'a> {
+    fn new(world: &'a World) -> Port<'a> {
+        let own = Real {
+            level: 0,
+            trust: 0,
+            groups: Groups(0),
+        };
+        let mut is = Is {
+            frozen: false,
+            connected: true,
+            body: 0,
+            room: 0,
+            flags: 0,
+            affected: 0,
+            chameleon: false,
+            position: Position::Standing as i64,
+            own,
+            behind: None,
+            mount: None,
+            editing: false,
+        };
+        for change in &world.character {
+            is.change(*change);
+        }
+        let aliases = world.aliases.iter().map(|(word, line)| Alias {
+            word: word.clone(),
+            line: line.clone(),
+        });
+        Port {
+            world,
+            aliases: aliases.collect(),
+            is,
+            result: Result::default(),
+        }
+    }
+
+    /// To the character, as `act` does it: not to somebody who is not awake.
+    fn act_to_them(&mut self, text: &str) {
+        if self.is.connected && self.is.awake() {
+            self.result.told(text);
+        }
+    }
+
+    /// To the other player who is in each room.
+    fn tell_the_room(&mut self, text: &str) {
+        if self.is.room >= 0 {
+            self.result.told(text);
+        }
+    }
+}
+
+/// The positions by their numbers in structs.h.
+fn position(number: i64) -> Option<Position> {
+    let mut all = crate::position::POSITIONS.iter().map(|(p, _)| *p);
+    all.find(|p| *p as i64 == number)
+}
+
+impl Scene for Port<'_> {
+    type Owner = usize;
+
+    fn actor(&self) -> Option<Actor> {
+        let is = &self.is;
+        let trust = if is.body == 0 { is.own.trust } else { 0 };
+        Some(Actor {
+            frozen: is.frozen,
+            connected: is.connected,
+            player: is.body != 1,
+            somewhere: is.room >= 0,
+            away: is.flags & AWAY != 0,
+            hidden: is.affected & HIDING != 0 && !is.chameleon,
+            paralysed: is.affected & PARALYSED != 0,
+            position: position(is.position),
+            watched: match trust {
+                _ if is.flags & LOGGED != 0 => Watched::ByAGod,
+                1..=9 => Watched::AsAGod,
+                _ => Watched::No,
+            },
+            real: is.behind.unwrap_or(is.own),
+        })
+    }
+
+    fn aliases(&self) -> &[Alias] {
+        &self.aliases
+    }
+
+    fn begin(&mut self) {
+        if self.is.mount.is_some_and(|room| room != self.is.room) {
+            self.is.mount = None;
+            self.is.position = Position::Standing as i64;
+        }
+        self.is.editing = false;
+    }
+
+    fn next(&self, holder: Holder, after: Option<usize>) -> Option<usize> {
+        let owners = &self.world.owners;
+        let of_holder = (0..owners.len()).filter(|n| owners[*n].holder == holder);
+        match (holder, after) {
+            (Holder::Carried, _) => of_holder.into_iter().find(|n| after.is_none_or(|a| *n > a)),
+            (Holder::Worn, _) => of_holder
+                .filter(|n| after.is_none_or(|a| owners[*n].place > owners[a].place))
+                .min_by_key(|n| owners[*n].place),
+            // The first of the room that the character is in, and then of that list.
+            (_, None) => of_holder
+                .into_iter()
+                .find(|n| owners[*n].place as i64 == self.is.room),
+            (_, Some(after)) => of_holder
+                .into_iter()
+                .find(|n| *n > after && owners[*n].place == owners[after].place),
+        }
+    }
+
+    fn program(&mut self, owner: usize, words: &Words) -> Option<i64> {
+        let program = self.world.owners[owner].program.as_ref()?;
+        let head: Vec<Argument> = program.head.iter().map(Head::argument).collect();
+        let at = starts_at(&head, &words.word)?;
+        let started = program.head[at].source();
+        let (word, argument) = (readable(&words.word), readable(words.argument));
+        self.tell_the_room(&format!("program {owner} {started}|{word}|{argument}\n\r"));
+        if let Some(change) = program.then {
+            self.is.change(change);
+        }
+        program.returns
+    }
+
+    fn special(&mut self, owner: usize, number: CommandNumber, argument: &[u8]) -> bool {
+        let Some(special) = &self.world.owners[owner].special else {
+            return false;
+        };
+        let asked = Event::Asked(owner, number, readable(argument));
+        self.result.events.push(asked);
+        if let Some(change) = special.then {
+            self.is.change(change);
+        }
+        special.takes
+    }
+
+    fn place(&mut self) {
+        self.is.room = 0;
+    }
+
+    fn come_back(&mut self) {
+        self.is.flags &= !AWAY;
+        self.tell("You return to the keyboard.\n\r");
+        self.tell_the_room("Shape returns to the keyboard.\n\r");
+    }
+
+    fn betray(&mut self) {
+        self.is.affected &= !HIDING;
+        let [them, others] = game::commands::BETRAYED;
+        self.act_to_them(&format!("{them}\n\r"));
+        let others = others.replace("$n", "Shape").replace("$s", "its");
+        self.tell_the_room(&format!("{}\n\r", others.replace("$m", "it")));
+    }
+
+    fn tell(&mut self, text: &'static str) {
+        if self.is.connected {
+            self.result.told(text);
+        }
+    }
+
+    fn log(&mut self, log: Log, line: &[u8]) {
+        let real = if self.is.behind.is_some() {
+            "Behind"
+        } else {
+            "Hero"
+        };
+        match log {
+            Log::Recent => {
+                let entry = log.entry(b"Shape", line);
+                self.result.recent += &readable(&entry);
+            }
+            _ => {
+                let entry = log.entry(real.as_bytes(), line);
+                self.result.log.push(readable(&entry));
+            }
+        }
+    }
+
+    fn run(&mut self, call: Call) {
+        let place = Command::all().position(|command| command == call.command());
+        let argument = match call.command().handler() {
+            // The real one, which does nothing for a monster, or a player in the shape of one, and
+            // is not heard by somebody who is not connected.
+            Handler::Passwd if self.is.body != 0 || !self.is.connected => return,
+            Handler::Passwd => UNSEEN.to_owned(),
+            _ => readable(call.argument()),
+        };
+        let ran = Event::Ran(place.unwrap(), call.command().number(), argument);
+        self.result.events.push(ran);
+        // Without the variables that the real one also puts into the line.
+        if call.command().handler() == Handler::Vprint {
+            interpret(self, call.argument());
+        }
+    }
+}
