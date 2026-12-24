@@ -25,7 +25,7 @@ use game::world::live::{
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
-use rules::abilities::{CutAbilities, Limit};
+use rules::abilities::CutAbilities;
 
 use super::{Listed, State, numbers};
 use crate::places::{Lowest, MONSTER, definitions};
@@ -324,7 +324,11 @@ impl Rust {
             causes: Causes::new(left.own, left.own_flags, effects),
             ..left.who
         };
-        self.who = self.world.enter_player(newcomer, Player::default());
+        // A monster comes from its record only, which has not these numbers. The abilities of a god
+        // are cut in the same way.
+        let mut player = Player::default();
+        player.rank.trust = self.is_monster.into();
+        self.who = self.world.enter_player(newcomer, player);
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);
@@ -751,14 +755,9 @@ impl Rust {
         )
     }
 
-    /// As they count. Nobody here is a god.
+    /// As they count.
     pub fn abilities(&self) -> CutAbilities {
-        let race = self.character().traits().race;
-        let limit = match self.is_monster {
-            true => Limit::GodOrMonster,
-            false => Limit::Mortal { race },
-        };
-        CutAbilities::of(&self.numbers().0, limit)
+        self.world.abilities_of(self.who).expect("they are there")
     }
 
     fn listed(&self, id: EffectId, effect: &Effect) -> Listed {

@@ -14,7 +14,6 @@
  *   leave ROOM TIME      SaveChar and extract_char, as for somebody who quits. Answers "left", or
  *                        "refused" and they are still there
  *   count NUMBER         how many items of this number the server believes to exist
- *   races                the best dexterity of each race from -1 to 127
  *
  * And what happens to a character in the game, for spec/logins.spock. Items are called by their name,
  * and spells and skills by their number. Each is answered with "done" and all that the server holds.
@@ -162,6 +161,9 @@ static void print(struct char_data *ch)
     N("dexterity", abilities.dex);
     N("constitution", abilities.con);
     N("charisma", abilities.cha);
+    int counts[] = {GET_STR(ch), GET_ADD(ch), GET_DEX(ch), GET_CON(ch), GET_INT(ch), GET_WIS(ch),
+                    GET_CHA(ch), STRENGTH_APPLY_INDEX(ch)};
+    for (int i = 0; i < 8; i++) printf("as it counts\t%d\n", counts[i]);
     N("mana", points.mana);
     N("most mana", points.max_mana);
     N("hit", points.hit);
@@ -419,12 +421,6 @@ int main(void)
         } else if (ch && happens(ch, line)) {
             puts("done");
             print(ch);
-        } else if (!strcmp(line, "races\n")) {
-            static struct char_data one;
-            for (i = -1; i <= 127; i++) {
-                one.race = i;
-                printf("race %d\t%d\n", i, Find_Att_by_Race(&one)->dex_max);
-            }
         } else
             return 2;
         putchar('\n');

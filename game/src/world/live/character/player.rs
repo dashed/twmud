@@ -1,6 +1,8 @@
 //! What only a player has: all that a save holds of them besides what every
 //! [`Character`](super::Character) has.
 
+use rules::abilities::Limit;
+
 use super::super::{CharacterId, World};
 use super::Who;
 use crate::class::Class;
@@ -139,5 +141,13 @@ impl World {
 impl Player {
     pub fn is_god(&self) -> bool {
         self.rank.trust != 0
+    }
+
+    /// What the abilities of this player are cut to, if they are of this race.
+    pub fn limit(&self, race: i16) -> Limit {
+        match self.is_god() {
+            true => Limit::GodOrMonster,
+            false => Limit::Mortal { race },
+        }
     }
 }

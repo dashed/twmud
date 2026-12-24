@@ -2,6 +2,8 @@
 //! what they wear. What counts in play is worked out from these each time, so it is always what
 //! they say. Only here is anything of that written.
 
+use rules::abilities::CutAbilities;
+
 use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
 use crate::effects::cuts::{self, Dispelled};
@@ -93,11 +95,20 @@ impl World {
     /// The numbers of somebody now. None if they are gone.
     ///
     /// Their abilities are not cut yet to what their race can have. What asks how good somebody is
-    /// at something wants [`CutAbilities`](rules::abilities::CutAbilities).
+    /// at something wants [`World::abilities_of`].
     pub fn numbers_of(&self, character: CharacterId) -> Option<Numbers> {
         let causes = self.character(character)?.causes();
         let changes = causes.effects.changes(&self.worn_changes(character));
         Some(causes.own.changed(&changes))
+    }
+
+    /// The abilities of somebody as they count now. None if they are gone.
+    pub fn abilities_of(&self, character: CharacterId) -> Option<CutAbilities> {
+        let numbers = self.numbers_of(character)?;
+        Some(CutAbilities::of(
+            &numbers,
+            self.character(character)?.limit(),
+        ))
     }
 
     /// To change what somebody is under. None if they are gone.

@@ -4,9 +4,14 @@
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
+use conformance::effects::rust::{somebody, world};
 use conformance::effects::{Server, counted, read_counted};
+use conformance::places::{Lowest, MONSTER};
 use ephyra::Source;
+use game::effects::change::Change;
+use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
+use game::world::live::player::Player;
 use rules::abilities::{CutAbilities, Limit};
 
 use super::steps::program;
@@ -74,6 +79,46 @@ fn each_race_has_its_most() {
     }
     // 26 races, of which 21 differ, and once 25 everywhere.
     assert_eq!(different.len(), 22);
+}
+
+/// `World` knows who is a god and who a monster, and of which race a mortal is.
+#[test]
+fn the_world_cuts_by_who_it_is() {
+    let mut world = world();
+    for race in -1..=127 {
+        for kind in KINDS {
+            let mut new = somebody(&mut world);
+            new.traits.race = race;
+            let mut player = Player::default();
+            player.rank.trust = i8::from(kind != 0);
+            let who = match kind {
+                2 => world.new_monster(MONSTER, &mut Lowest).expect("a kind"),
+                _ => world.enter_player(new, player),
+            };
+            for on in 1..=6 {
+                world.effects_mut(who).unwrap().begin(Effect {
+                    of: 1,
+                    left: 1,
+                    change: Change {
+                        on,
+                        by: 100,
+                        flags: 0,
+                    },
+                    lasts: Lasts::Hours,
+                    bonus: 0,
+                    caster: None,
+                });
+            }
+            let limit = match kind {
+                0 => Limit::Mortal { race },
+                _ => Limit::GodOrMonster,
+            };
+            let cut = CutAbilities::of(&world.numbers_of(who).unwrap(), limit);
+            assert_eq!(world.abilities_of(who), Some(cut), "{kind} {race}");
+            assert_eq!(cut.wisdom() == 25, kind != 0, "{kind} {race}");
+            let _ = world.remove_character(who);
+        }
+    }
 }
 
 /// Often near what counts, and sometimes anything that the number can be.
