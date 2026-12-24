@@ -1,0 +1,68 @@
+Call a hide after a corpse that is nobody's.
+
+A tanned hide and a ration are called after whom the corpse is of. The server
+took what stands behind the first 14 letters of the corpse's name, or behind
+the first 10 for a ration, as in "the corpse of a deer". The corpses that
+belong to the world have other names. A hide of "a corpse" or of "A dead deer"
+was called after whatever the memory held behind that name, one of the "corpse
+of an elven priest" after "lven priest", and a ration of "A bloated corpse"
+was "a Rationcorpse".
+
+The name is what stands behind "corpse of " now. Where that is missing it is
+the whole name of the corpse: "a helm made out of a corpse hide".
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -2270,9 +2270,9 @@
+   }
+ 
+   sprintf(buffer ,"a %s made out of %s hide",tan_types[item],
+-	  OBJ_SHORT(corpse)+14);
++	  corpse_name(corpse));
+   sprintf(buffer2,"A %s made of %s hide is lying on the ground.",
+-	  tan_types[item],OBJ_SHORT(corpse)+14);
++	  tan_types[item],corpse_name(corpse));
+ 
+   ObjFromCorpse(corpse);	/* loot the corpse 920306 - DWB */
+ 
+@@ -3371,7 +3371,7 @@
+ 
+     ss_free(food->name);
+     food->name = ss_make("ration slice filet");
+-    sprintf(buffer,"a Ration%s",OBJ_SHORT(corpse)+10);
++    sprintf(buffer,"a Ration of %s",corpse_name(corpse));
+     ss_free(food->short_description);
+     food->short_description=ss_make(buffer);
+     ss_free(food->action_description);
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2091,6 +2091,16 @@
+     return obj->char_name ? CORPSE_OF_PLAYER : CORPSE_OF_NOBODY;
+ }
+ 
++/* Whom a corpse is of, by its short name: "a deer" for "the corpse of a deer".
++   One that does not say it goes by its own name, such as "a fresh corpse". */
++const char* corpse_name(struct obj_data* obj)
++{
++    static const char before[] = "corpse of ";
++    const char* name = strstr(OBJ_SHORT(obj), before);
++
++    return name ? name + strlen(before) : OBJ_SHORT(obj);
++}
++
+ /* A sample that do_sample took from a corpse.  value[3] alone does not say it:
+    it is the kind of a weapon, or the last spell of a potion.  Nor does the
+    type, which a save does not give back. */
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -83,6 +83,7 @@
+ /* An item of the world that is called a corpse is nobody's, and so is a copy. */
+ enum whose_corpse { NO_CORPSE, CORPSE_OF_NOBODY, CORPSE_OF_MONSTER, CORPSE_OF_PLAYER };
+ enum whose_corpse whose_corpse(struct obj_data* obj);
++const char* corpse_name(struct obj_data* obj);
+ int is_sample(struct obj_data* obj);
+ void ObjFromCorpse(struct obj_data* c);
+ void gain_exp_regardless(struct char_data* ch, int gain, int clss);
