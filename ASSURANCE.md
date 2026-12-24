@@ -136,6 +136,10 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   of the file stays with the player, whatever is written into the name that others see. What the
   compiler does not stop: a new character is made with `World::enter_player`, and so could be a
   second one of somebody who has a save. Who may come in is for the sessions.
+  Whose save it is, the file says, and not the name inside. `player::enter` is told both, so a
+  caller has to use `Writable::out_of` first; if it does not, whoever has another name inside is
+  refused with `AnotherName`, and does not come in as somebody else. This way ends when the arrival
+  alone says who comes (#16).
 - **Shown:** Kani proves the lengths and places; generated saves go through both servers, into the
   game and back. `spec/logins.spock` is proved for any number of items and spells, and spock has both
   servers do its steps, also one after the other.

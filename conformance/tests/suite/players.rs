@@ -17,7 +17,7 @@ use game::effects::change::Flags;
 use game::player::{Adjustment, Departed, Entered, enter, leave, save};
 use game::save::{FileName, Writable};
 use game::world::flags::AffectFlags;
-use game::world::live::{CharacterId, World};
+use game::world::live::{AnotherName, CharacterId, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
@@ -136,6 +136,73 @@ fn a_player_enters_and_leaves_as_in_the_cpp_server() {
             "changed at the login",
         );
     });
+    both.stop();
+}
+
+/// Names that a file of [`NAME`] can have inside, and how its owner is called then: as in the file if
+/// only its letters are capital or not, and else after the file.
+const INSIDE: [(&[u8], &[u8]); 9] = [
+    (b"propsaved", b"propsaved"),
+    (b"PropSaved", b"PropSaved"),
+    (b"propsaved\0other", b"propsaved"),
+    (b"propsave", b"Propsaved"),
+    (b"propsaved2", b"Propsaved"),
+    (b"propsaved ", b"Propsaved"),
+    (b"other", b"Propsaved"),
+    (b"\xf0ropsaved", b"Propsaved"),
+    (b"", b"Propsaved"),
+];
+
+/// Whose a save is, the name of its file says, and not the one inside: so it is in the C++ server
+/// since patch 0178. The next save has the name of the file inside, and that of whoever has the
+/// other name stays as it is.
+#[test]
+fn whoever_comes_in_is_called_after_the_file() {
+    let mut both = Both::start();
+    let others = [&b"propsave"[..], b"other"].map(|name| {
+        let name = str::from_utf8(name).unwrap();
+        let (path, save) = (both.files.save_path(name), plain_character(name).encode());
+        fs::write(&path, &save).unwrap();
+        (path, save)
+    });
+    for (inside, called) in INSIDE {
+        let mut save = plain_character(NAME);
+        save.name = inside.to_vec();
+        both.compare(&save.encode()).unwrap();
+        let next = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap()).unwrap();
+        assert_eq!(next.name, called, "{}", inside.escape_ascii());
+        for (path, save) in &others {
+            assert!(fs::read(path).unwrap() == *save, "{}", path.display());
+        }
+    }
+    both.stop();
+}
+
+/// Without [`Writable::out_of`] a save of somebody else lets nobody in, and nothing of it is in the
+/// world.
+#[test]
+fn nobody_comes_in_with_a_save_of_somebody_else() {
+    let mut both = Both::start();
+    for (inside, called) in INSIDE {
+        let mut save = plain_character(NAME);
+        save.name = inside.to_vec();
+        save.objects = vec![item(1, -1)];
+        let (save, _) = game::save::read(&save.encode()).unwrap().accept_losses();
+        let entered = enter(&mut both.world, arrival(NAME.as_bytes()), save, &mut Lowest);
+        let is_theirs = called != b"Propsaved";
+        let inside = inside.escape_ascii();
+        match entered {
+            Ok(Entered { who, .. }) => {
+                assert!(is_theirs, "{inside}");
+                assert_eq!(both.world.name_of(who), Some(called), "{inside}");
+                let gone = leave(&mut both.world, who, LEFT.0, LEFT.1.into());
+                assert!(gone.is_ok(), "{inside}");
+            }
+            Err(AnotherName) => assert!(!is_theirs, "{inside}"),
+        }
+        let there = (both.world.characters().count(), both.world.items().count());
+        assert_eq!(there, (0, 0), "{inside}");
+    }
     both.stop();
 }
 
