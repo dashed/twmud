@@ -1,0 +1,22 @@
+Show what lies on the floor also behind the fiftieth kind.
+
+Of the things on the floor the server counts fifty kinds, and shows whatever
+comes after them one by one. There it took everything for a trap that has a
+fourth value, such as most weapons, and showed it only to somebody who
+searches well and is lucky. To all others it was not there.
+
+It asks for both now, a trap and one that can still go off, as it does with
+the first fifty.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -630,7 +630,7 @@
+ 	  cond_top+=1;
+ 	}
+       } else {
+-	if ((ITEM_TYPE(i) == ITEM_TRAP) || (GET_TRAP_CHARGES(i) > 0)) {
++	if ((ITEM_TYPE(i) == ITEM_TRAP) && (GET_TRAP_CHARGES(i) > 0)) {
+        	  num = number(1,100);
+        	  if (ch->skills && num < ch->skills[SKILL_SEARCH].learned/10)
+ 	    show_obj_to_char(i,ch,0);
