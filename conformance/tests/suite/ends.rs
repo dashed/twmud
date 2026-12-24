@@ -3,8 +3,12 @@
 use std::fs;
 
 use conformance::compile::Build;
+use conformance::playable::{PASSWORD, plain_character};
+use conformance::save::{Affect, Save};
 use conformance::session::Game;
 use conformance::session::both::NEXT_PAGE;
+use game::effects::saved::Lost;
+use game::skills::Skill;
 
 use crate::sweep::KNOWN_UNDEFINED;
 
@@ -392,5 +396,78 @@ fn everybody_asks_for_their_pkill_score() {
     let mut reports = game.sanitizer_reports();
     reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
     assert_eq!(reports, Vec::<String>::new());
+    game.end();
+}
+
+/// The effects of a save with their spell and what they change, in one order.
+fn effects_of(save: &Save) -> Vec<(i16, u8)> {
+    let effects = save.affects.iter();
+    let mut effects: Vec<_> = effects.map(|one| (one.kind, one.location)).collect();
+    effects.sort();
+    effects
+}
+
+/// A god's `stat` looks each effect of a player up in tables. A damaged save can have one that is in
+/// none, and what is right was not in each table either.
+#[test]
+fn a_god_sees_each_effect_of_a_damaged_save() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    let reports = game.sanitizer_reports();
+    let mut save = plain_character("korbath");
+    let some = (0..=255).map(|place| (7, place));
+    let some = some.chain(
+        (-1..=490)
+            .chain([i16::MIN, i16::MAX])
+            .map(|kind| (kind, 17)),
+    );
+    let effect = |(kind, location)| Affect {
+        kind,
+        duration: 9,
+        modifier: 1,
+        location,
+        bitvector: 0,
+    };
+    save.affects = some.map(effect).collect();
+    fs::write(game.lib().join("players.d/k/korbath"), save.encode()).unwrap();
+
+    let (player, _) = game.connect("10.0.0.7");
+    game.see("pulse");
+    for line in ["korbath", PASSWORD, "", "1"] {
+        game.types(player, line);
+    }
+    let mut text = game.types(god, "stat korbath").text();
+    while text.contains(NEXT_PAGE) {
+        text = text.replace(NEXT_PAGE, "") + &game.types(god, "").text();
+    }
+    assert_eq!(game.sanitizer_reports(), reports);
+    let known =
+        |&(kind, place): &(i16, u8)| Skill::from_number(kind.into()).is_some() && place <= 78;
+    let (stay, lost): (Vec<_>, Vec<_>) = effects_of(&save).into_iter().partition(known);
+    let shown = |what: &str| text.matches(what).count();
+    assert_eq!(
+        shown("Spell : '") + shown("Skill : '"),
+        stay.len(),
+        "{text}"
+    );
+    assert_eq!(shown("Illegal"), 0, "{text}");
+    // The table has names up to 52.
+    assert_eq!(shown("Modifies UNDEFINED by 1 points"), 78 - 52, "{text}");
+    let log = game.log();
+    for (kind, place) in lost {
+        let lost = Lost::Unknown(game::save::Effect {
+            spell: kind,
+            duration: 9,
+            modifier: 1,
+            applies_to: place.cast_signed(),
+            flags: 0,
+        });
+        let line = lost.line("Korbath").unwrap();
+        assert!(log.contains(&line), "{line}");
+    }
+    game.types(player, "save");
+    let file = fs::read(game.lib().join("players.d/k/korbath")).unwrap();
+    assert_eq!(effects_of(&Save::decode(&file).unwrap()), stay);
+    assert_eq!(game.sanitizer_reports(), reports);
     game.end();
 }

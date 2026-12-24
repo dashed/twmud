@@ -7,12 +7,11 @@ use rules::abilities::{CutAbilities, Limit};
 use rules::position::Position;
 
 use crate::class::{Class, Levels};
-use crate::effects::change::Change;
 use crate::effects::numbers::{Numbers, Strength};
-use crate::effects::{Effects, Kept};
+use crate::effects::saved::{self, Lost};
 use crate::random::Random;
 use crate::save::record::{Character as Saved, Conditions as SavedConditions, Skill};
-use crate::save::{Effect, Holder, Items, LongText, Save, Skills, Writable};
+use crate::save::{Holder, Items, LongText, Save, Skills, Writable};
 use crate::session::{Arrival, Name, Password};
 use crate::skills::{self, dodging};
 use crate::slot::Slot;
@@ -44,12 +43,12 @@ pub struct Entered {
 ///
 /// What every login does is not here: armor, saving throws and bonuses are worked out anew, and the
 /// orders of the effects and of the items turn round.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Adjustment {
     /// They knew more of it than anybody can, or it is not for their classes, or there is none.
     Skill { number: usize, was: u8, now: u8 },
-    /// An effect was over.
-    EffectOver { spell: i16 },
+    /// They are not under it any more.
+    Effect(Lost),
     /// A mortal had flags that are for gods.
     GodFlags,
     /// They had more trust than there is.
@@ -123,11 +122,8 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
     if !player.is_god() {
         limit_skills(&mut player.learned, &levels, adjusted);
     }
-    let over = c.effects.0.iter().filter(|effect| effect.duration == 0);
-    adjusted.extend(over.map(|effect| Adjustment::EffectOver {
-        spell: effect.spell,
-    }));
-    let effects = Effects::of_save(&c.effects.0.iter().map(kept).collect::<Vec<_>>());
+    let (effects, lost) = saved::of_save(&c.effects.0);
+    adjusted.extend(lost.into_iter().map(Adjustment::Effect));
 
     let known = |death: &crate::save::record::Death| (0..16).contains(&death.class);
     if player
@@ -287,18 +283,6 @@ fn numbers(c: &Saved, limit: Limit) -> Numbers {
     };
     numbers.armor += dodging(&CutAbilities::of(&numbers, limit)).min(0);
     numbers
-}
-
-fn kept(effect: &Effect) -> Kept {
-    Kept {
-        of: effect.spell,
-        left: effect.duration,
-        change: Change {
-            on: effect.applies_to,
-            by: effect.modifier.into(),
-            flags: effect.flags.into(),
-        },
-    }
 }
 
 /// The end of `getskills` in db.player.c.

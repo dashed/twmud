@@ -2,14 +2,12 @@
 
 use crate::calendar::UnixTime;
 use crate::class::Class;
-use crate::effects::Kept;
+use crate::effects::saved;
 use crate::save::record::Times;
 use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
-use crate::save::{
-    Effect, Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
-};
+use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable};
 use crate::slot::Slot;
 use crate::world::live::player::Player;
 use crate::world::live::{
@@ -175,7 +173,6 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
     let own = character.causes().own();
     let (energy, life) = (acting.energy(), acting.life());
     let conditions = acting.conditions();
-    let kept = acting.causes().effects().kept();
     let (account, learned, rank) = (&player.account, &player.learned, &player.rank);
     Written {
         tongues: learned.tongues,
@@ -242,7 +239,7 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
             full: conditions.of(Condition::Full),
             thirst: conditions.of(Condition::Quenched),
         },
-        effects: Effects(kept.into_iter().map(effect).collect()),
+        effects: Effects(saved::in_save(acting.causes().effects())),
         poofs: rank.poofs.clone(),
         deletion: account.deletion,
         prompt: player.settings.prompt.clone(),
@@ -261,15 +258,5 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
         kills: player.kills.clone(),
         hit_point_rule: learned.hit_point_rule,
         dropped: account.dropped as u16,
-    }
-}
-
-fn effect(kept: Kept) -> Effect {
-    Effect {
-        spell: kept.of,
-        duration: kept.left,
-        modifier: kept.change.by as i32,
-        applies_to: kept.change.on,
-        flags: kept.change.flags as i32,
     }
 }

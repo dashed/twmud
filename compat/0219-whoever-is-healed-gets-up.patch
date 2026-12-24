@@ -22,7 +22,7 @@ of the game asks for one.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -4589,7 +4589,7 @@
+@@ -4591,7 +4591,7 @@
      if((obj = make_object(*ptr, VIRTUAL)))
        obj_to_char(obj,ch);	/* bread   */
  
@@ -31,7 +31,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
    GET_MANA(ch) = GET_MAX_MANA(ch);
    GET_MOVE(ch) = GET_MAX_MOVE(ch);
  
-@@ -4889,7 +4889,7 @@
+@@ -4891,7 +4891,7 @@
      else
      {
  	GET_MANA(victim) = GET_MAX_MANA(victim);

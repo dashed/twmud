@@ -1,5 +1,6 @@
 //! A player who logs in, is saved and leaves, in the C++ server and in `game::player`.
 
+use std::collections::BTreeSet;
 use std::fs;
 
 use conformance::compile::{Build, driver};
@@ -14,8 +15,10 @@ use conformance::session::arrival;
 use conformance::world::files;
 use ephyra::Source;
 use game::effects::change::Flags;
+use game::effects::saved::Lost;
 use game::player::{Adjustment, Departed, Entered, enter, leave, save};
 use game::save::{FileName, Writable};
+use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::{AnotherName, CharacterId, World};
 use game::world::number::ItemNumber;
@@ -268,6 +271,54 @@ fn each_table_is_that_of_the_cpp_server() {
             });
         }
     }
+    both.stop();
+}
+
+/// A damaged save can have any number for the spell of an effect, and for what it changes. What no
+/// table knows is lost, in both servers, and nothing else. So for each number of a spell with places
+/// at both ends of the list and behind it, and for each place with spells at both ends of the table.
+#[test]
+fn an_effect_that_no_table_knows_is_lost() {
+    let mut both = Both::start();
+    let kinds = (-2..=500).chain([i16::MIN, 256 + 1, 512 + 1, i16::MAX]);
+    let by_kind = kinds.flat_map(|kind| [0, 1, 78, 79, 128, 255].map(|place| (kind, place)));
+    let by_place = (0..=255).flat_map(|place| [1, 365].map(|kind| (kind, place)));
+    let all: BTreeSet<_> = by_kind.chain(by_place).collect();
+    let all: Vec<_> = all.into_iter().collect();
+    let (mut stay, mut unknown) = (0, 0);
+    for some in all.chunks(40) {
+        let mut save = plain_character(NAME);
+        let effects = some.iter().enumerate();
+        let effects = effects.map(|(n, &(kind, location))| Affect {
+            kind,
+            duration: n as i16 + 1,
+            modifier: n as i32 - 20,
+            location,
+            bitvector: 1 << (n % 31),
+        });
+        save.affects = effects.collect();
+        // Whether there is such a spell does not matter when its last hour had begun.
+        let over = [1, -1].map(|kind| Affect {
+            kind,
+            ..Affect::default()
+        });
+        save.affects.extend(over);
+        let changed = both.compare(&save.encode()).unwrap();
+        let lost = |why: fn(&Lost) -> bool| {
+            let effects = changed.iter().filter(|what| match what {
+                Adjustment::Effect(lost) => why(lost),
+                _ => false,
+            });
+            effects.count()
+        };
+        assert_eq!(lost(|why| matches!(why, Lost::Over { .. })), 2);
+        unknown += lost(|why| matches!(why, Lost::Unknown(_)));
+        let there = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap());
+        stay += there.unwrap().affects.len();
+    }
+    // All spells and skills at three of the 79 places, and two of them at each.
+    assert_eq!(stay, Skill::ALL.len() * 3 + 2 * 76);
+    assert_eq!(unknown, all.len() - stay);
     both.stop();
 }
 

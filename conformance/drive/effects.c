@@ -66,9 +66,9 @@
  *                        what these count for a mortal (0), a god (1) or a monster (2) of this race
  *
  * The answer to all but the tables and the last six: "text BYTES" if they read something, "log
- * BYTES" for each line that the log got of an effect that wore off, a line with numbers and flags,
- * "counts" with the abilities as they count, and a line for each effect of the list, from its head
- * on. Every answer ends with an empty line. */
+ * BYTES" for each line that the log got of an effect that wore off or that no table knows, a line
+ * with numbers and flags, "counts" with the abilities as they count, and a line for each effect of
+ * the list, from its head on. Every answer ends with an empty line. */
 
 #define main server_main
 #include "main.c"
@@ -174,7 +174,7 @@ static void keep_the_log(void)
     if (!stderr) exit(7);
 }
 
-/* What the log got since the last time of effects that wore off. */
+/* What the log got since the last time of effects that wore off, or that no table knows. */
 static void told_the_log(void)
 {
     static size_t read;
@@ -182,11 +182,14 @@ static void told_the_log(void)
     while (read < log_size) {
         const char *line = logged + read, *end = strchr(line, '\n');
         size_t length = end ? end - line : strlen(line);
-        const char *text = strstr(line, ":: Spell ");
+        const char *text = strstr(line, ":: ");
         read += length + 1;
         if (!text || text > line + length) continue;
+        text += 3;
+        const char *unknown = strstr(text, " has an unknown effect, ");
+        if (strncmp(text, "Spell ", 6) && (!unknown || unknown > line + length)) continue;
         printf("log ");
-        for (text += 3; text < line + length; text++) printf("%02x", (unsigned char)*text);
+        for (; text < line + length; text++) printf("%02x", (unsigned char)*text);
         putchar('\n');
     }
 }

@@ -341,7 +341,7 @@ impl Lives {
 
     fn all(&self, side: &Side) -> BTreeSet<i16> {
         match &self.outside {
-            Some(left) => left.effects.iter().map(|e| e.of - FIRST).collect(),
+            Some(left) => left.effects.iter().map(|e| e.spell - FIRST).collect(),
             None => self.effects(side, |_| true),
         }
     }
@@ -477,8 +477,8 @@ impl Lives {
     fn state(&self, side: &Side) -> Value {
         let (costly, ending, weight) = match &self.outside {
             Some(left) => {
-                let ending = left.effects.iter().filter(|e| e.left == 0);
-                let ending = ending.map(|e| e.of - FIRST).collect();
+                let ending = left.effects.iter().filter(|e| e.duration == 0);
+                let ending = ending.map(|e| e.spell - FIRST).collect();
                 (BTreeSet::new(), ending, 0)
             }
             None => (

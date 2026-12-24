@@ -51,7 +51,7 @@ diff --git a/src/Trap.c b/src/Trap.c
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -3618,7 +3618,8 @@
+@@ -3620,7 +3620,8 @@
  	  return;
        }
  
@@ -61,7 +61,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	  send_to_char("You can't do that, the body is already in use!\n\r",
  		       ch);
        }  else	{
-@@ -3668,9 +3669,14 @@
+@@ -3670,9 +3671,14 @@
  {
    struct char_data *per;
  
@@ -77,7 +77,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
    if (!(per = pop_character(ch))) {
      send_to_char("Arglebargle, glop-glyf!?!\n\r", ch);
      return;
-@@ -4476,6 +4482,8 @@
+@@ -4478,6 +4484,8 @@
      if (is_poly)
  	return;
  

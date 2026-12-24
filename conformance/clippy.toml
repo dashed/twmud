@@ -1,3 +1,6 @@
 [[disallowed-methods]]
 path = "ephyra::cover"
 reason = "its share is one of the calls, not of the cases: use `crate::cover`, which `reaches` counts"
+[[disallowed-methods]]
+path = "rules::effects::Effects::of_save"
+reason = "`game::effects::saved::of_save` is the way of the game: it leaves out what no table knows"

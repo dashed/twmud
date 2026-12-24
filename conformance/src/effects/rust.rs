@@ -11,9 +11,10 @@ use game::effects::change::{Change, Flags};
 use game::effects::cuts::Dispelling;
 use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
-use game::effects::{Besides, EffectId, Effects, Kept};
+use game::effects::{Besides, EffectId, Effects, saved};
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
+use game::save::Effect as Saved;
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
@@ -31,6 +32,9 @@ use super::{Listed, State, numbers};
 use crate::places::{Lowest, MONSTER, definitions};
 use crate::session::login;
 use crate::world::NOW;
+
+/// What drive/effects.c calls them.
+const NAME: &str = "Hero";
 
 /// One in each of two zones, in the small world of [`definitions`].
 const HERE: RoomNumber = RoomNumber(1);
@@ -247,7 +251,7 @@ pub struct Left {
     worn: [Option<Item>; 19],
     own: Numbers,
     own_flags: OwnFlags,
-    pub effects: Vec<Kept>,
+    pub effects: Vec<Saved>,
 }
 
 /// The small world of these tests, with nobody in it.
@@ -275,7 +279,7 @@ impl Rust {
             ..somebody(&mut world)
         };
         let mut enter = |name, new| world.enter_player(login(name), new, Player::default());
-        let (who, other) = (enter("Zorbane", new.clone()), enter("Melkorin", new));
+        let (who, other) = (enter(NAME, new.clone()), enter("Melkorin", new));
         let mut new = Rust {
             world,
             who,
@@ -346,14 +350,16 @@ impl Rust {
                 true => OwnFlags::OfRecord(who.own_flags()),
                 false => OwnFlags::OfRace,
             },
-            effects: causes.effects().kept(),
+            effects: saved::in_save(causes.effects()),
             who: who.into(),
         }
     }
 
     /// The same one as a new character, after so many seconds: a login, or the 1 of the menu.
     pub fn enter(&mut self, left: Left, away: i64) {
-        let mut effects = Effects::of_save(&left.effects);
+        let (mut effects, lost) = saved::of_save(&left.effects);
+        self.log
+            .extend(lost.iter().filter_map(|one| one.line(NAME)));
         effects.was_away(away);
         let new = Newcomer {
             causes: Causes::new(left.own, left.own_flags, effects),
@@ -363,7 +369,7 @@ impl Rust {
         // are cut in the same way.
         let mut player = Player::default();
         player.rank.trust = self.is_monster.into();
-        self.who = self.world.enter_player(login("Zorbane"), new, player);
+        self.who = self.world.enter_player(login(NAME), new, player);
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);

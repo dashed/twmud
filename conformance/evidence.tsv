@@ -134,6 +134,7 @@ saves	live	suite	players::nothing_that_names_a_monster_names_a_player	ok	any
 saves	live	suite	players::nobody_comes_in_with_a_save_of_somebody_else	ok	any
 saves	live	suite	players::whoever_comes_in_is_called_after_the_file	ok	any
 saves	live	suite	players::an_alias_has_a_word_and_a_line	ok	any
+saves	live	suite	players::an_effect_that_no_table_knows_is_lost	ok	any
 saves	live	suite	players::an_item_keeps_any_number	ok	any
 saves	live	suite	players::an_item_without_a_name_gets_none	ok	any
 saves	live	suite	players::each_table_is_that_of_the_cpp_server	ok	any
@@ -1035,6 +1036,7 @@ ends	live	suite	ends::a_room_full_of_things_is_shown_whole	ok	any
 ends	live	suite	goes_round::a_river_into_its_own_room_stands_still	ok	any
 ends	live	suite	ends::a_program_is_shown_as_it_is_written	ok	any
 ends	live	suite	ends::everybody_asks_for_their_pkill_score	ok	any
+ends	live	suite	ends::a_god_sees_each_effect_of_a_damaged_save	ok	any
 way-out	live	suite	way_out::all_at_once_is_as_much_as_page_by_page	ok	any
 way-out	live	suite	way_out::a_text_of_any_length_gets_its_colors	ok	any
 way-out	live	suite	way_out::whoever_reads_nothing_is_given_up	ok	any

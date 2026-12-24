@@ -3,4 +3,5 @@
 disallowed-methods = [
     { path = "savefile::read::read", reason = "`game::save::read` keeps what was lost beside the save" },
     { path = "savefile::write::write", reason = "only a `game::save::Writable` has bytes for a file" },
+    { path = "rules::effects::Effects::of_save", reason = "`game::effects::saved::of_save` leaves out what no table knows" },
 ]

@@ -1,0 +1,90 @@
+Lose an effect that no table knows.
+
+The effects in a save have a number for their spell or skill, and one for what
+they change. A login took both as they were. Each effect after that is looked up
+in tables by these numbers, and nobody there checked them: a god's "stat" of a
+player with a damaged save read behind the end of a table, and could end the
+server.
+
+getaffects is the one place where an effect comes from a file, so it decides now:
+an effect without an entry in the table of spells, or that would change something
+that is not on the list, is left out. The log has all of it, since the next save
+does not have it any more.
+
+The game works with 0 to 78 for what an effect changes, and the table of names
+that "stat" reads ends at 52. No spell gives an effect on one of the others, but a
+save can have it. "stat" uses sprinttype now, as everybody else does who reads
+this table, and says UNDEFINED.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index fc899df..74c41d6 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2095,6 +2095,7 @@ void do_stat(struct char_data *ch, char *argument, int cmd)
+   char arg1[MAX_STRING_LENGTH];
+   struct string_block sb;
+   char buf2[MAX_STRING_LENGTH];
++  char place[MAX_INPUT_LENGTH];
+   char buf3[MAX_STRING_LENGTH];
+   struct room_data *rm=0;
+   struct char_data *k=0;
+@@ -2471,6 +2472,7 @@ void do_stat(struct char_data *ch, char *argument, int cmd)
+ 	  add_to_string_block(&sb, "Skill : '%s'\n\r", spell_name(aff->type));
+ 	else
+ 	  add_to_string_block(&sb, "Spell : '%s'\n\r", spell_name(aff->type));
++	sprinttype(aff->location, apply_types, place);
+ 	switch(aff->location)
+ 	{
+ 	case APPLY_NONE:
+@@ -2481,12 +2483,12 @@ void do_stat(struct char_data *ch, char *argument, int cmd)
+ 	case APPLY_M_IMMUNE:
+ 	  sprintbit(aff->modifier, immunity_names, buf2);
+ 	  add_to_string_block(&sb, "     %s to %s\n\r",
+-		  apply_types[(int)aff->location], buf2);
++		  place, buf2);
+ 	  break;
+ 
+ 	default:
+ 	  add_to_string_block(&sb, "     Modifies %s by %ld points\n\r",
+-		  apply_types[(int)aff->location], aff->modifier);
++		  place, aff->modifier);
+ 	  break;
+ 	}
+ 	if(aff->bitvector)
+diff --git a/src/db.player.c b/src/db.player.c
+index 63e93bb..e622de4 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -729,6 +729,20 @@ int getaffects(struct char_data* ch, FILE* fp)
+ 	
+ 	if(((file_version != 6) || (aff.location != 100)) && aff.duration)
+ 	{
++	  /* Whoever meets an effect takes for granted that the tables have its
++	     spell and its place, so this is the only way in. */
++	  if(!spell_by_number(aff.type) ||
++	     (aff.location < APPLY_NONE) || (aff.location > LAST_APPLY))
++	  {
++	    char buf[256];
++	    snprintf(buf, sizeof(buf),
++		     "%s has an unknown effect, which is lost: "
++		     "spell %d for %d hours, %d by %ld, flags %ld",
++		     GET_IDENT(ch), aff.type, aff.duration, aff.location,
++		     aff.modifier, aff.bitvector);
++	    log_msg(buf);
++	    continue;
++	  }
+ 	  DLOG(("Calling affect_to_char from getaffects. db.player.c line 578\r\n"));
+ 	  affect_to_char(ch, &aff);
+ 	}
+diff --git a/src/structs.h b/src/structs.h
+index 61e085d..0079b4e 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -764,6 +764,7 @@ struct room_data
+ #define APPLY_COMBUSTION       76
+ #define APPLY_CONSTRICT	       77
+ #define APPLY_BLAST	       78
++#define LAST_APPLY	       APPLY_BLAST
+ 
+ /* 'class' for PC's */
+ #define CLASS_MAGIC_USER  1
