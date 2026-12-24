@@ -20,7 +20,7 @@ use game::commands::Command;
 use game::world::text::Text;
 
 use crate::shapes::takes_shape;
-use crate::{cover, reaches};
+use crate::{cover, reaches, spock_test};
 
 /// `AFF_SILENCE`, and `SILENCE` of a room.
 const AFF_SILENCE: i64 = 1 << 21;
@@ -525,4 +525,25 @@ fn everybody_reads_the_words() {
     let events = answer(&mut server, &mut ours, &types(1, "log", "it is done"));
     let heard = Event::Read(0, "[zeus it is done]\n\r".into());
     assert!(events.contains(&heard), "{events:?}");
+}
+
+/// Spock has people block channels and speak on them in both servers, and compares who hears it with
+/// the model after each step.
+#[test]
+fn both_do_what_the_model_says() {
+    let entry = concat!("channels-driver=", env!("CARGO_BIN_EXE_channels-driver"));
+    // Spock gives a driver too little address space for the sanitizer.
+    let telling = driver("telling", Build::Normal);
+    let results = spock_test("spec/channels.spock", |spock| {
+        spock.args(["--entry-bin", entry]).env("TELLING", &telling);
+    });
+    let expected = [
+        ("channels_cpp", "ok"),
+        ("channels_rust", "ok"),
+        ("channels_share", "diverges"),
+    ];
+    assert_eq!(
+        results,
+        expected.map(|(name, result)| (name.to_owned(), result.to_owned()))
+    );
 }

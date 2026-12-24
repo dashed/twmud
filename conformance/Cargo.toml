@@ -130,6 +130,11 @@ path = "src/bin/install-save.rs"
 test = false
 
 [[bin]]
+name = "channels-driver"
+path = "src/bin/channels-driver.rs"
+test = false
+
+[[bin]]
 name = "followers-driver"
 path = "src/bin/followers-driver.rs"
 test = false
