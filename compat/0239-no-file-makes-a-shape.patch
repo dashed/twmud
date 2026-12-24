@@ -1,0 +1,35 @@
+No file says that a monster is the shape of a player
+
+A flag of a monster, ACT_POLYSELF, says that a player has taken its shape. The
+file of the monsters could have it too, and so could a zone that gives a monster
+more flags. Such a monster is nobody's shape, but the server took it for one: it
+did nothing by itself any more, as if somebody typed for it, and regained as
+little mana as a player in a shape.
+
+becomes_a_shape() is the only one that sets the flag now. No monster and no zone
+that come with the game have it, so nothing changes for them.
+
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -505,6 +505,8 @@
+     
+     mob->specials.flags = PLR_ECHO;
+     SET_BIT(mob->specials.mob_act, ACT_ISNPC);
++    /* only becomes_a_shape() makes the shape of a player */
++    REMOVE_BIT(mob->specials.mob_act, ACT_POLYSELF);
+   
+     GETUN(AFF_FLAGS(mob));
+     GETN(mob->specials.alignment);
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -843,7 +843,7 @@
+ 		      */
+ 		    add_follower(mob, master, 0);
+ 		    SET_BIT(AFF_FLAGS(mob), AFF_CHARM);
+-		    SET_BIT(mob->specials.mob_act, ZCMD.arg3);
++		    SET_BIT(mob->specials.mob_act, ZCMD.arg3 & ~ACT_POLYSELF);
+ 		    last_cmd = 1;
+ 		}
+ 		break;
