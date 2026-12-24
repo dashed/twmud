@@ -165,6 +165,31 @@ fn whoever_leads_can_end_before_all_have_come() {
     assert_eq!(walked.after.people, [vec![2], vec![3, 0]]);
 }
 
+/// Of the monsters of one kind only one is told of. If that one ends on the way, it is another.
+#[test]
+fn monsters_are_told_of_by_one_who_lives() {
+    let mut land = street_and_house();
+    land.characters = vec![Character::new(0); 4];
+    for monster in &mut land.characters[1..3] {
+        (monster.body, monster.kind, monster.name) = (ACT_ISNPC, 1, 1);
+    }
+    land.characters.push(Character::new(1));
+    land.follow = vec![(3, 0), (2, 0), (1, 0)];
+    let told = |walked: &Walked| -> Vec<String> {
+        let texts = walked.events.iter().filter_map(|event| match event {
+            Event::Tell(4, text) => text.strip_suffix(" walks in from the south.\n\r"),
+            _ => None,
+        });
+        texts.map(str::to_owned).collect()
+    };
+    let all_live = walk_sanitized(&land);
+    assert_eq!(told(&all_live), ["Body0", "Body1", "Body3"]);
+    land.then = vec![(place_of(&all_live, "trap", 3), Then::Gone(1))];
+    let walked = walk_sanitized(&land);
+    assert_eq!(walked.after.people, [vec![], vec![3, 2, 0, 4]]);
+    assert_eq!(told(&walked), ["Body0", "Body2", "Body3"]);
+}
+
 /// The whole game, with its own death trap: east of room 373 is one that kills.
 #[test]
 fn a_god_leads_a_horse_and_its_rider_to_their_end() {

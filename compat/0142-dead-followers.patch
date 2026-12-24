@@ -14,7 +14,9 @@ up in it, after it was freed. No trap of the shipped world does that.
 
 Now the loop has its own list of those who follow, and each is looked for
 again before their turn. It stops when the leader is gone, and nobody is
-told of who is.
+told of who is. Of several monsters of one kind only one is told of, as
+before, but which one is decided when all have come. So if one ends on the
+way, the others are still told of.
 
 diff --git a/src/act.move.c b/src/act.move.c
 --- a/src/act.move.c
@@ -26,31 +28,11 @@ diff --git a/src/act.move.c b/src/act.move.c
  #include <string.h>
  #include "structs.h"
  #include "utils.h"
-@@ -424,6 +425,19 @@
-   return FALSE;
- }
- 
-+/* Leaves out of those who have come whoever has ended since. How many are left. */
-+static int only_the_living(struct char_data **heap, int *total, int top)
-+{
-+  int i, left = 0;
-+
-+  for (i = 0; i < top; i++)
-+    if (still_here(heap[i])) {
-+      heap[left] = heap[i];
-+      total[left++] = total[i];
-+    }
-+  return left;
-+}
-+
- /* The programs for somebody who has come into a room: their own, and those of whoever greets them.
-    Any of them can end `ch`. */
- static void Arrive(struct char_data *ch)
-@@ -462,8 +476,10 @@
+@@ -462,8 +463,10 @@
  {
      struct char_data *heap_ptr[50];
      int i, heap_top = 0, heap_tot[50];
-+    int count = 0, next;
++    int count = 0, next, came = 0;
      room_num was_in;
 -    struct follow_type *k, *next_dude;
 +    struct follow_type *k;
@@ -58,7 +40,7 @@ diff --git a/src/act.move.c b/src/act.move.c
    
      /*
  	*   move the leader. (leader never duplicates)
-@@ -476,28 +492,41 @@
+@@ -476,28 +479,44 @@
  	    led->who[led->count++] = ch;
  	if (ch->followers) {
  	    heap_top = 0;
@@ -95,18 +77,24 @@ diff --git a/src/act.move.c b/src/act.move.c
 +			MoveFollowers(one, dir, led);
  		    } else {
 -			if (RawMove(k->follower, dir) &&
-+			if (RawMove(one, dir) && still_here(one) &&
- 			    !AddToCharHeap(heap_ptr, &heap_top,
+-			    !AddToCharHeap(heap_ptr, &heap_top,
 -					   heap_tot, k->follower))
-+					   heap_tot, one))
- 			{
+-			{
 -			    DisplayOneMove(k->follower, dir, was_in);
-+			    DisplayOneMove(one, dir, was_in);
- 			}
+-			}
++			if (RawMove(one, dir))
++			    all[came++] = one;	/* where those are whose turn is over */
  		    }
-+		    heap_top = only_the_living(heap_ptr, heap_tot, heap_top);
  		}
  	    }
++	    /* One of each kind is told of, so it has to be one who is still here. */
++	    for(next = 0; next < came; next++) {
++		if (still_here(all[next]) &&
++		    !AddToCharHeap(heap_ptr, &heap_top, heap_tot, all[next]))
++		{
++		    DisplayOneMove(all[next], dir, was_in);
++		}
++	    }
 +	    FREE(all);
  	}
  	/*

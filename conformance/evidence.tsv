@@ -618,6 +618,7 @@ find	proof	kani	game::find::proofs::any_word_can_be_read	proved	any
 find	live	doc-tests of game	find::name::Wanted #1	ok	any
 find	live	doc-tests of game	find::name::Asked #1	ok	any
 movement	live	suite	movement::a_mount_and_its_rider_who_die_together_follow_no_more	ok	any
+movement	live	suite	movement::monsters_are_told_of_by_one_who_lives	ok	any
 movement	live	suite	movement::whoever_has_come_can_still_end	ok	any
 movement	live	suite	movement::whoever_leads_can_end_before_all_have_come	ok	any
 play	live	suite	play::generator_and_shrinker_hold	ok	any
