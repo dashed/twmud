@@ -912,6 +912,39 @@ fn who_joins_a_probe_can_fail() {
     world.delete();
 }
 
+/// Whoever failed to grow gills read that they had grown, and the room read a bare "%s". And
+/// "canibalize a5" went on with whatever number the memory held.
+#[test]
+fn skills_say_what_has_come_of_them() {
+    let world = quiet_world("skill-texts");
+    // They fail every other time, and gods need not wait after each.
+    person(&world, MORTAL, |save| {
+        skilled(save, 0x7ff, 0..11, 50);
+        save.skills = vec![(50, 1); 350];
+        save.trust = 1;
+    });
+    god(&world);
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut watches = enter(&server, GOD);
+    let mut shifter = enter(&server, MORTAL);
+
+    until(&mut shifter, "gills", &["You try to form gills, but can't"]);
+    let seen = shown(&mut watches, "look");
+    let fails = "Gills start to open on Propmortal's neck, but then they suddenly close.";
+    assert!(seen.contains(fails) && !seen.contains('%'), "{seen}");
+
+    for typed in ["a5", "x", "", "0"] {
+        let said = shown(&mut shifter, &format!("canibalize {typed}"));
+        assert!(said.contains("Please include a number"), "{typed}: {said}");
+    }
+    let most = format!("canibalize {}", i32::MAX);
+    let said = shown(&mut shifter, &most);
+    assert!(said.contains("enough physical stamina"), "{said}");
+    drop((watches, shifter, server));
+    world.delete();
+}
+
 /// Some exits of the shipped world lead to rooms that do not exist. Whoever charged up through one
 /// ended the server, and through any other one they fell into the void.
 #[test]

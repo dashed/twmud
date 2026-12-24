@@ -1,0 +1,46 @@
+Canibalize as much as was typed, or nothing
+
+do_canibalize looked for a digit in the first nine letters of what was typed,
+and then read a number from its beginning. For "canibalize a5" there is a digit
+and no number, and it went on with whatever the memory held at that place: it
+could take any number of hit points. Behind a short word it looked at memory
+that nobody had written, so "canibalize x" could come to the same.
+
+Now it looks no further than the word goes, and asks for a number if none
+stands at its beginning. It also compares the hit points before it reckons with
+the number, which for a very large one went beyond what an int holds.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -2671,26 +2671,25 @@
+     return;
+ 
+   only_argument (argument,number);
+-  for (count=0;(!num_found) && (count<9);count++)
++  for (count=0;(!num_found) && (count<9) && number[count];count++)
+     if ((number[count]>='1') && (number[count]<='9'))
+       num_found=TRUE;
+-  if (!num_found)
++  if (!num_found || sscanf (number,"%d",&hit_points) != 1)
+     {
+       send_to_char ("Please include a number after the command.\n\r",ch);
+       return;
+     }
+-  sscanf (number,"%d",&hit_points);
+   if(hit_points < 0)
+     {
+       send_to_char("nice try bozo\n\r", ch);
+       return;
+     }
+-  mana_points = (hit_points * 3) / 2;
+ 
+-  if (GET_HIT(ch) < (hit_points+5)) {
++  if (GET_HIT(ch) - 5 < hit_points) {
+     send_to_char ("You don't have enough physical stamina to canibalize.\n\r",ch);
+     return;
+   }
++  mana_points = (hit_points * 3) / 2;
+   if ( (GET_MANA(ch)+mana_points) > (GET_MAX_MANA(ch)) )
+     {
+       send_to_char ("Your mind cannot handle that much extra energy.\n\r",ch);

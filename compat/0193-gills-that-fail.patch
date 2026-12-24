@@ -1,0 +1,21 @@
+Say so when gills do not grow
+
+A shifter whose "gills" failed read the same as one whose gills had grown: "You
+form scaly gills on your neck." Whoever then went under water drowned there.
+The room read "forms scaly gills on %s neck.", with the %s. The texts are now
+like those of wings that fail.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -5911,8 +5911,8 @@
+   }
+ 
+   if (ch->skills[SKILL_GILLS].learned < dice (1,101)) {
+-    act("You form scaly gills on your neck.",FALSE,ch,0,0,TO_CHAR);
+-    act("$n forms scaly gills on %s neck.",TRUE,ch,0,0,TO_ROOM);
++    act("You try to form gills, but can't seem to concentrate.",FALSE,ch,0,0,TO_CHAR);
++    act("Gills start to open on $n's neck, but then they suddenly close.",TRUE,ch,0,0,TO_ROOM);
+     charge_mana(ch, SKILL_GILLS, FALSE);
+   } else {
+     charge_mana(ch, SKILL_GILLS, TRUE);
