@@ -351,7 +351,7 @@ fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     world.delete();
 }
 
-// ---- What patches 0081 to 0083 mended ----------------------------------------------------------
+// ---- What patches 0081 to 0083, and 0090, mended ------------------------------------------------
 
 /// A line of the weather that speaks of rain, or of snow.
 fn falls(line: &str) -> Option<&'static str> {
@@ -420,6 +420,42 @@ fn pirates_leave_a_pier_that_is_gone() {
     let last = (5..=21).map(|_| clock.hour(&[]).state).last().unwrap();
     let [.., here, visits] = last.town;
     assert_eq!((last.date[0], here, visits), (21, 0, 1));
+}
+
+/// A god who orders a disaster is told the hour in which it comes, in the words of `time`.
+#[test]
+fn a_god_is_told_when_a_disaster_comes() {
+    let mut clock = cpp();
+    let mut comes_at = |number: i32| {
+        clock.start(at_hour(0), 1);
+        clock.order_disaster(number);
+        let strokes = (1..=DAY).find(|_| clock.hour(&[]).state.town[0] == 0);
+        let stroke = strokes.unwrap_or_else(|| panic!("no disaster {number} in a day"));
+        assert_eq!(
+            clock.hour(&[]).state.town[1],
+            1,
+            "{number}: another one came by chance"
+        );
+        let half = if stroke % DAY < 12 { "am" } else { "pm" };
+        format!("at {}{half} game time", (stroke + 11) % 12 + 1)
+    };
+    let world = quiet_world("disasters");
+    god(&world);
+    let server = world.start();
+    let mut god = enter(&server, GOD);
+    let told = [1, 2, 3, 4, 5].map(|number| {
+        let said = shown(&mut god, &format!("@set disaster {number}"));
+        let line = said.lines().find(|line| line.contains("game time"));
+        (number, line.map(str::to_owned).unwrap_or(said))
+    });
+    for (number, line) in &told {
+        let hour = comes_at(*number);
+        assert!(line.contains(&hour), "{number} comes {hour}: {told:#?}");
+    }
+    god.leave();
+    server.stop();
+    world.shows_commands("calendar::a_god_is_told_when_a_disaster_comes");
+    world.delete();
 }
 
 // ---- The calendar in Rust, compared with the C++ one -------------------------------------------

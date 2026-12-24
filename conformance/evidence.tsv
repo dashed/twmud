@@ -195,6 +195,7 @@ calendar	live	suite	calendar::the_midnight_after_12_months_begins_a_year	ok	any
 calendar	live	suite	calendar::the_midnight_after_30_days_begins_a_month	ok	any
 calendar	live	suite	calendar::what_begins_as_snow_ends_as_snow	ok	any
 calendar	live	suite	calendar::pirates_leave_a_pier_that_is_gone	ok	any
+calendar	live	suite	calendar::a_god_is_told_when_a_disaster_comes	ok	any
 calendar	model	spec/calendar.spock	short_years	ok	any
 calendar	model	spec/calendar.spock	for_ever	proved	any
 calendar	model	spec/calendar.spock	real_lengths	ok	any

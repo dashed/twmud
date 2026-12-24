@@ -225,7 +225,7 @@ command	system	223	do_system	Dead	0	system	sy	-	unobserved	sweep	-
 command	pull	224	do_not_here	Standing	1	-	pul	-	unobserved	sweep	-
 command	stealth	225	do_stealth	Dead	0	stealth	stealt	-	unobserved	sweep	-
 command	edit	226	do_edit	Dead	0	redit	ed	-	unobserved	sweep	-
-command	@set	227	do_set	Dead	0	set	@	-	characterized	game::a_god_can_only_set_a_race_that_the_character_can_have sweep	compat/0054-set-race-bounds.patch
+command	@set	227	do_set	Dead	0	set	@	-	characterized	calendar::a_god_is_told_when_a_disaster_comes game::a_god_can_only_set_a_race_that_the_character_can_have sweep	compat/0054-set-race-bounds.patch compat/0090-disaster-hours.patch
 command	rsave	228	do_rsave	Dead	0	redit	rs	-	unobserved	sweep	compat/0047-rsave-no-shell.patch compat/0048-roomsave-buffers.patch
 command	rload	229	do_rload	Dead	0	redit	rl	-	unobserved	sweep	-
 command	track	230	do_track	Standing	0	-	trac	-	unobserved	sweep	-

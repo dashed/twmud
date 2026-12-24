@@ -1,0 +1,30 @@
+Tell a god the hour in which the disaster comes that they order.
+
+`@set disaster` said "at 11am game time" for each of the five. Only the
+earthquake comes then. The volcano comes at 2am, the lightning storm at
+11pm, the tornado at midnight, which `time` calls 12 o'clock am, and the
+dark cloud at 1am (another_hour in weather.c). The answer now names those
+hours. The disasters come when they always did.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index aa8885d..d6d3310 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2912,13 +2912,13 @@ void do_set(struct char_data *ch, char *argument, int cmd)
+     if(DISASTER==1)
+       send_to_char("An earthquake will occur at 11am game time.\n\r",ch);
+     if(DISASTER==2)
+-      send_to_char("A volcano will errupt  upon the land at 11am game time.\n\r",ch);
++      send_to_char("A volcano will errupt  upon the land at 2am game time.\n\r",ch);
+     if(DISASTER==3)
+-      send_to_char("A lightning storm will scorch the land at 11am game time.\n\r",ch);
++      send_to_char("A lightning storm will scorch the land at 11pm game time.\n\r",ch);
+     if(DISASTER==4)
+-      send_to_char("A tornado will rip across the land at 11am game time.\n\r",ch);
++      send_to_char("A tornado will rip across the land at 12am game time.\n\r",ch);
+     if(DISASTER==5)
+-      send_to_char("A dark cloud will decend upon the land at 11am game time.\n\r",ch);
++      send_to_char("A dark cloud will decend upon the land at 1am game time.\n\r",ch);
+     return;
+   }
+   if (is_abbrev(field,"pirate")) {
