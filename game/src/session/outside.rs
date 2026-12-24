@@ -2,6 +2,7 @@
 //! program around the game has.
 
 use super::making::{Classes, Race, Scores};
+use super::password::{Hash, Password, Salt};
 use crate::calendar::UnixTime;
 
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
@@ -78,10 +79,6 @@ impl Room {
     }
 }
 
-/// What is kept of a password: what `crypt` makes of it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Hash(pub Vec<u8>);
-
 /// How a player wants to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reader {
@@ -96,7 +93,7 @@ pub struct Reader {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Account {
     pub name: Name,
-    pub hash: Option<Hash>,
+    pub password: Password,
     /// 0 for everybody but a god.
     pub trust: i32,
     /// The highest of all classes.
@@ -120,7 +117,7 @@ impl Account {
     pub(super) fn new(name: Name, hash: Hash) -> Account {
         Account {
             name,
-            hash: Some(hash),
+            password: Password::Hash(hash),
             trust: 0,
             level: 0,
             denied: false,
@@ -220,9 +217,8 @@ pub trait Outside {
 
     // What the program around the game has.
 
-    /// `crypt` of the C library. Only the first two bytes of the salt count, so that a hash can be
-    /// the salt for its own password.
-    fn crypt(&mut self, typed: &[u8], salt: &[u8]) -> Vec<u8>;
+    /// `crypt` of the C library, or nothing if that has no answer. Then the password is wrong.
+    fn crypt(&mut self, typed: &[u8], salt: Salt) -> Option<Hash>;
     fn now(&mut self) -> UnixTime;
 
     // The world (#12).
@@ -233,7 +229,8 @@ pub trait Outside {
     fn help(&mut self, topic: &[u8]) -> Help;
     fn reader(&mut self, body: &Name) -> Reader;
     /// The character is in the world now, as its save has it, and this is what the player reads
-    /// first: what the room cost, the welcome, the room.
+    /// first: what the room cost, the welcome, the room. Whoever has never played starts somewhere
+    /// else, where beginners do, and that is for the world to know.
     fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable>;
     /// Whether a god lets the player of this body play no more.
     fn is_denied(&mut self, body: &Name) -> bool;

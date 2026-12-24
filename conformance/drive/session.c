@@ -33,21 +33,25 @@
  *   set NAME WHAT VALUE    change something of them: see set() below
  *   page NAME BYTES        they are shown this text, page by page (page_string)
  *   write NAME MOST        they write a text of at most so many bytes, as a note is written
+ *   tear NAME              what they write on is gone
+ *   written NAME           what they have written, of the last text
  *   saved NAME             what their save has: see saved() below
  *   spoil NAME             their save cannot be read any more
+ *   rehash NAME BYTES      this is in their save as what is kept of the password
  *   hash TYPED SALT        what the C library makes of a password
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
  *
- * `connect` to `write` have the answer
+ * `connect` to `tear` have the answer
  *
  *   client N STATE BYTES   for each client that was connected before: what the connection is in the
  *                          middle of (CON_ in structs.h), or `closed`; and what was received
- *   body NAME ROOM FROM N FLAGS TITLE
+ *   body NAME ROOM FROM HOME LEVEL TRUST N FLAGS TITLE
  *                          for each player's character in the world: the room, the one that it was
- *                          pulled from into the void or -1, the client that controls it or 0, PLR_
- *                          in structs.h, and its title. For one in another shape, the first four
- *                          are those of the shape.
+ *                          pulled from into the void or -1, its home, the highest of its levels,
+ *                          how far it is trusted, the client that controls it or 0, PLR_ in
+ *                          structs.h, and its title. For one in another shape, the rooms, the
+ *                          client and the flags are those of the shape.
  */
 
 #include <arpa/inet.h>
@@ -95,7 +99,7 @@ void load_next_greet(void);
 void die(struct char_data *ch);
 int isbanned(char *host);
 
-enum { MOST_CLIENTS = 64 };
+enum { MOST_CLIENTS = 128 };
 
 /* The clients, from 1 on: their ends of the connections, and the server's. */
 static struct {
@@ -308,8 +312,9 @@ static void report(void)
     EACH_CHARACTER(iter, ch)
         if (IS_PC(ch) && !ch->orig) {
             shape = curr_character(ch);
-            fprintf(answers, "body %s %ld %ld %d %lu ", GET_REAL_NAME(ch), (long)shape->in_room,
-                    (long)shape->specials.was_in_room, client_of(shape->desc),
+            fprintf(answers, "body %s %ld %ld %d %d %d %d %lu ", GET_REAL_NAME(ch),
+                    (long)shape->in_room, (long)shape->specials.was_in_room, (int)GET_HOME(ch),
+                    GetMaxLevel(ch), ch->player.trust, client_of(shape->desc),
                     shape->specials.flags);
             put_hex(ch->player.title ? ss_data(ch->player.title) : "",
                     ch->player.title ? strlen(ss_data(ch->player.title)) : 0);
@@ -391,7 +396,7 @@ static void saved(const char *name)
     if (!ch)
         return;
     fprintf(answers, "name %s\n", GET_REAL_NAME(ch));
-    fprintf(answers, "hash %s\n", ch->pwd);
+    fprintf(answers, "hash %s\n", ch->pwd ? ch->pwd : "");
     fprintf(answers, "is %d %d %d %d\n", GET_SEX(ch), GET_RACE(ch), GET_CLASS(ch),
             ch->specials.alignment);
     fprintf(answers, "has %d %d %d %d %d %d %d\n", ch->abilities.str, ch->abilities.str_add,
@@ -554,6 +559,24 @@ static void answer(char *request)
     } else if (IS("saved", 1)) {
         saved(word[1]);
         return;
+    } else if (IS("rehash", 2)) {
+        struct char_data *who = LoadChar(0, word[1], READ_ALL);
+
+        if (who) {
+            if (who->pwd)
+                FREE(who->pwd);
+            who->pwd = strdup(unhex(word[2]));
+            SaveUnplayedChar(who);
+            count_objects = FALSE;
+            free_char(who);
+            count_objects = TRUE;
+        }
+        return;
+    } else if (IS("written", 1)) {
+        struct char_data *who = player(word[1]);
+
+        put_text("text", who ? written[client_of(curr_character(who)->desc)] : 0);
+        return;
     } else if (IS("spoil", 1)) {
         char path[256];
 
@@ -610,6 +633,12 @@ static void answer(char *request)
         *text = 0;
         d->str = text;
         d->max_str = atoi(word[2]);
+    } else if (IS("tear", 1)) {
+        char **text = &written[client_of(curr_character(ch)->desc)];
+
+        stop_writing_in(text, sizeof(*text));
+        if (*text)
+            FREE(*text);
     } else {
         fprintf(stderr, "session: what is %s?\n", word[0]);
         exit(2);

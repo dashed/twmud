@@ -30,6 +30,7 @@ mod login;
 mod making;
 mod outside;
 mod pager;
+mod password;
 mod texts;
 
 use std::collections::BTreeMap;
@@ -38,10 +39,10 @@ pub use color::colored;
 pub use editor::{Edited, Editor};
 pub use making::{CLASSES, Choice, Classes, Needs, RACES, Race, Scores, Size};
 pub use outside::{
-    Account, Back, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader, Room,
-    Unreadable,
+    Account, Back, Change, Entry, Help, Load, Name, Newcomer, Outside, Reader, Room, Unreadable,
 };
 pub use pager::Pager;
+pub use password::{Hash, Password, Salt};
 
 use crate::random::Random;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
@@ -432,12 +433,11 @@ impl Sessions {
         }
     }
 
-    /// What they write on is gone.
-    pub fn stop_writing(&mut self, body: &Name) {
-        let busy = self.controller(body).and_then(|id| self.busy(id));
-        if let Some(busy) = busy {
-            busy.writing = None;
-        }
+    /// What they write on is gone, and they are told, if they were writing.
+    pub fn stop_writing(&mut self, body: &Name) -> Option<Sent> {
+        let to = self.controller(body)?;
+        self.busy(to)?.writing.take()?;
+        Some(Sent::text(to, texts::NOTHING_TO_WRITE_ON))
     }
 
     fn busy(&mut self, id: Id) -> Option<&mut Busy> {

@@ -54,3 +54,5 @@ pub(super) const ATTENTION: &str = "\
 
 /// After a page that is not the last.
 pub(super) const MORE: &str = "*** Press return to continue / Any other key to exit ***";
+
+pub(super) const NOTHING_TO_WRITE_ON: &str = "You have nothing left to write on.\n\r";

@@ -10,11 +10,12 @@ use game::calendar::UnixTime;
 use game::commands::{Typed, Typing};
 use game::random::Random;
 use game::session::{
-    Account, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer, Newcomers,
-    News, Outside, Prompt, Reader, Room, Sent, Sessions, Site, Unreadable,
+    Account, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name,
+    Newcomer, Newcomers, News, Outside, Password, Prompt, Reader, Room, Salt, Sent, Sessions, Site,
+    Unreadable, Verdict,
 };
 
-use super::{Game, Seen, hex, unhex};
+use super::{Client, Game, Seen, hex, unhex};
 
 /// Any text of the world, or none.
 pub const WORLD: &[u8] = b"\x01the world\x02";
@@ -96,7 +97,7 @@ impl Outside for World<'_> {
     fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
         let account = Account {
             name: newcomer.name.clone(),
-            hash: Some(newcomer.hash.clone()),
+            password: Password::Hash(newcomer.hash.clone()),
             trust: 0,
             level: 0,
             denied: false,
@@ -121,7 +122,7 @@ impl Outside for World<'_> {
             return false;
         };
         match change {
-            Change::Password(hash) => save.account.hash = Some(hash.clone()),
+            Change::Password(hash) => save.account.password = Password::Hash(hash.clone()),
             Change::Description(text) => save.account.description = Some(text.to_vec()),
         }
         save.first = None;
@@ -132,9 +133,8 @@ impl Outside for World<'_> {
         self.facts.saves.remove(&account.name);
     }
 
-    fn crypt(&mut self, typed: &[u8], salt: &[u8]) -> Vec<u8> {
-        let question = format!("hash {} {}", hex(typed), hex(salt));
-        self.game.ask(&question)[0].clone().into_bytes()
+    fn crypt(&mut self, typed: &[u8], salt: Salt) -> Option<Hash> {
+        Hash::of(&self.game.crypt(typed, salt.as_bytes()))
     }
 
     fn now(&mut self) -> UnixTime {
@@ -160,10 +160,12 @@ impl Outside for World<'_> {
     fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
         let mut account = self.facts.saves[entry.name].account.clone();
         account.host = Some(entry.host.to_vec());
+        // do_start in act.wizard.c moves them.
+        let beginner = account.level == 0;
         let body = Body {
             account,
             flags: 0,
-            starts: Some(entry.room),
+            starts: (!beginner).then_some(entry.room),
         };
         let old = self.facts.bodies.insert(entry.name.clone(), body);
         assert!(old.is_none(), "{:?} is in the world twice", entry.name);
@@ -220,6 +222,8 @@ struct Line {
     /// Sent since the last pulse.
     new: Vec<u8>,
     typing: Typing,
+    /// The client has just said that it speaks GMCP.
+    speaks: bool,
     /// Read, and not carried out.
     typed: VecDeque<Vec<u8>>,
     hung_up: bool,
@@ -262,6 +266,10 @@ pub struct Both {
     log: Vec<String>,
     /// What the C++ server has answered to the last pulse.
     pub seen: Seen,
+    /// What gods have done in the last pulse.
+    pub by_gods: Vec<&'static str>,
+    /// The text of whoever has written a line of one in this pulse.
+    texts: Vec<(Name, Vec<u8>)>,
 }
 
 /// `CON_` in `structs.h`. Two of them mean that the next line ends the connection.
@@ -328,6 +336,8 @@ impl Both {
             steps: Vec::new(),
             log: Vec::new(),
             seen: Seen::default(),
+            by_gods: Vec::new(),
+            texts: Vec::new(),
         };
         both.start_again(0);
         both
@@ -426,6 +436,14 @@ impl Both {
         }
     }
 
+    pub fn speaks_gmcp(&mut self, client: u32) {
+        self.log.push(format!("{client} speaks GMCP"));
+        self.game.ask(&format!("send {client} fffdc9"));
+        if let Some(client) = self.clients.get_mut(&client) {
+            client.speaks = true;
+        }
+    }
+
     pub fn hang_up(&mut self, client: u32) {
         self.log.push(format!("{client} hangs up"));
         self.game.ask(&format!("hangup {client}"));
@@ -487,6 +505,14 @@ impl Both {
     fn leaves(&mut self, name: &Name) {
         let Body { mut account, .. } = self.facts.bodies.remove(name).unwrap();
         account.room = Room::NOWHERE;
+        // They are saved as they leave.
+        let save = self.facts.saves.get_mut(name).filter(|save| save.readable);
+        if let Some(save) = save {
+            let theirs = self.game.saved(&plain(name));
+            if !theirs.is_empty() {
+                of_the_world(&mut save.account, &theirs);
+            }
+        }
         let sent = self.sessions.left_the_world(account);
         self.sent(sent);
     }
@@ -498,6 +524,11 @@ impl Both {
         self.log.push(format!("{how} {}", plain(name)));
         let seen = self.game.see(&format!("{how} {}", plain(name)));
         if !seen.bodies.iter().any(|body| body.name == plain(name)) {
+            // Until then they may still have heard the world.
+            if let Some(number) = self.controller(name) {
+                let wire = self.wires.entry(number).or_default();
+                wire.text.get_or_insert_default().extend(WORLD);
+            }
             self.leaves(name);
         } else if self.controlled(name) {
             // They look around there, and that is a text of one page: whatever they were reading
@@ -528,6 +559,139 @@ impl Both {
             .push(format!("{} writes up to {most} bytes", plain(name)));
         self.game.ask(&format!("write {} {most}", plain(name)));
         self.sessions.write(name, Vec::new(), most);
+    }
+
+    /// This is in their save as what is kept of the password.
+    pub fn rehash(&mut self, name: &Name, bytes: &[u8]) {
+        self.log.push(format!(
+            "{} has the hash {:?}",
+            plain(name),
+            String::from_utf8_lossy(bytes)
+        ));
+        self.game
+            .ask(&format!("rehash {} {}", plain(name), hex(bytes)));
+        let save = self.facts.saves.get_mut(name).unwrap();
+        save.account.password = Password::saved(bytes);
+    }
+
+    /// What they write on is gone.
+    pub fn tear(&mut self, name: &Name) {
+        self.log
+            .push(format!("{} has no paper any more", plain(name)));
+        self.game.ask(&format!("tear {}", plain(name)));
+        let sent = self.sessions.stop_writing(name);
+        self.sent(sent);
+    }
+
+    /// They are a god from now on, and that is in their save.
+    pub fn make_god(&mut self, name: &Name) {
+        self.log.push(format!("{} is a god", plain(name)));
+        for what in ["trust 9", "level 60"] {
+            self.game.ask(&format!("set {} {what}", plain(name)));
+        }
+        let save = format!("do {} {}", plain(name), hex(b"save"));
+        self.game.ask(&save);
+        self.noise = true;
+        let body = self.facts.bodies.get_mut(name).unwrap();
+        (body.account.trust, body.account.level) = (9, 60);
+    }
+
+    /// What the command of a god does to the connections of others, as the world will do it. The
+    /// god has read this, unless their client is gone.
+    fn obey(&mut self, line: &str, god: Option<&Client>) {
+        let words: Vec<&str> = line.splitn(3, ' ').collect();
+        let named = |name: &str| Name::saved(name.as_bytes().to_vec());
+        let reads = |text: &str| {
+            if let Some(god) = god {
+                assert!(god.text().contains(text), "{line}: {:?}", god.text());
+            }
+        };
+        let mut world = World {
+            game: &mut self.game,
+            facts: &mut self.facts,
+        };
+        match words[..] {
+            ["auth", "all", what] => {
+                let (newcomers, verdict) = match what {
+                    "yes" => (Newcomers::Welcome, Verdict::Accepted),
+                    "no" => (Newcomers::Refused, Verdict::Refused),
+                    _ => (Newcomers::Asked, Verdict::Told(b"")),
+                };
+                self.sessions.door.newcomers = newcomers;
+                if newcomers != Newcomers::Asked {
+                    let sent = self.sessions.judge(None, verdict);
+                    self.sent(sent);
+                }
+            }
+            ["auth", "list"] => {
+                let line = |(name, host): (&Name, &[u8])| {
+                    format!("{:<20}: {}\n", plain(name), String::from_utf8_lossy(host))
+                };
+                let all: String = self.sessions.waiting().map(line).collect();
+                if all.is_empty() {
+                    reads("That player was not found.");
+                } else {
+                    self.by_gods.push("reads who waits");
+                    reads(&all);
+                }
+            }
+            ["auth", name, what] => {
+                let (verdict, done) = match what {
+                    "yes" => (Verdict::Accepted, "accepts somebody"),
+                    "no" => (Verdict::Refused, "refuses somebody"),
+                    what => (Verdict::Told(what.as_bytes()), "tells somebody who waits"),
+                };
+                let sent = self.sessions.judge(Some(&named(name)), verdict);
+                if sent.is_empty() {
+                    reads("That player was not found.");
+                } else {
+                    self.by_gods.push(done);
+                }
+                self.sent(sent);
+            }
+            ["deny", name] => {
+                let Some(body) = world.facts.bodies.get_mut(&named(name)) else {
+                    return;
+                };
+                body.flags ^= DENIED;
+                body.account.denied = body.flags & DENIED != 0;
+                if body.account.denied {
+                    reads("Character Denied.");
+                    let word = b"You have been Denied Access. Bye.\n\r";
+                    let sent = self.sessions.turn_out(&named(name), word, &mut world);
+                    if sent.is_some() {
+                        self.by_gods.push("turns somebody out");
+                    }
+                    self.sent(sent);
+                } else {
+                    reads("Character UnDenied.");
+                }
+            }
+            ["load", "player", name] => {
+                let name = named(name);
+                let save = world.facts.saves.get(&name).filter(|save| save.readable);
+                let account = save.map(|save| save.account.clone());
+                let Some(account) = account else { return };
+                let name = account.name.clone();
+                match self.sessions.load(name.clone()) {
+                    Ok(()) => {
+                        self.by_gods.push("loads somebody");
+                        let body = Body {
+                            account,
+                            flags: 0,
+                            starts: None,
+                        };
+                        self.facts.bodies.insert(name, body);
+                    }
+                    Err(CannotLoad::IsInTheWorld) => reads("They're already playing."),
+                    Err(CannotLoad::IsAtTheMenu) => {
+                        self.by_gods.push("cannot load somebody at the menu");
+                        reads("They're at the menu.");
+                    }
+                }
+            }
+            _ => (),
+        }
     }
 
     pub fn controlled(&self, name: &Name) -> bool {
@@ -578,6 +742,8 @@ impl Both {
         self.log.push("an hour begins".to_owned());
         self.noise = true;
         self.goes_by("hour");
+        // The world says some of it after the texts of this pulse are gone.
+        self.noise = true;
     }
 
     /// They are in this room now.
@@ -597,6 +763,7 @@ impl Both {
                 host,
                 new: Vec::new(),
                 typing: Typing::default(),
+                speaks: false,
                 typed: VecDeque::new(),
                 hung_up: false,
                 answered: 0,
@@ -606,9 +773,13 @@ impl Both {
             newest = Some(number);
         }
         self.steps.clear();
+        self.by_gods.clear();
         // Input, and then a line of each, the newest connection first.
         for number in &known {
             let client = self.clients.get_mut(number).unwrap();
+            if std::mem::take(&mut client.speaks) {
+                self.sessions.speaks_gmcp(client.id);
+            }
             if client.new.is_empty() && client.hung_up {
                 self.lose(*number);
             } else {
@@ -638,6 +809,11 @@ impl Both {
         // Somebody new gets their first text in the next pulse.
         let later = newest.and_then(|number| self.wires.remove_entry(&number));
         self.compare(&seen);
+        for (name, text) in std::mem::take(&mut self.texts) {
+            let theirs = self.game.ask(&format!("written {}", plain(&name)));
+            let ours = format!("text {}", hex(&text));
+            assert_eq!(theirs, [ours], "{}", self.story());
+        }
         self.wires.clear();
         self.wires.extend(later);
         self.noise = still;
@@ -682,7 +858,13 @@ impl Both {
         let heard = self.sessions.line(id, &line, site, &mut world, &mut random);
         self.wires.entry(number).or_default().typed = true;
         match heard {
-            Heard::Done(sent) | Heard::Written { sent, .. } => {
+            Heard::Written {
+                body, text, sent, ..
+            } => {
+                self.texts.push((body, text));
+                self.sent(sent);
+            }
+            Heard::Done(sent) => {
                 // Others read that somebody comes or goes.
                 self.noise |= sent.len() > 1 || self.sessions.at(id) == Some(At::Playing);
                 self.sent(sent);
@@ -693,6 +875,10 @@ impl Both {
                 wire.text.get_or_insert_default().extend(WORLD);
                 if !seen.bodies.iter().any(|body| body.name == plain(&name)) {
                     self.leaves(&name);
+                } else if self.facts.bodies[&name].account.trust > 0 {
+                    let there = !self.clients[&number].hung_up;
+                    let god = there.then(|| &seen.clients[&number]);
+                    self.obey(&String::from_utf8_lossy(&line), god);
                 }
             }
         }
@@ -726,11 +912,14 @@ impl Both {
             ours.flags = body.flags;
             ours.account.denied = body.flags & DENIED != 0;
             ours.account.reader = reader(body.flags);
+            ours.account.home = Room(body.home);
+            ours.account.level = body.level;
+            ours.account.trust = body.trust;
             if let Some(room) = ours.starts.take() {
                 assert_eq!(
                     room,
                     Room(body.room),
-                    "{story}\n\nthey start in Rust and C++"
+                    "{story}\n\n{name:?} starts there in Rust and C++"
                 );
             }
         }
@@ -755,28 +944,34 @@ impl Both {
             );
             let gone = self.clients[number].hung_up;
             let wire = self.wires.remove(number).unwrap_or_default();
-            let mut expected = wire.echo;
             let prompted = wire.typed || wire.text.is_some();
-            match wire.text {
-                // The world may have said nothing, and nothing is not framed.
-                Some(text) if text == WORLD => expected.extend(text),
-                Some(text) => {
-                    expected.extend(self.sessions.framed(id, wire.typed, text, &mut world));
+            let mut expect = |text: Option<Vec<u8>>| {
+                let mut expected = wire.echo.clone();
+                match text {
+                    // The world may have said nothing, and nothing is not framed.
+                    Some(text) if text == WORLD => expected.extend(text),
+                    Some(text) => {
+                        expected.extend(self.sessions.framed(id, wire.typed, text, &mut world));
+                    }
+                    None => (),
                 }
-                None => (),
-            }
-            if prompted && !wire.closed {
-                match self.sessions.prompt(id) {
-                    Prompt::Nothing => (),
-                    Prompt::Text(text) => expected.extend(text),
-                    Prompt::Game(_) => expected.extend(WORLD),
+                if prompted && !wire.closed {
+                    match self.sessions.prompt(id) {
+                        Prompt::Nothing => (),
+                        Prompt::Text(text) => expected.extend(text),
+                        Prompt::Game(_) => expected.extend(WORLD),
+                    }
                 }
-            }
-            let playing = at == Some(At::Playing);
+                expected
+            };
+            let expected = expect(wire.text.clone());
             let mut fine = gone || fits(&expected, &theirs.got);
-            if playing && self.noise && !fine {
-                let anywhere = [WORLD, &expected, WORLD].concat();
-                fine = expected.is_empty() || fits(&anywhere, &theirs.got);
+            if at == Some(At::Playing) && self.noise && !fine {
+                // Others are heard too, before what this player is told and after it.
+                let told = wire.text.as_ref();
+                let around = expect(told.map(|told| [WORLD, told, WORLD].concat()));
+                let around = [WORLD, &around, WORLD].concat();
+                fine = expected.is_empty() || fits(&around, &theirs.got);
             }
             assert!(
                 fine,
@@ -820,35 +1015,34 @@ impl Both {
             assert!(!theirs.is_empty(), "{story}\n\n{name:?} has no save in C++");
             let account = &mut ours.account;
             assert_eq!(theirs["name"].as_bytes(), account.name.as_bytes());
-            let hash = Hash(theirs["hash"].clone().into_bytes());
-            assert_eq!(Some(&hash), account.hash.as_ref(), "{story}");
+            let password = Password::saved(theirs["hash"].as_bytes());
+            assert_eq!(password, account.password, "{story}");
             let description = theirs.get("description").map(|text| unhex(text));
             assert_eq!(description, account.description, "{story}");
             if let Some((made, host)) = &ours.first {
                 assert_eq!(theirs_is(&theirs), newcomer(made), "{story}");
                 assert_eq!(unhex(&theirs["host"]), *host);
             }
-            // The rest is the business of the world and the saves.
-            let numbers = |what: &str| -> Vec<i64> {
-                let words = theirs[what].split(' ');
-                words.map(|word| word.parse().unwrap()).collect()
-            };
-            let account = &mut ours.account;
-            account.room = Room(numbers("where")[0]);
-            account.home = Room(numbers("where")[1]);
-            account.level = numbers("level")[0].try_into().unwrap();
-            account.trust = numbers("may")[0].try_into().unwrap();
-            let flags = numbers("may")[1].try_into().unwrap();
-            account.denied = flags & DENIED != 0;
-            account.reader = reader(flags);
-            account.host = Some(unhex(&theirs["host"])).filter(|host| !host.is_empty());
-            if let Some(body) = self.facts.bodies.get_mut(&name) {
-                body.account.level = account.level;
-                body.account.home = account.home;
-                body.account.trust = account.trust;
-            }
+            of_the_world(&mut ours.account, &theirs);
         }
     }
+}
+
+/// What the world and the saves make of a character, and not the login, is as the C++ server has
+/// saved it.
+fn of_the_world(account: &mut Account, theirs: &BTreeMap<String, String>) {
+    let numbers = |what: &str| -> Vec<i64> {
+        let words = theirs[what].split(' ');
+        words.map(|word| word.parse().unwrap()).collect()
+    };
+    account.room = Room(numbers("where")[0]);
+    account.home = Room(numbers("where")[1]);
+    account.level = numbers("level")[0].try_into().unwrap();
+    account.trust = numbers("may")[0].try_into().unwrap();
+    let flags = numbers("may")[1].try_into().unwrap();
+    account.denied = flags & DENIED != 0;
+    account.reader = reader(flags);
+    account.host = Some(unhex(&theirs["host"])).filter(|host| !host.is_empty());
 }
 
 const MADE: [&str; 5] = ["is", "has", "size", "born", "gold"];

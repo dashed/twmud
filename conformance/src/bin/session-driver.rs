@@ -18,7 +18,7 @@ use game::calendar::UnixTime;
 use game::random::Random;
 use game::session::{
     Account, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer, Newcomers,
-    News, Outside, Reader, Room, Sessions, Site, Unreadable,
+    News, Outside, Password, Reader, Room, Salt, Sessions, Site, Unreadable,
 };
 use serde_json::{Value, json};
 
@@ -156,7 +156,7 @@ fn key(name: &Name) -> String {
 fn account(name: &Name, room: Room) -> Account {
     Account {
         name: name.clone(),
-        hash: Some(Hash(crypt(PASSWORD.as_bytes(), name.as_bytes()))),
+        password: Password::Hash(hash_of(PASSWORD.as_bytes())),
         trust: 0,
         level: 1,
         denied: false,
@@ -174,8 +174,10 @@ fn account(name: &Name, room: Room) -> Account {
 }
 
 /// Not the real one, but as good for one password.
-fn crypt(typed: &[u8], salt: &[u8]) -> Vec<u8> {
-    [&salt[..2], typed].concat()
+fn hash_of(typed: &[u8]) -> Hash {
+    let mut letters = [b'.'; 13];
+    letters[2..2 + typed.len()].copy_from_slice(typed);
+    Hash::of(&letters).unwrap()
 }
 
 impl Outside for Saves {
@@ -199,8 +201,8 @@ impl Outside for Saves {
         panic!("nobody deletes {:?}", account.name);
     }
 
-    fn crypt(&mut self, typed: &[u8], salt: &[u8]) -> Vec<u8> {
-        crypt(typed, salt)
+    fn crypt(&mut self, typed: &[u8], _: Salt) -> Option<Hash> {
+        Some(hash_of(typed))
     }
 
     fn now(&mut self) -> UnixTime {

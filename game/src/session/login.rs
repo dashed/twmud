@@ -3,7 +3,8 @@
 use super::color::colored;
 use super::editor::{Edited, Editor};
 use super::making::{self, BEHAVIOR, Choice, Classes, Race, STRENGTH, Scores};
-use super::outside::{Account, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Room};
+use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside, Room};
+use super::password::{Hash, Password, Salt};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
 use super::{Busy, Id, Newcomers, Pager, Reader, Sent, Sessions, Site, Stage};
 use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
@@ -61,8 +62,6 @@ const REQUESTS: u8 = 4;
 const TRIES: u8 = 3;
 /// The most bytes of a password, of which `crypt` looks at eight.
 const LONGEST_PASSWORD: usize = 10;
-/// How many bytes of a hash are compared, so eight of what the password gives.
-const COMPARED: usize = 10;
 /// The most bytes of a description, with the ends of its lines.
 const LONGEST_DESCRIPTION: usize = 240;
 
@@ -149,7 +148,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
                 None => Stage::NewPassword(name),
                 Some(hash) => Stage::Retype(Named { name, hash }),
             }),
-            Stage::Retype(who) => Some(if self.matches(line, &who.hash) {
+            Stage::Retype(who) => Some(if who.hash.is_of(|salt| self.outside.crypt(line, salt)) {
                 self.answer.echo.extend(ECHO_ON);
                 self.roll(who, 0)
             } else {
@@ -218,7 +217,9 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
                 self.answer.say(texts::UNREADABLE);
                 Some(Stage::Refused(None))
             }
-            Load::Found(account) if !self.sessions.door.passwords && account.hash.is_some() => {
+            Load::Found(account)
+                if !self.sessions.door.passwords && account.password != Password::Missing =>
+            {
                 if in_use {
                     self.close_others(&account.name);
                 }
@@ -264,11 +265,11 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             return None;
         }
         let account = self.read_again(account)?;
-        let Some(hash) = &account.hash else {
+        if account.password == Password::Missing {
             self.answer.say(texts::NO_PASSWORD);
             return Some(Stage::Password { account, wrong });
-        };
-        if self.matches(line, &hash.clone()) {
+        }
+        if account.password.is(|salt| self.outside.crypt(line, salt)) {
             return self.let_in(account);
         }
         let wrong = wrong + 1;
@@ -294,11 +295,11 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
                 return None;
             }
         };
-        let Some(hash) = account.hash.clone() else {
+        if account.password == Password::Missing {
             self.answer.say(texts::NO_PASSWORD);
             return None;
-        };
-        if !self.matches(line, &hash) {
+        }
+        if !account.password.is(|salt| self.outside.crypt(line, salt)) {
             return None;
         }
         self.close_others(&account.name);
@@ -326,7 +327,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
     /// changed it since the name was typed, and only what is in it now counts.
     fn read_again(&mut self, account: Account) -> Option<Account> {
         // One without a password is not read again.
-        if account.hash.is_none() {
+        if account.password == Password::Missing {
             return Some(account);
         }
         match self.outside.load(&account.name) {
@@ -409,12 +410,12 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             self.answer.say("Illegal password.\n\rPassword: ");
             return None;
         }
-        self.answer.say("Please retype password: ");
-        // The first two letters of the name. A name of one letter has it twice: one alone is no
-        // salt (compat/0103).
-        let letters = name.as_bytes();
-        let salt: Vec<u8> = letters.iter().cycle().take(2).copied().collect();
-        Some(Hash(self.outside.crypt(line, &salt)))
+        let hash = self.outside.crypt(line, Salt::of(name));
+        self.answer.say(match hash {
+            Some(_) => "Please retype password: ",
+            None => "Illegal password.\n\rPassword: ",
+        });
+        hash
     }
 
     fn no_match(&mut self) {
@@ -739,7 +740,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
     }
 
     fn change_password(&mut self, mut account: Account, hash: Hash, line: &[u8]) -> Stage {
-        if !self.matches(line, &hash) {
+        if !hash.is_of(|salt| self.outside.crypt(line, salt)) {
             self.no_match();
             return Stage::ChangePassword(account);
         }
@@ -751,7 +752,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             "\n\rYour password could not be changed.\n\r"
         });
         self.answer.say(MENU);
-        account.hash = Some(hash);
+        account.password = Password::Hash(hash);
         Stage::Menu(account)
     }
 
@@ -782,12 +783,6 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         self.answer.say(MENU);
         account.description = Some(text);
         Stage::Menu(account)
-    }
-
-    fn matches(&mut self, typed: &[u8], hash: &Hash) -> bool {
-        let given = self.outside.crypt(typed, &hash.0);
-        let compared = |hash: &[u8]| hash[..hash.len().min(COMPARED)].to_vec();
-        compared(&given) == compared(&hash.0)
     }
 }
 

@@ -49,6 +49,10 @@ pub struct Body {
     pub room: i64,
     /// The room that it was pulled from into the void.
     pub pulled_from: Option<i64>,
+    pub home: i64,
+    /// The highest of all classes.
+    pub level: i32,
+    pub trust: i32,
     /// The client that controls it.
     pub by: Option<u32>,
     pub title: Vec<u8>,
@@ -92,6 +96,17 @@ pub fn unhex(hex: &str) -> Vec<u8> {
     let digits = hex.as_bytes().chunks(2);
     let byte = |pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
     digits.map(byte).collect()
+}
+
+/// A client that speaks GMCP does not show this: IAC SB GMCP to IAC SE, which the server writes
+/// whole.
+fn without_gmcp(got: &[u8]) -> Vec<u8> {
+    let mut rest: Vec<u8> = Vec::new();
+    for part in got.split(|byte| *byte == 0xf0) {
+        let from = part.windows(3).position(|w| w == b"\xff\xfa\xc9");
+        rest.extend(&part[..from.unwrap_or(part.len())]);
+    }
+    rest
 }
 
 impl Game {
@@ -182,16 +197,31 @@ impl Game {
                     assert_eq!(got[..offer], OFFER[OFFER.len() - *missing..][..offer]);
                     *missing -= offer;
                     got.drain(..offer);
+                    let got = without_gmcp(&got);
                     let state = match state {
                         "closed" => None,
                         state => Some(state.parse().unwrap()),
                     };
                     seen.clients.insert(number, Client { state, got });
                 }
-                ["body", name, room, from, by, flags, title] => seen.bodies.push(Body {
+                [
+                    "body",
+                    name,
+                    room,
+                    from,
+                    home,
+                    level,
+                    trust,
+                    by,
+                    flags,
+                    title,
+                ] => seen.bodies.push(Body {
                     name: name.to_owned(),
                     room: room.parse().unwrap(),
                     pulled_from: Some(from.parse().unwrap()).filter(|room| *room != -1),
+                    home: home.parse().unwrap(),
+                    level: level.parse().unwrap(),
+                    trust: trust.parse().unwrap(),
                     title: unhex(title),
                     by: Some(by.parse().unwrap()).filter(|by| *by != 0),
                     flags: flags.parse().unwrap(),
@@ -272,6 +302,12 @@ impl Game {
         parts
             .map(|(what, value)| (what.to_owned(), value.to_owned()))
             .collect()
+    }
+
+    /// What the C library makes of a password.
+    pub fn crypt(&mut self, typed: &[u8], salt: &[u8]) -> Vec<u8> {
+        let question = format!("hash {} {}", hex(typed), hex(salt));
+        self.ask(&question).remove(0).into_bytes()
     }
 
     /// What the sanitizers have said until now.
