@@ -9,7 +9,7 @@ in memory there.
 diff --git a/src/act.info.c b/src/act.info.c
 --- a/src/act.info.c
 +++ b/src/act.info.c
-@@ -3775,6 +3775,8 @@
+@@ -3757,6 +3757,8 @@
  				GET_REAL_NAME(d->character),
  				real_roomp(d->character->in_room)->name,
  				d->character->in_room);

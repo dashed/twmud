@@ -18,7 +18,7 @@ more, as "affects" did before 0185.
 diff --git a/src/act.info.c b/src/act.info.c
 --- a/src/act.info.c
 +++ b/src/act.info.c
-@@ -3426,22 +3426,30 @@
+@@ -3408,22 +3408,30 @@
  
  void do_users(struct char_data *ch, char *argument, int cmd)
  {
@@ -53,7 +53,7 @@ diff --git a/src/act.info.c b/src/act.info.c
      info = infos;
  
      EACH_DESCRIPTOR(d_iter, d)
-@@ -3479,7 +3487,7 @@
+@@ -3461,7 +3469,7 @@
  
      info->name = NULL;
  
@@ -62,7 +62,7 @@ diff --git a/src/act.info.c b/src/act.info.c
      {
        char *state;
        switch(info->state)
-@@ -3522,13 +3530,14 @@
+@@ -3504,13 +3512,14 @@
  
  	default: state="UPDATE"; break;
  	}

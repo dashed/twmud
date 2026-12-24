@@ -537,7 +537,7 @@ diff --git a/src/fight.h b/src/fight.h
 diff --git a/src/modify.c b/src/modify.c
 --- a/src/modify.c
 +++ b/src/modify.c
-@@ -1265,6 +1265,25 @@
+@@ -1268,6 +1268,25 @@
  
  }
  

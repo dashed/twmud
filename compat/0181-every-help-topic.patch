@@ -1,0 +1,207 @@
+Show the help on every topic, and nothing behind the last.
+
+The number that is kept of the topics is that of the last one, and most of
+the code took it for how many there are. "helptopics" left out the last,
+"zreset". When nothing begins with what somebody asks for, or when the last
+topic does, as with "help z", the server went on to compare what stands
+behind the list, which was never set, or is not even its memory.
+
+Ten words are in the file twice: exp, hold, identify, levels, list, pick,
+prompt, purge, reimb and shout. Only one of the two texts was shown, and
+where the search happened to land decided which. "help exp" told players
+how gods give experience, and not how they earn it. Both are shown now, in
+the order of the file, with the empty lines that the file has at the end
+of each.
+
+The end of the file made a topic "#" of its own, which "helptopics" showed
+and "help #" had to refuse. There is none now. A last topic without its "#"
+ends with the file: before, the server read on for ever.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -2645,7 +2645,7 @@
+   append_to_string_block(&sb,
+ 		 "The following help topics are available to you:\n\r\n\r");
+ 
+-  for (i = 0; i<top_of_helpt; i++)
++  for (i = 0; i<=top_of_helpt; i++)
+   {
+     sprintf(buf, "%-25s%s", help_index[i].keyword,
+ 	    (i%3) == 2 ? "\n\r" : "");
+@@ -2660,19 +2660,19 @@
+   destroy_string_block(&sb);
+ }
+ 
+-void print_topic(struct char_data *ch, int seek_point)
++/* All from FIRST to LAST, since more than one can be about the same word. */
++void print_topics(struct char_data *ch, int first, int last)
+ {
+   char buf[MAX_STRING_LENGTH];
+   struct string_block sb;
+ 
+   init_string_block(&sb);
+-  fseek(help_fl, help_index[seek_point].pos,0);
+-  for (;;)  {
+-    fgets(buf, 80, help_fl);
+-    if ( *buf == '#' )
+-      break;
+-    append_to_string_block(&sb, buf);
+-    append_to_string_block(&sb, "\r");
++  for (; first <= last; first++)  {
++    fseek(help_fl, help_index[first].pos,0);
++    while (fgets(buf, 80, help_fl) && *buf != '#')  {
++      append_to_string_block(&sb, buf);
++      append_to_string_block(&sb, "\r");
++    }
+   }
+   page_string_block(&sb,ch);
+   destroy_string_block(&sb);
+@@ -2681,7 +2681,7 @@
+ 
+ void do_help(struct char_data *ch, char *argument, int cmd)
+ {
+-  int one_word, chk, bot, top, mid, minlen;
++  int first, last, i, minlen;
+ 
+   if (!ch->desc)
+     return;
+@@ -2692,8 +2692,6 @@
+     return;
+   }
+ 
+-  one_word = 0;
+-
+   if (*argument)
+   {
+     if (!help_index)
+@@ -2701,54 +2699,38 @@
+       send_to_char("No help available.\n\r", ch);
+       return;
+     }
+-    bot = 0;
+-    top = top_of_helpt;
++    /* those that begin with it, and of these the ones that are the same */
++    minlen = strlen(argument);
++    for (first = 0; first <= top_of_helpt; first++)
++      if (!strn_cmp(argument, help_index[first].keyword, minlen))
++	break;
++    for (last = first; last < top_of_helpt; last++)
++      if (strn_cmp(argument, help_index[last + 1].keyword, minlen))
++	break;
++    if (first <= top_of_helpt && !str_cmp(argument, help_index[first].keyword))
++      while (str_cmp(argument, help_index[last].keyword))
++	last--;
+ 
+-    for (;;)
++    if (first > top_of_helpt)
++    {
++      file_log(argument, HELP_LOG);
++      send_to_char("\r\nNo help on that topic.\r\n", ch);
++    }
++    else if (!str_cmp(help_index[first].keyword, help_index[last].keyword))
++      print_topics(ch, first, last);
++    else
+     {
+-      mid = (bot + top) / 2;
+-      minlen = strlen(argument);
++      struct string_block sb;
+ 
+-      if (!(chk = str_cmp(argument, help_index[mid].keyword)))
+-      {
+-        print_topic(ch, mid);
+-        return;
+-      }
+-      else if (bot >= top)
++      init_string_block(&sb);
++      append_to_string_block(&sb, "\r\nThe help topics matching that string are:\r\n");
++      for (i = first; i <= last; i++)
+       {
+-	struct string_block sb;
+-
+-	init_string_block(&sb);
+-        append_to_string_block(&sb, "\r\nThe help topics matching that string are:\r\n");
+-	for ( ; (mid >= 0) && !(strn_cmp(argument, help_index[mid].keyword, minlen)); --mid);
+-	mid++;
+-	for ( ; !(strn_cmp(argument, help_index[mid].keyword, minlen)); mid++)  {
+-	  append_to_string_block(&sb, help_index[mid].keyword);
+-	  append_to_string_block(&sb, "\r\n");
+-	  ++one_word;
+-	}
+-	switch(one_word)  {
+-	  case 1:
+-	    destroy_string_block(&sb);
+-            print_topic(ch, --mid);
+-	    return;
+-	    break;
+-          case 0:
+-	    file_log(argument, HELP_LOG);
+-	    send_to_char("\r\nNo help on that topic.\r\n", ch);
+-	    destroy_string_block(&sb);
+-	    return;
+-  	    break;
+-          default:
+-	    page_string_block(&sb, ch);
+-	    destroy_string_block(&sb);
+-	    return;
+-	}
++	append_to_string_block(&sb, help_index[i].keyword);
++	append_to_string_block(&sb, "\r\n");
+       }
+-      else if (chk > 0)
+-	bot = ++mid;
+-      else
+-	top = --mid;
++      page_string_block(&sb, ch);
++      destroy_string_block(&sb);
+     }
+     return;
+   }
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -1121,8 +1121,11 @@
+ 
+ int help_compare(const void* a, const void* b)
+ {
+-    return strcmp(((struct help_index_element*) a)->keyword,
+-		  ((struct help_index_element*) b)->keyword);
++    struct help_index_element *one = (struct help_index_element*) a;
++    struct help_index_element *other = (struct help_index_element*) b;
++    int order = strcmp(one->keyword, other->keyword);
++    /* the same word: in the order of the file */
++    return order ? order : one->pos < other->pos ? -1 : one->pos > other->pos;
+ }
+ 
+ // Not finished version of NEWHELP
+@@ -1216,7 +1219,9 @@
+   for (;;)
+     {
+ 	pos = ftell(help_fl);
+-	fgets(buf, 81, help_fl);
++	/* nothing comes after the last '#' */
++	if (!fgets(buf, 81, help_fl))
++	    break;
+ 	*(buf + strlen(buf) - 1) = '\0';
+ 	scan = buf;
+ 	for (;;)
+@@ -1247,9 +1252,7 @@
+ 	    nr++;
+ 	}
+ 	/* skip the text */
+-	do
+-	    fgets(buf, 81, help_fl);
+-	while (*buf != '#');
++	while (fgets(buf, 81, help_fl) && *buf != '#');
+ 	
+ 	if ((*(buf + 1) == '~') || feof(help_fl))
+ 	    break;
+@@ -1277,7 +1280,7 @@
+ 	if(help_index[j][i].keyword)
+ 	    FREE(help_index[j][i].keyword);
+ #else
+-    for(i=0; i < top_of_helpt ; ++i)
++    for(i=0; i <= top_of_helpt ; ++i)
+       if(help_index[i].keyword)
+ 	FREE(help_index[i].keyword);
+ #endif

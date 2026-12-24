@@ -24,7 +24,7 @@ functions in comm.c, db.mobile.c, guilds.c and utility.c.
 diff --git a/src/act.info.c b/src/act.info.c
 --- a/src/act.info.c
 +++ b/src/act.info.c
-@@ -4542,8 +4542,10 @@
+@@ -4524,8 +4524,10 @@
  
  void show_affect(struct char_data *ch, struct char_data *to)
  {
@@ -37,7 +37,7 @@ diff --git a/src/act.info.c b/src/act.info.c
    struct affected_type *aff;
    int type;
  
-@@ -4568,7 +4570,8 @@
+@@ -4550,7 +4552,8 @@
      {
        if(aff->type != type)
        {
@@ -47,7 +47,7 @@ diff --git a/src/act.info.c b/src/act.info.c
            sprintf(buf, "Skill : '%s'\n\r", spell_name(aff->type));
          else
            sprintf(buf, "Spell : '%s'\n\r", spell_name(aff->type));
-@@ -4578,7 +4581,7 @@
+@@ -4560,7 +4563,7 @@
      }
    }
    else

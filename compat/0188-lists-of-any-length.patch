@@ -98,7 +98,7 @@ diff --git a/src/act.info.c b/src/act.info.c
  }
  
  
-@@ -2848,44 +2846,40 @@
+@@ -2830,44 +2828,40 @@
  
  void who_list_print(struct char_data *ch) {
    struct who_list_node *ptr;
@@ -152,7 +152,7 @@ diff --git a/src/act.info.c b/src/act.info.c
  }
  
  void who_list_delete(void)
-@@ -2894,7 +2888,7 @@
+@@ -2876,7 +2870,7 @@
  
    for (ptr = head;ptr;ptr=nextone) {
      nextone = ptr->nextptr;
@@ -161,7 +161,7 @@ diff --git a/src/act.info.c b/src/act.info.c
      delete(ptr);
    }
    head = NULL;
-@@ -2904,7 +2898,7 @@
+@@ -2886,7 +2880,7 @@
  void do_who(struct char_data *ch, char *argument, int cmd)
  {
      char buf[MAX_STRING_LENGTH], line1[MAX_INPUT_LENGTH];
@@ -170,7 +170,7 @@ diff --git a/src/act.info.c b/src/act.info.c
      int count, gods, idle, mort, levels, title, hits, trust;
      int stats, dead, classes, zone, lcount, listed, live;
      int rname, flags, wanted;
-@@ -3096,7 +3090,7 @@
+@@ -3078,7 +3072,7 @@
      else
  	zone = -1;
  
@@ -179,7 +179,7 @@ diff --git a/src/act.info.c b/src/act.info.c
  
  	who_list_init();
  
-@@ -3105,7 +3099,7 @@
+@@ -3087,7 +3081,7 @@
  		     "------------------------------------\n\r");
  		who_list_add(666,buf);
      } else
@@ -188,7 +188,7 @@ diff --git a/src/act.info.c b/src/act.info.c
  
      EACH_CHARACTER(iter, person) {
  
-@@ -3238,20 +3232,20 @@
+@@ -3220,20 +3214,20 @@
  
  	    if (IS_GOD(ch))
  		if (person->invis_level > 0)
@@ -213,7 +213,7 @@ diff --git a/src/act.info.c b/src/act.info.c
  				ANSI_BRIGHT_BLUE, ANSI_NORMAL);
  		}
  		else
-@@ -3268,7 +3262,7 @@
+@@ -3250,7 +3244,7 @@
  	    if(IS_AFK(player))
  		strcat(buf, " (AFK)");
              if(IS_GOD(ch) && IS_SET(person->specials.flags,PLR_SHOW_DAM))
@@ -222,7 +222,7 @@ diff --git a/src/act.info.c b/src/act.info.c
  	    if(IS_WRITING(player))
  		strcat(buf, " (WRITING)");
  	    strcat(buf, "\n\r");
-@@ -3357,11 +3351,11 @@
+@@ -3339,11 +3333,11 @@
  		if(IS_SET(player->specials.flags, PLR_LOGALL))
  		    strcat(buf,"(LOG) ");
  	    if(trust)
@@ -236,7 +236,7 @@ diff --git a/src/act.info.c b/src/act.info.c
  	    }
  	}
      }
-@@ -3390,10 +3384,10 @@
+@@ -3372,10 +3366,10 @@
  		who_list_print(ch);
  		who_list_delete();
  	} else {
