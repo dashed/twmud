@@ -17,10 +17,11 @@ pub mod save;
 pub mod session;
 pub mod sight;
 pub mod skills;
-pub mod slot;
 pub mod socials;
 pub mod sounds;
 pub mod spells;
 pub mod telling;
 pub mod world;
 pub mod zones;
+
+pub use savefile::slot;

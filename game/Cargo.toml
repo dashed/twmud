@@ -12,6 +12,7 @@ test = false
 
 [dependencies]
 rules = { path = "../rules" }
+savefile = { path = "../savefile" }
 
 # The proofs, which only Kani compiles: see conformance/prove.sh.
 [lints.rust]

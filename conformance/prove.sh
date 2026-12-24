@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
 
-for crate in rules game; do
+for crate in rules savefile game; do
   code=0
   cargo kani -p "$crate" --output-format terse > "$out" 2>&1 || code=$?
   if [ "$code" != 0 ]; then

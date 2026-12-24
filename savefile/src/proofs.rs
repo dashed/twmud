@@ -4,8 +4,8 @@
 use super::items::slot;
 use super::pass::length_byte;
 use super::read::end_of;
+use super::slot::Slot;
 use super::text::{LongText, fitting};
-use crate::slot::Slot;
 
 /// Something is read only from within the file, and always if it is all there. The numbers are as
 /// long as a computer can have them, so none of them goes round.

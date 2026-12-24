@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use super::note::Change;
 use super::pass::{Part, Pass};
 use super::record::{Item, Place};
-use crate::slot::Slot;
+use super::slot::Slot;
 
 /// Which item of a save: they are counted from 0, in the order of the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

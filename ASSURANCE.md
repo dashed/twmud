@@ -29,7 +29,7 @@ parts. `capability` is the name in `evidence.tsv`.
 
 | | Guarantee | Owner in Rust | capability | C++ now | Rust now | Rust goal | Order |
 |---|---|---|---|---|---|---|---|
-| A1 | A character that is saved comes back as they were | `game::save` | `saves` | L3 | L3 part | L5 | 2 |
+| A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L3 part | L5 | 2 |
 | A2 | A save is never lost or half written, whenever the machine stops | to be made | `saves` | L3 | - | L5 | 5 |
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
@@ -125,8 +125,10 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A1 A character that is saved comes back as they were
 
-- **Ways around it:** none known in `game::save`: reader and writer go through the file by one
-  description, and only a `Writable` has bytes for a file: a save that was read exactly, or whose
+- **Ways around it:** none known: the crate `savefile` has the format, and its reader and writer go
+  through the file by one description. Clippy refuses both of them outside of `game::save`: that is a
+  lint and not the compiler, so somebody can get round it, but only with an `allow` that one sees. In
+  `game::save` only a `Writable` has bytes for a file: a save that was read exactly, or whose
   losses somebody accepted, with the notes in hand, or that `game::player` made of somebody in the
   world. `player::enter` takes the save away, so nobody has an old one while they play, and the name
   of the file stays with the player, whatever is written into the name that others see. What the

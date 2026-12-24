@@ -6,34 +6,12 @@ use super::note::{At, Change, Damage, Note, Problem, Section};
 use super::pass::{Part, Pass};
 use super::{Header, LONGEST, MAGIC, Save, VERSION, write};
 
-/// A save as it was read, and what of the file is not in it.
-#[derive(Debug, PartialEq)]
-#[must_use = "the notes say what is lost if this save is written again"]
-pub struct Reading {
-    pub(super) save: Save,
-    pub(super) notes: Vec<Note>,
-}
-
-impl Reading {
-    pub fn save(&self) -> &Save {
-        &self.save
-    }
-
-    /// In the order in which they were found.
-    pub fn notes(&self) -> &[Note] {
-        &self.notes
-    }
-
-    /// Whether writing the save again gives the same file, byte for byte.
-    pub fn is_exact(&self) -> bool {
-        self.notes.is_empty()
-    }
-}
-
-/// Reads what `read_player` in db.player.c reads, all of it.
+/// Reads what `read_player` in db.player.c reads, all of it, and says what of the file is not in the
+/// save, in the order in which that was found. If that is nothing, [`write`] gives the same file
+/// again, byte for byte.
 ///
 /// Whatever the file is, this takes memory and time in proportion to its length.
-pub fn read(file: &[u8]) -> Result<Reading, Damage> {
+pub fn read(file: &[u8]) -> Result<(Save, Vec<Note>), Damage> {
     let mut from = Reader::new(file);
     if file.len() > LONGEST {
         return Err(from.damage(Problem::TooLong));
@@ -93,7 +71,7 @@ pub fn read(file: &[u8]) -> Result<Reading, Damage> {
             notes.push(Note { at, change });
         }
     }
-    Ok(Reading { save, notes })
+    Ok((save, notes))
 }
 
 struct Reader<'a> {

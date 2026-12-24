@@ -20,4 +20,4 @@ if (cd "$dir" && rustdoc --test other.rs) > "$dir/log" 2>&1 ||
   exit 1
 fi
 
-cargo test --doc -p game -p rules --locked --no-fail-fast 2>&1
+cargo test --doc -p game -p rules -p savefile --locked --no-fail-fast 2>&1
