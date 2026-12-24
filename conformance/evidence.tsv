@@ -832,6 +832,7 @@ telling	refused	doc-tests of game	telling::Phrase - compile fail #1	ok	any
 telling	refused	doc-tests of game	telling::Phrase - compile fail #2	ok	any
 telling	refused	doc-tests of game	world::template::deed::WithCodes - compile fail #1	ok	any
 telling	live	suite	world::deeds::the_shipped_deeds_are_the_servers	ok	any
+telling	live	suite	world::deeds::no_damaged_file_ends_a_running_server	ok	any
 telling	live	suite	world::deeds::small_files_of_deeds_are_the_servers	ok	any
 socials	live	suite	telling::socials::every_social_is_the_servers	ok	any
 socials	live	suite	telling::socials::everybody_sees_what_the_server_shows_of_socials	ok	any

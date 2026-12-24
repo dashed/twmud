@@ -1,9 +1,15 @@
 //! What is read of socials, poses and blows: `game` must have the texts of `lib/actions`,
 //! `lib/poses` and `lib/messages` that the C++ server has.
 
+use std::fs;
+
 use conformance::compile::{Build, driver};
 use conformance::deeds::{describe, read_by_the_server};
+use conformance::land::{Character, Land, Room};
+use conformance::scratch;
+use conformance::telling::{Does, Event, Say, Scene, Server};
 use ephyra::Source;
+use game::commands::Command;
 use game::world::template::{Deeds, Note, Oddity};
 
 use super::small::{Lib, damage};
@@ -134,4 +140,125 @@ fn small_files_of_deeds_are_the_servers() {
         let kept = |note: &Note| matches!(note.oddity, Oddity::PositionOfTheLast(_));
         cover(ours.notes.iter().any(kept), "no position of its own");
     });
+}
+
+/// A god loads each of the files while the game runs. Of a damaged one the server takes nothing, says
+/// why, and goes on with the old texts. In `game` that is so by itself: there are texts or an error.
+#[test]
+fn no_damaged_file_ends_a_running_server() {
+    let lib = scratch("deeds");
+    let read = |name: &str| fs::read(shipped().join(name)).unwrap();
+    let names = ["actions", "poses", "messages"];
+    for name in names {
+        fs::write(lib.join(name), read(name)).unwrap();
+    }
+    let mut server = Server::new(&driver("telling", Build::Normal));
+    server.read_deeds(&lib);
+    let god = Character {
+        room: Some(0),
+        words: "nobody".into(),
+        name: "Alia".into(),
+        level: 40,
+        position: 8,
+        trust: 10,
+        ..Character::default()
+    };
+    server.lay_out(&Scene {
+        connections: vec![Some(0)],
+        land: Land {
+            rooms: vec![Room::default()],
+            characters: vec![god],
+            ..Land::default()
+        },
+        ..Scene::default()
+    });
+    let mut types = |command: &str, argument: &str| -> String {
+        let named = |is: &Command| is.name() == command;
+        let does = Does {
+            who: 0,
+            command: Command::all().find(named).expect("a command"),
+            argument: argument.into(),
+        };
+        let events = server.say(&Say::Do(does)).into_iter();
+        let texts = events.filter_map(|event| match event {
+            Event::Read(_, text) => Some(String::from_utf8_lossy(text.as_bytes()).into_owned()),
+            _ => None,
+        });
+        texts.collect()
+    };
+
+    let smile = types("smile", "");
+    assert!(smile.contains("smile"), "{smile}");
+    for (name, word) in [
+        ("actions", "actions"),
+        ("poses", "poses"),
+        ("messages", "message"),
+    ] {
+        let whole = read(name);
+        let half = whole[..whole.len() / 2].to_vec();
+        // As many as the server has room for, and one more.
+        let filled = |more: usize| {
+            let filled = match name {
+                "poses" => "1\n".to_string() + &"text\n".repeat(8),
+                "messages" => "M\n1\n".to_string() + &"text~\n".repeat(12),
+                _ => return whole.clone(),
+            };
+            let (most, end) = if name == "poses" {
+                (59, "-1\n")
+            } else {
+                (60, "$\n")
+            };
+            (filled.repeat(most + more) + end).into_bytes()
+        };
+        let damages = [
+            Some(half),
+            Some(Vec::new()),
+            Some(b"x\n".to_vec()),
+            Some(filled(0)),
+            Some(filled(1)),
+            None,
+        ];
+        for damage in damages {
+            match &damage {
+                Some(bytes) => fs::write(lib.join(name), bytes).unwrap(),
+                None => fs::remove_file(lib.join(name)).unwrap(),
+            }
+            let mut files = files(&Lib(Vec::new()));
+            for name in names {
+                if let Ok(bytes) = fs::read(lib.join(name)) {
+                    files.insert(name, bytes);
+                }
+            }
+            let answer = types("load", &format!(" file {word}"));
+            let is_refused =
+                answer.contains("was not loaded") && answer.contains("The old texts stay");
+            assert_eq!(is_refused, Deeds::load(&files).is_err(), "{name}: {answer}");
+            assert_eq!(types("smile", ""), smile);
+            fs::write(lib.join(name), &whole).unwrap();
+        }
+        assert!(types("load", &format!(" file {word}")).contains("re-loaded"));
+    }
+
+    // The topics of the help stay, too, when their file is gone.
+    let topics = lib.join("help_table");
+    let load = " file helptable";
+    fs::write(&topics, "sword\nA sword is sharp.\n#~\n").unwrap();
+    assert!(types("load", load).contains("Reloaded"));
+    fs::remove_file(&topics).unwrap();
+    for _ in 0..2 {
+        assert!(types("load", load).contains("The old texts stay"));
+        assert!(types("help", " sword").contains("A sword is sharp."));
+    }
+    fs::write(&topics, "sword\nA sword is long.\n#~\n").unwrap();
+    assert!(types("load", load).contains("Reloaded"));
+    assert!(types("help", " sword").contains("A sword is long."));
+
+    // A good file counts at once, and as often as it is loaded.
+    for text in ["You beam", "You grin a little", "You show your teeth"] {
+        let old = String::from_utf8_lossy(&read("actions")).replace(smile.trim_end(), text);
+        fs::write(lib.join("actions"), old).unwrap();
+        types("load", " file actions");
+        assert!(types("smile", "").starts_with(text));
+    }
+    fs::remove_dir_all(lib).unwrap();
 }
