@@ -65,7 +65,7 @@ pub use money::Money;
 ///     Character::new(kind, newcomer)
 /// }
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Character {
     kind: Kind,
     about: About,
@@ -78,7 +78,7 @@ pub struct Character {
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
 /// save.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Newcomer {
     pub about: About,
     pub traits: Traits,

@@ -4,8 +4,8 @@
 
 use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
-use crate::effects::cuts::Dispelled;
-use crate::effects::lasting::{Effect, Joining};
+use crate::effects::cuts::{self, Dispelled};
+use crate::effects::lasting::{Caster, Effect, Joining, Over};
 use crate::effects::numbers::Numbers;
 use crate::effects::worn::worn;
 use crate::effects::{Besides, EffectId, Effects};
@@ -28,7 +28,7 @@ use crate::slot::Slot;
 ///     causes.effects().end(id);
 /// }
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Causes {
     own: Numbers,
     own_flags: Flags,
@@ -70,11 +70,14 @@ pub struct EffectsMut<'a> {
 impl World {
     /// All that the worn items change, each where it is worn.
     pub fn worn_changes(&self, character: CharacterId) -> Vec<Change> {
-        let items = Slot::ALL.into_iter().filter_map(|slot| {
-            let item = self.item(self.worn(character, slot)?)?;
-            Some(worn(item, slot.number()))
-        });
-        items.flatten().collect()
+        let mut changes = Vec::new();
+        for slot in Slot::ALL {
+            let item = self.worn(character, slot).and_then(|item| self.item(item));
+            if let Some(item) = item {
+                changes.append(&mut worn(item, slot.number()));
+            }
+        }
+        changes
     }
 
     /// The flags that somebody has now. None if they are gone.
@@ -90,12 +93,8 @@ impl World {
     /// The numbers that count for somebody now. None if they are gone.
     pub fn numbers_of(&self, character: CharacterId) -> Option<Numbers> {
         let causes = self.character(character)?.causes();
-        let changes = causes.effects.changes();
-        Some(
-            causes
-                .own
-                .changed(changes.chain(self.worn_changes(character))),
-        )
+        let changes = causes.effects.changes(&self.worn_changes(character));
+        Some(causes.own.changed(&changes))
     }
 
     /// To change what somebody is under. None if they are gone.
@@ -111,7 +110,7 @@ impl World {
             return;
         };
         if let (Some(item), Some(who)) = (self.things.get(item), self.characters.get_mut(who)) {
-            who.causes.effects.put_on(worn(item, slot.number()));
+            who.causes.effects.put_on(&worn(item, slot.number()));
         }
     }
 
@@ -152,8 +151,14 @@ impl EffectsMut<'_> {
         self.causes.effects.end_all();
     }
 
-    pub(in super::super) fn passed(&mut self, id: EffectId, now: Effect) {
-        self.causes.effects.passed(id, now);
+    /// See [`World::effect_is_due`], which knows who cast it.
+    pub(in super::super) fn passes(
+        &mut self,
+        id: EffectId,
+        caster: Option<Caster>,
+        saves: bool,
+    ) -> Option<Over<CharacterId>> {
+        self.causes.effects.passes(id, caster, saves)
     }
 
     pub fn slap(&mut self) {
@@ -174,27 +179,27 @@ impl EffectsMut<'_> {
     }
 
     pub fn appear(&mut self) {
-        self.causes.effects.appear();
+        cuts::appear(&mut self.causes.effects);
     }
 
     pub fn show_themselves(&mut self) -> Vec<&'static str> {
-        self.with(Effects::show_themselves)
+        self.with(cuts::show_themselves)
     }
 
     pub fn wake_up(&mut self) {
-        self.with(Effects::wake_up);
+        self.with(cuts::wake_up);
     }
 
     pub fn calm_down(&mut self) -> bool {
-        self.with(Effects::calm_down)
+        self.with(cuts::calm_down)
     }
 
     pub fn reveal(&mut self) -> bool {
-        self.with(Effects::reveal)
+        self.with(cuts::reveal)
     }
 
     pub fn dispel(&mut self, resists: impl FnMut(&Effects) -> bool) -> Dispelled {
-        self.with(|effects, besides| effects.dispel(besides, resists))
+        self.with(|effects, besides| cuts::dispel(effects, besides, resists))
     }
 
     fn with<T>(&mut self, change: impl FnOnce(&mut Effects, Besides) -> T) -> T {

@@ -6,13 +6,13 @@
 //! answer as the C++ function that it names does, which the tests in `conformance/` check by
 //! calling both, and by playing on both servers.
 //!
-//! A **core** owns something that must never be wrong: [`table`], [`handles`] and [`within`]. Its
-//! fields are private, so nothing goes around it. `game` gives it types and whatever is
-//! convenient, and has no second copy.
+//! A **core** owns something that must never be wrong: [`table`], [`handles`], [`within`] and
+//! [`effects`]. Its fields are private, so nothing goes around it. `game` gives it types and whatever
+//! is convenient, and has no second copy.
 //!
 //! What is here is proved for every input: with Kani where it is about a few numbers, and in Lean
-//! where there is no largest size (`proofs/`). So it is plain Rust, which the tools can read: no
-//! closures, no iterators, no unsafe code.
+//! where there is no largest size (`proofs/`), which is still to come for [`effects`]. So it is
+//! plain Rust, which the tools can read: no closures, no iterators, no unsafe code.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -21,6 +21,8 @@
 
 extern crate alloc;
 
+pub mod effects;
+pub mod flags;
 pub mod handles;
 pub mod life;
 pub mod position;

@@ -25,6 +25,4637 @@ noncomputable section
 
 namespace rules
 
+/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for (U, T)}]
+; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3124:0-3124:46
+    Name pattern: [core::fmt::Debug<(@U, @T)>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<(@U, @T)>"]
+def Pair.Insts.CoreFmtDebug {U : Type _} {T : Type _} (DebugInst :
+  core.fmt.Debug U) (DebugInst1 : core.fmt.Debug T) : core.fmt.Debug (U × T)
+  := {
+  fmt := Pair.Insts.CoreFmtDebug.fmt DebugInst DebugInst1
+}
+
+/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
+
+    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
+@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
+def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
+  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
+}
+
+/-- [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Flags}::clone]:
+
+    Visibility: public -/
+def effects.change.Flags.Insts.CoreCloneClone.clone
+  (self : effects.change.Flags) : Result effects.change.Flags := do
+  ok self
+
+/-- Trait implementation: [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Flags}]
+ -/
+@[reducible]
+def effects.change.Flags.Insts.CoreCloneClone : core.clone.Clone
+  effects.change.Flags := {
+  clone := effects.change.Flags.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::change::{impl core::marker::Copy for rules::effects::change::Flags}]
+ -/
+@[reducible]
+def effects.change.Flags.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.change.Flags := {
+  cloneInst := effects.change.Flags.Insts.CoreCloneClone
+}
+
+/-- [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}::fmt]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.Insts.CoreFmtDebug.fmt
+  (self : flags.Immunities) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Immunities") dyn
+
+/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.Immunities.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunities := {
+  fmt := flags.Immunities.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::flags::{impl core::fmt::Debug for rules::flags::Immunity}::fmt]:
+
+    Visibility: public -/
+def flags.Immunity.Insts.CoreFmtDebug.fmt
+  (self : flags.Immunity) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ flags.Immunities.Insts.CoreFmtDebug self.resistant
+  let dyn1 := Dyn.mk _ flags.Immunities.Insts.CoreFmtDebug self.immune
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared flags.Immunities.Insts.CoreFmtDebug)
+      self.susceptible
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Immunity resistant immune susceptible") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunity := {
+  fmt := flags.Immunity.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::flags::{impl core::fmt::Debug for rules::flags::MoreAffectFlags}::fmt]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.Insts.CoreFmtDebug.fmt
+  (self : flags.MoreAffectFlags) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "MoreAffectFlags") dyn
+
+/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::MoreAffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.MoreAffectFlags.Insts.CoreFmtDebug : core.fmt.Debug
+  flags.MoreAffectFlags := {
+  fmt := flags.MoreAffectFlags.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::flags::{impl core::fmt::Debug for rules::flags::AffectFlags}::fmt]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.Insts.CoreFmtDebug.fmt
+  (self : flags.AffectFlags) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "AffectFlags") dyn
+
+/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::AffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.AffectFlags.Insts.CoreFmtDebug : core.fmt.Debug flags.AffectFlags
+  := {
+  fmt := flags.AffectFlags.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::change::{impl core::fmt::Debug for rules::effects::change::Flags}::fmt]:
+
+    Visibility: public -/
+def effects.change.Flags.Insts.CoreFmtDebug.fmt
+  (self : effects.change.Flags) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ flags.AffectFlags.Insts.CoreFmtDebug self.affected
+  let dyn1 := Dyn.mk _ flags.MoreAffectFlags.Insts.CoreFmtDebug self.more
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared flags.Immunity.Insts.CoreFmtDebug)
+      self.immunity
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Flags affected more immunity") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::effects::change::{impl core::fmt::Debug for rules::effects::change::Flags}]
+ -/
+@[reducible]
+def effects.change.Flags.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.change.Flags := {
+  fmt := effects.change.Flags.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::flags::{impl core::default::Default for rules::flags::Immunities}::default]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.Insts.CoreDefaultDefault.default
+  : Result flags.Immunities := do
+  ok (core.default.DefaultU32.default)
+
+/-- [rules::flags::{impl core::default::Default for rules::flags::Immunity}::default]:
+
+    Visibility: public -/
+def flags.Immunity.Insts.CoreDefaultDefault.default
+  : Result flags.Immunity := do
+  let i ← flags.Immunities.Insts.CoreDefaultDefault.default
+  ok { resistant := i, immune := i, susceptible := i }
+
+/-- [rules::flags::{impl core::default::Default for rules::flags::MoreAffectFlags}::default]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.Insts.CoreDefaultDefault.default
+  : Result flags.MoreAffectFlags := do
+  ok (core.default.DefaultU64.default)
+
+/-- [rules::flags::{impl core::default::Default for rules::flags::AffectFlags}::default]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.Insts.CoreDefaultDefault.default
+  : Result flags.AffectFlags := do
+  ok (core.default.DefaultU64.default)
+
+/-- [rules::effects::change::{impl core::default::Default for rules::effects::change::Flags}::default]:
+
+    Visibility: public -/
+def effects.change.Flags.Insts.CoreDefaultDefault.default
+  : Result effects.change.Flags := do
+  let af ← flags.AffectFlags.Insts.CoreDefaultDefault.default
+  let maf ← flags.MoreAffectFlags.Insts.CoreDefaultDefault.default
+  let i ← flags.Immunity.Insts.CoreDefaultDefault.default
+  ok { affected := af, more := maf, immunity := i }
+
+/-- Trait implementation: [rules::effects::change::{impl core::default::Default for rules::effects::change::Flags}]
+ -/
+@[reducible]
+def effects.change.Flags.Insts.CoreDefaultDefault : core.default.Default
+  effects.change.Flags := {
+  default := effects.change.Flags.Insts.CoreDefaultDefault.default
+}
+
+/-- [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunities> for rules::flags::Immunities}::eq]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.Insts.CoreCmpPartialEqImmunities.eq
+  (self : flags.Immunities) (other : flags.Immunities) : Result Bool := do
+  ok (self = other)
+
+/-- [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunity> for rules::flags::Immunity}::eq]:
+
+    Visibility: public -/
+def flags.Immunity.Insts.CoreCmpPartialEqImmunity.eq
+  (self : flags.Immunity) (other : flags.Immunity) : Result Bool := do
+  let b ←
+    flags.Immunities.Insts.CoreCmpPartialEqImmunities.eq self.resistant
+      other.resistant
+  if b
+  then
+    let b1 ←
+      flags.Immunities.Insts.CoreCmpPartialEqImmunities.eq self.immune
+        other.immune
+    if b1
+    then
+      flags.Immunities.Insts.CoreCmpPartialEqImmunities.eq self.susceptible
+        other.susceptible
+    else ok false
+  else ok false
+
+/-- [rules::flags::{impl core::cmp::PartialEq<rules::flags::MoreAffectFlags> for rules::flags::MoreAffectFlags}::eq]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags.eq
+  (self : flags.MoreAffectFlags) (other : flags.MoreAffectFlags) :
+  Result Bool
+  := do
+  ok (self = other)
+
+/-- [rules::flags::{impl core::cmp::PartialEq<rules::flags::AffectFlags> for rules::flags::AffectFlags}::eq]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags.eq
+  (self : flags.AffectFlags) (other : flags.AffectFlags) : Result Bool := do
+  ok (self = other)
+
+/-- [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::Flags> for rules::effects::change::Flags}::eq]:
+
+    Visibility: public -/
+def effects.change.Flags.Insts.CoreCmpPartialEqFlags.eq
+  (self : effects.change.Flags) (other : effects.change.Flags) :
+  Result Bool
+  := do
+  let b ←
+    flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags.eq self.affected
+      other.affected
+  if b
+  then
+    let b1 ←
+      flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags.eq 
+        self.more other.more
+    if b1
+    then
+      flags.Immunity.Insts.CoreCmpPartialEqImmunity.eq self.immunity
+        other.immunity
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::Flags> for rules::effects::change::Flags}]
+ -/
+@[reducible]
+def effects.change.Flags.Insts.CoreCmpPartialEqFlags : core.cmp.PartialEq
+  effects.change.Flags effects.change.Flags := {
+  eq := effects.change.Flags.Insts.CoreCmpPartialEqFlags.eq
+}
+
+/-- Trait implementation: [rules::effects::change::{impl core::marker::StructuralPartialEq for rules::effects::change::Flags}]
+ -/
+@[reducible]
+def effects.change.Flags.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.change.Flags := {
+}
+
+/-- [rules::effects::change::{impl core::cmp::Eq for rules::effects::change::Flags}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.change.Flags.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.change.Flags) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::change::{impl core::cmp::Eq for rules::effects::change::Flags}]
+ -/
+@[reducible]
+def effects.change.Flags.Insts.CoreCmpEq : core.cmp.Eq effects.change.Flags
+  := {
+  partialEqInst := effects.change.Flags.Insts.CoreCmpPartialEqFlags
+  assert_fields_are_eq :=
+    effects.change.Flags.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::NONE]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def effects.change.Flags.NONE : effects.change.Flags :=
+  {
+    affected := 0#u64,
+    more := 0#u64,
+    immunity := { resistant := 0#u32, immune := 0#u32, susceptible := 0#u32 }
+  }
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::with]:
+
+    Visibility: public -/
+def effects.change.Flags.with
+  (self : effects.change.Flags) (other : effects.change.Flags) :
+  Result effects.change.Flags
+  := do
+  let i := self.affected
+  let i1 := other.affected
+  let i2 ← lift (i ||| i1)
+  let i3 := self.more
+  let i4 := other.more
+  let i5 ← lift (i3 ||| i4)
+  let i6 := self.immunity.resistant
+  let i7 := other.immunity.resistant
+  let i8 ← lift (i6 ||| i7)
+  let i9 := self.immunity.immune
+  let i10 := other.immunity.immune
+  let i11 ← lift (i9 ||| i10)
+  let i12 := self.immunity.susceptible
+  let i13 := other.immunity.susceptible
+  let i14 ← lift (i12 ||| i13)
+  ok
+    {
+      affected := i2,
+      more := i5,
+      immunity := { resistant := i8, immune := i11, susceptible := i14 }
+    }
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::without]:
+
+    Visibility: public -/
+def effects.change.Flags.without
+  (self : effects.change.Flags) (other : effects.change.Flags) :
+  Result effects.change.Flags
+  := do
+  let i := self.affected
+  let i1 := other.affected
+  let i2 ← lift (~~~ i1)
+  let i3 ← lift (i &&& i2)
+  let i4 := self.more
+  let i5 := other.more
+  let i6 ← lift (~~~ i5)
+  let i7 ← lift (i4 &&& i6)
+  let i8 := self.immunity.resistant
+  let i9 := other.immunity.resistant
+  let i10 ← lift (~~~ i9)
+  let i11 ← lift (i8 &&& i10)
+  let i12 := self.immunity.immune
+  let i13 := other.immunity.immune
+  let i14 ← lift (~~~ i13)
+  let i15 ← lift (i12 &&& i14)
+  let i16 := self.immunity.susceptible
+  let i17 := other.immunity.susceptible
+  let i18 ← lift (~~~ i17)
+  let i19 ← lift (i16 &&& i18)
+  ok
+    {
+      affected := i3,
+      more := i7,
+      immunity := { resistant := i11, immune := i15, susceptible := i19 }
+    }
+
+/-- [rules::effects::change::{rules::effects::change::On}::of]:
+
+    Visibility: public -/
+def effects.change.On.of (number : Std.I8) : Result effects.change.On := do
+  match number with
+  | 1#iscalar => ok effects.change.On.Strength
+  | 2#iscalar => ok effects.change.On.Dexterity
+  | 3#iscalar => ok effects.change.On.Intelligence
+  | 4#iscalar => ok effects.change.On.Wisdom
+  | 5#iscalar => ok effects.change.On.Constitution
+  | 6#iscalar => ok effects.change.On.Sex
+  | 9#iscalar => ok effects.change.On.Age
+  | 10#iscalar => ok effects.change.On.Weight
+  | 11#iscalar => ok effects.change.On.Height
+  | 12#iscalar => ok effects.change.On.MostMana
+  | 13#iscalar => ok effects.change.On.MostHitPoints
+  | 14#iscalar => ok effects.change.On.MostMovement
+  | 17#iscalar => ok effects.change.On.Armor
+  | 18#iscalar => ok effects.change.On.HitBonus
+  | 19#iscalar => ok effects.change.On.DamageBonus
+  | 25#iscalar => ok effects.change.On.SavingThrows
+  | 26#iscalar => ok effects.change.On.Resistant
+  | 27#iscalar => ok effects.change.On.Susceptible
+  | 28#iscalar => ok effects.change.On.Immune
+  | 29#iscalar => ok effects.change.On.Affected
+  | 32#iscalar => ok (effects.change.On.Skill 48#usize)
+  | 33#iscalar => ok (effects.change.On.Skill 50#usize)
+  | 34#iscalar => ok (effects.change.On.Skill 45#usize)
+  | 35#iscalar => ok (effects.change.On.Skill 46#usize)
+  | 36#iscalar => ok (effects.change.On.Skill 51#usize)
+  | 37#iscalar => ok (effects.change.On.Skill 49#usize)
+  | 38#iscalar => ok (effects.change.On.Skill 47#usize)
+  | 39#iscalar => ok (effects.change.On.Skill 180#usize)
+  | 40#iscalar => ok effects.change.On.HitAndDamage
+  | 41#iscalar => ok effects.change.On.DiceAndSides
+  | 42#iscalar => ok effects.change.On.Dice
+  | 43#iscalar => ok effects.change.On.Sides
+  | 44#iscalar => ok effects.change.On.Guild
+  | 47#iscalar => ok (effects.change.On.Skill 155#usize)
+  | 48#iscalar => ok effects.change.On.More
+  | 49#iscalar => ok effects.change.On.FlagsOfMore
+  | 50#iscalar => ok effects.change.On.Charisma
+  | 53#iscalar => ok (effects.change.On.Skill 135#usize)
+  | 54#iscalar => ok (effects.change.On.Skill 190#usize)
+  | 55#iscalar => ok (effects.change.On.Skill 183#usize)
+  | 56#iscalar => ok (effects.change.On.Skill 333#usize)
+  | 57#iscalar => ok (effects.change.On.Skill 192#usize)
+  | 58#iscalar => ok (effects.change.On.Skill 148#usize)
+  | 59#iscalar => ok (effects.change.On.Skill 131#usize)
+  | 60#iscalar => ok (effects.change.On.Skill 154#usize)
+  | 61#iscalar => ok (effects.change.On.Skill 179#usize)
+  | 62#iscalar => ok (effects.change.On.Skill 346#usize)
+  | 63#iscalar => ok (effects.change.On.Skill 147#usize)
+  | 64#iscalar => ok (effects.change.On.Skill 332#usize)
+  | 65#iscalar => ok (effects.change.On.Skill 325#usize)
+  | 67#iscalar => ok (effects.change.On.Skill 327#usize)
+  | 68#iscalar => ok (effects.change.On.Skill 326#usize)
+  | 69#iscalar => ok (effects.change.On.Skill 185#usize)
+  | 70#iscalar => ok (effects.change.On.Skill 149#usize)
+  | 71#iscalar => ok (effects.change.On.Skill 150#usize)
+  | 72#iscalar => ok (effects.change.On.Skill 151#usize)
+  | 73#iscalar => ok (effects.change.On.Skill 156#usize)
+  | 74#iscalar => ok (effects.change.On.Skill 130#usize)
+  | 75#iscalar => ok (effects.change.On.Skill 160#usize)
+  | 76#iscalar => ok (effects.change.On.Skill 159#usize)
+  | 77#iscalar => ok (effects.change.On.Skill 161#usize)
+  | 78#iscalar => ok (effects.change.On.Skill 146#usize)
+  | _ =>
+    if 20#i8 <= number
+    then
+      if number <= 24#i8
+      then
+        let i ← lift (IScalar.hcast .Usize number)
+        let i1 ← i - 20#usize
+        ok (effects.change.On.SavingThrow i1)
+      else ok effects.change.On.Nothing
+    else ok effects.change.On.Nothing
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::more]:
+
+    Visibility: public -/
+def effects.change.Flags.impl.more
+  (flags : flags.MoreAffectFlags) : Result effects.change.Flags := do
+  ok { effects.change.Flags.NONE with more := flags }
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::affected]:
+
+    Visibility: public -/
+def effects.change.Flags.impl.affected
+  (flags : flags.AffectFlags) : Result effects.change.Flags := do
+  ok { effects.change.Flags.NONE with affected := flags }
+
+/-- [rules::effects::change::{rules::effects::change::Change}::flags]:
+
+    Visibility: public -/
+def effects.change.Change.impl.flags
+  (self : effects.change.Change) : Result effects.change.Flags := do
+  let o ← effects.change.On.of self.on
+  match o with
+  | effects.change.On.Strength =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Dexterity =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Intelligence =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Wisdom =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Constitution =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Charisma =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Sex => ok effects.change.Flags.NONE
+  | effects.change.On.Age =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Weight =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Height =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.MostMana =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.MostHitPoints =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.MostMovement =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Armor =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.HitBonus =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.DamageBonus =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.HitAndDamage =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.SavingThrow _ =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.SavingThrows =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Dice =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Sides =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.DiceAndSides =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Guild =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Skill _ =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Affected =>
+    let i ← lift (IScalar.hcast .U64 self.by)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.More =>
+    let i ← lift (IScalar.hcast .U64 self.by)
+    effects.change.Flags.impl.more i
+  | effects.change.On.Resistant =>
+    let i ← lift (IScalar.hcast .U32 self.by)
+    ok
+      {
+        effects.change.Flags.NONE
+          with
+          immunity :=
+            { effects.change.Flags.NONE.immunity with resistant := i }
+      }
+  | effects.change.On.Immune =>
+    let i ← lift (IScalar.hcast .U32 self.by)
+    ok
+      {
+        effects.change.Flags.NONE
+          with
+          immunity := { effects.change.Flags.NONE.immunity with immune := i }
+      }
+  | effects.change.On.Susceptible =>
+    let i ← lift (IScalar.hcast .U32 self.by)
+    ok
+      {
+        effects.change.Flags.NONE
+          with
+          immunity :=
+            { effects.change.Flags.NONE.immunity with susceptible := i }
+      }
+  | effects.change.On.FlagsOfMore =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.more i
+  | effects.change.On.Nothing =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::with_all]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.change.Flags.with_all_loop.body
+  (changes : Slice effects.change.Change) (flags : effects.change.Flags)
+  («at» : Std.Usize) :
+  Result (ControlFlow (effects.change.Flags × Std.Usize) effects.change.Flags)
+  := do
+  let i := Slice.len changes
+  if «at» < i
+  then
+    let c ← Slice.index_usize changes «at»
+    let f ← effects.change.Change.impl.flags c
+    let flags1 ← effects.change.Flags.with flags f
+    let at1 ← «at» + 1#usize
+    ok (cont (flags1, at1))
+  else ok (done flags)
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::with_all]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.change.Flags.with_all_loop
+  (changes : Slice effects.change.Change) (flags : effects.change.Flags)
+  («at» : Std.Usize) :
+  Result effects.change.Flags
+  := do
+  loop
+    (fun (flags1, at1) => effects.change.Flags.with_all_loop.body changes
+      flags1 at1)
+    (flags, «at»)
+
+/-- [rules::effects::change::{rules::effects::change::Flags}::with_all]:
+
+    Visibility: public -/
+@[reducible]
+def effects.change.Flags.with_all
+  (self : effects.change.Flags) (changes : Slice effects.change.Change) :
+  Result effects.change.Flags
+  := do
+  effects.change.Flags.with_all_loop changes self 0#usize
+
+/-- [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Change}::clone]:
+
+    Visibility: public -/
+def effects.change.Change.Insts.CoreCloneClone.clone
+  (self : effects.change.Change) : Result effects.change.Change := do
+  ok self
+
+/-- Trait implementation: [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Change}]
+ -/
+@[reducible]
+def effects.change.Change.Insts.CoreCloneClone : core.clone.Clone
+  effects.change.Change := {
+  clone := effects.change.Change.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::change::{impl core::marker::Copy for rules::effects::change::Change}]
+ -/
+@[reducible]
+def effects.change.Change.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.change.Change := {
+  cloneInst := effects.change.Change.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::change::{impl core::fmt::Debug for rules::effects::change::Change}::fmt]:
+
+    Visibility: public -/
+def effects.change.Change.Insts.CoreFmtDebug.fmt
+  (self : effects.change.Change) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI8 self.on
+  let dyn1 := Dyn.mk _ core.fmt.DebugI64 self.by
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI64) self.flags
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Change on by flags")
+    dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::effects::change::{impl core::fmt::Debug for rules::effects::change::Change}]
+ -/
+@[reducible]
+def effects.change.Change.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.change.Change := {
+  fmt := effects.change.Change.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::change::{impl core::default::Default for rules::effects::change::Change}::default]:
+
+    Visibility: public -/
+def effects.change.Change.Insts.CoreDefaultDefault.default
+  : Result effects.change.Change := do
+  ok
+    {
+      on := (core.default.DefaultI8.default),
+      «by» := (core.default.DefaultI64.default),
+      flags := (core.default.DefaultI64.default)
+    }
+
+/-- Trait implementation: [rules::effects::change::{impl core::default::Default for rules::effects::change::Change}]
+ -/
+@[reducible]
+def effects.change.Change.Insts.CoreDefaultDefault : core.default.Default
+  effects.change.Change := {
+  default := effects.change.Change.Insts.CoreDefaultDefault.default
+}
+
+/-- [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::Change> for rules::effects::change::Change}::eq]:
+
+    Visibility: public -/
+def effects.change.Change.Insts.CoreCmpPartialEqChange.eq
+  (self : effects.change.Change) (other : effects.change.Change) :
+  Result Bool
+  := do
+  if self.on = other.on
+  then if self.by = other.by
+       then ok (self.flags = other.flags)
+       else ok false
+  else ok false
+
+/-- Trait implementation: [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::Change> for rules::effects::change::Change}]
+ -/
+@[reducible]
+def effects.change.Change.Insts.CoreCmpPartialEqChange : core.cmp.PartialEq
+  effects.change.Change effects.change.Change := {
+  eq := effects.change.Change.Insts.CoreCmpPartialEqChange.eq
+}
+
+/-- Trait implementation: [rules::effects::change::{impl core::marker::StructuralPartialEq for rules::effects::change::Change}]
+ -/
+@[reducible]
+def effects.change.Change.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.change.Change := {
+}
+
+/-- [rules::effects::change::{impl core::cmp::Eq for rules::effects::change::Change}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.change.Change.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.change.Change) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::change::{impl core::cmp::Eq for rules::effects::change::Change}]
+ -/
+@[reducible]
+def effects.change.Change.Insts.CoreCmpEq : core.cmp.Eq effects.change.Change
+  := {
+  partialEqInst := effects.change.Change.Insts.CoreCmpPartialEqChange
+  assert_fields_are_eq :=
+    effects.change.Change.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::change::{impl core::clone::Clone for rules::effects::change::On}::clone]:
+
+    Visibility: public -/
+def effects.change.On.Insts.CoreCloneClone.clone
+  (self : effects.change.On) : Result effects.change.On := do
+  ok self
+
+/-- Trait implementation: [rules::effects::change::{impl core::clone::Clone for rules::effects::change::On}]
+ -/
+@[reducible]
+def effects.change.On.Insts.CoreCloneClone : core.clone.Clone effects.change.On
+  := {
+  clone := effects.change.On.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::change::{impl core::marker::Copy for rules::effects::change::On}]
+ -/
+@[reducible]
+def effects.change.On.Insts.CoreMarkerCopy : core.marker.Copy effects.change.On
+  := {
+  cloneInst := effects.change.On.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::change::{impl core::fmt::Debug for rules::effects::change::On}::fmt]:
+
+    Visibility: public -/
+def effects.change.On.Insts.CoreFmtDebug.fmt
+  (self : effects.change.On) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | effects.change.On.Strength =>
+    core.fmt.Formatter.write_str f (toStr "Strength")
+  | effects.change.On.Dexterity =>
+    core.fmt.Formatter.write_str f (toStr "Dexterity")
+  | effects.change.On.Intelligence =>
+    core.fmt.Formatter.write_str f (toStr "Intelligence")
+  | effects.change.On.Wisdom => core.fmt.Formatter.write_str f (toStr "Wisdom")
+  | effects.change.On.Constitution =>
+    core.fmt.Formatter.write_str f (toStr "Constitution")
+  | effects.change.On.Charisma =>
+    core.fmt.Formatter.write_str f (toStr "Charisma")
+  | effects.change.On.Sex => core.fmt.Formatter.write_str f (toStr "Sex")
+  | effects.change.On.Age => core.fmt.Formatter.write_str f (toStr "Age")
+  | effects.change.On.Weight => core.fmt.Formatter.write_str f (toStr "Weight")
+  | effects.change.On.Height => core.fmt.Formatter.write_str f (toStr "Height")
+  | effects.change.On.MostMana =>
+    core.fmt.Formatter.write_str f (toStr "MostMana")
+  | effects.change.On.MostHitPoints =>
+    core.fmt.Formatter.write_str f (toStr "MostHitPoints")
+  | effects.change.On.MostMovement =>
+    core.fmt.Formatter.write_str f (toStr "MostMovement")
+  | effects.change.On.Armor => core.fmt.Formatter.write_str f (toStr "Armor")
+  | effects.change.On.HitBonus =>
+    core.fmt.Formatter.write_str f (toStr "HitBonus")
+  | effects.change.On.DamageBonus =>
+    core.fmt.Formatter.write_str f (toStr "DamageBonus")
+  | effects.change.On.HitAndDamage =>
+    core.fmt.Formatter.write_str f (toStr "HitAndDamage")
+  | effects.change.On.SavingThrow __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "SavingThrow")
+      __self_01
+  | effects.change.On.SavingThrows =>
+    core.fmt.Formatter.write_str f (toStr "SavingThrows")
+  | effects.change.On.Dice => core.fmt.Formatter.write_str f (toStr "Dice")
+  | effects.change.On.Sides => core.fmt.Formatter.write_str f (toStr "Sides")
+  | effects.change.On.DiceAndSides =>
+    core.fmt.Formatter.write_str f (toStr "DiceAndSides")
+  | effects.change.On.Guild => core.fmt.Formatter.write_str f (toStr "Guild")
+  | effects.change.On.Skill __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Skill") __self_01
+  | effects.change.On.Affected =>
+    core.fmt.Formatter.write_str f (toStr "Affected")
+  | effects.change.On.More => core.fmt.Formatter.write_str f (toStr "More")
+  | effects.change.On.Resistant =>
+    core.fmt.Formatter.write_str f (toStr "Resistant")
+  | effects.change.On.Immune => core.fmt.Formatter.write_str f (toStr "Immune")
+  | effects.change.On.Susceptible =>
+    core.fmt.Formatter.write_str f (toStr "Susceptible")
+  | effects.change.On.FlagsOfMore =>
+    core.fmt.Formatter.write_str f (toStr "FlagsOfMore")
+  | effects.change.On.Nothing =>
+    core.fmt.Formatter.write_str f (toStr "Nothing")
+
+/-- Trait implementation: [rules::effects::change::{impl core::fmt::Debug for rules::effects::change::On}]
+ -/
+@[reducible]
+def effects.change.On.Insts.CoreFmtDebug : core.fmt.Debug effects.change.On
+  := {
+  fmt := effects.change.On.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::On> for rules::effects::change::On}::eq]:
+
+    Visibility: public -/
+def effects.change.On.Insts.CoreCmpPartialEqOn.eq
+  (self : effects.change.On) (other : effects.change.On) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | effects.change.On.Strength => ok true
+    | effects.change.On.Dexterity => ok true
+    | effects.change.On.Intelligence => ok true
+    | effects.change.On.Wisdom => ok true
+    | effects.change.On.Constitution => ok true
+    | effects.change.On.Charisma => ok true
+    | effects.change.On.Sex => ok true
+    | effects.change.On.Age => ok true
+    | effects.change.On.Weight => ok true
+    | effects.change.On.Height => ok true
+    | effects.change.On.MostMana => ok true
+    | effects.change.On.MostHitPoints => ok true
+    | effects.change.On.MostMovement => ok true
+    | effects.change.On.Armor => ok true
+    | effects.change.On.HitBonus => ok true
+    | effects.change.On.DamageBonus => ok true
+    | effects.change.On.HitAndDamage => ok true
+    | effects.change.On.SavingThrow __self_0 =>
+      match other with
+      | effects.change.On.Strength => ok true
+      | effects.change.On.Dexterity => ok true
+      | effects.change.On.Intelligence => ok true
+      | effects.change.On.Wisdom => ok true
+      | effects.change.On.Constitution => ok true
+      | effects.change.On.Charisma => ok true
+      | effects.change.On.Sex => ok true
+      | effects.change.On.Age => ok true
+      | effects.change.On.Weight => ok true
+      | effects.change.On.Height => ok true
+      | effects.change.On.MostMana => ok true
+      | effects.change.On.MostHitPoints => ok true
+      | effects.change.On.MostMovement => ok true
+      | effects.change.On.Armor => ok true
+      | effects.change.On.HitBonus => ok true
+      | effects.change.On.DamageBonus => ok true
+      | effects.change.On.HitAndDamage => ok true
+      | effects.change.On.SavingThrow __arg1_0 =>
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+      | effects.change.On.SavingThrows => ok true
+      | effects.change.On.Dice => ok true
+      | effects.change.On.Sides => ok true
+      | effects.change.On.DiceAndSides => ok true
+      | effects.change.On.Guild => ok true
+      | effects.change.On.Skill _ => ok true
+      | effects.change.On.Affected => ok true
+      | effects.change.On.More => ok true
+      | effects.change.On.Resistant => ok true
+      | effects.change.On.Immune => ok true
+      | effects.change.On.Susceptible => ok true
+      | effects.change.On.FlagsOfMore => ok true
+      | effects.change.On.Nothing => ok true
+    | effects.change.On.SavingThrows => ok true
+    | effects.change.On.Dice => ok true
+    | effects.change.On.Sides => ok true
+    | effects.change.On.DiceAndSides => ok true
+    | effects.change.On.Guild => ok true
+    | effects.change.On.Skill __self_0 =>
+      match other with
+      | effects.change.On.Strength => ok true
+      | effects.change.On.Dexterity => ok true
+      | effects.change.On.Intelligence => ok true
+      | effects.change.On.Wisdom => ok true
+      | effects.change.On.Constitution => ok true
+      | effects.change.On.Charisma => ok true
+      | effects.change.On.Sex => ok true
+      | effects.change.On.Age => ok true
+      | effects.change.On.Weight => ok true
+      | effects.change.On.Height => ok true
+      | effects.change.On.MostMana => ok true
+      | effects.change.On.MostHitPoints => ok true
+      | effects.change.On.MostMovement => ok true
+      | effects.change.On.Armor => ok true
+      | effects.change.On.HitBonus => ok true
+      | effects.change.On.DamageBonus => ok true
+      | effects.change.On.HitAndDamage => ok true
+      | effects.change.On.SavingThrow _ => ok true
+      | effects.change.On.SavingThrows => ok true
+      | effects.change.On.Dice => ok true
+      | effects.change.On.Sides => ok true
+      | effects.change.On.DiceAndSides => ok true
+      | effects.change.On.Guild => ok true
+      | effects.change.On.Skill __arg1_0 =>
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+      | effects.change.On.Affected => ok true
+      | effects.change.On.More => ok true
+      | effects.change.On.Resistant => ok true
+      | effects.change.On.Immune => ok true
+      | effects.change.On.Susceptible => ok true
+      | effects.change.On.FlagsOfMore => ok true
+      | effects.change.On.Nothing => ok true
+    | effects.change.On.Affected => ok true
+    | effects.change.On.More => ok true
+    | effects.change.On.Resistant => ok true
+    | effects.change.On.Immune => ok true
+    | effects.change.On.Susceptible => ok true
+    | effects.change.On.FlagsOfMore => ok true
+    | effects.change.On.Nothing => ok true
+  else ok false
+
+/-- Trait implementation: [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::On> for rules::effects::change::On}]
+ -/
+@[reducible]
+def effects.change.On.Insts.CoreCmpPartialEqOn : core.cmp.PartialEq
+  effects.change.On effects.change.On := {
+  eq := effects.change.On.Insts.CoreCmpPartialEqOn.eq
+}
+
+/-- Trait implementation: [rules::effects::change::{impl core::marker::StructuralPartialEq for rules::effects::change::On}]
+ -/
+@[reducible]
+def effects.change.On.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.change.On := {
+}
+
+/-- [rules::effects::change::{impl core::cmp::Eq for rules::effects::change::On}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.change.On.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.change.On) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::change::{impl core::cmp::Eq for rules::effects::change::On}]
+ -/
+@[reducible]
+def effects.change.On.Insts.CoreCmpEq : core.cmp.Eq effects.change.On := {
+  partialEqInst := effects.change.On.Insts.CoreCmpPartialEqOn
+  assert_fields_are_eq :=
+    effects.change.On.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Effect<W>}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Effect.Insts.CoreCloneClone.clone
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) :
+  Result (effects.lasting.Effect W)
+  := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Effect<W>}]
+ -/
+@[reducible]
+def effects.lasting.Effect.Insts.CoreCloneClone {W : Type _}
+  (coremarkerCopyInst : core.marker.Copy W) : core.clone.Clone
+  (effects.lasting.Effect W) := {
+  clone := effects.lasting.Effect.Insts.CoreCloneClone.clone coremarkerCopyInst
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Effect<W>}]
+ -/
+@[reducible]
+def effects.lasting.Effect.Insts.CoreMarkerCopy {W : Type _}
+  (coremarkerCopyInst : core.marker.Copy W) (coremarkerCopyInst1 :
+  core.marker.Copy W) : core.marker.Copy (effects.lasting.Effect W) := {
+  cloneInst := effects.lasting.Effect.Insts.CoreCloneClone coremarkerCopyInst
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Lasts}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Lasts.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Lasts) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | effects.lasting.Lasts.Hours =>
+    core.fmt.Formatter.write_str f (toStr "Hours")
+  | effects.lasting.Lasts.Mana __self_0 __self_1 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugI32 __self_0
+    let __self_11 :=
+      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Mana cost form")
+      __self_01 __self_11
+  | effects.lasting.Lasts.Rounds =>
+    core.fmt.Formatter.write_str f (toStr "Rounds")
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Lasts}]
+ -/
+@[reducible]
+def effects.lasting.Lasts.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.lasting.Lasts := {
+  fmt := effects.lasting.Lasts.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Effect<W>}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Effect.Insts.CoreFmtDebug.fmt
+  {W : Type _} (corefmtDebugInst : core.fmt.Debug W) (coremarkerCopyInst :
+  core.marker.Copy W) (self : effects.lasting.Effect W)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI16 self.of
+  let dyn1 := Dyn.mk _ core.fmt.DebugI16 self.left
+  let dyn2 := Dyn.mk _ effects.change.Change.Insts.CoreFmtDebug self.change
+  let dyn3 := Dyn.mk _ effects.lasting.Lasts.Insts.CoreFmtDebug self.lasts
+  let dyn4 := Dyn.mk _ core.fmt.DebugI32 self.bonus
+  let dyn5 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      corefmtDebugInst)) self.caster
+  let s :=
+    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
+  core.fmt.Formatter.debug_struct_fields_finish f (toStr
+    "Effect of left change lasts bonus caster") s
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Effect<W>}]
+ -/
+@[reducible]
+def effects.lasting.Effect.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
+  core.fmt.Debug W) (coremarkerCopyInst : core.marker.Copy W) : core.fmt.Debug
+  (effects.lasting.Effect W) := {
+  fmt := effects.lasting.Effect.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    coremarkerCopyInst
+}
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Lasts}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Lasts.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Lasts) : Result effects.lasting.Lasts := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Lasts}]
+ -/
+@[reducible]
+def effects.lasting.Lasts.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Lasts := {
+  clone := effects.lasting.Lasts.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Lasts}]
+ -/
+@[reducible]
+def effects.lasting.Lasts.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Lasts := {
+  cloneInst := effects.lasting.Lasts.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Lasts> for rules::effects::lasting::Lasts}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts.eq
+  (self : effects.lasting.Lasts) (other : effects.lasting.Lasts) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | effects.lasting.Lasts.Hours => ok true
+    | effects.lasting.Lasts.Mana __self_0 __self_1 =>
+      match other with
+      | effects.lasting.Lasts.Hours => ok true
+      | effects.lasting.Lasts.Mana __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqI32.eq __self_0 __arg1_0)
+        if b
+        then core.cmp.impls.PartialEqBool.eq __self_1 __arg1_1
+        else ok false
+      | effects.lasting.Lasts.Rounds => ok true
+    | effects.lasting.Lasts.Rounds => ok true
+  else ok false
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Lasts> for rules::effects::lasting::Lasts}]
+ -/
+@[reducible]
+def effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts : core.cmp.PartialEq
+  effects.lasting.Lasts effects.lasting.Lasts := {
+  eq := effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts.eq
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Lasts}]
+ -/
+@[reducible]
+def effects.lasting.Lasts.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Lasts := {
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Lasts}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.lasting.Lasts.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.lasting.Lasts) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Lasts}]
+ -/
+@[reducible]
+def effects.lasting.Lasts.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Lasts
+  := {
+  partialEqInst := effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts
+  assert_fields_are_eq :=
+    effects.lasting.Lasts.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Caster}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Caster.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Caster) : Result effects.lasting.Caster := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Caster}]
+ -/
+@[reducible]
+def effects.lasting.Caster.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Caster := {
+  clone := effects.lasting.Caster.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Caster}]
+ -/
+@[reducible]
+def effects.lasting.Caster.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Caster := {
+  cloneInst := effects.lasting.Caster.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Caster}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Caster.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Caster) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI16 self.mana
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.is_near
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Caster mana is_near")
+    dyn dyn1
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Caster}]
+ -/
+@[reducible]
+def effects.lasting.Caster.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.lasting.Caster := {
+  fmt := effects.lasting.Caster.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Caster> for rules::effects::lasting::Caster}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Caster.Insts.CoreCmpPartialEqCaster.eq
+  (self : effects.lasting.Caster) (other : effects.lasting.Caster) :
+  Result Bool
+  := do
+  if self.mana = other.mana
+  then ok (self.is_near = other.is_near)
+  else ok false
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Caster> for rules::effects::lasting::Caster}]
+ -/
+@[reducible]
+def effects.lasting.Caster.Insts.CoreCmpPartialEqCaster : core.cmp.PartialEq
+  effects.lasting.Caster effects.lasting.Caster := {
+  eq := effects.lasting.Caster.Insts.CoreCmpPartialEqCaster.eq
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Caster}]
+ -/
+@[reducible]
+def effects.lasting.Caster.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Caster := {
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Caster}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.lasting.Caster.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.lasting.Caster) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Caster}]
+ -/
+@[reducible]
+def effects.lasting.Caster.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Caster
+  := {
+  partialEqInst := effects.lasting.Caster.Insts.CoreCmpPartialEqCaster
+  assert_fields_are_eq :=
+    effects.lasting.Caster.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Caster}::can_pay]:
+ -/
+def effects.lasting.Caster.can_pay
+  (self : effects.lasting.Caster) (cost : Std.I32) : Result Bool := do
+  if self.is_near
+  then
+    let i ← lift (core.convert.num.FromI32I16.from self.mana)
+    ok (i > cost)
+  else ok false
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Due}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Due.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Due) : Result effects.lasting.Due := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Due}]
+ -/
+@[reducible]
+def effects.lasting.Due.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Due := {
+  clone := effects.lasting.Due.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Due}]
+ -/
+@[reducible]
+def effects.lasting.Due.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Due := {
+  cloneInst := effects.lasting.Due.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Due}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Due.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Due) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | effects.lasting.Due.InAnHour =>
+    core.fmt.Formatter.write_str f (toStr "InAnHour")
+  | effects.lasting.Due.InARound =>
+    core.fmt.Formatter.write_str f (toStr "InARound")
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Due}]
+ -/
+@[reducible]
+def effects.lasting.Due.Insts.CoreFmtDebug : core.fmt.Debug effects.lasting.Due
+  := {
+  fmt := effects.lasting.Due.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Due> for rules::effects::lasting::Due}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Due.Insts.CoreCmpPartialEqDue.eq
+  (self : effects.lasting.Due) (other : effects.lasting.Due) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Due> for rules::effects::lasting::Due}]
+ -/
+@[reducible]
+def effects.lasting.Due.Insts.CoreCmpPartialEqDue : core.cmp.PartialEq
+  effects.lasting.Due effects.lasting.Due := {
+  eq := effects.lasting.Due.Insts.CoreCmpPartialEqDue.eq
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Due}]
+ -/
+@[reducible]
+def effects.lasting.Due.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Due := {
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Due}]
+ -/
+@[reducible]
+impl_def effects.lasting.Due.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Due
+  := {
+  partialEqInst := effects.lasting.Due.Insts.CoreCmpPartialEqDue
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    effects.lasting.Due.Insts.CoreCmpEq
+}
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Due}::pulses]:
+
+    Visibility: public -/
+def effects.lasting.Due.pulses
+  (self : effects.lasting.Due) : Result Std.I32 := do
+  match self with
+  | effects.lasting.Due.InAnHour => ok (-1)#i32
+  | effects.lasting.Due.InARound => ok 12#i32
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Passed}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Passed.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Passed) : Result effects.lasting.Passed := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Passed}]
+ -/
+@[reducible]
+def effects.lasting.Passed.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Passed := {
+  clone := effects.lasting.Passed.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Passed}]
+ -/
+@[reducible]
+def effects.lasting.Passed.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Passed := {
+  cloneInst := effects.lasting.Passed.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Passed}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Passed.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Passed) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI32 self.paid
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.ends
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Passed paid ends")
+    dyn dyn1
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Passed}]
+ -/
+@[reducible]
+def effects.lasting.Passed.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.lasting.Passed := {
+  fmt := effects.lasting.Passed.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Passed> for rules::effects::lasting::Passed}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Passed.Insts.CoreCmpPartialEqPassed.eq
+  (self : effects.lasting.Passed) (other : effects.lasting.Passed) :
+  Result Bool
+  := do
+  if self.paid = other.paid
+  then ok (self.ends = other.ends)
+  else ok false
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Passed> for rules::effects::lasting::Passed}]
+ -/
+@[reducible]
+def effects.lasting.Passed.Insts.CoreCmpPartialEqPassed : core.cmp.PartialEq
+  effects.lasting.Passed effects.lasting.Passed := {
+  eq := effects.lasting.Passed.Insts.CoreCmpPartialEqPassed.eq
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Passed}]
+ -/
+@[reducible]
+def effects.lasting.Passed.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Passed := {
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Passed}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.lasting.Passed.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.lasting.Passed) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Passed}]
+ -/
+@[reducible]
+def effects.lasting.Passed.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Passed
+  := {
+  partialEqInst := effects.lasting.Passed.Insts.CoreCmpPartialEqPassed
+  assert_fields_are_eq :=
+    effects.lasting.Passed.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::flags::{rules::flags::AffectFlags}::has]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.has
+  (self : flags.AffectFlags) (others : flags.AffectFlags) : Result Bool := do
+  let i ← lift (self &&& others)
+  ok (i != 0#u64)
+
+/-- [rules::flags::{rules::flags::AffectFlags}::CHARM]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.CHARM : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 22#i32
+  ok i
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::charms]:
+
+    Visibility: public -/
+def effects.lasting.Effect.charms
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) :
+  Result Bool
+  := do
+  let i ← lift (IScalar.hcast .U64 self.change.flags)
+  let af ← flags.AffectFlags.CHARM
+  flags.AffectFlags.has i af
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::due]:
+
+    Visibility: public -/
+def effects.lasting.Effect.due
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) :
+  Result effects.lasting.Due
+  := do
+  match self.lasts with
+  | effects.lasting.Lasts.Hours => ok effects.lasting.Due.InAnHour
+  | effects.lasting.Lasts.Mana _ _ => ok effects.lasting.Due.InAnHour
+  | effects.lasting.Lasts.Rounds => ok effects.lasting.Due.InARound
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::after_an_hour]:
+ -/
+def effects.lasting.Effect.after_an_hour
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) (caster : Option effects.lasting.Caster) :
+  Result (Std.I16 × Std.I32)
+  := do
+  match self.lasts with
+  | effects.lasting.Lasts.Hours =>
+    let i ← lift (core.num.I16.wrapping_sub self.left 1#i16)
+    ok (i, 0#i32)
+  | effects.lasting.Lasts.Mana cost _ =>
+    match caster with
+    | none => ok ((-1)#i16, 0#i32)
+    | some caster1 =>
+      let b ← effects.lasting.Caster.can_pay caster1 cost
+      if b
+      then ok (self.left, cost)
+      else ok ((-1)#i16, 0#i32)
+  | effects.lasting.Lasts.Rounds =>
+    let i ← lift (core.num.I16.wrapping_sub self.left 1#i16)
+    ok (i, 0#i32)
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::asks]:
+
+    Visibility: public -/
+def effects.lasting.Effect.asks
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) (caster : Option effects.lasting.Caster) :
+  Result (Option Std.I32)
+  := do
+  let is_open ←
+    match self.lasts with
+    | effects.lasting.Lasts.Hours =>
+      do
+      let b ← effects.lasting.Effect.charms coremarkerCopyInst self
+      if b
+      then
+        let (i, _) ←
+          effects.lasting.Effect.after_an_hour coremarkerCopyInst self caster
+        ok (i <= 0#i16)
+      else ok false
+    | effects.lasting.Lasts.Mana _ _ =>
+      do
+      let b ← effects.lasting.Effect.charms coremarkerCopyInst self
+      if b
+      then
+        let (i, _) ←
+          effects.lasting.Effect.after_an_hour coremarkerCopyInst self caster
+        ok (i <= 0#i16)
+      else ok false
+    | effects.lasting.Lasts.Rounds =>
+      if self.left > 0#i16
+      then ok (self.bonus < 4#i32)
+      else ok false
+  if is_open
+  then
+    let b := core.option.Option.is_some caster
+    if b
+    then ok (some self.bonus)
+    else ok none
+  else ok none
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::passes]:
+
+    Visibility: public -/
+def effects.lasting.Effect.passes
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) (caster : Option effects.lasting.Caster)
+  (saves : Bool) :
+  Result (effects.lasting.Passed × (effects.lasting.Effect W))
+  := do
+  let saves1 ←
+    if saves
+    then
+      do
+      let o ← effects.lasting.Effect.asks coremarkerCopyInst self caster
+      ok (core.option.Option.is_some o)
+    else ok false
+  match self.lasts with
+  | effects.lasting.Lasts.Hours =>
+    let (left, paid) ←
+      effects.lasting.Effect.after_an_hour coremarkerCopyInst self caster
+    let (i, i1) ←
+      if left <= 0#i16
+      then
+        do
+        let b ←
+          effects.lasting.Effect.charms coremarkerCopyInst { self with left }
+        if b
+        then
+          let b1 := core.option.Option.is_none caster
+          if b1
+          then ok ((-1)#i16, self.bonus)
+          else
+            if saves1
+            then ok ((-1)#i16, self.bonus)
+            else
+              let i2 ← lift (core.num.I32.wrapping_add self.bonus 1#i32)
+              ok (0#i16, i2)
+        else ok (left, self.bonus)
+      else ok (left, self.bonus)
+    ok ({ paid, ends := (i < 0#i16) }, { self with left := i, bonus := i1 })
+  | effects.lasting.Lasts.Mana _ _ =>
+    let (left, paid) ←
+      effects.lasting.Effect.after_an_hour coremarkerCopyInst self caster
+    let (i, i1) ←
+      if left <= 0#i16
+      then
+        do
+        let b ←
+          effects.lasting.Effect.charms coremarkerCopyInst { self with left }
+        if b
+        then
+          let b1 := core.option.Option.is_none caster
+          if b1
+          then ok ((-1)#i16, self.bonus)
+          else
+            if saves1
+            then ok ((-1)#i16, self.bonus)
+            else
+              let i2 ← lift (core.num.I32.wrapping_add self.bonus 1#i32)
+              ok (0#i16, i2)
+        else ok (left, self.bonus)
+      else ok (left, self.bonus)
+    ok ({ paid, ends := (i < 0#i16) }, { self with left := i, bonus := i1 })
+  | effects.lasting.Lasts.Rounds =>
+    let b := core.option.Option.is_none caster
+    let ends ←
+      if b
+      then ok true
+      else if self.left <= 0#i16
+           then ok true
+           else ok saves1
+    if ends
+    then ok ({ paid := 0#i32, ends }, self)
+    else
+      let i ← lift (core.num.I32.wrapping_sub self.bonus 1#i32)
+      let i1 ← self.left - 1#i16
+      ok ({ paid := 0#i32, ends }, { self with left := i1, bonus := i })
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::kept]:
+
+    Visibility: public -/
+def effects.lasting.Effect.kept
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) :
+  Result (Option effects.lasting.Kept)
+  := do
+  match self.lasts with
+  | effects.lasting.Lasts.Hours =>
+    let i ← lift (IScalar.cast .I32 self.change.by)
+    let i1 ← lift (core.convert.num.FromI64I32.from i)
+    let i2 ← lift (IScalar.cast .I32 self.change.flags)
+    let i3 ← lift (core.convert.num.FromI64I32.from i2)
+    ok (some
+      {
+        of := self.of,
+        left := self.left,
+        change := { self.change with «by» := i1, flags := i3 }
+      })
+  | effects.lasting.Lasts.Mana _ _ => ok none
+  | effects.lasting.Lasts.Rounds =>
+    let i ← lift (IScalar.cast .I32 self.change.by)
+    let i1 ← lift (core.convert.num.FromI64I32.from i)
+    let i2 ← lift (IScalar.cast .I32 self.change.flags)
+    let i3 ← lift (core.convert.num.FromI64I32.from i2)
+    ok (some
+      {
+        of := self.of,
+        left := self.left,
+        change := { self.change with «by» := i1, flags := i3 }
+      })
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::is_like]:
+
+    Visibility: public -/
+def effects.lasting.Effect.is_like
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) (other : effects.lasting.Effect W) :
+  Result Bool
+  := do
+  if self.of = other.of
+  then ok (self.change.on = other.change.on)
+  else ok false
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::joined]:
+
+    Visibility: public -/
+def effects.lasting.Effect.joined
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.lasting.Effect W) (other : effects.lasting.Effect W)
+  (joining : effects.lasting.Joining) :
+  Result (effects.lasting.Effect W)
+  := do
+  let i ← lift (core.convert.num.FromI32I16.from self.left)
+  let i1 ← lift (core.convert.num.FromI32I16.from other.left)
+  let left ← i + i1
+  let «by» ←
+    lift (core.num.I64.wrapping_add self.change.by other.change.by)
+  let i2 ← lift (IScalar.cast .I16 left)
+  let i3 ← if joining.half_the_time
+             then i2 / 2#i16
+             else ok i2
+  if joining.half_the_strength
+  then
+    let by1 ← «by» / 2#i64
+    ok { self with left := i3, change := { self.change with «by» := by1 } }
+  else ok { self with left := i3, change := { self.change with «by» } }
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Kept}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Kept.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Kept) : Result effects.lasting.Kept := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Kept}]
+ -/
+@[reducible]
+def effects.lasting.Kept.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Kept := {
+  clone := effects.lasting.Kept.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Kept}]
+ -/
+@[reducible]
+def effects.lasting.Kept.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Kept := {
+  cloneInst := effects.lasting.Kept.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Kept}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Kept.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Kept) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI16 self.of
+  let dyn1 := Dyn.mk _ core.fmt.DebugI16 self.left
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared effects.change.Change.Insts.CoreFmtDebug)
+      self.change
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Kept of left change")
+    dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Kept}]
+ -/
+@[reducible]
+def effects.lasting.Kept.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.lasting.Kept := {
+  fmt := effects.lasting.Kept.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Kept> for rules::effects::lasting::Kept}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Kept.Insts.CoreCmpPartialEqKept.eq
+  (self : effects.lasting.Kept) (other : effects.lasting.Kept) :
+  Result Bool
+  := do
+  if self.of = other.of
+  then
+    if self.left = other.left
+    then
+      effects.change.Change.Insts.CoreCmpPartialEqChange.eq self.change
+        other.change
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Kept> for rules::effects::lasting::Kept}]
+ -/
+@[reducible]
+def effects.lasting.Kept.Insts.CoreCmpPartialEqKept : core.cmp.PartialEq
+  effects.lasting.Kept effects.lasting.Kept := {
+  eq := effects.lasting.Kept.Insts.CoreCmpPartialEqKept.eq
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Kept}]
+ -/
+@[reducible]
+def effects.lasting.Kept.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Kept := {
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Kept}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.lasting.Kept.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.lasting.Kept) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Kept}]
+ -/
+@[reducible]
+def effects.lasting.Kept.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Kept
+  := {
+  partialEqInst := effects.lasting.Kept.Insts.CoreCmpPartialEqKept
+  assert_fields_are_eq :=
+    effects.lasting.Kept.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Joining}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Joining.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Joining) : Result effects.lasting.Joining := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Joining}]
+ -/
+@[reducible]
+def effects.lasting.Joining.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Joining := {
+  clone := effects.lasting.Joining.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Joining}]
+ -/
+@[reducible]
+def effects.lasting.Joining.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Joining := {
+  cloneInst := effects.lasting.Joining.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Joining}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Joining.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Joining) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugBool self.half_the_time
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.half_the_strength
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Joining half_the_time half_the_strength") dyn dyn1
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Joining}]
+ -/
+@[reducible]
+def effects.lasting.Joining.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.lasting.Joining := {
+  fmt := effects.lasting.Joining.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::lasting::{impl core::default::Default for rules::effects::lasting::Joining}::default]:
+
+    Visibility: public -/
+def effects.lasting.Joining.Insts.CoreDefaultDefault.default
+  : Result effects.lasting.Joining := do
+  let b ← core.default.DefaultBool.default
+  ok { half_the_time := b, half_the_strength := b }
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::default::Default for rules::effects::lasting::Joining}]
+ -/
+@[reducible]
+def effects.lasting.Joining.Insts.CoreDefaultDefault : core.default.Default
+  effects.lasting.Joining := {
+  default := effects.lasting.Joining.Insts.CoreDefaultDefault.default
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Joining> for rules::effects::lasting::Joining}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Joining.Insts.CoreCmpPartialEqJoining.eq
+  (self : effects.lasting.Joining) (other : effects.lasting.Joining) :
+  Result Bool
+  := do
+  if self.half_the_time = other.half_the_time
+  then ok (self.half_the_strength = other.half_the_strength)
+  else ok false
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Joining> for rules::effects::lasting::Joining}]
+ -/
+@[reducible]
+def effects.lasting.Joining.Insts.CoreCmpPartialEqJoining : core.cmp.PartialEq
+  effects.lasting.Joining effects.lasting.Joining := {
+  eq := effects.lasting.Joining.Insts.CoreCmpPartialEqJoining.eq
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Joining}]
+ -/
+@[reducible]
+def effects.lasting.Joining.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Joining := {
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Joining}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.lasting.Joining.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.lasting.Joining) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Joining}]
+ -/
+@[reducible]
+def effects.lasting.Joining.Insts.CoreCmpEq : core.cmp.Eq
+  effects.lasting.Joining := {
+  partialEqInst := effects.lasting.Joining.Insts.CoreCmpPartialEqJoining
+  assert_fields_are_eq :=
+    effects.lasting.Joining.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::{impl core::clone::Clone for rules::effects::EffectId}::clone]:
+
+    Visibility: public -/
+def effects.EffectId.Insts.CoreCloneClone.clone
+  (self : effects.EffectId) : Result effects.EffectId := do
+  ok self
+
+/-- Trait implementation: [rules::effects::{impl core::clone::Clone for rules::effects::EffectId}]
+ -/
+@[reducible]
+def effects.EffectId.Insts.CoreCloneClone : core.clone.Clone effects.EffectId
+  := {
+  clone := effects.EffectId.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::{impl core::marker::Copy for rules::effects::EffectId}]
+ -/
+@[reducible]
+def effects.EffectId.Insts.CoreMarkerCopy : core.marker.Copy effects.EffectId
+  := {
+  cloneInst := effects.EffectId.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::{impl core::fmt::Debug for rules::effects::EffectId}::fmt]:
+
+    Visibility: public -/
+def effects.EffectId.Insts.CoreFmtDebug.fmt
+  (self : effects.EffectId) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "EffectId") dyn
+
+/-- Trait implementation: [rules::effects::{impl core::fmt::Debug for rules::effects::EffectId}]
+ -/
+@[reducible]
+def effects.EffectId.Insts.CoreFmtDebug : core.fmt.Debug effects.EffectId := {
+  fmt := effects.EffectId.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::{impl core::cmp::PartialEq<rules::effects::EffectId> for rules::effects::EffectId}::eq]:
+
+    Visibility: public -/
+def effects.EffectId.Insts.CoreCmpPartialEqEffectId.eq
+  (self : effects.EffectId) (other : effects.EffectId) : Result Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [rules::effects::{impl core::cmp::PartialEq<rules::effects::EffectId> for rules::effects::EffectId}]
+ -/
+@[reducible]
+def effects.EffectId.Insts.CoreCmpPartialEqEffectId : core.cmp.PartialEq
+  effects.EffectId effects.EffectId := {
+  eq := effects.EffectId.Insts.CoreCmpPartialEqEffectId.eq
+}
+
+/-- Trait implementation: [rules::effects::{impl core::marker::StructuralPartialEq for rules::effects::EffectId}]
+ -/
+@[reducible]
+def effects.EffectId.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.EffectId := {
+}
+
+/-- [rules::effects::{impl core::cmp::Eq for rules::effects::EffectId}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.EffectId.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.EffectId) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::{impl core::cmp::Eq for rules::effects::EffectId}]
+ -/
+@[reducible]
+def effects.EffectId.Insts.CoreCmpEq : core.cmp.Eq effects.EffectId := {
+  partialEqInst := effects.EffectId.Insts.CoreCmpPartialEqEffectId
+  assert_fields_are_eq := effects.EffectId.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::{impl core::hash::Hash for rules::effects::EffectId}::hash]:
+
+    Visibility: public -/
+def effects.EffectId.Insts.CoreHashHash.hash
+  {__H : Type _} (corehashHasherInst : core.hash.Hasher __H)
+  (self : effects.EffectId) (state : __H) :
+  Result __H
+  := do
+  U64.Insts.CoreHashHash.hash corehashHasherInst self state
+
+/-- Trait implementation: [rules::effects::{impl core::hash::Hash for rules::effects::EffectId}]
+ -/
+@[reducible]
+def effects.EffectId.Insts.CoreHashHash : core.hash.Hash effects.EffectId := {
+  hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
+    effects.EffectId.Insts.CoreHashHash.hash corehashHasherInst
+}
+
+/-- [rules::effects::LONGEST_ABSENCE]
+ -/
+@[global_simps, irreducible]
+def effects.LONGEST_ABSENCE : Result Std.I64 := do
+  let i ← 24#i64 * 60#i64
+  i * 60#i64
+
+/-- [rules::effects::{impl core::clone::Clone for rules::effects::Besides<'a>}::clone]:
+
+    Visibility: public -/
+def effects.Besides.Insts.CoreCloneClone.clone
+  (self : effects.Besides) : Result effects.Besides := do
+  ok self
+
+/-- Trait implementation: [rules::effects::{impl core::clone::Clone for rules::effects::Besides<'a>}]
+ -/
+@[reducible]
+def effects.Besides.Insts.CoreCloneClone : core.clone.Clone effects.Besides
+  := {
+  clone := effects.Besides.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::{impl core::marker::Copy for rules::effects::Besides<'a>}]
+ -/
+@[reducible]
+def effects.Besides.Insts.CoreMarkerCopy : core.marker.Copy effects.Besides
+  := {
+  cloneInst := effects.Besides.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::{impl core::clone::Clone for rules::effects::Effects<W>}::clone]:
+
+    Visibility: public -/
+def effects.Effects.Insts.CoreCloneClone.clone
+  {W : Type _} (corecloneCloneInst : core.clone.Clone W) (coremarkerCopyInst :
+  core.marker.Copy W) (self : effects.Effects W) :
+  Result (effects.Effects W)
+  := do
+  let v ←
+    alloc.vec.CloneVec.clone (core.clone.CloneTuple2
+      effects.EffectId.Insts.CoreCloneClone
+      (effects.lasting.Effect.Insts.CoreCloneClone coremarkerCopyInst))
+      self.list
+  let i ← lift (core.clone.impls.CloneU64.clone self.came)
+  let f ← effects.change.Flags.Insts.CoreCloneClone.clone self.by_hand
+  let f1 ← effects.change.Flags.Insts.CoreCloneClone.clone self.held_down
+  ok { list := v, came := i, by_hand := f, held_down := f1 }
+
+/-- Trait implementation: [rules::effects::{impl core::clone::Clone for rules::effects::Effects<W>}]
+ -/
+@[reducible]
+def effects.Effects.Insts.CoreCloneClone {W : Type _} (corecloneCloneInst :
+  core.clone.Clone W) (coremarkerCopyInst : core.marker.Copy W) :
+  core.clone.Clone (effects.Effects W) := {
+  clone := effects.Effects.Insts.CoreCloneClone.clone corecloneCloneInst
+    coremarkerCopyInst
+}
+
+/-- [rules::effects::{impl core::fmt::Debug for rules::effects::Effects<W>}::fmt]:
+
+    Visibility: public -/
+def effects.Effects.Insts.CoreFmtDebug.fmt
+  {W : Type _} (corefmtDebugInst : core.fmt.Debug W) (coremarkerCopyInst :
+  core.marker.Copy W) (self : effects.Effects W) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugVec (Pair.Insts.CoreFmtDebug
+      effects.EffectId.Insts.CoreFmtDebug
+      (effects.lasting.Effect.Insts.CoreFmtDebug corefmtDebugInst
+      coremarkerCopyInst))) self.list
+  let dyn1 := Dyn.mk _ core.fmt.DebugU64 self.came
+  let dyn2 := Dyn.mk _ effects.change.Flags.Insts.CoreFmtDebug self.by_hand
+  let dyn3 :=
+    Dyn.mk _ (core.fmt.DebugShared effects.change.Flags.Insts.CoreFmtDebug)
+      self.held_down
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Effects list came by_hand held_down") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::effects::{impl core::fmt::Debug for rules::effects::Effects<W>}]
+ -/
+@[reducible]
+def effects.Effects.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
+  core.fmt.Debug W) (coremarkerCopyInst : core.marker.Copy W) : core.fmt.Debug
+  (effects.Effects W) := {
+  fmt := effects.Effects.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    coremarkerCopyInst
+}
+
+/-- [rules::effects::{impl core::clone::Clone for rules::effects::Over<W>}::clone]:
+
+    Visibility: public -/
+def effects.Over.Insts.CoreCloneClone.clone
+  {W : Type _} (corecloneCloneInst : core.clone.Clone W) (coremarkerCopyInst :
+  core.marker.Copy W) (self : effects.Over W) :
+  Result (effects.Over W)
+  := do
+  let e ←
+    effects.lasting.Effect.Insts.CoreCloneClone.clone coremarkerCopyInst
+      self.effect
+  let i ← lift (core.clone.impls.CloneI32.clone self.paid)
+  let b ← lift (core.clone.impls.CloneBool.clone self.ends)
+  let b1 ← lift (core.clone.impls.CloneBool.clone self.is_last_of_its_spell)
+  ok { effect := e, paid := i, ends := b, is_last_of_its_spell := b1 }
+
+/-- Trait implementation: [rules::effects::{impl core::clone::Clone for rules::effects::Over<W>}]
+ -/
+@[reducible]
+def effects.Over.Insts.CoreCloneClone {W : Type _} (corecloneCloneInst :
+  core.clone.Clone W) (coremarkerCopyInst : core.marker.Copy W) :
+  core.clone.Clone (effects.Over W) := {
+  clone := effects.Over.Insts.CoreCloneClone.clone corecloneCloneInst
+    coremarkerCopyInst
+}
+
+/-- Trait implementation: [rules::effects::{impl core::marker::Copy for rules::effects::Over<W>}]
+ -/
+@[reducible]
+def effects.Over.Insts.CoreMarkerCopy {W : Type _} (coremarkerCopyInst :
+  core.marker.Copy W) (coremarkerCopyInst1 : core.marker.Copy W) :
+  core.marker.Copy (effects.Over W) := {
+  cloneInst := effects.Over.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+    coremarkerCopyInst
+}
+
+/-- [rules::effects::{impl core::fmt::Debug for rules::effects::Over<W>}::fmt]:
+
+    Visibility: public -/
+def effects.Over.Insts.CoreFmtDebug.fmt
+  {W : Type _} (corefmtDebugInst : core.fmt.Debug W) (coremarkerCopyInst :
+  core.marker.Copy W) (self : effects.Over W) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (effects.lasting.Effect.Insts.CoreFmtDebug corefmtDebugInst
+      coremarkerCopyInst) self.effect
+  let dyn1 := Dyn.mk _ core.fmt.DebugI32 self.paid
+  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.ends
+  let dyn3 :=
+    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool)
+      self.is_last_of_its_spell
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Over effect paid ends is_last_of_its_spell") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::effects::{impl core::fmt::Debug for rules::effects::Over<W>}]
+ -/
+@[reducible]
+def effects.Over.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
+  core.fmt.Debug W) (coremarkerCopyInst : core.marker.Copy W) : core.fmt.Debug
+  (effects.Over W) := {
+  fmt := effects.Over.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    coremarkerCopyInst
+}
+
+/-- [rules::effects::{rules::effects::Effects<W>}::new]:
+
+    Visibility: public -/
+def effects.Effects.new
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W) :
+  Result (effects.Effects W)
+  := do
+  ok
+    {
+      list :=
+        (alloc.vec.Vec.new (effects.EffectId × (effects.lasting.Effect W))),
+      came := 0#u64,
+      by_hand := effects.change.Flags.NONE,
+      held_down := effects.change.Flags.NONE
+    }
+
+/-- [rules::effects::{rules::effects::Effects<W>}::list]:
+
+    Visibility: public -/
+def effects.Effects.impl.list
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) :
+  Result (Slice (effects.EffectId × (effects.lasting.Effect W)))
+  := do
+  ok (alloc.vec.Vec.deref self.list)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::place]: loop body 0:
+ -/
+@[rust_loop_body]
+def effects.Effects.place_loop.body
+  {W : Type _} (self : effects.Effects W) (id : effects.EffectId)
+  (place : Std.Usize) :
+  Result (ControlFlow (effects.EffectId × Std.Usize) ((alloc.vec.Vec
+    (effects.EffectId × (effects.lasting.Effect W))) × Std.Usize))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if place < i
+  then
+    let (ei, _) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list place
+    if ei != id
+    then let place1 ← place + 1#usize
+         ok (cont (id, place1))
+    else ok (done (self.list, place))
+  else ok (done (self.list, place))
+
+/-- [rules::effects::{rules::effects::Effects<W>}::place]: loop 0:
+ -/
+@[rust_loop]
+def effects.Effects.place_loop
+  {W : Type _} (self : effects.Effects W) (id : effects.EffectId)
+  (place : Std.Usize) :
+  Result ((alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))) ×
+    Std.Usize)
+  := do
+  loop
+    (fun (id1, place1) => effects.Effects.place_loop.body self id1 place1)
+    (id, place)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::place]:
+ -/
+def effects.Effects.place
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (id : effects.EffectId) :
+  Result (Option Std.Usize)
+  := do
+  let (v, place) ← effects.Effects.place_loop self id 0#usize
+  let i := alloc.vec.Vec.len v
+  if place < i
+  then ok (some place)
+  else ok none
+
+/-- [rules::effects::{rules::effects::Effects<W>}::get]:
+
+    Visibility: public -/
+def effects.Effects.get
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (id : effects.EffectId) :
+  Result (Option (effects.lasting.Effect W))
+  := do
+  let o ← effects.Effects.place coremarkerCopyInst self id
+  match o with
+  | none => ok none
+  | some place =>
+    let (_, e) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list place
+    ok (some e)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::any_of]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.any_of_loop.body
+  {W : Type _} (self : effects.Effects W) (of : Std.I16) (place : Std.Usize) :
+  Result (ControlFlow Std.Usize ((alloc.vec.Vec (effects.EffectId ×
+    (effects.lasting.Effect W))) × Std.Usize))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if place < i
+  then
+    let (_, e) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list place
+    if e.of != of
+    then let place1 ← place + 1#usize
+         ok (cont place1)
+    else ok (done (self.list, place))
+  else ok (done (self.list, place))
+
+/-- [rules::effects::{rules::effects::Effects<W>}::any_of]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.any_of_loop
+  {W : Type _} (self : effects.Effects W) (of : Std.I16) (place : Std.Usize) :
+  Result ((alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))) ×
+    Std.Usize)
+  := do
+  loop
+    (fun place1 => effects.Effects.any_of_loop.body self of place1)
+    place
+
+/-- [rules::effects::{rules::effects::Effects<W>}::any_of]:
+
+    Visibility: public -/
+def effects.Effects.any_of
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (of : Std.I16) :
+  Result Bool
+  := do
+  let (v, place) ← effects.Effects.any_of_loop self of 0#usize
+  let i := alloc.vec.Vec.len v
+  ok (place < i)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::changes]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.changes_loop.body
+  {W : Type _} (self : effects.Effects W)
+  (changes : alloc.vec.Vec effects.change.Change) («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec effects.change.Change) × Std.Usize)
+    (alloc.vec.Vec effects.change.Change))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if «at» < i
+  then
+    let (_, e) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list «at»
+    let changes1 ← alloc.vec.Vec.push changes e.change
+    let at1 ← «at» + 1#usize
+    ok (cont (changes1, at1))
+  else ok (done changes)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::changes]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.changes_loop
+  {W : Type _} (self : effects.Effects W)
+  (changes : alloc.vec.Vec effects.change.Change) («at» : Std.Usize) :
+  Result (alloc.vec.Vec effects.change.Change)
+  := do
+  loop
+    (fun (changes1, at1) => effects.Effects.changes_loop.body self changes1
+      at1)
+    (changes, «at»)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::changes]:
+
+    Visibility: public -/
+def effects.Effects.changes
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (worn : Slice effects.change.Change) :
+  Result (alloc.vec.Vec effects.change.Change)
+  := do
+  let changes ←
+    effects.Effects.changes_loop self (alloc.vec.Vec.new effects.change.Change)
+      0#usize
+  alloc.vec.Vec.extend_from_slice effects.change.Change.Insts.CoreCloneClone
+    changes worn
+
+/-- [rules::effects::{rules::effects::Effects<W>}::flags]:
+
+    Visibility: public -/
+def effects.Effects.flags
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (besides : effects.Besides) :
+  Result effects.change.Flags
+  := do
+  let v ← effects.Effects.changes coremarkerCopyInst self besides.worn
+  let s := alloc.vec.Vec.deref v
+  let given ← effects.change.Flags.with_all besides.own s
+  let f ← effects.change.Flags.with given self.by_hand
+  effects.change.Flags.without f self.held_down
+
+/-- [rules::effects::{rules::effects::Effects<W>}::set]:
+
+    Visibility: public -/
+def effects.Effects.set
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (flags : effects.change.Flags) :
+  Result (effects.Effects W)
+  := do
+  let f ← effects.change.Flags.with self.by_hand flags
+  let f1 ← effects.change.Flags.without self.held_down flags
+  ok { self with by_hand := f, held_down := f1 }
+
+/-- [rules::effects::{rules::effects::Effects<W>}::clear]:
+
+    Visibility: public -/
+def effects.Effects.clear
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (flags : effects.change.Flags) :
+  Result (effects.Effects W)
+  := do
+  let f ← effects.change.Flags.without self.by_hand flags
+  let f1 ← effects.change.Flags.with self.held_down flags
+  ok { self with by_hand := f, held_down := f1 }
+
+/-- [rules::effects::{rules::effects::Effects<W>}::put_on]:
+
+    Visibility: public -/
+def effects.Effects.put_on
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (changes : Slice effects.change.Change) :
+  Result (effects.Effects W)
+  := do
+  let given ← effects.change.Flags.with_all effects.change.Flags.NONE changes
+  let f ← effects.change.Flags.without self.held_down given
+  ok { self with held_down := f }
+
+/-- [rules::effects::{rules::effects::Effects<W>}::saved]:
+
+    Visibility: public -/
+def effects.Effects.saved
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (worn : Slice effects.change.Change) :
+  Result (effects.Effects W)
+  := do
+  let v ← effects.Effects.changes coremarkerCopyInst self worn
+  let s := alloc.vec.Vec.deref v
+  effects.Effects.put_on coremarkerCopyInst self s
+
+/-- [rules::effects::{rules::effects::Effects<W>}::begin]:
+
+    Visibility: public -/
+def effects.Effects.begin
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (effect : effects.lasting.Effect W) :
+  Result (effects.EffectId × (effects.Effects W))
+  := do
+  let i ← self.came + 1#u64
+  let s ← lift (Array.to_slice (Array.make 1#usize [ effect.change ]))
+  let self1 ←
+    effects.Effects.put_on coremarkerCopyInst { self with came := i } s
+  let v ← alloc.vec.Vec.insert self1.list 0#usize (self.came, effect)
+  ok (self.came, { self1 with list := v })
+
+/-- [rules::effects::{rules::effects::Effects<W>}::join]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.join_loop.body
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (effect : effects.lasting.Effect W)
+  (place : Std.Usize) :
+  Result (ControlFlow Std.Usize ((alloc.vec.Vec (effects.EffectId ×
+    (effects.lasting.Effect W))) × Std.U64 × effects.change.Flags ×
+    effects.change.Flags × Std.Usize))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if place < i
+  then
+    let (_, e) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list place
+    let b ← effects.lasting.Effect.is_like coremarkerCopyInst e effect
+    if b
+    then ok (done (self.list, self.came, self.by_hand, self.held_down, place))
+    else let place1 ← place + 1#usize
+         ok (cont place1)
+  else ok (done (self.list, self.came, self.by_hand, self.held_down, place))
+
+/-- [rules::effects::{rules::effects::Effects<W>}::join]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.join_loop
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (effect : effects.lasting.Effect W)
+  (place : Std.Usize) :
+  Result ((alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))) ×
+    Std.U64 × effects.change.Flags × effects.change.Flags × Std.Usize)
+  := do
+  loop
+    (fun place1 => effects.Effects.join_loop.body coremarkerCopyInst self
+      effect place1)
+    place
+
+/-- [rules::effects::{rules::effects::Effects<W>}::join]:
+
+    Visibility: public -/
+def effects.Effects.join
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (effect : effects.lasting.Effect W)
+  (joining : effects.lasting.Joining) :
+  Result (effects.EffectId × (effects.Effects W))
+  := do
+  let (v, i, f, f1, place) ←
+    effects.Effects.join_loop coremarkerCopyInst self effect 0#usize
+  let i1 := alloc.vec.Vec.len v
+  if place < i1
+  then
+    let ((_, other), v1) ← alloc.vec.Vec.remove alloc.alloc.Global v place
+    let e ←
+      effects.lasting.Effect.joined coremarkerCopyInst effect other joining
+    effects.Effects.begin coremarkerCopyInst
+      { list := v1, came := i, by_hand := f, held_down := f1 } e
+  else
+    effects.Effects.begin coremarkerCopyInst
+      { list := v, came := i, by_hand := f, held_down := f1 } effect
+
+/-- [rules::effects::{rules::effects::Effects<W>}::end]:
+
+    Visibility: public -/
+def effects.Effects.end
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (id : effects.EffectId) :
+  Result (Bool × (effects.Effects W))
+  := do
+  let o ← effects.Effects.place coremarkerCopyInst self id
+  match o with
+  | none => ok (false, self)
+  | some place =>
+    let (_, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.list place
+    ok (true, { self with list := v })
+
+/-- [rules::effects::{rules::effects::Effects<W>}::end_all_of]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.end_all_of_loop.body
+  {W : Type _} (of : Std.I16) (self : effects.Effects W) («at» : Std.Usize) :
+  Result (ControlFlow ((effects.Effects W) × Std.Usize) ((alloc.vec.Vec
+    (effects.EffectId × (effects.lasting.Effect W))) × Std.U64 ×
+    effects.change.Flags × effects.change.Flags))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if «at» < i
+  then
+    let (_, e) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list «at»
+    if e.of = of
+    then
+      let (_, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.list «at»
+      ok (cont ({ self with list := v }, «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont (self, at1))
+  else ok (done (self.list, self.came, self.by_hand, self.held_down))
+
+/-- [rules::effects::{rules::effects::Effects<W>}::end_all_of]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.end_all_of_loop
+  {W : Type _} (self : effects.Effects W) (of : Std.I16) («at» : Std.Usize) :
+  Result ((alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))) ×
+    Std.U64 × effects.change.Flags × effects.change.Flags)
+  := do
+  loop
+    (fun (self1, at1) => effects.Effects.end_all_of_loop.body of self1 at1)
+    (self, «at»)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::end_all_of]:
+
+    Visibility: public -/
+def effects.Effects.end_all_of
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (of : Std.I16) :
+  Result (effects.Effects W)
+  := do
+  let (v, i, f, f1) ← effects.Effects.end_all_of_loop self of 0#usize
+  ok { list := v, came := i, by_hand := f, held_down := f1 }
+
+/-- [rules::effects::{rules::effects::Effects<W>}::end_all]:
+
+    Visibility: public -/
+def effects.Effects.end_all
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) :
+  Result (effects.Effects W)
+  := do
+  ok
+    {
+      self
+        with
+        list :=
+          (alloc.vec.Vec.new (effects.EffectId × (effects.lasting.Effect W)))
+    }
+
+/-- [rules::flags::{rules::flags::AffectFlags}::GROUP]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.GROUP : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 8#i32
+  ok i
+
+/-- [rules::effects::{rules::effects::Effects<W>}::leave_group]:
+
+    Visibility: public -/
+def effects.Effects.leave_group
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) :
+  Result (effects.Effects W)
+  := do
+  let af ← flags.AffectFlags.GROUP
+  let f ← effects.change.Flags.impl.affected af
+  effects.Effects.clear coremarkerCopyInst self f
+
+/-- [rules::effects::{rules::effects::Effects<W>}::free]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.free_loop.body
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) («at» : Std.Usize) :
+  Result (ControlFlow ((effects.Effects W) × Std.Usize) ((alloc.vec.Vec
+    (effects.EffectId × (effects.lasting.Effect W))) × Std.U64 ×
+    effects.change.Flags × effects.change.Flags))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if «at» < i
+  then
+    let (_, e) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list «at»
+    let b ← effects.lasting.Effect.charms coremarkerCopyInst e
+    if b
+    then
+      let (_, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.list «at»
+      ok (cont ({ self with list := v }, «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont (self, at1))
+  else ok (done (self.list, self.came, self.by_hand, self.held_down))
+
+/-- [rules::effects::{rules::effects::Effects<W>}::free]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.free_loop
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) («at» : Std.Usize) :
+  Result ((alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))) ×
+    Std.U64 × effects.change.Flags × effects.change.Flags)
+  := do
+  loop
+    (fun (self1, at1) => effects.Effects.free_loop.body coremarkerCopyInst
+      self1 at1)
+    (self, «at»)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::free]:
+
+    Visibility: public -/
+def effects.Effects.free
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) :
+  Result (effects.Effects W)
+  := do
+  let (v, i, f, f1) ←
+    effects.Effects.free_loop coremarkerCopyInst self 0#usize
+  let af ← flags.AffectFlags.CHARM
+  let f2 ← effects.change.Flags.impl.affected af
+  let self1 ←
+    effects.Effects.clear coremarkerCopyInst
+      { list := v, came := i, by_hand := f, held_down := f1 } f2
+  effects.Effects.leave_group coremarkerCopyInst self1
+
+/-- [rules::effects::{rules::effects::Effects<W>}::kept]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.kept_loop.body
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (all : alloc.vec.Vec effects.lasting.Kept)
+  («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec effects.lasting.Kept) × Std.Usize)
+    (alloc.vec.Vec effects.lasting.Kept))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if «at» < i
+  then
+    let (_, e) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list «at»
+    let o ← effects.lasting.Effect.kept coremarkerCopyInst e
+    let all1 ←
+      match o with
+      | none => ok all
+      | some kept => alloc.vec.Vec.push all kept
+    let at1 ← «at» + 1#usize
+    ok (cont (all1, at1))
+  else ok (done all)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::kept]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.kept_loop
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (all : alloc.vec.Vec effects.lasting.Kept)
+  («at» : Std.Usize) :
+  Result (alloc.vec.Vec effects.lasting.Kept)
+  := do
+  loop
+    (fun (all1, at1) => effects.Effects.kept_loop.body coremarkerCopyInst self
+      all1 at1)
+    (all, «at»)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::kept]:
+
+    Visibility: public -/
+@[reducible]
+def effects.Effects.kept
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) :
+  Result (alloc.vec.Vec effects.lasting.Kept)
+  := do
+  effects.Effects.kept_loop coremarkerCopyInst self (alloc.vec.Vec.new
+    effects.lasting.Kept) 0#usize
+
+/-- [rules::effects::{rules::effects::Effects<W>}::of_save]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.of_save_loop.body
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (kept : Slice effects.lasting.Kept) (back : effects.Effects W)
+  («at» : Std.Usize) :
+  Result (ControlFlow ((effects.Effects W) × Std.Usize) (effects.Effects W))
+  := do
+  let i := Slice.len kept
+  if «at» < i
+  then
+    let k ← Slice.index_usize kept «at»
+    let back1 ←
+      if k.left != 0#i16
+      then
+        do
+        let (_, back2) ←
+          effects.Effects.begin coremarkerCopyInst back
+            {
+              of := k.of,
+              left := k.left,
+              change := k.change,
+              lasts := effects.lasting.Lasts.Hours,
+              bonus := 0#i32,
+              caster := none
+            }
+        ok back2
+      else ok back
+    let at1 ← «at» + 1#usize
+    ok (cont (back1, at1))
+  else ok (done back)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::of_save]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.of_save_loop
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (kept : Slice effects.lasting.Kept) (back : effects.Effects W)
+  («at» : Std.Usize) :
+  Result (effects.Effects W)
+  := do
+  loop
+    (fun (back1, at1) => effects.Effects.of_save_loop.body coremarkerCopyInst
+      kept back1 at1)
+    (back, «at»)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::of_save]:
+
+    Visibility: public -/
+def effects.Effects.of_save
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (kept : Slice effects.lasting.Kept) :
+  Result (effects.Effects W)
+  := do
+  let back ← effects.Effects.new coremarkerCopyInst
+  effects.Effects.of_save_loop coremarkerCopyInst kept back 0#usize
+
+/-- [rules::effects::{rules::effects::Effects<W>}::was_away]:
+
+    Visibility: public -/
+def effects.Effects.was_away
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (away : Std.I64) :
+  Result (effects.Effects W)
+  := do
+  let i ← effects.LONGEST_ABSENCE
+  if away >= i
+  then effects.Effects.end_all coremarkerCopyInst self
+  else ok self
+
+/-- [rules::effects::{rules::effects::Effects<W>}::passes]:
+
+    Visibility: public -/
+def effects.Effects.passes
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (id : effects.EffectId)
+  (caster : Option effects.lasting.Caster) (saves : Bool) :
+  Result ((Option (effects.Over W)) × (effects.Effects W))
+  := do
+  let o ← effects.Effects.place coremarkerCopyInst self id
+  match o with
+  | none => ok (none, self)
+  | some place =>
+    let (_, effect) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list place
+    let (p, effect1) ←
+      effects.lasting.Effect.passes coremarkerCopyInst effect caster saves
+    let next ← place + 1#usize
+    let i := alloc.vec.Vec.len self.list
+    let (effect2, is_last_of_its_spell) ←
+      if next = i
+      then ok (effect1, true)
+      else
+        do
+        let (_, e) ←
+          alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+            (effects.EffectId × (effects.lasting.Effect W))) self.list next
+        ok (effect1, e.of != effect1.of)
+    if p.ends
+    then
+      let (_, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.list place
+      ok (some
+        {
+          effect := effect2,
+          paid := p.paid,
+          ends := p.ends,
+          is_last_of_its_spell
+        }, { self with list := v })
+    else
+      let ((ei, _), index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          (effects.EffectId × (effects.lasting.Effect W))) self.list place
+      let v := index_mut_back (ei, effect2)
+      ok (some
+        {
+          effect := effect2,
+          paid := p.paid,
+          ends := p.ends,
+          is_last_of_its_spell
+        }, { self with list := v })
+
+/-- [rules::flags::{rules::flags::AffectFlags}::PARALYSIS]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.PARALYSIS : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 14#i32
+  ok i
+
+/-- [rules::effects::{rules::effects::Effects<W>}::slap]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.slap_loop.body
+  {W : Type _} (self : effects.Effects W) («at» : Std.Usize) :
+  Result (ControlFlow ((effects.Effects W) × Std.Usize) ((alloc.vec.Vec
+    (effects.EffectId × (effects.lasting.Effect W))) × Std.U64 ×
+    effects.change.Flags × effects.change.Flags))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if «at» < i
+  then
+    let ((ei, effect), index_mut_back) ←
+      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list «at»
+    let i1 ← lift (IScalar.hcast .U64 effect.change.flags)
+    let af ← flags.AffectFlags.PARALYSIS
+    let b ← flags.AffectFlags.has i1 af
+    let i2 ←
+      if b
+      then ok (core.num.I16.wrapping_sub effect.left 1#i16)
+      else ok effect.left
+    let at1 ← «at» + 1#usize
+    let v := index_mut_back (ei, { effect with left := i2 })
+    ok (cont ({ self with list := v }, at1))
+  else ok (done (self.list, self.came, self.by_hand, self.held_down))
+
+/-- [rules::effects::{rules::effects::Effects<W>}::slap]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.slap_loop
+  {W : Type _} (self : effects.Effects W) («at» : Std.Usize) :
+  Result ((alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))) ×
+    Std.U64 × effects.change.Flags × effects.change.Flags)
+  := do
+  loop
+    (fun (self1, at1) => effects.Effects.slap_loop.body self1 at1)
+    (self, «at»)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::slap]:
+
+    Visibility: public -/
+def effects.Effects.slap
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) :
+  Result (effects.Effects W)
+  := do
+  let (v, i, f, f1) ← effects.Effects.slap_loop self 0#usize
+  ok { list := v, came := i, by_hand := f, held_down := f1 }
+
+/-- [rules::effects::{impl core::default::Default for rules::effects::Effects<W>}::default]:
+
+    Visibility: public -/
+def effects.Effects.Insts.CoreDefaultDefault.default
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W) :
+  Result (effects.Effects W)
+  := do
+  effects.Effects.new coremarkerCopyInst
+
+/-- Trait implementation: [rules::effects::{impl core::default::Default for rules::effects::Effects<W>}]
+ -/
+@[reducible]
+def effects.Effects.Insts.CoreDefaultDefault {W : Type _} (coremarkerCopyInst :
+  core.marker.Copy W) : core.default.Default (effects.Effects W) := {
+  default := effects.Effects.Insts.CoreDefaultDefault.default
+    coremarkerCopyInst
+}
+
+/-- [rules::effects::numbers::YEAR]
+ -/
+@[global_simps, irreducible]
+def effects.numbers.YEAR : Result Std.I64 := do
+  let i ← 12#i64 * 30#i64
+  let i1 ← i * 24#i64
+  i1 * 75#i64
+
+/-- [rules::effects::numbers::{impl core::clone::Clone for rules::effects::numbers::Numbers}::clone]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.Insts.CoreCloneClone.clone
+  (self : effects.numbers.Numbers) : Result effects.numbers.Numbers := do
+  ok self
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::clone::Clone for rules::effects::numbers::Numbers}]
+ -/
+@[reducible]
+def effects.numbers.Numbers.Insts.CoreCloneClone : core.clone.Clone
+  effects.numbers.Numbers := {
+  clone := effects.numbers.Numbers.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::marker::Copy for rules::effects::numbers::Numbers}]
+ -/
+@[reducible]
+def effects.numbers.Numbers.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.numbers.Numbers := {
+  cloneInst := effects.numbers.Numbers.Insts.CoreCloneClone
+}
+
+/-- [rules::effects::numbers::{impl core::fmt::Debug for rules::effects::numbers::Strength}::fmt]:
+
+    Visibility: public -/
+def effects.numbers.Strength.Insts.CoreFmtDebug.fmt
+  (self : effects.numbers.Strength) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI8 self.points
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI16) self.percent
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Strength points percent") dyn dyn1
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::fmt::Debug for rules::effects::numbers::Strength}]
+ -/
+@[reducible]
+def effects.numbers.Strength.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.numbers.Strength := {
+  fmt := effects.numbers.Strength.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::numbers::{impl core::fmt::Debug for rules::effects::numbers::Numbers}::fmt]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.Insts.CoreFmtDebug.fmt
+  (self : effects.numbers.Numbers) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ effects.numbers.Strength.Insts.CoreFmtDebug self.strength
+  let dyn1 := Dyn.mk _ core.fmt.DebugI8 self.dexterity
+  let dyn2 := Dyn.mk _ core.fmt.DebugI8 self.intelligence
+  let dyn3 := Dyn.mk _ core.fmt.DebugI8 self.wisdom
+  let dyn4 := Dyn.mk _ core.fmt.DebugI8 self.constitution
+  let dyn5 := Dyn.mk _ core.fmt.DebugI8 self.charisma
+  let dyn6 := Dyn.mk _ core.fmt.DebugI8 self.sex
+  let dyn7 := Dyn.mk _ core.fmt.DebugI64 self.birth
+  let dyn8 := Dyn.mk _ core.fmt.DebugI32 self.weight
+  let dyn9 := Dyn.mk _ core.fmt.DebugI32 self.height
+  let dyn10 := Dyn.mk _ core.fmt.DebugI16 self.more_mana
+  let dyn11 := Dyn.mk _ core.fmt.DebugI16 self.more_movement
+  let dyn12 := Dyn.mk _ core.fmt.DebugI32 self.most_hit_points
+  let dyn13 := Dyn.mk _ core.fmt.DebugI16 self.armor
+  let dyn14 := Dyn.mk _ core.fmt.DebugI16 self.hit_bonus
+  let dyn15 := Dyn.mk _ core.fmt.DebugI16 self.damage_bonus
+  let dyn16 :=
+    Dyn.mk _ (Array.Insts.CoreFmtDebug 5#usize core.fmt.DebugI16)
+      self.saving_throws
+  let dyn17 := Dyn.mk _ core.fmt.DebugI8 self.dice
+  let dyn18 := Dyn.mk _ core.fmt.DebugI8 self.sides
+  let dyn19 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI32) self.guild
+  let s :=
+    Array.to_slice
+      (Array.make 20#usize [
+        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10,
+        dyn11, dyn12, dyn13, dyn14, dyn15, dyn16, dyn17, dyn18, dyn19
+        ])
+  core.fmt.Formatter.debug_struct_fields_finish f (toStr
+    "Numbers strength dexterity intelligence wisdom constitution charisma sex birth weight height more_mana more_movement most_hit_points armor hit_bonus damage_bonus saving_throws dice sides guild")
+    s
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::fmt::Debug for rules::effects::numbers::Numbers}]
+ -/
+@[reducible]
+def effects.numbers.Numbers.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.numbers.Numbers := {
+  fmt := effects.numbers.Numbers.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::numbers::{impl core::default::Default for rules::effects::numbers::Strength}::default]:
+
+    Visibility: public -/
+def effects.numbers.Strength.Insts.CoreDefaultDefault.default
+  : Result effects.numbers.Strength := do
+  ok
+    {
+      points := (core.default.DefaultI8.default),
+      percent := (core.default.DefaultI16.default)
+    }
+
+/-- [rules::effects::numbers::{impl core::default::Default for rules::effects::numbers::Numbers}::default]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.Insts.CoreDefaultDefault.default
+  : Result effects.numbers.Numbers := do
+  let s ← effects.numbers.Strength.Insts.CoreDefaultDefault.default
+  let a ← core.default.DefaultArray.default 5#usize core.default.DefaultI16
+  ok
+    {
+      strength := s,
+      dexterity := (core.default.DefaultI8.default),
+      intelligence := (core.default.DefaultI8.default),
+      wisdom := (core.default.DefaultI8.default),
+      constitution := (core.default.DefaultI8.default),
+      charisma := (core.default.DefaultI8.default),
+      sex := (core.default.DefaultI8.default),
+      birth := (core.default.DefaultI64.default),
+      weight := (core.default.DefaultI32.default),
+      height := (core.default.DefaultI32.default),
+      more_mana := (core.default.DefaultI16.default),
+      more_movement := (core.default.DefaultI16.default),
+      most_hit_points := (core.default.DefaultI32.default),
+      armor := (core.default.DefaultI16.default),
+      hit_bonus := (core.default.DefaultI16.default),
+      damage_bonus := (core.default.DefaultI16.default),
+      saving_throws := a,
+      dice := (core.default.DefaultI8.default),
+      sides := (core.default.DefaultI8.default),
+      guild := (core.default.DefaultI32.default)
+    }
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::default::Default for rules::effects::numbers::Numbers}]
+ -/
+@[reducible]
+def effects.numbers.Numbers.Insts.CoreDefaultDefault : core.default.Default
+  effects.numbers.Numbers := {
+  default := effects.numbers.Numbers.Insts.CoreDefaultDefault.default
+}
+
+/-- [rules::effects::numbers::{impl core::cmp::PartialEq<rules::effects::numbers::Strength> for rules::effects::numbers::Strength}::eq]:
+
+    Visibility: public -/
+def effects.numbers.Strength.Insts.CoreCmpPartialEqStrength.eq
+  (self : effects.numbers.Strength) (other : effects.numbers.Strength) :
+  Result Bool
+  := do
+  if self.points = other.points
+  then ok (self.percent = other.percent)
+  else ok false
+
+/-- [rules::effects::numbers::{impl core::cmp::PartialEq<rules::effects::numbers::Numbers> for rules::effects::numbers::Numbers}::eq]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers.eq
+  (self : effects.numbers.Numbers) (other : effects.numbers.Numbers) :
+  Result Bool
+  := do
+  if self.dexterity = other.dexterity
+  then
+    if self.intelligence = other.intelligence
+    then
+      if self.wisdom = other.wisdom
+      then
+        if self.constitution = other.constitution
+        then
+          if self.charisma = other.charisma
+          then
+            if self.sex = other.sex
+            then
+              if self.birth = other.birth
+              then
+                if self.weight = other.weight
+                then
+                  if self.height = other.height
+                  then
+                    if self.more_mana = other.more_mana
+                    then
+                      if self.more_movement = other.more_movement
+                      then
+                        if self.most_hit_points = other.most_hit_points
+                        then
+                          if self.armor = other.armor
+                          then
+                            if self.hit_bonus = other.hit_bonus
+                            then
+                              if self.damage_bonus = other.damage_bonus
+                              then
+                                if self.dice = other.dice
+                                then
+                                  if self.sides = other.sides
+                                  then
+                                    if self.guild = other.guild
+                                    then
+                                      let b ←
+                                        effects.numbers.Strength.Insts.CoreCmpPartialEqStrength.eq
+                                          self.strength other.strength
+                                      if b
+                                      then
+                                        core.array.equality.PartialEqArray.eq
+                                          core.cmp.PartialEqI16
+                                          self.saving_throws
+                                          other.saving_throws
+                                      else ok false
+                                    else ok false
+                                  else ok false
+                                else ok false
+                              else ok false
+                            else ok false
+                          else ok false
+                        else ok false
+                      else ok false
+                    else ok false
+                  else ok false
+                else ok false
+              else ok false
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::cmp::PartialEq<rules::effects::numbers::Numbers> for rules::effects::numbers::Numbers}]
+ -/
+@[reducible]
+def effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers : core.cmp.PartialEq
+  effects.numbers.Numbers effects.numbers.Numbers := {
+  eq := effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers.eq
+}
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::marker::StructuralPartialEq for rules::effects::numbers::Numbers}]
+ -/
+@[reducible]
+def effects.numbers.Numbers.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.numbers.Numbers := {
+}
+
+/-- [rules::effects::numbers::{impl core::cmp::Eq for rules::effects::numbers::Numbers}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.numbers.Numbers) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::cmp::Eq for rules::effects::numbers::Numbers}]
+ -/
+@[reducible]
+def effects.numbers.Numbers.Insts.CoreCmpEq : core.cmp.Eq
+  effects.numbers.Numbers := {
+  partialEqInst := effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers
+  assert_fields_are_eq :=
+    effects.numbers.Numbers.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::numbers::{impl core::clone::Clone for rules::effects::numbers::Strength}::clone]:
+
+    Visibility: public -/
+def effects.numbers.Strength.Insts.CoreCloneClone.clone
+  (self : effects.numbers.Strength) : Result effects.numbers.Strength := do
+  ok self
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::clone::Clone for rules::effects::numbers::Strength}]
+ -/
+@[reducible]
+def effects.numbers.Strength.Insts.CoreCloneClone : core.clone.Clone
+  effects.numbers.Strength := {
+  clone := effects.numbers.Strength.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::marker::Copy for rules::effects::numbers::Strength}]
+ -/
+@[reducible]
+def effects.numbers.Strength.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.numbers.Strength := {
+  cloneInst := effects.numbers.Strength.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::default::Default for rules::effects::numbers::Strength}]
+ -/
+@[reducible]
+def effects.numbers.Strength.Insts.CoreDefaultDefault : core.default.Default
+  effects.numbers.Strength := {
+  default := effects.numbers.Strength.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::cmp::PartialEq<rules::effects::numbers::Strength> for rules::effects::numbers::Strength}]
+ -/
+@[reducible]
+def effects.numbers.Strength.Insts.CoreCmpPartialEqStrength :
+  core.cmp.PartialEq effects.numbers.Strength effects.numbers.Strength := {
+  eq := effects.numbers.Strength.Insts.CoreCmpPartialEqStrength.eq
+}
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::marker::StructuralPartialEq for rules::effects::numbers::Strength}]
+ -/
+@[reducible]
+def effects.numbers.Strength.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.numbers.Strength := {
+}
+
+/-- [rules::effects::numbers::{impl core::cmp::Eq for rules::effects::numbers::Strength}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.numbers.Strength.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.numbers.Strength) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::numbers::{impl core::cmp::Eq for rules::effects::numbers::Strength}]
+ -/
+@[reducible]
+def effects.numbers.Strength.Insts.CoreCmpEq : core.cmp.Eq
+  effects.numbers.Strength := {
+  partialEqInst := effects.numbers.Strength.Insts.CoreCmpPartialEqStrength
+  assert_fields_are_eq :=
+    effects.numbers.Strength.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::up]:
+ -/
+def effects.numbers.Strength.up
+  (self : effects.numbers.Strength) : Result effects.numbers.Strength := do
+  match self.points with
+  | 18#iscalar =>
+    if self.percent < 100#i16
+    then let i ← self.percent + 10#i16
+         ok { self with percent := i }
+    else
+      let i ← lift (core.num.I8.wrapping_add self.points 1#i8)
+      ok { self with points := i }
+  | _ =>
+    let i ← lift (core.num.I8.wrapping_add self.points 1#i8)
+    ok { self with points := i }
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::down]:
+ -/
+def effects.numbers.Strength.down
+  (self : effects.numbers.Strength) : Result effects.numbers.Strength := do
+  match self.points with
+  | 18#iscalar =>
+    if 1#i16 <= self.percent
+    then let i ← self.percent - 10#i16
+         ok { self with percent := i }
+    else
+      let i ← lift (core.num.I8.wrapping_sub self.points 1#i8)
+      ok { self with points := i }
+  | _ =>
+    let i ← lift (core.num.I8.wrapping_sub self.points 1#i8)
+    ok { self with points := i }
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::by]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.Strength.by_loop0.body
+  (strength : effects.numbers.Strength) (left : Std.I64) :
+  Result (ControlFlow (effects.numbers.Strength × Std.I64)
+    (effects.numbers.Strength × Std.I64))
+  := do
+  if left > 0#i64
+  then
+    let strength1 ← effects.numbers.Strength.up strength
+    let left1 ← left - 1#i64
+    ok (cont (strength1, left1))
+  else ok (done (strength, left))
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::by]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.Strength.by_loop0
+  (strength : effects.numbers.Strength) (left : Std.I64) :
+  Result (effects.numbers.Strength × Std.I64)
+  := do
+  loop
+    (fun (strength1, left1) => effects.numbers.Strength.by_loop0.body strength1
+      left1)
+    (strength, left)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::by]: loop body 1:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.Strength.by_loop1.body
+  (strength : effects.numbers.Strength) (left : Std.I64) :
+  Result (ControlFlow (effects.numbers.Strength × Std.I64)
+    effects.numbers.Strength)
+  := do
+  if left < 0#i64
+  then
+    let strength1 ← effects.numbers.Strength.down strength
+    let left1 ← left + 1#i64
+    ok (cont (strength1, left1))
+  else ok (done strength)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::by]: loop 1:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.Strength.by_loop1
+  (strength : effects.numbers.Strength) (left : Std.I64) :
+  Result effects.numbers.Strength
+  := do
+  loop
+    (fun (strength1, left1) => effects.numbers.Strength.by_loop1.body strength1
+      left1)
+    (strength, left)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::by]:
+
+    Visibility: public -/
+def effects.numbers.Strength.by
+  (self : effects.numbers.Strength) (steps : Std.I64) :
+  Result effects.numbers.Strength
+  := do
+  let (strength, left) ← effects.numbers.Strength.by_loop0 self steps
+  effects.numbers.Strength.by_loop1 strength left
+
+/-- [rules::effects::numbers::steps]:
+ -/
+def effects.numbers.steps
+  (change : effects.change.Change) : Result Std.I64 := do
+  let o ← effects.change.On.of change.on
+  match o with
+  | effects.change.On.Strength =>
+    if change.by < (-128)#i64
+    then ok (-128)#i64
+    else
+      if (-128)#i64 <= change.by
+      then if change.by <= 128#i64
+           then ok change.by
+           else ok 128#i64
+      else ok 128#i64
+  | effects.change.On.Dexterity => ok 0#i64
+  | effects.change.On.Intelligence => ok 0#i64
+  | effects.change.On.Wisdom => ok 0#i64
+  | effects.change.On.Constitution => ok 0#i64
+  | effects.change.On.Charisma => ok 0#i64
+  | effects.change.On.Sex => ok 0#i64
+  | effects.change.On.Age => ok 0#i64
+  | effects.change.On.Weight => ok 0#i64
+  | effects.change.On.Height => ok 0#i64
+  | effects.change.On.MostMana => ok 0#i64
+  | effects.change.On.MostHitPoints => ok 0#i64
+  | effects.change.On.MostMovement => ok 0#i64
+  | effects.change.On.Armor => ok 0#i64
+  | effects.change.On.HitBonus => ok 0#i64
+  | effects.change.On.DamageBonus => ok 0#i64
+  | effects.change.On.HitAndDamage => ok 0#i64
+  | effects.change.On.SavingThrow _ => ok 0#i64
+  | effects.change.On.SavingThrows => ok 0#i64
+  | effects.change.On.Dice => ok 0#i64
+  | effects.change.On.Sides => ok 0#i64
+  | effects.change.On.DiceAndSides => ok 0#i64
+  | effects.change.On.Guild => ok 0#i64
+  | effects.change.On.Skill _ => ok 0#i64
+  | effects.change.On.Affected => ok 0#i64
+  | effects.change.On.More => ok 0#i64
+  | effects.change.On.Resistant => ok 0#i64
+  | effects.change.On.Immune => ok 0#i64
+  | effects.change.On.Susceptible => ok 0#i64
+  | effects.change.On.FlagsOfMore => ok 0#i64
+  | effects.change.On.Nothing => ok 0#i64
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::add]: loop body 0:
+ -/
+@[rust_loop_body]
+def effects.numbers.Numbers.add_loop.body
+  (word : Std.I16) (self : effects.numbers.Numbers) (which : Std.Usize) :
+  Result (ControlFlow (effects.numbers.Numbers × Std.Usize)
+    (effects.numbers.Strength × Std.I8 × Std.I8 × Std.I8 × Std.I8 × Std.I8
+    × Std.I8 × Std.I64 × Std.I32 × Std.I32 × Std.I16 × Std.I16 × Std.I32
+    × Std.I16 × Std.I16 × Std.I16 × (Array Std.I16 5#usize) × Std.I8 ×
+    Std.I8 × Std.I32))
+  := do
+  let s ← lift (Array.to_slice self.saving_throws)
+  let i := Slice.len s
+  if which < i
+  then
+    let i1 ← Array.index_usize self.saving_throws which
+    let i2 ← lift (core.num.I16.wrapping_add i1 word)
+    let a ← Array.update self.saving_throws which i2
+    let which1 ← which + 1#usize
+    ok (cont ({ self with saving_throws := a }, which1))
+  else
+    ok (done (self.strength, self.dexterity, self.intelligence, self.wisdom,
+      self.constitution, self.charisma, self.sex, self.birth, self.weight,
+      self.height, self.more_mana, self.more_movement, self.most_hit_points,
+      self.armor, self.hit_bonus, self.damage_bonus, self.saving_throws,
+      self.dice, self.sides, self.guild))
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::add]: loop 0:
+ -/
+@[rust_loop]
+def effects.numbers.Numbers.add_loop
+  (self : effects.numbers.Numbers) (word : Std.I16) (which : Std.Usize) :
+  Result (effects.numbers.Strength × Std.I8 × Std.I8 × Std.I8 × Std.I8 ×
+    Std.I8 × Std.I8 × Std.I64 × Std.I32 × Std.I32 × Std.I16 × Std.I16 ×
+    Std.I32 × Std.I16 × Std.I16 × Std.I16 × (Array Std.I16 5#usize) ×
+    Std.I8 × Std.I8 × Std.I32)
+  := do
+  loop
+    (fun (self1, which1) => effects.numbers.Numbers.add_loop.body word self1
+      which1)
+    (self, which)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::add]:
+ -/
+def effects.numbers.Numbers.add
+  (self : effects.numbers.Numbers) (on : effects.change.On) («by» : Std.I64)
+  :
+  Result effects.numbers.Numbers
+  := do
+  let byte ← lift (IScalar.cast .I8 «by»)
+  let word ← lift (IScalar.cast .I16 «by»)
+  let long ← lift (IScalar.cast .I32 «by»)
+  match on with
+  | effects.change.On.Strength => ok self
+  | effects.change.On.Dexterity =>
+    let i ← lift (core.num.I8.wrapping_add self.dexterity byte)
+    ok { self with dexterity := i }
+  | effects.change.On.Intelligence =>
+    let i ← lift (core.num.I8.wrapping_add self.intelligence byte)
+    ok { self with intelligence := i }
+  | effects.change.On.Wisdom =>
+    let i ← lift (core.num.I8.wrapping_add self.wisdom byte)
+    ok { self with wisdom := i }
+  | effects.change.On.Constitution =>
+    let i ← lift (core.num.I8.wrapping_add self.constitution byte)
+    ok { self with constitution := i }
+  | effects.change.On.Charisma =>
+    let i ← lift (core.num.I8.wrapping_add self.charisma byte)
+    ok { self with charisma := i }
+  | effects.change.On.Sex =>
+    match self.sex with
+    | 1#iscalar => ok { self with sex := 2#i8 }
+    | 2#iscalar => ok { self with sex := 1#i8 }
+    | _ => ok self
+  | effects.change.On.Age =>
+    let i ← effects.numbers.YEAR
+    let i1 ← lift (core.num.I64.wrapping_mul «by» i)
+    let i2 ← lift (core.num.I64.wrapping_sub self.birth i1)
+    ok { self with birth := i2 }
+  | effects.change.On.Weight =>
+    let i ← lift (core.num.I32.wrapping_add self.weight long)
+    ok { self with weight := i }
+  | effects.change.On.Height =>
+    let i ← lift (core.num.I32.wrapping_add self.height long)
+    ok { self with height := i }
+  | effects.change.On.MostMana =>
+    let i ← lift (core.num.I16.wrapping_add self.more_mana word)
+    ok { self with more_mana := i }
+  | effects.change.On.MostHitPoints =>
+    let i ← lift (core.num.I32.wrapping_add self.most_hit_points long)
+    ok { self with most_hit_points := i }
+  | effects.change.On.MostMovement =>
+    let i ← lift (core.num.I16.wrapping_add self.more_movement word)
+    ok { self with more_movement := i }
+  | effects.change.On.Armor =>
+    let i ← lift (core.num.I16.wrapping_add self.armor word)
+    ok { self with armor := i }
+  | effects.change.On.HitBonus =>
+    let i ← lift (core.num.I16.wrapping_add self.hit_bonus word)
+    ok { self with hit_bonus := i }
+  | effects.change.On.DamageBonus =>
+    let i ← lift (core.num.I16.wrapping_add self.damage_bonus word)
+    ok { self with damage_bonus := i }
+  | effects.change.On.HitAndDamage =>
+    let i ← lift (core.num.I16.wrapping_add self.hit_bonus word)
+    let i1 ← lift (core.num.I16.wrapping_add self.damage_bonus word)
+    ok { self with hit_bonus := i, damage_bonus := i1 }
+  | effects.change.On.SavingThrow which =>
+    let i ← Array.index_usize self.saving_throws which
+    let i1 ← lift (core.num.I16.wrapping_add i word)
+    let a ← Array.update self.saving_throws which i1
+    ok { self with saving_throws := a }
+  | effects.change.On.SavingThrows =>
+    let (s, i, i1, i2, i3, i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14, a,
+      i15, i16, i17) ←
+      effects.numbers.Numbers.add_loop self word 0#usize
+    ok
+      {
+        strength := s,
+        dexterity := i,
+        intelligence := i1,
+        wisdom := i2,
+        constitution := i3,
+        charisma := i4,
+        sex := i5,
+        birth := i6,
+        weight := i7,
+        height := i8,
+        more_mana := i9,
+        more_movement := i10,
+        most_hit_points := i11,
+        armor := i12,
+        hit_bonus := i13,
+        damage_bonus := i14,
+        saving_throws := a,
+        dice := i15,
+        sides := i16,
+        guild := i17
+      }
+  | effects.change.On.Dice =>
+    let i ← lift (core.num.I8.wrapping_add self.dice byte)
+    ok { self with dice := i }
+  | effects.change.On.Sides =>
+    let i ← lift (core.num.I8.wrapping_add self.sides byte)
+    ok { self with sides := i }
+  | effects.change.On.DiceAndSides =>
+    let i ← lift (core.num.I8.wrapping_add self.dice byte)
+    let i1 ← lift (core.num.I8.wrapping_add self.sides byte)
+    ok { self with dice := i, sides := i1 }
+  | effects.change.On.Guild => ok { self with guild := long }
+  | effects.change.On.Skill _ => ok self
+  | effects.change.On.Affected => ok self
+  | effects.change.On.More => ok self
+  | effects.change.On.Resistant => ok self
+  | effects.change.On.Immune => ok self
+  | effects.change.On.Susceptible => ok self
+  | effects.change.On.FlagsOfMore => ok self
+  | effects.change.On.Nothing => ok self
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::changed]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.Numbers.changed_loop.body
+  (changes : Slice effects.change.Change) (numbers : effects.numbers.Numbers)
+  (strength : Std.I64) («at» : Std.Usize) :
+  Result (ControlFlow (effects.numbers.Numbers × Std.I64 × Std.Usize)
+    (effects.numbers.Numbers × Std.I64))
+  := do
+  let i := Slice.len changes
+  if «at» < i
+  then
+    let change ← Slice.index_usize changes «at»
+    let o ← effects.change.On.of change.on
+    let numbers1 ← effects.numbers.Numbers.add numbers o change.by
+    let i1 ← effects.numbers.steps change
+    let strength1 ← lift (core.num.I64.wrapping_add strength i1)
+    let at1 ← «at» + 1#usize
+    ok (cont (numbers1, strength1, at1))
+  else ok (done (numbers, strength))
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::changed]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.Numbers.changed_loop
+  (changes : Slice effects.change.Change) (numbers : effects.numbers.Numbers)
+  (strength : Std.I64) («at» : Std.Usize) :
+  Result (effects.numbers.Numbers × Std.I64)
+  := do
+  loop
+    (fun (numbers1, strength1, at1) =>
+      effects.numbers.Numbers.changed_loop.body changes numbers1 strength1 at1)
+    (numbers, strength, «at»)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::changed]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.changed
+  (self : effects.numbers.Numbers) (changes : Slice effects.change.Change) :
+  Result effects.numbers.Numbers
+  := do
+  let (numbers, strength) ←
+    effects.numbers.Numbers.changed_loop changes self 0#i64 0#usize
+  let s ← effects.numbers.Strength.by numbers.strength strength
+  ok { numbers with strength := s }
+
+/-- [rules::effects::numbers::skill]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.skill_loop.body
+  (number : Std.Usize) (changes : Slice effects.change.Change)
+  (learned : Std.U8) («at» : Std.Usize) :
+  Result (ControlFlow (Std.U8 × Std.Usize) Std.U8)
+  := do
+  let i := Slice.len changes
+  if «at» < i
+  then
+    let change ← Slice.index_usize changes «at»
+    let o ← effects.change.On.of change.on
+    let learned1 ←
+      match o with
+      | effects.change.On.Strength => ok learned
+      | effects.change.On.Dexterity => ok learned
+      | effects.change.On.Intelligence => ok learned
+      | effects.change.On.Wisdom => ok learned
+      | effects.change.On.Constitution => ok learned
+      | effects.change.On.Charisma => ok learned
+      | effects.change.On.Sex => ok learned
+      | effects.change.On.Age => ok learned
+      | effects.change.On.Weight => ok learned
+      | effects.change.On.Height => ok learned
+      | effects.change.On.MostMana => ok learned
+      | effects.change.On.MostHitPoints => ok learned
+      | effects.change.On.MostMovement => ok learned
+      | effects.change.On.Armor => ok learned
+      | effects.change.On.HitBonus => ok learned
+      | effects.change.On.DamageBonus => ok learned
+      | effects.change.On.HitAndDamage => ok learned
+      | effects.change.On.SavingThrow _ => ok learned
+      | effects.change.On.SavingThrows => ok learned
+      | effects.change.On.Dice => ok learned
+      | effects.change.On.Sides => ok learned
+      | effects.change.On.DiceAndSides => ok learned
+      | effects.change.On.Guild => ok learned
+      | effects.change.On.Skill its =>
+        if its = number
+        then
+          do
+          let i1 ← lift (IScalar.hcast .U8 change.by)
+          ok (core.num.U8.wrapping_add learned i1)
+        else ok learned
+      | effects.change.On.Affected => ok learned
+      | effects.change.On.More => ok learned
+      | effects.change.On.Resistant => ok learned
+      | effects.change.On.Immune => ok learned
+      | effects.change.On.Susceptible => ok learned
+      | effects.change.On.FlagsOfMore => ok learned
+      | effects.change.On.Nothing => ok learned
+    let at1 ← «at» + 1#usize
+    ok (cont (learned1, at1))
+  else ok (done learned)
+
+/-- [rules::effects::numbers::skill]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.skill_loop
+  (number : Std.Usize) (changes : Slice effects.change.Change)
+  (learned : Std.U8) («at» : Std.Usize) :
+  Result Std.U8
+  := do
+  loop
+    (fun (learned1, at1) => effects.numbers.skill_loop.body number changes
+      learned1 at1)
+    (learned, «at»)
+
+/-- [rules::effects::numbers::skill]:
+
+    Visibility: public -/
+@[reducible]
+def effects.numbers.skill
+  (number : Std.Usize) (learned : Std.U8)
+  (changes : Slice effects.change.Change) :
+  Result Std.U8
+  := do
+  effects.numbers.skill_loop number changes learned 0#usize
+
+/-- [rules::flags::{impl core::clone::Clone for rules::flags::AffectFlags}::clone]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.Insts.CoreCloneClone.clone
+  (self : flags.AffectFlags) : Result flags.AffectFlags := do
+  ok self
+
+/-- Trait implementation: [rules::flags::{impl core::clone::Clone for rules::flags::AffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.AffectFlags.Insts.CoreCloneClone : core.clone.Clone flags.AffectFlags
+  := {
+  clone := flags.AffectFlags.Insts.CoreCloneClone.clone
+}
+
+/-- [rules::flags::{impl core::clone::Clone for rules::flags::Immunities}::clone]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.Insts.CoreCloneClone.clone
+  (self : flags.Immunities) : Result flags.Immunities := do
+  ok self
+
+/-- Trait implementation: [rules::flags::{impl core::clone::Clone for rules::flags::Immunities}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.Immunities.Insts.CoreCloneClone : core.clone.Clone flags.Immunities
+  := {
+  clone := flags.Immunities.Insts.CoreCloneClone.clone
+}
+
+/-- [rules::flags::{impl core::clone::Clone for rules::flags::MoreAffectFlags}::clone]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.Insts.CoreCloneClone.clone
+  (self : flags.MoreAffectFlags) : Result flags.MoreAffectFlags := do
+  ok self
+
+/-- Trait implementation: [rules::flags::{impl core::clone::Clone for rules::flags::MoreAffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.MoreAffectFlags.Insts.CoreCloneClone : core.clone.Clone
+  flags.MoreAffectFlags := {
+  clone := flags.MoreAffectFlags.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::Copy for rules::flags::AffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.AffectFlags.Insts.CoreMarkerCopy : core.marker.Copy flags.AffectFlags
+  := {
+  cloneInst := flags.AffectFlags.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::Copy for rules::flags::Immunities}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.Immunities.Insts.CoreMarkerCopy : core.marker.Copy flags.Immunities
+  := {
+  cloneInst := flags.Immunities.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::Copy for rules::flags::MoreAffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.MoreAffectFlags.Insts.CoreMarkerCopy : core.marker.Copy
+  flags.MoreAffectFlags := {
+  cloneInst := flags.MoreAffectFlags.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::flags::{impl core::default::Default for rules::flags::AffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.AffectFlags.Insts.CoreDefaultDefault : core.default.Default
+  flags.AffectFlags := {
+  default := flags.AffectFlags.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [rules::flags::{impl core::default::Default for rules::flags::Immunities}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.Immunities.Insts.CoreDefaultDefault : core.default.Default
+  flags.Immunities := {
+  default := flags.Immunities.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [rules::flags::{impl core::default::Default for rules::flags::MoreAffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.MoreAffectFlags.Insts.CoreDefaultDefault : core.default.Default
+  flags.MoreAffectFlags := {
+  default := flags.MoreAffectFlags.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::AffectFlags> for rules::flags::AffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags : core.cmp.PartialEq
+  flags.AffectFlags flags.AffectFlags := {
+  eq := flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags.eq
+}
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunities> for rules::flags::Immunities}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.Immunities.Insts.CoreCmpPartialEqImmunities : core.cmp.PartialEq
+  flags.Immunities flags.Immunities := {
+  eq := flags.Immunities.Insts.CoreCmpPartialEqImmunities.eq
+}
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::MoreAffectFlags> for rules::flags::MoreAffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags :
+  core.cmp.PartialEq flags.MoreAffectFlags flags.MoreAffectFlags := {
+  eq := flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags.eq
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::AffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.AffectFlags.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq flags.AffectFlags := {
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::Immunities}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.Immunities.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq flags.Immunities := {
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::MoreAffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.MoreAffectFlags.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq flags.MoreAffectFlags := {
+}
+
+/-- [rules::flags::{impl core::cmp::Eq for rules::flags::AffectFlags}::assert_fields_are_eq]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : flags.AffectFlags) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::Eq for rules::flags::AffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.AffectFlags.Insts.CoreCmpEq : core.cmp.Eq flags.AffectFlags := {
+  partialEqInst := flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags
+  assert_fields_are_eq :=
+    flags.AffectFlags.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::flags::{impl core::cmp::Eq for rules::flags::Immunities}::assert_fields_are_eq]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : flags.Immunities) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::Eq for rules::flags::Immunities}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.Immunities.Insts.CoreCmpEq : core.cmp.Eq flags.Immunities := {
+  partialEqInst := flags.Immunities.Insts.CoreCmpPartialEqImmunities
+  assert_fields_are_eq := flags.Immunities.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::flags::{impl core::cmp::Eq for rules::flags::MoreAffectFlags}::assert_fields_are_eq]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : flags.MoreAffectFlags) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::Eq for rules::flags::MoreAffectFlags}]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1 -/
+@[reducible]
+def flags.MoreAffectFlags.Insts.CoreCmpEq : core.cmp.Eq flags.MoreAffectFlags
+  := {
+  partialEqInst := flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags
+  assert_fields_are_eq :=
+    flags.MoreAffectFlags.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::flags::{rules::flags::AffectFlags}::BERSERK]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.BERSERK : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 9#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::BLIND]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.BLIND : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 0#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::CONTINUAL_DARK]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.CONTINUAL_DARK : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 28#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::CONTINUAL_LIGHT]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.CONTINUAL_LIGHT : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 31#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::CURSE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.CURSE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 10#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::DETECT_INVISIBLE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.DETECT_INVISIBLE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 3#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::DODGE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.DODGE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 18#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::FIRESHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.FIRESHIELD : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 27#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::FLYING]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.FLYING : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 11#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::FOLLOW]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.FOLLOW : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 23#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::GREAT_SIGHT]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.GREAT_SIGHT : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 30#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::HIDE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.HIDE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 20#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::ILLUSION]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.ILLUSION : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 13#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::INFRAVISION]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.INFRAVISION : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 15#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::INVISIBLE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.INVISIBLE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 1#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::LIFE_PROT]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.LIFE_PROT : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 6#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::MEDITATE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.MEDITATE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 29#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::POISON]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.POISON : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 12#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::REGENERATE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.REGENERATE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 2#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::SANCTUARY]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.SANCTUARY : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 7#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::SCRYING]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.SCRYING : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 26#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::SENSE_AURA]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.SENSE_AURA : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 4#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::SENSE_LIFE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.SENSE_LIFE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 5#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::SILENCE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.SILENCE : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 21#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::SLEEP]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.SLEEP : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 17#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::SNEAK]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.SNEAK : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 19#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::TRUE_SIGHT]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.TRUE_SIGHT : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 25#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::UNDEF_1]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.UNDEF_1 : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 24#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::WATERBREATH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.WATERBREATH : Result flags.AffectFlags := do
+  let i ← 1#u64 <<< 16#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::ACID]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.ACID : Result flags.Immunities := do
+  let i ← 1#u32 <<< 7#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::BARD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.BARD : Result flags.Immunities := do
+  let i ← 1#u32 <<< 18#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::BLUNT]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.BLUNT : Result flags.Immunities := do
+  let i ← 1#u32 <<< 4#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::CHARM]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.CHARM : Result flags.Immunities := do
+  let i ← 1#u32 <<< 11#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::COLD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.COLD : Result flags.Immunities := do
+  let i ← 1#u32 <<< 1#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::DRAIN]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.DRAIN : Result flags.Immunities := do
+  let i ← 1#u32 <<< 9#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::ELEC]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.ELEC : Result flags.Immunities := do
+  let i ← 1#u32 <<< 2#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::ENERGY]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.ENERGY : Result flags.Immunities := do
+  let i ← 1#u32 <<< 3#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::FIRE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.FIRE : Result flags.Immunities := do
+  let i ← 1#u32 <<< 0#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::HOLD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.HOLD : Result flags.Immunities := do
+  let i ← 1#u32 <<< 12#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::NONMAG]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.NONMAG : Result flags.Immunities := do
+  let i ← 1#u32 <<< 13#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PIERCE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PIERCE : Result flags.Immunities := do
+  let i ← 1#u32 <<< 5#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS1]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS1 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 14#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS2]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS2 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 15#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS3]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS3 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 16#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::PLUS4]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.PLUS4 : Result flags.Immunities := do
+  let i ← 1#u32 <<< 17#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::POISON]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.POISON : Result flags.Immunities := do
+  let i ← 1#u32 <<< 8#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::SLASH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.SLASH : Result flags.Immunities := do
+  let i ← 1#u32 <<< 6#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::SLEEP]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.SLEEP : Result flags.Immunities := do
+  let i ← 1#u32 <<< 10#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::ABSORB]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.ABSORB : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 15#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::ACIDSHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.ACIDSHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 12#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::ACID_BREATH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.ACID_BREATH : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 22#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::COLDSHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.COLDSHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 13#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::DESPAIR]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.DESPAIR : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 2#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::ELECSHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.ELECSHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 7#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::ENERGYSHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.ENERGYSHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 9#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::FIRE_BREATH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.FIRE_BREATH : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 20#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::FLIGHT]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.FLIGHT : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 19#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::FROST_BREATH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.FROST_BREATH : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 21#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::HASTE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.HASTE : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 0#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::LIGHTNING_BREATH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.LIGHTNING_BREATH : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 24#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::MANASHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.MANASHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 11#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::MINDPROTECT]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.MINDPROTECT : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 14#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::MOVESHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.MOVESHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 17#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::NOSUMMON]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.NOSUMMON : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 18#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::POISONGAS_BREATH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.POISONGAS_BREATH : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 23#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::POISONSHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.POISONSHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 8#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::RAGE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.RAGE : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 4#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::RESISTANCE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.RESISTANCE : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 6#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::ROUGH]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.ROUGH : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 16#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::ROUGHNESS]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.ROUGHNESS : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 5#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::SLOW]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.SLOW : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 1#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::TOLERANCE]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.TOLERANCE : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 3#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::VAMPSHIELD]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.VAMPSHIELD : Result flags.MoreAffectFlags := do
+  let i ← 1#u64 <<< 10#i32
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::NAMES]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.AffectFlags.NAMES : Result (Slice (Str × flags.AffectFlags)) := do
+  let af ← flags.AffectFlags.BLIND
+  let af1 ← flags.AffectFlags.INVISIBLE
+  let af2 ← flags.AffectFlags.REGENERATE
+  let af3 ← flags.AffectFlags.DETECT_INVISIBLE
+  let af4 ← flags.AffectFlags.SENSE_AURA
+  let af5 ← flags.AffectFlags.SENSE_LIFE
+  let af6 ← flags.AffectFlags.LIFE_PROT
+  let af7 ← flags.AffectFlags.SANCTUARY
+  let af8 ← flags.AffectFlags.GROUP
+  let af9 ← flags.AffectFlags.BERSERK
+  let af10 ← flags.AffectFlags.CURSE
+  let af11 ← flags.AffectFlags.FLYING
+  let af12 ← flags.AffectFlags.POISON
+  let af13 ← flags.AffectFlags.ILLUSION
+  let af14 ← flags.AffectFlags.PARALYSIS
+  let af15 ← flags.AffectFlags.INFRAVISION
+  let af16 ← flags.AffectFlags.WATERBREATH
+  let af17 ← flags.AffectFlags.SLEEP
+  let af18 ← flags.AffectFlags.DODGE
+  let af19 ← flags.AffectFlags.SNEAK
+  let af20 ← flags.AffectFlags.HIDE
+  let af21 ← flags.AffectFlags.SILENCE
+  let af22 ← flags.AffectFlags.CHARM
+  let af23 ← flags.AffectFlags.FOLLOW
+  let af24 ← flags.AffectFlags.UNDEF_1
+  let af25 ← flags.AffectFlags.TRUE_SIGHT
+  let af26 ← flags.AffectFlags.SCRYING
+  let af27 ← flags.AffectFlags.FIRESHIELD
+  let af28 ← flags.AffectFlags.CONTINUAL_DARK
+  let af29 ← flags.AffectFlags.MEDITATE
+  let af30 ← flags.AffectFlags.GREAT_SIGHT
+  let af31 ← flags.AffectFlags.CONTINUAL_LIGHT
+  ok (Array.to_slice
+    (Array.make 32#usize [
+      (toStr "BLIND", af), (toStr "INVISIBLE", af1), (toStr "REGENERATE", af2),
+      (toStr "DETECT_INVISIBLE", af3), (toStr "SENSE_AURA", af4), (toStr
+      "SENSE_LIFE", af5), (toStr "LIFE_PROT", af6), (toStr "SANCTUARY", af7),
+      (toStr "GROUP", af8), (toStr "BERSERK", af9), (toStr "CURSE", af10),
+      (toStr "FLYING", af11), (toStr "POISON", af12), (toStr "ILLUSION", af13),
+      (toStr "PARALYSIS", af14), (toStr "INFRAVISION", af15), (toStr
+      "WATERBREATH", af16), (toStr "SLEEP", af17), (toStr "DODGE", af18),
+      (toStr "SNEAK", af19), (toStr "HIDE", af20), (toStr "SILENCE", af21),
+      (toStr "CHARM", af22), (toStr "FOLLOW", af23), (toStr "UNDEF_1", af24),
+      (toStr "TRUE_SIGHT", af25), (toStr "SCRYING", af26), (toStr "FIRESHIELD",
+      af27), (toStr "CONTINUAL_DARK", af28), (toStr "MEDITATE", af29), (toStr
+      "GREAT_SIGHT", af30), (toStr "CONTINUAL_LIGHT", af31)
+      ]))
+
+/-- [rules::flags::{rules::flags::Immunities}::NAMES]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.Immunities.NAMES : Result (Slice (Str × flags.Immunities)) := do
+  let i ← flags.Immunities.FIRE
+  let i1 ← flags.Immunities.COLD
+  let i2 ← flags.Immunities.ELEC
+  let i3 ← flags.Immunities.ENERGY
+  let i4 ← flags.Immunities.BLUNT
+  let i5 ← flags.Immunities.PIERCE
+  let i6 ← flags.Immunities.SLASH
+  let i7 ← flags.Immunities.ACID
+  let i8 ← flags.Immunities.POISON
+  let i9 ← flags.Immunities.DRAIN
+  let i10 ← flags.Immunities.SLEEP
+  let i11 ← flags.Immunities.CHARM
+  let i12 ← flags.Immunities.HOLD
+  let i13 ← flags.Immunities.NONMAG
+  let i14 ← flags.Immunities.PLUS1
+  let i15 ← flags.Immunities.PLUS2
+  let i16 ← flags.Immunities.PLUS3
+  let i17 ← flags.Immunities.PLUS4
+  let i18 ← flags.Immunities.BARD
+  ok (Array.to_slice
+    (Array.make 19#usize [
+      (toStr "FIRE", i), (toStr "COLD", i1), (toStr "ELEC", i2), (toStr
+      "ENERGY", i3), (toStr "BLUNT", i4), (toStr "PIERCE", i5), (toStr "SLASH",
+      i6), (toStr "ACID", i7), (toStr "POISON", i8), (toStr "DRAIN", i9),
+      (toStr "SLEEP", i10), (toStr "CHARM", i11), (toStr "HOLD", i12), (toStr
+      "NONMAG", i13), (toStr "PLUS1", i14), (toStr "PLUS2", i15), (toStr
+      "PLUS3", i16), (toStr "PLUS4", i17), (toStr "BARD", i18)
+      ]))
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::NAMES]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[global_simps, irreducible]
+def flags.MoreAffectFlags.NAMES
+  : Result (Slice (Str × flags.MoreAffectFlags)) := do
+  let maf ← flags.MoreAffectFlags.HASTE
+  let maf1 ← flags.MoreAffectFlags.SLOW
+  let maf2 ← flags.MoreAffectFlags.DESPAIR
+  let maf3 ← flags.MoreAffectFlags.TOLERANCE
+  let maf4 ← flags.MoreAffectFlags.RAGE
+  let maf5 ← flags.MoreAffectFlags.ROUGHNESS
+  let maf6 ← flags.MoreAffectFlags.RESISTANCE
+  let maf7 ← flags.MoreAffectFlags.ELECSHIELD
+  let maf8 ← flags.MoreAffectFlags.POISONSHIELD
+  let maf9 ← flags.MoreAffectFlags.ENERGYSHIELD
+  let maf10 ← flags.MoreAffectFlags.VAMPSHIELD
+  let maf11 ← flags.MoreAffectFlags.MANASHIELD
+  let maf12 ← flags.MoreAffectFlags.ACIDSHIELD
+  let maf13 ← flags.MoreAffectFlags.COLDSHIELD
+  let maf14 ← flags.MoreAffectFlags.MINDPROTECT
+  let maf15 ← flags.MoreAffectFlags.ABSORB
+  let maf16 ← flags.MoreAffectFlags.ROUGH
+  let maf17 ← flags.MoreAffectFlags.MOVESHIELD
+  let maf18 ← flags.MoreAffectFlags.NOSUMMON
+  let maf19 ← flags.MoreAffectFlags.FLIGHT
+  let maf20 ← flags.MoreAffectFlags.FIRE_BREATH
+  let maf21 ← flags.MoreAffectFlags.FROST_BREATH
+  let maf22 ← flags.MoreAffectFlags.ACID_BREATH
+  let maf23 ← flags.MoreAffectFlags.POISONGAS_BREATH
+  let maf24 ← flags.MoreAffectFlags.LIGHTNING_BREATH
+  ok (Array.to_slice
+    (Array.make 25#usize [
+      (toStr "HASTE", maf), (toStr "SLOW", maf1), (toStr "DESPAIR", maf2),
+      (toStr "TOLERANCE", maf3), (toStr "RAGE", maf4), (toStr "ROUGHNESS",
+      maf5), (toStr "RESISTANCE", maf6), (toStr "ELECSHIELD", maf7), (toStr
+      "POISONSHIELD", maf8), (toStr "ENERGYSHIELD", maf9), (toStr "VAMPSHIELD",
+      maf10), (toStr "MANASHIELD", maf11), (toStr "ACIDSHIELD", maf12), (toStr
+      "COLDSHIELD", maf13), (toStr "MINDPROTECT", maf14), (toStr "ABSORB",
+      maf15), (toStr "ROUGH", maf16), (toStr "MOVESHIELD", maf17), (toStr
+      "NOSUMMON", maf18), (toStr "FLIGHT", maf19), (toStr "FIRE_BREATH",
+      maf20), (toStr "FROST_BREATH", maf21), (toStr "ACID_BREATH", maf22),
+      (toStr "POISONGAS_BREATH", maf23), (toStr "LIGHTNING_BREATH", maf24)
+      ]))
+
+/-- [rules::flags::{rules::flags::Immunities}::has]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.has
+  (self : flags.Immunities) (others : flags.Immunities) : Result Bool := do
+  let i ← lift (self &&& others)
+  ok (i != 0#u32)
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::has]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.has
+  (self : flags.MoreAffectFlags) (others : flags.MoreAffectFlags) :
+  Result Bool
+  := do
+  let i ← lift (self &&& others)
+  ok (i != 0#u64)
+
+/-- [rules::flags::{rules::flags::AffectFlags}::with]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.with
+  (self : flags.AffectFlags) (others : flags.AffectFlags) :
+  Result flags.AffectFlags
+  := do
+  let i ← lift (self ||| others)
+  ok i
+
+/-- [rules::flags::{rules::flags::Immunities}::with]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.with
+  (self : flags.Immunities) (others : flags.Immunities) :
+  Result flags.Immunities
+  := do
+  let i ← lift (self ||| others)
+  ok i
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::with]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.with
+  (self : flags.MoreAffectFlags) (others : flags.MoreAffectFlags) :
+  Result flags.MoreAffectFlags
+  := do
+  let i ← lift (self ||| others)
+  ok i
+
+/-- [rules::flags::{rules::flags::AffectFlags}::without]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.AffectFlags.without
+  (self : flags.AffectFlags) (others : flags.AffectFlags) :
+  Result flags.AffectFlags
+  := do
+  let i ← lift (~~~ others)
+  let i1 ← lift (self &&& i)
+  ok i1
+
+/-- [rules::flags::{rules::flags::Immunities}::without]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.Immunities.without
+  (self : flags.Immunities) (others : flags.Immunities) :
+  Result flags.Immunities
+  := do
+  let i ← lift (~~~ others)
+  let i1 ← lift (self &&& i)
+  ok i1
+
+/-- [rules::flags::{rules::flags::MoreAffectFlags}::without]:
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+def flags.MoreAffectFlags.without
+  (self : flags.MoreAffectFlags) (others : flags.MoreAffectFlags) :
+  Result flags.MoreAffectFlags
+  := do
+  let i ← lift (~~~ others)
+  let i1 ← lift (self &&& i)
+  ok i1
+
+/-- [rules::flags::{impl core::clone::Clone for rules::flags::Immunity}::clone]:
+
+    Visibility: public -/
+def flags.Immunity.Insts.CoreCloneClone.clone
+  (self : flags.Immunity) : Result flags.Immunity := do
+  ok self
+
+/-- Trait implementation: [rules::flags::{impl core::clone::Clone for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreCloneClone : core.clone.Clone flags.Immunity := {
+  clone := flags.Immunity.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::Copy for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreMarkerCopy : core.marker.Copy flags.Immunity := {
+  cloneInst := flags.Immunity.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::flags::{impl core::default::Default for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreDefaultDefault : core.default.Default
+  flags.Immunity := {
+  default := flags.Immunity.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunity> for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreCmpPartialEqImmunity : core.cmp.PartialEq
+  flags.Immunity flags.Immunity := {
+  eq := flags.Immunity.Insts.CoreCmpPartialEqImmunity.eq
+}
+
+/-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq flags.Immunity := {
+}
+
+/-- [rules::flags::{impl core::cmp::Eq for rules::flags::Immunity}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def flags.Immunity.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : flags.Immunity) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::flags::{impl core::cmp::Eq for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreCmpEq : core.cmp.Eq flags.Immunity := {
+  partialEqInst := flags.Immunity.Insts.CoreCmpPartialEqImmunity
+  assert_fields_are_eq := flags.Immunity.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [rules::handles::{impl core::clone::Clone for rules::handles::Birth}::clone]:
 
     Visibility: public -/

@@ -32,6 +32,17 @@ axiom core.fmt.Formatter.debug_c_like_enum_write_str
   core.fmt.Formatter → Str → Std.Usize → Result ((core.result.Result Unit
     core.fmt.Error) × core.fmt.Formatter)
 
+/-- [core::fmt::{impl core::fmt::Debug for (U, T)}::fmt]:
+; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3124:0-3124:46
+    Name pattern: [core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt"]
+axiom Pair.Insts.CoreFmtDebug.fmt
+  {U : Type _} {T : Type _} (DebugInst : core.fmt.Debug U) (DebugInst1 :
+  core.fmt.Debug T) :
+  (U × T) → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
+
 /-- [core::hash::impls::{impl core::hash::Hash for u64}::hash]:
 ; this code is generated from a macro invocation at: '/rustc/library/core/src/hash/mod.rs', lines 831:4-844:5
     Name pattern: [core::hash::impls::{core::hash::Hash<u64>}::hash]
@@ -39,6 +50,16 @@ axiom core.fmt.Formatter.debug_c_like_enum_write_str
 @[rust_fun "core::hash::impls::{core::hash::Hash<u64>}::hash"]
 axiom U64.Insts.CoreHashHash.hash
   {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U64 → H → Result H
+
+/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
+
+    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
+    Visibility: public -/
+@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
+axiom core.option.Option.Insts.CoreFmtDebug.fmt
+  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
+  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
+    core.fmt.Error) × core.fmt.Formatter)
 
 /-- [alloc::vec::{alloc::vec::Vec<T>}::remove]:
 

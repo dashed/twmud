@@ -348,7 +348,7 @@ impl Lives {
 
     fn learn_ids(&mut self, side: &Side) {
         if let (Side::Rust(rust), None) = (side, &self.outside) {
-            for (id, effect) in rust.effects().iter() {
+            for &(id, effect) in rust.effects().list() {
                 let ids = self.ids.entry(effect.of - FIRST).or_default();
                 if !ids.contains(&(rust.who(), id)) {
                     ids.push((rust.who(), id));
@@ -414,8 +414,9 @@ impl Lives {
                 let now: Vec<_> = match inside {
                     true => rust
                         .effects()
+                        .list()
                         .iter()
-                        .map(|(id, _)| (rust.who(), id))
+                        .map(|(id, _)| (rust.who(), *id))
                         .collect(),
                     false => Vec::new(),
                 };

@@ -8,11 +8,11 @@
 use std::borrow::Cow;
 
 use super::{CharacterId, World};
-use crate::effects::lasting::{Caster, Due, Effect, Passed};
+use crate::effects::lasting::{Caster, Due, Effect};
 use crate::effects::{EffectId, texts};
 
 /// What became of an effect whose hour or round is over.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum Now {
     /// It goes on, and needs another timer.
     GoesOn(Due),
@@ -20,7 +20,7 @@ pub enum Now {
 }
 
 /// It is gone.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Ended {
     /// If it was a stun, they fight on with whoever attacks them, if anybody does: `set_fighting`,
     /// even if they fight already. So they come out of hiding, too.
@@ -37,39 +37,32 @@ impl World {
     /// The hour or the round of an effect is over. None if it has ended before, or if whom it was
     /// on is gone.
     ///
-    /// `saves` is asked at most once: whether they shake off a charm that would end otherwise, or
-    /// come round from a stun before its time, with the effect as it is then.
+    /// `saves` is asked at most once, and only if the effect [asks](Effect::asks).
     pub fn effect_is_due(
         &mut self,
         who: CharacterId,
         id: EffectId,
         saves: impl FnOnce(&World, &Effect) -> bool,
     ) -> Option<Now> {
-        let mut effect = *self.character(who)?.causes().effects().get(id)?;
+        let effect = self.character(who)?.causes().effects().get(id)?;
         let zone = |who| self.room(self.room_of(who)?).map(|room| room.zone);
         let caster = effect.caster.and_then(|caster| {
             let is_near = zone(caster).is_some() && zone(caster) == zone(who);
             let mana = self.character(caster)?.energy().mana();
             Some((caster, Caster { mana, is_near }))
         });
-        let asked = effect;
-        let saves = |bonus| saves(self, &Effect { bonus, ..asked });
+        let payer = caster.map(|(_, caster)| caster);
+        let saves = effect.asks(payer).is_some() && saves(self, effect);
         let due = effect.due();
-        let Passed { paid, ends } = match due {
-            Due::InAnHour => effect.hour(caster.map(|(_, caster)| caster), saves),
-            Due::InARound => effect.round(caster.map(|(_, caster)| caster), saves),
-        };
+        let over = self.effects_mut(who)?.passes(id, payer, saves)?;
         if let Some((caster, _)) = caster {
-            self.pay_mana(caster, paid);
+            self.pay_mana(caster, over.paid);
         }
-        if !ends {
-            self.effects_mut(who)?.passed(id, effect);
+        if !over.ends {
             return Some(Now::GoesOn(due));
         }
-        let effects = self.character(who)?.causes().effects();
-        let is_last = effects.is_last_of_its_spell(id);
-        self.effects_mut(who)?.end(id);
-        let is_read = is_last && due == Due::InAnHour && effect.of > 0;
+        let effect = over.effect;
+        let is_read = over.is_last_of_its_spell && due == Due::InAnHour && effect.of > 0;
         let text = if is_read {
             texts::text(effect.of)
         } else {
