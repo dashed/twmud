@@ -370,6 +370,21 @@ impl Server {
         let request = format!("colored {} {}", i64::from(sees), hex(text));
         unhex(self.0.ask(&request).trim_matches('"')).into()
     }
+
+    /// What `strcpy`, `strcat` and `sprintf` leave of these two texts in an array of 8 bytes, the
+    /// length that `sprintf` answers, and what lies behind the array then. After that the first four
+    /// through a pointer to an array with enough room. Last, an array that is written from itself:
+    /// see `fits` in `drive/telling.c`.
+    pub fn fits(&mut self, first: &str, second: &str) -> Vec<String> {
+        let request = format!("fits {} {}", hex(first.as_bytes()), hex(second.as_bytes()));
+        let answer = self.0.ask(&request);
+        let answer: serde_json::Value = serde_json::from_str(&answer).unwrap();
+        let text = |one: &serde_json::Value| match one.as_str() {
+            Some(text) => String::from_utf8(unhex(text)).unwrap(),
+            None => one.to_string(),
+        };
+        answer.as_array().unwrap().iter().map(text).collect()
+    }
 }
 
 fn act_request(act: &Act) -> String {

@@ -23,6 +23,7 @@ use crate::{cover, reaches, spock_test};
 
 mod affects;
 mod asking;
+mod bounded;
 mod crowds;
 mod looking;
 mod oneself;

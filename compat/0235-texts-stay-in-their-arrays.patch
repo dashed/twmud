@@ -1,0 +1,138 @@
+Write no text past the end of an array
+
+About 1,800 lines of the server write into an array of a fixed size with
+sprintf(), strcpy() or strcat(), which do not ask how much room there is. A
+player could reach five of them with words of their own: "cast 'locate
+object'" with a word of 230 letters, and, with a pet that they had given a
+name of 230 letters, "give 600000 coins beagle", "hypnotize beagle", "ggate
+beagle", and a monster that flees from the pet. Where the C library looks
+after such arrays, as on Ubuntu, each ended the server for everybody.
+Elsewhere it wrote over what lay behind the array.
+
+Now the three ask the array itself, everywhere: bounded.h. A text that has no
+room is cut off. What has room is written as before, also a text that is made
+of what the array had in it.
+
+The pet shop also takes no name any more that has no room in the list of whom
+a monster hates or fears, which is 49 letters together with the kind of pet.
+A pet with a longer one was hated and feared by nobody.
+
+diff --git a/src/bounded.h b/src/bounded.h
+new file mode 100644
+--- /dev/null
++++ b/src/bounded.h
+@@ -0,0 +1,74 @@
++/* No text is written past the end of an array.
++ *
++ * sprintf(), strcpy() and strcat() do not know how much room there is, and 1,800 lines of the server
++ * write names, titles and typed words with them. Here they ask the array itself: what has no room in
++ * it is cut off. structs.h and config.h include this file, so that all of the server has it.
++ *
++ * Of a pointer nobody knows the room, and there the three do what they always did. Whoever writes
++ * behind a pointer, such as buf + strlen(buf), has to see to it.
++ */
++
++#ifndef __bounded_h__
++#define __bounded_h__
++
++/* These take away what is defined under the three names, so they come first. */
++#include <cstdarg>
++#include <cstdio>
++#include <cstring>
++
++/* how many bytes an array has, and 0 for a pointer */
++template<class Text> struct room_in { static const size_t bytes = 0; };
++template<size_t most> struct room_in<char[most]> { static const size_t bytes = most; };
++
++/* How many bytes are there now, as sprintf() says it. */
++inline int write_text(char *to, size_t room, const char *format, ...)
++    __attribute__((format(printf, 3, 4)));
++inline int write_text(char *to, size_t room, const char *format, ...)
++{
++    va_list args;
++    int length;
++
++    va_start(args, format);
++    if (room)
++    {
++	/* It is made elsewhere, for what is there until now may be a part of it. The C library
++	   may empty the array before it reads that. */
++	char *text = (char *) __builtin_alloca(room);
++
++	length = vsnprintf(text, room, format, args);
++	if (length >= (int) room)
++	    length = room - 1;
++	if (length >= 0)
++	    memcpy(to, text, length + 1);
++    }
++    else
++	length = vsprintf(to, format, args);
++    va_end(args);
++    return length;
++}
++
++inline char *copy_text(char *to, size_t room, const char *text)
++{
++    size_t length = room ? strnlen(text, room - 1) : strlen(text);
++
++    memmove(to, text, length);
++    to[length] = '\0';
++    return to;
++}
++
++inline char *add_text(char *to, size_t room, const char *text)
++{
++    size_t behind = room ? strnlen(to, room - 1) : strlen(to);
++
++    copy_text(to + behind, room ? room - behind : 0, text);
++    return to;
++}
++
++#undef sprintf
++#undef strcpy
++#undef strcat
++#define sprintf(to, ...)  write_text((to), room_in<__typeof__(to)>::bytes, __VA_ARGS__)
++#define strcpy(to, text)  copy_text((to), room_in<__typeof__(to)>::bytes, (text))
++#define strcat(to, text)  add_text((to), room_in<__typeof__(to)>::bytes, (text))
++
++#endif
+diff --git a/src/config.h b/src/config.h
+--- a/src/config.h
++++ b/src/config.h
+@@ -6,6 +6,7 @@
+ #endif 
+ 
+ #include "system.h"
++#include "bounded.h"
+ 
+ /*
+  *  Default port to use
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -361,6 +361,14 @@
+       return(TRUE);
+     }
+ 
++    /* nobody can hate or fear it by a longer one, see AddHated() */
++    if (*pet_name && strlen(GET_IDENT(pet)) + 1 + strlen(pet_name) >=
++	sizeof(((struct char_list *) 0)->name))
++    {
++      send_to_char("There is no room for that name on the sign.\n\r", ch);
++      return(TRUE);
++    }
++
+     if ( ((GET_EXP(pet) * 6) < GET_EXP(pet) ) ||
+ 	(GET_GOLD(ch) < ((long) (GET_EXP(pet)*6))) )
+     {
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -22,6 +22,7 @@
+ #define EXP longlong                 /* experience type */
+ 
+ #include <sys/types.h>
++#include "bounded.h"
+ #include "list.h"
+ #include "sstring.h"
+ #include "events.h"

@@ -2,8 +2,8 @@ Let nobody end the server with pkill
 
 `do_pkill` made its answers in a buffer of 80 bytes. "pkill stat", which
 anybody may type, needs at least 98. Where the C library looks after such
-buffers, as on Ubuntu and on a Mac, that ended the server for everybody, each
-time. Elsewhere it wrote over the variables beside it. "pkill off" and "pkill
+buffers, as on Ubuntu, that ended the server for everybody, each time.
+Elsewhere it wrote over the variables beside it. "pkill off" and "pkill
 noloot" of a god put names of any length into the same buffer.
 
 "pkill off" with a name that nobody has went on without anybody, and that

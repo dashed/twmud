@@ -1,8 +1,9 @@
 //! What somebody typed and ended the server for everybody, in the whole game.
 
 use std::fs;
+use std::process::Command;
 
-use conformance::compile::Build;
+use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, plain_character};
 use conformance::save::{Affect, Save};
 use conformance::session::Game;
@@ -470,4 +471,107 @@ fn a_god_sees_each_effect_of_a_damaged_save() {
     assert_eq!(effects_of(&Save::decode(&file).unwrap()), stay);
     assert_eq!(game.sanitizer_reports(), reports);
     game.end();
+}
+
+/// Words of a player went into arrays that were too small for them: into what the server writes down
+/// of a spell, and into the name of a pet, from where they went on into what it writes down of a gift,
+/// a gateway, a hypnosis and a fear. The shop takes no such name any more.
+#[test]
+fn a_word_of_any_length_stays_where_it_belongs() {
+    /// A shop with animals.
+    const PETS: i64 = 2631;
+
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    game.see(&format!("place zorbane {PETS}"));
+    game.see("set zorbane gold 1000000");
+    // With "beagle" and a space, 50 letters are one too many.
+    for (letters, answer) in [
+        (43, "There is no room for that name on the sign."),
+        (42, "May you enjoy your pet."),
+    ] {
+        let line = format!("buy beagle {}", "x".repeat(letters));
+        let read = game.types(god, &line).text();
+        assert!(read.contains(answer), "{letters}: {read:?}");
+    }
+
+    let line = "cast 'locate object' ";
+    let line = format!("{line}{}", "x".repeat(254 - line.len()));
+    game.types(god, "restore zorbane");
+    let read = game.types(god, &line).text();
+    assert!(read.contains("You call upon the spirits"), "{read:?}");
+
+    let mut reports = game.sanitizer_reports();
+    reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+    assert_eq!(reports, Vec::<String>::new());
+    game.end();
+}
+
+/// The marks behind a name, for a god with colors and without. An earlier `who` wrote each of them into
+/// the text that it was made from, and the C library may have emptied that first.
+#[test]
+fn a_god_reads_every_mark_behind_a_name() {
+    /// `PLR_PKILLER`, `PLR_LOSER` and `PLR_THIEF`.
+    const MARKS: u32 = 1 << 3 | 1 << 4 | 1 << 8;
+    /// `PLR_COLOR`.
+    const COLOR: u32 = 1 << 12;
+
+    let mut game = Game::start(Build::Normal);
+    let god = god(&mut game);
+    let player = game.make("mirabel");
+    game.types(player, "1");
+    game.see("set mirabel trust 5");
+    game.types(player, "invis 3");
+    game.see(&format!("set mirabel flags {MARKS}"));
+    let mut line = |flags| {
+        game.see(&format!("set zorbane flags {flags}"));
+        let read = game.types(god, "who").text();
+        let line = read.lines().find(|line| line.contains("Mirabel"));
+        line.unwrap_or_else(|| panic!("{read:?}")).to_owned()
+    };
+    let [plain, colored] = [0, COLOR].map(&mut line);
+    let marks = " (I:  3) (OPEN) (PKILLER) (THIEF)";
+    assert!(
+        plain.contains("Mirabel the ") && plain.ends_with(marks),
+        "{plain:?}"
+    );
+    let marks = " (I:  3) \u{1b}[31;1m(OPEN)\u{1b}[0m \u{1b}[35;1m(PKILLER)\u{1b}[0m \
+                 \u{1b}[34;1m(THIEF)\u{1b}[0m";
+    assert!(colored.contains(marks), "{colored:?}");
+    assert!(
+        colored.split(marks).next().unwrap().contains("Mirabel"),
+        "{colored:?}"
+    );
+    game.end();
+}
+
+/// `sprintf`, `strcpy` and `strcat` of the C library do not ask how much room there is. No file of the
+/// server calls one of them: `src/bounded.h` puts its own in their place, also where a header of C++
+/// comes after it and takes such names away.
+#[test]
+fn no_file_writes_a_text_without_asking_for_room() {
+    let mut calls = Vec::new();
+    let mut writes = 0;
+    for file in fs::read_dir(compile::sources(Build::Normal)).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|kind| kind != "o") {
+            continue;
+        }
+        let output = Command::new("nm").arg("-u").arg(&path).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let names = String::from_utf8_lossy(&output.stdout).into_owned();
+        // On Ubuntu and on a Mac, `__sprintf_chk` stands for `sprintf`.
+        let plain = |line: &str| {
+            let name = line.rsplit(' ').next().unwrap().trim_start_matches('_');
+            name.trim_end_matches("_chk").to_owned()
+        };
+        for name in names.lines().map(plain) {
+            if ["sprintf", "strcpy", "stpcpy", "strcat", "gets"].contains(&&*name) {
+                calls.push(format!("{} calls {name}", path.display()));
+            }
+            writes += usize::from(name == "vsnprintf");
+        }
+    }
+    assert_eq!(calls, Vec::<String>::new());
+    assert!(writes > 60, "only {writes} files write a text");
 }

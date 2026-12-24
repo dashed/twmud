@@ -13,6 +13,8 @@
  *                                typed and goes through escape()
  *   send HOW A B TEXT            the function send_to_HOW, for the character or room A but for B
  *   colored SEES TEXT            format_string, for somebody who sees colors or not
+ *   fits FIRST SECOND            what bounded.h leaves of these two texts in an array of 8 bytes, see
+ *                                fits() below
  *   come HOW C ROOM              C comes into the room: "alone" with char_to_room, or with do_move
  *                                ("walk", with their mount if they have one), do_goto ("goto") or
  *                                RawSummon ("summon"), by the last character, who has to be there
@@ -297,6 +299,44 @@ static void do_colored(void)
     events = 0;
 }
 
+/* The first text alone (strcpy), with the second behind it (strcat), and both at once (sprintf),
+ * into an array of 8 bytes; how many bytes sprintf says that it wrote; and what lies behind the
+ * array. Then the same three through a pointer to an array that has room for all of it. Last, what is
+ * in the array of 8 bytes after both texts are there and it is written from itself: from its third
+ * byte on by strcpy, behind itself by strcat, and by sprintf between two brackets and from its third
+ * byte on. */
+static void fits(void)
+{
+    struct { char text[8], behind[8]; } small = { "", "behind" };
+    char big[MAX_STRING_LENGTH], *pointer = big;
+    char *first = text(), *second = text();
+
+    putchar('[');
+    put_text(strcpy(small.text, first)), putchar(',');
+    put_text(strcat(small.text, second)), putchar(',');
+    int length = sprintf(small.text, "%s%s", first, second);
+    put_text(small.text), printf(",%d,", length);
+    put_text(small.behind), putchar(',');
+    put_text(strcpy(pointer, first)), putchar(',');
+    put_text(strcat(pointer, second)), putchar(',');
+    length = sprintf(pointer, "%s%s", first, second);
+    put_text(pointer), printf(",%d,", length);
+    #define AGAIN sprintf(small.text, "%s%s", first, second)
+    char *third = small.text + 2;
+    if (AGAIN < 2) third = small.text;
+    put_text(strcpy(small.text, third)), putchar(',');
+    AGAIN;
+    put_text(strcat(small.text, small.text)), putchar(',');
+    AGAIN;
+    sprintf(small.text, "(%s)", small.text);
+    put_text(small.text), putchar(',');
+    AGAIN;
+    sprintf(small.text, "%s%s", third, small.text);
+    put_text(small.text), putchar(',');
+    #undef AGAIN
+    put_text(small.behind), printf("]\n");
+}
+
 static void do_command(void)
 {
     char *command = word();
@@ -550,6 +590,7 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "held")) printf("%zu\n", mallinfo2().uordblks);
     else if (!strcmp(kind, "send")) do_send();
     else if (!strcmp(kind, "colored")) do_colored();
+    else if (!strcmp(kind, "fits")) fits();
     else if (!strcmp(kind, "do")) do_command();
     else if (!strcmp(kind, "next")) {
         struct descriptor_data *d = who[number()]->desc;
