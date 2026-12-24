@@ -17,11 +17,10 @@ const SKILLS: usize = 490;
 
 /// What is seen of a character with these own numbers and flags, whom all of this changes.
 fn expect(own: &State, changes: &[Change]) -> (Numbers, Flags, Vec<(usize, u8)>) {
-    let all = || changes.iter().copied();
-    let flags = all().map(Change::flags).fold(own.as_flags(), Flags::with);
-    let learned = (0..SKILLS).map(|number| (number, skill(number, 0, all())));
+    let flags = own.as_flags().with_all(changes);
+    let learned = (0..SKILLS).map(|number| (number, skill(number, 0, changes)));
     let learned = learned.filter(|(_, learned)| *learned != 0).collect();
-    (own.as_numbers().changed(all()), flags, learned)
+    (own.as_numbers().changed(changes), flags, learned)
 }
 
 fn seen(state: &State) -> (Numbers, Flags, Vec<(usize, u8)>) {
@@ -170,9 +169,9 @@ fn the_own_guild_is_kept() {
     for guild in [5, 7] {
         let own = server.ask(&format!("set guild {guild}")).as_numbers();
         let worn = server.ask(&wear(1, &[ring])).as_numbers();
-        assert_eq!((worn, worn.guild), (own.changed([ring]), 1));
+        assert_eq!((worn, worn.guild), (own.changed(&[ring]), 1));
         after.push(server.ask("take 1").as_numbers().guild);
-        assert_eq!(own.changed([]).guild, guild);
+        assert_eq!(own.changed(&[]).guild, guild);
     }
     assert_eq!(after, [5, 5]);
 }

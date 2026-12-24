@@ -23,12 +23,14 @@ pub mod program_list;
 pub mod programs;
 pub mod pulse;
 pub mod random;
+pub mod reward;
 pub mod save;
 pub mod saved;
 pub mod server;
 pub mod session;
 pub mod telling;
 pub mod world;
+pub mod zones;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

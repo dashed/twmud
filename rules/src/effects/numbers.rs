@@ -80,47 +80,56 @@ impl Strength {
     /// So many steps up, or down for less than 0.
     pub fn by(self, steps: i64) -> Strength {
         let mut strength = self;
-        for _ in 0..steps.unsigned_abs() {
-            strength = match steps > 0 {
-                true => strength.up(),
-                false => strength.down(),
-            };
+        let mut left = steps;
+        while left > 0 {
+            strength = strength.up();
+            left -= 1;
+        }
+        while left < 0 {
+            strength = strength.down();
+            left += 1;
         }
         strength
     }
 }
 
-/// The steps that one change makes: no more than 128, which is further than any strength goes.
-fn steps(by: i64) -> i64 {
-    by.clamp(-128, 128)
+/// The steps of strength that one change makes: no more than 128, which is further than any strength
+/// goes.
+fn steps(change: Change) -> i64 {
+    match (On::of(change.on), change.by) {
+        (On::Strength, ..-128) => -128,
+        (On::Strength, by @ -128..=128) => by,
+        (On::Strength, _) => 128,
+        _ => 0,
+    }
 }
 
 impl Numbers {
     /// What is seen of these with all that changes them, in any order.
     #[must_use]
-    pub fn changed(mut self, changes: impl IntoIterator<Item = Change>) -> Numbers {
-        let mut strength = 0;
-        for Change { on, by, .. } in changes {
-            match On::of(on) {
-                On::Strength => strength += steps(by),
-                on => self.add(on, by),
-            }
+    pub fn changed(self, changes: &[Change]) -> Numbers {
+        let mut numbers = self;
+        let mut strength: i64 = 0;
+        let mut at = 0;
+        while at < changes.len() {
+            let change = changes[at];
+            numbers.add(On::of(change.on), change.by);
+            strength = strength.wrapping_add(steps(change));
+            at += 1;
         }
-        self.strength = self.strength.by(strength);
-        self
+        numbers.strength = numbers.strength.by(strength);
+        numbers
     }
 
+    /// All but strength and the skills.
     fn add(&mut self, on: On, by: i64) {
         let (byte, word, long) = (by as i8, by as i16, by as i32);
-        let add_8 = |to: &mut i8| *to = to.wrapping_add(byte);
-        let add_16 = |to: &mut i16| *to = to.wrapping_add(word);
-        let add_32 = |to: &mut i32| *to = to.wrapping_add(long);
         match on {
-            On::Dexterity => add_8(&mut self.dexterity),
-            On::Intelligence => add_8(&mut self.intelligence),
-            On::Wisdom => add_8(&mut self.wisdom),
-            On::Constitution => add_8(&mut self.constitution),
-            On::Charisma => add_8(&mut self.charisma),
+            On::Dexterity => self.dexterity = self.dexterity.wrapping_add(byte),
+            On::Intelligence => self.intelligence = self.intelligence.wrapping_add(byte),
+            On::Wisdom => self.wisdom = self.wisdom.wrapping_add(byte),
+            On::Constitution => self.constitution = self.constitution.wrapping_add(byte),
+            On::Charisma => self.charisma = self.charisma.wrapping_add(byte),
             // The other one of the two. Whoever is neither has none.
             On::Sex => {
                 self.sex = match self.sex {
@@ -130,25 +139,33 @@ impl Numbers {
                 }
             }
             On::Age => self.birth = self.birth.wrapping_sub(by.wrapping_mul(YEAR)),
-            On::Weight => add_32(&mut self.weight),
-            On::Height => add_32(&mut self.height),
-            On::MostMana => add_16(&mut self.more_mana),
-            On::MostHitPoints => add_32(&mut self.most_hit_points),
-            On::MostMovement => add_16(&mut self.more_movement),
-            On::Armor => add_16(&mut self.armor),
-            On::HitBonus => add_16(&mut self.hit_bonus),
-            On::DamageBonus => add_16(&mut self.damage_bonus),
+            On::Weight => self.weight = self.weight.wrapping_add(long),
+            On::Height => self.height = self.height.wrapping_add(long),
+            On::MostMana => self.more_mana = self.more_mana.wrapping_add(word),
+            On::MostHitPoints => self.most_hit_points = self.most_hit_points.wrapping_add(long),
+            On::MostMovement => self.more_movement = self.more_movement.wrapping_add(word),
+            On::Armor => self.armor = self.armor.wrapping_add(word),
+            On::HitBonus => self.hit_bonus = self.hit_bonus.wrapping_add(word),
+            On::DamageBonus => self.damage_bonus = self.damage_bonus.wrapping_add(word),
             On::HitAndDamage => {
-                add_16(&mut self.hit_bonus);
-                add_16(&mut self.damage_bonus);
+                self.hit_bonus = self.hit_bonus.wrapping_add(word);
+                self.damage_bonus = self.damage_bonus.wrapping_add(word);
             }
-            On::SavingThrow(which) => add_16(&mut self.saving_throws[which]),
-            On::SavingThrows => self.saving_throws.iter_mut().for_each(add_16),
-            On::Dice => add_8(&mut self.dice),
-            On::Sides => add_8(&mut self.sides),
+            On::SavingThrow(which) => {
+                self.saving_throws[which] = self.saving_throws[which].wrapping_add(word)
+            }
+            On::SavingThrows => {
+                let mut which = 0;
+                while which < self.saving_throws.len() {
+                    self.saving_throws[which] = self.saving_throws[which].wrapping_add(word);
+                    which += 1;
+                }
+            }
+            On::Dice => self.dice = self.dice.wrapping_add(byte),
+            On::Sides => self.sides = self.sides.wrapping_add(byte),
             On::DiceAndSides => {
-                add_8(&mut self.dice);
-                add_8(&mut self.sides);
+                self.dice = self.dice.wrapping_add(byte);
+                self.sides = self.sides.wrapping_add(byte);
             }
             // The last one, if there are several. Only one item of the game does this.
             On::Guild => self.guild = long,
@@ -167,11 +184,17 @@ impl Numbers {
 
 /// How well somebody can do the skill of this number, who has learned it so far, with all that
 /// changes it.
-pub fn skill(number: usize, learned: u8, changes: impl IntoIterator<Item = Change>) -> u8 {
-    let changes = changes.into_iter();
-    changes
-        .filter(|change| On::of(change.on) == On::Skill(number))
-        .fold(learned, |learned, change| {
-            learned.wrapping_add(change.by as u8)
-        })
+pub fn skill(number: usize, learned: u8, changes: &[Change]) -> u8 {
+    let mut learned = learned;
+    let mut at = 0;
+    while at < changes.len() {
+        let change = changes[at];
+        if let On::Skill(its) = On::of(change.on)
+            && its == number
+        {
+            learned = learned.wrapping_add(change.by as u8);
+        }
+        at += 1;
+    }
+    learned
 }

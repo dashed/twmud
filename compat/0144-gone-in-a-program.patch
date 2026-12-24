@@ -297,7 +297,7 @@ index 78be02b..46bf798 100755
  		}
  	    }
 diff --git a/src/act.wizard.c b/src/act.wizard.c
-index 55fca4c..bcdd8d9 100755
+index 38e52cc..8f0d49e 100755
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
 @@ -4266,7 +4266,7 @@ void do_make(struct char_data *ch, char *argument, int cmd)
@@ -460,7 +460,7 @@ index d6f84ae..2c43e7d 100755
  	   object->in_room == NOWHERE);
    
 diff --git a/src/fight.c b/src/fight.c
-index 5e42de6..db0b4a5 100755
+index 2f4489a..96b9df5 100755
 --- a/src/fight.c
 +++ b/src/fight.c
 @@ -285,7 +285,7 @@ void set_fighting(struct char_data *ch, struct char_data *vict)
@@ -501,7 +501,7 @@ index 5e42de6..db0b4a5 100755
      if ((IS_SET(RM_FLAGS(ch->in_room), ARENA) && IS_PC(rch)) ||
  	(rch->player.pkillinfo.status && IS_PC(rch) && PKILLABLE==2) ||
  	(dresult == 1))
-@@ -1770,6 +1778,9 @@ int DamCheckDeny(struct char_data *ch, struct char_data *victim, int type)
+@@ -1771,6 +1779,9 @@ int DamCheckDeny(struct char_data *ch, struct char_data *victim, int type)
    struct room_data *rp;
    char buf[MAX_INPUT_LENGTH];
  
@@ -511,7 +511,7 @@ index 5e42de6..db0b4a5 100755
    if(GET_POS(victim) <= POSITION_DEAD)
    {
      sprintf(buf, "DamCheckDeny called for dead victim: %s",
-@@ -2510,6 +2521,13 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+@@ -2511,6 +2522,13 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
      mprog_kill_trigger2(ch, victim);
      mprog_death_trigger(victim, ch);
      mprog_death_trigger2(victim, ch);
@@ -525,7 +525,7 @@ index 5e42de6..db0b4a5 100755
      act("$n is dead! $CGR.I.P.$CN", TRUE, victim, 0, 0, TO_ROOM);
  
  
-@@ -2577,7 +2595,7 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+@@ -2578,7 +2596,7 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
        send_to_char_formatted(buf, ch);
      }
  
@@ -534,7 +534,7 @@ index 5e42de6..db0b4a5 100755
        {
  	sprintf(buf, " all%s %s",
  		(IS_SET(ch->specials.flags, PLR_AUTOLOOT) ?
-@@ -2730,6 +2748,9 @@ int HitCheckDeny(struct char_data *ch, struct char_data *victim, int type)
+@@ -2731,6 +2749,9 @@ int HitCheckDeny(struct char_data *ch, struct char_data *victim, int type)
    struct room_data *rp;
    char buf[256];
  
@@ -544,7 +544,7 @@ index 5e42de6..db0b4a5 100755
    rp = real_roomp(ch->in_room);
    if (rp && rp->room_flags&PEACEFUL) {
      sprintf(buf, "hit() called in PEACEFUL room [%ld]", ch->in_room);
-@@ -3975,7 +3996,7 @@ void WeaponSpell(struct char_data *c, struct char_data *v,
+@@ -3976,7 +3997,7 @@ void WeaponSpell(struct char_data *c, struct char_data *v,
  	    for(j=0; j<MAX_OBJ_AFFECT && w ; j++) {
  	       /* An item can have several spells, and one of them can be the
  		* end of the victim. */

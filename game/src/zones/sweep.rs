@@ -1,0 +1,90 @@
+//! Clearing a zone that nobody plays in: `clean_one_room` in db.world.c.
+
+use crate::world::flags::MonsterFlags;
+use crate::world::live::{Character, CharacterId, ItemId, Kind, Place, RoomId, World};
+use crate::world::number::{RoomNumber, ZoneNumber};
+
+/// What the caller has to do before it goes on: until it is done, it is asked for again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Event {
+    /// Whoever is there reads "The world is cleaner."
+    Cleans(RoomId),
+    /// This monster goes for good, with all that it has.
+    Ends(CharacterId),
+    /// This item goes for good, with all that is in it.
+    Removes(ItemId),
+    /// Somebody is still there and goes to the void, room 0: a player without a connection, maybe in
+    /// the shape of a monster. That can open the zone of the void, and whoever comes from there to
+    /// the room at that moment goes back with them.
+    Banishes(CharacterId),
+}
+
+/// What is next in a room. What has been done is not done again there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    Tell,
+    Monsters,
+    Items,
+    People,
+}
+
+/// The rooms that are still to be cleared. Take [`Event`]s from it until there is none.
+#[derive(Debug)]
+#[must_use = "the zone is swept by `advance`"]
+pub struct Sweep {
+    /// The next one is the last here.
+    rooms: Vec<RoomId>,
+    next: Next,
+}
+
+impl Sweep {
+    pub(super) fn new(zone: ZoneNumber, world: &World) -> Sweep {
+        // The void stays as it is.
+        let rooms = world.rooms().filter(|(_, room)| {
+            let number = room.number();
+            room.zone == zone && number != RoomNumber(0)
+        });
+        let mut rooms: Vec<_> = rooms.map(|(id, _)| id).collect();
+        rooms.reverse();
+        let next = Next::Tell;
+        Sweep { rooms, next }
+    }
+
+    pub fn advance(&mut self, world: &World) -> Option<Event> {
+        loop {
+            let room = *self.rooms.last()?;
+            let (event, then) = match self.next {
+                Next::Tell => {
+                    self.next = Next::Monsters;
+                    return Some(Event::Cleans(room));
+                }
+                Next::Monsters => {
+                    let monster = world.people(room).find(|who| !is_player(*who, world));
+                    (monster.map(Event::Ends), Next::Items)
+                }
+                Next::Items => {
+                    let item = world.items_in(Place::Room(room)).next();
+                    (item.map(Event::Removes), Next::People)
+                }
+                Next::People => {
+                    let who = world.people(room).next();
+                    if who.is_none() {
+                        self.rooms.pop();
+                    }
+                    (who.map(Event::Banishes), Next::Tell)
+                }
+            };
+            if event.is_some() {
+                return event;
+            }
+            self.next = then;
+        }
+    }
+}
+
+fn is_player(who: CharacterId, world: &World) -> bool {
+    let in_shape = |who: &Character| who.traits().flags.has(MonsterFlags::POLYSELF);
+    let who = world.character(who);
+    who.is_some_and(|who| who.kind() == Kind::Player || in_shape(who))
+}

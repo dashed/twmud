@@ -63,7 +63,7 @@ fn armor_counts_where_it_is_worn() {
                 item.kind = Coded::from_number(kind);
                 item.values[0] = value;
                 // A weapon can make a monster stronger, so that they can hold it, but no player.
-                let ours = own.changed(worn::worn(&item, place));
+                let ours = own.changed(&worn::worn(&item, place));
                 assert_eq!(ours, theirs, "{step:?}");
                 counting += usize::from(ours != own);
                 server.ask(&format!("take {place}"));

@@ -220,6 +220,8 @@ fn cargo(text: &str) -> Result<Ran, String> {
     let mut program = None;
     // How many tests the program has still to report, from its first line to its last.
     let mut left: Option<usize> = None;
+    // A test whose result is not behind its name: something else was printed between the two.
+    let mut parted: Option<String> = None;
     for line in text.lines() {
         let line = plain(line);
         if let Some(rest) = line.trim_start().strip_prefix("Running ")
@@ -247,12 +249,28 @@ fn cargo(text: &str) -> Result<Ran, String> {
             if line != "failures:" {
                 left = None;
             }
-        } else if let Some(left @ 1..) = &mut left
-            && let Some((name, outcome)) = line.strip_prefix("test ").and_then(outcome)
-        {
+        } else if let Some(left @ 1..) = &mut left {
+            // `test NAME ... ` and its result are printed one after the other, and what a program
+            // that a test has started says to stderr may get between them.
+            let (name, outcome) = match line.strip_prefix("test ").and_then(named) {
+                Some((name, result)) => match outcome(result) {
+                    Some(outcome) => (name.to_owned(), outcome),
+                    None => {
+                        parted = Some(name.to_owned());
+                        continue;
+                    }
+                },
+                None => match (outcome(&line), parted.take()) {
+                    (Some(outcome), Some(name)) => (name, outcome),
+                    (_, still) => {
+                        parted = still;
+                        continue;
+                    }
+                },
+            };
             *left -= 1;
             let program = program.as_ref().ok_or("cargo does not say what it runs")?;
-            ran.push((id(program, name), outcome));
+            ran.push((id(program, &name), outcome));
         }
     }
     match left {
@@ -292,15 +310,19 @@ fn numbered(mut ran: Ran) -> Result<Ran, String> {
 }
 
 /// `NAME ... RESULT`, but not `NAME has been running for over 60 seconds`.
-fn outcome(line: &str) -> Option<(&str, Outcome)> {
-    let (name, result) = line.rsplit_once(" ... ")?;
-    let outcome = match result.split_once(", ").unwrap_or((result, NO_REASON)) {
-        ("ok", _) => Outcome::As(OK.into()),
-        ("ignored", why) => Outcome::Ignored(why.into()),
-        _ => Outcome::Failed(result.into()),
-    };
-    let name = name.strip_suffix(" - should panic").unwrap_or(name);
-    Some((name, outcome))
+fn named(line: &str) -> Option<(&str, &str)> {
+    let (name, result) = line.split_once(" ... ")?;
+    Some((name.strip_suffix(" - should panic").unwrap_or(name), result))
+}
+
+/// The result of a test, if this is one.
+fn outcome(result: &str) -> Option<Outcome> {
+    match result.split_once(", ").unwrap_or((result, NO_REASON)) {
+        ("ok", _) => Some(Outcome::As(OK.into())),
+        ("ignored", why) => Some(Outcome::Ignored(why.into())),
+        (failed, _) if failed.starts_with("FAILED") => Some(Outcome::Failed(result.into())),
+        _ => None,
+    }
 }
 
 /// Without the terminal's colours.

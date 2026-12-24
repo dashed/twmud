@@ -10,7 +10,7 @@ use conformance::combat::Server;
 use conformance::combat::number::MAX_WEAR;
 use conformance::compile::{Build, driver};
 use conformance::life::{
-    Body, Comes, Cpp, HEALTHY, Next, Outcome, Rust, STANDING, Seen, Step, Whose,
+    Body, Comes, Cpp, HEALTHY, Next, Outcome, POSITIONS, Rust, STANDING, Seen, Step, WORTH, Whose,
 };
 use ephyra::Source;
 
@@ -62,10 +62,6 @@ const BOTH: &str = "a corpse with things that were worn, and things that were ca
 const OUTCOMES: [&str; 11] = [
     DIED, KILLED, DOWN, HEALED, LEFT, AS_MADE, PARALYSED, RESTED, CUT, CURED_DOWN, BOTH,
 ];
-
-/// In which somebody comes. Files have monsters in all of these: "An aunt" lies there mortally
-/// wounded with 4,300 hit points, and the last of them is no position.
-const POSITIONS: [i8; 7] = [STANDING.position, 1, 2, 3, 5, 9, 10];
 
 /// The step that a choice means now. None if there is nobody for it, or if the C++ server has no
 /// meaning for it.
@@ -161,7 +157,7 @@ fn people_live_and_die_as_in_the_server() {
     });
 }
 
-/// Whoever dies in the arena is up again, with one hit point, whatever they died of and however they
+/// Whoever dies in the arena is up again, with one hit point and all they learned, whatever they died of and however they
 /// lay there.
 #[test]
 fn the_arena_gives_back_one_hit_point() {
@@ -186,6 +182,7 @@ fn the_arena_gives_back_one_hit_point() {
                 assert_eq!(theirs.step(step), ours.step(step), "{step:?}, {position}");
             }
             let up = Some(Body {
+                experience: WORTH,
                 hit_points: 1,
                 position: STANDING.position.into(),
             });

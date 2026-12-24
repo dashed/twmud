@@ -294,6 +294,11 @@ impl Game {
         client
     }
 
+    /// The directory with the files of the world and the saves.
+    pub fn lib(&self) -> PathBuf {
+        self.world.lib()
+    }
+
     /// What the save of this character has, by the names that drive/session.c gives them, or
     /// nothing if there is none.
     pub fn saved(&mut self, name: &str) -> BTreeMap<String, String> {
@@ -308,6 +313,12 @@ impl Game {
     pub fn crypt(&mut self, typed: &[u8], salt: &[u8]) -> Vec<u8> {
         let question = format!("hash {} {}", hex(typed), hex(salt));
         self.ask(&question).remove(0).into_bytes()
+    }
+
+    /// What the server says of this topic, without colors and all at once.
+    pub fn help(&mut self, topic: &[u8]) -> Vec<u8> {
+        let answer = self.ask(&format!("help {}", hex(topic)));
+        unhex(answer[0].strip_prefix("text ").unwrap())
     }
 
     /// What the sanitizers have said until now.

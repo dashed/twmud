@@ -134,7 +134,7 @@ fn load(lib: &Path) -> Loaded {
 }
 
 /// A copy of the shipped files without the players, for a driver that may do what it likes.
-fn copy_of_shipped() -> PathBuf {
+pub fn copy_of_shipped() -> PathBuf {
     let dir = scratch("shipped-world").join("lib");
     for name in world::names(&shipped()) {
         let path = dir.join(&name);
@@ -144,19 +144,8 @@ fn copy_of_shipped() -> PathBuf {
     dir
 }
 
-/// A random property of an item is not ported yet. `game` says which items get one, and has
-/// everything else of them: only this may differ then.
-const OF_A_PROPERTY: [&str; 6] = [
-    "name",
-    "short_description",
-    "obj_flags.extra_flags",
-    "affected",
-    "drawn",
-    world::NOT_FINISHED,
-];
-
-/// The lines that differ, and how many items were left with a property to come.
-fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
+/// The lines that differ.
+fn differences(cpp: &str, rust: &str) -> Vec<String> {
     /// Lines of the same thing: its name, and each field with its value.
     fn things(text: &str) -> Vec<(&str, Vec<(&str, &str)>)> {
         let mut things: Vec<(&str, Vec<(&str, &str)>)> = Vec::new();
@@ -173,7 +162,6 @@ fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
     }
     let (cpp, rust) = (things(cpp), things(rust));
     let mut wrong = Vec::new();
-    let mut unfinished = 0;
     if cpp.len() != rust.len() {
         wrong.push(format!("{} things, not {}", rust.len(), cpp.len()));
     }
@@ -185,11 +173,7 @@ fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
         if theirs == ours {
             continue;
         }
-        let not_finished = ours.iter().any(|(field, _)| *field == world::NOT_FINISHED);
-        unfinished += usize::from(not_finished);
-        let counts = |(field, _): &&(&str, &str)| !not_finished || !OF_A_PROPERTY.contains(field);
-        let mut theirs = theirs.iter().filter(counts);
-        let mut ours = ours.iter().filter(counts);
+        let (mut theirs, mut ours) = (theirs.iter(), ours.iter());
         loop {
             match (theirs.next(), ours.next()) {
                 (None, None) => break,
@@ -201,15 +185,14 @@ fn differences(cpp: &str, rust: &str) -> (Vec<String>, usize) {
             }
         }
     }
-    (wrong, unfinished)
+    wrong
 }
 
 #[track_caller]
-fn assert_same(cpp: &str, rust: &str) -> usize {
-    let (wrong, unfinished) = differences(cpp, rust);
+fn assert_same(cpp: &str, rust: &str) {
+    let wrong = differences(cpp, rust);
     let first = &wrong[..wrong.len().min(20)];
     assert!(wrong.is_empty(), "{} differ: {first:#?}", wrong.len());
-    unfinished
 }
 
 /// Every field of every room, zone, command, shop, program, monster and item, and two monsters
@@ -221,10 +204,7 @@ fn the_shipped_world_is_as_in_the_original() {
     let cpp = original(Build::Normal, &lib, &seeds, 2_000).world.unwrap();
     let loaded = load(&lib);
     let rust = world::describe(&loaded.definitions, &seeds);
-    let unfinished = assert_same(&cpp, &rust);
-    // One in 25 items gets a random property.
-    let made = loaded.definitions.items.len() * seeds.len();
-    assert!(unfinished * 15 < made, "{unfinished} of {made}");
+    assert_same(&cpp, &rust);
 
     let world = &loaded.definitions;
     let commands: usize = world.zones.iter().map(|zone| zone.commands.len()).sum();
@@ -552,6 +532,36 @@ fn space_may_stand_behind_the_end_of_a_text() {
     delete(dir);
 }
 
+/// What is too long for the memory of the server is cut after the last line that fits, and what is
+/// behind it in the file is read as before. Before patch 0157 the text of a room ended the server.
+#[test]
+fn a_text_that_is_too_long_is_cut_off() {
+    // A line has 4 bytes in memory, where `\n\r` is behind it. 4,092 bytes fit, with their end.
+    let line = "ab\n";
+    for (lines, end, kept) in [
+        (1_022, "abcd", 1_023),
+        (1_022, "abcde", 1_022),
+        (3_000, "", 1_023),
+    ] {
+        let text = format!("B~\n{}{end}~\n", line.repeat(lines));
+        let mut lib = live::lib();
+        let rooms = lib.0.iter_mut().find(|(name, _)| name == "tinyworld.wld");
+        let bytes = &mut rooms.unwrap().1;
+        *bytes = String::from_utf8(bytes.clone())
+            .unwrap()
+            .replace("B~\n~\n", &text)
+            .into_bytes();
+        let dir = write(&lib);
+        let cpp = original(Build::Sanitize, &dir, &[1], 20).world.unwrap();
+        let definitions = template::load(&files(&lib)).unwrap().definitions;
+        let mut rooms = definitions.rooms.values();
+        let room = rooms.find(|room| room.name.to_string() == "B").unwrap();
+        assert_eq!(room.description.to_string().matches("ab").count(), kept);
+        assert_same(&cpp, &world::describe(&definitions, &[1]));
+        delete(dir);
+    }
+}
+
 /// A cleric is promised at least 25, 50 and 100 points by their three greater healing spells (patch
 /// 0094). The levels are those where the dice give about as much on average.
 #[test]
@@ -638,7 +648,6 @@ enum Does {
 /// an error that says where: "Only in the Rust server" in FIXES.md.
 #[test]
 fn what_the_original_cannot_read_is_an_error_that_says_where() {
-    let long = format!("B~\n{}~\n", "long\n".repeat(1_000));
     let cases: &[(&str, &str, &str, &str, Does)] = &[
         (
             "tinyworld.wld",
@@ -675,13 +684,6 @@ fn what_the_original_cannot_read_is_an_error_that_says_where() {
             "B~\n~\n0 0\n",
             "13, room 2: no number for the sector",
             Does::GoesOn,
-        ),
-        (
-            "tinyworld.wld",
-            "B~\n~\n",
-            &long,
-            "12, room 2: a text of more than 4096 bytes",
-            Does::Ends,
         ),
         // A zone without its S, a command without its last number, a zone without one, and none.
         (

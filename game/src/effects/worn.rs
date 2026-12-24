@@ -9,18 +9,23 @@ use super::change::Change;
 const ARMOR: i8 = 17;
 
 /// All that this item changes while it is worn there: `place` is one of `WEAR_*` in structs.h.
-pub fn worn(item: &Item, place: usize) -> impl Iterator<Item = Change> + Clone {
-    let own = item.effects.map(|effect| Change {
-        on: effect.on as i8,
-        by: effect.by,
-        flags: 0,
-    });
-    let armor = Change {
+pub fn worn(item: &Item, place: usize) -> Vec<Change> {
+    let mut changes = Vec::new();
+    let mut at = 0;
+    while at < item.effects.len() {
+        changes.push(Change {
+            on: item.effects[at].on as i8,
+            by: item.effects[at].by,
+            flags: 0,
+        });
+        at += 1;
+    }
+    changes.push(Change {
         on: ARMOR,
         by: -armor(item.kind, item.values[0], place),
         flags: 0,
-    };
-    own.into_iter().chain([armor])
+    });
+    changes
 }
 
 /// What a piece of armor is worth: `apply_ac` in handler.c. Around the body three times its first

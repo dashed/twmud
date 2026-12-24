@@ -212,7 +212,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             return Some(Stage::Name);
         };
         let in_use = self.sessions.users(&name).next().is_some();
-        match self.outside.load(&name) {
+        match self.load(&name) {
             Load::Unreadable => {
                 self.answer.say(texts::UNREADABLE);
                 Some(Stage::Refused(None))
@@ -323,6 +323,15 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         }
     }
 
+    /// All that is read of a save comes from here. One that has the name of somebody else in it is
+    /// not theirs, and counts as damaged (compat/0099): it would give one body two seats.
+    fn load(&mut self, name: &Name) -> Load {
+        match self.outside.load(name) {
+            Load::Found(account) if account.name != *name => Load::Unreadable,
+            load => load,
+        }
+    }
+
     /// The save as it is now, or the end if it cannot be read any more. Somebody else may have
     /// changed it since the name was typed, and only what is in it now counts.
     fn read_again(&mut self, account: Account) -> Option<Account> {
@@ -330,7 +339,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         if account.password == Password::Missing {
             return Some(account);
         }
-        match self.outside.load(&account.name) {
+        match self.load(&account.name) {
             Load::Found(account) => Some(account),
             Load::Nobody | Load::Unreadable => {
                 self.answer.say(texts::UNREADABLE);
@@ -709,7 +718,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         // Only what is in the save now comes in. But where they slept is known: after a quit or
         // rent in this connection it is nowhere, so that the time at the menu heals nothing.
         let rested = account.room.is_one();
-        let Load::Found(account) = self.outside.load(&account.name) else {
+        let Load::Found(account) = self.load(&account.name) else {
             self.answer.say(texts::UNREADABLE);
             return None;
         };

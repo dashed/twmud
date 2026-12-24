@@ -2,19 +2,21 @@
 //! the `World` of `game`: some people, to whom one step after the other happens.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
-use game::effects::change::Flags;
+use game::class::{Class, Levels};
 use game::world::code::Coded;
 use game::world::flags::AffectFlags;
 use game::world::live::{
-    CharacterId, Counting, Death, Item, ItemId, Life, Newcomer, Place, RoomId, Slot, World,
+    CharacterId, Counting, Item, ItemId, Life, Newcomer, Place, RoomId, Settled, Slot, World,
 };
-use game::world::number::{ItemNumber, RoomNumber};
+use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
+use game::world::template::Definitions;
 use rules::position::Position;
 
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
-use crate::places::{Lowest, MONSTER, definitions};
+use crate::places::{Lowest, definitions_with, set_flags};
 
 /// Somebody or something, by the order in which they came.
 pub type Who = usize;
@@ -24,6 +26,28 @@ pub type What = usize;
 pub const HEALTHY: i32 = 5;
 /// What `spell_cure_light` gives back at least.
 const CURE: i32 = 2;
+/// What a kill is worth, for everybody who comes.
+pub const WORTH: i64 = 22;
+
+/// In which somebody comes. Files have monsters in all of these: "An aunt" lies there mortally
+/// wounded with 4,300 hit points, and the last of them is no position.
+pub const POSITIONS: [i8; 7] = [STANDING.position, 1, 2, 3, 5, 9, 10];
+
+/// A kind of monster for each of the positions, in their order.
+fn kinds() -> &'static Definitions {
+    static KINDS: OnceLock<Definitions> = OnceLock::new();
+    KINDS.get_or_init(|| {
+        let kind = |(place, position)| {
+            let number = place + 1;
+            format!(
+                "#{number}\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n\
+                 {position} 8 0\n"
+            )
+        };
+        let kinds: String = POSITIONS.iter().enumerate().map(kind).collect();
+        definitions_with(&kinds)
+    })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -77,6 +101,8 @@ pub enum Outcome {
 /// What is so.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seen {
+    /// The experience of whoever killed all those who died of a wound.
+    pub killer: i64,
     /// None is gone.
     pub people: Vec<Option<Body>>,
     /// Each corpse that there is, with what is in it, first to last.
@@ -87,6 +113,7 @@ pub struct Seen {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Body {
+    pub experience: i64,
     pub hit_points: i64,
     /// Its number, with that of standing for all above it that wounds do not decide: whether they
     /// fight is not in `World` yet.
@@ -94,10 +121,11 @@ pub struct Body {
 }
 
 impl Body {
-    fn new(hit_points: i64, position: i64) -> Body {
+    fn new(experience: i64, hit_points: i64, position: i64) -> Body {
         let number = |position: Position| i64::from(Coded::from(position).number());
         let is_down = position <= number(Position::Stunned);
         Body {
+            experience,
             hit_points,
             position: if is_down {
                 position
@@ -150,6 +178,8 @@ pub struct Cpp {
 /// ARENA of structs.h.
 const ARENA: i64 = 1 << 15;
 const KILLER: usize = 0;
+/// Of a warrior, and high enough to learn from all who come.
+const KILLER_LEVEL: u8 = 40;
 
 impl Cpp {
     pub fn new(mut server: Server, next: Next) -> Cpp {
@@ -161,6 +191,9 @@ impl Cpp {
         // Whoever is tired hits less hard.
         server.set(format_args!("be {KILLER} max_move 1000"));
         server.set(format_args!("be {KILLER} move 1000"));
+        let warrior = Class::Warrior as usize;
+        server.set(format_args!("be {KILLER} level_{warrior} {KILLER_LEVEL}"));
+        server.set(format_args!("be {KILLER} experience 0"));
         let now = server.does("see");
         Cpp {
             server,
@@ -187,7 +220,7 @@ impl Cpp {
                 if self.next != Next::Arena {
                     self.server.set(format_args!("be {who} body {ACT_ISNPC}"));
                 }
-                self.server.set(format_args!("be {who} experience 1000"));
+                self.server.set(format_args!("be {who} experience {WORTH}"));
                 self.server.set(format_args!("be {who} max_hit {HEALTHY}"));
                 self.server.set(format_args!("be {who} hit {HEALTHY}"));
                 let Comes {
@@ -272,7 +305,9 @@ impl Cpp {
     pub fn seen(&self) -> Seen {
         let seen = &self.now.seen;
         let bodies = seen.characters.iter().skip(1);
-        let bodies = bodies.map(|body| body.as_ref().map(|one| Body::new(one.hit, one.position)));
+        let bodies = bodies.map(|body| body.as_ref());
+        let bodies =
+            bodies.map(|one| one.map(|one| Body::new(one.experience, one.hit, one.position)));
         let corpse_of = |what: What| {
             let short = &seen.items[what].as_ref()?.short;
             let who: usize = short.strip_prefix("the corpse of Body")?.parse().ok()?;
@@ -290,6 +325,7 @@ impl Cpp {
             inside.or(thing.by.or(thing.on).map(|who| Whose::With(who - 1)))
         };
         Seen {
+            killer: seen.body(KILLER).experience,
             people: bodies.collect(),
             corpses: (0..seen.items.len()).filter_map(corpse).collect(),
             things: self.things.iter().map(whose).collect(),
@@ -303,20 +339,25 @@ pub struct Rust {
     world: World,
     room: RoomId,
     next: Next,
+    killer: CharacterId,
     people: Vec<CharacterId>,
     things: Vec<ItemId>,
     corpses: Vec<(Who, ItemId)>,
     /// Those that nobody has seen to yet.
-    deaths: BTreeMap<Who, Death>,
+    deaths: BTreeMap<Who, Settled>,
 }
 
 impl Rust {
     pub fn new(next: Next) -> Rust {
-        let world = World::new(definitions().clone());
+        let mut world = World::new(kinds().clone());
+        let room = world.find_room(RoomNumber(1)).expect("a room");
+        let killer = player(&mut world, 0, Levels::one(Class::Warrior, KILLER_LEVEL));
+        world.enter(killer, room).unwrap();
         Rust {
-            room: world.find_room(RoomNumber(1)).expect("a room"),
+            room,
             world,
             next,
+            killer,
             people: Vec::new(),
             things: Vec::new(),
             corpses: Vec::new(),
@@ -340,19 +381,19 @@ impl Rust {
         if self.deaths.is_empty() {
             assert_eq!(self.world.check(), Vec::<String>::new());
         }
-        Outcome::Done { paid: paid.into() }
+        Outcome::Done { paid }
     }
 
-    /// Whether it was for them, and whether somebody gets experience.
-    fn tries(&mut self, step: Step) -> (bool, bool) {
+    /// Whether it was for them, and how often somebody gets experience.
+    fn tries(&mut self, step: Step) -> (bool, usize) {
         match step {
             Step::Come(new) => {
                 self.come(new);
-                (true, false)
+                (true, 0)
             }
             Step::Give(who, slot) => {
                 if !self.is_alive(who) {
-                    return (false, false);
+                    return (false, 0);
                 }
                 let thing = Item::new(ItemNumber::NONE);
                 let thing = self.world.enter_item(thing, Counting::Changes);
@@ -362,15 +403,21 @@ impl Rust {
                 });
                 self.world.put(thing, place).expect("a free place");
                 self.things.push(thing);
-                (true, false)
+                (true, 0)
             }
             Step::Hurt(who, by) => {
                 let alive = self.is_alive(who);
-                let death = self.world.hurt(self.people[who], by);
-                let died = death.is_some();
+                let Some(death) = self.world.hurt(self.people[who], by) else {
+                    return (alive, 0);
+                };
+                if self.next == Next::Arena {
+                    self.dies(who, death.unrewarded());
+                    return (alive, 0);
+                }
+                let (death, rewards) = self.world.reward(death, self.killer, |_| false);
                 self.dies(who, death);
-                // The death is what buys the experience, but none is for sale in the arena.
-                (alive, died && self.next != Next::Arena)
+                let learned = rewards.iter().filter_map(|reward| reward.learned);
+                (alive, learned.filter(|learned| learned.gained > 0).count())
             }
             Step::Heal(who) => {
                 let alive = self.is_alive(who);
@@ -384,30 +431,31 @@ impl Rust {
                 while alive && is_down(&self.world) {
                     self.world.heal(one, CURE, HEALTHY);
                 }
-                (alive, false)
+                (alive, 0)
             }
             Step::End(who) => {
                 let alive = self.is_alive(who);
-                let death = self.world.kill(self.people[who]);
-                self.dies(who, death);
-                (alive, false)
+                if let Some(death) = self.world.kill(self.people[who]) {
+                    self.dies(who, death.unrewarded());
+                }
+                (alive, 0)
             }
             Step::Leave(who) => {
                 let one = self.people[who];
                 let has = |place| self.world.items_in(place).next().is_some();
                 let wears = Slot::ALL.iter().any(|slot| has(Place::Worn(one, *slot)));
                 if has(Place::Carried(one)) || wears {
-                    return (false, false);
+                    return (false, 0);
                 }
-                (self.world.remove_character(one).is_some(), false)
+                (self.world.remove_character(one).is_some(), 0)
             }
             Step::Bury(who) => {
                 let death = self.deaths.remove(&who);
-                (death.map(|death| self.bury(who, death)).is_some(), false)
+                (death.map(|death| self.bury(who, death)).is_some(), 0)
             }
             Step::Wake(who) => {
                 let death = self.deaths.remove(&who);
-                (death.map(|death| self.world.revive(death)).is_some(), false)
+                (death.map(|death| self.world.revive(death)).is_some(), 0)
             }
         }
     }
@@ -438,19 +486,19 @@ impl Rust {
     }
 
     fn come(&mut self, new: Comes) {
-        let monster = self.world.new_monster(MONSTER, &mut Lowest).unwrap();
-        let (body, _) = self.world.remove_character(monster).unwrap();
-        let healthy = Newcomer {
-            life: Life::new(HEALTHY, Coded::from_number(new.position), 0, 1),
-            ..body.into()
+        let kind = POSITIONS.iter().position(|it| *it == new.position);
+        let kind = MonsterNumber(kind.expect("a kind for each position") as i32 + 1);
+        let monster = self.world.new_monster(kind, &mut Lowest).unwrap();
+        let life = *self.world.character(monster).unwrap().life();
+        assert_eq!((life.hit_points(), life.experience()), (HEALTHY, WORTH));
+        let who = if self.next == Next::Arena {
+            let (body, _) = self.world.remove_character(monster).unwrap();
+            self.world.enter_player(body.into())
+        } else {
+            monster
         };
-        let who = self.world.enter_player(healthy);
         if new.paralysed {
-            let effects = self.world.effects_mut(who);
-            effects.expect("they came just now").set(Flags {
-                affected: AffectFlags::PARALYSIS,
-                ..Flags::default()
-            });
+            set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
         }
         self.world.enter(who, self.room).unwrap();
         self.people.push(who);
@@ -461,10 +509,7 @@ impl Rust {
         one.is_some_and(|one| !one.life().is_dead())
     }
 
-    fn dies(&mut self, who: Who, death: Option<Death>) {
-        let Some(death) = death else {
-            return;
-        };
+    fn dies(&mut self, who: Who, death: Settled) {
         match self.next {
             Next::Later => {
                 let other = self.deaths.insert(who, death);
@@ -475,7 +520,7 @@ impl Rust {
         }
     }
 
-    fn bury(&mut self, who: Who, death: Death) {
+    fn bury(&mut self, who: Who, death: Settled) {
         let corpse = Item::new(ItemNumber::NONE);
         let buried = self.world.bury(death, corpse).expect("they are there");
         let at = self.world.place(buried.corpse);
@@ -487,7 +532,8 @@ impl Rust {
         let body = |one: &CharacterId| {
             let life = self.world.character(*one)?.life();
             let position = life.position().number();
-            Some(Body::new(life.hit_points().into(), position.into()))
+            let hit_points = life.hit_points().into();
+            Some(Body::new(life.experience(), hit_points, position.into()))
         };
         let whose = |thing: &ItemId| match self.world.place(*thing)? {
             Place::Carried(one) | Place::Worn(one, _) => {
@@ -505,10 +551,26 @@ impl Rust {
             let inside = self.world.items_in(Place::Inside(*corpse));
             (*who, inside.filter_map(ours).collect())
         };
+        let killer = self
+            .world
+            .character(self.killer)
+            .expect("nothing hurts them");
         Seen {
+            killer: killer.life().experience(),
             people: self.people.iter().map(body).collect(),
             corpses: self.corpses.iter().map(corpse).collect(),
             things: self.things.iter().map(whose).collect(),
         }
     }
+}
+
+/// Somebody who plays, with the body of a monster.
+pub fn player(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
+    let body = world.new_monster(MonsterNumber(1), &mut Lowest).unwrap();
+    let (body, _) = world.remove_character(body).unwrap();
+    let standing = Coded::from(Position::Standing);
+    world.enter_player(Newcomer {
+        life: Life::new(HEALTHY, standing, experience, levels),
+        ..body.into()
+    })
 }

@@ -1,26 +1,46 @@
-//! How long an effect lasts, for every number that it can have. `spec/effects.spock` has only a last
-//! hour and those before it: these say that it is as many hours as the effect says. Only Kani
-//! compiles this: see conformance/prove.sh.
+//! How long an effect lasts, for every number that it can have, and that two changes give the same
+//! flags in either order. `spec/effects.spock` has only a last hour and those before it: these say
+//! that it is as many hours as the effect says. What is about any number of effects is not here. Only
+//! Kani compiles this: see conformance/prove.sh.
 
-use super::change::Change;
+use super::change::{Change, Flags};
 use super::lasting::{Caster, Effect, Lasts};
 use super::numbers::Strength;
 use super::{Effects, LONGEST_ABSENCE};
 
-/// Any effect that charms nobody.
-fn any_effect(lasts: Lasts) -> Effect {
-    let effect = Effect {
+fn any_change() -> Change {
+    Change {
+        on: kani::any(),
+        by: kani::any(),
+        flags: kani::any(),
+    }
+}
+
+fn any_lasting() -> Lasts {
+    match kani::any() {
+        0 => Lasts::Hours,
+        1 => Lasts::Rounds,
+        _ => Lasts::Mana {
+            cost: kani::any(),
+            form: kani::any(),
+        },
+    }
+}
+
+fn any_effect(lasts: Lasts) -> Effect<u8> {
+    Effect {
         of: kani::any(),
         left: kani::any(),
-        change: Change {
-            on: kani::any(),
-            by: kani::any(),
-            flags: kani::any(),
-        },
+        change: any_change(),
         lasts,
         bonus: kani::any(),
         caster: None,
-    };
+    }
+}
+
+/// Any effect that charms nobody.
+fn no_charm(lasts: Lasts) -> Effect<u8> {
+    let effect = any_effect(lasts);
     kani::assume(!effect.charms());
     effect
 }
@@ -36,15 +56,29 @@ fn any_caster() -> Option<Caster> {
 /// hours ends when the sixth is over, by induction.
 #[kani::proof]
 fn it_ends_after_its_hours() {
-    let before = any_effect(Lasts::Hours);
+    let before = no_charm(Lasts::Hours);
     kani::assume(before.left >= 0);
     let mut effect = before;
-    let passed = effect.hour(any_caster(), |_| kani::any());
+    let passed = effect.passes(any_caster(), kani::any());
     assert!(passed.paid == 0);
     assert!(passed.ends == (before.left == 0));
     assert!(i32::from(effect.left) == i32::from(before.left) - 1);
     kani::cover!(passed.ends, "the last hour");
     kani::cover!(!passed.ends, "one before it");
+}
+
+/// All that an effect has. The types themselves cannot be compared: nothing but proofs and tests
+/// would need it, and the tools for Lean do not know how to compare an Option.
+fn all_of(effect: Effect<u8>) -> (i16, i16, Change, Lasts, i32, Option<u8>) {
+    let Effect {
+        of,
+        left,
+        change,
+        lasts,
+        bonus,
+        caster,
+    } = effect;
+    (of, left, change, lasts, bonus, caster)
 }
 
 /// Mana keeps an effect up for as long as there is more than it costs, whatever its hours are. Who
@@ -53,19 +87,19 @@ fn it_ends_after_its_hours() {
 fn mana_keeps_it_up() {
     let cost: i32 = kani::any();
     kani::assume(cost > 0);
-    let before = any_effect(Lasts::Mana {
+    let before = no_charm(Lasts::Mana {
         cost,
         form: kani::any(),
     });
     kani::assume(before.left >= 0);
     let caster = any_caster();
     let mut effect = before;
-    let passed = effect.hour(caster, |_| kani::any());
+    let passed = effect.passes(caster, kani::any());
     let has = caster.is_some_and(|c| c.is_near && i32::from(c.mana) > cost);
     assert!(passed.ends == !has);
     assert!(passed.paid == if has { cost } else { 0 });
     if has {
-        assert!(effect == before);
+        assert!(all_of(effect) == all_of(before));
         assert!(i32::from(caster.unwrap().mana) - passed.paid >= 1);
     }
     kani::cover!(has, "paid");
@@ -78,10 +112,10 @@ fn mana_keeps_it_up() {
 #[kani::proof]
 #[kani::should_panic]
 fn an_hour_too_few_is_noticed() {
-    let mut effect = any_effect(Lasts::Hours);
+    let mut effect = no_charm(Lasts::Hours);
     kani::assume(effect.left > 0);
     let before = effect.left;
-    effect.hour(None, |_| false);
+    effect.passes(None, false);
     kani::cover!(before == 1, "the last but one");
     assert!((effect.left <= 0) == (before == 0));
 }
@@ -91,10 +125,10 @@ fn an_hour_too_few_is_noticed() {
 #[kani::unwind(3)]
 fn a_day_ends_them_all() {
     let mut effects = Effects::default();
-    effects.begin(any_effect(Lasts::Hours));
+    effects.begin(no_charm(Lasts::Hours));
     let away: i64 = kani::any();
     effects.was_away(away);
-    let count = effects.iter().count();
+    let count = effects.list().len();
     assert!(count == usize::from(away < 24 * 60 * 60));
     kani::cover!(away == LONGEST_ABSENCE, "exactly 24 hours");
     kani::cover!(count == 1, "less");
@@ -120,4 +154,36 @@ fn a_step_of_strength_has_one_back() {
     kani::cover!(own.points == 17, "into 18");
     kani::cover!(own.points == 18 && own.percent == 50, "within 18");
     kani::cover!(own.points == 18 && own.percent == 100, "out of 18");
+}
+
+/// Luck is asked exactly when it matters: when it is not, both answers do the same, and when it is,
+/// one of them ends the effect and the other one does not.
+#[kani::proof]
+fn luck_is_asked_when_it_matters() {
+    let before = any_effect(any_lasting());
+    let caster = any_caster();
+    let (mut lucky, mut unlucky) = (before, before);
+    let saved = lucky.passes(caster, true);
+    let failed = unlucky.passes(caster, false);
+    match before.asks(caster) {
+        Some(bonus) => {
+            assert!(bonus == before.bonus && saved.ends && !failed.ends);
+            assert!(saved.paid == failed.paid);
+        }
+        None => assert!(all_of(lucky) == all_of(unlucky) && saved == failed),
+    }
+    kani::cover!(before.asks(caster).is_some(), "asked");
+    kani::cover!(before.asks(caster).is_none() && saved.ends, "over anyhow");
+}
+
+/// Two changes that follow each other give the same flags the other way round, and what gives a flag
+/// twice gives it once. Any order is as many such steps away from any other one, so no order matters.
+#[kani::proof]
+#[kani::unwind(3)]
+fn no_order_matters_for_flags() {
+    let (a, b) = (any_change(), any_change());
+    let both = Flags::NONE.with_all(&[a, b]);
+    assert!(both == Flags::NONE.with_all(&[b, a]));
+    assert!(both == both.with(a.flags()));
+    kani::cover!(a.flags() != b.flags(), "two flags");
 }

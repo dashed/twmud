@@ -250,12 +250,23 @@ life	live	doc-tests of game	world::live::character::life #1	ok	any
 life	refused	doc-tests of game	world::live::character::life - compile fail #1	ok	any
 life	refused	doc-tests of game	world::live::character::life - compile fail #2	ok	any
 life	refused	doc-tests of game	world::live::character::life - compile fail #3	ok	any
+life	refused	doc-tests of game	world::live::character::life - compile fail #4	ok	any
 life	live	suite	life::both_do_what_the_spec_says	ok	any
 life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
 life	live	suite	life::a_cure_wounds_nobody	ok	any
 life	live	suite	life::the_arena_gives_back_one_hit_point	ok	any
 life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
+experience	proof	kani	rules::experience::proofs::levels_stay_in_order	proved	any
+experience	proof	kani	rules::experience::proofs::an_average_is_between	proved	any
+experience	proof	kani	rules::experience::proofs::a_gain_is_never_a_loss	proved	any
+experience	proof	kani	rules::experience::proofs::everybody_has_a_limit	proved	any
+experience	proof	kani	rules::experience::proofs::learning_costs_nothing	proved	any
+experience	proof	kani	rules::experience::proofs::nobody_has_less_than_none	proved	any
+experience	proof	kani	rules::experience::proofs::nobody_learns_by_dying	proved	any
+experience	live	suite	experience::every_level_needs_as_much_as_in_the_server	ok	any
+experience	live	suite	experience::everybody_learns_and_forgets_as_in_the_server	ok	any
+experience	live	suite	experience::a_group_shares_as_in_the_server	ok	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any
@@ -266,6 +277,7 @@ position	live	suite	compare::every_wound_is_the_same_whoever_decides	ok	linux
 position	live	serve	rules_are_not_chosen_for_a_server_that_is_built_already	ok	any
 world	live	suite	world::a_room_behind_the_last_zone_is_refused	ok	any
 world	live	suite	world::space_may_stand_behind_the_end_of_a_text	ok	any
+world	live	suite	world::a_text_that_is_too_long_is_cut_off	ok	any
 world	live	suite	world::a_healing_spell_gives_the_least_that_it_promises	ok	any
 effects	live	suite	effects::a_death_ends_every_effect	ok	any
 effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any
@@ -292,6 +304,8 @@ effects	live	suite	effects::steps::a_strength_that_is_set_counts	ok	any
 effects	live	suite	effects::steps::poison_and_a_trap_wear_off	ok	any
 effects	live	suite	effects::steps::strength_comes_back	ok	any
 effects	live	suite	effects::steps::who_is_neither_stays_so	ok	any
+effects	refused	doc-tests of rules	effects::Effects - compile fail #1	ok	any
+effects	refused	doc-tests of rules	effects::Effects - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #1	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::energy::Energy - compile fail #1	ok	any
@@ -301,6 +315,7 @@ effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
 effects	live	suite	effects::energy::a_skill_costs_its_mana	ok	any
 effects	live	suite	effects::histories::each_spell_and_flag_ends_as_there	ok	any
 effects	live	suite	effects::histories::every_step_does_the_same	ok	any
+effects	live	suite	effects::histories::nobody_susceptible_shakes_off_a_charm	ok	any
 effects	live	suite	effects::histories::who_follows_is_in_no_group_yet	ok	any
 effects	live	suite	effects::specs::both_do_what_the_specs_say	ok	any
 effects	live	suite	effects::tables::armor_counts_where_it_is_worn	ok	any
@@ -308,11 +323,13 @@ effects	live	suite	effects::tables::each_end_is_read	ok	any
 effects	live	suite	effects::tables::each_flag_has_its_givers	ok	any
 effects	live	suite	effects::tables::each_race_has_its_flags	ok	any
 effects	live	suite	effects::tables::what_a_skill_set_stays	ok	any
-effects	proof	kani	game::effects::proofs::it_ends_after_its_hours	proved	any
-effects	proof	kani	game::effects::proofs::mana_keeps_it_up	proved	any
-effects	proof	kani	game::effects::proofs::an_hour_too_few_is_noticed	refuted	any
-effects	proof	kani	game::effects::proofs::a_day_ends_them_all	proved	any
-effects	proof	kani	game::effects::proofs::a_step_of_strength_has_one_back	proved	any
+effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	any
+effects	proof	kani	rules::effects::proofs::mana_keeps_it_up	proved	any
+effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	any
+effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	any
+effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	any
+effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	any
+effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	any
 effects	model	spec/flags.spock	small	ok	any
 effects	model	spec/flags.spock	any_number	proved	any
 effects	model	spec/flags.spock	without_hands	ok	any
@@ -555,6 +572,38 @@ world	live	suite	world::live::everything_of_the_shipped_world_can_be_made	ok	any
 world	live	suite	world::history::who_comes_and_goes_is_met_in_the_same_order	ok	any
 world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_is	ok	any
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
+zones	live	suite	zones::nobody_goes_on_without_numbers	ok	any
+zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
+zones	live	suite	zones::every_limit_is_as_in_the_original	ok	any
+zones	live	suite	zones::resets::every_shipped_zone_is_reset_as_in_the_original	ok	any
+zones	live	suite	zones::resets::every_shipped_zone_comes_back	ok	any
+zones	live	suite	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original	ok	any
+zones	live	suite	zones::faults::a_reset_with_numbers_of_nothing_does_nothing	ok	any
+zones	live	suite	zones::faults::a_god_can_reset_the_last_zone	ok	any
+zones	live	suite	zones::faults::a_zone_that_lives_for_999_hours_is_reset	ok	any
+zones	live	suite	zones::resets::both_servers_follow_the_model_of_zones	ok	any
+zones	proof	kani	game::zones::clock::proofs::a_zone_grows_until_it_is_too_old	proved	any
+zones	proof	kani	game::zones::clock::proofs::only_a_zone_that_grows_gets_a_timer	proved	any
+zones	proof	kani	game::zones::clock::proofs::players_are_left_alone	proved	any
+zones	proof	kani	game::zones::limit::proofs::a_monster_does_not_come_over_the_limit	proved	any
+zones	proof	kani	game::zones::limit::proofs::an_item_does_not_stay_over_the_limit	proved	any
+zones	proof	kani	game::zones::limit::proofs::a_later_reset_does_not_bring_a_second_one	proved	any
+zones	refused	doc-tests of game	zones::Waiting - compile fail #1	ok	any
+zones	refused	doc-tests of game	zones::Waiting - compile fail #2	ok	any
+zones	refused	doc-tests of game	sounds::Sounding - compile fail #1	ok	any
+zones	model	spec/zones.spock	zones	ok	any
+zones	model	spec/zones.spock	zones_open	ok	any
+zones	model	spec/zones.spock	zones_for_ever	proved	any
+zones	model	spec/zones.spock	zones_come_back	ok	any
+zones	model	spec/zones.spock	bug_an_age_is_a_mark	invariant(Zones::none_is_forgotten)	any
+zones	model	spec/zones.spock	bug_waits_for_nothing	invariant(Zones::none_is_forgotten)	any
+zones	model	spec/zones.spock	bug_looks_for_nobody	invariant(Zones::players_are_left_alone)	any
+zones	model	spec/zones.spock	bug_grows_and_waits	invariant(Zones::none_is_due_twice)	any
+zones	model	spec/zones.spock	bug_leaves_the_idle	invariant(Zones::mortals_are_in_no_swept_zone)	any
+zones	model	spec/zones.spock	bug_opens_nothing	invariant(Zones::mortals_are_in_no_swept_zone)	any
+zones	model	spec/zones.spock	bug_over_the_limit	invariant(Zones::the_limit_holds)	any
+zones	model	spec/zones.spock	bug_brings_it_again	invariant(Zones::what_is_unique_comes_once)	any
+zones	model	spec/zones.spock	limit_no_timer_goes_off	property(Zones::each_comes_back)	any
 world	live	suite	world::small_worlds_are_as_in_the_original	ok	any
 world	live	suite	world::a_damaged_file_gives_an_error_or_the_world_of_the_original	ok	any
 world	live	suite	world::what_the_original_cannot_read_is_an_error_that_says_where	ok	any
@@ -620,6 +669,8 @@ places	live	suite	places::everything_is_where_it_is_in_the_server	ok	any
 places	live	suite	places::every_slot_has_the_servers_number	ok	any
 places	live	suite	places::every_slot_has_place_for_one	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
+ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
+ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
 movement	live	suite	movement::a_god_leads_a_horse_and_its_rider_to_their_end	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any

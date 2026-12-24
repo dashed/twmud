@@ -8,10 +8,11 @@
 //! | Part | Module | What changes it |
 //! |---|---|---|
 //! | [`About`] | here | anybody, with [`World::about_mut`] |
-//! | [`Traits`] | here | nothing yet |
+//! | [`Traits`] | here | a zone and its hatreds, for the flags |
 //! | [`Causes`] | `causes` | effects and flags that come and go |
+//! | [`Feelings`] | `feelings` | whatever makes somebody hate or fear others |
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
-//! | [`Life`] | `life` | fights, and what kills |
+//! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Money`] | `money` | whoever pays |
 //!
 //! What the compiler does not stop: a file in this folder could put a whole part in the place of
@@ -28,13 +29,17 @@ use super::{CharacterId, World};
 
 mod causes;
 mod energy;
+mod feelings;
 pub mod life;
 pub mod money;
+mod reward;
 
 pub use causes::{Causes, EffectsMut};
 pub use energy::Energy;
-pub use life::{Buried, Death, Life};
+pub use feelings::{Dislikes, Feelings};
+pub use life::{Buried, Death, Life, Settled};
 pub use money::Money;
+pub use reward::Reward;
 
 /// Somebody in the game.
 ///
@@ -65,11 +70,12 @@ pub use money::Money;
 ///     Character::new(kind, newcomer)
 /// }
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Character {
     kind: Kind,
     about: About,
     traits: Traits,
+    feelings: Feelings,
     causes: Causes,
     energy: Energy,
     life: Life,
@@ -78,10 +84,11 @@ pub struct Character {
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
 /// save.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Newcomer {
     pub about: About,
     pub traits: Traits,
+    pub feelings: Feelings,
     pub causes: Causes,
     pub energy: Energy,
     pub life: Life,
@@ -99,8 +106,8 @@ pub struct About {
     pub conditions: Conditions,
 }
 
-/// What somebody is, whatever happens to them. Nothing changes it yet. What will gets a function of
-/// the [`World`] for just that.
+/// What somebody is, whatever happens to them. What changes it has a function of the [`World`] for
+/// just that.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Traits {
     pub flags: MonsterFlags,
@@ -132,6 +139,7 @@ impl Character {
         let Newcomer {
             about,
             traits,
+            feelings,
             causes,
             energy,
             life,
@@ -141,6 +149,7 @@ impl Character {
             kind,
             about,
             traits,
+            feelings,
             causes,
             energy,
             life,
@@ -152,12 +161,21 @@ impl Character {
         self.kind
     }
 
+    /// A player, also in the shape of a monster: `IS_PC`.
+    pub fn is_player(&self) -> bool {
+        self.kind == Kind::Player || self.traits.flags.has(MonsterFlags::POLYSELF)
+    }
+
     pub fn about(&self) -> &About {
         &self.about
     }
 
     pub fn traits(&self) -> &Traits {
         &self.traits
+    }
+
+    pub fn feelings(&self) -> &Feelings {
+        &self.feelings
     }
 
     pub fn causes(&self) -> &Causes {
@@ -182,6 +200,13 @@ impl World {
     pub fn about_mut(&mut self, id: CharacterId) -> Option<&mut About> {
         Some(&mut self.characters.get_mut(id)?.about)
     }
+
+    /// A monster behaves in these ways as well from now on. False if they are gone.
+    pub fn takes_on(&mut self, id: CharacterId, ways: MonsterFlags) -> bool {
+        let who = self.characters.get_mut(id);
+        who.map(|who| who.traits.flags = who.traits.flags.with(ways))
+            .is_some()
+    }
 }
 
 /// Whoever was taken out of the world can come again.
@@ -191,6 +216,7 @@ impl From<Character> for Newcomer {
             kind: _,
             about,
             traits,
+            feelings,
             causes,
             energy,
             life,
@@ -199,6 +225,7 @@ impl From<Character> for Newcomer {
         Newcomer {
             about,
             traits,
+            feelings,
             causes,
             energy,
             life,

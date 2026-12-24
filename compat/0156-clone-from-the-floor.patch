@@ -1,0 +1,29 @@
+Let the clone spell end what lies on the floor.
+
+A mage who cast "clone" on an item that lay on the floor ended the server
+whenever the spell failed, which is nineteen times in twenty for an item that
+no zone brings. The spell takes what it destroys from whoever carries it,
+without asking whether anybody does: that was logged, and then nobody was
+asked for the list of what they carry.
+
+What nobody carries is logged and stays where it is, for whoever takes it
+from there. The spell ends it next, and that takes it out of the room.
+
+diff --git a/src/db.relate.c b/src/db.relate.c
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -667,12 +667,12 @@
+ 
+     if (!object) {
+ 	log_msg("No object to be take from char.");
+-	error = 1;
++	return;
+     }
+   
+     if (!object->carried_by) {
+ 	log_msg("this object is not carried by anyone");
+-	error = 1;
++	return;
+     }
+   
+     if (!object->carried_by->carrying) {

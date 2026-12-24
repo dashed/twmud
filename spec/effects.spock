@@ -1,7 +1,7 @@
 // How long the effects of a character last, and how often each counts: once, from when it begins
 // until it ends, over saves, deaths and logins.
 //
-// Source: `Effects` in game/src/effects/mod.rs; and in the C++ server `affect_to_char`,
+// Source: `Effects` in rules/src/effects/mod.rs; and in the C++ server `affect_to_char`,
 // `affect_remove` and `affect_event` in handler.c, and `write_player`, `putaffects` and
 // `getaffects` in db.player.c.
 //
@@ -15,7 +15,7 @@
 // Left out: the flags that an effect gives (spec/flags.spock), when an hour begins
 // (spec/timers.spock), what of a save is on the disk (spec/save.spock), which death counts
 // (spec/death.spock), and effects of more than two hours, which Kani counts down for any number
-// (game/src/effects/proofs.rs).
+// (rules/src/effects/proofs.rs).
 
 // The ids that the effects of one character can get. A proof leaves it open how many there are.
 type Effect;

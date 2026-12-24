@@ -14,6 +14,7 @@
 | `timers.spock` | What waits for its pulse or its time: each timer goes off once, not before it is due, not after it was taken back and not for somebody who is gone, the newest first of those that are due together, and in the end if the game goes on. Proved for any number of timers, pulses and seconds |
 | `programs.spock` | Programs of monsters that start each other while those whom they know leave the game: nobody who has left says or does anything, nobody who comes in their place is taken for them, the memory of somebody whom a caller still looks at is not given back, and in the end all programs end. PROVED |
 | `gone.spock` | Who leaves the game while programs run, and when their memory is given back: once, not before the pulse is over, and never not at all. Whoever has left is in nothing any more, whatever old pointer somebody has, and the log says once for each that somebody used one. Proved for any number of characters and items, and programs of any depth |
+| `zones.spock` | When a zone gets its monsters and items back: each comes again in the end, once for each time that it is too old, not while somebody plays there who should be left alone, with no more monsters than the limit, and what is unique only once. A zone that was swept is filled before a mortal is in it. Proved for any number of zones, players and hours |
 | `handles.spock` | What a timer or a follower holds of a monster or an item that comes and goes: an old handle never reaches what has taken the place, for any number of places and handles, also when the numbers for handles run out |
 | `casting.spock` | One cast after the other: a spell works once in a cast that ends well and in no other, each end has its price, and it is paid once, with mana or with the page of a book, also when the spell takes the book away. Proved for any price and any mana |
 | `places.spock` | Where every item is, and what it weighs with all that is in it: in one place at most and in the list there, never in itself, nothing lost or counted twice, whoever came last first in the list. Proved for any number of items and of whatever holds them |
@@ -105,6 +106,9 @@ has three: for the C++ server's clock, for the one in Rust, and for that one in 
 programs hour 0 at midnight, which must be noticed. `timers_driven.slow` has four: for the timers of
 the C++ server, for those in Rust, and for two games with a mistake. Its models are those of
 `timers.spock` with an hour as it is and a game without end, too large to check in full.
+`zones_driven.slow` has four as well, for a world of five zones and three players in the C++ server and
+in Rust, and for two games with a mistake: one resets a zone although somebody plays there, and one
+lets a mortal into a zone that was swept.
 `session.spock` has four: for the logins of the C++ server, for `game::session`, and for two that go
 by the name of a character, not by the connection, when an old one ends or still sends a line.
 `programs_driven.slow` has three in the same way: for the programs of the C++ server, for those in

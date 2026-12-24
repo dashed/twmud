@@ -168,11 +168,13 @@ const CARGO: &str = "   Compiling conformance v0.1.0 (/twmud/conformance)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.10s
 \x1b[1m\x1b[92m     Running\x1b[0m unittests src/lib.rs (target/debug/deps/tw-0c8d8a8bd1b0e8a5)
 
-running 2 tests
+running 3 tests
 test serve::tests::a_limit ... ok
+test serve::tests::a_save ... tw: restored players.d/t/tester ... ok, it was stopped
+ok
 test serve::tests::a_panic - should panic ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running tests/suite/main.rs (/twmud/target/debug/deps/suite-972d29b3a53b35e3)
 
@@ -270,6 +272,7 @@ fn logs_are_read() {
         LOGS.map(read).concat(),
         [
             "tw serve::tests::a_limit: ok",
+            "tw serve::tests::a_save: ok",
             "tw serve::tests::a_panic: ok",
             "suite login::logins_conform: ok",
             "suite play::a_long_run: ignored: a long run, see README.md",

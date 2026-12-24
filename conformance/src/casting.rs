@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use game::class::{ClassSet, Classes};
+use game::class::{Class, ClassSet, Classes, Levels};
 use game::effects::numbers::{Numbers, Strength};
 use game::random::Random;
 use game::sight::{Rank, View};
@@ -444,7 +444,7 @@ impl<'a> Ours<'a> {
         let mut body = |name: &str, room: i64, position: Position| {
             let mut one = Newcomer::from(pattern.clone());
             one.about.short_description = name.into();
-            one.life = Life::new(1, position.into(), 0, 1);
+            one.life = Life::new(1, position.into(), 0, Levels::one(Class::Warrior, 1));
             let one = world.enter_player(one);
             let room = world.find_room(RoomNumber(room)).unwrap();
             world.enter(one, room).unwrap();

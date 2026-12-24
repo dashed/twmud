@@ -1,0 +1,111 @@
+//! What somebody typed and ended the server for everybody, in the whole game.
+
+use std::fs;
+
+use conformance::compile::Build;
+use conformance::session::Game;
+
+const ROOM: i64 = 373;
+
+/// A god who may do everything, alone in a room.
+fn god(game: &mut Game) -> u32 {
+    game.start_again(1);
+    let god = game.make("zorbane");
+    game.types(god, "1");
+    game.see(&format!("place zorbane {ROOM}"));
+    game.see("set zorbane trust 9");
+    god
+}
+
+/// The spell takes what it destroys from whoever carries it, and nobody carried this.
+#[test]
+fn a_clone_that_fails_ends_what_lies_on_the_floor() {
+    let mut game = Game::start(Build::Normal);
+    let god = god(&mut game);
+    fs::create_dir_all(game.lib().join("zone")).unwrap();
+    let list = game.lib().join("zone/Zorbane.zon");
+    // The biscuits here, each with how many the server counts in the whole game.
+    let biscuits = |game: &mut Game| {
+        game.types(god, &format!("instazone {ROOM} {ROOM}"));
+        let list = fs::read_to_string(&list).unwrap();
+        let biscuits = list
+            .lines()
+            .filter_map(|line| line.strip_prefix("O 0 3013 "));
+        let counts = biscuits.map(|rest| rest.split(' ').next().unwrap().parse().unwrap());
+        counts.collect::<Vec<u32>>()
+    };
+    // No zone brings one, and then 95 of 100 spells fail.
+    let mut before = None;
+    let mut compared = 0;
+    for _ in 0..8 {
+        for line in ["load obj 3013", "drop biscuit", "restore zorbane"] {
+            game.types(god, line);
+        }
+        let there = biscuits(&mut game);
+        assert_eq!(there.len(), 1);
+        if let Some(before) = before {
+            assert_eq!(there, before);
+            compared += 1;
+        }
+        let read = game.types(god, "cast 'clone' biscuit").text();
+        if read.contains("You fail to clone") {
+            assert!(biscuits(&mut game).is_empty());
+            before = Some(there);
+        } else {
+            assert!(read.contains("You clone"), "{read:?}");
+            game.types(god, "junk biscuit");
+            game.types(god, "purge");
+            before = None;
+        }
+    }
+    assert!(compared > 0);
+    game.end();
+}
+
+/// The editor took a text of 4,096 bytes, and whoever read one of more than 4,092 ended the server.
+#[test]
+fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
+    let mut game = Game::start(Build::Normal);
+    let god = god(&mut game);
+    let rooms = game.lib().join("world/Zorbane");
+    game.types(god, "edit extra wall");
+    let mut lines = 0;
+    while !game
+        .types(god, &format!("{lines:070}"))
+        .text()
+        .contains("too long")
+    {
+        lines += 1;
+        assert!(lines < 100, "the editor takes any text");
+    }
+    let save = format!("rsave {ROOM} {ROOM}");
+    let load = format!("rload {ROOM} {ROOM}");
+    game.types(god, &save);
+    let on_the_wall = || {
+        let written = fs::read_to_string(&rooms).unwrap();
+        let text = written.split_once("E\nwall~\n").expect("it is written").1;
+        text.split_once("~\n").unwrap().0.to_owned()
+    };
+    let written = on_the_wall();
+    // No line has its "\r" in the file.
+    assert_eq!(written.len(), 4092 - lines);
+    let read = game.types(god, &load).text();
+    assert!(
+        read.contains("Done.") && !read.contains("too long"),
+        "{read:?}"
+    );
+    game.types(god, &save);
+    assert_eq!(on_the_wall(), written);
+
+    // One line more, as an older server or somebody by hand has written it.
+    let longer = fs::read_to_string(&rooms).unwrap();
+    let longer = longer.replace("E\nwall~\n", "E\nwall~\none line more\n");
+    fs::write(&rooms, &longer).unwrap();
+    let read = game.types(god, &load).text();
+    assert!(read.contains("too long and was cut off"), "{read:?}");
+    assert_eq!(fs::read_to_string(&rooms).unwrap(), longer);
+    // What is behind it in the file is as it was.
+    let read = game.types(god, "look wall").text();
+    assert!(read.contains("one line more"), "{read:?}");
+    game.end();
+}

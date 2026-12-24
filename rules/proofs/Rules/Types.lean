@@ -20,6 +20,223 @@ set_option maxRecDepth 2048
 
 namespace rules
 
+/-- [rules::flags::Immunities]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[reducible]
+def flags.Immunities := Std.U32
+
+/-- [rules::flags::Immunity]
+
+    Visibility: public -/
+structure flags.Immunity where
+  resistant : flags.Immunities
+  immune : flags.Immunities
+  susceptible : flags.Immunities
+
+/-- [rules::flags::MoreAffectFlags]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[reducible]
+def flags.MoreAffectFlags := Std.U64
+
+/-- [rules::flags::AffectFlags]
+; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
+    Visibility: public -/
+@[reducible]
+def flags.AffectFlags := Std.U64
+
+/-- [rules::effects::change::Flags]
+
+    Visibility: public -/
+structure effects.change.Flags where
+  affected : flags.AffectFlags
+  more : flags.MoreAffectFlags
+  immunity : flags.Immunity
+
+/-- [rules::effects::change::On]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive effects.change.On where
+| Strength : effects.change.On
+| Dexterity : effects.change.On
+| Intelligence : effects.change.On
+| Wisdom : effects.change.On
+| Constitution : effects.change.On
+| Charisma : effects.change.On
+| Sex : effects.change.On
+| Age : effects.change.On
+| Weight : effects.change.On
+| Height : effects.change.On
+| MostMana : effects.change.On
+| MostHitPoints : effects.change.On
+| MostMovement : effects.change.On
+| Armor : effects.change.On
+| HitBonus : effects.change.On
+| DamageBonus : effects.change.On
+| HitAndDamage : effects.change.On
+| SavingThrow : Std.Usize → effects.change.On
+| SavingThrows : effects.change.On
+| Dice : effects.change.On
+| Sides : effects.change.On
+| DiceAndSides : effects.change.On
+| Guild : effects.change.On
+| Skill : Std.Usize → effects.change.On
+| Affected : effects.change.On
+| More : effects.change.On
+| Resistant : effects.change.On
+| Immune : effects.change.On
+| Susceptible : effects.change.On
+| FlagsOfMore : effects.change.On
+| Nothing : effects.change.On
+
+/-- [rules::effects::change::Change]
+
+    Visibility: public -/
+structure effects.change.Change where
+  on : Std.I8
+  «by» : Std.I64
+  flags : Std.I64
+
+/-- [rules::effects::lasting::Lasts]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive effects.lasting.Lasts where
+| Hours : effects.lasting.Lasts
+| Mana : Std.I32 → Bool → effects.lasting.Lasts
+| Rounds : effects.lasting.Lasts
+
+/-- [rules::effects::lasting::Effect]
+
+    Visibility: public -/
+structure effects.lasting.Effect (W : Type _) where
+  of : Std.I16
+  left : Std.I16
+  change : effects.change.Change
+  lasts : effects.lasting.Lasts
+  bonus : Std.I32
+  caster : Option W
+
+/-- [rules::effects::lasting::Caster]
+
+    Visibility: public -/
+structure effects.lasting.Caster where
+  mana : Std.I16
+  is_near : Bool
+
+/-- [rules::effects::lasting::Due]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive effects.lasting.Due where
+| InAnHour : effects.lasting.Due
+| InARound : effects.lasting.Due
+
+/-- [rules::effects::lasting::Passed]
+
+    Visibility: public -/
+structure effects.lasting.Passed where
+  paid : Std.I32
+  ends : Bool
+
+/-- [rules::effects::lasting::Kept]
+
+    Visibility: public -/
+structure effects.lasting.Kept where
+  of : Std.I16
+  left : Std.I16
+  change : effects.change.Change
+
+/-- [rules::effects::lasting::Joining]
+
+    Visibility: public -/
+structure effects.lasting.Joining where
+  half_the_time : Bool
+  half_the_strength : Bool
+
+/-- [rules::effects::EffectId]
+
+    Visibility: public -/
+@[reducible]
+def effects.EffectId := Std.U64
+
+/-- [rules::effects::Besides]
+
+    Visibility: public -/
+structure effects.Besides where
+  own : effects.change.Flags
+  worn : Slice effects.change.Change
+
+/-- [rules::effects::Effects]
+
+    Visibility: public -/
+structure effects.Effects (W : Type _) where
+  list : alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))
+  came : Std.U64
+  by_hand : effects.change.Flags
+  held_down : effects.change.Flags
+
+/-- [rules::effects::Over]
+
+    Visibility: public -/
+structure effects.Over (W : Type _) where
+  effect : effects.lasting.Effect W
+  paid : Std.I32
+  ends : Bool
+  is_last_of_its_spell : Bool
+
+/-- [rules::effects::numbers::Strength]
+
+    Visibility: public -/
+structure effects.numbers.Strength where
+  points : Std.I8
+  percent : Std.I16
+
+/-- [rules::effects::numbers::Numbers]
+
+    Visibility: public -/
+structure effects.numbers.Numbers where
+  strength : effects.numbers.Strength
+  dexterity : Std.I8
+  intelligence : Std.I8
+  wisdom : Std.I8
+  constitution : Std.I8
+  charisma : Std.I8
+  sex : Std.I8
+  birth : Std.I64
+  weight : Std.I32
+  height : Std.I32
+  more_mana : Std.I16
+  more_movement : Std.I16
+  most_hit_points : Std.I32
+  armor : Std.I16
+  hit_bonus : Std.I16
+  damage_bonus : Std.I16
+  saving_throws : Array Std.I16 5#usize
+  dice : Std.I8
+  sides : Std.I8
+  guild : Std.I32
+
+/-- [rules::experience::Learner]
+
+    Visibility: public -/
+structure experience.Learner where
+  classes : Std.U8
+  sum : Std.U16
+  lowest : Std.U8
+  highest : Std.U8
+
+/-- [rules::experience::Learned]
+
+    Visibility: public -/
+structure experience.Learned where
+  experience : Std.I64
+  gained : Std.I64
+  wasted : Std.I64
+  full : Bool
+
 /-- [rules::handles::Birth]
 
     Visibility: public -/
