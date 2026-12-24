@@ -3,6 +3,8 @@
 //! `drive/programs.c` is linked with the server's own objects, runs programs, and says each thing
 //! that they ask of the rest of the game and do to it.
 
+mod old_reader;
+
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use conformance::compile::Build;

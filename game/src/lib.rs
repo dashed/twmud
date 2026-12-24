@@ -20,6 +20,7 @@ pub mod map;
 pub mod movement;
 pub mod newcomers;
 pub mod player;
+pub mod program;
 pub mod pulse;
 pub mod random;
 pub mod reading;

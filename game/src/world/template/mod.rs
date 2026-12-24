@@ -35,6 +35,8 @@ pub use table::{Numbered, Table};
 pub use writing::{Guide, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 
+pub(crate) use reader::number;
+
 use reader::{Findings, Reader};
 
 /// The files of a world, by their name below its directory, with a `/` between the parts.

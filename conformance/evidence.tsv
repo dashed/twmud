@@ -1170,6 +1170,10 @@ programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux
 programs	live	suite	programs::parts_of_programs_are_only_so_deep_in_each_other	ok	linux
 programs	live	suite	programs::programs_stay_inside_their_buffers	ok	linux
+programs	live	suite	programs::old_reader::what_is_wrong_in_the_shipped_ones_is_known	ok	linux
+programs	live	suite	programs::old_reader::each_mistake_is_found_where_it_is	ok	linux
+programs	live	suite	programs::old_reader::what_is_too_deep_is_said	ok	linux
+programs	live	suite	programs::old_reader::the_server_complains_of_nothing_else	ok	linux
 programs	model	spec/gone.spock	gone	ok	any
 programs	model	spec/gone.spock	gone_are_freed	ok	any
 programs	model	spec/gone.spock	gone_of_any_number	proved	any

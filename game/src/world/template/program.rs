@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use super::super::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use super::super::text::Text;
 use super::reader::{Findings, LIST_LINE, PROGRAM_LINE, Reader, is_space, number, without_space};
-use super::report::{LoadError, Oddity, Problem, Reference, Target};
+use super::report::{LoadError, Oddity, Place, Problem, Reference, Target};
 use super::{Definitions, Files};
 
 /// What has a program, and which.
@@ -34,6 +34,8 @@ pub struct OldProgram {
     pub argument: Text,
     /// Lines, each with its end.
     pub commands: Text,
+    /// The line with the trigger. Those of the commands follow it.
+    pub at: Place,
 }
 
 macro_rules! triggers {
@@ -239,6 +241,7 @@ fn old_program(file: &mut Reader) -> Result<Option<OldProgram>, LoadError> {
         // The server closes the file twice, which ends it. So it does for the next two.
         _ => return Err(file.error(Problem::Expected("a > or a @"))),
     };
+    let at = file.place();
     let end = head.iter().position(|byte| is_space(*byte));
     let (word, argument) = head.split_at(end.unwrap_or(head.len()));
     let Some(trigger) = Trigger::named(word) else {
@@ -274,6 +277,7 @@ fn old_program(file: &mut Reader) -> Result<Option<OldProgram>, LoadError> {
         trigger,
         argument,
         commands: file.read(commands),
+        at,
     }))
 }
 

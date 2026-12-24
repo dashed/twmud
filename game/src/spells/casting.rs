@@ -192,10 +192,15 @@ impl Caster {
 }
 
 /// What stands between quotes, in small letters, and what comes behind them.
-fn quoted(line: &[u8]) -> Option<(Vec<u8>, &[u8])> {
+pub(crate) fn quoted(line: &[u8]) -> Option<(Vec<u8>, &[u8])> {
     let line = line.strip_prefix(b"'")?;
     let end = line.iter().position(|byte| *byte == b'\'')?;
     Some((line[..end].to_ascii_lowercase(), &line[end + 1..]))
+}
+
+/// The spell that somebody means who types this between the quotes.
+pub(crate) fn spell_named(name: &[u8]) -> Option<Skill> {
+    Skill::named(name).filter(|spell| spell.terms().is_cast)
 }
 
 fn without_spaces(line: &[u8]) -> &[u8] {
@@ -239,8 +244,7 @@ impl<'a> Wish<'a> {
         if art == Art::Magic && !caster.has_skills {
             return Err(Refusal::NoSkills);
         }
-        let spell = Skill::named(&name).filter(|spell| spell.terms().is_cast);
-        let Some(spell) = spell else {
+        let Some(spell) = spell_named(&name) else {
             return Err(Refusal::Unknown(match art {
                 Art::Magic => random.number(1, 5) as u8,
                 Art::Song => 0,
