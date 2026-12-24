@@ -2,7 +2,10 @@
 //! controls which body.
 
 use conformance::compile::Build;
-use conformance::session::{Game, state};
+use conformance::session::{Game, hex, state, unhex};
+
+/// What the server sends before every answer to a line that is not a command.
+const ECHO_ON: &[u8] = b"\xff\xfc\x01\r\n\0";
 
 /// Somebody at the menu begins a description of themselves.
 fn describing(game: &mut Game) -> u32 {
@@ -28,6 +31,21 @@ fn writing(game: &mut Game, most: usize) -> u32 {
 fn nobody_crashes_the_game_from_the_line_editor() {
     let mut game = Game::start(Build::Sanitize);
     let before = game.sanitizer_reports();
+
+    // compat/0101: the paper that somebody writes on is gone.
+    game.start_again(1);
+    let client = game.make("zorbane");
+    game.types(client, "1");
+    game.see("give zorbane 16"); // a quill
+    game.see("give zorbane 18"); // a parchment
+    game.types(client, "write parchment with quill");
+    assert_eq!(game.types(client, "dear").text(), "02] ");
+    game.see(&format!("do zorbane {}", hex(b"junk parchment")));
+    let answer = game.types(client, "friend").text();
+    assert!(
+        answer.contains("You have nothing left to write on."),
+        "{answer}"
+    );
 
     let client = describing(&mut game);
     let answer = game.types(client, ".m").text();
@@ -134,5 +152,52 @@ fn the_line_editor_does_what_its_help_says() {
         let shown = game.types(client, ".v").text();
         assert_eq!(shown, format!("{text}{prompt}"), "{command}");
     }
+    game.end();
+}
+
+// ---- compat/0101 ----
+
+const BOARD: i64 = 399;
+
+#[test]
+fn who_dies_while_writing_or_reading_is_done_with_it() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let story = unhex(game.ask("texts")[2].strip_prefix("story ").unwrap());
+
+    let writer = game.make("zorbane");
+    game.types(writer, "1");
+    game.see(&format!("place zorbane {BOARD}"));
+    game.types(writer, "write hello");
+    assert_eq!(game.types(writer, "line").text(), "02] ");
+    game.see("kill zorbane");
+    game.see("pulse");
+    let menu = game.types(writer, "3");
+    assert_eq!(menu.state, Some(state::MENU));
+    assert!(menu.got == [ECHO_ON, &story].concat(), "{}", menu.text());
+
+    let other = game.make("melkorin");
+    game.types(other, "1");
+    game.see(&format!("place melkorin {BOARD}"));
+    let answer = game.types(other, "write foo").text();
+    assert!(answer.contains("Write your message."), "{answer}");
+    game.types(other, "@");
+    let answer = game.types(other, "read 1").text();
+    assert!(
+        answer.contains("line\n\r"),
+        "what was written stays: {answer}"
+    );
+    assert!(!answer.contains("3\n\r"), "{answer}");
+
+    // The same for whoever has more pages to read.
+    game.types(writer, "1");
+    game.see(&format!(
+        "page zorbane {}",
+        hex("a line\n\r".repeat(50).as_bytes())
+    ));
+    game.see("kill zorbane");
+    game.types(writer, "1");
+    let answer = game.types(writer, "say hi").text();
+    assert!(answer.contains("You say 'hi'"), "{answer}");
     game.end();
 }

@@ -1,0 +1,134 @@
+Stop writing when there is nothing left to write on.
+
+Who dies, or is taken out of the game by a god, comes back to the menu. The
+connection still had the text that they were writing, or the next page of
+what they were reading. So whoever died while writing on a board could not
+use the menu: each choice went onto the board as one more line, until an @.
+The board was blocked for everybody until the server started again: "Sorry,
+but someone has stolen the pen". After a page, the first command in the next
+game was lost.
+
+A note is written on an item. If that was gone in the middle of it, burnt in
+a fight or stolen and thrown away, the next line went to memory that had been
+freed, and could end the game.
+
+Whoever leaves the game now stops writing and reading, as somebody who loses
+the link did: what is on the board stays, and the pen is free. If the paper is
+gone, the writer is told.
+
+diff --git a/src/comm.c b/src/comm.c
+index 3a3b704..f616543 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -718,6 +718,50 @@ void close_sockets(int s)
+ 
+ 
+ 
++/* ch leaves the game or loses the link.  What they were writing stays as it
++   is, the board gets its pen back, and there is no next page: what the
++   player types from now on is for something else. */
++void stop_writing(struct char_data *ch)
++{
++    struct descriptor_data *d = ch->desc;
++
++    if (ch->board)
++    {
++	board_save_board(ch->board);
++	ch->board->writer = 0;
++	ch->board = 0;
++    }
++    if (fedit.ch == ch)
++	fedit.ch = 0;
++    if (d)
++    {
++	d->str = 0;
++	d->sstr = 0;
++	if (d->showstr_head)
++	    FREE(d->showstr_head);
++	d->showstr_head = 0;
++	d->showstr_point = 0;
++    }
++}
++
++/* obj is about to be freed, and somebody may be writing on it. */
++void stop_writing_on(struct obj_data *obj)
++{
++    struct descriptor_data *d;
++
++    EACH_DESCRIPTOR(d_iter, d)
++    {
++	if ((char *) d->sstr >= (char *) obj &&
++	    (char *) d->sstr < (char *) (obj + 1))
++	{
++	    d->sstr = 0;
++	    send_to_char("You have nothing left to write on.\n\r",
++			 d->character);
++	}
++    }
++    END_ITER(d_iter);
++}
++
+ void close_socket(struct descriptor_data *d, int show_msg)
+ {
+     char buf[100];
+@@ -765,6 +809,8 @@ void close_socket(struct descriptor_data *d, int show_msg)
+ 	      log_msg(buf, LOG_PLAYER);
+ 	    }
+ 
++	    stop_writing(d->character);
++
+ 	    // If not following self
+ 	    if (d->character->master)
+ 	      stop_follower(d->character);
+@@ -774,13 +820,6 @@ void close_socket(struct descriptor_data *d, int show_msg)
+ 	    d->character->invis_level = TRUST_GRUNT; /* set their invis lev */
+ 	    if (TRUST(d->character) >= TRUST_GRGOD)
+ 		d->character->invis_level = TRUST(d->character);
+-	    if(d->character == fedit.ch) fedit.ch = 0;
+-	    if(d->character->board)
+-	    {
+-		board_save_board(d->character->board);
+-		d->character->board->writer = 0;
+-		d->character->board = 0;
+-	    }
+ 	} else {
+ 	    sprintf(buf, "Losing player: %s",
+ 		    d->character->player.name ?
+diff --git a/src/comm.h b/src/comm.h
+index 2fbd3b9..54e8cbd 100755
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -55,6 +55,8 @@ int get_from_q(struct txt_q* queue, char* txt, int max);
+ int init_socket(int port);
+ extern struct in_addr bind_addr;
+ void close_sockets(int s);
++void stop_writing(struct char_data *ch);
++void stop_writing_on(struct obj_data *obj);
+ void close_socket(struct descriptor_data* d, int show_msg);
+ void check_idling(struct char_data* ch);
+ int new_descriptor(int s);
+diff --git a/src/db.object.c b/src/db.object.c
+index e54db53..f086f14 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -805,6 +805,7 @@ void extract_obj(struct obj_data *obj)
+     for( ; obj->contains; extract_obj(obj->contains)); 
+     /* leaves nothing ! */
+   
++    stop_writing_on(obj);
+     free_obj(obj);
+ }
+ 
+diff --git a/src/handler.c b/src/handler.c
+index 483ce11..bff929a 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -847,6 +847,8 @@ void extract_char(struct char_data *ch)
+     if (ch->followers || ch->master)
+ 	die_follower(ch);
+ 
++    stop_writing(ch);
++
+     /* eliminate the character and all of it's polies... */
+     while((k = pop_character(ch)))
+     {

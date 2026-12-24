@@ -82,6 +82,7 @@ login	live	suite	passwords::no_passwords_only_on_this_machine	ok	any
 login	live	serve	passwords_are_skipped_only_when_asked_and_only_on_this_machine	ok	any
 login	live	suite	session::nobody_crashes_the_game_from_the_line_editor	ok	any
 login	live	suite	session::the_line_editor_does_what_its_help_says	ok	any
+login	live	suite	session::who_dies_while_writing_or_reading_is_done_with_it	ok	any
 copies	model	spec/character.spock	fixed	ok	any
 copies	model	spec/character.spock	driven	ok	any
 copies	model	spec/character.spock	original_gold_comes_back	invariant(State::things_are_there_once)	any
