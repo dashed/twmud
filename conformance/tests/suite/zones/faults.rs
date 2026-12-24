@@ -1,0 +1,83 @@
+//! What was wrong with zones in the original server.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use conformance::drive::Program;
+use conformance::zones::small::{self, Zone};
+
+use super::program;
+
+/// The patched server with zones that have these commands, and live for so many hours.
+struct Server {
+    program: Program,
+    lib: PathBuf,
+}
+
+impl Server {
+    fn new(lifespan: i32, zones: &[&[&str]]) -> Server {
+        let zone = |commands: &&[&str]| Zone {
+            lifespan,
+            mode: 1,
+            can_be_swept: false,
+            commands: commands.iter().map(|line| line.to_string()).collect(),
+        };
+        let lib = small::write(&zones.iter().map(zone).collect::<Vec<_>>());
+        let mut program = Program::start(Command::new(program()).current_dir(&lib));
+        program.lines("seed 1");
+        program.lines("load");
+        Server { program, lib }
+    }
+
+    /// Without the count of random numbers behind each line.
+    fn does(&mut self, request: &str) -> Vec<String> {
+        let lines = self.program.lines(request).into_iter();
+        let bare = |line: String| line.split(" @").next().unwrap().to_owned();
+        lines.map(bare).collect()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.lib.parent().unwrap());
+    }
+}
+
+/// What a start says that resets a zone with these commands, and what is there then.
+fn reset(commands: &[&str]) -> (Vec<String>, Vec<String>) {
+    let mut server = Server::new(1, &[commands]);
+    (server.does("start"), server.does("state"))
+}
+
+/// Numbers that name nothing do nothing. The server read behind the end of what a monster wears, or of
+/// the exits of a room, or stopped the game (patch 0129).
+#[test]
+fn a_reset_with_numbers_of_nothing_does_nothing() {
+    for at in [-1, 18, 19, 20, 1000] {
+        let (said, _) = reset(&["M 0 1 9 0", &format!("E 1 7 -1 {at}")]);
+        let last = said.last().unwrap();
+        if at == 18 {
+            assert_eq!(last, "worn 7 18");
+        } else {
+            let complains = format!("log Cannot equip object: E 1 7 -1 {at}");
+            assert_eq!(*last, complains);
+        }
+    }
+    for exit in [-1, 6, 7, 1000] {
+        let (said, _) = reset(&[&format!("D 0 0 {exit} 1")]);
+        let complains = format!("log Setting non existent door in room: 0,{exit}");
+        assert_eq!(said[1..], [complains]);
+    }
+
+    let count = |there: &[String], what: &str| {
+        let lines = there.iter().filter(|line| line.starts_with(what));
+        lines.count()
+    };
+    // A bag goes into the one that was there before, and not into itself.
+    let (_, there) = reset(&["O 0 7 -1 0", "P 0 7 9 7", "P 0 7 9 7"]);
+    assert_eq!(count(&there, "here item 7|"), 1, "{there:#?}");
+    assert_eq!(count(&there, "in it item 7|"), 2, "{there:#?}");
+    // Any number of something, which is -1.
+    let (_, there) = reset(&["O 0 7 -1 0", "P 0 11 -1 7"]);
+    assert_eq!(count(&there, "in it item 11|"), 1, "{there:#?}");
+}

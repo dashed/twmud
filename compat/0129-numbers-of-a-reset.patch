@@ -1,0 +1,108 @@
+Look where a reset puts things before it does.
+
+A command of a zone file may have a number that names nothing. The server
+logged some of them, and used others:
+
+- an item for a place on the body that does not exist: it read behind
+  the end of what the monster wears, and for place 19 it stopped the whole
+  game, because it took the last place to be one more than it is;
+- a door in a direction that does not exist;
+- an item to put into, or to take away, that no file describes. All that
+  is made in the game is of no kind too, so a purse went into the newest
+  heap of coins or corpse anywhere, and a corpse was taken away. For the
+  first it had looked at the limit instead, and not carried out commands
+  for any number of items;
+- an item to put into another of its kind. It went into itself, as it is
+  the newest of its kind then, and the game stood still for good.
+
+No command of the shipped zones is like that.
+
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -882,7 +882,9 @@
+ 	    
+ 	    case 'P':		/* object to object */
+ 		{
+-		   if((ZCMD.arg1 == -1) || (ZCMD.arg2 == -1)) {
++		   /* before the new one is there, which may be of the same kind */
++		   obj_to = get_obj_num(ZCMD.arg3);
++		   if((ZCMD.arg1 == -1) || (ZCMD.arg3 == -1)) {
+ 		   }
+ 		    else if((obj = make_object(ZCMD.arg1, REAL)) == NULL)
+ 		    {
+@@ -890,7 +892,7 @@
+ 				obj_index[ZCMD.arg1].virt);
+ 			log_msg(buf);
+ 		    }
+-		    else if((obj_to = get_obj_num(ZCMD.arg3)) == NULL)
++		    else if(obj_to == NULL)
+ 		    {
+ 		        sprintf(buf, "No object #%d for new object",
+ 				obj_index[ZCMD.arg3].virt);
+@@ -975,7 +977,14 @@
+ 		}
+ 		else if(ZCMD.arg1 != -1)
+ 		{
+-		    if(mob->equipment[ZCMD.arg3])
++		    if(ZCMD.arg3<0 || ZCMD.arg3>=MAX_WEAR)
++		    {
++			sprintf(buf, "Cannot equip object: E %d %d %d %d",
++				ZCMD.if_flag,obj_index[ZCMD.arg1].virt,
++				ZCMD.arg2,ZCMD.arg3);
++			log_msg(buf);
++		    }
++		    else if(mob->equipment[ZCMD.arg3])
+ 		    {
+ 			char buf[256];
+ 			sprintf(buf, "Error in zone file: mob %d equips location %d more than once",
+@@ -990,24 +999,13 @@
+ 		    }
+ 		    else
+ 		    {
+-		      if(ZCMD.arg3<0 || ZCMD.arg3>MAX_WEAR)
+-		      {
+-			sprintf(buf, "Cannot equip object: E %d %d %d %d",
+-				ZCMD.if_flag,obj_index[ZCMD.arg1].virt,
+-				ZCMD.arg2,ZCMD.arg3);
+-			log_msg(buf);
++		      /* Reminder pointer --Mnemosync */ 
++		      if(UnderLimit(ZCMD.arg1, ZCMD.arg2, init,
++				    obj->obj_flags.level, obj->obj_flags.type_flag)) {
++			equip_char(mob, obj, ZCMD.arg3);
++			last_cmd = 1;
++		      } else
+ 			extract_obj(obj);
+-		      }
+-		      else
+-		      {
+-			/* Reminder pointer --Mnemosync */ 
+-		        if(UnderLimit(ZCMD.arg1, ZCMD.arg2, init,
+-				      obj->obj_flags.level, obj->obj_flags.type_flag)) {
+-			   equip_char(mob, obj, ZCMD.arg3);
+-			   last_cmd = 1;
+-			} else
+-			   extract_obj(obj);
+-		      }
+ 		    }
+ 		}
+ 		break;
+@@ -1019,7 +1017,8 @@
+ 			    ZCMD.arg1);
+ 		    log_msg(buf);
+ 		}
+-		else if(rp->dir_option[ZCMD.arg2] == NULL)
++		else if(ZCMD.arg2 < 0 || ZCMD.arg2 >= NUM_OF_DIRS ||
++			rp->dir_option[ZCMD.arg2] == NULL)
+ 		{
+ 		    sprintf(buf, "Setting non existent door in room: %d,%d",
+ 			    ZCMD.arg1, ZCMD.arg2);
+@@ -1056,7 +1055,7 @@
+ 		break;
+ 
+ 	    case 'X':
+-		if ((rp = real_roomp(ZCMD.arg2)) &&
++		if ((ZCMD.arg1 != -1) && (rp = real_roomp(ZCMD.arg2)) &&
+ 		    (obj = get_obj_in_list_num(ZCMD.arg1, rp->contents)))
+ 		{
+ 		    obj_from_room(obj);

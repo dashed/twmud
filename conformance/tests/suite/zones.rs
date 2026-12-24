@@ -14,10 +14,12 @@ use game::world::number::ItemNumber;
 use game::world::template::Effect;
 use game::world::text::Text;
 
-fn driver() -> Program {
+mod faults;
+
+fn program() -> &'static Path {
     static DRIVER: OnceLock<&Path> = OnceLock::new();
     let build = || Box::leak(compile::driver("zones", Build::Normal).into_boxed_path());
-    Program::new(DRIVER.get_or_init(|| build()))
+    DRIVER.get_or_init(|| build())
 }
 
 /// An item that is to get a property, and the random numbers for it.
@@ -123,7 +125,7 @@ fn every_random_property_is_as_in_the_original() {
             }
         }
     }
-    let mut driver = driver();
+    let mut driver = Program::new(program());
     let mut names = Vec::new();
     explore(&[], &mut driver, &mut names);
     assert_eq!(names.len(), 229);
