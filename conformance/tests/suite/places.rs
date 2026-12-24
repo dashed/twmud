@@ -5,8 +5,8 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::places::{
-    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, Item, LIGHT, Place, SLOT_HEAD,
-    SLOT_LIGHT, Seen, Server, Step, WORN,
+    ARMOR_CLASS, CONTAINER, CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS, HITNDAM, Item, LIGHT, Place,
+    SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step, WEAPON, WORN,
 };
 
 fn program() -> &'static Path {
@@ -158,4 +158,43 @@ fn an_item_that_ends_while_worn_gives_nothing_more() {
         .map(|seen| (seen.characters[&0].armor, seen.characters[&0].flags))
         .collect();
     assert_eq!(given[1..], [(200, 0), (180, CONTINUAL_LIGHT), (200, 0)]);
+}
+
+/// The first is the whip of snorklewacker hide, without the movement points.
+#[test]
+fn an_item_that_loses_its_darkness_keeps_the_rest() {
+    let armor = (ARMOR_CLASS, -20);
+    let strength = (HITNDAM, 4);
+    let dark = (FLAGS, CONTINUAL_DARK);
+    let cases = [
+        (vec![dark, strength], vec![strength]),
+        (vec![strength, dark, armor], vec![strength, armor]),
+        (vec![dark, dark, armor], vec![armor]),
+        (
+            vec![armor, strength, armor, strength, dark],
+            vec![armor, strength, armor, strength],
+        ),
+        // Something else is in the same effect.
+        (
+            vec![(FLAGS, CONTINUAL_DARK | 1), armor],
+            vec![(FLAGS, 1), armor],
+        ),
+    ];
+    for (before, rest) in cases {
+        let all = after(&[
+            somebody(DARK_ROOM),
+            worn(5, WEAPON, &before),
+            Step::Put(0, Place::Worn(0, SLOT_WIELD)),
+            somebody(OTHER_ROOM),
+            worn(1, WORN, &[(FLAGS, CONTINUAL_LIGHT)]),
+            Step::Put(1, Place::Worn(1, SLOT_HEAD)),
+            Step::Go(1, Some(DARK_ROOM)),
+            Step::Put(0, Place::Carried(0)),
+        ]);
+        let last = all.last().unwrap();
+        assert_eq!(last.items[&0].effects, rest, "of {before:?}");
+        assert_eq!(last.items[&1].effects, [], "the light");
+        let bare = &last.characters[&0];
+        assert_eq!((bare.armor, bare.hitroll), (200, 0), "of {before:?}");
+    }
 }

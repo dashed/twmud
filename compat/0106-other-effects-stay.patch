@@ -1,0 +1,34 @@
+Keep the other effects of an item whose light or darkness ends.
+
+When continual light and continual darkness meet, both items lose it. Where
+an item had nothing else in the same effect, the effects after that one were
+to move up one place. But the loop went the other way and began behind the
+end of the list, so they were overwritten with what stood in memory there,
+which is most often 0. The whip of snorklewacker hide lost its 4 to hit and
+damage and its 100 movement points with its darkness, for good, and whoever
+wielded it kept both when they put it away, until the next login.
+
+diff --git a/src/db.relate.c b/src/db.relate.c
+index 2d1aaef..d6f84ae 100755
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -466,13 +466,12 @@ void KillAffectObjOnChar(struct char_data *ch, long mod)
+ 	    affected[j].modifier^=mod;
+ 	    if(affected[j].modifier==0)
+ 	    {
+-	      for(k=MAX_OBJ_AFFECT-1;k>j;k--)
+-	      {
+-		affected[k].location=affected[k+1].location;
+-		affected[k].modifier=affected[k+1].modifier;
+-	      }
+-	      affected[MAX_OBJ_AFFECT].location=0;
+-	      affected[MAX_OBJ_AFFECT].modifier=0;
++	      /* those after it move up one place, and the last is free */
++	      for(k=j;k<MAX_OBJ_AFFECT-1;k++)
++		affected[k]=affected[k+1];
++	      affected[k].location=APPLY_NONE;
++	      affected[k].modifier=0;
++	      j--;
+ 	    }
+ 	    act("Some magic fades away from $p.",FALSE,ch,ch->equipment[i],0,
+ 		TO_CHAR);
