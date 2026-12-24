@@ -93,7 +93,14 @@ fn a_spell_that_goes_on_keeps_its_label() {
     assert_eq!(Cpp::new(program()).labels(100), 1);
 }
 
-/// The same in a game: a room carries a player into a death trap in the very pulse in which their
+/// An aura kills somebody, whose program takes the one who cast it out of the game. That ends the
+/// aura, which knows nothing of it and asks for its next turn.
+#[test]
+fn a_spell_that_ended_in_its_turn_has_no_other() {
+    assert_eq!(Cpp::new(program()).ends(), [0, 1, 0]);
+}
+
+/// The timers of a game: a room carries a player into a death trap in the very pulse in which their
 /// effects count down. The server has the sanitizers, and touches nothing that it has freed.
 #[cfg(target_os = "linux")]
 #[test]

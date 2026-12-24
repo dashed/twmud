@@ -458,11 +458,13 @@ auction	live	suite	auction::an_auction_ends_with_the_line_or_the_life_of_a_bidde
 auction	live	suite	auction::a_nominee_who_is_gone_cannot_win_the_vote	ok	any
 combat	live	suite	combat::a_monster_charges_the_last_who_shot_at_it	ok	any
 combat	live	suite	combat::who_is_gone_is_not_charged_and_does_not_charge	ok	any
+combat	live	suite	combat::who_leaves_as_one_charges_is_in_no_charge	ok	any
 combat	live	suite	combat::played::a_monster_comes_for_those_who_throw_at_it	ok	any
 combat	live	suite	combat::a_killer_takes_what_the_victim_wears	ok	any
 combat	live	suite	combat::a_killer_draws_among_the_slots_there_are	ok	any
 combat	live	suite	combat::a_killer_does_not_get_what_is_cursed	ok	any
 combat	live	suite	combat::a_killer_who_has_left_is_not_taken_for_the_dead	ok	any
+combat	live	suite	combat::a_killer_who_has_left_takes_nothing	ok	any
 combat	live	suite	combat::played::a_killer_leaves_what_is_cursed_in_the_corpse	ok	any
 combat	live	suite	combat::many_things_that_cannot_be_rented_fall	ok	any
 combat	live	suite	combat::played::who_carries_many_heads_can_die	ok	any
@@ -513,6 +515,7 @@ calendar	live	suite	calendar::a_lost_hour_24_is_noticed_although_the_date_is_rig
 commands	live	suite	commands::every_command_betrays_whoever_hides_as_in_the_server	ok	any
 pulse	live	suite	pulse::a_timer_that_is_taken_back_does_not_go_off	ok	any
 pulse	live	suite	pulse::a_spell_that_goes_on_keeps_its_label	ok	any
+pulse	live	suite	pulse::a_spell_that_ended_in_its_turn_has_no_other	ok	any
 pulse	live	suite	pulse::a_death_ends_the_effects_that_come_next	ok	linux
 pulse	live	suite	pulse::whoever_connects_does_not_stop_the_game	ok	any
 pulse	model	spec/timers.spock	rust	ok	any

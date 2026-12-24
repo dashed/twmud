@@ -20,13 +20,18 @@
  *
  * and it answers `end' with "over", and each other step with a line: how many programs run, 1 if the log says that
  * somebody who has left would do something, and for each thing 1 if it is in the game, 1 if it is in anything there, how
- * often it is in the list, how often its memory was given back, and 1 if the log has said that of it. */
+ * often it is in the list, how often its memory was given back, and 1 if the log has said that of it.
+ *
+ * A step that takes a minute ends the program. Whoever is put into a room twice makes a list that
+ * goes round, and who goes through that one never comes to its end. */
 
 #include "programs.h"
 
+#include <signal.h>
 #include <stdarg.h>
 #include <sys/wait.h>
 
+enum { LONGEST_STEP = 60 };
 enum { MOST = 100, HERALD = 3009, MONSTER = 3010, LOAF = 3010, ROOM = 3001, NO_MORE = 2 };
 static struct thing { char kind; void *there; int freed, got_items, told; } things[MOST];
 static int count, said, running;
@@ -274,12 +279,20 @@ static void state(void)
     fflush(stdout);
 }
 
+static void has_no_end(int)
+{
+    static const char why[] = "gone: a step does not end: is somebody in a list twice?\n";
+    const ssize_t written = write(2, why, sizeof why - 1);
+    _exit(written < 0 ? 4 : 3);
+}
+
 /* Until the program that runs is told to finish, or all is over. */
 static void steps(void)
 {
     char line[64], what[32], which[32];
 
-    while (fgets(line, sizeof line, stdin)) {
+    while (alarm(0), fgets(line, sizeof line, stdin)) {
+        alarm(LONGEST_STEP);
         *which = 0;
         sscanf(line, "%31s %31s", what, which);
         struct thing *it = &things[atoi(which)];
@@ -364,6 +377,7 @@ int main()
     while (!status) {
         pid_t child = fork();
         if (!child) {
+            signal(SIGALRM, has_no_end);
             steps();
             fprintf(stderr, "gone: no program runs\n");
             _exit(1);

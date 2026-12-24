@@ -77,6 +77,12 @@ impl Cpp {
         numbers(&self.0.ask(&format!("renew {times}")))[0]
     }
 
+    /// A spell ends in its own turn, and goes on all the same. How often its memory was given back
+    /// in that turn, how often after it, and how many timers wait then.
+    pub fn ends(&mut self) -> Vec<i64> {
+        numbers(&self.0.ask("ends"))
+    }
+
     /// The game writes a million bytes to a player whose client reads them only after that. How many
     /// came, and how often the game was told that something was wrong.
     pub fn flood(&mut self, player: u8) -> [i64; 2] {

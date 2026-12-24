@@ -164,11 +164,11 @@ const ACTORS: [Actor; 15] = [
         fights: DEADLY,
         ..PLAIN
     },
-    // Ends the pal that it sees first.
+    // Ends the pal that it sees first, and speaks while that one still has to go on.
     Actor {
         number: 546,
         name: "usher",
-        new: ">speech_prog(hush) {\n [\n  mppurge pal\n ]\n}\n",
+        new: ">speech_prog(hush) {\n [\n  mppurge pal\n  say Out.\n ]\n}\n",
         ..PLAIN
     },
     // Does what its master says.
@@ -785,7 +785,11 @@ const SCENES: &[Scene] = &[
             shown(god, "order followers say hush");
             shown(god, "look");
         },
-        heard: &[("A pal says 'hush'", 3), ("pal is here", 0)],
+        heard: &[
+            ("A pal says 'hush'", 3),
+            ("says 'Out.'", 3),
+            ("pal is here", 0),
+        ],
         leaves: false,
     },
     Scene {
