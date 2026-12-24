@@ -78,8 +78,15 @@ fn some_monster(g: &mut Source, name: &str, room: usize) -> Character {
         format!("You hear {name}.\n\r"),
         format!("{name} is near.\n\r"),
     ];
+    // Whoever is charmed by their file obeys nobody, and is not tame.
+    let affected = match g.int(0..=19) {
+        0 | 1 => AffectFlags::INVISIBLE,
+        2 | 3 => AffectFlags::CHARM,
+        _ => AffectFlags(0),
+    };
     Character {
         body: ways.0.cast_signed(),
+        affected: affected.0.cast_signed(),
         alignment: *g.pick(&[1000, 350, 349, 0, 0, -1000]),
         level: g.int(1..=30),
         beat: g.int(0..=199),
@@ -277,10 +284,14 @@ fn some_story(g: &mut Source) -> Story {
     if g.bool_with(0.2) {
         some_shape(g, &mut land);
     }
+    let is_charmed = matches!(steps.first(), Some(Happens::Charms(1, _)));
     for who in 1..monsters {
-        if g.bool_with(0.35) {
-            let leader = g.int(0..=who - 1);
-            steps.push(Happens::Charms(who, leader));
+        let leader = g.int(0..=who - 1);
+        match g.int(0..=9) {
+            0..=2 => steps.push(Happens::Charms(who, leader)),
+            // It has not been tamed then, and may attack its leader if nothing stops it.
+            3 | 4 if who != 1 || !is_charmed => steps.push(Happens::Follows(who, leader)),
+            _ => (),
         }
     }
     for _ in 0..g.int(1..=6) {
@@ -349,6 +360,93 @@ fn hunter() -> Land {
     land.characters = vec![wolf, monster("a hare", 1)];
     land.characters[1].beat = 1;
     land
+}
+
+/// Every way out of each of two rooms leads to the other one. It does not take the same way twice, one
+/// time after the other, but the time after that it may.
+#[test]
+fn a_walk_is_as_in_the_server() {
+    let mut land = rooms(2);
+    for way in Direction::ALL {
+        add(&mut land, 0, way, Some(1), OPEN);
+        add(&mut land, 1, way, Some(0), OPEN);
+    }
+    land.characters = vec![monster("a wolf", 0)];
+    let turns = Turns {
+        procedures: vec![None],
+        ..Turns::default()
+    };
+    let scene = Scene {
+        land,
+        ..Scene::default()
+    };
+    let mut server = monsters::Server::new(program());
+    server.lay_out(&scene);
+    server.prepare(&scene, &turns);
+    let mut ours = monsters::Ours::new(&scene);
+    ours.prepare(&turns);
+    let (mut before, mut steps) = (Vec::new(), 0);
+    for turn in 0..1_000 {
+        server.happens(&scene, Happens::Turns(0));
+        ours.happens(Happens::Turns(0));
+        let after = ours.hunters();
+        assert_eq!(server.hunters(), after, "turn {turn}");
+        steps += usize::from(before != after);
+        before = after;
+    }
+    assert!(steps > 200, "it went {steps} steps");
+}
+
+/// One monster that attacks players, or whoever is not like it, and some players to choose from.
+fn some_choice(g: &mut Source) -> (Scene, Turns) {
+    let way = *g.pick(&[MonsterFlags::AGGRESSIVE, MonsterFlags::META_AGG]);
+    let mut wolf = Character {
+        body: ACT_ISNPC | way.0.cast_signed(),
+        level: g.int(1..=30),
+        intelligence: Some(g.int(-3..=18)),
+        ..monster("a wolf", 0)
+    };
+    wolf.vitals = able_to_walk(1);
+    let mut land = rooms(1);
+    land.characters = vec![wolf];
+    for name in PLAYERS {
+        land.characters.push(Character {
+            flags: 0,
+            affected: 0,
+            ..some_player(g, name, 0)
+        });
+    }
+    let scene = Scene {
+        land,
+        ..Scene::default()
+    };
+    let turns = Turns {
+        procedures: vec![None],
+        seed: g.int(0..=u32::MAX),
+        ..Turns::default()
+    };
+    (scene, turns)
+}
+
+/// How much it cares for each class goes by how clever it is, and whoever has less than no
+/// intelligence chooses like the cleverest.
+#[test]
+fn a_monster_picks_whom_it_picks_in_the_server() {
+    let mut server = monsters::Server::new(program());
+    let outcomes = ["the first", "the second", "the third"];
+    reaches(&outcomes, 1_000, some_choice, |(scene, turns)| {
+        server.lay_out(&scene);
+        server.prepare(&scene, &turns);
+        let mut ours = monsters::Ours::new(&scene);
+        ours.prepare(&turns);
+        server.happens(&scene, Happens::Turns(0));
+        ours.happens(Happens::Turns(0));
+        let lines = ours.hunters();
+        assert_eq!(server.hunters(), lines);
+        for (n, outcome) in outcomes.into_iter().enumerate() {
+            cover(lines.contains(&format!("struck 0 {}", n + 1)), outcome);
+        }
+    });
 }
 
 /// Until patch 0236 its programs still ran, and the log had a line about it.
