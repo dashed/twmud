@@ -1,0 +1,306 @@
+//! Skills that somebody uses: the line that they type, whether they may, the draw, what it costs
+//! and all that comes of it, with the server's own functions beside `game::skills::feats`.
+
+use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use conformance::drive::Program;
+use conformance::spells::{Event, Person, Place, Scene, Seen};
+use ephyra::Source;
+use game::class::Class;
+use game::skills::feats::{Feat, Whom, feat};
+use game::skills::{NOBODY, Refusal, Skill};
+use game::telling::Line;
+use game::world::code::Sector;
+use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
+use game::world::live::Conditions;
+use rules::position::Position;
+
+use crate::spells::{change, person, program, rarely, read_in};
+use crate::{cover, reaches};
+
+/// All that are in the table, with their commands.
+fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
+    let commands = game::commands::Command::all().filter_map(|command| {
+        Some((
+            Skill::of(command)?,
+            feat(Skill::of(command)?)?,
+            command.name(),
+        ))
+    });
+    commands.collect()
+}
+
+/// They know this skill, have the class and the level for it, the mana and the peace of mind, or
+/// one of these is missing.
+fn user(g: &mut Source, skill: Skill) -> Person {
+    let mut user = Person {
+        is_monster: false,
+        follows: None,
+        flees: false,
+        hit_points: 100_000,
+        ..person(g, &[])
+    };
+    user.affected = AffectFlags::default();
+    let percent = *g.weighted(&[(8, 100), (6, 50), (2, 1), (1, 0)]);
+    user.knows = vec![(skill, percent)];
+    let terms = skill.terms();
+    let least = |class: &Class| terms.levels.of(*class);
+    let able: Vec<Class> = Class::ALL
+        .into_iter()
+        .filter(|c| least(c) != NOBODY)
+        .collect();
+    if !able.is_empty() && !rarely(g, 12) {
+        let class = *g.pick(&able);
+        user.classes.set.0 |= 1 << class as u16;
+        let level = user.classes.levels.of(class).max(least(&class));
+        user.classes.levels.0[class as usize] = level;
+    }
+    let price = i16::try_from(terms.mana).unwrap();
+    user.mana = *g.weighted(&[(10, 200), (2, price), (1, price - 1)]);
+    user.moves = *g.weighted(&[(6, 100), (1, 10), (1, 9), (1, 0)]);
+    let full = |g: &mut Source| *g.weighted(&[(12, 20), (2, -1), (1, 0)]);
+    user.conditions = Conditions {
+        drunk: *g.weighted(&[(6, 0), (2, 7), (1, 8), (1, -1)]),
+        full: full(g),
+        thirst: full(g),
+    };
+    user.position = *g.weighted(&[
+        (12, Position::Standing),
+        (1, Position::Sitting),
+        (1, Position::Resting),
+        (1, Position::Sleeping),
+    ]);
+    for (flag, one_in) in [
+        (AffectFlags::HIDE, 8),
+        (AffectFlags::SNEAK, 8),
+        (AffectFlags::FLYING, 8),
+        (AffectFlags::INVISIBLE, 8),
+        (AffectFlags::ILLUSION, 8),
+        (AffectFlags::GREAT_SIGHT, 8),
+        (AffectFlags::MEDITATE, 5),
+        (AffectFlags::BERSERK, 8),
+        (AffectFlags::BLIND, 20),
+        (AffectFlags::PARALYSIS, 40),
+        (AffectFlags::CHARM, 40),
+    ] {
+        if rarely(g, one_in) {
+            user.affected = user.affected.with(flag);
+        }
+    }
+    if rarely(g, 6) {
+        user.more = user.more.with(MoreAffectFlags::TOLERANCE);
+    }
+    user
+}
+
+/// Whoever uses the skill, who else is there, and what they type.
+fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, String, u64) {
+    let mut people = vec![user(g, skill)];
+    for _ in 0..*g.weighted(&[(1, 0), (3, 1), (2, 3)]) {
+        let mut other = person(g, &people);
+        other.hit_points = other.hit_points.max(1);
+        if rarely(g, 6) {
+            other.affected = other.affected.with(AffectFlags::FLYING);
+        }
+        people.push(other);
+    }
+    // What this skill gives, and what others give that comes to the same.
+    let given = [
+        (Skill::Adrenalize, change(40, 5, 0)),
+        (Skill::SpellShield, change(26, Immunities::FIRE.0.into(), 0)),
+        (Skill::ChameleonSkin, change(0, 0, AffectFlags::HIDE.0)),
+        (Skill::Fly, change(0, 0, AffectFlags::FLYING.0)),
+        (Skill::Invisibility, change(0, 0, AffectFlags::INVISIBLE.0)),
+        (Skill::GreatSight, change(0, 0, AffectFlags::GREAT_SIGHT.0)),
+    ];
+    for person in &mut people {
+        let own = given.iter().filter(|(of, _)| *of == skill);
+        let some = match rarely(g, 4) {
+            true => vec![*g.pick(&given)],
+            false if rarely(g, 4) => own.copied().collect(),
+            false => Vec::new(),
+        };
+        for (of, change) in some {
+            person.under.push((of, g.int(1..9), change));
+        }
+        // The server forgets that a skill gave somebody a flag when an effect ends that gave it as
+        // well. `game` does not (compat/README.md).
+        for (_, _, change) in &person.under {
+            let flags = AffectFlags(change.flags.cast_unsigned());
+            person.affected = person.affected.without(flags);
+        }
+    }
+    let here: Vec<usize> = (1..people.len())
+        .filter(|other| people[*other].place == Place::Here)
+        .collect();
+    if people.len() > 1 && rarely(g, 2) {
+        people[0].fights = Some(g.int(1..people.len()));
+    } else if !here.is_empty() && rarely(g, 4) {
+        people[0].rides = Some(*g.pick(&here));
+    }
+    let named = match g.weighted(&[(5, 0), (2, 1), (1, 2), (1, 3), (1, 4)]) {
+        0 => format!("person{}", here.first().unwrap_or(&0)),
+        1 => "self".to_owned(),
+        2 => "2.person1".to_owned(),
+        3 => "person2".to_owned(),
+        _ => "nobody".to_owned(),
+    };
+    let name = match feat.whom {
+        Whom::Named if !rarely(g, 5) => named,
+        Whom::Oneself if rarely(g, 8) => named,
+        _ => String::new(),
+    };
+    let scene = Scene {
+        sector: Sector::Field,
+        is_indoors: rarely(g, 5),
+        sky: 0,
+        sun: g.int(0..4),
+        is_dark: rarely(g, 10),
+        people,
+        things: Vec::new(),
+    };
+    (scene, format!("{command} {name}"), g.int(0..u64::MAX))
+}
+
+/// All that somebody can read of a feat.
+fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
+    let mut texts = Vec::new();
+    read_in(feat.before, &mut texts);
+    if let Some((_, steps)) = feat.off {
+        read_in(steps, &mut texts);
+    }
+    read_in(feat.well, &mut texts);
+    read_in(feat.badly, &mut texts);
+    texts
+}
+
+/// Each skill of the table goes the same way in both servers: who may use it, who reads what, what
+/// is drawn, what it costs, and what the user and the others are and have then. Each text of each
+/// skill is read, and each of these outcomes comes up. Some do for one or two skills only.
+#[test]
+fn skills_do_what_they_do_in_the_server() {
+    const CASES: u64 = 800;
+    let mut outcomes = BTreeMap::from(
+        [
+            "refused",
+            "for somebody else",
+            "nobody is meant",
+            "gives something",
+            "a flag by hand",
+            "is over",
+            "costs mana",
+            "costs movement",
+            "waits",
+            "a god",
+            "nothing drawn",
+        ]
+        .map(|outcome| (outcome, 0)),
+    );
+    let feats = feats();
+    let mut differ = Vec::new();
+    for (skill, feat, command) in &feats {
+        // What is wrong with one skill does not hide the next one.
+        let same = catch_unwind(AssertUnwindSafe(|| {
+            both_do_the_same(*skill, feat, command, CASES, &mut outcomes);
+        }));
+        if same.is_err() {
+            differ.push(*command);
+        }
+    }
+    assert!(differ.is_empty(), "these are not the server's: {differ:?}");
+    println!("{outcomes:#?}");
+    let rare: Vec<_> = outcomes.iter().filter(|(_, times)| **times < 10).collect();
+    assert!(rare.is_empty(), "{rare:?}");
+}
+
+fn both_do_the_same(
+    skill: Skill,
+    feat: &'static Feat,
+    command: &'static str,
+    cases: u64,
+    outcomes: &mut BTreeMap<&'static str, u64>,
+) {
+    let mut server = Program::new(program());
+    let mut texts: BTreeMap<&str, u32> = texts_of(feat).into_iter().map(|text| (text, 0)).collect();
+    let mut done = 0;
+    let scenes = move |g: &mut Source| scene(g, skill, feat, command);
+    reaches(&["refused"], cases, scenes, |(scene, line, seed)| {
+        let (theirs, said) = scene.server_reads(&mut server, &line, seed);
+        let came = what_came(&scene, skill, &theirs, &said);
+        cover(came.contains(&"refused"), "refused");
+        for outcome in came {
+            *outcomes.get_mut(outcome).unwrap() += 1;
+        }
+        for text in &said {
+            if let Some(times) = texts.get_mut(text.as_str()) {
+                *times += 1;
+            }
+        }
+        done += 1;
+        let may_fight = scene.enter(&mut server);
+        assert_eq!(scene.ours_reads(&line, seed, may_fight), theirs, "{line}");
+    });
+    let rare: Vec<_> = texts.iter().filter(|(_, times)| **times < 3).collect();
+    assert!(
+        done < cases || rare.is_empty(),
+        "hardly anybody read {rare:#?}"
+    );
+}
+
+fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&'static str> {
+    let refusals = [
+        Refusal::Charmed,
+        Refusal::Untrained,
+        Refusal::Lost,
+        Refusal::InPeace,
+        Refusal::NoMana,
+    ];
+    let is_refused = refusals.iter().any(|refusal| {
+        let (Line::Plain(text) | Line::Colored(text)) = refusal.text();
+        said.iter().any(|said| said.as_bytes() == text)
+    });
+    let (before, after) = (&scene.people[0], &seen.people[0]);
+    let of = i64::from(skill.number());
+    let is_given = |who: usize| {
+        let was = scene.people[who]
+            .under
+            .iter()
+            .any(|(under, ..)| *under == skill);
+        !was && seen.people[who]
+            .effects
+            .iter()
+            .any(|effect| effect[0] == of)
+    };
+    let others = 1..seen.people.len();
+    let by_hand = [AffectFlags::HIDE, AffectFlags::SNEAK, AffectFlags::BERSERK];
+    let has_now = |flag: &AffectFlags| after.affected.has(*flag) && !before.affected.has(*flag);
+    [
+        ("refused", is_refused),
+        ("for somebody else", others.clone().any(is_given)),
+        (
+            "nobody is meant",
+            (seen.events.iter()).any(
+                |event| matches!(event, Event::Reads { text, .. } if text.contains("Nobody here")),
+            ),
+        ),
+        ("gives something", is_given(0)),
+        (
+            "a flag by hand",
+            by_hand.iter().any(has_now) && !is_given(0),
+        ),
+        (
+            "is over",
+            said.iter()
+                .any(|text| text.starts_with("You stop sneaking")),
+        ),
+        ("costs mana", after.mana < before.mana.into()),
+        ("costs movement", after.moves < before.moves.into()),
+        ("waits", after.waits > 0),
+        ("a god", before.is_god && seen.drawn > 0),
+        ("nothing drawn", seen.drawn == 0),
+    ]
+    .into_iter()
+    .filter_map(|(outcome, is_so)| is_so.then_some(outcome))
+    .collect()
+}

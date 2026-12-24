@@ -152,6 +152,24 @@ impl Skill {
         self as u16
     }
 
+    /// Whether it is for somebody, and never for a thing, a word, or nobody in particular.
+    pub(super) const fn is_for_a_person(self) -> bool {
+        let Some(place) = PLACES[self as usize] else {
+            return false;
+        };
+        let targets = TERMS[place as usize].targets.0;
+        let persons = Targets::CHAR_ROOM.0
+            | Targets::CHAR_WORLD.0
+            | Targets::FIGHT_VICT.0
+            | Targets::SELF_ONLY.0;
+        let others = Targets::IGNORE.0
+            | Targets::OBJ_INV.0
+            | Targets::OBJ_ROOM.0
+            | Targets::OBJ_EQUIP.0
+            | Targets::NAME.0;
+        targets & persons != 0 && targets & others == 0
+    }
+
     pub fn terms(self) -> &'static Terms {
         static TABLE: [Terms; Skill::ALL.len()] = TERMS;
         &TABLE[usize::from(PLACES[self as usize].expect("each has its place"))]

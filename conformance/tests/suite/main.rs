@@ -25,6 +25,7 @@ mod effects;
 mod ends;
 mod evidence;
 mod experience;
+mod feats;
 mod fights;
 mod find;
 mod game;

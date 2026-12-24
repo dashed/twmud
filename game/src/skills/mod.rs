@@ -4,11 +4,14 @@
 mod chance;
 mod command;
 mod contest;
+pub mod feats;
 mod table;
+mod user;
 mod using;
 
 pub use chance::{Known, Learner, Learning};
 pub use contest::{Ability, Chance, Contender, Contest, Stun, dodging};
 pub use table::{Modifiers, NOBODY, Skill, Targets, Terms};
+pub use user::Played;
 pub use using::Scene as UserScene;
 pub use using::{Able, Cost, Draw, Drawn, Mana, Refusal, Trial, User, ask};

@@ -21,19 +21,27 @@ use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
 use game::spells::working::{self, Doing};
 use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags};
+use game::world::live::Conditions;
 use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::position::Position;
 
 use crate::{cover, reaches};
 
-fn program() -> &'static Path {
+pub(super) fn program() -> &'static Path {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();
     DRIVER.get_or_init(|| driver("spells", Build::Normal))
 }
 
+/// Neither hungry nor thirsty nor drunk.
+const SATED: Conditions = Conditions {
+    drunk: 0,
+    full: 20,
+    thirst: 20,
+};
+
 /// One time in `many`.
-fn rarely(g: &mut Source, many: u32) -> bool {
+pub(super) fn rarely(g: &mut Source, many: u32) -> bool {
     *g.weighted(&[(many - 1, false), (1, true)])
 }
 
@@ -53,7 +61,7 @@ fn classes(g: &mut Source) -> Classes {
 }
 
 /// Somebody comes to those who are there.
-fn person(g: &mut Source, others: &[Person]) -> Person {
+pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
     let is_first = others.is_empty();
     let place = match is_first {
         true => Place::Here,
@@ -92,7 +100,7 @@ fn person(g: &mut Source, others: &[Person]) -> Person {
             1 => g.int(-1000..1001),
             _ => 0,
         },
-        knows: None,
+        knows: Vec::new(),
         immunity: against_poison(*g.weighted(&[(4, 0), (1, 1), (1, 2), (1, 4), (1, 7)])),
         saving_throws: [(); 5].map(|()| *g.weighted(&[(3, 0), (1, -20), (1, 20), (1, 5)])),
         hit_points: match g.weighted(&[(4, 100_000), (2, 1), (2, 300), (1, 0)]) {
@@ -105,6 +113,9 @@ fn person(g: &mut Source, others: &[Person]) -> Person {
         affected,
         more: MoreAffectFlags::default(),
         mana: g.int(0..200),
+        moves: g.int(0..100),
+        conditions: SATED,
+        position: Position::Standing,
         kind: None,
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
@@ -116,7 +127,7 @@ fn person(g: &mut Source, others: &[Person]) -> Person {
     }
 }
 
-fn change(on: i8, by: i64, flags: u64) -> Change {
+pub(super) fn change(on: i8, by: i64, flags: u64) -> Change {
     Change {
         on,
         by,
@@ -179,7 +190,11 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
                 | Step::Hates
                 | Step::StrikesBack
                 | Step::Poison
-                | Step::Purify => (),
+                | Step::Purify
+                | Step::Sets(..)
+                | Step::Clears(..)
+                | Step::Rests
+                | Step::Tires(_) => (),
             }
         }
     }
@@ -276,7 +291,7 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
     }
     pairs(g, &mut people);
     if rarely(g, 2) {
-        people[0].knows = Some((spell, g.int(1..101)));
+        people[0].knows = vec![(spell, g.int(1..101))];
     }
     let gifts = gifts(spell);
     for person in &mut people {
@@ -355,7 +370,7 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
     }
 }
 
-fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
+pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
     for step in steps {
         match step {
             Step::Tell(_, text)
@@ -379,7 +394,11 @@ fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Hates
             | Step::StrikesBack
             | Step::Poison
-            | Step::Purify => (),
+            | Step::Purify
+            | Step::Sets(..)
+            | Step::Clears(..)
+            | Step::Rests
+            | Step::Tires(_) => (),
         }
     }
 }
@@ -763,7 +782,7 @@ fn somebody() -> Person {
         abilities: [10; 5],
         is_undead: false,
         alignment: 0,
-        knows: None,
+        knows: Vec::new(),
         immunity: against_poison(0),
         saving_throws: [0; 5],
         hit_points: 100_000,
@@ -772,6 +791,9 @@ fn somebody() -> Person {
         affected: AffectFlags::default(),
         more: MoreAffectFlags::default(),
         mana: 100,
+        moves: 100,
+        conditions: SATED,
+        position: Position::Standing,
         kind: None,
         follows: None,
         rides: None,

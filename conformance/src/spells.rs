@@ -1,10 +1,12 @@
-//! A spell goes off, in the C++ server (`drive/spells.c`) and with `game::spells::working`: who is
-//! around, and all that comes of it, from both ends.
+//! A spell goes off, or somebody uses a skill, in the C++ server (`drive/spells.c`) and with
+//! `game::spells::working` and `game::skills::feats`: who is around, and all that comes of it, from
+//! both ends.
 
 use std::fmt::Write;
 use std::sync::OnceLock;
 
 use game::class::{Class, Classes};
+use game::commands::Actor;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
@@ -12,13 +14,16 @@ use game::effects::numbers::{Numbers, Strength};
 use game::random::Random;
 use game::save::record::Skill as Learned;
 use game::sight::{Rank, View};
-use game::skills::Skill;
+use game::skills::feats::use_skill;
+use game::skills::{Played, Skill};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
-use game::world::live::{Causes, CharacterId, Energy, Item, ItemId, Life, Newcomer, OwnFlags};
+use game::world::live::{
+    Causes, CharacterId, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags,
+};
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::{Definitions, Immunity};
@@ -27,6 +32,7 @@ use rules::position::Position;
 use crate::drive::{Program, numbers};
 use crate::places::{Lowest, MONSTER};
 use crate::session::login;
+use crate::typed::{somebody, types};
 use crate::world::{NOW, Seeded, small};
 
 /// Where somebody is.
@@ -61,8 +67,8 @@ pub struct Person {
     pub abilities: [i8; 5],
     pub is_undead: bool,
     pub alignment: i32,
-    /// How well they know a spell, in percent.
-    pub knows: Option<(Skill, u8)>,
+    /// How well they know a spell or a skill, in percent.
+    pub knows: Vec<(Skill, u8)>,
     pub immunity: Immunity,
     /// Added to each of the five saving throws.
     pub saving_throws: [i16; 5],
@@ -76,6 +82,11 @@ pub struct Person {
     pub affected: AffectFlags,
     pub more: MoreAffectFlags,
     pub mana: i16,
+    pub moves: i16,
+    pub conditions: Conditions,
+    /// Standing, or what they do instead. Whoever is wounded lies as their wounds have it, and
+    /// whoever fights does that.
+    pub position: Position,
     /// A monster of this kind, whose level, numbers and hit points are those that its kind has: see
     /// [`Person::of_kind`]. The world makes no others. Everybody else is a player there.
     pub kind: Option<MonsterNumber>,
@@ -181,6 +192,8 @@ pub struct After {
     pub mana: i64,
     /// For so many pulses they get no other command.
     pub waits: i64,
+    pub moves: i64,
+    pub hit_points: i64,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, and whether it goes by rounds.
     pub effects: Vec<[i64; 9]>,
@@ -195,6 +208,8 @@ const DEAD: After = After {
     immune: Immunities(0),
     mana: 0,
     waits: 0,
+    moves: 0,
+    hit_points: 0,
     effects: Vec::new(),
 };
 
@@ -246,7 +261,7 @@ impl Person {
             ],
             is_undead: traits.race == UNDEAD,
             alignment: traits.alignment,
-            knows: None,
+            knows: Vec::new(),
             immunity: flags.immunity,
             saving_throws: numbers.saving_throws,
             hit_points: life.hit_points(),
@@ -338,10 +353,18 @@ impl Scene {
                 ("affected", person.affected.0.cast_signed()),
                 ("more", person.more.0.cast_signed()),
                 ("mana", person.mana.into()),
+                ("moves", person.moves.into()),
+                ("position", person.position as i64),
             ] {
                 write!(line, " {what} {value}").unwrap();
             }
-            if let Some((spell, percent)) = person.knows {
+            let Conditions {
+                drunk,
+                full,
+                thirst,
+            } = person.conditions;
+            write!(line, " conditions {drunk} {full} {thirst}").unwrap();
+            for (spell, percent) in &person.knows {
                 write!(line, " knows {} {percent}", spell.number()).unwrap();
             }
             if let Some(leader) = person.follows {
@@ -398,6 +421,36 @@ impl Scene {
             spell.level,
             spell.source as i32,
         )))
+    }
+
+    /// The first one types a line in the C++ server.
+    pub fn server_reads(&self, server: &mut Program, line: &str, seed: u64) -> (Seen, Vec<String>) {
+        self.enter(server);
+        server.tell(&format!("seed {seed}"));
+        Seen::read(&server.lines(&format!("types {line}")))
+    }
+
+    /// The same with `game::commands` and `game::skills`.
+    pub fn ours_reads(&self, line: &str, seed: u64, may_fight: Vec<bool>) -> Seen {
+        let mut ours = Ours::new(self, seed, may_fight);
+        let me = ours.ids[0];
+        let world = &ours.world;
+        let is = world.character(me).unwrap();
+        let flags = world.flags_of(me).unwrap().affected;
+        let actor = Actor {
+            hidden: flags.has(AffectFlags::HIDE) && !is_a_chameleon(world, me),
+            paralysed: flags.has(AffectFlags::PARALYSIS),
+            ..somebody(
+                self.people[0].is_monster,
+                is.life().position().known().unwrap(),
+                is.life().level(),
+                self.people[0].is_god.into(),
+            )
+        };
+        types(&mut ours, actor, me, line, Ours::come_out, |ours, call| {
+            use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
+        });
+        ours.seen()
     }
 
     /// The same with `game::spells`. `may_fight` is what the server says of it.
@@ -519,7 +572,9 @@ impl Seen {
                     immune: Immunities(words[5].parse().unwrap()),
                     mana: number(6),
                     waits: number(7),
-                    effects: numbers(&words[8..].join(" "))
+                    moves: number(8),
+                    hit_points: number(9),
+                    effects: numbers(&words[10..].join(" "))
                         .chunks(9)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -573,32 +628,33 @@ impl<'a> Ours<'a> {
             let name = format!("person{}", ids.len());
             newcomer.about.short_description = name.as_str().into();
             newcomer.causes = Causes::new(person.numbers(), OwnFlags::OfRace, Effects::default());
-            let standing = Position::Standing.into();
+            let position = person.position.into();
             // Nobody comes dying: they are wounded here.
             let whole = person.hit_points.max(1);
-            newcomer.life = Life::new(whole, standing, 0, person.classes.levels);
-            newcomer.energy = Energy::new(person.mana, 0);
+            newcomer.life = Life::new(whole, position, 0, person.classes.levels);
+            newcomer.about.conditions = person.conditions;
+            newcomer.energy = Energy::new(person.mana, person.moves);
             newcomer.traits.race = person.race();
             newcomer.traits.alignment = person.alignment;
             let id = match person.kind {
                 None => {
                     let mut player = Player::default();
                     player.learned.classes = person.classes.set.0;
-                    if let Some((spell, percent)) = person.knows {
-                        let mut skills = vec![Learned::default(); spell.number().into()];
-                        skills.push(Learned {
-                            learned: percent,
-                            ..Learned::default()
-                        });
-                        player.learned.skills = skills.into_iter().collect();
+                    let mut skills = Vec::new();
+                    for (spell, percent) in &person.knows {
+                        let place = usize::from(spell.number());
+                        skills.resize(skills.len().max(place + 1), Learned::default());
+                        skills[place].learned = *percent;
                     }
+                    player.learned.skills = skills.into_iter().collect();
                     world.enter_player(login(&name), newcomer, player)
                 }
                 Some(kind) => {
                     let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
                     *world.about_mut(id).unwrap() = newcomer.about;
-                    let mana = world.character(id).unwrap().energy().mana();
-                    world.pay_mana(id, i32::from(mana) - i32::from(person.mana));
+                    let made = *world.character(id).unwrap().energy();
+                    world.pay_mana(id, i32::from(made.mana()) - i32::from(person.mana));
+                    world.pay_movement(id, i32::from(made.movement()) - i32::from(person.moves));
                     id
                 }
             };
@@ -735,6 +791,8 @@ impl<'a> Ours<'a> {
                 immune: flags.immunity.immune,
                 mana: character.energy().mana().into(),
                 waits: self.waits[self.place(*id)],
+                moves: character.energy().movement().into(),
+                hit_points: character.life().hit_points().into(),
                 effects: effects.collect(),
             }
         };
@@ -799,6 +857,22 @@ impl Connections for Ours<'_> {
 
     fn log(&mut self, text: &[u8]) {
         panic!("{} is in the log", String::from_utf8_lossy(text));
+    }
+}
+
+/// Nothing betrays them while they hide: the skin of a chameleon.
+fn is_a_chameleon(world: &World, who: CharacterId) -> bool {
+    let effects = world.character(who).unwrap().causes().effects();
+    effects.any_of(Skill::ChameleonSkin.number() as i16)
+}
+
+impl Played for Ours<'_> {
+    fn player(&self) -> CharacterId {
+        self.ids[0]
+    }
+
+    fn is_a_gods(&self) -> bool {
+        false
     }
 }
 

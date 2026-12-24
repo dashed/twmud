@@ -364,9 +364,12 @@ player who goes on changing, and may promise this and no more:
   skill and any user, that whoever may use it can pay for it. Both servers are asked the same with
   generated users. The C++ server has no such entrance: each of its functions asks by itself, and
   `game` in [conformance/README.md](conformance/README.md) names those that did so wrongly.
-  Ways around it: a skill could still change the world before it asks, or after an `ask` that it
-  drops; and programs of monsters, which call the functions of skills by themselves in C++, have no
-  entrance yet.
+  A skill of `skills::feats` is an entry in a table, with its draw and its price, and one function
+  goes through every entry: ask, whom, draw, steps. An entry that changes anything before the draw
+  does not compile, nor does one that asks for a name though the skill is not for a person.
+  Ways around it: a skill that is no entry could still change the world before it asks, or after an
+  `ask` that it drops; and programs of monsters, which call the functions of skills by themselves in
+  C++, have no entrance yet.
 
 ## Order
 
