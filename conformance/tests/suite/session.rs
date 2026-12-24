@@ -1,0 +1,138 @@
+//! What a connection is in the middle of, from the greeting to the menu and back, and who
+//! controls which body.
+
+use conformance::compile::Build;
+use conformance::session::{Game, state};
+
+/// Somebody at the menu begins a description of themselves.
+fn describing(game: &mut Game) -> u32 {
+    game.start_again(1);
+    let client = game.make("zorbane");
+    assert_eq!(game.types(client, "2").state, Some(state::DESCRIBING));
+    client
+}
+
+/// Somebody in the game writes a text of at most so many bytes.
+fn writing(game: &mut Game, most: usize) -> u32 {
+    game.start_again(1);
+    let client = game.make("zorbane");
+    assert_eq!(game.types(client, "1").state, Some(state::PLAYING));
+    game.see(&format!("write zorbane {most}"));
+    client
+}
+
+// ---- compat/0100 ----
+
+/// Each of these ended the server, or used memory that was not its own.
+#[test]
+fn nobody_crashes_the_game_from_the_line_editor() {
+    let mut game = Game::start(Build::Sanitize);
+    let before = game.sanitizer_reports();
+
+    let client = describing(&mut game);
+    let answer = game.types(client, ".m").text();
+    assert!(answer.contains("Used: [0]"), "{answer}");
+
+    let client = describing(&mut game);
+    for line in ["one", "two", "three", "four", "five"] {
+        game.types(client, line);
+    }
+    let answer = game.types(client, ".d 5 2").text();
+    assert_eq!(answer, "\n\r0 line(s) deleted.\n\r06] ");
+
+    let client = describing(&mut game);
+    game.types(client, "a");
+    let long = "x".repeat(60);
+    let mut answers = (0..6).map(|_| game.types(client, &format!(".i 1 {long}")).text());
+    assert_eq!(answers.next().unwrap(), "\n\rLine inserted...\n\r03] ");
+    assert_eq!(answers.last().unwrap(), "\n\rString too long.\n\r05] ");
+    // 3 lines of 62 and one of 3: 51 are left.
+    let answer = game.types(client, &format!(".r 4 {}", &long[..53])).text();
+    assert_eq!(answer, "\n\rString too long.\n\r05] ");
+    let answer = game.types(client, &format!(".r 4 {}", &long[..52])).text();
+    assert_eq!(answer, "\n\r1 line(s) replaced.\n\r05] ");
+    let answer = game.types(client, "b").text();
+    assert!(
+        answer.starts_with("String too long - Truncated.\n\r"),
+        "{answer}"
+    );
+
+    let client = writing(&mut game, 2048);
+    for _ in 0..600 {
+        game.types(client, "");
+    }
+    let answer = game.types(client, ".l 598").text();
+    assert!(answer.contains("598] \n\r"), "{answer}");
+    game.types(client, ".i 1 first");
+    let answer = game.types(client, ".d 600 601").text();
+    assert!(answer.contains("2 line(s) deleted."), "{answer}");
+
+    // A page, and the one after it; and a page of more than 4096 bytes.
+    let client = writing(&mut game, 10_000);
+    let line = "y".repeat(254);
+    for _ in 0..30 {
+        game.types(client, &line);
+    }
+    let answer = game.types(client, ".v 7").text();
+    assert_eq!(answer.matches(&line).count(), 1, "{answer}");
+    let mut pages = game.types(client, ".p").text();
+    for _ in 0..2 {
+        pages += &game.types(client, "").text();
+    }
+    let lines = pages.matches(&line[..200]).count();
+    assert!((29..=31).contains(&lines), "{lines} of 30 lines: {pages}");
+
+    assert_eq!(game.sanitizer_reports(), before);
+    game.end();
+}
+
+/// `help lineeditor`, command by command.
+#[test]
+fn the_line_editor_does_what_its_help_says() {
+    let mut game = Game::start(Build::Normal);
+    let deleted = "\n\r1 line(s) deleted.\n\r";
+    let replaced = "\n\r1 line(s) replaced.\n\r";
+    let inserted = "\n\rLine inserted...\n\r";
+    let all = "one\n\rtwo\n\rthree\n\rfour\n\r";
+    for (command, answer, text) in [
+        (".l", " 1] one\n\r 2] two\n\r 3] three\n\r 4] four\n\r", all),
+        (".l 2", " 2] two\n\r", all),
+        (".l 2 3", " 2] two\n\r 3] three\n\r", all),
+        (".l 3 9", " 3] three\n\r 4] four\n\r", all),
+        (".l 3 2", "", all),
+        (".v 4", "four\n\r", all),
+        (".v 2 3", "two\n\rthree\n\r", all),
+        (".p 4", "four\n\r", all),
+        (".p 2 3", "two\n\rthree\n\r", all),
+        (".d", deleted, "one\n\rtwo\n\rthree\n\r"),
+        (".d 2", deleted, "one\n\rthree\n\rfour\n\r"),
+        (".d 2 3", "\n\r2 line(s) deleted.\n\r", "one\n\rfour\n\r"),
+        (
+            ".i 3 x y",
+            inserted,
+            "one\n\rtwo\n\rx y\n\rthree\n\rfour\n\r",
+        ),
+        (".i x y", inserted, "one\n\rtwo\n\rthree\n\rx y\n\rfour\n\r"),
+        (
+            ".i 2 3 x",
+            inserted,
+            "one\n\r3 x\n\rtwo\n\rthree\n\rfour\n\r",
+        ),
+        (".i 2", inserted, "one\n\r\n\rtwo\n\rthree\n\rfour\n\r"),
+        (".r 3 x y", replaced, "one\n\rtwo\n\rx y\n\rfour\n\r"),
+        (".r x y", replaced, "one\n\rtwo\n\rthree\n\rx y\n\r"),
+        (".r 2 3 x", replaced, "one\n\r3 x\n\rthree\n\rfour\n\r"),
+        (".r 2", replaced, "one\n\r\n\rthree\n\rfour\n\r"),
+    ] {
+        let client = describing(&mut game);
+        for line in ["one", "two", "three", "four"] {
+            game.types(client, line);
+        }
+        let said = game.types(client, command).text();
+        let prompt = format!("{:02}] ", text.matches("\n\r").count() + 1);
+        assert_eq!(said, format!("{answer}{prompt}"), "{command}");
+        let shown = game.types(client, ".v").text();
+        assert_eq!(shown, format!("{text}{prompt}"), "{command}");
+    }
+    game.end();
+}

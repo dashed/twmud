@@ -31,6 +31,7 @@ mod roundtrip;
 mod runtime;
 mod save_trace;
 mod saves;
+mod session;
 mod supervisor;
 mod sweep;
 mod telnet;

@@ -1,0 +1,624 @@
+/* The whole server in one program, one pulse at a time, for whoever wants to know what each
+ * connection is in the middle of, and who controls which body. It is linked with the server's own
+ * objects (compile::driver) and has the server's own world, commands and saves. It has nothing in
+ * it that decides who gets in.
+ *
+ *   session          in the lib/ of a world of its own
+ *
+ * Its clients are on socket pairs, and time stands still but for `clock`. It reads a request from
+ * each line. Bytes are in hexadecimal, and "-" is none. Each answer ends with an empty line.
+ *
+ *   texts                  the texts that the server has read at its start, each on a line:
+ *                          motd, imotd, story
+ *   making                 the tables of char_create.c: see making() below
+ *   new SEED               start again: nobody is connected, and nobody has a character. The
+ *                          random numbers for line number N of client C come from SEED, C and N
+ *   door WHAT VALUE        who may come in: locked (WizLock), newcomers (AUTH_PLAYER),
+ *                          players (player_count), or passwords, where 0 is the option -n
+ *   ban SITE TYPE          a site is banned (ban.c)
+ *   clock SECONDS          so much time passes
+ *   connect ADDRESS        somebody new, who gets the next number, from 1 on, and is let in in the
+ *                          next pulse. Answers with the greeting that they will be sent.
+ *   send CLIENT BYTES      from this client
+ *   hangup CLIENT          the client closes the connection
+ *   pulse                  a pulse of the game, and never one in which an hour begins
+ *   hour                   the pulse in which an hour of the game begins
+ *   do NAME LINE           this character does what the line says (command_interpreter), wherever
+ *                          they are and whoever controls them
+ *   kill NAME              they die (die in fight.c)
+ *   gone NAME              somebody takes them out of the world, as `purge` does (extract_char)
+ *   place NAME ROOM        they are in this room now
+ *   give NAME ITEM         they carry one more of this kind of item
+ *   set NAME WHAT VALUE    change something of them: see set() below
+ *   page NAME BYTES        they are shown this text, page by page (page_string)
+ *   write NAME MOST        they write a text of at most so many bytes, as a note is written
+ *   saved NAME             what their save has: see saved() below
+ *   spoil NAME             their save cannot be read any more
+ *   hash TYPED SALT        what the C library makes of a password
+ *
+ * `connect` to `write` have the answer
+ *
+ *   client N STATE BYTES   for each client that was connected before: what the connection is in the
+ *                          middle of (CON_ in structs.h), or `closed`; and what was received
+ *   body NAME ROOM N       for each player's character in the world: the room, and the client that
+ *                          controls it, or 0. For one in another shape, those of the shape.
+ */
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+struct descriptor_data;
+static void noted_nanny(struct descriptor_data *d, const char *line);
+
+#define nanny noted_nanny
+#define whod_loop no_whod
+#define gmcp_boot boot_once
+#define main server_main
+#include "main.c"
+#undef main
+#undef gmcp_boot
+#undef nanny
+
+#include "array.h"
+#include "handler.h"
+#include "recept.h"
+#include "modify.h"
+#include "act.h"
+#include "multiclass.h"
+#include "util_str.h"
+#include "char_create.h"
+#include "race.h"
+
+#ifndef __THROW
+#define __THROW
+#endif
+
+extern volatile sig_atomic_t shutdown_signal;
+extern int goaway, slownames, pulse, AUTH_PLAYER, no_passwords, connected, WizLock;
+extern char motd[], imotd[], story[], greeting[];
+extern struct ban_list_element *ban_list;
+extern const char *RaceName[];
+void nanny(struct descriptor_data *d, const char *line);
+void gmcp_boot(void);
+void load_next_greet(void);
+void die(struct char_data *ch);
+int isbanned(char *host);
+
+enum { MOST_CLIENTS = 64 };
+
+/* The clients, from 1 on: their ends of the connections, and the server's. */
+static struct {
+    int fd, served, lines, gone;
+    struct in_addr address;
+    /* That the server has accepted them, and what they have sent before that. */
+    int accepted;
+} clients[MOST_CLIENTS + 1];
+static int last;
+static FILE *answers;
+
+/* ---- What the server would otherwise take from the machine ---- */
+
+static time_t now = 1000000000;
+
+time_t time(time_t *out) __THROW
+{
+    if (out)
+        *out = now;
+    return now;
+}
+
+/* The numbers that are drawn while somebody who is not playing is answered, and all others. */
+static unsigned long long seed, asked, others = 1;
+static int asking;
+
+long random(void) __THROW
+{
+    unsigned long long *state = asking ? &asked : &others;
+
+    *state = *state * 6364136223846793005ULL + 1442695040888963407ULL;
+    return (long)(*state >> 33);
+}
+
+/* The client that waits for the server to accept it, or 0. */
+static int waiting(void)
+{
+    int i;
+
+    for (i = 1; i <= last; i++)
+        if (!clients[i].accepted)
+            return i;
+    return 0;
+}
+
+int accept(int s, struct sockaddr *address, socklen_t *size)
+{
+    int i = waiting();
+
+    memset(address, 0, *size);
+    clients[i].accepted = 1;
+    return clients[i].served;
+}
+
+int getpeername(int fd, struct sockaddr *address, socklen_t *size) __THROW
+{
+    struct sockaddr_in *in = (struct sockaddr_in *)address;
+    int i;
+
+    for (i = 1; i <= last; i++)
+        if (clients[i].served == fd) {
+            memset(in, 0, *size);
+            in->sin_family = AF_INET;
+            in->sin_addr = clients[i].address;
+            return 0;
+        }
+    return -1;
+}
+
+/* game_loop looks at its connections with one select, and sleeps in another, which has none. It
+ * goes on for one pulse. */
+int select(int n, fd_set *input, fd_set *output, fd_set *gone, struct timeval *wait)
+{
+    int fd;
+
+    if (!input) {
+        goaway = 1;
+        return 0;
+    }
+    for (fd = 0; fd < n; fd++)
+        if (FD_ISSET(fd, input)) {
+            struct pollfd look = {fd, POLLIN, 0};
+
+            if (!(fd == 0 ? waiting() : poll(&look, 1, 0) > 0))
+                FD_CLR(fd, input);
+        }
+    /* All of them, also those that are above n, which is not right after a second start. */
+    FD_ZERO(gone);
+    return 1;
+}
+
+void no_whod(void)
+{
+}
+
+void boot_once(void)
+{
+    static int booted;
+
+    if (!booted++)
+        gmcp_boot();
+}
+
+/* ---- Who is who ---- */
+
+static int client_of(struct descriptor_data *d)
+{
+    int i;
+
+    for (i = last; d && i > 0; i--)
+        if (!clients[i].gone && clients[i].accepted && clients[i].served == d->descriptor)
+            return i;
+    return 0;
+}
+
+static struct descriptor_data *serving(int client)
+{
+    struct descriptor_data *d, *found = 0;
+
+    EACH_DESCRIPTOR(iter, d)
+        if (client_of(d) == client)
+            found = d;
+    END_ITER(iter);
+    return found;
+}
+
+static void noted_nanny(struct descriptor_data *d, const char *line)
+{
+    int client = client_of(d);
+
+    asked = seed + client * 1000003ULL + clients[client].lines++ * 7919ULL;
+    asking = 1;
+    nanny(d, line);
+    asking = 0;
+}
+
+static struct char_data *player(const char *name)
+{
+    struct char_data *ch, *found = 0;
+
+    EACH_CHARACTER(iter, ch)
+        if (IS_PC(ch) && !ch->orig && !str_cmp(GET_REAL_NAME(ch), name))
+            found = ch;
+    END_AITER(iter);
+    return found;
+}
+
+/* ---- Requests ---- */
+
+static char bytes[1 << 16];
+
+static char *unhex(const char *hex)
+{
+    size_t n = 0;
+    unsigned byte;
+
+    if (strcmp(hex, "-"))
+        for (; hex[0] && hex[1] && n < sizeof(bytes) - 1; hex += 2) {
+            sscanf(hex, "%2x", &byte);
+            bytes[n++] = (char)byte;
+        }
+    bytes[n] = 0;
+    return bytes;
+}
+
+static void put_hex(const char *from, size_t n)
+{
+    size_t i;
+
+    if (!n)
+        fputc('-', answers);
+    for (i = 0; i < n; i++)
+        fprintf(answers, "%02x", (unsigned char)from[i]);
+}
+
+static void put_text(const char *what, const char *text)
+{
+    fprintf(answers, "%s ", what);
+    put_hex(text ? text : "", text ? strlen(text) : 0);
+    fputc('\n', answers);
+}
+
+static void report(void)
+{
+    struct char_data *ch, *shape;
+    int i;
+
+    for (i = 1; i <= last; i++) {
+        char got[1 << 16];
+        struct descriptor_data *d;
+        size_t n = 0;
+        ssize_t more = -1;
+
+        if (clients[i].gone || !clients[i].accepted)
+            continue;
+        while (clients[i].fd >= 0 && n < sizeof(got)
+               && (more = recv(clients[i].fd, got + n, sizeof(got) - n, MSG_DONTWAIT)) > 0)
+            n += more;
+        d = serving(i);
+        if (d)
+            fprintf(answers, "client %d %d ", i, d->connected);
+        else {
+            fprintf(answers, "client %d closed ", i);
+            clients[i].gone = 1;
+            if (clients[i].fd >= 0)
+                close(clients[i].fd);
+        }
+        put_hex(got, n);
+        fputc('\n', answers);
+    }
+    EACH_CHARACTER(iter, ch)
+        if (IS_PC(ch) && !ch->orig) {
+            shape = curr_character(ch);
+            fprintf(answers, "body %s %ld %d\n", GET_REAL_NAME(ch), (long)shape->in_room,
+                    client_of(shape->desc));
+        }
+    END_AITER(iter);
+}
+
+static void beat(void)
+{
+    goaway = 0;
+    game_loop(0);
+}
+
+static void start_again(void)
+{
+    struct descriptor_data *d;
+    struct char_data *ch;
+    int i;
+
+    EACH_DESCRIPTOR(iter, d)
+        close_socket(d, FALSE);
+    END_ITER(iter);
+    EACH_CHARACTER(iter, ch)
+        if (IS_PC(ch) && !ch->orig)
+            extract_char(ch);
+    END_AITER(iter);
+    for (i = 1; i <= last; i++) {
+        if (!clients[i].gone && clients[i].fd >= 0)
+            close(clients[i].fd);
+        if (!clients[i].accepted)
+            close(clients[i].served);
+    }
+    memset(clients, 0, sizeof(clients));
+    last = 0;
+    while (ban_list) {
+        struct ban_list_element *first = ban_list;
+
+        ban_list = first->next;
+        FREE(first);
+    }
+    WizLock = AUTH_PLAYER = no_passwords = 0;
+    player_count = 1;
+    if (system("find players.d gods.d eqlist.d -type f -delete 2>/dev/null"))
+        ;
+}
+
+static int set(const char *name, const char *what, long value)
+{
+    struct char_data *ch = player(name);
+
+    if (!ch)
+        return 0;
+    if (!strcmp(what, "level")) {
+        GET_LEVEL(ch, WARRIOR_LEVEL_IND) = value;
+        UpdateMaxLevel(ch);
+    } else if (!strcmp(what, "trust")) {
+        ch->player.trust = value;
+        ch->player.godinfo.cmdset = value ? ~0 : 0;
+    } else if (!strcmp(what, "gold"))
+        GET_GOLD(ch) = value;
+    else if (!strcmp(what, "home"))
+        GET_HOME(ch) = value;
+    else if (!strcmp(what, "flags"))    /* PLR_ in structs.h */
+        ch->specials.flags = value;
+    else if (!strcmp(what, "protected"))
+        ch->delete_flag = value ? PROTECT : 0;
+    else
+        return 0;
+    return 1;
+}
+
+/* What a save has, read by the server itself: one line for each part, or none if there is no save
+ * that can be read. */
+static void saved(const char *name)
+{
+    struct char_data *ch = LoadChar(0, name, READ_ALL);
+
+    if (!ch)
+        return;
+    fprintf(answers, "name %s\n", GET_REAL_NAME(ch));
+    fprintf(answers, "hash %s\n", ch->pwd);
+    fprintf(answers, "is %d %d %d %d\n", GET_SEX(ch), GET_RACE(ch), GET_CLASS(ch),
+            ch->specials.alignment);
+    fprintf(answers, "has %d %d %d %d %d %d %d\n", ch->abilities.str, ch->abilities.str_add,
+            ch->abilities.intel, ch->abilities.wis, ch->abilities.dex, ch->abilities.con,
+            ch->abilities.cha);
+    fprintf(answers, "size %d %d\n", ch->player.weight, ch->player.height);
+    fprintf(answers, "born %ld\n", (long)ch->player.time.birth);
+    fprintf(answers, "gold %d\n", GET_GOLD(ch));
+    fprintf(answers, "where %ld %ld\n", (long)ch->in_room, (long)GET_HOME(ch));
+    fprintf(answers, "may %d %lu\n", ch->player.trust, ch->specials.flags);
+    fprintf(answers, "level %d\n", GetMaxLevel(ch));
+    put_text("description",
+             ch->player.description ? ss_data(ch->player.description) : 0);
+    put_text("host", ch->specials.hostname);
+    count_objects = FALSE;
+    free_char(ch);
+    count_objects = TRUE;
+}
+
+/* For each race that a player can be, in the order of the choices: its number and name; what the
+ * six rolls must be at least and at most, and what is added to them, in the order str, int, wis,
+ * dex, con, cha; the alignments, a bit for each choice; and three numbers each for the weight and
+ * the height of a man, those of a woman, and the age. After it, the classes that it can have. Then
+ * for each class the least of the six, and the alignments. */
+static void making(void)
+{
+    const struct allowed_class *c;
+    int i;
+
+    for (i = 0; i < MAX_PLAYER_RACE; i++) {
+        const struct player_race_stats *r = plyr_race_stats + i;
+        const struct player_race_mods *m = plyr_race_mods + i;
+        const struct descript *d = Race_Characteristic;
+        const struct base_with_mod *size[5];
+        int j, race = playerraces[i], align = 0;
+
+        for (j = 0; j < MAX_PLAYER_RACE; j++)
+            if (Race_Align[j].race == race)
+                align = Race_Align[j].align;
+        while (d->Race != race)
+            d++;
+        size[0] = &d->Male_Weight;
+        size[1] = &d->Male_Height;
+        size[2] = &d->Female_Weight;
+        size[3] = &d->Female_Height;
+        size[4] = &d->Age;
+        fprintf(answers, "race %d ", race);
+        put_hex(RaceName[race], strlen(RaceName[race]));
+        fprintf(answers, " %d %d %d %d %d %d %d %d %d %d %d %d", r->min_str, r->max_str,
+                r->min_int, r->max_int, r->min_wis, r->max_wis, r->min_dex, r->max_dex,
+                r->min_con, r->max_con, r->min_cha, r->max_cha);
+        fprintf(answers, " %d %d %d %d %d %d %d", m->str_mod, m->int_mod, m->wis_mod,
+                m->dex_mod, m->con_mod, m->cha_mod, align);
+        for (j = 0; j < 5; j++)
+            fprintf(answers, " %d %d %d", size[j]->base, size[j]->min_mod, size[j]->max_mod);
+        fputc('\n', answers);
+        for (j = 0; Classes_allowed_by_Race[j].race != race; j++)
+            ;
+        for (c = Classes_allowed_by_Race[j].Classes; c->class_name; c++) {
+            fprintf(answers, "may-be %d ", c->class_type);
+            put_hex(c->class_name, strlen(c->class_name));
+            fputc('\n', answers);
+        }
+    }
+    for (i = 0; i <= MAX_LEVEL_IND; i++) {
+        const struct class_requirement *r = plyr_class_requirements + i;
+        int j, align = 0;
+
+        for (j = 0; j <= MAX_LEVEL_IND; j++)
+            if (Class_Align[j].class_type == 1 << i)
+                align = Class_Align[j].align;
+        fprintf(answers, "class %d %d %d %d %d %d %d %d\n", 1 << i, r->str_req, r->int_req,
+                r->wis_req, r->dex_req, r->con_req, r->cha_req, align);
+    }
+}
+
+static char *written;
+
+static void answer(char *request)
+{
+    char *word[5];
+    struct char_data *ch = 0;
+    int n = 0;
+
+    for (word[0] = strtok(request, " "); word[n] && n < 4; word[n] = strtok(0, " "))
+        n++;
+    if (!word[0])
+        return;
+#define IS(name, count) (!strcmp(word[0], name) && n == count + 1)
+    if (IS("texts", 0)) {
+        put_text("motd", motd);
+        put_text("imotd", imotd);
+        put_text("story", story);
+        return;
+    } else if (IS("making", 0)) {
+        making();
+        return;
+    } else if (IS("new", 1)) {
+        start_again();
+        seed = strtoull(word[1], 0, 10);
+        return;
+    } else if (IS("door", 2)) {
+        int value = atoi(word[2]);
+
+        if (!strcmp(word[1], "locked"))
+            WizLock = value;
+        else if (!strcmp(word[1], "newcomers"))
+            AUTH_PLAYER = value;
+        else if (!strcmp(word[1], "players"))
+            player_count = value;
+        else if (!strcmp(word[1], "passwords"))
+            no_passwords = !value;
+        return;
+    } else if (IS("ban", 2)) {
+        struct ban_list_element *more;
+
+        CREATE(more, struct ban_list_element, 1);
+        strcpy(more->site, word[1]);
+        more->type = atoi(word[2]);
+        more->next = ban_list;
+        ban_list = more;
+        return;
+    } else if (IS("clock", 1)) {
+        now += atol(word[1]);
+        return;
+    } else if (IS("connect", 1)) {
+        int ends[2];
+
+        if (last == MOST_CLIENTS || socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) {
+            perror("connect");
+            exit(3);
+        }
+        last++;
+        clients[last].fd = ends[0];
+        clients[last].served = ends[1];
+        clients[last].lines = clients[last].gone = clients[last].accepted = 0;
+        inet_aton(word[1], &clients[last].address);
+        /* The server reads it again for whoever comes. */
+        load_next_greet();
+        put_text("greeting", greeting);
+        return;
+    } else if (IS("hash", 2)) {
+        char typed[64];
+
+        strcpy(typed, unhex(word[1]));
+        fprintf(answers, "%s\n", crypt(typed, unhex(word[2])));
+        return;
+    } else if (IS("saved", 1)) {
+        saved(word[1]);
+        return;
+    } else if (IS("spoil", 1)) {
+        char path[256];
+
+        sprintf(path, "players.d/%c/%s", LOWER(*word[1]), lower(word[1]));
+        if (truncate(path, 10))
+            perror(path);
+        return;
+    } else if (IS("send", 2)) {
+        int i = atoi(word[1]);
+        char *text = unhex(word[2]);
+
+        if (clients[i].fd >= 0 && !clients[i].gone)
+            if (send(clients[i].fd, text, strlen(text), MSG_NOSIGNAL) < 0)
+                perror("send");
+    } else if (IS("hangup", 1)) {
+        int i = atoi(word[1]);
+
+        if (clients[i].fd >= 0 && !clients[i].gone)
+            close(clients[i].fd);
+        clients[i].fd = -1;
+    } else if (IS("pulse", 0)) {
+        /* 1 and 2 are pulses in which nothing is due but timers. */
+        pulse = 1;
+        beat();
+    } else if (IS("hour", 0)) {
+        pulse = PULSE_PER_MUD_HOUR - 1;
+        beat();
+    } else if (IS("set", 3)) {
+        if (!set(word[1], word[2], atol(word[3])))
+            fprintf(answers, "refused\n");
+    } else if (n > 1 && !(ch = player(word[1])))
+        fprintf(answers, "refused\n");
+    else if (IS("do", 2))
+        command_interpreter(curr_character(ch), unhex(word[2]), 1);
+    else if (IS("kill", 1))
+        die(curr_character(ch));
+    else if (IS("gone", 1))
+        extract_char(curr_character(ch));
+    else if (IS("give", 2))
+        obj_to_char(make_object(atoi(word[2]), VIRTUAL), curr_character(ch));
+    else if (IS("place", 2)) {
+        char_from_room(ch);
+        char_to_room(ch, atoi(word[2]));
+    } else if (IS("page", 2)) {
+        page_string(curr_character(ch)->desc, unhex(word[2]), 1);
+    } else if (IS("write", 2)) {
+        if (written)
+            FREE(written);
+        written = 0;
+        curr_character(ch)->desc->str = &written;
+        curr_character(ch)->desc->max_str = atoi(word[2]);
+    } else {
+        fprintf(stderr, "session: what is %s?\n", word[0]);
+        exit(2);
+    }
+    report();
+}
+
+int main(void)
+{
+    char line[1 << 17];
+
+    /* The server writes what it likes to its standard output. */
+    answers = fdopen(dup(1), "w");
+    dup2(2, 1);
+    /* game_loop takes new connections from here, and never reads it: see select. */
+    FILE *requests = fdopen(dup(0), "r");
+    close(0);
+    open("/dev/null", O_RDONLY);
+
+    srandom(1);
+    init_mm();
+    open_statlog("/dev/null");
+    slownames = 1;
+    AUTH_PLAYER = 0;
+    list_init(&descriptor_list, 0);
+    signal_setup();
+    init_pages();
+    boot_db();
+    fprintf(answers, "ready\n\n");
+    fflush(answers);
+    while (fgets(line, sizeof(line), requests)) {
+        line[strcspn(line, "\n")] = 0;
+        answer(line);
+        fputc('\n', answers);
+        fflush(answers);
+    }
+    return 0;
+}

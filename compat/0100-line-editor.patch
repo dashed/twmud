@@ -1,0 +1,496 @@
+Let nobody crash the game from the line editor, and do what its help says.
+
+Any player can write: a description at the menu, notes, messages on a
+board. Each of these ended the game for everybody:
+
+- `.m` before the first line of a description, which reads a text that
+  is not there;
+- `.d 5 2`: the end of the range is before its start, and lines were freed
+  twice;
+- `.i` or `.r` until the text is longer than it may be. They did not look
+  at the limit, and the next line was cut at a negative length;
+- more than 512 lines, which is no more than returns, or `.v` of a line
+  of more than 253 characters: both were put into arrays of fixed size.
+
+`.l` and `.p` of more than 22 lines kept the pages to come in memory that
+was no longer theirs. A page of 22 very long lines was written past the end
+of its buffer.
+
+The lines are now kept in as much memory as they need, a range that ends
+before it begins has no lines, and `.i` and `.r` say "String too long." and
+change nothing if there is no room. A page ends early when it is full.
+
+`help lineeditor` says what the commands do without all of their numbers,
+and they did something else:
+
+- `.d`, `.i` and `.r` without a number are for the last line. They took the
+  first one, so `.d` lost the wrong line;
+- `.l 4`, `.v 4` and `.p 4` show line 4. They showed all from there on;
+- `.i` and `.r` take one number, and the rest is text. `.r 2 3 apples` lost
+  line 3 and the 3.
+
+They do what the help says now.
+
+diff --git a/src/editor.c b/src/editor.c
+index a26257e..ede8187 100755
+--- a/src/editor.c
++++ b/src/editor.c
+@@ -17,6 +17,7 @@
+ #include "act.h"
+ #include "util_str.h"
+ #include "interpreter.h"
++#include "sblock.h"
+     
+ /* forward declaration */
+ void editor_list_lines(struct descriptor_data* d,
+@@ -26,7 +27,7 @@ void editor_replace_lines(struct descriptor_data* d,
+ 			  int lineNo1, int lineNo2, char* repl);
+ void editor_insert_line(struct descriptor_data* d, int lineNo1, char* text);
+ int merge_lines(struct descriptor_data* d, char* lines[], int line_cnt);
+-int split_lines(struct descriptor_data* d, char* lines[], int max_lines);
++char** split_lines(struct descriptor_data* d, int* line_count);
+ void kill_lines(char* lines[]);
+ void bound_check(int max, int* lineNo1, int* lineNo2, int defAll);
+ void editor_get_arguments(char *linePtr, int *lineNo1,
+@@ -99,7 +100,10 @@ int editor_parser(struct descriptor_data *d, char *str)
+ 	/* the command is not followed by a space or a NULL */
+ 	return 0;
+  
+-    editor_get_arguments(linePtr, &lineNo1, &lineNo2, &text);
++    /* what follows the line for .i and .r is text, also if it is a number */
++    editor_get_arguments(linePtr, &lineNo1,
++			 (command == 'i' || command == 'r') ? 0 : &lineNo2,
++			 &text);
+  
+     switch( command )
+     {
+@@ -123,7 +127,7 @@ int editor_parser(struct descriptor_data *d, char *str)
+ 	    if(d->str)
+ 		look_at = (*d->str) ? strlen(*d->str) : 0;
+ 	    else
+-		look_at = strlen(ss_data(*d->sstr));
++		look_at = (*d->sstr) ? strlen(ss_data(*d->sstr)) : 0;
+ 	    
+ 	    sprintf(display, "\n\rMemory Available: [%d]  Used: [%d]  Remaining: [%d]\n\r\n\r",
+ 		    d->max_str,
+@@ -154,7 +158,7 @@ int editor_parser(struct descriptor_data *d, char *str)
+ 	break;
+  
+     case 'r':			/* replace */
+-	editor_replace_lines(d, lineNo1, lineNo2, text);
++	editor_replace_lines(d, lineNo1, 0, text);
+ 	break;
+  
+     default:			/* this shouldn't be reached */
+@@ -164,161 +168,171 @@ int editor_parser(struct descriptor_data *d, char *str)
+     return 1;
+ }
+  
+-       
+-   
+- 
+- /*
+-  * editor_get_arguments() obtains the optional arguments of an editor command.
+-  * Argument syntax : [[<integer> [<integer>]] <string>]
+-  *
+-  *   char *linePtr = string following the command letter
+-  *   int *lineNo1  = optional line number argument, 0 if nonexistent
+-  *   int *lineNo2  = other optional line number argument, 0 if nonexistent
+-  *   char **text   = optional text string, 0 if nonexistent
+-  */
++/* Take the number of a line, and the spaces after it, off the front of
++   *text.  Returns 0 if there is none: a word such as 3rd is text. */
++static int take_number(char** text)
++{
++    char* end = *text;
++    long number;
++
++    while(isdigit(*end))
++	end++;
++    if(end == *text || (*end && !isspace(*end)))
++	return 0;
++    number = strtol(*text, 0, 10);
++    while(isspace(*end))
++	end++;
++    *text = end;
++
++    return (int) MIN(number, 1000000L);
++}
++
++/*
++ * editor_get_arguments() obtains the optional arguments of an editor command.
++ * Argument syntax : [[<integer> [<integer>]] <string>]
++ *
++ *   char *linePtr = string following the command letter
++ *   int *lineNo1  = optional line number argument, 0 if nonexistent
++ *   int *lineNo2  = other optional line number argument, 0 if nonexistent.
++ *                   Null for a command that has none: then it is text.
++ *   char **text   = what follows, or an empty string
++ */
+ void editor_get_arguments(char *linePtr, int *lineNo1,
+ 			  int *lineNo2, char **text)
+ {
+-    char first_arg[MAX_INPUT_LENGTH], second_arg[MAX_INPUT_LENGTH];
+- 
+-    *lineNo1 = *lineNo2 = 0;
+-    *text=linePtr;
+- 
++    *text = linePtr;
+     while(isspace(**text)) (*text)++;
+- 
+-    if( !**text) return;
+- 
+-    argument_interpreter(*text, first_arg, second_arg);
+- 
+-    if( is_number(first_arg) ) { /* do have a valid line 1 argument? */
+-	*lineNo1 = atoi(first_arg);
+-	*text += strlen(first_arg);
+-	while( isspace(**text) ) (*text)++;
+-	if ( is_number(second_arg) ) { /* do have a valid line 2 argument? */
+-	    *lineNo2 = atoi(second_arg);
+-	    *text += strlen(second_arg);
+-	    while( isspace(**text) ) (*text)++;
+-	}
+-    }
+- 
++
++    *lineNo1 = take_number(text);
++    if(lineNo2)
++	*lineNo2 = *lineNo1 ? take_number(text) : 0;
+ }
+ 
+ void editor_list_lines(struct descriptor_data* d,
+ 		       int lineNo1, int lineNo2,
+ 		       int withNumbers, int withPause)
+ {
+-    char bigbuf[8192];
+-    char buf[256], *ptr;
++    struct string_block sb;
++    char number[16];
+     int line_count, look_at;
+-    char *lines[512];
++    char **lines;
+     
+-    line_count = split_lines(d, lines, sizeof(lines) / sizeof(*lines));
++    lines = split_lines(d, &line_count);
+     if(line_count <= 0)
++    {
++	kill_lines(lines);
+ 	return;
++    }
+ 
+     bound_check(line_count, &lineNo1, &lineNo2, TRUE);
+ 	
+-    if(withPause)
+-	ptr = bigbuf;
+-    else
+-	ptr = buf;
++    init_string_block(&sb);
+     
+     for(look_at = lineNo1 ; look_at <= lineNo2 ; ++look_at)
+     {
+ 	if(withNumbers)
+-	    sprintf(ptr, "%2d] %s\n\r", look_at + 1, lines[look_at]);
+-	else
+-	    sprintf(ptr, "%s\n\r", lines[look_at]);
+-
+-	if(withPause)
+-	    ptr += strlen(ptr);
+-	else
+-	    send_to_char(ptr, d->character);
++	{
++	    sprintf(number, "%2d] ", look_at + 1);
++	    append_to_string_block(&sb, number);
++	}
++	append_to_string_block(&sb, lines[look_at]);
++	append_to_string_block(&sb, "\n\r");
+     }
+ 
+     if(withPause)
+-    {
+-	*ptr = 0;
+-	page_string(d, bigbuf, 0);
+-    }
++	page_string(d, sb.data, 1);	/* a copy, for the pages to come */
++    else
++	send_to_char(sb.data, d->character);
+ 
++    destroy_string_block(&sb);
+     kill_lines(lines);
+ }
+ 	
+ void editor_insert_line(struct descriptor_data* d, int lineNo1, char* text)
+ {
+-    int line_count, src, dst;
+-    char* lines[512];
++    int line_count, src, unused = 0;
++    char** lines;
+     
+-    line_count = split_lines(d, lines, sizeof(lines) / sizeof(*lines));
++    lines = split_lines(d, &line_count);
+     if(line_count <= 0)
++    {
++	kill_lines(lines);
+ 	return;
+-    bound_check(line_count, &lineNo1, &src, FALSE);
++    }
++    bound_check(line_count, &lineNo1, &unused, FALSE);
+ 	    
+-    for(dst = line_count + 1, src = line_count ;
+-	src >= lineNo1 ; --src, --dst)
+-	lines[dst] = lines[src];
++    for(src = line_count ; src >= lineNo1 ; --src)
++	lines[src + 1] = lines[src];
+ 	    
+     lines[lineNo1] = strdup(text);
+ 
+-    line_count++;
+-
+-    merge_lines(d, lines, line_count);
+-    
+-    send_to_char("\n\rLine inserted...\n\r", d->character);
++    if(merge_lines(d, lines, line_count + 1))
++	send_to_char("\n\rLine inserted...\n\r", d->character);
+ }
+ 
+ void editor_replace_lines(struct descriptor_data* d,
+ 			  int lineNo1, int lineNo2, char* repl)
+ {
+     int line_count, src, dst;
+-    char* lines[512];
++    char** lines;
+     char message[80];
+  
+-    line_count = split_lines(d, lines, sizeof(lines) / sizeof(*lines));
++    lines = split_lines(d, &line_count);
+     if(line_count <= 0)
++    {
++	kill_lines(lines);
+ 	return;
++    }
+     bound_check(line_count, &lineNo1, &lineNo2, FALSE);
+-	    
+-    for(dst = lineNo1 ; dst <= lineNo2 ; dst++)
+-	if(lines[dst])
++
++    /* a range that ends before it begins has no lines */
++    if(lineNo2 >= lineNo1)
++    {
++	for(dst = lineNo1 ; dst <= lineNo2 ; dst++)
+ 	    FREE(lines[dst]);
+ 	    
+-    if(repl)
+-	dst = lineNo1 + 1;
+-    else
+ 	dst = lineNo1;
++	if(repl)
++	    lines[dst++] = strdup(repl);
+ 
+-    for(src = lineNo2 + 1 ; src <= line_count ; ++src, ++dst)
+-	lines[dst] = lines[src];
+-    line_count = dst - 1;
++	for(src = lineNo2 + 1 ; src <= line_count ; ++src, ++dst)
++	    lines[dst] = lines[src];
++	line_count = dst - 1;
++    }
++    else
++	lineNo2 = lineNo1 - 1;
+ 
+-    if(repl)
+-	lines[lineNo1] = strdup(repl);
+-    
+-    merge_lines(d, lines, line_count);
++    if(!merge_lines(d, lines, line_count))
++	return;
+     
+     sprintf(message, "\n\r%d line(s) %s.\n\r",
+ 	    lineNo2 - lineNo1 + 1, repl ? "replaced" : "deleted");
+     send_to_char(message, d->character);
+ }
+ 
+-int split_lines(struct descriptor_data* d, char* lines[], int max_lines)
++/* The lines of the text without their ends, for kill_lines or merge_lines
++   to free.  After the last comes a null, and there is room for one more. */
++char** split_lines(struct descriptor_data* d, int* line_count)
+ {
+-    char* ptr;
+-    char* end;
+-    int endLineNo = 0;
++    const char* ptr;
++    const char* end;
++    char** lines;
++    int count = 0;
+ 
++    end = 0;
+     if(d->str)
+ 	end = *d->str;
+-    else if(d->sstr)
++    else if(d->sstr && *d->sstr)
+ 	end = ss_data(*d->sstr);
+-    else
+-	return 0;
+-
+     if(!end)
+-      return 0;
+-    
++	end = "";
++
++    for(ptr = end ; *ptr ; ptr++)
++	if(*ptr == '\n')
++	    count++;
++    CREATE(lines, char*, count + 2);
++
++    count = 0;
+     ptr = end;
+     while(*end)
+     {
+@@ -329,9 +343,9 @@ int split_lines(struct descriptor_data* d, char* lines[], int max_lines)
+ 	    break;
+ 
+ 	case '\n':
+-	    CREATE(lines[endLineNo], char, end - ptr + 1);
+-	    strncpy(lines[endLineNo], ptr, end - ptr);
+-	    lines[endLineNo++][end - ptr] = 0;
++	    CREATE(lines[count], char, end - ptr + 1);
++	    strncpy(lines[count], ptr, end - ptr);
++	    lines[count++][end - ptr] = 0;
+ 	    ptr = ++end;
+ 	    break;
+ 
+@@ -340,11 +354,15 @@ int split_lines(struct descriptor_data* d, char* lines[], int max_lines)
+ 	}
+     }
+     
+-    lines[endLineNo]=0;
++    lines[count] = 0;
++    *line_count = count;
+ 
+-    return endLineNo;
++    return lines;
+ }
+ 
++/* Make these lines the text, and free them.  Returns FALSE if they are more
++   than there is room for: then the text stays as it was, and the player is
++   told. */
+ int merge_lines(struct descriptor_data* d, char** lines, int line_cnt)
+ {
+     int size;
+@@ -352,8 +370,14 @@ int merge_lines(struct descriptor_data* d, char** lines, int line_cnt)
+     char* ptr;
+     
+     for(size = 0, i = 0 ; i < line_cnt ; ++i)
+-	if(lines[i])
+-	    size += strlen(lines[i]) + 2;
++	size += strlen(lines[i]) + 2;
++
++    if(size > d->max_str)
++    {
++	send_to_char("\n\rString too long.\n\r", d->character);
++	kill_lines(lines);
++	return FALSE;
++    }
+ 
+     if(d->str)
+     {
+@@ -362,53 +386,52 @@ int merge_lines(struct descriptor_data* d, char** lines, int line_cnt)
+ 	    FREE(*d->str);
+ 	*d->str = ptr;
+     }
+-    else if(d->sstr)
++    else
+     {
+ 	if(*d->sstr)
+ 	    ss_free(*d->sstr);
+ 	*d->sstr = ss_empty(size + 1);
+ 	ptr = ss_data(*d->sstr);
+     }
+-    else
+-	return 0;
+     
+     for(i = 0 ; i < line_cnt ; ++i)
+-	if(lines[i])
+-	{
+-	    strcpy(ptr, lines[i]);
+-	    ptr += strlen(lines[i]);
+-	    *ptr++ = '\n';
+-	    *ptr++ = '\r';
+-	    FREE(lines[i]);
+-	}
++    {
++	strcpy(ptr, lines[i]);
++	ptr += strlen(lines[i]);
++	*ptr++ = '\n';
++	*ptr++ = '\r';
++    }
+ 
+     *ptr = 0;
++    kill_lines(lines);
+ 
+-    return size;
++    return TRUE;
+ }
+ 
+ void kill_lines(char** lines)
+ {
+-  while(*lines)
+-  {
+-    FREE(*lines);
+-    lines++;
+-  }
++    char** line;
++
++    for(line = lines ; *line ; line++)
++	FREE(*line);
++    FREE(lines);
+ }
+ 
++/* Make indexes of what the player gave as numbers of lines, where 0 is
++   nothing.  Without any, a list has all lines, and all else is done to the
++   last one.  With only the first, that line is meant. */
+ void bound_check(int max, int* lineNo1, int* lineNo2, int defAll)
+ {
+-    *lineNo1 = *lineNo1 - 1;
+-    if(*lineNo1 < 0)
+-	*lineNo1 = 0;
+-    else if(*lineNo1 >= max)
+-	*lineNo1 = max - 1;
+-
+-    *lineNo2 = *lineNo2 - 1;
+-    if(*lineNo2 < 0)
+-	*lineNo2 = defAll ? max - 1 : *lineNo1;
+-    else if(*lineNo2 >= max)
+-	*lineNo2 = max - 1;
++    if(!*lineNo1)
++    {
++	*lineNo1 = defAll ? 1 : max;
++	*lineNo2 = max;
++    }
++    else if(!*lineNo2)
++	*lineNo2 = *lineNo1;
++
++    *lineNo1 = MAX(0, MIN(*lineNo1, max) - 1);
++    *lineNo2 = MAX(0, MIN(*lineNo2, max) - 1);
+ }
+ 
+ #endif
+diff --git a/src/modify.c b/src/modify.c
+index 0f960c6..e85f681 100755
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -1355,12 +1355,14 @@ void show_string(struct descriptor_data *d, const char *input)
+ 	return;
+     }
+ 
+-    /* show a chunk */
++    /* show a chunk, which ends early if its lines are so long that there is
++       no room for more: "$CN" comes after them */
+     for (scan = buffer;; scan++, d->showstr_point++)
+ 	if((((*scan = *d->showstr_point) == '\n') || (*scan == '\r')) &&
+ 	   ((toggle = -toggle) < 0))
+ 	    lines++;
+-	else if (!*scan || (lines >= 22))
++	else if (!*scan || (lines >= 22) ||
++		 (scan - buffer >= (int) sizeof(buffer) - 4))
+ 	{
+ 	    *scan = '\0';
+ 	    strcat(buffer, "$CN");

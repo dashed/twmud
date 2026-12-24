@@ -33,6 +33,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A new character's first message of the day was full of codes such as `$CM`. | The codes become colour, or are left out where colour is off. | [0073](compat/0073-motd-colour-codes.patch) |
 | `;`, the short form of the gods' `think`, was not found: "Wanna try typing that again?" | It works, for gods only, as `think` does. | [0075](compat/0075-semicolon-think.patch) |
 | When a blow or a trap stunned or killed you, everybody in the room read so except you: the text stopped, or the menu came up without a word. Lightning that killed and a spell that paralyzed were as silent. | You read what hit you, and "You're stunned.", "You are mortally wounded." or "You are dead!" as well, also of blows that hit you while you lie there. | [0079](compat/0079-tell-the-fallen.patch) |
+| The line editor did not do what `help lineeditor` says: `.d`, `.i` and `.r` without a number took the first line and not the last, `.l 4` showed all lines from the fourth on, and `.r 2 3 apples` lost the third line and the 3. | It does. | [0100](compat/0100-line-editor.patch) |
 
 ## Characters and items that could be lost
 
@@ -81,6 +82,7 @@ so whether there were any is not known.
 | A god purged the pier (room 3144) while the pirates were in town. At nine in the evening, when their ship leaves, the server crashed. | The ship leaves all the same. | [0083](compat/0083-pirates-without-a-pier.patch) |
 | When a room carried a player into a death trap at the very moment at which their spells counted down, the server went on with a spell that had gone with them, and could crash. The same held for any other death by something that was timed, and for an item that was destroyed in that way. Without a crash, the effects, corpses and sounds that came next waited for another hour of the game, or came an hour early. | What went with the dead is left out, and all others come when they are due. | [0091](compat/0091-timers-taken-back.patch) |
 | While the server went through all characters, the oldest one died and then the newest: the newest stayed in its list, and the next time it read memory that was freed. The same could happen with items. Once a hunter of the flag game, whom only a god brings, had looked for a flag, the server never tidied its list of items again, which made it likelier. | Who is gone is out of the list, and every walk through a list comes to an end. | [0095](compat/0095-lists-of-the-living.patch) |
+| Any player could end the game for everybody while writing a description, a note or a message: with `.m` before the first line, with `.d 5 2`, with `.i` or `.r` in a text that was full, with more than 512 lines, or with `.v` of a long line. | They do what they should. Text that has no room is refused with "String too long.", and nothing is lost. | [0100](compat/0100-line-editor.patch) |
 
 ## Crashes at startup, and damaged files
 

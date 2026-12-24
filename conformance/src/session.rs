@@ -1,0 +1,250 @@
+//! Connections to the C++ server, one pulse at a time: the other end of `drive/session.c`,
+//! which has the whole server in it, and says what its requests and answers are.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+use crate::compile::{Build, driver};
+use crate::server::{World, tail};
+
+/// What a connection is in the middle of, as `structs.h` has it.
+pub mod state {
+    pub const PLAYING: u8 = 0;
+    pub const NAME: u8 = 1;
+    pub const MENU: u8 = 8;
+    pub const DESCRIBING: u8 = 9;
+}
+
+/// The server offers every client GMCP. No client here takes it.
+const OFFER: &[u8] = b"\xff\xfb\xc9";
+
+/// The password of everybody that [`Game::make`] makes.
+pub const PASSWORD: &str = "secret";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Client {
+    /// What the connection is in the middle of, or none if the server has closed it.
+    pub state: Option<u8>,
+    /// What was received since the last answer.
+    pub got: Vec<u8>,
+}
+
+impl Client {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.got).into_owned()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Body {
+    pub name: String,
+    pub room: i64,
+    /// The client that controls it.
+    pub by: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    pub clients: BTreeMap<u32, Client>,
+    /// The characters of players that are in the world.
+    pub bodies: Vec<Body>,
+}
+
+/// The server.
+pub struct Game {
+    world: World,
+    process: Child,
+    requests: ChildStdin,
+    answers: BufReader<ChildStdout>,
+    /// The bytes of the offer that each client has still to get.
+    offers: BTreeMap<u32, usize>,
+    last: u32,
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    if bytes.is_empty() {
+        return "-".to_owned();
+    }
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    })
+}
+
+pub fn unhex(hex: &str) -> Vec<u8> {
+    if hex == "-" {
+        return Vec::new();
+    }
+    let digits = hex.as_bytes().chunks(2);
+    let byte = |pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
+    digits.map(byte).collect()
+}
+
+impl Game {
+    pub fn start(build: Build) -> Game {
+        let program = driver("session", build);
+        let world = World::new("session");
+        let output = fs::File::create(world.root.join("output")).unwrap();
+        let mut process = Command::new(program)
+            .current_dir(world.lib())
+            .env("TZ", "UTC")
+            // As World::launch_with has it.
+            .env(
+                "ASAN_OPTIONS",
+                "halt_on_error=0:detect_leaks=0:alloc_dealloc_mismatch=0",
+            )
+            .env("UBSAN_OPTIONS", "print_stacktrace=0")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(output)
+            .spawn()
+            .expect("start the driver");
+        let requests = process.stdin.take().unwrap();
+        let answers = BufReader::new(process.stdout.take().unwrap());
+        let mut game = Game {
+            world,
+            process,
+            requests,
+            answers,
+            offers: BTreeMap::new(),
+            last: 0,
+        };
+        assert_eq!(game.answer(), ["ready"]);
+        game
+    }
+
+    fn answer(&mut self) -> Vec<String> {
+        let mut lines = Vec::new();
+        loop {
+            let mut line = String::new();
+            if self.answers.read_line(&mut line).unwrap() == 0 {
+                let end = self.process.wait().unwrap();
+                panic!(
+                    "the server ended, {end}, after {lines:?}:\n{}",
+                    tail(&self.world.log(), 30)
+                );
+            }
+            match line.trim_end_matches('\n') {
+                "" => return lines,
+                line => lines.push(line.to_owned()),
+            }
+        }
+    }
+
+    /// One request, as drive/session.c has them.
+    ///
+    /// # Panics
+    ///
+    /// If the server ends, with what it has logged.
+    pub fn ask(&mut self, request: &str) -> Vec<String> {
+        assert!(!request.contains('\n'));
+        // If it has ended, answer() says so.
+        let _ = writeln!(self.requests, "{request}");
+        self.answer()
+    }
+
+    /// One that is answered with how things stand.
+    pub fn see(&mut self, request: &str) -> Seen {
+        let mut seen = Seen::default();
+        for line in self.ask(request) {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[..] {
+                ["client", number, state, bytes] => {
+                    let number = number.parse().unwrap();
+                    let mut got = unhex(bytes);
+                    let missing = self.offers.entry(number).or_insert(OFFER.len());
+                    let offer = got.len().min(*missing);
+                    assert_eq!(got[..offer], OFFER[OFFER.len() - *missing..][..offer]);
+                    *missing -= offer;
+                    got.drain(..offer);
+                    let state = match state {
+                        "closed" => None,
+                        state => Some(state.parse().unwrap()),
+                    };
+                    seen.clients.insert(number, Client { state, got });
+                }
+                ["body", name, room, by] => seen.bodies.push(Body {
+                    name: name.to_owned(),
+                    room: room.parse().unwrap(),
+                    by: Some(by.parse().unwrap()).filter(|by| *by != 0),
+                }),
+                _ => panic!("{request}: {line}"),
+            }
+        }
+        seen
+    }
+
+    /// Nobody is connected, and nobody has a character.
+    pub fn start_again(&mut self, seed: u64) {
+        self.ask(&format!("new {seed}"));
+        self.offers.clear();
+        self.last = 0;
+    }
+
+    /// Somebody new, who is asked for a name after the next pulse. Also gives the greeting.
+    pub fn connect(&mut self, address: &str) -> (u32, Vec<u8>) {
+        let answer = self.ask(&format!("connect {address}"));
+        self.last += 1;
+        (
+            self.last,
+            unhex(answer[0].strip_prefix("greeting ").unwrap()),
+        )
+    }
+
+    /// This client types a line, and a pulse goes by.
+    pub fn types(&mut self, client: u32, line: &str) -> Client {
+        self.send(client, line);
+        let mut seen = self.see("pulse");
+        seen.clients.remove(&client).expect("connected")
+    }
+
+    pub fn send(&mut self, client: u32, line: &str) {
+        self.see(&format!(
+            "send {client} {}",
+            hex(format!("{line}\n").as_bytes())
+        ));
+    }
+
+    /// Somebody new makes a character with this name and stands at the menu.
+    pub fn make(&mut self, name: &str) -> u32 {
+        let (client, _) = self.connect("10.0.0.1");
+        self.see("pulse");
+        for line in [name, "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", ""] {
+            self.types(client, line);
+        }
+        assert_eq!(self.types(client, "x").state, Some(state::MENU), "{name}");
+        client
+    }
+
+    /// What the save of this character has, by the names that drive/session.c gives them, or
+    /// nothing if there is none.
+    pub fn saved(&mut self, name: &str) -> BTreeMap<String, String> {
+        let lines = self.ask(&format!("saved {name}"));
+        let parts = lines.iter().map(|line| line.split_once(' ').unwrap());
+        parts
+            .map(|(what, value)| (what.to_owned(), value.to_owned()))
+            .collect()
+    }
+
+    /// What the sanitizers have said until now.
+    pub fn sanitizer_reports(&self) -> Vec<String> {
+        self.world.sanitizer_reports()
+    }
+
+    /// It ends, and what it has written goes. A test that fails leaves that to look at.
+    pub fn end(self) {
+        let Game {
+            world,
+            mut process,
+            requests,
+            answers,
+            ..
+        } = self;
+        drop((requests, answers));
+        assert!(process.wait().unwrap().success());
+        world.delete();
+    }
+}
