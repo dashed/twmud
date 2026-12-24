@@ -28,7 +28,7 @@ whip could become a fire elemental. Only what "sample" made is one.
 diff --git a/src/magic.c b/src/magic.c
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -2060,8 +2060,14 @@
+@@ -2059,8 +2059,14 @@
  
    if (IS_CORPSE(obj))
    {
@@ -48,7 +48,7 @@ diff --git a/src/magic.c b/src/magic.c
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -5135,6 +5135,11 @@
+@@ -5134,6 +5134,11 @@
        send_to_char("You can only get samples from corpses.\n\r",ch);
        return;
      }
@@ -60,7 +60,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    if ( ((GET_LEVEL(ch, SHIFTER_LEVEL_IND) < 40) &&
  	(corpse->obj_flags.value[2] > 2)) ||
-@@ -5174,7 +5179,7 @@
+@@ -5173,7 +5178,7 @@
  
    charge_mana(ch, SKILL_SAMPLE, TRUE);
  
@@ -69,7 +69,7 @@ diff --git a/src/skills.c b/src/skills.c
      {
        send_to_char("Sorry, I cannot seem to make a sample.\n\r",ch);
        log_msg("Sample: Couldn't find object 544.");
-@@ -5331,7 +5336,7 @@
+@@ -5330,7 +5335,7 @@
      return;
    }
  
@@ -78,7 +78,7 @@ diff --git a/src/skills.c b/src/skills.c
      send_to_char("That's not a corpse.\n\r", ch);
      return;
    }
-@@ -5344,7 +5349,7 @@
+@@ -5343,7 +5348,7 @@
      return;
    }
  
@@ -87,7 +87,7 @@ diff --git a/src/skills.c b/src/skills.c
      mob=make_mobile(corpse->obj_flags.value[2], VIRTUAL);
    else
      mob=make_mobile(corpse->char_vnum,VIRTUAL);
-@@ -5367,7 +5372,7 @@
+@@ -5366,7 +5371,7 @@
      return;
    }
  
@@ -96,7 +96,7 @@ diff --git a/src/skills.c b/src/skills.c
      {
        send_to_char("It seems that you cannot find enough material to shift into.\n\r",ch);
        extract_char(mob);
-@@ -7078,7 +7083,8 @@
+@@ -7081,7 +7086,8 @@
    }
  
    for(obj=real_roomp(as->caster->in_room)->contents; obj; obj=obj->next_content) {
@@ -118,7 +118,7 @@ diff --git a/src/structs.h b/src/structs.h
      sstring_t* name;			/* Title of object :get etc.        */
      sstring_t* description ;		/* When in room                     */
      sstring_t* short_description;	/* when worn/carry/in cont.         */
-@@ -867,6 +867,7 @@
+@@ -869,6 +869,7 @@
  #define PC_CORPSE 2
  #define UNDEAD_CORPSE 3
  #define SAMPLE_CORPSE 4
@@ -129,7 +129,7 @@ diff --git a/src/structs.h b/src/structs.h
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2111,6 +2111,25 @@
+@@ -2082,6 +2082,25 @@
  }
  
  
@@ -158,7 +158,7 @@ diff --git a/src/utility.c b/src/utility.c
 diff --git a/src/utility.h b/src/utility.h
 --- a/src/utility.h
 +++ b/src/utility.h
-@@ -81,6 +81,10 @@
+@@ -80,6 +80,10 @@
  int CountFollowers(struct char_data* ch);
  struct time_info_data mud_time_passed(time_t t2, time_t t1);
  int can_wear_test(struct char_data *ch, struct obj_data *obj);
@@ -172,7 +172,7 @@ diff --git a/src/utility.h b/src/utility.h
 diff --git a/src/utils.h b/src/utils.h
 --- a/src/utils.h
 +++ b/src/utils.h
-@@ -314,11 +314,9 @@
+@@ -318,11 +318,9 @@
  			(obj)->obj_flags.value[2] && \
  			isname("carcass", OBJ_NAME(obj)))
  
@@ -185,5 +185,5 @@ diff --git a/src/utils.h b/src/utils.h
 +   an item of the world it is the number of a key.  See whose_corpse(). */
 +#define IS_PC_CORPSE(obj) (whose_corpse(obj) == CORPSE_OF_PLAYER)
  
- #define EXIT(ch, door)  (real_roomp((ch)->in_room)->dir_option[door])
- 
+ #define EXIT(ch, door)  (real_roomp((ch)->in_room) ? \
+                          real_roomp((ch)->in_room)->dir_option[door] : 0)
