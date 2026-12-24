@@ -573,9 +573,10 @@ impl Rust {
         assert_eq!((life.hit_points(), life.experience()), (HEALTHY, WORTH));
         let who = if self.next == Next::Arena {
             let gone = self.world.extract_character(monster, WITH_ALL);
-            let (body, _) = gone.expect("they have just come");
+            let (body, left) = gone.expect("they have just come");
+            let body = body.with(left.money);
             self.world
-                .enter_player(login("Somebody"), body.into(), Player::default())
+                .enter_player(login("Somebody"), body, Player::default())
         } else {
             monster
         };
@@ -604,7 +605,8 @@ impl Rust {
 
     fn bury(&mut self, who: Who, death: Settled) {
         let corpse = Item::new(ItemNumber::NONE);
-        let buried = self.world.bury(death, corpse).expect("they are there");
+        let buried = self.world.bury(death, corpse, &mut Lowest);
+        let buried = buried.expect("they are there");
         let corpse = buried.corpse.expect("they died in a room");
         let at = self.world.place(corpse);
         assert_eq!(at, Some(Place::Room(self.room)));
@@ -669,13 +671,13 @@ fn with_record(world: &mut World, experience: i64, levels: Levels, player: Playe
     let body = world
         .new_monster(MonsterNumber(1), NOW, &mut Lowest)
         .unwrap();
-    let (body, _) = world.extract_character(body, WITH_ALL).unwrap();
+    let (body, left) = world.extract_character(body, WITH_ALL).unwrap();
     let standing = Coded::from(Position::Standing);
     world.enter_player(
         login("Somebody"),
         Newcomer {
             life: Life::new(HEALTHY, standing, experience, levels),
-            ..body.into()
+            ..body.with(left.money)
         },
         player,
     )

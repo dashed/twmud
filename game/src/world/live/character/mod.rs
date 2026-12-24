@@ -15,11 +15,12 @@
 //! | [`Feelings`] | `feelings` | whatever makes somebody hate or fear others |
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
-//! | [`Money`] | `money` | whoever pays |
 //! | [`Monster`] | here | its name, with [`World::name_monster`] |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
 //! | Who told them something | here | whoever tells them something |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
+//!
+//! What somebody owns is not here: [`money`](super::money) has all the gold there is.
 //!
 //! What the compiler does not stop: a file in this folder could put a whole part in the place of
 //! another, and a file in `live/` a whole character.
@@ -32,7 +33,7 @@ use super::super::flags::MonsterFlags;
 use super::super::number::MonsterNumber;
 use super::super::template::Sounds;
 use super::super::text::Text;
-use super::{CharacterId, World};
+use super::{CharacterId, Money, World};
 use crate::class::{ClassSet, Classes};
 use crate::effects::change::Flags;
 
@@ -45,7 +46,6 @@ mod goes_along;
 mod hunt;
 pub mod life;
 mod login;
-pub mod money;
 pub mod player;
 mod reward;
 
@@ -57,7 +57,6 @@ pub use feelings::{Dislikes, Feeling, Feelings};
 pub use hunt::{Hunt, Trace};
 pub use life::{Buried, Death, Life, Settled};
 pub use login::{AnotherName, Login};
-pub use money::Money;
 pub use player::Player;
 pub use reward::Reward;
 
@@ -103,7 +102,6 @@ pub struct Character {
     causes: Causes,
     energy: Energy,
     life: Life,
-    money: Money,
     heard_from: Option<Text>,
     hunt: Option<Hunt>,
 }
@@ -180,7 +178,8 @@ pub enum Kind {
 }
 
 impl Character {
-    pub(super) fn new(who: Who, newcomer: Newcomer) -> Character {
+    /// What they own is for [`World::brings`].
+    pub(super) fn new(who: Who, newcomer: Newcomer) -> (Character, Money) {
         let Newcomer {
             about,
             traits,
@@ -194,7 +193,7 @@ impl Character {
         // Only a shape has it, and nobody comes as one: no file of monsters and no save can say so.
         let flags = traits.flags.without(MonsterFlags::POLYSELF);
         let traits = Traits { flags, ..traits };
-        Character {
+        let character = Character {
             who,
             about,
             traits,
@@ -203,9 +202,37 @@ impl Character {
             causes,
             energy,
             life,
-            money,
             heard_from: None,
             hunt: None,
+        };
+        (character, money)
+    }
+
+    /// Whoever was taken out of the world can come again, with this gold: what
+    /// [`Left`](super::Left) has of theirs.
+    pub fn with(self, money: Money) -> Newcomer {
+        let Character {
+            who: _,
+            about,
+            traits,
+            conditions,
+            feelings,
+            causes,
+            energy,
+            life,
+            heard_from: _,
+            // Whoever leaves the world is on nobody's trail.
+            hunt: _,
+        } = self;
+        Newcomer {
+            about,
+            traits,
+            conditions,
+            feelings,
+            causes,
+            energy,
+            life,
+            money,
         }
     }
 
@@ -320,10 +347,6 @@ impl Character {
         &self.life
     }
 
-    pub fn money(&self) -> &Money {
-        &self.money
-    }
-
     /// The name of the player who told them something last since they came, for `reply`.
     pub fn heard_from(&self) -> Option<&Text> {
         self.heard_from.as_ref()
@@ -386,35 +409,5 @@ impl Newcomer {
     /// As [`Character::own_flags`].
     pub fn own_flags(&self) -> Flags {
         self.causes.own_flags(self.traits.race)
-    }
-}
-
-/// Whoever was taken out of the world can come again, a player with a new [`Login`].
-impl From<Character> for Newcomer {
-    fn from(character: Character) -> Newcomer {
-        let Character {
-            who: _,
-            about,
-            traits,
-            conditions,
-            feelings,
-            causes,
-            energy,
-            life,
-            money,
-            heard_from: _,
-            // Whoever leaves the world is on nobody's trail.
-            hunt: _,
-        } = character;
-        Newcomer {
-            about,
-            traits,
-            conditions,
-            feelings,
-            causes,
-            energy,
-            life,
-            money,
-        }
     }
 }

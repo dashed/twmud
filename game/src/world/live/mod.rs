@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use super::code::ItemKind;
 use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
@@ -16,6 +17,7 @@ mod character;
 pub mod due;
 mod fights;
 mod item;
+pub mod money;
 mod perishing;
 mod places;
 pub mod trail;
@@ -25,6 +27,7 @@ use away::Away;
 use bodies::Bodies;
 use character::Who;
 use fights::Fights;
+use money::{Gold, Outside, Purse};
 use places::Places;
 
 pub use crate::slot::Slot;
@@ -33,11 +36,12 @@ pub use bodies::{Back, CannotChange, Moved, Reformed, STORE, Shaped, ToSave};
 pub use character::{
     About, AnotherName, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions,
     Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login,
-    Money, Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
+    Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
 };
-pub use character::{life, money, player};
+pub use character::{life, player};
 pub use fights::{CannotAim, Turn};
 pub use item::{Item, ItemTraits};
+pub use money::Money;
 pub use perishing::{Perishing, Wear};
 pub(crate) use places::Faded;
 pub use places::Things;
@@ -72,6 +76,7 @@ pub struct World {
     /// Which items count for the save of each player who has left.
     away: Away,
     fights: Fights,
+    gold: Gold,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -102,6 +107,10 @@ impl Count {
         i32::try_from(all).unwrap_or(i32::MAX)
     }
 }
+
+/// Where a pile that is not in the game has how much it is, in [`Item::values`]. In the game it has 0
+/// there, and [`World::gold_in`] says it.
+pub(crate) const COINS: usize = 0;
 
 /// Why something with a number was not found. The number itself may be any: whether what a player
 /// typed is a number at all is decided before.
@@ -175,6 +184,7 @@ impl World {
             bodies: Bodies::default(),
             away: Away::default(),
             fights: Fights::default(),
+            gold: Gold::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -278,8 +288,8 @@ impl World {
             .get_or_insert_with(|| Rolled::new(template, random));
         let (monster, newcomer) = making::monster(template, rolled, now, random);
         count.in_game += 1;
-        let monster = Character::new(Who::Monster(monster), newcomer);
-        Ok(enter(&mut self.characters, monster))
+        let who = Who::Monster(monster);
+        Ok(self.enter_character(who, newcomer, Outside::New))
     }
 
     /// The body of a player, who has shown in [`crate::session`] that it is theirs, or whom a god
@@ -292,12 +302,19 @@ impl World {
     ) -> CharacterId {
         self.save_counts_no_more(login.name().as_bytes());
         let who = Who::Player(login, Box::new(player));
-        enter(&mut self.characters, Character::new(who, newcomer))
+        self.enter_character(who, newcomer, Outside::Save)
+    }
+
+    fn enter_character(&mut self, who: Who, new: Newcomer, from: Outside) -> CharacterId {
+        let (character, money) = Character::new(who, new);
+        let id = enter(&mut self.characters, character);
+        self.brings(id, money, from);
+        id
     }
 
     /// Takes somebody out of the world: who left, or a monster that is cleaned away. What they had
-    /// goes where `things` says. Nothing else has to be told. The dead leave with [`World::bury`],
-    /// once, whoever else wants them away.
+    /// goes where `things` says, and their gold is in [`Left`]. Nothing else has to be told. The
+    /// dead leave with [`World::bury`], once, whoever else wants them away.
     ///
     /// A player leaves with both bodies, whichever of them is named, and it is the own one that comes
     /// out. A monster that a god has borrowed leaves by itself: the god is back in their own body.
@@ -348,13 +365,18 @@ impl World {
 
     fn end_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         let character = self.characters.remove(id)?;
-        if let Kind::Monster(number) = character.kind()
-            && let Some(count) = self.monsters.count_mut(number)
-        {
-            count.in_game -= 1;
-        }
+        let to = match character.kind() {
+            Kind::Player => Outside::Save,
+            Kind::Monster(number) => {
+                if let Some(count) = self.monsters.count_mut(number) {
+                    count.in_game -= 1;
+                }
+                Outside::New
+            }
+        };
         self.leaves_the_minds(id, &character);
-        Some((character, self.forget_character(id)))
+        let money = self.takes_along(id, to);
+        Some((character, self.forget_character(id, money)))
     }
 
     /// The newest monster of a kind: `get_char_num` in find.c.
@@ -413,7 +435,24 @@ impl World {
         if let Some(count) = self.items.count_mut(item.number()) {
             count.in_game += 1;
         }
-        enter(&mut self.things, item)
+        let coins = (item.kind.known() == Some(ItemKind::Money)).then(|| {
+            let coins = std::mem::take(&mut item.values[COINS]);
+            coins.max(0).unsigned_abs()
+        });
+        let id = enter(&mut self.things, item);
+        if let Some(coins) = coins {
+            self.heaps(id, coins, Outside::Item);
+        }
+        id
+    }
+
+    /// What a save has to have of an item, with the coins if it is a pile of them. It stays.
+    pub fn item_as_saved(&self, id: ItemId) -> Option<Item> {
+        let mut item = self.item(id)?.clone();
+        if let Some(coins) = self.gold_in(Purse::Pile(id)) {
+            item.values[COINS] = coins as i32;
+        }
+        Some(item)
     }
 
     /// Takes an item out of the world, and with it all that is in it. They count no more. What
@@ -422,7 +461,10 @@ impl World {
         self.item(id)?;
         let mut all = self.forget_item(id).into_iter();
         let mut end = |id| {
-            let item = self.things.remove(id)?;
+            let mut item = self.things.remove(id)?;
+            if let Some(coins) = self.melts(id, Outside::Item) {
+                item.values[COINS] = coins.cast_signed();
+            }
             if let Some(count) = self.items.count_mut(item.number()) {
                 count.in_game -= 1;
             }
@@ -523,6 +565,7 @@ impl World {
         wrong.extend(self.check_places());
         wrong.extend(self.check_bodies());
         wrong.extend(self.check_fights());
+        wrong.extend(self.check_gold());
         wrong
     }
 }

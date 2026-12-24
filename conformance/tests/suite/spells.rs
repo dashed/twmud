@@ -331,6 +331,11 @@ fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
                     ]);
                 }
             }
+            // No pile in the game has less than no coins.
+            let kind = Kinds::Some.known().items.find(number);
+            if kind.is_some_and(|kind| kind.kind.known() == Some(ItemKind::Money)) {
+                one.values[0] = one.values[0].max(0);
+            }
             for effect in &mut one.effects {
                 if rarely(g, 3) && !matches!(at, At::Worn(..)) {
                     effect.on = g.int(0..60);

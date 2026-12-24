@@ -318,7 +318,7 @@ impl Server for Rust {
             let _ = self.world.extract_character(body, Things::Go);
         } else if let Some(death) = self.world.kill(body) {
             let corpse = Item::new(ItemNumber::NONE);
-            let _ = self.world.bury(death.unrewarded(), corpse);
+            let _ = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
         }
     }
 

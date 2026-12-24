@@ -2,11 +2,14 @@
 //! only one that draws numbers for it.
 
 use super::code::ItemKind;
+use super::flags::WearFlags;
+use super::live::money::Coins;
 use super::live::{
     About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Monster, Newcomer,
     OwnFlags, Traits,
 };
-use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
+use super::number::ItemNumber;
+use super::template::{Extra, HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::Effects;
@@ -211,6 +214,54 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
         *slot = *effect;
     }
     Item::by(template.number, about)
+}
+
+/// A pile of so many coins, of no kind: `create_money` in db.object.c. Whoever looks at it reads
+/// about how many they are, and for some amounts chance has a say in that.
+///
+/// The coins themselves are not in it: see [`World::new_pile`](super::live::World::new_pile).
+pub fn coins(amount: Coins, random: &mut impl Random) -> Item {
+    let amount = amount.get();
+    let (keywords, short, long, looks) = match amount {
+        1 => (
+            "coin gold",
+            "a gold coin",
+            "One miserable gold coin.",
+            "One miserable gold coin.".to_owned(),
+        ),
+        _ => (
+            "coins gold",
+            "gold coins",
+            "A pile of gold coins.",
+            looks_like(amount, random),
+        ),
+    };
+    let mut pile = Item::new(ItemNumber::NONE);
+    pile.name = keywords.into();
+    pile.short_description = short.into();
+    pile.description = long.into();
+    pile.extras = vec![Extra {
+        keywords: keywords.into(),
+        description: looks.as_str().into(),
+    }];
+    pile.kind = ItemKind::Money.into();
+    pile.wear = WearFlags::TAKE;
+    pile.cost = amount.cast_signed();
+    pile
+}
+
+fn looks_like(amount: u32, random: &mut impl Random) -> String {
+    match amount {
+        ..10 => format!("There is {amount} coins."),
+        10..100 => format!("There is about {} coins", amount / 10 * 10),
+        100..1000 => format!("It looks like something round {} coins", amount / 100 * 100),
+        1000..100_000 => {
+            let thousands = (amount / 1000) as i32;
+            let guess = 1000 * (thousands + random.number(0, thousands));
+            format!("You guess there is {guess} coins")
+        }
+        _ => "There is A LOT of coins".to_owned(),
+    }
 }
 
 /// An item as a reset or a shop gets it: `clone_object` in db.object.c. It differs a little from

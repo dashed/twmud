@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use conformance::session::login;
 use ephyra::Source;
 use game::random::Random;
+use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{
     Arena, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove, CharacterId, Full,
@@ -237,23 +238,29 @@ fn whoever_dies_in_no_room_leaves_no_corpse() {
         if leaves {
             world.leave(wolf);
         }
+        let found = Purse::Outside(Outside::New);
+        world.pay(found, Purse::Hand(wolf), 7).unwrap();
+        let gold = world.money(wolf).unwrap();
         let death = world.kill(wolf).expect("they live");
         // Nobody else takes them away in the meantime, nor what they have.
         let gone = world.extract_character(wolf, Things::To(Place::Room(town)));
         assert_eq!(gone.err(), Some(CannotLeave::Dead));
         assert_eq!(world.belongings(wolf), [bag]);
 
-        let buried = world
-            .bury(death.unrewarded(), Item::new(ItemNumber::NONE))
-            .unwrap();
+        let corpse = Item::new(ItemNumber::NONE);
+        let buried = world.bury(death.unrewarded(), corpse, &mut Lowest).unwrap();
         assert!(world.character(wolf).is_none());
         if enters && !leaves {
             let corpse = buried.corpse.expect("a corpse in the room");
             assert_eq!(world.place(corpse), Some(Place::Room(town)));
             assert_eq!(world.place(bag), Some(Place::Inside(corpse)));
             assert_eq!(world.place(sword), Some(Place::Inside(bag)));
+            let inside = world.items_in(Place::Inside(corpse));
+            let piles = inside.filter_map(|item| world.gold_in(Purse::Pile(item)));
+            assert_eq!(piles.collect::<Vec<_>>(), [i64::from(gold.in_hand())]);
+            assert_eq!(buried.money.in_hand(), 0);
         } else {
-            assert_eq!(buried.corpse, None);
+            assert_eq!((buried.corpse, buried.money), (None, gold));
             assert_eq!((world.item(bag), world.item(sword)), (None, None));
             assert_eq!(world.item_count(SWORD).unwrap().all(), 0);
         }
@@ -454,9 +461,10 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                         characters.push(world.new_monster(kind, NOW, &mut Lowest).unwrap());
                     }
                     2 => {
-                        let one = world.characters().next().map(|(_, one)| one.clone());
-                        characters.extend(one.map(|one| {
-                            world.enter_player(login("Zorbane"), one.into(), Player::default())
+                        let newest = world.characters().next().map(|(id, one)| (id, one.clone()));
+                        characters.extend(newest.map(|(id, body)| {
+                            let player = body.with(world.money(id).unwrap());
+                            world.enter_player(login("Zorbane"), player, Player::default())
                         }));
                     }
                     3 => {

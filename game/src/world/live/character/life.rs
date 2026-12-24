@@ -8,14 +8,21 @@
 //! all this comes twice, and none without somebody who died.
 //!
 //! ```
+//! use game::random::Random;
 //! use game::world::live::{CharacterId, Item, World};
 //!
 //! /// Whoever this kills lies there no more, all that they had is in the corpse, and the killer has
 //! /// learned from it.
-//! fn strike(world: &mut World, killer: CharacterId, who: CharacterId, corpse: Item) {
+//! fn strike(
+//!     world: &mut World,
+//!     killer: CharacterId,
+//!     who: CharacterId,
+//!     corpse: Item,
+//!     random: &mut impl Random,
+//! ) {
 //!     if let Some(death) = world.hurt(who, 10) {
 //!         let (death, _rewards) = world.reward(death, killer);
-//!         let buried = world.bury(death, corpse).expect("they were there just now");
+//!         let buried = world.bury(death, corpse, random).expect("they were there just now");
 //!         assert!(buried.corpse.is_none_or(|corpse| world.item(corpse).is_some()));
 //!     }
 //! }
@@ -63,9 +70,11 @@ use rules::position::Position;
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
-use super::super::{Back, Item, ItemId, Place, Things};
+use super::super::money::{Coins, Purse};
+use super::super::{Back, Item, ItemId, Money, Place, Things};
 use super::{Character, CharacterId, Player, World};
 use crate::class::Levels;
+use crate::random::Random;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life {
@@ -98,14 +107,15 @@ pub struct Settled {
 #[must_use = "somebody has to see to each of these"]
 #[derive(Debug)]
 pub struct Buried {
-    /// They have paid with experience. Their gold is still with them. Whoever dies in a shape does it in
-    /// their own body.
+    /// They have paid with experience. Whoever dies in a shape does it in their own body.
     pub character: Character,
     /// What they came back from, before they died: a shape, or if this is a monster, the god who had
     /// borrowed it.
     pub back: Option<Back>,
+    /// What they had in the bank, and nothing in hand if there is a corpse.
+    pub money: Money,
     /// It is in the room in which they died; none if that was in no room. What they carried is in
-    /// it, and what they wore, the last slot and the last thing first.
+    /// it, and what they wore, the last slot and the last thing first. Their gold comes last.
     pub corpse: Option<ItemId>,
     /// As in [`Left`](super::super::Left).
     pub followers: Vec<CharacterId>,
@@ -314,7 +324,12 @@ impl World {
     /// The dead leave the game, with one hit point for the next time, and all that they had is in
     /// their corpse, which lies where they died. Whoever died in no room leaves no corpse, and what
     /// they had goes with them. None if they died in another world than this.
-    pub fn bury(&mut self, death: Settled, corpse: Item) -> Option<Buried> {
+    pub fn bury(
+        &mut self,
+        death: Settled,
+        corpse: Item,
+        random: &mut impl Random,
+    ) -> Option<Buried> {
         let died = death.who;
         self.character(died)?;
         // Whoever comes back out of a shape is not dead in their own body.
@@ -327,6 +342,12 @@ impl World {
             Some(corpse) => Things::To(Place::Inside(corpse)),
             None => Things::Go,
         };
+        let in_hand = Purse::Hand(who);
+        let coins = self.gold_in(in_hand).unwrap_or_default() as u32;
+        if let (Things::To(corpse), Some(coins)) = (things, Coins::new(coins)) {
+            let pile = self.new_pile(in_hand, coins, corpse, random);
+            debug_assert!(pile.is_ok(), "it is all that they had");
+        }
         if let Some(who) = self.characters.get_mut(who)
             && who.is_player()
         {
@@ -338,6 +359,7 @@ impl World {
         Some(Buried {
             character,
             back,
+            money: left.money,
             corpse,
             followers: left.followers,
             rider: left.rider,

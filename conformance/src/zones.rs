@@ -525,7 +525,7 @@ impl Game {
             .and_then(|leader| self.monster(leader));
         lines.push(format!(
             "monster {kind}|{}|{}|{}|{}|{}|{}|{}|{}|",
-            one.money().in_hand(),
+            self.world.money(who).unwrap().in_hand(),
             one.life().experience(),
             one.traits().beat,
             one.traits().flags.0,
@@ -545,7 +545,7 @@ impl Game {
         for id in self.world.items_in(place) {
             lines.push(format!(
                 "{place_name} {}",
-                item(self.world.item(id).unwrap())
+                item(&self.world.item_as_saved(id).unwrap())
             ));
             let before = lines.len();
             self.print_items("in it", Place::Inside(id), lines);

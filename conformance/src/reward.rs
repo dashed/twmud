@@ -272,7 +272,7 @@ pub fn life_in_rust(levels: Levels, before: i64, by: i32) -> (Learned, i64, i64)
     let left = world.character(one).unwrap().life().experience();
     let other = player(&mut world, before, levels);
     let death = world.kill(other).expect("they lived").unrewarded();
-    let buried = world.bury(death, Item::new(ItemNumber::NONE));
+    let buried = world.bury(death, Item::new(ItemNumber::NONE), &mut Lowest);
     let dead = buried.expect("they were there").character;
     (learned, left, dead.life().experience())
 }

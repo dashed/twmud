@@ -343,7 +343,9 @@ impl Rust {
                 match self.deaths.iter().position(|death| death.who() == who) {
                     Some(place) => {
                         let death = self.deaths.remove(place);
-                        world.bury(death, Item::new(ItemNumber::NONE)).is_some()
+                        world
+                            .bury(death, Item::new(ItemNumber::NONE), &mut Lowest)
+                            .is_some()
                     }
                     None => world.extract_character(who, Things::Go).is_ok(),
                 }

@@ -44,10 +44,10 @@
 //! nor put a save together out of what one body has and another one is.
 //!
 //! ```compile_fail,E0639
-//! use game::world::live::{Character, CharacterId, Login, Player, ToSave};
+//! use game::world::live::{Character, CharacterId, Login, Money, Player, ToSave};
 //! fn to_save<'a>(login: &'a Login, player: &'a Player, own: &'a Character) -> ToSave<'a> {
 //!     let has: CharacterId = todo!();
-//!     ToSave { login, player, own, has, acting: own, hit_points: 1 }
+//!     ToSave { login, player, own, has, acting: own, hit_points: 1, money: Money::default() }
 //! }
 //! ```
 
@@ -59,7 +59,7 @@ use crate::world::number::RoomNumber;
 
 use super::places::Entered;
 use super::within::Within;
-use super::{Character, CharacterId, Kind, Left, Login, Place, Player, World};
+use super::{Character, CharacterId, Kind, Left, Login, Money, Place, Player, World};
 
 /// Where the own body of a player waits while they have another shape.
 pub const STORE: RoomNumber = RoomNumber(3);
@@ -159,12 +159,14 @@ pub struct ToSave<'a> {
     pub player: &'a Player,
     /// The own body, with all that no shape changes.
     pub own: &'a Character,
-    /// The body that has what is theirs: the things, the gold, the effects, and what is left of their
-    /// strength. It is the own one, or the shape.
+    /// The body that has what is theirs: the things, the gold in hand, the effects, and what is left of
+    /// their strength. It is the own one, or the shape.
     pub has: CharacterId,
     pub acting: &'a Character,
     /// What they would have in their own body.
     pub hit_points: i32,
+    /// What the body in [`has`](ToSave::has) has in hand, and the own one in the bank.
+    pub money: Money,
 }
 
 /// What becomes of somebody who goes from one body into another.
@@ -268,6 +270,7 @@ impl World {
             has,
             acting,
             hit_points,
+            money: self.money_of_both(has, id)?,
         })
     }
 

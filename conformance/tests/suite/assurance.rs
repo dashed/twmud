@@ -189,12 +189,12 @@ fn a_claim_too_many_is_noticed() {
         assert_eq!(text.matches(from).count(), 1, "{from}");
         problems(&text.replacen(from, to, 1), &evidence, &["an old one"])
     };
-    let copies = "| `copies` | L3 part | - | L5 | 3 |";
+    let client = "| `client` | L3 part | - | L5 | 4 |";
     for (from, to, expected) in [
         (
-            copies,
-            "| `copies` | L3 part | L4 | L5 | 3 |",
-            "A5: nothing shows what does not compile",
+            client,
+            "| `copies` | L3 part | L4 | L5 | 4 |",
+            "A10: nothing shows what does not compile",
         ),
         // There are proofs under this name, but none about who dies.
         (
@@ -228,19 +228,19 @@ fn a_claim_too_many_is_noticed() {
             "B4: nothing is ok",
         ),
         (
-            copies,
-            "| `copies` | L5 | - | L5 | 3 |",
-            "A5: nothing proves C++ code",
+            client,
+            "| `copies` | L5 | - | L5 | 4 |",
+            "A10: nothing proves C++ code",
         ),
         (
-            copies,
-            "| `nothing` | L3 part | - | L5 | 3 |",
-            "A5: its capability has no evidence",
+            client,
+            "| `nothing` | L3 part | - | L5 | 4 |",
+            "A10: its capability has no evidence",
         ),
         (
-            copies,
-            "| `copies` | L3 part | L3 | L5 | done |",
-            "A5: is done when its goal is reached, and not before",
+            client,
+            "| `client` | L3 part | L3 | L5 | done |",
+            "A10: is done when its goal is reached, and not before",
         ),
         ("### A3 ", "### ", "A3: has no text"),
         ("| A4 | A handle", "| A3 | A handle", "A3: is there twice"),

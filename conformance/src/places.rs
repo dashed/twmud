@@ -13,6 +13,7 @@ use game::effects::lasting::{self, Lasts};
 use game::random::Random;
 use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, RoomFlags};
+use game::world::live::money::{CannotHeap, CannotPay, Coins, Money, Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
 use game::world::live::{CharacterId, ItemId, RoomId, Things, Unbound};
@@ -70,6 +71,18 @@ pub enum Step {
     Stop(usize),
     Mount(usize, usize),
     Dismount(usize),
+    /// Somebody gets so much gold from a program, or loses it.
+    Gold(usize, i32),
+    /// The first gives so many coins to the second, who may be the same.
+    Gives(usize, usize, u32),
+    /// The pile is the next item.
+    Drops(usize, u32),
+    /// A pile that lies in the same room.
+    Gets(usize, usize),
+    /// A player puts so much into the bank, or takes it out if it is below 0.
+    Banks(usize, i32),
+    /// Somebody splits so many coins with their group.
+    Splits(usize, u32),
 }
 
 /// An item to make.
@@ -125,6 +138,12 @@ impl fmt::Display for Step {
             Step::Stop(who) => write!(f, "stop {who}"),
             Step::Mount(who, mount) => write!(f, "mount {who} {mount}"),
             Step::Dismount(who) => write!(f, "dismount {who}"),
+            Step::Gold(who, by) => write!(f, "gold {who} {by}"),
+            Step::Gives(who, whom, coins) => write!(f, "gives {who} {whom} {coins}"),
+            Step::Drops(who, coins) => write!(f, "drops {who} {coins}"),
+            Step::Gets(who, pile) => write!(f, "gets {who} {pile}"),
+            Step::Banks(who, by) => write!(f, "banks {who} {by}"),
+            Step::Splits(who, coins) => write!(f, "splits {who} {coins}"),
         }
     }
 }
@@ -166,6 +185,9 @@ pub struct CharacterSeen {
     pub armor: i64,
     pub hitroll: i64,
     pub position: i64,
+    /// Gold.
+    pub in_hand: i64,
+    pub in_bank: i64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -179,6 +201,8 @@ pub struct ItemSeen {
     pub weight: i64,
     /// The first place in the list that is free is 0.
     pub effects: Vec<(i64, i64)>,
+    /// How much gold it is, if it is gold.
+    pub coins: Option<i64>,
 }
 
 impl Seen {
@@ -224,6 +248,8 @@ impl CharacterSeen {
             armor: number("armor"),
             hitroll: number("hitroll"),
             position: number("position"),
+            in_hand: number("in_hand"),
+            in_bank: number("in_bank"),
         }
     }
 }
@@ -253,6 +279,7 @@ impl ItemSeen {
             own_weight: item["own_weight"].as_i64().unwrap(),
             weight: item["weight"].as_i64().unwrap(),
             effects: without_the_last_empty(pairs(&item["effects"])),
+            coins: item["coins"].as_i64().filter(|coins| *coins != -1),
         }
     }
 }
@@ -398,6 +425,15 @@ pub fn makes_sense(seen: &Seen, step: &Step) -> bool {
             let free = seen.characters[&who].mount.is_none();
             free && seen.characters[&mount].rider.is_none() && !up.any(|w| w == who)
         }
+        // Whoever has less than what a program takes loses all in the C++ server.
+        Step::Gold(who, by) => seen.characters[&who].in_hand + i64::from(by) >= 0,
+        Step::Gives(who, _, coins) | Step::Drops(who, coins) | Step::Splits(who, coins) => {
+            seen.characters[&who].in_hand >= coins.into()
+        }
+        Step::Banks(who, by) => {
+            let is = &seen.characters[&who];
+            is.in_hand >= by.into() && is.in_bank + i64::from(by) >= 0
+        }
         _ => true,
     }
 }
@@ -408,6 +444,7 @@ pub enum Refused {
     Put(CannotPut),
     Follow(CannotFollow),
     Mount(CannotMount),
+    Pay(CannotPay),
 }
 
 pub const MONSTER: MonsterNumber = MonsterNumber(1);
@@ -532,10 +569,14 @@ impl Ours {
                 if !monster {
                     let things = Things::Go;
                     let (body, _) = self.world.extract_character(new, things).unwrap();
+                    let body = body.with(Money::default());
                     new = self
                         .world
-                        .enter_player(login("Zorbane"), body.into(), Player::default());
+                        .enter_player(login("Zorbane"), body, Player::default());
                 }
+                // The kind of monster has some gold.
+                let has = self.world.money(new).unwrap().in_hand();
+                self.pay(Purse::Hand(new), Purse::Outside(Outside::New), has)?;
                 set_flags(&mut self.world, new, AffectFlags::default());
                 if let Some(room) = room {
                     let _ = self.world.enter(new, self.rooms[room].0).unwrap();
@@ -550,9 +591,7 @@ impl Ours {
                 new.values[2] = i32::try_from(item.burns).unwrap();
                 give(&mut new, &item.effects);
                 let new = (self.world).add_item(new, self.place(place));
-                let new = new.map_err(Refused::Put)?;
-                self.items.insert(self.came.1, new);
-                self.came.1 += 1;
+                self.item_came(new.map_err(Refused::Put)?);
             }
             Step::Flags(one, flags) => {
                 let flags = AffectFlags(flags.cast_unsigned());
@@ -601,15 +640,19 @@ impl Ours {
                 }
             }
             Step::Dies(one) => {
-                let around = self.world.room_of(who(one)).expect("a room to die in");
+                let id = self.characters.remove(&one).unwrap();
+                let death = self.world.kill(id).expect("they lived").unrewarded();
                 let mut corpse = live::Item::new(ItemNumber::NONE);
                 corpse.kind = ItemKind::Container.into();
-                let around = live::Place::Room(around);
-                let corpse = self.world.add_item(corpse, around);
-                let corpse = corpse.map_err(Refused::Put)?;
-                self.items.insert(self.came.1, corpse);
-                self.came.1 += 1;
-                self.gone(one, Things::To(live::Place::Inside(corpse)));
+                let buried = self.world.bury(death, corpse, &mut Lowest);
+                let buried = buried.expect("they were there");
+                let corpse = buried.corpse.expect("a room to die in");
+                self.nobody_is_with_them(&buried.followers, buried.rider);
+                self.item_came(corpse);
+                let inside = live::Place::Inside(corpse);
+                let is_new = |item: &ItemId| !self.items.values().any(|known| known == item);
+                let coins = self.world.items_in(inside).find(is_new);
+                coins.into_iter().for_each(|coins| self.item_came(coins));
             }
             Step::Gone(one) => {
                 self.gone(one, Things::Go);
@@ -630,18 +673,79 @@ impl Ours {
             Step::Dismount(one) => {
                 self.world.dismount(who(one), Position::Standing);
             }
+            Step::Gold(one, by) => {
+                let (hand, outside) = (Purse::Hand(who(one)), Purse::Outside(Outside::New));
+                let (from, to) = if by < 0 {
+                    (hand, outside)
+                } else {
+                    (outside, hand)
+                };
+                self.pay(from, to, by.unsigned_abs())?;
+            }
+            Step::Gives(one, other, coins) => {
+                self.pay(Purse::Hand(who(one)), Purse::Hand(who(other)), coins)?;
+            }
+            Step::Drops(one, coins) => {
+                let floor = self.world.room_of(who(one)).expect("a room to drop it in");
+                let coins = Coins::new(coins).expect("something to drop");
+                let from = Purse::Hand(who(one));
+                let floor = live::Place::Room(floor);
+                let pile = self.world.new_pile(from, coins, floor, &mut Lowest);
+                self.item_came(pile.map_err(|cannot| match cannot {
+                    CannotHeap::Pay(cannot) => Refused::Pay(cannot),
+                    CannotHeap::Put(cannot) => Refused::Put(cannot),
+                })?);
+            }
+            Step::Gets(one, pile) => {
+                let pile = self.items[&pile];
+                let gathered = self.world.gather(pile, who(one));
+                gathered.map_err(Refused::Pay)?;
+                self.items.retain(|_, item| *item != pile);
+            }
+            Step::Banks(one, by) => {
+                let (hand, bank) = (Purse::Hand(who(one)), Purse::Bank(who(one)));
+                let (from, to) = if by < 0 { (bank, hand) } else { (hand, bank) };
+                self.pay(from, to, by.unsigned_abs())?;
+            }
+            Step::Splits(one, coins) => {
+                let (world, one) = (&self.world, who(one));
+                let leader = world.leader(one).unwrap_or(one);
+                let around = |other: &CharacterId| {
+                    let flags = world.flags_of(*other).unwrap().affected;
+                    *other != one
+                        && flags.has(AffectFlags::GROUP)
+                        && world.room_of(*other) == world.room_of(one)
+                };
+                let group = std::iter::once(leader).chain(world.followers(leader));
+                let others: Vec<_> = group.filter(around).collect();
+                let split = self.world.split(one, &others, coins);
+                split.map_err(Refused::Pay)?;
+            }
         }
         Ok(())
     }
 
-    /// Somebody is gone, and nobody follows or rides them any more.
+    fn pay(&mut self, from: Purse, to: Purse, coins: u32) -> Result<(), Refused> {
+        self.world.pay(from, to, coins).map_err(Refused::Pay)
+    }
+
+    fn item_came(&mut self, item: ItemId) {
+        self.items.insert(self.came.1, item);
+        self.came.1 += 1;
+    }
+
     fn gone(&mut self, one: usize, things: Things) {
         let who = self.characters.remove(&one).unwrap();
         let (_, left) = self.world.extract_character(who, things).unwrap();
-        for follower in left.followers {
-            assert_eq!(self.world.leader(follower), None);
+        self.nobody_is_with_them(&left.followers, left.rider);
+    }
+
+    /// Somebody has gone, and those who followed or rode them do so no more.
+    fn nobody_is_with_them(&self, followers: &[CharacterId], rider: Option<CharacterId>) {
+        for follower in followers {
+            assert_eq!(self.world.leader(*follower), None);
         }
-        assert_eq!(left.rider.and_then(|rider| self.world.mount(rider)), None);
+        assert_eq!(rider.and_then(|rider| self.world.mount(rider)), None);
     }
 
     /// The item is gone, and all that is in it.
@@ -697,6 +801,8 @@ impl Ours {
                 rider: world.rider(id).map(who),
                 flags: flags.0.cast_signed(),
                 position: position.number().into(),
+                in_hand: world.gold_in(Purse::Hand(id)).unwrap(),
+                in_bank: world.gold_in(Purse::Bank(id)).unwrap(),
                 ..CharacterSeen::default()
             };
             (name, seen)
@@ -715,6 +821,7 @@ impl Ours {
                 own_weight: world.item(id).unwrap().weight.into(),
                 weight: world.weight(id).into(),
                 effects: effects_of(&world.item(id).unwrap().effects),
+                coins: world.gold_in(Purse::Pile(id)),
             };
             (name, seen)
         });

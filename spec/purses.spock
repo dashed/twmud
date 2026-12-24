@@ -1,0 +1,170 @@
+// What players do with gold, each made of the steps of gold.spock: they give, go to the bank, drop coins
+// and take them, and split with their group. Both servers are driven with these histories.
+use gold {
+    type Purse = Purse;
+    const MISTAKE = gold::NoMistake;
+    const MOST = MOST;
+    const AMOUNTS = AMOUNTS;
+}
+
+type Purse;
+
+const MOST: Int;
+const AMOUNTS: Set<Int>;
+// Who has the first in hand has the second in the bank.
+const BANK_OF: Map<Purse, Purse>;
+const PILES: Set<Purse>;
+
+struct Game {
+    gold: gold::Gold,
+}
+
+fn hands() -> Set<Purse> {
+    BANK_OF.keys()
+}
+
+impl Game {
+    // Everybody is in the game, and nothing lies on the floor.
+    action init() -> Game {
+        let gold = gold::Gold::init();
+        Game {
+            gold:
+                gold::Gold {
+                    ..gold,
+                    is_open: hands() | {BANK_OF[p] for p in hands()},
+                },
+        }
+    }
+
+    // Whoever has nothing to give reads that, and nothing else happens.
+    action give(self, p: Purse, q: Purse, amount: Int) -> Game {
+        require {p, q} <= hands();
+        let gold = self.gold.pay(p, q, amount);
+        Game { gold: gold }
+    }
+
+    action deposit(self, p: Purse, amount: Int) -> Game {
+        require p in hands();
+        let gold = self.gold.pay(p, BANK_OF[p], amount);
+        Game { gold: gold }
+    }
+
+    action withdraw(self, p: Purse, amount: Int) -> Game {
+        require p in hands();
+        let gold = self.gold.pay(BANK_OF[p], p, amount);
+        Game { gold: gold }
+    }
+
+    // The program of a monster gives gold that was not there. Gold is gone for good when somebody
+    // drops it and a god purges the room.
+    action find(self, p: Purse, amount: Int) -> Game {
+        require p in hands();
+        let gold = self.gold.make(p, amount);
+        Game { gold: gold }
+    }
+
+    action lose(self, p: Purse, amount: Int) -> Game {
+        require p in hands();
+        let gold = self.gold.destroy(p, amount);
+        Game { gold: gold }
+    }
+
+    // A new pile lies there, with what somebody dropped.
+    action drop(self, p: Purse, pile: Purse, amount: Int) -> Game {
+        require p in hands() && pile in PILES;
+        let lies = self.gold.open(pile);
+        let gold = lies.pay(p, pile, amount);
+        Game { gold: gold }
+    }
+
+    // Whoever takes a pile has what was in it, and it is gone.
+    action gather(self, p: Purse, pile: Purse) -> Game {
+        require p in hands() && pile in PILES;
+        let taken = self.gold.pay(pile, p, self.gold.has[pile]);
+        let gold = taken.close(pile);
+        Game { gold: gold }
+    }
+
+    action split(self, p: Purse, amount: Int) -> Game {
+        require p in hands();
+        let gold = self.gold.split(p, hands(), amount);
+        Game { gold: gold }
+    }
+
+    action next(self) -> Game {
+        any p: Purse,
+        amount in AMOUNTS {
+            self.deposit(p, amount),
+            self.withdraw(p, amount),
+            self.find(p, amount),
+            self.lose(p, amount),
+            self.split(p, amount),
+            any q: Purse { self.give(p, q, amount), self.drop(p, q, amount), self.gather(p, q), },
+        }
+    }
+
+    fn holds(self) -> Bool {
+        self.gold.nobody_owes()
+        && self.gold.nobody_has_too_much()
+        && self.gold.who_is_gone_has_nothing()
+        && self.gold.all_gold_is_in_the_ledger()
+    }
+}
+
+model purses {
+    type Purse = {ann, ben, bank_of_ann, bank_of_ben, pile, heap};
+    const MOST = 3;
+    const AMOUNTS = {1, 2};
+    const BANK_OF = {ann -> bank_of_ann, ben -> bank_of_ben};
+    const PILES = {pile, heap};
+    init = Game::init;
+    next = Game::next;
+    invariants = [Game::holds];
+    constraints = [Game::little_was_made];
+    deadlock = false;
+}
+
+impl Game {
+    fn little_was_made(self) -> Bool {
+        self.gold.little_was_made()
+    }
+}
+
+// ---- The real servers ----
+
+// With amounts that do and do not divide among two, and room for all of it.
+model played {
+    ..purses;
+    const MOST = 1000000;
+    const AMOUNTS = {1, 2, 5};
+    constraints = [Game::some_was_made];
+}
+
+impl Game {
+    fn some_was_made(self) -> Bool {
+        self.gold.made <= 8 && self.gold.destroyed <= 2
+    }
+}
+
+test gold_cpp {
+    model = played;
+    mode = drive;
+    runtime = exec;
+    entry = "gold-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test gold_rust {
+    ..gold_cpp;
+    args = ["--rust"];
+}
+
+// The Rust one, in which what does not divide is gone, as in the original.
+test gold_loses_the_rest {
+    ..gold_cpp;
+    args = ["--loses-the-rest"];
+    expect = diverges;
+}

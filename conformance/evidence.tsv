@@ -1035,6 +1035,8 @@ gold	model	spec/gold.spock	bug_reads_both_first	invariant(Gold::all_gold_is_in_t
 gold	model	spec/gold.spock	bug_makes_in_silence	invariant(Gold::all_gold_is_in_the_ledger)	any
 gold	model	spec/gold.spock	bug_goes_with_the_gold	invariant(Gold::all_gold_is_in_the_ledger)	any
 gold	model	spec/gold.spock	original_the_rest_is_lost	invariant(Gold::all_gold_is_in_the_ledger)	any
+gold	model	spec/purses.spock	purses	ok	any
+gold	model	spec/purses.spock	played	ok	any
 gold	live	suite	gold::a_gift_of_nothing_ends_no_server	ok	any
 ends	live	suite	ends::nobody_takes_off_what_is_at_no_place	ok	any
 ends	live	suite	ends::the_number_behind_the_last_guild_is_none	ok	any
@@ -1042,6 +1044,13 @@ ends	live	suite	ends::nobody_deletes_a_guild_far_away	ok	any
 ends	live	suite	ends::nobody_asks_what_a_guild_far_away_has	ok	any
 gold	live	suite	gold::what_does_not_divide_stays_with_whoever_splits	ok	any
 gold	live	suite	gold::coins_can_be_dropped	ok	any
+gold	live	suite	gold::a_refusal_changes_nothing	ok	any
+gold	live	suite	gold::gold_comes_and_goes_for_a_reason	ok	any
+gold	live	suite	gold::gold_in_hand_goes_along_into_a_shape	ok	any
+gold	live	suite	gold::whoever_makes_gold_is_on_the_list	ok	any
+gold	live	suite	players::a_pile_that_owes_is_told	ok	any
+gold	trace	suite	gold::both_do_what_the_spec_says	ok	any
+gold	refused	doc-tests of game	world::live::money - compile fail #1	ok	any
 gold	refused	doc-tests of rules	gold::Gold - compile fail #1	ok	any
 gold	proof	lean	rules::gold::every_step_is_done	proved	any
 gold	proof	lean	rules::gold::a_payment_moves_or_nothing	proved	any

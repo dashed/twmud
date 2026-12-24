@@ -145,10 +145,10 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
         .collect();
     left.reverse();
     while let Some((holder, id)) = left.pop() {
-        let Some(item) = world.item(id).filter(|item| item.rent >= 0) else {
+        let Some(item) = world.item_as_saved(id).filter(|item| item.rent >= 0) else {
             continue;
         };
-        let (saved, more) = item::to_save(item);
+        let (saved, more) = item::to_save(&item);
         *lost += more;
         let index = items.add(holder, saved)?;
         let at = left.len();
@@ -218,8 +218,8 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
             movement: energy.movement(),
             more_movement: own.more_movement,
             armor: own.armor,
-            gold: acting.money().in_hand(),
-            bank: character.money().in_bank(),
+            gold: to_save.money.in_hand().cast_signed(),
+            bank: to_save.money.in_bank().cast_signed(),
             experience: life.experience() as u32,
             hit_bonus: own.hit_bonus,
             damage_bonus: own.damage_bonus,

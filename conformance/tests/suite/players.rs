@@ -20,6 +20,7 @@ use game::player::{Adjustment, Departed, Entered, enter, leave, save};
 use game::save::{FileName, Writable};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
+use game::world::live::money::Purse;
 use game::world::live::{AnotherName, CharacterId, World};
 use game::world::number::ItemNumber;
 use game::world::template;
@@ -30,6 +31,8 @@ use crate::world::live::Lowest;
 use crate::{cover, reaches, spock_test};
 
 mod hours;
+/// A pile of coins: `ITEM_MONEY` in structs.h.
+const MONEY: u8 = 20;
 
 /// Two logins, in both servers, from the same file: what is in the game after each login and after a
 /// save, in every field, and every byte that is written by the save and when they leave. As the bytes
@@ -57,7 +60,21 @@ impl Both {
     fn compare(&mut self, first: &[u8]) -> Option<Vec<Adjustment>> {
         let (file, _) = game::save::read(first).ok()?.accept_losses();
         let (mut file, _) = file.out_of(&FileName::of(NAME.as_bytes()).unwrap());
-        fs::write(self.files.save_path(NAME), first).unwrap();
+        // Whoever has less than nothing comes into the Rust server as if they had nothing.
+        let mut paid = Save::decode(&file.to_bytes().unwrap()).unwrap();
+        let piles = paid.objects.iter_mut().filter(|o| o.type_flag == MONEY);
+        let piles = piles.map(|pile| &mut pile.value[0]);
+        let mut owes = false;
+        for gold in piles.chain([&mut paid.points.gold, &mut paid.points.bank]) {
+            owes |= *gold < 0;
+            *gold = (*gold).max(0);
+        }
+        cover(owes, "in debt");
+        if owes {
+            fs::write(self.files.save_path(NAME), paid.encode()).unwrap();
+        } else {
+            fs::write(self.files.save_path(NAME), first).unwrap();
+        }
         let mut adjustments = None;
         for (cycle, time) in [LEFT.1, LEFT.1 + 1_000].into_iter().enumerate() {
             let entered = enter(&mut self.world, arrival(NAME.as_bytes()), file, &mut Lowest);
@@ -66,6 +83,7 @@ impl Both {
                 room,
                 adjustments: now,
             } = entered.expect("a save with their name");
+            assert!(cycle > 0 || now.contains(&Adjustment::Debt) == owes);
             adjustments.get_or_insert(now);
             let there = self.server.login(NAME).unwrap();
             self.is_same(there, (who, room), &format!("login {cycle}"));
@@ -126,7 +144,12 @@ impl Both {
 #[test]
 fn a_player_enters_and_leaves_as_in_the_cpp_server() {
     let mut both = Both::start();
-    let outcomes = ["refused", "changed at the login", "as in the save"];
+    let outcomes = [
+        "refused",
+        "changed at the login",
+        "as in the save",
+        "in debt",
+    ];
     reaches(&outcomes, 300, damaged(), |(save, change)| {
         let adjustments = both.compare(&damage(&named(save, NAME), change));
         cover(adjustments.is_none(), "refused");
@@ -597,6 +620,28 @@ fn a_save_gives_back_a_flag() {
     both.is_same(there, is, "after the save");
     both.is_written(&saved, "the save");
     assert_eq!(has(&both), FLAGS);
+    both.stop();
+}
+
+/// A pile in a save that has less than no coins has none in the game, and whoever brings it is told.
+#[test]
+fn a_pile_that_owes_is_told() {
+    let mut both = Both::start();
+    for (coins, there) in [(-5, 0), (5, 5)] {
+        let mut save = plain_character(NAME);
+        save.objects = vec![item(1, -1)];
+        save.objects[0].type_flag = MONEY;
+        save.objects[0].value[0] = coins;
+        let (file, _) = game::save::read(&save.encode()).unwrap().accept_losses();
+        let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+        let Entered {
+            who, adjustments, ..
+        } = entered.unwrap();
+        assert_eq!(adjustments.contains(&Adjustment::Debt), coins < 0);
+        let pile = both.world.belongings(who)[0];
+        assert_eq!(both.world.gold_in(Purse::Pile(pile)), Some(there));
+        let _ = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+    }
     both.stop();
 }
 

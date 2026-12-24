@@ -19,7 +19,7 @@ use game::telling::{Attention, Connections, Noticed};
 use game::world::code::Sex;
 use game::world::flags::{MonsterFlags, RoomFlags};
 use game::world::live::{
-    CharacterId, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Slot, Things, World,
+    CharacterId, Item, ItemId, Life, Place, Player, RoomId, Slot, Things, World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use rules::abilities::{CutAbilities, Limit};
@@ -470,9 +470,9 @@ impl<'a> Ours<'a> {
         let mut world = World::new(definitions().clone());
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let things = Things::Go;
-        let (pattern, _) = world.extract_character(pattern, things).unwrap();
+        let (pattern, left) = world.extract_character(pattern, things).unwrap();
         let mut body = |name: &str, room: i64, position: Position| {
-            let mut one = Newcomer::from(pattern.clone());
+            let mut one = pattern.clone().with(left.money);
             one.about.short_description = name.into();
             one.life = Life::new(1, position.into(), 0, Levels::one(Class::Warrior, 1));
             let one = world.enter_player(login(name), one, Player::default());

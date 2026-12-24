@@ -26,6 +26,15 @@
  *   mount C MOUNT           what do_mount does when it works
  *   dismount C              Dismount
  *   astral C ROOM           spell_astral_group, which leads to this room and has ten seconds
+ *   gold C BY               do_mpgold, as the program of a monster gives gold; or somebody drops
+ *                           so much, and extract_obj, as when a god purges the room
+ *   gives C D N             do_give, N coins; D may be C
+ *   drops C N               do_drop; the pile is an item
+ *   gets C I                do_get, a pile that lies in the room
+ *   banks C BY              bank: put into it, or taken out of it if BY is below 0
+ *   splits C N              do_split, among those of their group who are in the room
+ *
+ * Those who do these things see each other, however dark it is.
  *
  * It answers each with all there is, as JSON on a line: every pointer from both of its ends, and
  * every number that the server keeps besides. It checks none of it, and nothing that a request asks
@@ -48,6 +57,8 @@ extern int top_of_mobt, top_of_objt;
 extern struct zone_data *zone_table;
 extern array_t character_list, object_list;
 extern FILE *obj_f;
+int UpdateMaxLevel(struct char_data *ch);
+void assign_max_race_attributes(void);
 struct obj_data *create_object(void);
 void ObjFromCorpse(struct obj_data *c);
 void StuffToRoom(struct char_data *ch, room_num in_room);
@@ -56,6 +67,8 @@ void weight_change_object(struct obj_data *obj, int weight);
 int is_empty(int zone);
 void spell_astral_group(ubyte level, struct char_data *ch, int type, struct char_data *victim,
                         struct obj_data *obj);
+void do_mpgold(struct char_data *ch, char *arg, int cmd);
+int bank(void *me, struct char_data *ch, int cmd, char *arg, int type);
 
 enum { MOST = 4096, FIRST_ROOM = 3001 };
 
@@ -180,8 +193,9 @@ static void everything(void)
         for (struct follow_type *f = ch->followers; f; f = f->next)
             printf(worn++ ? ",%d" : "%d", character(f->follower));
         printf("],\"mount\":%d,\"rider\":%d,\"flags\":%lu,\"armor\":%d,\"hitroll\":%d,"
-               "\"position\":%d}", character(MOUNTED(ch)), character(RIDDEN(ch)), AFF_FLAGS(ch),
-               GET_AC(ch), GET_HITROLL(ch), GET_POS(ch));
+               "\"position\":%d,\"in_hand\":%d,\"in_bank\":%d}", character(MOUNTED(ch)),
+               character(RIDDEN(ch)), AFF_FLAGS(ch), GET_AC(ch), GET_HITROLL(ch), GET_POS(ch),
+               GET_GOLD(ch), GET_BANK(ch));
     }
     printf("},\"items\":{");
     length = 0;
@@ -198,7 +212,8 @@ static void everything(void)
         for (int j = 0; j < MAX_OBJ_AFFECT; j++)
             printf(j ? ",[%d,%ld]" : "[%d,%ld]", obj->affected[j].location,
                    (long)obj->affected[j].modifier);
-        printf("]}");
+        printf("],\"coins\":%d}",
+               obj->obj_flags.type_flag == ITEM_MONEY ? obj->obj_flags.value[0] : -1);
     }
     printf("}}\n");
 }
@@ -239,6 +254,8 @@ static void new_character(void)
     ch->nr = kind ? 1 : -1;
     if (kind) ch->specials.mob_act = ACT_ISNPC;
     if (kind) mob_index[1].number++;
+    GET_LEVEL(ch, WARRIOR_LEVEL_IND) = 1; /* the bank asks */
+    UpdateMaxLevel(ch);
     ch->abilities.str = ch->abilities.dex = 12;
     GET_RACE(ch) = RACE_HUMAN;
     GET_HIT(ch) = ch->points.max_hit = 100;
@@ -343,7 +360,48 @@ static void dies(struct char_data *ch)
 
     make_corpse(ch);
     what[items++] = rp->contents;
+    for (struct obj_data *obj = rp->contents->contains; obj; obj = obj->next_content)
+        if (item(obj) == -2) what[items++] = obj; /* the gold */
     extract_char(ch);
+}
+
+/* A command that somebody gives, about `about` if it is not 0. The commands find each other by name,
+ * and only whom one sees. */
+static void commands(struct char_data *ch, void (*command)(struct char_data *, char *, int),
+                     struct char_data *about, const char *format, long n)
+{
+    struct room_data *rp = real_roomp(ch->in_room), was = *rp;
+    char line[80], name[] = "payee";
+    sstring_t *own = about ? about->player.name : 0;
+
+    REMOVE_BIT(rp->room_flags, DARK);
+    rp->dark = 0;
+    if (about) about->player.name = ss_make(name);
+    snprintf(line, sizeof line, format, n, name);
+    command(ch, line, 0);
+    if (about) about->player.name = own;
+    rp->room_flags = was.room_flags;
+    rp->dark = was.dark;
+}
+
+static void lose(struct char_data *ch, long coins)
+{
+    long had = GET_GOLD(ch);
+
+    commands(ch, do_drop, 0, " %ld coins", coins);
+    if (GET_GOLD(ch) < had) extract_obj(real_roomp(ch->in_room)->contents);
+}
+
+/* The program is that of a monster that nobody sees, in the same room. */
+static void find(struct char_data *ch, long coins)
+{
+    static struct char_data one;
+
+    clear_char(&one);
+    one.specials.mob_act = ACT_ISNPC;
+    one.nr = 1;
+    one.in_room = ch->in_room;
+    commands(&one, do_mpgold, ch, "%2$s %1$ld", coins);
 }
 
 /* The one kind of item that has a file: number 21, of which the server makes corpses. */
@@ -393,6 +451,33 @@ static bool obey(char *kind)
     } else if (!strcmp(kind, "astral")) {
         struct char_data *ch = who[number()];
         astral(ch, FIRST_ROOM + number());
+    } else if (!strcmp(kind, "gold")) {
+        struct char_data *ch = who[number()];
+        long by = number();
+        by < 0 ? lose(ch, -by) : find(ch, by);
+    } else if (!strcmp(kind, "gives")) {
+        struct char_data *ch = who[number()], *to = who[number()];
+        commands(ch, do_give, to, " %ld coins %s", number());
+    } else if (!strcmp(kind, "drops")) {
+        struct char_data *ch = who[number()];
+        commands(ch, do_drop, 0, " %ld coins", number());
+        what[items++] = real_roomp(ch->in_room)->contents;
+    } else if (!strcmp(kind, "gets")) {
+        struct char_data *ch = who[number()];
+        struct obj_data *pile = what[number()];
+        sstring_t *own = pile->name;
+        pile->name = ss_make("payment");
+        commands(ch, do_get, 0, " payment", 0);
+        if (is_in(&object_list, pile)) pile->name = own;
+    } else if (!strcmp(kind, "banks")) {
+        struct char_data *ch = who[number()];
+        long by = number();
+        char line[40];
+        snprintf(line, sizeof line, " %ld", labs(by));
+        bank(0, ch, by < 0 ? 220 : 219, line, 0);
+    } else if (!strcmp(kind, "splits")) {
+        struct char_data *ch = who[number()];
+        commands(ch, do_split, 0, " %ld", number());
     } else return false;
     return true;
 }
@@ -408,6 +493,7 @@ int main(void)
     CREATE(mob_index, struct index_data, 2);
     CREATE(obj_index, struct index_data, 2);
     describe_corpses();
+    assign_max_race_attributes();   /* do_get asks how much somebody can carry */
     event_init();
     top_of_mobt = top_of_objt = 1;
     CREATE(zone_table, struct zone_data, 2);

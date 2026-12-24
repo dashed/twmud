@@ -259,18 +259,20 @@ pub struct Own {
 
 impl Own {
     /// What a monster has from its kind.
-    fn of_a_monster(is: &live::Character) -> Own {
+    fn of_a_monster(world: &World, id: CharacterId) -> Option<Own> {
+        let is = world.character(id)?;
+        let money = world.money(id)?;
         let flags = is.own_flags();
         let numbers = *is.causes().own();
-        Own {
+        Some(Own {
             numbers,
             race: is.traits().race,
             immunity: flags.immunity,
-            gold: [is.money().in_hand(), is.money().in_bank()],
+            gold: [money.in_hand(), money.in_bank()].map(u32::cast_signed),
             hero: 0,
             played: 0,
             since: numbers.born,
-        }
+        })
     }
 
     fn request(&self, who: usize) -> String {
@@ -464,7 +466,7 @@ impl Land {
     /// Gives each monster what it has from its kind, so that the server has the same.
     pub fn ask_monsters(&mut self) {
         let ours = Ours::new(self);
-        let own = |id: &CharacterId| ours.world.character(*id).map(Own::of_a_monster);
+        let own = |id: &CharacterId| Own::of_a_monster(&ours.world, *id);
         let all: Vec<_> = ours.characters.iter().map(own).collect();
         for (who, own) in self.characters.iter_mut().zip(all) {
             if who.body & ACT_ISNPC != 0 {
@@ -643,8 +645,8 @@ impl<'a> Ours<'a> {
         let mut id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
         if !is.is_monster() {
             let things = Things::Go;
-            let (body, _) = world.extract_character(id, things).unwrap();
-            let mut player = Newcomer::from(body);
+            let (body, left) = world.extract_character(id, things).unwrap();
+            let mut player = body.with(left.money);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
             if let Some(vitals) = &is.vitals {
                 vitals.give(&mut player, is.position as i8, is.levels());
@@ -673,8 +675,8 @@ impl<'a> Ours<'a> {
                 vitals.give_monster(world, id);
             }
             if let Some(own) = &is.own {
-                let theirs = Own::of_a_monster(world.character(id).unwrap());
-                assert_eq!(*own, theirs, "see Land::ask_monsters");
+                let theirs = Own::of_a_monster(world, id);
+                assert_eq!(Some(own), theirs.as_ref(), "see Land::ask_monsters");
             }
         }
         let about = world.about_mut(id).unwrap();

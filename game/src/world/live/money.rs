@@ -1,0 +1,282 @@
+//! Gold: who has how much, and how it goes from one to another.
+//!
+//! All of it is in one [`rules::gold::Gold`], which has the rules and the proofs: also what lies in
+//! a pile of coins, and not only what somebody has. So [`World::pay`] is the one way for it to go
+//! anywhere. Whatever one loses another gets in the same call, nobody pays what they do not have,
+//! and gold that comes from nowhere or goes for good has a reason, an [`Outside`].
+//!
+//! Nothing else can write it. What somebody comes into the game with, a [`Money`], is a copy that
+//! nobody in the game has:
+//!
+//! ```compile_fail,E0616
+//! # use game::world::live::{CharacterId, World};
+//! fn steal(world: &mut World) {
+//!     world.gold = Default::default();
+//! }
+//! ```
+
+use std::num::NonZeroU32;
+
+use rules::gold::{self, Account};
+pub use rules::gold::{CannotPay, MOST};
+
+use super::super::making;
+use super::{CannotPut, CharacterId, ItemId, Place, World};
+use crate::random::Random;
+
+/// Where gold can be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purse {
+    Hand(CharacterId),
+    Bank(CharacterId),
+    /// An item of the kind [`ItemKind::Money`](crate::world::code::ItemKind::Money).
+    Pile(ItemId),
+    /// Not in the game: whoever takes from there makes gold, and whoever pays there destroys it.
+    Outside(Outside),
+}
+
+/// Why gold is there that was not, or is gone for good.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outside {
+    /// A player came with it, and has it again in their save.
+    Save,
+    /// A new monster came with it or a program made it, or it was still there when a monster ended or
+    /// became the shape of a player.
+    New,
+    /// It was in an item that came into the world, from a file or out of a save, or that ended.
+    Item,
+}
+
+/// What somebody has who is not in the game: in a save, say, or before they come.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Money {
+    in_hand: u32,
+    in_bank: u32,
+}
+
+impl Money {
+    /// Whoever has less than nothing has nothing. The C++ server lets a god buy what they cannot
+    /// pay, and saves what they have then: see FIXES.md.
+    pub fn new(in_hand: i32, in_bank: i32) -> Money {
+        let [in_hand, in_bank] = [in_hand, in_bank].map(|gold| gold.max(0).unsigned_abs());
+        Money { in_hand, in_bank }
+    }
+
+    pub fn in_hand(&self) -> u32 {
+        self.in_hand
+    }
+
+    pub fn in_bank(&self) -> u32 {
+        self.in_bank
+    }
+}
+
+/// The coins of a pile: 1 to [`MOST`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Coins(NonZeroU32);
+
+impl Coins {
+    /// None if there are none, or more than a purse holds.
+    pub fn new(coins: u32) -> Option<Coins> {
+        NonZeroU32::new(coins)
+            .filter(|coins| coins.get() <= MOST)
+            .map(Coins)
+    }
+
+    pub fn get(self) -> u32 {
+        self.0.get()
+    }
+}
+
+/// Why there is no new pile. Nothing has changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotHeap {
+    Pay(CannotPay),
+    /// It cannot be in that place.
+    Put(CannotPut),
+}
+
+/// What came of [`World::split`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Split {
+    pub share: u32,
+    /// Those who got nothing.
+    pub without: Vec<CharacterId>,
+}
+
+// The kinds of purses in the core.
+const HAND: u8 = 0;
+const BANK: u8 = 1;
+const PILE: u8 = 2;
+
+impl From<Purse> for Account {
+    fn from(purse: Purse) -> Account {
+        match purse {
+            Purse::Hand(who) => Account::Purse(HAND, who.birth()),
+            Purse::Bank(who) => Account::Purse(BANK, who.birth()),
+            Purse::Pile(item) => Account::Purse(PILE, item.birth()),
+            Purse::Outside(why) => Account::Outside(why as u8),
+        }
+    }
+}
+
+/// See the head of this module.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Gold(gold::Gold);
+
+impl Gold {
+    /// Somebody or something has come, and brings this.
+    fn open(&mut self, purse: Purse, amount: u32, from: Outside) {
+        assert!(self.0.open(purse.into()), "{purse:?} is there already");
+        let paid = self
+            .0
+            .pay(Purse::Outside(from).into(), purse.into(), amount);
+        paid.expect("a new purse has room");
+    }
+
+    /// They are gone, with what they had. None if there was no such purse.
+    fn close(&mut self, purse: Purse, to: Outside) -> Option<u32> {
+        let amount = self.0.has(purse.into())? as u32;
+        let paid = self.0.pay(purse.into(), Purse::Outside(to).into(), amount);
+        paid.expect("this is what is in it");
+        self.0.close(purse.into()).expect("it is empty now");
+        Some(amount)
+    }
+}
+
+impl World {
+    /// What is in there. None if there is no such purse. The world outside has less than nothing
+    /// when more came from it than went back.
+    pub fn gold_in(&self, purse: Purse) -> Option<i64> {
+        self.gold.0.has(purse.into())
+    }
+
+    /// What somebody has.
+    pub fn money(&self, who: CharacterId) -> Option<Money> {
+        let gold = |purse| Some(self.gold_in(purse)? as u32);
+        Some(Money {
+            in_hand: gold(Purse::Hand(who))?,
+            in_bank: gold(Purse::Bank(who))?,
+        })
+    }
+
+    /// Takes from one and gives the same to another, or does nothing and says why. How much
+    /// somebody may carry or have in the bank, whoever calls this has to ask before.
+    pub fn pay(&mut self, from: Purse, to: Purse, amount: u32) -> Result<(), CannotPay> {
+        self.gold.0.pay(from.into(), to.into(), amount)
+    }
+
+    /// Somebody splits coins with others: `do_split`. Each of the others gets the same, and whoever
+    /// splits keeps their own share, what does not divide, and the share of whoever has no room for
+    /// it. Nobody gets anything if they have less than that.
+    pub fn split(
+        &mut self,
+        who: CharacterId,
+        others: &[CharacterId],
+        coins: u32,
+    ) -> Result<Split, CannotPay> {
+        let hand = Purse::Hand(who);
+        if self.gold_in(hand).ok_or(CannotPay::NoPurse)? < coins.into() {
+            return Err(CannotPay::TooLittle);
+        }
+        let share = coins / (others.len() as u32 + 1);
+        let mut without = others.to_vec();
+        without.retain(|other| self.pay(hand, Purse::Hand(*other), share).is_err());
+        Ok(Split { share, without })
+    }
+
+    /// So many coins of somebody become a pile, in a place.
+    pub fn new_pile(
+        &mut self,
+        from: Purse,
+        coins: Coins,
+        place: Place,
+        random: &mut impl Random,
+    ) -> Result<ItemId, CannotHeap> {
+        let has = self.gold_in(from);
+        let has = has.ok_or(CannotHeap::Pay(CannotPay::NoPurse))?;
+        if !matches!(from, Purse::Outside(_)) && has < coins.get().into() {
+            return Err(CannotHeap::Pay(CannotPay::TooLittle));
+        }
+        let pile = self.add_item(making::coins(coins, random), place);
+        let pile = pile.map_err(CannotHeap::Put)?;
+        let paid = self.pay(from, Purse::Pile(pile), coins.get());
+        paid.expect("they have it, and a new pile has room for it");
+        Ok(pile)
+    }
+
+    /// Whoever takes a pile has its coins in hand, and there is no pile any more. Says how many
+    /// they were. Nothing happens if they have no room for them, or if it is no pile.
+    pub fn gather(&mut self, pile: ItemId, who: CharacterId) -> Result<u32, CannotPay> {
+        let from = Purse::Pile(pile);
+        let coins = self.gold_in(from).ok_or(CannotPay::NoPurse)? as u32;
+        self.pay(from, Purse::Hand(who), coins)?;
+        self.remove_item(pile);
+        Ok(coins)
+    }
+
+    /// What somebody has whose shape has it in hand. The bank knows only their own body.
+    pub(super) fn money_of_both(&self, shape: CharacterId, own: CharacterId) -> Option<Money> {
+        Some(Money {
+            in_hand: self.money(shape)?.in_hand,
+            in_bank: self.money(own)?.in_bank,
+        })
+    }
+
+    /// What somebody has in hand goes along into another body: `SwitchStuff` in magicutils.c. The
+    /// monster that they become has nothing any more of what it had before. What is in the bank stays
+    /// with their own body, as in the C++ server: a monster has nothing there, and is let into none.
+    pub(super) fn gold_goes_along(&mut self, from: CharacterId, to: CharacterId) {
+        let [from, to] = [from, to].map(Purse::Hand);
+        let mut empties = |purse, into| {
+            let coins = self.gold_in(purse).unwrap_or_default() as u32;
+            self.pay(purse, into, coins)
+        };
+        let gone = empties(to, Purse::Outside(Outside::New));
+        let paid = gone.and_then(|()| empties(from, to));
+        paid.expect("both are there, and the other one has nothing");
+    }
+
+    /// Somebody new brings this.
+    pub(super) fn brings(&mut self, who: CharacterId, money: Money, from: Outside) {
+        self.gold.open(Purse::Hand(who), money.in_hand, from);
+        self.gold.open(Purse::Bank(who), money.in_bank, from);
+    }
+
+    /// Somebody who is gone had this.
+    pub(super) fn takes_along(&mut self, who: CharacterId, to: Outside) -> Money {
+        let mut close = |purse| self.gold.close(purse, to).unwrap_or_default();
+        Money {
+            in_hand: close(Purse::Hand(who)),
+            in_bank: close(Purse::Bank(who)),
+        }
+    }
+
+    /// A new pile of coins.
+    pub(super) fn heaps(&mut self, pile: ItemId, amount: u32, from: Outside) {
+        self.gold.open(Purse::Pile(pile), amount, from);
+    }
+
+    /// An item is gone, and these coins with it if it was a pile.
+    pub(super) fn melts(&mut self, item: ItemId, to: Outside) -> Option<u32> {
+        self.gold.close(Purse::Pile(item), to)
+    }
+
+    /// What does not fit, for [`World::check`].
+    pub(super) fn check_gold(&self) -> Vec<String> {
+        let mut wrong = Vec::new();
+        let mut purses = 0;
+        for (id, _) in self.characters.iter() {
+            match self.money(id) {
+                Some(_) => purses += 2,
+                None => wrong.push(format!("character {id:?} has no purse")),
+            }
+        }
+        let piles = self.things.iter().map(|(id, _)| Purse::Pile(id));
+        purses += piles.filter(|pile| self.gold_in(*pile).is_some()).count();
+        if self.gold.0.purses() != purses {
+            wrong.push("a purse is there of somebody who is gone".to_owned());
+        }
+        wrong
+    }
+}

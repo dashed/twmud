@@ -93,7 +93,7 @@ fn seen(world: &World, who: CharacterId, other: CharacterId) -> [i32; 10] {
         conditions.of(Condition::Drunk).into(),
         conditions.of(Condition::Full).into(),
         conditions.of(Condition::Quenched).into(),
-        is.money().in_hand(),
+        world.money(who).unwrap().in_hand().cast_signed(),
         (world.opponent(who) == Some(other)).into(),
         (world.opponent(other) == Some(who)).into(),
     ]

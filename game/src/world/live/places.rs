@@ -21,7 +21,7 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{CharacterId, ItemId, RoomId, World};
+use super::{CharacterId, ItemId, Money, RoomId, World};
 use crate::effects::cuts;
 use crate::slot::Slot;
 
@@ -182,6 +182,8 @@ pub struct Left {
     pub rider: Option<CharacterId>,
     /// They fight nobody now, and stand. The newest in the game is first.
     pub attackers: Vec<CharacterId>,
+    /// What they had in hand and in the bank.
+    pub money: Money,
 }
 
 impl Left {
@@ -193,6 +195,8 @@ impl Left {
         all.followers.extend(self.followers);
         all.rider = all.rider.or(self.rider);
         all.attackers.extend(self.attackers);
+        // The shape has handed on its gold by then.
+        all.money = self.money;
         all
     }
 }
@@ -550,7 +554,7 @@ impl World {
 /// For the owner alone: who and what goes for good leaves no trace here.
 impl World {
     /// The character is in no room, nobody follows or rides them, and they follow and ride nobody.
-    pub(super) fn forget_character(&mut self, character: CharacterId) -> Left {
+    pub(super) fn forget_character(&mut self, character: CharacterId, money: Money) -> Left {
         self.leave(character);
         // Whoever leaves keeps what charmed them, as in a save.
         self.places.followers.take(character);
@@ -572,6 +576,7 @@ impl World {
             followers,
             rider,
             attackers,
+            money,
         }
     }
 

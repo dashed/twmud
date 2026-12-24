@@ -10,9 +10,10 @@ use game::class::ClassSet;
 use game::random::Random;
 use game::world::code::Code;
 use game::world::flags::AffectFlags;
+use game::world::live::money::{Coins, MOST, Outside, Purse};
 use game::world::live::{self, Condition, Item, Kind, Newcomer, World};
 use game::world::making::{self, Rolled};
-use game::world::number::{ItemNumber, PerDirection, RoomNumber};
+use game::world::number::{PerDirection, RoomNumber};
 use game::world::template::{
     self, Action, Constant, Definitions, Extra, Files, Function, OldProgram, Room, Script, Shop,
     Table, Target, Trigger, Zone,
@@ -574,6 +575,12 @@ fn seventeen_digits(number: f64) -> String {
     format!("{}e{sign}{:02}", short(digits), exponent.abs())
 }
 
+/// How many coins a pile has: some for each text that it can have, and what is next to them.
+const PILES: [u32; 18] = [
+    1, 2, 9, 10, 11, 99, 100, 101, 999, 1000, 1001, 1999, 2000, 54_321, 99_999, 100_000, 123_456,
+    MOST,
+];
+
 fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
     let mut world = World::new(definitions.clone());
     for (place, monster) in definitions.monsters.iter().enumerate() {
@@ -594,9 +601,16 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
                 None => {
                     let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
                     let classes = world.classes_of(made).unwrap();
+                    let gold = world.money(made).unwrap();
                     let made = world.character(made).unwrap();
                     assert_eq!(made.kind(), Kind::Monster(monster.number));
-                    describe_monster(lines, made.name(), &made.clone().into(), classes.set, place);
+                    describe_monster(
+                        lines,
+                        made.name(),
+                        &made.clone().with(gold),
+                        classes.set,
+                        place,
+                    );
                 }
             }
         }
@@ -614,15 +628,26 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         let before = in_game(&world);
         lines.kind = "exact_obj";
         let exact = making::exact_item(item, &mut random);
-        describe_item(lines, &exact, place);
+        assert_eq!(exact.number(), item.number);
+        describe_item(lines, &exact, place as i64);
         world.add_item(exact, floor).unwrap();
         lines.kind = "varied_obj";
         let varied = making::varied_item(item, &mut random);
-        describe_item(lines, &varied, place);
+        assert_eq!(varied.number(), item.number);
+        describe_item(lines, &varied, place as i64);
         lines.put("drawn", random.drawn);
         world.add_item(varied, floor).unwrap();
         let more = (in_game(&world).zip(before)).map(|(now, before)| now - before);
         lines.put("more", more.filter(|_| !hidden).unwrap_or(2));
+    }
+    for coins in PILES {
+        (lines.kind, lines.which) = ("pile", coins.into());
+        let mut random = Seeded::new(seed.wrapping_add_signed(lines.which));
+        let made = Coins::new(coins).expect("a pile");
+        let new = Purse::Outside(Outside::New);
+        let pile = world.new_pile(new, made, floor, &mut random);
+        describe_item(lines, &world.item_as_saved(pile.unwrap()).unwrap(), -1);
+        lines.put("drawn", random.drawn);
     }
     assert_eq!(world.check(), Vec::<String>::new());
 }
@@ -705,8 +730,7 @@ fn describe_monster(
     lines.put("nothing_else", 1);
 }
 
-fn describe_item(lines: &mut Lines, item: &Item, place: usize) {
-    assert_eq!(item.number(), ItemNumber(lines.which as i32));
+fn describe_item(lines: &mut Lines, item: &Item, place: i64) {
     lines.text("name", &item.name);
     lines.text("short_description", &item.short_description);
     lines.text("description", &item.description);

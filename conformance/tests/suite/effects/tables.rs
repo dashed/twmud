@@ -9,7 +9,7 @@ use game::effects::numbers::Numbers;
 use game::effects::{Besides, Effects, race, texts, worn};
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, MoreAffectFlags};
-use game::world::live::{Causes, Item, Newcomer, OwnFlags, Player, Things};
+use game::world::live::{Causes, Item, Money, Newcomer, OwnFlags, Player, Things};
 use game::world::number::ItemNumber;
 
 use super::steps::program;
@@ -51,7 +51,11 @@ fn own_flags_follow_the_race_of_a_player() {
             };
             assert_eq!(world.flags_of(id), Some(flags), "{race}");
             let things = Things::Go;
-            who = world.extract_character(id, things).unwrap().0.into();
+            who = world
+                .extract_character(id, things)
+                .unwrap()
+                .0
+                .with(Money::default());
         }
     }
 }

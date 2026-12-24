@@ -21,7 +21,7 @@ use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
 use crate::world::live::{
-    About, AnotherName, Causes, CharacterId, Conditions, Energy, Life, OwnFlags,
+    About, AnotherName, COINS, Causes, CharacterId, Conditions, Energy, Life, OwnFlags,
 };
 use crate::world::live::{Feelings, Login, Money, Newcomer, Place, Traits, World};
 use crate::world::text::Text;
@@ -57,6 +57,9 @@ pub enum Adjustment {
     HitPointRule,
     /// They were dead or had no mana or movement left: 1 of it.
     Exhausted,
+    /// They had less than nothing in hand or in the bank, or a pile of less than no coins: they have
+    /// nothing there.
+    Debt,
     /// A god has always 100,000 gold and nothing in the bank.
     GodGold,
     /// The class that lost a level at the last death does not exist.
@@ -159,6 +162,9 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
     if hit <= 0 || mana <= 0 || movement <= 0 {
         (hit, mana, movement) = (hit.max(1), mana.max(1), movement.max(1));
         adjusted.push(Adjustment::Exhausted);
+    }
+    if c.points.gold < 0 || c.points.bank < 0 {
+        adjusted.push(Adjustment::Debt);
     }
     let mut money = Money::new(c.points.gold, c.points.bank);
     if is_god && money != Money::new(GOLD_OF_A_GOD, 0) {
@@ -324,6 +330,9 @@ fn bring_items(
         if shoots && item.wear.has(in_hand) {
             item.wear = item.wear.without(in_hand);
             adjusted.push(Adjustment::Shoots);
+        }
+        if item.kind.known() == Some(ItemKind::Money) && item.values[COINS] < 0 {
+            adjusted.push(Adjustment::Debt);
         }
         let fits_a_hand = item.wear.has(in_hand);
         let place = match holder {

@@ -265,8 +265,8 @@ pub fn somebody(world: &mut World) -> Newcomer {
         .new_monster(MONSTER, NOW, &mut Lowest)
         .expect("a kind");
     let gone = world.extract_character(body, Things::Go);
-    let (body, _) = gone.expect("they have just come");
-    body.into()
+    let (body, left) = gone.expect("they have just come");
+    body.with(left.money)
 }
 
 impl Rust {
@@ -341,7 +341,7 @@ impl Rust {
         });
         let things = Things::Go;
         let gone = self.world.extract_character(self.who, things);
-        let (who, _) = gone.expect("they are there");
+        let (who, left) = gone.expect("they are there");
         let causes = who.causes();
         Left {
             worn,
@@ -351,7 +351,7 @@ impl Rust {
                 false => OwnFlags::OfRace,
             },
             effects: saved::in_save(causes.effects()),
-            who: who.into(),
+            who: who.with(left.money),
         }
     }
 

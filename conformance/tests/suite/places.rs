@@ -20,7 +20,7 @@ use game::world::live::{CannotFollow, CannotMount, CannotPut, Kind, Slot};
 
 use crate::{cover, reaches, spock_test};
 
-fn program() -> &'static Path {
+pub fn program() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     PROGRAM.get_or_init(|| driver("places", Build::Normal))
 }
@@ -565,6 +565,7 @@ fn refusal(why: Refused) -> &'static str {
         Refused::Put(CannotPut::Gone)
         | Refused::Follow(CannotFollow::Gone)
         | Refused::Mount(CannotMount::Gone) => panic!("all of them are there"),
+        Refused::Pay(why) => panic!("nobody pays here: {why:?}"),
     }
 }
 

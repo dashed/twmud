@@ -46,7 +46,7 @@ impl Pieces {
 }
 
 pub fn gold(game: &mut impl Connections, who: CharacterId) {
-    let Some(money) = game.world().character(who).map(|who| *who.money()) else {
+    let Some(money) = game.world().money(who) else {
         return;
     };
     let (hand, bank) = (money.in_hand(), money.in_bank());
@@ -214,7 +214,8 @@ pub fn points(game: &mut impl Connections, who: CharacterId, now: UnixTime) {
 fn hero_points(game: &impl View, who: CharacterId, now: UnixTime) -> Option<i32> {
     let world = game.world();
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
-    let gold = they.money().in_hand().wrapping_add(they.money().in_bank());
+    let money = world.money(who)?;
+    let gold = money.in_hand().wrapping_add(money.in_bank()).cast_signed();
     let rich = match gold.max(1) {
         gold @ ..600_000_000 => gold / 200_000_000,
         gold => 2 + gold / 500_000_000,

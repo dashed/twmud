@@ -546,8 +546,14 @@ static void with_seed(uint64_t s)
     drawn = 0;
 }
 
+/* PILES in conformance/src/world.rs. */
+static const int piles[] = {
+    1, 2, 9, 10, 11, 99, 100, 101, 999, 1000, 1001, 1999, 2000, 54321, 99999, 100000, 123456,
+    2147483647
+};
+
 /* The record of a monster, which draws some of its numbers when it is read, and two copies.
- * Then an item as the file has it, and a copy. */
+ * Then an item as the file has it, and a copy. Then piles of so many coins. */
 static void print_copies(uint64_t s)
 {
     int i, j, before;
@@ -574,6 +580,12 @@ static void print_copies(uint64_t s)
         print_item("varied_obj", make_object(i, REAL));
         number_of("drawn", drawn);
         number_of("more", obj_index[i].number - before);
+    }
+    for (i = 0; i < (int)(sizeof(piles) / sizeof(*piles)); i++) {
+        which = piles[i];
+        with_seed(s + which);
+        print_item("pile", create_money(piles[i]));
+        number_of("drawn", drawn);
     }
 }
 

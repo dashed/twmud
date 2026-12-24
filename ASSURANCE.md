@@ -33,7 +33,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A2 | A save is never lost or half written, when the process is killed (both servers) and when the power is lost (Rust and `tw` only) | `rules::install` | `saves` | L3 part | L5 part | L5 | 5 |
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 1 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
-| A5 | Gold only moves; it is made and destroyed for a named reason | to be made | `copies` | L3 part | - | L5 | 3 |
+| A5 | Gold only moves; it is made and destroyed for a named reason | `World`, `rules::gold` | `gold` | L3 part | L5 part | L5 | 3 |
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
 | A7 | Experience and levels are neither lost nor doubled | `Life` in `World` | `experience` | L3 part | L3 part | L5 | 3 |
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L4 part | L5 | 4 |
@@ -115,6 +115,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
+| A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
@@ -250,18 +251,27 @@ player who goes on changing, and may promise this and no more:
 
 ### A5 Gold only moves
 
-- **Ways around it:** everywhere. 84 lines of the C++ server write somebody's gold. In Rust only
-  `live/character/money.rs` can, but its `World::set_money` takes any number until `Purse` is there.
-- **Shown:** `spec/character.spock` for logins; tests of the auction and of resurrection. Shops,
-  banks, rent, loot and mail are not shown.
-- **Closed:** writing any part of a `Character`, or making one: such examples do not compile. That is
-  what the owner of gold needs, and it is there for A6 and A7, too.
-- **Missing:** an owner, a model of all that moves gold, and a proof.
-- **Change:** `Purse`. The sum of all gold changes only by what is made and destroyed, and each of
-  those has a named reason.
-- **How:** Kani for one payment, Lean for the sum over any number of purses, `spock test` on both.
+- **Ways around it:** in the C++ server everywhere: 84 lines of it write somebody's gold. In Rust
+  whoever calls `World::pay` can name the world outside as the one who pays, which makes gold, so
+  each such call needs its reason (`Outside`) and a look: `gold::whoever_makes_gold_is_on_the_list`
+  has all of them, and fails when there is another. The kind of an item can be changed, as a
+  god can, and a save that says "a pile of coins" is believed.
+- **Closed:** writing what somebody has, in hand, in the bank or in a pile: the example does not
+  compile. `World::pay` is the one way, and it takes from one what it gives to the other. What
+  somebody comes with and leaves with (`Money`) is a copy that nobody in the game has.
+- **Shown, the code:** `rules::gold`, by Lean, for any number of purses: a payment moves what it says
+  or changes nothing, nobody has less than nothing or more than a number can hold, all purses and the
+  world outside together have 0, and a purse goes only when it is empty.
+- **Shown, both servers:** `spec/gold.spock`, proved for any number of purses, with what goes wrong
+  when somebody pays themselves, when a payment does not fit, and when a split loses the rest;
+  `spec/purses.spock`, which drives both servers through gifts, the bank, piles, programs and
+  splits; and histories in which every purse is compared after each step, also through a death.
+  Whatever is refused changes nothing in the whole world.
+- **Missing:** shops, rent, loot, mail, the auction and all else that is not ported yet: each of the
+  84 lines becomes a payment then, or gets its reason. How much a mortal may carry or have in the
+  bank is not a rule of its owner yet.
 - **Must fail:** a payment that takes and does not give; one that goes round the end of the number.
-- **Done when:** no other code can write gold, and each of the 84 lines has its call or its reason.
+- **Done when:** each of the 84 lines has its call or its reason.
 
 ### A6 Wounds decide who lies and who dies, and nobody dies twice
 

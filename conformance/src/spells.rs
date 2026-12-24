@@ -27,7 +27,7 @@ use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::{
-    Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Newcomer, OwnFlags,
+    Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Money, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
@@ -752,7 +752,7 @@ impl<'a> Ours<'a> {
         }
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let (pattern, _) = world.extract_character(pattern, Things::Go).unwrap();
-        let pattern = Newcomer::from(pattern);
+        let pattern = pattern.with(Money::default());
         let mut ids: Vec<CharacterId> = Vec::new();
         for person in &scene.people {
             let (flags, bonds) = Unbound::split(Flags {
@@ -955,7 +955,14 @@ impl<'a> Ours<'a> {
             number: item.number().0.into(),
             kind: item.kind.number().into(),
             flags: item.flags,
-            values: item.values.map(i64::from).to_vec(),
+            // With the coins of a pile.
+            values: self
+                .world
+                .item_as_saved(id)
+                .unwrap()
+                .values
+                .map(i64::from)
+                .to_vec(),
             beat: item.beat.into(),
             effects: (item.effects.iter())
                 .map(|effect| [effect.on.into(), effect.by])
@@ -1132,7 +1139,7 @@ impl Magic for Ours<'_> {
         }));
         if let Some(death) = self.world.hurt(who, points) {
             let corpse = Item::new(ItemNumber::NONE);
-            let buried = self.world.bury(death.unrewarded(), corpse);
+            let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
             self.corpses.extend(buried.expect("they die once").corpse);
             return Fate::Died;
         }

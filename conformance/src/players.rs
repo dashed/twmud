@@ -53,7 +53,8 @@ fn weight(world: &World, items: impl Iterator<Item = ItemId>, here: i32) -> i32 
 pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     let c = world.character(who).unwrap();
     let (about, traits, effects) = (c.about(), c.traits(), c.causes().effects());
-    let (life, energy, money) = (c.life(), c.energy(), c.money());
+    let (life, energy) = (c.life(), c.energy());
+    let money = world.money(who).unwrap();
     let (login, p) = (c.login().unwrap(), c.player().unwrap());
     let worn = world.worn_changes(who);
     let seen = world.numbers_of(who).unwrap();
@@ -217,7 +218,7 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
     left.reverse();
     for index in 0.. {
         let Some((at, id)) = left.pop() else { break };
-        let item = world.item(id).unwrap();
+        let item = world.item_as_saved(id).unwrap();
         l.line(&format!("item {index}"), at);
         l.number(
             "number",

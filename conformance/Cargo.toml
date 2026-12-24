@@ -56,6 +56,11 @@ path = "src/bin/casting-driver.rs"
 test = false
 
 [[bin]]
+name = "gold-driver"
+path = "src/bin/gold-driver.rs"
+test = false
+
+[[bin]]
 name = "places-driver"
 path = "src/bin/places-driver.rs"
 test = false

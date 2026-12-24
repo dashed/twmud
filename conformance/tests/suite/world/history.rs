@@ -291,10 +291,11 @@ impl Rust {
                     // A wolf that becomes one.
                     let mut other = world();
                     let wolf = other.new_monster(WOLF, NOW, &mut Lowest).unwrap();
-                    let (player, _) = other.extract_character(wolf, WITH_ALL).unwrap();
-                    let id =
-                        self.world
-                            .enter_player(login("Zorbane"), player.into(), Player::default());
+                    let (player, left) = other.extract_character(wolf, WITH_ALL).unwrap();
+                    let player = player.with(left.money);
+                    let id = self
+                        .world
+                        .enter_player(login("Zorbane"), player, Player::default());
                     self.comes(Who::Character(id));
                 }
                 Step::Gone(which) => {
