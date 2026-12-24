@@ -84,6 +84,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | `help exp` told you how gods give experience, and not how you earn it. Ten words have two texts in the file of the help: exp, hold, identify, levels, list, pick, prompt, purge, reimb and shout. You could read only one of the two, whichever the search came upon first. `helptopics` left out the last topic, "zreset", and had one called "#", which is none. | `help` shows both texts, one after the other, and `helptopics` lists every topic. | [0181](compat/0181-every-help-topic.patch) |
 | A line of more than 98 letters in the news or in `info`, or of more than 79 in the help, was shown in pieces, each over the beginning of the one before: the address in `info` where one votes for the game, and lines in the help on armor class, attacks and explode. | It is shown whole. | [0182](compat/0182-long-lines-of-texts.patch) |
 | `zonehelp l30` lists the zones for your level with a number for each, but `zonehelp` with that number told you about another zone. This was so for 111 of the 112 zones. | The numbers are those of the full list, and lead to the zone beside them. | [0183](compat/0183-numbers-of-zonehelp.patch) |
+| When you told your group something with `gtell`, and one of them was away from the keyboard, you read "Anna tells the group" as they would have, once for each who was away. | You read only what you said. | [0201](compat/0201-what-a-group-is-told.patch) |
 | Somebody who led a group could follow another leader, and be taken into that group. From then on they had a part of what those in their old group killed, and those had none of what they killed. | Whoever begins to follow somebody leads no group any more. Those who were in it read that they are no longer a member, and still follow. A monster under a charm stays with whom it obeys. | [0214](compat/0214-one-group-at-a-time.patch) |
 
 ## Characters and items that could be lost
@@ -255,6 +256,7 @@ Each of these made the server grow a little for as long as it ran.
 | A list made each time a dungeon master picked an item | [0052](compat/0052-dm-pick-bitmap.patch) |
 | A label each time that an inferno, a probe, an enforested room and other spells and skills with a timer went on, for some of them four times in a second | [0092](compat/0092-spell-timer-labels.patch) |
 | What `zonehelp` read from the file for a zone, and one text of every zone for each list by level | [0183](compat/0183-numbers-of-zonehelp.patch) |
+| The name of whoever told somebody something, for `reply`, with each `tell`. | [0201](compat/0201-what-a-group-is-told.patch) |
 
 ## Changes only to run on a modern machine
 
