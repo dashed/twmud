@@ -44,8 +44,10 @@ fn both_do_what_the_spec_says() {
 /// What somebody does or suffers, and to which of those who live: see [`meant`].
 type Choice = (u8, u8, u8);
 
-/// The kind of a choice that is an hour for all: up to how many hit points is the last number.
+/// From this kind on, a choice is an hour for all: up to how many hit points is the last number.
 const HOUR: u8 = 19;
+/// Each outcome comes up in 8% of the histories or more, so that 200 of them reach it.
+const KINDS: u8 = 22;
 
 const DIED: &str = "somebody died of a wound";
 const KILLED: &str = "somebody died, and not of a wound";
@@ -86,8 +88,8 @@ fn meant(now: &Seen, worn: &[(usize, usize)], (kind, who, more): Choice) -> Opti
             let free = slot < MAX_WEAR as usize && !worn.contains(&(who, slot));
             Step::Give(who, free.then_some(slot))
         }
-        9..=13 => Step::Hurt(who, i32::try_from(more % 18).unwrap()),
-        14..=15 => Step::Heal(who),
+        9..=12 => Step::Hurt(who, i32::try_from(more % 18).unwrap()),
+        13..=15 => Step::Heal(who),
         16 => Step::End(who),
         _ => {
             let has = |thing: &Option<Whose>| *thing == Some(Whose::With(who));
@@ -107,7 +109,7 @@ fn people_live_and_die_as_in_the_server() {
         let steps = g.int(1..=50);
         let any = |g: &mut Source| g.int(0..=u8::MAX);
         let then: Vec<_> = (0..steps)
-            .map(|_| (g.int(0..=HOUR), any(g), any(g)))
+            .map(|_| (g.int(0..KINDS), any(g), any(g)))
             .collect();
         [vec![(0, 0, 0)], then].concat()
     };
@@ -120,7 +122,7 @@ fn people_live_and_die_as_in_the_server() {
         let mut reached = BTreeSet::new();
         for choice in choices {
             let now = ours.seen();
-            if let (HOUR, luck, most) = choice {
+            if let (HOUR.., luck, most) = choice {
                 let most = i32::from(most % 12);
                 ours.hour(most, &theirs.hour(most, luck));
                 let then = ours.seen();
