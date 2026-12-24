@@ -44,6 +44,7 @@ test = false
 ephyra = "0.0.1"
 serde_json = "1"
 libc = "0.2"
+game = { path = "../game" }
 rules = { path = "../rules" }
 rules-bridge = { path = "../rules/bridge" }
 tw = { path = "../runner" }

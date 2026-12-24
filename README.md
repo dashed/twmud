@@ -11,11 +11,11 @@ Thieves' World is a text multiplayer game (a MUD). The game server is the C++
 program in `src/` and the world and player data are in `lib/`. The `tw` tool in
 `runner/` builds the server, runs it on your machine and connects you to it.
 
-The game is being ported to Rust, one rule at a time. `rules/` holds the rules
-that are done: so far one, what hit points make of a character's position, from
-dead to standing. The server decides by its own C++ rules unless you
-[ask for those](#who-decides-the-rules), and the tests in `conformance/` check
-that the game is the same either way.
+The whole server is being ported to Rust. [`game/`](game/README.md) is where it
+goes, and says how; until it is done, you play on the C++ server. One rule in
+Rust can already decide there if you [ask for it](#who-decides-the-rules): what
+hit points make of a character's position, from dead to standing. The tests in
+`conformance/` check that the game is the same either way.
 
 You need the Xcode command line tools (`xcode-select --install`, for `make` and
 the C++ compiler) and Rust 1.89 or newer. `tw sandbox` also uses Homebrew's

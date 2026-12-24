@@ -2,7 +2,8 @@
 # and the Rust launcher lives in runner/. `cargo run -- <command>` works from here.
 # rules/ is the part of the game that is Rust already, and rules/bridge what the server calls
 # when it is built with `--rules rust`. Unless it is asked to, the server does not use them.
+# game/ is the server that is to take its place, as far as it is written.
 [workspace]
-members = ["runner", "rules", "rules/bridge", "conformance"]
+members = ["runner", "rules", "rules/bridge", "game", "conformance"]
 default-members = ["runner"]
 resolver = "3"

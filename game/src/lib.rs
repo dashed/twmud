@@ -1,0 +1,4 @@
+//! The game server of Thieves' World in Rust, as far as it is ported. README.md beside this
+//! crate says how it is built up, and what has to be true of each part.
+
+#![forbid(unsafe_code)]
