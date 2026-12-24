@@ -921,6 +921,8 @@ hunting	model	spec/hunt.spock	bug_hunts_the_gone	invariant(Hunts::nobody_gone_is
 hunting	model	spec/hunt.spock	bug_strikes_anybody	invariant(Hunts::only_the_hated_are_struck)	any
 turns	live	suite	turns::a_monster_has_the_same_turn_as_in_the_server	ok	any
 turns	live	suite	turns::both_have_turns_as_the_model_does	ok	any
+turns	live	suite	turns::a_monster_picks_whom_it_picks_in_the_server	ok	any
+turns	live	suite	turns::a_walk_is_as_in_the_server	ok	any
 turns	live	suite	turns::who_dies_in_its_procedure_does_nothing_more	ok	any
 turns	live	suite	turns::who_dies_as_it_strikes_does_nothing_more	ok	any
 turns	live	suite	turns::who_dies_as_it_arrives_strikes_nobody	ok	any
