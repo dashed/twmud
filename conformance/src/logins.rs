@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use crate::places::{Lowest, definitions};
 use crate::playable::plain_character;
-use crate::players::{Tables, comparable, lines};
+use crate::players::{Tables, lines};
 use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
@@ -376,7 +376,7 @@ impl Logins {
     /// The C++ server does it, and says what they have then.
     fn asks(&mut self, request: &str) -> bool {
         let answer = self.server.ask(request).unwrap();
-        self.live = Some(Things::seen(&comparable(answer)));
+        self.live = Some(Things::seen(&answer[1..]));
         true
     }
 
@@ -391,7 +391,7 @@ impl Logins {
         if !self.in_rust {
             let answer = self.server.login(NAME).unwrap();
             assert_eq!(answer[0], "read");
-            self.live = Some(Things::seen(&comparable(answer)));
+            self.live = Some(Things::seen(&answer[1..]));
             return true;
         }
         let file = fs::read(self.files.save_path(NAME)).unwrap();
@@ -514,7 +514,7 @@ impl Logins {
         if !self.in_rust {
             let answer = self.server.save(ROOM, NOW).unwrap();
             assert_eq!(answer[0], "saved");
-            self.live = Some(Things::seen(&comparable(answer)));
+            self.live = Some(Things::seen(&answer[1..]));
             return;
         }
         let who = self.ours.who();

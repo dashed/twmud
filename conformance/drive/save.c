@@ -207,8 +207,8 @@ static void print(struct char_data *ch)
     S("poofout", specials.poofout);
     N("delete", delete_flag);
     S("prompt", specials.prompt);
-    N("guild", in_guild);
-    N("saved guild", saved_guild);
+    printf("guild\t%d\n", shown_guild(ch));
+    N("own guild", in_guild);
     N("guild level", guild_level);
     N("channels", channels);
     S("host", specials.hostname);
