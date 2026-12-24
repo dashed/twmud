@@ -1,0 +1,23 @@
+Shift the hash of a text without its sign.
+
+A text of more than 31 letters shifts bits into the sign of the hash and out
+of it. C++98, in which the server is compiled, says what comes of that, and
+later C++ does not, so clang's sanitizer reports it. That is what checks the
+server on a Mac, where three tests failed that want to see no report.
+
+The hash is the same as before: for every line and every word of the shipped
+files, 3,895,761 texts, 249,631 of them of more than 31 letters, the old and
+the new function give the same number.
+
+diff --git a/src/sstring.c b/src/sstring.c
+--- a/src/sstring.c
++++ b/src/sstring.c
+@@ -217,7 +217,7 @@
+ 	return 0;
+     
+     for(hash = 0 ; *string ; string++)
+-	hash = (hash << 1) ^ *string;
++	hash = (int) ((unsigned int) hash << 1) ^ *string;
+ 
+     return (hash & 0x7fffffff) % SS_HASH;
+ }

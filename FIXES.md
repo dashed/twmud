@@ -307,6 +307,7 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A field that sometimes holds a memory address is large enough for a 64-bit one. | [0002](compat/0002-lp64-act-ptr.patch) |
 | Save files keep the original 32-bit format, so the old characters load without conversion. | [0003](compat/0003-save-dwords-32bit.patch) |
 | Large numbers, such as experience and prices, are printed in the way that macOS understands. | [0004](compat/0004-printf-long-long.patch) |
+| The number under which the server keeps a text is worked out without a sign, or the checks of Apple's compiler report it. It is the same number as before. | [0241](compat/0241-shift-a-hash-without-a-sign.patch) |
 
 ## Added
 
