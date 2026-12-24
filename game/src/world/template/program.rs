@@ -219,7 +219,7 @@ fn old_programs<'a>(
             continue;
         }
         let mut file = Reader::open(files, &name, findings)?;
-        while let Some(program) = old_program(&mut file)? {
+        while let Some(program) = old_program(&mut file) {
             programs.entry(number).or_default().insert(0, program);
         }
     }
@@ -227,58 +227,71 @@ fn old_programs<'a>(
 }
 
 /// The next program, up to a line that begins with a `~`: `read_mobprog`. None at the end, or
-/// where the server stops because the file does.
-fn old_program(file: &mut Reader) -> Result<Option<OldProgram>, LoadError> {
+/// where the server stops because the file does, or because it cannot read what comes.
+fn old_program(file: &mut Reader) -> Option<OldProgram> {
     // MAX_STRING_LENGTH, less a zero.
     const MOST: usize = 4095;
+    let ends = |file: &mut Reader, why| {
+        file.note(Oddity::ProgramBreaksOff(why));
+        None
+    };
     // Whatever stands behind the @ is a comment.
-    let Some(line) = file.next_line(PROGRAM_LINE) else {
-        return Ok(None);
-    };
-    let head = match line {
-        [b'@', ..] => return Ok(None),
+    let mut head = match file.next_line(PROGRAM_LINE)? {
+        [b'@', ..] => return None,
         [b'>', head @ ..] => without_space(head),
-        // The server closes the file twice, which ends it. So it does for the next two.
-        _ => return Err(file.error(Problem::Expected("a > or a @"))),
+        _ => return ends(file, "a program begins with a >, and a @ ends the file"),
     };
+    // The name may be in a later line, and in quotes.
+    while head.is_empty() {
+        let Some(line) = file.next_line(PROGRAM_LINE) else {
+            return ends(file, "it has no trigger");
+        };
+        head = without_space(line);
+    }
     let at = file.place();
-    let end = head.iter().position(|byte| is_space(*byte));
-    let (word, argument) = head.split_at(end.unwrap_or(head.len()));
+    let (word, argument) = match head {
+        [quote @ (b'\'' | b'"'), head @ ..] => {
+            let end = head.iter().position(|byte| byte == quote);
+            end.map_or((head, &[][..]), |end| (&head[..end], &head[end + 1..]))
+        }
+        _ => {
+            let end = head.iter().position(|byte| is_space(*byte));
+            head.split_at(end.unwrap_or(head.len()))
+        }
+    };
     let Some(trigger) = Trigger::named(word) else {
-        return Err(file.error(Problem::Expected("the name of a trigger")));
+        return ends(file, "there is no such trigger");
     };
     let end = argument
         .iter()
         .position(|byte| matches!(byte, b'\n' | b'\r'));
     let argument = Text::from(&argument[..end.unwrap_or(argument.len())]);
     if file.at_end() {
-        file.note(Oddity::ProgramBreaksOff("it has no commands"));
-        return Ok(None);
+        return ends(file, "it has no commands");
     }
 
     let mut commands = Vec::new();
     loop {
         let Some(line) = file.next_line(PROGRAM_LINE) else {
-            file.note(Oddity::ProgramBreaksOff("no ~ ends it"));
-            return Ok(None);
+            return ends(file, "no ~ ends it");
         };
         if line[0] == b'~' {
             break;
         }
         if commands.len() + line.len() > MOST {
-            return Err(file.error(Problem::TextTooLong(MOST)));
+            return ends(file, "it has more than 4,095 bytes");
         }
         commands.extend_from_slice(line);
         if file.at_end() && line.last() != Some(&b'\n') {
             break;
         }
     }
-    Ok(Some(OldProgram {
+    Some(OldProgram {
         trigger,
         argument,
         commands: file.read(commands),
         at,
-    }))
+    })
 }
 
 // ---- The newer kind ----

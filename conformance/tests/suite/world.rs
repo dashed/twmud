@@ -678,6 +678,57 @@ fn a_constant_may_be_wrong() {
     }
 }
 
+/// Patch 0229. Without it the server closes the file of each of these twice, and ends when it
+/// starts. The programs before the one that it cannot read are those of the monster, and `game` says
+/// in which line it is.
+#[test]
+fn an_older_program_that_cannot_be_read_ends_its_file() {
+    let good = ">rand_prog 5\nsay a\n~\n";
+    let long = |length: usize| format!(">rand_prog 6\n{}~\n", "\n".repeat(length));
+    let cases = [
+        // Those that can be read.
+        (">rand_prog 6\nsay b\n~\n".into(), 3, None),
+        (">\n\n rand_prog 6\nsay b\n~\n".into(), 3, None),
+        (">'rand_prog'6\nsay b\n~\n".into(), 3, None),
+        (long(4_095), 3, None),
+        // And those that cannot.
+        (long(4_096), 1, Some(4_100)),
+        ("\n".into(), 1, Some(4)),
+        ("rand_prog 6\nsay b\n~\n".into(), 1, Some(4)),
+        (">sit_prog 6\nsay b\n~\n".into(), 1, Some(4)),
+        (">in_file_prog other\n".into(), 1, Some(4)),
+        (">'rand_prog 6\nsay b'\n~\n".into(), 1, Some(4)),
+    ];
+    for (text, count, wrong) in cases {
+        let which = &text[..text.len().min(30)];
+        let mut lib = live::lib();
+        let list = lib
+            .0
+            .iter_mut()
+            .find(|(name, _)| name == "mobprogs/mobprog.ini");
+        list.unwrap().1 = b"3 old".to_vec();
+        let programs = format!("{good}{text}{good}").into_bytes();
+        lib.0.push(("mobprogs/old.prg".into(), programs));
+        let dir = write(&lib);
+        let cpp = original(Build::Sanitize, &dir, &[1], 20);
+        delete(dir);
+        assert!(!cpp.log.contains("ERROR: "), "{which:?}: {}", cpp.log);
+        let cpp = cpp
+            .world
+            .unwrap_or_else(|| panic!("{which:?}: {}", cpp.log));
+        assert_eq!(
+            cpp.matches("\told_program.type").count(),
+            count,
+            "{which:?}"
+        );
+        let loaded = template::load(&files(&lib)).unwrap();
+        assert_same(&cpp, &world::describe(&loaded.definitions, &[1]));
+        let notes = loaded.notes.iter();
+        let mut notes = notes.filter(|note| note.place.file == "mobprogs/old.prg");
+        assert_eq!(notes.next().map(|note| note.place.line), wrong, "{which:?}");
+    }
+}
+
 /// Each text of a file may be empty. Before compat/0170 an empty line between two shops ended the
 /// server, and so did an item whose extra description has no words.
 #[test]

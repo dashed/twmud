@@ -1,0 +1,23 @@
+Close a file with older programs once
+
+read_mobprogfile() reads the programs of a monster in the older language until
+it meets something that it cannot read: a line without a > where a program
+should begin, a trigger that does not exist, or more than 4,095 bytes of
+commands. It then closed the file, left the loop, and closed it again. The C
+library of today ends the server there, when it starts. No shipped file has
+such a program.
+
+The file is closed once. The programs before the wrong one stay, as was meant.
+
+diff --git a/src/mobprog.c b/src/mobprog.c
+index e0c178d..11d703e 100755
+--- a/src/mobprog.c
++++ b/src/mobprog.c
+@@ -2496,7 +2496,6 @@ void read_mobprogfile(char *prgfile, MOB_INDEX_DATA *Mob) {
+       if (!feof(mobfp)) { 
+ 	sprintf(buf,"Mobprog Error: Unable to read mobprogram --> %s",prgfile);
+ 	log_msg(buf, LOG_MPROG);
+-	fclose(mobfp);
+ 	break;
+       }
+     }
