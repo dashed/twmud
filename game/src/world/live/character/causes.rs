@@ -6,7 +6,7 @@ use rules::abilities::CutAbilities;
 
 use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
-use crate::effects::cuts::{self, Dispelled};
+use crate::effects::cuts::{self, Dispelling, Dispels};
 use crate::effects::lasting::{Caster, Effect, Joining, Over};
 use crate::effects::numbers::{Numbers, skill};
 use crate::effects::race;
@@ -254,8 +254,13 @@ impl EffectsMut<'_> {
         self.with(cuts::reveal)
     }
 
-    pub fn dispel(&mut self, resists: impl FnMut(&Effects) -> bool) -> Dispelled {
-        self.with(|effects, besides| cuts::dispel(effects, besides, resists))
+    /// What dispel magic tries next.
+    pub fn next_dispelled(&mut self, dispelling: &mut Dispelling) -> Option<Dispels> {
+        self.with(|effects, besides| dispelling.next(effects, besides))
+    }
+
+    pub fn dispel(&mut self, what: Dispels) {
+        cuts::dispel(&mut self.causes.effects, what);
     }
 
     fn with<T>(&mut self, change: impl FnOnce(&mut Effects, Besides) -> T) -> T {

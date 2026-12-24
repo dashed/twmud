@@ -8,8 +8,8 @@ use crate::world::template::{Effect as Magic, MOST_EFFECTS};
 
 use super::change::Flags;
 use super::lasting::Lasts;
-use super::texts;
-use super::{Besides, Effects};
+use super::texts::{self, NoText};
+use super::{Besides, EffectId, Effects};
 
 // Spells and skills, by their numbers in spells.h.
 const INVISIBILITY: i16 = 29;
@@ -40,50 +40,108 @@ const DISPELLED: [i16; 42] = [
     84, 86, 105, 141, 163, 92, 79, 164, 94, 96, 106, 80, 38, 212, 214, 213, 205, 208, 211,
 ];
 
-/// The flags that dispel magic takes away one by one, and what is read then.
-const DISPELLED_FLAGS: [(Flags, &str); 8] = [
+/// The flags that dispel magic takes away one by one, and what is read then by whoever had it and by
+/// the others in the room.
+const DISPELLED_FLAGS: [(Flags, &str, &str); 8] = [
     (
         first(AffectFlags::SANCTUARY),
         "You don't feel so invulnerable anymore.",
+        "The white glow around $n's body fades.",
     ),
     (
         first(AffectFlags::FIRESHIELD),
         "You don't feel so fiery anymore.",
+        "The red glow around $n's body fades.",
     ),
     (
         second(MoreAffectFlags::HASTE),
         "You don't feel so fast anymore.",
+        "$n does not appear to be moving so fast.",
     ),
     (
         second(MoreAffectFlags::ELECSHIELD),
         "You are not crackling anymore.",
+        "$n does not appear to be crackling anymore.",
     ),
     (
         second(MoreAffectFlags::POISONSHIELD),
         "You are not shielded in poison anymore.",
+        "$n does not appear to be shielded with poison anymore.",
     ),
     (
         second(MoreAffectFlags::ENERGYSHIELD),
         "You are not energized anymore.",
+        "$n does not appear to be energized anymore.",
     ),
     (
         second(MoreAffectFlags::COLDSHIELD),
         "You are not freezing anymore.",
+        "$n does not appear to be freezing anymore.",
     ),
     (
         second(MoreAffectFlags::ACIDSHIELD),
         "You are not acidic anymore.",
+        "$n does not appear to be acidic anymore.",
     ),
 ];
 
-/// What dispel magic did.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Dispelled {
-    /// Read by whom it was cast on, a line each.
-    pub texts: Vec<String>,
-    /// Whether a monster takes it for an attack. It does if it had a sanctuary or a shield, even if
-    /// it keeps them.
-    pub provokes: bool,
+/// Dispel magic on its way through all that somebody is under: `spell_dispel_magic` in magic.c.
+///
+/// First comes each spell, the newest first, and then each shield, whatever gives it. Spells of the
+/// same kind that are listed together get one chance. What is together is seen when their turn comes:
+/// what stood between two of them may have ended until then.
+#[derive(Debug)]
+pub struct Dispelling(Turn);
+
+#[derive(Debug)]
+enum Turn {
+    /// This one is next.
+    Spell(EffectId),
+    /// Its place in [`DISPELLED_FLAGS`].
+    Flag(usize),
+}
+
+/// One thing that dispel magic tries to end, once: only [`Dispelling::next`] makes them, and what
+/// ends it uses it up.
+///
+/// ```compile_fail,E0382
+/// use game::{effects::cuts::Dispels, world::live::EffectsMut};
+/// fn twice(effects: &mut EffectsMut, one: Dispels) {
+///     effects.dispel(one);
+///     effects.dispel(one);
+/// }
+/// ```
+/// ```
+/// # use game::{effects::cuts::Dispels, world::live::EffectsMut};
+/// # fn once(effects: &mut EffectsMut, one: Dispels) {
+/// effects.dispel(one);
+/// # }
+/// ```
+#[derive(Debug)]
+pub struct Dispels(Tries);
+
+#[derive(Debug)]
+enum Tries {
+    /// All of a spell, of which this is one. In vain if it is one of the forms that a psionicist
+    /// takes on.
+    Spell {
+        one: EffectId,
+        of: i16,
+        is_a_form: bool,
+    },
+    /// Its place in [`DISPELLED_FLAGS`].
+    Flag(usize),
+}
+
+/// What is read when dispel magic ends something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fades {
+    /// By whoever was under it, without the end of the line.
+    pub own: Result<&'static str, NoText>,
+    /// By the others in the room.
+    pub others: &'static str,
+    /// Those who do not see whom it is about read nothing.
+    pub hidden: bool,
 }
 
 /// Somebody invisible strikes: `appear` in fight.c. What gave the flag stays if it is not the
@@ -206,50 +264,164 @@ fn shows(effects: &Effects, flag: Flags, besides: Besides) -> bool {
     flags.without(flag) != flags
 }
 
-/// Dispel magic: `spell_dispel_magic` in magic.c. `resists` is asked for each spell and each
-/// shield in turn, with the effects that are left then: what has ended may have helped.
-pub fn dispel(
-    effects: &mut Effects,
-    besides: Besides,
-    mut resists: impl FnMut(&Effects) -> bool,
-) -> Dispelled {
-    let mut dispelled = Dispelled::default();
-    // Those of the same spell that are listed together get one chance.
-    let mut turn = effects.list().first().map(|(id, _)| *id);
-    while let Some(id) = turn {
-        let mut rest = effects.list().iter().skip_while(|(its, _)| *its != id);
-        let (_, effect) = rest.next().expect("only others were ended");
-        let (of, lasts) = (effect.of, effect.lasts);
-        turn = rest.find(|(_, other)| other.of != of).map(|(id, _)| *id);
-        if !DISPELLED.contains(&of) {
-            continue;
+impl Dispelling {
+    pub fn new(effects: &Effects) -> Dispelling {
+        Dispelling(match effects.list().first() {
+            Some((newest, _)) => Turn::Spell(*newest),
+            None => Turn::Flag(0),
+        })
+    }
+
+    /// What is next of all that is still there. What began since is not among them.
+    pub fn next(&mut self, effects: &Effects, besides: Besides) -> Option<Dispels> {
+        while let Turn::Spell(next) = self.0 {
+            let mut left = effects.list().iter().skip_while(|(id, _)| *id != next);
+            let Some((one, effect)) = left.next() else {
+                self.0 = Turn::Flag(0);
+                break;
+            };
+            let another = left.find(|(_, other)| other.of != effect.of);
+            self.0 = another.map_or(Turn::Flag(0), |(id, _)| Turn::Spell(*id));
+            if DISPELLED.contains(&effect.of) {
+                return Some(Dispels(Tries::Spell {
+                    one: *one,
+                    of: effect.of,
+                    is_a_form: matches!(effect.lasts, Lasts::Mana { form: true, .. }),
+                }));
+            }
         }
-        dispelled.provokes |= of == SANCTUARY || of == FIRESHIELD;
-        if !resists(effects) && !matches!(lasts, Lasts::Mana { form: true, .. }) {
-            dispelled.texts.extend(texts::text(of).map(String::from));
-            effects.end_all_of(of);
+        while let Turn::Flag(flag) = self.0 {
+            let (what, ..) = DISPELLED_FLAGS.get(flag)?;
+            self.0 = Turn::Flag(flag + 1);
+            if shows(effects, *what, besides) {
+                return Some(Dispels(Tries::Flag(flag)));
+            }
+        }
+        None
+    }
+}
+
+impl Dispels {
+    /// Whether a monster takes it for an attack, even if it keeps what it has.
+    pub fn provokes(&self) -> bool {
+        match self.0 {
+            Tries::Spell { of, .. } => of == SANCTUARY || of == FIRESHIELD,
+            Tries::Flag(_) => true,
         }
     }
-    for (flag, text) in DISPELLED_FLAGS {
-        if shows(effects, flag, besides) {
-            dispelled.provokes = true;
-            if !resists(effects) {
-                effects.clear(flag);
-                dispelled.texts.push(text.to_owned());
+
+    /// What is read of it, before it ends. None if it does not.
+    pub fn fades(&self) -> Option<Fades> {
+        match self.0 {
+            Tries::Spell {
+                is_a_form: true, ..
+            } => None,
+            Tries::Spell { of, .. } => Some(Fades {
+                own: texts::text(of),
+                others: "Some of the magic around $n's body fades.",
+                hidden: true,
+            }),
+            Tries::Flag(flag) => {
+                let (_, own, others) = DISPELLED_FLAGS[flag];
+                Some(Fades {
+                    own: Ok(own),
+                    others,
+                    hidden: false,
+                })
             }
         }
     }
-    dispelled
+}
+
+/// Dispel magic ends this, if it has not ended since.
+pub fn dispel(effects: &mut Effects, what: Dispels) {
+    match what.0 {
+        Tries::Spell {
+            is_a_form: true, ..
+        } => (),
+        Tries::Spell { one, of, .. } => {
+            if effects.get(one).is_some() {
+                effects.end_all_of(of);
+            }
+        }
+        Tries::Flag(flag) => effects.clear(DISPELLED_FLAGS[flag].0),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::effects::{change::Change, lasting::Effect};
 
     #[test]
     fn each_spell_that_is_dispelled_has_a_text() {
         for of in DISPELLED {
             assert!(texts::text(of).is_ok(), "{of}");
+        }
+    }
+
+    const BESIDES: Besides = Besides {
+        own: Flags::NONE,
+        worn: &[],
+    };
+
+    fn spell(of: i16) -> Effect {
+        Effect {
+            of,
+            left: 5,
+            change: Change::default(),
+            lasts: Lasts::Hours,
+            bonus: 0,
+            caster: None,
+        }
+    }
+
+    /// Between its turn and its end a spell can end otherwise, and another of the same kind begin.
+    #[test]
+    fn what_began_since_is_not_dispelled() {
+        let armor = spell(DISPELLED[0]);
+        for goes_on in [true, false] {
+            let mut effects = Effects::default();
+            let first = effects.begin(armor);
+            let mut dispelling = Dispelling::new(&effects);
+            let one = dispelling.next(&effects, BESIDES).unwrap();
+            if !goes_on {
+                assert!(effects.end(first));
+                effects.begin(armor);
+            }
+            dispel(&mut effects, one);
+            assert_eq!(effects.any_of(armor.of), !goes_on);
+            assert!(dispelling.next(&effects, BESIDES).is_none());
+        }
+    }
+
+    /// Of sleep, armor, sleep and armor, the second armor has a chance of its own only if a sleep
+    /// still stands between the two when the first one has its turn.
+    #[test]
+    fn what_is_together_has_one_chance() {
+        let [armor, sleep] = [DISPELLED[0], SLEEP].map(spell);
+        for (ends, turns) in [
+            (None, vec![SLEEP, armor.of, SLEEP, armor.of]),
+            (Some(0), vec![SLEEP, armor.of]),
+            (Some(1), vec![SLEEP, armor.of, SLEEP]),
+            (Some(2), vec![SLEEP, armor.of, SLEEP, armor.of]),
+        ] {
+            let mut effects = Effects::default();
+            for one in [armor, sleep, armor, sleep] {
+                effects.begin(one);
+            }
+            let mut dispelling = Dispelling::new(&effects);
+            let mut had = Vec::new();
+            while let Some(one) = dispelling.next(&effects, BESIDES) {
+                let Tries::Spell { of, .. } = one.0 else {
+                    panic!("{one:?}")
+                };
+                had.push(of);
+                if ends == Some(had.len() - 1) {
+                    dispel(&mut effects, one);
+                }
+            }
+            assert_eq!(had, turns, "{ends:?} ends");
         }
     }
 }

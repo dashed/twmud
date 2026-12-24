@@ -407,6 +407,8 @@ effects	refused	doc-tests of rules	effects::Effects - compile fail #1	ok	any
 effects	refused	doc-tests of rules	effects::Effects - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #1	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #2	ok	any
+effects	refused	doc-tests of game	effects::cuts::Dispels - compile fail #1	ok	any
+effects	live	doc-tests of game	effects::cuts::Dispels #1	ok	any
 effects	refused	doc-tests of game	world::live::character::energy::Energy - compile fail #1	ok	any
 effects	live	suite	effects::abilities::each_race_has_its_most	ok	any
 effects	live	suite	effects::abilities::they_count_as_there	ok	any

@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use game::effects::change::{Change, Flags};
+use game::effects::cuts::Dispelling;
 use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
 use game::effects::{Besides, EffectId, Effects, Kept};
@@ -687,18 +688,23 @@ impl Rust {
                 let before = self.clone();
                 let worn = self.world.worn_changes(self.who);
                 let saves = |with: &[Change]| *level < 10 && before.saves(1, -2, with);
-                let mut decided = Vec::new();
-                let dispelled = self.effects_mut().dispel(|effects| {
-                    let saved = saves(&effects.changes(&worn));
-                    decided.extend((saved != saves(&worn)).then_some(DECIDE[1]));
-                    decided.extend((saved != saves(&before.changes())).then_some(DECIDE[2]));
-                    saved
-                });
-                self.decided.extend(decided);
-                for text in &dispelled.texts {
-                    self.says(text);
+                let mut provokes = false;
+                let mut dispelling = Dispelling::new(before.effects());
+                while let Some(one) = self.effects_mut().next_dispelled(&mut dispelling) {
+                    provokes |= one.provokes();
+                    let saved = saves(&self.effects().changes(&worn));
+                    self.decided
+                        .extend((saved != saves(&worn)).then_some(DECIDE[1]));
+                    let with_all = saves(&before.changes());
+                    self.decided
+                        .extend((saved != with_all).then_some(DECIDE[2]));
+                    let Some(fades) = one.fades().filter(|_| !saved) else {
+                        continue;
+                    };
+                    self.says(fades.own.unwrap());
+                    self.effects_mut().dispel(one);
                 }
-                if dispelled.provokes && self.is_monster && !self.fights {
+                if provokes && self.is_monster && !self.fights {
                     self.fight();
                 }
             }
