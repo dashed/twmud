@@ -1,0 +1,518 @@
+// Who is in whose body: players in the shape of a monster, and gods in a monster that they have
+// borrowed.
+//
+// Source: push_character, pop_character, real_character and curr_character in src/utility.c,
+// do_switch, do_return and purge_char in src/act.wizard.c, spell_poly_self in src/magic.c,
+// SwitchStuff in src/magicutils.c, die in src/fight.c and extract_char in src/handler.c, of the
+// patched source. `orig` points from a body to the own one of whoever is in it, and `curr` back.
+//
+// Writers of each field:
+//   there           comes, login, comes_back and ends
+//   players         login and ends
+//   into, away, taken
+//                   takes_shape, borrows, comes_back and ends
+//   shapes, shaped  takes_shape, comes_back and ends
+//   has             login, takes_shape, comes_back and ends
+//   linked          all but comes
+//   named           ends
+//
+// Left out: what a player and a monster are like, and what goes along (SwitchStuff), which is
+// compared by tests; in which room they are; and an arena, where nobody is dead for good.
+
+// A proof leaves open how many there are.
+type Body;
+
+type Mistake =
+    | NoMistake
+    // Whoever is asked to go goes, and who is in another body stays in it: a god who purges a body
+    // that waits.
+    | TheWaitingBodyGoesFirst
+    // A shape is left when its player goes.
+    | TheShapeStays
+    // do_switch asks only whether somebody is connected to the other body.
+    | TakesABodyWithoutALink
+    // A shifter is sent on without a link: do_return did nothing then, and nobody looked.
+    | TakesASecondShape
+    // Whoever ends a borrowed monster ends the god in it.
+    | TheGodGoesWithTheMonster
+    // What is theirs is in both bodies.
+    | ACopyStays
+
+const MISTAKE: Mistake;
+
+struct Bodies {
+    there: Set<Body>,
+    // The own bodies of players. All others are monsters.
+    players: Set<Body>,
+    // Their own body, and the one that they are in: curr, and orig the other way round.
+    into: Set<(Body, Body)>,
+    // The own bodies of those who are in another one, and the bodies that somebody is in. Which goes
+    // with which, `into` says: see each_has_one.
+    away: Set<Body>,
+    taken: Set<Body>,
+    // Those of them that are a shape: ACT_POLYSELF.
+    shapes: Set<Body>,
+    // The own bodies of those who have a shape.
+    shaped: Set<Body>,
+    // A body, and whose things and gold and effects it has.
+    has: Set<(Body, Body)>,
+    // Somebody is connected to this body: desc.
+    linked: Set<Body>,
+    // Who was named the last time that somebody had to go.
+    named: Set<Body>,
+}
+
+impl Bodies {
+    action init() -> Bodies {
+        Bodies {
+            there: {},
+            players: {},
+            into: {},
+            away: {},
+            taken: {},
+            shapes: {},
+            shaped: {},
+            has: {},
+            linked: {},
+            named: {},
+        }
+    }
+
+    // They are in no other body, and act in their own.
+    fn is_home(self, p: Body) -> Bool {
+        !(p in self.away)
+    }
+
+    // Nobody is in it. Whoever has lost the link still is.
+    fn is_free(self, m: Body) -> Bool {
+        m in self.there
+        && !(m in self.players)
+        && (!(m in self.taken) || MISTAKE == TakesABodyWithoutALink && !(m in self.linked))
+    }
+
+    action comes(self, m: Body) -> Bodies {
+        require !(m in self.there);
+        Bodies {
+            ..self,
+            there: self.there | {m},
+            named: {},
+        }
+    }
+
+    action login(self, p: Body) -> Bodies {
+        require !(p in self.there);
+        Bodies {
+            ..self,
+            there: self.there | {p},
+            players: self.players | {p},
+            has: self.has | {(p, p)},
+            linked: self.linked | {p},
+            named: {},
+        }
+    }
+
+    // spell_poly_self, and what a shifter does.
+    action takes_shape(self, p: Body, m: Body) -> Bodies {
+        require p in self.players;
+        require p in self.linked || MISTAKE == TakesASecondShape;
+        require self.is_home(p) || MISTAKE == TakesASecondShape;
+        require self.is_free(m);
+        Bodies {
+            ..self,
+            into: self.into | {(p, m)},
+            away: self.away | {p},
+            taken: self.taken | {m},
+            shapes: self.shapes | {m},
+            shaped: self.shaped | {p},
+            has:
+                {
+                    (b, q) for b: Body,
+                    q: Body if (b, q) in self.has
+                    && (q != p || MISTAKE == ACopyStays)
+                    || b == m && q == p
+                },
+            linked: self.linked - {p} | {m},
+            named: {},
+        }
+    }
+
+    // do_switch.
+    action borrows(self, p: Body, m: Body) -> Bodies {
+        require p in self.players && p in self.linked;
+        require self.is_home(p);
+        require self.is_free(m);
+        Bodies {
+            ..self,
+            into: self.into | {(p, m)},
+            away: self.away | {p},
+            taken: self.taken | {m},
+            linked: self.linked - {p} | {m},
+            named: {},
+        }
+    }
+
+    // do_return, also for somebody without a link.
+    action comes_back(self, p: Body, b: Body) -> Bodies {
+        require (p, b) in self.into;
+        Bodies {
+            ..self,
+            there: if b in self.shapes { self.there - {b} } else { self.there },
+            into: self.into - {(p, b)},
+            away: self.away - {p},
+            taken: self.taken - {b},
+            shapes: self.shapes - {b},
+            shaped: self.shaped - {p},
+            has:
+                {
+                    (c, q) for c: Body,
+                    q: Body if (c, q) in self.has && c != b || b in self.shapes && c == p && q == p
+                },
+            linked: if b in self.linked { self.linked - {b} | {p} } else { self.linked },
+            named: {},
+        }
+    }
+
+    // Whether this one goes, too, when `b` ends. The two bodies of somebody with a shape go together.
+    fn goes_with(self, x: Body, b: Body) -> Bool {
+        MISTAKE != TheWaitingBodyGoesFirst
+        && (
+            (b, x) in self.into && x in self.shapes && MISTAKE != TheShapeStays
+            || (x, b) in self.into && (b in self.shapes || MISTAKE == TheGodGoesWithTheMonster)
+        )
+    }
+
+    // die and extract_char, for the body `b`. Whoever this is leaves with all their bodies, and a god
+    // who is in a borrowed monster is back in their own.
+    action ends(self, b: Body) -> Bodies {
+        require b in self.there;
+        let goes = {x for x: Body if x == b || self.goes_with(x, b)};
+        Bodies {
+            there: self.there - goes,
+            players: self.players - goes,
+            into:
+                {
+                    (p, x) for p: Body,
+                    x: Body if (p, x) in self.into
+                    && !(x in goes)
+                    && (!(p in goes) || MISTAKE == TheWaitingBodyGoesFirst)
+                },
+            away: {x for x: Body if x in self.away && !(x in goes) && !((x, b) in self.into)},
+            taken: {x for x: Body if x in self.taken && !(x in goes) && !((b, x) in self.into)},
+            shapes: self.shapes - goes,
+            shaped: self.shaped - goes,
+            has: {(c, q) for c: Body, q: Body if (c, q) in self.has && !(c in goes)},
+            linked:
+                {
+                    x for x: Body if !(x in goes)
+                    && (
+                        x in self.linked && !((b, x) in self.into)
+                        || (x, b) in self.into && b in self.linked
+                    )
+                },
+            named: {b},
+        }
+    }
+
+    action loses_the_link(self, b: Body) -> Bodies {
+        require b in self.linked;
+        Bodies {
+            ..self,
+            linked: self.linked - {b},
+            named: {},
+        }
+    }
+
+    // Somebody who knows the password comes again, and is in the body that acts.
+    action comes_again(self, p: Body, b: Body) -> Bodies {
+        require p in self.players;
+        require (p, b) in self.into || b == p && self.is_home(p);
+        require !(b in self.linked);
+        Bodies {
+            ..self,
+            linked: self.linked | {b},
+            named: {},
+        }
+    }
+
+    action next(self) -> Bodies {
+        any b: Body {
+            self.comes(b),
+            self.login(b),
+            self.ends(b),
+            self.loses_the_link(b),
+            any c: Body {
+                self.takes_shape(b, c),
+                self.borrows(b, c),
+                self.comes_back(b, c),
+                self.comes_again(b, c),
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // No pointer leads to a body that is gone.
+    fn both_are_there(self) -> Bool {
+        all p: Body,
+        b: Body {
+            (p, b) in self.into ==> p in self.there && b in self.there
+        }
+    }
+
+    // A player is in one body, and one player is in it.
+    fn one_in_one(self) -> Bool {
+        (
+            all p: Body,
+            b: Body,
+            c: Body {
+                (p, b) in self.into && (p, c) in self.into ==> b == c
+            }
+        )
+        && (
+            all p: Body,
+            q: Body,
+            b: Body {
+                (p, b) in self.into && (q, b) in self.into ==> p == q
+            }
+        )
+    }
+
+    // From the own body of a player into a monster, and never on from there. So `who_is` and `body_of`
+    // are one step each, and both bodies of somebody have the same answer.
+    fn from_their_own_into_a_monster(self) -> Bool {
+        all p: Body,
+        b: Body {
+            (p, b) in self.into ==> p in self.players && !(b in self.players)
+        }
+    }
+
+    // A shape is a body that somebody is in, and that player is one who has a shape.
+    fn no_shape_is_empty(self) -> Bool {
+        (
+            all b: Body {
+                b in self.shapes ==> b in self.taken
+            }
+        )
+        && (
+            all p: Body,
+            b: Body {
+                (p, b) in self.into
+                ==> p in self.away && b in self.taken && (b in self.shapes) == (p in self.shaped)
+            }
+        )
+    }
+
+    // What is theirs is in the shape or in their own body, all of it and nowhere else.
+    fn theirs_is_in_one_place(self) -> Bool {
+        all b: Body,
+        p: Body {
+            ((b, p) in self.has) == (
+                p in self.players
+                && (if p in self.shaped { (p, b) in self.into } else { b == p })
+            )
+        }
+    }
+
+    // Whoever types is heard by the body that acts, and nobody types in a body that waits.
+    fn only_who_acts_is_linked(self) -> Bool {
+        (
+            all b: Body {
+                b in self.linked ==> b in self.players || b in self.taken
+            }
+        )
+        && (
+            all b: Body,
+            x: Body {
+                b in self.linked ==> !((b, x) in self.into)
+            }
+        )
+    }
+
+    fn who_is_named_goes(self) -> Bool {
+        all b: Body {
+            b in self.named ==> !(b in self.there)
+        }
+    }
+
+    // ---- What the proof needs besides ----
+
+    fn whoever_is_something_is_there(self) -> Bool {
+        all b: Body {
+            (b in self.players || b in self.taken ==> b in self.there)
+            && (b in self.away ==> b in self.players)
+            && (b in self.shaped ==> b in self.away)
+            && !(b in self.players && b in self.taken)
+        }
+    }
+
+    // ---- What a step does to others ----
+
+    // A body that somebody is in has somebody in it, from the step in which it is taken and as long as
+    // it is, and whoever is away is in one. As a rule for each state, no number of bodies would be
+    // enough to look at in the proof.
+    fn each_has_one(self, after: Bodies) -> Bool {
+        (
+            all b: Body {
+                b in after.taken
+                && !(b in self.taken)
+                ==> (
+                    exists p: Body {
+                        (p, b) in after.into
+                    }
+                )
+            }
+        )
+        && (
+            all p: Body {
+                p in after.away
+                && !(p in self.away)
+                ==> (
+                    exists b: Body {
+                        (p, b) in after.into
+                    }
+                )
+            }
+        )
+        && (
+            all p: Body,
+            b: Body {
+                (p, b) in self.into
+                && (b in after.taken || p in after.away)
+                ==> (p, b) in after.into
+            }
+        )
+    }
+
+    // Nobody is gone but the one who was named, a shape, and the player whose shape was named. So no
+    // god goes with a monster.
+    fn nobody_else_goes(self, after: Bodies) -> Bool {
+        all x: Body {
+            x in self.there
+            && !(x in after.there)
+            ==> x in after.named
+            || x in self.shapes
+            || (
+                exists b: Body {
+                    b in after.named && b in self.shapes && (x, b) in self.into
+                }
+            )
+        }
+    }
+}
+
+// Any number of players and monsters.
+model any_bodies {
+    const MISTAKE = NoMistake;
+    init = Bodies::init;
+    next = Bodies::next;
+    inductive = [
+        Bodies::both_are_there,
+        Bodies::one_in_one,
+        Bodies::from_their_own_into_a_monster,
+        Bodies::no_shape_is_empty,
+        Bodies::theirs_is_in_one_place,
+        Bodies::only_who_acts_is_linked,
+        Bodies::who_is_named_goes,
+        Bodies::whoever_is_something_is_there,
+    ];
+    step_properties = [
+        Bodies::each_has_one,
+        Bodies::nobody_else_goes,
+    ];
+    deadlock = false;
+}
+
+model bodies {
+    ..any_bodies;
+    type Body = {ann, bea, cat, dog};
+    inductive = [];
+    invariants = [
+        Bodies::both_are_there,
+        Bodies::one_in_one,
+        Bodies::from_their_own_into_a_monster,
+        Bodies::no_shape_is_empty,
+        Bodies::theirs_is_in_one_place,
+        Bodies::only_who_acts_is_linked,
+        Bodies::who_is_named_goes,
+        Bodies::whoever_is_something_is_there,
+    ];
+}
+
+// ---- The two servers ----
+
+test bodies_cpp {
+    model = bodies;
+    mode = drive;
+    runtime = exec;
+    entry = "bodies-driver";
+    args = ["--cpp"];
+    seeds = 60;
+    steps = 40;
+    disabled_every = 4;
+}
+
+test bodies_rust {
+    ..bodies_cpp;
+    args = ["--rust"];
+    seeds = 300;
+}
+
+// The Rust one, in which whoever ends a shape only sends its player back.
+test bodies_forgets_the_way_back {
+    ..bodies_cpp;
+    args = ["--forgets-the-way-back"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+//
+// All but the last are what the C++ server did.
+
+// purge and kill, of the body that waits: `orig` of the other one leads to memory that was freed.
+model bug_the_waiting_body_goes_first {
+    ..bodies;
+    const MISTAKE = TheWaitingBodyGoesFirst;
+    invariants = [Bodies::both_are_there];
+    step_properties = [];
+    expect = invariant(Bodies::both_are_there);
+}
+
+model bug_the_shape_stays {
+    ..bodies;
+    const MISTAKE = TheShapeStays;
+    invariants = [Bodies::no_shape_is_empty];
+    step_properties = [];
+    expect = invariant(Bodies::no_shape_is_empty);
+}
+
+model bug_takes_a_body_without_a_link {
+    ..bodies;
+    const MISTAKE = TakesABodyWithoutALink;
+    invariants = [Bodies::one_in_one];
+    step_properties = [];
+    expect = invariant(Bodies::one_in_one);
+}
+
+model bug_takes_a_second_shape {
+    ..bodies;
+    const MISTAKE = TakesASecondShape;
+    invariants = [Bodies::one_in_one];
+    step_properties = [];
+    expect = invariant(Bodies::one_in_one);
+}
+
+model bug_the_god_goes_with_the_monster {
+    ..bodies;
+    const MISTAKE = TheGodGoesWithTheMonster;
+    invariants = [];
+    step_properties = [Bodies::nobody_else_goes];
+    expect = step_property(Bodies::nobody_else_goes);
+}
+
+model bug_a_copy_stays {
+    ..bodies;
+    const MISTAKE = ACopyStays;
+    invariants = [Bodies::theirs_is_in_one_place];
+    step_properties = [];
+    expect = invariant(Bodies::theirs_is_in_one_place);
+}

@@ -65,6 +65,11 @@ name = "counts-driver"
 path = "src/bin/counts-driver.rs"
 
 [[bin]]
+name = "bodies-driver"
+path = "src/bin/bodies-driver.rs"
+test = false
+
+[[bin]]
 name = "logins-driver"
 path = "src/bin/logins-driver.rs"
 test = false

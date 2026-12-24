@@ -95,7 +95,8 @@ pub fn spock_test(spec: &str, change: impl FnOnce(&mut Command)) -> Vec<(String,
     let results = report
         .iter()
         .map(|test| (field(test, "name"), field(test, "actual")));
-    println!("{text}"); // shown when the test fails
+    // Shown when the test fails, with what the drivers had to say.
+    println!("{text}\n{}", String::from_utf8_lossy(&output.stderr));
     results.collect()
 }
 

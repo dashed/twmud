@@ -40,6 +40,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | A11 | Reading a save ends and never panics, whatever is in the file | `savefile` | `saves` | L3 | L5 | L5 | done |
+| A12 | A player is in one body, and what is theirs is in one place | `World`, `Bodies` | `bodies` | L3 | L4 | L4 | done |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
@@ -352,6 +353,23 @@ player who goes on changing, and may promise this and no more:
   by hand (above).
 - **Not said:** that it is the right save. That is A1.
 - **Must fail:** a length that is believed; a loop over a text that stays where it is.
+
+### A12 A player is in one body, and what is theirs is in one place
+
+- **In the C++ server:** two pointers of each body, a flag, and a connection that is moved from body to
+  body. Each way out of the game had steps of its own for the way back, or none: see patch 0217.
+- **Closed:** `World` has written down once who is in which body, and nobody else can write it. A
+  shape is made by `World::take_shape` alone, and there is no way to set its flag by hand. Whoever dies
+  or leaves comes back first, whichever body was named, and with them comes all that is theirs. What a
+  save is made of, only `World::to_save` puts together. Nobody goes from another body on into a third,
+  or into a shape while they follow somebody or lead.
+- **Shown:** `spec/bodies.spock`, proved for any number of bodies: each player is in one, each body has
+  one in it, no shape is empty, and what is theirs is in one place. Both servers driven by it, with
+  deaths, purges, lost links and logins. That what is put into a body leaves the other one, by the
+  proofs of `rules::within` (A3). In the whole C++ server, a save in another shape is the same byte for
+  byte, also when the server crashes.
+- **Missing:** a proof of `game::world::live` itself. Its parts are proved, and that a change of body
+  uses them all is shown by the tests.
 
 ### B1 to B3, and B7 to B11
 

@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use conformance::compile::Build;
+use conformance::compile::{self, Build};
 use conformance::effects::rust::somebody;
 use conformance::land::Character;
 use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
@@ -18,6 +18,7 @@ use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::{CannotChange, Player, World};
 
+use crate::spock_test;
 use crate::sweep::KNOWN_UNDEFINED;
 
 const STUNNED: i64 = 3;
@@ -400,4 +401,23 @@ fn nobody_comes_out_of_a_shape_in_company() {
     assert!(!is_charmed(&world, own));
     assert_eq!([own, pet].map(|who| world.leader(who)), [None; 2]);
     assert_eq!(world.check(), Vec::<String>::new());
+}
+
+/// Both servers do what spec/bodies.spock says of four bodies: players log in, take a shape, borrow a
+/// monster, come back, die, are purged, lose the link and come again.
+#[test]
+fn both_are_in_the_bodies_that_the_spec_says() {
+    let driver = concat!("bodies-driver=", env!("CARGO_BIN_EXE_bodies-driver"));
+    let results = spock_test("spec/bodies.spock", |spock| {
+        spock
+            .args(["--entry-bin", driver])
+            .env("SESSION", compile::driver("session", Build::Sanitize));
+    });
+    let expected = [
+        ("bodies_cpp", "ok"),
+        ("bodies_rust", "ok"),
+        ("bodies_forgets_the_way_back", "diverges"),
+    ];
+    let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
+    assert_eq!(results, expected);
 }

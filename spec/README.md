@@ -21,6 +21,7 @@
 | `places.spock` | Where every item is, and what it weighs with all that is in it: in one place at most and in the list there, never in itself, nothing lost or counted twice, whoever came last first in the list. Proved for any number of items and of whatever holds them |
 | `company.spock` | Who follows and who rides whom: never in a circle, one rider to a mount, and nobody is still with somebody who is gone. Proved for any number of characters |
 | `followers.spock` | What goes with following somebody. Whoever is under a charm obeys whom they follow, and nobody else; the charm and the place in a group end with the leader. A group is one leader and followers of theirs: it is the same group for each of them. Proved for any number of characters |
+| `bodies.spock` | Who is in whose body: a player in another shape, or a god in a monster that they have borrowed. One body has one of them, nobody waits for a body that is gone, no shape is left without its player, and what is theirs is in one place, also over deaths, purges and lost links. Proved for any number of bodies |
 | `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
 | `grudges.spock` | Whom a monster remembers to hate or to fear: only those who gave it a reason and have not been forgiven, and every one of them, also a player who quit and came back and whatever happened while it was paralysed. Nobody who is gone is held on to. Two of its mistakes are what the C++ server did until patch 0173. Proved for any number of people |
 | `hunt.spock` | How a monster hunts somebody through a row of rooms: no hunt lasts longer than its patience, none gives up before, nobody is hunted who is gone, and only the hated are struck. Whoever gets past their hunter is rid of it, as in the old game. One of its mistakes is what the C++ server did until patch 0180. Proved for any number of rooms and turns; that every hunt ends is checked for four rooms and six turns |
@@ -149,6 +150,8 @@ the C++ server, for those in Rust, and for two games with a mistake. Its models 
 `zones_driven.slow` has four as well, for a world of five zones and three players in the C++ server and
 in Rust, and for two games with a mistake: one resets a zone although somebody plays there, and one
 lets a mortal into a zone that was swept.
+`bodies.spock` has three: for the whole C++ server, for Rust, and for one in which whoever ends a shape
+only sends its player back.
 `session.spock` has four: for the logins of the C++ server, for `game::session`, and for two that go
 by the name of a character, not by the connection, when an old one ends or still sends a line.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
