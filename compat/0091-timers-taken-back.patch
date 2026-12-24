@@ -1,0 +1,53 @@
+A death takes back all timers of whoever died, and `event_process` then went on with one of them.
+
+`list_find` keeps the next element of the list before it calls the function for one. For the lists
+of timers that function runs what the timer is for, which can take back others: a room carries a
+player into a death trap in the pulse in which their effects count down. The next element was then
+one that had been freed. The server read and wrote freed memory; or the timers after it waited for
+another hour; or, with a new timer in the same memory, that one and those behind it went off an
+hour early. An iterator of list.c is told of what leaves the list, so the lists of timers are
+walked with one. All else stays: the order, and that it ends at the first timer that is not due.
+
+diff --git a/src/events.c b/src/events.c
+index 42e5605..3f5e689 100755
+--- a/src/events.c
++++ b/src/events.c
+@@ -76,6 +76,20 @@ void event_free(event_t* theEvent)
+     FREE(theEvent);
+ }
+ 
++/* Handle the events at the head of a list, up to the first that is not due yet. What an event
++   does may cancel those behind it: unlike list_find, an iterator is told of that. */
++static void handle_events(list_head* head, long now)
++{
++    list_iterator* iter = iter_new(head);
++    list_element* event;
++
++    for(event = iter_first(iter) ; event ; event = iter_next(iter))
++	if(!handle_event((event_t*) event, now))
++	    break;
++
++    iter_kill(iter);
++}
++
+ void event_process(int pulse)
+ {
+   char buf[MAX_STRING_LENGTH];
+@@ -84,15 +98,11 @@ void event_process(int pulse)
+   sprintf(buf,"event_process pulse %d", pulse);
+     
+   STATE0(buf);
+-    list_find(&pulse_events[pulse],
+-	      (list_find_func) handle_event,
+-	      (void*) pulse);
++    handle_events(&pulse_events[pulse], pulse);
+ 
+   sprintf(buf,"event_process real %ld", rtime);
+   STATE0(buf);
+-    list_find(&real_events,
+-	      (list_find_func) handle_event,
+-	      (void*) rtime);
++    handle_events(&real_events, rtime);
+ }
+ 
+ void event_display(struct char_data* ch)

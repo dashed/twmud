@@ -4,12 +4,14 @@ pub mod calendar;
 pub mod commands;
 pub mod compare;
 pub mod compile;
+pub mod drive;
 pub mod evidence;
 pub mod fileops;
 pub mod inventory;
 pub mod lockstep;
 pub mod playable;
 pub mod position;
+pub mod pulse;
 pub mod save;
 pub mod server;
 

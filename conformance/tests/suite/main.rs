@@ -23,6 +23,7 @@ mod passwords;
 mod patch;
 mod play;
 mod position;
+mod pulse;
 mod replay;
 mod roundtrip;
 mod runtime;

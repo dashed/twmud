@@ -806,7 +806,7 @@ timer	container of a reimbursement	-	reimb_timer	-	-	-	-	act.wizard.c	unobserved
 timer	scraps	-	scraps_timer	-	-	-	-	scrap.c	unobserved	-	-
 timer	sound of a mob	-	mob_sound_proc	-	-	-	-	db.mobile.c	unobserved	-	-
 timer	sound of an object	-	obj_sound_timer	-	-	-	-	db.object.c	unobserved	-	-
-timer	room that moves people	-	tele_event_proc	-	-	-	-	db.relate.c	unobserved	-	-
+timer	room that moves people	-	tele_event_proc	-	-	-	-	db.relate.c	characterized	pulse::a_death_ends_the_effects_that_come_next	compat/0091-timers-taken-back.patch
 timer	river	-	river_event_proc	-	-	-	-	db.relate.c	unobserved	-	-
 timer	zone reset	-	zone_update_proc	-	-	-	-	db.world.c	unobserved	-	-
 timer	shutdown at a time	-	shutdown_func	-	-	-	-	act.wizard.c	unobserved	-	-
