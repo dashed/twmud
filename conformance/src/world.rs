@@ -118,6 +118,24 @@ impl Random for Seeded {
     }
 }
 
+/// Bytes as `text` in drive/world.c prints them.
+fn readable(bytes: &[u8]) -> String {
+    let mut value = String::new();
+    for byte in bytes {
+        match byte {
+            b'\\' => value.push_str("\\x5c"),
+            b' '..=b'~' => value.push(char::from(*byte)),
+            _ => write!(value, "\\x{byte:02x}").unwrap(),
+        }
+    }
+    value
+}
+
+/// The letter of a command as `letter` there prints it.
+fn letter(action: Action) -> String {
+    readable(&[action.letter()])
+}
+
 /// Lines with a kind of thing, which one it is, the name of a field and its value.
 struct Lines<'a> {
     text: String,
@@ -131,15 +149,7 @@ impl Lines<'_> {
     }
 
     fn text(&mut self, field: &str, text: &Text) {
-        let mut value = String::new();
-        for byte in text.as_bytes() {
-            match byte {
-                b'\\' => value.push_str("\\x5c"),
-                b' '..=b'~' => value.push(char::from(*byte)),
-                _ => write!(value, "\\x{byte:02x}").unwrap(),
-            }
-        }
-        self.put(field, value);
+        self.put(field, readable(text.as_bytes()));
     }
 
     fn extras(&mut self, extras: &[Extra]) {
@@ -267,8 +277,7 @@ fn describe_zone(lines: &mut Lines, zone: &Zone, world: &Definitions) {
     lines.script(script.map(|(_, script)| script));
     for command in &zone.commands {
         let action = command.action;
-        let letter = Text::from(&[action.letter()][..]);
-        let mut value = format!("{letter} {}", command.only_after);
+        let mut value = format!("{} {}", letter(action), command.only_after);
         for number in numbers(action) {
             write!(value, " {number}").unwrap();
         }
@@ -309,7 +318,7 @@ fn numbers(action: Action) -> Vec<i64> {
 fn found(action: Action, world: &Definitions) -> String {
     let monster = |number| place(&world.monsters, number, |found| found.number.0);
     let item = |number| place(&world.items, number, |found| found.number.0);
-    let letter = char::from(action.letter());
+    let letter = letter(action);
     match action {
         Action::Monster { monster: kind, .. } | Action::Follower { monster: kind, .. } => {
             format!("{letter}{}", monster(kind))
@@ -323,7 +332,7 @@ fn found(action: Action, world: &Definitions) -> String {
         | Action::Give { item: kind, .. }
         | Action::Equip { item: kind, .. }
         | Action::TakeAway { item: kind, .. } => format!("{letter}{}", item(kind)),
-        _ => letter.to_string(),
+        _ => letter,
     }
 }
 
@@ -370,15 +379,26 @@ fn describe_exits(lines: &mut Lines, exits: &PerDirection<Option<game::world::te
 
 /// The name in the server's table, which nobody sees. It is read by another function than the
 /// name of the monster or item itself (`fread_string`, and not `ss_fread`): an empty line in it
-/// has one byte less. The server does not look it up for large numbers.
+/// has one byte less, and what is longer than 4,096 bytes ends after the last line that fits. The
+/// server does not look it up for large numbers.
 fn index_name(number: i32, name: &Text) -> Text {
     if number >= 99_999 {
         return "omega".into();
     }
-    match name.as_bytes() {
-        [b'\n', rest @ ..] => rest.into(),
-        _ => name.clone(),
+    let mut kept = Vec::new();
+    for line in name.as_bytes().split_inclusive(|byte| *byte == b'\r') {
+        let line = line.strip_prefix(b"\n").unwrap_or(line);
+        // In the file there is a `~` and the end of the line behind the last one, and no `\r`.
+        let in_the_file = match line {
+            [line @ .., b'\r'] => line.len(),
+            last => last.len() + 2,
+        };
+        if kept.len() + in_the_file + 2 > 4_096 {
+            break;
+        }
+        kept.extend_from_slice(line);
     }
+    kept.into()
 }
 
 fn describe_kind(

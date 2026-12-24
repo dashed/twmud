@@ -455,6 +455,50 @@ fn a_damaged_file_gives_an_error_or_the_world_of_the_original() {
     });
 }
 
+/// The letter of a command can be any byte but zero, and is the same one afterwards.
+#[test]
+fn a_command_keeps_its_letter() {
+    let is_one = |byte: &u8| !b"S*\n".contains(byte);
+    let commands = (1..=255).filter(is_one).map(|letter| {
+        let mut line = b"  0 1 1 1\n".to_vec();
+        line[0] = letter;
+        line
+    });
+    let commands = commands.collect::<Vec<_>>().concat();
+    let zone = [b"#1\nZone~\n99 30 2\n", &commands[..], b"S\n$~\n"].concat();
+    is_as_in_the_original("tinyworld.zon", &|_| zone.clone());
+}
+
+/// The server has the name of a monster twice, and one of them is cut off at 4,096 bytes.
+#[test]
+fn a_name_may_have_any_length_and_empty_lines() {
+    for length in [4_091, 4_092, 4_093, 4_094, 4_095, 16_000, 20_000] {
+        for name in ["{}", "\n{}", "a\n\n\nb\n{}", "{}\na"] {
+            let name = name.replace("{}", &"a".repeat(length));
+            is_as_in_the_original("tinyworld.mob", &|text| {
+                let text = String::from_utf8(text.to_vec()).unwrap();
+                text.replacen("wolf~\n", &format!("{name}~\n"), 1)
+                    .into_bytes()
+            });
+        }
+    }
+}
+
+/// With another text in one of its files, the world is the one that the C++ server makes of it.
+fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) {
+    let mut lib = live::lib();
+    let changed = lib.0.iter_mut().find(|(name, _)| name == file);
+    let bytes = &mut changed.expect("this file").1;
+    let other = other(bytes);
+    assert_ne!(*bytes, other);
+    *bytes = other;
+    let dir = write(&lib);
+    let cpp = original(Build::Normal, &dir, &[1], 20).world.unwrap();
+    let definitions = template::load(&files(&lib)).unwrap().definitions;
+    assert_same(&cpp, &world::describe(&definitions, &[1]));
+    delete(dir);
+}
+
 /// The file and the line of an error are there, and a file that is not there is named.
 fn says_where(lib: &Lib, damage: &small::Damage, error: &template::LoadError) {
     let place = &error.place;
