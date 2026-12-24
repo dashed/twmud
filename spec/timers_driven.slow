@@ -1,0 +1,94 @@
+// The timers of the two servers, driven through the steps of timers.spock:
+//   PULSE=PROGRAM spock test spec/timers_driven.slow --entry-bin timers-driver=PROGRAM
+//
+// conformance/tests/suite/pulse.rs runs these. The driver asks for timers in the server's own
+// game_loop and events.c, or in game::pulse, takes them back, and lets pulses begin and timers go
+// off there. It answers with what waits then and with what has gone off.
+//
+// These are the models `cpp` and `rust` with an hour as it is and a game without end, which are far
+// too many states to check them all. The name of the file keeps it out of `spock check spec`.
+
+type Request;
+
+use timers as cpp {
+    type Timer = Request;
+    const HOUR = 300;
+    const AHEAD = {0, 1, 2};
+    const SECONDS = {1, 2};
+    const CLOCKS = {0, 1, 2, 3};
+    const LAST = 1000000;
+    const END = 1000000;
+    const CHECKS = false;
+    const TAKES_BACK = true;
+    const NEXT_IS_KEPT = false;
+    const IN_THIS_PULSE = false;
+    const OLDEST_FIRST = false;
+    const STAYS = false;
+    const LOOKS_AT_THE_TIME = true;
+}
+
+use timers as rust {
+    type Timer = Request;
+    const HOUR = 300;
+    const AHEAD = {0, 1, 2};
+    const SECONDS = {1, 2};
+    const CLOCKS = {0, 1, 2, 3};
+    const LAST = 1000000;
+    const END = 1000000;
+    const CHECKS = true;
+    const TAKES_BACK = false;
+    const NEXT_IS_KEPT = false;
+    const IN_THIS_PULSE = false;
+    const OLDEST_FIRST = false;
+    const STAYS = false;
+    const LOOKS_AT_THE_TIME = true;
+}
+
+model driven_cpp {
+    type Request = {t1, t2, t3, t4, t5, t6, t7, t8};
+    init = cpp::State::init;
+    next = cpp::State::next;
+    invariants = [cpp::State::none_is_late];
+    deadlock = false;
+}
+
+model driven_rust {
+    type Request = {t1, t2, t3, t4, t5, t6, t7, t8};
+    init = rust::State::init;
+    next = rust::State::next;
+    invariants = [rust::State::none_is_late];
+    deadlock = false;
+}
+
+test timers_cpp {
+    model = driven_cpp;
+    mode = drive;
+    runtime = exec;
+    entry = "timers-driver";
+    args = ["--cpp"];
+    seeds = 60;
+    steps = 60;
+    // With `coverage`, which is the usual one, two timers go off together in one walk of a hundred.
+    strategy = random;
+    disabled_every = 10;
+}
+
+test timers_rust {
+    ..timers_cpp;
+    model = driven_rust;
+    args = ["--rust"];
+}
+
+// Of two timers that are due together, the older one goes off first.
+test timers_ties_swapped {
+    ..timers_rust;
+    args = ["--ties-swapped"];
+    expect = diverges;
+}
+
+// A timer that was taken back goes off.
+test timers_cancelled_fires {
+    ..timers_rust;
+    args = ["--cancelled-fires"];
+    expect = diverges;
+}

@@ -1,0 +1,560 @@
+// What waits for its time: effects that count down, corpses that decay, rooms that move people on,
+// a shutdown. From the request to the moment when it goes off, is taken back or forgotten.
+//
+// Source: `Heart` and `Timers` in game/src/pulse.rs and game/src/pulse/timers.rs; events.c in the
+// C++ server with compat/0091-timers-taken-back.patch, and `game_loop` in main.c, which calls it
+// once in each pulse. spec/timers_driven.slow drives both.
+//
+// Writers of each field:
+//   tick, now     begin
+//   busy          begin and go: from when a pulse is counted until its last timer has gone off
+//   waits         ask_pulses, ask_seconds, cancel, leaves and go
+//   by_clock, due, order, asked   ask_pulses and ask_seconds
+//   unwanted      leaves: who has left the game never comes back, and somebody new is another one
+//   told          go and begin
+//
+// What the game does for a timer are the steps between two of `go`. So it may ask for
+// more, take others back, and end a life that others are for, its own among them.
+//
+// Left out: numbers of pulses below 0 or of an hour and more, which are brought into the hour
+// first. Kani proves that for all of them (game/src/pulse.rs).
+
+// A request for a timer. There is never the same one twice. A proof leaves it open how many
+// there are.
+type Timer;
+
+// The pulses in an hour of the game: 300.
+const HOUR: Int;
+// For how many pulses ahead somebody asks. 0 is this pulse of the hour, when it comes again.
+const AHEAD: Set<Int>;
+// And for how many seconds.
+const SECONDS: Set<Int>;
+// What the clock of the machine shows as a pulse begins. Somebody may set it back.
+const CLOCKS: Set<Int>;
+// Not in the game: here the model ends, with this pulse, and with the clock at this time.
+const LAST: Int;
+const END: Int;
+// What the servers are built with. The comment gives the right value.
+const CHECKS: Bool; // the Rust server: what a timer is for is looked up when the timer is due
+const TAKES_BACK: Bool; // the C++ server: whoever leaves takes back all timers for them
+const NEXT_IS_KEPT: Bool; // false: the one that comes next goes off, also when it is taken back
+const IN_THIS_PULSE: Bool; // false: what is asked for this pulse goes off in it
+const OLDEST_FIRST: Bool; // false: of two that are due together, the first that was asked for
+const STAYS: Bool; // false: one that has gone off is still in the list
+const LOOKS_AT_THE_TIME: Bool; // true: one whose time has not come waits on
+
+struct State {
+    // The pulses since the server started, and the clock when this one began.
+    tick: Int,
+    now: Int,
+    busy: Bool,
+    waits: Set<Timer>,
+    // Those that wait for a time of the clock, and not for a pulse; and for which.
+    by_clock: Set<Timer>,
+    due: Map<Timer, Int>,
+    // The first request is 1, and a timer that nobody has asked for yet has 0.
+    order: Map<Timer, Int>,
+    asked: Int,
+    // Those that are for somebody or something that has left the game.
+    unwanted: Set<Timer>,
+    // The one that the game is told of now.
+    told: Option<Timer>,
+    #fired: Set<Timer>,
+    #count: Int,
+    #taken_back: Set<Timer>,
+    // Those that were asked for in this pulse.
+    #new: Set<Timer>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            tick: 0,
+            now: 0,
+            busy: false,
+            waits: {},
+            by_clock: {},
+            due: {t -> 0 for t: Timer},
+            order: {t -> 0 for t: Timer},
+            asked: 0,
+            unwanted: {},
+            told: None,
+            #fired: {},
+            #count: 0,
+            #taken_back: {},
+            #new: {},
+        }
+    }
+
+    // ---- The rest of the game ----
+
+    action ask_pulses(self, t: Timer, ahead: Int) -> State {
+        require self.order[t] == 0;
+        require 0 <= ahead && ahead < HOUR;
+        let more = if ahead == 0 && !IN_THIS_PULSE { HOUR - 1 } else { ahead };
+        require self.tick + more <= LAST;
+        Self {
+            ..self,
+            waits: self.waits | {t},
+            due: self.due.update(t, self.tick + more),
+            order: self.order.update(t, self.asked + 1),
+            asked: self.asked + 1,
+            #new: self.#new | {t},
+        }
+    }
+
+    action ask_seconds(self, t: Timer, seconds: Int) -> State {
+        require self.order[t] == 0;
+        require seconds > 0 && self.now + seconds <= END;
+        Self {
+            ..self,
+            waits: self.waits | {t},
+            by_clock: self.by_clock | {t},
+            due: self.due.update(t, self.now + seconds),
+            order: self.order.update(t, self.asked + 1),
+            asked: self.asked + 1,
+            #new: self.#new | {t},
+        }
+    }
+
+    // One that has gone off, or was taken back before, cannot be taken back.
+    action cancel(self, t: Timer) -> State {
+        require t in self.waits;
+        Self {
+            ..self,
+            waits:
+                if NEXT_IS_KEPT && self.busy && self.comes_first(t) {
+                    self.waits
+                } else {
+                    self.waits - {t}
+                },
+            #taken_back: self.#taken_back | {t},
+        }
+    }
+
+    // What this timer is for leaves the game: somebody dies, or an item is used up. If more timers
+    // are for the same, this step comes for each of them, and nothing goes off in between.
+    action leaves(self, t: Timer) -> State {
+        require t in self.waits && !(t in self.unwanted);
+        Self {
+            ..self,
+            unwanted: self.unwanted | {t},
+            waits: if TAKES_BACK { self.waits - {t} } else { self.waits },
+        }
+    }
+
+    // ---- The pulse ----
+
+    action begin(self, clock: Int) -> State {
+        require !self.busy && self.tick < LAST;
+        require self.tick + 1 < LAST || clock == END;
+        Self {
+            ..self,
+            tick: self.tick + 1,
+            now: clock,
+            busy: true,
+            told: None,
+            #new: {},
+        }
+    }
+
+    // The next timer goes off, and those before it that nobody wants any more are forgotten. Or
+    // there is none, and the timers of this pulse are over.
+    action go(self) -> State {
+        require self.busy;
+        if all t: Timer {
+            !self.rings(t)
+        } {
+            Self {
+                ..self,
+                busy: false,
+                told: None,
+                waits: {t for t in self.waits if !self.is_forgotten(t)},
+            }
+        } else {
+            let t = one_of({t for t: Timer if self.comes_first(t)});
+            Self {
+                ..self,
+                waits:
+                    {
+                        u for u in self.waits if !(
+                            u == t && !STAYS
+                            || self.is_forgotten(u) && self.is_before(u, t)
+                        )
+                    },
+                told: Some(t),
+                #fired: self.#fired | {t},
+                #count: self.#count + 1,
+            }
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any t: Timer,
+            ahead in AHEAD {
+                self.ask_pulses(t, ahead)
+            },
+            any t: Timer,
+            seconds in SECONDS {
+                self.ask_seconds(t, seconds)
+            },
+            any t: Timer { self.cancel(t), self.leaves(t), },
+            any clock in CLOCKS {
+                self.begin(clock)
+            },
+            self.go(),
+        }
+    }
+
+    // ---- Which one is next ----
+
+    // Its pulse or its time has come.
+    fn is_ripe(self, t: Timer) -> Bool {
+        self.due[t] <= (if t in self.by_clock { self.now } else { self.tick })
+    }
+
+    fn is_forgotten(self, t: Timer) -> Bool {
+        CHECKS && t in self.unwanted && self.is_ripe(t)
+    }
+
+    fn rings(self, t: Timer) -> Bool {
+        t in self.waits
+        && (self.is_ripe(t) || !LOOKS_AT_THE_TIME)
+        && !(CHECKS && t in self.unwanted)
+    }
+
+    // Those of a pulse come before those of a time. Of two that are due together, the one that was
+    // asked for last comes first.
+    fn is_before(self, t: Timer, u: Timer) -> Bool {
+        if (t in self.by_clock) != (u in self.by_clock) {
+            u in self.by_clock
+        } else if self.due[t] != self.due[u] {
+            self.due[t] < self.due[u]
+        } else if OLDEST_FIRST {
+            self.order[t] < self.order[u]
+        } else {
+            self.order[t] > self.order[u]
+        }
+    }
+
+    fn comes_first(self, t: Timer) -> Bool {
+        self.rings(t)
+        && (
+            all u: Timer {
+                u == t || !self.rings(u) || self.is_before(t, u)
+            }
+        )
+    }
+
+    // ---- What must hold ----
+
+    // When a pulse is over, all that were due have gone off, or are forgotten. None waits for
+    // another hour.
+    fn none_is_late(self) -> Bool {
+        !self.busy
+        ==> (
+            all t: Timer {
+                t in self.waits ==> !self.is_ripe(t)
+            }
+        )
+    }
+
+    // Whether this step is that this timer goes off.
+    fn goes_off_in(self, next: State, t: Timer) -> Bool {
+        next.#count > self.#count && next.told == Some(t)
+    }
+
+    fn each_goes_off_once(self, next: State) -> Bool {
+        all t: Timer {
+            self.goes_off_in(next, t) ==> !(t in self.#fired)
+        }
+    }
+
+    fn none_goes_off_that_was_taken_back(self, next: State) -> Bool {
+        all t: Timer {
+            self.goes_off_in(next, t) ==> !(t in self.#taken_back)
+        }
+    }
+
+    // One for a pulse goes off in that pulse, and one for a time not before it.
+    fn none_is_early(self, next: State) -> Bool {
+        all t: Timer {
+            self.goes_off_in(next, t)
+            ==> (
+                if t in self.by_clock {
+                    self.due[t] <= self.now
+                } else {
+                    self.due[t] == self.tick
+                }
+            )
+        }
+    }
+
+    // No handler of the C++ server is given a character that is freed, and none in Rust has to ask
+    // whether there is still somebody.
+    fn none_goes_off_for_the_gone(self, next: State) -> Bool {
+        all t: Timer {
+            self.goes_off_in(next, t) ==> !(t in self.unwanted)
+        }
+    }
+
+    // What an effect that counts down asks for again comes in another pulse. Otherwise a pulse
+    // would never end.
+    fn none_goes_off_in_the_pulse_that_asked(self, next: State) -> Bool {
+        all t: Timer {
+            self.goes_off_in(next, t) ==> !(t in self.#new)
+        }
+    }
+
+    // Players see that, in the order of what they read.
+    fn the_newest_goes_first(self, next: State) -> Bool {
+        all t: Timer,
+        u: Timer {
+            self.goes_off_in(next, t)
+            && self.rings(u)
+            && (u in self.by_clock) == (t in self.by_clock)
+            && self.due[u] == self.due[t]
+            ==> self.order[u] <= self.order[t]
+        }
+    }
+
+    // Whatever is asked for goes off, unless it is taken back, or what it is for is gone.
+    fn each_goes_off() -> Temporal {
+        all t: Timer {
+            leads_to(
+                fn(s: State) {
+                    t in s.waits
+                },
+                fn(s: State) {
+                    t in s.#fired || t in s.#taken_back || t in s.unwanted
+                },
+            )
+        }
+    }
+
+    // ---- For the proof ----
+
+    fn requests_have_numbers(self) -> Bool {
+        all t: Timer {
+            0 <= self.order[t] && self.order[t] <= self.asked
+        }
+    }
+
+    fn whatever_waits_was_asked_for(self) -> Bool {
+        all t: Timer {
+            t in self.waits
+            || t in self.#fired
+            || t in self.#taken_back
+            || t in self.unwanted
+            || t in self.by_clock
+            ==> self.order[t] > 0
+        }
+    }
+
+    fn no_two_have_the_same_number(self) -> Bool {
+        all t: Timer,
+        u: Timer {
+            self.order[t] == self.order[u] && self.order[t] > 0 ==> t == u
+        }
+    }
+
+    fn what_waits_has_not_gone_off(self) -> Bool {
+        all t: Timer {
+            t in self.waits
+            ==> !(t in self.#fired)
+            && !(t in self.#taken_back)
+            && !(TAKES_BACK && t in self.unwanted)
+        }
+    }
+
+    fn what_waits_is_ahead(self) -> Bool {
+        all t: Timer {
+            t in self.waits
+            ==> (t in self.by_clock || self.due[t] >= self.tick)
+            && (t in self.#new ==> !self.is_ripe(t))
+        }
+    }
+}
+
+// Three timers, in an hour of three pulses, with a clock that jumps. What a timer is for is looked
+// up when it is due: the Rust server.
+model rust {
+    type Timer = {t1, t2, t3};
+    const HOUR = 3;
+    const AHEAD = {0, 1};
+    const SECONDS = {1};
+    const CLOCKS = {0, 2};
+    const LAST = 4;
+    const END = 2;
+    const CHECKS = true;
+    const TAKES_BACK = false;
+    const NEXT_IS_KEPT = false;
+    const IN_THIS_PULSE = false;
+    const OLDEST_FIRST = false;
+    const STAYS = false;
+    const LOOKS_AT_THE_TIME = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::none_is_late];
+    step_properties = [
+        State::each_goes_off_once,
+        State::none_goes_off_that_was_taken_back,
+        State::none_is_early,
+        State::none_goes_off_for_the_gone,
+        State::none_goes_off_in_the_pulse_that_asked,
+        State::the_newest_goes_first,
+    ];
+    symmetry = [Timer];
+    deadlock = false;
+}
+
+// Whoever leaves takes back all timers for them: the C++ server.
+model cpp {
+    ..rust;
+    const CHECKS = false;
+    const TAKES_BACK = true;
+}
+
+// For any number of timers, pulses and seconds: `spock check` proves these two, as the type and
+// most constants have no value.
+model rust_for_ever {
+    const CHECKS = true;
+    const TAKES_BACK = false;
+    const NEXT_IS_KEPT = false;
+    const IN_THIS_PULSE = false;
+    const OLDEST_FIRST = false;
+    const STAYS = false;
+    const LOOKS_AT_THE_TIME = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::none_is_late];
+    step_properties = [
+        State::each_goes_off_once,
+        State::none_goes_off_that_was_taken_back,
+        State::none_is_early,
+        State::none_goes_off_for_the_gone,
+        State::none_goes_off_in_the_pulse_that_asked,
+        State::the_newest_goes_first,
+    ];
+    inductive = [
+        State::requests_have_numbers,
+        State::whatever_waits_was_asked_for,
+        State::no_two_have_the_same_number,
+        State::what_waits_has_not_gone_off,
+        State::what_waits_is_ahead,
+        State::none_is_late,
+    ];
+    assumptions = [an_hour_has_pulses];
+    deadlock = false;
+}
+
+model cpp_for_ever {
+    ..rust_for_ever;
+    const CHECKS = false;
+    const TAKES_BACK = true;
+}
+
+fn an_hour_has_pulses() -> Bool {
+    HOUR > 1
+}
+
+// Whatever is asked for goes off in the end, if the pulses go on, the game does what each timer is
+// for and comes back, and the clock reaches the time that somebody waits for and stays there. For
+// that the last pulse has the latest clock.
+model rust_goes_on {
+    ..rust;
+    type Timer = {t1, t2};
+    const LAST = 3;
+    invariants = [];
+    step_properties = [];
+    symmetry = [];
+    properties = [State::each_goes_off];
+    fairness = [
+        weakly_fair(fn(s: State) { s.begin(END) }),
+        weakly_fair(fn(s: State) { s.go() }),
+    ];
+}
+
+model cpp_goes_on {
+    ..rust_goes_on;
+    const CHECKS = false;
+    const TAKES_BACK = true;
+}
+
+// ---- Deliberate mistakes ------------------------------------------------------------------------
+
+// The original server: whoever dies takes back a timer that was next, and it goes off all the same
+// (compat/0091-timers-taken-back.patch).
+model bug_the_next_is_kept {
+    ..cpp;
+    const NEXT_IS_KEPT = true;
+    step_properties = [State::none_goes_off_that_was_taken_back];
+    expect = step_property(State::none_goes_off_that_was_taken_back);
+}
+
+// Nobody takes back the timers of the dead, and nobody asks whether they are.
+model bug_the_dead_are_told {
+    ..rust;
+    const CHECKS = false;
+    step_properties = [State::none_goes_off_for_the_gone];
+    expect = step_property(State::none_goes_off_for_the_gone);
+}
+
+// An effect that counts down asks for this pulse of the hour, and has it at once instead of in an
+// hour: again and again.
+model bug_a_pulse_without_end {
+    ..rust;
+    const IN_THIS_PULSE = true;
+    invariants = [];
+    step_properties = [State::none_goes_off_in_the_pulse_that_asked];
+    expect = step_property(State::none_goes_off_in_the_pulse_that_asked);
+}
+
+// The same request when the timers of this pulse have had their turn.
+model bug_an_hour_late {
+    ..rust;
+    const IN_THIS_PULSE = true;
+    invariants = [State::none_is_late];
+    step_properties = [];
+    expect = invariant(State::none_is_late);
+}
+
+// The order in which they were asked for looks natural, and is not that of the game.
+model bug_the_oldest_first {
+    ..rust;
+    const OLDEST_FIRST = true;
+    step_properties = [State::the_newest_goes_first];
+    expect = step_property(State::the_newest_goes_first);
+}
+
+model bug_twice {
+    ..rust;
+    const STAYS = true;
+    step_properties = [State::each_goes_off_once];
+    expect = step_property(State::each_goes_off_once);
+}
+
+model bug_too_early {
+    ..rust;
+    const LOOKS_AT_THE_TIME = false;
+    step_properties = [State::none_is_early];
+    expect = step_property(State::none_is_early);
+}
+
+// What the progress rests on: a clock that never gets there, and a handler that never comes back.
+model limit_the_clock_stands {
+    ..rust_goes_on;
+    const CLOCKS = {0};
+    fairness = [
+        weakly_fair(fn(s: State) { s.begin(0) }),
+        weakly_fair(fn(s: State) { s.go() }),
+    ];
+    expect = property(State::each_goes_off);
+}
+
+model limit_a_handler_does_not_return {
+    ..rust_goes_on;
+    fairness = [weakly_fair(fn(s: State) { s.begin(END) })];
+    expect = property(State::each_goes_off);
+}

@@ -10,11 +10,13 @@
 | `calendar.spock` | The game's date, sun and moon: a server that runs has the ones that a server starting then works out, however often it was restarted, and the programs of monsters for midnight are given hour 24. Proved for the real lengths and any number of hours |
 | `command_table.spock` | Which command a word selects: the first that begins with it, proved for any table and any words |
 | `commands.spock` | Who gets a line that a player typed before its command does: programs, then special procedures, each in their order. Whoever takes it keeps it from everybody after them. Proved for any number of them |
+| `timers.spock` | What waits for its pulse or its time: each timer goes off once, not before it is due, not after it was taken back and not for somebody who is gone, the newest first of those that are due together, and in the end if the game goes on. Proved for any number of timers, pulses and seconds |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
 | `midnight/Midnight.tla` | In which order things happen as an hour begins, above all at midnight: the programs of monsters see hour 24 of the old day, then the date moves on, then players are told of the month, then the weather changes |
+| `pulse/Pulse.tla` | What a pulse is for the players: their commands, the text, the prompt, then the world. Whoever reads has a turn in each pulse, whatever the clients of others do. A client that does not read has none, gets its text whole when it reads again, and is given up after 30 seconds |
 
 Models named `bug_*`, `original_*`, `limit_*` and `Broken*.cfg` are there to fail: each shows that
 a rule can break, and `spock check` passes when they break the rule they name. A pass means the
@@ -59,7 +61,8 @@ model that is deleted, or that comes to break another rule, needs a change there
 `login/Login.mmd` is the login chart, drawn from `Chart.cfg` with `view.py` by the `statechart`
 skill's script, with `--engine everystate`. Arrows from a box apply to every state inside it. A
 first or second wrong password asks again, and the chart does not draw that. `midnight/Midnight.mmd`
-is made in the same way. It draws an hour that does not end a day as a single box.
+is made in the same way. It draws an hour that does not end a day as a single box. So is
+`pulse/Pulse.mmd`, for one player.
 
 ## Check a recording of the real programs
 
@@ -69,6 +72,7 @@ spock trace spec/supervisor.spock RUN.ndjson --model trace_design
 spock trace spec/timetravel_trace.slow RUN.ndjson
 everystate conform -trace RUN.jsonl -config Recording.cfg Login.tla   # in spec/login
 everystate conform -hidden 1 -stutter -trace RUN.jsonl -config Recording.cfg Midnight.tla
+everystate conform -trace RUN.jsonl -config Recording.cfg Pulse.tla   # in spec/pulse
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.
@@ -83,7 +87,9 @@ In one of a midnight, the step of the date is the only one that may be missing: 
 for the same rule in Rust, and for a wrong one, which must be noticed. `commands.spock` has three
 like these, for the way of a line. `character.spock` has one, for the real server. `calendar.spock`
 has three: for the C++ server's clock, for the one in Rust, and for that one in a game that gives the
-programs hour 0 at midnight, which must be noticed. These need the driver programs from
-`conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
+programs hour 0 at midnight, which must be noticed. `timers_driven.slow` has four: for the timers of
+the C++ server, for those in Rust, and for two games with a mistake. Its models are those of
+`timers.spock` with an hour as it is and a game without end, too large to check in full. These need
+the driver programs from `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
 and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
 `spock test spec/walk.spock` runs them.

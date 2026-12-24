@@ -1,0 +1,33 @@
+---
+title: "What a pulse is for a player in Thieves' World, four times in a second"
+---
+stateDiagram-v2
+  state "The client has taken all that it was sent" as s0 {
+    s1: Between two pulses, the player types
+    s2: The player's next line was carried out, if there is one
+    s3: The player has read what came of it
+    s4: The map and the health of the client are up to date
+    s5: The prompt shows hit points that the player has read about
+  }
+  s6: Text waits for the client for less than 30 seconds, and the game goes on without the player
+  s7: The connection is closed, and the character stays in the game
+  [*] --> s1
+  s1 --> s6: the client stops with text on its way
+  s1 --> s2: a pulse begins
+  s6 --> s1: the client takes all that waits for it
+  s2 --> s3: the text goes out
+  s2 --> s6: the text goes out and the client does not take it
+  s3 --> s4: the changes go out
+  s4 --> s5: the prompt goes out
+  s5 --> s1: an hour or a timer or a fight or a monster has its turn
+  s6 --> s7: it was behind in 120 pulses in a row
+  classDef yellow fill:#f0dcbf
+  classDef teal fill:#bfe3df
+  classDef pink fill:#ffcbe6
+  class s1 teal
+  class s2 teal
+  class s3 teal
+  class s4 teal
+  class s5 teal
+  class s6 yellow
+  class s7 pink
