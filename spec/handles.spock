@@ -1,0 +1,373 @@
+// The handles by which the game holds rooms, characters and items, while these come and go.
+//
+// Source: `Arena` and `Id` in game/src/world/live/arena.rs. A timer, a follower, a fight or a
+// program keeps the handle of a character or an item, and asks for it later. By then that may be
+// gone, and something else may be in its place. The C++ server has pointers instead, and clears
+// those that it knows of when something goes (extract_char and extract_obj in handler.c).
+//
+// Writers of each field:
+//   places   insert and remove
+//   next     insert
+//   handles  insert: whoever gets a handle may keep it for ever, so none is ever taken away here
+//   reached  ask and remove: what the arena gave for the handle
+//
+// Left out: which empty place is taken next. The arena takes the one that was left last; here it is
+// any of them, so nothing below depends on it.
+
+// Where things are kept. A proof leaves it open how many there are.
+type Place;
+
+// The number that the first thing gets. The game begins with 0, and the tests shortly before the end.
+const FIRST: Int;
+// The number that nothing gets: 2^64 - 1 in the arena.
+const NEVER: Int;
+// What the arena is built with. The comment gives the right value.
+const COMPARES: Bool; // true: a handle finds only what has the same number
+const STOPS: Bool; // true: after the last number nothing gets in, and the numbers do not start again
+const STAYS: Bool; // true: a thing stays in its place when another one goes
+
+// A thing in its place. `thing` says which it really is, by counting all that ever came. The arena
+// does not know that: it has only `birth`.
+struct There {
+    birth: Int,
+    thing: Int,
+}
+
+// A handle, and the thing that it was made for.
+struct Handle {
+    place: Place,
+    birth: Int,
+    thing: Int,
+}
+
+struct State {
+    places: Map<Place, Option<There>>,
+    next: Int,
+    came: Int,
+    handles: Set<Handle>,
+    // What the arena gave for a handle the last time, and what was meant.
+    reached: Option<Int>,
+    meant: Option<Int>,
+}
+
+fn sizes() -> Bool {
+    0 <= FIRST && FIRST <= NEVER
+}
+
+impl State {
+    action init() -> State {
+        State {
+            places: {p -> None for p: Place},
+            next: FIRST,
+            came: 0,
+            handles: {},
+            reached: None,
+            meant: None,
+        }
+    }
+
+    // What the arena gives for a handle.
+    fn find(self, h: Handle) -> Option<Int> {
+        match self.places[h.place] {
+            None => None,
+            Some(there) => if there.birth == h.birth || !COMPARES {
+                Some(there.thing)
+            } else {
+                None
+            },
+        }
+    }
+
+    // Something new comes, and gets a handle. The arena chooses the place.
+    action insert(self) -> State {
+        let p = one_of({p for p: Place if self.places[p] == None});
+        require self.next < NEVER || !STOPS;
+        let birth = if self.next < NEVER { self.next } else { FIRST };
+        State {
+            places: self.places.update(p, Some(There { birth, thing: self.came })),
+            next: birth + 1,
+            came: self.came + 1,
+            handles: self.handles | {Handle { place: p, birth, thing: self.came }},
+            reached: None,
+            meant: None,
+        }
+    }
+
+    // A thing goes: somebody dies, or a torch burns down.
+    action remove(self, h: Handle) -> State {
+        require h in self.handles;
+        require self.find(h) != None;
+        let places = self.closed(self.places.update(h.place, None), h.place);
+        Self {
+            ..self,
+            places,
+            reached: self.find(h),
+            meant: Some(h.thing),
+        }
+    }
+
+    // What becomes of the empty place. An arena that keeps its things close together puts one of
+    // them there.
+    action closed(self, places: Map<Place, Option<There>>, empty: Place,) -> Map<
+        Place,
+        Option<There>> {
+        if STAYS
+        || (
+            all p: Place {
+                places[p] == None
+            }
+        ) {
+            places
+        } else {
+            any p: Place {
+                self.moved(places, p, empty)
+            }
+        }
+    }
+
+    action moved(self, places: Map<Place, Option<There>>, from: Place, to: Place,) -> Map<
+        Place,
+        Option<There>> {
+        require places[from] != None;
+        places.update(to, places[from]).update(from, None)
+    }
+
+    // A timer goes off, a follower looks for its leader, or a program for its target. It got the
+    // handle at any time before.
+    action ask(self, h: Handle) -> State {
+        require h in self.handles;
+        Self {
+            ..self,
+            reached: self.find(h),
+            meant: Some(h.thing),
+        }
+    }
+
+    action next(self) -> State {
+        any { self.insert(), any h in self.handles { self.remove(h), self.ask(h), }, }
+    }
+
+    // ---- What must hold ----
+
+    // An old handle does nothing to what has taken the place.
+    fn nothing_else_is_reached(self) -> Bool {
+        self.reached == None || self.reached == self.meant
+    }
+
+    // A handle works for as long as its thing is there.
+    fn what_is_there_is_found(self) -> Bool {
+        all h in self.handles,
+        p: Place {
+            match self.places[p] {
+                None => true,
+                Some(there) => there.thing == h.thing ==> self.find(h) == Some(h.thing),
+            }
+        }
+    }
+
+    // Handles are in the order in which their things came: so one can go through all of them, and
+    // on from one that is gone.
+    fn handles_are_in_order(self) -> Bool {
+        all a in self.handles,
+        b in self.handles {
+            a.thing < b.thing ==> a.birth < b.birth
+        }
+    }
+
+    // Keeps the models small in which the numbers start again.
+    fn not_many_came(self) -> Bool {
+        self.came <= 5
+    }
+
+    // Not a rule: see limit_nothing_more_gets_in.
+    fn an_empty_place_can_be_taken(self) -> Bool {
+        (
+            exists p: Place {
+                self.places[p] == None
+            }
+        )
+        ==> enabled(self.insert())
+    }
+
+    // ---- What must hold of every step ----
+
+    // Only what the handle was made for goes, and nothing goes by itself.
+    fn only_what_is_meant_goes(self, next: State) -> Bool {
+        all p: Place {
+            match self.places[p] {
+                None => true,
+                Some(there) => next.has(there.thing) || next.meant == Some(there.thing),
+            }
+        }
+    }
+
+    fn has(self, thing: Int) -> Bool {
+        exists p: Place {
+            match self.places[p] {
+                None => false,
+                Some(there) => there.thing == thing,
+            }
+        }
+    }
+
+    // ---- Why it holds ----
+
+    // The number says which thing it is, as no two get the same.
+    fn numbers_count_the_things(self) -> Bool {
+        self.came >= 0 && self.next == FIRST + self.came && self.next <= NEVER
+    }
+
+    fn handles_have_the_number(self) -> Bool {
+        all h in self.handles {
+            h.birth == FIRST + h.thing && h.thing >= 0 && h.thing < self.came
+        }
+    }
+
+    fn things_have_the_number(self) -> Bool {
+        all p: Place {
+            match self.places[p] {
+                None => true,
+                Some(there) => {
+                    there.birth == FIRST + there.thing
+                    && there.thing >= 0
+                    && there.thing < self.came
+                }
+            }
+        }
+    }
+
+    fn a_thing_is_where_its_handle_says(self) -> Bool {
+        all h in self.handles,
+        p: Place {
+            match self.places[p] {
+                None => true,
+                Some(there) => there.thing == h.thing ==> p == h.place,
+            }
+        }
+    }
+}
+
+model three_places {
+    type Place = {p0, p1, p2};
+    const FIRST = 0;
+    const NEVER = 5;
+    const COMPARES = true;
+    const STOPS = true;
+    const STAYS = true;
+    init = State::init;
+    next = State::next;
+    assumptions = [sizes];
+    invariants = [
+        State::nothing_else_is_reached,
+        State::what_is_there_is_found,
+        State::handles_are_in_order,
+    ];
+    step_properties = [State::only_what_is_meant_goes];
+    deadlock = false;
+}
+
+// The same for any number of places, any last number, and any number to begin with: `spock check`
+// proves it, as Place, FIRST and NEVER have no value.
+model any_places_and_numbers {
+    const COMPARES = true;
+    const STOPS = true;
+    const STAYS = true;
+    init = State::init;
+    next = State::next;
+    assumptions = [sizes];
+    invariants = [
+        State::nothing_else_is_reached,
+        State::what_is_there_is_found,
+        State::handles_are_in_order,
+    ];
+    inductive = [
+        State::nothing_else_is_reached,
+        State::numbers_count_the_things,
+        State::handles_have_the_number,
+        State::things_have_the_number,
+        State::a_thing_is_where_its_handle_says,
+    ];
+    step_properties = [State::only_what_is_meant_goes];
+    deadlock = false;
+}
+
+// ---- The real arena, driven by spock ----------------------------------------------------------------
+//
+// conformance/tests/suite/world.rs runs these. The driver puts each step to `Arena`, with room for
+// three things at a time and for five in all, and answers with what the arena then has. Every third
+// step or so is one that the arena must refuse.
+
+test arena {
+    model = three_places;
+    mode = drive;
+    runtime = exec;
+    entry = "handles-driver";
+    args = ["--arena"];
+    seeds = 60;
+    steps = 40;
+    disabled_every = 3;
+}
+
+// Whoever looks at the place alone.
+test arena_without_numbers {
+    ..arena;
+    args = ["--place-alone"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes, and what an arena does not promise -------------------------------------------
+
+// The C++ server, as far as it does not clear a pointer: what is in the place is what is meant.
+model bug_the_place_alone_counts {
+    ..three_places;
+    const COMPARES = false;
+    invariants = [State::nothing_else_is_reached];
+    step_properties = [];
+    expect = invariant(State::nothing_else_is_reached);
+}
+
+model bug_an_old_handle_removes {
+    ..three_places;
+    const COMPARES = false;
+    invariants = [];
+    step_properties = [State::only_what_is_meant_goes];
+    expect = step_property(State::only_what_is_meant_goes);
+}
+
+// A number of few bits that starts again: rare enough to pass every test, and wrong.
+model bug_numbers_start_again {
+    ..three_places;
+    const STOPS = false;
+    const NEVER = 3;
+    invariants = [State::nothing_else_is_reached];
+    step_properties = [];
+    constraints = [State::not_many_came];
+    expect = invariant(State::nothing_else_is_reached);
+}
+
+model bug_the_order_starts_again {
+    ..three_places;
+    const STOPS = false;
+    const NEVER = 3;
+    invariants = [State::handles_are_in_order];
+    step_properties = [];
+    constraints = [State::not_many_came];
+    expect = invariant(State::handles_are_in_order);
+}
+
+model bug_things_move_together {
+    ..three_places;
+    const STAYS = false;
+    invariants = [State::what_is_there_is_found];
+    step_properties = [];
+    expect = invariant(State::what_is_there_is_found);
+}
+
+// The price: after the last number nothing gets in, though a place is empty. With 2^64 - 1 numbers
+// and a million new things each second, that is after half a million years.
+model limit_nothing_more_gets_in {
+    ..three_places;
+    invariants = [State::an_empty_place_can_be_taken];
+    step_properties = [];
+    expect = invariant(State::an_empty_place_can_be_taken);
+}

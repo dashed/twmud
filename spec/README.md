@@ -11,6 +11,7 @@
 | `command_table.spock` | Which command a word selects: the first that begins with it, proved for any table and any words |
 | `commands.spock` | Who gets a line that a player typed before its command does: programs, then special procedures, each in their order. Whoever takes it keeps it from everybody after them. Proved for any number of them |
 | `timers.spock` | What waits for its pulse or its time: each timer goes off once, not before it is due, not after it was taken back and not for somebody who is gone, the newest first of those that are due together, and in the end if the game goes on. Proved for any number of timers, pulses and seconds |
+| `handles.spock` | What a timer or a follower holds of a monster or an item that comes and goes: an old handle never reaches what has taken the place, for any number of places and handles, also when the numbers for handles run out |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
@@ -89,7 +90,9 @@ like these, for the way of a line. `character.spock` has one, for the real serve
 has three: for the C++ server's clock, for the one in Rust, and for that one in a game that gives the
 programs hour 0 at midnight, which must be noticed. `timers_driven.slow` has four: for the timers of
 the C++ server, for those in Rust, and for two games with a mistake. Its models are those of
-`timers.spock` with an hour as it is and a game without end, too large to check in full. These need
-the driver programs from `conformance/`; see its README. `walk.spock` has two, which need Node only:
-for the page's own map and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
+`timers.spock` with an hour as it is and a game without end, too large to check in full.
+`handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
+for one that looks at the place alone, which must be noticed. These need the driver programs from
+`conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
+and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect.
 `spock test spec/walk.spock` runs them.
