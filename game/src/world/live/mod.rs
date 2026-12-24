@@ -15,10 +15,11 @@ mod places;
 
 use places::Places;
 
+pub use crate::slot::Slot;
 pub use arena::{Arena, Birth, Full, Id};
 pub use character::{Abilities, Character, Conditions, Kind, Points};
 pub use item::Item;
-pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place, Slot};
+pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;
