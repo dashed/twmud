@@ -18,6 +18,7 @@ use game::client::{Client, Standing};
 use game::pulse::{Event, Phase};
 use game::random::Random;
 use game::random::generators::Generators;
+use game::world::live::Arena;
 use serde_json::{Value, json};
 
 use crate::{not_in_the_model, reaches, spock_test};
@@ -765,6 +766,32 @@ fn a_million_bytes_at_once_are_lost_only_in_the_cpp_server() {
     assert!(client.send());
     assert_eq!(client.standing(), Standing::Behind(1));
     assert_eq!(client.unread().len(), 1_000_000);
+}
+
+/// A timer of the game is for a handle of the world. When a corpse has gone and the next one lies in
+/// its place, the timer of the first does nothing to the second, whose own goes off when it is due.
+#[test]
+fn a_timer_does_not_find_what_took_the_place() {
+    let mut things = Arena::default();
+    let mut heart = game::pulse::Heart::start(UnixTime(TIME));
+    let first = things.insert("the corpse of a rat").unwrap();
+    heart.in_pulses(3, first);
+    things.remove(first);
+    let second = things.insert("the corpse of a cat").unwrap();
+    assert_eq!(second.place(), first.place());
+    heart.in_pulses(5, second);
+
+    let mut seen = Vec::new();
+    for pulse in 1..=6 {
+        heart.begin(UnixTime(TIME));
+        while let Some(event) = heart.advance(|thing| things.get(*thing).is_some()) {
+            if let Event::Timer { what, .. } = event {
+                seen.push((pulse, *things.get(what).unwrap()));
+            }
+        }
+    }
+    assert_eq!(seen, [(5, "the corpse of a cat")]);
+    assert!(heart.timers().is_empty());
 }
 
 /// A hundred players act in each pulse and read of it, and one of them never reads anything. The
