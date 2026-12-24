@@ -127,7 +127,7 @@ impl Rust {
             .timers()
             .waiting()
             .next()
-            .map(|(due, what)| (due, *what));
+            .map(|(timer, what)| (timer.due(), *what));
         if self.mistake == Mistake::TiesSwapped
             && let Some(next) = next.filter(|next| next.0 == due)
         {
@@ -242,7 +242,7 @@ impl Heart for Rust {
         let there = |timer: &&u32| !self.gone.contains(timer);
         let all = || self.heart.timers().waiting();
         let of = |pulses: bool| {
-            let these = all().filter(|(due, _)| matches!(due, Due::Pulse(_)) == pulses);
+            let these = all().filter(|(timer, _)| matches!(timer.due(), Due::Pulse(_)) == pulses);
             these
                 .map(|(_, timer)| timer)
                 .filter(there)

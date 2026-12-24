@@ -3,8 +3,9 @@
 
 use super::code::ItemKind;
 use super::known::Known;
-use super::live::Traits;
-use super::live::{About, Causes, Conditions, Energy, Item, ItemTraits, Life, Money, Newcomer};
+use super::live::{
+    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Newcomer, Traits,
+};
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
 use crate::effects::Effects;
 use crate::effects::change::Flags;
@@ -163,6 +164,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
             default_position: template.default_position,
             beat,
         },
+        feelings: Feelings::default(),
         causes: Causes::new(own, own_flags, Effects::default()),
         energy: Energy::new(MANA, MOVEMENT),
         life: Life::new(hit_points, template.position, experience, template.level),
