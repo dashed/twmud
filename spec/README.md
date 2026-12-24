@@ -6,6 +6,7 @@
 | `supervisor.spock` | `tw serve`: one server per directory, restarts, stopping, and the memory limit |
 | `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
 | `character.spock` | The copies of one character: the save, the body in the world, and what each connection has read. Nothing the player owned is there twice or gone, and a changed password stays changed, whatever two connections, other players and gods do in between |
+| `logins.spock` | What a save has of a character and what the next login gives back: everything where it was, each list turned round, so that two logins change nothing, every spell as long, and what is worn or cast counted once. Proved for any number of items and spells |
 | `position.spock` | From dead to mounted: what hit points make of a character's position, for any number of hit points. It is the first rule that is ported to Rust |
 | `calendar.spock` | The game's date, sun and moon: a server that runs has the ones that a server starting then works out, however often it was restarted, and the programs of monsters for midnight are given hour 24. Proved for the real lengths and any number of hours |
 | `command_table.spock` | Which command a word selects: the first that begins with it, proved for any table and any words |

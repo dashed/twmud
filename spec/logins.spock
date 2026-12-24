@@ -1,0 +1,726 @@
+// What a character has while they play, what their save has of it, and what they have after the next
+// login: things in the same place and in what order, how long a spell still lasts, and the numbers that
+// both change.
+//
+// Source: write_player, putobject, putaffects, read_player, getobject and getaffects in
+// src/db.player.c, LoadChar and SaveChar in src/recept.c, and affect_event in src/handler.c, of the
+// patched source.
+//
+// A spell that is on somebody is a thing here, as an item is. It is in a list, the last to come is the
+// first there, and it changes numbers for as long as it is there, as an item does that is worn.
+//
+// Both lists turn round at each login: a save has them as they are, and each thing that is read goes to
+// the head of its list. So two logins give them back as they were. A number in a save is the
+// character's own one, without what things add. The server has only the number that is seen: a save
+// takes all of them off, writes, and puts them on again.
+//
+// Where other models begin: spec/places.spock says where things are and how lists change when they
+// move, spec/character.spock which copy of a character counts, and spec/save.spock how a save reaches the
+// disk. Here a save is one step that does not fail.
+//
+// Writers of each field: `saved` is written by save and leave alone. enter makes `live`, leave and killed
+// end it, and every other step changes it.
+//
+// Left out: what is in something that no save keeps, and is lost with it; a second thing in a hand that has a two-handed weapon in the other, and what does not fit
+// any more where it was worn, which a login gives back as carried; the rules that cut a number at a
+// login; and a flag that something gives, which a save puts back if it was taken away. No
+// model has those: they are for a comparison of the two servers.
+
+// A proof leaves open how many there are of each.
+type Thing;
+
+// What somebody carries, a slot in which they wear something, or the spells that are on them.
+type Place;
+
+const FITS: Set<(Thing, Place)>; // where a thing can be
+const SLOTS: Set<Place>; // those that have place for one thing
+const COUNTS: Set<Place>; // those from which a thing changes numbers: slots, and the spells
+const HOLLOW: Set<Thing>; // the items that can hold others
+const SPELLS: Set<Thing>; // those that run out
+const UNKEPT: Set<Thing>; // items that no save keeps: rent below 0
+
+// What can be wrong in the code. The right one makes none of these mistakes.
+type Mistake =
+    | NoMistake
+    // A save has the numbers that are seen, with what things add.
+    | SavesWhatIsSeen
+    // What a save took off for the writing stays off.
+    | StaysOff
+    // A login reads the character twice, and the second time puts the numbers back to their own and not
+    // what the spells add, which are still on them. The original did this.
+    | ResetsTheNumbers
+    // What is in something else is not saved.
+    | ForgetsWhatIsInside
+    // A save has the last of a list first.
+    | WritesFromTheEnd
+    // A login puts what it reads at the end of a list.
+    | PutsAtTheEnd
+    // Each login takes an hour from a spell.
+    | CostsAnHour
+
+const MISTAKE: Mistake;
+
+// Else something would be left without the thing that it is in, or a spell be forgotten.
+fn what_is_kept_is_with_what_is_kept() -> Bool {
+    all t: Thing {
+        t in UNKEPT ==> !(t in HOLLOW) && !(t in SPELLS)
+    }
+}
+
+struct Things {
+    at: Set<(Thing, Place)>,
+    // The first is in the second, and nothing else is around it there; or however deep it is.
+    inside: Set<(Thing, Thing)>,
+    within: Set<(Thing, Thing)>,
+    // The first is nearer the head of the list that both are in.
+    before: Set<(Thing, Thing)>,
+    // The spells that end the next time that an hour is over: they have 0 hours left.
+    ending: Set<Thing>,
+    // The things that are part of the numbers: those that are seen, or in a save those that it has.
+    counted: Set<Thing>,
+    // Those that are more than once.
+    twice: Set<Thing>,
+}
+
+fn nothing() -> Things {
+    Things { at: {}, inside: {}, within: {}, before: {}, ending: {}, counted: {}, twice: {}, }
+}
+
+impl Things {
+    fn is_there(self, t: Thing) -> Bool {
+        (
+            exists p: Place {
+                (t, p) in self.at
+            }
+        )
+        || (
+            exists c: Thing {
+                (t, c) in self.inside
+            }
+        )
+    }
+
+    fn is_free(self, p: Place) -> Bool {
+        !(p in SLOTS)
+        || all x: Thing {
+            !((x, p) in self.at)
+        }
+    }
+
+    fn part_of(self, x: Thing, t: Thing) -> Bool {
+        x == t || (x, t) in self.within
+    }
+
+    // Without `t` and all that is in it.
+    fn without(self, t: Thing) -> Things {
+        Things {
+            at: {(x, p) for x: Thing, p: Place if (x, p) in self.at && !self.part_of(x, t)},
+            inside: {(x, c) for x: Thing, c: Thing if (x, c) in self.inside && !self.part_of(x, t)},
+            within: {(x, c) for x: Thing, c: Thing if (x, c) in self.within && !self.part_of(x, t)},
+            before:
+                {
+                    (x, y) for x: Thing,
+                    y: Thing if (x, y) in self.before && !self.part_of(x, t) && !self.part_of(y, t)
+                },
+            ending: {x for x: Thing if x in self.ending && !self.part_of(x, t)},
+            counted: {x for x: Thing if x in self.counted && !self.part_of(x, t)},
+            twice: {x for x: Thing if x in self.twice && !self.part_of(x, t)},
+        }
+    }
+
+    // With `t`, which is nowhere, as the first at `p`, and with all that is in it in `from`.
+    fn with(self, t: Thing, p: Place, from: Things) -> Things {
+        Things {
+            at: self.at | {(t, p)},
+            inside:
+                {
+                    (x, c) for x: Thing,
+                    c: Thing if (x, c) in self.inside || (x, c) in from.inside && from.part_of(c, t)
+                },
+            within:
+                {
+                    (x, c) for x: Thing,
+                    c: Thing if (x, c) in self.within || (x, c) in from.within && from.part_of(c, t)
+                },
+            before:
+                {
+                    (x, y) for x: Thing,
+                    y: Thing if (x, y) in self.before
+                    || x == t && (y, p) in self.at
+                    || (x, y) in from.before && (x, t) in from.within
+                },
+            ending: self.ending,
+            counted: if p in COUNTS { self.counted | {t} } else { self.counted },
+            twice: self.twice,
+        }
+    }
+
+    // With `t` as the first in `c`.
+    fn with_inside(self, t: Thing, c: Thing, from: Things) -> Things {
+        Things {
+            at: self.at,
+            inside:
+                {
+                    (x, d) for x: Thing,
+                    d: Thing if (x, d) in self.inside
+                    || x == t && d == c
+                    || (x, d) in from.inside && from.part_of(d, t)
+                },
+            within:
+                {
+                    (x, d) for x: Thing,
+                    d: Thing if (x, d) in self.within
+                    || (x, d) in from.within && from.part_of(d, t)
+                    || from.part_of(x, t) && self.part_of(c, d)
+                },
+            before:
+                {
+                    (x, y) for x: Thing,
+                    y: Thing if (x, y) in self.before
+                    || x == t && (y, c) in self.inside
+                    || (x, y) in from.before && (x, t) in from.within
+                },
+            ending: self.ending,
+            counted: self.counted,
+            twice: self.twice,
+        }
+    }
+
+    // ---- What a save and a login make of it ----
+
+    // write_player, putobjects and putaffects.
+    fn written(self) -> Things {
+        Things {
+            at: {(t, p) for t: Thing, p: Place if (t, p) in self.at && !(t in UNKEPT)},
+            inside:
+                if MISTAKE == ForgetsWhatIsInside {
+                    {}
+                } else {
+                    {(t, c) for t: Thing, c: Thing if (t, c) in self.inside && !(t in UNKEPT)}
+                },
+            within:
+                if MISTAKE == ForgetsWhatIsInside {
+                    {}
+                } else {
+                    {(t, c) for t: Thing, c: Thing if (t, c) in self.within && !(t in UNKEPT)}
+                },
+            before:
+                {
+                    (x, y) for x: Thing,
+                    y: Thing if (
+                        if MISTAKE == WritesFromTheEnd {
+                            (y, x) in self.before
+                        } else {
+                            (x, y) in self.before
+                        }
+                    )
+                    && !(x in UNKEPT)
+                    && !(y in UNKEPT)
+                },
+            ending: self.ending,
+            counted: if MISTAKE == SavesWhatIsSeen { self.counted } else { {} },
+            twice: {},
+        }
+    }
+
+    // What the character has after that.
+    fn put_back(self) -> Things {
+        if MISTAKE == StaysOff {
+            Things {
+                ..self,
+                counted: {},
+            }
+        } else {
+            self
+        }
+    }
+
+    // read_player, getobjects and getaffects.
+    fn read(self) -> Things {
+        let worn_or_cast = {t for t: Thing if self.changes(t) && !(t in self.ending)};
+        Things {
+            at: {(t, p) for t: Thing, p: Place if (t, p) in self.at && !(t in self.ending)},
+            inside: self.inside,
+            within: self.within,
+            before:
+                {
+                    (x, y) for x: Thing,
+                    y: Thing if (
+                        if MISTAKE == PutsAtTheEnd {
+                            (x, y) in self.before
+                        } else {
+                            (y, x) in self.before
+                        }
+                    )
+                    && !(x in self.ending)
+                    && !(y in self.ending)
+                },
+            ending: if MISTAKE == CostsAnHour { worn_or_cast & SPELLS } else { {} },
+            counted:
+                self.counted | (
+                    if MISTAKE == ResetsTheNumbers {
+                        worn_or_cast - SPELLS
+                    } else {
+                        worn_or_cast
+                    }
+                ),
+            twice: self.counted & worn_or_cast,
+        }
+    }
+
+    // Whether it is where it changes numbers.
+    fn changes(self, t: Thing) -> Bool {
+        exists p: Place {
+            p in COUNTS && (t, p) in self.at
+        }
+    }
+}
+
+struct Character {
+    plays: Bool,
+    live: Things,
+    // There is one from the first moment on: entering the game for the first time makes it.
+    saved: Things,
+}
+
+impl Character {
+    action init() -> Character {
+        Character { plays: false, live: nothing(), saved: nothing() }
+    }
+
+    // ---- What happens to a thing ----
+
+    // It comes from somewhere else: obj_to_char, equip_char, affect_to_char.
+    action come(self, t: Thing, p: Place) -> Character {
+        require self.plays;
+        require !self.live.is_there(t);
+        require (t, p) in FITS;
+        require self.live.is_free(p);
+        Character {
+            ..self,
+            live: self.live.with(t, p, nothing()),
+        }
+    }
+
+    // It is worn, taken off, or taken out of what it is in.
+    action move_to(self, t: Thing, p: Place) -> Character {
+        require self.plays;
+        require self.live.is_there(t);
+        require !((t, p) in self.live.at);
+        require (t, p) in FITS;
+        require self.live.is_free(p);
+        Character {
+            ..self,
+            live: self.live.without(t).with(t, p, self.live),
+        }
+    }
+
+    // obj_to_obj.
+    action put_inside(self, t: Thing, c: Thing) -> Character {
+        require self.plays;
+        require self.live.is_there(t);
+        require self.live.is_there(c);
+        require c in HOLLOW;
+        require !(t in SPELLS);
+        require !((t, c) in self.live.inside);
+        require !self.live.part_of(c, t);
+        Character {
+            ..self,
+            live: self.live.without(t).with_inside(t, c, self.live),
+        }
+    }
+
+    // With all that is in it: extract_obj, affect_remove.
+    action go(self, t: Thing) -> Character {
+        require self.plays;
+        require self.live.is_there(t);
+        Character {
+            ..self,
+            live: self.live.without(t),
+        }
+    }
+
+    // An hour of a spell is over: affect_event. With 0 hours left it is still there.
+    action hour(self, t: Thing) -> Character {
+        require self.plays;
+        require t in SPELLS;
+        require self.live.is_there(t);
+        Character {
+            ..self,
+            live:
+                if t in self.live.ending {
+                    self.live.without(t)
+                } else {
+                    Things {
+                        ..self.live,
+                        ending: self.live.ending | {t},
+                    }
+                },
+        }
+    }
+
+    // ---- What happens to the character ----
+
+    // SaveChar while they play.
+    action save(self) -> Character {
+        require self.plays;
+        Character {
+            ..self,
+            live: self.live.put_back(),
+            saved: self.live.written(),
+        }
+    }
+
+    // They quit or rent: SaveChar and extract_char.
+    action leave(self) -> Character {
+        require self.plays;
+        Character { plays: false, live: nothing(), saved: self.live.written() }
+    }
+
+    // The server ends without a word. What happened since the last save has not happened.
+    action killed(self) -> Character {
+        require self.plays;
+        Character {
+            ..self,
+            plays: false,
+            live: nothing(),
+        }
+    }
+
+    // LoadChar, whichever server they come from.
+    action enter(self) -> Character {
+        require !self.plays;
+        Character {
+            ..self,
+            plays: true,
+            live: self.saved.read(),
+        }
+    }
+
+    action next(self) -> Character {
+        any {
+            any t: Thing,
+            p: Place { self.come(t, p), self.move_to(t, p) },
+            any t: Thing,
+            c: Thing {
+                self.put_inside(t, c)
+            },
+            any t: Thing { self.go(t), self.hour(t) },
+            self.save(),
+            self.leave(),
+            self.killed(),
+            self.enter(),
+        }
+    }
+
+    // ---- What must hold ----
+
+    // What is worn, and each spell, is in the numbers that are seen, once, and nothing else is.
+    fn everything_counts_once(self) -> Bool {
+        (
+            all t: Thing {
+                (t in self.live.counted) == self.live.changes(t)
+            }
+        )
+        && (
+            all t: Thing {
+                !(t in self.live.twice)
+            }
+        )
+    }
+
+    // Else they would grow with each login.
+    fn a_save_has_their_own_numbers(self) -> Bool {
+        all t: Thing {
+            !(t in self.saved.counted)
+        }
+    }
+
+    fn a_save_has_only_what_is_kept(self) -> Bool {
+        (
+            all t: Thing,
+            p: Place {
+                (t, p) in self.saved.at ==> !(t in UNKEPT)
+            }
+        )
+        && (
+            all t: Thing,
+            c: Thing {
+                (t, c) in self.saved.inside ==> !(t in UNKEPT)
+            }
+        )
+    }
+
+    fn a_save_lists_only_what_is_kept(self) -> Bool {
+        all x: Thing,
+        y: Thing {
+            (x, y) in self.saved.before ==> !(x in UNKEPT) && !(y in UNKEPT)
+        }
+    }
+
+    // Whoever comes in and leaves at once has the same save again, without the spells that were over,
+    // and with its lists turned round. So after two times they are as before.
+    fn one_login_keeps_what_is_at_a_place(self) -> Bool {
+        let after = self.saved.read().written();
+        all t: Thing,
+        p: Place {
+            ((t, p) in after.at) == ((t, p) in self.saved.at && !(t in self.saved.ending))
+        }
+    }
+
+    fn one_login_keeps_what_is_inside(self) -> Bool {
+        let after = self.saved.read().written();
+        all t: Thing,
+        c: Thing {
+            ((t, c) in after.inside) == ((t, c) in self.saved.inside)
+        }
+    }
+
+    fn one_login_turns_the_lists(self) -> Bool {
+        let after = self.saved.read().written();
+        all x: Thing,
+        y: Thing {
+            ((x, y) in after.before) == (
+                (y, x) in self.saved.before && !(x in self.saved.ending)
+                && !(y in self.saved.ending)
+            )
+        }
+    }
+
+    // Whoever leaves and comes back twice has all that they had after the login before, in the same
+    // order, and every spell as long.
+    fn two_logins_change_nothing(self) -> Bool {
+        let once = self.saved.read();
+        let then = once.written().read().written().read();
+        (
+            all t: Thing,
+            p: Place {
+                ((t, p) in then.at) == ((t, p) in once.at)
+            }
+        )
+        && (
+            all t: Thing,
+            c: Thing {
+                ((t, c) in then.inside) == ((t, c) in once.inside)
+            }
+        )
+        && (
+            all x: Thing,
+            y: Thing {
+                ((x, y) in then.before) == ((x, y) in once.before)
+            }
+        )
+        && (
+            all t: Thing {
+                (t in then.ending) == (t in once.ending)
+            }
+        )
+        && (
+            all t: Thing {
+                (t in then.counted) == (t in once.counted)
+            }
+        )
+    }
+
+    // Whoever is saved while they play does not notice it.
+    fn a_save_is_not_noticed(self, after: Character) -> Bool {
+        self.plays && after.plays && after.saved != self.saved ==> after.live == self.live
+    }
+
+    // It is where it was. Or the save is as before.
+    fn a_save_has_all_that_is_kept(self, after: Character) -> Bool {
+        after.saved != self.saved
+        ==> all t: Thing,
+        p: Place {
+            ((t, p) in after.saved.at) == ((t, p) in self.live.at && !(t in UNKEPT))
+        }
+    }
+
+    fn a_save_has_all_that_is_inside(self, after: Character) -> Bool {
+        after.saved != self.saved
+        ==> all t: Thing,
+        c: Thing {
+            ((t, c) in after.saved.inside) == ((t, c) in self.live.inside && !(t in UNKEPT))
+        }
+    }
+
+    // The spells have as many hours left.
+    fn a_save_has_the_hours(self, after: Character) -> Bool {
+        after.saved != self.saved
+        ==> all t: Thing {
+            (t in after.saved.ending) == (t in self.live.ending)
+        }
+    }
+
+    fn a_save_has_the_lists_as_they_are(self, after: Character) -> Bool {
+        after.saved != self.saved
+        ==> all x: Thing,
+        y: Thing {
+            ((x, y) in after.saved.before) == (
+                (x, y) in self.live.before && !(x in UNKEPT)
+                && !(y in UNKEPT)
+            )
+        }
+    }
+
+    // But for a spell that had 0 hours left: it is over then.
+    fn a_login_gives_all_of_it(self, after: Character) -> Bool {
+        !self.plays
+        && after.plays
+        ==> all t: Thing,
+        p: Place {
+            ((t, p) in after.live.at) == ((t, p) in self.saved.at && !(t in self.saved.ending))
+        }
+    }
+
+    fn what_was_inside_is_inside(self, after: Character) -> Bool {
+        !self.plays
+        && after.plays
+        ==> all t: Thing,
+        c: Thing {
+            ((t, c) in after.live.inside) == ((t, c) in self.saved.inside)
+        }
+    }
+
+    fn a_login_turns_the_lists(self, after: Character) -> Bool {
+        !self.plays
+        && after.plays
+        ==> all x: Thing,
+        y: Thing {
+            (x, y) in after.live.before ==> (y, x) in self.saved.before
+        }
+    }
+}
+
+// ---- For any number of things and places ----
+
+model any_logins {
+    const MISTAKE = NoMistake;
+    init = Character::init;
+    next = Character::next;
+    inductive = [
+        Character::everything_counts_once,
+        Character::a_save_has_their_own_numbers,
+        Character::a_save_has_only_what_is_kept,
+        Character::a_save_lists_only_what_is_kept,
+    ];
+    // These follow from those.
+    invariants = [
+        Character::one_login_keeps_what_is_at_a_place,
+        Character::one_login_keeps_what_is_inside,
+        Character::one_login_turns_the_lists,
+    ];
+    step_properties = [
+        Character::a_save_is_not_noticed,
+        Character::a_save_has_all_that_is_kept,
+        Character::a_save_has_all_that_is_inside,
+        Character::a_save_has_the_hours,
+        Character::a_save_has_the_lists_as_they_are,
+        Character::a_login_gives_all_of_it,
+        Character::what_was_inside_is_inside,
+        Character::a_login_turns_the_lists,
+    ];
+    deadlock = false;
+}
+
+// ---- Few enough to go through every state ----
+
+model logins {
+    ..any_logins;
+    type Thing = {bag, ring, coin, bless, curse};
+    type Place = {hands, finger, spells};
+    const FITS = {
+        (bag, hands),
+        (ring, hands),
+        (coin, hands),
+        (ring, finger),
+        (bless, spells),
+        (curse, spells),
+    };
+    const SLOTS = {finger};
+    const COUNTS = {finger, spells};
+    const HOLLOW = {bag};
+    const SPELLS = {bless, curse};
+    const UNKEPT = {coin};
+    assumptions = [what_is_kept_is_with_what_is_kept];
+    inductive = [];
+    invariants = [
+        Character::everything_counts_once,
+        Character::a_save_has_their_own_numbers,
+        Character::a_save_has_only_what_is_kept,
+        Character::a_save_lists_only_what_is_kept,
+        Character::one_login_keeps_what_is_at_a_place,
+        Character::one_login_keeps_what_is_inside,
+        Character::one_login_turns_the_lists,
+        Character::two_logins_change_nothing,
+    ];
+}
+
+// ---- Deliberate mistakes ----
+
+model bug_saves_what_is_seen {
+    ..logins;
+    const MISTAKE = SavesWhatIsSeen;
+    invariants = [Character::a_save_has_their_own_numbers];
+    step_properties = [];
+    expect = invariant(Character::a_save_has_their_own_numbers);
+}
+
+// With such a save, each login adds everything once more.
+model bug_grows_at_each_login {
+    ..logins;
+    const MISTAKE = SavesWhatIsSeen;
+    invariants = [Character::everything_counts_once];
+    step_properties = [];
+    expect = invariant(Character::everything_counts_once);
+}
+
+model bug_stays_off {
+    ..logins;
+    const MISTAKE = StaysOff;
+    invariants = [];
+    step_properties = [Character::a_save_is_not_noticed];
+    expect = step_property(Character::a_save_is_not_noticed);
+}
+
+// Before patch 0059: the spells were on the list and changed nothing, and took away what they had not
+// added when they were over.
+model original_spells_stop_working {
+    ..logins;
+    const MISTAKE = ResetsTheNumbers;
+    invariants = [Character::everything_counts_once];
+    step_properties = [];
+    expect = invariant(Character::everything_counts_once);
+}
+
+model bug_forgets_what_is_inside {
+    ..logins;
+    const MISTAKE = ForgetsWhatIsInside;
+    invariants = [];
+    step_properties = [Character::a_save_has_all_that_is_inside];
+    expect = step_property(Character::a_save_has_all_that_is_inside);
+}
+
+model bug_writes_from_the_end {
+    ..logins;
+    const MISTAKE = WritesFromTheEnd;
+    invariants = [];
+    step_properties = [Character::a_save_has_the_lists_as_they_are];
+    expect = step_property(Character::a_save_has_the_lists_as_they_are);
+}
+
+model bug_puts_at_the_end {
+    ..logins;
+    const MISTAKE = PutsAtTheEnd;
+    invariants = [];
+    step_properties = [Character::a_login_turns_the_lists];
+    expect = step_property(Character::a_login_turns_the_lists);
+}
+
+model bug_costs_an_hour {
+    ..logins;
+    const MISTAKE = CostsAnHour;
+    invariants = [Character::two_logins_change_nothing];
+    step_properties = [];
+    expect = invariant(Character::two_logins_change_nothing);
+}

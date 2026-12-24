@@ -88,6 +88,16 @@ saves	live	suite	saved::each_fault_has_its_note	ok	any
 saves	live	suite	saved::nothing_is_mended_in_silence	ok	any
 saves	live	suite	saved::the_cpp_server_reads_what_we_write	ok	any
 saves	live	suite	saved::the_cpp_server_treats_each_fault_alike	ok	any
+logins	model	spec/logins.spock	any_logins	proved	any
+logins	model	spec/logins.spock	logins	ok	any
+logins	model	spec/logins.spock	bug_saves_what_is_seen	invariant(Character::a_save_has_their_own_numbers)	any
+logins	model	spec/logins.spock	bug_grows_at_each_login	invariant(Character::everything_counts_once)	any
+logins	model	spec/logins.spock	bug_stays_off	step_property(Character::a_save_is_not_noticed)	any
+logins	model	spec/logins.spock	original_spells_stop_working	invariant(Character::everything_counts_once)	any
+logins	model	spec/logins.spock	bug_forgets_what_is_inside	step_property(Character::a_save_has_all_that_is_inside)	any
+logins	model	spec/logins.spock	bug_writes_from_the_end	step_property(Character::a_save_has_the_lists_as_they_are)	any
+logins	model	spec/logins.spock	bug_puts_at_the_end	step_property(Character::a_login_turns_the_lists)	any
+logins	model	spec/logins.spock	bug_costs_an_hour	invariant(Character::two_logins_change_nothing)	any
 login	model	login	Login.cfg	ok	any
 login	model	login	Original.cfg	invariant(PasswordsStayOutOfLogs)	any
 login	model	login	BrokenMasterPassword.cfg	invariant(PlayersProvedIt)	any
