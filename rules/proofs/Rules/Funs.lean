@@ -552,6 +552,463 @@ def abilities.CutAbilities.strength_step
             else ok self.strength
   | _ => ok self.strength
 
+/-- [rules::aims::{impl core::clone::Clone for rules::aims::Aim}::clone]:
+
+    Visibility: public -/
+def aims.Aim.Insts.CoreCloneClone.clone
+  (self : aims.Aim) : Result aims.Aim := do
+  ok self
+
+/-- Trait implementation: [rules::aims::{impl core::clone::Clone for rules::aims::Aim}]
+ -/
+@[reducible]
+def aims.Aim.Insts.CoreCloneClone : core.clone.Clone aims.Aim := {
+  clone := aims.Aim.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::aims::{impl core::marker::Copy for rules::aims::Aim}]
+ -/
+@[reducible]
+def aims.Aim.Insts.CoreMarkerCopy : core.marker.Copy aims.Aim := {
+  cloneInst := aims.Aim.Insts.CoreCloneClone
+}
+
+/-- [rules::handles::{impl core::fmt::Debug for rules::handles::Birth}::fmt]:
+
+    Visibility: public -/
+def handles.Birth.Insts.CoreFmtDebug.fmt
+  (self : handles.Birth) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Birth") dyn
+
+/-- Trait implementation: [rules::handles::{impl core::fmt::Debug for rules::handles::Birth}]
+ -/
+@[reducible]
+def handles.Birth.Insts.CoreFmtDebug : core.fmt.Debug handles.Birth := {
+  fmt := handles.Birth.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::aims::{impl core::fmt::Debug for rules::aims::Aim}::fmt]:
+
+    Visibility: public -/
+def aims.Aim.Insts.CoreFmtDebug.fmt
+  (self : aims.Aim) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ handles.Birth.Insts.CoreFmtDebug self.who
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared handles.Birth.Insts.CoreFmtDebug) self.at
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Aim who at") dyn dyn1
+
+/-- Trait implementation: [rules::aims::{impl core::fmt::Debug for rules::aims::Aim}]
+ -/
+@[reducible]
+def aims.Aim.Insts.CoreFmtDebug : core.fmt.Debug aims.Aim := {
+  fmt := aims.Aim.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::handles::{impl core::cmp::PartialEq<rules::handles::Birth> for rules::handles::Birth}::eq]:
+
+    Visibility: public -/
+def handles.Birth.Insts.CoreCmpPartialEqBirth.eq
+  (self : handles.Birth) (other : handles.Birth) : Result Bool := do
+  ok (self = other)
+
+/-- [rules::aims::{impl core::cmp::PartialEq<rules::aims::Aim> for rules::aims::Aim}::eq]:
+
+    Visibility: public -/
+def aims.Aim.Insts.CoreCmpPartialEqAim.eq
+  (self : aims.Aim) (other : aims.Aim) : Result Bool := do
+  let b ← handles.Birth.Insts.CoreCmpPartialEqBirth.eq self.who other.who
+  if b
+  then handles.Birth.Insts.CoreCmpPartialEqBirth.eq self.at other.at
+  else ok false
+
+/-- Trait implementation: [rules::aims::{impl core::cmp::PartialEq<rules::aims::Aim> for rules::aims::Aim}]
+ -/
+@[reducible]
+def aims.Aim.Insts.CoreCmpPartialEqAim : core.cmp.PartialEq aims.Aim aims.Aim
+  := {
+  eq := aims.Aim.Insts.CoreCmpPartialEqAim.eq
+}
+
+/-- Trait implementation: [rules::aims::{impl core::marker::StructuralPartialEq for rules::aims::Aim}]
+ -/
+@[reducible]
+def aims.Aim.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq aims.Aim := {
+}
+
+/-- [rules::aims::{impl core::cmp::Eq for rules::aims::Aim}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def aims.Aim.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : aims.Aim) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::aims::{impl core::cmp::Eq for rules::aims::Aim}]
+ -/
+@[reducible]
+def aims.Aim.Insts.CoreCmpEq : core.cmp.Eq aims.Aim := {
+  partialEqInst := aims.Aim.Insts.CoreCmpPartialEqAim
+  assert_fields_are_eq := aims.Aim.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::aims::{rules::aims::Aim}::who]:
+
+    Visibility: public -/
+def aims.Aim.impl.who (self : aims.Aim) : Result handles.Birth := do
+  ok self.who
+
+/-- [rules::aims::{rules::aims::Aim}::at]:
+
+    Visibility: public -/
+def aims.Aim.impl.at (self : aims.Aim) : Result handles.Birth := do
+  ok self.at
+
+/-- [rules::aims::{impl core::clone::Clone for rules::aims::Beginning}::clone]:
+
+    Visibility: public -/
+def aims.Beginning.Insts.CoreCloneClone.clone
+  (self : aims.Beginning) : Result aims.Beginning := do
+  ok self
+
+/-- Trait implementation: [rules::aims::{impl core::clone::Clone for rules::aims::Beginning}]
+ -/
+@[reducible]
+def aims.Beginning.Insts.CoreCloneClone : core.clone.Clone aims.Beginning := {
+  clone := aims.Beginning.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::aims::{impl core::marker::Copy for rules::aims::Beginning}]
+ -/
+@[reducible]
+def aims.Beginning.Insts.CoreMarkerCopy : core.marker.Copy aims.Beginning := {
+  cloneInst := aims.Beginning.Insts.CoreCloneClone
+}
+
+/-- [rules::aims::{impl core::fmt::Debug for rules::aims::Beginning}::fmt]:
+
+    Visibility: public -/
+def aims.Beginning.Insts.CoreFmtDebug.fmt
+  (self : aims.Beginning) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | aims.Beginning.Begun => core.fmt.Formatter.write_str f (toStr "Begun")
+  | aims.Beginning.Busy => core.fmt.Formatter.write_str f (toStr "Busy")
+  | aims.Beginning.Themselves =>
+    core.fmt.Formatter.write_str f (toStr "Themselves")
+
+/-- Trait implementation: [rules::aims::{impl core::fmt::Debug for rules::aims::Beginning}]
+ -/
+@[reducible]
+def aims.Beginning.Insts.CoreFmtDebug : core.fmt.Debug aims.Beginning := {
+  fmt := aims.Beginning.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::aims::{impl core::cmp::PartialEq<rules::aims::Beginning> for rules::aims::Beginning}::eq]:
+
+    Visibility: public -/
+def aims.Beginning.Insts.CoreCmpPartialEqBeginning.eq
+  (self : aims.Beginning) (other : aims.Beginning) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::aims::{impl core::cmp::PartialEq<rules::aims::Beginning> for rules::aims::Beginning}]
+ -/
+@[reducible]
+def aims.Beginning.Insts.CoreCmpPartialEqBeginning : core.cmp.PartialEq
+  aims.Beginning aims.Beginning := {
+  eq := aims.Beginning.Insts.CoreCmpPartialEqBeginning.eq
+}
+
+/-- Trait implementation: [rules::aims::{impl core::marker::StructuralPartialEq for rules::aims::Beginning}]
+ -/
+@[reducible]
+def aims.Beginning.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq aims.Beginning := {
+}
+
+/-- Trait implementation: [rules::aims::{impl core::cmp::Eq for rules::aims::Beginning}]
+ -/
+@[reducible]
+impl_def aims.Beginning.Insts.CoreCmpEq : core.cmp.Eq aims.Beginning := {
+  partialEqInst := aims.Beginning.Insts.CoreCmpPartialEqBeginning
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    aims.Beginning.Insts.CoreCmpEq
+}
+
+/-- [rules::aims::{impl core::clone::Clone for rules::aims::Aims}::clone]:
+
+    Visibility: public -/
+def aims.Aims.Insts.CoreCloneClone.clone
+  (self : aims.Aims) : Result aims.Aims := do
+  let v ← alloc.vec.CloneVec.clone aims.Aim.Insts.CoreCloneClone self.all
+  let i ← lift (core.clone.impls.CloneUsize.clone self.waiting)
+  ok { all := v, waiting := i }
+
+/-- Trait implementation: [rules::aims::{impl core::clone::Clone for rules::aims::Aims}]
+ -/
+@[reducible]
+def aims.Aims.Insts.CoreCloneClone : core.clone.Clone aims.Aims := {
+  clone := aims.Aims.Insts.CoreCloneClone.clone
+}
+
+/-- [rules::aims::{impl core::fmt::Debug for rules::aims::Aims}::fmt]:
+
+    Visibility: public -/
+def aims.Aims.Insts.CoreFmtDebug.fmt
+  (self : aims.Aims) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugVec aims.Aim.Insts.CoreFmtDebug) self.all
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.waiting
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Aims all waiting")
+    dyn dyn1
+
+/-- Trait implementation: [rules::aims::{impl core::fmt::Debug for rules::aims::Aims}]
+ -/
+@[reducible]
+def aims.Aims.Insts.CoreFmtDebug : core.fmt.Debug aims.Aims := {
+  fmt := aims.Aims.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::aims::{rules::aims::Aims}::new]:
+
+    Visibility: public -/
+def aims.Aims.new : Result aims.Aims := do
+  ok { all := (alloc.vec.Vec.new aims.Aim), waiting := 0#usize }
+
+/-- [rules::aims::{rules::aims::Aims}::len]:
+
+    Visibility: public -/
+def aims.Aims.len (self : aims.Aims) : Result Std.Usize := do
+  ok (alloc.vec.Vec.len self.all)
+
+/-- [rules::aims::{rules::aims::Aims}::is_empty]:
+
+    Visibility: public -/
+def aims.Aims.is_empty (self : aims.Aims) : Result Bool := do
+  alloc.vec.Vec.is_empty self.all
+
+/-- [rules::aims::{rules::aims::Aims}::all]:
+
+    Visibility: public -/
+def aims.Aims.impl.all (self : aims.Aims) : Result (Slice aims.Aim) := do
+  ok (alloc.vec.Vec.deref self.all)
+
+/-- [rules::aims::{rules::aims::Aims}::waiting]:
+
+    Visibility: public -/
+def aims.Aims.impl.waiting (self : aims.Aims) : Result (Slice aims.Aim) := do
+  alloc.vec.Vec.index (core.slice.index.SliceIndexRangeToUsizeSlice aims.Aim)
+    self.all { «end» := self.waiting }
+
+/-- [rules::handles::{rules::handles::Birth}::number]:
+
+    Visibility: public -/
+def handles.Birth.number (self : handles.Birth) : Result Std.U64 := do
+  ok self
+
+/-- [rules::aims::{rules::aims::Aims}::place]: loop body 0:
+ -/
+@[rust_loop_body]
+def aims.Aims.place_loop.body
+  (self : aims.Aims) (who : handles.Birth) (place : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i := alloc.vec.Vec.len self.all
+  if place < i
+  then
+    let a ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice aims.Aim)
+        self.all place
+    let i1 ← handles.Birth.number a.who
+    let i2 ← handles.Birth.number who
+    if i1 != i2
+    then let place1 ← place + 1#usize
+         ok (cont place1)
+    else ok (done place)
+  else ok (done place)
+
+/-- [rules::aims::{rules::aims::Aims}::place]: loop 0:
+ -/
+@[rust_loop]
+def aims.Aims.place_loop
+  (self : aims.Aims) (who : handles.Birth) (place : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun place1 => aims.Aims.place_loop.body self who place1)
+    place
+
+/-- [rules::aims::{rules::aims::Aims}::place]:
+ -/
+@[reducible]
+def aims.Aims.place
+  (self : aims.Aims) (who : handles.Birth) : Result Std.Usize := do
+  aims.Aims.place_loop self who 0#usize
+
+/-- [rules::aims::{rules::aims::Aims}::at]:
+
+    Visibility: public -/
+def aims.Aims.at
+  (self : aims.Aims) (who : handles.Birth) :
+  Result (Option handles.Birth)
+  := do
+  let place ← aims.Aims.place self who
+  let i := alloc.vec.Vec.len self.all
+  if place < i
+  then
+    let a ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice aims.Aim)
+        self.all place
+    ok (some a.at)
+  else ok none
+
+/-- [rules::aims::{rules::aims::Aims}::last_at]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def aims.Aims.last_at_loop.body
+  (v : alloc.vec.Vec aims.Aim) («at» : handles.Birth) (place : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option handles.Birth))
+  := do
+  if place > 0#usize
+  then
+    let place1 ← place - 1#usize
+    let a ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice aims.Aim) v
+        place1
+    let i ← handles.Birth.number a.at
+    let i1 ← handles.Birth.number «at»
+    if i = i1
+    then ok (done (some a.who))
+    else ok (cont place1)
+  else ok (done none)
+
+/-- [rules::aims::{rules::aims::Aims}::last_at]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def aims.Aims.last_at_loop
+  (v : alloc.vec.Vec aims.Aim) («at» : handles.Birth) (place : Std.Usize) :
+  Result (Option handles.Birth)
+  := do
+  loop
+    (fun place1 => aims.Aims.last_at_loop.body v «at» place1)
+    place
+
+/-- [rules::aims::{rules::aims::Aims}::last_at]:
+
+    Visibility: public -/
+def aims.Aims.last_at
+  (self : aims.Aims) («at» : handles.Birth) :
+  Result (Option handles.Birth)
+  := do
+  let place := alloc.vec.Vec.len self.all
+  aims.Aims.last_at_loop self.all «at» place
+
+/-- [rules::aims::{rules::aims::Aims}::begin]:
+
+    Visibility: public -/
+def aims.Aims.begin
+  (self : aims.Aims) (who : handles.Birth) («at» : handles.Birth) :
+  Result (aims.Beginning × aims.Aims)
+  := do
+  let i ← handles.Birth.number who
+  let i1 ← handles.Birth.number «at»
+  if i = i1
+  then ok (aims.Beginning.Themselves, self)
+  else
+    let i2 ← aims.Aims.place self who
+    let i3 := alloc.vec.Vec.len self.all
+    if i2 < i3
+    then ok (aims.Beginning.Busy, self)
+    else
+      let v ← alloc.vec.Vec.push self.all ({ who, «at» } : aims.Aim)
+      ok (aims.Beginning.Begun, { self with all := v })
+
+/-- [rules::aims::{rules::aims::Aims}::turn_to]:
+
+    Visibility: public -/
+def aims.Aims.turn_to
+  (self : aims.Aims) (who : handles.Birth) («at» : handles.Birth) :
+  Result (Bool × aims.Aims)
+  := do
+  let place ← aims.Aims.place self who
+  let i ← handles.Birth.number who
+  let i1 ← handles.Birth.number «at»
+  if i = i1
+  then ok (false, self)
+  else
+    let i2 := alloc.vec.Vec.len self.all
+    if place >= i2
+    then ok (false, self)
+    else
+      let (_, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          aims.Aim) self.all place
+      let v := index_mut_back { who, «at» }
+      ok (true, { self with all := v })
+
+/-- [rules::aims::{rules::aims::Aims}::stop]:
+
+    Visibility: public -/
+def aims.Aims.stop
+  (self : aims.Aims) (who : handles.Birth) :
+  Result ((Option handles.Birth) × aims.Aims)
+  := do
+  let place ← aims.Aims.place self who
+  let i := alloc.vec.Vec.len self.all
+  if place >= i
+  then ok (none, self)
+  else
+    let (aim, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.all place
+    if place < self.waiting
+    then
+      let i1 ← self.waiting - 1#usize
+      ok (some aim.at, { all := v, waiting := i1 })
+    else ok (some aim.at, { self with all := v })
+
+/-- [rules::aims::{rules::aims::Aims}::start_round]:
+
+    Visibility: public -/
+def aims.Aims.start_round (self : aims.Aims) : Result aims.Aims := do
+  let i := alloc.vec.Vec.len self.all
+  ok { self with waiting := i }
+
+/-- [rules::aims::{rules::aims::Aims}::next_turn]:
+
+    Visibility: public -/
+def aims.Aims.next_turn
+  (self : aims.Aims) : Result ((Option aims.Aim) × aims.Aims) := do
+  if self.waiting = 0#usize
+  then ok (none, self)
+  else
+    let i ← self.waiting - 1#usize
+    let a ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice aims.Aim)
+        self.all i
+    ok (some a, { self with waiting := i })
+
+/-- [rules::aims::{impl core::default::Default for rules::aims::Aims}::default]:
+
+    Visibility: public -/
+def aims.Aims.Insts.CoreDefaultDefault.default : Result aims.Aims := do
+  aims.Aims.new
+
+/-- Trait implementation: [rules::aims::{impl core::default::Default for rules::aims::Aims}]
+ -/
+@[reducible]
+def aims.Aims.Insts.CoreDefaultDefault : core.default.Default aims.Aims := {
+  default := aims.Aims.Insts.CoreDefaultDefault.default
+}
+
 /-- [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Flags}::clone]:
 
     Visibility: public -/
@@ -5641,30 +6098,6 @@ def handles.Birth.Insts.CoreMarkerCopy : core.marker.Copy handles.Birth := {
   cloneInst := handles.Birth.Insts.CoreCloneClone
 }
 
-/-- [rules::handles::{impl core::fmt::Debug for rules::handles::Birth}::fmt]:
-
-    Visibility: public -/
-def handles.Birth.Insts.CoreFmtDebug.fmt
-  (self : handles.Birth) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Birth") dyn
-
-/-- Trait implementation: [rules::handles::{impl core::fmt::Debug for rules::handles::Birth}]
- -/
-@[reducible]
-def handles.Birth.Insts.CoreFmtDebug : core.fmt.Debug handles.Birth := {
-  fmt := handles.Birth.Insts.CoreFmtDebug.fmt
-}
-
-/-- [rules::handles::{impl core::cmp::PartialEq<rules::handles::Birth> for rules::handles::Birth}::eq]:
-
-    Visibility: public -/
-def handles.Birth.Insts.CoreCmpPartialEqBirth.eq
-  (self : handles.Birth) (other : handles.Birth) : Result Bool := do
-  ok (self = other)
-
 /-- Trait implementation: [rules::handles::{impl core::cmp::PartialEq<rules::handles::Birth> for rules::handles::Birth}]
  -/
 @[reducible]
@@ -5749,12 +6182,6 @@ def handles.Birth.Insts.CoreHashHash : core.hash.Hash handles.Birth := {
   hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
     handles.Birth.Insts.CoreHashHash.hash corehashHasherInst
 }
-
-/-- [rules::handles::{rules::handles::Birth}::number]:
-
-    Visibility: public -/
-def handles.Birth.number (self : handles.Birth) : Result Std.U64 := do
-  ok self
 
 /-- [rules::handles::{rules::handles::Birth}::key]:
  -/

@@ -307,6 +307,32 @@ experience	proof	kani	rules::experience::proofs::nobody_learns_by_dying	proved	a
 experience	live	suite	experience::every_level_needs_as_much_as_in_the_server	ok	any
 experience	live	suite	experience::everybody_learns_and_forgets_as_in_the_server	ok	any
 experience	live	suite	experience::a_group_shares_as_in_the_server	ok	any
+fights	model	spec/fights.spock	any_fights	proved	any
+fights	model	spec/fights.spock	fights	ok	any
+fights	model	spec/fights.spock	charges	ok	any
+fights	model	spec/fights.spock	busy_fights	ok	any
+fights	model	spec/fights.spock	busy_charges	ok	any
+fights	model	spec/fights.spock	busy_fights_at_once	ok	any
+fights	model	spec/fights.spock	fights_end	ok	any
+fights	model	spec/fights.spock	bug_begins_at_the_end	invariant(Fights::one_turn_in_a_round)	any
+fights	model	spec/fights.spock	bug_stops_and_strikes	invariant(Fights::no_wrong_blow)	any
+fights	model	spec/fights.spock	bug_strikes_elsewhere	invariant(Fights::no_wrong_blow)	any
+fights	model	spec/fights.spock	bug_dies_fighting	invariant(Fights::only_those_there)	any
+fights	model	spec/fights.spock	bug_leaves_them_aiming	invariant(Fights::only_those_there)	any
+fights	model	spec/fights.spock	bug_a_round_without_end	property(Fights::every_round_ends)	any
+fights	proof	lean	rules::aims::new_is_empty	proved	any
+fights	proof	lean	rules::aims::at_says_whom	proved	any
+fights	proof	lean	rules::aims::last_at_is_the_last	proved	any
+fights	proof	lean	rules::aims::whoever_begins_is_last	proved	any
+fights	proof	lean	rules::aims::whoever_turns_keeps_their_place	proved	any
+fights	proof	lean	rules::aims::whoever_stops_is_gone	proved	any
+fights	proof	lean	rules::aims::all_wait_in_a_new_round	proved	any
+fights	proof	lean	rules::aims::the_last_who_waits_is_next	proved	any
+fights	proof	lean	rules::aims::one_turn_each	proved	any
+fights	proof	lean	rules::aims::whoever_does_not_wait_has_no_turn	proved	any
+fights	proof	lean	rules::aims::whoever_stops_and_still_waits_is_noticed	refuted	any
+fights	live	doc-tests of rules	aims::Aims #1	ok	any
+fights	refused	doc-tests of rules	aims::Aims - compile fail #1	ok	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any

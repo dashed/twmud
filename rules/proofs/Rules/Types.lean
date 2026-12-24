@@ -72,6 +72,35 @@ structure effects.numbers.Numbers where
   sides : Std.I8
   guild : Std.I32
 
+/-- [rules::handles::Birth]
+
+    Visibility: public -/
+@[reducible]
+def handles.Birth := Std.U64
+
+/-- [rules::aims::Aim]
+
+    Visibility: public -/
+structure aims.Aim where
+  who : handles.Birth
+  «at» : handles.Birth
+
+/-- [rules::aims::Beginning]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive aims.Beginning where
+| Begun : aims.Beginning
+| Busy : aims.Beginning
+| Themselves : aims.Beginning
+
+/-- [rules::aims::Aims]
+
+    Visibility: public -/
+structure aims.Aims where
+  all : alloc.vec.Vec aims.Aim
+  waiting : Std.Usize
+
 /-- [rules::flags::Immunities]
 ; this code is generated from a macro invocation at: 'rules/src/flags.rs', lines 40:0-130:1
     Visibility: public -/
@@ -256,12 +285,6 @@ structure experience.Learned where
   gained : Std.I64
   wasted : Std.I64
   full : Bool
-
-/-- [rules::handles::Birth]
-
-    Visibility: public -/
-@[reducible]
-def handles.Birth := Std.U64
 
 /-- [rules::table::Entry]
 

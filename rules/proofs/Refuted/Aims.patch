@@ -1,0 +1,12 @@
+--- a/src/aims.rs
++++ b/src/aims.rs
+@@ -155,9 +155,6 @@
+             return None;
+         }
+         let aim = self.all.remove(place);
+-        if place < self.waiting {
+-            self.waiting -= 1;
+-        }
+         Some(aim.at)
+     }
+ 

@@ -1,0 +1,586 @@
+// Who fights whom, who charges whom, and a round, in which each of them has one turn.
+//
+// Source: set_fighting, stop_fighting, start_charging, stop_charging and perform_violence in
+// src/fight.c, and extract_char in src/handler.c, of the patched source. Whoever fights is in
+// combat_list, and points to the one whom they fight. Whoever began last is first. perform_violence
+// goes through the list, and while it does, a blow can kill, move or take away anybody, and make
+// anybody begin or stop. Those who charge have a list of the same kind, which it goes through next.
+//
+// Writers of each field:
+//   there, dead, here       come, move, die and go
+//   aims, aiming, before    begin and all that ends a fight: stop, die, go and turn
+//   going, waiting, had     round, turn and end; and whatever ends a fight, for waiting
+//   again, wrong            turn, if there is a mistake
+//
+// Left out: what a blow does (life.spock says what comes of a death), who begins or stops and why,
+// and how many blows there are in a turn. There are two rooms here: a blow only asks whether both
+// are in the same one.
+
+type Body;
+
+// Who charges has one turn, and goes for somebody else if they are told to.
+const CHARGES: Bool;
+// What one request does in the C++ server: the dead are gone at once, with their corpse;
+// perform_violence begins with the first turn, or is over, before anything else can happen; and
+// whoever is struck and fights nobody fights back within the same turn.
+const AT_ONCE: Bool;
+// For the tests, which choose their steps by chance: people move only when somebody fights, die and
+// leave only in a round, and a round begins only for somebody. Everything else is as it was.
+const BUSY: Bool;
+
+type Mistake =
+    | NoMistake
+    // Whoever begins is last in the list, and has a turn in the round that goes on.
+    | BeginsAtTheEnd
+    // Whoever stops still has their turn.
+    | StopsAndStrikes
+    // Nobody looks where the other one is.
+    | StrikesElsewhere
+    // Others still fight whoever is gone.
+    | LeavesThemAiming
+    // The dead fight on.
+    | DiesFighting
+
+const MISTAKE: Mistake;
+
+struct Fights {
+    there: Set<Body>,
+    // These lie there until somebody sees to them.
+    dead: Set<Body>,
+    // In the one room. The others are in the other.
+    here: Set<Body>,
+    // The pointer: fighting, or charging.
+    aims: Set<(Body, Body)>,
+    aiming: Set<Body>,
+    // The first is nearer the head of the list.
+    before: Set<(Body, Body)>,
+    // A round goes on, and these have not had their turn in it: combat_next_dude and all behind.
+    going: Bool,
+    waiting: Set<Body>,
+    had: Set<Body>,
+    // Those who had two turns in one round.
+    again: Set<Body>,
+    // Those who had a turn and fought nobody, or struck somebody dead, gone or elsewhere.
+    wrong: Set<Body>,
+}
+
+impl Fights {
+    action init() -> Fights {
+        Fights {
+            there: {},
+            dead: {},
+            here: {},
+            aims: {},
+            aiming: {},
+            before: {},
+            going: false,
+            waiting: {},
+            had: {},
+            again: {},
+            wrong: {},
+        }
+    }
+
+    fn together(self, a: Body, b: Body) -> Bool {
+        (a in self.here) == (b in self.here)
+    }
+
+    fn can_strike(self, b: Body, v: Body) -> Bool {
+        v in self.there && !(v in self.dead) && self.together(b, v)
+    }
+
+    // They have no aim any more, and no turn to wait for.
+    fn without(self, b: Body) -> Fights {
+        Fights {
+            ..self,
+            aims: {(x, y) for x: Body, y: Body if (x, y) in self.aims && x != b},
+            aiming: self.aiming - {b},
+            before: {(x, y) for x: Body, y: Body if (x, y) in self.before && x != b && y != b},
+            waiting: if MISTAKE == StopsAndStrikes { self.waiting } else { self.waiting - {b} },
+        }
+    }
+
+    // Whom somebody strikes fights back, if they fight nobody yet, and is not waiting for a turn.
+    fn answered(self, b: Body) -> Fights {
+        let back = {
+            v for v: Body if (b, v) in self.aims && self.can_strike(b, v) && !(v in self.aiming)
+        };
+        Fights {
+            ..self,
+            aims: self.aims | {(v, x) for v: Body, x: Body if v in back && x == b},
+            aiming: self.aiming | back,
+            before: self.before | {(v, x) for v: Body, x: Body if v in back && x in self.aiming},
+        }
+    }
+
+    // Anything can happen now, besides a turn.
+    fn is_between_turns(self) -> Bool {
+        !AT_ONCE || !self.going || self.had != {}
+    }
+
+    action come(self, b: Body) -> Fights {
+        require self.is_between_turns();
+        require !(b in self.there);
+        Fights {
+            ..self,
+            there: self.there | {b},
+            here: self.here | {b},
+        }
+    }
+
+    action move(self, b: Body) -> Fights {
+        require !BUSY || self.aiming != {};
+        require self.is_between_turns();
+        require b in self.there;
+        require !(b in self.dead);
+        Fights {
+            ..self,
+            here: if b in self.here { self.here - {b} } else { self.here | {b} },
+        }
+    }
+
+    // set_fighting and start_charging.
+    action begin(self, b: Body, v: Body) -> Fights {
+        require self.is_between_turns();
+        require b in self.there;
+        require v in self.there;
+        require b != v;
+        require !(b in self.dead);
+        require !(v in self.dead);
+        require CHARGES || !(b in self.aiming);
+        let last = MISTAKE == BeginsAtTheEnd;
+        Fights {
+            ..self,
+            aims: {(x, y) for x: Body, y: Body if (x, y) in self.aims && x != b} | {(b, v)},
+            aiming: self.aiming | {b},
+            before:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.before
+                    || !(b in self.aiming)
+                    && (if last { y == b && x in self.aiming } else { x == b && y in self.aiming })
+                },
+            waiting: if last && self.going { self.waiting | {b} } else { self.waiting },
+        }
+    }
+
+    // stop_fighting and stop_charging.
+    action stop(self, b: Body) -> Fights {
+        require self.is_between_turns();
+        require b in self.aiming;
+        self.without(b)
+    }
+
+    // They fight nobody any more. Others still aim at them, until their turn or the corpse.
+    action die(self, b: Body) -> Fights {
+        require !BUSY || self.going;
+        require !AT_ONCE;
+        require b in self.there;
+        require !(b in self.dead);
+        let left = if MISTAKE == DiesFighting { self } else { self.without(b) };
+        Fights {
+            ..left,
+            dead: self.dead | {b},
+        }
+    }
+
+    // extract_char: also for the dead, whose corpse is there now.
+    action go(self, b: Body) -> Fights {
+        require !BUSY || self.going;
+        require self.is_between_turns();
+        require b in self.there;
+        let left = self.without(b);
+        let lost = {x for x: Body if (x, b) in left.aims && MISTAKE != LeavesThemAiming};
+        Fights {
+            ..left,
+            there: self.there - {b},
+            dead: self.dead - {b},
+            here: self.here - {b},
+            aims: {(x, y) for x: Body, y: Body if (x, y) in left.aims && !(x in lost)},
+            aiming: left.aiming - lost,
+            before:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in left.before && !(x in lost) && !(y in lost)
+                },
+            waiting: left.waiting - lost,
+        }
+    }
+
+    action round(self) -> Fights {
+        require !BUSY || self.aiming != {};
+        require !self.going;
+        Fights {
+            ..self,
+            going: true,
+            waiting: self.aiming,
+            had: {},
+        }
+    }
+
+    // Of those who wait, whoever is first in the list. They strike whom they aim at, or stop. What
+    // a blow does comes after it, as steps of its own.
+    action turn(self, b: Body) -> Fights {
+        require self.going;
+        require b in self.waiting;
+        require all x: Body {
+            x in self.waiting ==> !((x, b) in self.before)
+        };
+        let aims_well = exists v: Body {
+            (b, v) in self.aims && self.can_strike(b, v)
+        };
+        let strikes = aims_well || MISTAKE == StrikesElsewhere;
+        let is_wrong = !(b in self.aiming) || strikes && !aims_well;
+        let after = if !strikes || CHARGES {
+            self.without(b)
+        } else if AT_ONCE {
+            self.answered(b)
+        } else {
+            self
+        };
+        Fights {
+            ..after,
+            waiting: self.waiting - {b},
+            had: self.had | {b},
+            again: if b in self.had { self.again | {b} } else { self.again },
+            wrong: if is_wrong { self.wrong | {b} } else { self.wrong },
+        }
+    }
+
+    action end(self) -> Fights {
+        require self.going;
+        require self.waiting == {};
+        Fights {
+            ..self,
+            going: false,
+        }
+    }
+
+    action next(self) -> Fights {
+        any {
+            any b: Body {
+                self.come(b),
+                self.move(b),
+                self.stop(b),
+                self.die(b),
+                self.go(b),
+                self.turn(b),
+                any v: Body {
+                    self.begin(b, v)
+                },
+            },
+            self.round(),
+            self.end(),
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn one_aim_at_most(self) -> Bool {
+        all b: Body,
+        v: Body,
+        w: Body {
+            (b, v) in self.aims && (b, w) in self.aims ==> v == w
+        }
+    }
+
+    // Nobody fights who is gone or dead, or somebody who is gone, or themselves.
+    fn only_those_there(self) -> Bool {
+        (
+            all b: Body,
+            v: Body {
+                (b, v) in self.aims
+                ==> b in self.there && v in self.there && b != v && b in self.aiming
+            }
+        )
+        && (
+            all b: Body {
+                b in self.aiming ==> !(b in self.dead)
+            }
+        )
+        && self.dead <= self.there
+        && self.here <= self.there
+    }
+
+    fn the_list_has_an_order(self) -> Bool {
+        (
+            all x: Body,
+            y: Body {
+                !((x, y) in self.before && (y, x) in self.before)
+                && ((x, y) in self.before ==> x in self.aiming && y in self.aiming)
+                && (
+                    x in self.aiming && y in self.aiming && x != y
+                    ==> (x, y) in self.before || (y, x) in self.before
+                )
+            }
+        )
+        && (
+            all x: Body,
+            y: Body,
+            z: Body {
+                (x, y) in self.before && (y, z) in self.before ==> (x, z) in self.before
+            }
+        )
+    }
+
+    // Whoever waits fights, and so do all behind them, who wait too.
+    fn the_last_wait(self) -> Bool {
+        self.waiting <= self.aiming
+        && (self.going || self.waiting == {})
+        && (
+            all x: Body,
+            y: Body {
+                x in self.waiting && (x, y) in self.before ==> y in self.waiting
+            }
+        )
+    }
+
+    fn one_turn_in_a_round(self) -> Bool {
+        self.again == {}
+        && (
+            all b: Body {
+                self.going && b in self.waiting ==> !(b in self.had)
+            }
+        )
+    }
+
+    // A blow only falls between two who live and are in the same room.
+    fn no_wrong_blow(self) -> Bool {
+        self.wrong == {}
+    }
+
+    // Whoever begins is first in the list.
+    fn newest_first(self, after: Fights) -> Bool {
+        all b: Body,
+        x: Body {
+            b in after.aiming
+            && !(b in self.aiming)
+            && x in after.aiming
+            && b != x
+            ==> (b, x) in after.before
+        }
+    }
+
+    // The others keep their order.
+    fn keeps_its_order(self, after: Fights) -> Bool {
+        all x: Body,
+        y: Body {
+            (x, y) in self.before
+            && x in after.aiming
+            && y in after.aiming
+            ==> (x, y) in after.before
+        }
+    }
+
+    // Nobody waits in a round who did not wait before. So it has an end, whoever begins on the way;
+    // and whoever does not wait any more had their turn, or fights nobody now.
+    fn fewer_and_fewer_wait(self, after: Fights) -> Bool {
+        self.going
+        && after.going
+        ==> after.waiting <= self.waiting
+        && (
+            all b: Body {
+                b in self.waiting
+                && !(b in after.waiting)
+                ==> b in after.had || !(b in after.aiming)
+            }
+        )
+    }
+
+    fn every_round_ends() -> Temporal {
+        leads_to(fn(s: Fights) { s.going }, fn(s: Fights) { !s.going })
+    }
+
+    // A fight goes on only between two who can strike each other.
+    fn no_fight_from_afar() -> Temporal {
+        all b: Body,
+        v: Body {
+            leads_to(
+                fn(s: Fights) {
+                    (b, v) in s.aims && !s.can_strike(b, v)
+                },
+                fn(s: Fights) {
+                    !((b, v) in s.aims) || s.can_strike(b, v)
+                },
+            )
+        }
+    }
+}
+
+// Any number of characters.
+model any_fights {
+    const MISTAKE = NoMistake;
+    const BUSY = false; // which only leaves steps out
+    init = Fights::init;
+    next = Fights::next;
+    inductive = [
+        Fights::one_aim_at_most,
+        Fights::only_those_there,
+        Fights::the_list_has_an_order,
+        Fights::the_last_wait,
+        Fights::one_turn_in_a_round,
+        Fights::no_wrong_blow,
+    ];
+    step_properties = [
+        Fights::newest_first,
+        Fights::keeps_its_order,
+        Fights::fewer_and_fewer_wait,
+    ];
+    deadlock = false;
+}
+
+model fights {
+    ..any_fights;
+    type Body = {ann, ben, cat};
+    const CHARGES = false;
+    const AT_ONCE = false;
+    const BUSY = false;
+    inductive = [];
+    invariants = [
+        Fights::one_aim_at_most,
+        Fights::only_those_there,
+        Fights::the_list_has_an_order,
+        Fights::the_last_wait,
+        Fights::one_turn_in_a_round,
+        Fights::no_wrong_blow,
+    ];
+}
+
+model charges {
+    ..fights;
+    const CHARGES = true;
+}
+
+// Those that spock plays on the real servers.
+model busy_fights {
+    ..fights;
+    const BUSY = true;
+}
+
+model busy_charges {
+    ..busy_fights;
+    const CHARGES = true;
+}
+
+model busy_fights_at_once {
+    ..busy_fights;
+    const AT_ONCE = true;
+}
+
+// Each round ends, and so does every fight from afar, if the game goes on: if it begins rounds, and
+// gives those who wait their turn. Nothing is assumed of what people do on the way.
+model fights_end {
+    ..fights;
+    invariants = [];
+    step_properties = [];
+    properties = [
+        Fights::every_round_ends,
+        Fights::no_fight_from_afar,
+    ];
+    fairness = [
+        weakly_fair(fn(s: Fights) { s.round() }),
+        weakly_fair(fn(s: Fights) { s.end() }),
+        weakly_fair(
+            fn(s: Fights) {
+                any b: Body {
+                    s.turn(b)
+                }
+            }
+        ),
+    ];
+}
+
+// ---- The real servers, driven by spock ----
+//
+// conformance/tests/suite/fights.rs runs these. The driver plays each step in the server's own objects
+// (conformance/drive/combat.c), where perform_violence waits after each turn for what happens then,
+// or in game::world, and answers with what is so then.
+
+test fights_cpp {
+    model = busy_fights_at_once;
+    mode = drive;
+    runtime = exec;
+    entry = "fights-driver";
+    args = ["--cpp"];
+    seeds = 60;
+    steps = 40;
+    coverage = partial; // nobody lies there dead
+}
+
+test fights_rust {
+    ..fights_cpp;
+    model = busy_fights;
+    args = ["--rust"];
+    coverage = strict;
+}
+
+// Every third step is one that the model refuses, and the Rust world has to refuse it too. The C++
+// functions leave that to their callers.
+test fights_refused {
+    ..fights_rust;
+    model = fights;
+    disabled_every = 3;
+}
+
+test charges_rust {
+    ..fights_rust;
+    model = busy_charges;
+    args = ["--rust", "--charges"];
+}
+
+// The Rust world, but whoever has a turn and is apart from the other one fights on.
+test fights_from_afar {
+    ..fights_rust;
+    args = ["--from-afar"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes, each with the rule that it breaks ----
+
+model bug_begins_at_the_end {
+    ..fights;
+    const MISTAKE = BeginsAtTheEnd;
+    invariants = [Fights::one_turn_in_a_round];
+    step_properties = [];
+    expect = invariant(Fights::one_turn_in_a_round);
+}
+
+model bug_stops_and_strikes {
+    ..fights;
+    const MISTAKE = StopsAndStrikes;
+    invariants = [Fights::no_wrong_blow];
+    step_properties = [];
+    expect = invariant(Fights::no_wrong_blow);
+}
+
+model bug_strikes_elsewhere {
+    ..fights;
+    const MISTAKE = StrikesElsewhere;
+    invariants = [Fights::no_wrong_blow];
+    step_properties = [];
+    expect = invariant(Fights::no_wrong_blow);
+}
+
+model bug_leaves_them_aiming {
+    ..fights;
+    const MISTAKE = LeavesThemAiming;
+    invariants = [Fights::only_those_there];
+    step_properties = [];
+    expect = invariant(Fights::only_those_there);
+}
+
+model bug_dies_fighting {
+    ..fights;
+    const MISTAKE = DiesFighting;
+    invariants = [Fights::only_those_there];
+    step_properties = [];
+    expect = invariant(Fights::only_those_there);
+}
+
+// Two who begin anew on the way would keep a round going for ever.
+model bug_a_round_without_end {
+    ..fights_end;
+    const MISTAKE = BeginsAtTheEnd;
+    properties = [Fights::every_round_ends];
+    expect = property(Fights::every_round_ends);
+}
