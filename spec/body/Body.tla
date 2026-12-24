@@ -16,15 +16,21 @@
 (* extract_char() in handler.c, and the turn of a line in main.c.           *)
 (*                                                                          *)
 (* Writers of each variable:                                                *)
-(*   body     every way in and out; Hour, Types, WalksOut and ComesBack     *)
+(*   body     every way in and out; Hour, any line, WalksOut and ComesBack  *)
 (*   by       every way in and out; LosesLink                               *)
 (*   menu     Arrives, LeavesMenu, TakesOverMenu; every way in and out      *)
 (*   late     TakesOver and TakesOverMenu add; LateEnd takes away           *)
-(*   idle     Hour counts; Types, WalksOut and coming into the game clear   *)
+(*   idle     Hour counts; any line, coming into the game, and coming back  *)
+(*            or taking over clear it                                       *)
 (*   kept     Starts, Quits, Rents, Dies                                    *)
 (*   reads    whoever comes to the menu                                     *)
 (*   unsaved  Types sets it; whatever saves clears it                       *)
 (*   the rest are notes for the rules, and the server has no such thing     *)
+(*                                                                          *)
+(* Walks of both servers are compared with this chart, and one of them      *)
+(* found a mistake in it: here the idle hours went on for whoever came back *)
+(* or took over, until the first line. nanny() sets them to 0. Whoever was  *)
+(* in the void already is not pulled into it again before their first line. *)
 (*                                                                          *)
 (* Left out: gods, whom check_idling() leaves where they are, and what they *)
 (* do to others (purge, and `load player`); link loss in another shape; and *)
@@ -108,17 +114,19 @@ TakesOverMenu(c) ==
   /\ late' = late \cup {menu}
   /\ UNCHANGED <<body, by, idle, kept, unsaved, start, notes>>
 
-\* c controls the body. It is put back to the room that it was pulled from.
-\* Nobody says that it is awake: its hours go on until the first line.
+\* c controls the body. It is put back to the room that it was pulled from, and
+\* its hours without a line begin again. If they were over, they stay over: it
+\* is not pulled away again before the first line.
 Controls(c) ==
   /\ by' = c /\ player' = c /\ did' = None /\ back' = TRUE
+  /\ idle' = IF idle < Patience THEN 0 ELSE idle
   /\ body' = IF body = "void" /\ ~BackInTheVoid THEN "room" ELSE body
 
 \* The body is in the game without a link.
 ComesBack(c) ==
   /\ Free(c) /\ In /\ by = None
   /\ Controls(c)
-  /\ UNCHANGED <<menu, late, idle, kept, reads, unsaved, start, left, ended>>
+  /\ UNCHANGED <<menu, late, kept, reads, unsaved, start, left, ended>>
 
 \* Somebody else plays it. close_socket() saves, and then it is as above.
 TakesOver(c) ==
@@ -126,7 +134,7 @@ TakesOver(c) ==
   /\ Controls(c)
   /\ late' = late \cup {by}
   /\ unsaved' = FALSE
-  /\ UNCHANGED <<menu, idle, kept, reads, start, left, ended>>
+  /\ UNCHANGED <<menu, kept, reads, start, left, ended>>
 
 ------------------------------------------------------------------------------
 \* The menu
@@ -146,6 +154,8 @@ StartsAgain(c) == menu = c /\ Starts(c, reads)
 \* 6, which is refused to whoever would start at an inn.
 StartsInACity(c) == reads = "home" /\ Starts(c, "city")
 
+NoCity(c) == menu = c /\ reads = "inn" /\ UNCHANGED vars
+
 \* 0, or the link is lost: there is nothing to save.
 LeavesMenu(c) ==
   /\ menu = c
@@ -155,20 +165,25 @@ LeavesMenu(c) ==
 ------------------------------------------------------------------------------
 \* The game
 
-\* A line. It ends the hours without one, and the way back out of the void.
-Types(c) ==
+\* Any line ends the hours without one, and the way back out of the void.
+Line(c) ==
   /\ by = c
-  /\ idle' = 0 /\ did' = c /\ back' = FALSE
+  /\ idle' = 0 /\ back' = FALSE
   /\ body' = IF body = "void" THEN "limbo" ELSE body
-  /\ unsaved' = TRUE
   /\ UNCHANGED <<by, menu, late, kept, reads, start, left, player, ended>>
+
+\* A command that changes something.
+Types(c) == by = c /\ Line(c) /\ did' = c /\ unsaved' = TRUE
+
+\* The command `save`.
+Saves(c) == by = c /\ Line(c) /\ unsaved' = FALSE /\ UNCHANGED did
 
 \* There is a way up.
 WalksOut(c) ==
   /\ by = c /\ body = "limbo"
-  /\ idle' = 0 /\ did' = c /\ back' = FALSE
+  /\ idle' = 0 /\ back' = FALSE
   /\ body' = "room"
-  /\ UNCHANGED <<by, menu, late, kept, reads, unsaved, start, left, player, ended>>
+  /\ UNCHANGED <<by, menu, late, kept, reads, unsaved, start, left, player, ended, did>>
 
 \* An hour of the game, 75 seconds. Whoever is idle for too long is saved and
 \* pulled into the void, once. The code that ended the game for them is
@@ -249,8 +264,10 @@ Next ==
        \/ TakesOver(c)
        \/ StartsAgain(c)
        \/ StartsInACity(c)
+       \/ NoCity(c)
        \/ LeavesMenu(c)
        \/ Types(c)
+       \/ Saves(c)
        \/ WalksOut(c)
        \/ Quits(c)
        \/ Rents(c)

@@ -60,6 +60,7 @@ def step(action, from_, to):
         "StartsInACity": "the player chooses 6 (starts in a city)",
         "LeavesMenu": "the player leaves",
         "Types": "the player types a line",
+        "Saves": "the player types a line",
         "WalksOut": "the player walks up",
         "Hour": "nine hours of the game go by without a line",
         "Quits": "the player quits",

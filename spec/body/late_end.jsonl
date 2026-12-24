@@ -1,0 +1,10 @@
+{"state": {"body": "out", "by": "None", "kept": "home", "late": [], "menu": "None"}}
+{"action": "Arrives", "params": ["c1"], "state": {"body": "out", "by": "None", "kept": "home", "late": [], "menu": "c1"}}
+{"action": "StartsAgain", "params": ["c1"], "state": {"body": "room", "by": "c1", "did": "None", "kept": "home", "late": [], "menu": "None", "start": "home", "unsaved": false}}
+{"action": "Types", "params": ["c1"], "state": {"body": "room", "by": "c1", "did": "c1", "kept": "home", "late": [], "menu": "None", "unsaved": true}}
+{"action": "TakesOver", "params": ["c2"], "state": {"body": "room", "by": "c2", "did": "None", "kept": "home", "late": ["c1"], "menu": "None", "unsaved": false}}
+{"action": "LateLine", "params": ["c1"], "state": {"body": "room", "by": "c2", "did": "None", "kept": "home", "late": ["c1"], "menu": "None", "unsaved": false}}
+{"action": "LateEnd", "params": ["c1"], "state": {"body": "room", "by": "c2", "did": "None", "kept": "home", "late": [], "menu": "None", "unsaved": false}}
+{"action": "Types", "params": ["c2"], "state": {"body": "room", "by": "c2", "did": "c2", "kept": "home", "late": [], "menu": "None", "unsaved": true}}
+{"action": "Saves", "params": ["c2"], "state": {"body": "room", "by": "c2", "did": "c2", "kept": "home", "late": [], "menu": "None", "unsaved": false}}
+{"action": "LosesLink", "params": ["c2"], "state": {"body": "room", "by": "None", "did": "c2", "kept": "home", "late": [], "menu": "None", "unsaved": false}}

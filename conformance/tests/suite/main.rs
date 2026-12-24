@@ -11,6 +11,7 @@ use serde_json::Value;
 
 mod assurance;
 mod auction;
+mod bodies;
 mod calendar;
 mod character;
 mod commands;

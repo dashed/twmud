@@ -80,6 +80,7 @@ spock trace spec/save.spock RUN.ndjson --model trace_fixed
 spock trace spec/supervisor.spock RUN.ndjson --model trace_design
 spock trace spec/timetravel_trace.slow RUN.ndjson
 everystate conform -trace RUN.jsonl -config Recording.cfg Login.tla   # in spec/login
+everystate conform -trace late_end.jsonl -config Recording.cfg Body.tla   # in spec/body
 everystate conform -hidden 1 -stutter -trace RUN.jsonl -config Recording.cfg Midnight.tla
 everystate conform -trace RUN.jsonl -config Recording.cfg Pulse.tla   # in spec/pulse
 ```
