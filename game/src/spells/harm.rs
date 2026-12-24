@@ -8,8 +8,8 @@ use rules::position::Position;
 
 use super::saving::Saving;
 use super::working::{
-    Around, Fate, Magic, Needs, Source, Working, is_following, is_god, level_of, reads, saves,
-    show, show_actor,
+    Around, Fate, Magic, Needs, Source, Working, classes_of, is_following, is_god, level_of, reads,
+    saves, show, show_actor,
 };
 use crate::class::Class;
 use crate::effects::change::Change;
@@ -595,8 +595,13 @@ fn strikes(level: u8, one_per: u8, most: u8) -> u8 {
     (level / one_per).clamp(1, most) + u8::from(level == LAST_LEVEL)
 }
 
-/// `working.on` is whom it is for. Bolts and touches do nothing without anybody.
-pub(super) fn carry_out(stage: &mut impl Magic, working: Working, harm: &Harm) {
+/// Bolts and touches do nothing without anybody.
+pub(super) fn carry_out(
+    stage: &mut impl Magic,
+    working: Working,
+    on: Option<CharacterId>,
+    harm: &Harm,
+) {
     let needs = match harm {
         Harm::Bolts(bolts) => bolts.needs,
         Harm::Touch(touch) => touch.needs,
@@ -605,7 +610,7 @@ pub(super) fn carry_out(stage: &mut impl Magic, working: Working, harm: &Harm) {
     if !needs.are_met(stage, working.caster) {
         return;
     }
-    match (harm, working.on) {
+    match (harm, on) {
         (Harm::Bolts(bolts), Some(victim)) => bolts.strike(stage, &working, victim),
         (Harm::Touch(touch), Some(victim)) => touch.hurt(stage, &working, victim),
         (Harm::Storm(storm), on) => storm.rage(stage, &working, on),
@@ -621,7 +626,7 @@ fn is_under_water(stage: &impl Magic, who: CharacterId) -> bool {
 
 /// `dice(level, sides)`
 fn points(stage: &mut impl Magic, working: &Working, sides: Sides) -> i32 {
-    let sides = match stage.classes(working.caster).is_pure() {
+    let sides = match classes_of(stage.world(), working.caster).is_pure() {
         true => sides.pure,
         false => sides.others,
     };
@@ -895,7 +900,7 @@ pub(super) fn poison(stage: &mut impl Magic, level: u8, caster: CharacterId, who
     let flags = stage.world().flags_of(who).unwrap_or_default();
     let has = |kinds: Immunities| kinds.has(Immunities::POISON);
     let immunity = flags.immunity;
-    let venom = venom(level, stage.classes(caster));
+    let venom = venom(level, classes_of(stage.world(), caster));
     let venom = if has(immunity.immune) {
         venom / 4
     } else if has(immunity.resistant) {

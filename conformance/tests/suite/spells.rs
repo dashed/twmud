@@ -7,16 +7,21 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
-use conformance::spells::{Cast, Event, Person, Place, Scene, Seen, against_poison};
+use conformance::spells::{
+    Cast, Event, KINDS, On, Person, Place, Scene, Seen, Thing, against_poison,
+};
 use ephyra::Source;
 use game::class::{Class, Classes};
 use game::effects::change::Change;
 use game::skills::Skill;
+use game::slot::Slot;
 use game::spells::gives::Step;
 use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
+use game::spells::things;
 use game::spells::working::{self, Doing};
-use game::world::code::{Coded, Sector};
-use game::world::flags::AffectFlags;
+use game::world::code::{Coded, ItemKind, Sector};
+use game::world::flags::{AffectFlags, ItemFlags, MoreAffectFlags};
+use game::world::number::ItemNumber;
 use rules::position::Position;
 
 use crate::{cover, reaches};
@@ -89,6 +94,9 @@ fn person(g: &mut Source, others: &[Person]) -> Person {
         sees_colors: rarely(g, 2),
         flees: rarely(g, 5),
         affected,
+        more: MoreAffectFlags::default(),
+        mana: g.int(0..200),
+        kind: None,
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
         fights: None,
@@ -107,7 +115,18 @@ fn change(on: i8, by: i64, flags: u64) -> Change {
     }
 }
 
-/// What each gift of a spell changes, so that somebody can be under it already.
+/// The flag of what a cure is for.
+fn given_by(spell: Skill) -> AffectFlags {
+    match spell {
+        Skill::Blindness => AffectFlags::BLIND,
+        Skill::Poison => AffectFlags::POISON,
+        Skill::Paralyze | Skill::Stun => AffectFlags::PARALYSIS,
+        _ => AffectFlags::default(),
+    }
+}
+
+/// What each gift of a spell changes, so that somebody can be under it already, and what a cure
+/// takes away.
 fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
     fn all_in(spell: Skill, steps: &[Step], all: &mut Vec<(Skill, Change)>) {
         for step in steps {
@@ -120,12 +139,18 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
                     };
                     all.push((gift.of.unwrap_or(spell), change));
                 }
-                Step::FromLevel(_, steps)
-                | Step::ForCaster(_, steps)
-                | Step::UnlessDrunk(steps) => {
+                Step::When(_, steps) | Step::Stop(_, steps) | Step::All(steps) => {
                     all_in(spell, steps, all);
                 }
-                Step::Tell(..) | Step::Show(..) | Step::Around { .. } | Step::Poison => (),
+                Step::Free(_, spell) => all.push((*spell, change(0, 0, given_by(*spell).0))),
+                Step::Needs(_)
+                | Step::Attacks
+                | Step::Tell(..)
+                | Step::Show(..)
+                | Step::Around { .. }
+                | Step::Between { .. }
+                | Step::Poison
+                | Step::Purify => (),
             }
         }
     }
@@ -137,7 +162,42 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             all.extend([26, 28].map(|on| (spell, change(on, ward.against.0.into(), 0))));
         }
         Some(Doing::ForTheGroup(spell)) => return gifts(spell),
-        Some(Doing::Harms(_)) | None => (),
+        Some(Doing::Harms(_) | Doing::Dispels | Doing::Unweaves | Doing::Reveals) | None => (),
+    }
+    all
+}
+
+/// Everything that a song can be played on, the two that the server means and does not play, and two
+/// that are no instruments.
+const INSTRUMENTS: [i32; 12] = [
+    32311, 32312, 32313, 32314, 32315, 32316, 6705, 6720, 6722, 6778, 1, -1,
+];
+
+/// What they have. The first one holds something, but for one time in six.
+fn things(g: &mut Source, people: usize) -> Vec<Thing> {
+    let mut all: Vec<Thing> = Vec::new();
+    for _ in 0..*g.weighted(&[(1, 0), (3, 1), (3, 3), (1, 6)]) {
+        let is_first = all.is_empty();
+        let mut one = Thing {
+            whose: if is_first { 0 } else { g.int(0..people) },
+            worn: match is_first {
+                true => Some(Slot::Held),
+                false => rarely(g, 2).then(|| *g.pick(&Slot::ALL)),
+            },
+            number: ItemNumber(*g.pick(&INSTRUMENTS)),
+            kind: *g.pick(&[ItemKind::Food, ItemKind::DrinkContainer, ItemKind::Light]),
+            flags: ItemFlags::default(),
+            poison: g.int(0..2),
+        };
+        for flag in [ItemFlags::NODROP, ItemFlags::INVISIBLE] {
+            if rarely(g, 3) {
+                one.flags = one.flags.with(flag);
+            }
+        }
+        let is_taken = |other: &Thing| other.whose == one.whose && other.worn == one.worn;
+        if one.worn.is_none() || !all.iter().any(is_taken) {
+            all.push(one);
+        }
     }
     all
 }
@@ -195,11 +255,15 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
         (2, working::Source::Staff),
         (1, working::Source::Scroll),
     ]);
+    let things = things(g, people.len());
     // A staff is for nobody in particular.
     let on = match source {
         working::Source::Staff => None,
         _ if rarely(g, 6) => None,
-        _ => Some(g.int(0..people.len())),
+        _ if things::of(spell).is_some() && !things.is_empty() && rarely(g, 2) => {
+            Some(On::Thing(g.int(0..things.len())))
+        }
+        _ => Some(On::Person(g.int(0..people.len()))),
     };
     let own = people[0].level();
     let scene = Scene {
@@ -218,6 +282,7 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
         sun: g.int(0..4),
         is_dark: rarely(g, 8),
         people,
+        things,
     };
     let cast = Cast {
         spell,
@@ -234,29 +299,30 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
     match working::doing(spell) {
         Some(Doing::Harms(harm)) => read_of_harm(harm),
         Some(Doing::Gives(gives)) => {
-            let mut texts: Vec<&str> = gives.needs.0.iter().map(|(_, text)| *text).collect();
-            read_in(gives.begins, &mut texts);
-            read_in(gives.in_vain, &mut texts);
-            read_in(gives.saved.map_or(&[], |(_, _, steps)| steps), &mut texts);
+            let mut texts = Vec::new();
             read_in(gives.steps, &mut texts);
             texts
         }
         Some(Doing::Wards(ward)) => vec![ward.own, ward.others],
         Some(Doing::ForTheGroup(spell)) => all_that_is_read(spell),
-        None => Vec::new(),
+        Some(Doing::Dispels | Doing::Unweaves | Doing::Reveals) | None => Vec::new(),
     }
 }
 
 fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
     for step in steps {
         match step {
-            Step::Tell(_, text) | Step::Show(_, text) | Step::Around { text, .. } => {
+            Step::Tell(_, text)
+            | Step::Show(_, text)
+            | Step::Around { text, .. }
+            | Step::Between { text, .. } => {
                 texts.push(text);
             }
-            Step::FromLevel(_, steps) | Step::ForCaster(_, steps) | Step::UnlessDrunk(steps) => {
+            Step::When(_, steps) | Step::Stop(_, steps) | Step::All(steps) => {
                 read_in(steps, texts);
             }
-            Step::Gift(_) | Step::Poison => (),
+            Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
+            Step::Gift(_) | Step::Attacks | Step::Free(..) | Step::Poison | Step::Purify => (),
         }
     }
 }
@@ -348,7 +414,7 @@ fn a_gust_lifts_nobody() {
         spell: Skill::Gust,
         level: 50,
         source: working::Source::Spell,
-        on: Some(1),
+        on: Some(On::Person(1)),
         seed: 7,
     };
     let (seen, said) = scene.server(&mut Program::new(program()), &gust);
@@ -376,11 +442,120 @@ fn spells_give_what_they_give_in_the_server() {
     let spells: Vec<Skill> = (Skill::ALL.iter().copied())
         .filter(|spell| match working::doing(*spell) {
             Some(Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_)) => true,
-            Some(Doing::Harms(_)) | None => false,
+            Some(Doing::Harms(_) | Doing::Dispels | Doing::Unweaves | Doing::Reveals) | None => {
+                false
+            }
         })
         .collect();
     let outcomes = ["given", "a fight", "nothing read"];
     agree(12_000, &spells, &outcomes, |_, _| ());
+}
+
+/// The spells that do something to things: who reads what of it, and what the thing is like then.
+#[test]
+fn spells_do_to_things_what_they_do_in_the_server() {
+    let spells: Vec<Skill> = (Skill::ALL.iter().copied())
+        .filter(|spell| things::of(*spell).is_some())
+        .collect();
+    let outcomes = [
+        "is cursed",
+        "is not cursed",
+        "glows blue",
+        "turns invisible",
+        "is poisoned",
+        "cannot be poisoned",
+        "steams",
+        "poison is found",
+        "none is found",
+    ];
+    agree(6_000, &spells, &outcomes, |_, _| ());
+}
+
+/// A song, on everything that somebody could think of as an instrument.
+#[test]
+fn songs_need_an_instrument_as_in_the_server() {
+    let spells = [Skill::Fly, Skill::Blur, Skill::Silence, Skill::Unweave];
+    let outcomes = ["no instrument", "not an instrument", "given"];
+    agree(3_000, &spells, &outcomes, |g, scene| {
+        if rarely(g, 2) {
+            scene.people[0].classes.set.0 |= 1 << Class::Bard as u16;
+        }
+    });
+}
+
+/// What dispel magic, the song that does the same and the fog take away, from players and from
+/// monsters, and which of these begin to fight.
+#[test]
+fn what_others_have_put_up_ends_as_in_the_server() {
+    let spells = [Skill::DispelMagic, Skill::Unweave, Skill::FaerieFog];
+    let outcomes = [
+        "a spell ends",
+        "a shield ends",
+        "revealed",
+        "a fight",
+        "far away",
+        "waits",
+    ];
+    agree(8_000, &spells, &outcomes, |g, scene| {
+        for person in &mut scene.people {
+            person.is_monster = false;
+            if rarely(g, 2) {
+                let (kind, _) = *g.pick(&KINDS);
+                *person = person.clone().of_kind(kind);
+            }
+            for _ in 0..g.int(0..6) {
+                // Some of these no dispel ends.
+                let spell = *g.pick(&[
+                    Skill::Armor,
+                    Skill::Bless,
+                    Skill::Blindness,
+                    Skill::Invisibility,
+                    Skill::Poison,
+                    Skill::Sanctuary,
+                    Skill::FireShield,
+                    Skill::Sleep,
+                    Skill::Haste,
+                    Skill::Paralyze,
+                    Skill::ChameleonSkin,
+                    Skill::Sneak,
+                    Skill::MinorTrack,
+                ]);
+                let what = *g.pick(&[
+                    change(0, 0, 0),
+                    change(0, 0, AffectFlags::INVISIBLE.0),
+                    change(0, 0, AffectFlags::SANCTUARY.0),
+                    change(0, 0, AffectFlags::SNEAK.0),
+                    // Without it they save themselves less often, or more.
+                    change(24, -5, 0),
+                    change(24, 5, 0),
+                    change(49, 0, MoreAffectFlags::HASTE.0),
+                ]);
+                person.under.push((spell, g.int(0..9), what));
+            }
+            for flag in [
+                AffectFlags::SANCTUARY,
+                AffectFlags::FIRESHIELD,
+                AffectFlags::HIDE,
+                AffectFlags::SNEAK,
+            ] {
+                if rarely(g, 5) {
+                    person.affected = person.affected.with(flag);
+                }
+            }
+            for flag in [
+                MoreAffectFlags::HASTE,
+                MoreAffectFlags::ELECSHIELD,
+                MoreAffectFlags::POISONSHIELD,
+                MoreAffectFlags::ENERGYSHIELD,
+                MoreAffectFlags::COLDSHIELD,
+                MoreAffectFlags::ACIDSHIELD,
+            ] {
+                if rarely(g, 5) {
+                    person.more = person.more.with(flag);
+                }
+            }
+        }
+    });
 }
 
 /// Every spell comes out of a potion, a weapon, a staff and a scroll that is read for nobody,
@@ -394,8 +569,8 @@ fn no_spell_misses_what_it_is_for() {
     let spells = Skill::ALL.iter().filter(|spell| spell.terms().is_cast);
     for spell in spells.copied() {
         for (source, on) in [
-            (working::Source::Potion, Some(0)),
-            (working::Source::Wand, Some(1)),
+            (working::Source::Potion, Some(On::Person(0))),
+            (working::Source::Wand, Some(On::Person(1))),
             (working::Source::Staff, None),
             (working::Source::Scroll, None),
         ] {
@@ -430,6 +605,9 @@ fn somebody() -> Person {
         sees_colors: false,
         flees: false,
         affected: AffectFlags::default(),
+        more: MoreAffectFlags::default(),
+        mana: 100,
+        kind: None,
         follows: None,
         rides: None,
         fights: None,
@@ -445,6 +623,7 @@ fn in_a_field(people: Vec<Person>) -> Scene {
         sun: 2,
         is_dark: false,
         people,
+        things: Vec::new(),
     }
 }
 
@@ -465,6 +644,17 @@ fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Sour
     let scenes = move |g: &mut Source| {
         let (mut scene, cast) = scene(g, &all);
         change(g, &mut scene);
+        for person in &mut scene.people {
+            // The server forgets that a skill gave somebody a flag when an effect ends that gave it
+            // as well. `game` does not (compat/README.md).
+            for (_, _, Change { on, flags, .. }) in &person.under {
+                let flags = flags.cast_unsigned();
+                match on {
+                    49 => person.more = person.more.without(MoreAffectFlags(flags)),
+                    _ => person.affected = person.affected.without(AffectFlags(flags)),
+                }
+            }
+        }
         (scene, cast, rarely(g, 4).then(|| g.int(0..11)))
     };
     reaches(
@@ -475,6 +665,7 @@ fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Sour
             let (mut theirs, mut said) = scene.server(&mut server, &cast);
             if let Some(wound) = wound
                 && let Some((who, points)) = first_hurt(&theirs)
+                && scene.people.iter().all(|other| other.rides != Some(who))
             {
                 // The same once more, and now the first blow leaves them dying: what comes after it has
                 // to do with somebody who is down.
@@ -541,6 +732,9 @@ fn noted(
     if seen.events.is_empty() {
         outcomes.push("nothing read");
     }
+    if seen.people.iter().any(|person| person.waits > 0) {
+        outcomes.push("waits");
+    }
     for text in said {
         for ((spell, known), times) in &mut *texts {
             *times += u32::from(*spell == cast.spell && text == known);
@@ -550,6 +744,21 @@ fn noted(
             ("thrown down", "knocked to the ground"),
             ("poisoned", "Deadly poison"),
             ("stiff", "The poison overcomes you"),
+            ("is cursed", "glows with a red aura"),
+            ("is not cursed", "$p is not cursed"),
+            ("glows blue", "glows blue"),
+            ("turns invisible", "turns invisible"),
+            ("is poisoned", "You poison it"),
+            ("cannot be poisoned", "You cannot poison"),
+            ("steams", "steams briefly"),
+            ("poison is found", "Poisonous properties"),
+            ("none is found", "You sense nothing harmful"),
+            ("no instrument", "You must hold an instrument"),
+            ("not an instrument", "You cannot play on"),
+            ("a spell ends", "Some of the magic"),
+            ("a shield ends", "The red glow"),
+            ("revealed", "You are revealed"),
+            ("far away", "off in the distance"),
         ] {
             if text.contains(part) && !outcomes.contains(&outcome) {
                 outcomes.push(outcome);

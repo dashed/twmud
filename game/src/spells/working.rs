@@ -6,17 +6,19 @@
 //! it says who is hurt, who is under what from now on and what is read, and the owner of each does
 //! it: the fight, the [`World`] and [`crate::telling`].
 
+use super::ends;
 use super::gives::{self, Gives, Ward};
 use super::harm::{self, Harm};
 use super::saving::{Saver, Saving};
+use super::things;
 use crate::class::Classes;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
-use crate::telling::{Act, Connections, Line, Telling, To};
+use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, World};
+use crate::world::live::{CharacterId, ItemId, World};
 
 /// What lets a spell out: `SPELL_TYPE_*` in spells.h.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +40,13 @@ impl Source {
     ];
 }
 
+/// What a spell is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goal {
+    Somebody(CharacterId),
+    Something(ItemId),
+}
+
 /// A spell that goes off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Working {
@@ -46,7 +55,7 @@ pub struct Working {
     pub level: u8,
     pub source: Source,
     pub caster: CharacterId,
-    pub on: Option<CharacterId>,
+    pub on: Option<Goal>,
 }
 
 /// What there has to be around the caster, and what they read if it is not so.
@@ -75,11 +84,8 @@ pub enum Fate {
 
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: Connections {
-    fn world_mut(&mut self) -> &mut World;
+pub trait Magic: Stage {
     fn random(&mut self) -> &mut impl Random;
-    /// Also a monster can have one.
-    fn classes(&self, who: CharacterId) -> Classes;
 
     // The weather and the calendar.
 
@@ -92,13 +98,16 @@ pub trait Magic: Connections {
 
     /// `can_pkill`
     fn may_fight(&self, attacker: CharacterId, victim: CharacterId) -> bool;
-    fn is_fighting(&self, who: CharacterId) -> bool;
     /// Whoever does not fight yet turns on somebody: `set_fighting`.
     fn attacks(&mut self, who: CharacterId, whom: CharacterId);
     /// Somebody hurts somebody with a spell. A fight comes of it, and death may.
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Skill) -> Fate;
     /// Some of the power stays around the caster for a moment, for monks to take.
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
+
+    /// They get no other command for so many pulses: `WAIT_STATE`. A god does not wait, and for
+    /// somebody under a charm whoever has charmed them does.
+    fn waits(&mut self, who: CharacterId, pulses: u8);
 
     // The programs.
 
@@ -118,6 +127,12 @@ pub enum Doing {
     Wards(&'static Ward),
     /// Another spell, for everybody in the group of the caster.
     ForTheGroup(Skill),
+    /// Dispel magic.
+    Dispels,
+    /// The same, for everybody around.
+    Unweaves,
+    /// Nobody around is hidden any more.
+    Reveals,
 }
 
 /// None if nothing here knows it yet.
@@ -129,6 +144,10 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::GroupDetectInvisible => group(Skill::DetectInvisibility),
         Skill::GroupSight => group(Skill::TrueSight),
         Skill::GroupWaterBreath => group(Skill::WaterBreath),
+        Skill::GroupFly => group(Skill::Fly),
+        Skill::DispelMagic => Some(Doing::Dispels),
+        Skill::Unweave => Some(Doing::Unweaves),
+        Skill::FaerieFog => Some(Doing::Reveals),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards)),
@@ -139,33 +158,49 @@ pub fn doing(spell: Skill) -> Option<Doing> {
 /// Whoever it was for may have died of it, and is not in the world any more then.
 pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
     let doing = doing(working.spell).ok_or(NotHere(working.spell))?;
-    let Working { caster, on, .. } = working;
-    match working.source {
-        Source::Spell | Source::Scroll | Source::Wand => {
-            one(stage, working, doing, Some(on.unwrap_or(caster)));
+    let Working {
+        spell, caster, on, ..
+    } = working;
+    match (working.source, on) {
+        // A potion is for whoever drinks it.
+        (Source::Potion, _) | (Source::Spell | Source::Scroll | Source::Wand, None) => {
+            one(stage, working, doing, Some(caster));
         }
-        Source::Potion => one(stage, working, doing, Some(caster)),
-        Source::Staff if working.spell.terms().targets.has(Targets::AREA) => {
-            one(stage, working, doing, on);
+        (Source::Staff, _) if !spell.terms().targets.has(Targets::AREA) => {
+            around(stage, working, doing);
         }
-        Source::Staff => around(stage, working, doing),
+        (_, Some(Goal::Something(item))) => {
+            if let Some(does) = things::of(spell) {
+                things::carry_out(stage, caster, item, does);
+            }
+        }
+        (_, Some(Goal::Somebody(who))) => one(stage, working, doing, Some(who)),
+        (Source::Staff, None) => one(stage, working, doing, None),
     }
-    Ok(
-        match on.is_none_or(|on| stage.world().character(on).is_some()) {
-            true => Fate::Lives,
-            false => Fate::Died,
-        },
-    )
+    let is_dead = |on| match on {
+        Goal::Somebody(who) => stage.world().character(who).is_none(),
+        Goal::Something(_) => false,
+    };
+    Ok(match on.is_some_and(is_dead) {
+        true => Fate::Died,
+        false => Fate::Lives,
+    })
 }
 
 fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<CharacterId>) {
-    let working = Working { on, ..working };
+    let working = Working {
+        on: on.map(Goal::Somebody),
+        ..working
+    };
     match (doing, on) {
-        (Doing::Harms(harm), _) => harm::carry_out(stage, working, harm),
+        (Doing::Harms(harm), _) => harm::carry_out(stage, working, on, harm),
+        (Doing::ForTheGroup(spell), _) => for_the_group(stage, working, spell),
+        (Doing::Unweaves, _) => ends::unweave(stage, &working),
+        (Doing::Reveals, _) => ends::reveal(stage, working.caster),
         (Doing::Gives(gives), Some(target)) => gives::carry_out(stage, working, target, gives),
         (Doing::Wards(ward), Some(target)) => gives::put_ward(stage, working, target, ward),
-        (Doing::ForTheGroup(spell), _) => for_the_group(stage, working, spell),
-        (Doing::Gives(_) | Doing::Wards(_), None) => (),
+        (Doing::Dispels, Some(target)) => ends::dispel(stage, &working, target),
+        (Doing::Gives(_) | Doing::Wards(_) | Doing::Dispels, None) => (),
     }
 }
 
@@ -180,7 +215,7 @@ fn for_the_group(stage: &mut impl Magic, working: Working, spell: Skill) {
 }
 
 /// Everybody in the room of somebody, whoever came last first.
-fn people_around(stage: &impl Magic, who: CharacterId) -> Vec<CharacterId> {
+pub(super) fn people_around(stage: &impl Magic, who: CharacterId) -> Vec<CharacterId> {
     let world = stage.world();
     let room = world.room_of(who);
     room.map(|room| world.people(room).collect())
@@ -264,6 +299,11 @@ pub(super) fn level_of(world: &World, who: CharacterId) -> u8 {
     world.character(who).map_or(0, |who| who.life().level())
 }
 
+/// Whoever is gone has none, and neither has any monster.
+pub(super) fn classes_of(world: &World, who: CharacterId) -> Classes {
+    world.classes_of(who).unwrap_or_default()
+}
+
 /// `IS_IMMORTAL`
 pub(super) fn is_god(stage: &impl Magic, who: CharacterId) -> bool {
     let character = stage.world().character(who);
@@ -307,7 +347,7 @@ pub(super) fn saves(stage: &mut impl Magic, who: CharacterId, saving: Saving, bo
         return true;
     };
     let saver = Saver {
-        levels: &stage.classes(who).levels,
+        levels: &classes_of(stage.world(), who).levels,
         throws: &numbers.saving_throws,
         is_immortal: is_god(stage, who),
     };

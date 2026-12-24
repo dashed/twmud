@@ -1,56 +1,67 @@
 //! The spells that put somebody under something for a while: a shield, better eyes, a curse.
 //!
-//! Each is a short list of [`Step`]s, with what has to be so before. Nothing here says how long an
+//! Each is a short list of [`Step`]s, some of which end it. The cures are here too: they take such
+//! things away again. Nothing here says how long an
 //! effect lasts in the end or what it changes: [`effects`](crate::effects) does.
 
 use super::harm::{begin, poison};
 use super::saving::Saving;
+use super::songs::has_instrument;
+use super::things::purify;
 use super::working::{
-    Around, Magic, Needs, Source, Working, is_under, level_of, reads, saves, show, show_actor,
+    Around, Magic, Needs, Source, Working, classes_of, is_under, level_of, reads, saves, show,
+    show_actor,
 };
 use crate::class::Class;
 use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Joining, Lasts};
+use crate::random::Random;
 use crate::skills::Skill;
+use crate::telling::{Act, Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use crate::world::live::CharacterId;
 
 /// One of the two whom a spell is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Who {
-    Caster,
+    Actor,
     /// Whom the spell is for.
     Target,
 }
 
-/// What a spell gives.
+/// What a spell does to somebody, one thing after the other.
 #[derive(Clone, Copy, Debug)]
 pub struct Gives {
-    /// A fight comes of it, whether it works or not.
-    pub attacks: bool,
-    pub needs: Needs,
-    /// Before it is known whether it can work.
-    pub begins: &'static [Step],
-    /// It does nothing to somebody who is under this already.
-    pub unless: Unless,
-    /// What is read then.
-    pub in_vain: &'static [Step],
-    /// Whether they can save themselves, with what helps them, and what is read then.
-    pub saved: Option<(Saving, i32, &'static [Step])>,
     pub potion: Potion,
     pub steps: &'static [Step],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unless {
-    Never,
-    /// The spell itself.
-    Itself(Who),
-    /// The same, or they fight.
-    ItselfOrAFight,
-    Other(Who, Skill),
+/// What may be so, and end a spell.
+#[derive(Clone, Copy, Debug)]
+pub enum If {
+    Not(&'static If),
+    /// The caster has cast it on themselves.
+    Own,
+    Is(Who, Class),
+    /// They are under the spell itself already.
+    UnderIt(Who),
+    Under(Who, Skill),
     Affected(Who, AffectFlags),
     More(Who, MoreAffectFlags),
+    Immune(Who, Immunities),
+    Fights(Who),
+    /// The spell is of this level or a higher one.
+    Level(u8),
+    /// The caster is of this level or a higher one, in any class.
+    ActorLevel(u8),
+    /// It came out of a potion.
+    Drunk,
+    /// Whoever it is for saves themselves, with what helps them.
+    Saved(Saving, i32),
+    /// One chance in so many has not come.
+    Unlucky(i32),
+    /// A song needs an instrument, and the caster has none that anybody can play. They have read so.
+    NoInstrument,
 }
 
 /// How a potion differs from the same spell when it is cast.
@@ -67,6 +78,17 @@ pub enum Potion {
 #[derive(Clone, Copy, Debug)]
 pub enum Step {
     Gift(Gift),
+    /// If it is so, these happen, and the spell goes on.
+    When(If, &'static [Step]),
+    /// If it is so, these happen and the spell is over.
+    Stop(If, &'static [Step]),
+    /// If it is not so around the caster, they read what is missing and the spell is over.
+    Needs(Needs),
+    All(&'static [Step]),
+    /// Whoever it is for turns on the caster. If they fight already, they go on with that.
+    Attacks,
+    /// Nobody is under this spell or skill any more.
+    Free(Who, Skill),
     Tell(Who, &'static str),
     /// Told in the way of what somebody does, which nobody reads who sleeps.
     Show(Who, &'static str),
@@ -76,14 +98,16 @@ pub enum Step {
         text: &'static str,
         hidden: bool,
     },
-    /// These only if the spell is of this level or a higher one.
-    FromLevel(u8, &'static [Step]),
-    /// These only if the caster is of this level or a higher one, in any class.
-    ForCaster(u8, &'static [Step]),
-    /// These only if it was no potion.
-    UnlessDrunk(&'static [Step]),
-    /// Whoever the spell is for is poisoned by it, if they are not immune.
+    /// What the caster does to the one whom it is for: `$n` and `$N`.
+    Between {
+        text: &'static str,
+        to: To,
+        hidden: bool,
+    },
+    /// Poison runs through whoever it is for: see [`poison`].
     Poison,
+    /// No thing that they wear or carry is cursed any more.
+    Purify,
 }
 
 /// Something that somebody is under from now on.
@@ -140,20 +164,7 @@ mod on {
     pub const MORE_FLAGS: i8 = 49;
 }
 
-const ANYWHERE: Needs = Needs(&[]);
 const NOBODY_ELSE: By = By::Level(|_| 0);
-
-/// What nearly all have in common.
-const PLAIN: Gives = Gives {
-    attacks: false,
-    needs: ANYWHERE,
-    begins: &[],
-    unless: Unless::Never,
-    in_vain: &[],
-    saved: None,
-    potion: Potion::Same,
-    steps: &[],
-};
 
 const GIFT: Gift = Gift {
     to: Who::Target,
@@ -187,6 +198,15 @@ const fn felt(of: Who, text: &'static str) -> Step {
     }
 }
 
+/// What the caster reads about whoever it is for.
+const fn finds(text: &'static str) -> Step {
+    Step::Between {
+        text,
+        to: To::Actor,
+        hidden: false,
+    }
+}
+
 const fn affected(flags: AffectFlags) -> Gift {
     Gift {
         flags: flags.0 as i64,
@@ -202,14 +222,16 @@ const fn more(flags: MoreAffectFlags) -> Gift {
     }
 }
 
-use Who::{Caster, Target};
+use Who::{Actor, Target};
 
 /// Better eyes.
 const INFRAVISION: Gives = Gives {
-    unless: Unless::Affected(Target, AffectFlags::INFRAVISION),
-    in_vain: &[tell(Caster, "Nothing seems to happen.\n\r")],
     potion: Potion::Weaker(20),
     steps: &[
+        Step::Stop(
+            If::Affected(Target, AffectFlags::INFRAVISION),
+            &[tell(Actor, "Nothing seems to happen.\n\r")],
+        ),
         Step::Gift(Gift {
             hours: |level| level,
             mana: 1,
@@ -218,16 +240,17 @@ const INFRAVISION: Gives = Gives {
         tell(Target, "$CrYour eyes glow red.\n\r"),
         felt(Target, "$Cg$n's$Cr eyes glow red.\n\r"),
     ],
-    ..PLAIN
 };
 
-const NOTHING_SEEMS: &[Step] = &[Step::Show(Caster, "Nothing seems to happen.")];
+const NOTHING_SEEMS: &[Step] = &[Step::Show(Actor, "Nothing seems to happen.")];
 
 const DETECT_INVISIBILITY: Gives = Gives {
-    unless: Unless::Affected(Target, AffectFlags::DETECT_INVISIBLE),
-    in_vain: NOTHING_SEEMS,
     potion: Potion::Weaker(10),
     steps: &[
+        Step::Stop(
+            If::Affected(Target, AffectFlags::DETECT_INVISIBLE),
+            NOTHING_SEEMS,
+        ),
         Step::Gift(Gift {
             hours: |level| level / 2,
             mana: 1,
@@ -236,31 +259,27 @@ const DETECT_INVISIBILITY: Gives = Gives {
         felt(Target, "$CY$n's eyes briefly glow yellow"),
         tell(Target, "$CYYour eyes tingle.\n\r"),
     ],
-    ..PLAIN
 };
 
 /// It asks the caster whether they are under it, and tells them.
 const SENSE_LIFE: Gives = Gives {
-    unless: Unless::Affected(Caster, AffectFlags::SENSE_LIFE),
-    in_vain: NOTHING_SEEMS,
     potion: Potion::Weaker(10),
     steps: &[
+        Step::Stop(If::Affected(Actor, AffectFlags::SENSE_LIFE), NOTHING_SEEMS),
         Step::Gift(Gift {
             hours: |level| level / 2,
             mana: 1,
             ..affected(AffectFlags::SENSE_LIFE)
         }),
-        tell(Caster, "Your feel your awareness improve.\n\r"),
+        tell(Actor, "Your feel your awareness improve.\n\r"),
         felt(Target, "$n seems to be more aware.\n\r"),
     ],
-    ..PLAIN
 };
 
 const TRUE_SIGHT: Gives = Gives {
-    unless: Unless::Affected(Target, AffectFlags::TRUE_SIGHT),
-    in_vain: NOTHING_SEEMS,
     potion: Potion::Weaker(10),
     steps: &[
+        Step::Stop(If::Affected(Target, AffectFlags::TRUE_SIGHT), NOTHING_SEEMS),
         Step::Gift(Gift {
             hours: |level| level / 2,
             mana: 2,
@@ -269,14 +288,12 @@ const TRUE_SIGHT: Gives = Gives {
         tell(Target, "Your eyes glow silver.\n\r"),
         felt(Target, "$n's eyes glow silver.\n\r"),
     ],
-    ..PLAIN
 };
 
 const SENSE_AURA: Gives = Gives {
-    unless: Unless::Affected(Target, AffectFlags::SENSE_AURA),
-    in_vain: NOTHING_SEEMS,
     potion: Potion::Weaker(10),
     steps: &[
+        Step::Stop(If::Affected(Target, AffectFlags::SENSE_AURA), NOTHING_SEEMS),
         Step::Gift(Gift {
             hours: |level| level / 2,
             mana: 1,
@@ -285,15 +302,16 @@ const SENSE_AURA: Gives = Gives {
         tell(Target, "$CyYour eyes blur and then refocus.\n\r"),
         felt(Target, "$n's eyes blur and then refocus.\n\r"),
     ],
-    ..PLAIN
 };
 
-/// For people. What it does to things is told where things are changed.
+/// For people. What it does to things is in [`things`](super::things).
 const INVISIBILITY: Gives = Gives {
-    unless: Unless::Affected(Target, AffectFlags::INVISIBLE),
-    in_vain: &[tell(Caster, "Nothing seems to happen.\n\r")],
     potion: Potion::Weaker(40),
     steps: &[
+        Step::Stop(
+            If::Affected(Target, AffectFlags::INVISIBLE),
+            &[tell(Actor, "Nothing seems to happen.\n\r")],
+        ),
         seen(Target, "$Cw$n slowly fades out of existence."),
         tell(Target, "$CwYou vanish.\n\r"),
         Step::Gift(Gift {
@@ -302,13 +320,12 @@ const INVISIBILITY: Gives = Gives {
             ..affected(AffectFlags::INVISIBLE)
         }),
     ],
-    ..PLAIN
 };
 
 const WATER_BREATH: Gives = Gives {
-    unless: Unless::Affected(Target, AffectFlags::WATERBREATH),
     potion: Potion::Weaker(10),
     steps: &[
+        Step::Stop(If::Affected(Target, AffectFlags::WATERBREATH), &[]),
         Step::Gift(Gift {
             hours: |level| level,
             mana: 1,
@@ -317,12 +334,12 @@ const WATER_BREATH: Gives = Gives {
         tell(Target, "You make a face like a fish.\n\r"),
         seen(Target, "$n makes a face like a fish."),
     ],
-    ..PLAIN
 };
 
 const REGENERATE: Gives = Gives {
-    unless: Unless::Affected(Target, AffectFlags::REGENERATE),
+    potion: Potion::Same,
     steps: &[
+        Step::Stop(If::Affected(Target, AffectFlags::REGENERATE), &[]),
         tell(Target, "You feel a regenerative force enter your body.\n\r"),
         seen(Target, "A regenerative force is channeled into $n."),
         Step::Gift(Gift {
@@ -331,13 +348,12 @@ const REGENERATE: Gives = Gives {
             ..affected(AffectFlags::REGENERATE)
         }),
     ],
-    ..PLAIN
 };
 
 const ARMOR: Gives = Gives {
-    unless: Unless::Itself(Target),
     potion: Potion::Weaker(20),
     steps: &[
+        Step::Stop(If::UnderIt(Target), &[]),
         Step::Gift(Gift {
             on: on::ARMOR,
             by: By::Level(|level| -10 - level),
@@ -348,16 +364,15 @@ const ARMOR: Gives = Gives {
         tell(Target, "$CwYou feel less vulnerable now.\n\r"),
         seen(Target, "$Cg$n $Cwis less vulnerable now."),
     ],
-    ..PLAIN
 };
 
 /// Shields that burn whoever hits, and the like. A potion lasts for the longer the better it is.
 macro_rules! shield {
-    ($flags:expr, $gift:expr, $own:literal, $others:literal) => {
+    ($has:expr, $gift:expr, $own:literal, $others:literal) => {
         Gives {
-            unless: $flags,
             potion: Potion::Lasts(|level| level / 20),
             steps: &[
+                Step::Stop($has, &[]),
                 tell(Target, $own),
                 seen(Target, $others),
                 Step::Gift(Gift {
@@ -366,7 +381,6 @@ macro_rules! shield {
                     ..$gift
                 }),
             ],
-            ..PLAIN
         }
     };
 }
@@ -374,7 +388,7 @@ macro_rules! shield {
 macro_rules! more_shield {
     ($flag:ident, $own:literal, $others:literal) => {
         shield!(
-            Unless::More(Target, MoreAffectFlags::$flag),
+            If::More(Target, MoreAffectFlags::$flag),
             more(MoreAffectFlags::$flag),
             $own,
             $others
@@ -383,14 +397,14 @@ macro_rules! more_shield {
 }
 
 const FIRE_SHIELD: Gives = shield!(
-    Unless::Affected(Target, AffectFlags::FIRESHIELD),
+    If::Affected(Target, AffectFlags::FIRESHIELD),
     affected(AffectFlags::FIRESHIELD),
     "You start glowing red.\n\r",
     "$n is surrounded by a flaming red aura."
 );
 
 const SANCTUARY: Gives = shield!(
-    Unless::Affected(Target, AffectFlags::SANCTUARY),
+    If::Affected(Target, AffectFlags::SANCTUARY),
     affected(AffectFlags::SANCTUARY),
     "$CwYou start glowing white.\n\r",
     "$Cw$n is surrounded by a glowing white aura."
@@ -455,39 +469,38 @@ const NOT_PIERCED: Gift = Gift {
 };
 
 const STONE_SKIN: Gives = Gives {
-    unless: Unless::Itself(Target),
     potion: Potion::Lasts(|level| level / 20),
     steps: &[
+        Step::Stop(If::UnderIt(Target), &[]),
         Step::Gift(HARD_SKIN),
-        Step::FromLevel(76, &[Step::Gift(NOT_PIERCED)]),
+        Step::When(If::Level(76), &[Step::Gift(NOT_PIERCED)]),
         tell(Target, "Your skin hardens into a stone like substance.\n\r"),
         seen(Target, "$n's skin hardens into a stone like substance."),
     ],
-    ..PLAIN
 };
 
 /// It asks the caster whether they are under it. Below level 76 nobody reads that it worked.
 const PETRIFY: Gives = Gives {
-    unless: Unless::Itself(Caster),
+    potion: Potion::Same,
     steps: &[
+        Step::Stop(If::UnderIt(Actor), &[]),
         Step::Gift(HARD_SKIN),
-        Step::FromLevel(
-            76,
+        Step::When(
+            If::Level(76),
             &[
                 Step::Gift(NOT_PIERCED),
-                tell(Caster, "Your skin becomes very hard and petrifies.\n\r"),
-                seen(Caster, "$n's skin becomes very hard and petrifies."),
+                tell(Actor, "Your skin becomes very hard and petrifies.\n\r"),
+                seen(Actor, "$n's skin becomes very hard and petrifies."),
             ],
         ),
     ],
-    ..PLAIN
 };
 
 /// Who drinks it reads nothing of it.
 const SHIELD: Gives = Gives {
-    unless: Unless::Itself(Target),
     potion: Potion::Lasts(|level| level / 20),
     steps: &[
+        Step::Stop(If::UnderIt(Target), &[]),
         Step::Gift(Gift {
             on: on::ARMOR,
             by: By::Class {
@@ -498,28 +511,32 @@ const SHIELD: Gives = Gives {
             mana: 1,
             ..GIFT
         }),
-        Step::UnlessDrunk(&[
-            tell(Target, "You are surrounded by a force shield.\n\r"),
-            seen(Target, "$n is surrounded by a force shield."),
-        ]),
+        Step::When(
+            If::Not(&If::Drunk),
+            &[
+                tell(Target, "You are surrounded by a force shield.\n\r"),
+                seen(Target, "$n is surrounded by a force shield."),
+            ],
+        ),
     ],
-    ..PLAIN
 };
 
 const POISON_SHIELD: Gives = Gives {
-    unless: Unless::More(Target, MoreAffectFlags::POISONSHIELD),
     potion: Potion::Lasts(|level| level / 20),
     steps: &[
+        Step::Stop(If::More(Target, MoreAffectFlags::POISONSHIELD), &[]),
         tell(Target, "You start growing snakes from your body.\n\r"),
         seen(Target, "$n is surrounded by hundreds of snakes."),
-        Step::Poison,
+        Step::When(
+            If::Not(&If::Immune(Target, Immunities::POISON)),
+            &[Step::Poison],
+        ),
         Step::Gift(Gift {
             hours: |_| 3,
             mana: 10,
             ..more(MoreAffectFlags::POISONSHIELD)
         }),
     ],
-    ..PLAIN
 };
 
 const fn blessing(on: i8) -> Step {
@@ -533,30 +550,31 @@ const fn blessing(on: i8) -> Step {
 }
 
 const BLESS: Gives = Gives {
-    unless: Unless::ItselfOrAFight,
     potion: Potion::Weaker(20),
     steps: &[
+        Step::Stop(If::Fights(Target), &[]),
+        Step::Stop(If::UnderIt(Target), &[]),
         blessing(on::SAVING_SPELL),
         tell(Target, "You feel truly blessed against magical energy.\n\r"),
         seen(Target, "$n is truly blessed against magical energy."),
-        Step::ForCaster(
-            50,
+        Step::When(
+            If::ActorLevel(50),
             &[
                 blessing(on::SAVING_PARALYSIS),
                 tell(Target, "You feel truly blessed by movement.\n\r"),
                 seen(Target, "$n is truly blessed with a new gracefulness."),
             ],
         ),
-        Step::ForCaster(
-            75,
+        Step::When(
+            If::ActorLevel(75),
             &[
                 blessing(on::SAVING_PETRIFICATION),
                 tell(Target, "You feel truly blessed and less fearful.\n\r"),
                 seen(Target, "$n is truly blessed with courage."),
             ],
         ),
-        Step::ForCaster(
-            100,
+        Step::When(
+            If::ActorLevel(100),
             &[
                 blessing(on::SAVING_ROD),
                 tell(
@@ -569,8 +587,8 @@ const BLESS: Gives = Gives {
                 ),
             ],
         ),
-        Step::ForCaster(
-            115,
+        Step::When(
+            If::ActorLevel(115),
             &[
                 blessing(on::SAVING_BREATH),
                 tell(
@@ -584,14 +602,12 @@ const BLESS: Gives = Gives {
             ],
         ),
     ],
-    ..PLAIN
 };
 
 const GREATER_STRENGTH: Gives = Gives {
-    unless: Unless::Itself(Target),
-    in_vain: NOTHING_SEEMS,
     potion: Potion::Lasts(|level| (level / 20).max(10)),
     steps: &[
+        Step::Stop(If::UnderIt(Target), NOTHING_SEEMS),
         Step::Gift(Gift {
             on: on::STRENGTH,
             by: By::Fighter {
@@ -605,12 +621,12 @@ const GREATER_STRENGTH: Gives = Gives {
         Step::Show(Target, "You feel stronger."),
         felt(Target, "$n seems stronger.\n\r"),
     ],
-    ..PLAIN
 };
 
 const STONE_FIST: Gives = Gives {
-    unless: Unless::Itself(Target),
+    potion: Potion::Same,
     steps: &[
+        Step::Stop(If::UnderIt(Target), &[]),
         Step::Gift(Gift {
             on: on::DICE_AND_SIDES,
             by: By::Level(|level| level / 10 - 1),
@@ -624,60 +640,56 @@ const STONE_FIST: Gives = Gives {
         ),
         seen(Target, "$n's fists become lethally hard and stone like."),
     ],
-    ..PLAIN
 };
 
 const WIND_WALK: Gives = Gives {
-    needs: Needs(&[(
-        Around::Outdoors,
-        "You must be outdoors to call upon the winds.\n\r",
-    )]),
-    begins: &[
-        tell(Caster, "You call upon the winds for assistance!\n\r"),
-        seen(Caster, "$n calls upon the winds for assistance!"),
-    ],
-    unless: Unless::Affected(Caster, AffectFlags::FLYING),
+    potion: Potion::Same,
     steps: &[
+        Step::Needs(Needs(&[(
+            Around::Outdoors,
+            "You must be outdoors to call upon the winds.\n\r",
+        )])),
+        tell(Actor, "You call upon the winds for assistance!\n\r"),
+        seen(Actor, "$n calls upon the winds for assistance!"),
+        Step::Stop(If::Affected(Actor, AffectFlags::FLYING), &[]),
         Step::Gift(Gift {
-            to: Caster,
+            to: Actor,
             hours: |level| level,
             mana: 2,
             ..affected(AffectFlags::FLYING)
         }),
-        tell(Caster, "You rise up off the ground.\n\r"),
-        seen(Caster, "$n rises off the ground."),
+        tell(Actor, "You rise up off the ground.\n\r"),
+        seen(Actor, "$n rises off the ground."),
     ],
-    ..PLAIN
 };
 
 const CAMOUFLAGE: Gives = Gives {
-    needs: Needs(&[
-        (
-            Around::Outdoors,
-            "You must be outside to blend with the foliage.\n\r",
-        ),
-        (
-            Around::OnFoot,
-            "You cannot camouflage yourself and your mount.\n\r",
-        ),
-    ]),
     potion: Potion::Weaker(4),
     steps: &[
+        Step::Needs(Needs(&[
+            (
+                Around::Outdoors,
+                "You must be outside to blend with the foliage.\n\r",
+            ),
+            (
+                Around::OnFoot,
+                "You cannot camouflage yourself and your mount.\n\r",
+            ),
+        ])),
         Step::Gift(Gift {
             hours: |level| level / 5,
             mana: 1,
             ..affected(AffectFlags::SNEAK)
         }),
         seen(
-            Caster,
+            Actor,
             "$n blends into the surrounding foliage and disappears!",
         ),
         tell(
-            Caster,
+            Actor,
             "You blend in with the surrounding foliage, moving undetected!\n\r",
         ),
     ],
-    ..PLAIN
 };
 
 const fn track(mana: i32) -> Gift {
@@ -692,63 +704,70 @@ const AWARENESS: [Step; 2] = [
     felt(Target, "$n's eyes become brighter and more alert!"),
 ];
 const MINOR_TRACK: Gives = Gives {
+    potion: Potion::Same,
     steps: &[Step::Gift(track(1)), AWARENESS[0], AWARENESS[1]],
-    ..PLAIN
 };
 const MAJOR_TRACK: Gives = Gives {
+    potion: Potion::Same,
     steps: &[Step::Gift(track(2)), AWARENESS[0], AWARENESS[1]],
-    ..PLAIN
 };
 
-const BLINDNESS: Gives = Gives {
-    attacks: true,
-    unless: Unless::Itself(Target),
-    saved: Some((
-        Saving::Spell,
-        0,
+/// Whoever is not saved is blind for a while.
+const BLINDS: &[Step] = &[
+    Step::Stop(
+        If::Saved(Saving::Spell, 0),
         &[
             tell(Target, "You avoid being blinded!\n\r"),
             seen(Target, "$n avoids being blinded!"),
         ],
-    )),
+    ),
+    Step::Gift(Gift {
+        of: Some(Skill::Blindness),
+        on: on::HIT_AND_DAMAGE,
+        by: By::Level(|level| -(level / 15).max(1)),
+        hours: |_| 10,
+        mana: 1,
+        ..affected(AffectFlags::BLIND)
+    }),
+    tell(Target, "You have been blinded!\n\r"),
+    seen(Target, "$n seems to be blinded!"),
+];
+
+const BLINDNESS: Gives = Gives {
+    potion: Potion::Same,
     steps: &[
-        Step::Gift(Gift {
-            of: Some(Skill::Blindness),
-            on: on::HIT_AND_DAMAGE,
-            by: By::Level(|level| -(level / 15).max(1)),
-            hours: |_| 10,
-            mana: 1,
-            ..affected(AffectFlags::BLIND)
-        }),
-        tell(Target, "You have been blinded!\n\r"),
-        seen(Target, "$n seems to be blinded!"),
+        Step::Attacks,
+        Step::Stop(If::UnderIt(Target), &[]),
+        Step::All(BLINDS),
     ],
-    ..PLAIN
 };
 
 /// Blindness, by the light of the sun.
 const SUNRAY: Gives = Gives {
-    needs: Needs(&[
-        (
-            Around::Outdoors,
-            "You must be outdoors to call upon the sun.\n\r",
-        ),
-        (Around::Daylight, "The sun is not out to help you.\n\r"),
-    ]),
-    begins: &[
-        tell(Caster, "You call upon the sun for assistance!\n\r"),
-        seen(Caster, "$n calls upon the sun for assistance!"),
+    potion: Potion::Same,
+    steps: &[
+        Step::Needs(Needs(&[
+            (
+                Around::Outdoors,
+                "You must be outdoors to call upon the sun.\n\r",
+            ),
+            (Around::Daylight, "The sun is not out to help you.\n\r"),
+        ])),
+        tell(Actor, "You call upon the sun for assistance!\n\r"),
+        seen(Actor, "$n calls upon the sun for assistance!"),
+        Step::Attacks,
+        Step::Stop(If::Under(Target, Skill::Blindness), &[]),
+        Step::All(BLINDS),
     ],
-    unless: Unless::Other(Target, Skill::Blindness),
-    ..BLINDNESS
 };
 
 /// For people, as with [`INVISIBILITY`].
 const CURSE: Gives = Gives {
-    attacks: true,
-    unless: Unless::Itself(Target),
-    saved: Some((Saving::Spell, 0, &[])),
+    potion: Potion::Same,
     steps: &[
+        Step::Attacks,
+        Step::Stop(If::UnderIt(Target), &[]),
+        Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
             on: on::ALL_SAVING,
             by: By::Level(|level| (level / 10).max(1)),
@@ -759,15 +778,15 @@ const CURSE: Gives = Gives {
         tell(Target, "You feel very uncomfortable!\n\r"),
         seen(Target, "$n is cursed!"),
     ],
-    ..PLAIN
 };
 
 /// The mana of the caster keeps it up also when it comes from an item.
 const FAERIE_FIRE: Gives = Gives {
-    attacks: true,
-    unless: Unless::Itself(Target),
-    saved: Some((Saving::Spell, 0, &[])),
+    potion: Potion::Same,
     steps: &[
+        Step::Attacks,
+        Step::Stop(If::UnderIt(Target), &[]),
+        Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
             on: on::ARMOR,
             by: By::Level(|level| 10 + level),
@@ -778,14 +797,14 @@ const FAERIE_FIRE: Gives = Gives {
         tell(Target, "You are briefly surrounded by a redish glow!\n\r"),
         seen(Target, "$n is briefly surrounded by a redish glow!"),
     ],
-    ..PLAIN
 };
 
 const WEAKNESS: Gives = Gives {
-    attacks: true,
-    unless: Unless::Itself(Target),
-    saved: Some((Saving::Spell, 0, &[])),
+    potion: Potion::Same,
     steps: &[
+        Step::Attacks,
+        Step::Stop(If::UnderIt(Target), &[]),
+        Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
             on: on::STRENGTH,
             by: By::Level(|level| -(level / 10).max(1)),
@@ -797,7 +816,6 @@ const WEAKNESS: Gives = Gives {
         tell(Target, "You feel weakend!\n\r"),
         seen(Target, "$n is weakened!"),
     ],
-    ..PLAIN
 };
 
 /// What druids brew so that somebody breathes like a dragon. Only who drinks it can have it: they
@@ -805,19 +823,18 @@ const WEAKNESS: Gives = Gives {
 macro_rules! breath {
     ($flag:ident, $own:literal, $others:literal) => {
         Gives {
-            unless: Unless::More(Caster, MoreAffectFlags::$flag),
             potion: Potion::Weaker(20),
             steps: &[
+                Step::Stop(If::More(Actor, MoreAffectFlags::$flag), &[]),
                 tell(Target, $own),
                 seen(Target, $others),
                 Step::Gift(Gift {
-                    to: Caster,
+                    to: Actor,
                     hours: |level| level,
                     mana: 10,
                     ..more(MoreAffectFlags::$flag)
                 }),
             ],
-            ..PLAIN
         }
     };
 }
@@ -847,6 +864,177 @@ const LIGHTNING_BREATH: Gives = breath!(
     "$n's teeth starts looking really weird, you look closer and realize that small lightning \
      bolts are jumping between his teeth!"
 );
+
+/// Those that end what another spell has begun. What gives the same in another way stays.
+const CURE_BLIND: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::Not(&If::Under(Target, Skill::Blindness)), &[]),
+        Step::Free(Target, Skill::Blindness),
+        tell(Target, "Your clarity of vision returns.\n\r"),
+        seen(Target, "$n's clarity of vision returns."),
+    ],
+};
+
+/// For people. What it does to things is in [`things`](super::things), as with all that follow here
+/// and can be cast on both.
+const REMOVE_CURSE: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(
+            If::Not(&If::Under(Target, Skill::Curse)),
+            &[finds("$N is not cursed!")],
+        ),
+        Step::Free(Target, Skill::Curse),
+        tell(Target, "You feel better now.\n\r"),
+        seen(Target, "$n is not cursed anymore."),
+    ],
+};
+
+/// It also says so when they are poisoned by something else, which stays.
+const REMOVE_POISON: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::Not(&If::Affected(Target, AffectFlags::POISON)), &[]),
+        Step::Free(Target, Skill::Poison),
+        tell(Target, "A pleasant feeling runs through your body.\n\r"),
+        seen(Target, "$n looks much healthier."),
+    ],
+};
+
+/// The same, with what bashes and pinches leave.
+const REMOVE_PARALYSIS: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::Not(&If::Affected(Target, AffectFlags::PARALYSIS)), &[]),
+        Step::Free(Target, Skill::Paralyze),
+        Step::Free(Target, Skill::Stun),
+        tell(
+            Target,
+            "A warm feeling penetrates your body and you are able to move again.",
+        ),
+        seen(Target, "$n is able to move again."),
+    ],
+};
+
+const DETECT_POISON: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(
+            If::Affected(Target, AffectFlags::POISON),
+            &[
+                Step::Stop(
+                    If::Own,
+                    &[tell(Actor, "You can sense poison in your blood!\n\r")],
+                ),
+                finds("You sense that $N is poisoned."),
+            ],
+        ),
+        Step::Stop(If::Own, &[tell(Actor, "You sense no poison.\n\r")]),
+        finds("You sense that $N is not poisoned."),
+    ],
+};
+
+const RAY_OF_PURIFICATION: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Between {
+            text: "$n raises a hand and a cleansing ray of light strikes $N.",
+            to: To::Room,
+            hidden: false,
+        },
+        finds("You call upon the power of your deity to purify $N"),
+        Step::Purify,
+    ],
+};
+
+const POISON: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Attacks,
+        Step::Stop(If::Saved(Saving::Paralysis, 4), &[]),
+        Step::Poison,
+    ],
+};
+
+const FLIES: Gift = Gift {
+    hours: |level| level,
+    mana: 2,
+    ..affected(AffectFlags::FLYING)
+};
+
+/// Bards sing it, unless it comes out of a potion.
+const FLY: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::Affected(Target, AffectFlags::FLYING), &[]),
+        Step::When(
+            If::Not(&If::Drunk),
+            &[Step::Stop(
+                If::Is(Actor, Class::Bard),
+                &[
+                    Step::Stop(If::NoInstrument, &[]),
+                    Step::Gift(FLIES),
+                    tell(Target, "Your song causes you to float off the ground.\n\r"),
+                    seen(Target, "$n's feet rise off the ground."),
+                ],
+            )],
+        ),
+        Step::Gift(FLIES),
+        tell(Target, "Your feet rise up off the ground.\n\r"),
+        seen(Target, "$n's feet rise off the ground."),
+    ],
+};
+
+const BLUR: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::NoInstrument, &[]),
+        Step::Stop(
+            If::Unlucky(3),
+            &[finds(
+                "Your attempt at singing left something to be desired.",
+            )],
+        ),
+        Step::Gift(Gift {
+            of: Some(Skill::IllusionaryShroud),
+            hours: |_| 25,
+            mana: 10,
+            ..affected(AffectFlags::ILLUSION)
+        }),
+        tell(Target, "Your shape starts to waver and blur!\n\r"),
+        seen(Target, "$n starts to waver and blur!"),
+    ],
+};
+
+const SILENCE: Gives = Gives {
+    potion: Potion::Same,
+    steps: &[
+        Step::Stop(If::NoInstrument, &[]),
+        Step::Stop(If::UnderIt(Target), &[finds("$N is already silenced.")]),
+        Step::Stop(
+            If::Saved(Saving::Spell, -1),
+            &[
+                finds("$N seems disinterested in your lousy attempt at singing."),
+                Step::Between {
+                    text: "$N seems disinterested in $s's singing.",
+                    to: To::Room,
+                    hidden: false,
+                },
+            ],
+        ),
+        Step::Gift(Gift {
+            hours: |_| 25,
+            mana: 10,
+            ..affected(AffectFlags::SILENCE)
+        }),
+        tell(
+            Target,
+            "Your mouth suddenly seems sealed shut - you cannot speak!\n\r",
+        ),
+        seen(Target, "$n suddenly has trouble speaking!"),
+    ],
+};
 
 /// A ward against one kind of harm. Whoever has it resists that kind. With a second one on top of
 /// it they are immune, which costs more: `spell_ward_fire` and its like.
@@ -937,6 +1125,16 @@ pub fn of(spell: Skill) -> Option<&'static Gives> {
         Skill::AcidBreath => &ACID_BREATH,
         Skill::PoisonGasBreath => &POISON_GAS_BREATH,
         Skill::LightningBreath => &LIGHTNING_BREATH,
+        Skill::CureBlind => &CURE_BLIND,
+        Skill::RemoveCurse => &REMOVE_CURSE,
+        Skill::RemovePoison => &REMOVE_POISON,
+        Skill::RemoveParalysis => &REMOVE_PARALYSIS,
+        Skill::DetectPoison => &DETECT_POISON,
+        Skill::RayOfPurification => &RAY_OF_PURIFICATION,
+        Skill::Poison => &POISON,
+        Skill::Fly => &FLY,
+        Skill::Blur => &BLUR,
+        Skill::Silence => &SILENCE,
         _ => return None,
     })
 }
@@ -977,7 +1175,7 @@ impl Both {
 
     fn who(&self, who: Who) -> CharacterId {
         match who {
-            Caster => self.working.caster,
+            Actor => self.working.caster,
             Target => self.target,
         }
     }
@@ -990,76 +1188,88 @@ pub(super) fn carry_out(
     gives: &Gives,
 ) {
     let both = Both::new(working, target, gives.potion);
-    if !gives.needs.are_met(stage, working.caster) {
-        return;
-    }
-    go_through(stage, &both, gives, gives.begins);
-    if gives.attacks {
-        stage.attacks(target, working.caster);
-    }
-    if is_in_vain(stage, &both, gives.unless) {
-        go_through(stage, &both, gives, gives.in_vain);
-        return;
-    }
-    if let Some((saving, bonus, steps)) = gives.saved
-        && saves(stage, target, saving, bonus)
-    {
-        go_through(stage, &both, gives, steps);
-        return;
-    }
-    go_through(stage, &both, gives, gives.steps);
+    let _: Goes = go_through(stage, &both, gives.potion, gives.steps);
 }
 
-fn is_in_vain(stage: &impl Magic, both: &Both, unless: Unless) -> bool {
+fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
     let world = stage.world();
     let flags = |who| world.flags_of(both.who(who)).unwrap_or_default();
-    match unless {
-        Unless::Never => false,
-        Unless::Itself(who) => is_under(world, both.who(who), both.working.spell),
-        Unless::ItselfOrAFight => {
-            stage.is_fighting(both.target) || is_under(world, both.target, both.working.spell)
-        }
-        Unless::Other(who, spell) => is_under(world, both.who(who), spell),
-        Unless::Affected(who, flag) => flags(who).affected.has(flag),
-        Unless::More(who, flag) => flags(who).more.has(flag),
+    match what {
+        If::Not(what) => !is_so(stage, both, *what),
+        If::Own => both.target == both.working.caster,
+        If::Is(who, class) => classes_of(stage.world(), both.who(who)).set.has(class),
+        If::UnderIt(who) => is_under(world, both.who(who), both.working.spell),
+        If::Under(who, spell) => is_under(world, both.who(who), spell),
+        If::Affected(who, flag) => flags(who).affected.has(flag),
+        If::More(who, flag) => flags(who).more.has(flag),
+        If::Immune(who, against) => flags(who).immunity.immune.has(against),
+        If::Level(least) => both.working.level >= least,
+        If::ActorLevel(least) => level_of(world, both.working.caster) >= least,
+        If::Drunk => both.working.source == Source::Potion,
+        If::Fights(who) => world.opponent(both.who(who)).is_some(),
+        If::Saved(saving, bonus) => saves(stage, both.target, saving, bonus),
+        If::Unlucky(one_in) => stage.random().number(1, one_in) != 1,
+        If::NoInstrument => !has_instrument(stage, both.working.caster),
     }
 }
 
-fn go_through(stage: &mut impl Magic, both: &Both, gives: &Gives, steps: &[Step]) {
-    let Working {
-        caster,
-        source,
-        level,
-        ..
-    } = both.working;
+/// Whether a spell goes on, or something has ended it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Goes {
+    On,
+    NoFurther,
+}
+
+fn go_through(stage: &mut impl Magic, both: &Both, potion: Potion, steps: &[Step]) -> Goes {
     for step in steps {
-        match step {
-            Step::Gift(gift) => give(stage, both, gives.potion, gift),
-            Step::Tell(who, text) => reads(stage, both.who(*who), text),
-            Step::Show(who, text) => {
-                show_actor(stage, text, both.who(*who));
-            }
-            Step::Around { of, text, hidden } => {
-                show(stage, text, both.who(*of), *hidden);
-            }
-            Step::FromLevel(least, steps) if level >= *least => {
-                go_through(stage, both, gives, steps);
-            }
-            Step::ForCaster(least, steps) if level_of(stage.world(), caster) >= *least => {
-                go_through(stage, both, gives, steps);
-            }
-            Step::UnlessDrunk(steps) if source != Source::Potion => {
-                go_through(stage, both, gives, steps);
-            }
-            Step::FromLevel(..) | Step::ForCaster(..) | Step::UnlessDrunk(_) => (),
-            Step::Poison => {
-                let flags = stage.world().flags_of(both.target).unwrap_or_default();
-                if !flags.immunity.immune.has(Immunities::POISON) {
-                    poison(stage, level, caster, both.target);
-                }
-            }
+        if take(stage, both, potion, step) == Goes::NoFurther {
+            return Goes::NoFurther;
         }
     }
+    Goes::On
+}
+
+fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goes {
+    let Working { caster, level, .. } = both.working;
+    match *step {
+        Step::All(steps) => return go_through(stage, both, potion, steps),
+        Step::When(what, steps) => {
+            if is_so(stage, both, what) {
+                return go_through(stage, both, potion, steps);
+            }
+        }
+        Step::Stop(what, steps) => {
+            if is_so(stage, both, what) {
+                let _: Goes = go_through(stage, both, potion, steps);
+                return Goes::NoFurther;
+            }
+        }
+        Step::Needs(needs) => {
+            if !needs.are_met(stage, caster) {
+                return Goes::NoFurther;
+            }
+        }
+        Step::Gift(gift) => give(stage, both, potion, &gift),
+        Step::Attacks => stage.attacks(both.target, caster),
+        Step::Free(who, spell) => {
+            if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
+                effects.end_all_of(spell.number() as i16);
+            }
+        }
+        Step::Tell(who, text) => reads(stage, both.who(who), text),
+        Step::Show(who, text) => show_actor(stage, text, both.who(who)),
+        Step::Around { of, text, hidden } => show(stage, text, both.who(of), hidden),
+        Step::Between { text, to, hidden } => {
+            let act = Act {
+                hidden,
+                ..Act::new(text, caster).towards(both.target)
+            };
+            stage.act(&act, to);
+        }
+        Step::Poison => poison(stage, level, caster, both.target),
+        Step::Purify => purify(stage, caster, both.target),
+    }
+    Goes::On
 }
 
 /// `MakeAffect`
@@ -1073,10 +1283,10 @@ fn give(stage: &mut impl Magic, both: &Both, potion: Potion, gift: &Gift) {
     let to = both.who(gift.to);
     let by = match gift.by {
         By::Level(by) => by(both.level),
-        By::Class { pure, .. } if stage.classes(caster).is_pure() => pure(both.level),
+        By::Class { pure, .. } if classes_of(stage.world(), caster).is_pure() => pure(both.level),
         By::Class { others, .. } => others(both.level),
         By::Fighter { fighters, others } => {
-            let set = stage.classes(to).set;
+            let set = classes_of(stage.world(), to).set;
             let fights = [Class::Warrior, Class::Paladin, Class::Ranger];
             match fights.into_iter().any(|class| set.has(class)) {
                 true => fighters(both.level),
@@ -1137,7 +1347,7 @@ pub(super) fn put_ward(stage: &mut impl Magic, working: Working, target: Charact
         if let Some(mut effects) = stage.world_mut().effects_mut(target) {
             effects.end_all_of(spell.number() as i16);
         }
-        let is_own = caster == target && stage.classes(caster).is_pure();
+        let is_own = caster == target && classes_of(stage.world(), caster).is_pure();
         let (own, others) = ward.mana;
         (on::IMMUNE, if is_own { own } else { others })
     } else {

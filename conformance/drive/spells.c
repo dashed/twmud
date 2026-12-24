@@ -19,18 +19,22 @@
  *                        they are under an effect
  *   fights WHO WHOM      they fight somebody already
  *   rides WHO WHOM       they ride somebody
+ *   thing WHO PLACE NUMBER KIND FLAGS POISON
+ *                        they have something: thing 0, 1 and so on. They wear it, or carry it if
+ *                        PLACE is -1. NUMBER is the one of the files, or -1. POISON is its last value
  *   seed N               the random numbers start again from here
  *   may N                can_pkill, of the first one against each
- *   spell NUMBER LEVEL TYPE WHO
+ *   spell NUMBER LEVEL TYPE WHO WHAT
  *                        the first one lets out this spell, as SPELL_TYPE_* says. WHO is -1 for
- *                        nobody. The answer is a line for each thing that was asked for, in order,
- *                        and then how it all is:
+ *                        nobody, and WHAT for nothing. The answer is a line for each thing that was
+ *                        asked for, in order, and then how it all is:
  *                          said TEXT, as it stands in magic.c
  *                          tell WHO TEXT, as they read it
  *                          hurt BY WHO POINTS TYPE
  *                          notices WHO CASTER SPELL
  *                          attacks WHO WHOM
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE (TYPE HOURS BY ON FLAGS MANA CASTER)...
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS (TYPE HOURS BY ON FLAGS MANA CASTER)...
+ *                          thing FLAGS POISON
  *                          charge SPELL WHOM
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal */
@@ -101,7 +105,7 @@ int gettimeofday(struct timeval *now, void *) __THROW
 
 /* ---- Who is there ---- */
 
-enum { MOST = 16, HERE = 1, NEAR = 2, FAR = 1000 };
+enum { MOST = 32, HERE = 1, NEAR = 2, FAR = 1000 };
 
 extern struct room_data *room_db[];
 extern struct zone_data *zone_table;
@@ -114,6 +118,9 @@ static struct person {
     struct descriptor_data line;
     bool flees; /* to room 2, when they are hurt */
 } person[MOST];
+
+static int things;
+static struct obj_data *thing[MOST];
 
 static int number_of(struct char_data *ch)
 {
@@ -175,6 +182,8 @@ int note_damage(struct char_data *ch, struct char_data *victim, int points, int 
         char text[MAX_STRING_LENGTH];
         for (int i = 0; i < persons; i++)
             while (get_from_q(&person[i].line.output, text, sizeof text));
+        for (int i = 0; i < persons; i++)
+            if (person[i].ch->specials.fighting == victim) stop_fighting(person[i].ch);
         char_from_room(victim);
         victim->in_room = NOWHERE;
         array_delete(&character_list, victim);
@@ -195,11 +204,21 @@ void note_program(struct char_data *mob, struct char_data *ch, int spell)
     printf("notices %d %d %d\n", number_of(mob), number_of(ch), spell);
 }
 
+/* As World::start_fight in Rust: nobody fights themselves, or while they lie there dying. */
+static void fights(struct char_data *ch, struct char_data *victim)
+{
+    if (ch->specials.fighting || ch == victim || GET_HIT(ch) < 1 ||
+        GET_POS(victim) == POSITION_DEAD) return;
+    ch->specials.fighting = victim;
+    victim->attackers++;
+    GET_POS(ch) = POSITION_FIGHTING;
+}
+
 void note_fight(struct char_data *ch, struct char_data *victim)
 {
     told();
     printf("attacks %d %d\n", number_of(ch), number_of(victim));
-    if (!ch->specials.fighting) ch->specials.fighting = victim;
+    fights(ch, victim);
 }
 
 /* db.h and spells.h define these each time that they are included. */
@@ -279,7 +298,7 @@ static void scene(void)
     weather_info.sunlight = word();
     room_db[HERE]->dark = word();
     memset(person, 0, sizeof person);
-    persons = 0;
+    persons = things = 0;
 }
 
 static void be(struct person *one)
@@ -291,6 +310,11 @@ static void be(struct person *one)
         int which = word();
         ch->player.level[which] = word();
         ch->player.clss |= 1 << which;
+    }
+    else if (is_next("level")) {
+        /* A monster has one without the class. */
+        int which = word();
+        ch->player.level[which] = word();
     }
     else if (is_next("constitution")) ch->abilities.con = word();
     else if (is_next("resists")) ch->immune = word();
@@ -304,6 +328,8 @@ static void be(struct person *one)
     else if (is_next("flees")) one->flees = word();
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
+    else if (is_next("more")) AFF2_FLAGS(ch) = word();
+    else if (is_next("mana")) GET_MANA(ch) = word();
     else if (is_next("follows")) {
         /* As add_follower does, and nobody reads it. */
         struct follow_type *one;
@@ -361,20 +387,54 @@ static void under(void)
     affect_to_char(ch, &af);
 }
 
+static void new_thing(void)
+{
+    static sstring_t *names[MOST];
+    struct char_data *ch = person[word()].ch;
+    int place = word();
+    struct obj_data *obj;
+    if (!names[things]) {
+        char name[16];
+        sprintf(name, "thing%d", things);
+        names[things] = ss_make(name);
+    }
+    CREATE(obj, struct obj_data, 1);
+    clear_object(obj);
+    obj->name = obj->short_description = names[things];
+    /* A kind of its own, as the files have it. */
+    obj->item_number = things;
+    obj_index[things].virt = word();
+    thing[things++] = obj;
+    obj->obj_flags.type_flag = word();
+    obj->obj_flags.extra_flags = word();
+    obj->obj_flags.value[3] = word();
+    if (place < 0) obj_to_char(obj, ch);
+    else {
+        /* Nothing else of what equip_char does is asked for. */
+        ch->equipment[place] = obj;
+        obj->equipped_by = ch;
+        obj->eq_pos = place;
+    }
+}
+
 /* ---- The spell ---- */
 
 static void state(void)
 {
     for (int i = 0; i < persons; i++) {
         struct char_data *ch = person[i].ch;
-        printf("person %ld %d %lu %lu %lu %lu", (long)ch->in_room, GET_POS(ch),
+        printf("person %ld %d %lu %lu %lu %lu %d %d", (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
-               (unsigned long)ch->immune, (unsigned long)ch->M_immune);
+               (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
+               IS_NPC(ch) ? (int)ch->fight_delay : (int)person[i].line.wait);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d", af->type, af->duration, (long)af->modifier,
                    af->location, (long)af->bitvector, af->mana_cost, number_of(af->caster));
         putchar('\n');
     }
+    for (int i = 0; i < things; i++)
+        printf("thing %lu %d\n", (unsigned long)thing[i]->obj_flags.extra_flags,
+               thing[i]->obj_flags.value[3]);
     for (struct spevent_list *all = person[0].ch->sp_list; all; all = all->next)
         printf("charge %d %d\n", all->sp_event->type, number_of(all->sp_event->victim));
     printf("drawn %ld\n", drawn);
@@ -382,10 +442,10 @@ static void state(void)
 
 static void spell(void)
 {
-    int number = word(), level = word(), type = word(), who = word();
+    int number = word(), level = word(), type = word(), who = word(), what = word();
     drawn = 0;
     spell_list[number].spell_pointer(level, person[0].ch, (char *)"", type,
-                                     who < 0 ? 0 : person[who].ch, 0);
+                                     who < 0 ? 0 : person[who].ch, what < 0 ? 0 : thing[what]);
     told();
     state();
 }
@@ -401,7 +461,7 @@ int main(void)
     CREATE(zone_table, struct zone_data, 2);
     /* No kind of monster and no kind of thing, so none can be made. */
     CREATE(mob_index, struct index_data, 1);
-    CREATE(obj_index, struct index_data, 1);
+    CREATE(obj_index, struct index_data, MOST);
     mob_index[0].virt = obj_index[0].virt = -1;
     top_of_world = FAR + 1;
     assign_spell_pointers();
@@ -418,9 +478,10 @@ int main(void)
             if (is_next("scene")) scene();
             else if (is_next("person")) new_person();
             else if (is_next("under")) under();
+            else if (is_next("thing")) new_thing();
             else if (is_next("fights")) {
                 struct char_data *ch = person[word()].ch;
-                ch->specials.fighting = person[word()].ch;
+                fights(ch, person[word()].ch);
             } else if (is_next("rides")) {
                 struct char_data *ch = person[word()].ch;
                 ch->specials.mounted_on = person[word()].ch;
