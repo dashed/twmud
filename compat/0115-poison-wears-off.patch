@@ -1,0 +1,66 @@
+Let poison from a drink or food, and the sleep of a trap, wear off.
+
+do_drink, do_eat, do_sip, do_taste and TrapSleep fill in an effect of
+their own on the stack, but not all of it: what lies in its
+expire_proc_pointer, save_bonus and timer is what the calls before left
+in that memory. A procedure for its end marks an effect that somebody
+keeps up, such as a form of a psionicist. So wherever that memory was
+not 0, the poison never counted down (affect_event in handler.c), and
+dispel magic left it alone (spell_dispel_magic in magic.c).
+
+Each of them begins with an empty effect now, as MakeAffect, the saves
+and the programs do.
+
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+index 1f03642..ee01eae 100644
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -87,7 +87,7 @@ void do_drink(struct char_data *ch, char *argument, int cmd)
+ {
+   char buf[255];
+   struct obj_data *temp;
+-  struct affected_type af;
++  struct affected_type af = {};
+   int amount;
+   
+   
+@@ -206,7 +206,7 @@ void do_eat(struct char_data *ch, char *argument, int cmd)
+ 	char buf[MAX_INPUT_LENGTH];
+ 	int j;
+ 	struct obj_data *temp;
+-	struct affected_type af;
++	struct affected_type af = {};
+ 
+ 	one_argument(argument,buf);
+ 
+@@ -391,7 +391,7 @@ void do_pour(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_sip(struct char_data *ch, char *argument, int cmd)
+ {
+-  struct affected_type af;
++  struct affected_type af = {};
+   char arg[MAX_STRING_LENGTH];
+   char buf[MAX_STRING_LENGTH];
+   struct obj_data *temp;
+@@ -481,7 +481,7 @@ void do_sip(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_taste(struct char_data *ch, char *argument, int cmd)
+ {
+-    struct affected_type af;
++    struct affected_type af = {};
+     char arg[MAX_INPUT_LENGTH];
+     struct obj_data *temp;
+   
+diff --git a/src/Trap.c b/src/Trap.c
+index f4d9e0e..4a52104 100644
+--- a/src/Trap.c
++++ b/src/Trap.c
+@@ -270,7 +270,7 @@ void TrapTeleport(struct char_data *v)
+ void TrapSleep(struct char_data *v)
+ {
+ 
+-  struct affected_type af;
++  struct affected_type af = {};
+ 
+   if ( !saves_spell(v, SAVING_SPELL, IMM_SLEEP) )  {
+     af.type      = SPELL_SLEEP;

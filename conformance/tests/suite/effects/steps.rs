@@ -7,6 +7,9 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::effects::Server;
 
+/// Pulses after which an effect counts down: `next_pulse(-1)` in events.c.
+const HOUR: u32 = 299;
+
 pub fn program() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     PROGRAM.get_or_init(|| driver("effects", Build::Normal))
@@ -61,5 +64,33 @@ fn who_is_neither_stays_so() {
         server.ask(&format!("set sex {sex}"));
         assert_eq!(server.ask("wear 5 11 0 1 6 2").numbers[7], seen);
         assert_eq!(server.ask("take 5").numbers[7], sex);
+    }
+}
+
+/// Whatever was in memory before, poison and the sleep of a trap last as long as they say, and
+/// not one hour more.
+#[test]
+fn poison_and_a_trap_wear_off() {
+    let mut server = Server::new(program());
+    // (what, the hours that it says)
+    for (what, hours) in [
+        ("drink", 9),
+        ("eat", 200),
+        ("sip", 3),
+        ("taste", 2),
+        ("trap", 12),
+    ] {
+        server.ask("player 0");
+        let state = server.ask(what);
+        let [effect] = &state.effects[..] else {
+            panic!("{what}: {state:?}");
+        };
+        assert_eq!((effect.hours, effect.until_ended), (hours, false), "{what}");
+        assert_eq!((effect.bonus, effect.caster), (0, false), "{what}");
+        let before = server.ask(&format!("pulses {}", HOUR * hours as u32 + 1));
+        assert_eq!(before.effects.len(), 1, "{what}: too early");
+        assert_eq!(before.effects[0].hours, 0, "{what}");
+        let after = server.ask(&format!("pulses {HOUR}"));
+        assert_eq!((after.effects.len(), after.flags), (0, [0; 5]), "{what}");
     }
 }
