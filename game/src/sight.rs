@@ -89,17 +89,10 @@ pub fn trust(who: &Character, rank: &Rank) -> i32 {
 /// What a character is like, as far as seeing and being seen depends on it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Looks {
-    /// A god who may see everybody: the group of commands `GCMD_HIGH`.
-    pub sees_everybody: bool,
+    /// Its trust is what they have over others: none for a monster, whoever is in it.
+    pub rank: Rank,
     /// `IS_IMMORTAL`.
     pub immortal: bool,
-    /// The trust of a god, or 0; a monster has none.
-    pub trust: i32,
-    /// Only a trust from here on sees them, or somebody with [`Looks::sees_unseen`].
-    pub unseen_below: i32,
-    pub sees_unseen: i32,
-    /// `PLR_MASK`.
-    pub masked: bool,
     pub blind: bool,
     pub great_sight: bool,
     pub true_sight: bool,
@@ -107,9 +100,6 @@ pub struct Looks {
     pub hidden: bool,
     pub invisible: bool,
     pub detects_invisible: bool,
-    /// They have the levels of one class only, and it is this one.
-    pub pure_thief: bool,
-    pub pure_psionicist: bool,
     /// The highest of their levels.
     pub level: i32,
 }
@@ -120,14 +110,13 @@ impl Looks {
         let who = view.world().character(id)?;
         let flags = view.world().flags_of(id)?.affected;
         let is = |flag| flags.has(flag);
-        let rank = &view.rank(id);
+        let rank = view.rank(id);
         Some(Looks {
-            sees_everybody: rank.sees_everybody,
-            immortal: is_immortal(who, rank),
-            trust: trust(who, rank),
-            unseen_below: rank.unseen_below,
-            sees_unseen: rank.sees_unseen,
-            masked: rank.masked,
+            rank: Rank {
+                trust: trust(who, &rank),
+                ..rank
+            },
+            immortal: is_immortal(who, &rank),
             blind: is(AffectFlags::BLIND),
             great_sight: is(AffectFlags::GREAT_SIGHT),
             true_sight: is(AffectFlags::TRUE_SIGHT),
@@ -135,8 +124,6 @@ impl Looks {
             hidden: is(AffectFlags::HIDE),
             invisible: is(AffectFlags::INVISIBLE),
             detects_invisible: is(AffectFlags::DETECT_INVISIBLE),
-            pure_thief: rank.pure_thief,
-            pure_psionicist: rank.pure_psionicist,
             level: who.life().level().into(),
         })
     }
@@ -145,10 +132,10 @@ impl Looks {
 /// Whether somebody sees another: `CAN_SEE`. The light is that of the room which each is in;
 /// whoever is in none neither sees nor is seen, but by gods.
 pub fn sees(viewer: &Looks, light: Option<Light>, other: &Looks, others: Option<Light>) -> bool {
-    if viewer.sees_everybody {
+    if viewer.rank.sees_everybody {
         return true;
     }
-    if other.unseen_below > viewer.trust.max(viewer.sees_unseen) {
+    if other.rank.unseen_below > viewer.rank.trust.max(viewer.rank.sees_unseen) {
         return false;
     }
     if viewer.immortal {
@@ -157,12 +144,12 @@ pub fn sees(viewer: &Looks, light: Option<Light>, other: &Looks, others: Option<
     let (Some(light), Some(others)) = (light, others) else {
         return false;
     };
-    if other.masked || viewer.blind {
+    if other.rank.masked || viewer.blind {
         return false;
     }
     // Nobody finds a pure thief who hides, but a pure psionicist with great sight.
-    if other.hidden && other.pure_thief {
-        return viewer.great_sight && viewer.pure_psionicist;
+    if other.hidden && other.rank.pure_thief {
+        return viewer.great_sight && viewer.rank.pure_psionicist;
     }
     // These two also see in the dark.
     if viewer.great_sight {
