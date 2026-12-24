@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use game::class::{Class, Levels};
+use game::skills::Skill;
 use game::world::code::Coded;
 use game::world::flags::AffectFlags;
 use game::world::live::player::Rank;
@@ -186,6 +187,18 @@ pub struct Cpp {
 /// ARENA of structs.h.
 const ARENA: i64 = 1 << 15;
 const KILLER: usize = 0;
+
+/// What brings somebody down without a wound.
+#[derive(Clone, Copy, Debug)]
+pub enum Means {
+    /// The spell. Who has hit points lies stunned.
+    Paralysis,
+    /// Who has hit points sits, and is paralysed.
+    Bash,
+    /// Off a mount. Who has hit points sits.
+    Fall,
+}
+
 /// Of a warrior, and high enough to learn from all who come.
 const KILLER_LEVEL: u8 = 40;
 
@@ -290,10 +303,27 @@ impl Cpp {
         self.server.set(format_args!("be {who} max_hit {HEALTHY}"));
     }
 
-    /// The one who strikes casts the spell that paralyses on somebody, who does not save themselves.
-    pub fn paralyze(&mut self, who: usize) {
-        self.server.set(format_args!("choices{}", " 0".repeat(100)));
-        let request = format!("paralyze {KILLER} {}", who + 1);
+    /// The one who strikes brings somebody down, who does not save themselves.
+    pub fn bring_down(&mut self, who: usize, by: Means) {
+        let who = who + 1;
+        // The first draw is for the saving throw, and the second is above the 25 at which a bash
+        // fails anyway.
+        self.server
+            .set(format_args!("choices 0 99{}", " 0".repeat(100)));
+        let request = match by {
+            Means::Paralysis => format!("paralyze {KILLER} {who}"),
+            Means::Bash => {
+                let bash = Skill::Bash.number();
+                self.server
+                    .set(format_args!("be {KILLER} skill_{bash} 100"));
+                self.server.set(format_args!("be {KILLER} move 1000"));
+                format!("bash {KILLER} {who}")
+            }
+            Means::Fall => {
+                self.server.set(format_args!("mount {who} {KILLER}"));
+                format!("unseat {who}")
+            }
+        };
         self.now = self.server.does(request);
     }
 
@@ -321,6 +351,12 @@ impl Cpp {
             Some(i32::try_from(limit[1] - (*before)?).expect("a small gain"))
         };
         before.iter().enumerate().map(gain).collect()
+    }
+
+    /// The position in which others see them.
+    pub fn position(&self, who: usize) -> Option<Position> {
+        let one = self.now.seen.characters[who + 1].as_ref()?;
+        Coded::from_number(one.position.try_into().ok()?).known()
     }
 
     pub fn seen(&self) -> Seen {
@@ -483,11 +519,19 @@ impl Rust {
         }
     }
 
-    /// They are paralysed from now on, and lie stunned if their wounds have not put them lower.
-    pub fn paralyze(&mut self, who: Who) {
+    /// They lie stunned or sit, if their wounds have not put them lower.
+    pub fn bring_down(&mut self, who: Who, by: Means) {
         let who = self.people[who];
-        set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
-        self.world.stun(who);
+        match by {
+            Means::Paralysis | Means::Bash => {
+                set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
+            }
+            Means::Fall => (),
+        }
+        match by {
+            Means::Paralysis => self.world.stun(who),
+            Means::Bash | Means::Fall => self.world.take_position(who, Position::Sitting),
+        };
     }
 
     /// They have no hit points.

@@ -1,0 +1,106 @@
+Let nobody sit up who is dying.
+
+A blast of wind, a bash, a trip, a thought throw and a fall from a mount sat
+somebody down, or stood them up beside it, whatever their wounds. Somebody who
+lay there incapacitated or mortally wounded was lifted by that. The next hour
+helps everybody who is not down so badly, so whoever was thrown to the ground
+while they were dying lived.
+
+They all call bring_to() now, as stun() does. Whoever has no hit points left
+stays as their wounds have them.
+
+Whoever has hit points and sleeps, or lies stunned or paralysed, still sits up
+when one of these throws them down. That stays: it is a matter of balance.
+
+The text of the wind had its color behind the first letter.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1377,7 +1377,7 @@
+ {
+     MOUNTED(ch) = 0;
+     RIDDEN(h) = 0;
+-    GET_POS(ch) = pos;
++    bring_to(ch, pos);
+ }
+ 
+ void do_mount(struct char_data *ch, char *arg, int cmd)
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -266,16 +266,22 @@
+ #endif
+ }
+ 
+-/* They lie stunned by a spell or a blow. Whoever has no hit points left lies as their wounds have it:
+-   an hour helps the stunned, and would save who is dying. */
+-void stun( struct char_data *victim )
++/* A spell, a blow or a fall leaves them in this position. Whoever has no hit points left lies as
++   their wounds have it: an hour helps the stunned and whoever is better off, and would save who is
++   dying. */
++void bring_to( struct char_data *victim, int position )
+ {
+   if (GET_HIT(victim) > 0)
+-    GET_POS(victim) = POSITION_STUNNED;
++    GET_POS(victim) = position;
+   else
+     update_pos(victim);
+ }
+ 
++void stun( struct char_data *victim )
++{
++  bring_to(victim, POSITION_STUNNED);
++}
++
+ 
+ int check_peaceful(struct char_data *ch, const char *msg)
+ {
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -22,6 +22,7 @@
+ void set_fighting(struct char_data* ch, struct char_data* opp);
+ void shoot(struct char_data* ch, struct char_data* victim);
+ void update_pos(struct char_data* vict);
++void bring_to(struct char_data* victim, int position);
+ void stun(struct char_data* victim);
+ void death_cry(struct char_data* ch);
+ void load_messages(void);
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -390,10 +390,10 @@
+   if (saves_spell(victim, SAVING_PARA, 0))
+     return;
+ 
+-  send_to_char_formatted("Y$CMou're knocked to the ground by a blast of wind!\n\r$CN", victim);
++  send_to_char_formatted("$CMYou're knocked to the ground by a blast of wind!\n\r$CN", victim);
+   act ("$CM$n is knocked to the ground by a blast of wind!$CN",TRUE,victim,0,0,TO_ROOM);
+ 
+-  GET_POS(victim)=POSITION_SITTING;
++  bring_to(victim, POSITION_SITTING);
+ }
+ 
+ /***************************/
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -319,7 +319,7 @@
+     GET_MOVE(ch) -= 10;
+     if (GET_POS(victim) > POSITION_DEAD) {
+       DamageMessages(ch, victim, 1, skill);
+-      victim->specials.position=POSITION_SITTING;
++      bring_to(victim, POSITION_SITTING);
+       if(skill == SKILL_BASH) {
+ 	act("$n bashes $N!", 1, ch, 0, victim, TO_NOTVICT);
+ 	act("$n bashes you to the ground!", 1, ch, 0, victim, TO_VICT);
+@@ -3005,7 +3005,7 @@
+   save_success = saves_spell(victim, SAVING_SPELL, 0);
+ 
+   if (dam && skill==SKILL_THOUGHT_THROW && !save_success) {
+-    GET_POS(victim)=POSITION_SITTING;
++    bring_to(victim, POSITION_SITTING);
+   }
+ 
+   if (save_success)
