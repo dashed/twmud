@@ -134,7 +134,7 @@ impl State {
             constitution: byte(5),
             charisma: byte(6),
             sex: byte(7),
-            birth: n[8],
+            born: n[8],
             weight: long(9),
             height: long(10),
             more_mana: word(11),

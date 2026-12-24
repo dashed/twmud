@@ -26,6 +26,7 @@ use serde_json::Value;
 
 use crate::drive::Program;
 use crate::places::{Lowest, MONSTER, definitions};
+use crate::world::NOW;
 use crate::world::Seeded;
 
 /// The player, or the monster that somebody plays, who casts. Their name is Hero.
@@ -452,7 +453,7 @@ impl Around for Ours<'_> {
 impl<'a> Ours<'a> {
     fn new(scene: &'a Scene, seed: u64) -> Ours<'a> {
         let mut world = World::new(definitions().clone());
-        let pattern = world.new_monster(MONSTER, &mut Lowest).unwrap();
+        let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let things = Things::Go;
         let (pattern, _) = world.extract_character(pattern, things).unwrap();
         let mut body = |name: &str, room: i64, position: Position| {

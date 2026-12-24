@@ -5,6 +5,7 @@ use std::fmt::{Display, Write};
 use std::path::Path;
 use std::{fs, io};
 
+use game::calendar::UnixTime;
 use game::class::ClassSet;
 use game::random::Random;
 use game::world::code::Code;
@@ -17,6 +18,9 @@ use game::world::template::{
     Trigger, Zone,
 };
 use game::world::text::Text;
+
+/// The time in tests that need one, and in `drive/world.c`.
+pub const NOW: UnixTime = UnixTime(1_750_000_000);
 
 /// The names of the world's files in `lib`, and of no other.
 pub fn names(lib: &Path) -> Vec<String> {
@@ -508,11 +512,11 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
             lines.kind = kind;
             match rolled {
                 Some(rolled) => {
-                    let made = making::monster(monster, rolled, &mut random);
+                    let made = making::monster(monster, rolled, NOW, &mut random);
                     describe_monster(lines, &made, ClassSet::default(), place);
                 }
                 None => {
-                    let made = world.new_monster(monster.number, &mut random).unwrap();
+                    let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
                     let classes = world.classes_of(made).unwrap();
                     let made = world.character(made).unwrap();
                     assert_eq!(made.kind(), Kind::Monster(monster.number));
@@ -576,6 +580,7 @@ fn describe_monster(lines: &mut Lines, mob: &Newcomer, classes: ClassSet, place:
     // A monster has one class, and its number is 0.
     lines.put("player.maxlevel", life.level());
     lines.put("player.minlevel", life.level());
+    lines.put("player.time.birth", own.born);
     lines.put("player.sex", own.sex);
     lines.put("player.clss", 0);
     lines.put("HasClass", classes.0);

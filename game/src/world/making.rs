@@ -8,6 +8,7 @@ use super::live::{
     Traits,
 };
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
+use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::Effects;
 use crate::effects::change::Flags;
@@ -112,8 +113,13 @@ fn abilities(level: u8, random: &mut impl Random) -> Numbers {
     }
 }
 
-/// A new monster: `clone_mobile` and `random_mob_points` in db.mobile.c.
-pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Random) -> Newcomer {
+/// A new monster: `clone_mobile` and `random_mob_points` in db.mobile.c. It is born now.
+pub fn monster(
+    template: &MonsterTemplate,
+    rolled: Rolled,
+    now: UnixTime,
+    random: &mut impl Random,
+) -> Newcomer {
     let abilities = abilities(template.level, random);
     let beat = beat(random);
     // Up to a fifth more or less.
@@ -126,6 +132,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
     let gold = template.gold() + about(template.gold().into());
     let experience = rolled.experience + i64::from(about(rolled.experience as f64));
     let own = Numbers {
+        born: now.0,
         sex: template.sex.number(),
         weight: 200,
         height: 198,

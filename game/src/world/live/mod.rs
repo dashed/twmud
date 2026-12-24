@@ -6,6 +6,7 @@ use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
 use super::template::{Numbered, Shop, Table, Target, Zone};
+use crate::calendar::UnixTime;
 use crate::random::Random;
 
 mod arena;
@@ -259,6 +260,7 @@ impl World {
     pub fn new_monster(
         &mut self,
         number: MonsterNumber,
+        now: UnixTime,
         random: &mut impl Random,
     ) -> Result<CharacterId, Missing> {
         let place = self.monsters.table.place(number).ok_or(Missing::Unknown)?;
@@ -267,7 +269,7 @@ impl World {
         let rolled = *count
             .rolled
             .get_or_insert_with(|| Rolled::new(template, random));
-        let monster = making::monster(template, rolled, random);
+        let monster = making::monster(template, rolled, now, random);
         count.in_game += 1;
         let monster = Character::new(Who::Monster(template.number), monster);
         Ok(enter(&mut self.characters, monster))

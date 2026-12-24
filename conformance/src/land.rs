@@ -13,6 +13,7 @@ use game::world::text::Text;
 use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH};
 use crate::places::{Lowest, Place, definitions_with, give, set_flags};
+use crate::world::NOW;
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
 
@@ -167,7 +168,7 @@ impl<'a> Ours<'a> {
     fn enter_character(&mut self, is: &Character) {
         let world = &mut self.world;
         let kind = MonsterNumber(self.characters.len() as i32 + 1);
-        let mut id = world.new_monster(kind, &mut Lowest).unwrap();
+        let mut id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
         if is.body & ACT_ISNPC == 0 {
             let things = Things::Go;
             let (body, _) = world.extract_character(id, things).unwrap();

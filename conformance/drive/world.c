@@ -51,6 +51,14 @@ long random(void) __THROW
     return (long)((z ^ (z >> 31)) >> 33);
 }
 
+/* Monsters are born then. NOW in conformance/src/world.rs. */
+time_t time(time_t *out) __THROW
+{
+    if (out)
+        *out = 1750000000;
+    return 1750000000;
+}
+
 /* init_mm (xrand.c) starts the other generator from the clock. */
 int gettimeofday(struct timeval *now, void *) __THROW
 {
@@ -330,6 +338,7 @@ static void print_monster(const char *what, struct char_data *mob)
     N(mob, player.level[WARRIOR_LEVEL_IND]);
     N(mob, player.maxlevel);
     N(mob, player.minlevel);
+    N(mob, player.time.birth);
     N(mob, player.sex);
     N(mob, player.clss);
     number_of("HasClass", classes(mob));
@@ -378,7 +387,7 @@ static void print_monster(const char *what, struct char_data *mob)
     rest->player.sex = 0;
     rest->player.clss = 0;
     rest->player.weight = rest->player.height = 0;
-    rest->player.time = fresh->player.time; /* born and here since this moment */
+    rest->player.time = fresh->player.time; /* here since this moment */
     rest->nr = 0;
     rest->specials.mob_act = rest->specials.flags = 0;
     rest->specials.affected_by[0] = rest->specials.affected_by[1] = 0;

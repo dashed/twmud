@@ -18,6 +18,7 @@ use rules::position::Position;
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
 use crate::places::{Lowest, definitions_with, set_flags};
+use crate::world::NOW;
 
 /// Whoever goes has nothing in the server then: see `Step::Leave`.
 const WITH_ALL: Things = Things::Go;
@@ -522,7 +523,7 @@ impl Rust {
     fn come(&mut self, new: Comes) {
         let kind = POSITIONS.iter().position(|it| *it == new.position);
         let kind = MonsterNumber(kind.expect("a kind for each position") as i32 + 1);
-        let monster = self.world.new_monster(kind, &mut Lowest).unwrap();
+        let monster = self.world.new_monster(kind, NOW, &mut Lowest).unwrap();
         let life = *self.world.character(monster).unwrap().life();
         assert_eq!((life.hit_points(), life.experience()), (HEALTHY, WORTH));
         let who = if self.next == Next::Arena {
@@ -619,7 +620,9 @@ pub fn god(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
 }
 
 fn with_record(world: &mut World, experience: i64, levels: Levels, player: Player) -> CharacterId {
-    let body = world.new_monster(MonsterNumber(1), &mut Lowest).unwrap();
+    let body = world
+        .new_monster(MonsterNumber(1), NOW, &mut Lowest)
+        .unwrap();
     let (body, _) = world.extract_character(body, WITH_ALL).unwrap();
     let standing = Coded::from(Position::Standing);
     world.enter_player(

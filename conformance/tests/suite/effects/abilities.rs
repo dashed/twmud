@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 use conformance::effects::rust::{somebody, world};
 use conformance::effects::{Server, counted, read_counted};
 use conformance::places::{Lowest, MONSTER};
+use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
@@ -93,7 +94,9 @@ fn the_world_cuts_by_who_it_is() {
             let mut player = Player::default();
             player.rank.trust = i8::from(kind != 0);
             let who = match kind {
-                2 => world.new_monster(MONSTER, &mut Lowest).expect("a kind"),
+                2 => world
+                    .new_monster(MONSTER, NOW, &mut Lowest)
+                    .expect("a kind"),
                 _ => world.enter_player(new, player),
             };
             for on in 1..=6 {

@@ -27,7 +27,7 @@ use game::zones::{self, Going, Shown, Waiting, Zones, sweep};
 
 use rules::position::Position;
 
-use crate::world::Seeded;
+use crate::world::{NOW, Seeded};
 
 pub mod small;
 
@@ -358,7 +358,7 @@ impl Game {
     fn new_player(&mut self, position: i8) -> CharacterId {
         let kind = self.world.monster_kinds().iter().next().unwrap();
         let random = &mut Seeded::new(0);
-        let mut somebody = making::monster(kind, Rolled::new(kind, random), random);
+        let mut somebody = making::monster(kind, Rolled::new(kind, random), NOW, random);
         let hit_points = somebody.life.hit_points();
         somebody.life = Life::new(
             hit_points,
@@ -371,7 +371,7 @@ impl Game {
 
     fn new_shape(&mut self, position: i8, is_player: bool) -> CharacterId {
         let kind = self.world.monster_kinds().iter().next().unwrap().number;
-        let who = self.world.new_monster(kind, &mut self.random).unwrap();
+        let who = self.world.new_monster(kind, NOW, &mut self.random).unwrap();
         let position = Coded::from_number(position).known().unwrap();
         assert!(self.world.take_position(who, position));
         if is_player {

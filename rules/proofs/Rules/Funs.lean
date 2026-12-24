@@ -3883,7 +3883,7 @@ def effects.numbers.Numbers.Insts.CoreFmtDebug.fmt
   let dyn4 := Dyn.mk _ core.fmt.DebugI8 self.constitution
   let dyn5 := Dyn.mk _ core.fmt.DebugI8 self.charisma
   let dyn6 := Dyn.mk _ core.fmt.DebugI8 self.sex
-  let dyn7 := Dyn.mk _ core.fmt.DebugI64 self.birth
+  let dyn7 := Dyn.mk _ core.fmt.DebugI64 self.born
   let dyn8 := Dyn.mk _ core.fmt.DebugI32 self.weight
   let dyn9 := Dyn.mk _ core.fmt.DebugI32 self.height
   let dyn10 := Dyn.mk _ core.fmt.DebugI16 self.more_mana
@@ -3905,7 +3905,7 @@ def effects.numbers.Numbers.Insts.CoreFmtDebug.fmt
         dyn11, dyn12, dyn13, dyn14, dyn15, dyn16, dyn17, dyn18, dyn19
         ])
   core.fmt.Formatter.debug_struct_fields_finish f (toStr
-    "Numbers strength dexterity intelligence wisdom constitution charisma sex birth weight height more_mana more_movement most_hit_points armor hit_bonus damage_bonus saving_throws dice sides guild")
+    "Numbers strength dexterity intelligence wisdom constitution charisma sex born weight height more_mana more_movement most_hit_points armor hit_bonus damage_bonus saving_throws dice sides guild")
     s
 
 /-- Trait implementation: [rules::effects::numbers::{impl core::fmt::Debug for rules::effects::numbers::Numbers}]
@@ -3943,7 +3943,7 @@ def effects.numbers.Numbers.Insts.CoreDefaultDefault.default
       constitution := (core.default.DefaultI8.default),
       charisma := (core.default.DefaultI8.default),
       sex := (core.default.DefaultI8.default),
-      birth := (core.default.DefaultI64.default),
+      born := (core.default.DefaultI64.default),
       weight := (core.default.DefaultI32.default),
       height := (core.default.DefaultI32.default),
       more_mana := (core.default.DefaultI16.default),
@@ -3996,7 +3996,7 @@ def effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers.eq
           then
             if self.sex = other.sex
             then
-              if self.birth = other.birth
+              if self.born = other.born
               then
                 if self.weight = other.weight
                 then
@@ -4312,7 +4312,7 @@ def effects.numbers.Numbers.add_loop.body
     ok (cont ({ self with saving_throws := a }, which1))
   else
     ok (done (self.strength, self.dexterity, self.intelligence, self.wisdom,
-      self.constitution, self.charisma, self.sex, self.birth, self.weight,
+      self.constitution, self.charisma, self.sex, self.born, self.weight,
       self.height, self.more_mana, self.more_movement, self.most_hit_points,
       self.armor, self.hit_bonus, self.damage_bonus, self.saving_throws,
       self.dice, self.sides, self.guild))
@@ -4367,8 +4367,8 @@ def effects.numbers.Numbers.add
   | effects.change.On.Age =>
     let i ← effects.numbers.YEAR
     let i1 ← lift (core.num.I64.wrapping_mul «by» i)
-    let i2 ← lift (core.num.I64.wrapping_sub self.birth i1)
-    ok { self with birth := i2 }
+    let i2 ← lift (core.num.I64.wrapping_sub self.born i1)
+    ok { self with born := i2 }
   | effects.change.On.Weight =>
     let i ← lift (core.num.I32.wrapping_add self.weight long)
     ok { self with weight := i }
@@ -4415,7 +4415,7 @@ def effects.numbers.Numbers.add
         constitution := i3,
         charisma := i4,
         sex := i5,
-        birth := i6,
+        born := i6,
         weight := i7,
         height := i8,
         more_mana := i9,

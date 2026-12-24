@@ -71,7 +71,7 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     l.text("description", about.description.as_bytes());
     l.text("title", p.title.as_bytes());
     l.text("password", p.account.password.0.as_bytes());
-    l.number("birth", seen.birth);
+    l.number("birth", seen.born);
     l.number("played", p.account.played);
     l.number("logon", p.account.logon);
     l.number("home", p.home.town);

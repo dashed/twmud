@@ -19,6 +19,8 @@ use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Definitions, Effect, Files};
 use serde_json::Value;
 
+use crate::world::NOW;
+
 // structs.h
 pub const LIGHT: i64 = 1; // ITEM_LIGHT
 pub const WEAPON: i64 = 5; // ITEM_WEAPON
@@ -516,7 +518,7 @@ impl Ours {
         let who = |who: usize| self.characters[&who];
         match *step {
             Step::Character { monster, room } => {
-                let mut new = self.world.new_monster(MONSTER, &mut Lowest).unwrap();
+                let mut new = self.world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
                 if !monster {
                     let things = Things::Go;
                     let (body, _) = self.world.extract_character(new, things).unwrap();

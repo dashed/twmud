@@ -278,7 +278,7 @@ fn numbers(c: &Saved, hands: &Hands, limit: Limit) -> Numbers {
         constitution: abilities.constitution,
         charisma: abilities.charisma,
         sex: c.body.sex,
-        birth: c.times.birth.into(),
+        born: c.times.birth.into(),
         weight: c.body.weight.into(),
         height: c.body.height.into(),
         more_mana: c.points.more_mana,

@@ -58,7 +58,7 @@ structure effects.numbers.Numbers where
   constitution : Std.I8
   charisma : Std.I8
   sex : Std.I8
-  birth : Std.I64
+  born : Std.I64
   weight : Std.I32
   height : Std.I32
   more_mana : Std.I16

@@ -17,7 +17,7 @@ pub fn monster<T: From<Sounding>>(
     heart: &mut Heart<T>,
     random: &mut impl Random,
 ) -> Result<CharacterId, Missing> {
-    let who = world.new_monster(number, random)?;
+    let who = world.new_monster(number, heart.now(), random)?;
     let source = Source::Monster(who);
     let first = sounds::first(source.pulses(world), heart, random);
     sounds::wait(source, first, heart);

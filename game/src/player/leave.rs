@@ -168,7 +168,7 @@ fn numbers(character: &Character, player: &Player, names: Names, room: i32) -> W
         names,
         password: account.password.clone(),
         times: Times {
-            birth: own.birth as i32,
+            birth: own.born as i32,
             played: account.played,
             logon: account.logon as i32,
         },

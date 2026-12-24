@@ -1,5 +1,6 @@
 //! What is in the game: who comes and goes, and what an old handle then finds.
 
+use conformance::world::NOW;
 use std::collections::BTreeMap;
 
 use ephyra::Source;
@@ -99,8 +100,8 @@ pub fn fits(world: &World) {
 #[test]
 fn an_old_handle_does_not_find_the_replacement() {
     let mut world = world();
-    let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
-    let follower = world.new_monster(GUARD, &mut Lowest).unwrap();
+    let wolf = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
+    let follower = world.new_monster(GUARD, NOW, &mut Lowest).unwrap();
     let sword = make(&world, SWORD);
     let sword = add(&mut world, sword);
     // Who holds a handle: a spell that ends later, a follower, a program with a target, and what
@@ -122,7 +123,7 @@ fn an_old_handle_does_not_find_the_replacement() {
     let lost = world.remove_item(sword).unwrap();
     assert_eq!((gone.kind(), lost.number()), (Kind::Monster(WOLF), SWORD));
     fits(&world);
-    let second = world.new_monster(WOLF, &mut Lowest).unwrap();
+    let second = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
     let another = add(&mut world, lost);
     // Later ones are above earlier ones, and nobody gets the handle of who is gone.
     assert!(second > follower && follower > wolf && another > sword);
@@ -175,7 +176,8 @@ fn an_old_handle_does_not_find_the_replacement() {
 #[test]
 fn what_somebody_had_goes_where_one_says() {
     let mut world = world();
-    let [wolf, guard] = [WOLF, GUARD].map(|kind| world.new_monster(kind, &mut Lowest).unwrap());
+    let [wolf, guard] =
+        [WOLF, GUARD].map(|kind| world.new_monster(kind, NOW, &mut Lowest).unwrap());
     let town = Place::Room(world.find_room(RoomNumber(1)).unwrap());
     let mut comes = |number, place| {
         let item = make(&world, number);
@@ -222,7 +224,7 @@ fn whoever_dies_in_no_room_leaves_no_corpse() {
     let mut world = world();
     let town = world.find_room(RoomNumber(1)).unwrap();
     for (enters, leaves) in [(false, false), (true, true), (true, false)] {
-        let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
+        let wolf = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
         let bag = add(&mut world, Item::new(ItemNumber::NONE));
         let sword = make(&world, SWORD);
         world.put(bag, Place::Carried(wolf)).unwrap();
@@ -281,12 +283,12 @@ fn missing_and_unknown_are_two_things() {
     let mut world = world();
     let nobody = MonsterNumber(77);
     assert_eq!(
-        world.new_monster(nobody, &mut Lowest),
+        world.new_monster(nobody, NOW, &mut Lowest),
         Err(Missing::Unknown)
     );
     assert_eq!(world.newest_monster(nobody), Err(Missing::Unknown));
     assert_eq!(world.newest_monster(WOLF), Err(Missing::NoneInGame));
-    let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
+    let wolf = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
     assert_eq!(world.newest_monster(WOLF), Ok(wolf));
 
     assert_eq!(world.newest_item(ItemNumber(77)), Err(Missing::Unknown));
@@ -335,7 +337,7 @@ fn a_number_has_one_room() {
     let room = world.room(id).unwrap().clone();
     assert_eq!(world.enter_room(room.clone()), Err(NumberTaken(id)));
     // Not while somebody or something is there.
-    let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
+    let wolf = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
     let sword = make(&world, SWORD);
     let sword = add(&mut world, sword);
     let _ = world.enter(wolf, id).unwrap();
@@ -446,7 +448,7 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                 match what {
                     0 | 1 => {
                         let kind = if first { WOLF } else { GUARD };
-                        characters.push(world.new_monster(kind, &mut Lowest).unwrap());
+                        characters.push(world.new_monster(kind, NOW, &mut Lowest).unwrap());
                     }
                     2 => {
                         let player = world.characters().next().map(|(_, one)| one.clone());
@@ -511,7 +513,7 @@ fn everything_of_the_shipped_world_can_be_made() {
     for kind in definitions.monsters.iter() {
         // One is never found, as the file is not in order.
         if definitions.monsters.find(kind.number).is_some() {
-            let id = world.new_monster(kind.number, &mut Lowest).unwrap();
+            let id = world.new_monster(kind.number, NOW, &mut Lowest).unwrap();
             assert_eq!(
                 world.character(id).unwrap().kind(),
                 Kind::Monster(kind.number)

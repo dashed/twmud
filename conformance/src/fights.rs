@@ -7,6 +7,7 @@ use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use crate::combat::number::ACT_ISNPC;
 use crate::combat::{Answer, Event, Server};
 use crate::places::{Lowest, definitions_with};
+use crate::world::NOW;
 
 /// The first who came is 0.
 pub type Who = usize;
@@ -305,8 +306,10 @@ impl Rust {
         let world = &mut self.world;
         let is_done = match step {
             Step::Come => {
-                let who = world.new_monster(MonsterNumber(1), &mut Lowest).unwrap();
-                world.enter(who, self.rooms[0]).unwrap();
+                let who = world
+                    .new_monster(MonsterNumber(1), NOW, &mut Lowest)
+                    .unwrap();
+                let _ = world.enter(who, self.rooms[0]).unwrap();
                 self.people.push(who);
                 true
             }

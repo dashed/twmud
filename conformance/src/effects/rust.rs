@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use game::calendar::UnixTime;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
@@ -29,13 +28,11 @@ use rules::abilities::CutAbilities;
 
 use super::{Listed, State, numbers};
 use crate::places::{Lowest, MONSTER, definitions};
+use crate::world::NOW;
 
 /// One in each of two zones, in the small world of [`definitions`].
 const HERE: RoomNumber = RoomNumber(1);
 const ELSEWHERE: RoomNumber = RoomNumber(1000);
-
-/// Any time: no effect waits for the clock.
-const NOW: UnixTime = UnixTime(1_750_000_000);
 
 /// The other one knows their spells, and is not much above this one, so that luck and the bonus say
 /// whether somebody shakes off their charm.
@@ -250,7 +247,9 @@ pub fn world() -> World {
 
 /// Somebody to come into it.
 pub fn somebody(world: &mut World) -> Newcomer {
-    let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
+    let body = world
+        .new_monster(MONSTER, NOW, &mut Lowest)
+        .expect("a kind");
     let gone = world.extract_character(body, Things::Go);
     let (body, _) = gone.expect("they have just come");
     body.into()

@@ -15,6 +15,7 @@ use std::thread::JoinHandle;
 use conformance::casting::cut;
 use conformance::drive::Program;
 use conformance::places::{Lowest, MONSTER, definitions};
+use conformance::world::NOW;
 use game::class::{Class, ClassSet, Classes};
 use game::random::Random;
 use game::sight::{Rank, View};
@@ -370,7 +371,7 @@ impl Server for Rust {
         let mut world = World::new(definitions().clone());
         let room = world.find_room(RoomNumber(1)).unwrap();
         let [hero, orc, elf] = [(); 3].map(|()| {
-            let somebody = world.new_monster(MONSTER, &mut Lowest).unwrap();
+            let somebody = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
             let _ = world.enter(somebody, room).unwrap();
             somebody
         });
