@@ -3,7 +3,7 @@ Know whom a second psi probes who joins a probe
 A psi who types "probe" where another one waits joins them, and the victim is
 the one whom the first chose. do_probe looked that up only after the draw. If
 the draw failed, it told whoever joined that they had failed to probe a pointer
-to nobody, and the server crashed. That is six times in 100.
+to nobody, and the server crashed. That is once in 100 times, at any level.
 
 The victim is looked up before the draw now. The draw itself is as it was: it
 is against nobody for whoever joins, so the level and the mind of the victim do

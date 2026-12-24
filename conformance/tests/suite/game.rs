@@ -871,7 +871,7 @@ fn no_spell_goes_on_after_its_caster_has_quit() {
 fn who_joins_a_probe_can_fail() {
     const JOINS: &str = "propjoins";
     let world = quiet_world("probe");
-    // They have to try some twenty times, and gods need not wait after each.
+    // A try fails once in a hundred times, and gods need not wait after each.
     for name in [MORTAL, JOINS] {
         person(&world, name, |save| {
             skilled(save, 0x7ff, 0..11, 50);
@@ -886,8 +886,15 @@ fn who_joins_a_probe_can_fail() {
     let mut first = enter(&server, MORTAL);
     let mut second = enter(&server, JOINS);
 
+    // None of so many fails in one run of the test in 500 million.
+    const TRIES: usize = 2_000;
     let (mut failed, mut probed) = (false, false);
-    for _ in 0..300 {
+    for tried in 0..TRIES {
+        if tried % 100 == 99 {
+            // One that goes well takes 30 of their 9,000 mana.
+            shown(&mut god, &format!("restore {MORTAL}"));
+            shown(&mut god, &format!("restore {JOINS}"));
+        }
         let waits = ["Waiting for another psi", "currently using probe"];
         until(&mut first, "probe beggar", &waits);
         let said = shown(&mut second, "probe");
@@ -906,7 +913,7 @@ fn who_joins_a_probe_can_fail() {
     }
     assert!(
         failed && probed,
-        "of 300 probes failed: {failed}, went well: {probed}"
+        "of {TRIES} probes failed: {failed}, went well: {probed}"
     );
     drop((god, first, second, server));
     world.delete();
