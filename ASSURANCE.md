@@ -47,6 +47,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
 | B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L3 | L4 | 6 |
+| B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L4 part | L5 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -284,7 +285,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 - **Must fail:** a length that is believed; a limit that is checked too late.
 - **Done when:** no reader in `game` indexes into bytes by itself.
 
-### B1 to B3, B7 and B8
+### B1 to B3, and B7 to B9
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
@@ -328,6 +329,15 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).
+- **B9** Only `interpret` makes a `Call`, which says that the position is right for the command; only
+  `ask` takes it, and gives an `Able`; only the draw takes that, and the user pays and waits. Each can
+  be used once, and examples of the ways around it do not compile. Kani proves on the code, for any
+  skill and any user, that whoever may use it can pay for it. Both servers are asked the same with
+  generated users. The C++ server has no such entrance: each of its functions asks by itself, and
+  `game` in [conformance/README.md](conformance/README.md) names those that did so wrongly.
+  Ways around it: a skill could still change the world before it asks, or after an `ask` that it
+  drops; and programs of monsters, which call the functions of skills by themselves in C++, have no
+  entrance yet.
 
 ## Order
 
@@ -337,7 +347,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
 4. A8 to A10 with the parts that they belong to.
-5. A2 with the program around the game, then B1 to B3, B7 and B8.
+5. A2 with the program around the game, then B1 to B3 and B7 to B9.
 
 Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at
 L4 with Kani for its small rules, and this file says so.

@@ -382,6 +382,8 @@ skills	live	suite	skills::skills_go_well_and_get_better_as_in_the_server	ok	any
 spells	trace	suite	casting::both_pay_what_the_spec_says	ok	any
 spells	live	suite	casting::the_magic_words_are_the_servers	ok	any
 spells	live	suite	casting::whoever_casts_gets_what_they_get_in_the_server	ok	any
+spells	live	suite	casting::whoever_uses_a_skill_is_asked_the_same	ok	any
+spells	live	suite	skills::a_command_is_for_the_servers_skill	ok	any
 spells	live	suite	skills::a_throw_saves_the_same_people	ok	any
 spells	live	suite	skills::every_saving_throw_is_the_servers	ok	any
 spells	live	suite	spells::spells_hurt_as_in_the_server	ok	any
@@ -1024,8 +1026,13 @@ spells	model	spec/casting.spock	bug_dead_cost	invariant(Caster::the_price_is_pai
 spells	model	spec/casting.spock	bug_page_lasts	step_property(Caster::a_page_is_read_once)	any
 spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price	proved	any
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	any
+spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	any
 spells	proof	kani	game::spells::saving::proofs::a_one_saves_nobody	proved	any
 spells	proof	kani	game::spells::saving::proofs::levels_help	proved	any
 spells	live	doc-tests of game	spells::casting #1	ok	any
 spells	refused	doc-tests of game	spells::casting - compile fail #1	ok	any
 spells	refused	doc-tests of game	spells::casting - compile fail #2	ok	any
+spells	refused	doc-tests of game	skills::using - compile fail #1	ok	any
+spells	refused	doc-tests of game	skills::using - compile fail #2	ok	any
+spells	refused	doc-tests of game	skills::using - compile fail #3	ok	any
+spells	refused	doc-tests of game	skills::using - compile fail #4	ok	any

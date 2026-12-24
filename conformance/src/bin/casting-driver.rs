@@ -19,7 +19,7 @@ use conformance::world::NOW;
 use game::class::{Class, ClassSet, Classes};
 use game::random::Random;
 use game::sight::{Rank, View};
-use game::skills::{Known, Learner, Skill};
+use game::skills::{Known, Learner, Skill, User, UserScene};
 use game::spells::casting::{Art, Caster, Page, Scene, cast};
 use game::spells::target::{Aim, Around, Target, Where};
 use game::telling::{Attention, Connections, Noticed};
@@ -259,11 +259,27 @@ impl Connections for Room {
     }
 }
 
-impl Scene for Room {
+impl UserScene for Room {
     fn random(&mut self) -> &mut impl Random {
         self
     }
 
+    fn user(&self) -> User {
+        unreachable!("no skill is used");
+    }
+
+    fn known(&self, _: Skill) -> Known {
+        Known(50)
+    }
+
+    fn waits(&mut self, _: u8) {}
+
+    fn takes_mana(&mut self, mana: i32) {
+        self.now.mana -= mana;
+    }
+}
+
+impl Scene for Room {
     fn caster(&self) -> Caster {
         let mut classes = Classes::default();
         classes.set.0 = 1 << Class::Mage as u16;
@@ -291,10 +307,6 @@ impl Scene for Room {
         }
     }
 
-    fn known(&self, _: Skill) -> Known {
-        Known(50)
-    }
-
     fn is_dead(&self, who: CharacterId) -> bool {
         who == self.elf
     }
@@ -307,15 +319,9 @@ impl Scene for Room {
         ClassSet::default()
     }
 
-    fn waits(&mut self, _: u8) {}
-
     fn works(&mut self, _: Art, _: Skill, _: Target, _: &[u8]) {
         self.now.works += 1;
         self.hold(At::InTheSpell);
-    }
-
-    fn takes_mana(&mut self, mana: i32) {
-        self.now.mana -= mana;
     }
 
     fn reads_page(&mut self, _: Skill) {

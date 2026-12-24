@@ -3,6 +3,8 @@
 //!
 //! What the spell itself does is left out: both ends only say which one it was, and on what.
 
+mod using;
+
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -10,7 +12,7 @@ use game::class::{Class, ClassSet, Classes, Levels};
 use game::effects::numbers::{Numbers, Strength};
 use game::random::Random;
 use game::sight::{Rank, View};
-use game::skills::{Known, Learner, Learning, Skill};
+use game::skills::{Known, Learner, Learning, Skill, User, UserScene};
 use game::spells::casting::{Art, Caster, Page, Silence, cast};
 use game::spells::target::{Aim, Around, Target, Where};
 use game::telling::{Attention, Connections, Noticed};
@@ -187,16 +189,8 @@ impl Other {
 }
 
 impl Scene {
-    /// Puts all this in front of the C++ server, and has the hero type `line` behind the command.
-    /// What is told of a spell in the answer is about `spell`.
-    pub fn server(
-        &self,
-        server: &mut Program,
-        art: Art,
-        line: &str,
-        spell: Skill,
-        seed: u64,
-    ) -> Seen {
+    /// Puts all this in front of the C++ server.
+    fn enter(&self, server: &mut Program, seed: u64) {
         let hero = &self.hero;
         let words = |numbers: &[i64]| numbers.iter().map(|n| format!(" {n}")).collect::<String>();
         server.ask(&format!(
@@ -290,6 +284,19 @@ impl Scene {
         }
         all.push(format!("seed {seed}"));
         server.tell_all(&all);
+    }
+
+    /// The hero types `line` behind the command, in the C++ server. What is told of a spell in the
+    /// answer is about `spell`.
+    pub fn server(
+        &self,
+        server: &mut Program,
+        art: Art,
+        line: &str,
+        spell: Skill,
+        seed: u64,
+    ) -> Seen {
+        self.enter(server, seed);
         let command = match art {
             Art::Magic => "cast",
             Art::Song => "sing",
@@ -301,7 +308,14 @@ impl Scene {
     pub fn ours(&self, art: Art, line: &str, spell: Skill, seed: u64) -> Seen {
         let mut ours = Ours::new(self, seed);
         cast(&mut ours, art, line.as_bytes());
-        let hero = &self.hero;
+        ours.seen(spell)
+    }
+}
+
+impl Ours<'_> {
+    fn seen(self, spell: Skill) -> Seen {
+        let ours = self;
+        let hero = &ours.scene.hero;
         let known = match hero.has_skills {
             true => ours.known.get(&spell.number()).copied().unwrap_or_default(),
             false => 0,
@@ -587,12 +601,41 @@ impl Connections for Ours<'_> {
     }
 }
 
-/// `game::spells` only decides. This does what it says, as the rest of the server would.
-impl game::spells::casting::Scene for Ours<'_> {
+/// `game` only decides. This does what it says, as the rest of the server would.
+impl UserScene for Ours<'_> {
     fn random(&mut self) -> &mut impl Random {
         &mut self.random
     }
 
+    fn user(&self) -> User {
+        let is = &self.scene.hero;
+        User {
+            is_charmed: is.master.is_some(),
+            is_a_gods: is.played_by_a_god == Some(true),
+            is_monster: is.is_monster,
+            classes: is.classes,
+            mana: self.mana,
+            in_peace: self.scene.is_peaceful,
+        }
+    }
+
+    fn known(&self, spell: Skill) -> Known {
+        let known = self.known.get(&spell.number()).copied();
+        Known(known.filter(|_| self.scene.hero.has_skills).unwrap_or(0))
+    }
+
+    fn waits(&mut self, pulses: u8) {
+        if let Some(who) = self.who_waits() {
+            self.waits[who] = pulses.into();
+        }
+    }
+
+    fn takes_mana(&mut self, mana: i32) {
+        self.mana -= mana;
+    }
+}
+
+impl game::spells::casting::Scene for Ours<'_> {
     fn caster(&self) -> Caster {
         let is = &self.scene.hero;
         let silence = match (is.silenced, self.scene.is_silent && !is.is_god) {
@@ -617,11 +660,6 @@ impl game::spells::casting::Scene for Ours<'_> {
         }
     }
 
-    fn known(&self, spell: Skill) -> Known {
-        let known = self.known.get(&spell.number()).copied();
-        Known(known.filter(|_| self.scene.hero.has_skills).unwrap_or(0))
-    }
-
     fn is_dead(&self, who: CharacterId) -> bool {
         let other = self.others.iter().position(|id| *id == who);
         other.is_some_and(|other| self.scene.others[other].is_dead)
@@ -635,12 +673,6 @@ impl game::spells::casting::Scene for Ours<'_> {
         match self.number(who) {
             0 => self.scene.hero.classes.set,
             other => self.scene.others[other - 1].classes,
-        }
-    }
-
-    fn waits(&mut self, pulses: u8) {
-        if let Some(who) = self.who_waits() {
-            self.waits[who] = pulses.into();
         }
     }
 
@@ -672,10 +704,6 @@ impl game::spells::casting::Scene for Ours<'_> {
         if self.scene.loses_the_book {
             self.has_book = false;
         }
-    }
-
-    fn takes_mana(&mut self, mana: i32) {
-        self.mana -= mana;
     }
 
     fn reads_page(&mut self, spell: Skill) {

@@ -32,11 +32,11 @@ use rules::position::Position;
 use crate::class::{Class, ClassSet};
 use crate::commands::first_that_counts;
 use crate::random::Random;
-use crate::skills::{Known, Learner, Skill, Targets};
-use crate::telling::{Act, Connections, Phrase, Telling, To};
+use crate::skills::{Learner, Skill, Targets, UserScene};
+use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::live::CharacterId;
 
-use super::target::{Around, Target, find};
+use super::target::{Target, find};
 
 #[cfg(kani)]
 mod proofs;
@@ -420,15 +420,9 @@ impl Price {
 }
 
 /// What the game around it does for a cast.
-pub trait Scene: Connections + Around {
-    /// Where random numbers come from.
-    fn random(&mut self) -> &mut impl Random;
-
+pub trait Scene: UserScene {
     /// The one who casts, as they are now.
     fn caster(&self) -> Caster;
-
-    /// How well they know a spell.
-    fn known(&self, spell: Skill) -> Known;
 
     fn is_dead(&self, who: CharacterId) -> bool;
 
@@ -438,14 +432,9 @@ pub trait Scene: Connections + Around {
     /// The classes of anybody.
     fn classes_of(&self, who: CharacterId) -> ClassSet;
 
-    /// They get no other command for so many pulses: `WAIT_STATE`.
-    fn waits(&mut self, pulses: u8);
-
     /// The spell does what it does, at the level that they have in their best class for magic.
     /// `argument` is all that was typed behind its name.
     fn works(&mut self, art: Art, spell: Skill, on: Target, argument: &[u8]);
-
-    fn takes_mana(&mut self, mana: i32);
 
     /// A page with this spell in the book that they hold is [read](Page::read) once more.
     fn reads_page(&mut self, spell: Skill);

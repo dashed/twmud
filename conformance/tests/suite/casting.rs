@@ -9,12 +9,13 @@ use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use ephyra::Source;
 use game::class::{Class, ClassSet, Classes};
+use game::commands::Command;
 use game::skills::{NOBODY, Skill, Targets};
 use game::spells::casting::{Art, Refusal, Silence};
 use game::spells::target::{NoTarget, Where};
 use rules::position::Position;
 
-use crate::{reaches, spock_test};
+use crate::{cover, reaches, spock_test};
 
 fn program() -> &'static Path {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();
@@ -324,6 +325,99 @@ fn whoever_casts_gets_what_they_get_in_the_server() {
     );
     let rare: Vec<_> = texts.iter().filter(|(_, times)| *times == 0).collect();
     assert!(cases < CASES || rare.is_empty(), "nobody read {rare:?}");
+}
+
+/// Somebody types a command for a skill. Half of them can use it.
+fn use_of_a_skill(g: &mut Source) -> (Scene, Command, Skill, String, u64) {
+    let commands: Vec<(Command, Skill)> = Command::all()
+        .filter_map(|command| Some((command, Skill::of(command)?)))
+        .collect();
+    let (command, skill) = *g.pick(&commands);
+    let most = *g.weighted(&[(1, 0), (3, 1), (3, 2), (1, 4)]);
+    let mut hero = Hero {
+        holds: Holds::Nothing,
+        ..hero(g, skill, Art::Magic, most)
+    };
+    let mut others: Vec<Other> = (0..most).map(|_| other(g, hero.classes.set)).collect();
+    // A player under a charm, in whom a god is: that master waits for them.
+    if !others.is_empty() && rarely(g, 8) {
+        hero.is_monster = false;
+        hero.master = Some(Some(0));
+        hero.played_by_a_god = Some(true);
+    }
+    // Only whom they fight can be somewhere else and still be meant.
+    let one_fights = skill.terms().targets.has(Targets::FIGHT_VICT);
+    let has_fled = !others.is_empty() && one_fights && g.bool();
+    if has_fled {
+        hero.fights = Some(0);
+    }
+    for (number, other) in others.iter_mut().enumerate() {
+        let fled = has_fled && number == 0;
+        other.is_near = !fled && (other.is_near || hero.fights != Some(number));
+    }
+    let name = match g.weighted(&[(4, 0), (4, 1), (1, 2), (1, 3)]) {
+        _ if has_fled => "",
+        0 => "",
+        1 if !others.is_empty() => others[g.int(0..others.len())].name,
+        2 => *g.pick(&["self", "me", "hero"]),
+        _ => "nobody",
+    };
+    let before = *g.weighted(&[(6, " "), (1, "  "), (1, " the ")]);
+    let word = command.name().split(' ').next().unwrap_or_default();
+    let line = format!("{word}{before}{name}");
+    let scene = Scene {
+        is_peaceful: rarely(g, 4),
+        is_magic_free: rarely(g, 5),
+        is_silent: rarely(g, 20),
+        things: [None; 3],
+        loses_the_book: false,
+        hero,
+        others,
+    };
+    (scene, command, skill, line, g.int(0..u64::MAX))
+}
+
+/// Whether somebody may use a skill, whom they mean, whether it goes well, what it costs and who
+/// has to wait: all that every skill has to ask, in the order of the server.
+#[test]
+fn whoever_uses_a_skill_is_asked_the_same() {
+    const WELL: &str = "it goes well";
+    const BADLY: &str = "it goes badly";
+    const FREE: &str = "nobody waits";
+    const MASTER: &str = "their master waits";
+    const FAR: &str = "Your victim is no longer here.";
+    let refusals = [
+        "You are CHARMED.",
+        "You lack the training to do it.",
+        "You've lost the ability to do this skill.",
+        "It is too peaceful here for such an action.",
+        "You don't have the mental strength to do it.",
+        "Wanna try typing that again?",
+        "Nah... You feel too relaxed to do that..",
+        "Nobody here by that name.",
+        "What should this be done to?",
+        FAR,
+    ];
+    let outcomes = [&refusals[..], &[WELL, BADLY, FREE, MASTER]].concat();
+    let mut server = Program::new(program());
+    reaches(
+        &outcomes,
+        4_000,
+        use_of_a_skill,
+        |(scene, command, skill, line, seed)| {
+            let theirs = scene.server_asks(&mut server, command, skill, &line, seed);
+            for text in refusals {
+                cover(theirs.read[0].contains(text), text);
+            }
+            if let Some(tried) = &theirs.spell {
+                cover(tried.level == 1, WELL);
+                cover(tried.level == 0, BADLY);
+                cover(theirs.waits.iter().all(|wait| *wait == 0), FREE);
+                cover(theirs.waits[1..].iter().any(|wait| *wait > 0), MASTER);
+            }
+            assert_eq!(scene.ours_asks(skill, &line, seed), theirs);
+        },
+    );
 }
 
 /// Spock goes through casts step by step in the C++ server and in Rust. It decides whether they

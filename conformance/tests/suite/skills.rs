@@ -11,6 +11,7 @@ use conformance::repo;
 use conformance::world::Seeded;
 use ephyra::{Gen, GenExt, gens};
 use game::class::{ClassSet, Classes, Levels};
+use game::commands::Command;
 use game::skills::{Known, Learner, Learning, NOBODY, Skill};
 use game::spells::saving::{Saver, Saving, best_throw};
 use game::world::code::{ItemKind, Sex};
@@ -328,4 +329,21 @@ fn a_throw_saves_the_same_people() {
             assert_eq!(theirs, format!("{} {}", u8::from(saved), random.drawn));
         },
     );
+}
+
+/// Every command for a skill asks for the same one as its function in skills.c. `form` does that
+/// only for a shape that it knows.
+#[test]
+fn a_command_is_for_the_servers_skill() {
+    let mut server = Program::new(program());
+    let mut asked = 0;
+    for command in Command::all() {
+        let Some(skill) = Skill::of(command) else {
+            continue;
+        };
+        let theirs = numbers(&server.ask(&format!("asks {} claws", command.number().0)));
+        assert_eq!(theirs, [i64::from(skill.number())], "{}", command.name());
+        asked += 1;
+    }
+    assert_eq!(asked, 81);
 }

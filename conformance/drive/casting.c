@@ -39,6 +39,15 @@
  *                        percentage of it, mana, how many numbers were drawn, how long each
  *                        character waits, and the pages
  *
+ *   asks COMMAND LINE    the numbers of the skills that the function of the command with this
+ *                        number wants to be known before anything else
+ *   able COMMAND SKILL LINE
+ *                        they type this line, and the function of its command is one that asks as
+ *                        all skills do: can_do, set_target if it is for somebody, then the draw,
+ *                        charge_mana, and a wait of one round if it went well and of two if not.
+ *                        The answer is that of cast: the spell is the skill if they could try it,
+ *                        its level whether it went well, and on whom
+ *
  * One cast can also be gone through in steps, for spock. The server's own function is then held in
  * the middle, and goes on when it is told to:
  *
@@ -59,6 +68,8 @@
 #include <stdint.h>
 #include <ucontext.h>
 
+#include "cmdtab.h"
+#include "interpreter.h"
 #include "multiclass.h"
 #include "race.h"
 #include "spell_util.h"
@@ -71,6 +82,9 @@
 #endif
 
 int get_from_q(struct txt_q *queue, char *dest, int max);
+int can_do(struct char_data *ch, int skill);
+struct char_data *set_target(struct char_data *ch, char *arg, int skill);
+void charge_mana(struct char_data *ch, int skill, int success);
 
 /* db.h and spells.h define these each time that they are included. */
 #define ban_list_element ban_list_element_for_casting
@@ -478,6 +492,66 @@ static void cast(char *request, void (*how)(struct char_data *, char *, int))
     answer(skill);
 }
 
+/* ---- Skills ---- */
+
+static struct command_info *command_of(int number)
+{
+    int i = 0;
+    while (cmd_list[i].name && cmd_list[i].index != number) i++;
+    if (!cmd_list[i].name) exit(7);
+    return &cmd_list[i];
+}
+
+/* Whoever knows a skill and has no level for it is told so, and otherwise that they lack the
+ * training. */
+static void asks(int command, const char *line)
+{
+    char all[4 * MAX_STRING_LENGTH], text[MAX_STRING_LENGTH], argument[MAX_INPUT_LENGTH];
+    struct command_info *is = command_of(command);
+    memset(hero.player.level, 0, sizeof hero.player.level);
+    for (int skill = 1; skill < MAX_SKILLS; skill++) {
+        if (!spell_by_number(skill)) continue;
+        memset(hero.skills, 0, MAX_SKILLS * sizeof *hero.skills);
+        hero.skills[skill].learned = 1;
+        strcpy(argument, line);
+        is->command_pointer(&hero, argument, is->index);
+        *all = 0;
+        while (get_from_q(&connection.output, text, sizeof text)) strcat(all, text);
+        if (strstr(all, "You've lost the ability")) printf("%d ", skill);
+        else if (!strstr(all, "You lack the training")) exit(8);
+    }
+}
+
+static int able_to;
+static void only_asks(struct char_data *ch, char *argument, int)
+{
+    struct char_data *victim = 0;
+    if (!can_do(ch, able_to)) return;
+    if (spell_by_number(able_to)->targets & (TAR_CHAR_ROOM | TAR_SELF_ONLY | TAR_FIGHT_VICT)) {
+        if (!(victim = set_target(ch, argument, able_to))) return;
+    }
+    called.number = able_to;
+    called.who = victim;
+    called.level = number(1, 101) <= ch->skills[able_to].learned;
+    charge_mana(ch, able_to, called.level);
+    WAIT_STATE(ch, called.level ? PULSE_VIOLENCE : PULSE_VIOLENCE*2);
+}
+
+static void able(char *request)
+{
+    char *behind;
+    struct command_info *is = command_of(strtol(request, &behind, 10));
+    void (*function)(struct char_data *, char *, int) = is->command_pointer;
+    able_to = strtol(behind, &behind, 10);
+    memset(&called, 0, sizeof called);
+    told_program = 0;
+    UpdateMaxLevel(&hero);
+    is->command_pointer = only_asks;
+    command_interpreter(&hero, behind + 1, TRUE);
+    is->command_pointer = function;
+    answer(able_to);
+}
+
 static void whole_cast(void)
 {
     do_cast(&hero, held.line, 0);
@@ -518,6 +592,7 @@ int main(void)
     CREATE(zone_table, struct zone_data, 1);
     CREATE(mob_index, struct index_data, 1);
     assign_spell_pointers();
+    assign_command_pointers();
     assign_max_race_attributes();
     clear_char(&hero);
     hero.player.name = ss_make("Hero");
@@ -543,6 +618,12 @@ int main(void)
             fflush(stdout);
             continue;
         }
+        if (!strncmp(request, "able ", 5)) {
+            able(request + 5);
+            hero.skills = skills;
+            fflush(stdout);
+            continue;
+        }
         if (!strncmp(request, "begin ", 6)) {
             begin(request + 6);
             putchar('\n');
@@ -558,6 +639,10 @@ int main(void)
         else if (!strcmp(what, "classes"))
             printf("%d %d %d", HowManyClasses(&hero), IS_PURE_CLASS(&hero), BestMagicClass(&hero));
         else if (!strcmp(what, "skills")) skills_at(word());
+        else if (!strcmp(what, "asks")) {
+            int command = word();
+            asks(command, strtok(0, ""));
+        }
         else if (!strcmp(what, "save")) save();
         else if (!strcmp(what, "words")) {
             say_words(word());

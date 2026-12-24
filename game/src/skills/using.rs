@@ -1,0 +1,296 @@
+//! One use of a skill, from the command that somebody types to what it has cost them. All commands
+//! for skills go through here: `can_do`, `set_target` and `charge_mana` in skills.c, and the draw
+//! that each of them makes by itself there.
+//!
+//! Each step can only be reached from the one before it, and uses it up. So nobody can write a
+//! skill that forgets to ask whether somebody may use it, that draws twice, or that costs nothing
+//! by mistake. (Nobody learns from using a skill here, as in the server: only spells teach.)
+//!
+//! | | From here on | Or it ends here |
+//! |---|---|---|
+//! | [`Call`] | they may use the command, in the position that they are in | [refused](crate::commands::Refusal) |
+//! | [`Able`] | they may use the skill, and have the mana for it | [refused](Refusal): nothing has happened |
+//! | [`Drawn`] | it went well or badly, is paid for, and they have to wait | |
+//!
+//! ```
+//! use game::skills::{Able, Drawn, Trial, UserScene};
+//! fn once<S: UserScene>(able: Able<'_>, scene: &mut S, trial: &Trial) -> Drawn {
+//!     able.draw(scene, trial)
+//! }
+//! ```
+//! Nobody draws twice for one command,
+//! ```compile_fail,E0382
+//! use game::skills::{Able, Drawn, Trial, UserScene};
+//! fn twice<S: UserScene>(able: Able<'_>, scene: &mut S, trial: &Trial) -> [Drawn; 2] {
+//!     [able.draw(scene, trial), able.draw(scene, trial)]
+//! }
+//! ```
+//! keeps what they were allowed for another time,
+//! ```compile_fail,E0599
+//! use game::skills::Able;
+//! fn again(able: Able<'_>) -> [Able<'_>; 2] {
+//!     [able.clone(), able]
+//! }
+//! ```
+//! asks twice for one command,
+//! ```compile_fail,E0382
+//! use game::commands::Call;
+//! use game::skills::{Able, UserScene, ask};
+//! fn twice<'a, S: UserScene>(call: Call<'a>, scene: &mut S) -> [Option<Able<'a>>; 2] {
+//!     [ask(scene, call), ask(scene, call)]
+//! }
+//! ```
+//! or draws without having asked.
+//! ```compile_fail,E0451
+//! use game::skills::{Able, Skill};
+//! let able = Able { skill: Skill::Levitate, argument: b"" };
+//! ```
+
+use super::chance::Known;
+use super::table::{Skill, Targets, Terms};
+use crate::class::Classes;
+use crate::commands::{Call, first_that_counts};
+use crate::random::Random;
+use crate::spells::target::{self, Around, Target};
+use crate::telling::{Connections, Line, Telling};
+use crate::world::live::CharacterId;
+
+#[cfg(kani)]
+mod proofs;
+
+/// A round of a fight, in pulses: `PULSE_VIOLENCE` in structs.h.
+const ROUND: u8 = 12;
+
+/// What of somebody counts when they want to use a skill.
+#[derive(Clone, Copy, Debug)]
+pub struct User {
+    /// A player or a monster.
+    pub is_charmed: bool,
+    /// Somebody else is in them: a god, who can do it in spite of the charm.
+    pub is_a_gods: bool,
+    /// A monster needs no level. Only one that a god taught, or that a player is in, knows a
+    /// skill.
+    pub is_monster: bool,
+    pub classes: Classes,
+    pub mana: i32,
+    /// Whether the room is a peaceful one.
+    pub in_peace: bool,
+}
+
+/// What the game around it does for whoever uses a skill or casts a spell.
+pub trait Scene: Connections + Around {
+    /// Where random numbers come from.
+    fn random(&mut self) -> &mut impl Random;
+
+    /// The one who uses it, as they are now.
+    fn user(&self) -> User;
+
+    /// How well they know a skill or a spell.
+    fn known(&self, skill: Skill) -> Known;
+
+    /// They get no other command for so many pulses: `WAIT_STATE`. Who has to wait, they or
+    /// whoever has them under a charm, and that gods do not, is the same for all commands.
+    fn waits(&mut self, pulses: u8);
+
+    fn takes_mana(&mut self, mana: i32);
+}
+
+/// Why somebody cannot use a skill now. They read [why](Refusal::text), and may try again at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Charmed,
+    /// They have never learned it.
+    Untrained,
+    /// They have learned it, and have the level for it no more, in any class.
+    Lost,
+    InPeace,
+    NoMana,
+}
+
+impl Refusal {
+    pub fn text(self) -> Line<'static> {
+        match self {
+            Refusal::Charmed => Line::Plain(b"You are CHARMED.\n\r"),
+            Refusal::Untrained => Line::Colored(b"$CcYou lack the training to do it.$CN\n\r"),
+            Refusal::Lost => Line::Colored(b"$CcYou've lost the ability to do this skill.$CN\n\r"),
+            Refusal::InPeace => {
+                Line::Colored(b"$CwIt is too peaceful here for such an action.$CN\n\r")
+            }
+            Refusal::NoMana => {
+                Line::Colored(b"$CcYou don't have the mental strength to do it.\n\r$CN")
+            }
+        }
+    }
+}
+
+impl User {
+    /// The first reason that there is, if any, not to let them use a skill that they know so well.
+    fn may_use(&self, terms: &Terms, known: Known) -> Result<(), Refusal> {
+        if self.is_charmed && !self.is_a_gods {
+            Err(Refusal::Charmed)
+        } else if known.0 == 0 {
+            Err(Refusal::Untrained)
+        } else if !self.is_monster && !self.classes.levels.reach(&terms.levels) {
+            Err(Refusal::Lost)
+        } else if terms.targets.has(Targets::VIOLENT) && self.in_peace {
+            Err(Refusal::InPeace)
+        } else if self.mana < i32::from(terms.mana) {
+            Err(Refusal::NoMana)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// How a skill is tried and what that costs. Every skill has to say all of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Trial {
+    pub draw: Draw,
+    pub well: Cost,
+    pub badly: Cost,
+}
+
+/// Of 101 times it goes badly once at least.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Draw {
+    /// As often in 101 times as they know it in percent.
+    Known,
+    /// Once less, but it always goes well for those with a single class.
+    KnownOrPure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cost {
+    pub mana: Mana,
+    /// For how many rounds of a fight there is no other command.
+    pub rounds: u8,
+}
+
+/// Of the mana that the skill takes, which they need to have in any case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Mana {
+    All,
+    Half,
+    Nothing,
+}
+
+impl Mana {
+    fn of(self, terms: &Terms) -> i32 {
+        let all = i32::from(terms.mana);
+        match self {
+            Mana::All => all,
+            Mana::Half => all / 2,
+            Mana::Nothing => 0,
+        }
+    }
+}
+
+/// Somebody may use a skill now. Only [`ask`] makes one, for the command that they typed, and only
+/// the draw uses it up.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "whoever may try has not tried yet"]
+pub struct Able<'a> {
+    skill: Skill,
+    /// What they typed behind the command.
+    argument: &'a [u8],
+}
+
+/// How it went. It is paid for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "a skill that goes badly does something else"]
+pub enum Drawn {
+    Well,
+    Badly,
+}
+
+/// Whether they may use the skill that this command is for. If not, they read why. Nothing else
+/// comes of a command that is for no skill.
+pub fn ask<'a, S: Scene>(scene: &mut S, call: Call<'a>) -> Option<Able<'a>> {
+    let skill = Skill::of(call.command())?;
+    match scene.user().may_use(skill.terms(), scene.known(skill)) {
+        Ok(()) => Some(Able {
+            skill,
+            argument: call.argument(),
+        }),
+        Err(refusal) => {
+            scene.tell(scene.myself(), refusal.text());
+            None
+        }
+    }
+}
+
+impl<'a> Able<'a> {
+    pub fn skill(&self) -> Skill {
+        self.skill
+    }
+
+    /// What they typed behind the command.
+    pub fn argument(&self) -> &'a [u8] {
+        self.argument
+    }
+
+    /// The one in this room whom they mean by what they typed. If there is none, they read why.
+    pub fn target<S: Scene>(&self, scene: &mut S) -> Option<CharacterId> {
+        let me = scene.myself();
+        let (name, _) = first_that_counts(self.argument);
+        let name = Some(name.as_slice()).filter(|name| !name.is_empty());
+        let why = match target::find(self.skill.terms().targets, name, scene) {
+            Ok(Target::Character(who)) => {
+                let world = scene.world();
+                if world.room_of(who) == world.room_of(me) {
+                    return Some(who);
+                }
+                Line::Colored(b"$CrYour victim is no longer here.$CN\n\r")
+            }
+            Ok(_) => unreachable!("{:?} is done to somebody", self.skill),
+            Err(why) => Line::Plain(why.text().as_bytes()),
+        };
+        scene.tell(me, why);
+        None
+    }
+
+    /// Whether it goes well. They pay for it either way, and wait.
+    pub fn draw<S: Scene>(self, scene: &mut S, trial: &Trial) -> Drawn {
+        let drawn = self.number(scene, trial.draw);
+        self.end(scene, trial, drawn)
+    }
+
+    /// The same for a skill that draws before it looks at what keeps them from it. None if
+    /// something does and the draw went well, and then it has cost nothing.
+    pub fn draw_first<S: Scene>(
+        self,
+        scene: &mut S,
+        trial: &Trial,
+        is_kept: bool,
+    ) -> Option<Drawn> {
+        let drawn = self.number(scene, trial.draw);
+        (drawn == Drawn::Badly || !is_kept).then(|| self.end(scene, trial, drawn))
+    }
+
+    fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {
+        let known = i32::from(scene.known(self.skill).0);
+        let is_pure = scene.user().classes.is_pure();
+        let number = scene.random().number(1, 101);
+        let goes_well = match draw {
+            Draw::Known => number <= known,
+            Draw::KnownOrPure => number < known || is_pure,
+        };
+        match goes_well {
+            true => Drawn::Well,
+            false => Drawn::Badly,
+        }
+    }
+
+    fn end<S: Scene>(self, scene: &mut S, trial: &Trial, drawn: Drawn) -> Drawn {
+        let cost = match drawn {
+            Drawn::Well => trial.well,
+            Drawn::Badly => trial.badly,
+        };
+        scene.takes_mana(cost.mana.of(self.skill.terms()));
+        if cost.rounds > 0 {
+            scene.waits(cost.rounds * ROUND);
+        }
+        drawn
+    }
+}

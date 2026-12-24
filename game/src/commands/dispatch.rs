@@ -99,8 +99,9 @@ pub trait Scene {
 }
 
 /// A command that is to be done now, with what was typed after it. Only [`interpret`] makes one,
-/// when nobody has taken the line and the character may use the command.
-#[derive(Clone, Copy, Debug)]
+/// when nobody has taken the line and the character may use the command, also in the position that
+/// they are in. It is for one use.
+#[derive(Debug)]
 pub struct Call<'a> {
     command: Command,
     argument: &'a [u8],
