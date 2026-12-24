@@ -1,4 +1,4 @@
-//! What the C++ server lost or broke with the saves of players: patches 0096 to 0099.
+//! What the C++ server lost or broke with the saves of players: patches 0096 to 0099, and 0117.
 
 use std::fs;
 
@@ -8,6 +8,8 @@ use conformance::save::{Affect, Object, Points, Save};
 use conformance::saved::Server;
 use conformance::server::World;
 use ephyra::Source;
+
+use crate::game::{enter, god, person, shown};
 
 /// A player types these lines, leaves and comes back. Returns what `alias` then says, and whether
 /// the save was exact.
@@ -187,5 +189,33 @@ fn a_file_with_another_name_is_refused() {
     assert_eq!(fs::read(world.save_path("propone")).unwrap(), kept);
     assert_eq!(said, ["refused 1"]);
     drop(server);
+    world.delete();
+}
+
+/// A save has 16 bits for the number of an item, and the world has items up to 40001. The keys of
+/// Muntham House opened nothing after a login, and so it was with every other item from there.
+#[test]
+fn a_key_opens_its_door_after_a_login() {
+    /// The steps at whose end is a door that the key opens.
+    const STEPS: i32 = 36_007;
+    const KEY: i32 = 36_002;
+    let world = World::new("faults");
+    god(&world);
+    person(&world, "propkey", |save| {
+        (save.trust, save.god_info) = (9, [1, -1]);
+        save.home = STEPS;
+    });
+    let server = world.start();
+    let mut player = enter(&server, "propkey");
+    shown(&mut player, &format!("load obj {KEY}"));
+    for login in 0..3 {
+        shown(&mut player, "lock door");
+        let said = shown(&mut player, "unlock door");
+        assert!(said.contains("*click*"), "after {login} logins: {said}");
+        player.leave();
+        player = enter(&server, "propkey");
+    }
+    player.leave();
+    server.stop();
     world.delete();
 }

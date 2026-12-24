@@ -80,7 +80,8 @@ static void print_item(struct obj_data *o, const char *where)
     int i, me = items++;
 
     printf("item %d\t%s\n", me, where);
-    number_of("number", o->item_number >= 0 ? obj_index[o->item_number].virt : o->saved_number);
+    number_of("number", o->item_number >= 0 ? obj_index[o->item_number].virt
+                                            : (unsigned short)o->saved_number);
     number_of("kind", o->obj_flags.type_flag);
     number_of("wear", o->obj_flags.wear_flags);
     for (i = 0; i < 4; i++) number_of("value", o->obj_flags.value[i]);

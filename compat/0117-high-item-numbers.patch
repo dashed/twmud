@@ -1,0 +1,36 @@
+Know an item with a number above 32767 in a save.
+
+A save has 16 bits for the number of an item, and the server read them as
+a number from -32768 to 32767. The world has 21 items from 36001 to
+40001: the keys, passes and other things of Muntham House. After a login
+or a restart they were items of no kind: a key opened no door, and none
+of them counted for the limit of its kind. The items of corpses and
+storerooms are read in the same way.
+
+The 16 bits are enough for a number up to 65534, and 65535 is -1, for an
+item of no kind. The format stays as it is. An item in an old save is
+known again if it was not saved once more after a login: that wrote -1,
+before patch 0098.
+
+diff --git a/src/db.player.c b/src/db.player.c
+index ae09104..d3a81b3 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -2396,10 +2396,14 @@ struct obj_data* object_from_data(struct char_data* ch, struct obj_data* tmpl)
+ {
+   char buf[256];
+   struct obj_data* obj;
+-  int i;
++  int i, number = tmpl->item_number;
++  
++  /* a save has the lower 16 bits of the number, and there are items above
++     32767: only -1 is no number */
++  if((number < -1) && (file_version > 0))
++    number += 65536;
+   
+-  if((tmpl->item_number < 0) ||
+-     !(obj = make_object(tmpl->item_number, VIRTUAL|NORAND)))
++  if((number < 0) || !(obj = make_object(number, VIRTUAL|NORAND)))
+   {
+     obj = create_object();
+     obj->item_number = -1;
