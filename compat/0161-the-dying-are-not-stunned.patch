@@ -52,7 +52,7 @@ diff --git a/src/magic.c b/src/magic.c
        }
    }
    }
-@@ -2835,7 +2835,7 @@
+@@ -2834,7 +2834,7 @@
      stun_opponent(ch, victim, SPELL_PARALYSIS, paraSpellMod);
      act("Your limbs freeze in place!",FALSE,victim,0,0,TO_CHAR|ACT_FELT);
      act("$n is paralyzed!",TRUE,victim,0,0,TO_ROOM);
@@ -64,7 +64,7 @@ diff --git a/src/magic.c b/src/magic.c
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -3708,7 +3708,7 @@
+@@ -3707,7 +3707,7 @@
  	act("$n stuns you with a nerve pinch!",1,ch,0,target,TO_VICT);
  	act("You stun $N with a nerve pinch!",1,ch,0,target,TO_CHAR);
  	stun_opponent(ch,target,SKILL_PINCH,4);
@@ -73,7 +73,7 @@ diff --git a/src/skills.c b/src/skills.c
  	if (!ch->specials.fighting)
  	  set_fighting(ch,target);
  	WAIT_STATE(ch,PULSE_VIOLENCE*2);
-@@ -3827,7 +3827,7 @@
+@@ -3826,7 +3826,7 @@
  	act("$n stuns you!",1,ch,0,target,TO_VICT);
  	act("You stun $N!",1,ch,0,target,TO_CHAR);
  	stun_opponent(ch,target,SKILL_STUN,4);
