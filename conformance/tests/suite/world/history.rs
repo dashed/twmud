@@ -286,7 +286,7 @@ impl Rust {
                     let mut other = world();
                     let wolf = other.new_monster(WOLF, &mut Lowest).unwrap();
                     let (player, _) = other.remove_character(wolf).unwrap();
-                    let id = self.world.enter_player(player);
+                    let id = self.world.enter_player(player.into());
                     self.comes(Who::Character(id));
                 }
                 Step::Gone(which) => {

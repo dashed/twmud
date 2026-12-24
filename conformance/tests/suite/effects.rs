@@ -9,9 +9,12 @@
 //! listed effects taken off again (`write_player`), so a save that equals the twin's says that
 //! each effect was there exactly once.
 
+mod histories;
 mod numbers;
 mod resurrection;
+mod specs;
 mod steps;
+mod tables;
 
 use std::collections::BTreeSet;
 use std::fs;

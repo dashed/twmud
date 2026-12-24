@@ -2,9 +2,16 @@
 //! only one that draws numbers for it.
 
 use super::code::ItemKind;
-use super::live::{Abilities, Character, Conditions, Item, Kind, Points};
+use super::live::{About, Causes, Conditions, Energy, Item, Life, Money, Newcomer, Traits};
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
+use crate::effects::Effects;
+use crate::effects::change::Flags;
+use crate::effects::numbers::{Numbers, Strength};
 use crate::random::Random;
+
+/// What every monster has.
+const MANA: i16 = 10;
+const MOVEMENT: i16 = 150;
 
 /// `MOB_MAX_DIVISOR` in structs.h.
 const BEATS: i32 = 200;
@@ -63,20 +70,25 @@ fn experience(template: &MonsterTemplate, hit_points: i32) -> i64 {
 }
 
 /// `SetAbilities`. The server draws for each range of levels that a level is in, and keeps the last.
-fn abilities(level: u8, random: &mut impl Random) -> Abilities {
+/// The other numbers are 0.
+fn abilities(level: u8, random: &mut impl Random) -> Numbers {
     let mut draw = |from, to| {
         let mut one = || random.number(from, to) as i8;
-        Abilities {
-            strength: one(),
+        Numbers {
+            strength: Strength {
+                points: one(),
+                percent: 0,
+            },
             intelligence: one(),
             wisdom: one(),
             dexterity: one(),
             constitution: one(),
             charisma: one(),
+            ..Numbers::default()
         }
     };
     if level == 255 {
-        return Abilities::default();
+        return Numbers::default();
     }
     let strong = draw(18, 25);
     match level {
@@ -92,7 +104,7 @@ fn abilities(level: u8, random: &mut impl Random) -> Abilities {
 }
 
 /// A new monster: `clone_mobile` and `random_mob_points` in db.mobile.c.
-pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Random) -> Character {
+pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Random) -> Newcomer {
     let abilities = abilities(template.level, random);
     let beat = beat(random);
     // Up to a fifth more or less.
@@ -104,41 +116,51 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
     let hit_points = rolled.hit_points + about(rolled.hit_points.into());
     let gold = template.gold() + about(template.gold().into());
     let experience = rolled.experience + i64::from(about(rolled.experience as f64));
-    Character {
-        kind: Kind::Monster(template.number),
-        name: template.name.clone(),
-        short_description: template.short_description.clone(),
-        long_description: template.long_description.clone(),
-        description: template.description.clone(),
-        sounds: template.sounds.clone(),
-        flags: template.flags,
-        affected_by: template.affected_by,
-        alignment: template.alignment,
-        level: template.level,
-        race: template.race,
-        sex: template.sex,
+    let own = Numbers {
+        sex: template.sex.number(),
         weight: 200,
         height: 198,
-        abilities,
-        hit_points: Points::full(hit_points),
-        mana: Points::full(10),
-        movement: Points::full(150),
-        gold,
-        experience,
-        attacks: template.attacks,
-        hit_bonus: template.hit_bonus,
+        most_hit_points: hit_points,
+        more_mana: MANA,
+        more_movement: MOVEMENT,
         armor: template.armor,
-        damage: template.damage,
-        position: template.position,
-        default_position: template.default_position,
-        immunity: template.immunity,
+        hit_bonus: template.hit_bonus,
+        damage_bonus: template.damage.bonus,
         saving_throws: [template.saving_throw; 5],
-        conditions: Conditions {
-            drunk: -1,
-            full: -1,
-            thirst: -1,
+        dice: template.damage.count,
+        sides: template.damage.sides,
+        ..abilities
+    };
+    let own_flags = Flags {
+        affected: template.affected_by,
+        immunity: template.immunity,
+        ..Flags::default()
+    };
+    Newcomer {
+        about: About {
+            name: template.name.clone(),
+            short_description: template.short_description.clone(),
+            long_description: template.long_description.clone(),
+            description: template.description.clone(),
+            sounds: template.sounds.clone(),
+            conditions: Conditions {
+                drunk: -1,
+                full: -1,
+                thirst: -1,
+            },
         },
-        beat,
+        traits: Traits {
+            flags: template.flags,
+            alignment: template.alignment,
+            race: template.race,
+            attacks: template.attacks,
+            default_position: template.default_position,
+            beat,
+        },
+        causes: Causes::new(own, own_flags, Effects::default()),
+        energy: Energy::new(MANA, MOVEMENT),
+        life: Life::new(hit_points, template.position, experience, template.level),
+        money: Money::new(gold, 0),
     }
 }
 

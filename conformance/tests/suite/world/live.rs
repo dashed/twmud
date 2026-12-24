@@ -120,12 +120,10 @@ fn an_old_handle_does_not_find_the_replacement() {
         (wolf.place(), sword.place())
     );
 
-    // The spell ends, and hurts whom it was cast on.
-    let before = world.character(second).unwrap().hit_points.now;
-    if let Some(one) = world.character_mut(holders.timer) {
-        one.hit_points.now -= 1;
-    }
-    assert_eq!(world.character(second).unwrap().hit_points.now, before);
+    // The spell goes on, and takes mana from who cast it.
+    let before = world.character(second).unwrap().clone();
+    world.pay_mana(holders.timer, 1);
+    assert_eq!(world.character(second), Some(&before));
     assert_eq!(world.character(holders.leader_of[&follower]), None);
     assert_eq!(world.character(holders.target), None);
     assert_eq!(world.item(holders.wielded), None);
@@ -372,7 +370,7 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                     }
                     2 => {
                         let player = world.characters().next().map(|(_, one)| one.clone());
-                        characters.extend(player.map(|player| world.enter_player(player)));
+                        characters.extend(player.map(|player| world.enter_player(player.into())));
                     }
                     3 => {
                         let item = match back {

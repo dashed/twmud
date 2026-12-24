@@ -1,0 +1,319 @@
+// Who gives a character a flag, such as to be invisible or to fly, and when it is there. A race or
+// the record of a monster gives it for good, a worn item while it is worn, an effect while it lasts,
+// and a skill or a program sets it by hand. An attack or dispel magic takes it away although they
+// are all still there.
+//
+// Source: `Effects::flags` in game/src/effects/mod.rs, which works it out from the causes; and in
+// the C++ server `affect_modify` and `keep_given_bits` in handler.c, `raw_equip` and `unequip_char`
+// in db.relate.c, and `write_player` in db.player.c, which have the flag and change it. `seen` below
+// is the flag as the C++ server has it, step by step, and what must hold is that it is always what
+// the causes say.
+//
+// Every flag goes its own way, so there is one here.
+//
+// Writers of each field:
+//   there, giving   come, go, login and late_login
+//   by_hand   set_by_hand, take_away, login and late_login
+//   held      take_away, and whatever gives the flag anew
+//   seen      each step
+//
+// Left out: how long an effect lasts and how often it counts (spec/effects.spock), and a death, which
+// leaves neither items nor effects.
+
+// Items and effects. A proof leaves it open how many there are.
+type Giver;
+
+// Those that are items: they stay over every login. The others are effects.
+const ITEMS: Set<Giver>;
+// Effects that somebody pays mana for. They end when somebody leaves the game.
+const COSTLY: Set<Giver>;
+// What the servers are built with. The comment gives the right value.
+const KEEPS: Bool; // true: when a giver goes, the flag stays if another one gives it (patch 0062)
+const REVIVES: Bool; // false: when something goes, the flags that others give are set again
+const HAND_STAYS: Bool; // true: what was set by hand stays when an effect that gave it too ends
+
+// What the last step was.
+type Did =
+    | Nothing
+    | Gave
+    | Went
+    | Took
+    | Saved
+    | Came;
+
+struct State {
+    // The race or the record gives it.
+    own: Bool,
+    there: Set<Giver>,
+    // Of these, the ones that give the flag.
+    giving: Set<Giver>,
+    by_hand: Bool,
+    // It was taken away, although something may still give it.
+    held: Bool,
+    seen: Bool,
+    #did: Did,
+}
+
+impl State {
+    action init() -> State {
+        let own = one_of({false, true});
+        State { own, there: {}, giving: {}, by_hand: false, held: false, seen: own, #did: Nothing, }
+    }
+
+    fn given(self) -> Bool {
+        self.own || self.giving != {}
+    }
+
+    // An item is put on, or an effect begins.
+    action come(self, g: Giver, gives: Bool) -> State {
+        require !(g in self.there);
+        Self {
+            ..self,
+            there: self.there | {g},
+            giving: if gives { self.giving | {g} } else { self.giving },
+            held: self.held && !gives,
+            seen: self.seen || gives,
+            #did: Gave,
+        }
+    }
+
+    // A skill or a program sets it.
+    action set_by_hand(self) -> State {
+        Self {
+            ..self,
+            by_hand: true,
+            held: false,
+            seen: true,
+            #did: Gave,
+        }
+    }
+
+    // An item is taken off, or an effect ends.
+    action go(self, g: Giver) -> State {
+        require g in self.there;
+        let left = Self {
+            ..self,
+            there: self.there - {g},
+            giving: self.giving - {g},
+        };
+        let given = left.given();
+        let stays = given && KEEPS || self.by_hand && !self.held && HAND_STAYS;
+        Self {
+            ..left,
+            held: self.held && given,
+            seen: self.seen && (!(g in self.giving) || stays) || given && REVIVES,
+            #did: Went,
+        }
+    }
+
+    // An attack, a fog or dispel magic.
+    action take_away(self) -> State {
+        Self {
+            ..self,
+            by_hand: false,
+            held: self.given(),
+            seen: false,
+            #did: Took,
+        }
+    }
+
+    // Everything is taken off and put on again. So what items and effects give is there again, and
+    // what only the race gives stays away.
+    action save(self) -> State {
+        let again = self.giving != {};
+        Self {
+            ..self,
+            held: self.held && !again,
+            seen: self.seen || again,
+            #did: Saved,
+        }
+    }
+
+    fn back(self, there: Set<Giver>) -> State {
+        let left = Self {
+            ..self,
+            there,
+            giving: self.giving & there,
+            by_hand: false,
+            held: false,
+            #did: Came,
+        };
+        Self {
+            ..left,
+            seen: left.given(),
+        }
+    }
+
+    // Out of the game and in again.
+    action login(self) -> State {
+        self.back(self.there - COSTLY)
+    }
+
+    // The same after 24 hours. Items stay, but every effect is over.
+    action late_login(self) -> State {
+        self.back(self.there & ITEMS)
+    }
+
+    // All but what no monster and no spell does.
+    action without_hands(self) -> State {
+        any {
+            any g: Giver,
+            gives in {false, true} {
+                self.come(g, gives)
+            },
+            any g: Giver {
+                self.go(g)
+            },
+            self.take_away(),
+            self.save(),
+            self.login(),
+            self.late_login(),
+        }
+    }
+
+    action next(self) -> State {
+        any { self.without_hands(), self.set_by_hand(), }
+    }
+
+    // ---- What must hold ----
+
+    // The flag is there while something gives it and nothing holds it down, and at no other time.
+    fn the_flag_has_a_cause(self) -> Bool {
+        self.seen == ((self.given() || self.by_hand) && !self.held)
+    }
+
+    // Something goes: the flag stays if another one gives it, unless it was held down; and it does
+    // not come back.
+    fn whoever_goes_takes_only_their_own(self, next: State) -> Bool {
+        next.#did == Went ==> (next.seen ==> self.seen) && (self.seen && next.given() ==> next.seen)
+    }
+
+    // Not a rule: see limit_a_save_gives_it_back.
+    fn it_stays_away(self, next: State) -> Bool {
+        self.held && next.seen ==> next.#did == Gave || next.#did == Came
+    }
+
+    // ---- Why it holds ----
+
+    fn only_what_is_given_is_held(self) -> Bool {
+        self.held ==> self.given() && !self.by_hand
+    }
+
+    fn whoever_gives_is_there(self) -> Bool {
+        self.giving <= self.there
+    }
+}
+
+model small {
+    type Giver = {ring, boots, spell, form};
+    const ITEMS = {ring, boots};
+    const COSTLY = {form};
+    const KEEPS = true;
+    const REVIVES = false;
+    const HAND_STAYS = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::the_flag_has_a_cause];
+    step_properties = [State::whoever_goes_takes_only_their_own];
+    deadlock = false;
+}
+
+// The same for any number of items and effects: `spock check` proves it, as the type and the sets
+// have no value.
+model any_number {
+    const KEEPS = true;
+    const REVIVES = false;
+    const HAND_STAYS = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::the_flag_has_a_cause];
+    inductive = [
+        State::the_flag_has_a_cause,
+        State::only_what_is_given_is_held,
+        State::whoever_gives_is_there,
+    ];
+    step_properties = [State::whoever_goes_takes_only_their_own];
+    deadlock = false;
+}
+
+// ---- The real servers, driven by spock -----------------------------------------------------------
+//
+//   EFFECTS=PROGRAM spock test spec/flags.spock --entry-bin effects-driver=PROGRAM
+//
+// conformance/tests/suite/effects/specs.rs runs these. The flag is one of four, with races that
+// have three of them: the shields of fire and of cold, which dispel magic takes away, the flight of
+// an avian, and invisibility, which an attack ends.
+
+test flags_rust {
+    model = small;
+    mode = drive;
+    runtime = exec;
+    entry = "effects-driver";
+    args = ["--flags", "--rust"];
+    seeds = 150;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test flags_cpp {
+    ..flags_rust;
+    model = without_hands;
+    args = ["--flags", "--cpp"];
+}
+
+test flags_takes_it_along {
+    ..flags_rust;
+    args = ["--flags", "--takes-it-along"];
+    expect = diverges;
+}
+
+test flags_brings_it_back {
+    ..flags_rust;
+    args = ["--flags", "--brings-it-back"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----------------------------------------------------------------------
+
+// The server before patch 0062: whoever goes takes the flag along.
+model bug_a_giver_takes_it_from_others {
+    ..small;
+    const KEEPS = false;
+    invariants = [];
+    expect = step_property(State::whoever_goes_takes_only_their_own);
+}
+
+// A repair of that which goes too far: an attack ends an invisibility that a ring gives, and then
+// some other spell ends and brings it back.
+model bug_an_end_brings_it_back {
+    ..small;
+    const REVIVES = true;
+    invariants = [];
+    expect = step_property(State::whoever_goes_takes_only_their_own);
+}
+
+// ---- What is not promised ----------------------------------------------------------------------
+
+// The C++ server has no notion of who set a flag. An effect that gives it too takes it along.
+// `game::effects` keeps it: FIXES.md, "Only in the Rust server".
+model limit_the_cpp_server_forgets_the_hand {
+    ..small;
+    const HAND_STAYS = false;
+    step_properties = [];
+    expect = invariant(State::the_flag_has_a_cause);
+}
+
+// So the C++ server does what the causes say as long as nobody sets a flag by hand.
+model without_hands {
+    ..small;
+    const HAND_STAYS = false;
+    next = State::without_hands;
+}
+
+// A ring hides its wearer again at the next save after an attack, in both servers.
+model limit_a_save_gives_it_back {
+    ..small;
+    invariants = [];
+    step_properties = [State::it_stays_away];
+    expect = step_property(State::it_stays_away);
+}

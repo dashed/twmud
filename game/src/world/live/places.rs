@@ -246,7 +246,8 @@ impl World {
         self.places.followers.members(leader)
     }
 
-    /// The character follows this leader, and nobody else any more. Says whom they followed.
+    /// The character follows this leader, and nobody else any more. Says whom they followed. Whoever
+    /// had charmed them for that one has done so no longer.
     pub fn follow(
         &mut self,
         character: CharacterId,
@@ -258,11 +259,19 @@ impl World {
         if self.places.followers.leads_to(leader, character) {
             return Err(CannotFollow::Circle);
         }
-        Ok(self.places.followers.insert(character, leader))
+        let before = self.places.followers.insert(character, leader);
+        if before.is_some() {
+            self.free(character);
+        }
+        Ok(before)
     }
 
+    /// Says whom they followed. If they were charmed, they no longer are: `stop_follower` in
+    /// spell_parser.c.
     pub fn stop_following(&mut self, character: CharacterId) -> Option<CharacterId> {
-        self.places.followers.remove(character)
+        let leader = self.places.followers.remove(character)?;
+        self.free(character);
+        Some(leader)
     }
 
     pub fn mount(&self, rider: CharacterId) -> Option<CharacterId> {
@@ -313,6 +322,8 @@ impl World {
 
     /// The item goes from wherever it is to this place, with all that is in it, and is the first of
     /// those there, also if it was there before. Says where it was.
+    ///
+    /// Whoever puts it on has the flags that it gives, also if something had taken them away.
     pub fn put(&mut self, item: ItemId, place: Place) -> Result<Option<Place>, CannotPut> {
         let is_there = match place {
             Place::Room(room) => self.room(room).is_some(),
@@ -329,7 +340,10 @@ impl World {
             Place::Worn(who, slot) if self.worn(who, slot).is_some_and(|i| i != item) => {
                 Err(CannotPut::SlotTaken)
             }
-            _ => Ok(self.places.items.insert(item, place)),
+            _ => {
+                self.gives_flags(item, place);
+                Ok(self.places.items.insert(item, place))
+            }
         }
     }
 
@@ -401,9 +415,10 @@ impl World {
             let lamp = self.item(lamp);
             lamp.is_some_and(|i| i.kind.known() == Some(ItemKind::Light) && i.values[2] != 0)
         };
-        match self.character(character) {
-            Some(one) if one.affected_by.has(AffectFlags::CONTINUAL_DARK) => Glow::Dark,
-            Some(one) if one.affected_by.has(AffectFlags::CONTINUAL_LIGHT) => Glow::Light,
+        let flags = self.flags_of(character).unwrap_or_default().affected;
+        match () {
+            () if flags.has(AffectFlags::CONTINUAL_DARK) => Glow::Dark,
+            () if flags.has(AffectFlags::CONTINUAL_LIGHT) => Glow::Light,
             _ if self.worn(character, Slot::Light).is_some_and(burns) => Glow::Light,
             _ => Glow::None,
         }
@@ -432,8 +447,10 @@ impl World {
     /// The character is in no room, nobody follows or rides them, and they follow and ride nobody.
     pub(super) fn forget_character(&mut self, character: CharacterId) -> Left {
         self.leave(character);
-        self.stop_following(character);
+        // Whoever leaves keeps what charmed them, as in a save.
+        self.places.followers.remove(character);
         let followers = self.places.followers.clear(character);
+        followers.iter().for_each(|follower| self.free(*follower));
         self.dismount(character);
         let rider = self.places.riders.clear(character).pop();
         let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));

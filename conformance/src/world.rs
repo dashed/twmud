@@ -8,9 +8,9 @@ use std::{fs, io};
 use game::random::Random;
 use game::world::code::Code;
 use game::world::flags::AffectFlags;
-use game::world::live::{Character, Counting, Item, Kind, World};
+use game::world::live::{Counting, Item, Kind, Newcomer, World};
 use game::world::making::{self, Rolled, Varied};
-use game::world::number::{ItemNumber, MonsterNumber, PerDirection};
+use game::world::number::{ItemNumber, PerDirection};
 use game::world::template::{
     Action, Constant, Definitions, Extra, Files, OldProgram, Room, Script, Shop, Table, Target,
     Trigger, Zone,
@@ -492,7 +492,9 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
                 }
                 None => {
                     let made = world.new_monster(monster.number, &mut random).unwrap();
-                    describe_monster(lines, world.character(made).unwrap(), place);
+                    let made = world.character(made).unwrap();
+                    assert_eq!(made.kind(), Kind::Monster(monster.number));
+                    describe_monster(lines, &made.clone().into(), place);
                 }
             }
         }
@@ -534,70 +536,73 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
 pub const NOT_FINISHED: &str = "not_finished";
 
 /// `place` is the one in the server's table.
-fn describe_monster(lines: &mut Lines, mob: &Character, place: usize) {
-    assert_eq!(mob.kind(), Kind::Monster(MonsterNumber(lines.which as i32)));
-    lines.text("player.name", &mob.name);
-    lines.text("player.short_descr", &mob.short_description);
-    lines.text("player.long_descr", &mob.long_description);
-    lines.text("player.description", &mob.description);
-    let sounds = mob.sounds.clone();
+fn describe_monster(lines: &mut Lines, mob: &Newcomer, place: usize) {
+    // It has just come, so nothing else changes them.
+    let own = mob.causes.own();
+    let own_flags = mob.causes.own_flags();
+    let (about, traits) = (&mob.about, &mob.traits);
+    let (life, energy) = (mob.life, mob.energy);
+    lines.text("player.name", &about.name);
+    lines.text("player.short_descr", &about.short_description);
+    lines.text("player.long_descr", &about.long_description);
+    lines.text("player.description", &about.description);
+    let sounds = about.sounds.clone();
     let (here, distant) = sounds.map_or_else(Default::default, |s| (s.in_the_room, s.next_door));
     lines.text("player.sounds", &here);
     lines.text("player.distant_snds", &distant);
     lines.put("nr", place);
     // The driver prints every number as one with a sign.
-    lines.put("specials.mob_act", mob.flags.0 as i64);
+    lines.put("specials.mob_act", traits.flags.0 as i64);
     // PLR_ECHO, for each monster. `Character` has no flags of players yet.
     lines.put("specials.flags", 512);
-    lines.put("specials.affected_by[0]", mob.affected_by.0 as i64);
+    lines.put("specials.affected_by[0]", own_flags.affected.0 as i64);
     // Only effects set these.
     lines.put("specials.affected_by[1]", AffectFlags::default().0);
-    lines.put("specials.alignment", mob.alignment);
-    lines.put("mult_att", mob.attacks);
-    lines.put("player.level[WARRIOR_LEVEL_IND]", mob.level);
+    lines.put("specials.alignment", traits.alignment);
+    lines.put("mult_att", traits.attacks);
+    lines.put("player.level[WARRIOR_LEVEL_IND]", life.level());
     // A monster has one class, and its number is 0.
-    lines.put("player.maxlevel", mob.level);
-    lines.put("player.minlevel", mob.level);
-    lines.put("player.sex", mob.sex.number());
+    lines.put("player.maxlevel", life.level());
+    lines.put("player.minlevel", life.level());
+    lines.put("player.sex", own.sex);
     lines.put("player.clss", 0);
-    lines.put("player.weight", mob.weight);
-    lines.put("player.height", mob.height);
-    lines.put("race", mob.race);
-    lines.put("points.hitroll", mob.hit_bonus);
-    lines.put("points.armor", mob.armor);
-    lines.put("points.hit", mob.hit_points.now);
-    lines.put("points.max_hit", mob.hit_points.most);
-    lines.put("points.mana", mob.mana.now);
-    lines.put("points.max_mana", mob.mana.most);
-    lines.put("points.move", mob.movement.now);
-    lines.put("points.max_move", mob.movement.most);
-    lines.put("points.gold", mob.gold);
-    lines.put("points.exp", mob.experience);
-    lines.put("points.damroll", mob.damage.bonus);
-    lines.put("specials.damnodice", mob.damage.count);
-    lines.put("specials.damsizedice", mob.damage.sides);
-    lines.put("specials.position", mob.position.number());
-    lines.put("specials.default_pos", mob.default_position.number());
-    lines.put("immune", mob.immunity.resistant.0);
-    lines.put("M_immune", mob.immunity.immune.0);
-    lines.put("susc", mob.immunity.susceptible.0);
-    let conditions = mob.conditions;
+    lines.put("player.weight", own.weight);
+    lines.put("player.height", own.height);
+    lines.put("race", traits.race);
+    lines.put("points.hitroll", own.hit_bonus);
+    lines.put("points.armor", own.armor);
+    lines.put("points.hit", life.hit_points());
+    lines.put("points.max_hit", own.most_hit_points);
+    lines.put("points.mana", energy.mana());
+    lines.put("points.max_mana", own.more_mana);
+    lines.put("points.move", energy.movement());
+    lines.put("points.max_move", own.more_movement);
+    lines.put("points.gold", mob.money.in_hand());
+    lines.put("points.exp", life.experience());
+    lines.put("points.damroll", own.damage_bonus);
+    lines.put("specials.damnodice", own.dice);
+    lines.put("specials.damsizedice", own.sides);
+    lines.put("specials.position", life.position().number());
+    lines.put("specials.default_pos", traits.default_position.number());
+    lines.put("immune", own_flags.immunity.resistant.0);
+    lines.put("M_immune", own_flags.immunity.immune.0);
+    lines.put("susc", own_flags.immunity.susceptible.0);
+    let conditions = about.conditions;
     for condition in [conditions.drunk, conditions.full, conditions.thirst] {
         lines.put("specials.conditions[i]", condition);
     }
-    for saving_throw in mob.saving_throws {
+    for saving_throw in own.saving_throws {
         lines.put("specials.apply_saving_throw[i]", saving_throw);
     }
-    let abilities = mob.abilities;
-    lines.put("abilities.str", abilities.strength);
-    lines.put("abilities.intel", abilities.intelligence);
-    lines.put("abilities.wis", abilities.wisdom);
-    lines.put("abilities.dex", abilities.dexterity);
-    lines.put("abilities.con", abilities.constitution);
-    lines.put("abilities.cha", abilities.charisma);
-    lines.put("specials.tick", mob.beat);
+    lines.put("abilities.str", own.strength.points);
+    lines.put("abilities.intel", own.intelligence);
+    lines.put("abilities.wis", own.wisdom);
+    lines.put("abilities.dex", own.dexterity);
+    lines.put("abilities.con", own.constitution);
+    lines.put("abilities.cha", own.charisma);
+    lines.put("specials.tick", traits.beat);
     // The server starts a timer for one that is heard.
-    lines.put("sound_timer", u8::from(mob.sounds.is_some()));
+    lines.put("sound_timer", u8::from(about.sounds.is_some()));
     lines.put("nothing_else", 1);
 }
 

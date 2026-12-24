@@ -1,6 +1,8 @@
 //! What effects and worn items do to a character in the C++ server, step by step, through
 //! `drive/effects.c`. The head of that file has the requests.
 
+pub mod rust;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

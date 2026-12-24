@@ -1,0 +1,399 @@
+//! Whatever happens to a character, in any order: `game::effects` and the C++ server
+//! (`drive/effects.c`) agree after each step on every number and flag, on the list of effects with
+//! the pulse in which each counts down, on the mana that they cost, and on what the player reads.
+
+use conformance::effects::rust::{Cast, Rust, Step, Worn};
+use conformance::effects::{Server, State};
+use ephyra::{Source, cover};
+use game::effects::change::{Change, Flags, On};
+use game::effects::lasting::Joining;
+use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
+use game::world::template::Immunity;
+
+use super::steps::program;
+use crate::reaches;
+
+/// Races that give flags, and a human.
+const RACES: [i16; 14] = [0, 1, 2, 6, 7, 8, 10, 33, 36, 54, 55, 56, 57, 58];
+
+/// The spells and skills that something looks for by number, two that nothing does, and one
+/// without a number.
+const SPELLS: [i16; 22] = [
+    29, 166, 80, 45, 38, 36, 81, 1, 3, 4, 59, 33, 7, 214, 222, 69, 163, 51, 140, 176, 97, 0,
+];
+
+/// The flags of the first word that something looks at.
+const FIRST: [AffectFlags; 11] = [
+    AffectFlags::INVISIBLE,
+    AffectFlags::HIDE,
+    AffectFlags::SNEAK,
+    AffectFlags::BERSERK,
+    AffectFlags::SLEEP,
+    AffectFlags::PARALYSIS,
+    AffectFlags::CHARM,
+    AffectFlags::GROUP,
+    AffectFlags::FLYING,
+    AffectFlags::SANCTUARY,
+    AffectFlags::FIRESHIELD,
+];
+
+fn second() -> MoreAffectFlags {
+    MoreAffectFlags::HASTE
+        .with(MoreAffectFlags::ELECSHIELD)
+        .with(MoreAffectFlags::POISONSHIELD)
+        .with(MoreAffectFlags::ENERGYSHIELD)
+        .with(MoreAffectFlags::COLDSHIELD)
+        .with(MoreAffectFlags::ACIDSHIELD)
+}
+
+/// A flag of the first word, mostly one that something looks at.
+fn first_flag(g: &mut Source) -> u64 {
+    match g.bool_with(0.8) {
+        true => g.pick(&FIRST).0,
+        false => 1 << g.int(0..64u32),
+    }
+}
+
+fn second_flag(g: &mut Source) -> u64 {
+    let known: Vec<u64> = (0..64)
+        .map(|bit| 1 << bit)
+        .filter(|bit| second().0 & bit != 0)
+        .collect();
+    match g.bool_with(0.8) {
+        true => *g.pick(&known),
+        false => 1 << g.int(0..64u32),
+    }
+}
+
+/// What an effect or an item changes. No guild: only one item of the game gives one, and
+/// `numbers::the_own_guild_is_kept` has it.
+fn change(g: &mut Source) -> Change {
+    let on = match g.bool_with(0.5) {
+        // Flags, in all the ways there are.
+        true => *g.pick(&[0, 26, 27, 28, 29, 48, 49]),
+        false => g.int(0..=80i8),
+    };
+    let by = match On::of(on) {
+        On::Affected => first_flag(g) as i64,
+        On::More => second_flag(g) as i64,
+        On::Resistant | On::Immune | On::Susceptible => 1 << g.int(0..4u32),
+        On::Guild => return Change::default(),
+        _ => g.int(-3..=3i64),
+    };
+    let flags = match On::of(on) {
+        On::FlagsOfMore => second_flag(g) as i64,
+        _ if g.bool() => first_flag(g) as i64,
+        _ => 0,
+    };
+    Change { on, by, flags }
+}
+
+fn cast(g: &mut Source) -> Cast {
+    let mana = if g.bool_with(0.3) { g.int(1..=60) } else { 0 };
+    Cast {
+        of: *g.pick(&SPELLS),
+        left: g.int(0..=3),
+        change: change(g),
+        mana,
+        bonus: g.int(0..=3),
+        by_the_other: g.bool_with(0.8),
+        form: mana > 0 && g.bool_with(0.2),
+    }
+}
+
+/// A step. Places in the list and on the body are any numbers: see [`fitting`].
+fn step(g: &mut Source, is_monster: bool) -> Step {
+    match g.int(0..if is_monster { 34u8 } else { 40 }) {
+        0..6 => Step::Begin(cast(g)),
+        6..12 => Step::Wear(
+            g.int(0..=18),
+            Worn {
+                // A monster gets the strength that its weapon needs, which is not an effect.
+                kind: *g.pick(&[9, 9, 11, 1]),
+                value: g.int(-2..=12),
+                changes: (0..g.int(1..=3u8))
+                    .map(|_| change(g))
+                    .map(|change| (change.on, change.by))
+                    .collect(),
+            },
+        ),
+        12..18 => Step::Pulses(*g.pick(&[1, 12, 150, 299, 299, 598])),
+        18 | 19 => Step::End(g.int(0..6)),
+        20 => Step::EndAllOf(*g.pick(&SPELLS)),
+        21 => {
+            let joining = Joining {
+                half_the_time: g.bool(),
+                half_the_strength: g.bool(),
+            };
+            Step::Join(joining, cast(g))
+        }
+        22 => Step::Stun(51),
+        23 if g.bool_with(0.2) => Step::Free,
+        23 => Step::Charm(*g.pick(&[7, 130, 140])),
+        24 | 25 => Step::Attack,
+        26 => Step::Peace,
+        27 => Step::Fog,
+        28 => Step::Dispel(*g.pick(&[5, 50])),
+        29 | 30 => {
+            let two = (first_flag(g), if g.bool() { second_flag(g) } else { 0 });
+            match g.bool_with(0.7) {
+                true => Step::On(two.0, two.1),
+                false => Step::Off(two.0, two.1),
+            }
+        }
+        31 => Step::Mana(g.int(0..=200)),
+        32 => Step::Away(g.bool()),
+        33 => match g.bool_with(0.9) {
+            true => Step::Lucky(g.bool()),
+            false => Step::EndAll,
+        },
+        34 | 35 => Step::Save,
+        36 | 37 => Step::Shape,
+        _ => Step::Login,
+    }
+}
+
+/// The step if it can be done: an item is taken off where one is worn already, and the number of an
+/// effect goes round.
+fn fitting(step: Step, now: &Rust) -> Option<Step> {
+    let count = now.effects().iter().count();
+    match step {
+        Step::Wear(place, _) if now.is_worn(place) => Some(Step::Take(place)),
+        Step::End(_) if count == 0 => None,
+        Step::End(place) => Some(Step::End(place % count)),
+        Step::Join(joining, mut new) => {
+            // With one that is there, mostly.
+            if let Some((_, other)) = now.effects().iter().next() {
+                (new.of, new.change.on) = (other.of, other.change.on);
+                if matches!(On::of(new.change.on), On::FlagsOfMore) {
+                    new.change.flags = other.change.flags;
+                }
+            }
+            Some(Step::Join(joining, new))
+        }
+        step => Some(step),
+    }
+}
+
+/// What the player reads of others, which is not from here.
+fn is_of_others(line: &str) -> bool {
+    line.contains("follow") || line.contains("fog envelops the area")
+}
+
+/// Does one step in both and compares them. The C++ server loses a flag that was set by hand when
+/// something else goes that gave it too. This gives it back there, and says so.
+fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
+    let before = rust.changes();
+    let mut theirs = State::default();
+    let mut text = String::new();
+    for request in step.to_string().lines() {
+        theirs = server.ask(request);
+        text += &theirs.text;
+    }
+    rust.take(step, &theirs);
+
+    let of_effects = text
+        .split_inclusive("\n\r")
+        .filter(|line| !is_of_others(line));
+    let (read, mana, effects) = rust.listing();
+    assert_eq!(read, of_effects.collect::<String>(), "read");
+    assert_eq!((mana, effects), (theirs.mana, theirs.effects.clone()));
+    let numbers = (theirs.as_numbers(), theirs.skills.clone());
+    assert_eq!(rust.numbers(), numbers);
+
+    let (ours, theirs) = (rust.flags(), theirs.as_flags());
+    if ours == theirs {
+        return false;
+    }
+    let lost = ours.without(theirs);
+    assert_eq!(theirs.with(lost), ours, "more flags there");
+    assert_eq!(
+        lost.without(rust.given()),
+        lost,
+        "something still gives them"
+    );
+    let left = rust.changes();
+    let gone = before.into_iter().filter(|change| !left.contains(change));
+    let gave = gone.map(Change::flags).fold(Flags::default(), Flags::with);
+    assert_eq!(
+        lost.without(gave),
+        Flags::default(),
+        "nothing took them away"
+    );
+    let again = Step::On(lost.affected.0, lost.more.0).to_string();
+    let again = again.lines().map(|request| server.ask(request)).last();
+    assert_eq!(again.unwrap().as_flags(), ours);
+    true
+}
+
+/// The character of the C++ server, and the same one in Rust, whom nothing has changed yet.
+fn begin() -> (Server, Rust) {
+    let mut server = Server::new(program());
+    let own = server.ask("player 0").as_numbers();
+    let throws = server.lines("throws");
+    let throws: Vec<i32> = throws[0].split(' ').map(|n| n.parse().unwrap()).collect();
+    (server, Rust::new(own, [throws[0], throws[4]]))
+}
+
+/// What ends effects before their time looks for spells by number and for single flags: each one
+/// that there is.
+#[test]
+fn each_spell_and_flag_ends_as_there() {
+    let (mut server, mut rust) = begin();
+    both(&mut server, &mut rust, &Step::Player(0));
+    let ends = [Step::Dispel(50), Step::Attack, Step::Fog];
+    let mut ended = 0;
+    for of in 0..490 {
+        let cast = Step::Begin(Cast {
+            of,
+            left: 5,
+            change: Change::default(),
+            mana: 0,
+            bonus: 0,
+            by_the_other: true,
+            form: false,
+        });
+        for end in &ends {
+            both(&mut server, &mut rust, &cast);
+            both(&mut server, &mut rust, end);
+            ended += usize::from(rust.effects().iter().next().is_none());
+            both(&mut server, &mut rust, &Step::EndAll);
+            both(&mut server, &mut rust, &Step::Peace);
+        }
+    }
+    // Dispel magic knows 42, a fight 2 disguises, and a fog 3. A fight ends the spell of
+    // invisibility only of somebody who is invisible.
+    assert_eq!(ended, 42 + 2 + 3);
+    let mut gone = 0;
+    for bit in 0..128 {
+        let flags = 1u128 << bit;
+        let (first, second) = (flags as u64, (flags >> 64) as u64);
+        for end in &ends {
+            both(&mut server, &mut rust, &Step::On(first, second));
+            both(&mut server, &mut rust, end);
+            both(&mut server, &mut rust, &Step::Peace);
+            gone += usize::from(rust.flags() == Flags::default());
+            both(&mut server, &mut rust, &Step::Off(first, second));
+        }
+    }
+    // Eight shields, then hiding, sneaking and invisibility for each of the others, and the end of
+    // a fight ends every rage.
+    assert_eq!(gone, 8 + 3 + 3 + 3);
+}
+
+#[test]
+fn every_step_does_the_same() {
+    let (mut server, beginning) = begin();
+    let histories = |g: &mut Source| {
+        let is_monster = g.bool_with(0.3);
+        let start = match is_monster {
+            true => Step::Monster(Flags {
+                affected: AffectFlags(first_flag(g)),
+                more: MoreAffectFlags(second_flag(g)),
+                immunity: Immunity {
+                    resistant: Immunities(g.int(0..16)),
+                    immune: Immunities(g.int(0..16)),
+                    susceptible: Immunities(g.int(0..16)),
+                },
+            }),
+            false => Step::Player(*g.pick(&RACES)),
+        };
+        let steps = g.int(4..40usize);
+        let steps: Vec<Step> = (0..steps).map(|_| step(g, is_monster)).collect();
+        (start, steps)
+    };
+    reaches(
+        &[
+            "a flag has two givers and one goes",
+            "a flag is held down",
+            "a save brings a flag back",
+            "the race's flag stays away after a save",
+            "a flag by hand is lost there",
+            "one is over",
+            "one was paid for",
+            "nobody pays",
+            "a charm is over",
+            "resisted",
+            "dispelled",
+            "joined",
+            "stunned",
+            "slapped",
+            "kept by a login",
+            "18 and more",
+        ],
+        400,
+        histories,
+        |(start, steps): (Step, Vec<Step>)| {
+            let mut rust = beginning.clone();
+            both(&mut server, &mut rust, &start);
+            for step in steps {
+                let Some(step) = fitting(step, &rust) else {
+                    continue;
+                };
+                let before = rust.clone();
+                let lost = both(&mut server, &mut rust, &step);
+                cover(lost, "a flag by hand is lost there");
+                notes(&before, &step, &rust);
+            }
+        },
+    );
+}
+
+/// Which of the cases that matter this step was.
+fn notes(before: &Rust, step: &Step, after: &Rust) {
+    let count = |of: &Rust| of.effects().iter().count();
+    let (had, has) = (before.flags(), after.flags());
+    let fewer = after.changes().len() < before.changes().len();
+    let went = before.given().without(after.given());
+    let some = |flags: Flags| flags != Flags::default();
+    let read = after.listing().0;
+    let time = matches!(step, Step::Pulses(_));
+
+    let gone = before.changes().into_iter();
+    let gone = gone.filter(|change| !after.changes().contains(change));
+    let gave = gone.map(Change::flags).fold(Flags::default(), Flags::with);
+    let still = gave.without(gave.without(has));
+    cover(
+        fewer && some(still.without(still.without(after.given()))) && gave != went,
+        "a flag has two givers and one goes",
+    );
+    let missing = after.given().without(has);
+    cover(some(missing), "a flag is held down");
+    if matches!(step, Step::Save | Step::Shape) {
+        cover(some(has.without(had)), "a save brings a flag back");
+        cover(some(missing), "the race's flag stays away after a save");
+    }
+    cover(time && count(after) < count(before), "one is over");
+    let paid = before.listing().1 > after.listing().1;
+    cover(time && paid, "one was paid for");
+    let costs = |of: &Rust| {
+        of.listing()
+            .2
+            .iter()
+            .filter(|effect| effect.mana > 0)
+            .count()
+    };
+    cover(time && costs(after) < costs(before), "nobody pays");
+    cover(time && read.contains("more independent"), "a charm is over");
+    if let Step::Dispel(level) = step {
+        cover(*level < 10 && read.is_empty() && some(had), "resisted");
+        cover(!read.is_empty(), "dispelled");
+    }
+    let joined = matches!(step, Step::Join(..)) && count(after) == count(before);
+    cover(joined && count(after) > 0, "joined");
+    if let Step::Stun(_) = step {
+        let slapped = count(after) == count(before);
+        cover(!slapped, "stunned");
+        let paralysis = AffectFlags::PARALYSIS.0 as i64;
+        let hit = before
+            .changes()
+            .iter()
+            .any(|change| change.flags & paralysis != 0);
+        cover(slapped && hit, "slapped");
+    }
+    cover(
+        matches!(step, Step::Login) && count(after) > 0,
+        "kept by a login",
+    );
+    cover(after.numbers().0.strength.points >= 18, "18 and more");
+}

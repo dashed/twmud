@@ -80,7 +80,8 @@ committed; with the patches applied some of them move by a few lines.
   it.** Patches 0062 and 0085 know what the race or the record of a monster,
   the effects and the worn items give. Nothing keeps that `sneak` or `hide`
   (`skills.c:1417, 1448`), the charm of a bought pet (`spec_rooms.c:375`) or
-  `SetFlags` in a program gave a flag.
+  `SetFlags` in a program gave a flag. `game::effects` in Rust does, and lets
+  them keep it.
 - **Some code clears a flag whatever still gives it.** Dispel magic
   (`magic.c:5870-5936`) clears sanctuary, fireshield, haste and five shields,
   so a fire, frost or storm giant loses its own shield until the next login.

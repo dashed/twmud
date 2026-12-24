@@ -51,6 +51,11 @@ path = "src/bin/places-driver.rs"
 test = false
 
 [[bin]]
+name = "effects-driver"
+path = "src/bin/effects-driver.rs"
+test = false
+
+[[bin]]
 name = "stand-in-server"
 path = "src/bin/stand-in-server.rs"
 test = false

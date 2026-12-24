@@ -1,49 +1,78 @@
 //! Monsters and players in the game.
+//!
+//! What a rule protects can change in one place only. Nobody gets a `&mut Character`, and nobody
+//! can put one in the place of another: whoever comes into the game is a [`Newcomer`], and the
+//! [`World`](super::World) alone makes a character of that. Each part has its own module, which
+//! alone can write its fields:
+//!
+//! | Part | Module | What changes it |
+//! |---|---|---|
+//! | [`About`] | here | anybody, with [`World::about_mut`](super::World::about_mut) |
+//! | [`Traits`] | here | nothing yet |
+//! | [`Causes`] | `causes` | effects and flags that come and go |
+//! | [`Energy`] | `energy` | mana and movement that are spent and come back |
+//! | [`Life`] | `life` | fights, and what kills |
+//! | [`Money`] | `money` | whoever pays |
 
 use rules::position::Position;
 
-use super::super::code::{Coded, Sex};
-use super::super::flags::{AffectFlags, MonsterFlags};
+use super::super::code::Coded;
+use super::super::flags::MonsterFlags;
 use super::super::number::MonsterNumber;
-use super::super::template::{Dice, Immunity, Sounds};
+use super::super::template::Sounds;
 use super::super::text::Text;
+use super::{Causes, Energy, Life, Money};
 
 /// Somebody in the game.
 ///
 /// Where they are is not here, nor whom they follow or ride and what they carry: that is between
 /// things, and the [`World`](super::World) has it once. So it will be with who fights whom.
+///
+/// What others see and what counts in play is not here either, for whatever they wear changes it:
+/// see [`World::flags_of`](super::World::flags_of) and [`World::numbers_of`](super::World::numbers_of).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Character {
-    pub(in crate::world) kind: Kind,
+    kind: Kind,
+    pub(super) about: About,
+    traits: Traits,
+    pub(super) causes: Causes,
+    pub(super) energy: Energy,
+    pub(super) life: Life,
+    pub(super) money: Money,
+}
+
+/// All that somebody comes into the game with: a monster that was just made, or a player out of a
+/// save.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Newcomer {
+    pub about: About,
+    pub traits: Traits,
+    pub causes: Causes,
+    pub energy: Energy,
+    pub life: Life,
+    pub money: Money,
+}
+
+/// What anybody may write.
+#[derive(Clone, Debug, PartialEq)]
+pub struct About {
     pub name: Text,
     pub short_description: Text,
     pub long_description: Text,
     pub description: Text,
     pub sounds: Option<Sounds>,
-    pub flags: MonsterFlags,
-    pub affected_by: AffectFlags,
-    pub alignment: i32,
-    pub level: u8,
-    pub race: i16,
-    pub sex: Coded<Sex>,
-    pub weight: i32,
-    pub height: i32,
-    pub abilities: Abilities,
-    pub hit_points: Points<i32>,
-    pub mana: Points<i16>,
-    pub movement: Points<i16>,
-    pub gold: i32,
-    pub experience: i64,
-    pub attacks: i16,
-    pub hit_bonus: i16,
-    pub armor: i16,
-    /// Of the bare hands.
-    pub damage: Dice<i8, i16>,
-    pub position: Coded<Position>,
-    pub default_position: Coded<Position>,
-    pub immunity: Immunity,
-    pub saving_throws: [i16; 5],
     pub conditions: Conditions,
+}
+
+/// What somebody is, whatever happens to them. Nothing changes it yet. What will gets a function of
+/// the [`World`](super::World) for just that.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Traits {
+    pub flags: MonsterFlags,
+    pub alignment: i32,
+    pub race: i16,
+    pub attacks: i16,
+    pub default_position: Coded<Position>,
     /// Drawn for each: `tick`, below 200.
     pub beat: u8,
 }
@@ -55,39 +84,83 @@ pub enum Kind {
     Monster(MonsterNumber),
 }
 
-impl Character {
-    pub fn kind(&self) -> Kind {
-        self.kind
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Abilities {
-    pub strength: i8,
-    pub intelligence: i8,
-    pub wisdom: i8,
-    pub dexterity: i8,
-    pub constitution: i8,
-    pub charisma: i8,
-}
-
-/// Something that is used up and comes back.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Points<N> {
-    pub now: N,
-    pub most: N,
-}
-
-impl<N: Copy> Points<N> {
-    pub fn full(most: N) -> Points<N> {
-        Points { now: most, most }
-    }
-}
-
 /// How drunk, full and quenched somebody is. A monster has -1 everywhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Conditions {
     pub drunk: i8,
     pub full: i8,
     pub thirst: i8,
+}
+
+impl Character {
+    pub(super) fn new(kind: Kind, newcomer: Newcomer) -> Character {
+        let Newcomer {
+            about,
+            traits,
+            causes,
+            energy,
+            life,
+            money,
+        } = newcomer;
+        Character {
+            kind,
+            about,
+            traits,
+            causes,
+            energy,
+            life,
+            money,
+        }
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    pub fn about(&self) -> &About {
+        &self.about
+    }
+
+    pub fn traits(&self) -> &Traits {
+        &self.traits
+    }
+
+    pub fn causes(&self) -> &Causes {
+        &self.causes
+    }
+
+    pub fn energy(&self) -> &Energy {
+        &self.energy
+    }
+
+    pub fn life(&self) -> &Life {
+        &self.life
+    }
+
+    pub fn money(&self) -> &Money {
+        &self.money
+    }
+}
+
+/// Whoever was taken out of the world can come again.
+impl From<Character> for Newcomer {
+    fn from(character: Character) -> Newcomer {
+        let Character {
+            kind: _,
+            about,
+            traits,
+            causes,
+            energy,
+            life,
+            money,
+        } = character;
+        Newcomer {
+            about,
+            traits,
+            causes,
+            energy,
+            life,
+            money,
+        }
+    }
 }

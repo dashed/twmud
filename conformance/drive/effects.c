@@ -41,8 +41,10 @@
  *   drink, eat, taste, sip, trap
  *                        something poisoned, or a trap that sends to sleep, on a stack with other
  *                        numbers on it
- *   races, messages      the tables: the flags of each race from -1 to 127, and what is read when
- *                        an effect of each type ends
+ *   races, messages, throws
+ *                        the tables: the flags of each race from -1 to 127, what is read when an
+ *                        effect of each type ends, and what the character needs for each of the five
+ *                        saving throws (BestSaveThrow)
  *
  * The answer to all but the tables: "text BYTES" if they read something, a line with numbers and
  * flags, and one for each effect of the list, from its head on. Every answer ends with an empty
@@ -83,6 +85,8 @@ void do_drink(struct char_data *ch, char *argument, int cmd);
 void do_eat(struct char_data *ch, char *argument, int cmd);
 void do_taste(struct char_data *ch, char *argument, int cmd);
 void do_sip(struct char_data *ch, char *argument, int cmd);
+int BestSaveThrow(struct char_data *ch, int saveType);
+void assign_spell_pointers(void);
 void TrapSleep(struct char_data *v);
 void SwitchStuff(struct char_data *giver, struct char_data *taker);
 void stop_follower(struct char_data *ch);
@@ -217,6 +221,11 @@ static void set(const char *what, long value)
         char_from_room(other);
         char_to_room(other, value ? ELSEWHERE : HERE);
     }
+    /* how well they know every spell and skill: how hard it is to shake off their charm */
+    else if (!strcmp(what, "learned")) {
+        for (int i = 0; i <= MAX_LEVEL_IND; i++) GET_LEVEL(other, i) = 50;
+        for (int i = 0; i < MAX_SKILLS; i++) other->skills[i].learned = value;
+    }
     /* what random() gives from now on */
     else if (!strcmp(what, "luck")) drawn = value;
     else exit(4);
@@ -307,6 +316,8 @@ static void save_and_read(bool login)
 
     if (write_player(hero, file, 0)) exit(5);
     if (login) {
+        /* what waited for the old one is gone, as after a new start */
+        event_init();
         again = somebody("Hero");
         for (int i = 0; i < MAX_WEAR; i++)
             worn[i] = hero->equipment[i] ? unequip_char(hero, i) : 0;
@@ -316,7 +327,6 @@ static void save_and_read(bool login)
         rewind(file);
         if (read_player(again, file, READ_SECOND & ~READ_OBJECTS)) exit(6);
         array_delete(&character_list, hero);
-        event_init();
         char_from_room(hero);
         again->in_room = NOWHERE;
         char_to_room(again, HERE);
@@ -389,6 +399,8 @@ static void tables(const char *what)
             for (; text && *text; text++) printf("%02x", (unsigned char)*text);
             putchar('\n');
         }
+    else
+        for (int i = 0; i < 5; i++) printf("%d%c", BestSaveThrow(hero, i), i < 4 ? ' ' : '\n');
 }
 
 int main(int argc, char **argv)
@@ -414,6 +426,7 @@ int main(int argc, char **argv)
     count_objects = FALSE;
     open_statlog("/dev/null");
     assign_max_race_attributes();
+    assign_spell_pointers();
 
     while (getline(&request, &size, stdin) > 0) {
         char *what = strtok(request, " \n");
@@ -462,7 +475,8 @@ int main(int argc, char **argv)
         else if (!strcmp(what, "drink") || !strcmp(what, "eat") || !strcmp(what, "taste") ||
                  !strcmp(what, "sip"))
             consume(what);
-        else if (!strcmp(what, "races") || !strcmp(what, "messages")) table = true, tables(what);
+        else if (!strcmp(what, "races") || !strcmp(what, "messages") || !strcmp(what, "throws"))
+            table = true, tables(what);
         else return 7;
         if (!table) state();
         putchar('\n');

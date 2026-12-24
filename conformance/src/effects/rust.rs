@@ -1,0 +1,664 @@
+//! The same character as in `drive/effects.c`, with `game::effects`, and the steps that both take.
+//!
+//! What a spell does when it is cast is not in `game::effects`: how long a stun or a charm lasts,
+//! and what it costs, is taken from the C++ server. Nor is what a login makes of a save, except for
+//! the effects.
+
+use std::fmt;
+
+use game::calendar::UnixTime;
+use game::effects::change::{Change, Flags};
+use game::effects::lasting::{Effect, Joining, Lasts};
+use game::effects::numbers::{Numbers, skill};
+use game::effects::{EffectId, Effects, Kept, race};
+use game::pulse::timers::Due;
+use game::pulse::{Event, Heart, Phase};
+use game::slot::Slot;
+use game::world::code::Coded;
+use game::world::flags::{AffectFlags, MoreAffectFlags};
+use game::world::live::due::{Ended, Now};
+use game::world::live::{
+    Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, ItemId, Newcomer, Place,
+    World,
+};
+use game::world::number::{ItemNumber, RoomNumber};
+use game::world::template;
+
+use super::{Listed, State};
+use crate::places::{Lowest, MONSTER, definitions};
+
+/// One in each of two zones, in the small world of [`definitions`].
+const HERE: RoomNumber = RoomNumber(1);
+const ELSEWHERE: RoomNumber = RoomNumber(1000);
+
+/// Any time: no effect waits for the clock.
+const NOW: UnixTime = UnixTime(1_750_000_000);
+
+/// The other one knows their spells, so that it is luck whether somebody shakes off their charm.
+const LEARNED: &str = "set learned 90";
+
+/// Something that is put on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Worn {
+    /// `ITEM_*` in structs.h.
+    pub kind: i8,
+    /// The first of its values. For armor, how good it is.
+    pub value: i32,
+    /// What it changes, and by how much.
+    pub changes: Vec<(i8, i64)>,
+}
+
+/// An effect as somebody casts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cast {
+    pub of: i16,
+    pub left: i16,
+    pub change: Change,
+    /// What each hour costs the other one. 0 for one that lasts for its hours.
+    pub mana: i32,
+    pub bonus: i32,
+    pub by_the_other: bool,
+    /// One of the forms of a psionicist.
+    pub form: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// Start again, with a player of this race.
+    Player(i16),
+    /// Start again, with a monster whose record has these flags.
+    Monster(Flags),
+    /// Something else gives or takes `AFF_*` and `AFF2_*`: a skill, a program.
+    On(u64, u64),
+    Off(u64, u64),
+    /// Of the other one.
+    Mana(i16),
+    /// The other one goes into another zone, or comes back.
+    Away(bool),
+    /// Whoever can be saved from a spell is, and nobody shakes off a charm; or the other way round.
+    Lucky(bool),
+    Wear(usize, Worn),
+    Take(usize),
+    Begin(Cast),
+    Join(Joining, Cast),
+    Stun(i16),
+    Charm(i16),
+    /// They follow the other one no more.
+    Free,
+    /// The one at this place of the list ends.
+    End(usize),
+    EndAllOf(i16),
+    EndAll,
+    Pulses(u32),
+    /// They begin to fight the other one.
+    Attack,
+    Peace,
+    Fog,
+    /// By a caster of this level.
+    Dispel(u8),
+    /// A save in another shape.
+    Shape,
+    Save,
+    Login,
+}
+
+impl fmt::Display for Cast {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Change { on, by, flags } = self.change;
+        write!(f, "{} {} {by} {on} {flags}", self.of, self.left)?;
+        let (other, form) = (self.by_the_other as u8, self.form as u8);
+        write!(f, " {} {} {other} {form}", self.mana, self.bonus)
+    }
+}
+
+/// As the driver reads it. Some take more than one request.
+impl fmt::Display for Step {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Step::Player(race) => write!(f, "player {race}\n{LEARNED}"),
+            Step::Monster(Flags {
+                affected,
+                more,
+                immunity,
+            }) => write!(
+                f,
+                "monster {} {} {} {} {}\n{LEARNED}",
+                affected.0 as i64,
+                more.0 as i64,
+                immunity.resistant.0,
+                immunity.immune.0,
+                immunity.susceptible.0
+            ),
+            Step::On(first, second) => {
+                write!(f, "set on {}\nset on2 {}", *first as i64, *second as i64)
+            }
+            Step::Off(first, second) => {
+                write!(f, "set off {}\nset off2 {}", *first as i64, *second as i64)
+            }
+            Step::Mana(mana) => write!(f, "set mana {mana}"),
+            Step::Away(away) => write!(f, "set zone 1\nset far {}", *away as u8),
+            Step::Lucky(lucky) => write!(f, "set luck {}", if *lucky { 99 } else { 0 }),
+            Step::Wear(place, worn) => {
+                write!(f, "wear {place} {} {} 1", worn.kind, worn.value)?;
+                worn.changes
+                    .iter()
+                    .try_for_each(|(on, by)| write!(f, " {on} {by}"))
+            }
+            Step::Take(place) => write!(f, "take {place}"),
+            Step::Begin(cast) => write!(f, "effect {cast}"),
+            Step::Join(joining, cast) => {
+                let (time, strength) = (joining.half_the_time, joining.half_the_strength);
+                write!(f, "join {} {} {cast}", time as u8, strength as u8)
+            }
+            Step::Stun(of) => write!(f, "stun {of}"),
+            Step::Charm(of) => write!(f, "charm {of}"),
+            Step::Free => write!(f, "free"),
+            Step::End(place) => write!(f, "end {place}"),
+            Step::EndAllOf(of) => write!(f, "end_type {of}"),
+            Step::EndAll => write!(f, "end_all"),
+            Step::Pulses(count) => write!(f, "pulses {count}"),
+            Step::Attack => write!(f, "attack"),
+            Step::Peace => write!(f, "peace"),
+            Step::Fog => write!(f, "fog"),
+            Step::Dispel(level) => write!(f, "dispel {level}"),
+            Step::Shape => write!(f, "shape"),
+            Step::Save => write!(f, "save"),
+            Step::Login => write!(f, "login"),
+        }
+    }
+}
+
+/// The character in a world of its own, with what `game::effects` does not know.
+#[derive(Clone, Debug)]
+pub struct Rust {
+    world: World,
+    who: CharacterId,
+    /// The loop of the game, which stands before the timers of a pulse. A timer has to say of whom an
+    /// effect is, for somebody who logs in is a new character.
+    heart: Heart<(CharacterId, EffectId)>,
+    /// The other one.
+    other: CharacterId,
+    is_monster: bool,
+    lucky: bool,
+    fights: bool,
+    /// What the C++ server makes of the best throw against paralysis and against spells.
+    throws: [i32; 2],
+    text: String,
+}
+
+/// Who is not in the game, with what is in their save.
+#[derive(Clone, Debug)]
+pub struct Left {
+    who: Newcomer,
+    worn: [Option<ItemId>; 19],
+    own: Numbers,
+    own_flags: Flags,
+    pub effects: Vec<Kept>,
+}
+
+impl Rust {
+    /// The `numbers` are those of a character without anything, as the C++ server begins with, and
+    /// `throws` those that its table has for them.
+    pub fn new(numbers: Numbers, throws: [i32; 2]) -> Rust {
+        let mut world = World::new(definitions().clone());
+        let mut body = |own| {
+            let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
+            let (body, _) = world.remove_character(body).expect("they have just come");
+            world.enter_player(Newcomer {
+                causes: Causes::new(own, Flags::default(), Effects::default()),
+                energy: Energy::new(200, 100),
+                ..body.into()
+            })
+        };
+        let (who, other) = (body(numbers), body(numbers));
+        let mut new = Rust {
+            world,
+            who,
+            heart: Heart::start(NOW),
+            other,
+            is_monster: false,
+            lucky: false,
+            fights: false,
+            throws,
+            text: String::new(),
+        };
+        new.goes_to(who, HERE);
+        new.goes_to(other, HERE);
+        new.until_timers();
+        new
+    }
+
+    /// They are somebody else now, who has these flags and nothing else.
+    fn begin_as(&mut self, own_flags: Flags, is_monster: bool) {
+        assert_eq!(self.effects().iter().count(), 0);
+        self.is_monster = is_monster;
+        let mut left = self.leave();
+        left.own_flags = own_flags;
+        self.enter(left, 0);
+    }
+
+    /// They leave the game, and this is saved.
+    pub fn leave(&mut self) -> Left {
+        let worn = Slot::ALL.map(|slot| self.world.worn(self.who, slot));
+        let (who, _) = self
+            .world
+            .remove_character(self.who)
+            .expect("they are there");
+        let causes = who.causes();
+        Left {
+            worn,
+            own: *causes.own(),
+            own_flags: causes.own_flags(),
+            effects: causes.effects().kept().collect(),
+            who: who.into(),
+        }
+    }
+
+    /// The same one as a new character, after so many seconds: a login, or the 1 of the menu.
+    pub fn enter(&mut self, left: Left, away: i64) {
+        let mut effects = Effects::of_save(left.effects);
+        effects.was_away(away);
+        self.who = self.world.enter_player(Newcomer {
+            causes: Causes::new(left.own, left.own_flags, effects),
+            ..left.who
+        });
+        for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
+            if let Some(item) = item {
+                let place = Place::Worn(self.who, slot);
+                self.world.put(item, place).expect("it is free");
+            }
+        }
+        self.goes_to(self.who, HERE);
+        // From the oldest on, as they came.
+        let ids: Vec<_> = self.effects().iter().map(|(id, _)| id).collect();
+        ids.into_iter().rev().for_each(|id| self.wait(id));
+    }
+
+    pub fn who(&self) -> CharacterId {
+        self.who
+    }
+
+    /// A timer goes off that nobody has taken back. False if there is no such effect any more.
+    pub fn late(&mut self, who: CharacterId, id: EffectId) -> bool {
+        self.world.effect_is_due(who, id, |_, _| true).is_some()
+    }
+
+    fn goes_to(&mut self, who: CharacterId, room: RoomNumber) {
+        let room = self.world.find_room(room).expect("one of the two rooms");
+        self.world.enter(who, room).expect("both are there");
+    }
+
+    /// Whether the other one is in the zone of this one.
+    fn is_near(&self) -> bool {
+        self.world.room_of(self.who) == self.world.room_of(self.other)
+    }
+
+    pub fn effects_mut(&mut self) -> EffectsMut<'_> {
+        self.world.effects_mut(self.who).expect("they are there")
+    }
+
+    /// Everything that changes something now.
+    pub fn changes(&self) -> Vec<Change> {
+        let worn = self.world.worn_changes(self.who);
+        self.effects().changes().chain(worn).collect()
+    }
+
+    pub fn flags(&self) -> Flags {
+        self.world.flags_of(self.who).expect("they are there")
+    }
+
+    pub fn effects(&self) -> &Effects {
+        self.character().causes().effects()
+    }
+
+    fn character(&self) -> &Character {
+        self.world.character(self.who).expect("they are there")
+    }
+
+    pub fn is_worn(&self, place: usize) -> bool {
+        self.world.worn(self.who, slot(place)).is_some()
+    }
+
+    /// The flags that something gives which goes away at some time, or that are their own.
+    pub fn given(&self) -> Flags {
+        let flags = self.changes().into_iter().map(Change::flags);
+        flags.fold(self.character().causes().own_flags(), Flags::with)
+    }
+
+    fn says(&mut self, line: &str) {
+        self.text.push_str(line);
+        self.text.push_str("\n\r");
+    }
+
+    fn begin(&mut self, effect: Effect) {
+        let id = self.effects_mut().begin(effect);
+        self.wait(id);
+    }
+
+    fn effect(&self, cast: Cast) -> Effect {
+        Effect {
+            of: cast.of,
+            left: cast.left,
+            change: cast.change,
+            lasts: match (cast.mana, cast.form) {
+                (0, _) => Lasts::Hours,
+                (cost, form) => Lasts::Mana { cost, form },
+            },
+            bonus: cast.bonus,
+            caster: cast.by_the_other.then_some(self.other),
+        }
+    }
+
+    fn wait(&mut self, id: EffectId) {
+        let effect = self.effects().get(id).expect("it has just begun");
+        let pulses = effect.due().pulses();
+        self.heart.in_pulses(pulses, (self.who, id));
+    }
+
+    /// Ends those, and each only once.
+    fn end(&mut self, ends: impl Fn(EffectId, &Effect) -> bool) {
+        let ids = self.effects().iter();
+        let ids = ids.filter(|(id, effect)| ends(*id, effect));
+        let ids: Vec<_> = ids.map(|(id, _)| id).collect();
+        let mut effects = self.effects_mut();
+        for id in ids {
+            assert!(effects.end(id));
+            assert!(!effects.end(id), "it cannot end twice");
+        }
+    }
+
+    /// Whether a saving throw against this kind of thing succeeds, with these changes:
+    /// `ImpSaveSpell`.
+    fn saves(&self, which: usize, bonus: i32, changes: Vec<Change>) -> bool {
+        let own = self.character().causes().own();
+        let seen = own.changed(changes).saving_throws[[0, 4][which]];
+        self.lucky && (i32::from(seen) - bonus + self.throws[which]).max(1) < 20
+    }
+
+    fn goes_off(&mut self, who: CharacterId, id: EffectId) {
+        let this = self.clone();
+        let now = self
+            .world
+            .effect_is_due(who, id, |_, effect| match effect.lasts {
+                Lasts::Rounds => this.saves(0, effect.bonus, this.changes()),
+                // `NewSkillSave` does the opposite of what luck does to a saving throw.
+                Lasts::Hours | Lasts::Mana { .. } => !this.lucky,
+            });
+        match now.expect("the loop asks whether it is there") {
+            Now::GoesOn(due) => {
+                self.heart.in_pulses(due.pulses(), (who, id));
+            }
+            Now::Ended(Ended { effect, text, .. }) => {
+                if let Some(text) = text {
+                    self.says(&text);
+                }
+                if effect.lasts == Lasts::Rounds && self.fights {
+                    self.fight();
+                }
+            }
+        }
+    }
+
+    /// They begin to fight the other one, or fight on.
+    fn fight(&mut self) {
+        for text in self.effects_mut().show_themselves() {
+            self.says(text);
+        }
+        if !self.fights {
+            self.fights = true;
+            self.effects_mut().wake_up();
+        }
+    }
+
+    fn pulse(&mut self) {
+        loop {
+            let world = &self.world;
+            let is_there = |(who, id): &(CharacterId, EffectId)| {
+                world
+                    .character(*who)
+                    .is_some_and(|one| one.causes().effects().get(*id).is_some())
+            };
+            match self.heart.advance(is_there) {
+                Some(Event::Timer {
+                    what: (who, id), ..
+                }) => self.goes_off(who, id),
+                Some(Event::Phase(_)) => {}
+                None => break,
+            }
+        }
+        self.until_timers();
+    }
+
+    /// A pulse begins, up to what comes just before the timers.
+    fn until_timers(&mut self) {
+        self.heart.begin(NOW);
+        while self.heart.advance(|_| true) != Some(Event::Phase(Phase::MonstersRecover)) {}
+    }
+
+    /// Does it. `theirs` is what the C++ server has afterwards: only how long a new stun or charm
+    /// lasts, and what it costs, is taken from there.
+    pub fn take(&mut self, step: &Step, theirs: &State) {
+        self.text.clear();
+        match step {
+            Step::Player(race) => self.begin_as(race::flags(*race), false),
+            Step::Monster(own) => self.begin_as(*own, true),
+            Step::On(first, second) => {
+                let flags = Flags::affected(AffectFlags(*first))
+                    .with(Flags::more(MoreAffectFlags(*second)));
+                self.effects_mut().set(flags);
+            }
+            Step::Off(first, second) => {
+                let flags = Flags::affected(AffectFlags(*first))
+                    .with(Flags::more(MoreAffectFlags(*second)));
+                self.effects_mut().clear(flags);
+            }
+            Step::Mana(mana) => {
+                let cost = self.mana_of_the_other() - *mana;
+                self.world.pay_mana(self.other, cost.into());
+            }
+            Step::Away(away) => self.goes_to(self.other, if *away { ELSEWHERE } else { HERE }),
+            Step::Lucky(lucky) => self.lucky = *lucky,
+            Step::Wear(place, new) => {
+                let mut item = Item::new(ItemNumber(0));
+                item.kind = Coded::from_number(new.kind);
+                item.values[0] = new.value;
+                for (effect, (on, by)) in item.effects.iter_mut().zip(&new.changes) {
+                    *effect = template::Effect {
+                        on: i16::from(*on),
+                        by: *by,
+                    };
+                }
+                let item = self.world.enter_item(item, Counting::Changes);
+                let place = Place::Worn(self.who, slot(*place));
+                self.world.put(item, place).expect("nothing is worn there");
+            }
+            Step::Take(place) => {
+                let item = self.world.worn(self.who, slot(*place));
+                let item = item.expect("something is worn there");
+                self.world.remove_item(item, Counting::Changes);
+            }
+            Step::Begin(cast) => self.begin(self.effect(*cast)),
+            Step::Join(joining, cast) => {
+                let effect = self.effect(*cast);
+                let id = self.effects_mut().join(effect, *joining);
+                self.wait(id);
+            }
+            Step::Stun(of) => {
+                if self.flags().affected.has(AffectFlags::PARALYSIS) {
+                    self.effects_mut().slap();
+                } else {
+                    self.begin(Effect {
+                        of: *of,
+                        left: theirs.effects[0].hours,
+                        change: Change {
+                            flags: AffectFlags::PARALYSIS.0 as i64,
+                            ..Change::default()
+                        },
+                        lasts: Lasts::Rounds,
+                        bonus: 4,
+                        caster: Some(self.other),
+                    });
+                }
+            }
+            Step::Charm(of) => {
+                if self.world.leader(self.who).is_none() {
+                    self.world
+                        .follow(self.who, self.other)
+                        .expect("both are there");
+                }
+                let new = &theirs.effects[0];
+                self.begin(Effect {
+                    of: *of,
+                    left: new.hours,
+                    change: Change {
+                        flags: AffectFlags::CHARM.0 as i64,
+                        ..Change::default()
+                    },
+                    lasts: Lasts::Mana {
+                        cost: new.mana,
+                        form: false,
+                    },
+                    bonus: 0,
+                    caster: Some(self.other),
+                });
+            }
+            Step::Free => {
+                self.world.stop_following(self.who);
+            }
+            Step::End(place) => {
+                let (id, _) = self.effects().iter().nth(*place).expect("so many");
+                self.end(|other, _| other == id);
+            }
+            Step::EndAllOf(of) => {
+                let mut ours = self.effects().clone();
+                ours.end_all_of(*of);
+                self.end(|_, effect| effect.of == *of);
+                assert_eq!(&ours, self.effects());
+            }
+            Step::EndAll => {
+                self.end(|_, _| true);
+                self.effects_mut().end_all();
+            }
+            Step::Pulses(count) => (0..*count).for_each(|_| self.pulse()),
+            Step::Attack => {
+                self.fight();
+                if self.flags().affected.has(AffectFlags::INVISIBLE) {
+                    self.effects_mut().appear();
+                }
+            }
+            Step::Peace => {
+                self.fights = false;
+                if self.effects_mut().calm_down() {
+                    self.says("You come to your senses.");
+                }
+            }
+            // It fills the room of the one who casts it.
+            Step::Fog if !self.is_near() => {}
+            Step::Fog => {
+                if self.effects_mut().reveal() {
+                    self.says("You are revealed!");
+                }
+            }
+            Step::Dispel(level) => {
+                // Their level is 10, and `dispellSpellMod` is -2. What has ended on the way counts no
+                // more for the next throw.
+                let before = self.clone();
+                let worn = self.world.worn_changes(self.who);
+                let dispelled = self.effects_mut().dispel(|effects| {
+                    let now = effects.changes().chain(worn.iter().copied());
+                    *level < 10 && before.saves(1, -2, now.collect())
+                });
+                for text in &dispelled.texts {
+                    self.says(text);
+                }
+                if dispelled.provokes && self.is_monster && !self.fights {
+                    self.fight();
+                }
+            }
+            Step::Shape | Step::Save => {
+                self.effects_mut().saved();
+            }
+            Step::Login => {
+                let mut left = self.leave();
+                // What `reset_char` sets, for a dexterity of 10.
+                left.own = Numbers {
+                    armor: 200,
+                    hit_bonus: 0,
+                    damage_bonus: 0,
+                    saving_throws: [0; 5],
+                    dice: 1,
+                    sides: 2,
+                    ..left.own
+                };
+                self.enter(left, 0);
+                self.fights = false;
+            }
+        }
+    }
+
+    /// The same as [`State`] has of the C++ server, but for the numbers and flags, which are
+    /// [`Rust::numbers`] and [`Rust::flags`].
+    pub fn listing(&self) -> (&str, i64, Vec<Listed>) {
+        let effects = self.effects().iter().map(|(id, e)| self.listed(id, e));
+        let mana = self.mana_of_the_other();
+        (&self.text, mana.into(), effects.collect())
+    }
+
+    fn mana_of_the_other(&self) -> i16 {
+        let other = self.world.character(self.other).expect("they stay");
+        other.energy().mana()
+    }
+
+    /// What is seen, and of each skill what is not 0.
+    pub fn numbers(&self) -> (Numbers, Vec<(usize, u8)>) {
+        let changes = self.changes();
+        let skills = (0..490)
+            .map(|number| (number, skill(number, 0, changes.iter().copied())))
+            .filter(|(_, learned)| *learned != 0);
+        let skills = skills.collect();
+        (
+            self.world.numbers_of(self.who).expect("they are there"),
+            skills,
+        )
+    }
+
+    fn listed(&self, id: EffectId, effect: &Effect) -> Listed {
+        let mut timers = self.heart.timers().waiting();
+        let timer = timers.find(|(_, what)| **what == (self.who, id));
+        let Some((Due::Pulse(due), _)) = timer else {
+            panic!("each has a timer")
+        };
+        let (mana, form) = match effect.lasts {
+            Lasts::Mana { cost, form } => (cost, form),
+            Lasts::Hours | Lasts::Rounds => (0, false),
+        };
+        Listed {
+            of: effect.of,
+            hours: effect.left,
+            by: effect.change.by,
+            on: effect.change.on,
+            flags: effect.change.flags,
+            mana,
+            bonus: effect.bonus,
+            caster: effect.caster.is_some(),
+            until_ended: form,
+            due: (due.0 - self.heart.tick().0) as u32,
+        }
+    }
+}
+
+fn slot(place: usize) -> Slot {
+    Slot::from_number(place).expect("a place on the body")
+}
+
+/// An effect of five hours, which nobody pays for.
+pub fn lasting(of: i16, change: Change) -> Effect {
+    Effect {
+        of,
+        left: 5,
+        change,
+        lasts: Lasts::Hours,
+        bonus: 0,
+        caster: None,
+    }
+}

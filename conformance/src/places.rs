@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
+use game::effects::change::Flags;
 use game::random::Random;
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, RoomFlags};
@@ -367,17 +368,20 @@ pub enum Refused {
     Mount(CannotMount),
 }
 
-const MONSTER: MonsterNumber = MonsterNumber(1);
+pub(crate) const MONSTER: MonsterNumber = MonsterNumber(1);
 
-/// Rooms enough for a test, and one kind of monster and of item.
-fn definitions() -> &'static Definitions {
+/// Rooms enough for a test and one in another zone, and one kind of monster and of item.
+pub(crate) fn definitions() -> &'static Definitions {
     static DEFINITIONS: OnceLock<Definitions> = OnceLock::new();
     DEFINITIONS.get_or_init(|| {
         let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
-        let rooms: String = (1..=8).map(room).collect();
+        let rooms: String = (1..=8).chain([1000]).map(room).collect();
         let mut files = Files::default();
         for (name, text) in [
-            ("tinyworld.zon", "#1\nTown~\n999 30 2\nS\n$~\n"),
+            (
+                "tinyworld.zon",
+                "#1\nTown~\n999 30 2\nS\n#2\nWood~\n1999 30 2\nS\n$~\n",
+            ),
             ("tinyworld.wld", &format!("{rooms}$~\n")),
             (
                 "tinyworld.mob",
@@ -402,7 +406,7 @@ fn definitions() -> &'static Definitions {
 }
 
 /// Always the lowest number.
-struct Lowest;
+pub(crate) struct Lowest;
 
 impl Random for Lowest {
     fn number(&mut self, from: i32, _: i32) -> i32 {
@@ -418,8 +422,11 @@ impl Random for Lowest {
     }
 }
 
-fn flags_of(world: &mut World, who: CharacterId) -> &mut AffectFlags {
-    &mut world.character_mut(who).expect("somebody").affected_by
+/// They have just these flags, whatever gives them others.
+fn set_flags(world: &mut World, who: CharacterId, flags: AffectFlags) {
+    let mut effects = world.effects_mut(who).expect("somebody");
+    effects.clear(Flags::affected(AffectFlags(u64::MAX)));
+    effects.set(Flags::affected(flags));
 }
 
 impl Ours {
@@ -471,9 +478,9 @@ impl Ours {
                 if !monster {
                     // Nothing makes a player yet.
                     let (body, _) = self.world.remove_character(new).unwrap();
-                    new = self.world.enter_player(body);
+                    new = self.world.enter_player(body.into());
                 }
-                *flags_of(&mut self.world, new) = AffectFlags::default();
+                set_flags(&mut self.world, new, AffectFlags::default());
                 if let Some(room) = room {
                     self.world.enter(new, self.rooms[room].0).unwrap();
                 }
@@ -490,7 +497,8 @@ impl Ours {
                 self.came.1 += 1;
             }
             Step::Flags(one, flags) => {
-                *flags_of(&mut self.world, who(one)) = AffectFlags(flags.cast_unsigned());
+                let flags = AffectFlags(flags.cast_unsigned());
+                set_flags(&mut self.world, who(one), flags);
             }
             Step::Go(one, room) => {
                 let one = who(one);
@@ -609,7 +617,7 @@ impl Ours {
             let worn = Slot::ALL
                 .into_iter()
                 .filter_map(|slot| Some((slot.number(), what(world.worn(id, slot)?))));
-            let flags = world.character(id).unwrap().affected_by;
+            let flags = world.flags_of(id).unwrap().affected;
             let seen = CharacterSeen {
                 room: world.room_of(id).map(room),
                 carried: items(live::Place::Carried(id)),

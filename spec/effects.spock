@@ -1,0 +1,399 @@
+// How long the effects of a character last, and how often each counts: once, from when it begins
+// until it ends, over saves, deaths and logins.
+//
+// Source: `Effects` in game/src/effects/mod.rs; and in the C++ server `affect_to_char`,
+// `affect_remove` and `affect_event` in handler.c, and `write_player`, `putaffects` and
+// `getaffects` in db.player.c.
+//
+// Writers of each field:
+//   effects, costly, ending   begin, end, hour and the steps from game to game
+//   used      begin and the steps from game to game
+//   added, twice   each step, as the C++ server does
+//   gone, gone_before   end, hour and the steps from game to game: whoever got an id may keep it
+//             for ever
+//
+// Left out: the flags that an effect gives (spec/flags.spock), when an hour begins
+// (spec/timers.spock), what of a save is on the disk (spec/save.spock), which death counts
+// (spec/death.spock), and effects of more than two hours, which Kani counts down for any number
+// (game/src/effects/proofs.rs).
+
+// The ids that the effects of one character can get. A proof leaves it open how many there are.
+type Effect;
+
+// What the servers are built with. The comment gives the right value.
+const COUNTS_ONCE: Bool; // true: an effect of a save is added once at a login (patch 0059)
+const SAVES_COSTLY: Bool; // false: a save has the effects that somebody pays mana for
+const DEATH_ENDS: Bool; // true: the save of a death has no effect (patch 0070)
+const KNOWS_WHO: Bool; // true: a timer is for this character, and not for one of an earlier login
+
+// What the last step was.
+type Did =
+    | Nothing
+    | Began
+    | Ended
+    | Passed
+    | Quit
+    | Died
+    | Came
+    | CameLate
+    | WasLate;
+
+struct State {
+    in_game: Bool,
+    // The ids that were given out since the login, which makes a new character.
+    used: Set<Effect>,
+    // Those that the character is under or, outside the game, those of the save.
+    effects: Set<Effect>,
+    // Somebody pays mana for these each hour. They last until they do not.
+    costly: Set<Effect>,
+    // The last hour of these has begun. Those that cost mana have none.
+    ending: Set<Effect>,
+    // Those that have added what they change to the numbers, and those that did so twice.
+    added: Set<Effect>,
+    twice: Set<Effect>,
+    // Those that have ended, of this character and of the earlier ones.
+    gone: Set<Effect>,
+    gone_before: Set<Effect>,
+    #did: Did,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            in_game: true,
+            used: {},
+            effects: {},
+            costly: {},
+            ending: {},
+            added: {},
+            twice: {},
+            gone: {},
+            gone_before: {},
+            #did: Nothing,
+        }
+    }
+
+    action begin(self, e: Effect, costs: Bool, is_short: Bool) -> State {
+        require self.in_game && !(e in self.used) && !(costs && is_short);
+        Self {
+            ..self,
+            used: self.used | {e},
+            effects: self.effects | {e},
+            costly: if costs { self.costly | {e} } else { self.costly },
+            ending: if is_short { self.ending | {e} } else { self.ending },
+            added: self.added | {e},
+            #did: Began,
+        }
+    }
+
+    // All that is known of them goes with them.
+    fn without(self, over: Set<Effect>, did: Did) -> State {
+        Self {
+            ..self,
+            effects: self.effects - over,
+            costly: self.costly - over,
+            ending: self.ending - over,
+            added: self.added - over,
+            gone: self.gone | over,
+            #did: did,
+        }
+    }
+
+    action end(self, e: Effect) -> State {
+        require self.in_game && e in self.effects;
+        self.without({e}, Ended)
+    }
+
+    // An hour of the game passes for all effects. Whoever pays mana has it, or not. Those that cost
+    // mana do not count down.
+    action hour(self, pays: Bool) -> State {
+        require self.in_game;
+        let over = (self.ending - self.costly) | (if pays { {} } else { self.costly });
+        let left = self.without(over, Passed);
+        Self {
+            ..left,
+            ending: left.effects - left.costly,
+        }
+    }
+
+    // A timer goes off for an effect that has ended, of this character or of an earlier one.
+    action late(self, e: Effect, of_before: Bool) -> State {
+        require e in (if of_before { self.gone_before } else { self.gone });
+        if self.in_game && e in self.effects && (!of_before || !KNOWS_WHO) {
+            self.without({e}, WasLate)
+        } else {
+            Self {
+                ..self,
+                #did: WasLate,
+            }
+        }
+    }
+
+    // ---- From game to game ----
+
+    fn outside(self, save: Set<Effect>, did: Did) -> State {
+        Self {
+            ..self,
+            in_game: false,
+            effects: save,
+            costly: self.costly & save,
+            ending: self.ending & save,
+            added: {},
+            twice: {},
+            gone: self.gone | self.effects,
+            #did: did,
+        }
+    }
+
+    fn kept(self) -> Set<Effect> {
+        if SAVES_COSTLY { self.effects } else { self.effects - self.costly }
+    }
+
+    fn inside(self, those: Set<Effect>, did: Did) -> State {
+        Self {
+            in_game: true,
+            // Their ids can be any that others had before the login: here they are the same.
+            used: those,
+            effects: those,
+            costly: self.costly & those,
+            ending: self.ending & those,
+            added: those,
+            twice: if COUNTS_ONCE { {} } else { those },
+            gone: {},
+            gone_before: self.gone_before | self.gone,
+            #did: did,
+        }
+    }
+
+    // An effect whose last hour had begun is over.
+    fn back(self) -> State {
+        self.inside(self.effects - self.ending, Came)
+    }
+
+    action quit(self) -> State {
+        require self.in_game;
+        self.outside(self.kept(), Quit)
+    }
+
+    action die(self) -> State {
+        require self.in_game;
+        self.outside(if DEATH_ENDS { {} } else { self.kept() }, Died)
+    }
+
+    // A login, or the 1 of the menu. After 24 hours the effects are over.
+    action enter(self, is_late: Bool) -> State {
+        require !self.in_game;
+        if is_late { self.inside({}, CameLate) } else { self.back() }
+    }
+
+    // Out and in at once.
+    action login(self) -> State {
+        require self.in_game;
+        self.outside(self.kept(), Quit).back()
+    }
+
+    // ---- All that can happen ----
+
+    action in_game_only(self) -> State {
+        any {
+            any e: Effect,
+            costs in {false, true},
+            is_short in {false, true} {
+                self.begin(e, costs, is_short)
+            },
+            any e: Effect {
+                self.end(e)
+            },
+            any pays in {false, true} {
+                self.hour(pays)
+            },
+            self.login(),
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.in_game_only(),
+            any e: Effect,
+            of_before in {false, true} {
+                self.late(e, of_before)
+            },
+            self.quit(),
+            self.die(),
+            any is_late in {false, true} {
+                self.enter(is_late)
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn each_effect_counts_once(self) -> Bool {
+        self.twice == {} && self.added == (if self.in_game { self.effects } else { {} })
+    }
+
+    fn a_save_has_nothing_costly(self) -> Bool {
+        !self.in_game ==> self.costly == {}
+    }
+
+    // What a timer or anybody else has kept finds nothing.
+    fn what_is_gone_is_not_there(self) -> Bool {
+        self.in_game ==> self.gone & self.effects == {}
+    }
+
+    // Whoever ends something twice changes nothing, nor does a timer that comes too late.
+    fn what_has_ended_does_nothing(self, next: State) -> Bool {
+        next.#did == WasLate ==> next.effects == self.effects && next.added == self.added
+    }
+
+    // What does not cost mana ends at the second hour at the latest, and at the first if its last
+    // one had begun.
+    fn an_hour_counts(self, next: State) -> Bool {
+        next.#did == Passed
+        ==> (next.effects & self.ending <= self.costly && next.effects <= next.ending | next.costly)
+    }
+
+    fn no_effect_outlives_a_death(self, next: State) -> Bool {
+        next.#did == Died || next.#did == CameLate ==> next.effects == {}
+    }
+
+    // ---- Why it holds ----
+
+    fn only_what_is_there_lasts(self) -> Bool {
+        self.costly <= self.effects && self.ending <= self.effects
+    }
+
+    // An id is not given out twice.
+    fn ids_are_given_out(self) -> Bool {
+        self.in_game ==> self.effects <= self.used && self.gone <= self.used
+    }
+}
+
+model small {
+    type Effect = {e0, e1, e2};
+    const COUNTS_ONCE = true;
+    const SAVES_COSTLY = false;
+    const DEATH_ENDS = true;
+    const KNOWS_WHO = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::each_effect_counts_once,
+        State::a_save_has_nothing_costly,
+        State::what_is_gone_is_not_there,
+    ];
+    step_properties = [
+        State::what_has_ended_does_nothing,
+        State::an_hour_counts,
+        State::no_effect_outlives_a_death,
+    ];
+    deadlock = false;
+}
+
+// The same for any number of effects: `spock check` proves it, as the type has no value.
+model any_number {
+    const COUNTS_ONCE = true;
+    const SAVES_COSTLY = false;
+    const DEATH_ENDS = true;
+    const KNOWS_WHO = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::each_effect_counts_once,
+        State::a_save_has_nothing_costly,
+        State::what_is_gone_is_not_there,
+    ];
+    inductive = [
+        State::each_effect_counts_once,
+        State::a_save_has_nothing_costly,
+        State::what_is_gone_is_not_there,
+        State::only_what_is_there_lasts,
+        State::ids_are_given_out,
+    ];
+    step_properties = [
+        State::what_has_ended_does_nothing,
+        State::an_hour_counts,
+        State::no_effect_outlives_a_death,
+    ];
+    deadlock = false;
+}
+
+// What the program with the functions of the C++ server does. The real one is in the tests of the
+// whole server, which let players quit, die and come back after 24 hours.
+model within_a_game {
+    ..small;
+    next = State::in_game_only;
+}
+
+// ---- The real servers, driven by spock -----------------------------------------------------------
+//
+//   EFFECTS=PROGRAM spock test spec/effects.spock --entry-bin effects-driver=PROGRAM
+//
+// conformance/tests/suite/effects/specs.rs runs these. What has counted is read from a number to
+// which each effect adds a digit of its own.
+
+test lives_rust {
+    model = small;
+    mode = drive;
+    runtime = exec;
+    entry = "effects-driver";
+    args = ["--lives", "--rust"];
+    seeds = 150;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test lives_cpp {
+    ..lives_rust;
+    model = within_a_game;
+    args = ["--lives", "--cpp"];
+}
+
+test lives_counts_twice {
+    ..lives_rust;
+    args = ["--lives", "--counts-twice"];
+    expect = diverges;
+}
+
+test lives_asks_whoever_is_there {
+    ..lives_rust;
+    args = ["--lives", "--asks-whoever-is-there"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----------------------------------------------------------------------
+
+// The server before patch 0059.
+model bug_a_login_counts_twice {
+    ..small;
+    const COUNTS_ONCE = false;
+    invariants = [State::each_effect_counts_once];
+    step_properties = [];
+    expect = invariant(State::each_effect_counts_once);
+}
+
+model bug_a_costly_one_is_saved {
+    ..small;
+    const SAVES_COSTLY = true;
+    invariants = [State::a_save_has_nothing_costly];
+    step_properties = [];
+    expect = invariant(State::a_save_has_nothing_costly);
+}
+
+// The server before patch 0070.
+model bug_an_effect_outlives_a_death {
+    ..small;
+    const DEATH_ENDS = false;
+    invariants = [];
+    step_properties = [State::no_effect_outlives_a_death];
+    expect = step_property(State::no_effect_outlives_a_death);
+}
+
+// The ids are given out anew after a login. So a timer must know for which login it is.
+model bug_a_timer_of_before_the_login {
+    ..small;
+    const KNOWS_WHO = false;
+    invariants = [];
+    step_properties = [State::what_has_ended_does_nothing];
+    expect = step_property(State::what_has_ended_does_nothing);
+}

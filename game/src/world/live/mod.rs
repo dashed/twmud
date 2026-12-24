@@ -9,16 +9,25 @@ use super::template::{Numbered, Target, Zone};
 use crate::random::Random;
 
 mod arena;
+mod causes;
 mod character;
+pub mod due;
+mod energy;
 mod item;
+pub mod life;
+pub mod money;
 mod places;
 
 use places::Places;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Birth, Full, Id};
-pub use character::{Abilities, Character, Conditions, Kind, Points};
+pub use causes::{Causes, EffectsMut};
+pub use character::{About, Character, Conditions, Kind, Newcomer, Traits};
+pub use energy::Energy;
 pub use item::Item;
+pub use life::Life;
+pub use money::Money;
 pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place};
 
 pub type RoomId = Id<Room>;
@@ -229,8 +238,9 @@ impl World {
         self.characters.get(id)
     }
 
-    pub fn character_mut(&mut self, id: CharacterId) -> Option<&mut Character> {
-        self.characters.get_mut(id)
+    /// What anybody may write. For everything else see the table in [`character`].
+    pub fn about_mut(&mut self, id: CharacterId) -> Option<&mut About> {
+        Some(&mut self.characters.get_mut(id)?.about)
     }
 
     /// From the newest to the oldest, as the server goes through them.
@@ -258,12 +268,12 @@ impl World {
             .get_or_insert_with(|| Rolled::new(template, random));
         let monster = making::monster(template, rolled, random);
         count.in_game += 1;
+        let monster = Character::new(Kind::Monster(template.number), monster);
         Ok(enter(&mut self.characters, monster))
     }
 
-    pub fn enter_player(&mut self, mut player: Character) -> CharacterId {
-        player.kind = Kind::Player;
-        enter(&mut self.characters, player)
+    pub fn enter_player(&mut self, player: Newcomer) -> CharacterId {
+        enter(&mut self.characters, Character::new(Kind::Player, player))
     }
 
     /// Takes somebody out of the world: who died, who left, or a monster that is cleaned away.
