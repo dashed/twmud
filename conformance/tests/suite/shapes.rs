@@ -1,11 +1,12 @@
 //! Players in the shape of a monster, and gods in one that they have borrowed: in the whole C++
 //! server, and for the scenes of other tests.
 
+use conformance::compile::Build;
 use conformance::effects::rust::somebody;
 use conformance::land::Character;
 use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use conformance::places::{Lowest, MONSTER, definitions};
-use conformance::session::login;
+use conformance::session::{Body, Game, hex, login};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::change::Change;
@@ -13,6 +14,8 @@ use game::effects::lasting::{Effect, Lasts};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::{CannotChange, Player, World};
+
+use crate::sweep::KNOWN_UNDEFINED;
 
 const STUNNED: i64 = 3;
 const STANDING: i64 = 8;
@@ -81,6 +84,193 @@ pub fn waits(characters: &[Character], who: usize) -> bool {
     let is_shape = |other: &Character| other.body & ACT_POLYSELF != 0;
     let mut others = characters.iter();
     others.any(|other| other.shape_of == Some(who) && is_shape(other))
+}
+
+// ---- In the whole server ----
+
+/// A bend in a hallway, where nobody lives, the store in which bodies wait, and a horse.
+const ROOM: u32 = 1531;
+const STORE: u32 = 3;
+const HORSE: u32 = 3667;
+/// Nobody but polymorph makes this kind of wolf.
+const WOLF: u32 = 60;
+
+const GOD: &str = "zorbane";
+const OTHER: &str = "mirabel";
+
+/// What the server says of the bodies of its players, whose clients are 1 and 2.
+struct Play(Game);
+
+impl Play {
+    /// A god, and another one or a mortal, who stand together.
+    fn new(trust: i32) -> Play {
+        let mut game = Game::start(Build::Sanitize);
+        game.start_again(1);
+        for name in [GOD, OTHER] {
+            let client = game.make(name);
+            game.types(client, "1");
+        }
+        let mut play = Play(game);
+        play.see(&format!("set {GOD} trust 9"));
+        play.see(&format!("set {OTHER} trust {trust}"));
+        play.see(&format!("set {OTHER} level 20"));
+        // With a skill of 101 nobody ever fails.
+        play.see(&format!("set {OTHER} melt 101"));
+        play.see(&format!("set {OTHER} shifting 101"));
+        for name in [GOD, OTHER] {
+            play.see(&format!("place {name} {ROOM}"));
+        }
+        play
+    }
+
+    fn see(&mut self, request: &str) -> String {
+        let seen = self.0.see(request);
+        let read = seen
+            .clients
+            .values()
+            .map(conformance::session::Client::text);
+        read.collect()
+    }
+
+    /// They do it, in whatever body they are. What everybody reads.
+    fn does(&mut self, who: &str, line: &str) -> String {
+        let done = self.see(&format!("do {who} {}", hex(line.as_bytes())));
+        done + &self.see("pulse")
+    }
+
+    fn loses_the_link(&mut self, client: u32) {
+        self.see(&format!("hangup {client}"));
+        self.see("pulse");
+    }
+
+    /// Whoever is in the game by this name, in the body in which they act.
+    fn body(&mut self, name: &str) -> Option<Body> {
+        let mut bodies = self.0.see("see").bodies;
+        bodies.retain(|body| body.name.to_lowercase() == name);
+        assert!(bodies.len() < 2, "{bodies:?}");
+        bodies.pop()
+    }
+
+    /// How many of a kind the zones count, and how many there are.
+    fn kind(&mut self, number: u32) -> (i32, i32) {
+        let answer = self.0.ask(&format!("kind {number}"));
+        let (counted, there) = answer[0].split_once(' ').unwrap();
+        (counted.parse().unwrap(), there.parse().unwrap())
+    }
+
+    fn end(self) {
+        let mut reports = self.0.sanitizer_reports();
+        reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+        assert_eq!(reports, Vec::<String>::new());
+        self.0.end();
+    }
+}
+
+/// A god ends the own body of another one, who is in a horse meanwhile. They leave with it, and the
+/// horse has nobody in it. It pointed to a body that was gone, and `return` led there.
+#[test]
+fn whoever_is_ended_while_they_are_away_leaves_the_game() {
+    for ends in ["purge", "kill"] {
+        let mut play = Play::new(5);
+        let horses = play.kind(HORSE);
+        play.does(GOD, &format!("load mob {HORSE}"));
+        play.does(OTHER, "switch horse");
+        play.does(GOD, &format!("{ends} {OTHER}"));
+        play.0.send(2, "return");
+        for _ in 0..3 {
+            play.see("pulse");
+        }
+        assert_eq!(play.body(OTHER), None, "{ends}");
+        play.does(GOD, &format!("{ends} horse"));
+        assert_eq!(play.kind(HORSE), horses, "{ends}");
+        play.end();
+    }
+}
+
+/// The same for a player in another shape, whose own body waits in the store. The shape goes, too.
+#[test]
+fn whoever_is_ended_in_the_store_leaves_the_game() {
+    for ends in ["purge", "kill"] {
+        let mut play = Play::new(0);
+        play.see(&format!("shape {OTHER} {WOLF}"));
+        play.see(&format!("place {GOD} {STORE}"));
+        play.does(GOD, &format!("{ends} {OTHER}"));
+        play.0.send(2, "return");
+        for _ in 0..3 {
+            play.see("pulse");
+        }
+        assert_eq!(play.body(OTHER), None, "{ends}");
+        assert_eq!(play.kind(WOLF), (0, 0), "{ends}");
+        play.see(&format!("place {GOD} {ROOM}"));
+        let read = play.does(GOD, "look");
+        assert!(!read.to_lowercase().contains("wolf"), "{ends}: {read:?}");
+        play.end();
+    }
+}
+
+/// Nobody gets into a shape whose player has lost the link. A god who did had all that was theirs
+/// after the way back, and the player came back into a body that was gone.
+#[test]
+fn nobody_gets_into_the_shape_of_a_player() {
+    let mut play = Play::new(0);
+    play.see(&format!("set {OTHER} gold 777"));
+    play.see(&format!("shape {OTHER} {WOLF}"));
+    play.loses_the_link(2);
+    let read = play.does(GOD, &format!("switch {OTHER}"));
+    assert!(read.contains("the body is already in use"), "{read:?}");
+    play.does(GOD, "return");
+    let body = play.body(OTHER).expect("still in the game");
+    assert_eq!((body.room, body.by), (i64::from(ROOM), None));
+    play.end();
+}
+
+/// A shifter without a link is made to take another shape, and leaves the one that they had.
+#[test]
+fn a_shifter_without_a_link_has_one_shape() {
+    let mut play = Play::new(0);
+    play.see(&format!("shape {OTHER} {WOLF}"));
+    play.loses_the_link(2);
+    let read = play.does(OTHER, "melt");
+    assert!(read.contains("melts into a formless pool"), "{read:?}");
+    let read = play.does(GOD, "look");
+    assert!(!read.to_lowercase().contains("wolf"), "{read:?}");
+    assert_eq!(play.kind(WOLF), (0, 0));
+    play.see(&format!("gone {OTHER}"));
+    play.does(GOD, "purge");
+    assert_eq!(play.body(OTHER), None);
+    play.end();
+}
+
+/// A monster charms a player who is in another shape. It is the shape that follows it, so they are
+/// free in their own body. The charm came along, and their master did not.
+#[test]
+fn a_charm_ends_with_the_shape() {
+    let mut play = Play::new(0);
+    play.see(&format!("shape {OTHER} {WOLF}"));
+    play.see(&format!("comes sorcerer {HORSE} {ROOM}"));
+    play.see(&format!("charmed {OTHER} sorcerer"));
+    let read = play.does(OTHER, "melt");
+    assert!(read.contains("You are CHARMED."), "{read:?}");
+    let read = play.does(OTHER, "return");
+    assert!(read.contains("You no longer follow"), "{read:?}");
+    let read = play.does(OTHER, "melt");
+    assert!(read.contains("melts into a formless pool"), "{read:?}");
+    play.end();
+}
+
+/// A god who has lost the link is in a horse that another one purges. The horse goes, and not the god.
+#[test]
+fn a_borrowed_monster_ends_without_the_god() {
+    let mut play = Play::new(5);
+    let horses = play.kind(HORSE);
+    play.does(GOD, &format!("load mob {HORSE}"));
+    play.does(OTHER, "switch horse");
+    play.loses_the_link(2);
+    play.does(GOD, "purge horse");
+    assert_eq!(play.kind(HORSE), horses);
+    let body = play.body(OTHER).expect("still in the game");
+    assert_eq!(body.room, i64::from(ROOM));
+    play.end();
 }
 
 /// Who follows whom belongs to the body that was seen. Nobody takes a shape before all of it has ended,

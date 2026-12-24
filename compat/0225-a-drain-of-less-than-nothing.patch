@@ -15,7 +15,7 @@ nothing, nobody gets or loses anything.
 diff --git a/src/fight.c b/src/fight.c
 --- a/src/fight.c
 +++ b/src/fight.c
-@@ -2175,16 +2175,8 @@
+@@ -2168,16 +2168,8 @@
        act("$Cw$n's manashield envelops $N.$CN",FALSE,ch,0,v,TO_NOTVICT);
        act(show_dam_check(ch,"$CwYour shield of mana activates.$CN",brett),FALSE,ch,0,v,TO_CHAR);
        if(!IS_IMMORTAL(v)) {
@@ -34,7 +34,7 @@ diff --git a/src/fight.c b/src/fight.c
        }
      }
  
-@@ -2195,16 +2187,8 @@
+@@ -2188,16 +2180,8 @@
        act("$Cy$n's moveshield envelops $N.$CN",FALSE,ch,0,v,TO_NOTVICT);
        act("$CyYour shield of movement activates.$CN",FALSE,ch,0,v,TO_CHAR);
        if(!IS_IMMORTAL(v)) {

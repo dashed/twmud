@@ -31,7 +31,27 @@
  *                          they are and whoever controls them
  *   kill NAME              they die (die in fight.c)
  *   gone NAME              somebody takes them out of the world, as `purge` does (extract_char)
+ *   shape NAME KIND        they take the shape of a new monster of this kind (spell_poly_self), as
+ *                          cast_poly_self lets them once it has found one for their word
  *   place NAME ROOM        they are in this room now
+ *
+ *   charmed NAME MONSTER   a monster with a name has charmed them, as the spell does it
+ *
+ * And for spec/bodies.spock, in which a monster has a name, too:
+ *
+ *   comes NAME KIND ROOM   a new monster of this kind, whose only word is its name
+ *   becomes NAME MONSTER   as `shape`, for one that is there
+ *   ends NAME WAY          that very body, whoever is in it: extract (extract_char), die, kill
+ *                          (raw_kill) or purge (purge_char)
+ *   does NAME LINE         that very body does it, also if nobody is connected to it, as when a god
+ *                          forces them
+ *   empties NAME           nothing is left of what they carry, in the body in which they act
+ *   bodies                 answers one line for each player and each monster with a name, and for any
+ *                          other that has somebody in it, whose name is `?`:
+ *                              is NAME PLAYER SHAPE CLIENT OWN INTO THINGS
+ *                          1 or 0, whether it is a player's own body, and a shape; the client that
+ *                          controls it or 0; the names of `orig` and of `curr`, or -; and the numbers
+ *                          of the things that it has, with a comma after each
  *   give NAME ITEM         they carry one more of this kind of item
  *   set NAME WHAT VALUE    change something of them: see set() below
  *   page NAME BYTES        they are shown this text, page by page (page_string)
@@ -48,6 +68,8 @@
  *   authorize WHAT         a god does `authorize all` with yes, no or ask, and reads this
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
+ *   kind NUMBER            how many monsters of this kind the zones count, and how many are there
+ *                          that are no player's shape
  *   guild N                there is guild number 2 now, and Zorbane has brought it 10,001 gold, 10,002
  *                          and so on, N times
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
@@ -75,6 +97,7 @@
 #include <unistd.h>
 
 #include <map>
+#include <string>
 
 struct descriptor_data;
 static void noted_nanny(struct descriptor_data *d, const char *line);
@@ -99,6 +122,8 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #include "char_create.h"
 #include "race.h"
 #include "spells.h"
+#include "magicutils.h"
+#include "spell_procs.h"
 
 #ifndef __THROW
 #define __THROW
@@ -358,8 +383,102 @@ static void beat(void)
     game_loop(0);
 }
 
+/* The monsters of spec/bodies.spock. One that is gone stays in it until its name comes again. */
+static std::map<std::string, struct char_data *> monsters;
+
+static bool is_there(struct char_data *who)
+{
+    struct char_data *ch;
+    bool found = false;
+
+    EACH_CHARACTER(iter, ch)
+        found |= ch == who;
+    END_AITER(iter);
+    return found;
+}
+
+static struct char_data *monster(const char *name)
+{
+    struct char_data *who = monsters.count(name) ? monsters[name] : 0;
+
+    return is_there(who) ? who : 0;
+}
+
+static void monster_comes(const char *name, int kind, int room)
+{
+    struct char_data *who = make_mobile(kind, VIRTUAL);
+    std::map<std::string, struct char_data *>::iterator i = monsters.begin();
+
+    /* Where one was that is gone. */
+    while (i != monsters.end())
+        if (i->second == who)
+            monsters.erase(i++);
+        else
+            ++i;
+    monsters[name] = who;
+    ss_free(who->player.name);
+    who->player.name = ss_make(name);
+    char_to_room(who, room);
+}
+
+static const char *name_of(struct char_data *who)
+{
+    std::map<std::string, struct char_data *>::iterator i;
+
+    if (!who)
+        return "-";
+    if (!IS_NPC(who))
+        return GET_REAL_NAME(who);
+    for (i = monsters.begin(); i != monsters.end(); ++i)
+        if (i->second == who)
+            return i->first.c_str();
+    return "?";
+}
+
+static void bodies(void)
+{
+    struct char_data *ch;
+    struct obj_data *obj;
+
+    EACH_CHARACTER(iter, ch) {
+        if (*name_of(ch) == '?' && !IS_PC(ch) && !ch->orig && !ch->curr && !ch->desc)
+            continue;
+        fprintf(answers, "is %s %d %d %d %s %s ", name_of(ch), !IS_NPC(ch), IS_NPC(ch) && IS_PC(ch),
+                client_of(ch->desc), name_of(ch->orig), name_of(ch->curr));
+        for (obj = ch->carrying; obj; obj = obj->next_content)
+            fprintf(answers, "%d,", obj_index[obj->item_number].virt);
+        fputc('\n', answers);
+    }
+    END_AITER(iter);
+}
+
+/* That very body, by the name of a monster or of a player. */
+static struct char_data *body(const char *name)
+{
+    struct char_data *who = monster(name) ? monster(name) : player(name);
+
+    if (!who) {
+        fprintf(stderr, "nobody is called %s\n", name);
+        exit(1);
+    }
+    return who;
+}
+
+static void ends(struct char_data *who, const char *way)
+{
+    if (!strcmp(way, "die"))
+        die(who);
+    else if (!strcmp(way, "kill"))
+        raw_kill(who);
+    else if (!strcmp(way, "purge"))
+        purge_char(who);
+    else
+        extract_char(who);
+}
+
 static void start_again(void)
 {
+    std::map<std::string, struct char_data *>::iterator m;
     struct descriptor_data *d;
     struct char_data *ch;
     int i;
@@ -371,6 +490,10 @@ static void start_again(void)
         if (IS_PC(ch) && !ch->orig)
             extract_char(ch);
     END_AITER(iter);
+    for (m = monsters.begin(); m != monsters.end(); ++m)
+        if (is_there(m->second))
+            extract_char(m->second);
+    monsters.clear();
     for (i = 1; i <= last; i++) {
         if (clients[i].fd >= 0)
             close(clients[i].fd);
@@ -423,6 +546,10 @@ static int set(const char *name, const char *what, long value)
     else if (!strcmp(what, "melt")) {   /* how well, as a shapeshifter of the first level */
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 1;
         ch->skills[SKILL_MELT].learned = value;
+    }
+    else if (!strcmp(what, "shifting")) {   /* the same of the twentieth level, to shift and to cocoon */
+        GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 20;
+        ch->skills[SKILL_SHIFT].learned = ch->skills[SKILL_REGEN].learned = value;
     }
     else if (!strcmp(what, "sampling")) {  /* as a shifter of this level, who has learned it all */
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = value;
@@ -707,8 +834,27 @@ static void answer(char *request)
     } else if (IS("items", 0)) {
         items();
         return;
+    } else if (IS("comes", 3)) {
+        monster_comes(word[1], atoi(word[2]), atoi(word[3]));
+        return;
+    } else if (IS("bodies", 0)) {
+        bodies();
+        return;
+    } else if (IS("ends", 2)) {
+        ends(body(word[1]), word[2]);
+    } else if (IS("does", 2)) {
+        command_interpreter(body(word[1]), word[2], 1);
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
+        return;
+    } else if (IS("kind", 1)) {
+        int kind = real_mobile(atoi(word[1])), there = 0;
+        struct char_data *one;
+
+        EACH_CHARACTER(iter, one)
+            there += IS_NPC(one) && !IS_PC(one) && one->nr == kind;
+        END_AITER(iter);
+        fprintf(answers, "%d %d\n", mob_index[kind].number, there);
         return;
     } else if (IS("guild", 1)) {
         guilds[2].guildflags = GUILD_ACTIVE;
@@ -805,7 +951,27 @@ static void answer(char *request)
         die(curr_character(ch));
     else if (IS("gone", 1))
         extract_char(curr_character(ch));
-    else if (IS("give", 2))
+    else if (IS("shape", 2))
+        spell_poly_self(GetMaxLevel(ch), ch, SPELL_TYPE_SPELL,
+                        make_mobile(atoi(word[2]), VIRTUAL), 0, SPELL_POLY_SELF);
+    else if (IS("charmed", 2)) {
+        struct char_data *acts = curr_character(ch), *by = body(word[2]);
+
+        add_follower(acts, by, 0);
+        MakeCharmed(by, acts, GetMaxLevel(by), SPELL_CHARM, 0);
+    } else if (IS("becomes", 2)) {
+        struct char_data *into = monster(word[2]);
+
+        char_from_room(into);
+        spell_poly_self(GetMaxLevel(ch), ch, SPELL_TYPE_SPELL, into, 0, SPELL_POLY_SELF);
+        if (into->in_room == NOWHERE)
+            char_to_room(into, ch->in_room);
+    } else if (IS("empties", 1)) {
+        struct char_data *acts = curr_character(ch);
+
+        while (acts->carrying)
+            extract_obj(acts->carrying);
+    } else if (IS("give", 2))
         obj_to_char(make_object(atoi(word[2]), VIRTUAL), curr_character(ch));
     else if (IS("place", 2)) {
         char_from_room(ch);

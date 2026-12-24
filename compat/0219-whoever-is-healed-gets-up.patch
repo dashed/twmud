@@ -22,7 +22,7 @@ of the game asks for one.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -4581,7 +4581,7 @@
+@@ -4589,7 +4589,7 @@
      if((obj = make_object(*ptr, VIRTUAL)))
        obj_to_char(obj,ch);	/* bread   */
  
@@ -31,7 +31,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
    GET_MANA(ch) = GET_MAX_MANA(ch);
    GET_MOVE(ch) = GET_MAX_MOVE(ch);
  
-@@ -4881,7 +4881,7 @@
+@@ -4889,7 +4889,7 @@
      else
      {
  	GET_MANA(victim) = GET_MAX_MANA(victim);
@@ -65,7 +65,7 @@ diff --git a/src/fight.c b/src/fight.c
  /* A spell, a blow or a fall leaves them in this position. Whoever has no hit points left lies as
     their wounds have it: an hour helps the stunned and whoever is better off, and would save who is
     dying. */
-@@ -1167,7 +1182,7 @@
+@@ -1169,7 +1184,7 @@
  
      if(CHAOS==1)
      {
@@ -74,7 +74,7 @@ diff --git a/src/fight.c b/src/fight.c
  	GET_MANA(ch) = GET_MAX_MANA(ch);
  	GET_MOVE(ch) = GET_MAX_MOVE(ch);
      }
-@@ -2149,11 +2164,7 @@
+@@ -2142,11 +2157,7 @@
        act(show_dam_check(ch, "$CrYour shield of vampires  activates.$CN",brett),FALSE,ch,0,v,TO_CHAR);
        if(brett > 0){
  	act("$CrA stream of power enters you through your shield of vampires.$CN", FALSE, ch, 0, v, TO_CHAR);

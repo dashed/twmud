@@ -1,0 +1,247 @@
+Whoever dies or leaves is in their own body first
+
+A player who has taken another shape, and a god who has switched into a
+monster, have two bodies: the one that they act in, and their own one, which
+waits. Whoever ended one of the two often forgot the other.
+
+- A god purged or killed the body that waits, in room 3 or beside the
+  monster. The body was gone, and orig of the other one still pointed to it:
+  `return`, a save, and the next hour read what was freed.
+- A god switched into a shape whose player had lost the link. orig pointed to
+  the god from then on. After `return` all that the player had was the god's,
+  and the player was nowhere.
+- A god forced a shifter without a link to melt. do_return did nothing for
+  whoever has no link, so there was a second shape, and the first one stayed
+  with nobody in it.
+- A monster died or was purged in which a god without a link was. The god
+  went, and the monster stayed.
+- A monster charmed a player who was in another shape. The charm came along
+  into their own body, and whom they obeyed did not. They could use no skill
+  until it had worn off.
+
+back_to_go() says now for all of them who goes, once somebody is back in
+their own body: the shape follows nobody any more, gives back all that it had
+and ends, and a borrowed monster is left. die, raw_kill, do_death_trap, purge_char and extract_char
+begin with it, and have no steps of their own for it any more. Nobody gets
+into a body that somebody is in, with a link or without one, and do_return
+needs no link.
+
+diff --git a/src/Trap.c b/src/Trap.c
+--- a/src/Trap.c
++++ b/src/Trap.c
+@@ -348,17 +348,7 @@
+     }
+ 
+     death_cry(v);
+-    if (IS_SET(v->specials.mob_act, ACT_POLYSELF)) {
+-	/*
+-	 *   take char from storage, to room     
+-	 */
+-	tmp = pop_character(v);
+-	char_from_room(tmp);
+-	char_to_room(tmp, v->in_room);
+-	SwitchStuff(v, tmp);
+-	extract_char(v);
+-	v = tmp;
+-    }
++    v = back_to_go(v);
+ 
+     StuffToRoom(v, v->in_room);
+     extract_dead_char(v);
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -3618,7 +3618,8 @@
+ 	  return;
+       }
+ 
+-      if(victim->desc || (!IS_NPC(victim)))       {
++      /* somebody is in it, though they may have lost their link */
++      if(victim->desc || victim->orig || (!IS_NPC(victim)))       {
+ 	  send_to_char("You can't do that, the body is already in use!\n\r",
+ 		       ch);
+       }  else	{
+@@ -3668,9 +3669,14 @@
+ {
+   struct char_data *per;
+ 
+-  if (!ch->desc)
++  /* without a link too, as when a god forces them */
++  if (!ch->desc && !ch->orig)
+     return;
+ 
++  /* it is the shape that somebody has charmed, and not their own body */
++  if (IS_SET(ch->specials.mob_act, ACT_POLYSELF) && ch->master)
++    stop_follower(ch);
++
+   if (!(per = pop_character(ch))) {
+     send_to_char("Arglebargle, glop-glyf!?!\n\r", ch);
+     return;
+@@ -4476,6 +4482,8 @@
+     if (is_poly)
+ 	return;
+ 
++    /* they may be in another body */
++    vict = back_to_go(vict);
+     close_socket(vict->desc, TRUE);
+     vict->desc = 0;
+ 
+diff --git a/src/db.stubs.c b/src/db.stubs.c
+--- a/src/db.stubs.c
++++ b/src/db.stubs.c
+@@ -141,9 +141,9 @@
+ {
+ }
+ 
+-struct char_data* pop_character(struct char_data* ch)
++struct char_data* back_to_go(struct char_data* ch)
+ {
+-    return NULL;
++    return ch;
+ }
+ 
+ EXP total_exp(int level)
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1153,6 +1153,8 @@
+ 			     which sets the ch->rent_cost value used to
+ 			     set cost of corpse in make_corpse() */
+ 
++    ch = back_to_go(ch);
++
+     if (ch->specials.fighting)
+ 	stop_fighting(ch);
+     if (ch->specials.charging)
+@@ -1260,7 +1262,7 @@
+ 
+ void die(struct char_data *ch)
+ {
+-    struct char_data *pers, *rch=real_character(ch);
++    struct char_data *rch=real_character(ch);
+     int i, clss, lev;
+     int pop_poly=1;
+     int dresult;
+@@ -1272,17 +1274,8 @@
+ 
+     pop_poly = !((ch->in_room >= 33300) && (ch->in_room <= 33399) && IS_SET(RM_FLAGS(ch->in_room), ARENA));
+ 
+-    if(pop_poly && (pers = pop_character(ch)))
+-    {
+-	if (IS_SET(ch->specials.mob_act, ACT_POLYSELF))
+-	{
+-	    char_from_room(pers);
+-	    char_to_room(pers, ch->in_room);
+-	    SwitchStuff(ch, pers);
+-	    extract_char(ch);
+-	    ch = pers;
+-	}
+-    }
++    if(pop_poly)
++	ch = back_to_go(ch);
+ 
+     dresult = zprog_death_trigger(ch);
+     if (ch->gone)
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -987,21 +987,13 @@
+     if (is_gone(ch, "leave it again"))
+ 	return;
+ 
++    ch = back_to_go(ch);
++
+     if (ch->followers || ch->master)
+ 	die_follower(ch);
+ 
+     stop_writing(ch);
+ 
+-    /* eliminate the character and all of it's polies... */
+-    while((k = pop_character(ch)))
+-    {
+-	if(IS_SET(ch->specials.mob_act, ACT_POLYSELF)) {
+-	    mob_index[ch->nr].number--;
+-	    extract_char(ch);
+-	}
+-	ch = k;
+-    }
+-    
+     if(ch->desc)
+     {
+ 	/* Forget snooping */
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1876,23 +1876,7 @@
+ */
+ void NailThisSucker( struct char_data *ch)
+ {
+-
+-  struct char_data *pers;
+-
+   death_cry(ch);
+-
+-  if (IS_SET(ch->specials.mob_act, ACT_POLYSELF)) {
+-    /*
+-     *   take char from storage, to room
+-     */
+-    pers = pop_character(ch);
+-
+-    char_from_room(pers);
+-    char_to_room(pers, ch->in_room);
+-    SwitchStuff(ch, pers);
+-    extract_char(ch);
+-    ch = pers;
+-  }
+   extract_char(ch);
+ }
+ 
+@@ -2030,6 +2014,37 @@
+     return new_ch;
+ }
+ 
++/*
++ * Whoever dies or leaves the game does it in their own body, with all that is
++ * theirs, whichever of their two bodies is meant: this is the one that goes on.
++ * Nobody has a shape without its player then, or waits for one that is gone.
++ *
++ * A shape ends, and the own body comes to where it was, if the shape was meant.
++ * A monster that a god has borrowed is not theirs: it is the monster that goes,
++ * if it was meant, and either way the god is back in their own body.
++ */
++struct char_data* back_to_go(struct char_data* ch)
++{
++    struct char_data *body = curr_character(ch), *own;
++    int is_shape = IS_SET(body->specials.mob_act, ACT_POLYSELF);
++
++    /* they read it as long as they are in it */
++    if(is_shape && body->master)
++	stop_follower(body);
++    own = pop_character(body);
++    if(!own || !is_shape)
++	return ch;
++
++    if(body == ch)
++    {
++	char_from_room(own);
++	char_to_room(own, body->in_room);
++    }
++    SwitchStuff(body, own);
++    extract_char(body);
++    return own;
++}
++
+ struct char_data* curr_character(struct char_data* ch)
+ {
+     if(!ch)
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -94,6 +94,7 @@
+ 
+ void push_character(struct char_data* ch, struct char_data* new_ch);
+ struct char_data* pop_character(struct char_data* ch);
++struct char_data* back_to_go(struct char_data* ch);
+ struct char_data* curr_character(struct char_data* ch);
+ void StuffToRoom(struct char_data* ch, room_num in_room);
+ 
