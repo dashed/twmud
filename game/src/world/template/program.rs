@@ -413,9 +413,18 @@ impl<'a> Splitter<'a, '_> {
     ) -> Result<Result<usize, &'static str>, LoadError> {
         let end = find(text, start, |byte| matches!(byte, b'\n' | b'\r')).unwrap_or(text.len());
         let line = text[start..end].trim_ascii_end();
+        if line.len() > LONGEST_DIRECTIVE {
+            file.note(Oddity::DirectiveLeftOut("it is too long"));
+            return Ok(Ok(end));
+        }
         let (command, rest) = word(line);
         let rest = without_space(rest);
         if command.eq_ignore_ascii_case(b"include") {
+            if rest.len() > LONGEST_NAME {
+                let why = "the name of its file is too long";
+                file.note(Oddity::DirectiveLeftOut(why));
+                return Ok(Ok(end));
+            }
             let included = String::from_utf8_lossy(rest);
             let name = file_name(self.directory, &included);
             match name.filter(|name| self.files.get(name).is_some()) {
@@ -427,6 +436,11 @@ impl<'a> Splitter<'a, '_> {
             }
         } else if command.eq_ignore_ascii_case(b"define") {
             let (name, expression) = word(rest);
+            if name.len() > LONGEST_NAME {
+                let why = "the name of its constant is too long";
+                file.note(Oddity::DirectiveLeftOut(why));
+                return Ok(Ok(end));
+            }
             let constant = Constant {
                 name: name.into(),
                 expression: without_space(expression).into(),
@@ -457,8 +471,9 @@ fn word(text: &[u8]) -> (&[u8], &[u8]) {
     text.split_at(end.unwrap_or(text.len()))
 }
 
-/// The server has room for so many bytes of a name, of parameters with their parentheses, and of code
-/// with its braces: what runs a function copies parts of it.
+/// The server has room for so many bytes of a line with `#`, of a name, of parameters with their
+/// parentheses, and of code with its braces: what runs a function copies parts of it.
+const LONGEST_DIRECTIVE: usize = 4095;
 const LONGEST_NAME: usize = 254;
 const LONGEST_PARAMETERS: usize = 254;
 const LONGEST_CODE: usize = 4095;
