@@ -162,6 +162,37 @@ fn people_live_and_die_as_in_the_server() {
     });
 }
 
+/// Items take 300 hit points from the most that somebody can have, and more. A cure cuts to the most,
+/// but kills nobody and wounds nobody: whoever had a hit point has one afterwards.
+#[test]
+fn a_cure_wounds_nobody() {
+    let mut theirs = Cpp::new(Server::new(program()), Next::Corpse);
+    let mut ours = Rust::new(Next::Corpse);
+    for (who, (most, wound)) in [-666, -300, -11, -10, -1, 0, 1, 2, 4, 5, 6]
+        .into_iter()
+        .flat_map(|most| (0..=15).map(move |wound| (most, wound)))
+        .enumerate()
+    {
+        for step in [Step::Come(STANDING), Step::Hurt(who, wound)] {
+            assert_eq!(theirs.step(step), ours.step(step));
+        }
+        let before = ours.seen().people[who].expect("nobody dies of 15");
+        theirs.cure(who, most);
+        ours.cure(who, most);
+        let after = theirs.seen().people[who].expect("nobody is taken away");
+        assert_eq!(
+            Some(after),
+            ours.seen().people[who],
+            "{before:?}, up to {most}"
+        );
+        assert!(
+            after.hit_points >= before.hit_points.min(1),
+            "{before:?}, up to {most}"
+        );
+        assert_eq!(theirs.step(Step::Leave(who)), ours.step(Step::Leave(who)));
+    }
+}
+
 /// Wounds decide who is down, and nobody gets up from that by wanting to.
 #[test]
 fn nobody_stands_up_from_their_wounds() {

@@ -1,0 +1,30 @@
+Let everybody have one hit point at least.
+
+What somebody wears can lower the most hit points that they can have, and
+nothing stopped that at zero. Six kinds of items in the zones take 100 to
+300. Whatever heals cuts to the most: each cure, heal, vampiric touch, the
+shield of vampires, and the login. With a most of -11 or less they were
+then dead, but nobody had killed them. There was no corpse and no way
+back, no blow and no hour did anything to them, and each command said
+"Lie still; you are DEAD". From -10 to 0 they lay there, wounded by their
+own cure.
+
+hit_limit gives one at least. All of these ask it.
+
+mana_limit and move_limit can go below zero in the same way, and stay as
+they are: nobody divides by them or waits for them, nobody dies of it, and
+what is missing comes back by the hour once the item is off.
+
+--- a/src/limits.c
++++ b/src/limits.c
+@@ -104,7 +104,9 @@
+   
+     /* Skill/Spell calculations */
+   
+-    return (max);
++    /* Whatever somebody wears: all that heals cuts to this, and nobody sees to a
++       death that comes of healing. */
++    return (MAX(1, max));
+ }
+ 
+ 

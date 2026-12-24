@@ -267,3 +267,44 @@ fn who_carries_many_heads_can_die() {
     server.stop();
     close(world);
 }
+
+// ---- Patch 0154 ----------------------------------------------------------------------------
+
+const DRINKER: &str = "propcdrinker";
+/// "An irridescent stone", which anybody can hold and nobody can put away again.
+const STONE: i32 = 5244;
+/// "A golden potion", which shops sell.
+const POTION: i32 = 3056;
+
+/// The stone takes 300 hit points from the most that somebody can have, and a cure cuts to that.
+#[test]
+fn a_potion_that_heals_kills_nobody() {
+    let world = quiet_world("cure");
+    join(&world);
+    god(&world);
+    person(&world, DRINKER, |save| {
+        (save.points.hit, save.points.max_hit) = (20, 30);
+        // Strong enough for the stone.
+        save.abilities[0] = 16;
+    });
+    let server = start(&world);
+    let mut god = enter(&server, GOD);
+    let mut drinker = enter(&server, DRINKER);
+    for (number, name) in [(STONE, "stone"), (POTION, "potion")] {
+        shown(&mut god, &format!("load obj {number}"));
+        shown(&mut god, &format!("give {name} {DRINKER}"));
+    }
+    shown(&mut drinker, "hold stone");
+    let held = shown(&mut drinker, "equipment");
+    let story = tail(&drinker.transcript(), 60);
+    assert!(held.contains("irridescent stone"), "{story}");
+    drinker.send("quaff potion");
+    first(&mut drinker, &["You feel "]);
+    drinker.send("score");
+    drinker.send("save");
+    let alive = first(&mut drinker, &["Saving.", "you are DEAD"]) == 0;
+    assert!(alive, "{}", tail(&drinker.transcript(), 25));
+    drop((god, drinker));
+    server.stop();
+    close(world);
+}

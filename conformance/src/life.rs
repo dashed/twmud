@@ -234,6 +234,15 @@ impl Cpp {
         }
     }
 
+    /// One cure for somebody who can have no more than `most` hit points now.
+    pub fn cure(&mut self, who: usize, most: i32) {
+        let who = who + 1;
+        self.server.set(format_args!("choices{}", " 0".repeat(100)));
+        self.server.set(format_args!("be {who} max_hit {most}"));
+        self.now = self.server.does(format_args!("cure {who}"));
+        self.server.set(format_args!("be {who} max_hit {HEALTHY}"));
+    }
+
     /// An hour passes, and nobody can have more than `most` hit points now. With it, what each of
     /// them gained: None for those whom an hour does not help. `luck` is for what the server draws.
     pub fn hour(&mut self, most: i32, luck: u8) -> Vec<Option<i32>> {
@@ -254,7 +263,7 @@ impl Cpp {
         let limits = self.now.parts("limit");
         let gain = |(who, before): (usize, &Option<i64>)| {
             let limit = limits.iter().find(|limit| limit[0] == who as i64 + 1)?;
-            assert_eq!(limit[2], i64::from(most));
+            assert_eq!(limit[2], i64::from(most.max(1)), "nobody has less");
             Some(i32::try_from(limit[1] - (*before)?).expect("a small gain"))
         };
         before.iter().enumerate().map(gain).collect()
@@ -410,6 +419,11 @@ impl Rust {
             assert_eq!(helped, gain.is_some(), "an hour for {who:?}");
         }
         assert_eq!(self.world.check(), Vec::<String>::new());
+    }
+
+    /// One cure: see [`Cpp::cure`].
+    pub fn cure(&mut self, who: Who, most: i32) {
+        self.world.heal(self.people[who], CURE, most);
     }
 
     /// Whether they sit, sleep, fight or stand now, as they want to. If not, they stay as they are.
