@@ -329,7 +329,7 @@ pub struct Both {
     /// What gods have done in the last pulse.
     pub by_gods: Vec<&'static str>,
     /// The text of whoever has written a line of one in this pulse.
-    texts: Vec<(Name, Vec<u8>)>,
+    texts: Vec<(u32, Vec<u8>)>,
 }
 
 /// `CON_` in `structs.h`. Two of them mean that the next line ends the connection.
@@ -939,8 +939,8 @@ impl Both {
         let later = newest.and_then(|number| self.wires.remove_entry(&number));
         self.compare(&seen);
         self.compare_told(&seen);
-        for (name, text) in std::mem::take(&mut self.texts) {
-            let theirs = self.game.ask(&format!("written {}", plain(&name)));
+        for (client, text) in std::mem::take(&mut self.texts) {
+            let theirs = self.game.ask(&format!("written {client}"));
             let ours = format!("text {}", hex(&text));
             assert_eq!(theirs, [ours], "{}", self.story());
         }
@@ -991,7 +991,8 @@ impl Both {
             Heard::Written {
                 body, text, sent, ..
             } => {
-                self.texts.push((body, text));
+                assert_eq!(self.controller(&body), Some(number), "{}", self.story());
+                self.texts.push((number, text));
                 self.sent(sent);
             }
             Heard::Done(sent) => {
