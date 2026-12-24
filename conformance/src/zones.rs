@@ -4,6 +4,8 @@
 use game::random::Random;
 use game::world::live::Item;
 
+pub mod small;
+
 /// Random numbers that are written down, and 0 after the last, as `script` has them in the driver:
 /// `number` takes the rest of each, as in the server. It keeps which were asked for.
 #[derive(Default)]
