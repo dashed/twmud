@@ -45,6 +45,8 @@ struct Actor {
     name: &'static str,
     /// `ACT_*`, besides staying where it is.
     flags: u32,
+    /// `AFF_*`.
+    affected: u32,
     race: i32,
     /// Its level, the roll it needs to hit, its armor, hit points and blows.
     fights: &'static str,
@@ -55,6 +57,7 @@ struct Actor {
 
 const STEED: u32 = 1 << 21;
 const WIMPY: u32 = 1 << 7;
+const CHARMED: u32 = 1 << 22;
 const UNDEAD: i32 = 25;
 const HARMLESS: &str = "10 20 -30 30000 1d1+0";
 const WEAK: &str = "1 20 10 1 1d1+0";
@@ -63,6 +66,7 @@ const PLAIN: Actor = Actor {
     number: 0,
     name: "",
     flags: 0,
+    affected: 0,
     race: 0,
     fights: HARMLESS,
     new: "",
@@ -70,7 +74,7 @@ const PLAIN: Actor = Actor {
 };
 
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 13] = [
+const ACTORS: [Actor; 15] = [
     Actor {
         number: 530,
         name: "greeter",
@@ -160,6 +164,20 @@ const ACTORS: [Actor; 13] = [
         fights: DEADLY,
         ..PLAIN
     },
+    // Ends the pal that it sees first.
+    Actor {
+        number: 546,
+        name: "usher",
+        new: ">speech_prog(hush) {\n [\n  mppurge pal\n ]\n}\n",
+        ..PLAIN
+    },
+    // Does what its master says.
+    Actor {
+        number: 544,
+        name: "pal",
+        affected: CHARMED,
+        ..PLAIN
+    },
     // What a god destroys.
     Actor {
         number: 545,
@@ -214,6 +232,7 @@ fn stage() -> World {
             number,
             name,
             flags,
+            affected,
             race,
             fights,
             ..
@@ -223,7 +242,7 @@ fn stage() -> World {
         edit(&world, "tinyworld.mob", *number, |_| {
             format!(
                 "#{number}\n{name}~\na {name}~\nA {name} is here.\n~\nNobody looks at it.\n~\n\
-                 {flags} 0 {alignment} A 1\n{fights}\n-1 0 1 {race}\n8 8 1 0 0 0\n"
+                 {flags} {affected} {alignment} A 1\n{fights}\n-1 0 1 {race}\n8 8 1 0 0 0\n"
             )
         });
         if !actor.new.is_empty() {
@@ -752,6 +771,22 @@ const SCENES: &[Scene] = &[
         },
         heard: &[("hits a martyr!", 1)],
         leaves: true,
+    },
+    Scene {
+        name: "an order that ends who follows it",
+        room: QUIET_ROOM,
+        actors: &["usher"],
+        play: |god, _, _, _, _| {
+            for _ in 0..3 {
+                shown(god, &format!("load mob {}", number_of("pal")));
+                shown(god, &format!("force pal follow {GOD}"));
+            }
+            // The last to come is the first to follow, and the first pal in the room.
+            shown(god, "order followers say hush");
+            shown(god, "look");
+        },
+        heard: &[("A pal says 'hush'", 3), ("pal is here", 0)],
+        leaves: false,
     },
 ];
 
