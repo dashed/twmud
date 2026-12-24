@@ -385,6 +385,7 @@ spells	live	suite	spells::spells_hurt_as_in_the_server	ok	any
 spells	live	suite	spells::a_storm_leaves_what_it_leaves_in_the_server	ok	any
 spells	live	suite	spells::spells_give_what_they_give_in_the_server	ok	any
 spells	live	suite	spells::no_spell_misses_what_it_is_for	ok	any
+spells	live	suite	spells::a_gust_lifts_nobody	ok	any
 effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
 effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any

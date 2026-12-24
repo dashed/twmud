@@ -15,8 +15,9 @@ use game::skills::Skill;
 use game::spells::gives::Step;
 use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
 use game::spells::working::{self, Doing};
-use game::world::code::Sector;
+use game::world::code::{Coded, Sector};
 use game::world::flags::AffectFlags;
+use rules::position::Position;
 
 use crate::{cover, reaches};
 
@@ -331,6 +332,42 @@ fn a_storm_leaves_what_it_leaves_in_the_server() {
     });
 }
 
+/// A strong gust throws down everybody around, by the function that a wind storm uses: whoever has
+/// hit points sits, and whoever is dying stays as they lay.
+#[test]
+fn a_gust_lifts_nobody() {
+    let with = |hit_points| Person {
+        is_monster: true,
+        saving_throws: [20; 5],
+        hit_points,
+        ..somebody()
+    };
+    let hit_points = [100_000, 6, -1, -4, -8].map(with);
+    let scene = in_a_field([vec![somebody()], hit_points.to_vec()].concat());
+    let gust = Cast {
+        spell: Skill::Gust,
+        level: 50,
+        source: working::Source::Spell,
+        on: Some(1),
+        seed: 7,
+    };
+    let (seen, said) = scene.server(&mut Program::new(program()), &gust);
+    let lie: Vec<_> = seen.people.iter().map(|person| person.position).collect();
+    let numbers = [
+        Position::Standing,
+        Position::Sitting,
+        Position::Sitting,
+        Position::Stunned,
+        Position::Incapacitated,
+        Position::MortallyWounded,
+    ];
+    assert_eq!(
+        lie,
+        numbers.map(|lies| i64::from(Coded::from(lies).number())),
+        "{said:?}"
+    );
+}
+
 /// Those that put somebody under something, for one or for a whole group: what it changes, how
 /// long it lasts and who pays, whether it comes to what is there already, who saves themselves,
 /// who begins a fight, and what is read.
@@ -353,31 +390,7 @@ fn spells_give_what_they_give_in_the_server() {
 fn no_spell_misses_what_it_is_for() {
     let mut server = Program::new(program());
     let mut gone = Vec::new();
-    let person = Person {
-        place: Place::Here,
-        is_monster: false,
-        is_god: false,
-        classes: Classes::default(),
-        constitution: 10,
-        immunity: against_poison(0),
-        saving_throws: [0; 5],
-        hit_points: 100_000,
-        sees_colors: false,
-        flees: false,
-        affected: AffectFlags::default(),
-        follows: None,
-        rides: None,
-        fights: None,
-        under: Vec::new(),
-    };
-    let scene = Scene {
-        sector: Sector::Field,
-        is_indoors: false,
-        sky: 0,
-        sun: 2,
-        is_dark: false,
-        people: vec![person; 3],
-    };
+    let scene = in_a_field(vec![somebody(); 3]);
     let spells = Skill::ALL.iter().filter(|spell| spell.terms().is_cast);
     for spell in spells.copied() {
         for (source, on) in [
@@ -401,6 +414,38 @@ fn no_spell_misses_what_it_is_for() {
         }
     }
     assert!(gone.is_empty(), "{gone:#?}");
+}
+
+/// A player without anything special.
+fn somebody() -> Person {
+    Person {
+        place: Place::Here,
+        is_monster: false,
+        is_god: false,
+        classes: Classes::default(),
+        constitution: 10,
+        immunity: against_poison(0),
+        saving_throws: [0; 5],
+        hit_points: 100_000,
+        sees_colors: false,
+        flees: false,
+        affected: AffectFlags::default(),
+        follows: None,
+        rides: None,
+        fights: None,
+        under: Vec::new(),
+    }
+}
+
+fn in_a_field(people: Vec<Person>) -> Scene {
+    Scene {
+        sector: Sector::Field,
+        is_indoors: false,
+        sky: 0,
+        sun: 2,
+        is_dark: false,
+        people,
+    }
 }
 
 /// Each of the spells does the same on both sides in scenes that are changed like this, and somebody
