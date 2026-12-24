@@ -6,7 +6,7 @@
 # DIR/tools.tsv has the versions, as evidence.tsv lists them.
 #
 # Everything has its version and its checksum here. DIR/mathlib is the part of Mathlib that Aeneas
-# uses, as Mathlib's own CI built it; it takes the longest to get, so CI keeps that folder.
+# uses, as Mathlib's own CI built it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1"

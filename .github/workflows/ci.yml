@@ -205,12 +205,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      # The rest comes from releases as fast as from a cache. lean-tools.sh looks at the checksums of
-      # both, so that nobody can put something else into the cache.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/lean/mathlib
-          key: mathlib-${{ hashFiles('conformance/lean-tools.sh') }}
+      # Without a cache, which would take 280 MB for each branch, of the 10 GB that a repository has,
+      # and save less than a minute.
       - name: Get Lean, slean, Aeneas, Charon and Mathlib
         run: conformance/lean-tools.sh "$RUNNER_TEMP/lean" > "$RUNNER_TEMP/lean.env"
       - *start_logs
