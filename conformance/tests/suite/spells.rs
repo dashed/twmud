@@ -125,13 +125,18 @@ fn change(on: i8, by: i64, flags: u64) -> Change {
     }
 }
 
-/// The flag of what a cure is for.
-fn given_by(spell: Skill) -> AffectFlags {
+/// What a cure takes away, by magic.c, with the flag that it gives. The table of `game` is no help
+/// here: if it left one out, nobody would be under that.
+fn cured_by(spell: Skill) -> &'static [(Skill, AffectFlags)] {
     match spell {
-        Skill::Blindness => AffectFlags::BLIND,
-        Skill::Poison => AffectFlags::POISON,
-        Skill::Paralyze | Skill::Stun => AffectFlags::PARALYSIS,
-        _ => AffectFlags::default(),
+        Skill::CureBlind => &[(Skill::Blindness, AffectFlags::BLIND)],
+        Skill::RemoveCurse => &[(Skill::Curse, AffectFlags(0))],
+        Skill::RemovePoison => &[(Skill::Poison, AffectFlags::POISON)],
+        Skill::RemoveParalysis => &[
+            (Skill::Paralyze, AffectFlags::PARALYSIS),
+            (Skill::Stun, AffectFlags::PARALYSIS),
+        ],
+        _ => &[],
     }
 }
 
@@ -152,8 +157,8 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
                 Step::When(_, steps) | Step::Stop(_, steps) | Step::All(steps) => {
                     all_in(spell, steps, all);
                 }
-                Step::Free(_, spell) => all.push((*spell, change(0, 0, given_by(*spell).0))),
                 Step::Needs(_)
+                | Step::Free(..)
                 | Step::Attacks
                 | Step::Tell(..)
                 | Step::Show(..)
@@ -171,7 +176,10 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             }
         }
     }
-    let mut all = Vec::new();
+    let cured = cured_by(spell).iter();
+    let mut all: Vec<_> = cured
+        .map(|(spell, flags)| (*spell, change(0, 0, flags.0)))
+        .collect();
     match working::doing(spell) {
         Some(Doing::Gives(gives)) => all_in(spell, gives.steps, &mut all),
         // Of the first ward, and of the second.
