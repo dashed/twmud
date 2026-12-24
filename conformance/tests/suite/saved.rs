@@ -411,8 +411,15 @@ fn the_cpp_server_reads_what_we_write() {
     let world = World::new("saved");
     let mut server = Server::start(&world, Build::Normal);
     let outcomes = ["refused", "exact", "mended", "another name"];
-    reaches(&outcomes, 400, damaged(), |(save, change)| {
-        let file = damage(&named(save, NAME), change);
+    let inputs = (damaged(), gens::int(0u8..=19));
+    reaches(&outcomes, 400, inputs, |((save, change), wrong_name)| {
+        let mut file = damage(&named(save, NAME), change);
+        // Damage anywhere hits the name in one file of 200.
+        let mut letters = file.windows(NAME.len());
+        let name = letters.position(|part| part.eq_ignore_ascii_case(NAME.as_bytes()));
+        if let (0, Some(at)) = (wrong_name, name) {
+            file[at] ^= 1;
+        }
         cover(true, both_read(&world, &mut server, &file));
     });
     drop(server);
