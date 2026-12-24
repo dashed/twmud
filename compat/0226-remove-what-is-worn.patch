@@ -1,0 +1,20 @@
+Take off only what is worn somewhere
+
+Things are worn at the places 0 to 18. "remove 19" was let through, because
+the number was compared with the wrong sign, and behind the last place there
+is the list of what somebody carries. So for whoever carried anything,
+do_remove found something "worn" there, and unequip_char ended the server
+with its assert, for everybody. Any mortal could type it.
+
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -1202,7 +1202,7 @@
+ 	P = T + strlen(T);
+ 
+       j = atoi(T);
+-      if(j<0 || j>MAX_WEAR || !ch->equipment[j])
++      if(j<0 || j>=MAX_WEAR || !ch->equipment[j])
+       {
+ 	sprintf(buffer, "You aren't wearing %s\n\r", T);
+ 	send_to_char(buffer,ch);

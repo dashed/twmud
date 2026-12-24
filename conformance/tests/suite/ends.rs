@@ -63,6 +63,36 @@ fn a_clone_that_fails_ends_what_lies_on_the_floor() {
     game.end();
 }
 
+/// Things are worn at the places 0 to 18. Behind the last, the server read the list of what somebody
+/// carries, and ended when it should take that off.
+#[test]
+fn nobody_takes_off_what_is_at_no_place() {
+    let mut game = Game::start(Build::Normal);
+    let god = god(&mut game);
+    let mira = mortal(&mut game);
+    for line in ["load obj 3013", "give biscuit mira"] {
+        game.types(god, line);
+    }
+    let carries = |game: &mut Game| game.types(mira, "inventory").text();
+    let before = carries(&mut game);
+    assert!(before.contains("biscuit"), "{before:?}");
+    for (typed, place) in [
+        ("18", "18"),
+        ("19", "19"),
+        ("20", "20"),
+        ("4294967315", "4294967315"),
+        ("18,19", "19"),
+    ] {
+        let read = game.types(mira, &format!("remove {typed}")).text();
+        assert!(
+            read.contains(&format!("You aren't wearing {place}")),
+            "{typed}: {read:?}"
+        );
+    }
+    assert_eq!(carries(&mut game), before);
+    game.end();
+}
+
 /// The editor took a text of 4,096 bytes, and whoever read one of more than 4,092 ended the server.
 #[test]
 fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
