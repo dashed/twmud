@@ -1,0 +1,22 @@
+Reset a zone that lives for 999 hours.
+
+The age 999 marks a zone that does not grow older, because it waits for
+its reset or never has one. Quilan's CTF Zone is to be reset after 999
+hours, if nobody is there. It reached that age, and then looked as if it
+waited already: it was reset when the server started and never again.
+Its five doors stayed open once somebody had opened them.
+
+The mark is now -1, which is no age, and `show zones` shows that.
+
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -50,7 +50,7 @@
+ 
+ /* Age of zones that do not require updating --
+  *    swapped, queued, or never reset */
+-#define ZO_DEAD  999
++#define ZO_DEAD  (-1)	/* no number of hours: a zone may live for 999 */
+ 
+ /* info about saving and restoring players */
+ #define READ_PLAYER	1
