@@ -1,9 +1,11 @@
 //! What comes back to a zone, who gets it, and when: the same steps in both servers.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
 use conformance::drive::Program;
+use conformance::world::Seeded;
 use conformance::zones::small::{self, ITEM_KINDS, MONSTER_KINDS, ROOMS, Zone, room};
 use conformance::zones::{Game, Step};
 use ephyra::Source;
@@ -78,11 +80,12 @@ impl Both {
 fn every_shipped_zone_is_reset_as_in_the_original() {
     let lib = copy_of_shipped();
     let mut both = Both::new(&lib, 1);
-    let mut chance = conformance::world::Seeded::new(2);
+    let mut chance = Seeded::new(2);
     both.does(Step::Start);
     both.look();
     let rooms: Vec<_> = both.rust.world.rooms().map(|(id, _)| id).collect();
-    let mut did = [0; 3];
+    // How many there were, and how many of them were taken away.
+    let (mut monsters, mut things, mut doors) = ((0, 0), (0, 0), 0);
     for round in 0..3 {
         for zone in both.zones() {
             both.does(Step::Reset(zone));
@@ -97,21 +100,23 @@ fn every_shipped_zone_is_reset_as_in_the_original() {
             let people = both.rust.world.people(id).count();
             let items = both.rust.world.items_in(Place::Room(id)).count();
             // The later ones first, as those behind them move up.
+            monsters.0 += people;
+            things.0 += items;
             for nth in (0..people).rev() {
                 if chance.number(0, 1) == 0 {
-                    did[0] += 1;
+                    monsters.1 += 1;
                     both.does(Step::Gone(number, nth));
                 }
             }
             for nth in (0..items).rev() {
                 if chance.number(0, 1) == 0 {
-                    did[1] += 1;
+                    things.1 += 1;
                     both.does(Step::Used(number, nth));
                 }
             }
             for exit in Direction::ALL {
                 if exits[exit].is_some() && chance.number(0, 7) == 0 {
-                    did[2] += 1;
+                    doors += 1;
                     let flags = DoorFlags(chance.number(0, 7) as _);
                     both.does(Step::Door(number, exit, flags));
                 }
@@ -119,51 +124,103 @@ fn every_shipped_zone_is_reset_as_in_the_original() {
         }
         both.look();
     }
-    assert!(did.iter().all(|&times| times > 1000), "{did:?}");
+    let did = format!("{monsters:?}, {things:?}, {doors}");
+    println!("cover: {did}");
+    let half = |(all, gone): (usize, usize)| gone * 5 > all * 2 && all > 1000;
+    assert!(half(monsters) && half(things) && doors > 5000, "{did}");
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 
-/// Each shipped zone that is ever reset by itself comes when it is old enough, also one that lives for
-/// 999 hours. Players walk around meanwhile, and some lose the connection.
+/// Each shipped zone with a reset mode comes when it is old enough, also one that lives for 999
+/// hours. One that can be swept starts empty, and stays so for as long as no mortal walks in, however
+/// old it could be. It is filled for the first who does, and swept again when all have gone.
 #[test]
 fn every_shipped_zone_comes_back() {
+    /// What became of each zone by itself.
+    type Came = Vec<BTreeSet<&'static str>>;
+
+    fn hours(both: &mut Both, hours: i32, rooms: &[RoomNumber], chance: &mut Seeded) -> Came {
+        let mut came = vec![BTreeSet::new(); both.zones().len()];
+        for hour in 0..hours {
+            both.does(Step::Hour);
+            if hour % 50 == 0 {
+                let room = rooms[chance.number(0, rooms.len() as i32 - 1) as usize];
+                let (who, god) = (hour as usize / 50 % 4, false);
+                both.does(Step::Player { who, room, god });
+            }
+            for zone in both.zones() {
+                for line in both.does(Step::Fire(zone)) {
+                    for what in ["reset", "cleans"] {
+                        if line.starts_with(what) {
+                            came[usize::from(zone.0)].insert(what);
+                        }
+                    }
+                }
+            }
+        }
+        both.look();
+        came
+    }
+
     let lib = copy_of_shipped();
     let mut both = Both::new(&lib, 3);
-    let mut chance = conformance::world::Seeded::new(4);
+    let mut chance = Seeded::new(4);
     both.does(Step::Start);
-    let rooms: Vec<_> = both.rust.world.rooms().map(|(_, r)| r.number()).collect();
-    let mut came = vec![false; both.zones().len()];
+    let zones = both.rust.world.zones().to_vec();
+    // Where a player stays: movement has the rooms that carry them on, and their timers.
+    let rooms = both.rust.world.rooms().map(|(_, room)| room);
+    let rooms = rooms.filter(|room| room.teleport.is_none() && room.river.is_none());
+    let rooms = rooms.map(|room| (room.zone, room.number()));
+    let can_swap = |zone: ZoneNumber| zones[usize::from(zone.0)].can_swap;
+    let (swept, open): (Vec<_>, Vec<_>) = rooms.partition(|&(zone, _)| can_swap(zone));
+    let open: Vec<_> = open.into_iter().map(|(_, room)| room).collect();
+
     // Whole hours, in which all that makes a sound has its turns, too.
     for hour in 0..12 {
         both.does(Step::Time(1 + hour * 75));
         for who in 0..4 {
-            let room = rooms[chance.number(0, rooms.len() as i32 - 1) as usize];
+            let room = open[chance.number(0, open.len() as i32 - 1) as usize];
             let god = who == 0;
             both.does(Step::Player { who, room, god });
         }
         both.does(Step::Idle(chance.number(1, 3) as usize));
         both.does(Step::Beat(300));
     }
-    both.look();
-    for hour in 0..1010 {
-        both.does(Step::Hour);
-        if hour % 50 == 0 {
-            let room = rooms[chance.number(0, rooms.len() as i32 - 1) as usize];
-            let (who, god) = (hour / 50 % 4, false);
-            both.does(Step::Player { who, room, god });
-        }
-        for zone in both.zones() {
-            for line in both.does(Step::Fire(zone)) {
-                if line.starts_with("reset") || line.starts_with("cleans") {
-                    came[usize::from(zone.0)] = true;
-                }
-            }
+    // Nobody walks in: those with a reset mode live for 10 and for 50 hours, and do not come.
+    let came = hours(&mut both, 60, &open, &mut chance);
+    let with_mode = |zone: &&template::Zone| zone.can_swap && zone.reset_mode != 0;
+    let lives: Vec<_> = zones.iter().filter(with_mode).map(|z| z.lifespan).collect();
+    assert_eq!(lives, [10, 50]);
+    for (zone, came) in zones.iter().zip(&came) {
+        assert!(!zone.can_swap || came.is_empty(), "{}: {came:?}", zone.name);
+    }
+    // A god does not count, and a mortal does. Two more that can be swept have no room.
+    let first_rooms: BTreeMap<_, _> = swept.iter().rev().copied().collect();
+    let to_visit: Vec<_> = first_rooms.keys().map(|zone| zone.0).collect();
+    assert_eq!(to_visit, [0, 6, 90, 149]);
+    for (zone, room) in first_rooms {
+        for (who, god) in [(0, true), (1, false)] {
+            let lines = both.does(Step::Player { who, room, god });
+            let reset = format!("reset {} 0", zone.0);
+            assert_eq!(lines.contains(&reset), !god, "{room}: {lines:?}");
         }
     }
-    both.look();
-    for (zone, came) in both.rust.world.zones().iter().zip(came) {
-        assert_eq!(came, zone.reset_mode != 0, "{} did not come", zone.name);
-    }
+    let all: Vec<_> = swept.iter().map(|&(_, room)| room).chain(open).collect();
+    let came = hours(&mut both, 1010, &all, &mut chance);
+    let other: Vec<_> = zones
+        .iter()
+        .zip(came)
+        .filter(|(zone, came)| {
+            let all: &[&str] = match (zone.reset_mode, zone.can_swap) {
+                (0, _) => &[],
+                (_, true) => &["cleans"],
+                (_, false) => &["reset"],
+            };
+            !came.iter().eq(all)
+        })
+        .map(|(zone, came)| format!("{}: {came:?}", zone.name))
+        .collect();
+    assert_eq!(other, [""; 0]);
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 
@@ -176,10 +233,7 @@ fn commands(g: &mut Source, zones: usize) -> Vec<String> {
     let odd = |g: &mut Source, usual: i64| if g.int(0..16) == 0 { 99 } else { usual };
     for _ in 0..g.int(0..8) {
         let depends = g.pick(&[0, 0, 0, 1, 2]).to_owned();
-        let somewhere = room(
-            g.int(0..zones as i64) as usize,
-            g.int(0..ROOMS.into()) as i32,
-        );
+        let somewhere = room(g.int(0..zones as i64) as usize, g.int(0..ROOMS));
         let somewhere = odd(g, somewhere.into());
         let monster = g.int(1..i64::from(MONSTER_KINDS) + 1);
         let monster = odd(g, monster);
@@ -217,7 +271,17 @@ fn commands(g: &mut Source, zones: usize) -> Vec<String> {
                 let item = g.int(1..i64::from(ITEM_KINDS) + 1);
                 let item = odd(g, item);
                 match which {
-                    5 | 6 => format!("O {depends} {item} {limit} {somewhere}"),
+                    5 | 6 => {
+                        let room = if g.int(0..8) == 0 { 99 } else { somewhere };
+                        let line = format!("O {depends} {item} {limit} {room}");
+                        if g.int(0..3) != 0 {
+                            line
+                        } else {
+                            // What it brought goes again.
+                            lines.push(line);
+                            format!("X {depends} {item} {room}")
+                        }
+                    }
                     7 => {
                         let into = g.pick(&[7, 7, 7, 1, 99]);
                         let item = if g.bool() { item } else { 7 };
@@ -242,7 +306,7 @@ fn commands(g: &mut Source, zones: usize) -> Vec<String> {
 fn zones(g: &mut Source) -> Vec<Zone> {
     let all = g.int(2..5) as usize;
     let zone = |which| Zone {
-        lifespan: g.int(-1..2) as i32,
+        lifespan: g.int(-1..2),
         // The zone of the void is not swept while the game runs, as in the shipped world.
         mode: if which == 0 {
             0
@@ -259,7 +323,7 @@ fn zones(g: &mut Source) -> Vec<Zone> {
 fn steps(g: &mut Source, zones: usize) -> Vec<Step> {
     let one = |g: &mut Source| {
         let zone = ZoneNumber(g.int(0..zones as i64) as u16);
-        let place = RoomNumber(room(zone.0.into(), g.int(0..ROOMS.into()) as i32).into());
+        let place = RoomNumber(room(zone.0.into(), g.int(0..ROOMS)).into());
         let who = g.int(0..3) as usize;
         match g.int(0..16) {
             0 => Step::Reset(zone),
