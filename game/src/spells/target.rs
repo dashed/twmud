@@ -154,15 +154,7 @@ fn named<'a>(
     if targets.has(Targets::NAME) {
         return Ok(Target::Word(name));
     }
-    // They read of the first that is on this list, which is not where was looked first.
-    let told = [
-        (Targets::CHAR_WORLD, Where::Anywhere),
-        (Targets::CHAR_ROOM, Where::Here),
-        (Targets::OBJ_INV, Where::Carried),
-        (Targets::OBJ_ROOM, Where::OnTheFloor),
-        (Targets::OBJ_EQUIP, Where::Worn),
-    ];
-    let place = told.into_iter().find(|(flag, _)| targets.has(*flag));
+    let place = PLACES.into_iter().find(|(flag, _)| targets.has(*flag));
     Err(NoTarget::NotFound(place.map(|(_, place)| place)))
 }
 
