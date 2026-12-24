@@ -37,6 +37,10 @@ committed; with the patches applied some of them move by a few lines.
 - **The answers of a monster are not in the server** (`mobile_ui.c`). The file
   is in no list of what is linked, and does not compile. Its list of answers has
   room for 4,096 letters and no check.
+- **The messages of the shops are formats** (`shop.c`), as `lib/tinyworld.shp`
+  has them. Five of each shop are given a name for `%s`, and the two for buying
+  and selling a name and an amount, for `%s` and `%d`. All shipped ones are
+  right. The port of the shops has to refuse any other.
 - **`purge room 3005` says "Ok." and purges nothing.** The cause is known from
   reading only: `do_purge` (`act.wizard.c:4357`) gives the first and the last
   room as `long`, and `purge_one_room` (`act.wizard.c:4258`) reads them as

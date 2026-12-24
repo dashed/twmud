@@ -4,6 +4,7 @@ use std::fs;
 
 use conformance::compile::Build;
 use conformance::session::Game;
+use conformance::session::both::NEXT_PAGE;
 
 const ROOM: i64 = 373;
 
@@ -209,5 +210,43 @@ fn a_room_full_of_things_is_shown_whole() {
     }
     let boots = "gload boots spirit travel traveller travellers";
     assert_eq!(text.matches(boots).count(), 400);
+    game.end();
+}
+
+/// `mpstat` took an older program for a format. Of a longer program, each of the three commands
+/// showed the first page, and it colored what comes after a code.
+#[test]
+fn a_program_is_shown_as_it_is_written() {
+    let mut game = Game::start(Build::Normal);
+    let old: Vec<_> = (0..60)
+        .map(|n| format!("  say {n}: 100% %s of $n and $CR%n"))
+        .collect();
+    let write = |file: &str, text: &str| fs::write(game.lib().join(file), text).unwrap();
+    write("mobprogs/mobprog.ini", "15102 nudge");
+    let program = format!(">greet_prog 80\n{}\n~\n", old.join("\n"));
+    write("mobprogs/nudge.prg", &program);
+    game.crash();
+
+    let god = god(&mut game);
+    for (line, file) in [
+        ("mpstat 15102", "mobprogs/nudge.prg"),
+        ("mpstat 1800", "progs/mobprogs/newbie/evenita.prg"),
+        ("opstat 4", "progs/objprogs/test.prg"),
+        ("rpstat 1820", "progs/roomprogs/newbie/exitroom.prg"),
+        (
+            "rpstat 33396",
+            "progs/roomprogs/capture_flag/instructions.prg",
+        ),
+    ] {
+        let mut text = game.types(god, line).text();
+        while text.contains(NEXT_PAGE) {
+            text = text.replace(NEXT_PAGE, "") + &game.types(god, "").text();
+        }
+        let program = fs::read_to_string(game.lib().join(file)).unwrap();
+        let written = program.lines().filter(|line| line.starts_with(' '));
+        for written in written.map(str::trim_end) {
+            assert!(text.contains(written), "{written:?} is not in {text}");
+        }
+    }
     game.end();
 }

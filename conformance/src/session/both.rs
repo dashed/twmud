@@ -18,7 +18,7 @@ use game::session::{
 use super::{Client, Game, Seen, hex, unhex};
 
 /// What the server asks somebody who has more pages to read.
-const NEXT_PAGE: &[u8] = b"*** Press return to continue / Any other key to exit ***";
+pub const NEXT_PAGE: &str = "*** Press return to continue / Any other key to exit ***";
 
 /// Any text of the world, or none.
 pub const WORLD: &[u8] = b"\x01the world\x02";
@@ -1118,8 +1118,8 @@ impl Both {
             }
             // The world may say anything, but whether somebody has pages left is not the world's.
             if !gone && !theirs.got.is_empty() {
-                let reads_on = self.sessions.prompt(id) == Prompt::Text(NEXT_PAGE.to_vec());
-                fine &= theirs.got.ends_with(NEXT_PAGE) == reads_on;
+                let reads_on = self.sessions.prompt(id) == Prompt::Text(NEXT_PAGE.into());
+                fine &= theirs.got.ends_with(NEXT_PAGE.as_bytes()) == reads_on;
             }
             assert!(
                 fine,

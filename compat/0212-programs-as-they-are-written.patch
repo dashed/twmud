@@ -1,0 +1,243 @@
+Show the programs of monsters, items and rooms as they are written.
+
+"mpstat" printed the older programs of a monster with sprintf, and their own
+text was the format. A "%s" in one ended the server or showed what was in
+memory. The longest program that the game loads did not fit, by one letter.
+
+"mpstat", "opstat" and "rpstat" gave each part of what they show to
+page_string, which forgets the former text for the new one. So of each
+program but the last text one saw the first page only. For the program of
+room 33396 that is 42 lines too few. And a code such as "$CY" colored what
+came after it and was not shown, in shipped programs, too.
+
+All three make one text now, with the text that grows (0187), and the two
+kinds of programs go into it as they are written, with "$$" for each "$".
+
+No other text that somebody gives the game stands where a format belongs, but
+the messages of the shops in tinyworld.shp: see compat/README.md. The compiler
+was asked for all of them (-Wformat-nonliteral), with cprintf, dlog and
+ring_log declared as printf. What else it names are tables in the source.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4847,7 +4847,7 @@
+ ACMD(do_opstat) {
+    char target[MAX_INPUT_LENGTH];
+    int ovirt, oreal;
+-   char buf[MAX_STRING_LENGTH];
++   struct string_block sb;
+    Function *prg;
+ 
+    if(!IS_IMMORTAL(ch))
+@@ -4872,25 +4872,20 @@
+       cprintf(ch,"Has no objprogams2 attached to it.\n\r");
+       cprintf(ch,"----------------------------------\n\r");
+    } else {
+-      cprintf(ch,"Objprogs2:\n\r\n\r");
++      init_string_block(&sb);
++      append_to_string_block(&sb,"Objprogs2:\n\r\n\r");
+ 
+-      for(prg = obj_index[oreal].objprogs2; prg; prg = prg->next) {
+-	 sprintf(buf,"Name: [%-20s], Num Args: [%-2d], Args: [%s]\n\r",
+-		 prg->name, prg->NumArgs, prg->argbuf);
+-	 strcat(buf,"--------------------------------------------------\n\r");
+-	 page_string(ch->desc,buf,1);
+-
+-	 sprintf(buf,"%s\n\r", prg->code);
+-	 page_string(ch->desc,buf,1);
+-	 page_string(ch->desc,"--------------------------------------------------\n\r",1);
+-      }
++      for(prg = obj_index[oreal].objprogs2; prg; prg = prg->next)
++	 show_function(&sb, prg);
++      page_string_block(&sb, ch);
++      destroy_string_block(&sb);
+    }
+ }
+ 
+ ACMD(do_rpstat) {
+    char target[MAX_INPUT_LENGTH];
+    long rvirt;
+-   char buf[MAX_STRING_LENGTH];
++   struct string_block sb;
+    Function *prg;
+ 
+    if(!IS_IMMORTAL(ch))
+@@ -4916,17 +4911,12 @@
+       cprintf(ch,"Has no roomprogams2 attached to it.\n\r");
+       cprintf(ch,"-----------------------------------\n\r");
+    } else {
+-      cprintf(ch,"Roomprogs2:\n\r\n\r");
++      init_string_block(&sb);
++      append_to_string_block(&sb,"Roomprogs2:\n\r\n\r");
+ 
+-      for(;prg;prg=prg->next) {
+-	 sprintf(buf,"Name: [%-20s], Num Args: [%-2d], Args: [%s]\n\r",
+-		 prg->name, prg->NumArgs, prg->argbuf);
+-	 strcat(buf,"--------------------------------------------------\n\r");
+-	 page_string(ch->desc,buf,1);
+-
+-	 sprintf(buf,"%s\n\r", prg->code);
+-	 page_string(ch->desc,buf,1);
+-	 page_string(ch->desc,"--------------------------------------------------\n\r",1);
+-      }
++      for(;prg;prg=prg->next)
++	 show_function(&sb, prg);
++      page_string_block(&sb, ch);
++      destroy_string_block(&sb);
+    }
+ }
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -42,6 +42,7 @@
+ #include "comm.h"
+ #include "spells.h"
+ #include "proto.h"
++#include "sblock.h"
+ #include "utility.h"
+ #include "modify.h"
+ #include "act.h"
+@@ -706,7 +707,7 @@
+   char target[MAX_INPUT_LENGTH];
+   int mobvirtual, mobreal;
+   MPROG_DATA *mprg;
+-  char buf[MAX_STRING_LENGTH];
++  struct string_block sb;
+   Function *mprg2;
+ 
+   if (!IS_IMMORTAL(ch))
+@@ -732,47 +733,40 @@
+     return;
+   }
+ 
+-  sprintf(buf,"-------------------------------------------------------------\n\r"
++  init_string_block(&sb);
++  add_to_string_block(&sb,"-------------------------------------------------------------\n\r"
+ 	  "Mob: [%s]  vnum: [%d] realnum:[%d]\n\r"
+ 	  "-----------------------------------------------------------------\n\r",
+ 	  mob_index[mobreal].name,mob_index[mobreal].virt,
+ 	  mobreal);
+-  page_string(ch->desc,buf,1);
+ 
+   if (!mob_index[mobreal].mobprogs) {
+-    page_string(ch->desc,"Has no mobprograms attached to it\n\r\n\r"
+-		"-----------------------------------------------------------------\n\r", 0);
++    append_to_string_block(&sb,"Has no mobprograms attached to it\n\r\n\r"
++		"-----------------------------------------------------------------\n\r");
+   }
+ 
+   for (mprg = mob_index[mobreal].mobprogs; mprg; mprg = mprg->next) {
+-    sprintf(buf, "-------------------------------------------------------------\n\r"
++    add_to_string_block(&sb, "-------------------------------------------------------------\n\r"
+ 	    "Type: [%s]  Arguments: [%s]\n\r"
+ 	    "------------------------------------------------\n\r",
+ 	    mprog_type_to_name(mprg->type),mprg->arglist);
+-    page_string(ch->desc,buf,1);
+-    sprintf(buf,mprg->comlist,1);
+-    strcat(buf, "\r");
+-    page_string(ch->desc,buf,1);
+-    page_string(ch->desc, "-----------------------------------------------------------------\n\r", 0);
++    append_as_written(&sb, mprg->comlist);
++    append_to_string_block(&sb, "\r"
++	    "-----------------------------------------------------------------\n\r");
+   }
+    
+   if(!mob_index[mobreal].mobprogs2) {
+-     cprintf(ch,"Has no mobprograms2 attached to it\n\r\n\r");
+-     cprintf(ch,"--------------------------------------\n\r");
++     append_to_string_block(&sb,"Has no mobprograms2 attached to it\n\r\n\r"
++	     "--------------------------------------\n\r");
+   } else {
+-     cprintf(ch,"Mobprogs2:\n\r\n\r");
++     append_to_string_block(&sb,"Mobprogs2:\n\r\n\r");
+      
+      for(mprg2 = mob_index[mobreal].mobprogs2; mprg2; mprg2 = mprg2->next) {
+-	sprintf(buf,"Name: [%-20s], Num Args: [%-2d], Args: [%s]\n\r",
+-		mprg2->name, mprg2->NumArgs, mprg2->argbuf);
+-	send_to_char(buf, ch);
+-	cprintf(ch,"--------------------------------------------------\n\r");
+-	
+-	sprintf(buf,"%s\n\r", mprg2->code);
+-	send_to_char(buf, ch);
+-	cprintf(ch,"--------------------------------------------------\n\r");
++	show_function(&sb, mprg2);
+      }
+   }
++  page_string_block(&sb, ch);
++  destroy_string_block(&sb);
+    
+   return;
+ }
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -18,6 +18,7 @@
+ #include "handler.h"
+ #include "find.h"
+ #include "proto.h"
++#include "sblock.h"
+ #include "interpreter.h"
+ #include "utility.h"
+ #include "comm.h"
+@@ -1077,6 +1078,15 @@
+    return NULL;
+ }
+ 
++void show_function(struct string_block *sb, Function *prg) {
++   add_to_string_block(sb,"Name: [%-20s], Num Args: [%-2d], Args: [%s]\n\r"
++	   "--------------------------------------------------\n\r",
++	   prg->name, prg->NumArgs, prg->argbuf);
++   append_as_written(sb, prg->code);
++   append_to_string_block(sb,"\n\r"
++	   "--------------------------------------------------\n\r");
++}
++
+ void EvalFunc(Function *F, int argn, Variable **Argv, Variable *Passed) {
+    int a, i;
+    Function Func;
+diff --git a/src/sblock.c b/src/sblock.c
+--- a/src/sblock.c
++++ b/src/sblock.c
+@@ -67,3 +67,17 @@
+   }
+ }
+ 
++void append_as_written(struct string_block *sb, const char *str)
++{
++  int	plain;
++
++  while (*str) {
++    plain = strcspn(str, "$");
++    add_to_string_block(sb, "%.*s", plain, str);
++    str += plain;
++    if (*str) {
++      append_to_string_block(sb, "$$");
++      str++;
++    }
++  }
++}
+diff --git a/src/sblock.h b/src/sblock.h
+--- a/src/sblock.h
++++ b/src/sblock.h
+@@ -4,6 +4,8 @@
+ /* Adds whatever the format makes, however long it is. A list is made with this. */
+ void add_to_string_block(struct string_block* sb, const char* format, ...)
+     __attribute__((format(printf, 2, 3)));
++/* Adds a text as it is written: a "$" in it is no code for whoever reads it. */
++void append_as_written(struct string_block* sb, const char* str);
+ // min -- void page_string_block(struct string_block* sb, struct char_data* ch);
+ void destroy_string_block(struct string_block* sb);
+ 
+diff --git a/src/varfunc.h b/src/varfunc.h
+--- a/src/varfunc.h
++++ b/src/varfunc.h
+@@ -6,6 +6,8 @@
+ class Function;
+ class Variable;
+ 
++/* Adds a function of a program to a list, as it is written. */
++void show_function(struct string_block *sb, Function *prg);
+ void mlog(Function *F, char *, ...) __attribute__((format(printf, 2, 3)));
+ 
+ /* The most arguments that a function can have. */
