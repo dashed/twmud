@@ -1355,16 +1355,10 @@ def life.Life.in_position
 
     Visibility: public -/
 def life.Life.risen
-  (self : life.Life) (hit_points : Std.I32) (body : life.Body) :
-  Result life.Life
-  := do
+  (self : life.Life) (body : life.Body) : Result life.Life := do
   let b ← life.Life.is_dead self
   if b
-  then
-    let hit_points1 ← if hit_points < 1#i32
-                        then ok 1#i32
-                        else ok hit_points
-    life.Life.new hit_points1 body
+  then life.Life.new 1#i32 body
   else ok self
 
 /-- [rules::position::{impl core::clone::Clone for rules::position::Position}::clone]:

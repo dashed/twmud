@@ -147,11 +147,11 @@ impl Life {
         }
     }
 
-    /// The dead are back, with `hit_points`, but at least one. Whoever lives stays as they are.
+    /// The dead are back, with one hit point. Whoever lives stays as they are.
     #[must_use]
-    pub fn risen(self, hit_points: i32, body: Body) -> Life {
+    pub fn risen(self, body: Body) -> Life {
         if self.is_dead() {
-            Life::new(if hit_points < 1 { 1 } else { hit_points }, body)
+            Life::new(1, body)
         } else {
             self
         }
@@ -350,11 +350,11 @@ mod proofs {
 
     #[kani::proof]
     fn only_the_dead_rise() {
-        let (before, hit_points) = (any_life(), kani::any());
-        let after = before.risen(hit_points, any_body());
+        let before = any_life();
+        let after = before.risen(any_body());
         assert!(is_sound(after) && !after.is_dead());
         if before.is_dead() {
-            assert!(after.hit_points() >= 1);
+            assert!(after.hit_points() == 1);
         } else {
             assert!(after == before);
         }

@@ -162,6 +162,41 @@ fn people_live_and_die_as_in_the_server() {
     });
 }
 
+/// Whoever dies in the arena is up again, with one hit point, whatever they died of and however they
+/// lay there.
+#[test]
+fn the_arena_gives_back_one_hit_point() {
+    let mut theirs = Cpp::new(Server::new(program()), Next::Arena);
+    let mut ours = Rust::new(Next::Arena);
+    let ends: [fn(usize) -> Step; 3] = [
+        |who| Step::Hurt(who, 16),
+        |who| Step::Hurt(who, 1_000),
+        Step::End,
+    ];
+    let mut who = 0;
+    for position in POSITIONS {
+        for end in ends {
+            let paralysed = false;
+            for step in [
+                Step::Come(Comes {
+                    position,
+                    paralysed,
+                }),
+                end(who),
+            ] {
+                assert_eq!(theirs.step(step), ours.step(step), "{step:?}, {position}");
+            }
+            let up = Some(Body {
+                hit_points: 1,
+                position: STANDING.position.into(),
+            });
+            assert_eq!(theirs.seen().people[who], up, "{position}");
+            assert_eq!(ours.seen().people[who], up, "{position}");
+            who += 1;
+        }
+    }
+}
+
 /// Items take 300 hit points from the most that somebody can have, and more. A cure cuts to the most,
 /// but kills nobody and wounds nobody: whoever had a hit point has one afterwards.
 #[test]

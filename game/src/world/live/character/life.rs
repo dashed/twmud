@@ -208,7 +208,7 @@ impl World {
         let Death { who } = death;
         let body = self.body(who);
         if let Some(who) = self.characters.get_mut(who) {
-            who.life.settle(who.life.now.risen(1, body));
+            who.life.settle(who.life.now.risen(body));
         }
     }
 
