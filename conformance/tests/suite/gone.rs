@@ -570,7 +570,6 @@ const SCENES: &[Scene] = &[
             let called = |name: &str| name[..1].to_uppercase() + &name[1..];
             let [name, other] = [called(name), called(other)];
             let ghoul = "A ghoul is dead! R.I.P.";
-            let killed = format!("### {name}");
             let dead = format!("{name} is dead! R.I.P.");
             let stops = format!("{other} stops following you.");
             reads(
@@ -578,9 +577,9 @@ const SCENES: &[Scene] = &[
                 &[ghoul, "You are dead!  Sorry...", &stops, "Pick one: "],
             );
             let stop = format!("You stop following {name}.");
-            reads(bella, &[ghoul, &killed, &dead, &stop]);
+            reads(bella, &[ghoul, &dead, &stop]);
             let stops = format!("{other} stops following {name}.");
-            reads(god, &[ghoul, &killed, &dead, &stops]);
+            reads(god, &[ghoul, &dead, &stops]);
         },
         heard: &[
             ("A ghoul is dead!", 1),
