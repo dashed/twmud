@@ -1,0 +1,17 @@
+Let gods reset the last zone.
+
+`zreset` with the number of the last zone said "That's not a real zone",
+which `show zones` lists. `zreset -1` did reset it.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -3931,7 +3931,7 @@
+   if (z == -1)
+     for (i = 0; i <= top_of_zone_table; i++)
+       reset_zone(i, 0);
+-  else if (z >= 0 && z < top_of_zone_table)
++  else if (z >= 0 && z <= top_of_zone_table)
+     reset_zone(z, 0);
+   else {
+     send_to_char("That's not a real zone.\n\r", ch);

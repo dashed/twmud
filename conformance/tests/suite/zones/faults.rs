@@ -81,3 +81,16 @@ fn a_reset_with_numbers_of_nothing_does_nothing() {
     let (_, there) = reset(&["O 0 7 -1 0", "P 0 11 -1 7"]);
     assert_eq!(count(&there, "in it item 11|"), 1, "{there:#?}");
 }
+
+/// A god can reset the last zone by its number, too (patch 0130).
+#[test]
+fn a_god_can_reset_the_last_zone() {
+    let mut server = Server::new(1, &[&[], &[], &[]]);
+    server.does("start");
+    server.does("player 0 0 1");
+    assert_eq!(server.does("zreset 0 1"), ["reset 1 0"]);
+    assert_eq!(server.does("zreset 0 2"), ["reset 2 0"]);
+    assert_eq!(server.does("zreset 0 3"), Vec::<String>::new());
+    let all = ["reset 0 0", "reset 1 0", "reset 2 0"];
+    assert_eq!(server.does("zreset 0 -1"), all);
+}

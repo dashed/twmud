@@ -557,6 +557,7 @@ world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_i
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
 zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
 zones	live	suite	zones::faults::a_reset_with_numbers_of_nothing_does_nothing	ok	any
+zones	live	suite	zones::faults::a_god_can_reset_the_last_zone	ok	any
 world	live	suite	world::small_worlds_are_as_in_the_original	ok	any
 world	live	suite	world::a_damaged_file_gives_an_error_or_the_world_of_the_original	ok	any
 world	live	suite	world::what_the_original_cannot_read_is_an_error_that_says_where	ok	any
