@@ -37,12 +37,12 @@ fn writing(game: &mut Game, most: usize) -> u32 {
 // ---- The rig ----
 
 /// Two servers that begin with the same number go the same way, whenever they are started. Now and then
-/// a thing of a newcomer gets a name by chance.
+/// a thing of a newcomer gets a name by chance, by the generator that begins with the clock.
 #[test]
 fn a_server_goes_the_same_way_at_any_time() {
     let things = |mut game: Game| {
         game.start_again(1);
-        let has = ('a'..='h').map(|letter| {
+        let has = ('a'..='x').map(|letter| {
             let client = game.make(&format!("mirabel{letter}"));
             game.types(client, "1");
             game.types(client, "inventory").text()
@@ -56,7 +56,8 @@ fn a_server_goes_the_same_way_at_any_time() {
     std::thread::sleep(std::time::Duration::from_millis(1_100));
     let second = Game::start(Build::Normal);
     let first = things(first);
-    assert!(first.iter().all(|has| has.contains("bread")), "{first:?}");
+    let kinds: BTreeSet<_> = first.iter().collect();
+    assert!(kinds.len() > 1, "nothing comes by chance: {kinds:?}");
     assert_eq!(things(second), first);
 }
 

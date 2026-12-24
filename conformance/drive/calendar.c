@@ -63,18 +63,6 @@ time_t time(time_t *out) __THROW
     return now;
 }
 
-/* init_mm calls this one. */
-#ifdef __GLIBC__
-int gettimeofday(struct timeval *__restrict out, void *__restrict) __THROW
-#else
-int gettimeofday(struct timeval *out, void *)
-#endif
-{
-    out->tv_sec = now;
-    out->tv_usec = 0;
-    return 0;
-}
-
 /* The numbers that a command gave, and then those of a generator that anybody can repeat. */
 static struct {
     long given[64];

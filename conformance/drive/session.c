@@ -168,14 +168,6 @@ time_t time(time_t *out) __THROW
     return now;
 }
 
-/* init_mm (xrand.c) starts the other generator from the clock. */
-int gettimeofday(struct timeval *out, void *) __THROW
-{
-    out->tv_sec = now;
-    out->tv_usec = 0;
-    return 0;
-}
-
 /* The numbers that are drawn while somebody who is not playing is answered, and all others. */
 static unsigned long long seed, asked, others = 1;
 static int asking;
