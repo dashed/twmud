@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use conformance::effects::rust::{Cast, Rust, Step, Worn};
+use conformance::effects::rust::{CHARMS, Cast, DECIDE, Rust, Step, Throws, Worn};
 use conformance::effects::{Listed, Server, State};
 use ephyra::Source;
 use game::effects::change::{Change, Flags, On};
@@ -17,7 +17,7 @@ use super::steps::program;
 use crate::{cover, reaches};
 
 /// What has to happen in some of the histories.
-const OUTCOMES: [&str; 17] = [
+const OUTCOMES: [&str; 21] = [
     "a flag has two givers and one goes",
     "a flag is held down",
     "a save brings a flag back",
@@ -27,14 +27,18 @@ const OUTCOMES: [&str; 17] = [
     "one was paid for",
     "nobody pays",
     "a charm is over",
-    "too susceptible to shake off a charm",
     "resisted",
     "dispelled",
     "joined",
     "stunned",
     "slapped",
+    "woken by a fight",
     "kept by a login",
     "18 and more",
+    DECIDE[0],
+    DECIDE[1],
+    DECIDE[2],
+    DECIDE[3],
 ];
 
 /// Races that give flags, and a human.
@@ -45,9 +49,6 @@ const RACES: [i16; 14] = [0, 1, 2, 6, 7, 8, 10, 33, 36, 54, 55, 56, 57, 58];
 const SPELLS: [i16; 22] = [
     29, 166, 80, 45, 38, 36, 81, 1, 3, 4, 59, 33, 7, 214, 222, 69, 163, 51, 140, 176, 97, 0,
 ];
-
-/// Those that charm. When one is over, the server asks how well the caster knows it.
-const CHARMS: [i16; 3] = [7, 130, 140];
 
 /// The flags of the first word that something looks at.
 const FIRST: [AffectFlags; 11] = [
@@ -110,7 +111,8 @@ fn change(g: &mut Source) -> Change {
     let by = match On::of(on) {
         On::Affected => first_flag(g) as i64,
         On::More => second_flag(g) as i64,
-        On::Resistant | On::Immune | On::Susceptible => 1 << g.int(0..4u32),
+        // The last is that to charm.
+        On::Resistant | On::Immune | On::Susceptible => 1 << g.pick(&[0, 1, 2, 3, 11]),
         _ => g.int(-3..=3i64),
     };
     let flags = match On::of(on) {
@@ -150,6 +152,17 @@ fn cast(g: &mut Source) -> Cast {
         bonus: g.int(0..=3),
         by_the_other: g.bool_with(0.8),
         form: mana > 0 && g.bool_with(0.2),
+    }
+}
+
+/// The spell that sends to sleep.
+const SLEEP: i16 = 38;
+
+/// Good, bad or anything in between.
+fn luck(g: &mut Source) -> u8 {
+    match g.bool() {
+        true => *g.pick(&[0, 99]),
+        false => g.int(0..=99),
     }
 }
 
@@ -196,7 +209,7 @@ fn step(g: &mut Source, is_monster: bool) -> Step {
         31 => Step::Mana(g.int(0..=200)),
         32 => Step::Away(g.bool()),
         33 => match g.bool_with(0.9) {
-            true => Step::Lucky(g.bool()),
+            true => Step::Luck(luck(g)),
             false => Step::EndAll,
         },
         34 | 35 => Step::Save,
@@ -242,6 +255,63 @@ fn scene(g: &mut Source, start: &Step) -> Vec<Step> {
             vec![open, Step::Mana(0), charm, Step::Pulses(598)]
         }
         (4, _) => vec![Step::Stun(51), Step::Stun(51)],
+        (5, _) => vec![Step::Luck(luck(g)), Step::Dispel(5)],
+        // A spell that helps against spells, and a newer one that harms there. That one is asked for
+        // first: once it is gone, the other one may be safe.
+        (6, _) => {
+            let mut counts = |of: &[i16], by| {
+                let change = Change {
+                    on: 24,
+                    by,
+                    flags: 0,
+                };
+                let of = *g.pick(of);
+                Step::Begin(Cast {
+                    of,
+                    change,
+                    mana: 0,
+                    form: false,
+                    ..cast(g)
+                })
+            };
+            let (helps, harms) = (counts(&[1, 3], -5), counts(&[4, 36], 10));
+            let luck = Step::Luck(g.int(0..=99));
+            vec![helps, harms, luck, Step::Dispel(5)]
+        }
+        // Somebody weak, who is stunned for some rounds. Whoever is as strong as the one who stuns
+        // them is free after one, and no throw is asked for.
+        (7 | 8, _) => {
+            let mut weaker = |on: i8| {
+                let change = Change {
+                    on,
+                    by: g.int(-12..=-3),
+                    flags: 0,
+                };
+                Step::Begin(Cast {
+                    change,
+                    mana: 0,
+                    form: false,
+                    ..cast(g)
+                })
+            };
+            let (strength, dexterity) = (weaker(1), weaker(2));
+            let luck = Step::Luck(g.int(0..=99));
+            vec![strength, dexterity, Step::Stun(51), luck, Step::Pulses(36)]
+        }
+        // Asleep by a spell, and in a fight that is a new one.
+        (10 | 11, _) => {
+            let asleep = Step::Begin(Cast {
+                of: SLEEP,
+                change: Change {
+                    flags: AffectFlags::SLEEP.0 as i64,
+                    ..change(g)
+                },
+                mana: 0,
+                form: false,
+                ..cast(g)
+            });
+            vec![Step::Peace, asleep, Step::Attack]
+        }
         _ => vec![step(g, matches!(start, Step::Monster(_)))],
     }
 }
@@ -343,9 +413,11 @@ fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
 fn begin() -> (Server, Rust) {
     let mut server = Server::new(program());
     let own = server.ask("player 0").as_numbers();
-    let throws = server.lines("throws");
-    let throws: Vec<i32> = throws[0].split(' ').map(|n| n.parse().unwrap()).collect();
-    (server, Rust::new(own, [throws[0], throws[4]]))
+    for request in Step::Player(0).to_string().lines() {
+        server.ask(request);
+    }
+    let throws = Throws::read(&server.lines("throws"));
+    (server, Rust::new(own, throws))
 }
 
 /// The server draws once less for whoever is susceptible to charm, which is not at all, and more
@@ -369,10 +441,10 @@ fn nobody_susceptible_shakes_off_a_charm() {
         (vec![susceptible(false), immune], false),
     ];
     for (changes, stays) in cases {
-        for lucky in [false, true] {
+        for drawn in [0, 99] {
             let mut rust = new.clone();
             both(&mut server, &mut rust, &Step::Player(0));
-            both(&mut server, &mut rust, &Step::Lucky(lucky));
+            both(&mut server, &mut rust, &Step::Luck(drawn));
             for change in &changes {
                 let cast = Cast {
                     of: 1,
@@ -389,7 +461,7 @@ fn nobody_susceptible_shakes_off_a_charm() {
             both(&mut server, &mut rust, &Step::Charm(130));
             both(&mut server, &mut rust, &Step::Pulses(1800));
             let charmed = rust.flags().affected.has(AffectFlags::CHARM);
-            assert_eq!(charmed, stays || lucky, "{changes:?}, {lucky}");
+            assert_eq!(charmed, stays || drawn == 99, "{changes:?}, {drawn}");
         }
     }
 }
@@ -537,6 +609,7 @@ fn every_step_does_the_same() {
                 }
                 notes(&mut seen, &before, &step, &rust);
             }
+            seen.extend(rust.decided());
             for outcome in OUTCOMES {
                 cover(seen.contains(outcome), outcome);
             }
@@ -585,23 +658,15 @@ fn notes(seen: &mut BTreeSet<&'static str>, before: &Rust, step: &Step, after: &
             .count()
     };
     cover(time && costs(after) < costs(before), "nobody pays");
-    // The bonus of each charm that is on them.
-    let charms = |of: &Rust| -> Vec<i64> {
+    let charms = |of: &Rust| {
         let charms = |one: &&Listed| AffectFlags(one.flags as u64).has(AffectFlags::CHARM);
-        let all = of.listing().2;
-        all.iter()
-            .filter(charms)
-            .map(|one| one.bonus.into())
-            .collect()
+        of.listing().2.iter().filter(charms).count()
     };
+    cover(time && charms(after) < charms(before), "a charm is over");
+    let sleep = |of: &Rust| of.listing().2.iter().any(|one| one.of == SLEEP);
     cover(
-        time && charms(after).len() < charms(before).len(),
-        "a charm is over",
-    );
-    let asked = charms(after).iter().sum::<i64>() > charms(before).iter().sum();
-    cover(
-        time && asked && !after.is_lucky(),
-        "too susceptible to shake off a charm",
+        matches!(step, Step::Attack) && sleep(before) && !sleep(after),
+        "woken by a fight",
     );
     if let Step::Dispel(level) = step {
         cover(*level < 10 && read.is_empty() && some(had), "resisted");

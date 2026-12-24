@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 
-use conformance::effects::rust::{Cast, Left, Rust, Step, Worn};
+use conformance::effects::rust::{Cast, Left, Rust, Step, Throws, Worn};
 use conformance::effects::{Listed, Server, State};
 use game::effects::change::{Change, Flags};
 use game::effects::numbers::Numbers;
@@ -43,7 +43,7 @@ impl Side {
                 let program = std::env::var_os("EFFECTS").expect("EFFECTS is not set");
                 Side::Cpp(Box::new(Server::new(program.as_ref())), State::default())
             }
-            _ => Side::Rust(Box::new(Rust::new(Numbers::default(), [20, 20]))),
+            _ => Side::Rust(Box::new(Rust::new(Numbers::default(), Throws::of_no_use()))),
         }
     }
 
