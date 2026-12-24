@@ -16,10 +16,10 @@
  *
  * and in a folder with the files of a world
  *
- *   load                    the world, with nobody and nothing in it. What boot_db (db.c) says of
- *                           the zones is done, too: those that can be swept are, and no other
+ *   load                    the world, with nobody and nothing in it, as boot_db (db.c) makes it. Then
+ *                           the random numbers begin again
  *   time T                  the Unix time is this from the next pulse on
- *   start                   every zone but those is reset, as the server starts
+ *   start                   the resets with which boot_db goes on
  *   reset ZONE              reset_zone at any later time
  *   beat N                  N more pulses: the events of each, and zone_update in the first of an hour
  *   hour                    zone_update alone, and no timer has its turn
@@ -112,14 +112,45 @@ static void noted_send_to_char(const char *text, struct char_data *ch);
 #include "Sound.c"
 #undef send_to_char
 
+/* boot_db itself, up to the last zone. What has nothing to do with them is left out: texts, players,
+ * help, fights, socials, special procedures. Which zone is reset, and which one is swept, it says
+ * itself, and "start" does the first. */
+void nothing(void) {}
+int no_text(const char *, char *, int) { return 1; }
+void noted_first_reset(int zone, int init);
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#define ban_list_element ban_list_element_for_boot
+#define special_affect_type special_affect_type_for_boot
+#define specialaffects specialaffects_for_boot
+#define attack_hit_type attack_hit_type_for_boot
+#define file_to_string no_text
+#define boot_players(...) ((void)0)
+#define build_help_index nothing
+#define load_messages nothing
+#define boot_social_messages nothing
+#define boot_pose_messages nothing
+#define boot_zoneh nothing
+#define load_banned nothing
+#define setup_random_tree nothing
+#define fprintf(...) ((void)0)
+#define loadcorpse() return
+#define reset_zone noted_first_reset
+#include "db.c"
+#undef file_to_string
+#undef boot_players
+#undef setup_random_tree
+#undef fprintf
+#undef loadcorpse
+#undef reset_zone
+
 typedef struct { event_t event; struct char_data *mob; } mob_event_t; /* db.mobile.c */
 int mob_sound_proc(mob_event_t *event, long now);
 int obj_sound_timer(object_event *event, int now);
 
-extern int swapped_zones, loaded_zones;
 extern list_head pulse_events[PULSE_PER_MUD_HOUR];
-void boot_mprog(void);
-int boot_mprog2(char), boot_oprog2(char), boot_rprog2(char), boot_zprog2(char);
 
 /* ---- What the server asks the C library, and a request decides here ---- */
 
@@ -352,12 +383,16 @@ static void print_timers(void)
 
 /* ---- The requests ---- */
 
-static void begin_seed(void)
+static uint64_t seeded_with;
+
+static void seeded(uint64_t with)
 {
-    seed = argument();
+    seed = seeded_with = with;
     init_mm();
     drawn = scripted = script_at = no_more = 0;
 }
+
+static void begin_seed(void) { seeded(argument()); }
 
 static void begin_script(void)
 {
@@ -420,35 +455,30 @@ static void limits(void)
     top_of_objt = top;
 }
 
+static struct { int zone, init; } first[300];
+static int firsts;
+
+void noted_first_reset(int zone, int init)
+{
+    if (firsts == sizeof first / sizeof *first) abort();
+    first[firsts].zone = zone;
+    first[firsts++].init = init;
+}
+
 static void load(void)
 {
-    int i;
-
-    boot_mobiles(MOB_FILE);
-    boot_mprog();
-    boot_mprog2(0);
-    boot_objects(OBJ_FILE);
-    boot_oprog2(0);
-    init_world();
-    boot_zones(ZONE_FILE);
-    boot_zprog2(0);
-    boot_world(WORLD_FILE);
-    boot_rprog2(0);
-    renum_zone_table();
+    no_specials = 1;
+    boot_db();
     pulse = 0;
-    for (i = 0; i <= top_of_zone_table; i++)
-        if (zone_table[i].can_swap) {
-            zone_table[i].swapped = 1;
-            zone_table[i].age = ZO_DEAD;
-        }
+    /* It has drawn the weather. */
+    seeded(seeded_with);
 }
 
 static void start(void)
 {
-    int i;
-
-    for (i = 0; i <= top_of_zone_table; i++)
-        if (!zone_table[i].can_swap) reset_zone(i, 1);
+    for (int i = 0; i < firsts; i++)
+        reset_zone(first[i].zone, first[i].init);
+    firsts = 0;
 }
 
 static void beat(void)
