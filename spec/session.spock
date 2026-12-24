@@ -1,0 +1,476 @@
+// Who controls which body: any number of connections, and any number of characters.
+//
+// Source: `nanny` in src/interpreter.c, `close_socket` in src/comm.c, `extract_char` in
+// src/handler.c and `do_load` in src/act.wizard.c, with the patches in compat/ up to 0103. In Rust it
+// is `Sessions` in game/src/session/mod.rs.
+//
+// The C++ server knows it twice: a connection has a character, and a character has a connection. Here
+// these are `named`, with `stage`, and `link`. Nothing but the rules says that they agree. In Rust
+// there is one seat for each body, and it is in one place.
+//
+// Writers of each field:
+//   stage     what a player types, the end of a connection, taking over, and leaving the world
+//   named     the name that is typed
+//   arrived   connecting
+//   world     entering, leaving, and `load player`
+//   link      a password, entering, the end of a connection, and leaving
+//   title     the command `title`, which stands for all that somebody does with a character
+//
+// Where other models begin: spec/login/Login.tla has the way through the login, with wrong passwords,
+// making and deleting a character. spec/character.spock has the copies of a character. Here each name
+// has a character with a save, and somebody making one is not in it: nobody gets past the name that
+// they use.
+//
+// The names of a connection and the links of a body are sets of pairs, so that having only one is a
+// rule to prove, and since spock 0.18.0 proves nothing about a map to values of a type without end.
+
+// Connections. Each has one life: the number of one that is gone is not used again.
+type Conn;
+
+type Name;
+
+// What the game is built with. The comment gives the right value.
+const TAKING_OVER_ENDS: Bool; // true: who takes over ends the connections that use the name
+const ENDS_BY_CONNECTION: Bool; // true: an end that comes late is that of the old connection only
+const LINES_BY_CONNECTION: Bool; // true: the same for a line
+const LOAD_ASKS_THE_MENU: Bool; // true: a god cannot load somebody who is at the menu
+
+type Stage =
+    | Unused
+    | AtName
+    | AtPassword
+    // Asked for the password too, because somebody else was using the name.
+    | TakingOver
+    | AtMenu
+    | Playing
+    | Gone
+
+struct Game {
+    stage: Map<Conn, Stage>,
+    named: Set<(Conn, Name)>,
+    // How many came before.
+    arrived: Map<Conn, Int>,
+    count: Int,
+    // Whose bodies are in the world. One without a link is adrift.
+    world: Set<Name>,
+    link: Set<(Name, Conn)>,
+    // Who has last done something with the character.
+    title: Set<(Name, Conn)>,
+}
+
+impl Game {
+    action init() -> Game {
+        Game {
+            stage: {c -> Unused for c: Conn},
+            named: {},
+            arrived: {c -> 0 for c: Conn},
+            count: 0,
+            world: {},
+            link: {},
+            title: {},
+        }
+    }
+
+    fn uses(self, c: Conn, n: Name) -> Bool {
+        (c, n) in self.named
+        && (
+            self.stage[c] == AtPassword || self.stage[c] == TakingOver || self.stage[c] == AtMenu
+            || self.stage[c] == Playing
+        )
+    }
+
+    fn is_linked(self, n: Name) -> Bool {
+        exists c: Conn {
+            (n, c) in self.link
+        }
+    }
+
+    action connect(self, c: Conn) -> Game {
+        require self.stage[c] == Unused;
+        Self {
+            ..self,
+            stage: self.stage.update(c, AtName),
+            arrived: self.arrived.update(c, self.count),
+            count: self.count + 1,
+        }
+    }
+
+    action give_name(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == AtName;
+        let used = exists d: Conn {
+            d != c && self.uses(d, n)
+        };
+        Self {
+            ..self,
+            stage: self.stage.update(c, if used { TakingOver } else { AtPassword }),
+            named: self.named | {(c, n)},
+        }
+    }
+
+    // To the body if it is in the world and nobody controls it, or else to the menu.
+    action right_password(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == AtPassword && (c, n) in self.named;
+        let free = n in self.world && !self.is_linked(n);
+        Self {
+            ..self,
+            stage: self.stage.update(c, if free { Playing } else { AtMenu }),
+            link: if free { self.link | {(n, c)} } else { self.link },
+        }
+    }
+
+    // Taking over ends the others that use the name, the newest first, until it has ended the one
+    // that plays, whose body `c` then controls. So those who came before that one stay, and have still
+    // to give the password.
+    action take_the_body(self, c: Conn, n: Name, from: Conn) -> Game {
+        require self.stage[c] == TakingOver && (c, n) in self.named;
+        require self.stage[from] == Playing && (from, n) in self.named;
+        Self {
+            ..self,
+            stage:
+                {
+                    d -> if d == c {
+                        if TAKING_OVER_ENDS { Playing } else { AtMenu }
+                    } else if TAKING_OVER_ENDS
+                    && self.uses(d, n)
+                    && self.arrived[d] >= self.arrived[from] {
+                        Gone
+                    } else {
+                        self.stage[d]
+                    } for d: Conn
+                },
+            link: if TAKING_OVER_ENDS { (self.link - {(n, from)}) | {(n, c)} } else { self.link },
+        }
+    }
+
+    // If nobody plays it, all others are ended. The body can be in the world all the same: somebody
+    // else was asked for the password too when its connection ended.
+    action take_the_name(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == TakingOver && (c, n) in self.named;
+        require all p: Conn {
+            !(self.stage[p] == Playing && (p, n) in self.named)
+        };
+        let free = n in self.world;
+        Self {
+            ..self,
+            stage:
+                {
+                    d -> if d == c {
+                        if free { Playing } else { AtMenu }
+                    } else if TAKING_OVER_ENDS && self.uses(d, n) {
+                        Gone
+                    } else {
+                        self.stage[d]
+                    } for d: Conn
+                },
+            link: if free { self.link | {(n, c)} } else { self.link },
+        }
+    }
+
+    // The connection ends: the client hangs up, the link breaks, or a wrong password ends it. A body
+    // that it controls stays in the world.
+    action end(self, c: Conn) -> Game {
+        require self.stage[c] != Unused && self.stage[c] != Gone;
+        Self {
+            ..self,
+            stage: self.stage.update(c, Gone),
+            link: {l for l in self.link if l.1 != c},
+        }
+    }
+
+    // It enters the game, or is back in it.
+    action enter(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == AtMenu && (c, n) in self.named;
+        Self {
+            ..self,
+            stage: self.stage.update(c, Playing),
+            world: self.world | {n},
+            link: self.link | {(n, c)},
+        }
+    }
+
+    // It quits, rents a room or dies, or a god takes it out of the world.
+    action leave(self, n: Name) -> Game {
+        require n in self.world;
+        Self {
+            ..self,
+            stage: {c -> if (n, c) in self.link { AtMenu } else { self.stage[c] } for c: Conn},
+            world: self.world - {n},
+            link: {l for l in self.link if l.0 != n},
+        }
+    }
+
+    // A god brings the character into the world, without its player.
+    action load(self, n: Name) -> Game {
+        require !(n in self.world);
+        require LOAD_ASKS_THE_MENU
+        ==> all c: Conn {
+            !(self.stage[c] == AtMenu && (c, n) in self.named)
+        };
+        Self {
+            ..self,
+            world: self.world | {n},
+        }
+    }
+
+    action command(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == Playing && (c, n) in self.named;
+        Self {
+            ..self,
+            title: {t for t in self.title if t.0 != n} | {(n, c)},
+        }
+    }
+
+    // What an old connection has still sent arrives now: its end, or a line.
+    action late_end(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == Gone && (c, n) in self.named;
+        Self {
+            ..self,
+            link: if ENDS_BY_CONNECTION { self.link } else { {l for l in self.link if l.0 != n} },
+        }
+    }
+
+    action late_line(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == Gone && (c, n) in self.named;
+        Self {
+            ..self,
+            title:
+                if LINES_BY_CONNECTION || !(n in self.world) {
+                    self.title
+                } else {
+                    {t for t in self.title if t.0 != n} | {(n, c)}
+                },
+        }
+    }
+
+    action next(self) -> Game {
+        any {
+            any c: Conn {
+                self.connect(c)
+            },
+            any c: Conn {
+                self.end(c)
+            },
+            any n: Name {
+                self.leave(n)
+            },
+            any n: Name {
+                self.load(n)
+            },
+            any c: Conn,
+            n: Name {
+                self.give_name(c, n)
+            },
+            any c: Conn,
+            n: Name {
+                self.right_password(c, n)
+            },
+            any c: Conn,
+            n: Name,
+            from: Conn {
+                self.take_the_body(c, n, from)
+            },
+            any c: Conn,
+            n: Name {
+                self.take_the_name(c, n)
+            },
+            any c: Conn,
+            n: Name {
+                self.enter(c, n)
+            },
+            any c: Conn,
+            n: Name {
+                self.command(c, n)
+            },
+            any c: Conn,
+            n: Name {
+                self.late_end(c, n)
+            },
+            any c: Conn,
+            n: Name {
+                self.late_line(c, n)
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn a_body_has_one_controller(self) -> Bool {
+        all n: Name,
+        c: Conn,
+        d: Conn {
+            (n, c) in self.link && (n, d) in self.link ==> c == d
+        }
+    }
+
+    fn a_connection_has_one_body(self) -> Bool {
+        all n: Name,
+        m: Name,
+        c: Conn {
+            (n, c) in self.link && (m, c) in self.link ==> n == m
+        }
+    }
+
+    // Whoever plays has a body in the world, which is linked to them, and nobody else is linked to
+    // one.
+    fn both_sides_agree(self) -> Bool {
+        all n: Name,
+        c: Conn {
+            ((n, c) in self.link) == (self.stage[c] == Playing && (c, n) in self.named)
+            && ((n, c) in self.link ==> n in self.world)
+        }
+    }
+
+    // Whoever can enter the game has no body there yet, so nobody is in the world twice.
+    fn who_can_enter_is_out(self) -> Bool {
+        all c: Conn,
+        n: Name {
+            self.stage[c] == AtMenu && (c, n) in self.named ==> !(n in self.world)
+        }
+    }
+
+    // ---- What the proof needs besides ----
+
+    fn a_connection_has_one_name(self) -> Bool {
+        all c: Conn,
+        n: Name,
+        m: Name {
+            ((c, n) in self.named ==> self.stage[c] != Unused && self.stage[c] != AtName)
+            && ((c, n) in self.named && (c, m) in self.named ==> n == m)
+        }
+    }
+
+    // Of all who use a name, only one has not been asked to take it over.
+    fn one_was_first(self) -> Bool {
+        all c: Conn,
+        d: Conn,
+        n: Name {
+            c != d
+            && self.uses(c, n)
+            && self.uses(d, n)
+            ==> self.stage[c] == TakingOver || self.stage[d] == TakingOver
+        }
+    }
+
+    // ---- What must hold of every step ----
+
+    // Whoever controls a body controls it until it leaves the world, or their own connection ends.
+    fn nobody_else_ends_it(self, next: Game) -> Bool {
+        all c: Conn,
+        n: Name {
+            (n, c) in self.link && !((n, c) in next.link) ==> next.stage[c] != Playing
+        }
+    }
+
+    // Something happens to a character only through the connection that controls it.
+    fn only_the_controller_acts(self, next: Game) -> Bool {
+        all c: Conn,
+        n: Name {
+            (n, c) in next.title && !((n, c) in self.title) ==> (n, c) in self.link
+        }
+    }
+
+    // A connection that is gone does not come back.
+    fn gone_is_gone(self, next: Game) -> Bool {
+        all c: Conn {
+            self.stage[c] == Gone ==> next.stage[c] == Gone
+        }
+    }
+}
+
+// Three connections and two characters.
+model control {
+    type Conn = {c1, c2, c3};
+    type Name = {zorbane, melkorin};
+    const TAKING_OVER_ENDS = true;
+    const ENDS_BY_CONNECTION = true;
+    const LINES_BY_CONNECTION = true;
+    const LOAD_ASKS_THE_MENU = true;
+    init = Game::init;
+    next = Game::next;
+    invariants = [
+        Game::a_body_has_one_controller,
+        Game::a_connection_has_one_body,
+        Game::both_sides_agree,
+        Game::who_can_enter_is_out,
+        Game::a_connection_has_one_name,
+        Game::one_was_first,
+    ];
+    step_properties = [
+        Game::nobody_else_ends_it,
+        Game::only_the_controller_acts,
+        Game::gone_is_gone,
+    ];
+    symmetry = [
+        Conn,
+        Name,
+    ];
+    deadlock = false;
+}
+
+// Any number of both.
+model control_of_any {
+    const TAKING_OVER_ENDS = true;
+    const ENDS_BY_CONNECTION = true;
+    const LINES_BY_CONNECTION = true;
+    const LOAD_ASKS_THE_MENU = true;
+    init = Game::init;
+    next = Game::next;
+    invariants = [
+        Game::a_body_has_one_controller,
+        Game::a_connection_has_one_body,
+        Game::both_sides_agree,
+        Game::who_can_enter_is_out,
+    ];
+    inductive = [
+        Game::a_body_has_one_controller,
+        Game::a_connection_has_one_body,
+        Game::both_sides_agree,
+        Game::who_can_enter_is_out,
+        Game::a_connection_has_one_name,
+        Game::one_was_first,
+    ];
+    step_properties = [
+        Game::nobody_else_ends_it,
+        Game::only_the_controller_acts,
+        Game::gone_is_gone,
+    ];
+    deadlock = false;
+}
+
+// ---- Deliberate mistakes ---------------------------------------------------------------------------
+
+// Whoever takes over leaves the other connection open.
+model bug_both_play {
+    ..control;
+    const TAKING_OVER_ENDS = false;
+    invariants = [Game::who_can_enter_is_out];
+    step_properties = [];
+    expect = invariant(Game::who_can_enter_is_out);
+}
+
+// The end of the old connection comes late, and is taken for that of the new one.
+model bug_late_end_clears_the_controller {
+    ..control;
+    const ENDS_BY_CONNECTION = false;
+    invariants = [];
+    step_properties = [Game::nobody_else_ends_it];
+    expect = step_property(Game::nobody_else_ends_it);
+}
+
+// A line of the old connection is done by the character that somebody else controls now.
+model bug_late_line_is_done {
+    ..control;
+    const LINES_BY_CONNECTION = false;
+    invariants = [];
+    step_properties = [Game::only_the_controller_acts];
+    expect = step_property(Game::only_the_controller_acts);
+}
+
+// A god loads somebody who is at the menu, and they enter the game (patch 0076).
+model bug_loaded_beside_the_menu {
+    ..control;
+    const LOAD_ASKS_THE_MENU = false;
+    invariants = [Game::who_can_enter_is_out];
+    step_properties = [];
+    expect = invariant(Game::who_can_enter_is_out);
+}
