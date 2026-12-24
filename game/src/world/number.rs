@@ -1,0 +1,102 @@
+//! The numbers by which the world's files, the saves and the programs name things.
+//!
+//! None of them is a place in memory or in a table, and none is checked: a number that names
+//! nothing stays what it is, and looking it up finds nothing. What is in the game has an
+//! [`Id`](super::live::Id) as well, and that is what the rest of the game holds.
+
+use std::fmt;
+use std::ops::{Index, IndexMut};
+
+/// The number of a room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RoomNumber(pub i64);
+
+impl RoomNumber {
+    /// What the files write for an exit that leads nowhere.
+    pub const NOWHERE: RoomNumber = RoomNumber(-1);
+}
+
+/// The number of a monster: of the kind, not of one of them. The C++ code says `virt`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MonsterNumber(pub i32);
+
+/// The number of an item: of the kind, not of one of them. The C++ code says `virt`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ItemNumber(pub i32);
+
+impl ItemNumber {
+    /// What an item has that was made in the game, such as a heap of coins, and what a save
+    /// has for one that no file describes any more.
+    pub const NONE: ItemNumber = ItemNumber(-1);
+}
+
+/// Which zone, counted from 0 in the order of the file. The number that the file writes in front
+/// of a zone is another one, and the server throws it away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ZoneNumber(pub u16);
+
+macro_rules! show {
+    ($($number:ident)*) => {$(
+        impl fmt::Display for $number {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    )*};
+}
+show!(RoomNumber MonsterNumber ItemNumber ZoneNumber);
+
+/// Where an exit leads to, by its number in the files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Direction {
+    North,
+    East,
+    South,
+    West,
+    Up,
+    Down,
+}
+
+impl Direction {
+    pub const ALL: [Direction; 6] = [
+        Direction::North,
+        Direction::East,
+        Direction::South,
+        Direction::West,
+        Direction::Up,
+        Direction::Down,
+    ];
+
+    pub fn from_number(number: i64) -> Option<Direction> {
+        let number = usize::try_from(number).ok()?;
+        Direction::ALL.get(number).copied()
+    }
+
+    pub fn number(self) -> u8 {
+        self as u8
+    }
+}
+
+/// One of something for each direction.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PerDirection<T>([T; 6]);
+
+impl<T> PerDirection<T> {
+    /// From north to down.
+    pub fn iter(&self) -> impl Iterator<Item = (Direction, &T)> {
+        Direction::ALL.into_iter().zip(&self.0)
+    }
+}
+
+impl<T> Index<Direction> for PerDirection<T> {
+    type Output = T;
+    fn index(&self, direction: Direction) -> &T {
+        &self.0[direction as usize]
+    }
+}
+
+impl<T> IndexMut<Direction> for PerDirection<T> {
+    fn index_mut(&mut self, direction: Direction) -> &mut T {
+        &mut self.0[direction as usize]
+    }
+}

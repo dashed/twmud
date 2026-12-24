@@ -314,6 +314,16 @@ commands	live	suite	commands::an_alias_that_leads_to_itself_ends	ok	any
 commands	live	suite	commands::whoever_takes_a_line_keeps_it	ok	any
 commands	live	suite	commands::whoever_may_not_use_a_command_reads_why	ok	any
 commands	live	suite	commands::the_longest_line_is_said_in_full	ok	any
+world	proof	kani	game::world::proofs::six_numbers_are_directions	proved	any
+world	proof	kani	game::world::proofs::a_flag_that_brings_others_is_noticed	refuted	any
+world	proof	kani	game::world::proofs::item_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::wear_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::immunities_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::teleport_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::monster_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::room_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::affect_flags_are_sets_of_bits	proved	any
+world	proof	kani	game::world::proofs::door_flags_are_sets_of_bits	proved	any
 commands	live	suite	inventory::a_change_to_a_command_is_named	ok	linux
 commands	live	suite	inventory::a_row_that_claims_too_much_is_refused	ok	linux
 commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux
