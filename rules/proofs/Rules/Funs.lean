@@ -6438,6 +6438,18 @@ def life.Life.in_position
       | position.Position.Mounted =>
         ok (some { self with position := position.Position.Mounted })
 
+/-- [rules::life::{rules::life::Life}::stunned]:
+
+    Visibility: public -/
+def life.Life.stunned (self : life.Life) : Result (Option life.Life) := do
+  let b ← life.Life.is_dead self
+  if b
+  then ok none
+  else
+    if self.hit_points < 1#i32
+    then ok none
+    else ok (some { self with position := position.Position.Stunned })
+
 /-- [rules::life::{rules::life::Life}::risen]:
 
     Visibility: public -/

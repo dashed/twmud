@@ -252,6 +252,7 @@ life	proof	kani	rules::life::proofs::an_end_comes_once	proved	any
 life	proof	kani	rules::life::proofs::nobody_lies_down_dead_or_stands_wounded	proved	any
 life	proof	kani	rules::life::proofs::an_hour_is_not_healing	proved	any
 life	proof	kani	rules::life::proofs::only_the_dead_rise	proved	any
+life	proof	kani	rules::life::proofs::a_stun_ends_nobody_and_lifts_nobody	proved	any
 life	model	spec/life.spock	any_lives	proved	any
 life	model	spec/life.spock	lives	ok	any
 life	model	spec/life.spock	deaths_end	ok	any
