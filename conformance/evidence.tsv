@@ -257,6 +257,9 @@ effects	live	suite	effects::steps::a_strength_that_is_set_counts	ok	any
 effects	live	suite	effects::steps::poison_and_a_trap_wear_off	ok	any
 effects	live	suite	effects::steps::strength_comes_back	ok	any
 effects	live	suite	effects::steps::who_is_neither_stays_so	ok	any
+effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #1	ok	any
+effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #2	ok	any
+effects	refused	doc-tests of game	world::live::character::energy::Energy - compile fail #1	ok	any
 effects	live	suite	effects::energy::a_drain_stops_at_nothing	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
 effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
@@ -471,6 +474,9 @@ world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #2	ok	any
 world	refused	doc-tests of game	world::live::arena::Birth - compile fail #1	ok	any
+world	refused	doc-tests of game	world::live::character::Character - compile fail #1	ok	any
+world	refused	doc-tests of game	world::live::character::Character - compile fail #2	ok	any
+world	refused	doc-tests of game	world::live::character::Character - compile fail #3	ok	any
 world	live	doc-tests of game	world::live::arena::Id #1	ok	any
 world	trace	suite	world::live::the_arena_does_what_the_spec_says	ok	any
 world	live	suite	world::live::an_arena_is_as_good_as_a_list_of_all_that_came	ok	any

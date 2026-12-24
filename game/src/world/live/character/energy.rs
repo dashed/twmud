@@ -6,7 +6,13 @@
 
 use super::{CharacterId, World};
 
-/// What is left of each.
+/// What is left of each. It is paid, drained or comes back, and nobody else can write it:
+///
+/// ```compile_fail,E0616
+/// fn refresh(energy: &mut game::world::live::Energy) {
+///     energy.mana = 100;
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Energy {
     mana: i16,

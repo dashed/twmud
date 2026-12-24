@@ -43,6 +43,28 @@ pub use money::Money;
 ///
 /// What others see and what counts in play is not here either, for whatever they wear changes it:
 /// see [`World::flags_of`] and [`World::numbers_of`].
+///
+/// Each part has one owner, and only its file writes it. Nobody else can write one of them, put
+/// somebody else in the place of who is there, or make somebody who did not come into the world:
+///
+/// ```compile_fail,E0616
+/// use game::world::live::{Character, Energy};
+/// fn refresh(who: &mut Character) {
+///     who.energy = Energy::new(100, 100);
+/// }
+/// ```
+/// ```compile_fail,E0594
+/// use game::world::live::{Character, CharacterId, World};
+/// fn swap(world: &mut World, who: CharacterId, other: Character) {
+///     *world.character(who).unwrap() = other;
+/// }
+/// ```
+/// ```compile_fail,E0624
+/// use game::world::live::{Character, Kind, Newcomer};
+/// fn conjure(kind: Kind, newcomer: Newcomer) -> Character {
+///     Character::new(kind, newcomer)
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Character {
     kind: Kind,

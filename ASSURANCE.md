@@ -156,6 +156,8 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 - **Ways around it:** only `Arena` makes an `Id`. For characters none from outside: nobody gets a
   `&mut Character`, but a file in `live/` could put somebody else behind an `Id`.
   `*item_mut(id) = other` puts another item there.
+- **Closed:** writing an `Id` or a `Birth`; putting another character behind an `Id` from outside.
+  Examples that go these ways do not compile.
 - **Shown:** `spec/handles.spock`, proved for any number; the code driven by it.
 - **Missing:** a proof of the code itself.
 - **Change:** `Arena` moves to `rules`; nobody gets a `&mut` to a whole character or item.
@@ -169,6 +171,8 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
   `live/character/money.rs` can, but its `World::set_money` takes any number until `Purse` is there.
 - **Shown:** `spec/character.spock` for logins; tests of the auction and of resurrection. Shops,
   banks, rent, loot and mail are not shown.
+- **Closed:** writing any part of a `Character`, or making one: such examples do not compile. That is
+  what the owner of gold needs, and it is there for A6 and A7, too.
 - **Missing:** an owner, a model of all that moves gold, and a proof.
 - **Change:** `Purse`. The sum of all gold changes only by what is made and destroyed, and each of
   those has a named reason.

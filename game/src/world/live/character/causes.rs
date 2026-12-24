@@ -13,6 +13,21 @@ use crate::slot::Slot;
 
 /// What somebody has of their own, and what they are under. What they wear is in the
 /// [`World`](super::World).
+///
+/// Nobody else can write their own numbers, or what they are under but through [`EffectsMut`]:
+///
+/// ```compile_fail,E0616
+/// use game::{effects::numbers::Numbers, world::live::Causes};
+/// fn grow(causes: &mut Causes, own: Numbers) {
+///     causes.own = own;
+/// }
+/// ```
+/// ```compile_fail,E0596
+/// use game::{effects::EffectId, world::live::Causes};
+/// fn end(causes: &mut Causes, id: EffectId) {
+///     causes.effects().end(id);
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Causes {
     own: Numbers,
