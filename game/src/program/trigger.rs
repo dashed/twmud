@@ -968,10 +968,8 @@ fn arguments(parameters: &[Parameter]) -> Vec<Argument<'_>> {
     arguments.collect()
 }
 
-/// Which rounds are a room's own: 3 to the power of its number, and of that what is left after a
+/// Which rounds are a room's own: its number to the power of 3, and of that what is left after a
 /// division by 35.
 fn tick_of_room(number: i64) -> i64 {
-    // The powers come round after 12.
-    let power = u32::try_from(number.rem_euclid(12)).unwrap_or(0);
-    3_i64.pow(power) % 35
+    (number % 35).pow(3) % 35
 }

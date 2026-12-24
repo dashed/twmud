@@ -188,10 +188,13 @@ impl Log<'_> {
             let kinds = kinds[..count.min(kinds.len())].join(separator);
             format!("'{name}' supplied w/ * type*: {kinds}* (*)")
         };
-        // Two of them say only what the first two are.
-        let is_short = builtin == Builtin::SetVar
-            || builtin == Builtin::GetFlags && self.has(0, "'GetFlags' supplied w/ wrong types*");
-        let count = if is_short { 2 } else { kinds.len() };
+        // Some lines say only what the first of them are.
+        let count = match builtin {
+            Builtin::SetVar => 2,
+            Builtin::GetFlags if self.has(0, "'GetFlags' supplied w/ wrong types*") => 2,
+            Builtin::SetFlags if self.has(0, "'SetFlags' supplied w/ wrong types*") => 3,
+            _ => kinds.len(),
+        };
         if !self.has(0, &line(", ", count)) && !self.has(0, &line(" ", count)) {
             return None;
         }
