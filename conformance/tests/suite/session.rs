@@ -326,3 +326,43 @@ fn nobody_is_led_into_a_dead_end_at_the_login() {
     assert!(answer.text().ends_with("Goodbye."), "{}", answer.text());
     game.end();
 }
+
+/// Somebody takes over a character while another connection has no name: its player said no when
+/// asked whether the name is right, or cannot come in, or waits to take over a character that
+/// somebody is still making.
+#[test]
+fn whoever_takes_over_can_be_beside_somebody_without_a_name() {
+    let mut game = Game::start(Build::Normal);
+    for (seed, nameless) in ["says no", "is refused", "takes over"].iter().enumerate() {
+        game.start_again(seed as u64);
+        let old = game.make("zorbane");
+        for client in [2, 3] {
+            game.connect("10.0.0.2");
+            game.see("pulse");
+            match *nameless {
+                "says no" => {
+                    game.types(client, "korbath");
+                    assert_eq!(game.types(client, "n").state, Some(state::NAME));
+                }
+                "is refused" => {
+                    game.ask("door locked 1");
+                    assert_eq!(game.types(client, "korbath").state, Some(state::REFUSED));
+                }
+                _ => {
+                    game.types(client, "korbath");
+                }
+            }
+        }
+        let (client, _) = game.connect("10.0.0.3");
+        game.see("pulse");
+        game.types(client, "zorbane");
+        game.send(client, &format!("{PASSWORD}\n"));
+        let seen = game.see("pulse");
+        assert_eq!(seen.clients[&client].state, Some(state::NEWS), "{nameless}");
+        assert_eq!(seen.clients[&old].state, None, "{nameless}");
+        for client in [2, 3] {
+            assert!(seen.clients[&client].state.is_some(), "{nameless}");
+        }
+    }
+    game.end();
+}

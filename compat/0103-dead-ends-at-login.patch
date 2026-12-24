@@ -14,6 +14,10 @@ starts there.
 Some who are turned away in the middle of a login were not told why: the text
 was put into a queue that is thrown away with the connection.
 
+Whoever took over a character crashed the server if anybody else was connected
+who had no name: their player had said no to "Did I get that right", or could
+not come in, or waited to take over a character that somebody was still making.
+
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 index 15128fb..5f5fea3 100755
 --- a/src/act.wizard.c
@@ -28,7 +32,7 @@ index 15128fb..5f5fea3 100755
     *(pass+10) = '\0';
  
 diff --git a/src/interpreter.c b/src/interpreter.c
-index 9a5258e..8c7c486 100755
+index 9a5258e..8b51d22 100755
 --- a/src/interpreter.c
 +++ b/src/interpreter.c
 @@ -614,6 +614,19 @@ char *nanny_stats(struct char_data *ch,char *buf)
@@ -71,7 +75,20 @@ index 9a5258e..8c7c486 100755
  	    return;
  	  }
  
-@@ -1049,7 +1060,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+@@ -960,8 +971,10 @@ void nanny(struct descriptor_data *d, const char *arg)
+ 	      {
+ 		if ((k->character != d->character) && k->character
+ 		    && d->character)
+-		  if ((!strcmp(GET_IDENT(d->character),
+-			       GET_REAL_NAME(k->character))) && (d != k))
++		  /* a connection that is being asked for a name may have none:
++		     str_cmp takes that, and strcmp does not */
++		  if ((!str_cmp(GET_IDENT(d->character),
++				GET_REAL_NAME(k->character))) && (d != k))
+ 		    {  /* If is character, and not same socket */
+ 		      if (STATE(k) != CON_PLYNG)
+ 			{
+@@ -1049,7 +1062,7 @@ void nanny(struct descriptor_data *d, const char *arg)
  
        if(d->character->pwd)
  	FREE(d->character->pwd);
@@ -80,7 +97,7 @@ index 9a5258e..8c7c486 100755
  					       GET_IDENT(d->character)));
        write(d->descriptor, echo_on, 6);
        SEND_TO_Q("Please retype password: ", d);
-@@ -1595,10 +1606,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+@@ -1595,10 +1608,7 @@ void nanny(struct descriptor_data *d, const char *arg)
  
  	  if (d->character->act_ptr == 0)
  	    {
@@ -92,7 +109,7 @@ index 9a5258e..8c7c486 100755
  	    }
  	  else
  	    {
-@@ -1671,7 +1679,8 @@ void nanny(struct descriptor_data *d, const char *arg)
+@@ -1671,7 +1681,8 @@ void nanny(struct descriptor_data *d, const char *arg)
      case CON_CITY_CHOICE:
        /* skip whitespaces */
        for (; isspace(*arg); arg++);
@@ -102,7 +119,7 @@ index 9a5258e..8c7c486 100755
  	SEND_TO_Q("This choice is only valid when you have been auto-saved\n\r",d);
  	STATE(d) = CON_SLCT;
        } else {
-@@ -1821,7 +1830,7 @@ void nanny(struct descriptor_data *d, const char *arg)
+@@ -1821,7 +1832,7 @@ void nanny(struct descriptor_data *d, const char *arg)
  
        if(d->character->pwd)
  	FREE(d->character->pwd);

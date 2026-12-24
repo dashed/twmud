@@ -14,8 +14,10 @@ use crate::server::{World, tail};
 pub mod state {
     pub const PLAYING: u8 = 0;
     pub const NAME: u8 = 1;
+    pub const NEWS: u8 = 7;
     pub const MENU: u8 = 8;
     pub const DESCRIBING: u8 = 9;
+    pub const REFUSED: u8 = 14;
 }
 
 /// The server offers every client GMCP. No client here takes it.
