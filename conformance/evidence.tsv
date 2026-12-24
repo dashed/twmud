@@ -162,6 +162,8 @@ position	model	spec/position.spock	bug_dead_too_early	invariant(State::wounds_de
 position	model	spec/position.spock	bug_paralysis_is_ignored	step_property(State::the_paralysed_stay_down)	any
 position	model	spec/position.spock	bug_healing_wakes	invariant(State::a_choice_is_kept)	any
 position	model	spec/position.spock	limit_the_dead_get_up	step_property(State::dead_stay_dead)	any
+position	proof	kani	rules::position::proofs::the_rule_is_that_of_the_spec	proved	any
+position	proof	kani	rules::position::proofs::one_wrong_number_is_noticed	refuted	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any
@@ -290,3 +292,4 @@ evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
 checkers	tool	tool	spock	0.18.0	any
 checkers	tool	tool	everystate	0.4.6	any
+checkers	tool	tool	kani	0.69.0	any

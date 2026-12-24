@@ -10,6 +10,8 @@ sudo apt-get install -y --no-install-recommends \
 ```
 
 `spock` 0.18.0 and `everystate` 0.4.6 are needed for `spec/`.
+`cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup` brings Kani (460 MB in
+`~/.kani`) for `conformance/prove.sh`.
 
 Check that it works, on a box shared with others with `CARGO_BUILD_JOBS=3`:
 

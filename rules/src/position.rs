@@ -45,3 +45,88 @@ impl Position {
         }
     }
 }
+
+/// Proofs for every position, every number of hit points and every condition. Kani makes them
+/// from the compiled code, without running it: see conformance/prove.sh.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn any_position() -> Position {
+        let all = [
+            Position::Dead,
+            Position::MortallyWounded,
+            Position::Incapacitated,
+            Position::Stunned,
+            Position::Sleeping,
+            Position::Resting,
+            Position::Sitting,
+            Position::Fighting,
+            Position::Standing,
+            Position::Mounted,
+        ];
+        let number: usize = kani::any();
+        kani::assume(number < all.len());
+        all[number]
+    }
+
+    /// `updated` in spec/position.spock, as what must be true of an answer.
+    fn is_the_rule_of_the_spec(rule: impl Fn(Position, Condition) -> Position) {
+        let from = any_position();
+        let now = Condition {
+            hit_points: kani::any(),
+            paralysed: kani::any(),
+            mounted: kani::any(),
+        };
+        let hit = now.hit_points;
+        let to = rule(from, now);
+
+        let down = from <= Position::Stunned;
+        assert!((to == Position::Dead) == (hit < -10));
+        assert!((to == Position::MortallyWounded) == (-10 <= hit && hit <= -6));
+        assert!((to == Position::Incapacitated) == (-6 < hit && hit <= -3));
+        if -3 < hit && hit <= 0 {
+            assert!(to == Position::Stunned);
+        }
+        if hit > 0 && !down {
+            assert!(to == from);
+        }
+        if hit > 0 && down {
+            assert!((to == Position::Stunned) == now.paralysed);
+            assert!((to == Position::Mounted) == (!now.paralysed && now.mounted));
+            assert!((to == Position::Standing) == (!now.paralysed && !now.mounted));
+        }
+
+        kani::cover!(hit == i32::MIN, "the fewest hit points");
+        kani::cover!(hit == i32::MAX, "the most hit points");
+        kani::cover!(-3 < hit && hit <= 0, "stunned by wounds");
+        kani::cover!(hit > 0 && !down, "a choice that is kept");
+        kani::cover!(
+            hit > 0 && down && now.paralysed && now.mounted,
+            "paralysed on a mount"
+        );
+        kani::cover!(
+            hit > 0 && down && !now.paralysed && now.mounted,
+            "back on a mount"
+        );
+        kani::cover!(
+            hit > 0 && down && !now.paralysed && !now.mounted,
+            "back on their feet"
+        );
+    }
+
+    #[kani::proof]
+    fn the_rule_is_that_of_the_spec() {
+        is_the_rule_of_the_spec(Position::updated);
+    }
+
+    /// The proof above can fail: it finds the one number in four billion that is wrong here.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn one_wrong_number_is_noticed() {
+        is_the_rule_of_the_spec(|from, now| match now.hit_points {
+            1_000_003 => Position::Standing,
+            _ => from.updated(now),
+        });
+    }
+}

@@ -33,9 +33,10 @@ UTF-8.
 **Nothing is left out in silence.** What cannot be read is an error that says where. What can be
 read and is odd is kept, and reported to whoever asked for it.
 
-**The original is right.** A part does what the C++ server does, also where that looks like a
-mistake. A real mistake is first fixed there, with a patch in `compat/` and a row in
-`FIXES.md`, so that the two stay comparable.
+**What the game does stays, and its faults go.** A part does what the C++ server does: the
+order of commands, the balance, the wording, also where it is odd. A fault is something else:
+what crashes, uses memory wrongly, loses or duplicates something, or contradicts the game's own
+text, help or data. [Those are fixed](#faults), and each is written down.
 
 ## Which crate knows which
 
@@ -48,15 +49,39 @@ mistake. A real mistake is first fixed there, with a patch in `compat/` and a ro
 
 `game` knows nothing of `runner` or `conformance`, and has no unsafe code.
 
-## When a part is done
+## How a part is shown to be right
 
-1. It answers as the C++ server does, on the shipped data and on generated input. Until the
-   Rust server can start, that is a comparison with a program linked with the C++ server's own
-   objects (`conformance/drive/`) or with what the C++ server says; after that also `compare`,
-   which plays the same game on both.
-2. What has states and orders that can go wrong has a model: [spock](../spec/README.md) for what
-   must always hold, and a statechart in TLA+, checked with everystate, for lifecycles. The model
-   is tied to the running program, and a broken variant shows that it can fail.
-3. [Ephyra](https://crates.io/crates/ephyra) generates the histories, and a failure that it finds
-   stays as a test of its own.
-4. A defect put in on purpose is noticed, and `conformance/evidence.tsv` asks for the tests.
+By proofs as far as they reach, and it is said where they end. There are three claims, and each
+needs its own evidence:
+
+1. **The model is right.** What must hold is written in [spock](../spec/README.md) and proved for
+   any size, or checked in full for a small one. The order of a lifecycle is a statechart in
+   TLA+, checked with everystate, that a person can read and judge.
+2. **The Rust code does what the model says.** A rule that needs only values is proved for every
+   input: by trying them all where there are few, or else with [Kani](https://github.com/model-checking/kani),
+   which reads the compiled code instead of running it (`conformance/prove.sh`). That works for
+   small functions without text, lists or I/O, so such rules are kept apart. What has states is
+   driven by the model, step by step, also with steps that it has to refuse.
+3. **The C++ server does what the same model says.** The same model drives a program linked with
+   the C++ server's own objects (`conformance/drive/`). Nothing here proves the C++ code: this
+   rests on complete or generated runs, and the tests say how many.
+
+What the models leave out is compared: on all the shipped data, on histories that
+[Ephyra](https://crates.io/crates/ephyra) generates, and once the Rust server starts with
+`compare`, which plays the same game on both.
+
+A check that cannot fail shows nothing. So every rule has a broken model, every test has caught
+a defect that was put in on purpose, a generated test counts the outcomes that it reached, and
+`conformance/evidence.tsv` lists what must have run.
+
+## Faults
+
+1. The fault is first shown on the C++ server.
+2. It is fixed there with a patch in `compat/`, a test and a row in [FIXES.md](../FIXES.md). The
+   Rust code then does the same, the two stay comparable, and today's players have it too.
+3. Where C++ gives nothing to compare with, such as what is read behind the end of a table, the
+   fix is in Rust alone. Its row in FIXES.md is under "Only in the Rust server", with the test
+   that shows both. No other difference between the servers is allowed.
+4. What is odd but no fault stays, and is listed in
+   [compat/README.md](../compat/README.md#known-and-left-alone). A change of the game's balance
+   is up to its owner.

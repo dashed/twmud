@@ -26,6 +26,7 @@ env:
   CARGO_TERM_COLOR: always
   # The model checkers, from npm, which ships their Linux binaries.
   MODEL_CHECKERS: spock-cli@0.18.0 everystate@0.4.6
+  KANI: kani-verifier@0.69.0
 
 jobs:
   rust:
@@ -121,7 +122,7 @@ jobs:
   # The only job that may write anything, so it runs none of this repository's code.
   publish:
     name: Publish the container image
-    needs: [rust, server, image, models, conformance, evidence]
+    needs: [rust, server, image, models, proofs, conformance, evidence]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -162,6 +163,26 @@ jobs:
           spock check spec --no-cache --json > "$RUNNER_TEMP/evidence/models.jsonl" ||
             { spock check spec --quiet; exit 1; }
       - run: spec/login/check.sh | tee "$RUNNER_TEMP/evidence/login.tsv"
+      - *keep_logs
+
+  # What the harnesses in the Rust code say, for every input: see conformance/prove.sh.
+  proofs:
+    name: Proofs (Kani)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      # Kani brings a compiler and a solver of its own, made for each other.
+      - run: cargo install --locked "$KANI" && cargo kani setup
+      - *start_logs
+      - name: Note the version of Kani
+        run: |
+          cargo kani --version | awk '/^Kani/ { print "tool\tkani\t" $4 }' |
+            tee "$RUNNER_TEMP/evidence/tools.tsv"
+      - run: conformance/prove.sh | tee "$RUNNER_TEMP/evidence/proofs.tsv"
       - *keep_logs
 
   conformance:
@@ -226,7 +247,7 @@ jobs:
   # and fails unless their logs show all that conformance/evidence.tsv asks for.
   evidence:
     name: Evidence (what must have run)
-    needs: [rust, server, models, conformance]
+    needs: [rust, server, models, proofs, conformance]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

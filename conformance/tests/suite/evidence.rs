@@ -329,8 +329,8 @@ fn malformed_logs_are_refused() {
         (head.clone(), "asks for nothing"),
         (format!("{head}{row}{row}"), "is there twice"),
         (
-            format!("{head}{}", row.replace("model", "proof")),
-            "\"proof\" is none of",
+            format!("{head}{}", row.replace("model", "guess")),
+            "\"guess\" is none of",
         ),
         (
             format!("{head}{}", row.replace("any", "windows")),

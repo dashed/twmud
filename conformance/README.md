@@ -22,6 +22,8 @@ REPLAY_SECONDS=600 cargo test -p conformance -- --nocapture a_replay_repeats_the
 # More generated rewinds: seeds 4 to 9, which add the SIGKILL crashes
 TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 
+# What is proved of the Rust code, for every input (needs Kani: see the script)
+conformance/prove.sh
 # Whether the logs of a run show all that evidence.tsv asks for ("What must have run", below)
 cargo run -p conformance --bin evidence -- FOLDER...
 
@@ -300,9 +302,9 @@ must have run, and the job Evidence compares it with the logs of the other jobs 
 | Column | What it says |
 |---|---|
 | `capability` | What it is evidence for. |
-| `kind` | `model`: a model checker went through every state of a small model, or proved it for any size, which says nothing of the programs. `trace`: steps of the real programs, recorded or asked for, were compared with a model. `live`: a test of the real programs with expectations of its own. `tool`: the version of a model checker. |
-| `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login` and a configuration; `page.test.mjs`. |
-| `outcome` | `ok`; `proved`; or the rule that a broken model breaks, as the spec writes it. |
+| `kind` | `model`: a model checker went through every state of a small model, or proved it for any size, which says nothing of the programs. `proof`: Kani showed something of the Rust code itself, for every input. `trace`: steps of the real programs, recorded or asked for, were compared with a model. `live`: a test of the real programs with expectations of its own. `tool`: the version of a model checker. |
+| `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login` and a configuration; `kani`, with the crate and its harness; `page.test.mjs`. |
+| `outcome` | `ok`; `proved`; `refuted` for a wrong rule that a proof has to notice; or the rule that a broken model breaks, as the spec writes it. |
 | `on` | `linux`, `macos`, or `any` for both. What needs the other system is named in the report as not shown. |
 
 The tests that `inventory.tsv` gives as evidence must have run as well, and need no line here.
@@ -316,7 +318,7 @@ Neither are the long runs, which are ignored by default.
 The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
 each command: `*.txt` from `cargo test` with `2>&1`, `*.jsonl` from `spock check --json`, `*.tap`
 from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
-those of `spec/login/check.sh`. Anything else in it is an error, and so are logs of two commits.
+those of `spec/login/check.sh` and `prove.sh`. Anything else in it is an error, and so are logs of two commits.
 
 ## The inventory
 

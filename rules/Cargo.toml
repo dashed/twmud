@@ -10,3 +10,7 @@ publish = false
 [lib]
 test = false
 doctest = false
+
+# The proofs, which only Kani compiles: see conformance/prove.sh.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

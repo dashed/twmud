@@ -2,8 +2,8 @@
 //!
 //! A test that is deleted, renamed, ignored or left out of the build does not fail, and nor does a
 //! model that is gone. So the list is compared with the logs of what ran: the output of
-//! `cargo test`, `spock check --json`, `node --test` and spec/login/check.sh. README.md explains
-//! the columns.
+//! `cargo test`, `spock check --json`, `node --test`, spec/login/check.sh and prove.sh. README.md
+//! explains the columns.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
@@ -29,6 +29,8 @@ const COMMIT: &str = "commit";
 pub enum Kind {
     /// A model checker tried every state of a small model. It says nothing of the programs.
     Model,
+    /// Kani showed something of the Rust code itself, for every input.
+    Proof,
     /// Steps of the real programs, recorded or asked for, were compared with a model.
     Trace,
     /// A test of the real programs, with expectations of its own.
@@ -77,7 +79,7 @@ macro_rules! words {
         }
     };
 }
-words!(Kind { Model = "model", Trace = "trace", Live = "live", Tool = "tool" });
+words!(Kind { Model = "model", Proof = "proof", Trace = "trace", Live = "live", Tool = "tool" });
 words!(On { Any = "any", Linux = "linux", Macos = "macos" });
 
 /// What ran: the program, file or folder that has it, and its name there.
@@ -413,13 +415,20 @@ pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
         }
     }
 
-    let mut report = String::from("| | models | traces | live tests |\n|---|---|---|---|\n");
+    let mut report =
+        String::from("| | models | proofs | traces | live tests |\n|---|---|---|---|---|\n");
     for (capability, counts) in &shown {
         let count = |kind| counts.get(&kind).copied().unwrap_or(0);
-        let [models, traces, live] = [Kind::Model, Kind::Trace, Kind::Live].map(count);
-        writeln!(report, "| {capability} | {models} | {traces} | {live} |").unwrap();
+        let [models, proofs, traces, live] =
+            [Kind::Model, Kind::Proof, Kind::Trace, Kind::Live].map(count);
+        writeln!(
+            report,
+            "| {capability} | {models} | {proofs} | {traces} | {live} |"
+        )
+        .unwrap();
     }
-    report += "\nA model says nothing of the programs. A trace compares steps of the real \
+    report += "\nA model says nothing of the programs. A proof is about the Rust code itself, for \
+               every input. A trace compares steps of the real \
                programs with a model. A live test runs them with expectations of its own.\n";
     writeln!(report, "\nThe model checkers: {}.", tools.join(", ")).unwrap();
     let mut list = |title: &str, items: &[String]| {
