@@ -34,6 +34,7 @@ mod roundtrip;
 mod runtime;
 mod save_faults;
 mod save_trace;
+mod saved;
 mod saves;
 mod session;
 mod supervisor;

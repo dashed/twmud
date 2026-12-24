@@ -60,6 +60,7 @@ and `calendar`, `login` and `pulse` need `everystate`.
 | `patch` | A compat patch gives exactly the new file or is refused: when a line that it shows was edited, when one of its files does not match, and when the patch itself is damaged | the edit that each test generates, and diffs made by `git` |
 | `runtime` | Killed before any file operation, `tw` leaves nothing that the next start takes for whole game data. The right save wins from all 243 states that a character's files can be in, a save cut off at its end is mended unless `gods.d` has a readable copy, and no readable one is lost | the rules in `runner/src/runtime.rs` and at the top of `spec/save.spock` |
 | `roundtrip` | Generated characters load in the server and come back the same after two logins; the server's own saves pass `tw check-saves` | the same codec, and the list of fields a login changes, below |
+| `saved` | `game::save` reads 3,000 generated files, most of them damaged, as the other reader of the format does, or refuses them, and says in which field of the other reader the fault is; `tw` complains about none that it calls exact. Whatever does not come back when a file is written has a note, and what is written then is exact. The C++ server refuses the same of 400 files, and makes the same character of a damaged file and of the mended one | the server's own `LoadChar` and `SaveChar` (`drive/save.c`), and the codec in `src/save.rs` |
 | `save_faults` | After `unalias` the other aliases come back at the next login. A save with a text that is too long, an item in itself, at a place that there is not or with a number below 0 does no harm, and the item is carried. A file that is no save does not stop the start. An item that the world does not know keeps its number, and a key with a number above 32767 opens its door after each login. A login with a file that has another name in it is refused, and the character of that name keeps their save | the descriptions of patches 0096 to 0099 and 0117, without which these fail |
 | `save_trace` | Every file operation of the server is a step of `spec/save.spock`, also when a save fails, when the server is killed before any operation of a save, and when it crashes, for a mortal and for a god; so is what `tw` does with a crash save, and with a save that was cut off. The character is still there each time | `trace_fixed` and `trace_fixed_cut` in the spec, checked with `spock_trace` 0.18.0 |
 | `login` | Two players who log in, make, take over, keep and delete two characters in a random order only ever get where `spec/login/Login.tla` lets them: 15 walks of 60 steps | `Recording.cfg`, checked with `everystate conform` |
@@ -135,6 +136,10 @@ instead, and the test answers with what the game does then, such as asking for a
 clock is the test's, and a client that does not read is a socket that is full.
 `src/pulse/rust.rs` has the same small game around `game::pulse` and `game::client`.
 `drive/random.c` asks the C library and the functions of the server for their numbers.
+
+`saved` builds `drive/save.c`, which logs a character in and saves them with the objects of the
+server, without a game around it, and prints every field of the character and of their items. It
+also says whether anything is left in memory that it did not print.
 
 `character` plays on the real server through `src/bin/character-driver.rs`, which reports the save,
 what a god's `stat` shows, and what each connection was told last. It never works out what should

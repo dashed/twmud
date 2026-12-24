@@ -1,10 +1,15 @@
-//! A player's save in the C++ server: `drive/save.c`.
+//! A player's save in the C++ server (`drive/save.c`), and what `game::save` reads as the other
+//! reader of the format ([`save`](crate::save)) has it.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use game::save::{Holder, ItemIndex, record};
+
 use crate::compile::{Build, driver};
+use crate::save::{Affect, Object, Points, Save};
 use crate::server::World;
 
 /// The C++ server, as far as it reads and writes saves. It runs in the folder of a [`World`], and
@@ -90,4 +95,153 @@ impl Drop for Server {
         let _ = self.process.kill();
         let _ = self.process.wait();
     }
+}
+
+/// What `game::save` has read, as the other reader of the format has it. The items get the numbers
+/// that the server gives them.
+pub fn plain(save: &game::save::Save) -> Save {
+    let c = &save.character;
+    let (points, abilities) = (&c.points, &c.abilities);
+    let skills = (0..record::Skills::MOST).map(|n| c.skills.get(n));
+    let mut skills: Vec<(u8, u8)> = skills.map(|s| (s.learned, s.recognised.into())).collect();
+    let last = skills.iter().rposition(|skill| *skill != (0, 0));
+    skills.truncate(last.map_or(0, |last| last + 1));
+    Save {
+        talks: [&c.tongues.0[..], &[0]].concat(),
+        rent_cost: c.rent,
+        name: c.names.name.as_bytes().to_vec(),
+        short_descr: c.names.short_description.as_bytes().to_vec(),
+        description: c.names.description.as_bytes().to_vec(),
+        title: c.names.title.as_bytes().to_vec(),
+        password: c.password.0.as_bytes().to_vec(),
+        birth: c.times.birth,
+        played: c.times.played,
+        logon: c.times.logon,
+        home: c.home,
+        in_room: c.room,
+        weight: c.body.weight,
+        height: c.body.height,
+        sex: c.body.sex as u8,
+        class: c.classes as i16,
+        level: c.levels.now,
+        max_level: c.levels.highest,
+        race: c.race,
+        abilities: [
+            abilities.strength,
+            abilities.more_strength,
+            abilities.intelligence,
+            abilities.wisdom,
+            abilities.dexterity,
+            abilities.constitution,
+            abilities.charisma,
+        ]
+        .map(|ability| ability as u8),
+        points: Points {
+            mana: points.mana,
+            max_mana: points.more_mana,
+            hit: points.hit,
+            max_hit: points.most_hit,
+            moves: points.movement,
+            max_move: points.more_movement,
+            armor: points.armor,
+            gold: points.gold,
+            bank: points.bank,
+            exp: points.experience as i32,
+            hitroll: points.hit_bonus,
+            damroll: points.damage_bonus,
+            bhsize: points.hand_sides,
+            bhnum: points.hand_dice,
+            hero: points.hero,
+        },
+        alignment: c.alignment,
+        practices: c.practices as u8,
+        flags: c.flags as i32,
+        invis_level: c.invisible as u8,
+        trust: c.trust as u8,
+        skills,
+        saving_throws: c.saving_throws,
+        conditions: [c.conditions.drunk, c.conditions.full, c.conditions.thirst].map(|c| c as u8),
+        affects: (c.effects.0.iter())
+            .map(|effect| Affect {
+                kind: effect.spell,
+                duration: effect.duration,
+                modifier: effect.modifier,
+                location: effect.applies_to as u8,
+                bitvector: effect.flags,
+            })
+            .collect(),
+        pmask: c.poofs.set as u8,
+        poofin: c.poofs.arrival.as_bytes().to_vec(),
+        poofout: c.poofs.departure.as_bytes().to_vec(),
+        delete_flag: c.deletion,
+        prompt: c.prompt.as_bytes().to_vec(),
+        guild: c.guild.number,
+        guild_level: c.guild.level as u8,
+        channels: c.channels,
+        hostname: c.host.0.as_bytes().to_vec(),
+        reserve: (c.death.as_ref())
+            .map(|death| (death.class as u8, death.level, death.experience as i32)),
+        wimpy: c.wimpy,
+        mother: c.youth.mother as u8,
+        father: c.youth.father as u8,
+        upbringing: c.youth.upbringing,
+        ages: [c.youth.age_12, c.youth.age_13, c.youth.age_14].map(|age| age as u8),
+        guild_info: [
+            c.guild_papers.number,
+            c.guild_papers.flags,
+            c.guild_papers.spare,
+        ],
+        god_info: [c.god.position, c.god.commands as i32],
+        log_flags: c.log,
+        pkill: [c.kills.flags, c.kills.count, c.kills.killed],
+        hpsystem: c.hit_point_rule,
+        drop_count: c.dropped as i16,
+        objects: objects(&save.items),
+        aliases: (save.aliases.iter())
+            .map(|alias| {
+                (
+                    alias.word().as_bytes().to_vec(),
+                    alias.line().as_bytes().to_vec(),
+                )
+            })
+            .collect(),
+    }
+}
+
+fn objects(items: &game::save::Items) -> Vec<Object> {
+    let numbers: BTreeMap<ItemIndex, i16> =
+        items.iter().map(|(index, ..)| index).zip(1..).collect();
+    let all = items.iter().zip(1..);
+    all.map(|((_, holder, item), ident)| Object {
+        vnum: item.number as i16,
+        type_flag: item.kind as u8,
+        wear_flags: item.wear,
+        value: item.values,
+        extra_flags: item.flags as i32,
+        weight: item.weight,
+        timer: item.timer,
+        cost_per_day: item.rent,
+        level: item.level,
+        durability: item.durability,
+        encumbrance: item.encumbrance,
+        no_loot: item.no_loot,
+        name: item.name.as_bytes().to_vec(),
+        short: item.short_description.as_bytes().to_vec(),
+        description: item.description.as_bytes().to_vec(),
+        action: item.action_description.as_bytes().to_vec(),
+        position: match holder {
+            Holder::Worn(slot) => slot.number() as i16,
+            _ => -1,
+        },
+        owner: match holder {
+            Holder::In(bag) => numbers[&bag],
+            _ => 0,
+        },
+        ident,
+        affects: item
+            .effects
+            .clone()
+            .map(|effect| (effect.applies_to, effect.modifier)),
+    })
+    .collect()
 }
