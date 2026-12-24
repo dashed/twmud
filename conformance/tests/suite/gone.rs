@@ -566,6 +566,7 @@ const SCENES: &[Scene] = &[
             anna.send("hit slayer");
             has_left(anna);
             shown(bella, "look");
+            shown(god, "look");
             // As the server said it when it gave the memory of the dead back at once.
             let called = |name: &str| name[..1].to_uppercase() + &name[1..];
             let [name, other] = [called(name), called(other)];

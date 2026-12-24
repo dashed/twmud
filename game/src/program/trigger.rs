@@ -251,12 +251,16 @@ impl<W: World + ?Sized> Start<'_, W> {
     /// Whether the first argument, a number of percent, lets the program run this time.
     fn chance(&mut self, function: &Function) -> bool {
         match literal(&function.parameters, 0) {
-            Literal::Number(percent) => i64::from(self.world.number(0, 100)) <= *percent,
+            Literal::Number(percent) => self.falls(*percent),
             other => {
                 self.complain(function, Wrong::HeadKind(0, kind_of(other)));
                 false
             }
         }
+    }
+
+    fn falls(&mut self, percent: i64) -> bool {
+        i64::from(self.world.number(0, 100)) <= percent
     }
 
     /// The words of a head from `first` on, with their places. What is no text is said and
@@ -698,7 +702,7 @@ impl Programs {
     pub fn random_of_item<W: World + ?Sized>(&self, world: &mut W, item: W::Item, round: i64) {
         self.item(world, item, &[], &[Trigger::Rand], |start, function| {
             let tick = start.world.number_of_item(item, ItemNumber::Tick);
-            if !start.has_turn(function, tick, round) || !start.chance(function) {
+            if !start.has_turn(function, tick, round) {
                 return None;
             }
             let world = &mut *start.world;
@@ -846,13 +850,7 @@ impl Programs {
     pub fn random_of_room<W: World + ?Sized>(&self, world: &mut W, room: W::Room, round: i64) {
         self.room(world, room, &[], &[Trigger::Rand], |start, function| {
             let tick = tick_of_room(start.world.number_of_room(room));
-            // The kind of the first argument is looked at before the turn.
-            if let other @ (Literal::Nothing | Literal::Text(_)) = literal(&function.parameters, 0)
-            {
-                start.complain(function, Wrong::HeadKind(0, kind_of(other)));
-                return None;
-            }
-            if !start.has_turn(function, tick, round) || !start.chance(function) {
+            if !start.has_turn(function, tick, round) {
                 return None;
             }
             let people = start.world.people_in(room);
@@ -903,14 +901,23 @@ impl Programs {
 }
 
 impl<W: World + ?Sized> Start<'_, W> {
-    /// Whether this round is one of those in which a room or an item has a turn. A program can
+    /// Whether the program of a room or an item begins in this round: not all have a turn in each,
+    /// and then comes the chance that the first argument gives. A program can
     /// say how many rounds there are between two of them, as in `rand_prog(100, 5)`.
-    fn has_turn(&self, function: &Function, tick: i64, round: i64) -> bool {
+    fn has_turn(&mut self, function: &Function, tick: i64, round: i64) -> bool {
+        let percent = match literal(&function.parameters, 0) {
+            Literal::Number(percent) => *percent,
+            // Said in every round.
+            other => {
+                self.complain(function, Wrong::HeadKind(0, kind_of(other)));
+                return false;
+            }
+        };
         let period = match literal(&function.parameters, 1) {
             Literal::Number(period) if *period != 0 => *period,
             _ => USUAL_PERIOD,
         };
-        tick.wrapping_rem(period) == round.wrapping_rem(period)
+        tick.wrapping_rem(period) == round.wrapping_rem(period) && self.falls(percent)
     }
 }
 
