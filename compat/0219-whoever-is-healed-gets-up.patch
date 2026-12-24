@@ -1,0 +1,312 @@
+Get up when hit points come back
+
+Whoever lies there wounded gets up as soon as they have hit points again:
+the spells that heal, laying on hands and the hours look at that. A shield
+of vampires did not, nor a decompose aura, a cocoon, a monster that grows
+back, the stone that restores a hero, or a program that sets hit points. The
+first two go on while somebody lies there, the shield because an energy
+pulse strikes for whoever sent it. Then they had hit points, and lay there
+incapacitated all the same. No hour helps the incapacitated, so they lay
+there until somebody healed or struck them.
+
+heal and heal_fully give hit points now and see to the position. Nothing
+but the hours, in the game or at an inn, does it besides them. For all who
+did it well before, nothing changes. An empathic healing gets somebody up
+before it cures them of poison and blindness, and not after that.
+
+A program could also leave somebody standing with no hit points, or with
+more than they can have. SetFlags gives from 1 to the most of whoever it is
+now, and the log says so when it was asked for another number. No program
+of the game asks for one.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4581,7 +4581,7 @@
+     if((obj = make_object(*ptr, VIRTUAL)))
+       obj_to_char(obj,ch);	/* bread   */
+ 
+-  GET_HIT(ch) = GET_MAX_HIT(ch);
++  heal_fully(ch);
+   GET_MANA(ch) = GET_MAX_MANA(ch);
+   GET_MOVE(ch) = GET_MAX_MOVE(ch);
+ 
+@@ -4881,7 +4881,7 @@
+     else
+     {
+ 	GET_MANA(victim) = GET_MAX_MANA(victim);
+-	GET_HIT(victim) = GET_MAX_HIT(victim);
++	heal_fully(victim);
+ 	GET_MOVE(victim) = GET_MAX_MOVE(victim);
+ 
+ 	if (IS_PC(victim))
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -309,6 +309,21 @@
+ #endif
+ }
+ 
++/* Nothing else gives hit points to somebody who is in the game, but for the hours, which help
++   nobody who is incapacitated. Whoever lay there and has some again gets up, and whoever has more
++   than the most is cut down to it. */
++void heal( struct char_data *ch, int points, int most )
++{
++  GET_HIT(ch) = MIN(GET_HIT(ch) + points, most);
++  update_pos(ch);
++}
++
++void heal_fully( struct char_data *ch )
++{
++  GET_HIT(ch) = GET_MAX_HIT(ch);
++  update_pos(ch);
++}
++
+ /* A spell, a blow or a fall leaves them in this position. Whoever has no hit points left lies as
+    their wounds have it: an hour helps the stunned and whoever is better off, and would save who is
+    dying. */
+@@ -1167,7 +1182,7 @@
+ 
+     if(CHAOS==1)
+     {
+-	GET_HIT(ch) = GET_MAX_HIT(ch);
++	heal_fully(ch);
+ 	GET_MANA(ch) = GET_MAX_MANA(ch);
+ 	GET_MOVE(ch) = GET_MAX_MOVE(ch);
+     }
+@@ -2149,11 +2164,7 @@
+       act(show_dam_check(ch, "$CrYour shield of vampires  activates.$CN",brett),FALSE,ch,0,v,TO_CHAR);
+       if(brett > 0){
+ 	act("$CrA stream of power enters you through your shield of vampires.$CN", FALSE, ch, 0, v, TO_CHAR);
+-	if(GET_HIT(ch) + (brett/2) <= GET_MAX_HIT(ch)){
+-	  GET_HIT(ch) += (brett/2);
+-	} else {
+-	  GET_HIT(ch) = GET_MAX_HIT(ch);
+-	}
++	heal(ch, brett/2, GET_MAX_HIT(ch));
+       }
+     }
+ 
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -24,6 +24,8 @@
+ void set_fighting(struct char_data* ch, struct char_data* opp);
+ void shoot(struct char_data* ch, struct char_data* victim);
+ void update_pos(struct char_data* vict);
++void heal(struct char_data* ch, int points, int most);
++void heal_fully(struct char_data* ch);
+ void bring_to(struct char_data* victim, int position);
+ void stun(struct char_data* victim);
+ void death_cry(struct char_data* ch);
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -3277,15 +3277,13 @@
+     if ((healpoints+GET_HIT(victim)) > hit_limit(victim))
+     {
+       gain = 4* ( hit_limit(victim) - GET_HIT(victim));
+-      GET_HIT(victim) = hit_limit(victim);
+     }
+     else
+     {
+       gain = healpoints * 4;
+-      GET_HIT(victim) += healpoints;
+     }
+ 
+-    update_pos(victim);
++    heal(victim, healpoints, hit_limit(victim));
+ 
+     send_to_char("You feel a little better.\n\r", victim);
+     act("$n feels a little better.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3323,14 +3321,12 @@
+     if ( (healpoints + GET_HIT(victim)) > hit_limit(victim) )
+     {
+       gain = (hit_limit(victim) - GET_HIT(victim)) * 3;
+-      GET_HIT(victim) = hit_limit(victim);
+     }
+     else
+     {
+       gain = healpoints *3;
+-      GET_HIT(victim) += healpoints;
+     }
+-    update_pos(victim);
++    heal(victim, healpoints, hit_limit(victim));
+ 
+     send_to_char("You feel better.\n\r", victim);
+     act("$n feels better.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3368,14 +3364,12 @@
+     if ( (healpoints + GET_HIT(victim)) > hit_limit(victim) )
+     {
+       gain = 2 * (hit_limit(victim) - GET_HIT(victim));
+-      GET_HIT(victim) = hit_limit(victim);
+     }
+     else
+     {
+       gain = healpoints * 2;
+-      GET_HIT(victim) += healpoints;
+     }
+-    update_pos(victim);
++    heal(victim, healpoints, hit_limit(victim));
+ 
+     send_to_char("You feel much better.\n\r", victim);
+     act("$n feels much better.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3418,14 +3412,12 @@
+   if (!IsUndead(victim) || (ch == victim) || IS_PC(real_character(victim))) {
+     if ( (healpoints + GET_HIT(victim)) > hit_limit(victim) ) {
+       gain = hit_limit(victim) - GET_HIT(victim);
+-      GET_HIT(victim) = hit_limit(victim);
+       }
+     else {
+       gain = healpoints;
+-      GET_HIT(victim) += healpoints;
+     }
+    
+-    update_pos(victim);
++    heal(victim, healpoints, hit_limit(victim));
+   
+     send_to_char("A warm feeling fills your body.\n\r", victim);
+     act("$n is healed.", TRUE, victim, 0, 0, TO_ROOM);
+@@ -3488,10 +3480,9 @@
+     send_to_char("Healing power courses through you.\n\r",victim);
+     act("$n uses empathic heal on $N.", TRUE, ch, 0, victim, TO_ROOM);
+     act("You use empathic healing to aid $N.", FALSE, ch, 0, victim, TO_CHAR);
+-    GET_HIT(victim) += will_heal;
++    heal(victim, will_heal, GET_MAX_HIT(victim));
+     spell_cure_blind(level, ch, type, victim, obj);
+     spell_remove_poison(level, ch, type, victim, obj);
+-    update_pos(victim);
+ 
+     if (!IS_IMMORTAL(ch))
+     {
+@@ -5090,9 +5081,7 @@
+           return;
+ 
+         GET_ALIGNMENT(ch) = MAX(-1000, GET_ALIGNMENT(ch)-20);
+-        GET_HIT(ch) += hp_gain;
+-        if(GET_HIT(ch) > (hp_after = hit_limit(ch)))
+-           GET_HIT(ch) = hp_after;
++        heal(ch, hp_gain, hit_limit(ch));
+   }
+   //    else {
+   //      act("You reach out your hand to $Cydrain$CN $N of energy, but you miss!",FALSE,ch,0,victim,TO_CHAR);
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -1851,6 +1851,19 @@
+    return ret;
+ }
+ 
++/* A program neither kills anybody, as nobody would have done it, nor brings
++   back the dead. Nobody gets more than they can have. */
++static void SetHitPoints(Function *F, struct char_data *ch, long points) {
++   long most = GET_MAX_HIT(ch);
++   int gets = MIN(MAX(points, 1L), most);
++
++   if(GET_POS(ch) == POSITION_DEAD)
++      return;
++   if(gets != points)
++      mlog(F, "'SetFlags' gives %s %d HP and not %ld (%s)", GET_NAME(ch), gets, points, F->name);
++   heal(ch, gets - GET_HIT(ch), gets);
++}
++
+ void HandleSpecificFunc(Function *F, char *namebuf, int NumArgs, Variable *VarList, Variable *Passed) {
+    if(Passed) {
+       Passed->SetDataNull();
+@@ -3487,7 +3500,7 @@
+ 	       //GetMaxLevel(mtmp) = VarList[2].Value();
+ 	       break;
+ 	     case 6:    //HP
+-	       GET_HIT(mtmp) = VarList[2].Value();
++	       SetHitPoints(F, mtmp, VarList[2].Value());
+ 	       break;
+ 	     case 7:    //Mana
+ 	       GET_MANA(mtmp) = VarList[2].Value();
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4133,11 +4133,7 @@
+       else
+ 	healing = ch->player.level[PALADIN_LEVEL_IND]*3;
+ 
+-      if (healing>wounds)
+-	victim->points.hit=victim->points.max_hit;
+-      else
+-	victim->points.hit +=healing;
+-      update_pos (victim);
++      heal(victim, healing, GET_MAX_HIT(victim));
+     }
+   }
+   WAIT_STATE (ch,PULSE_VIOLENCE*1);
+@@ -7106,8 +7102,7 @@
+       extract_obj(obj);
+       break;
+     }
+-    GET_HIT(as->caster) += GetMaxLevel(as->caster)/5;
+-    GET_HIT(as->caster) = MIN(GET_MAX_HIT(as->caster), GET_HIT(as->caster));
++    heal(as->caster, GetMaxLevel(as->caster)/5, GET_MAX_HIT(as->caster));
+   }
+ 
+   if(cleancount) {
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -1553,14 +1553,7 @@
+ 	if(moder < 5)		/* always regen at least 5 */
+ 	    moder = 5;
+ 
+-	cur += moder;		/* do the regen */
+-
+-	if(cur > max)		/* check fully healed */
+-	    cur = max;
+-
+-	GET_HIT(regenerator) = cur;	/* update real variable */
+-
+-	update_pos(regenerator);		/* undo stunning, etc. */
++	heal(regenerator, moder, max);	/* do the regen, undo stunning, etc. */
+ 
+         send_to_char("You regenerate.\n\r", regenerator);
+ 	act("$n regenerates.", TRUE, regenerator, 0, 0, TO_ROOM);
+@@ -1590,7 +1583,7 @@
+ 	    mob = make_mobile(replicant->nr, REAL);
+ 	    char_to_room(mob, replicant->in_room);
+ 	    act("Two undamaged opponents face you now.", TRUE, replicant, 0, 0, TO_ROOM);
+-	    GET_HIT(replicant) = GET_MAX_HIT(replicant);
++	    heal_fully(replicant);
+ 
+ 	    return TRUE;
+ 	}
+@@ -5455,8 +5448,7 @@
+ 
+     if (!cmd)
+     {
+-	GET_HIT(cocoon) = MIN(GET_HIT(cocoon) + hit_gain(cocoon),
+-			      GET_MAX_HIT(cocoon));
++	heal(cocoon, hit_gain(cocoon), GET_MAX_HIT(cocoon));
+ 	GET_MANA(cocoon) = MIN(GET_MANA(cocoon) + mana_gain(cocoon),
+ 			      GET_MAX_MANA(cocoon));
+ 	GET_MOVE(cocoon) = MIN(GET_MOVE(cocoon) + move_gain(cocoon),
+diff --git a/src/spec_obj.c b/src/spec_obj.c
+--- a/src/spec_obj.c
++++ b/src/spec_obj.c
+@@ -385,7 +385,7 @@
+       act("As $N holds $S $o up towards the sky, an aura of power forms about $m.",TRUE,ch,obj,ch,TO_ROOM);
+ 
+       GET_MANA(ch)=GET_MAX_MANA(ch);
+-      GET_HIT(ch)=GET_MAX_HIT(ch);
++      heal_fully(ch);
+       GET_MOVE(ch)=GET_MAX_MOVE(ch);
+       add_char_to_hero_list(ch);
+       break;
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1596,7 +1596,7 @@
+ {
+ 
+   GET_MANA(ch) = GET_MAX_MANA(ch);
+-  GET_HIT(ch) = GET_MAX_HIT(ch);
++  heal_fully(ch);
+   GET_MOVE(ch) = GET_MAX_MOVE(ch);
+   if (!IS_GOD(ch)) {
+     if (GET_COND(ch,THIRST) != -1)

@@ -335,6 +335,9 @@ life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	any
 life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	any
 life	proof	kani	rules::life::proofs::whatever_is_set_kills_once	proved	any
 life	proof	kani	rules::life::proofs::an_end_comes_once	proved	any
+life	proof	kani	rules::life::proofs::what_a_program_gives_ends_nobody	proved	any
+life	live	doc-tests of rules	life::Living #1	ok	any
+life	refused	doc-tests of rules	life::Living - compile fail #1	ok	any
 life	proof	kani	rules::life::proofs::nobody_lies_down_dead_or_stands_wounded	proved	any
 life	proof	kani	rules::life::proofs::an_hour_is_not_healing	proved	any
 life	proof	kani	rules::life::proofs::only_the_dead_rise	proved	any
@@ -359,6 +362,9 @@ life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
 life	live	suite	life::what_brings_down_lifts_nobody	ok	any
 life	live	suite	life::a_cure_wounds_nobody	ok	any
+life	live	suite	life::hit_points_come_from_one_place	ok	any
+life	live	suite	programs::a_program_gives_from_one_hit_point_to_the_most	ok	any
+life	live	suite	combat::shields::life_from_a_shield_lifts_whoever_lies_there	ok	any
 life	live	suite	life::the_arena_gives_back_one_hit_point	ok	any
 life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
 experience	proof	kani	rules::experience::proofs::levels_stay_in_order	proved	any

@@ -1,8 +1,6 @@
 //! Mana and movement: what is paid, drained and comes back is the same as after the server's own
 //! functions (`drive/effects.c`).
 
-use std::fs;
-
 use conformance::compile::{self, Build};
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
@@ -72,24 +70,16 @@ fn a_gouge_costs_its_movement() {
 #[test]
 fn everything_is_paid_in_one_place() {
     let (mut found, mut calls) = (Vec::new(), 0);
-    for file in fs::read_dir(compile::sources(Build::Normal)).unwrap() {
-        let path = file.unwrap().path();
-        // Two old copies lie there that nobody compiles.
-        if path.extension().is_none_or(|kind| kind != "c") || !path.with_extension("o").exists() {
-            continue;
+    for (file, line) in compile::lines(Build::Normal) {
+        let points = ["GET_MANA", "GET_MOVE", "points.mana", "points.move"];
+        let taken = line.split(';').any(|part| {
+            let into = part.split_once("-=").map(|(into, _)| into);
+            into.is_some_and(|into| points.iter().any(|name| into.contains(name)))
+        });
+        if taken {
+            found.push(format!("{file}: {line}"));
         }
-        let text = fs::read(&path).unwrap();
-        for line in String::from_utf8_lossy(&text).lines() {
-            let points = ["GET_MANA", "GET_MOVE", "points.mana", "points.move"];
-            let taken = line.split(';').any(|part| {
-                let into = part.split_once("-=").map(|(into, _)| into);
-                into.is_some_and(|into| points.iter().any(|name| into.contains(name)))
-            });
-            if taken {
-                found.push(format!("{}: {line}", path.display()));
-            }
-            calls += usize::from(line.contains("pay_mana(") || line.contains("pay_move("));
-        }
+        calls += usize::from(line.contains("pay_mana(") || line.contains("pay_move("));
     }
     assert!(found.is_empty(), "{found:#?}");
     assert!(calls > 60, "only {calls} places take something");

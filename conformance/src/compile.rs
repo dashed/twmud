@@ -223,6 +223,23 @@ pub fn sources(build: Build) -> PathBuf {
     }
 }
 
+/// Each line of the C++ files that [`server`] was built from, and the name of its file. Two old copies
+/// lie there that nobody compiles: they are not among them.
+pub fn lines(build: Build) -> Vec<(String, String)> {
+    let mut lines = Vec::new();
+    for file in fs::read_dir(sources(build)).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|kind| kind != "c") || !path.with_extension("o").exists() {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy();
+        let text = fs::read(&path).unwrap();
+        let text = String::from_utf8_lossy(&text);
+        lines.extend(text.lines().map(|line| (name.to_string(), line.to_owned())));
+    }
+    lines
+}
+
 fn one_at_a_time() -> MutexGuard<'static, ()> {
     static BUILDING: Mutex<()> = Mutex::new(());
     BUILDING.lock().unwrap_or_else(|e| e.into_inner())

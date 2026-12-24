@@ -34,6 +34,40 @@ pub struct Body {
     pub mounted: bool,
 }
 
+/// Hit points with which nobody lies there wounded, and no more than somebody can have: from 1 to
+/// the most of theirs. There are no others that a program can give somebody, as nobody would have
+/// killed whom it left dead:
+///
+/// ```
+/// use rules::life::Living;
+/// assert_eq!([-20, 0, 1, 77, 300].map(|asked| Living::nearest(asked, 76).points()), [1, 1, 1, 76, 76]);
+/// ```
+///
+/// ```compile_fail,E0603
+/// let dying = rules::life::Living(-20);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Living(i32);
+
+impl Living {
+    /// The nearest to `points` for somebody who can have `most`. Nobody can have less than 1.
+    #[must_use]
+    pub fn nearest(points: i64, most: i32) -> Living {
+        if points > most as i64 {
+            Living(if most < 1 { 1 } else { most })
+        } else if points < 1 {
+            Living(1)
+        } else {
+            Living(points as i32)
+        }
+    }
+
+    #[must_use]
+    pub fn points(self) -> i32 {
+        self.0
+    }
+}
+
 impl Life {
     /// Somebody new, or back in the game: alive, and on their feet if they have hit points and can
     /// move. Fewer than 0 are 0.
@@ -108,6 +142,19 @@ impl Life {
             (life, Outcome::Died)
         } else {
             (life, Outcome::Nothing)
+        }
+    }
+
+    /// So many hit points, with which nobody dies and whoever lay there wounded gets up. The dead
+    /// stay dead.
+    #[must_use]
+    pub fn given(self, points: Living, body: Body) -> Life {
+        if self.is_dead() {
+            return self;
+        }
+        Life {
+            hit_points: points.0,
+            position: position(self.position, points.0, body),
         }
     }
 
@@ -332,6 +379,29 @@ mod proofs {
         let before = any_life();
         let (after, outcome) = before.with(kani::any(), any_body());
         is_a_change(before, after, outcome);
+    }
+
+    #[kani::proof]
+    fn what_a_program_gives_ends_nobody() {
+        let (asked, most) = (kani::any(), kani::any());
+        let points = Living::nearest(asked, most);
+        let most = most.max(1);
+        assert!(1 <= points.points() && points.points() <= most);
+        if 1 <= asked && asked <= i64::from(most) {
+            assert!(i64::from(points.points()) == asked);
+        }
+        let (before, body) = (any_life(), any_body());
+        let after = before.given(points, body);
+        assert!(is_sound(after));
+        if before.is_dead() {
+            assert!(after == before);
+        } else {
+            assert!(!after.is_dead() && after.hit_points() == points.points());
+            assert!(body.paralysed || after.position() != Position::Stunned);
+        }
+        kani::cover!(before.is_dead(), "the dead stay as they are");
+        kani::cover!(asked < 0 && before.hit_points() < 0, "the wounded get up");
+        kani::cover!(asked > i64::from(most), "more than there can be");
     }
 
     #[kani::proof]

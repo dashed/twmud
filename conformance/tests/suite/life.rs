@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use conformance::combat::Server;
 use conformance::combat::number::MAX_WEAR;
-use conformance::compile::{Build, driver};
+use conformance::compile::{self, Build, driver};
 use conformance::life::{
     Body, Comes, Cpp, HEALTHY, Means, Next, Outcome, POSITIONS, Rust, STANDING, Seen, Step, WORTH,
     Whose,
@@ -196,6 +196,43 @@ fn the_arena_gives_back_one_hit_point() {
             who += 1;
         }
     }
+}
+
+/// In the whole server, `heal` and `heal_fully` alone give hit points to somebody who is in the game:
+/// they see to it that whoever lay there gets up. Only the hours have their own way, as they help
+/// nobody who is incapacitated, and those that somebody has spent at an inn. Somebody new comes
+/// with theirs.
+#[test]
+fn hit_points_come_from_one_place() {
+    let (mut gives, mut calls) = (Vec::new(), 0);
+    for (file, line) in compile::lines(Build::Normal) {
+        let line: String = line.split_whitespace().collect();
+        let line = line.replace("points.hitroll", "");
+        let of = ["GET_HIT(", "points.hit"];
+        let given = line.split(';').any(|part| {
+            let Some((into, what)) = part.split_once('=') else {
+                return false;
+            };
+            let all = ["MIN(", "hit_limit(", "come_back("]
+                .iter()
+                .any(|all| what.starts_with(all));
+            let all = all || what.starts_with("GET_MAX_HIT(") && what.ends_with(')');
+            of.iter().any(|of| into.contains(of)) && (into.ends_with('+') || all)
+        });
+        if given {
+            gives.push(format!("{file}: {line}"));
+        }
+        calls += usize::from(line.contains("heal(") || line.contains("heal_fully("));
+    }
+    let owner = [
+        "fight.c: GET_HIT(ch)=GET_MAX_HIT(ch);",
+        "fight.c: GET_HIT(ch)=MIN(GET_HIT(ch)+points,most);",
+        "interpreter.c: GET_HIT(ch)=come_back(GET_HIT(ch),gain,time_off,limit);",
+        "periodic.c: GET_HIT(i)=come_back(GET_HIT(i),hit_gain(i),1,hit_limit(i));",
+    ];
+    gives.sort_unstable();
+    assert_eq!(gives, owner);
+    assert!(calls > 15, "only {calls} places heal");
 }
 
 /// Items take 300 hit points from the most that somebody can have, and more. A cure cuts to the most,

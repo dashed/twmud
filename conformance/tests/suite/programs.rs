@@ -8,7 +8,12 @@ mod old_reader;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use conformance::compile::Build;
+use conformance::effects::rust::{somebody, world};
 use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, from_hex};
+use conformance::session::login;
+use game::world::live::World;
+use game::world::live::player::Player;
+use rules::life::Living;
 
 /// A monster, a player and a room without programs of their own.
 const GUARD: i64 = 3009;
@@ -659,4 +664,56 @@ fn programs_stay_inside_their_buffers() {
         ),
         ("coins", coins, &["> say coins", "> say thanks"]),
     ]);
+}
+
+/// A program says how many hit points somebody has. Nobody dies of that or stands there without a
+/// hit point, nobody gets more than they can have, and whoever lay there wounded gets up. The log
+/// says what became of any other number.
+#[test]
+fn a_program_gives_from_one_hit_point_to_the_most() {
+    let mut original = sanitized();
+    for had in [-10, -5, -2, 0, 1, 40] {
+        for asked in [-20, 0, 1, 2, 75, 76, 77, 1000, 1 << 32, (1 << 32) - 5] {
+            let mut world = world();
+            let anna = somebody(&mut world);
+            let anna = world.enter_player(login("anna"), anna, Player::default());
+            let life = |world: &World| *world.character(anna).unwrap().life();
+            let wound = life(&world).hit_points() - had;
+            assert!(world.hurt(anna, wound).is_none(), "nobody dies of {wound}");
+
+            let program = format!(
+                ">speech_prog(any, me=$t, who=$n) {{\nSetFlags(who, \"HP\", {asked})\n}}\n"
+            );
+            let mut history = guard(&program);
+            let last = history.pop().expect("Anna speaks");
+            let lies = life(&world).position().number();
+            history.push(Request::Set(2, "hit", had.to_string()));
+            history.push(Request::Set(2, "pos", lies.to_string()));
+            history.push(last);
+            let lines = original.play(1, &history);
+            let number = |name: &str| -> i64 {
+                let is = lines.iter().rfind(|line| line.contains(" c 2 "));
+                let is = is.expect("Anna is there");
+                let said = |word: &str| word.strip_prefix(name)?.strip_prefix('=')?.parse().ok();
+                let number = is.split(' ').find_map(said);
+                number.unwrap_or_else(|| panic!("no {name} in {is}"))
+            };
+
+            let most = i32::try_from(number("maxhit")).unwrap();
+            let gets = Living::nearest(asked, most);
+            assert!(world.give_hit_points(anna, gets));
+            let after = life(&world);
+            let case = format!("{asked} for somebody with {had}");
+            assert_eq!(number("hit"), i64::from(after.hit_points()), "{case}");
+            assert_eq!(
+                number("pos"),
+                i64::from(after.position().number()),
+                "{case}"
+            );
+            let points = gets.points();
+            let log = format!("'SetFlags' gives anna {points} HP and not {asked} (speech_prog)");
+            let log = (i64::from(points) != asked).then_some(log);
+            assert_eq!(said(&lines), Vec::from_iter(log), "{case}");
+        }
+    }
 }

@@ -7215,6 +7215,103 @@ def life.Body.Insts.CoreCmpEq : core.cmp.Eq life.Body := {
   assert_fields_are_eq := life.Body.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [rules::life::{impl core::clone::Clone for rules::life::Living}::clone]:
+
+    Visibility: public -/
+def life.Living.Insts.CoreCloneClone.clone
+  (self : life.Living) : Result life.Living := do
+  ok self
+
+/-- Trait implementation: [rules::life::{impl core::clone::Clone for rules::life::Living}]
+ -/
+@[reducible]
+def life.Living.Insts.CoreCloneClone : core.clone.Clone life.Living := {
+  clone := life.Living.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::Copy for rules::life::Living}]
+ -/
+@[reducible]
+def life.Living.Insts.CoreMarkerCopy : core.marker.Copy life.Living := {
+  cloneInst := life.Living.Insts.CoreCloneClone
+}
+
+/-- [rules::life::{impl core::fmt::Debug for rules::life::Living}::fmt]:
+
+    Visibility: public -/
+def life.Living.Insts.CoreFmtDebug.fmt
+  (self : life.Living) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI32) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Living") dyn
+
+/-- Trait implementation: [rules::life::{impl core::fmt::Debug for rules::life::Living}]
+ -/
+@[reducible]
+def life.Living.Insts.CoreFmtDebug : core.fmt.Debug life.Living := {
+  fmt := life.Living.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::life::{impl core::cmp::PartialEq<rules::life::Living> for rules::life::Living}::eq]:
+
+    Visibility: public -/
+def life.Living.Insts.CoreCmpPartialEqLiving.eq
+  (self : life.Living) (other : life.Living) : Result Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Living> for rules::life::Living}]
+ -/
+@[reducible]
+def life.Living.Insts.CoreCmpPartialEqLiving : core.cmp.PartialEq life.Living
+  life.Living := {
+  eq := life.Living.Insts.CoreCmpPartialEqLiving.eq
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Living}]
+ -/
+@[reducible]
+def life.Living.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq life.Living := {
+}
+
+/-- [rules::life::{impl core::cmp::Eq for rules::life::Living}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def life.Living.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : life.Living) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::life::{impl core::cmp::Eq for rules::life::Living}]
+ -/
+@[reducible]
+def life.Living.Insts.CoreCmpEq : core.cmp.Eq life.Living := {
+  partialEqInst := life.Living.Insts.CoreCmpPartialEqLiving
+  assert_fields_are_eq := life.Living.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::life::{rules::life::Living}::nearest]:
+
+    Visibility: public -/
+def life.Living.nearest
+  (points : Std.I64) (most : Std.I32) : Result life.Living := do
+  let i ← lift (IScalar.cast .I64 most)
+  if points > i
+  then if most < 1#i32
+       then ok 1#i32
+       else ok most
+  else
+    if points < 1#i64
+    then ok 1#i32
+    else let i1 ← lift (IScalar.cast .I32 points)
+         ok i1
+
+/-- [rules::life::{rules::life::Living}::points]:
+
+    Visibility: public -/
+def life.Living.points (self : life.Living) : Result Std.I32 := do
+  ok self
+
 /-- [rules::position::{impl core::cmp::Ord for rules::position::Position}::cmp]:
 
     Visibility: public -/
@@ -7616,6 +7713,20 @@ def life.Life.recovered
                        else ok sum1
     let p ← life.position position.Position.Mounted hit_points body
     ok (some { hit_points, position := p })
+
+/-- [rules::life::{rules::life::Life}::given]:
+
+    Visibility: public -/
+def life.Life.given
+  (self : life.Life) (points : life.Living) (body : life.Body) :
+  Result life.Life
+  := do
+  let b ← life.Life.is_dead self
+  if b
+  then ok self
+  else
+    let p ← life.position self.position points body
+    ok { hit_points := points, position := p }
 
 /-- [rules::life::{rules::life::Life}::ended]:
 

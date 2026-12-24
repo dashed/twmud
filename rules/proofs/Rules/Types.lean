@@ -379,6 +379,12 @@ structure life.Body where
   paralysed : Bool
   mounted : Bool
 
+/-- [rules::life::Living]
+
+    Visibility: public -/
+@[reducible]
+def life.Living := Std.I32
+
 /-- [rules::position::Condition]
 
     Visibility: public -/

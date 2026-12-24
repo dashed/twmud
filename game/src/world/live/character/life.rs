@@ -58,7 +58,7 @@
 //! ```
 
 use rules::experience::{self, Learned};
-use rules::life::{self, Body, Outcome};
+use rules::life::{self, Body, Living, Outcome};
 use rules::position::Position;
 
 use super::super::super::code::Coded;
@@ -211,6 +211,19 @@ impl World {
     pub fn heal(&mut self, who: CharacterId, by: i32, most: i32) {
         let death = self.live(who, |life, body| life.healed(by, most, body));
         debug_assert!(death.is_none(), "healing kills nobody: rules::life");
+    }
+
+    /// A program says how many hit points somebody has. False if they are gone or dead.
+    pub fn give_hit_points(&mut self, who: CharacterId, points: Living) -> bool {
+        let lives = self
+            .characters
+            .get(who)
+            .is_some_and(|who| !who.life.is_dead());
+        let death = self.live(who, |life, body| {
+            (life.given(points, body), Outcome::Nothing)
+        });
+        debug_assert!(death.is_none(), "a program kills nobody");
+        lives
     }
 
     /// An hour passes, which adds `gain`: `give_regens`. Afterwards nobody has more than `most`.

@@ -4,6 +4,7 @@
 mod corpse;
 mod gone;
 mod played;
+mod shields;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
