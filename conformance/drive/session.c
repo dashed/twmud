@@ -35,6 +35,7 @@
  *   write NAME MOST        they write a text of at most so many bytes, as a note is written
  *   tear NAME              what they write on is gone
  *   written NAME           what they have written, of the last text
+ *   floor NAME             1 if they see a thing on the floor of their room, or 0
  *   saved NAME             what their save has: see saved() below
  *   spoil NAME             their save cannot be read any more
  *   rehash NAME BYTES      this is in their save as what is kept of the password
@@ -571,6 +572,14 @@ static void answer(char *request)
             free_char(who);
             count_objects = TRUE;
         }
+        return;
+    } else if (IS("floor", 1)) {
+        struct char_data *who = curr_character(player(word[1]));
+        struct obj_data *thing = real_roomp(who->in_room)->contents;
+
+        while (thing && !CAN_SEE_OBJ(who, thing))
+            thing = thing->next_content;
+        fprintf(answers, "%d\n", !!thing);
         return;
     } else if (IS("written", 1)) {
         struct char_data *who = player(word[1]);

@@ -248,6 +248,43 @@ const GONE: [(&[&str], &str); 7] = [
     (&["edit exdsc n"], "edit exit n -1"),
 ];
 
+/// Beginners who die look around where they wake up. A thing on the floor is shown as a text of a
+/// page, which takes the place of what they were reading; without one they read on.
+#[test]
+fn whoever_wakes_up_elsewhere_may_read_on() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let client = both.connect("10.0.0.1");
+    both.pulse();
+    for line in [
+        "zorbane", "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", "", "1",
+    ] {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    let name = Name::saved(b"Zorbane".to_vec());
+    let pages = "a line\n\r".repeat(100);
+    for thing in [false, true] {
+        both.page(&name, pages.as_bytes());
+        both.write(&name, 24);
+        both.pulse();
+        both.take_out(&name, "kill");
+        both.pulse();
+        let reads_on = both.seen.clients[&client].text().ends_with("to exit ***");
+        assert_eq!(reads_on, !thing);
+        // Out of the text that they read, and out of the one that they write.
+        for line in ["q", "@"] {
+            both.send(client, line.as_bytes());
+            both.pulse();
+        }
+        let drops = hex(b"drop shield");
+        both.game.ask("give Zorbane 1100");
+        both.game.ask(&format!("do Zorbane {drops}"));
+        both.game.see("pulse");
+    }
+    both.game.end();
+}
+
 #[test]
 fn a_god_stops_writing_on_what_goes_away() {
     let mut game = Game::start(Build::Sanitize);
