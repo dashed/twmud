@@ -108,11 +108,12 @@ fn nobody_ends_a_reset_halfway() {
         room: first(stage),
         god,
     });
-    assert_eq!((there(&game, quiet), there(&game, stage)), ((0, 0), (1, 0)));
+    // Whoever wanted to go to the zone that sleeps is not there.
+    assert_eq!((there(&game, quiet), there(&game, stage)), ((0, 0), (0, 0)));
     game.mistake = Mistake::None;
     game.does(Step::Fire(number(open)));
     // The key of the quiet zone comes only once.
-    assert_eq!((there(&game, quiet), there(&game, stage)), ((1, 0), (2, 0)));
+    assert_eq!((there(&game, quiet), there(&game, stage)), ((1, 0), (1, 0)));
 
     let mut game = new();
     game.mistake = Mistake::StopsHalfway;
@@ -248,6 +249,10 @@ fn every_shipped_zone_comes_back() {
     let with_mode = |zone: &&template::Zone| zone.can_swap && zone.reset_mode != 0;
     let lives: Vec<_> = zones.iter().filter(with_mode).map(|z| z.lifespan).collect();
     assert_eq!(lives, [10, 50]);
+    // So the zone of the void, the first, is never swept again.
+    let void = both.rust.world.find_room(RoomNumber(0)).unwrap();
+    let void = both.rust.world.room(void).unwrap().zone;
+    assert_eq!((void, zones[0].reset_mode), (ZoneNumber(0), 0));
     for (zone, came) in zones.iter().zip(&came) {
         assert!(!zone.can_swap || came.is_empty(), "{}: {came:?}", zone.name);
     }
@@ -558,7 +563,6 @@ fn both_servers_follow_the_model_of_zones() {
             ("zones_cpp", "ok"),
             ("zones_rust", "ok"),
             ("zones_that_look_for_nobody", "diverges"),
-            ("zones_that_open_nothing", "diverges"),
         ]
     );
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();

@@ -149,11 +149,10 @@ has three: for the C++ server's clock, for the one in Rust, and for that one in 
 programs hour 0 at midnight, which must be noticed. `timers_driven.slow` has four: for the timers of
 the C++ server, for those in Rust, and for two games with a mistake. Its models are those of
 `timers.spock` with an hour as it is and a game without end, too large to check in full.
-`zones_driven.slow` has four as well, for a world of five zones and three players in the C++ server and
-in Rust, and for two games with a mistake: one resets a zone although somebody plays there, and one
-lets a mortal into a zone that was swept.
 `bodies.spock` has three: for the whole C++ server, for Rust, and for one in which whoever ends a shape
 only sends its player back.
+`zones_driven.slow` has three, for a world of five zones and three players: in the C++ server, in
+Rust, and in a game that resets a zone although somebody plays there.
 `session.spock` has four: for the logins of the C++ server, for `game::session`, and for two that go
 by the name of a character, not by the connection, when an old one ends or still sends a line.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and

@@ -157,6 +157,10 @@ impl Reset {
         }
     }
 
+    pub(super) fn zone(&self) -> ZoneNumber {
+        self.zone
+    }
+
     /// The next step, and what is to be done about it. None: the reset is over.
     pub(super) fn advance<T: From<Sounding>>(
         &mut self,

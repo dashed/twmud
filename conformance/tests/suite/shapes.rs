@@ -18,6 +18,7 @@ use game::effects::lasting::{Effect, Lasts};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::{CannotChange, Player, World};
+use game::world::number::ZoneNumber;
 
 use crate::spock_test;
 use crate::sweep::KNOWN_UNDEFINED;
@@ -460,6 +461,27 @@ fn nobody_comes_out_of_a_shape_in_company() {
     assert!(!is_charmed(&world, own));
     assert_eq!([own, pet].map(|who| world.leader(who)), [None; 2]);
     assert_eq!(world.check(), Vec::<String>::new());
+}
+
+/// The store is in a zone as any other room is. If that sleeps, whoever takes a shape for them has to
+/// wake it first, and nothing has changed before.
+#[test]
+fn no_body_waits_in_a_zone_that_sleeps() {
+    let mut definitions = definitions().clone();
+    definitions.zones[0].can_swap = true;
+    let mut world = World::new(definitions);
+    for (trust, sleeps) in [(1, None), (0, Some(CannotChange::Asleep(ZoneNumber(0))))] {
+        let mut player = Player::default();
+        player.rank.trust = trust;
+        let new = somebody(&mut world);
+        let own = world.enter_player(login("Somebody"), new, player);
+        let shape = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
+        let shaped = world.take_shape(own, shape, NOW);
+        assert_eq!(shaped.err(), sleeps);
+        let acts = if sleeps.is_some() { own } else { shape };
+        assert_eq!(world.body_of(own), acts);
+        assert_eq!(world.check(), Vec::<String>::new());
+    }
 }
 
 /// Both servers do what spec/bodies.spock says of four bodies: players log in, take a shape, borrow a

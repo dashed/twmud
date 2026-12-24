@@ -39,6 +39,16 @@ pub enum Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gone;
 
+/// Why somebody stays where they are. Nothing has changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotEnter {
+    /// They, or the room, are not there any more.
+    Gone,
+    /// The room is in a zone that sleeps, and they are a mortal player: it has to wake before they
+    /// see it. [`come_into`](crate::movement::come_into) sees to that.
+    Asleep(ZoneNumber),
+}
+
 /// Why an item stays where it is, or does not come into the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CannotPut {
@@ -224,9 +234,12 @@ impl World {
 
     /// The character comes into the room, and is the first of those there, also if they were there
     /// before. Light and darkness that meet by this end each other: [`cuts::meet`].
-    pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Entered, Gone> {
-        self.character(character).ok_or(Gone)?;
-        self.room(room).ok_or(Gone)?;
+    pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Entered, CannotEnter> {
+        self.character(character).ok_or(CannotEnter::Gone)?;
+        self.room(room).ok_or(CannotEnter::Gone)?;
+        if let Some(zone) = self.sleeps_for(character, room) {
+            return Err(CannotEnter::Asleep(zone));
+        }
         let put = self.places.people.put(character, room);
         let from = put.expect("a room is in nobody");
         let flags = |who| Some((who, self.flags_of(who)?.affected));

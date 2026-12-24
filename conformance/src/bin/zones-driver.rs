@@ -2,8 +2,8 @@
 //!
 //! With `--cpp` they are the server's own, in the program that `ZONES` names (`drive/zones.c`), and
 //! with `--rust` those of `game::zones`, both in the small world in the directory `ZONES_LIB`
-//! (`conformance::zones::small::driven`). `--looks-for-nobody` and `--opens-nothing` are Rust games
-//! with a mistake, which spock must notice.
+//! (`conformance::zones::small::driven`). `--looks-for-nobody` is a Rust game with
+//! a mistake, which spock must notice.
 //!
 //! All of the state is read from what the two print of their world.
 
@@ -34,7 +34,6 @@ impl Side {
             "--cpp" => None,
             "--rust" => Some(Mistake::None),
             "--looks-for-nobody" => Some(Mistake::LooksForNobody),
-            "--opens-nothing" => Some(Mistake::OpensNothing),
             _ => panic!("no such zones: {mode}"),
         };
         let path = |name| PathBuf::from(std::env::var_os(name).expect("the variable is not set"));

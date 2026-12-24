@@ -16,7 +16,7 @@ use game::world::code::Coded;
 use game::world::flags::{AffectFlags, DoorFlags};
 use game::world::live::player::Player as Saved;
 use game::world::live::{
-    CharacterId, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
+    CannotEnter, CharacterId, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
 };
 use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
@@ -135,11 +135,10 @@ impl fmt::Display for Step {
 struct Player {
     is: CharacterId,
     connected: bool,
-    god: bool,
 }
 
 /// What a timer is for here.
-enum Timer {
+pub enum Timer {
     Zone(Waiting),
     Sound(Sounding),
 }
@@ -163,16 +162,69 @@ fn is_there(world: &World, timer: &Timer) -> bool {
     }
 }
 
+/// The zones of a small world, which bring nothing, for whoever asks only which of them wake.
+pub struct EmptyZones {
+    zones: Zones,
+    heart: Heart<Timer>,
+    random: Seeded,
+}
+
+impl EmptyZones {
+    pub fn new(world: &mut World) -> EmptyZones {
+        let mut zones = EmptyZones {
+            zones: Zones::new(world),
+            heart: Heart::start(UnixTime(1)),
+            random: Seeded::new(0),
+        };
+        let going = zones.zones.start();
+        zones.goes_on(going, world);
+        zones
+    }
+
+    /// Whether it did sleep.
+    pub fn wake(&mut self, zone: ZoneNumber, world: &mut World) -> bool {
+        let (heart, random) = (&self.heart, &mut self.random);
+        let visit = self.zones.visit(zone, world, heart, random);
+        let slept = visit.is_some();
+        if let Some(going) = visit {
+            self.goes_on(going, world);
+        }
+        slept
+    }
+
+    fn goes_on(&mut self, going: Going, world: &mut World) {
+        let (heart, random) = (&mut self.heart, &mut self.random);
+        while let Some(event) = self.zones.advance(&going, world, heart, random) {
+            drop(event);
+        }
+    }
+}
+
 /// Something wrong in what has the zones, for a test that must notice it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mistake {
     None,
     /// Nobody looks whether somebody plays in a zone that is due.
     LooksForNobody,
-    /// Nobody asks for a reset before a mortal goes into a zone that was swept.
-    OpensNothing,
     /// Whoever begins something takes one step of it, and leaves the rest.
     StopsHalfway,
+}
+
+/// Nothing makes a player yet, so this is a monster that becomes one. They are nowhere yet.
+pub fn new_player(world: &mut World, position: i8, god: bool) -> CharacterId {
+    let kind = world.monster_kinds().iter().next().unwrap();
+    let random = &mut Seeded::new(0);
+    let (_, mut somebody) = making::monster(kind, Rolled::new(kind, random), NOW, random);
+    let hit_points = somebody.life.hit_points();
+    somebody.life = Life::new(
+        hit_points,
+        Coded::from_number(position),
+        0,
+        Levels::one(Class::Warrior, 1),
+    );
+    let mut saved = Saved::default();
+    saved.rank.trust = i8::from(god);
+    world.enter_player(login("Somebody"), somebody, saved)
 }
 
 /// A game in which nothing happens but what zones do, and what a [`Step`] says.
@@ -244,7 +296,7 @@ impl Game {
                 position,
             } => {
                 let is = match shape {
-                    Shape::Player => self.new_player(position),
+                    Shape::Player => new_player(&mut self.world, position, false),
                     _ => self.new_shape(position, shape == Shape::PlayerAsMonster),
                 };
                 if silenced {
@@ -253,9 +305,9 @@ impl Game {
                         .unwrap()
                         .set(unbound(Flags::affected(AffectFlags::SILENCE)));
                 }
-                let (connected, god) = (true, false);
-                self.players.insert(who, Player { is, connected, god });
-                let _ = self.world.enter(is, self.room(room)).unwrap();
+                let connected = true;
+                self.players.insert(who, Player { is, connected });
+                self.enters(is, self.room(room));
             }
             Step::Gone(room, nth) => {
                 let room = self.room(room);
@@ -342,7 +394,7 @@ impl Game {
         let plays = |who| self.players.values().any(|p| p.is == who && p.connected);
         let empty = !self.world.players_in(zone).any(plays);
         let empty = empty || self.mistake == Mistake::LooksForNobody;
-        let (world, heart, random) = (&self.world, &mut self.heart, &mut self.random);
+        let (world, heart, random) = (&mut self.world, &mut self.heart, &mut self.random);
         let going = self.zones.due(waiting, empty, world, heart, random);
         self.goes_on(going);
     }
@@ -350,27 +402,20 @@ impl Game {
     fn player(&mut self, who: usize, room: RoomNumber, god: bool) {
         let room = self.room(room);
         let before = self.players.get(&who).map(|player| player.is);
-        let is = before.unwrap_or_else(|| self.new_player(Position::Standing as i8));
+        // Nothing gives or takes trust yet, so whoever has another one now is somebody new.
+        let as_before = |is: &CharacterId| {
+            let player = self.world.character(*is).and_then(|who| who.player());
+            player.is_some_and(|player| player.is_god() == god)
+        };
+        let is = before.filter(as_before);
+        if let (None, Some(before)) = (is, before) {
+            self.ends(before);
+        }
+        let is = is.unwrap_or_else(|| new_player(&mut self.world, Position::Standing as i8, god));
         let connected = true;
-        self.players.insert(who, Player { is, connected, god });
+        self.players.insert(who, Player { is, connected });
         self.world.leave(is);
         self.enters(is, room);
-    }
-
-    /// Nothing makes a player yet, so this is a monster that becomes one.
-    fn new_player(&mut self, position: i8) -> CharacterId {
-        let kind = self.world.monster_kinds().iter().next().unwrap();
-        let random = &mut Seeded::new(0);
-        let (_, mut somebody) = making::monster(kind, Rolled::new(kind, random), NOW, random);
-        let hit_points = somebody.life.hit_points();
-        somebody.life = Life::new(
-            hit_points,
-            Coded::from_number(position),
-            0,
-            Levels::one(Class::Warrior, 1),
-        );
-        self.world
-            .enter_player(login("Somebody"), somebody, Saved::default())
     }
 
     fn new_shape(&mut self, position: i8, is_player: bool) -> CharacterId {
@@ -385,15 +430,15 @@ impl Game {
     }
 
     fn enters(&mut self, who: CharacterId, room: RoomId) {
-        let god = self.players.values().any(|p| p.is == who && p.god);
-        let zone = self.world.room(room).unwrap().zone;
-        if !god && self.mistake != Mistake::OpensNothing {
-            let (world, random) = (&self.world, &mut self.random);
-            if let Some(reset) = self.zones.visit(zone, world, &self.heart, random) {
-                self.goes_on(reset);
-            }
+        let Err(CannotEnter::Asleep(zone)) = self.world.enter(who, room) else {
+            return;
+        };
+        let (world, random) = (&self.world, &mut self.random);
+        let reset = self.zones.visit(zone, world, &self.heart, random);
+        self.goes_on(reset.expect("it sleeps"));
+        if self.mistake != Mistake::StopsHalfway {
+            let _ = self.world.enter(who, room).unwrap();
         }
-        let _ = self.world.enter(who, room).unwrap();
     }
 
     fn goes_on(&mut self, going: Going) {
@@ -468,10 +513,10 @@ impl Game {
 
     fn zones(&self) -> Vec<String> {
         let line = |(zone, shown): (ZoneNumber, Shown)| {
-            let (age, swept) = (shown.age.unwrap_or(-1), i32::from(shown.is_swept));
+            let (age, swept) = (shown.age.unwrap_or(-1), i32::from(shown.is_asleep));
             format!("zone {} {age} {swept} {}", zone.0, shown.cycle.0)
         };
-        self.zones.show().map(line).collect()
+        self.zones.show(&self.world).map(line).collect()
     }
 
     fn state(&self) -> Vec<String> {

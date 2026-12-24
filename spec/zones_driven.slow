@@ -68,9 +68,3 @@ test zones_that_look_for_nobody {
     args = ["--looks-for-nobody"];
     expect = diverges;
 }
-
-test zones_that_open_nothing {
-    ..zones_cpp;
-    args = ["--opens-nothing"];
-    expect = diverges;
-}

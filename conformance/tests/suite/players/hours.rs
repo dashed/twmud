@@ -136,7 +136,10 @@ const OUTCOMES: [&str; 5] = [
 #[test]
 fn hours_go_on_from_save_to_save() {
     let mut both = Both::start();
-    let street = both.world.rooms().next().unwrap().0;
+    // A mortal can go there: no zone sleeps around them.
+    let is_open = |zone| both.world.is_open(zone);
+    let street = both.world.rooms().find(|(_, room)| is_open(room.zone));
+    let street = street.unwrap().0;
     let room = both.world.room_mut(street).unwrap();
     (room.sector, room.flags) = (Sector::City.into(), RoomFlags::default());
     let mut heart = Heart::start(UnixTime(0));
