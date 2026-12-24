@@ -1,0 +1,80 @@
+Let the event of a spell end while it runs
+
+An aura hurts everybody in the room, and an energy pulse does. A program that
+begins with that, or a death, can take the caster out of the game, and all
+spells that hang on them end then: also the one that runs. It went on with
+memory that was given back.
+
+An event whose function runs is now taken off everything that it hangs on, and
+its memory is given back when the function is through. It is not started again.
+
+diff --git a/src/spell_events.c b/src/spell_events.c
+index df2abad..76d33c9 100755
+--- a/src/spell_events.c
++++ b/src/spell_events.c
+@@ -23,10 +23,34 @@ void spevent_clear(struct spevent_type *se) {
+    memset(se, 0, sizeof(*se));
+ }
+ 
++/* The event whose function runs now. That can end it, with the one who cast
++   it, and still goes on with it: its memory stays until the function is over. */
++static struct spevent_type *running = NULL;
++static bool has_ended;
++
++static void spevent_free(struct spevent_type *se);
++
++static int spevent_run(event_t *event, long now) {
++   struct spevent_type *se = (struct spevent_type *) event;
++   int result;
++
++   running = se;
++   has_ended = FALSE;
++   result = ((event_func) se->expire_func)(event, now);
++   running = NULL;
++
++   if(has_ended)
++     spevent_free(se);
++   return result;
++}
++
+ void spevent_start(struct spevent_type *se) {
+    char buf[80];
+    char *tag = NULL;
+ 
++   if(se == running && has_ended)
++     return;
++
+    /* One that is started again still has its tag, and the queue would make a new one. */
+    if(!se->timer.tag) {
+       sprintf(buf,"spevent %d", se->type);
+@@ -36,12 +60,12 @@ void spevent_start(struct spevent_type *se) {
+    if(!se->is_pulse) {
+       event_queue_real((event_t *) se,
+ 		       time(0) + se->duration,
+-		       (event_func) se->expire_func,
++		       spevent_run,
+ 		       tag);
+    } else {
+       event_queue_pulse((event_t *) se,
+ 			(pulse + se->duration)%(PULSE_PER_MUD_HOUR),
+-			(event_func) se->expire_func,
++			spevent_run,
+ 			tag);
+    }
+ }
+@@ -145,6 +169,15 @@ void spevent_destroy(struct spevent_type *se) {
+       }
+    }
+    
++   se->char_list = se->obj_list = se->room_list = NULL;
++
++   if(se == running)
++     has_ended = TRUE;
++   else
++     spevent_free(se);
++}
++
++static void spevent_free(struct spevent_type *se) {
+    if(se->free_func)
+      (se->free_func)((event_t*)se,0);
+    if(se->extra)

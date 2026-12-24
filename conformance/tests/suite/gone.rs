@@ -580,6 +580,14 @@ const SCENES: &[Scene] = &[
         heard: &[("A pal is here.", 0)],
         leaves: false,
     },
+    Scene {
+        name: "an aura ends with who has it",
+        room: QUIET_ROOM,
+        actors: &["martyr"],
+        play: |_, anna, _, _, _| anna.send("aura fire"),
+        heard: &[("Follow me.", 1)],
+        leaves: true,
+    },
 ];
 
 /// What the god sees of somebody's things: how many they carry, as the server counts them.
