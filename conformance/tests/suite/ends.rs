@@ -6,6 +6,8 @@ use conformance::compile::Build;
 use conformance::session::Game;
 use conformance::session::both::NEXT_PAGE;
 
+use crate::sweep::KNOWN_UNDEFINED;
+
 const ROOM: i64 = 373;
 
 /// A god who may do everything, alone in a room.
@@ -91,6 +93,66 @@ fn nobody_takes_off_what_is_at_no_place() {
     }
     assert_eq!(carries(&mut game), before);
     game.end();
+}
+
+/// The bank of the guilds.
+const BANK: i64 = 2637;
+
+/// What names a guild by its number N, and what the server says when there is none.
+const OF_GUILDS: [(&str, &str); 4] = [
+    ("guild delete N", "thats not a valid guild number"),
+    ("guild undelete N", "That is not a valid slot number"),
+    (
+        "guild description N brave",
+        "That is not a valid slot number",
+    ),
+    ("balance N", "That is not a valid guild number"),
+];
+
+/// A god in the bank types it with this number. What they read, if it is not what it should be.
+fn names_none(game: &mut Game, god: u32, which: usize, number: i32) -> Option<String> {
+    let (line, answer) = OF_GUILDS[which];
+    let line = line.replace('N', &number.to_string());
+    let read = game.types(god, &line).text();
+    (!read.contains(answer)).then(|| format!("{line}: {read:?}"))
+}
+
+/// There are 25 guilds. The number behind the last one was taken for one more.
+#[test]
+fn the_number_behind_the_last_guild_is_none() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    game.see(&format!("place zorbane {BANK}"));
+    let read = game.types(god, "balance 25").text();
+    assert!(read.contains("Your guild has collected"), "{read:?}");
+    let wrong = (0..OF_GUILDS.len()).filter_map(|which| names_none(&mut game, god, which, 26));
+    let mut wrong: Vec<_> = wrong.collect();
+    let mut reports = game.sanitizer_reports();
+    reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+    wrong.extend(reports);
+    assert_eq!(wrong, Vec::<String>::new());
+    game.end();
+}
+
+/// A number far from those of the guilds ended the server.
+fn takes_no_number_far_away(which: usize) {
+    let mut game = Game::start(Build::Normal);
+    let god = god(&mut game);
+    game.see(&format!("place zorbane {BANK}"));
+    for number in [99_999_999, -99_999_999] {
+        assert_eq!(names_none(&mut game, god, which, number), None);
+    }
+    game.end();
+}
+
+#[test]
+fn nobody_deletes_a_guild_far_away() {
+    takes_no_number_far_away(0);
+}
+
+#[test]
+fn nobody_asks_what_a_guild_far_away_has() {
+    takes_no_number_far_away(3);
 }
 
 /// The editor took a text of 4,096 bytes, and whoever read one of more than 4,092 ended the server.

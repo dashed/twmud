@@ -1,0 +1,60 @@
+Take no number of a guild that there is not
+
+There are 25 guilds, 1 to 25. "guild delete", "guild undelete" and "guild
+description" let 26 through as well, which is one behind the last. "guild
+delete" looked at the guild first and at its number afterwards, and "balance"
+of a god, in the bank of the guilds, never looked at the number. So a number
+that is far too large ended the server for everybody.
+
+diff --git a/src/guilds.c b/src/guilds.c
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -244,15 +244,15 @@
+ 	
+ 	number = atoi(parm1);
+ 
+-	if ( guilds[number].guildflags != GUILD_ACTIVE )
++	if ( ( number < 1) || (number >= MAXGUILDS) )
+ 	{
+-	    send_to_char("That is not an active guild.\n\r", ch);
++	    send_to_char("Sorry, thats not a valid guild number.\n\r", ch);
+ 	    return;
+ 	}
+ 	
+-	if ( ( number < 1) || (number > MAXGUILDS) )
++	if ( guilds[number].guildflags != GUILD_ACTIVE )
+ 	{
+-	    send_to_char("Sorry, thats not a valid guild number.\n\r", ch);
++	    send_to_char("That is not an active guild.\n\r", ch);
+ 	    return;
+ 	}
+ 	
+@@ -277,7 +277,7 @@
+ 	
+ 	number = atoi(parm1);
+ 	
+-	if ((number < 1) || (number > MAXGUILDS)) 
++	if ((number < 1) || (number >= MAXGUILDS)) 
+ 	{
+ 	    send_to_char("That is not a valid slot number.\n\r", ch);
+ 	    return;
+@@ -313,7 +313,7 @@
+ 
+ 	number = atoi(parm1);
+ 	
+-	if (( number < 1) || (number > MAXGUILDS)) 
++	if (( number < 1) || (number >= MAXGUILDS)) 
+ 	{
+ 	    send_to_char("That is not a valid slot number.\n\r", ch);
+ 	    return;
+@@ -879,6 +879,10 @@
+         	}
+     	} else if (IS_GOD(ch)) {
+     		gnum = atoi(arg);
++    		if ((gnum < 1) || (gnum >= MAXGUILDS)) {
++        		send_to_char("That is not a valid guild number.\n\r",ch);
++        		return(TRUE);
++    		}
+     	}
+         sprintf(buf,"Your guild has collected %lld Gold, and %lld Exp.\n\r", GET_GGOLD(gnum),GET_GEXP(gnum));
+         send_to_char(buf, ch);
