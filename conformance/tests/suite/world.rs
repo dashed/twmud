@@ -589,7 +589,7 @@ fn a_line_that_includes_or_defines_may_be_so_long() {
             for text in [format!("{line}\n>f (a) {{ Return(a); }}\n"), line] {
                 let functions =
                     text.matches('>').count() + usize::from(field.ends_with('g')) * count;
-                let world = with_program(&text);
+                let world = with_programs(&with_more(&text));
                 assert_eq!(world.matches(&format!("\t{field}")).count(), count);
                 assert_eq!(world.matches("\tprogram.name\t").count(), functions);
             }
@@ -627,28 +627,81 @@ fn a_function_may_be_called_like_a_number() {
     }
 }
 
-/// The files of [`live::lib`] with another program and one that it can include, and what the server
-/// with the sanitizers makes of them.
-fn server_with_program(text: &str) -> (Lib, String) {
+/// The files of [`live::lib`] with these programs, each with its name in `progs`, and what the
+/// server with the sanitizers makes of them.
+fn server_with_programs(programs: &[(&str, &str)]) -> (Lib, String) {
     let mut lib = live::lib();
-    let program = lib.0.iter_mut().find(|(name, _)| name.ends_with("new.prg"));
-    program.unwrap().1 = text.as_bytes().to_vec();
-    let more = b">g (a) { Return(a); }\n".to_vec();
-    lib.0.push(("progs/include/more.prg".into(), more));
+    for (name, text) in programs {
+        let name = format!("progs/{name}.prg");
+        lib.0.retain(|(other, _)| *other != name);
+        lib.0.push((name, text.as_bytes().to_vec()));
+    }
     let dir = write(&lib);
     let cpp = original(Build::Sanitize, &dir, &[1], 20);
-    assert!(!cpp.log.contains("ERROR: "), "{text:?}: {}", cpp.log);
-    let cpp = cpp.world.unwrap_or_else(|| panic!("{text:?}: {}", cpp.log));
     delete(dir);
-    (lib, cpp)
+    assert!(!cpp.log.contains("ERROR: "), "{programs:?}: {}", cpp.log);
+    let world = cpp.world;
+    let world = world.unwrap_or_else(|| panic!("{programs:?}: {}", cpp.log));
+    (lib, world)
 }
 
 /// The same, and `game` makes the same of them.
-fn with_program(text: &str) -> String {
-    let (lib, cpp) = server_with_program(text);
+fn with_programs(programs: &[(&str, &str)]) -> String {
+    let (lib, cpp) = server_with_programs(programs);
     let definitions = template::load(&files(&lib)).unwrap().definitions;
     assert_same(&cpp, &world::describe(&definitions, &[1]));
     cpp
+}
+
+/// A program and one that it can include.
+fn with_more(text: &str) -> [(&str, &str); 2] {
+    let more = ">g (a) { Return(a); }\n";
+    [("mobprogs/new", text), ("include/more", more)]
+}
+
+/// Patch 0233. Without it the server reads a file that includes itself again and again, until it has
+/// no more memory for that, and ends when it starts. Such a line is left out now, and so is one in a
+/// tenth file that each of the others includes.
+#[test]
+fn a_file_may_include_itself() {
+    // There can be more than one with this name, so each time that a file is read counts.
+    let itself = "#include new\n>rand_prog(5) { sit; }\n";
+    let other = "#include ../include/other\n>rand_prog(5) { sit; }\n";
+    let back = "#include ../mobprogs/new\n>rand_prog(5) { sit; }\n";
+    let long: Vec<(String, String)> = (0..12)
+        .map(|n| {
+            let name = if n == 0 {
+                "mobprogs/new".into()
+            } else {
+                format!("include/f{n}")
+            };
+            let text = format!(
+                "#include ../include/f{}\n>g{n} (a) {{ Return(a); }}\n",
+                n + 1
+            );
+            (name, text)
+        })
+        .collect();
+    let first = |count: usize| -> Vec<(&str, &str)> {
+        let files = long[..count].iter();
+        files.map(|(name, text)| (&name[..], &text[..])).collect()
+    };
+    let cases = [
+        (vec![("mobprogs/new", itself)], 1),
+        (vec![("mobprogs/new", other), ("include/other", back)], 2),
+        (first(9), 9),
+        (first(10), 10),
+        (first(11), 10),
+        (first(12), 10),
+    ];
+    for (programs, count) in cases {
+        let world = with_programs(&programs);
+        assert_eq!(
+            world.matches("\tprogram.name\t").count(),
+            count,
+            "{programs:?}"
+        );
+    }
 }
 
 /// Spaces behind a line with a `#` do not count, but a tab does, and so do spaces where the file
@@ -666,7 +719,9 @@ fn blanks_may_stand_behind_a_line_that_includes() {
     for (blanks, is_found, is_found_at_the_end) in cases {
         for (end, is_found) in [("\n", is_found), ("", is_found_at_the_end)] {
             let text = format!("#include ../include/more{blanks}{end}");
-            let included = with_program(&text).matches("\tprogram.name\tg").count();
+            let included = with_programs(&with_more(&text))
+                .matches("\tprogram.name\tg")
+                .count();
             assert_eq!(included, usize::from(is_found), "{text:?}");
         }
     }
@@ -688,7 +743,7 @@ fn a_constant_may_be_wrong() {
     ];
     for (value, count) in cases {
         let text = format!("#define ONE {value}\n#define TWO 2\n>f (a) {{ Return(a); }}\n");
-        let (_, world) = server_with_program(&text);
+        let (_, world) = server_with_programs(&with_more(&text));
         assert_eq!(
             world.matches("\tdefine.name\tONE").count(),
             count,
@@ -1187,13 +1242,6 @@ fn what_the_original_cannot_read_is_an_error_that_says_where() {
             "",
             "1: the file ends in a text",
             Does::NeverEnds,
-        ),
-        (
-            "progs/mobprogs/new.prg",
-            ">rand",
-            "#include new\n>rand",
-            "1: it includes itself",
-            Does::WrongMemory,
         ),
         (
             "mobprogs/mobprog.ini",

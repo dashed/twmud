@@ -365,6 +365,9 @@ fn file_name(directory: &str, word: &str) -> Option<String> {
     Some(format!("{}.prg", path.join("/")))
 }
 
+/// So many files can be open, each because the one before includes it: patch 0233.
+const MOST_INCLUDES: usize = 10;
+
 /// Splits the text of programs into functions.
 struct Splitter<'a, 's> {
     files: &'a Files,
@@ -377,9 +380,6 @@ struct Splitter<'a, 's> {
 impl<'a> Splitter<'a, '_> {
     fn file(&mut self, name: String, findings: &mut Findings<'a>) -> Result<(), LoadError> {
         let mut file = Reader::open(self.files, &name, findings)?;
-        if self.open.contains(&name) {
-            return Err(file.error(Problem::EndlessIncludes));
-        }
         self.open.push(name);
         let text = file.all();
         let mut at = 0;
@@ -446,6 +446,13 @@ impl<'a> Splitter<'a, '_> {
             let included = String::from_utf8_lossy(rest);
             let name = file_name(self.directory, &included);
             match name.filter(|name| self.files.get(name).is_some()) {
+                Some(name) if self.open.contains(&name) => {
+                    file.note(Oddity::DirectiveLeftOut("the file includes itself"));
+                }
+                Some(_) if self.open.len() == MOST_INCLUDES => {
+                    let why = "more than 10 files include each other";
+                    file.note(Oddity::DirectiveLeftOut(why));
+                }
                 Some(name) => self.file(name, file.findings)?,
                 None => {
                     let name = format!("{}/{included}.prg", self.directory);

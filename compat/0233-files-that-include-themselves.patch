@@ -1,0 +1,104 @@
+Leave out a file of programs that includes itself
+
+A file with programs in the newer language can take in others with #include.
+One that took in itself, or two that took in each other, were read again and
+again, and the server ended when it started, with no more memory for its
+stack. No shipped file does that.
+
+Such a line is left out now, and the log names the file. The rest is read. The
+same goes for a line in the tenth file that is open, each because the one
+before includes it. The shipped files need four.
+
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index 1463e07..6d232f9 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -11,6 +11,7 @@
+ #include <string.h>
+ #include <stdarg.h>
+ #include <stdlib.h>
++#include <sys/stat.h>
+ 
+ #include "structs.h"
+ #include "db.h"
+@@ -36,6 +37,9 @@ int which_number_mobile(char_data *, char_data *);
+ #define CLEARCHAR(p,c) while(*p && (*p != c)) p++
+ #define CLEARCHAR2(p,c,c2) while(*p && (*p != c) && (*p != c2)) p++
+ 
++/* So many files can be open, each because the one before includes it. */
++#define MAX_INCLUDES 10
++
+ #define _RETURN   1
+ #define _BREAK    2
+ #define _CONTINUE 3
+@@ -382,6 +386,34 @@ int boot_mprog2(char reload) {
+    return 1;
+ }
+ 
++/* Opens a file with programs, which one that is open already may include. NULL
++   if there is none, or if it is open itself: it would never come to an end. */
++static FILE *OpenProgram(char *filename, int depth) {
++   static struct stat Files[MAX_INCLUDES];
++   FILE *fl;
++
++   if(!(fl=fopen(filename, "r")))
++      return NULL;
++
++   if(depth >= MAX_INCLUDES) {
++      mlog(NULL, "More than %d files include each other!", MAX_INCLUDES);
++      fclose(fl);
++      return NULL;
++   }
++
++   fstat(fileno(fl), &Files[depth]);
++   for(int i=0;i<depth;i++) {
++      if((Files[i].st_dev == Files[depth].st_dev) &&
++	 (Files[i].st_ino == Files[depth].st_ino)) {
++	 mlog(NULL, "'%s' includes itself!", filename);
++	 fclose(fl);
++	 return NULL;
++      }
++   }
++
++   return fl;
++}
++
+ void ReadSingleMobprog(char *filename, long vnum, int reload, int depth, char logit) {
+    FILE *fl;
+    char buf[512], *ptr;
+@@ -390,7 +422,7 @@ void ReadSingleMobprog(char *filename, long vnum, int reload, int depth, char lo
+    int rnum;
+    
+    snprintf(buf, sizeof(buf), "../lib/progs/mobprogs/%s.prg", filename);
+-   if(!(fl=fopen(buf, "r"))) {
++   if(!(fl=OpenProgram(buf, depth))) {
+       mlog(NULL, "Couldn't read mobprog2 file '%s'", buf);
+       return;
+    }
+@@ -486,7 +518,7 @@ void ReadSingleObjprog(char *filename, long vnum, int reload, int depth, char lo
+    int rnum;
+ 
+    snprintf(buf, sizeof(buf), "../lib/progs/objprogs/%s.prg", filename);
+-   if(!(fl=fopen(buf, "r"))) {
++   if(!(fl=OpenProgram(buf, depth))) {
+       mlog(NULL, "Couldn't read objprog2 file '%s'", buf);
+       return;
+    }
+@@ -581,7 +613,7 @@ void ReadSingleRoomprog(char *filename, long vnum, int reload, int depth, char l
+    room_data *curroom;
+ 
+    snprintf(buf, sizeof(buf), "../lib/progs/roomprogs/%s.prg", filename);
+-   if(!(fl=fopen(buf, "r"))) {
++   if(!(fl=OpenProgram(buf, depth))) {
+       mlog(NULL, "Couldn't read roomprog2 file '%s'", buf);
+       return;
+    }
+@@ -674,7 +706,7 @@ void ReadSingleZoneprog(char *filename, long vnum, int reload, int depth, char l
+    zone_data *curzone;
+    
+    snprintf(buf, sizeof(buf), "../lib/progs/zoneprogs/%s.prg", filename);
+-   if(!(fl=fopen(buf,"r"))) {
++   if(!(fl=OpenProgram(buf, depth))) {
+       mlog(NULL, "Couldn't read zoneprog2 file '%s'", buf);
+       return;
+    }

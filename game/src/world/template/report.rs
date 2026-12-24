@@ -98,8 +98,6 @@ pub enum Problem {
     OutsideOfAnyZone,
     /// The record goes on where the next one begins.
     RunsIntoTheNext,
-    /// Programs that take each other in, one after the other, without an end.
-    EndlessIncludes,
 }
 
 impl fmt::Display for Problem {
@@ -115,7 +113,6 @@ impl fmt::Display for Problem {
             Problem::Impossible(what, number) => write!(f, "{what} cannot be {number}"),
             Problem::OutsideOfAnyZone => write!(f, "it is behind the last zone"),
             Problem::RunsIntoTheNext => write!(f, "it goes on where the next one begins"),
-            Problem::EndlessIncludes => write!(f, "it includes itself"),
         }
     }
 }
