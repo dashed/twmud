@@ -285,6 +285,37 @@ fn whoever_wakes_up_elsewhere_may_read_on() {
     both.game.end();
 }
 
+/// Whoever has typed a line and hung up is heard once more. The answer finds that nobody is there,
+/// and ends the connection in that pulse, but what they have written is still theirs. A line that is
+/// only added to it is answered with a prompt alone, which ends nothing.
+#[test]
+fn the_last_line_of_whoever_hangs_up_is_written() {
+    let mut both = Both::new(Game::start(Build::Normal));
+    both.start_again(1);
+    let client = both.connect("10.0.0.1");
+    both.pulse();
+    for line in [
+        "zorbane", "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", "", "", "1",
+    ] {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    let name = Name::saved(b"Zorbane".to_vec());
+    both.write(&name, 100);
+    for line in ["one", "two"] {
+        both.send(client, line.as_bytes());
+        both.pulse();
+    }
+    both.send(client, b".l");
+    both.hang_up(client);
+    both.pulse();
+    assert!(!both.controlled(&name), "{}", both.story());
+    assert_eq!(both.bodies(), [name]);
+    let written = both.game.ask(&format!("written {client}"));
+    assert_eq!(written, [format!("text {}", hex(b"one\n\rtwo\n\r"))]);
+    both.game.end();
+}
+
 #[test]
 fn a_god_stops_writing_on_what_goes_away() {
     let mut game = Game::start(Build::Sanitize);
