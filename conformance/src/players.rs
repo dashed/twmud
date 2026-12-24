@@ -107,16 +107,14 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     l.number("height", seen.height);
     l.number("sex", seen.sex);
     l.number("classes", p.learned.classes);
-    let levels = &p.learned.levels;
-    levels
-        .now
-        .iter()
-        .for_each(|level| l.number("level", *level));
-    levels
-        .highest
-        .iter()
-        .for_each(|level| l.number("highest level", *level));
-    let of_classes = levels.now[..11].iter().copied().filter(|level| *level > 0);
+    let levels = life.levels().0;
+    for level in levels.iter().chain(&p.learned.of_no_class) {
+        l.number("level", *level);
+    }
+    for level in p.learned.highest {
+        l.number("highest level", level);
+    }
+    let of_classes = levels.into_iter().filter(|level| *level > 0);
     l.number("maxlevel", life.level());
     l.number("minlevel", of_classes.fold(life.level(), u8::min));
     l.number("race", traits.race);
