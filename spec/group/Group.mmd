@@ -1,0 +1,35 @@
+---
+title: "How you and your follower go through an exit in Thieves' World"
+---
+stateDiagram-v2
+  s0: You are about to leave, and nobody has gone yet
+  state "You go first" as s1 {
+    s2: The room and its rules say whether you may go
+    s3: You have paid, and a trap may be in the way
+    [*] --> s2
+  }
+  s4: You are not allowed to go, and have not paid
+  s5: You have paid, and a trap or death has ended your walk
+  s6: You have arrived, and your follower is still to come
+  s7: The programs of the room greet one after the other
+  state "Your follower goes next" as s8 {
+    s9: The room and its rules say whether your follower may go
+    s10: Your follower has paid, and a trap may be in the way
+    [*] --> s9
+  }
+  s11: Everybody has arrived who can, and nobody was greeted yet
+  [*] --> s0
+  s0 --> s1: you go
+  s2 --> s3: nothing is against it and you pay
+  s2 --> s4: you may not go
+  s3 --> s5: a trap stops you
+  s3 --> s6: you arrive
+  s6 --> s5: the room is deadly
+  s6 --> s7: the first one is greeted
+  s6 --> s8: your follower goes after you [in the same room]
+  s9 --> s10: nothing is against it and your follower pays
+  s9 --> s11: your follower may not go
+  s10 --> s11: a trap stops your follower or your follower arrives
+  s11 --> s7: the first one is greeted
+  classDef teal fill:#bfe3df
+  class s7 teal

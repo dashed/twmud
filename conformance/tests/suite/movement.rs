@@ -20,8 +20,9 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template;
 use rules::position::Position;
+use serde_json::{Value, json};
 
-use crate::{cover, reaches};
+use crate::{cover, not_in_the_model, reaches};
 
 const NORTH: usize = 0;
 const SOUTH: usize = 2;
@@ -1028,4 +1029,257 @@ fn arrivals(server: &mut Server, cases: u64) {
         cover(!ends, outcomes[1]);
         cover(greeted(&then) < greeted(&walked), outcomes[3]);
     });
+}
+
+// ---- The model of a group ------------------------------------------------------------------
+
+/// Whoever walks, and the others as they come: the names in spec/group/Recording.cfg.
+const PEOPLE: [&str; 4] = ["you", "ann", "bob", "cat"];
+
+/// A land with four characters who follow the one who walks, or one another, on foot.
+fn some_group(g: &mut Source) -> (Land, usize) {
+    let (mut land, _, way) = some_land(g);
+    land.mount.clear();
+    land.follow.clear();
+    land.mazes = false;
+    // Another room, from which the same way leads to the same room.
+    let away = land.rooms.len();
+    land.rooms.push(Room::default());
+    let you = Character {
+        fate: Fate::default(),
+        trust: *g.pick(&[0, 9]),
+        body: 0,
+        affected: 0,
+        drunk: 0,
+        moves: 1000,
+        webbed: false,
+        attackers: 0,
+        ..land.characters[0].clone()
+    };
+    let here = you.room;
+    land.characters.truncate(1);
+    land.characters[0] = you;
+    for who in 1..PEOPLE.len() {
+        let there = if g.bool_with(0.8) { here } else { away };
+        let mut one = some_character(g, 1);
+        one.room = there;
+        one.position = Position::Standing as i64;
+        one.moves = 1000;
+        land.characters.push(one);
+        if g.bool_with(0.9) {
+            land.follow.push((who, g.int(0..=who - 1)));
+        }
+    }
+    // The way leads to another room, in which there may be a trap or death for mortals.
+    let to = g.int(0..=away - 1);
+    let to = if to == here { away } else { to };
+    land.rooms[here].exits[way] = self::way(to);
+    land.rooms[to].flags = *g.pick(&[0, 0, 0, DEATH]);
+    land.rooms[to].sector = CITY;
+    land.rooms[away].exits[way] = self::way(to);
+    (land, way)
+}
+
+/// What happened, in the steps of spec/group/Group.tla.
+fn recording(land: &Land, way: usize, walked: &Walked) -> Vec<Value> {
+    let here = land.characters[0].room;
+    let Some(Leads::To(there)) = land.rooms[here].exits[way].as_ref().map(|way| way.to) else {
+        panic!("the way leads nowhere: {land:#?}");
+    };
+    let place = |room| match room {
+        room if room == here => "here",
+        room if room == there => "there",
+        _ => "elsewhere",
+    };
+    let of_all = |what: &dyn Fn(usize) -> &'static str| {
+        let all = PEOPLE.iter().enumerate();
+        Value::Object(
+            all.map(|(n, one)| (one.to_string(), json!(what(n))))
+                .collect(),
+        )
+    };
+    let leader = |who: usize| {
+        let leads = land.follow.iter().find(|(one, _)| *one == who);
+        leads.map_or("None", |(_, leader)| PEOPLE[*leader])
+    };
+    let at = of_all(&|who| place(land.characters[who].room));
+    let mut trace = vec![json!({"state": {"at": at, "leader": of_all(&leader)}})];
+    let mut now: Vec<_> = land.characters.iter().map(|c| place(c.room)).collect();
+    let mut on_the_way = None;
+    let mut greeted = BTreeSet::new();
+    let line = |action: &str, who: usize| json!({"action": action, "params": [PEOPLE[who]]});
+    for (n, event) in walked.events.iter().enumerate() {
+        if let Event::Part(part, who, _) = event {
+            let who = *who;
+            let action = match part.as_str() {
+                "special" => "Ask",
+                "trap" => "Pay",
+                "look" => "Come",
+                "death" => "Die",
+                part if ON_ARRIVAL.contains(&part) && greeted.insert(who) => "Greet",
+                _ => "",
+            };
+            // Nothing says that somebody stops, but that it goes on with another one.
+            if ["Ask", "Die", "Greet"].contains(&action) {
+                trace.extend(on_the_way.take().map(|who| line("Stop", who)));
+            }
+            match action {
+                "Ask" => on_the_way = Some(who),
+                "Come" => (on_the_way, now[who]) = (None, "there"),
+                "Die" => now[who] = "gone",
+                _ => {}
+            }
+            if !action.is_empty() {
+                trace.push(line(action, who));
+            }
+        }
+        for (_, then) in land.then.iter().filter(|(after, _)| *after == n) {
+            let (who, to) = match *then {
+                Then::Go(who, room) => (who, place(room)),
+                Then::Gone(who) => (who, "gone"),
+            };
+            if ![to, "gone"].contains(&now[who]) {
+                now[who] = to;
+                trace.push(match on_the_way.take() {
+                    Some(one) => {
+                        json!({"action": "Trap", "params": [PEOPLE[one], PEOPLE[who], to]})
+                    }
+                    None => json!({"action": "Program", "params": [PEOPLE[who], to]}),
+                });
+            }
+        }
+    }
+    trace.extend(on_the_way.map(|who| line("Stop", who)));
+    let room_of = |who: usize| {
+        let there = walked
+            .after
+            .people
+            .iter()
+            .position(|all| all.contains(&who));
+        there.map_or("gone", place)
+    };
+    trace.last_mut().unwrap()["state"] = json!({"at": of_all(&room_of)});
+    trace
+}
+
+fn refused(trace: &[Value]) -> Option<usize> {
+    not_in_the_model("group/Group", &[], trace)
+}
+
+/// Both servers take a group through an exit as in the model, also where a trap or a greeting moves
+/// or ends one of them. A trap can do that to another one than who sets it off.
+#[test]
+fn groups_conform() {
+    let mut server = Server::new(program());
+    let lands = |g: &mut Source| {
+        let (land, way) = some_group(g);
+        let which = (g.int(0..=1_000), g.int(1..=1_000), g.int(0..=2));
+        (land, way, which)
+    };
+    let outcomes = [
+        "undisturbed",
+        "on arrival",
+        "by a trap",
+        "three have come",
+        "a death",
+    ];
+    reaches(
+        &outcomes,
+        60,
+        lands,
+        |(mut land, way, (which, whom, kind))| {
+            let undisturbed = both(&mut server, &land, 0, way);
+            let events = undisturbed.events.iter().enumerate();
+            let parts: &[&str] = match kind {
+                0 => &[],
+                1 => &ON_ARRIVAL,
+                _ => &["trap"],
+            };
+            let events: Vec<_> = events.filter(|(_, e)| is_part(e, parts)).collect();
+            let mut walked = undisturbed.clone();
+            let is_there = |who: usize| undisturbed.after.characters[who].is_some();
+            if let Some((n, event)) = events.get(which % events.len().max(1)) {
+                let Event::Part(_, walker, _) = event else {
+                    unreachable!()
+                };
+                let mut who = whom % PEOPLE.len();
+                if kind == 2 {
+                    land.characters[*walker].fate.trap = true;
+                    if !is_there(who) {
+                        who = *walker;
+                    }
+                } else if !is_there(who) {
+                    return;
+                }
+                let away = land.rooms.len() - 1;
+                let what = match whom % 3 {
+                    0 => Then::Gone(who),
+                    _ => Then::Go(who, away),
+                };
+                land.then = vec![(*n, what)];
+                walked = both(&mut server, &land, 0, way);
+            }
+            let trace = recording(&land, way, &walked);
+            assert_eq!(refused(&trace), None, "{trace:#?}");
+            cover(land.then.is_empty(), outcomes[0]);
+            cover(!land.then.is_empty() && kind == 1, outcomes[1]);
+            cover(!land.then.is_empty() && kind == 2, outcomes[2]);
+            let looks = walked.events.iter().filter(|e| is_part(e, &["look"]));
+            cover(looks.count() >= 3, outcomes[3]);
+            let death = |event: &Event| is_part(event, &["death"]);
+            cover(walked.events.iter().any(death), outcomes[4]);
+        },
+    );
+}
+
+/// The model refuses each of these at the first step that is wrong.
+#[test]
+fn wrong_groups_are_refused() {
+    let mut land = street_and_house();
+    land.characters = vec![Character::new(0); PEOPLE.len()];
+    land.follow = vec![(1, 0), (2, 1), (3, 1)];
+    let walked = both(&mut Server::new(program()), &land, 0, NORTH);
+    let recorded = recording(&land, NORTH, &walked);
+    assert_eq!(refused(&recorded), None);
+    let step = |action: &str, who: usize| {
+        let is = |line: &Value| line["action"] == action && line["params"][0] == PEOPLE[who];
+        let step = recorded.iter().position(is);
+        step.unwrap_or_else(|| panic!("no {action} of {who}: {recorded:#?}"))
+    };
+    let wrong = |change: &dyn Fn(&mut Vec<Value>)| {
+        let mut wrong = recorded.clone();
+        change(&mut wrong);
+        refused(&wrong).expect("a wrong recording") - 1
+    };
+
+    let greeted = step("Greet", 0);
+    let too_soon = step("Come", 0) + 1;
+    let before_others_come = |all: &mut Vec<Value>| {
+        let greets = all.remove(greeted);
+        all.insert(too_soon, greets);
+    };
+    assert_eq!(wrong(&before_others_come), too_soon + 1);
+
+    let from_afar = |all: &mut Vec<Value>| all[0]["state"]["at"]["bob"] = json!("elsewhere");
+    assert_eq!(wrong(&from_afar), step("Ask", 2));
+
+    let pays = step("Pay", 1);
+    let for_nothing = |all: &mut Vec<Value>| drop(all.remove(pays));
+    assert_eq!(wrong(&for_nothing), pays);
+
+    let taken_away = |all: &mut Vec<Value>| {
+        all.insert(
+            pays + 1,
+            json!({"action": "Trap", "params": ["ann", "ann", "elsewhere"]}),
+        );
+    };
+    assert_eq!(wrong(&taken_away), pays + 2);
+
+    let gone = |all: &mut Vec<Value>| {
+        all.insert(
+            greeted + 1,
+            json!({"action": "Program", "params": ["ann", "gone"]}),
+        );
+    };
+    assert_eq!(wrong(&gone), step("Greet", 1) + 1);
 }
