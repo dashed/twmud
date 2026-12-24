@@ -112,6 +112,10 @@ The Rust compiler; Charon and Aeneas, and what they say of Rust's own library, `
 Kani with its solver; z3; the kernel of Lean; and that each theorem says what we mean, which a person
 has to read. The proofs know nothing of memory running out, the disk, the network or the clock.
 
+What `Vec::remove` does is written by hand, in `rules/proofs/Rules/FunsExternal.lean`: it is compared
+with Rust for lengths up to 7. The theorems about a table that takes something in are about one with
+fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks all that it accepts.
+
 ## Each guarantee
 
 ### A1 A character that is saved comes back as they were
@@ -185,7 +189,8 @@ has to read. The proofs know nothing of memory running out, the disk, the networ
 - **Ways around it:** the rule for positions is proved, but nobody has to call it: only
   `live/character/life.rs` writes hit points and position, but its `World::set_life` takes any until
   the rules are there. In C++, `explode` has a rule of its own.
-- **Shown:** `rules::position`, for every input; the C++ server agrees in every case that was made.
+- **Shown:** `rules::position`, for every input, by Kani and by Lean
+  (`rules::position::updated_is_the_rule`); the C++ server agrees in every case that was made.
   Nothing shows yet that nobody dies twice.
 - **Missing:** an owner of life and death.
 - **Change:** `Life`: one call changes the hit points and gives the position. If somebody died, it

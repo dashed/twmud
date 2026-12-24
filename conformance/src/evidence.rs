@@ -2,8 +2,8 @@
 //!
 //! A test that is deleted, renamed, ignored or left out of the build does not fail, and nor does a
 //! model that is gone. So the list is compared with the logs of what ran: the output of
-//! `cargo test`, `spock check --json`, `node --test`, spec/check-charts.sh, prove.sh and
-//! doc-tests.sh. README.md explains the columns.
+//! `cargo test`, `spock check --json`, `node --test`, spec/check-charts.sh, prove.sh,
+//! prove-lean.sh and doc-tests.sh. README.md explains the columns.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
@@ -31,7 +31,7 @@ const COMMIT: &str = "commit";
 pub enum Kind {
     /// A model checker tried every state of a small model. It says nothing of the programs.
     Model,
-    /// Kani showed something of the Rust code itself, for every input.
+    /// Kani or Lean showed something of the Rust code itself, for every input.
     Proof,
     /// The compiler refused what goes around the owner of something.
     Refused,

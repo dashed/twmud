@@ -226,6 +226,8 @@ position	model	spec/position.spock	bug_healing_wakes	invariant(State::a_choice_i
 position	model	spec/position.spock	limit_the_dead_get_up	step_property(State::dead_stay_dead)	any
 position	proof	kani	rules::position::proofs::the_rule_is_that_of_the_spec	proved	any
 position	proof	kani	rules::position::proofs::one_wrong_number_is_noticed	refuted	any
+position	proof	lean	rules::position::updated_is_the_rule	proved	any
+position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any
@@ -472,6 +474,16 @@ world	proof	kani	game::world::template::reader::proofs::an_i32_has_the_lower_bit
 world	proof	kani	game::world::template::reader::proofs::an_i8_has_the_lower_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::an_i16_has_the_lower_bits	proved	any
 world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits	proved	any
+world	proof	lean	rules::table::new_is_empty	proved	any
+world	proof	lean	rules::table::get_gives_what_is_there	proved	any
+world	proof	lean	rules::table::insert_changes_one_key	proved	any
+world	proof	lean	rules::table::remove_changes_one_key	proved	any
+world	proof	lean	rules::table::get_mut_changes_one_key	proved	any
+world	proof	lean	rules::table::at_goes_through_all	proved	any
+world	proof	lean	rules::table::before_is_next_to_it	proved	any
+world	proof	lean	rules::table::len_counts_all	proved	any
+world	proof	lean	rules::table::what_comes_after_is_not_found	refuted	any
+world	live	lean	Vec::remove	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #2	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #1	ok	any
@@ -651,3 +663,16 @@ programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 checkers	tool	tool	spock	0.18.0	any
 checkers	tool	tool	everystate	0.4.6	any
 checkers	tool	tool	kani	0.69.0	any
+checkers	tool	tool	lean	4.36.0	any
+checkers	tool	tool	slean	1.12.0	any
+checkers	tool	tool	aeneas	nightly-2026.12.24-e70d34e	any
+checkers	live	prove-lean.sh	axiom	ok	any
+checkers	live	prove-lean.sh	foreign	ok	any
+checkers	live	prove-lean.sh	harmless	ok	any
+checkers	live	prove-lean.sh	missing	ok	any
+checkers	live	prove-lean.sh	not-official	ok	any
+checkers	live	prove-lean.sh	other-statement	ok	any
+checkers	live	prove-lean.sh	right	ok	any
+checkers	live	prove-lean.sh	sorry	ok	any
+checkers	live	prove-lean.sh	stale	ok	any
+checkers	live	prove-lean.sh	timeout	ok	any

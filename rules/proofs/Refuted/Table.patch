@@ -1,0 +1,11 @@
+--- a/src/table.rs
++++ b/src/table.rs
+@@ -58,7 +58,7 @@
+ 
+     fn place(&self, key: Key) -> Option<usize> {
+         let place = below(&self.entries, key);
+-        if place < self.entries.len() && self.entries[place].key == key {
++        if place < self.entries.len() {
+             Some(place)
+         } else {
+             None
