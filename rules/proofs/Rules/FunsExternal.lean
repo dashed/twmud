@@ -16,11 +16,22 @@ def alloc.vec.Vec.remove {T : Type _} (_A : Type _) (v : alloc.vec.Vec T) (i : S
   | some x => ok (x, .from (v.val.eraseIdx i.val)
       (Nat.le_trans (List.length_eraseIdx_le _ _) v.property))
 
-/-! No proof is about these two: text for a report, and the hash of a number. -/
+/-! No proof is about these: text for a report, and the hash of a number. -/
 
 @[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_c_like_enum_write_str"]
 axiom core.fmt.Formatter.debug_c_like_enum_write_str :
   core.fmt.Formatter → Str → Std.Usize →
+    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+@[rust_fun "core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt"]
+axiom Pair.Insts.CoreFmtDebug.fmt {U : Type _} {T : Type _} (DebugInst : core.fmt.Debug U)
+  (DebugInst1 : core.fmt.Debug T) :
+  (U × T) → core.fmt.Formatter →
+    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
+axiom core.option.Option.Insts.CoreFmtDebug.fmt {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
+  Option T → core.fmt.Formatter →
     Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 @[rust_fun "core::hash::impls::{core::hash::Hash<u64>}::hash"]
