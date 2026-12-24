@@ -7,7 +7,7 @@ use std::process::Command;
 use conformance::drive::Program;
 use conformance::world::Seeded;
 use conformance::zones::small::{self, ITEM_KINDS, MONSTER_KINDS, ROOMS, Zone, room};
-use conformance::zones::{Game, Mistake, Step};
+use conformance::zones::{Game, Mistake, Shape, Step};
 use ephyra::Source;
 use game::random::Random;
 use game::world::flags::DoorFlags;
@@ -278,6 +278,79 @@ fn every_shipped_zone_comes_back() {
         .map(|(zone, came)| format!("{}: {came:?}", zone.name))
         .collect();
     assert_eq!(other, [""; 0]);
+    std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
+}
+
+/// A noise in one room, and somebody of every shape in it and next door, silenced or not, in every
+/// position. Two doors lead there, so that whoever hears it there hears it twice.
+#[test]
+fn whoever_can_hear_a_noise_does() {
+    let zone = Zone {
+        lifespan: 1,
+        mode: 0,
+        can_be_swept: false,
+        // One that growls, and something that rings.
+        commands: vec!["M 0 3 1 0".to_owned(), "O 0 8 1 0".to_owned()],
+    };
+    let lib = small::write(&[zone]);
+    let rooms = lib.join("tinyworld.wld");
+    let (west, there) = ("D3\n~\ndoor~\n1 -1 2\n", "D3\n~\ndoor~\n1 -1 1\n");
+    let text = std::fs::read_to_string(&rooms).unwrap();
+    assert!(text.contains(west));
+    std::fs::write(&rooms, text.replacen(west, there, 1)).unwrap();
+
+    let mut both = Both::new(&lib, 1);
+    both.does(Step::Start);
+    let mut listeners = Vec::new();
+    for room in [0, 1] {
+        for shape in [Shape::Player, Shape::Monster, Shape::PlayerAsMonster] {
+            // A monster can only be as healthy as it is. Nobody plays with 10.
+            let positions = if shape == Shape::Player {
+                0..=10
+            } else {
+                4..=6
+            };
+            for position in positions {
+                for silenced in [false, true] {
+                    listeners.push((room, shape, silenced, position));
+                }
+            }
+        }
+    }
+    for (who, &(room, shape, silenced, position)) in listeners.iter().enumerate() {
+        let room = RoomNumber(room);
+        both.does(Step::Listener {
+            who,
+            room,
+            shape,
+            silenced,
+            position,
+        });
+    }
+    let said = both.does(Step::Beat(9000));
+    // How often each has heard the growling, whoever is as able to as any other.
+    let mut heard = vec![0; listeners.len()];
+    for line in said.iter().filter(|line| line.contains("growls")) {
+        heard[line.split(' ').nth(1).unwrap().parse::<usize>().unwrap()] += 1;
+    }
+    let most = *heard.iter().max().unwrap();
+    assert!(most > 10, "it growled {most} times in the ears of anybody");
+    for (heard, &(room, shape, silenced, position)) in heard.iter().zip(&listeners) {
+        let near = room == 0;
+        let hears = !silenced
+            && position > 4
+            && match shape {
+                Shape::Player => true,
+                Shape::Monster => false,
+                Shape::PlayerAsMonster => !near,
+            };
+        let times = if near { most / 2 } else { most };
+        let should = if hears { times } else { 0 };
+        assert_eq!(
+            *heard, should,
+            "{shape:?} in {room}, {silenced}, {position}"
+        );
+    }
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 

@@ -25,6 +25,9 @@
  *   hour                    zone_update alone, and no timer has its turn
  *   fire ZONE               its timer goes off now, whenever it is due
  *   player N ROOM GOD       this player plays in this room (char_to_room), and is a god or not
+ *   listener N ROOM SHAPE SILENCED POSITION
+ *                           somebody new is there: SHAPE is 0 for a player, 1 for a monster, and 2 for
+ *                           a player in the shape of one. SILENCED is AFF_SILENCE
  *   zreset N WHICH          this player types it, and is a god
  *   idle N                  the player loses the connection, and stays in the room
  *   gone ROOM N             whoever is the Nth in this room, from 0, goes for good with all they
@@ -254,7 +257,7 @@ static void noted_equip_char(struct char_data *ch, struct obj_data *obj, int slo
     else note("zapped %d", kind);
 }
 
-enum { PLAYERS = 8 };
+enum { PLAYERS = 256 };
 static struct descriptor_data *players[PLAYERS];
 
 /* What a player hears. */
@@ -509,21 +512,45 @@ static void fire(void)
     its->proc(its, pulse);
 }
 
+static struct descriptor_data *new_player(int which)
+{
+    struct descriptor_data *d;
+
+    CREATE(d, struct descriptor_data, 1);
+    CREATE(d->character, struct char_data, 1);
+    clear_char(d->character);
+    d->character->player.name = ss_make("Somebody");
+    d->character->nr = -1;
+    array_insert(&character_list, d->character);
+    return players[which] = d;
+}
+
+static void listener(void)
+{
+    int which = argument();
+    long room = argument();
+    int shape = argument();
+    struct char_data *ch;
+
+    if (!shape) ch = new_player(which)->character;
+    else {
+        CREATE(players[which], struct descriptor_data, 1);
+        ch = players[which]->character = make_mobile(0, REAL);
+        if (shape == 2) SET_BIT(ch->specials.mob_act, ACT_POLYSELF);
+    }
+    if (argument()) SET_BIT(AFF_FLAGS(ch), AFF_SILENCE);
+    GET_POS(ch) = argument();
+    char_to_room(ch, room);
+}
+
 static void player(void)
 {
     int which = argument();
     long room = argument();
     struct descriptor_data *d = players[which];
 
-    if (!d) {
-        CREATE(d, struct descriptor_data, 1);
-        CREATE(d->character, struct char_data, 1);
-        clear_char(d->character);
-        d->character->player.name = ss_make("Somebody");
-        d->character->nr = -1;
-        players[which] = d;
-        array_insert(&character_list, d->character);
-    } else {
+    if (!d) d = new_player(which);
+    else {
         if (d->character->desc) list_delete(&descriptor_list, &d->link);
         char_from_room(d->character);
     }
@@ -608,6 +635,7 @@ static bool obey(char *request)
     else if (!strcmp(request, "hour")) zone_update();
     else if (!strcmp(request, "fire")) fire();
     else if (!strcmp(request, "player")) player();
+    else if (!strcmp(request, "listener")) listener();
     else if (!strcmp(request, "idle")) idle();
     else if (!strcmp(request, "zreset")) zreset();
     else if (!strcmp(request, "gone")) gone();

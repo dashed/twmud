@@ -6,19 +6,26 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use game::calendar::UnixTime;
+use game::class::{Class, Levels};
+use game::effects::change::Flags;
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::random::Random;
 use game::sounds::{self, Heard, Sounding, Source};
-use game::world::flags::{AffectFlags, DoorFlags};
+use game::world::code::Coded;
+use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
 use game::world::live::player::Player as Saved;
-use game::world::live::{CharacterId, Counting, Dislikes, Item, Kind, Place, RoomId, Slot, World};
+use game::world::live::{
+    CharacterId, Counting, Dislikes, Item, Kind, Life, Place, RoomId, Slot, World,
+};
 use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::Definitions;
 use game::world::text::Text;
 use game::zones::reset::{self, Start};
 use game::zones::{self, Going, Shown, Waiting, Zones, sweep};
+
+use rules::position::Position;
 
 use crate::world::Seeded;
 
@@ -62,6 +69,15 @@ pub enum Step {
         god: bool,
     },
     Idle(usize),
+    /// Somebody new comes there, who can hear or not.
+    Listener {
+        who: usize,
+        room: RoomNumber,
+        shape: Shape,
+        silenced: bool,
+        /// As its number, as a file can have another.
+        position: i8,
+    },
     /// Who comes so many places behind the first in the room.
     Gone(RoomNumber, usize),
     /// What lies so many places behind the first in the room.
@@ -69,6 +85,14 @@ pub enum Step {
     Door(RoomNumber, Direction, DoorFlags),
     Zones,
     State,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Player,
+    Monster,
+    /// A player who looks like a monster, and is one for many things.
+    PlayerAsMonster,
 }
 
 impl fmt::Display for Step {
@@ -84,6 +108,16 @@ impl fmt::Display for Step {
                 write!(f, "player {who} {room} {}", i32::from(god))
             }
             Step::Idle(who) => write!(f, "idle {who}"),
+            Step::Listener {
+                who,
+                room,
+                shape,
+                silenced,
+                position,
+            } => {
+                let (shape, silenced) = (shape as i32, i32::from(silenced));
+                write!(f, "listener {who} {room} {shape} {silenced} {position}")
+            }
             Step::Gone(room, nth) => write!(f, "gone {room} {nth}"),
             Step::Used(room, nth) => write!(f, "used {room} {nth}"),
             Step::Door(room, exit, flags) => {
@@ -199,6 +233,27 @@ impl Game {
                     player.connected = false;
                 }
             }
+            Step::Listener {
+                who,
+                room,
+                shape,
+                silenced,
+                position,
+            } => {
+                let is = match shape {
+                    Shape::Player => self.new_player(position),
+                    _ => self.new_shape(position, shape == Shape::PlayerAsMonster),
+                };
+                if silenced {
+                    self.world.effects_mut(is).unwrap().set(Flags {
+                        affected: AffectFlags::SILENCE,
+                        ..Flags::default()
+                    });
+                }
+                let (connected, god) = (true, false);
+                self.players.insert(who, Player { is, connected, god });
+                self.world.enter(is, self.room(room)).unwrap();
+            }
             Step::Gone(room, nth) => {
                 let room = self.room(room);
                 let who = self.world.people(room).nth(nth);
@@ -291,21 +346,38 @@ impl Game {
 
     fn player(&mut self, who: usize, room: RoomNumber, god: bool) {
         let room = self.room(room);
-        let world = &mut self.world;
-        // Nothing makes a player yet, so this is a monster that becomes one.
-        let kind = world.monster_kinds().iter().next().unwrap();
+        let before = self.players.get(&who).map(|player| player.is);
+        let is = before.unwrap_or_else(|| self.new_player(Position::Standing as i8));
+        let connected = true;
+        self.players.insert(who, Player { is, connected, god });
+        self.world.leave(is);
+        self.enters(is, room);
+    }
+
+    /// Nothing makes a player yet, so this is a monster that becomes one.
+    fn new_player(&mut self, position: i8) -> CharacterId {
+        let kind = self.world.monster_kinds().iter().next().unwrap();
         let random = &mut Seeded::new(0);
-        let somebody = making::monster(kind, Rolled::new(kind, random), random);
-        let new = || Player {
-            is: world.enter_player(somebody, Saved::default()),
-            connected: true,
-            god,
-        };
-        let player = self.players.entry(who).or_insert_with(new);
-        (player.connected, player.god) = (true, god);
-        let who = player.is;
-        self.world.leave(who);
-        self.enters(who, room);
+        let mut somebody = making::monster(kind, Rolled::new(kind, random), random);
+        let hit_points = somebody.life.hit_points();
+        somebody.life = Life::new(
+            hit_points,
+            Coded::from_number(position),
+            0,
+            Levels::one(Class::Warrior, 1),
+        );
+        self.world.enter_player(somebody, Saved::default())
+    }
+
+    fn new_shape(&mut self, position: i8, is_player: bool) -> CharacterId {
+        let kind = self.world.monster_kinds().iter().next().unwrap().number;
+        let who = self.world.new_monster(kind, &mut self.random).unwrap();
+        let position = Coded::from_number(position).known().unwrap();
+        assert!(self.world.take_position(who, position));
+        if is_player {
+            self.world.takes_on(who, MonsterFlags::POLYSELF);
+        }
+        who
     }
 
     fn enters(&mut self, who: CharacterId, room: RoomId) {

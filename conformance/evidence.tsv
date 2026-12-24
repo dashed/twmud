@@ -594,6 +594,7 @@ zones	live	suite	zones::every_limit_is_as_in_the_original	ok	any
 zones	live	suite	zones::resets::every_shipped_zone_is_reset_as_in_the_original	ok	any
 zones	live	suite	zones::resets::every_shipped_zone_comes_back	ok	any
 zones	live	suite	zones::resets::nobody_ends_a_reset_halfway	ok	any
+zones	live	suite	zones::resets::whoever_can_hear_a_noise_does	ok	any
 zones	live	suite	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original	ok	any
 zones	live	suite	zones::faults::a_reset_with_numbers_of_nothing_does_nothing	ok	any
 zones	live	suite	zones::faults::a_god_can_reset_the_last_zone	ok	any
