@@ -11,6 +11,7 @@ use game::pulse::{Event, Heart, Phase};
 use game::random::Random;
 use game::sounds::{self, Heard, Sounding, Source};
 use game::world::flags::{AffectFlags, DoorFlags};
+use game::world::live::player::Player as Saved;
 use game::world::live::{CharacterId, Counting, Dislikes, Item, Kind, Place, RoomId, Slot, World};
 use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
@@ -304,7 +305,7 @@ impl Game {
         let random = &mut Seeded::new(0);
         let somebody = making::monster(kind, Rolled::new(kind, random), random);
         let new = || Player {
-            is: world.enter_player(somebody),
+            is: world.enter_player(somebody, Saved::default()),
             connected: true,
             god,
         };

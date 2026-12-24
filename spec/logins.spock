@@ -21,10 +21,11 @@
 // Writers of each field: `saved` is written by save and leave alone. enter makes `live`, leave and killed
 // end it, and every other step changes it.
 //
-// Left out: what is in something that no save keeps, and is lost with it; a second thing in a hand that has a two-handed weapon in the other, and what does not fit
-// any more where it was worn, which a login gives back as carried; the rules that cut a number at a
-// login; and a flag that something gives, which a save puts back if it was taken away. No
-// model has those: they are for a comparison of the two servers.
+// Left out: what is in something that no save keeps, and is lost with it; a second thing in a hand
+// that has a two-handed weapon in the other, and what does not fit any more where it was worn, which a
+// login gives back as carried; the rules that cut a number at a login; and a flag that something gives,
+// which a save puts back if it was taken away. The comparison of the two servers in
+// conformance/tests/suite/players.rs has those.
 
 // A proof leaves open how many there are of each.
 type Thing;
@@ -654,6 +655,40 @@ model logins {
         Character::one_login_turns_the_lists,
         Character::two_logins_change_nothing,
     ];
+}
+
+// ---- The real servers, driven by spock ----
+//
+// conformance/tests/suite/players.rs runs these. The driver does each step with a character in the
+// server, and says what they have and what their save has, which it reads with the other reader of the
+// format. `--both` lets them go to the other server at each login.
+
+test logins_cpp {
+    model = logins;
+    mode = drive;
+    runtime = exec;
+    entry = "logins-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 8;
+}
+
+test logins_rust {
+    ..logins_cpp;
+    args = ["--rust"];
+}
+
+test logins_both {
+    ..logins_cpp;
+    args = ["--both"];
+}
+
+// The Rust one, with a save that has the spells in the other order.
+test logins_turned {
+    ..logins_cpp;
+    args = ["--turned"];
+    expect = diverges;
 }
 
 // ---- Deliberate mistakes ----

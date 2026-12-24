@@ -25,7 +25,7 @@ use crate::{cover, reaches};
 use small::Lib;
 
 mod history;
-mod live;
+pub(crate) mod live;
 mod small;
 
 /// The driver with the objects of this server.

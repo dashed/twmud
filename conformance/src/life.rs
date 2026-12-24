@@ -8,7 +8,8 @@ use game::class::{Class, Levels};
 use game::world::code::Coded;
 use game::world::flags::AffectFlags;
 use game::world::live::{
-    CharacterId, Counting, Item, ItemId, Life, Newcomer, Place, RoomId, Settled, Slot, World,
+    CharacterId, Counting, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot,
+    World,
 };
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::Definitions;
@@ -493,7 +494,7 @@ impl Rust {
         assert_eq!((life.hit_points(), life.experience()), (HEALTHY, WORTH));
         let who = if self.next == Next::Arena {
             let (body, _) = self.world.remove_character(monster).unwrap();
-            self.world.enter_player(body.into())
+            self.world.enter_player(body.into(), Player::default())
         } else {
             monster
         };
@@ -569,8 +570,11 @@ pub fn player(world: &mut World, experience: i64, levels: Levels) -> CharacterId
     let body = world.new_monster(MonsterNumber(1), &mut Lowest).unwrap();
     let (body, _) = world.remove_character(body).unwrap();
     let standing = Coded::from(Position::Standing);
-    world.enter_player(Newcomer {
-        life: Life::new(HEALTHY, standing, experience, levels),
-        ..body.into()
-    })
+    world.enter_player(
+        Newcomer {
+            life: Life::new(HEALTHY, standing, experience, levels),
+            ..body.into()
+        },
+        Player::default(),
+    )
 }

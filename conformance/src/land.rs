@@ -4,6 +4,7 @@
 use game::find::unseen::Bodies;
 use game::sight::{Rank, View};
 use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, RoomFlags};
+use game::world::live::player::Player;
 use game::world::live::{self, CharacterId, Counting, Item, ItemId, Newcomer, RoomId, Slot, World};
 use game::world::number::{ItemNumber, MonsterNumber};
 use game::world::text::Text;
@@ -178,7 +179,7 @@ impl<'a> Ours<'a> {
             let (body, _) = world.remove_character(id).unwrap();
             let mut player = Newcomer::from(body);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
-            id = world.enter_player(player);
+            id = world.enter_player(player, Player::default());
         }
         let about = world.about_mut(id).unwrap();
         about.name = is.words.clone();

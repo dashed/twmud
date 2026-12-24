@@ -68,6 +68,23 @@ impl Server {
         self.ask(&format!("save {room} {now}"))
     }
 
+    /// The same, and they are gone, with all that they had.
+    pub fn leave(&mut self, room: i32, now: i32) -> Answer {
+        self.ask(&format!("leave {room} {now}"))
+    }
+
+    /// These flags of `affected_by` are taken away from the character, whatever gives them.
+    pub fn clear(&mut self, flags: i32) -> Answer {
+        self.ask(&format!("clear {flags}"))
+    }
+
+    /// How many items of this kind the server believes to exist, in the game and in saves.
+    pub fn count(&mut self, kind: i32) -> i32 {
+        let answer = self.ask(&format!("count {kind}")).unwrap();
+        let (_, count) = answer[0].split_once('\t').unwrap();
+        count.parse().unwrap()
+    }
+
     pub(crate) fn ask(&mut self, request: &str) -> Answer {
         let asked = writeln!(self.input, "{request}").and_then(|()| self.input.flush());
         let mut after = Vec::new();

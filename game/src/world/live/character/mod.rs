@@ -14,6 +14,7 @@
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Money`] | `money` | whoever pays |
+//! | [`Player`] | [`player`] | a save, and so far nothing else |
 //!
 //! What the compiler does not stop: a file in this folder could put a whole part in the place of
 //! another, and a file in `live/` a whole character.
@@ -32,6 +33,7 @@ mod energy;
 mod feelings;
 pub mod life;
 pub mod money;
+pub mod player;
 mod reward;
 
 pub use causes::{Causes, EffectsMut};
@@ -39,6 +41,7 @@ pub use energy::Energy;
 pub use feelings::{Dislikes, Feelings};
 pub use life::{Buried, Death, Life, Settled};
 pub use money::Money;
+pub use player::Player;
 pub use reward::Reward;
 
 /// Somebody in the game.
@@ -72,7 +75,7 @@ pub use reward::Reward;
 /// ```
 #[derive(Clone, Debug)]
 pub struct Character {
-    kind: Kind,
+    who: Who,
     about: About,
     traits: Traits,
     feelings: Feelings,
@@ -119,7 +122,14 @@ pub struct Traits {
     pub beat: u8,
 }
 
-/// Which of the two it is, for good.
+/// Which of the two it is, for good, with what the other one does not have.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Who {
+    Player(Box<Player>),
+    Monster(MonsterNumber),
+}
+
+/// Which of the two somebody is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Player,
@@ -135,7 +145,7 @@ pub struct Conditions {
 }
 
 impl Character {
-    pub(super) fn new(kind: Kind, newcomer: Newcomer) -> Character {
+    pub(super) fn new(who: Who, newcomer: Newcomer) -> Character {
         let Newcomer {
             about,
             traits,
@@ -146,7 +156,7 @@ impl Character {
             money,
         } = newcomer;
         Character {
-            kind,
+            who,
             about,
             traits,
             feelings,
@@ -158,12 +168,23 @@ impl Character {
     }
 
     pub fn kind(&self) -> Kind {
-        self.kind
+        match self.who {
+            Who::Player(_) => Kind::Player,
+            Who::Monster(number) => Kind::Monster(number),
+        }
+    }
+
+    /// What only a player has. None for a monster.
+    pub fn player(&self) -> Option<&Player> {
+        match &self.who {
+            Who::Player(player) => Some(player),
+            Who::Monster(_) => None,
+        }
     }
 
     /// A player, also in the shape of a monster: `IS_PC`.
     pub fn is_player(&self) -> bool {
-        self.kind == Kind::Player || self.traits.flags.has(MonsterFlags::POLYSELF)
+        self.player().is_some() || self.traits.flags.has(MonsterFlags::POLYSELF)
     }
 
     pub fn about(&self) -> &About {
@@ -213,7 +234,7 @@ impl World {
 impl From<Character> for Newcomer {
     fn from(character: Character) -> Newcomer {
         let Character {
-            kind: _,
+            who: _,
             about,
             traits,
             feelings,

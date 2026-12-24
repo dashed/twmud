@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use ephyra::Source;
 use game::random::Random;
+use game::world::live::player::Player;
 use game::world::live::{
     Arena, CannotFollow, CannotMount, CannotPut, CannotRemove, CharacterId, Counting, Full, Gone,
     Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, World,
@@ -353,7 +354,10 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                     }
                     2 => {
                         let player = world.characters().next().map(|(_, one)| one.clone());
-                        characters.extend(player.map(|player| world.enter_player(player.into())));
+                        characters
+                            .extend(player.map(|player| {
+                                world.enter_player(player.into(), Player::default())
+                            }));
                     }
                     3 => {
                         let item = match back {
