@@ -5,6 +5,8 @@ include Makefile
 
 INCLUDED = $(patsubst %.c,%.o,$(shell sed -n 's/^\#include "\([A-Za-z0-9_.]*\.c\)"$$/\1/p' $(DRIVER)))
 
+# The directory comes last: the server has a limits.h, and a header of the system or of C++ wants its
+# own. (With -iquote it finds that of the server too, since GCC's goes on to the "next" one.)
 driver:
-	$(CC) $(CFLAGS) -I. -c -o $(PROGRAM).o $(DRIVER)
+	$(CC) $(CFLAGS) -idirafter . -c -o $(PROGRAM).o $(DRIVER)
 	$(LD) $(LDFLAGS) -o $(PROGRAM) $(PROGRAM).o $(filter-out $(INCLUDED),$(OBJS)) $(LIBRARIES)

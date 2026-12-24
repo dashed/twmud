@@ -57,7 +57,14 @@
 #include "spell_util.h"
 #include "land.h"
 #include "company.h"
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+static size_t bytes_held(void) { return mstats().bytes_used; }
+#define __THROW
+#else
 #include <malloc.h>
+static size_t bytes_held(void) { return mallinfo2().uordblks; }
+#endif
 
 int RawMove(struct char_data *ch, int dir);
 int affect_event(struct affected_type *aff, int now);
@@ -587,7 +594,7 @@ static bool obey(char *kind)
     }
     else if (!strcmp(kind, "wears_off")) wears_off();
     else if (!strcmp(kind, "gone")) gone();
-    else if (!strcmp(kind, "held")) printf("%zu\n", mallinfo2().uordblks);
+    else if (!strcmp(kind, "held")) printf("%zu\n", bytes_held());
     else if (!strcmp(kind, "send")) do_send();
     else if (!strcmp(kind, "colored")) do_colored();
     else if (!strcmp(kind, "fits")) fits();

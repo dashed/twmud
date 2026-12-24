@@ -57,6 +57,9 @@ them out. The `calendar`, `character`, `commands`, `gone`, `places`, `position`,
 PATH, `walk` needs Node too, and `bodies`, `calendar`, `login`, `movement` and `pulse` need
 `everystate`.
 
+Of the 24 drivers in `drive/`, four do not build on macOS: `casting` uses `ucontext.h`, and `gone`,
+`programs` and `program_list` use `link.h`.
+
 ## What is checked
 
 | Test | Claim | Where the expectation comes from |
