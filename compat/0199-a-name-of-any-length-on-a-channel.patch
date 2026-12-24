@@ -1,0 +1,125 @@
+Speak on a channel with a name of any length
+
+tell_channel put "$Cg (NAME)$CN" of a monster, or of somebody in the shape of
+one, into 50 bytes. That is enough for a name of 40 letters. "The Avatar of
+the antipaladin god Tempest", monster 6624, has 41, and a program can give a
+monster a name of any length. The list of who listens, "rumor who", put two
+names of a monster, or a name and a title, into 256 bytes. What was longer went
+over whatever stood behind it, and a name of a few hundred letters ended the
+server for everybody.
+
+These texts have as much room as they need now.
+
+diff --git a/src/channels.c b/src/channels.c
+--- a/src/channels.c
++++ b/src/channels.c
+@@ -11,6 +11,7 @@
+ #include "multiclass.h"
+ #include "proto.h"
+ #include "cmdtab.h"
++#include "sblock.h"
+ #include <string.h>
+  
+ /* game variable for quest control */
+@@ -314,9 +315,7 @@
+ 			 char* argument)
+ {
+   char plyr_buf[MAX_STRING_LENGTH];
+-  char gods_buf[MAX_STRING_LENGTH];
+-  char some_buf[MAX_STRING_LENGTH];
+-  char poly_buf[50];
++  struct string_block for_plyrs, for_gods, for_some, poly;
+   struct descriptor_data* i;
+   struct char_data* vict;
+ 
+@@ -342,20 +341,22 @@
+ 
+   argument = escape(argument);
+     
++  /* The name of a monster can have any length. */
++  init_string_block(&poly);
+   if(IS_SET(ch->specials.mob_act, ACT_POLYSELF) || IS_NPC(ch))
+-    sprintf(poly_buf, "$Cg (%s)$CN", GET_NAME(ch));
+-  else
+-    poly_buf[0] = 0;
+-
+-  if(IS_NPC(ch))
+-    sprintf(plyr_buf, channel->mess_fmt, GET_NAME(ch), "$Cm",       argument);
+-  else
+-    if(!IS_IMMORTAL(ch))
+-      sprintf(plyr_buf, channel->mess_fmt, GET_REAL_NAME(ch), "$Cm", argument);
+-    else
+-      sprintf(plyr_buf, channel->mess_fmt, GET_NAME(ch), "$Cm", argument);
+-  sprintf(gods_buf, channel->mess_fmt, GET_REAL_NAME(ch), poly_buf, argument);
+-  sprintf(some_buf, channel->mess_fmt, "Someone",    "$Cm",       argument);
++    add_to_string_block(&poly, "$Cg (%s)$CN", GET_NAME(ch));
++
++  init_string_block(&for_plyrs);
++  init_string_block(&for_gods);
++  init_string_block(&for_some);
++  add_to_string_block(&for_plyrs, channel->mess_fmt,
++		      IS_NPC(ch) || IS_IMMORTAL(ch) ? GET_NAME(ch)
++						    : GET_REAL_NAME(ch),
++		      "$Cm", argument);
++  add_to_string_block(&for_gods, channel->mess_fmt, GET_REAL_NAME(ch),
++		      poly.data, argument);
++  add_to_string_block(&for_some, channel->mess_fmt, "Someone", "$Cm",
++		      argument);
+ 
+   EACH_DESCRIPTOR(d_iter, i)
+   {
+@@ -366,21 +367,26 @@
+ 	!IS_WRITING(vict))
+     {
+       if(!CAN_SEE(vict, ch))
+-	send_to_char_formatted(some_buf, vict);
++	send_to_char_formatted(for_some.data, vict);
+       else if(IS_IMMORTAL(vict))
+-	send_to_char_formatted(gods_buf, vict);
++	send_to_char_formatted(for_gods.data, vict);
+       else
+-	send_to_char_formatted(plyr_buf, vict);
++	send_to_char_formatted(for_plyrs.data, vict);
+     }
+   }
+   END_ITER(d_iter);
++
++  destroy_string_block(&poly);
++  destroy_string_block(&for_plyrs);
++  destroy_string_block(&for_gods);
++  destroy_string_block(&for_some);
+ }
+ 
+ static void who_channel(struct char_data* ch, channel_info* channel)
+ {
+   struct descriptor_data* i;
+   struct char_data* vict;
+-  char buf[256];
++  struct string_block line;
+   int	god_flag = IS_GOD(ch);
+   
+   EACH_DESCRIPTOR(d_iter, i)
+@@ -391,16 +397,19 @@
+ 	(*channel->filter_proc)(ch, vict) &&
+ 	CAN_SEE(ch, vict))
+     {
++      /* Neither a name nor a title has a length that it cannot exceed. */
++      init_string_block(&line);
+       if(IS_NPC(vict))
+       {
+ 	if(god_flag)
+-	  sprintf(buf, "%s (%s)\n\r", GET_NAME(vict), GET_REAL_NAME(vict));
++	  add_to_string_block(&line, "%s (%s)\n\r", GET_NAME(vict), GET_REAL_NAME(vict));
+ 	else
+-	  sprintf(buf, "%s\n\r", GET_REAL_NAME(vict));
++	  add_to_string_block(&line, "%s\n\r", GET_REAL_NAME(vict));
+       }
+       else
+-	sprintf(buf, "%s %s\n\r", GET_REAL_NAME(vict), GET_TITLE(vict));
+-      send_to_char(buf, ch);
++	add_to_string_block(&line, "%s %s\n\r", GET_REAL_NAME(vict), GET_TITLE(vict));
++      send_to_char(line.data, ch);
++      destroy_string_block(&line);
+     }
+   }
+   END_ITER(d_iter);

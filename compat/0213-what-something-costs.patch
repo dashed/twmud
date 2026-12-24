@@ -39,7 +39,7 @@ diff --git a/src/act.move.c b/src/act.move.c
 diff --git a/src/channels.c b/src/channels.c
 --- a/src/channels.c
 +++ b/src/channels.c
-@@ -330,7 +330,7 @@
+@@ -329,7 +329,7 @@
        send_to_char("You are too low on energy to do that.\n\r", ch);
        return;
      }
