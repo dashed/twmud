@@ -94,3 +94,24 @@ fn a_god_can_reset_the_last_zone() {
     let all = ["reset 0 0", "reset 1 0", "reset 2 0"];
     assert_eq!(server.does("zreset 0 -1"), all);
 }
+
+/// Every number of hours is an age, and none is a mark for a zone that waits (patch 0131).
+#[test]
+fn a_zone_that_lives_for_999_hours_is_reset() {
+    for lifespan in [997, 998, 999, 1000] {
+        let mut server = Server::new(lifespan, &[&[]]);
+        server.does("start");
+        let mut hours = 0;
+        while server
+            .does("state")
+            .iter()
+            .all(|line| !line.starts_with("timer"))
+        {
+            server.does("hour");
+            hours += 1;
+            assert!(hours <= 1002, "a life of {lifespan} hours never ends");
+        }
+        assert_eq!(hours, lifespan + 2);
+        assert_eq!(server.does("fire 0"), ["reset 0 0"]);
+    }
+}
