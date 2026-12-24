@@ -1,0 +1,228 @@
+Let the list of addresses forget a group for good.
+
+The server lists who comes from the same address, in groups. With "find !ignore"
+a god tells it that two groups are not the same people, and each keeps a pointer
+to the other. Two things did not keep to that:
+
+- When two groups became one, because a player came from the address of others,
+  the old group was freed while those who ignored it still pointed to it. The
+  list is saved at every login, and that read the freed memory for its name.
+- To take one group off such a list, RemIgnore took off all before it as well,
+  because it never set "prev". So when the last character of a group was
+  deleted, the others forgot whom else they ignored.
+
+Now one function ends a group. It takes the group off the lists of all others,
+and if its members are in another group now, that one ignores and is ignored in
+its place.
+
+"find !ignore NOBODY all" with a name that is in no group ended the server.
+
+When the server starts and the list has somebody of whom nothing is known, it
+reads their save, and deletes them from the list if there is none. It did that
+while it read the list. If that was the first of a group that ignores somebody,
+the server did not find the group when it read whom it ignores, and ended at
+every start. Now it deletes them when the whole list is read.
+
+diff --git a/src/trackchar.c b/src/trackchar.c
+index f546428..1829580 100755
+--- a/src/trackchar.c
++++ b/src/trackchar.c
+@@ -70,10 +70,12 @@ CharTrackerIgnore::~CharTrackerIgnore() {
+ }
+ 
+ int CharTrackerIgnore::IsIgnoring(CharTrackerGroup *group) {
++   return all || IsInList(group);
++}
++
++int CharTrackerIgnore::IsInList(CharTrackerGroup *group) {
+    CharTrackerIgnoreNode *node;
+    
+-   if(all) return TRUE;
+-   
+    for(node=list;node;node=node->next) {
+       if(node->group == group)
+ 	return TRUE;
+@@ -99,7 +101,7 @@ void CharTrackerIgnore::RemIgnore(CharTrackerGroup *group) {
+    CharTrackerIgnoreNode *prev, *node;
+    
+    prev=NULL;
+-   for(node=list;node;node=node->next)
++   for(node=list;node;prev=node,node=node->next)
+      if(node->group == group)
+        break;
+    
+@@ -272,8 +274,8 @@ void CharTracker::Save() {
+ }
+ 
+ void CharTracker::Load() {
+-   CharTrackerGroup *node=NULL;
+-   CharTrackerNode *ch;
++   CharTrackerGroup *node=NULL, *after;
++   CharTrackerNode *ch, *next;
+    char buf[255],*ptr;
+    FILE *fl;
+    char nm[255], hs[512];
+@@ -302,7 +304,7 @@ void CharTracker::Load() {
+ 	 break;
+       }
+       
+-      lvl=objs=0;
++      lvl=objs=last=0;
+       strcpy(nm,"");
+       strcpy(hs,"");
+       sscanf(buf, "%s %ld %ld %ld %s", nm, &lvl, &objs, &last, hs);
+@@ -311,11 +313,6 @@ void CharTracker::Load() {
+       ch->SetLevel(lvl);
+       ch->SetLaston(last);
+       ch->SetHost(hs);
+-      
+-      if(!last || !hs[0]) {
+-	 dlog("*TRACKCHAR* %s has no info! Updating!", nm);
+-	 UpdateCharFull(ch);
+-      }
+    }
+    
+    fseek(fl, SEEK_SET, 0);
+@@ -355,6 +352,17 @@ void CharTracker::Load() {
+    }
+    
+    fclose(fl);
++
++   // Now that all are read: whoever has no save goes, and maybe their group.
++   for(node=groups;node;node=after) {
++      after = node->next;
++      for(ch=node->members;ch;ch=next) {
++	 next = ch->next;
++	 if(ch->laston && ch->host[0]) continue;
++	 dlog("*TRACKCHAR* %s has no info! Updating!", ch->name);
++	 UpdateCharFull(ch);
++      }
++   }
+ }
+ 
+ void CharTracker::DeleteCharConst(const char *buf) {
+@@ -365,7 +373,7 @@ void CharTracker::DeleteCharConst(const char *buf) {
+ }
+ 
+ void CharTracker::DeleteChar(char *buf) {
+-   CharTrackerGroup *node,*prev,*iter;
++   CharTrackerGroup *node;
+    CharTrackerNode *cprev, *cnode,*citer;
+    char nm[255];
+    
+@@ -400,31 +408,36 @@ void CharTracker::DeleteChar(char *buf) {
+       return;
+    }
+    
+-   while(node->ignore.list) {
+-      dlog("Removing %s from %s's group ignore list", node->ignore.list->group->members->name, node->members->name);
+-      node->ignore.list->group->ignore.RemIgnore(node);
+-      node->ignore.RemIgnore(node->ignore.list->group);
+-   }
+-   
+-   prev=NULL;
+-   for(iter=groups;iter;iter=iter->next) {
+-      if(iter == node) break;
+-      prev = iter;
+-   }
+-   
+-   //if node was groups
+-   if(!prev) {
+-      groups = node->next;
+-   } else {
+-      prev->next = node->next;
+-   }
+-   
+    dlog("Deleting character group from CharTracker list: %s", nm);
+-   delete node;
++   DropGroup(node, NULL);
+    
+    Save();
+ }
+ 
++// This group is no more, and its members are in the other one now, or gone.
++// Whoever ignored it, or was ignored by it, does so with the other one: nobody
++// keeps a pointer to a group that is gone.
++void CharTracker::DropGroup(CharTrackerGroup *group, CharTrackerGroup *into) {
++   CharTrackerGroup **at, *iter;
++   int ignored, ignoring;
++
++   for(at=&groups;*at != group;at=&(*at)->next);
++   *at = group->next;
++
++   for(iter=groups;iter;iter=iter->next) {
++      ignored  = iter->ignore.IsInList(group);
++      ignoring = group->ignore.IsInList(iter);
++      if(ignored) iter->ignore.RemIgnore(group);
++      if(!into) continue;
++      if(ignored && !iter->ignore.IsInList(into))
++	 iter->ignore.AddIgnore(into);
++      if(ignoring && !into->ignore.IsInList(iter))
++	 into->ignore.AddIgnore(iter);
++   }
++
++   delete group;
++}
++
+ // Whoever plays has to stay in the list: CheckChar looks for them there.
+ void CharTracker::RenameChar(const char *old, const char *name) {
+    CharTrackerGroup *group;
+@@ -531,7 +544,7 @@ CharTrackerGroup *CharTracker::Listed(char_data *ch) {
+ 
+ // These two come from the same address.
+ void CharTracker::DoCheck(char_data *who, char_data *other) {
+-   CharTrackerGroup *group, *ogroup, *prev, *iter;
++   CharTrackerGroup *group, *ogroup;
+    char *ch=GET_REAL_NAME(who), *match=GET_REAL_NAME(other);
+ 
+    group  = GetGroupChar(ch);
+@@ -552,19 +565,7 @@ void CharTracker::DoCheck(char_data *who, char_data *other) {
+       ogroup->AddGroup(group);
+       
+       dlog("Deleting %s's old group", ch);
+-      prev=NULL;
+-      for(iter=groups;iter;iter=iter->next) {
+-	 if(iter == group) break;
+-	 prev = iter;
+-      }
+-      
+-      if(!prev) {
+-	 groups = group->next;
+-      } else {
+-	 prev->next = group->next;
+-      }
+-      
+-      delete group;
++      DropGroup(group, ogroup);
+       return;
+    }
+    
+@@ -703,7 +704,7 @@ void CharTracker::Show(char_data *ch, char *buf) {
+       group=GetGroupChar(arg2);
+       group2=GetGroupChar(arg3);
+       
+-      if(!strcasecmp(arg3, "all")) {
++      if(group && !strcasecmp(arg3, "all")) {
+ 	 if(group->ignore.all) {
+ 	    group->ignore.all = FALSE;
+ 	    cprintf(ch, "%s's group is no longer ignoring everyone\n", arg2);
+diff --git a/src/trackchar.h b/src/trackchar.h
+index dd0cb8a..d130b3a 100755
+--- a/src/trackchar.h
++++ b/src/trackchar.h
+@@ -40,6 +40,7 @@ class CharTrackerIgnore {
+    ~CharTrackerIgnore();
+    
+    int IsIgnoring(CharTrackerGroup *);
++   int IsInList(CharTrackerGroup *);
+    void AddIgnore(CharTrackerGroup *);
+    void IgnoreAll();
+    void RemIgnore(CharTrackerGroup *);
+@@ -71,6 +72,7 @@ class CharTracker {
+    CharTrackerGroup *Listed(char_data *);
+    CharTrackerGroup *GetGroupChar(char *);
+    CharTrackerGroup *NewGroupChar(char *);
++   void             DropGroup(CharTrackerGroup *, CharTrackerGroup *);
+    void             DeleteChar(char *);
+    void             DoCheck(char_data *, char_data *);
+ 

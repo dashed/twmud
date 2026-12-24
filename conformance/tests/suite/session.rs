@@ -474,6 +474,123 @@ fn whoever_is_loaded_is_known_at_the_same_address() {
     game.end();
 }
 
+// ---- compat/0224 ----
+
+/// Four who have played and are not in the game, each in a group of their own: korbath and azure,
+/// korbath and zorbane, azure and quillon are not the same people, a god has said.
+fn four_groups() -> (Game, u32) {
+    let mut game = Game::start(Build::Sanitize);
+    game.start_again(1);
+    let god = makes_a_god(&mut game, "melkorin");
+    for name in ["korbath", "azure", "zorbane", "quillon"] {
+        makes(&mut game, name, true);
+        game.types(god, &format!("find !disconnect {name}"));
+        game.see(&format!("gone {name}"));
+    }
+    for (one, other) in [
+        ("korbath", "azure"),
+        ("korbath", "zorbane"),
+        ("azure", "quillon"),
+    ] {
+        game.types(god, &format!("find !ignore {one} {other}"));
+    }
+    assert_eq!(ignored(&mut game, god, "azure"), ["korbath", "quillon"]);
+    (game, god)
+}
+
+/// The groups that this one is not the same people as, each by the last who came into it.
+fn ignored(game: &mut Game, god: u32, name: &str) -> Vec<String> {
+    let told = game.types(god, &format!("find {name}")).text();
+    let lines = told.lines().map(str::trim);
+    let mut names: Vec<_> = lines
+        .filter_map(|line| line.strip_prefix('-')?.strip_suffix("'s group"))
+        .map(str::to_ascii_lowercase)
+        .collect();
+    names.sort();
+    names
+}
+
+/// Whoever ignored a group ignores the one that it has become a part of.
+#[test]
+fn a_group_that_joins_another_is_still_ignored() {
+    let (mut game, god) = four_groups();
+    let reports = game.sanitizer_reports();
+    enters(&mut game, "quillon");
+    enters(&mut game, "korbath");
+    assert_eq!(together(&game, "korbath"), ["korbath", "quillon"]);
+    assert_eq!(ignored(&mut game, god, "korbath"), ["azure", "zorbane"]);
+    for other in ["azure", "zorbane"] {
+        assert_eq!(ignored(&mut game, god, other).len(), 1, "{other}");
+    }
+    assert_eq!(game.sanitizer_reports(), reports);
+    game.end();
+}
+
+/// The last of a group is deleted, and nobody ignores it any more. The others stay ignored.
+#[test]
+fn a_group_without_anybody_is_forgotten() {
+    let (mut game, god) = four_groups();
+    let reports = game.sanitizer_reports();
+    let client = comes_back(&mut game, "korbath");
+    for line in ["5", "y"] {
+        game.types(client, line);
+    }
+    assert_eq!(ignored(&mut game, god, "azure"), ["quillon"]);
+    assert_eq!(ignored(&mut game, god, "zorbane"), [""; 0]);
+    assert_eq!(ignored(&mut game, god, "quillon"), ["azure"]);
+    assert_eq!(game.sanitizer_reports(), reports);
+    game.end();
+}
+
+#[test]
+fn a_name_that_nobody_has_ignores_nobody() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let god = makes_a_god(&mut game, "melkorin");
+    let told = game.types(god, "find !ignore qwerl all").text();
+    assert!(told.contains("Couldn't find either qwerl"), "{told}");
+    game.end();
+}
+
+/// The first in the list has no save any more, and nothing is known of them. The next one is not in
+/// their group, and the server starts.
+#[test]
+fn a_list_with_somebody_who_is_gone_is_read() {
+    let mut game = Game::start(Build::Sanitize);
+    let reports = game.sanitizer_reports();
+    game.start_again(1);
+    makes(&mut game, "korbath", true);
+    let list = game.lib().join("trackchar.list");
+    let known = "---\nKorbath 1 0 1000000000 10.0.0.1\n**\n";
+    for lost in [
+        "---\nNobody 0 0 0 \n**\n",
+        "---\nNobody 0 0 0 \n---\nNeither 0 0 0 \n",
+    ] {
+        for text in [format!("{lost}{known}$\n"), format!("{known}{lost}$\n")] {
+            std::fs::write(&list, &text).unwrap();
+            game.crash();
+            makes(&mut game, "azure", true);
+            assert_eq!(together(&game, "korbath"), ["korbath"], "{text}");
+            let list = std::fs::read_to_string(&list).unwrap();
+            assert!(
+                !list.contains("Nobody") && !list.contains("Neither"),
+                "{list}"
+            );
+            assert!(
+                list.contains("Korbath 1 0 1000000000 10.0.0.1\n**\n"),
+                "{list}"
+            );
+            game.see("gone azure");
+            let client = comes_back(&mut game, "azure");
+            for line in ["5", "y"] {
+                game.types(client, line);
+            }
+        }
+    }
+    assert_eq!(game.sanitizer_reports(), reports);
+    game.end();
+}
+
 // ---- compat/0132 ----
 
 /// They log in with this password on both servers. Whether that lets them in.
