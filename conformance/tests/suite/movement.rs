@@ -1,16 +1,31 @@
-//! How somebody walks, in the server's own act.move.c (`drive/movement.c`).
+//! How somebody walks: `game::movement`, `game::sight` and `game::map` must do as the server's own
+//! act.move.c, CAN_SEE and gmcp.c do (`drive/movement.c`).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
-use conformance::movement::flag::{ACT_ISNPC, DEATH};
-use conformance::movement::{Character, Event, Land, Leads, Room, Server, Then, Walked, Way};
+use conformance::movement::flag::*;
+use conformance::movement::{
+    Character, Event, Fate, Land, Leads, Room, Server, Then, Walked, Way, in_mazes, sights, walked,
+};
+use conformance::repo;
 use conformance::session::{Game, hex};
+use conformance::world::files;
+use ephyra::Source;
+use game::map::mazes;
+use game::world::code::Sector;
+use game::world::live::World;
+use game::world::number::RoomNumber;
+use game::world::template;
+use rules::position::Position;
+
+use crate::{cover, reaches};
 
 const NORTH: usize = 0;
 const SOUTH: usize = 2;
-const CITY: usize = 1;
+const CITY: usize = Sector::City as usize;
 
 fn program() -> &'static PathBuf {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
@@ -43,9 +58,16 @@ fn street_and_house() -> Land {
     }
 }
 
-fn walk(server: &mut Server, land: &Land, who: usize, way: usize) -> Walked {
-    let walked = server.walk(land, who, way);
-    walked.unwrap_or_else(|how| panic!("the server ended with {how}: {land:#?}"))
+/// The same in Rust, too.
+fn both(server: &mut Server, land: &Land, who: usize, way: usize) -> Walked {
+    let theirs = server.walk(land, who, way);
+    let theirs = theirs.unwrap_or_else(|how| panic!("the server ended with {how}: {land:#?}"));
+    assert_eq!(
+        walked(land, who, way),
+        theirs,
+        "{who} goes {way} in {land:#?}"
+    );
+    theirs
 }
 
 fn place_of(walked: &Walked, part: &str, who: usize) -> usize {
@@ -70,7 +92,7 @@ fn a_group() -> Land {
 #[test]
 fn a_group_is_greeted_where_it_arrives() {
     let mut server = Server::new(program());
-    let walked = walk(&mut server, &a_group(), 0, NORTH);
+    let walked = both(&mut server, &a_group(), 0, NORTH);
     assert_eq!(walked.after.people, [vec![], vec![1, 3, 2, 0, 4]]);
     for leader in [0, 2] {
         // The last of them has come by then.
@@ -89,11 +111,11 @@ fn a_group_is_greeted_where_it_arrives() {
 #[test]
 fn a_leader_who_dies_of_a_greeting_ends_no_server() {
     let mut server = Server::new(program());
-    let alive = walk(&mut server, &a_group(), 0, NORTH);
+    let alive = both(&mut server, &a_group(), 0, NORTH);
     for program in ["entry", "entry2", "greet", "greet2"] {
         let mut land = a_group();
         land.then = vec![(place_of(&alive, program, 0), Then::Gone(0))];
-        let walked = walk(&mut server, &land, 0, NORTH);
+        let walked = both(&mut server, &land, 0, NORTH);
         assert_eq!(walked.after.people, [vec![], vec![1, 3, 2, 4]], "{program}");
         // Nobody greets who is not there, and the other leader is greeted all the same.
         assert!(place_of(&walked, "greet2", 2) > place_of(&walked, program, 0));
@@ -101,7 +123,7 @@ fn a_leader_who_dies_of_a_greeting_ends_no_server() {
     // One leader can be the end of the other.
     let mut land = a_group();
     land.then = vec![(place_of(&alive, "greet", 0), Then::Gone(2))];
-    let walked = walk(&mut server, &land, 0, NORTH);
+    let walked = both(&mut server, &land, 0, NORTH);
     assert_eq!(walked.after.people, [vec![], vec![1, 3, 0, 4]]);
 }
 
@@ -126,7 +148,7 @@ fn into_death(follow: &[(usize, usize)]) -> Land {
 fn walk_sanitized(land: &Land) -> Walked {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     let program = PROGRAM.get_or_init(|| driver("movement", Build::Sanitize));
-    walk(&mut Server::new(program), land, 0, NORTH)
+    both(&mut Server::new(program), land, 0, NORTH)
 }
 
 /// Whichever of the two has the first turn to follow, the other is gone when theirs comes.
@@ -289,4 +311,721 @@ fn a_pool_seeps_only_into_rooms_that_are_for_it() {
     let refused = read.contains("You do not have the ability to go here");
     assert!(refused && !goes(&read), "{read:?}");
     game.end();
+}
+
+// ---- Generated lands -----------------------------------------------------------------------
+
+/// Those of `flags` that come up, each with this chance.
+fn some_of(g: &mut Source, flags: &[i64], chance: f64) -> i64 {
+    let flags = flags.iter().filter(|_| g.bool_with(chance));
+    flags.fold(0, |all, flag| all | flag)
+}
+
+fn some_way(g: &mut Source, rooms: usize) -> Option<Way> {
+    let to = match g.int(0..=19) {
+        0 => Leads::Nowhere,
+        1 => Leads::Astray,
+        2..=4 => return None,
+        _ => Leads::To(g.int(0..=rooms - 1)),
+    };
+    let keywords = ["door", "secret", "gate iron", "secret door", "2nd door"];
+    Some(Way {
+        to,
+        flags: some_of(g, &[EX_ISDOOR, EX_SECRET], 0.3) + some_of(g, &[EX_CLOSED], 0.25),
+        keyword: g.bool_with(0.6).then(|| g.pick(&keywords).to_string()),
+    })
+}
+
+fn some_room(g: &mut Source, rooms: usize) -> Room {
+    // Each sector is as likely as any other in half of the rooms.
+    let sector = if g.bool_with(0.5) {
+        CITY
+    } else {
+        g.int(0..=11)
+    };
+    Room {
+        flags: some_of(g, &ROOM, 0.07),
+        sector,
+        zone: i64::from(g.bool_with(0.2)),
+        limit: g.int(0..=4),
+        night: g.bool_with(0.2),
+        name: g.int(0..=2),
+        exits: std::array::from_fn(|_| some_way(g, rooms)),
+    }
+}
+
+/// They end each other when they meet.
+const GLOWS: [i64; 2] = [AFF_CONTINUAL_DARK, AFF_CONTINUAL_LIGHT];
+
+fn some_character(g: &mut Source, rooms: usize) -> Character {
+    // Most stand where the first does.
+    let room = if g.bool_with(0.7) {
+        0
+    } else {
+        g.int(0..=rooms - 1)
+    };
+    let position = if g.bool_with(0.8) { 8 } else { g.int(0..=10) };
+    let monster = if g.bool_with(0.4) { ACT_ISNPC } else { 0 };
+    let level = |g: &mut Source| if g.bool_with(0.85) { 0 } else { g.int(1..=10) };
+    let rarely = 0.06;
+    Character {
+        room,
+        position,
+        body: monster | some_of(g, &BODY[1..], rarely),
+        flags: some_of(g, &PLAYER, rarely) | some_of(g, &[PLR_COLOR], 0.3),
+        affected: some_of(g, &AFFECTED, 0.12) | some_of(g, &GLOWS, 0.1),
+        trust: level(g),
+        sees_everybody: g.bool_with(0.03),
+        invisible: level(g),
+        sees: level(g),
+        classes: *g.pick(&[0, CLASS_THIEF, CLASS_PSI, CLASS_THIEF | CLASS_PSI]),
+        level: g.int(1..=60),
+        moves: *g.pick(&[100, 1000, 1000, 1000, 10, 5, 3, 1, 0]),
+        drunk: *g.pick(&[0, 0, 0, 0, 0, 5, 6, 24]),
+        attackers: *g.pick(&[0, 0, 0, 0, 0, 0, 1, 2]),
+        kind: if monster != 0 { g.int(1..=2) } else { -1 },
+        name: g.int(0..=1),
+        hunting: g.bool_with(rarely),
+        connected: g.bool_with(0.8),
+        webbed: g.bool_with(rarely),
+        shielded: g.bool_with(rarely),
+        camouflaged: g.bool_with(rarely),
+        chameleon: g.bool_with(rarely),
+        has_boat: g.bool_with(0.2),
+        has_lift: g.bool_with(0.2),
+        ring: some_of(g, &GLOWS, 0.15),
+        fate: Fate {
+            special: g.bool_with(0.03),
+            trap: g.bool_with(0.03),
+            saves: g.bool_with(0.5),
+            rides: g.bool_with(0.5),
+            stumbles: g.int(0..=3),
+        },
+    }
+}
+
+/// Who walks is the first or the second, who may lead, follow, ride and be ridden.
+fn some_land(g: &mut Source) -> (Land, usize, usize) {
+    let rooms = g.int(1..=4);
+    let characters: Vec<_> = (0..g.int(1..=8))
+        .map(|_| some_character(g, rooms))
+        .collect();
+    // Nobody follows or rides somebody who came after them, so there are no circles.
+    let mut follow = Vec::new();
+    let mut mount: Vec<(usize, usize)> = Vec::new();
+    for who in 1..characters.len() {
+        let other = g.int(0..=who - 1);
+        if g.bool_with(0.6) {
+            follow.push((who, if g.bool_with(0.7) { 0 } else { other }));
+        }
+        if g.bool_with(0.2) && mount.iter().all(|(_, mount)| *mount != other) {
+            mount.push(if g.bool_with(0.5) {
+                (who, other)
+            } else {
+                (other, who)
+            });
+        }
+    }
+    // Only one of the two is on any mount, and nobody rides somebody who rides them.
+    let mut riding = BTreeSet::new();
+    mount.retain(|(rider, mount)| riding.insert(*rider) & riding.insert(*mount));
+    let mut land = Land {
+        rooms: (0..rooms).map(|_| some_room(g, rooms)).collect(),
+        characters,
+        follow,
+        mount,
+        swept: (0..=1).filter(|_| g.bool_with(0.3)).collect(),
+        then: Vec::new(),
+        mazes: g.bool_with(0.3),
+    };
+    let who = usize::from(land.characters.len() > 1 && g.bool_with(0.3));
+    let way = g.int(0..=5);
+    if g.bool_with(0.85) {
+        something_seldom(g, &mut land, who, way);
+    }
+    (land, who, way)
+}
+
+/// What takes several things at once to come about.
+fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
+    let to = g.int(0..=land.rooms.len() - 1);
+    let walker = &mut land.characters[who];
+    let room = walker.room;
+    walker.fate.special = false;
+    walker.webbed = false;
+    walker.attackers = 0;
+    walker.drunk = 0;
+    walker.body &= !ACT_LIQUID;
+    walker.affected &= !AFF_CHARM;
+    walker.moves = 1000;
+    let kind = *g.pick(&[
+        0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4, 5, 5, 5, 6, 6, 7, 8, 9, 10, 10, 11, 11, 11,
+        12, 13, 13, 13, 14, 14, 15, 16, 17,
+    ]);
+    let mounted = kind <= 3 && land.characters.len() > 1 && g.bool_with(0.8);
+    if mounted {
+        let steed = usize::from(who == 0);
+        let theirs =
+            |pair: &(usize, usize)| [pair.0, pair.1].iter().any(|c| *c == who || *c == steed);
+        land.mount.retain(|pair| !theirs(pair));
+        land.mount.push((who, steed));
+        let steed = &mut land.characters[steed];
+        steed.room = room;
+        steed.position = if g.bool_with(0.1) {
+            Position::Sleeping
+        } else {
+            Position::Standing
+        } as i64;
+        steed.moves = if g.bool_with(0.2) { 0 } else { 1000 };
+        steed.affected &= !(AFF_WATERBREATH | AFF_FLYING);
+        steed.affected |= some_of(g, &[AFF_WATERBREATH], 0.6) | some_of(g, &[AFF_FLYING], 0.2);
+        steed.affected |= some_of(g, &[AFF_INVISIBLE], 0.3);
+    }
+    // Somebody is awake to read how they swim or seep away.
+    if [2, 5].contains(&kind) && land.characters.len() > 2 && g.bool_with(0.9) {
+        let observer = (0..3).find(|one| *one != who && *one != usize::from(who == 0));
+        let observer = observer.unwrap();
+        land.follow.retain(|(one, _)| *one != observer);
+        land.mount.retain(|(one, _)| *one != observer);
+        land.characters[observer] = Character {
+            trust: 9,
+            ..Character::new(room)
+        };
+    }
+    let walker = &mut land.characters[who];
+    let there = &mut land.rooms[to];
+    there.flags = 0;
+    let mut flags = 0;
+    let god = |walker: &mut Character| {
+        walker.body = 0;
+        walker.trust = 9;
+    };
+    let water = [Sector::WaterNoSwim, Sector::Air, Sector::Underwater];
+    match kind {
+        // With a mount or without one.
+        0..=2 => {
+            there.sector = water[kind] as usize;
+            walker.trust = 0;
+            walker.affected &= !(AFF_WATERBREATH | AFF_FLYING);
+            let breathes = if kind == 2 { 0.8 } else { 0.5 };
+            walker.affected |= some_of(g, &[AFF_WATERBREATH], breathes);
+            walker.affected |= some_of(g, &[AFF_FLYING], 0.3);
+        }
+        3 => there.flags = *g.pick(&[INDOORS, DEATH]),
+        4 => {
+            god(walker);
+            walker.trust = *g.pick(&[1, 9]);
+            walker.flags |= PLR_STEALTH;
+            there.flags = some_of(g, &[GOD_RM, BRUJAH_RM], 0.2);
+            flags = EX_CLOSED | some_of(g, &[EX_SECRET], 0.5);
+        }
+        5 => {
+            walker.body |= ACT_LIQUID;
+            flags = some_of(g, &[EX_CLOSED], 0.6);
+        }
+        6 => {
+            there.flags = TUNNEL;
+            there.limit = g.int(0..=2);
+            if g.bool_with(0.3) {
+                walker.body |= ACT_LIQUID;
+                flags = EX_CLOSED;
+            }
+        }
+        7 => {
+            there.flags = INDOORS;
+            walker.body |= ACT_HUGE;
+        }
+        8 => {
+            walker.hunting = true;
+            walker.connected = true;
+        }
+        9 => {
+            walker.body = ACT_ISNPC;
+            there.zone = 2;
+        }
+        10 => {
+            walker.trust = 0;
+            there.flags = DEATH;
+        }
+        11 => {
+            walker.trust = 0;
+            // Of two rules, the first says why.
+            there.flags = *g.pick(&[
+                IMMORT_RM,
+                IMMORT_RM | BRUJAH_RM,
+                BRUJAH_RM,
+                BRUJAH_RM | GOD_RM,
+                GOD_RM,
+                GOD_RM,
+            ]);
+            if g.bool_with(0.3) {
+                walker.body |= ACT_LIQUID;
+                flags = EX_CLOSED;
+            }
+        }
+        12 => {
+            walker.trust = 0;
+            walker.affected &= !AFF_SNEAK;
+            there.sector = Sector::Sky as usize;
+        }
+        14 => {
+            walker.webbed = true;
+            walker.fate.saves = g.bool_with(0.3);
+        }
+        15 => {
+            walker.affected |= AFF_CHARM;
+            let master = usize::from(who == 0);
+            if land.characters.len() > 1 {
+                land.characters[master].room = room;
+                land.follow.retain(|(one, _)| *one != master && *one != who);
+                land.follow.push((who, master));
+            }
+        }
+        // The door is secret, which counts for more.
+        16 => {
+            walker.body |= ACT_LIQUID;
+            flags = EX_CLOSED | EX_SECRET;
+        }
+        // Whoever flies needs no boat, and it does not make their way shorter.
+        17 => {
+            walker.trust = 0;
+            walker.affected |= AFF_FLYING;
+            walker.has_boat = true;
+            there.sector = Sector::WaterNoSwim as usize;
+            there.flags = INDOORS;
+        }
+        // A herd follows, and some of them hide, or have another name than their kind.
+        _ => {
+            while land.characters.len() < 5 {
+                land.characters.push(Character::new(room));
+            }
+            let herd: Vec<_> = (2..land.characters.len()).collect();
+            let theirs = |pair: &(usize, usize)| herd.contains(&pair.0) || herd.contains(&pair.1);
+            land.follow.retain(|pair| !theirs(pair));
+            land.mount.retain(|pair| !theirs(pair));
+            land.follow.extend(herd.iter().map(|one| (*one, who)));
+            for one in herd {
+                land.characters[one] = Character {
+                    body: ACT_ISNPC,
+                    kind: g.int(1..=2),
+                    name: usize::from(g.bool_with(0.2)),
+                    affected: some_of(g, &[AFF_HIDE], 0.3),
+                    ..Character::new(room)
+                };
+            }
+        }
+    }
+    land.rooms[room].exits[way] = Some(Way {
+        to: Leads::To(to),
+        flags,
+        keyword: Some("gate iron".to_string()),
+    });
+}
+
+/// What everybody reads who is refused, and more that is seldom.
+const OUTCOMES: [&str; 49] = [
+    "Alas, you cannot go that way",
+    "seems to be closed",
+    "an Immortal?",
+    "a God?",
+    "You do not have the ability",
+    "there is no room to get in there",
+    "Your mount refuses",
+    "much too big",
+    "Mobs can't leave",
+    "Your mount must be standing",
+    "Your mount would have to fly or swim",
+    "You would need to swim",
+    "You need a boat",
+    "Your mount would have to fly to go",
+    "You would have to fly",
+    "You need assistance",
+    "You would need gills",
+    "Your mount would need gills",
+    "You are too exhausted",
+    "Your mount is too exhausted",
+    "You are entrapped",
+    "You pull free",
+    "You move right through",
+    "You seep through",
+    "at the thought of leaving",
+    "the globe around you flares",
+    "your camouflage is lost",
+    "too many people around",
+    "You search for a trail",
+    "You follow",
+    "Some magic fades away",
+    "floats",
+    "swims",
+    "slithers",
+    "seeps between",
+    "riding on Body",
+    "riding on someone",
+    "Your actions reveal you",
+    "as its actions reveal it",
+    "a fall",
+    "a death",
+    "two followers told of as one",
+    "two of a kind told of by name",
+    "a maze",
+    "something liquid before a secret door",
+    "somebody flies with a boat into a house on the water",
+    "a swept zone wakes",
+    "a room behind a closed door is for others",
+    "light and darkness meet where somebody comes in",
+];
+
+fn note(land: &Land, who: usize, way: usize, walked: &Walked) {
+    let reads = |what: &str| {
+        walked.events.iter().any(|event| match event {
+            Event::Tell(_, text) => text.contains(what),
+            _ => false,
+        })
+    };
+    let part = |what: &str| {
+        let is = |event: &Event| matches!(event, Event::Part(part, ..) if part == what);
+        walked.events.iter().filter(|event| is(event)).count()
+    };
+    let (texts, others) = OUTCOMES.split_at(OUTCOMES.len() - 10);
+    for text in texts {
+        cover(reads(text), *text);
+    }
+    let fall = |event: &Event| matches!(event, Event::Fall { .. });
+    cover(walked.events.iter().any(fall), others[0]);
+    cover(part("death") > 0, others[1]);
+    // Everybody who has gone looks around, and then somebody who is awake reads of it.
+    let people = || land.characters.iter().enumerate();
+    let went: Vec<_> = people()
+        .filter(|(who, _)| reads(&format!("Body{who} ")))
+        .collect();
+    cover(part("look") > went.len() + 1 && went.len() > 1, others[2]);
+    let are_of_a_kind = |one: &Character, other: &Character| {
+        one.body & ACT_ISNPC != 0
+            && (one.kind, one.body, one.level, one.position)
+                == (other.kind, other.body, other.level, other.position)
+            && one.name != other.name
+    };
+    let mut named = went.iter().enumerate();
+    cover(
+        named.any(|(n, (_, one))| went[..n].iter().any(|(_, other)| are_of_a_kind(one, other))),
+        others[3],
+    );
+    cover(land.mazes && !in_mazes(land).is_empty(), others[4]);
+    let walker = &land.characters[who];
+    let door = land.rooms[walker.room].exits[way].as_ref();
+    let door = door.map_or(0, |door| door.flags);
+    let secret = EX_CLOSED | EX_SECRET;
+    cover(
+        walker.body & ACT_LIQUID != 0 && door & secret == secret && reads(OUTCOMES[0]),
+        others[5],
+    );
+    let there = land.rooms.iter().zip(&walked.after.people);
+    let mut on_water = there.filter(|(room, people)| {
+        room.sector == Sector::WaterNoSwim as usize
+            && room.flags & INDOORS != 0
+            && people.contains(&who)
+    });
+    let flies = walker.has_boat && walker.affected & AFF_FLYING != 0 && part("look") > 0;
+    cover(flies && on_water.next().is_some(), others[6]);
+    let wakes = |event: &Event| matches!(event, Event::Wake(..));
+    cover(walked.events.iter().any(wakes), others[7]);
+    let for_others = OUTCOMES[2..6].iter().any(|text| reads(text));
+    cover(door & EX_CLOSED != 0 && for_others, others[8]);
+    let glow = GLOWS[0] | GLOWS[1];
+    let meet = people()
+        .zip(&walked.after.characters)
+        .any(|((_, before), after)| {
+            let is_there = after.as_ref();
+            is_there.is_some_and(|after| before.affected & !after.affected & glow != 0)
+        });
+    cover(meet, others[9]);
+}
+
+/// Whether each sees each and the room around them, with every flag that has to do with it and
+/// without. In the light and in the dark: that is asked only of those whom nothing else decides about.
+#[test]
+fn everybody_sees_whom_they_see_in_the_server() {
+    const VIEWERS: [i64; 6] = [
+        AFF_BLIND,
+        AFF_GREAT_SIGHT,
+        AFF_TRUE_SIGHT,
+        AFF_INFRAVISION,
+        AFF_DETECT_INVISIBLE,
+        AFF_HIDE,
+    ];
+    const OTHERS: [i64; 3] = [AFF_HIDE, AFF_INVISIBLE, AFF_BLIND];
+    fn sets_of(flags: &[i64]) -> impl Iterator<Item = i64> {
+        (0..1usize << flags.len()).map(move |set| {
+            let flags = flags.iter().enumerate();
+            flags
+                .filter(|(n, _)| set >> n & 1 != 0)
+                .map(|(_, flag)| flag)
+                .sum()
+        })
+    }
+    let classes = [0, CLASS_THIEF, CLASS_PSI, CLASS_THIEF | CLASS_PSI];
+    let mut server = Server::new(program());
+    let mut asked = [0, 0];
+    // The two are in the same room, lit or dark, or one of them is in the dark.
+    for (dark, apart) in [(false, false), (true, false), (true, true)] {
+        let mut land = street_and_house();
+        land.rooms[0].flags = if dark { DARK } else { 0 };
+        let mut bodies = Vec::new();
+        for affected in sets_of(&VIEWERS) {
+            for class in classes {
+                bodies.push(Character {
+                    affected,
+                    classes: class,
+                    level: 40,
+                    ..Character::new(0)
+                });
+            }
+        }
+        let viewers = bodies.len();
+        for affected in sets_of(&OTHERS) {
+            for (class, level, flags) in [
+                (0, 70, 0),
+                (0, 71, 0),
+                (CLASS_THIEF, 40, 0),
+                (CLASS_THIEF | CLASS_PSI, 40, 0),
+                (0, 40, PLR_MASK),
+            ] {
+                let room = usize::from(apart);
+                bodies.push(Character {
+                    affected,
+                    classes: class,
+                    level,
+                    flags,
+                    ..Character::new(room)
+                });
+            }
+        }
+        land.characters = bodies;
+        let (theirs, ours) = (server.sights(&land), sights(&land));
+        for viewer in 0..viewers {
+            let looks = &land.characters[viewer];
+            assert_eq!(ours.sees[viewer], theirs.sees[viewer], "{looks:?}");
+            asked[0] += ours.sees[viewer].len();
+        }
+        assert_eq!(ours.room, theirs.room);
+        assert_eq!(ours.things, theirs.things);
+        asked[1] += ours.room.len();
+    }
+    // Gods, monsters, those whom only some gods see, and every position.
+    let mut land = street_and_house();
+    land.rooms[0].flags = DARK;
+    for trust in 0..=9 {
+        for body in [
+            0,
+            ACT_ISNPC,
+            ACT_ISNPC | ACT_IMMORTAL,
+            ACT_ISNPC | ACT_POLYSELF,
+        ] {
+            for (invisible, sees) in [(0, 0), (1, 0), (5, 0), (9, 5), (10, 10), (0, 1)] {
+                for sees_everybody in [false, true] {
+                    land.characters.push(Character {
+                        trust,
+                        body,
+                        invisible,
+                        sees,
+                        sees_everybody,
+                        position: land.characters.len() as i64 % 11,
+                        ..Character::new(0)
+                    });
+                }
+            }
+        }
+    }
+    let (theirs, ours) = (server.sights(&land), sights(&land));
+    assert_eq!(ours, theirs);
+    println!("{asked:?} and {} more", ours.sees.len().pow(2));
+}
+
+/// The rooms whose numbers the map of a player does not tell. With few names, many rooms look like
+/// their neighbours, and half of the exits lead back.
+#[test]
+fn mazes_are_those_of_the_server() {
+    let lands = |g: &mut Source| {
+        let rooms = g.int(1..=12);
+        let mut land = Land::default();
+        for _ in 0..rooms {
+            land.rooms.push(Room {
+                name: g.int(0..=2),
+                ..Room::default()
+            });
+        }
+        for _ in 0..g.int(0..=2 * rooms) {
+            let (from, to) = (g.int(0..=rooms - 1), g.int(0..=rooms - 1));
+            let there = g.int(0..=5);
+            land.rooms[from].exits[there] = way(to);
+            if g.bool_with(0.8) {
+                land.rooms[to].exits[[2, 3, 0, 1, 5, 4][there]] = way(from);
+            }
+        }
+        land
+    };
+    let mut server = Server::new(program());
+    let outcomes = [
+        "no maze",
+        "a maze",
+        "two mazes or a large one",
+        "alike, and no maze",
+    ];
+    reaches(&outcomes, 1_500, lands, |land| {
+        let found = in_mazes(&land);
+        assert_eq!(found, server.mazes(&land));
+        cover(found.is_empty(), outcomes[0]);
+        cover(!found.is_empty(), outcomes[1]);
+        cover(found.len() > 3, outcomes[2]);
+        let alike = land.rooms.iter().enumerate().any(|(n, room)| {
+            let to = room.exits.iter().flatten().map(|way| way.to);
+            let mut to = to.filter_map(|to| match to {
+                Leads::To(to) if to != n => Some(to),
+                _ => None,
+            });
+            to.any(|to| land.rooms[to].name == room.name && !found.contains(&n))
+        });
+        cover(alike, outcomes[3]);
+    });
+}
+
+/// The same in the rooms of the game's own world, of which many look alike.
+#[test]
+fn the_mazes_of_the_world_are_those_of_the_server() {
+    let files = files(&repo().join("lib"));
+    let world = World::new(template::load(&files).unwrap().definitions);
+    let rooms: Vec<_> = world.rooms().collect();
+    let places = rooms.iter().enumerate();
+    let places: BTreeMap<_, _> = places.map(|(n, (_, room))| (room.number(), n)).collect();
+    // The server is told by a number which rooms have the same name and the same description.
+    let mut looks = BTreeMap::new();
+    let mut land = Land::default();
+    for (_, room) in &rooms {
+        let next = looks.len();
+        let name = *looks
+            .entry((room.name.as_bytes(), room.description.as_bytes()))
+            .or_insert(next);
+        let mut like = Room {
+            name,
+            ..Room::default()
+        };
+        for ((_, exit), way) in room.exits.iter().zip(&mut like.exits) {
+            *way = exit.as_ref().map(|exit| Way {
+                to: match exit.to {
+                    RoomNumber::NOWHERE => Leads::Nowhere,
+                    to => places.get(&to).map_or(Leads::Astray, |to| Leads::To(*to)),
+                },
+                flags: 0,
+                keyword: None,
+            });
+        }
+        land.rooms.push(like);
+    }
+    let found = mazes(&world);
+    let ours = rooms.iter().enumerate();
+    let ours = ours.filter(|(_, (id, _))| found.contains(id));
+    let ours: Vec<_> = ours.map(|(n, _)| n).collect();
+    println!("{} of {} rooms are in mazes", ours.len(), rooms.len());
+    assert!(!ours.is_empty());
+    assert_eq!(ours, Server::new(program()).mazes(&land));
+}
+
+/// The programs that run for whoever has come into a room.
+const ON_ARRIVAL: [&str; 4] = ["entry", "entry2", "greet", "greet2"];
+
+fn is_part(event: &Event, parts: &[&str]) -> bool {
+    matches!(event, Event::Part(part, ..) if parts.contains(&part.as_str()))
+}
+
+/// Everybody has come before anybody is greeted, and nobody is greeted twice.
+fn greets_in_order(walked: &Walked) {
+    let events = &walked.events;
+    let greeted = events.iter().position(|event| is_part(event, &ON_ARRIVAL));
+    let came = events.iter().rposition(|event| is_part(event, &["look"]));
+    if let (Some(greeted), Some(came)) = (greeted, came) {
+        assert!(came < greeted, "{events:#?}");
+    }
+    let mut once = BTreeSet::new();
+    for event in events.iter().filter(|event| is_part(event, &ON_ARRIVAL)) {
+        assert!(once.insert(format!("{event:?}")), "{event:?} twice");
+    }
+}
+
+/// Everything that happens, in its order, everything that anybody reads, who is where then and what
+/// has changed about them, and the map that the client of each would show.
+#[test]
+fn somebody_walks_as_in_the_server() {
+    walks(&mut Server::new(program()), 6_000);
+}
+
+fn walks(server: &mut Server, cases: u64) {
+    reaches(&OUTCOMES, cases, some_land, |(land, who, way)| {
+        let walked = both(server, &land, who, way);
+        greets_in_order(&walked);
+        note(&land, who, way, &walked);
+    });
+}
+
+/// A program that runs as somebody arrives moves or ends anybody: them, whoever is to be greeted
+/// next, or the one who greets.
+#[test]
+fn whoever_arrives_may_be_moved_or_ended() {
+    arrivals(&mut Server::new(program()), 1_000);
+}
+
+/// What patch 0142 mended came up once in 10,000 cases. Here the first use of what is gone ends the
+/// server, and so more of them count.
+#[test]
+#[ignore = "a long run, see README.md"]
+fn nobody_who_is_gone_walks_on() {
+    let program = driver("movement", Build::Sanitize);
+    walks(&mut Server::new(&program), 10_000);
+    arrivals(&mut Server::new(&program), 10_000);
+}
+
+fn arrivals(server: &mut Server, cases: u64) {
+    let lands = |g: &mut Source| {
+        let (mut land, who, way) = some_land(g);
+        // Somebody arrives more often than not.
+        land.characters[who].moves = 1000;
+        land.characters[who].trust = 9;
+        let then = (g.int(0..=1_000), g.int(0..=1_000), g.bool());
+        (land, who, way, then)
+    };
+    let outcomes = [
+        "ended",
+        "moved",
+        "nobody arrives",
+        "somebody is not greeted",
+    ];
+    reaches(&outcomes, cases, lands, |(mut land, who, way, then)| {
+        let (which, whom, ends) = then;
+        let walked = both(server, &land, who, way);
+        let greeted = |walked: &Walked| {
+            let events = walked.events.iter();
+            events.filter(|event| is_part(event, &ON_ARRIVAL)).count()
+        };
+        let programs = walked.events.iter().enumerate();
+        let programs = programs.filter(|(_, event)| is_part(event, &ON_ARRIVAL));
+        let programs: Vec<_> = programs.map(|(n, _)| n).collect();
+        cover(programs.is_empty(), outcomes[2]);
+        if programs.is_empty() {
+            return;
+        }
+        // Whoever is gone already cannot be ended.
+        let there = (0..land.characters.len()).filter(|n| walked.after.characters[*n].is_some());
+        let there: Vec<_> = there.collect();
+        let whom = there[whom % there.len()];
+        let what = if ends {
+            Then::Gone(whom)
+        } else {
+            Then::Go(whom, which % land.rooms.len())
+        };
+        land.then = vec![(programs[which % programs.len()], what)];
+        let then = both(server, &land, who, way);
+        greets_in_order(&then);
+        cover(ends, outcomes[0]);
+        cover(!ends, outcomes[1]);
+        cover(greeted(&then) < greeted(&walked), outcomes[3]);
+    });
 }

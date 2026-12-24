@@ -15,6 +15,7 @@ use game::telling::{
 use game::world::live::{CharacterId, ItemId, RoomId, World};
 use game::world::template::Deeds;
 use game::world::text::Text;
+use rules::position::Position;
 use serde_json::Value;
 
 use crate::commands::{hex, unhex};
@@ -356,7 +357,7 @@ impl<'a> Ours<'a> {
         let mut mount = world.mount(who).filter(|_| way == Way::Walk);
         if mount.is_some_and(|mount| world.room_of(mount) != world.room_of(who)) {
             mount = None;
-            world.dismount(who);
+            world.dismount(who, Position::Standing);
         }
         for who in [Some(who), mount].into_iter().flatten() {
             let from = self.land.world.room_of(who);

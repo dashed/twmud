@@ -12,9 +12,9 @@ use game::world::text::Text;
 
 use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH};
-use crate::places::{Lowest, Place, definitions_with, give, set_flags};
+use crate::places::{Lowest, Place, give, set_flags};
 use crate::session::login;
-use crate::world::NOW;
+use crate::world::{NOW, small};
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
 
@@ -144,7 +144,7 @@ impl<'a> Ours<'a> {
             )
         };
         let kinds: String = land.characters.iter().enumerate().map(kind).collect();
-        let world = World::new(definitions_with(&kinds));
+        let world = World::new(small(&kinds));
         let ids: Vec<_> = world.rooms().map(|(id, _)| id).collect();
         assert!(land.rooms.len() <= ids.len(), "too many rooms");
         let mut ours = Ours {

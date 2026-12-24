@@ -18,9 +18,9 @@ use rules::position::Position;
 
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
-use crate::places::{Lowest, definitions_with, set_flags};
+use crate::places::{Lowest, set_flags};
 use crate::session::login;
-use crate::world::NOW;
+use crate::world::{NOW, small};
 
 /// Whoever goes has nothing in the server then: see `Step::Leave`.
 const WITH_ALL: Things = Things::Go;
@@ -52,7 +52,7 @@ fn kinds() -> &'static Definitions {
             )
         };
         let kinds: String = POSITIONS.iter().enumerate().map(kind).collect();
-        definitions_with(&kinds)
+        small(&kinds)
     })
 }
 

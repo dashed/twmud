@@ -9,8 +9,8 @@ use rules::experience::Learned;
 use crate::combat::number::{AFF_GROUP, TYPE_HIT};
 use crate::combat::{Answer, Server};
 use crate::life::{god, player};
-use crate::places::{Lowest, definitions_with, set_flags};
-use crate::world::NOW;
+use crate::places::{Lowest, set_flags};
+use crate::world::{NOW, small};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Body {
@@ -73,7 +73,7 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
         let level = one.levels.learner().highest();
         monsters += &monster(2 + who, one.body.flags(), level, 1);
     }
-    let mut world = World::new(definitions_with(&monsters));
+    let mut world = World::new(small(&monsters));
     let rooms = [1, 2].map(|number| world.find_room(RoomNumber(number)).expect("a room"));
     let mut enter = |who: usize, one: &Member| {
         let id = match one.body {
@@ -184,7 +184,7 @@ fn monster(number: usize, flags: MonsterFlags, level: u8, hit_points: i64) -> St
 /// Somebody who plays gains so much and loses it again, and another one like them dies: what they
 /// learn, and what is left after the loss and after the death.
 pub fn life_in_rust(levels: Levels, before: i64, by: i32) -> (Learned, i64, i64) {
-    let mut world = World::new(definitions_with(&monster(1, MonsterFlags::default(), 1, 1)));
+    let mut world = World::new(small(&monster(1, MonsterFlags::default(), 1, 1)));
     let one = player(&mut world, before, levels);
     let learned = world.learn(one, by).expect("they play");
     world.forget(one, by);

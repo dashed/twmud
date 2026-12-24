@@ -1,12 +1,36 @@
-//! Somebody who walks through an exit, in the C++ server (`drive/movement.c`): a small
-//! land that a test makes, all that happens there, and what is so then.
+//! Somebody who walks through an exit, in the C++ server (`drive/movement.c`) and in
+//! `game::movement`: a small land that a test makes, all that happens there, and what is so then.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use game::class::{Class, Levels};
+use game::effects::Effects;
+use game::effects::change::{Change, Flags};
+use game::effects::lasting::{Effect, Lasts};
+use game::effects::numbers::Numbers;
+use game::map::{mazes, shown};
+use game::movement::{Scene, walk};
+use game::sight::{Rank, View, can_see, can_see_item, can_see_room};
+use game::telling::{Attention, Connections, Noticed, Stage};
+use game::world::code::{Coded, ItemKind};
+use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MonsterFlags, RoomFlags};
+use game::world::live::player::Player;
+use game::world::live::{
+    About, CannotLeave, Causes, CharacterId, Conditions, Energy, Feelings, Item, Life, Light,
+    Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, World,
+};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
+use game::world::template::Exit;
+use game::world::text::Text;
 use rules::position::Position;
-use serde_json::Value;
+use serde_json::{Map, Value, json};
+
+use crate::places::{Lowest, give};
+use crate::session::login;
+use crate::world::{NOW, room_number, small};
 
 /// The flags of structs.h that matter here, each with its name there.
 pub mod flag {
@@ -46,6 +70,8 @@ pub mod flag {
     pub const PLR_STEALTH: i64 = 1 << 6;
     pub const PLR_MASK: i64 = 1 << 13;
     pub const PLR_BRUJAH: i64 = 1 << 27;
+    pub use crate::telling::PLR_COLOR;
+
     pub const PLAYER: [i64; 3] = [PLR_STEALTH, PLR_MASK, PLR_BRUJAH];
 
     pub const AFF_BLIND: i64 = 1;
@@ -81,7 +107,9 @@ pub mod flag {
     pub const CLASS_THIEF: i64 = 8;
     pub const CLASS_PSI: i64 = 64;
 }
-/// Rooms and characters count from 0. The world's number of a room is [`FIRST_ROOM`] more.
+use flag::*;
+
+/// Rooms and characters count from 0. The world's numbers of rooms are others.
 #[derive(Clone, Debug, Default)]
 pub struct Land {
     pub rooms: Vec<Room>,
@@ -90,13 +118,13 @@ pub struct Land {
     /// Who follows whom, and who rides whom, in the order in which they began.
     pub follow: Vec<(usize, usize)>,
     pub mount: Vec<(usize, usize)>,
-    /// What a program does after so many events.
+    /// What a program or a trap does after so many events.
     pub then: Vec<(usize, Then)>,
+    /// The zones that were swept, each once.
+    pub swept: Vec<i64>,
     /// Mazes are looked for, as the server does when it starts.
     pub mazes: bool,
 }
-
-pub const FIRST_ROOM: usize = 3001;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Then {
@@ -150,8 +178,10 @@ pub struct Character {
     pub moves: i64,
     pub drunk: i64,
     pub attackers: i64,
-    /// The kind of a monster, and its keywords.
+    /// Monsters of the same kind also have the same flags, level and position here, as the file of
+    /// their kind says: [`Land::kinds`].
     pub kind: i64,
+    /// The keywords.
     pub name: usize,
     pub hunting: bool,
     pub connected: bool,
@@ -161,8 +191,16 @@ pub struct Character {
     pub chameleon: bool,
     pub has_boat: bool,
     pub has_lift: bool,
+    /// They wear one that gives them this, of `AFF_*`; or 0.
+    pub ring: i64,
     pub fate: Fate,
 }
+
+/// The numbers of these in spells.h.
+const WEB: i16 = 106;
+const SHIELD: i16 = 143;
+const CAMOUFLAGE: i16 = 80;
+const CHAMELEON: i16 = 166;
 
 /// What other parts of the game answer about somebody.
 #[derive(Clone, Copy, Debug, Default)]
@@ -185,14 +223,11 @@ pub enum Event {
         rider: usize,
         mount: usize,
     },
+    /// Somebody reads this, colors and all.
     Tell(usize, String),
-    Act {
-        text: String,
-        hide: bool,
-        who: usize,
-        other: Option<usize>,
-        to: String,
-    },
+    /// A zone that was swept gets back what belongs there, and so many have come into it before. Those
+    /// who are where they were do not count: in the C++ server, whoever walks has left already.
+    Wake(i64, usize),
 }
 
 /// What is so in the end.
@@ -225,12 +260,42 @@ impl Character {
             position: Position::Standing as i64,
             moves: 100,
             kind: -1,
+            connected: true,
             ..Character::default()
         }
     }
 }
 
 impl Land {
+    /// The kind of each character, from 1 on, or -1 for a player; and the files of all kinds.
+    fn kinds(&self) -> (Vec<i64>, String) {
+        let mut kinds = BTreeMap::new();
+        let numbers = self.characters.iter().map(|who| {
+            let Character {
+                body,
+                level,
+                position,
+                kind,
+                ..
+            } = who;
+            if body & ACT_ISNPC == 0 {
+                return -1;
+            }
+            let next = kinds.len() as i64 + 1;
+            *kinds.entry((kind, body, level, position)).or_insert(next)
+        });
+        let numbers = numbers.collect();
+        let mut all: Vec<_> = kinds.into_iter().map(|(is, number)| (number, is)).collect();
+        all.sort();
+        let files = all.into_iter().map(|(number, (_, body, level, position))| {
+            format!(
+                "#{number}\nbody~\na body~\nA body.\n~\n~\n{body} 0 0 S\n\
+                 {level} 20 10 1d1+4 1d2+0\n10 50\n{position} 8 0\n"
+            )
+        });
+        (numbers, files.collect())
+    }
+
     /// What the driver is told to make.
     fn requests(&self) -> Vec<String> {
         let mut all = vec!["new".to_string()];
@@ -261,10 +326,11 @@ impl Land {
                 all.push(format!("exit {n} {direction} {to} {} {keyword}", way.flags));
             }
         }
+        let (kinds, _) = self.kinds();
         for (n, who) in self.characters.iter().enumerate() {
             all.push(format!("character {}", who.room));
-            let kinds = [who.webbed, who.shielded, who.camouflaged, who.chameleon];
-            let effects = (0..).zip(kinds).filter(|(_, has)| *has);
+            let effects = [who.webbed, who.shielded, who.camouflaged, who.chameleon];
+            let effects = (0..).zip(effects).filter(|(_, has)| *has);
             let mut be = |what: &str, value: i64| all.push(format!("be {n} {what} {value}"));
             be("body", who.body);
             be("flags", who.flags);
@@ -279,7 +345,7 @@ impl Land {
             be("moves", who.moves);
             be("drunk", who.drunk);
             be("attackers", who.attackers);
-            be("kind", who.kind);
+            be("kind", kinds[n]);
             be("name", who.name as i64);
             be("hunting", who.hunting.into());
             be("connected", who.connected.into());
@@ -287,6 +353,9 @@ impl Land {
             let carried = [(who.has_boat, 22), (who.has_lift, 26)];
             let carried = carried.into_iter().filter(|(has, _)| *has);
             carried.for_each(|(_, kind)| be("carries", kind));
+            if who.ring != 0 {
+                be("ring", who.ring);
+            }
             be("special", who.fate.special.into());
             be("trap", who.fate.trap.into());
             be("saves", who.fate.saves.into());
@@ -303,6 +372,7 @@ impl Land {
                 .iter()
                 .map(|(who, mount)| format!("mount {who} {mount}")),
         );
+        all.extend(self.swept.iter().map(|zone| format!("swept {zone}")));
         all.extend(self.then.iter().map(|(after, then)| match then {
             Then::Go(who, room) => format!("then {after} go {who} {room}"),
             Then::Gone(who) => format!("then {after} gone {who}"),
@@ -368,19 +438,18 @@ impl Server {
         requests.push("sees".to_string());
         self.ask(&requests).unwrap();
         let answer = self.answer().unwrap();
-        let all: Vec<_> = numbers(&answer["sees"])
-            .into_iter()
-            .map(|n| n != 0)
-            .collect();
+        let all = |what: &str| -> Vec<bool> {
+            let all = numbers(&answer[what]).into_iter();
+            all.map(|n| n != 0).collect()
+        };
+        let sees = all("sees");
+        let sees = sees.chunks(land.characters.len());
+        let things = all("things");
+        let things = things.chunks(2).map(|two| two.try_into().unwrap());
         Sights {
-            sees: all
-                .chunks(land.characters.len())
-                .map(<[bool]>::to_vec)
-                .collect(),
-            room: numbers(&answer["room"])
-                .into_iter()
-                .map(|n| n != 0)
-                .collect(),
+            sees: sees.map(<[bool]>::to_vec).collect(),
+            room: all("room"),
+            things: things.collect(),
         }
     }
 
@@ -424,6 +493,8 @@ pub struct Walked {
 pub struct Sights {
     pub sees: Vec<Vec<bool>>,
     pub room: Vec<bool>,
+    /// A thing, and one that is invisible.
+    pub things: Vec<[bool; 2]>,
 }
 
 fn one(value: &Value) -> Option<usize> {
@@ -449,13 +520,7 @@ fn event(event: &Value) -> Event {
     let read = |hex| String::from_utf8(text(hex)).unwrap();
     match name {
         "tell" => Event::Tell(who, read(&event[2])),
-        "act" => Event::Act {
-            text: read(&event[2]),
-            hide: event[3].as_bool().unwrap(),
-            who,
-            other: one(&event[4]),
-            to: event[5].as_str().unwrap().to_string(),
-        },
+        "wake" => Event::Wake(event[2].as_i64().unwrap(), one(&event[3]).unwrap()),
         "fall" => Event::Fall {
             rider: who,
             mount: one(&event[2]).unwrap(),
@@ -482,4 +547,517 @@ fn now(character: &Value) -> Option<Now> {
         effects: effects.map(|e| e.as_str().unwrap().to_string()).collect(),
         map: serde_json::from_slice(map).unwrap(),
     })
+}
+
+// ---- The same in Rust ----------------------------------------------------------------------
+
+struct Ours<'a> {
+    land: &'a Land,
+    world: World,
+    rooms: Vec<RoomId>,
+    /// Also those who are gone.
+    characters: Vec<CharacterId>,
+    numbers: BTreeMap<CharacterId, usize>,
+    /// The zones that wait for a player.
+    swept: Vec<i64>,
+    in_mazes: BTreeSet<RoomId>,
+    mover: usize,
+    events: Vec<Event>,
+}
+
+/// A world with the rooms of a land and some more, and with the kinds of its monsters.
+fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
+    let (_, monsters) = land.kinds();
+    let mut world = World::new(small(&monsters));
+    let rooms = (0..land.rooms.len()).map(|room| world.find_room(room_number(room)).unwrap());
+    let rooms: Vec<_> = rooms.collect();
+    for (room, id) in land.rooms.iter().zip(&rooms) {
+        let is = world.room_mut(*id).unwrap();
+        is.name = format!("Room {}", room.name).as_str().into();
+        is.flags = RoomFlags(room.flags);
+        is.sector = Coded::from_number(room.sector as i8);
+        is.zone = ZoneNumber(room.zone as u16);
+        let tunnel = room.flags & TUNNEL != 0;
+        is.most_monsters = tunnel.then_some(room.limit as u8);
+        for (direction, way) in Direction::ALL.into_iter().zip(&room.exits) {
+            is.exits[direction] = way.as_ref().map(|way| Exit {
+                description: Default::default(),
+                keyword: way.keyword.as_deref().unwrap_or_default().into(),
+                flags: DoorFlags(way.flags as i16),
+                key: ItemNumber::NONE,
+                to: match way.to {
+                    Leads::To(to) => room_number(to),
+                    Leads::Nowhere => RoomNumber::NOWHERE,
+                    Leads::Astray => RoomNumber(40_000),
+                },
+            });
+        }
+    }
+    (world, rooms)
+}
+
+impl Character {
+    /// `kind` is that of a monster, and `number` tells them from the others.
+    fn enter(&self, kind: i64, number: usize, world: &mut World, room: RoomId) -> CharacterId {
+        let is_monster = kind != -1;
+        let kind = MonsterNumber(kind.max(1) as i32);
+        let id = match is_monster {
+            true => world.new_monster(kind, NOW, &mut Lowest).unwrap(),
+            false => world.enter_player(login("Walker"), self.newcomer(), Player::default()),
+        };
+        // Before they have light or darkness, so that those who start together keep theirs.
+        let _ = world.enter(id, room).unwrap();
+        // Which monsters are told of as one depends on it.
+        if is_monster {
+            let name = format!("name{}", self.name);
+            assert!(world.name_monster(id, name.as_str().into()));
+        }
+        let about = world.about_mut(id).unwrap();
+        about.short_description = match number {
+            // drive/movement.c calls them the same.
+            5.. => format!("$CrBody{number}$CN"),
+            _ => format!("Body{number}"),
+        }
+        .as_str()
+        .into();
+        about.conditions.drunk = self.drunk as i8;
+        let moves = world.character(id).unwrap().energy().movement();
+        world.pay_movement(id, i32::from(moves) - self.moves as i32);
+        let mut effects = world.effects_mut(id).unwrap();
+        effects.set(Flags::affected(AffectFlags(self.affected.cast_unsigned())));
+        for (has, of) in [
+            (self.webbed, WEB),
+            (self.shielded, SHIELD),
+            (self.camouflaged, CAMOUFLAGE),
+            (self.chameleon, CHAMELEON),
+        ] {
+            if has {
+                effects.begin(Effect {
+                    of,
+                    left: 10,
+                    change: Change::default(),
+                    lasts: Lasts::Hours,
+                    bonus: 0,
+                    caster: None,
+                });
+            }
+        }
+        for (has, kind) in [
+            (self.has_boat, ItemKind::Boat),
+            (self.has_lift, ItemKind::Sky),
+        ] {
+            if has {
+                let mut item = Item::new(ItemNumber::NONE);
+                item.kind = kind.into();
+                let theirs = Place::Carried(id);
+                world.add_item(item, theirs).unwrap();
+            }
+        }
+        if self.ring != 0 {
+            let mut ring = Item::new(ItemNumber::NONE);
+            ring.short_description = "a ring".into();
+            give(&mut ring, &[(29, self.ring)]); // APPLY_SPELL
+            let finger = Place::Worn(id, Slot::RightFinger);
+            world.add_item(ring, finger).unwrap();
+        }
+        id
+    }
+
+    /// The body of a player.
+    fn newcomer(&self) -> Newcomer {
+        let nothing = Text::default;
+        Newcomer {
+            about: About {
+                short_description: nothing(),
+                long_description: nothing(),
+                description: nothing(),
+                sounds: None,
+                conditions: Conditions {
+                    drunk: 0,
+                    full: 0,
+                    thirst: 0,
+                },
+            },
+            traits: Traits {
+                flags: MonsterFlags(self.body.cast_unsigned()),
+                alignment: 0,
+                race: 0,
+                attacks: 1,
+                default_position: Position::Standing.into(),
+                beat: 0,
+            },
+            causes: Causes::new(Numbers::default(), OwnFlags::OfRace, Effects::default()),
+            energy: Energy::new(0, 0),
+            life: Life::new(
+                100,
+                Coded::from_number(self.position as i8),
+                0,
+                Levels::one(Class::Warrior, self.level as u8),
+            ),
+            feelings: Feelings::default(),
+            money: Money::default(),
+        }
+    }
+}
+
+impl<'a> Ours<'a> {
+    fn new(land: &'a Land, mover: usize) -> Ours<'a> {
+        let (mut world, rooms) = lay_out(land);
+        let (kinds, _) = land.kinds();
+        let people = land.characters.iter().zip(kinds).enumerate();
+        let people = people.map(|(n, (who, kind))| who.enter(kind, n, &mut world, rooms[who.room]));
+        let characters: Vec<_> = people.collect();
+        for (who, leader) in &land.follow {
+            let (who, leader) = (characters[*who], characters[*leader]);
+            world.follow(who, leader).unwrap();
+        }
+        for (rider, mount) in &land.mount {
+            let (rider, mount) = (characters[*rider], characters[*mount]);
+            world.ride(rider, mount).unwrap();
+        }
+        // Whoever attacks them is nowhere, and has nothing else to do with the walk.
+        for (who, id) in land.characters.iter().zip(&characters) {
+            for _ in 0..who.attackers {
+                let one = Character::new(0).newcomer();
+                let one = world.enter_player(login("Attacker"), one, Player::default());
+                world.start_fight(one, *id).unwrap();
+            }
+        }
+        Ours {
+            land,
+            in_mazes: match land.mazes {
+                true => mazes(&world),
+                false => BTreeSet::new(),
+            },
+            world,
+            rooms,
+            numbers: characters.iter().copied().zip(0..).collect(),
+            characters,
+            swept: land.swept.clone(),
+            mover,
+            events: Vec::new(),
+        }
+    }
+
+    fn number(&self, who: CharacterId) -> usize {
+        self.numbers[&who]
+    }
+
+    fn event(&mut self, event: Event) {
+        let number = self.events.len();
+        self.events.push(event);
+        for (after, then) in &self.land.then {
+            match *then {
+                _ if *after != number => {}
+                Then::Go(who, room) => {
+                    let (who, room) = (self.characters[who], self.rooms[room]);
+                    // Nobody goes who is gone. What fades by this is not part of the walk.
+                    let _ = self.world.enter(who, room);
+                }
+                Then::Gone(who) => self.gone(self.characters[who]),
+            }
+        }
+    }
+
+    fn part(&mut self, name: &str, who: CharacterId, number: i64) -> Fate {
+        let who = self.number(who);
+        self.event(Event::Part(name.to_string(), who, number));
+        self.land.characters[who].fate
+    }
+
+    /// `extract_char`
+    fn gone(&mut self, who: CharacterId) {
+        let things = Things::Go;
+        match self.world.extract_character(who, things) {
+            Ok(_) | Err(CannotLeave::Gone) => {}
+            Err(cannot) => panic!("{cannot:?}"),
+        }
+    }
+
+    /// Room.Info
+    fn map(&self, who: CharacterId) -> Value {
+        let Some(shown) = shown(self, who, &self.in_mazes) else {
+            return json!({ "num": null });
+        };
+        let room = self.world.room(self.world.room_of(who).unwrap()).unwrap();
+        let exits = shown.exits.into_iter().map(|(direction, shown)| {
+            let mut exit = Map::new();
+            if let Some(to) = shown.to {
+                exit.insert("to".into(), to.0.into());
+            }
+            if let Some(door) = shown.door {
+                exit.insert("door".into(), String::from_utf8(door).unwrap().into());
+            }
+            if shown.closed {
+                exit.insert("closed".into(), true.into());
+            }
+            (direction.name()[..1].to_string(), Value::from(exit))
+        });
+        json!({
+            "num": shown.number.map(|number| number.0),
+            "name": room.name.to_string(),
+            "zone": { "num": room.zone.0, "name": "A zone" },
+            "exits": exits.collect::<Map<_, _>>(),
+        })
+    }
+
+    fn after(&self) -> After {
+        let world = &self.world;
+        assert_eq!(world.check(), Vec::<String>::new());
+        let number = |who| self.number(who);
+        let characters = self.characters.iter().map(|who| {
+            let is = world.character(*who)?;
+            let under = |(_, spell): &(&str, i16)| is.causes().effects().any_of(*spell);
+            let effects = [("web", WEB), ("shield", SHIELD), ("camouflage", CAMOUFLAGE)];
+            let effects = effects.into_iter().filter(under);
+            Some(Now {
+                leader: world.leader(*who).map(number),
+                mount: world.mount(*who).map(number),
+                rider: world.rider(*who).map(number),
+                position: is.life().position().number().into(),
+                moves: is.energy().movement().into(),
+                affected: world.flags_of(*who)?.affected.0.cast_signed(),
+                effects: effects.map(|(name, _)| name.to_string()).collect(),
+                map: self.map(*who),
+            })
+        });
+        let rooms = self.rooms.iter();
+        After {
+            people: rooms
+                .map(|room| world.people(*room).map(number).collect())
+                .collect(),
+            characters: characters.collect(),
+        }
+    }
+}
+
+impl View for Ours<'_> {
+    fn world(&self) -> &World {
+        &self.world
+    }
+
+    fn rank(&self, who: CharacterId) -> Rank {
+        let who = &self.land.characters[self.number(who)];
+        Rank {
+            trust: who.trust as i32,
+            sees_everybody: who.sees_everybody,
+            unseen_below: who.invisible as i32,
+            sees_unseen: who.sees as i32,
+            masked: who.flags & PLR_MASK != 0,
+            stealthy: who.flags & PLR_STEALTH != 0,
+            brujah: who.flags & PLR_BRUJAH != 0,
+            pure_thief: who.classes == CLASS_THIEF,
+            pure_psionicist: who.classes == CLASS_PSI,
+        }
+    }
+
+    fn night(&self, room: RoomId) -> bool {
+        let room = self.rooms.iter().position(|id| *id == room);
+        room.is_some_and(|room| self.land.rooms[room].night)
+    }
+}
+
+impl Stage for Ours<'_> {
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+}
+
+impl Scene for Ours<'_> {
+    fn hunts(&self, who: CharacterId) -> bool {
+        self.land.characters[self.number(who)].hunting
+    }
+
+    fn wake(&mut self, zone: ZoneNumber) {
+        let has_come = |(who, was): &(&CharacterId, &Character)| {
+            let room = self.world.room_of(**who);
+            let room = room.filter(|room| *room != self.rooms[was.room]);
+            let room = room.and_then(|room| self.world.room(room));
+            room.is_some_and(|room| room.zone == zone)
+        };
+        let people = self.characters.iter().zip(&self.land.characters);
+        let there = people.filter(has_come).count();
+        let zone = i64::from(zone.0);
+        if let Some(place) = self.swept.iter().position(|swept| *swept == zone) {
+            self.swept.remove(place);
+            // No program moves or ends somebody here: they are between two rooms.
+            self.events.push(Event::Wake(zone, there));
+        }
+    }
+
+    fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
+        self.part("special", who, i64::from(direction.number()) + 1)
+            .special
+    }
+
+    fn trap(&mut self, who: CharacterId, direction: Direction) -> bool {
+        self.part("trap", who, i64::from(direction.number()) + 1)
+            .trap
+    }
+
+    fn breaks_free(&mut self, who: CharacterId) -> bool {
+        self.part("save", who, 0).saves
+    }
+
+    fn stays_mounted(&mut self, rider: CharacterId) -> bool {
+        self.part("ride", rider, 0).rides
+    }
+
+    fn stumble(&mut self) -> Direction {
+        let mover = self.characters[self.mover];
+        Direction::ALL[self.part("stumble", mover, 0).stumbles]
+    }
+
+    fn fall_off(&mut self, rider: CharacterId, mount: CharacterId) {
+        let (rider, mount) = (self.number(rider), self.number(mount));
+        self.event(Event::Fall { rider, mount });
+    }
+
+    fn look(&mut self, who: CharacterId) {
+        self.part("look", who, 0);
+    }
+
+    fn die(&mut self, who: CharacterId) {
+        self.part("death", who, 0);
+        let (mount, rider) = (self.world.mount(who), self.world.rider(who));
+        for one in [mount, rider, Some(who)].into_iter().flatten() {
+            self.gone(one);
+        }
+    }
+
+    // The server has two languages for programs, and asks for those of each.
+    fn run_entry(&mut self, who: CharacterId) {
+        self.part("entry", who, 0);
+        if self.world.room_of(who).is_some() {
+            self.part("entry2", who, 0);
+        }
+    }
+
+    fn run_greetings(&mut self, who: CharacterId) {
+        self.part("greet", who, 0);
+        if self.world.room_of(who).is_some() {
+            self.part("greet2", who, 0);
+        }
+    }
+
+    fn wait(&mut self, who: CharacterId) {
+        // WAIT_STATE makes no god wait.
+        let is = self.world.character(who).unwrap();
+        if !game::sight::is_immortal(is, &self.rank(who)) {
+            self.part("wait", who, 12); // PULSE_VIOLENCE
+        }
+    }
+}
+
+impl Connections for Ours<'_> {
+    fn attention(&self, who: CharacterId) -> Attention {
+        match self.land.characters[self.number(who)].connected {
+            true => Attention::Reads,
+            false => Attention::Away,
+        }
+    }
+
+    fn sees_colors(&self, who: CharacterId) -> bool {
+        self.land.characters[self.number(who)].flags & PLR_COLOR != 0
+    }
+
+    fn playing(&self) -> Vec<CharacterId> {
+        unreachable!("nobody tells all who play");
+    }
+
+    fn send(&mut self, who: CharacterId, text: &[u8]) {
+        let text = String::from_utf8(text.to_vec()).unwrap();
+        let fades = text.starts_with("Some magic fades away from ");
+        let tell = Event::Tell(self.number(who), text);
+        match fades {
+            // Whoever comes in is not yet done with it: nothing comes of what is read here.
+            true => self.events.push(tell),
+            false => self.event(tell),
+        }
+    }
+
+    fn watches(&self, _: CharacterId) -> bool {
+        false
+    }
+
+    fn noticed(&mut self, _: CharacterId, _: Noticed) {
+        unreachable!("nobody watches");
+    }
+
+    fn log(&mut self, _: &[u8]) {
+        unreachable!("nothing here is for the log");
+    }
+}
+
+/// `game::movement::walk`.
+pub fn walked(land: &Land, who: usize, way: usize) -> Walked {
+    let mut ours = Ours::new(land, who);
+    let who = ours.characters[who];
+    walk(&mut ours, who, Direction::ALL[way]);
+    Walked {
+        after: ours.after(),
+        events: ours.events,
+    }
+}
+
+/// `game::sight`.
+pub fn sights(land: &Land) -> Sights {
+    let mut ours = Ours::new(land, 0);
+    let things = [ItemFlags(0), ItemFlags::INVISIBLE].map(|flags| {
+        let mut thing = Item::new(ItemNumber::NONE);
+        thing.flags = flags;
+        let floor = Place::Room(ours.rooms[0]);
+        ours.world.add_item(thing, floor).unwrap()
+    });
+    let all = &ours.characters;
+    let view = Still {
+        lights: ours.rooms.iter().map(|id| (*id, ours.light(*id))).collect(),
+        ours: &ours,
+    };
+    let sees = |viewer| {
+        all.iter()
+            .map(|other| can_see(&view, viewer, *other))
+            .collect()
+    };
+    Sights {
+        sees: all.iter().map(|viewer| sees(*viewer)).collect(),
+        room: all.iter().map(|who| can_see_room(&view, *who)).collect(),
+        things: all
+            .iter()
+            .map(|who| things.map(|thing| can_see_item(&view, *who, thing)))
+            .collect(),
+    }
+}
+
+/// Nothing moves, so that the light of a room full of people is worked out once.
+struct Still<'a> {
+    ours: &'a Ours<'a>,
+    lights: BTreeMap<RoomId, Light>,
+}
+
+impl View for Still<'_> {
+    fn world(&self) -> &World {
+        self.ours.world()
+    }
+
+    fn rank(&self, who: CharacterId) -> Rank {
+        self.ours.rank(who)
+    }
+
+    fn night(&self, room: RoomId) -> bool {
+        self.ours.night(room)
+    }
+
+    fn light(&self, room: RoomId) -> Light {
+        self.lights[&room]
+    }
+}
+
+/// `game::map::mazes`.
+pub fn in_mazes(land: &Land) -> Vec<usize> {
+    let (world, rooms) = lay_out(land);
+    let mazes = mazes(&world).into_iter();
+    mazes
+        .map(|maze| rooms.iter().position(|room| *room == maze).unwrap())
+        .collect()
 }

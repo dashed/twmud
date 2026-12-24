@@ -6,8 +6,8 @@ use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 
 use crate::combat::number::ACT_ISNPC;
 use crate::combat::{Answer, Event, Server};
-use crate::places::{Lowest, definitions_with};
-use crate::world::NOW;
+use crate::places::Lowest;
+use crate::world::{NOW, small};
 
 /// The first who came is 0.
 pub type Who = usize;
@@ -256,7 +256,7 @@ impl Rust {
     pub fn new(charges: bool, from_afar: bool) -> Rust {
         let monster =
             "#1\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n";
-        let world = World::new(definitions_with(monster));
+        let world = World::new(small(monster));
         let rooms = [1, 2].map(|number| world.find_room(RoomNumber(number)).expect("a room"));
         Rust {
             world,

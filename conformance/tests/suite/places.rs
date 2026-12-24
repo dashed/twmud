@@ -462,12 +462,11 @@ fn without_what_is_given(mut seen: Seen) -> Seen {
     for character in seen.characters.values_mut() {
         character.armor = 0;
         character.hitroll = 0;
-        character.position = 0;
     }
     seen
 }
 
-const OUTCOMES: [&str; 17] = [
+const OUTCOMES: [&str; 18] = [
     "refused: in itself",
     "refused: something is worn there",
     "refused: a circle",
@@ -485,6 +484,7 @@ const OUTCOMES: [&str; 17] = [
     "whoever comes in loses magic",
     "somebody who is there loses magic",
     "somebody dies who wears something and carries more",
+    "a mount goes from under its rider",
 ];
 
 /// Generated histories: after each step, every list, every pointer, every weight and count and the
@@ -592,6 +592,7 @@ fn note(reached: &mut BTreeSet<&'static str>, now: &Seen, step: &Step) {
             let middle = list.is_some_and(|l| l.len() > 2 && l[0] != who && l[l.len() - 1] != who);
             cover(middle, OUTCOMES[9]);
             cover(gone.followers.len() > 1, OUTCOMES[10]);
+            cover(gone.rider.is_some(), OUTCOMES[17]);
         }
         Step::Dies(who) => {
             let dead = &now.characters[&who];

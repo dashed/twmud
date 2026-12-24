@@ -1,8 +1,9 @@
 /* How somebody walks in the C++ server, without the rest of the game: this program has the server's
  * own act.move.c and gmcp.c, and is linked with its other objects (compile::driver). What
  * act.move.c calls in other parts of the server is replaced by functions that say so, and that
- * answer what they were told to: special procedures, traps, programs, saving throws, `look`, and
- * all that writes to a player.
+ * answer what they were told to: special procedures, traps, programs, saving throws and `look`. What
+ * is written to a player goes through the server's comm.c, and comes out as an event for whoever
+ * reads it.
  *
  * Its input is a request on each line, with numbers. Rooms and characters count from 0.
  *
@@ -12,12 +13,14 @@
  *   character ROOM          a player, standing. They come after those who are there
  *   be C WHAT VALUE         as be() has it
  *   follow C LEADER, mount C MOUNT
+ *   swept ZONE              nothing is in this zone, and it waits for a player (swap_out_zone)
  *   then N go C ROOM        what comes of the event number N, from 0: a program may move somebody,
  *   then N gone C           or end them
  *   move C NUMBER           do_move, with the number of a command from 1. Answers with everything
  *                           that happened and that is so then, as JSON on a line
  *   mazes                   gmcp_boot, and the rooms that it finds in mazes
- *   sees                    who sees whom, and who sees the room that they are in; as JSON */
+ *   sees                    who sees whom, the room that they are in, and there a thing and an
+ *                           invisible one; as JSON */
 
 #define main server_main
 #include "main.c"
@@ -57,8 +60,9 @@ extern struct index_data *mob_index, *obj_index;
 extern int top_of_mobt, top_of_objt;
 extern struct zone_data *zone_table;
 extern array_t character_list, object_list;
+extern FILE *stat_file;
 
-enum { MOST = 1024, FIRST_ROOM = 3001 };
+enum { MOST = 16384, FIRST_ROOM = 3001 };
 
 static int rooms, characters, events, effects;
 static struct char_data *who[MOST];
@@ -83,6 +87,14 @@ static void put_text(const char *text)
 
 /* ---- What happens ---- */
 
+/* What is said when somebody begins to follow or ends is not part of the walk. */
+static void nobody_reads_it(void)
+{
+    char text[MAX_STRING_LENGTH];
+    for (int i = 0; i < characters; i++)
+        while (who[i] && who[i]->desc && get_from_q(&who[i]->desc->output, text, sizeof text)) {}
+}
+
 static void leave_the_world(struct char_data *ch)
 {
     int n = character(ch);
@@ -92,7 +104,13 @@ static void leave_the_world(struct char_data *ch)
     ch->hunt_info = 0;
     extract_char(ch);
     who[n] = 0;
+    nobody_reads_it();
 }
+
+/* What a program does by itself is not part of the walk, and wakes no zone here. */
+static bool by_program;
+/* Where each was when the walk began. */
+static long began[MOST];
 
 /* An event has its name, who it is about, and more. What comes of it is done when it is told. */
 static void event(const char *name, struct char_data *ch, const char *more = 0)
@@ -112,11 +130,27 @@ static void done(void)
         if (effect[i].after != events || !ch) continue;
         if (effect[i].gone) leave_the_world(ch);
         else {
+            by_program = true;
             if (ch->in_room != NOWHERE) char_from_room(ch);
             char_to_room(ch, FIRST_ROOM + effect[i].room);
+            by_program = false;
         }
     }
     events++;
+}
+
+static void told_reset(int zone, int)
+{
+    if (by_program) return;
+    int there = 0;
+    for (int i = 0; i < characters; i++) {
+        long room = who[i] ? who[i]->in_room : NOWHERE;
+        there += room != NOWHERE && room != began[i] && real_roomp(room)->zone == zone;
+    }
+    event("wake", 0);
+    printf(",%d,%d]", zone, there);
+    zone_table[zone].swapped = 0;
+    events++; /* and nothing comes of it: somebody is between two rooms */
 }
 
 static int asked(const char *name, struct char_data *ch, int number, long answer)
@@ -183,19 +217,79 @@ static void told_death(struct char_data *ch)
     leave_the_world(ch);
 }
 
-static void told(const char *text, struct char_data *ch) { event("tell", ch, text); done(); }
-
-static void told_act(const char *text, int hide, struct char_data *ch, struct obj_data *,
-                     const void *other, int to)
+/* The server's comm.c has written it for them, and they read it at once. */
+static void read_by(struct char_data *ch)
 {
-    if (to != TO_ROOM && to != TO_CHAR) abort();
-    event("act", ch, text);
-    printf(",%s,%d,\"%s\"", hide ? "true" : "false", character((struct char_data *)other),
-           to == TO_ROOM ? "room" : "actor");
-    done();
+    char text[MAX_STRING_LENGTH];
+    while (ch->desc && get_from_q(&ch->desc->output, text, sizeof text)) {
+        event("tell", ch, text);
+        done();
+    }
 }
 
-/* ---- The file itself ---- */
+static void told(const char *text, struct char_data *ch)
+{
+    send_to_char(text, ch);
+    read_by(ch);
+}
+
+static void told_in_color(const char *text, struct char_data *ch)
+{
+    send_to_char_formatted(text, ch);
+    read_by(ch);
+}
+
+static void read_by_all(struct char_data *ch)
+{
+    read_by(ch);
+    for (ch = real_roomp(ch->in_room)->people; ch; ch = ch->next_in_room) read_by(ch);
+}
+
+static void told_act(const char *text, int hide, struct char_data *ch, struct obj_data *obj,
+                     const act_other &other, int to)
+{
+    act(text, hide, ch, obj, other, to);
+    read_by_all(ch);
+}
+
+void hide_test(struct char_data *ch, int cmd);     /* interpreter.c */
+static void told_hide_test(struct char_data *ch, int cmd)
+{
+    hide_test(ch, cmd);
+    read_by_all(ch);
+}
+
+/* Some magic of what they wear has faded, because of whoever comes into the room. That is not the
+ * end of it, so nothing comes of what they read. */
+static void told_fading(const char *text, int hide, struct char_data *ch, struct obj_data *obj,
+                        const act_other &other, int to)
+{
+    char fades[MAX_STRING_LENGTH];
+    if (by_program) return;
+    act(text, hide, ch, obj, other, to);
+    while (ch->desc && get_from_q(&ch->desc->output, fades, sizeof fades)) {
+        event("tell", ch, fades);
+        putchar(']');
+        events++;
+    }
+}
+
+/* ---- The files themselves ---- */
+
+/* For char_to_room. */
+#define reset_zone told_reset
+#define act told_fading
+#define ban_list_element ban_list_element_for_relations
+#define special_affect_type special_affect_type_for_relations
+#define specialaffects specialaffects_for_relations
+#define attack_hit_type attack_hit_type_for_relations
+#include "db.relate.c"
+#undef reset_zone
+#undef act
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
 
 #define mob_wait_state told_wait
 #define charm_master themselves
@@ -212,8 +306,9 @@ static void told_act(const char *text, int hide, struct char_data *ch, struct ob
 #define mprog_greet_trigger told_greet
 #define mprog_greet_trigger2 told_greet2
 #define send_to_char told
-#define send_to_char_formatted told
+#define send_to_char_formatted told_in_color
 #define act told_act
+#define hide_test told_hide_test
 #define ban_list_element ban_list_element_for_moving
 #define special_affect_type special_affect_type_for_moving
 #define specialaffects specialaffects_for_moving
@@ -266,6 +361,9 @@ static void everything(void)
 
 static void sights(void)
 {
+    static struct obj_data things[2]; /* the second is invisible */
+
+    things[1].obj_flags.extra_flags = ITEM_INVISIBLE;
     printf("{\"sees\":[");
     for (int a = 0; a < characters; a++)
         for (int b = 0; b < characters; b++)
@@ -273,6 +371,10 @@ static void sights(void)
     printf("],\"room\":[");
     for (int a = 0; a < characters; a++)
         printf(a ? ",%d" : "%d", sees_room(who[a], real_roomp(who[a]->in_room)) != 0);
+    printf("],\"things\":[");
+    for (int a = 0; a < characters; a++)
+        for (int i = 0; i < 2; i++)
+            printf(a || i ? ",%d" : "%d", CAN_SEE_OBJ(who[a], &things[i]) != 0);
     printf("]}\n");
 }
 
@@ -295,6 +397,7 @@ static void start_again(void)
     for (int r = 0; r < rooms; r++) room_db[FIRST_ROOM + r] = 0;
     rooms = characters = effects = maze_count = 0;
     memset(fate, 0, sizeof fate);
+    for (int i = 0; i <= top_of_zone_table; i++) zone_table[i].swapped = 0;
     top_of_world = FIRST_ROOM + MOST;
 }
 
@@ -336,6 +439,7 @@ static void new_character(void)
     clear_char(ch);
     sprintf(name, "Body%d", characters);
     ch->player.name = ss_make(name);
+    if (characters >= 5) sprintf(name, "$CrBody%d$CN", characters);
     ch->player.short_descr = ss_make(name);
     ch->nr = -1;
     ch->abilities.str = ch->abilities.dex = 12;
@@ -358,6 +462,20 @@ static void carry(struct char_data *ch, int type)
     obj_to_char(obj, ch);
 }
 
+/* A ring that gives them one of AFF_*. */
+static void wear(struct char_data *ch, long flag)
+{
+    struct obj_data *obj;
+    CREATE(obj, struct obj_data, 1);
+    obj->item_number = -1;
+    obj->in_room = NOWHERE;
+    obj->short_description = ss_make("a ring");
+    obj->affected[0].location = APPLY_SPELL;
+    obj->affected[0].modifier = flag;
+    array_insert(&object_list, obj);
+    raw_equip(ch, obj, WEAR_FINGER_R);
+}
+
 static void affect(struct char_data *ch, int spell)
 {
     struct affected_type af;
@@ -369,7 +487,7 @@ static void affect(struct char_data *ch, int spell)
 
 static void be(void)
 {
-    static struct descriptor_data line;
+    static struct descriptor_data lines[MOST];
     static struct track_path path;
     int n = number();
     struct char_data *ch = who[n];
@@ -399,11 +517,12 @@ static void be(void)
         ch->player.name = ss_make(name);
     }
     else if (!strcmp(what, "hunting")) ch->hunt_info = value ? &path : 0;
-    else if (!strcmp(what, "connected")) ch->desc = value ? &line : 0;
+    else if (!strcmp(what, "connected")) ch->desc = value ? &lines[n] : 0;
     else if (!strcmp(what, "effect"))
         affect(ch, value == 0 ? SPELL_WEB : value == 1 ? SKILL_SPELL_SHIELD
                : value == 2 ? SPELL_CAMOUFLAGE : SKILL_CHAMELEON);
     else if (!strcmp(what, "carries")) carry(ch, value);             /* ITEM_* */
+    else if (!strcmp(what, "ring")) wear(ch, value);                 /* AFF_* */
     else if (!strcmp(what, "special")) fate[n].special = value;
     else if (!strcmp(what, "trap")) fate[n].trap = value;
     else if (!strcmp(what, "saves")) fate[n].saves = value;
@@ -425,10 +544,13 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "follow")) {
         struct char_data *ch = who[number()];
         add_follower(ch, who[number()], 1);
+        nobody_reads_it();
     } else if (!strcmp(kind, "mount")) {
         struct char_data *ch = who[number()];
         MOUNTED(ch) = who[number()];
         RIDDEN(MOUNTED(ch)) = ch;
+    } else if (!strcmp(kind, "swept")) {
+        zone_table[number()].swapped = 1;
     } else if (!strcmp(kind, "then")) {
         effect[effects].after = number();
         effect[effects].gone = !strcmp(strtok(0, " \n"), "gone");
@@ -438,6 +560,7 @@ static bool obey(char *kind)
     } else if (!strcmp(kind, "move")) {
         mover = who[number()];
         int command = number();
+        for (int i = 0; i < characters; i++) began[i] = who[i] ? who[i]->in_room : NOWHERE;
         events = 0;
         printf("{\"events\":[");
         do_move(mover, "", command);
@@ -463,12 +586,14 @@ int main(void)
     list_init(&descriptor_list, 0);
     array_init(&character_list, 1, 1);
     array_init(&object_list, 1, 1);
-    CREATE(mob_index, struct index_data, 100);
+    CREATE(mob_index, struct index_data, MOST + 2);
+    mob_index++; /* for whoever is of no kind */
     CREATE(obj_index, struct index_data, 2);
-    top_of_mobt = 99;
+    top_of_mobt = MOST;
     top_of_objt = 1;
     CREATE(zone_table, struct zone_data, 4);
     top_of_zone_table = 3;
+    stat_file = fopen("/dev/null", "w");
     for (int i = 0; i < 4; i++) zone_table[i].name = strdup("A zone");
 
     while (getline(&request, &size, stdin) > 0) {
