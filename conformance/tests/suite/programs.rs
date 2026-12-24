@@ -47,6 +47,16 @@ fn guard(text: &str) -> Vec<Request> {
     ]
 }
 
+/// The same with one in the older language.
+fn old_guard(code: &str) -> Vec<Request> {
+    vec![
+        Request::Old(GUARD, "speech_prog", "hi".into(), code.into()),
+        Request::Mob(GUARD, ROOM),
+        anna(),
+        Request::Fire(Fire::Said("speech", 2, "hi".into())),
+    ]
+}
+
 /// What a program has in the log, without who it was, and the commands that it gave.
 fn said(lines: &[String]) -> Vec<String> {
     let mut said = Vec::new();
@@ -363,4 +373,178 @@ fn a_program_ends() {
     let said = play(grows);
     assert_eq!(said[0], "1023");
     assert_eq!(said[1].len(), "> ".len() + 1023);
+}
+
+/// Patch 0146.
+#[test]
+fn programs_stay_inside_their_buffers() {
+    let speech = |lines: &str| {
+        guard(&format!(
+            ">speech_prog(any, me=$t, who=$n) {{\n{lines}\n}}\n"
+        ))
+    };
+    let long = "0123456789".repeat(32);
+    let mut many = speech("Log(\"many\")");
+    many[0] = Request::Program(
+        Owner::Mob,
+        GUARD,
+        ">speech_prog(40, me=$t) {\n Log(\"many\")\n}\n".into(),
+    );
+    let never = vec![
+        Request::Program(
+            Owner::Object,
+            3010,
+            ">rand_prog(100, 0, me=$o) {\n Log(\"tick\")\n}\n".into(),
+        ),
+        anna(),
+        Request::Item(3010, Place::Held(1)),
+        Request::Fire(Fire::All("orandom")),
+    ];
+    let counts = vec![
+        Request::Program(
+            Owner::Object,
+            3010,
+            ">command_prog(all, 0, me=$o) {\n SetVar(me, \"count\", 1)\n \
+             SetVar(me, \"count\", 2)\n Log(Str(GetVar(me, \"count\")))\n return 1\n}\n"
+                .into(),
+        ),
+        anna(),
+        Request::Item(3010, Place::Held(1)),
+        Request::Fire(Fire::Typed("ocommand", 1, "look".into(), "x".into())),
+    ];
+    let mut hated = speech("StopFighting(who)\nLog(\"peace\")");
+    hated.insert(3, Request::Set(1, "hates", "1".into()));
+    let coins = vec![
+        Request::Old(
+            GUARD,
+            "bribe_prog",
+            "1".into(),
+            "if number($o) == -1\nsay coins\nendif\nsay thanks\n".into(),
+        ),
+        Request::Mob(GUARD, ROOM),
+        anna(),
+        Request::Fire(Fire::Three("bribe", 1, 2, 50)),
+    ];
+    // The head has two arguments, and is looked at up to its 32nd.
+    let operator = "=".repeat(83);
+    let unknown = format!("MathAssign called with {operator}, and x had NULL data");
+    let word =
+        |place| format!("Mob {GUARD} - Wrong argument type in speech_prog: -1 (arg {place})");
+    let words: Vec<String> = (3..=32).map(word).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    check(&[
+        (
+            "the parts of a text",
+            speech(
+                "Log(Left(\"abc\", 20000))\nLog(Right(\"abc\", 2))\nLog(Right(\"abc\", -1))\n\
+                 Log(Right(\"abc\", 9000000000000000000))",
+            ),
+            &[
+                "abc",
+                "bc",
+                "'Right' length argument was negative! (speech_prog)",
+                "<illegal arg>",
+                "abc",
+            ],
+        ),
+        (
+            "too many arguments",
+            guard(
+                ">speech_prog(any, me=$t) {\n f(1,2,3,4,5,6,7,8,9,10,11,12)\n}\n>f(a) {\n \
+                 Log(Str(a))\n}\n",
+            ),
+            &[
+                "Too many arguments for f (speech_prog)",
+                "Too many arguments for f (speech_prog)",
+                "1",
+            ],
+        ),
+        ("a long text", speech(&format!("Log(\"{long}\")")), &[&long]),
+        (
+            "a room",
+            speech(
+                "%r = GetInRoom(who)\nSetName(r, \"A very long name for a room that was never \
+                 meant to have one so long as this one is\")\nLog(GetName(r))\n\
+                 SetFlags(r, \"Door\", 3005, 5)",
+            ),
+            &[
+                "A very long name for a room that was never meant to have one so long as this one is",
+            ],
+        ),
+        (
+            "nobody",
+            speech(
+                "SendCharToRoom(GetChar(\"nosuch\"), 3005)\n%z = GetCharInRoom(\"anna\", 29999)\n\
+                 Log(\"done\")",
+            ),
+            &["done"],
+        ),
+        ("a variable of an item", counts, &["2"]),
+        ("an item without a turn", never, &["tick"]),
+        ("words that are not there", many, &words),
+        (
+            "a comment on the last line",
+            guard(">speech_prog(any, me=$t) {\n Log(\"x\") }\n // the end"),
+            &["x"],
+        ),
+        (
+            "an end in a comment",
+            guard(">speech_prog(any, me=$t) {\n Log(\"x\")\n // } the end"),
+            &["Mis-matched {}'s", "speech_prog <-- has an error"],
+        ),
+        ("somebody whose race is hated", hated, &["peace"]),
+        (
+            "what somebody looks like",
+            speech(
+                "Log(GetDesc(who))\nLog(GetLong(who))\nLog(Left(GetDesc(me), 17))\nLog(GetLong(me))",
+            ),
+            &[
+                "",
+                "is here",
+                "The morgue keeper",
+                "The morgue keeper stands here, pickling new corpses.\n\r",
+            ],
+        ),
+        (
+            "a long operator",
+            speech(&format!("%x {operator} 5\nLog(\"end\")")),
+            &[&unknown, "end"],
+        ),
+        (
+            "a $ at the end",
+            old_guard("say $\nsay you\nsay $$\n"),
+            &[
+                "MPERR: Mob: 3009 bad $var",
+                "> say ",
+                "> say you",
+                "> say $",
+            ],
+        ),
+        (
+            "following nobody",
+            old_guard("if isfollowing($t,$i) == 1\nsay a\nendif\nsay b\n"),
+            &[],
+        ),
+        (
+            "a letter too few",
+            old_guard("if isfollowing($n)\nsay a\nendif\nsay b\n"),
+            &["Illegal letter in isfollowing", "> say b"],
+        ),
+        (
+            "an if without its end",
+            old_guard("if ispc($i)\nif ispc($n)\nsay a\nendif\n"),
+            &["MPERR: Mob: 3009 missing an else or endif"],
+        ),
+        (
+            "two ifs without an end",
+            old_guard("if ispc($i)\nif ispc($n)\nsay a\n"),
+            &["MPERR: Mob: 3009 missing an else or endif"],
+        ),
+        (
+            "a name later in the alphabet",
+            old_guard("if name($n) != bert\nsay not bert\nendif\nsay end\n"),
+            &["> say not bert", "> say end"],
+        ),
+        ("coins", coins, &["> say coins", "> say thanks"]),
+    ]);
 }
