@@ -120,7 +120,7 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     l.number("hero", p.learned.hero);
     l.number("alignment", traits.alignment);
     l.number("practices", p.learned.practices);
-    l.number("flags", p.settings.flags as i64);
+    l.number("flags", p.settings.flags.0 as i64);
     l.number("invisible", p.rank.invisible);
     l.number("trust", p.rank.trust);
     let changes = effects.changes(&worn);

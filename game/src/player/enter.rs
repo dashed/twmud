@@ -16,7 +16,7 @@ use crate::session::{Arrival, Name, Password};
 use crate::skills::{self, dodging};
 use crate::slot::Slot;
 use crate::world::code::{Code, Coded, ItemKind};
-use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
+use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
@@ -70,8 +70,6 @@ pub enum Adjustment {
     Shoots,
 }
 
-/// `PLR_NOHASSLE`, `PLR_STEALTH` and `PLR_MASK` in structs.h.
-const GOD_FLAGS: u32 = 1 << 5 | 1 << 6 | 1 << 13;
 const MOST_TRUST: i8 = 10;
 const GOLD_OF_A_GOD: i32 = 100_000;
 /// `CLASS_MONK` and `CLASS_BARD`, who can have what is not for their classes.
@@ -138,8 +136,12 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
         player.learned.death = None;
         adjusted.push(Adjustment::Death);
     }
-    if !player.is_god() && c.flags & GOD_FLAGS != 0 {
-        player.settings.flags &= !u64::from(GOD_FLAGS);
+    let of_a_god = PlayerFlags::NOHASSLE
+        .with(PlayerFlags::STEALTH)
+        .with(PlayerFlags::MASK);
+    let without = player.settings.flags.without(of_a_god);
+    if !player.is_god() && player.settings.flags != without {
+        player.settings.flags = without;
         adjusted.push(Adjustment::GodFlags);
     }
     if player.learned.hit_point_rule == 0 {
@@ -236,7 +238,7 @@ fn player(save: &Save) -> Player {
             sides: c.points.hand_sides,
         },
         settings: Settings {
-            flags: c.flags.into(),
+            flags: PlayerFlags(c.flags.into()),
             prompt: c.prompt.clone(),
             channels: c.channels,
             wimpy: c.wimpy,

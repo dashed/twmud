@@ -226,7 +226,7 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
         },
         alignment: to_save.alignment,
         practices: learned.practices,
-        flags: player.settings.flags as u32,
+        flags: player.settings.flags.0 as u32,
         invisible: rank.invisible,
         trust: rank.trust,
         skills: learned.skills.clone(),

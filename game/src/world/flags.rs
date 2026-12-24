@@ -90,6 +90,40 @@ flags! {
         HUNTER = 24,
     }
 
+    /// What players have chosen, or a god for them: `PLR_*`.
+    PlayerFlags(u64) {
+        BRIEF = 0,
+        CONTINUOUS = 1,
+        COMPACT = 2,
+        PKILLER = 3,
+        LOSER = 4,
+        NOHASSLE = 5,
+        STEALTH = 6,
+        WIMPY = 7,
+        THIEF = 8,
+        ECHO = 9,
+        DISPLAY = 10,
+        AGGR = 11,
+        COLOR = 12,
+        MASK = 13,
+        NOSHOUT = 14,
+        BUILDER = 15,
+        NOTELL = 16,
+        AUTOEXIT = 17,
+        AFK = 18,
+        LOGALL = 19,
+        SITE_OK = 20,
+        AUTOLOOT = 21,
+        AUTOSPLIT = 22,
+        AUTOGOLD = 23,
+        NOWIZ = 24,
+        DENY = 25,
+        SHOW_DAM = 26,
+        BRUJAH = 27,
+        SUMMON = 28,
+        AUTOASST = 29,
+    }
+
     /// What is special about an item: `extra_flags`.
     ItemFlags(u64) {
         GLOW = 0,

@@ -9,6 +9,7 @@ use crate::class::Class;
 use crate::effects::numbers::Numbers;
 use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth};
 use crate::save::{Aliases, LongText, Private, ShortText, Skills};
+use crate::world::flags::PlayerFlags;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Player {
@@ -92,8 +93,7 @@ impl Hands {
 /// What players choose for themselves.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
-    /// `PLR_*` in structs.h.
-    pub flags: u64,
+    pub flags: PlayerFlags,
     pub prompt: ShortText,
     /// Those that they do not listen to.
     pub channels: i32,
