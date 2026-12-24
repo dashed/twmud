@@ -11,12 +11,14 @@
 //! | [`Traits`] | here | a zone and its hatreds, for the flags |
 //! | [`Conditions`] | `conditions` | the hours, food and drink |
 //! | [`Causes`] | `causes` | effects and flags that come and go |
+//! | Whom they obey, and their [`Group`] | [`company`] | charms, and leaders who take others in |
 //! | [`Feelings`] | `feelings` | whatever makes somebody hate or fear others |
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Money`] | `money` | whoever pays |
 //! | [`Monster`] | here | its name, with [`World::name_monster`] |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
+//! | Who told them something | here | whoever tells them something |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
 //!
 //! What the compiler does not stop: a file in this folder could put a whole part in the place of
@@ -35,6 +37,7 @@ use crate::class::{ClassSet, Classes};
 use crate::effects::change::Flags;
 
 mod causes;
+pub mod company;
 mod conditions;
 mod energy;
 mod feelings;
@@ -45,6 +48,7 @@ pub mod player;
 mod reward;
 
 pub use causes::{Causes, EffectsMut, OwnFlags};
+pub use company::{CannotTakeIn, Charm, Group};
 pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feelings};
@@ -97,6 +101,7 @@ pub struct Character {
     energy: Energy,
     life: Life,
     money: Money,
+    heard_from: Option<Text>,
 }
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
@@ -188,6 +193,7 @@ impl Character {
             energy,
             life,
             money,
+            heard_from: None,
         }
     }
 
@@ -281,6 +287,11 @@ impl Character {
     pub fn money(&self) -> &Money {
         &self.money
     }
+
+    /// The name of the player who told them something last since they came, for `reply`.
+    pub fn heard_from(&self) -> Option<&Text> {
+        self.heard_from.as_ref()
+    }
 }
 
 impl World {
@@ -314,6 +325,13 @@ impl World {
         }
     }
 
+    /// Somebody with this name has told them something, or nobody has whom they could answer.
+    pub fn hears_from(&mut self, id: CharacterId, name: Option<Text>) {
+        if let Some(who) = self.characters.get_mut(id) {
+            who.heard_from = name;
+        }
+    }
+
     /// A monster behaves in these ways as well from now on. False if they are gone.
     pub fn takes_on(&mut self, id: CharacterId, ways: MonsterFlags) -> bool {
         let who = self.characters.get_mut(id);
@@ -342,6 +360,7 @@ impl From<Character> for Newcomer {
             energy,
             life,
             money,
+            heard_from: _,
         } = character;
         Newcomer {
             about,

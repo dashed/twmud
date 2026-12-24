@@ -8,7 +8,8 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::OnceLock;
 
-use game::effects::change::Flags;
+use game::effects::change::{Change, Flags};
+use game::effects::lasting::{self, Lasts};
 use game::random::Random;
 use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, RoomFlags};
@@ -434,11 +435,37 @@ impl Random for Lowest {
     }
 }
 
+/// Of an effect that [`bind`] gives somebody. No other one has it.
+pub(crate) const NO_SKILL: i16 = -1;
+
 /// They have just these flags, whatever gives them others.
 pub(crate) fn set_flags(world: &mut World, who: CharacterId, flags: AffectFlags) {
     let mut effects = world.effects_mut(who).expect("somebody");
+    effects.end_all_of(NO_SKILL);
     effects.clear(Flags::affected(AffectFlags(u64::MAX)));
     effects.set(Flags::affected(flags));
+    bind(world, who, flags);
+}
+
+/// They are charmed or in a group if these flags say so, whomever they follow. Nobody can set that
+/// by hand, so an effect of [no skill](NO_SKILL) does it.
+pub(crate) fn bind(world: &mut World, who: CharacterId, flags: AffectFlags) {
+    let mut effects = world.effects_mut(who).expect("somebody");
+    let bonds = [AffectFlags::CHARM, AffectFlags::GROUP].into_iter();
+    for bond in bonds.filter(|bond| flags.has(*bond)) {
+        effects.begin(lasting::Effect {
+            of: NO_SKILL,
+            left: 1,
+            change: Change {
+                on: 0,
+                by: 0,
+                flags: bond.0.cast_signed(),
+            },
+            lasts: Lasts::Hours,
+            bonus: 0,
+            caster: None,
+        });
+    }
 }
 
 /// The item has these effects from its first place on.

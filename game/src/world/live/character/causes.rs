@@ -178,6 +178,14 @@ impl World {
         }
     }
 
+    /// They are charmed, or in a group. For [`World::charm`] and [`World::take_in`] alone, which know
+    /// whether they follow whoever it is.
+    pub(super) fn binds(&mut self, character: CharacterId, flag: AffectFlags) {
+        if let Some(character) = self.characters.get_mut(character) {
+            character.causes.effects.set(Flags::affected(flag));
+        }
+    }
+
     /// They follow nobody any more, so nobody has charmed them.
     pub(in super::super) fn free(&mut self, character: CharacterId) {
         if let Some(character) = self.characters.get_mut(character) {
@@ -221,8 +229,13 @@ impl EffectsMut<'_> {
         self.causes.effects.slap();
     }
 
+    /// A skill, a spell or a program sets flags. It cannot charm them or put them into a group, which
+    /// takes somebody whom they follow: see [`World::charm`] and [`World::take_in`].
     pub fn set(&mut self, flags: Flags) {
-        self.causes.effects.set(flags);
+        let bonds = AffectFlags::CHARM.with(AffectFlags::GROUP);
+        self.causes
+            .effects
+            .set(flags.without(Flags::affected(bonds)));
     }
 
     pub fn clear(&mut self, flags: Flags) {

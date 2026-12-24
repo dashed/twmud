@@ -10,14 +10,13 @@
 use std::fmt;
 
 use super::limit::{is_item_wanted, is_monster_wanted};
-use crate::effects::change::Flags;
 use crate::newcomers;
 use crate::pulse::Heart;
 use crate::random::Random;
 use crate::slot::Slot;
 use crate::sounds::Sounding;
-use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
-use crate::world::live::{CharacterId, Entered, ItemId, Kind, Place, RoomId, World};
+use crate::world::flags::{DoorFlags, MonsterFlags};
+use crate::world::live::{CharacterId, Charm, Entered, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use crate::world::template::{Action, Command};
 
@@ -382,11 +381,7 @@ impl Reset {
         world: &mut World,
     ) -> Option<Event> {
         let follower = self.newest?;
-        world.follow(follower, leader).ok()?;
-        world.effects_mut(follower)?.set(Flags {
-            affected: AffectFlags::CHARM,
-            ..Flags::default()
-        });
+        world.charm(follower, leader, Charm::ForGood).ok()?;
         world.takes_on(follower, flags);
         Some(Event::Follows { follower, leader })
     }
