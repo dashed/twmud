@@ -17,12 +17,12 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use ephyra::{cover, gens};
+use ephyra::gens;
 use serde_json::{Value, json};
 
 use crate::game::{GOD, enter, god, shown};
 use crate::sweep::quiet_world;
-use crate::{not_in_the_model, reaches, spock_test};
+use crate::{cover, not_in_the_model, reaches, spock_test};
 use conformance::calendar::rust::{Mistake, Rust};
 use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, Note, State, at_hour};
 use conformance::compile::{Build, driver};

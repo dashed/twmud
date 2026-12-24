@@ -26,7 +26,7 @@ pub use item::{Effect, ItemTemplate, MOST_EFFECTS};
 pub use monster::{Dice, HitPoints, Immunity, MonsterTemplate, Sounds};
 pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger};
 pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Target};
-pub use room::{Exit, LAST_ROOM, River, Room, Teleport};
+pub use room::{Exit, LAST_ROOM, River, Room, RoomTraits, Teleport};
 pub use shop::{Hours, Messages, Shop};
 pub use table::{Numbered, Table};
 pub use zone::{Action, Command, Zone};

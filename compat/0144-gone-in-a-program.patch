@@ -62,8 +62,10 @@ Nobody who is in the game is gone. All come into it by has_come, the only one
 that adds to the list of characters, as has_left is the only one that takes out
 of it: a monster, a player from the menu, and one whom a god loads. A player who
 is in another shape, or whose link is lost, has never left. A resurrection
-changes the save of a player at the menu, in a copy of its own. The loop over
-followers of patch 0142 asks for the mark now, and not the whole list.
+changes the save of a player at the menu, in a copy of its own.
+
+The mark takes the place of still_here (patches 0107 and 0142) and is_in_game
+(0135), which looked for somebody in that whole list.
 
 A shot that a monster survives is remembered for its revenge (patch 0122), and
 the function that does that leaves out who is gone, too. No way leads there
@@ -281,6 +283,19 @@ index 8940f53..347233a 100755
  	    keyword = -2;
  	    if (CAN_SEE_OBJ(ch, obj_object))
  	    {
+diff --git a/src/act.other.c b/src/act.other.c
+index 78be02b..46bf798 100755
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1115,7 +1115,7 @@ void do_recite(struct char_data *ch, char *argument, int cmd)
+ 		    (*spell->spell_pointer)(item_level(scroll),
+ 					    ch, "", SPELL_TYPE_SCROLL, victim, obj);
+ 		    /* The others were for the same one. */
+-		    if (victim && !is_in_game(victim))
++		    if (victim && victim->gone)
+ 			break;
+ 		}
+ 	    }
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 index 55fca4c..bcdd8d9 100755
 --- a/src/act.wizard.c
@@ -445,7 +460,7 @@ index d6f84ae..2c43e7d 100755
  	   object->in_room == NOWHERE);
    
 diff --git a/src/fight.c b/src/fight.c
-index efc5157..119f96b 100755
+index 5e42de6..db0b4a5 100755
 --- a/src/fight.c
 +++ b/src/fight.c
 @@ -285,7 +285,7 @@ void set_fighting(struct char_data *ch, struct char_data *vict)
@@ -529,6 +544,15 @@ index efc5157..119f96b 100755
    rp = real_roomp(ch->in_room);
    if (rp && rp->room_flags&PEACEFUL) {
      sprintf(buf, "hit() called in PEACEFUL room [%ld]", ch->in_room);
+@@ -3975,7 +3996,7 @@ void WeaponSpell(struct char_data *c, struct char_data *v,
+ 	    for(j=0; j<MAX_OBJ_AFFECT && w ; j++) {
+ 	       /* An item can have several spells, and one of them can be the
+ 		* end of the victim. */
+-               if(!is_in_game(v)) break;
++               if(v->gone) break;
+ 
+ 	       if(w->affected[j].location == APPLY_WEAPON_SPELL) {
+ 		    struct spell_info* spell;
 diff --git a/src/handler.c b/src/handler.c
 index 5d1fa96..303c9d6 100755
 --- a/src/handler.c
@@ -767,7 +791,7 @@ index 4f68ae9..f485604 100755
    if((to_room == NOWHERE) ||
       (to_room == AUTO_RENT) ||
 diff --git a/src/magic.c b/src/magic.c
-index 7201feb..05e5ed6 100755
+index 05f1314..2d1ac1a 100755
 --- a/src/magic.c
 +++ b/src/magic.c
 @@ -433,8 +433,7 @@ void area_affect(int level, int dam, struct char_data *ch,
@@ -790,7 +814,34 @@ index 7201feb..05e5ed6 100755
           act("You here a song off in the distance",FALSE, vict, 0,0,TO_CHAR);
          
      }
-@@ -6381,8 +6379,7 @@ void spell_gust(ubyte level, struct char_data *ch, int type,
+@@ -4461,7 +4459,7 @@ void spell_shocking_grasp(ubyte level, struct char_data *ch, int type,
+        area_affect (level, (int)dam/3, ch, SPELL_SHOCKING_GRASP, IMM_ELEC,
+ 	   "Electrical current flows around you!",
+ 	   "You feel a slight tingling around you!");
+-       if (!is_in_game(victim))
++       if (victim->gone)
+          i=num;
+      }
+ 	}
+@@ -4503,7 +4501,7 @@ void spell_electrocute(ubyte level, struct char_data *ch, int type,
+        area_affect (level, (int)dam/3, ch, SPELL_ELECTROCUTE, IMM_ELEC,
+ 		 "Electrical current flows around you!",
+ 		 "You feel a slight tingling of energy!");
+-       if (!is_in_game(victim))
++       if (victim->gone)
+          i=num;
+      }
+        
+@@ -5292,7 +5290,7 @@ void spell_call_lightning(ubyte level, struct char_data *ch, int type,
+ 	    area_affect (level, dam, ch, SPELL_CALL_LIGHTNING, IMM_ELEC,
+ 			 "Electrical Energy surges through the water around you!",
+ 			 "You feel a slight tingling of electricity in the water around you!");
+-	    if (!is_in_game(victim))
++	    if (victim->gone)
+ 	      i=num;
+ 	  }
+ 	}
+@@ -6390,8 +6388,7 @@ void spell_gust(ubyte level, struct char_data *ch, int type,
  	         if(can_pkill(ch, vict))
                     wind_effect(level, vict);
  	    }
@@ -1723,7 +1774,7 @@ index 2219320..b7e8eab 100755
  
      for(k = real_roomp(ch->in_room)->contents; k ; k = real_roomp(ch->in_room)->contents)
 diff --git a/src/spell_parser.c b/src/spell_parser.c
-index 0c08c13..363ed5a 100755
+index 8ce615c..4123ea6 100755
 --- a/src/spell_parser.c
 +++ b/src/spell_parser.c
 @@ -311,6 +311,9 @@ void add_follower(struct char_data *ch, struct char_data *leader, int shadow)
@@ -1736,6 +1787,15 @@ index 0c08c13..363ed5a 100755
  	assert(!ch->master);
  
  	ch->master = leader;
+@@ -724,7 +727,7 @@ void do_cast(struct char_data *ch, char *argument, int cmd)
+ 				  argument, SPELL_TYPE_SPELL, tar_char,
+ 				  tar_obj);
+ 	   
+-	   if(tar_char && is_in_game(tar_char))
++	   if(tar_char && !tar_char->gone)
+              mprog_spell_trigger(tar_char, ch, spell->number);
+ 	}
+ 
 diff --git a/src/structs.h b/src/structs.h
 index b3273cf..db3a5a6 100755
 --- a/src/structs.h
@@ -1781,6 +1841,81 @@ index b3273cf..db3a5a6 100755
  
  //    OnlineCreation olc;                 /* online creation info */
  };
+diff --git a/src/utility.c b/src/utility.c
+index 07a9026..2b1a644 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1908,31 +1908,13 @@ int get_average_level(struct char_data* ch)
+   return c ? (l / c) : 0;
+ }
+ 
+-/* Whether somebody is still in the game.  Whoever dies of a spell is freed at
+-   once, so this has to be asked before they are used again.  It only looks for
+-   the pointer and does not follow it. */
+-int is_in_game(struct char_data *who)
+-{
+-    struct char_data *one;
+-    int found = FALSE;
+-
+-    EACH_CHARACTER(iter, one)
+-	if (one == who)
+-	    found = TRUE;
+-    END_AITER(iter);
+-    return(found);
+-}
+-
+ void do_area_attack(int level, struct char_data* ch,
+ 		    void (*proc)(ubyte level, struct char_data* ch, int type,
+ 				 struct char_data* victim,
+ 				 struct obj_data* obj), int type)
+ {
+     struct char_data* victim;
+-    struct char_data** there;
+     struct room_data* roomp;
+-    room_num room = ch->in_room;
+-    int i, count = 0;
+ 
+     if(!(roomp = real_roomp(ch->in_room)))
+     {
+@@ -1942,22 +1924,11 @@ void do_area_attack(int level, struct char_data* ch,
+ 	log_msg(buf);
+     }
+ 
+-    /* The spell can kill or drive away others than the one it is for, so it
+-       goes through those who are there now, and asks of each whether they
+-       still are. */
+-    for (victim = roomp->people ; victim ; victim = victim->next_in_room)
+-	count++;
+-    CREATE(there, struct char_data*, count + 1);
+-    for (i = 0, victim = roomp->people ; victim ; victim = victim->next_in_room)
+-	there[i++] = victim;
+-    for (i = 0 ; i < count ; i++)
+-    {
+-	victim = there[i];
+-	if (is_in_game(victim) && victim->in_room == room &&
+-	    !IS_IMMORTAL(victim) && !in_group(ch, victim))
++    /* The spell can kill or drive away others than the one it is for. */
++    People there(roomp);
++    while ((victim = there.Next()))
++	if (!IS_IMMORTAL(victim) && !in_group(ch, victim))
+ 	    (*proc)(level, ch, type, victim, 0);
+-    }
+-    free(there);
+ }
+ 
+ void do_area_spell(int level, struct char_data* ch,
+diff --git a/src/utility.h b/src/utility.h
+index 8b65b40..0fec41a 100755
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -58,7 +58,6 @@ int IsResist(struct char_data* ch, int bit);
+ int IsSusc(struct char_data* ch, int bit);
+ void DevelopHatred(struct char_data* ch, struct char_data* vict);
+ void GrowPlants(int nothing);
+-int is_in_game(struct char_data *who);
+ void do_area_attack(int level, struct char_data* ch,
+ 		    void (*proc)(ubyte level, struct char_data* ch, int type,
+ 				 struct char_data* victim,
 diff --git a/src/utils.h b/src/utils.h
 index 03ac3c0..5608f28 100755
 --- a/src/utils.h

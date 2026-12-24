@@ -18,7 +18,7 @@ use game::sight;
 use game::telling::{To, colored};
 use game::world::text::Text;
 
-use crate::{reaches, spock_test};
+use crate::{cover, reaches, spock_test};
 
 const STANDING: i64 = 8;
 const SLEEPING: i64 = 4;
@@ -184,9 +184,9 @@ fn colors_are_the_servers() {
     };
     reaches(&["cut off", "as it is", "shorter"], 3000, texts, |text| {
         let plain = colored(&text, false);
-        ephyra::cover(text.ends_with(b"$C"), "cut off");
-        ephyra::cover(plain == text, "as it is");
-        ephyra::cover(plain.len() < text.len(), "shorter");
+        cover(text.ends_with(b"$C"), "cut off");
+        cover(plain == text, "as it is");
+        cover(plain.len() < text.len(), "shorter");
         for sees in [false, true] {
             let theirs = server.colored(&text, sees);
             assert_eq!(Text::from(colored(&text, sees)), theirs);
@@ -435,7 +435,6 @@ fn everybody_reads_what_the_server_tells_them() {
 }
 
 fn covers(scene: &Scene, ours: &mut Ours, say: &Say, events: &[Event]) {
-    use ephyra::cover;
     let land = &scene.land;
     cover(events.is_empty(), "nobody reads it");
     cover(events.len() > 3, "many read it");
@@ -512,7 +511,7 @@ fn nobody_reads_too_much(scene: &Scene, ours: &Ours, act: &Act, events: &[Event]
         );
         let awake = reader.position > SLEEPING && reader.affected & AFF_PARALYSIS == 0;
         let feels = act.felt && matches!(act.to, To::Actor | To::Other);
-        ephyra::cover(!awake, "somebody feels it asleep");
+        cover(!awake, "somebody feels it asleep");
         assert!(
             awake || feels && matches!(event, Event::Read(..)),
             "{who} sleeps"

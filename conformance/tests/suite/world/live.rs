@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ephyra::{Source, cover};
+use ephyra::Source;
 use game::random::Random;
 use game::world::live::{
     Arena, CannotFollow, CannotMount, CannotPut, CannotRemove, CharacterId, Counting, Full, Gone,
@@ -13,7 +13,7 @@ use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template;
 
 use super::{Lib, files};
-use crate::{reaches, spock_test};
+use crate::{cover, reaches, spock_test};
 
 /// Always the lowest number.
 pub struct Lowest;

@@ -12,7 +12,7 @@ use ephyra::prelude::*;
 use ephyra::{BoxGen, Source, check_shrinker, gens};
 use tw::patch::{Files, apply};
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Line {

@@ -20,7 +20,7 @@ use game::find::{Wanted, first_letters, is_named};
 use game::sight;
 use game::world::text::Text;
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 const STANDING: i64 = 8;
 
@@ -85,8 +85,8 @@ fn a_name_means_whom_the_server_says() {
     };
     reaches(&["meant", "not meant"], 4000, names, |(name, names)| {
         let ours = is_named(&name, &names);
-        ephyra::cover(ours, "meant");
-        ephyra::cover(!ours, "not meant");
+        cover(ours, "meant");
+        cover(!ours, "not meant");
         assert_eq!(ours, server.is_named(&name, &names));
         assert_eq!(
             Text::from(first_letters(&names)),
@@ -139,9 +139,9 @@ fn numbers_and_amounts_are_read_as_the_server_does() {
     reaches(&outcomes, 4000, words, |word| {
         let ours = asked(&word);
         for what in ["one", "every", "all"] {
-            ephyra::cover(ours.0 == what, what);
+            cover(ours.0 == what, what);
         }
-        ephyra::cover(ours.0.parse::<u8>().is_ok(), "some");
+        cover(ours.0.parse::<u8>().is_ok(), "some");
         // Nobody can type what `scanf` begins and ends a word with. Rust has no name for all of it.
         let is_space = |byte: &u8| matches!(byte, b' ' | b'\t'..=b'\r');
         if !word.iter().any(is_space) {
@@ -149,7 +149,7 @@ fn numbers_and_amounts_are_read_as_the_server_does() {
         }
         let (number, name) = server.number(&word);
         let wanted = Wanted::read(&word);
-        ephyra::cover(number > 1, "a number");
+        cover(number > 1, "a number");
         assert_eq!(Text::from(wanted.name()), name);
         // How many there have to be is not to be seen but in a list of as many.
         assert_eq!(wanted.nth(), u32::try_from(number).unwrap_or(0));
@@ -309,16 +309,19 @@ fn some_searches(g: &mut Source) -> (Land, Vec<(Search, Vec<u8>)>) {
     (land, searches)
 }
 
-const OUTCOMES: [&str; 9] = [
+const OUTCOMES: [&str; 12] = [
     "somebody",
     "something",
     "nobody",
     "not the first one",
     "worn",
+    "carried",
+    "on the floor",
     "somebody unseen passed over",
     "somebody elsewhere",
     "by another name than that of the body",
     "a player",
+    "past a small word",
 ];
 
 #[test]
@@ -332,12 +335,17 @@ fn a_name_finds_whom_and_what_the_server_finds() {
             let (theirs, our) = (server.find(*search, word), found(&ours, *search, word));
             assert_eq!(our, theirs, "{search:?} {}", word.escape_ascii());
             seen.extend(outcomes(&ours, *search, word, our));
+            let mut words = word.split(|byte| *byte == b' ');
+            let small = words.any(|word| word.eq_ignore_ascii_case(b"the") || word == b"in");
+            if matches!(search, Search::Either(..)) && small && our != Answer::Nothing {
+                seen.insert("past a small word");
+            }
         }
         for who in 0..land.characters.len() {
             assert_eq!(number_of(&ours, who), server.number_of(who), "{who}");
         }
         for outcome in OUTCOMES {
-            ephyra::cover(seen.contains(outcome), outcome);
+            cover(seen.contains(outcome), outcome);
         }
     });
 }
@@ -346,8 +354,10 @@ fn a_name_finds_whom_and_what_the_server_finds() {
 fn outcomes(ours: &Ours, search: Search, word: &[u8], answer: Answer) -> Vec<&'static str> {
     let who = match answer {
         Answer::Nothing => return vec!["nobody"],
-        Answer::WornItem(_) => return vec!["worn"],
         Answer::Item(_) => return vec!["something"],
+        Answer::Worn(_) => return vec!["worn"],
+        Answer::Carried(_) => return vec!["carried"],
+        Answer::OnTheFloor(_) => return vec!["on the floor"],
         Answer::Person(who) => who,
     };
     let mut outcomes = vec!["somebody"];
@@ -402,13 +412,22 @@ fn no_word_finds_nothing() {
             position: STANDING,
             ..Character::default()
         }],
-        items: vec![thing("lamp"), thing("sword")],
+        items: vec![thing("lamp"), thing("sword"), thing("at")],
     };
     let mut server = Server::new(program());
     server.lay_out(&land);
     let ours = Ours::new(&land);
     let search = Search::Either(0, Bits::AtHand);
-    for (word, answer) in [("sword", Answer::Item(1)), ("", Answer::Nothing)] {
+    let answers = [
+        ("sword", Answer::Carried(1)),
+        ("", Answer::Nothing),
+        // Wherever they stand, and whoever is called so.
+        ("at", Answer::Nothing),
+        ("at the sword in", Answer::Carried(1)),
+        ("1.at", Answer::Carried(2)),
+        ("sword lamp", Answer::Carried(0)),
+    ];
+    for (word, answer) in answers {
         assert_eq!(server.find(search, word.as_bytes()), answer, "{word:?}");
         assert_eq!(found(&ours, search, word.as_bytes()), answer, "{word:?}");
     }

@@ -1,0 +1,79 @@
+Pass over "the", "in", "on" and "at" when looking for a name.
+
+generic_find() was to do that, and did the opposite: it stopped at the first
+of them and looked for something that is called so. A space at the end left
+it without any name. Now these four, which only fill, are passed over
+wherever they stand in the text, and the last of the other words is the name,
+as it is in a text that has none of the four.
+
+What changes, and only for a text with one of these words or a space at the
+end:
+  open, close, lock, unlock, pick, the spell knock
+      "open the chest" looked for a door called "chest", and opens the chest
+      now. Where a thing and a door have the same name, it means the thing,
+      as "open chest" always has. In room 3897 a shield lies over a trapdoor
+      "shield": "open the shield" meant the trapdoor and means the shield now,
+      and "open shield down" goes on meaning the trapdoor. That is why it is
+      the last word and not the first.
+  look at, look in, examine
+      "look at the chest" said that there is none, or, next to one of the two
+      monsters called "Jilian the receptionist", showed them. It shows the
+      chest now. The sights of a room, which are no things, are still found
+      by their own words alone.
+  noshout, stealth, nohassle
+      "noshout the bob" silenced such a receptionist, and silences Bob now.
+"put" and "fill" at a fountain leave these words out themselves.
+
+Whoever or whatever has one of the four as its only name is not found by that
+any more, but by "1.at". Nothing in the world files has. A player can be
+called At, In, On or The. "give" never knew them by that either, since
+one_argument() passes over the same words.
+
+diff --git a/src/find.c b/src/find.c
+--- a/src/find.c
++++ b/src/find.c
+@@ -372,34 +372,32 @@
+ 	"\n" };
+   
+     int i;
+-    char name[256] = "";	/* stays so if there is no word at all */
++    char word[256], name[256] = "";	/* stays so if there is no word at all */
+     bool found;
+   
+-    found = FALSE;
++    *tar_ch  = 0;
++    *tar_obj = 0;
+   
+-    /* Eliminate spaces and "ignore" words */
+-    while (*arg && !found)
++    /* Eliminate spaces and "ignore" words: the last of the others is the name */
++    while (*arg)
+     {
+ 	for(; *arg == ' '; arg++)
+ 	    ;
+     
+-	for(i=0; (i < (int) sizeof(name) - 1) &&
+-		(name[i] = *(arg+i)) && (name[i]!=' '); i++)
++	for(i=0; (i < (int) sizeof(word) - 1) &&
++		(word[i] = *(arg+i)) && (word[i]!=' '); i++)
+ 	    ;
+-	name[i] = 0;
++	word[i] = 0;
+ 	arg+=i;
+ 	while (*arg && *arg != ' ')	/* drop the rest of an over-long word */
+ 	    arg++;
+-	if (search_block(name, ignore, TRUE) > -1)
+-	    found = TRUE;
++	if (*word && search_block(word, ignore, TRUE) == -1)
++	    strcpy(name, word);
+     }
+   
+     if (!name[0])
+ 	return(0);
+   
+-    *tar_ch  = 0;
+-    *tar_obj = 0;
+-  
+     if (IS_SET(bitvector, FIND_CHAR_ROOM)) { /* Find person in room */
+ 	if ((*tar_ch = get_char_room_vis(ch, name))) {
+ 	    return(FIND_CHAR_ROOM);

@@ -7,7 +7,7 @@ use ephyra::prelude::*;
 use ephyra::{BoxGen, Source, check_shrinker, gens};
 use tw::telnet::{Parser, encode_input};
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 const IAC: u8 = 255;
 

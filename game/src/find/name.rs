@@ -175,24 +175,14 @@ pub fn first_letters(names: &[u8]) -> &[u8] {
     &names[..end.unwrap_or(names.len())]
 }
 
-/// The word that `generic_find` looks for in a text: the last one, or the first `the`, `in`, `on` or
-/// `at`. It was to pass over these, and stops at them. After a space at the end, there is none.
+/// The word that `generic_find` looks for in a text: the last one, but for `the`, `in`, `on` and `at`.
 pub(super) fn word_to_find(text: &[u8]) -> &[u8] {
-    const STOPS: [&[u8]; 4] = [b"the", b"in", b"on", b"at"];
+    const SMALL: [&[u8]; 4] = [b"the", b"in", b"on", b"at"];
     /// What is longer is cut.
     const LONGEST: usize = 255;
-    let mut word: &[u8] = b"";
-    let mut rest = text;
-    while !rest.is_empty() {
-        let begin = rest.iter().position(|byte| *byte != b' ');
-        rest = &rest[begin.unwrap_or(rest.len())..];
-        let end = rest.iter().position(|byte| *byte == b' ');
-        let end = end.unwrap_or(rest.len());
-        word = &rest[..end.min(LONGEST)];
-        rest = &rest[end..];
-        if STOPS.iter().any(|stop| word.eq_ignore_ascii_case(stop)) {
-            break;
-        }
-    }
-    word
+    let is_small = |word: &[u8]| SMALL.iter().any(|small| word.eq_ignore_ascii_case(small));
+    let words = text.split(|byte| *byte == b' ');
+    let mut words = words.map(|word| &word[..word.len().min(LONGEST)]);
+    let last = words.rfind(|word| !word.is_empty() && !is_small(word));
+    last.unwrap_or_default()
 }

@@ -11,12 +11,15 @@ use conformance::playable::{PASSWORD, character, item, named};
 use conformance::save::{Object, Save};
 use conformance::server::{Client, QUICK, Server, World};
 use ephyra::Source;
+use game::class::Class;
 
 pub const GOD: &str = "propgod";
 const MORTAL: &str = "propmortal";
 const HUMAN: i16 = 0;
 const ELF: i16 = 1;
 const DRAGON: i16 = 24;
+/// Where somebody holds what is no weapon.
+const HOLD: i16 = 17;
 
 /// Someone in a room that nobody leaves or enters.
 pub fn person(world: &World, name: &str, change: impl FnOnce(&mut Save)) {
@@ -402,6 +405,151 @@ fn what_is_of_no_kind_is_no_key() {
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
     world.shows_commands("game::what_is_of_no_kind_is_no_key");
+    world.delete();
+}
+
+/// A scroll, a wand or a staff.
+fn magic(name: &str, type_flag: u8, value: [i32; 4], position: i16) -> Object {
+    Object {
+        type_flag,
+        value,
+        name: name.into(),
+        short: format!("a {name}").into(),
+        ..item(1, position)
+    }
+}
+
+/// Whoever dies of a spell is gone at once, and the spell is over for them. Before compat/0135 the
+/// server went on with memory that it had given back: under water, where such a spell strikes
+/// everybody, with the next bolt; with the next spell of a scroll; and with a staff, whose power
+/// had killed the one who would have been next.
+#[test]
+fn a_spell_is_over_for_whom_it_has_killed() {
+    const BURNING_HANDS: i32 = 5;
+    const SHOCKING_GRASP: i32 = 37;
+    let world = quiet_world("struck");
+    edit(&world, "tinyworld.wld", QUIET_ROOM, |room| {
+        let (begins, under_water) = ("\n134 0 2\n", "\n134 0 9\n");
+        assert!(room.contains(begins), "{room}");
+        room.replace(begins, under_water)
+    });
+    person(&world, GOD, |save| {
+        save.trust = 9;
+        save.god_info = [1, -1];
+        save.class = 1;
+        save.level = [0; 16];
+        save.level[0] = 100;
+        save.max_level = save.level;
+        let [first, second, third] = [BURNING_HANDS; 3];
+        save.objects = vec![
+            magic("scroll", 2, [100, first, second, third], -1),
+            magic("staff", 4, [100, 9, 9, SHOCKING_GRASP], HOLD),
+        ];
+    });
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut problems = Vec::new();
+    for (beggars, command) in [
+        (1, "cast 'shocking grasp' beggar"),
+        (1, "cast 'electrocute' beggar"),
+        (1, "recite scroll beggar"),
+        (4, "use staff"),
+    ] {
+        for _ in 0..beggars {
+            shown(&mut god, "load mob 3065");
+        }
+        let said = shown(&mut god, command);
+        // One of them may have saved themselves from all of it, but that is luck.
+        if !said.contains("beggar is dead!") {
+            problems.push(format!("{command}: {said}"));
+        }
+        shown(&mut god, "purge");
+        problems.extend(
+            new_reports(&world)
+                .into_iter()
+                .map(|r| format!("{command}: {r}")),
+        );
+    }
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::a_spell_is_over_for_whom_it_has_killed");
+    world.delete();
+}
+
+/// A staff of creeping doom, and a wand with a number that is no spell, ended the server before
+/// compat/0136.
+#[test]
+fn a_staff_and_a_wand_can_have_any_spell() {
+    const CREEPING_DOOM: i32 = 127;
+    const NONE: i32 = 142;
+    let world = quiet_world("any_spell");
+    person(&world, GOD, |save| {
+        save.trust = 9;
+        save.god_info = [1, -1];
+        save.objects = vec![
+            magic("staff", 4, [100, 9, 9, CREEPING_DOOM], HOLD),
+            magic("wand", 3, [100, 9, 9, NONE], -1),
+        ];
+    });
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut problems = Vec::new();
+    for (command, answer) in [
+        ("use staff", "A huge swarm of voracious insects"),
+        ("remove staff", "You stop using"),
+        ("hold wand", "You grab onto a wand."),
+        ("use wand me", "The wand seems powerless."),
+    ] {
+        let said = shown(&mut god, command);
+        if !said.contains(answer) {
+            problems.push(format!("{command}: {said}"));
+        }
+    }
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::a_staff_and_a_wand_can_have_any_spell");
+    world.delete();
+}
+
+/// A druid brews potions of four times their own level. Before compat/0137 only the rest after 256
+/// counted. So one of level 65 brewed potions of level 4, and level 64 is level 0, with which some
+/// spells ended the server.
+#[test]
+fn a_druid_of_a_high_level_can_brew() {
+    const BREW: usize = 144;
+    const REAGENT_OF_INVISIBILITY: i16 = 8733;
+    let world = quiet_world("druid");
+    person(&world, MORTAL, |save| {
+        save.class = 1 << Class::Druid as i32;
+        save.level = [0; 16];
+        save.level[Class::Druid as usize] = 64;
+        save.max_level = save.level;
+        save.skills = vec![(0, 0); BREW + 1];
+        save.skills[BREW] = (101, 0);
+        save.points.max_mana = 500;
+        save.points.mana = 500;
+        save.objects = vec![Object {
+            vnum: REAGENT_OF_INVISIBILITY,
+            ..item(1, -1)
+        }];
+    });
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut druid = enter(&server, MORTAL);
+    let brewed = shown(&mut druid, "brew invisibility");
+    assert!(brewed.contains("You mix some reagents"), "{brewed}");
+    let drunk = shown(&mut druid, "quaff vial");
+    assert!(
+        drunk.contains("You blend in with the surrounding foliage"),
+        "{drunk}"
+    );
+    drop(server);
+    world.shows_commands("game::a_druid_of_a_high_level_can_brew");
     world.delete();
 }
 
@@ -848,4 +996,85 @@ fn whoever_looks_at_a_rider_reads_what_they_ride() {
     };
     let test = "game::whoever_looks_at_a_rider_reads_what_they_ride";
     three_in_a_room(test, change, scene);
+}
+
+/// "open the chest" looked for something that is called "the", and then for a door with the name
+/// "chest". The last of the other words is still the name, so that a direction behind it means a
+/// door.
+#[test]
+fn small_words_around_a_name_are_passed_over() {
+    let scene = |god: &mut Client, mortal: &mut Client, _: &mut Client| {
+        shown(god, "load obj 6826");
+        shown(god, "drop chest");
+        let typed = [
+            ("open the chest", "Ok."),
+            ("look in the chest", "chest ("),
+            ("close chest ", "Ok."),
+            ("look in  the  chest ", "It is closed."),
+            ("look at the chest", "You see nothing special.."),
+            ("open chest at", "Ok."),
+            ("look at propmortal in the", "Propmortal"),
+            ("look at the", "You do not see that here."),
+            ("open chest north", "I see no chest there."),
+        ];
+        let done = typed.map(|(line, wanted)| lacks(wanted, &shown(mortal, line)));
+        let mut problems: Vec<_> = done.into_iter().flatten().collect();
+        // A shield lies in this room, over a trapdoor that is called so, too.
+        shown(god, "goto 3897");
+        shown(god, "transfer propmortal");
+        let typed = [
+            ("open shield down", "It seems to be locked."),
+            ("open the shield down", "It seems to be locked."),
+            ("open shield", "That's not a container."),
+            ("open the shield", "That's not a container."),
+        ];
+        let done = typed.map(|(line, wanted)| lacks(wanted, &shown(mortal, line)));
+        problems.extend(done.into_iter().flatten());
+        // One of the receptionists in the town is called "the", too, and it hit them.
+        shown(god, "noshout the propmortal ");
+        problems.extend(lacks("ability to shout", &shown(mortal, "")));
+        problems
+    };
+    let test = "game::small_words_around_a_name_are_passed_over";
+    three_in_a_room(test, |_, _| {}, scene);
+}
+
+/// Of a bag on the floor "look in" said that it was carried. "put" went by the same answer, which it
+/// took for where the other thing is.
+#[test]
+fn a_bag_on_the_floor_is_not_carried() {
+    let scene = |god: &mut Client, mortal: &mut Client, _: &mut Client| {
+        shown(god, "load obj 3032");
+        shown(god, "drop bag");
+        for (item, word) in [(3032, "bag"), (3011, "danish"), (3011, "danish")] {
+            shown(god, &format!("load obj {item}"));
+            shown(god, &format!("give {word} propmortal"));
+        }
+        let typed = [
+            // What is carried comes first.
+            ("put danish 2.bag", "You put a danish pastry in a bag"),
+            ("look in 2.bag", "bag (here) :"),
+            ("look in 2.bag", "a danish pastry"),
+            ("examine 2.bag", "bag (here) :"),
+            ("inventory", "a danish pastry"),
+            ("put danish bag", "You put a danish pastry in a bag"),
+            ("look in bag", "bag (carried) :"),
+            ("look in bag", "a danish pastry"),
+            ("get danish 2.bag", "You get a danish pastry from a bag"),
+            ("inventory", "a danish pastry"),
+        ];
+        let done = typed.map(|(line, wanted)| lacks(wanted, &shown(mortal, line)));
+        let mut problems: Vec<_> = done.into_iter().flatten().collect();
+        shown(mortal, "put danish 2.bag");
+        // Both are in the bags now, and neither anywhere else.
+        for line in ["inventory", "look"] {
+            let seen = shown(mortal, line);
+            if seen.contains("danish") {
+                problems.push(format!("a pastry is in two places: {seen:?}"));
+            }
+        }
+        problems
+    };
+    let test = "game::a_bag_on_the_floor_is_not_carried";
+    three_in_a_room(test, |_, _| {}, scene);
 }

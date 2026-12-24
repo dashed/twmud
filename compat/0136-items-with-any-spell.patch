@@ -1,0 +1,32 @@
+Let an item have any spell.
+
+- A staff of creeping doom ended the server.  A staff is for nobody in
+  particular, and the spell asked whether nobody saves themselves.  Alkian's
+  Staff of Destruction (32045) is one.
+- A wand with a number that is no spell ended it, too.  It was written to
+  the log, and then used.  No wand of the shipped world is like that, but a
+  god can make one.
+
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1183,6 +1183,8 @@
+       sprintf(buf, "Illegal spell %d on %s\n",
+ 	      stick->obj_flags.value[3], OBJ_NAME(stick));
+       log_msg(buf);
++      send_to_char("The wand seems powerless.\n\r", ch);
++      return;
+     }
+ 
+     if(!spell_target(ch, spell->targets, argument,
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -5361,7 +5361,8 @@
+ 
+   dam=dice(level, 22);
+ 
+-  if (ImpSaveSpell(victim, SAVING_BREATH, 0))
++  /* From a staff it is for nobody. */
++  if (victim && ImpSaveSpell(victim, SAVING_BREATH, 0))
+     dam /=2;
+   area_affect (level, dam, ch, SPELL_CREEPING_DOOM, 0,
+     "A huge swarm of voracious insects descend upon the unwary!",

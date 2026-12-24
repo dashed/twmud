@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
-use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, Shop, Table};
-use super::template::{Numbered, Target, Zone};
+use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
+use super::template::{Numbered, Shop, Table, Target, Zone};
 use crate::random::Random;
 
 mod arena;
@@ -24,7 +24,7 @@ pub use character::{
     Newcomer, Traits,
 };
 pub use character::{life, money};
-pub use item::Item;
+pub use item::{Item, ItemTraits};
 pub use places::{CannotFollow, CannotMount, CannotPut, Gone, Left, Light, Place};
 
 pub type RoomId = Id<Room>;
@@ -199,8 +199,9 @@ impl World {
         self.rooms.get(id)
     }
 
-    pub fn room_mut(&mut self, id: RoomId) -> Option<&mut Room> {
-        self.rooms.get_mut(id)
+    /// All about the room that can change: see [`Known`](super::known::Known).
+    pub fn room_mut(&mut self, id: RoomId) -> Option<&mut RoomTraits> {
+        self.rooms.get_mut(id).map(Room::about_mut)
     }
 
     /// In the order of their numbers.
@@ -303,8 +304,9 @@ impl World {
         self.things.get(id)
     }
 
-    pub fn item_mut(&mut self, id: ItemId) -> Option<&mut Item> {
-        self.things.get_mut(id)
+    /// All about the item that can change: see [`Known`](super::known::Known).
+    pub fn item_mut(&mut self, id: ItemId) -> Option<&mut ItemTraits> {
+        self.things.get_mut(id).map(Item::about_mut)
     }
 
     /// From the newest to the oldest, as the server goes through them.

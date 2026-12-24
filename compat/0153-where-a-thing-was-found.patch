@@ -1,0 +1,80 @@
+Say where the thing is that generic_find() found.
+
+Asked for what is carried or on the floor, it said "carried" for both. So
+"look in", which "examine" calls too, said "(carried)" of a bag that lies on
+the floor.
+
+Who calls it, and what each does with the place that it names:
+  look in           says it: "(carried)", "(here)" or "(used)"
+  put, for the bag  went by it to take what is put in there from the player
+                    or from the room. But it is always the player who has
+                    that, so that only the wrong answer kept a bag on the
+                    floor working. It is taken from the player now.
+  put, for what goes in, and examine for its own search
+                    nothing
+  look at, open, close, lock, unlock, pick, fill, knock
+                    ask only whether there is anything
+  noshout, stealth, nohassle
+                    ask only whether there is anybody
+
+diff --git a/src/find.c b/src/find.c
+--- a/src/find.c
++++ b/src/find.c
+@@ -426,7 +426,7 @@
+     if (IS_SET(bitvector, FIND_OBJ_INV)) {
+ 	if (IS_SET(bitvector, FIND_OBJ_ROOM)) {
+ 	    if ((*tar_obj = get_obj_vis_accessible(ch, name))) {
+-		return(FIND_OBJ_INV);
++		return((*tar_obj)->carried_by == ch ? FIND_OBJ_INV : FIND_OBJ_ROOM);
+ 	    }
+ 	} else {
+ 	    if ((*tar_obj = get_obj_in_list_vis(ch, name, ch->carrying))) {
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -595,7 +595,6 @@
+   struct obj_data *obj_object;
+   struct obj_data *sub_object;
+   struct char_data *tmp_char;
+-  int bits;
+   char newarg[MAX_INPUT_LENGTH];
+   int num, p;
+ 
+@@ -622,8 +621,8 @@
+       } else {
+ 	while (num != 0) {
+ #if 1
+-	  bits = generic_find(arg1, FIND_OBJ_INV,
+-			      ch, &tmp_char, &obj_object);
++	  generic_find(arg1, FIND_OBJ_INV,
++		       ch, &tmp_char, &obj_object);
+ #else
+ 	  obj_object = get_obj_in_list_vis(ch, arg1, ch->carrying);
+ #endif
+@@ -636,8 +635,8 @@
+ 		    ("You can't let go of it, it must be CURSED!\n\r", ch);
+ 		return;
+ 	    }
+-	    bits = generic_find(arg2, FIND_OBJ_INV | FIND_OBJ_ROOM,
+-				ch, &tmp_char, &sub_object);
++	    generic_find(arg2, FIND_OBJ_INV | FIND_OBJ_ROOM,
++			 ch, &tmp_char, &sub_object);
+ 	    if (sub_object) {
+ 	      if (GET_ITEM_TYPE(sub_object) == ITEM_CONTAINER) {
+ 		if (!IS_SET(sub_object->obj_flags.value[1], CONT_CLOSED)) {
+@@ -649,13 +648,8 @@
+ 		       obj_object->obj_flags.cont_weight) <
+ 		      sub_object->obj_flags.value[0]) {
+ 		    act("You put $p in $P",TRUE, ch, obj_object, sub_object, TO_CHAR);
+-		    if (bits==FIND_OBJ_INV) {
+-		      obj_from_char(obj_object);
+-		      obj_to_obj(obj_object, sub_object);
+-		    } else {
+-		      obj_from_room(obj_object);
+-		      obj_to_obj(obj_object, sub_object);
+-		    }
++		    obj_from_char(obj_object);
++		    obj_to_obj(obj_object, sub_object);
+ 
+ 		    act("$n puts $p in $P",TRUE, ch, obj_object, sub_object, TO_ROOM);
+ 		    num--;

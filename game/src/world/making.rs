@@ -2,7 +2,9 @@
 //! only one that draws numbers for it.
 
 use super::code::ItemKind;
-use super::live::{About, Causes, Conditions, Energy, Item, Life, Money, Newcomer, Traits};
+use super::known::Known;
+use super::live::Traits;
+use super::live::{About, Causes, Conditions, Energy, Item, ItemTraits, Life, Money, Newcomer};
 use super::template::{HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
 use crate::effects::Effects;
 use crate::effects::change::Flags;
@@ -167,7 +169,7 @@ pub fn monster(template: &MonsterTemplate, rolled: Rolled, random: &mut impl Ran
 /// An item exactly as its file has it: `make_object` with `NORAND`, as for the items of a save.
 pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
     let beat = beat(random);
-    let mut item = Item {
+    let mut about = ItemTraits {
         beat,
         name: template.name.clone(),
         short_description: template.short_description.clone(),
@@ -184,12 +186,12 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
         durability: template.durability,
         encumbrance: template.encumbrance,
         extras: template.extras.iter().rev().cloned().collect(),
-        ..Item::new(template.number)
+        ..ItemTraits::default()
     };
-    for (slot, effect) in item.effects.iter_mut().zip(&template.effects) {
+    for (slot, effect) in about.effects.iter_mut().zip(&template.effects) {
         *slot = *effect;
     }
-    item
+    Known::by(template.number, about)
 }
 
 /// An item as a reset or a shop gets it.

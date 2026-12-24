@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use game::find::{self, Among, Asked, Found, People, Things, Wanted, unseen};
+use game::world::live;
 use game::world::text::Text;
 use serde_json::Value;
 
@@ -118,8 +119,10 @@ pub enum Answer {
     Nothing,
     Person(usize),
     Item(usize),
-    /// `generic_find` says that they wear it.
-    WornItem(usize),
+    /// `generic_find` says where it is, too: with the finder, or in their room.
+    Carried(usize),
+    OnTheFloor(usize),
+    Worn(usize),
 }
 
 /// The driver, with a land laid out.
@@ -170,14 +173,16 @@ impl Server {
 
     fn either(&mut self, by: usize, word: &str, bits: Bits) -> Answer {
         const FIND_OBJ_INV: i64 = 4;
+        const FIND_OBJ_ROOM: i64 = 8;
         const FIND_OBJ_EQUIP: i64 = 32;
         let answer = self.ask(&format!("generic_find {by} {word} {}", bits.number()));
         let (person, item) = (number(&answer[1]), number(&answer[2]));
         match (answer[0].as_i64().unwrap(), person, item) {
             (0, None, None) => Answer::Nothing,
             (1 | 2, Some(who), None) => Answer::Person(who),
-            (FIND_OBJ_INV, None, Some(item)) => Answer::Item(item),
-            (FIND_OBJ_EQUIP, None, Some(item)) => Answer::WornItem(item),
+            (FIND_OBJ_INV, None, Some(item)) => Answer::Carried(item),
+            (FIND_OBJ_ROOM, None, Some(item)) => Answer::OnTheFloor(item),
+            (FIND_OBJ_EQUIP, None, Some(item)) => Answer::Worn(item),
             _ => panic!("generic_find: {answer}"),
         }
     }
@@ -266,8 +271,21 @@ pub fn found(ours: &Ours, search: Search, word: &[u8]) -> Answer {
             let found = find::person_or_item(ours, by(who), word, bits.ours());
             found.map(|found| match found {
                 Found::Person(who) => Answer::Person(ours.number(who)),
-                Found::Worn(item) => Answer::WornItem(ours.item_number(item)),
-                Found::Item(item) => Answer::Item(ours.item_number(item)),
+                Found::Item(item) => {
+                    let is = ours.item_number(item);
+                    match ours.world.place(item) {
+                        Some(live::Place::Carried(whose)) if whose == by(who) => {
+                            Answer::Carried(is)
+                        }
+                        Some(live::Place::Worn(whose, _)) if whose == by(who) => Answer::Worn(is),
+                        Some(live::Place::Room(room))
+                            if ours.world.room_of(by(who)) == Some(room) =>
+                        {
+                            Answer::OnTheFloor(is)
+                        }
+                        place => panic!("found {place:?}"),
+                    }
+                }
             })
         }
         Search::PersonIn(room) => unseen::person_in(ours, ours.rooms[room], wanted)

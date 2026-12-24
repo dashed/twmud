@@ -118,18 +118,17 @@ pub struct Among {
     pub things: Option<Things>,
 }
 
-/// What [`person_or_item`] has found.
+/// What [`person_or_item`] has found. Where an item is, the world knows: `World::place`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Found {
     Person(CharacterId),
-    Worn(ItemId),
     Item(ItemId),
 }
 
 /// Somebody or something that a text means: `generic_find`.
 ///
-/// Of a text with more than one word, only one counts, and it may not be the one that was meant: the
-/// last one, or `the`, `in`, `on` or `at` if one of these is there. The C++ server has it so.
+/// Of a text with more than one word only the last counts, but for `the`, `in`, `on` and `at`. So `open
+/// gate north` finds nothing here, and the caller looks for a door, also where a gate lies about.
 pub fn person_or_item(
     view: &impl View,
     finder: CharacterId,
@@ -154,7 +153,7 @@ pub fn person_or_item(
     if among.worn
         && let Some(item) = Slot::ALL.iter().find_map(worn)
     {
-        return Some(Found::Worn(item));
+        return Some(Found::Item(item));
     }
     let things = |things| item(view, finder, wanted, things);
     among.things.and_then(things).map(Found::Item)

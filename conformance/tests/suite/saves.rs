@@ -6,7 +6,7 @@ use ephyra::{BoxGen, check_shrinker, gens};
 use tw::mend::{Cut, Through};
 use tw::saves::check as tw_check;
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 #[test]
 fn generator_and_shrinker_hold() {

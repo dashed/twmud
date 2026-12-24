@@ -14,14 +14,14 @@ use std::sync::Mutex;
 
 use conformance::compile::{self, Build};
 use conformance::{repo, scratch, world};
-use ephyra::{Source, cover};
+use ephyra::Source;
 use game::world::code::{Code, Coded, ItemKind, Sector, Sex};
 use game::world::flags::*;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Files, Loaded, Oddity, Problem, Reference};
 use rules::position::Position;
 
-use crate::reaches;
+use crate::{cover, reaches};
 use small::Lib;
 
 mod history;

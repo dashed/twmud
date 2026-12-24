@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use super::super::code::{Coded, Sector};
 use super::super::flags::{DoorFlags, RoomFlags, TeleportFlags};
+use super::super::known::Known;
 use super::super::number::{Direction, ItemNumber, PerDirection, RoomNumber, ZoneNumber};
 use super::super::text::Text;
 use super::reader::{Findings, LINE, Reader};
@@ -15,10 +16,12 @@ use super::{Extra, Files};
 pub const LAST_ROOM: RoomNumber = RoomNumber(49_999);
 
 /// A room as its file has it. There is only one of each, so it is not a template: it comes into
-/// the world as it is, and doors, gods and programs change it there.
+/// the world as it is, and doors, gods and programs change it there. Its number stays.
+pub type Room = Known<RoomNumber, RoomTraits>;
+
+/// All about a room that can change.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Room {
-    pub(in crate::world) number: RoomNumber,
+pub struct RoomTraits {
     /// The first zone that ends at or behind this room. The number of a zone that the file has
     /// for each room is not it, and the server throws it away.
     pub zone: ZoneNumber,
@@ -34,13 +37,6 @@ pub struct Room {
     pub exits: PerDirection<Option<Exit>>,
     /// The last in the file is the first here, as in the server.
     pub extras: Vec<Extra>,
-}
-
-impl Room {
-    /// Which room it is, for good.
-    pub fn number(&self) -> RoomNumber {
-        self.number
-    }
 }
 
 /// Where a room sends on who and what is there, and the numbers that say when.
@@ -171,8 +167,7 @@ fn room(file: &mut Reader, number: RoomNumber, zones: &[Zone]) -> Result<Room, L
         }
     }
     extras.reverse();
-    Ok(Room {
-        number,
+    let about = RoomTraits {
         zone: ZoneNumber(zone as u16),
         name,
         description,
@@ -183,7 +178,8 @@ fn room(file: &mut Reader, number: RoomNumber, zones: &[Zone]) -> Result<Room, L
         most_monsters,
         exits,
         extras,
-    })
+    };
+    Ok(Known::by(number, about))
 }
 
 fn exit(file: &mut Reader, direction: Direction) -> Result<Exit, LoadError> {

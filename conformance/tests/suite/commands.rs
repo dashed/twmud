@@ -24,7 +24,7 @@ use game::commands::{
 
 use crate::game::{GOD, enter, god, person, shown};
 use crate::sweep::{ARENA, quiet_world};
-use crate::{reaches, spock_test};
+use crate::{cover, reaches, spock_test};
 
 fn program() -> &'static Path {
     static PROGRAM: OnceLock<std::path::PathBuf> = OnceLock::new();

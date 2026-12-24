@@ -10,11 +10,11 @@ use conformance::compile::Build;
 use conformance::repo;
 use conformance::session::both::Both;
 use conformance::session::{Game, PASSWORD, state};
-use ephyra::{cover, gens};
+use ephyra::gens;
 use game::session::{At, Name};
 use serde_json::{Value, json};
 
-use crate::{not_in_the_model, reaches};
+use crate::{cover, not_in_the_model, reaches};
 
 const CHARACTER: &str = "zorbane";
 /// The connections of the chart. One that has ended can come again.
@@ -333,6 +333,30 @@ fn walk() -> Walk {
     Walk::new(Both::new(Game::start(Build::Normal)))
 }
 
+/// How a walk begins. What takes many steps comes up too rarely by itself: two walks in five begin
+/// with a body that is pulled into the void and walks out, and two more with a character who has
+/// rented a room, and so cannot start in a city.
+fn beginning(seed: u64) -> Vec<(&'static str, usize)> {
+    let mut steps = match seed % 5 {
+        0 | 1 => vec![("Arrives", 0), ("StartsAgain", 0)],
+        2 | 3 => vec![
+            ("Arrives", 0),
+            ("StartsAgain", 0),
+            ("Rents", 0),
+            ("LeavesMenu", 0),
+            ("Arrives", 1),
+            ("StartsInACity", 1),
+        ],
+        _ => Vec::new(),
+    };
+    if seed % 5 < 2 {
+        // One more than `Patience` in the chart.
+        steps.extend([("Hour", 0); 10]);
+        steps.extend([("Types", 0), ("WalksOut", 0)]);
+    }
+    steps
+}
+
 /// Whatever two players with one character do, and the hours, and a crash.
 #[test]
 fn bodies_conform() {
@@ -345,6 +369,9 @@ fn bodies_conform() {
         (gens::int(1u64..=1 << 40), steps),
         |(seed, steps)| {
             walk.start_again(seed);
+            for (action, conn) in beginning(seed) {
+                walk.act(action, conn);
+            }
             for (choice, hours) in steps.iter() {
                 let choices = walk.choices();
                 let (action, conn) = choices[usize::from(*choice) % choices.len()];

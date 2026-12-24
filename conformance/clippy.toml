@@ -1,0 +1,3 @@
+[[disallowed-methods]]
+path = "ephyra::cover"
+reason = "its share is one of the calls, not of the cases: use `crate::cover`, which `reaches` counts"

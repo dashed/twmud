@@ -1,0 +1,62 @@
+Keep the level of an item in its bounds.
+
+Druids brew potions of four times their own level, but a spell has one byte
+for the level.  A druid of level 64 brewed potions of level 0, and some
+spells end the server with that: camouflage, which is in the potion of
+invisibility, and about fifty others.  One of level 65 brewed potions of
+level 4.  The shipped potion of the eye (8022) has level 0 as well.
+
+An item casts at level 1 at least and at 255 at most.
+
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -931,6 +931,13 @@
+     }
+ }
+ 
++/* The level at which an item casts.  Druids brew potions of four times their
++   own level, and a spell has room for ABS_MAX_LVL. */
++static ubyte item_level(struct obj_data *item)
++{
++  return(MAX(1, MIN(item->obj_flags.value[0], ABS_MAX_LVL)));
++}
++
+ void do_quaff(struct char_data *ch, char *argument, int cmd)
+ {
+   char buf[MAX_INPUT_LENGTH];
+@@ -1009,7 +1016,7 @@
+       else if(!IS_SET(temp->obj_flags.extra_flags, ITEM_MAGIC) ||
+ 	   !check_nomagic(ch))
+       {
+-	(*spell->spell_pointer)((byte) temp->obj_flags.value[0],
++	(*spell->spell_pointer)(item_level(temp),
+ 				ch, "", SPELL_TYPE_POTION, ch, temp);
+       }
+     }
+@@ -1105,7 +1112,7 @@
+ 		    if(IS_SET(spell->targets, TAR_VIOLENT) &&
+ 		       check_peaceful(ch, "Impolite magic is banned here.\n\r"))
+ 			continue;
+-		    (*spell->spell_pointer)((byte) scroll->obj_flags.value[0],
++		    (*spell->spell_pointer)(item_level(scroll),
+ 					    ch, "", SPELL_TYPE_SCROLL, victim, obj);
+ 		    /* The others were for the same one. */
+ 		    if (victim && !is_in_game(victim))
+@@ -1168,7 +1175,7 @@
+     if(check_nomagic(ch))
+       return;
+ 
+-    (*spell->spell_pointer)((byte) stick->obj_flags.value[0],
++    (*spell->spell_pointer)(item_level(stick),
+ 			    ch, "", SPELL_TYPE_STAFF, 0, 0);
+ 
+     stick->obj_flags.value[2]--;
+@@ -1214,7 +1221,7 @@
+ 
+     stick->obj_flags.value[2]--;
+ 
+-    (*spell->spell_pointer)((byte) stick->obj_flags.value[0],
++    (*spell->spell_pointer)(item_level(stick),
+ 			     ch, "", SPELL_TYPE_WAND,
+ 			     tmp_char, tmp_object);
+ 

@@ -5,12 +5,12 @@
 //! for the tests of the saves.
 
 use conformance::effects::{Server, State};
-use ephyra::{cover, gens};
+use ephyra::gens;
 use game::effects::change::{Change, Flags, On};
 use game::effects::numbers::{Numbers, skill};
 
 use super::steps::program;
-use crate::reaches;
+use crate::{cover, reaches};
 
 /// `MAX_SKILLS` in spells.h.
 const SKILLS: usize = 490;

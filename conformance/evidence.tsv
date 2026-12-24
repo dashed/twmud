@@ -451,7 +451,12 @@ commands	live	suite	game::a_text_that_ends_in_a_dollar_ends_there	ok	any
 commands	live	suite	game::names_make_no_line_longer_than_there_is_room_for	ok	any
 commands	live	suite	game::a_name_may_have_as_many_words_as_a_line	ok	any
 commands	live	suite	game::whoever_looks_at_a_rider_reads_what_they_ride	ok	any
+commands	live	suite	game::small_words_around_a_name_are_passed_over	ok	any
+commands	live	suite	game::a_bag_on_the_floor_is_not_carried	ok	any
 commands	live	suite	game::what_is_of_no_kind_is_no_key	ok	any
+spells	live	suite	game::a_spell_is_over_for_whom_it_has_killed	ok	any
+spells	live	suite	game::a_staff_and_a_wand_can_have_any_spell	ok	any
+spells	live	suite	game::a_druid_of_a_high_level_can_brew	ok	any
 commands	live	suite	mail::mail_brings_what_was_sent	ok	any
 commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any
 commands	live	suite	mail::what_cannot_be_stored_stays_with_its_owner	ok	any
@@ -529,6 +534,9 @@ world	refused	doc-tests of game	world::live::character::Character - compile fail
 world	refused	doc-tests of game	world::live::character::Character - compile fail #2	ok	any
 world	refused	doc-tests of game	world::live::character::Character - compile fail #3	ok	any
 world	refused	doc-tests of rules	handles::Birth - compile fail #1	ok	any
+world	refused	doc-tests of game	world::known::Known - compile fail #1	ok	any
+world	refused	doc-tests of game	world::known::Known - compile fail #2	ok	any
+world	live	doc-tests of game	world::known::Known #1	ok	any
 world	live	doc-tests of game	world::live::arena::Id #1	ok	any
 world	trace	suite	world::live::the_arena_does_what_the_spec_says	ok	any
 world	live	suite	world::live::an_arena_is_as_good_as_a_list_of_all_that_came	ok	any
