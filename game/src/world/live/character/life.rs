@@ -63,7 +63,7 @@ use rules::position::Position;
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
-use super::super::{Counting, Item, ItemId, Place, Things};
+use super::super::{Item, ItemId, Place, Things};
 use super::{Character, CharacterId, World};
 use crate::class::Levels;
 
@@ -311,11 +311,11 @@ impl World {
         let who = death.who;
         self.character(who)?;
         let floor = self.room_of(who).map(Place::Room);
-        let corpse = floor.map(|floor| self.add_item(corpse, Counting::Changes, floor));
+        let corpse = floor.map(|floor| self.add_item(corpse, floor));
         let corpse = corpse.map(|corpse| corpse.expect("somebody was in that room"));
         let things = match corpse {
             Some(corpse) => Things::To(Place::Inside(corpse)),
-            None => Things::Go(Counting::Changes),
+            None => Things::Go,
         };
         if let Some(who) = self.characters.get_mut(who)
             && who.is_player()

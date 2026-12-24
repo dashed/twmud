@@ -114,7 +114,7 @@ diff --git a/src/skills.c b/src/skills.c
 diff --git a/src/structs.h b/src/structs.h
 --- a/src/structs.h
 +++ b/src/structs.h
-@@ -438,7 +438,7 @@
+@@ -439,7 +439,7 @@
  	affected[MAX_OBJ_AFFECT];	/* Which abilities in PC to change  */
  
      struct char_data *killer;		/* for use with corpses */
@@ -123,7 +123,7 @@ diff --git a/src/structs.h b/src/structs.h
      sstring_t* name;			/* Title of object :get etc.        */
      sstring_t* description ;		/* When in room                     */
      sstring_t* short_description;	/* when worn/carry/in cont.         */
-@@ -869,6 +869,7 @@
+@@ -870,6 +870,7 @@
  #define PC_CORPSE 2
  #define UNDEAD_CORPSE 3
  #define SAMPLE_CORPSE 4

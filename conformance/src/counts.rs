@@ -1,0 +1,529 @@
+//! The player of `spec/counts.spock`, their save, and how many items there are of a kind, in the C++
+//! server or in `game`.
+//!
+//! What there is and what counts is asked of the server after each step. What the save has is read with
+//! [`Save::decode`], and only whether the server wrote it since the last start is known here alone.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+
+use game::player::{self, away};
+use game::save::Writable;
+use game::world::live::{CharacterId, ItemId, Place, World};
+use game::world::making;
+use game::world::number::{ItemNumber, RoomNumber};
+use game::world::template;
+use serde_json::{Value, json};
+
+use crate::places::Lowest;
+use crate::playable::{item, plain_character};
+use crate::repo;
+use crate::save::Save;
+use crate::saved::Server;
+use crate::server;
+use crate::world::files;
+
+const NAME: &str = "propcounts";
+/// The only one there is on the Rust side.
+const ROOM: RoomNumber = RoomNumber(3001);
+const NOW: i32 = 1_900_000_000;
+
+/// The kinds of the model: their numbers in the world, and whether a save keeps them.
+const KINDS: [(&str, i32, bool); 3] = [
+    ("sword", 3021, true),
+    ("ring", 3020, true),
+    ("key", 80, false),
+];
+/// `LIMIT` in the model.
+const LIMIT: i32 = 1;
+
+fn number_of(kind: &str) -> (i32, bool) {
+    let found = KINDS.iter().find(|(name, _, _)| *name == kind);
+    let (_, number, kept) = found.unwrap_or_else(|| panic!("no such kind: {kind}"));
+    (*number, *kept)
+}
+
+/// How many there are of a kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Number {
+    /// As the server believes.
+    believed: i32,
+    others: i32,
+    live: i32,
+    /// Whether it counts what comes and goes.
+    counting: bool,
+}
+
+/// What each server can do.
+trait Side {
+    /// What it has fits together, as far as it can tell.
+    fn fits(&self) {}
+
+    fn number(&mut self, kind: i32) -> Number;
+    fn make(&mut self, kind: i32);
+    fn end(&mut self, kind: i32);
+    fn pick_up(&mut self, kind: i32);
+    fn put_down(&mut self, kind: i32);
+    fn save(&mut self);
+    fn quit(&mut self);
+    /// Whether they are in the world now.
+    fn enter(&mut self, pays: bool) -> bool;
+    fn destroy(&mut self);
+    fn delete(&mut self);
+    fn chpwd(&mut self);
+    fn gift(&mut self, kind: i32, kept: bool);
+    fn restart(&mut self);
+}
+
+// ---- The C++ server ----
+
+struct Cpp(Server);
+
+impl Cpp {
+    fn asks(&mut self, request: &str, answer: &str) {
+        let said = self.0.ask(request).unwrap();
+        assert_eq!(said[0], answer, "{request}");
+    }
+
+    fn does(&mut self, request: &str) {
+        self.asks(request, "done");
+    }
+}
+
+impl Side for Cpp {
+    fn number(&mut self, kind: i32) -> Number {
+        let answer = self.0.ask(&format!("counts {kind}")).unwrap();
+        let numbers = answer[0].strip_prefix("counts\t").unwrap();
+        let mut numbers = numbers.split(' ').map(|n| n.parse().unwrap());
+        let mut next = || numbers.next().unwrap();
+        Number {
+            believed: next(),
+            others: next(),
+            live: next(),
+            counting: next() != 0,
+        }
+    }
+
+    fn make(&mut self, kind: i32) {
+        self.does(&format!("make {kind}"));
+    }
+
+    fn end(&mut self, kind: i32) {
+        self.does(&format!("end {kind}"));
+    }
+
+    fn pick_up(&mut self, kind: i32) {
+        self.does(&format!("take {kind}"));
+    }
+
+    fn put_down(&mut self, kind: i32) {
+        self.does(&format!("drop {kind}"));
+    }
+
+    fn save(&mut self) {
+        self.asks(&format!("save {ROOM} {NOW}"), "saved");
+    }
+
+    fn quit(&mut self) {
+        self.asks(&format!("leave {ROOM} {NOW}"), "left");
+    }
+
+    fn enter(&mut self, pays: bool) -> bool {
+        let how = if pays { "rich" } else { "poor" };
+        let answer = self.0.ask(&format!("login {NAME} {how}")).unwrap();
+        answer[0] == "read"
+    }
+
+    fn destroy(&mut self) {
+        self.does("destroy");
+    }
+
+    fn delete(&mut self) {
+        self.does(&format!("delete {NAME}"));
+    }
+
+    fn chpwd(&mut self) {
+        self.does(&format!("chpwd {NAME} secret"));
+    }
+
+    fn gift(&mut self, kind: i32, _: bool) {
+        self.does(&format!("gift {NAME} {kind}"));
+    }
+
+    fn restart(&mut self) {
+        self.does("restart");
+    }
+}
+
+// ---- The Rust one ----
+
+struct Rust {
+    file: PathBuf,
+    /// As it is after a start.
+    fresh: World,
+    world: World,
+    who: Option<CharacterId>,
+    /// With a mistake that spock must notice: nobody says that a save is deleted.
+    forgets: bool,
+}
+
+impl Rust {
+    fn who(&self) -> CharacterId {
+        self.who.expect("somebody plays")
+    }
+
+    /// Where things lie about.
+    fn floor(&self) -> Place {
+        let room = self.world.find_room(ROOM);
+        Place::Room(room.expect("the only room"))
+    }
+
+    fn one(&self, kind: i32, place: Place) -> ItemId {
+        let mut there = self.world.items_in(place);
+        let found = there.find(|id| self.world.item(*id).unwrap().number() == ItemNumber(kind));
+        found.expect("whoever asks knows what is there")
+    }
+
+    fn read(&self) -> Option<Writable> {
+        let reading = game::save::read(&fs::read(&self.file).unwrap()).ok()?;
+        Some(reading.exact().expect("nothing to mend"))
+    }
+
+    fn write(&self, save: &Writable) {
+        fs::write(&self.file, save.to_bytes().unwrap()).unwrap();
+    }
+}
+
+impl Side for Rust {
+    fn fits(&self) {
+        assert_eq!(self.world.check(), Vec::<String>::new());
+    }
+
+    fn number(&mut self, kind: i32) -> Number {
+        let kind = ItemNumber(kind);
+        let of_it = |id: ItemId| self.world.item(id).unwrap().number() == kind;
+        let owned = |place| self.world.items_in(place);
+        let mut theirs = Vec::new();
+        if let Some(who) = self.who {
+            for item in owned(Place::Carried(who)) {
+                theirs.extend(self.world.with_all_inside(item));
+            }
+        }
+        let live = theirs.into_iter().filter(|id| of_it(*id)).count() as i32;
+        let there = self.world.items().filter(|(id, _)| of_it(*id)).count() as i32;
+        Number {
+            believed: self.world.item_count(kind).unwrap().all(),
+            others: there - live,
+            live,
+            counting: true, // there is nothing to turn it off
+        }
+    }
+
+    fn make(&mut self, kind: i32) {
+        let template = self.world.item_kinds().find(ItemNumber(kind)).unwrap();
+        let item = making::exact_item(template, &mut Lowest);
+        self.world.add_item(item, self.floor()).unwrap();
+    }
+
+    fn end(&mut self, kind: i32) {
+        let one = self.one(kind, self.floor());
+        self.world.remove_item(one).unwrap();
+    }
+
+    fn pick_up(&mut self, kind: i32) {
+        let (one, who) = (self.one(kind, self.floor()), self.who());
+        self.world.put(one, Place::Carried(who)).unwrap();
+    }
+
+    fn put_down(&mut self, kind: i32) {
+        let one = self.one(kind, Place::Carried(self.who()));
+        self.world.put(one, self.floor()).unwrap();
+    }
+
+    fn save(&mut self) {
+        let who = self.who();
+        let saved = player::save(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
+        self.write(&saved.save);
+    }
+
+    fn quit(&mut self) {
+        let who = self.who.take().unwrap();
+        let left = player::leave(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
+        self.write(&left.saved.save);
+    }
+
+    fn enter(&mut self, pays: bool) -> bool {
+        let Some(mut save) = self.read() else {
+            return false;
+        };
+        if !pays {
+            let _sold = save.take_items();
+        }
+        let name = NAME.as_bytes();
+        let entered = player::enter(&mut self.world, name, save, &mut Lowest);
+        self.who = Some(entered.unwrap().who);
+        true
+    }
+
+    fn destroy(&mut self) {
+        self.quit();
+        self.delete();
+    }
+
+    fn delete(&mut self) {
+        fs::remove_file(&self.file).unwrap();
+        if !self.forgets {
+            away::was_deleted(&mut self.world, NAME.as_bytes());
+        }
+    }
+
+    fn chpwd(&mut self) {
+        let save = self.read().unwrap();
+        self.write(&save);
+        away::was_written(&mut self.world, &save).unwrap();
+    }
+
+    fn gift(&mut self, kind: i32, kept: bool) {
+        self.end(kind);
+        if kept {
+            // Nothing in the game does this yet.
+            let mut save = Save::decode(&fs::read(&self.file).unwrap()).unwrap();
+            let mut gift = item(save.objects.len() as i16 + 1, -1);
+            gift.vnum = kind as i16;
+            save.objects.push(gift);
+            fs::write(&self.file, save.encode()).unwrap();
+        }
+        let save = self.read().unwrap();
+        away::was_written(&mut self.world, &save).unwrap();
+    }
+
+    fn restart(&mut self) {
+        self.world = self.fresh.clone();
+        self.who = None;
+    }
+}
+
+// ---- The steps ----
+
+pub struct Counts {
+    files: server::World,
+    side: Box<dyn Side>,
+    /// What the save had when it could be read.
+    saved: BTreeMap<&'static str, i32>,
+    plays: bool,
+    written: bool,
+    believed: BTreeMap<&'static str, Number>,
+}
+
+/// Which server counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Who {
+    Cpp,
+    Rust,
+    /// The Rust one, with a mistake: see [`Rust::forgets`].
+    Forgets,
+}
+
+impl Counts {
+    /// `start` begins the C++ server (`drive/save.c`) in a folder.
+    pub fn new(who: Who, start: impl FnOnce(&server::World) -> Server) -> Counts {
+        let folder = server::World::new("counts");
+        let side: Box<dyn Side> = if who == Who::Cpp {
+            let mut cpp = Cpp(start(&folder));
+            cpp.does("fresh");
+            Box::new(cpp)
+        } else {
+            let lib = template::load(&files(&repo().join("lib")));
+            let mut lib = lib.unwrap_or_else(|e| panic!("{e}")).definitions;
+            // Each look at the numbers goes through all that there is.
+            lib.rooms.retain(|number, _| *number == ROOM);
+            let fresh = World::new(lib);
+            Box::new(Rust {
+                file: folder.save_path(NAME),
+                world: fresh.clone(),
+                fresh,
+                who: None,
+                forgets: who == Who::Forgets,
+            })
+        };
+        let mut new = Counts {
+            files: folder,
+            side,
+            saved: BTreeMap::new(),
+            plays: false,
+            written: false,
+            believed: BTreeMap::new(),
+        };
+        new.reset();
+        new
+    }
+
+    fn file(&self) -> PathBuf {
+        self.files.save_path(NAME)
+    }
+
+    /// A new server, and somebody who has nothing and a save of before.
+    pub fn reset(&mut self) {
+        self.side.restart();
+        (self.plays, self.written) = (false, false);
+        self.create();
+        self.looks();
+    }
+
+    fn create(&mut self) {
+        fs::write(self.file(), plain_character(NAME).encode()).unwrap();
+    }
+
+    pub fn stop(self) {
+        drop(self.side);
+        self.files.delete();
+    }
+
+    fn reading(&self) -> Option<Save> {
+        Save::decode(&fs::read(self.file()).ok()?).ok()
+    }
+
+    fn looks(&mut self) {
+        self.side.fits();
+        for (name, kind, _) in KINDS {
+            self.believed.insert(name, self.side.number(kind));
+        }
+        if !self.file().exists() {
+            self.saved = KINDS.map(|(name, _, _)| (name, 0)).into();
+        } else if let Some(save) = self.reading() {
+            let of = |kind| {
+                save.objects
+                    .iter()
+                    .filter(move |o| i32::from(o.vnum) == kind)
+            };
+            self.saved = KINDS
+                .map(|(name, kind, _)| (name, of(kind).count() as i32))
+                .into();
+        }
+    }
+
+    /// `State` in the model.
+    pub fn state(&self) -> Value {
+        let known = self.file().exists();
+        let each = |value: fn(&Number) -> i32| {
+            let all = self.believed.iter().map(|(kind, n)| (*kind, value(n)));
+            all.collect::<BTreeMap<_, _>>()
+        };
+        json!({
+            "known": known,
+            "readable": !known || self.reading().is_some(),
+            "written": self.written,
+            "plays": self.plays,
+            "others": each(|n| n.others),
+            "live": each(|n| n.live),
+            "saved": self.saved,
+            "number": each(|n| n.believed),
+            "counting": self.believed.values().all(|n| n.counting),
+        })
+    }
+
+    /// What the server believes, and what there is, of each kind, if that is not the same.
+    pub fn mistakes(&self) -> Vec<String> {
+        let wrong = self.believed.iter().filter_map(|(kind, n)| {
+            let away = self.written && !self.plays;
+            let saved = if away { self.saved[kind] } else { 0 };
+            let there_are = n.others + n.live + saved;
+            let right = n.counting && n.believed == there_are;
+            let stopped = if n.counting {
+                ""
+            } else {
+                ", and counts no more"
+            };
+            (!right).then(|| {
+                format!(
+                    "{kind}: believes in {}, there are {there_are}{stopped}",
+                    n.believed
+                )
+            })
+        });
+        wrong.collect()
+    }
+
+    /// A step of the model. False, and nothing has happened, if it cannot be done.
+    pub fn step(&mut self, action: &str, args: &[&str]) -> bool {
+        let known = self.file().exists();
+        let readable = self.reading().is_some();
+        let away = !self.plays && known;
+        let has = args.first().map(|kind| self.believed[*kind]);
+        let (kind, kept) = args.first().map_or((0, false), |kind| number_of(kind));
+        let can = match action {
+            "zone" => has.unwrap().believed < LIMIT,
+            "end" => has.unwrap().others > 0,
+            "take" => self.plays && has.unwrap().others > 0,
+            "drop" => self.plays && has.unwrap().live > 0,
+            "gift" => away && readable && has.unwrap().others > 0,
+            "save" | "quit" | "destroy" => self.plays,
+            "enter" | "enter_poor" | "chpwd" | "damage" => away && readable,
+            "turned_away" => away && !readable,
+            "delete" => away,
+            "create" => !known,
+            "restart" => true,
+            _ => panic!("no such step: {action} {args:?}"),
+        };
+        if !can {
+            return false;
+        }
+        match action {
+            "zone" => self.side.make(kind),
+            "end" => self.side.end(kind),
+            "take" => self.side.pick_up(kind),
+            "drop" => self.side.put_down(kind),
+            "gift" => self.side.gift(kind, kept),
+            "save" => self.side.save(),
+            "quit" => self.side.quit(),
+            "destroy" => self.side.destroy(),
+            "enter" => assert!(self.side.enter(true)),
+            "enter_poor" => {
+                assert!(self.side.enter(false));
+                self.side.save();
+            }
+            "turned_away" => assert!(!self.side.enter(true)),
+            "chpwd" => self.side.chpwd(),
+            "damage" => self.damage(),
+            "delete" => self.side.delete(),
+            "create" => self.create(),
+            "restart" => self.side.restart(),
+            _ => unreachable!(),
+        }
+        self.plays = match action {
+            "enter" | "enter_poor" => true,
+            "quit" | "destroy" | "restart" => false,
+            _ => self.plays,
+        };
+        self.written = match action {
+            "save" | "quit" | "enter_poor" | "gift" | "chpwd" | "create" => true,
+            "destroy" | "delete" | "restart" => false,
+            _ => self.written,
+        };
+        self.looks();
+        true
+    }
+
+    /// The file ends in the middle of an item: it says that there is one more than it has. All of the
+    /// others can be read, and so can the character and the aliases.
+    fn damage(&mut self) {
+        let save = self.reading().unwrap();
+        let mut bytes = save.encode();
+        // Where the parts begin is in the header: see `Save::encode`.
+        let at = |bytes: &[u8], n| i32::from_le_bytes(bytes[n..n + 4].try_into().unwrap());
+        let items = at(&bytes, 12) as usize;
+        let more = save.objects.len() as i16 + 1;
+        bytes[items..items + 2].copy_from_slice(&more.to_le_bytes());
+        // The aliases go before the items, so that these end with the file.
+        let aliases = at(&bytes, 16) as usize;
+        let end = bytes.split_off(aliases);
+        let items = bytes.split_off(items);
+        let (aliases, items_at) = (bytes.len(), bytes.len() + end.len());
+        bytes.extend(end);
+        bytes.extend(items);
+        bytes[12..16].copy_from_slice(&(items_at as i32).to_le_bytes());
+        bytes[16..20].copy_from_slice(&(aliases as i32).to_le_bytes());
+        fs::write(self.file(), bytes).unwrap();
+    }
+}

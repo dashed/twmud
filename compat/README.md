@@ -25,6 +25,11 @@ committed; with the patches applied some of them move by a few lines.
   compiler does not check their formats; the lines above were found by
   compiling with `__attribute__((format(printf, ...)))` added to them.
   `mlog`, that of programs, is declared so since patch 0146.
+- **After a start, what is in saves does not count.** The server only counts
+  the items of its zones then, and those of a player from their next login on.
+  So a zone can bring a limited item that somebody who is away has too. The
+  option `-p` reads every save at the start to count them, and `tw` does not
+  use it: the zones would lack what somebody has who may never come back.
 - **`stat` on a missile weapon loses its header.** For `ITEM_FIREWEAPON`,
   `act.wizard.c:2567` writes with `sprintf(buf, ...)` where every other item
   type appends, so a god's `stat` of a bow shows only its four values, without

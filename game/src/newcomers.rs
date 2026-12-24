@@ -7,7 +7,7 @@
 use crate::pulse::Heart;
 use crate::random::Random;
 use crate::sounds::{self, Sounding, Source};
-use crate::world::live::{CannotPut, CharacterId, Counting, Item, ItemId, Missing, Place, World};
+use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
 
@@ -43,7 +43,7 @@ pub fn item<T: From<Sounding>>(
     random: &mut impl Random,
 ) -> Result<ItemId, CannotMake> {
     let rolled = roll(number, world, heart, random).map_err(CannotMake::Missing)?;
-    let added = world.add_item(rolled.item, Counting::Changes, place);
+    let added = world.add_item(rolled.item, place);
     let id = added.map_err(CannotMake::Put)?;
     sounds::wait(Source::Item(id), rolled.first_sound, heart);
     Ok(id)

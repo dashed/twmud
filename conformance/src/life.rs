@@ -8,8 +8,7 @@ use game::class::{Class, Levels};
 use game::world::code::Coded;
 use game::world::flags::AffectFlags;
 use game::world::live::{
-    CharacterId, Counting, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot,
-    Things, World,
+    CharacterId, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot, Things, World,
 };
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::Definitions;
@@ -20,7 +19,7 @@ use crate::combat::{Answer, Server};
 use crate::places::{Lowest, definitions_with, set_flags};
 
 /// Whoever goes has nothing in the server then: see `Step::Leave`.
-const WITH_ALL: Things = Things::Go(Counting::Changes);
+const WITH_ALL: Things = Things::Go;
 
 /// Somebody or something, by the order in which they came.
 pub type Who = usize;
@@ -419,7 +418,7 @@ impl Rust {
                 let place = slot.map_or(Place::Carried(one), |slot| {
                     Place::Worn(one, Slot::from_number(slot).expect("a slot"))
                 });
-                let thing = self.world.add_item(thing, Counting::Changes, place);
+                let thing = self.world.add_item(thing, place);
                 self.things.push(thing.expect("a free place"));
                 (true, 0)
             }

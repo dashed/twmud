@@ -20,8 +20,7 @@ use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::due::{Ended, Now};
 use game::world::live::player::Player;
 use game::world::live::{
-    Causes, Character, CharacterId, Counting, EffectsMut, Energy, Item, Newcomer, Place, Things,
-    World,
+    Causes, Character, CharacterId, EffectsMut, Energy, Item, Newcomer, Place, Things, World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
@@ -251,7 +250,7 @@ pub fn world() -> World {
 /// Somebody to come into it.
 pub fn somebody(world: &mut World) -> Newcomer {
     let body = world.new_monster(MONSTER, &mut Lowest).expect("a kind");
-    let gone = world.extract_character(body, Things::Go(Counting::Changes));
+    let gone = world.extract_character(body, Things::Go);
     let (body, _) = gone.expect("they have just come");
     body.into()
 }
@@ -303,7 +302,7 @@ impl Rust {
             let item = self.world.worn(self.who, slot)?;
             self.world.item(item).cloned()
         });
-        let things = Things::Go(Counting::Stays);
+        let things = Things::Go;
         let gone = self.world.extract_character(self.who, things);
         let (who, _) = gone.expect("they are there");
         let causes = who.causes();
@@ -332,7 +331,7 @@ impl Rust {
         for (slot, item) in Slot::ALL.into_iter().zip(left.worn) {
             if let Some(item) = item {
                 let place = Place::Worn(self.who, slot);
-                let item = self.world.add_item(item, Counting::Stays, place);
+                let item = self.world.add_item(item, place);
                 item.expect("it is free");
             }
         }
@@ -587,13 +586,13 @@ impl Rust {
                     };
                 }
                 let place = Place::Worn(self.who, slot(*place));
-                let item = self.world.add_item(item, Counting::Changes, place);
+                let item = self.world.add_item(item, place);
                 item.expect("nothing is worn there");
             }
             Step::Take(place) => {
                 let item = self.world.worn(self.who, slot(*place));
                 let item = item.expect("something is worn there");
-                self.world.remove_item(item, Counting::Changes);
+                self.world.remove_item(item);
             }
             Step::Begin(cast) => self.begin(self.effect(*cast)),
             Step::Join(joining, cast) => {

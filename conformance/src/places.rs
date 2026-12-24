@@ -14,7 +14,7 @@ use game::world::code::Coded;
 use game::world::flags::{AffectFlags, RoomFlags};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
-use game::world::live::{CharacterId, Counting, ItemId, RoomId, Things};
+use game::world::live::{CharacterId, ItemId, RoomId, Things};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Definitions, Files};
 use serde_json::Value;
@@ -502,7 +502,7 @@ impl Ours {
             Step::Character { monster, room } => {
                 let mut new = self.world.new_monster(MONSTER, &mut Lowest).unwrap();
                 if !monster {
-                    let things = Things::Go(Counting::Changes);
+                    let things = Things::Go;
                     let (body, _) = self.world.extract_character(new, things).unwrap();
                     new = self.world.enter_player(body.into(), Player::default());
                 }
@@ -518,7 +518,7 @@ impl Ours {
                 new.weight = i32::try_from(item.weight).unwrap();
                 new.kind = Coded::from_number(i8::try_from(item.kind).unwrap());
                 new.values[2] = i32::try_from(item.burns).unwrap();
-                let new = (self.world).add_item(new, Counting::Changes, self.place(place));
+                let new = (self.world).add_item(new, self.place(place));
                 let new = new.map_err(Refused::Put)?;
                 self.items.insert(self.came.1, new);
                 self.came.1 += 1;
@@ -576,7 +576,7 @@ impl Ours {
                 }
             }
             Step::Gone(one) => {
-                let things = Things::Go(Counting::Changes);
+                let things = Things::Go;
                 let (_, left) = self.world.extract_character(who(one), things).unwrap();
                 self.characters.remove(&one);
                 self.forget_what_is_gone();
@@ -605,7 +605,7 @@ impl Ours {
 
     /// The item is gone, and all that is in it.
     fn used(&mut self, what: ItemId) {
-        self.world.remove_item(what, Counting::Changes).unwrap();
+        self.world.remove_item(what).unwrap();
         self.forget_what_is_gone();
     }
 

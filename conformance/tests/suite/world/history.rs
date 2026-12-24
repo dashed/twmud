@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use conformance::compile::Build;
 use ephyra::{GenExt, Source};
 use game::world::live::player::Player;
-use game::world::live::{CharacterId, Counting, Item, ItemId, Kind, Missing, World};
+use game::world::live::{CharacterId, Item, ItemId, Kind, Missing, World};
 use game::world::number::ItemNumber;
 
 use super::live::{COIN, GUARD, Lowest, SWORD, WITH_ALL, WOLF, add, fits, lib, make, world};
@@ -20,13 +20,13 @@ enum Step {
     /// A wolf or else a guard.
     Monster(bool),
     /// A sword, or else a coin, which is the first item of the file.
-    Item(bool, Counting),
+    Item(bool),
     /// An item that no file describes.
     Coins,
     Player,
     /// So many are older, of those who are there.
     Gone(usize),
-    Used(usize, Counting),
+    Used(usize),
     Look,
     /// Finds an item by its name.
     Seek,
@@ -42,19 +42,15 @@ enum Step {
 }
 
 fn step(g: &mut Source, depth: usize) -> Step {
-    let counting = |g: &mut Source| match g.int(0..4) {
-        0 => Counting::Stays,
-        _ => Counting::Changes,
-    };
     match g.int(0..if depth < 3 { 16 } else { 12 }) {
         0 | 1 => Step::Monster(g.bool()),
-        2 | 3 => Step::Item(g.bool(), counting(g)),
+        2 | 3 => Step::Item(g.bool()),
         4 => match g.bool() {
             true => Step::Player,
             false => Step::Coins,
         },
         5 | 6 => Step::Gone(g.int(0..6)),
-        7 | 8 => Step::Used(g.int(0..6), counting(g)),
+        7 | 8 => Step::Used(g.int(0..6)),
         9 => Step::Look,
         10 => Step::Seek,
         11 => Step::Program,
@@ -115,24 +111,20 @@ fn shorter(steps: &[Step]) -> Vec<Vec<Step>> {
 
 /// The steps as the driver reads them.
 fn script(steps: &[Step], out: &mut String) {
-    let saved = |counting: &Counting| match counting {
-        Counting::Changes => "",
-        Counting::Stays => " saved",
-    };
     for step in steps {
         match step {
             Step::Monster(wolf) => {
                 writeln!(out, "monster {}", if *wolf { WOLF } else { GUARD }).unwrap();
             }
-            Step::Item(sword, counting) => {
+            Step::Item(sword) => {
                 let number = if *sword { SWORD } else { COIN };
-                writeln!(out, "item {number}{}", saved(counting)).unwrap();
+                writeln!(out, "item {number}").unwrap();
             }
             Step::Coins => out.push_str("coins\n"),
             Step::Player => out.push_str("player\n"),
             Step::Gone(which) => writeln!(out, "gone {which}").unwrap(),
-            Step::Used(which, counting) => {
-                writeln!(out, "used {which}{}", saved(counting)).unwrap();
+            Step::Used(which) => {
+                writeln!(out, "used {which}").unwrap();
             }
             Step::Look => out.push_str("look\n"),
             Step::Seek => out.push_str("seek\n"),
@@ -272,14 +264,14 @@ impl Rust {
                     let id = self.world.new_monster(kind, &mut Lowest).unwrap();
                     self.comes(Who::Character(id));
                 }
-                Step::Item(sword, counting) => {
+                Step::Item(sword) => {
                     let item = make(&self.world, if *sword { SWORD } else { COIN });
-                    let id = add(&mut self.world, item, *counting);
+                    let id = add(&mut self.world, item);
                     self.comes(Who::Item(id));
                 }
                 Step::Coins => {
                     let coins = Item::new(ItemNumber::NONE);
-                    let id = add(&mut self.world, coins, Counting::Changes);
+                    let id = add(&mut self.world, coins);
                     self.comes(Who::Item(id));
                 }
                 Step::Player => {
@@ -295,9 +287,9 @@ impl Rust {
                         let _ = self.world.extract_character(id, WITH_ALL).unwrap();
                     }
                 }
-                Step::Used(which, counting) => {
+                Step::Used(which) => {
                     if let Some(Who::Item(id)) = self.goes(*which, false) {
-                        self.world.remove_item(id, *counting).unwrap();
+                        self.world.remove_item(id).unwrap();
                     }
                 }
                 Step::Look => self.look(),
@@ -394,9 +386,9 @@ fn a_walk_ends_and_meets_who_was_there_and_still_is() {
     };
     let histories = [
         // The first item of the file is counted when it goes.
-        vec![Item(false, Counting::Changes), Used(0, Counting::Changes)],
+        vec![Item(false), Used(0)],
         // Who is found by a name or a program is not walked to for good.
-        vec![Item(true, Counting::Changes), Seek, Look],
+        vec![Item(true), Seek, Look],
         vec![Monster(true), Program, Look],
         // The oldest goes and then the newest. The next walk does not come to them.
         vec![Monster(true), Monster(false), walk(vec![Gone(0), Gone(0)])],

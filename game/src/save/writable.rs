@@ -1,6 +1,6 @@
 //! What may go into the file of a player.
 
-use super::{Note, Reading, Save, TooLong, write};
+use super::{Items, Note, Reading, Save, TooLong, write};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
 ///
@@ -37,6 +37,12 @@ impl Writable {
 
     pub fn save(&self) -> &Save {
         &self.0
+    }
+
+    /// They are gone from the save: the inn has sold them, because the rent was not paid.
+    #[must_use = "nobody else has these items"]
+    pub fn take_items(&mut self) -> Items {
+        std::mem::take(&mut self.0.items)
     }
 
     /// The bytes of the file.

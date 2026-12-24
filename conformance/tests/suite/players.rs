@@ -3,6 +3,7 @@
 use std::fs;
 
 use conformance::compile::{Build, driver};
+use conformance::counts::{Counts, Who};
 use conformance::playable::{character, item, named, plain_character};
 use conformance::players::lines;
 use conformance::repo;
@@ -511,12 +512,14 @@ fn what_is_in_a_save_still_counts() {
     both.server.login(NAME).unwrap();
     let entered = enter(&mut both.world, NAME.as_bytes(), file, &mut Lowest);
     let who = entered.unwrap().who;
-    assert_eq!(both.count(kind), before);
-    let here = both.world.item_count(ItemNumber(kind)).unwrap();
-    assert_eq!((here.in_game, here.elsewhere), (3, -3));
+    // Nobody had counted the save, and what comes into the world counts.
+    let more = |n: i32| (before.0 + n, before.1 + n);
+    assert_eq!(both.count(kind), more(3));
     both.server.leave(LEFT.0, LEFT.1).unwrap();
     let _ = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
-    assert_eq!(both.count(kind), before);
+    assert_eq!(both.count(kind), more(3));
+    let here = both.world.item_count(ItemNumber(kind)).unwrap();
+    assert_eq!((here.in_game, here.in_saves), (0, 3));
     both.stop();
 }
 
@@ -602,6 +605,99 @@ fn both_do_what_the_model_of_logins_says() {
         ("logins_rust", "ok"),
         ("logins_both", "ok"),
         ("logins_turned", "diverges"),
+    ];
+    let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
+    assert_eq!(results, expected);
+}
+
+/// Every way in which the server lost count before patch 0143, one at a time. A step that has a `!`
+/// before it is one that cannot be done.
+const COUNTED: [(&str, &str); 11] = [
+    (
+        "a key is gone when they quit, and a zone makes another",
+        "enter, zone key, take key, quit, zone key, !zone key",
+    ),
+    (
+        "a sword is in their save, and no zone makes another",
+        "enter, zone sword, take sword, quit, !zone sword, enter, !zone sword",
+    ),
+    (
+        "they cannot pay the rent",
+        "enter, zone sword, take sword, quit, enter_poor, zone sword",
+    ),
+    (
+        "they are deleted at the menu",
+        "enter, zone sword, take sword, quit, delete, zone sword",
+    ),
+    (
+        "they are deleted, and their items were damaged",
+        "enter, zone sword, take sword, quit, damage, delete, zone sword",
+    ),
+    (
+        "a god destroys them",
+        "enter, zone sword, take sword, save, destroy, zone sword",
+    ),
+    (
+        "they get something at the menu that no save keeps",
+        "enter, quit, zone key, gift key, zone key",
+    ),
+    (
+        "their password is changed",
+        "enter, zone sword, take sword, quit, chpwd, !zone sword, enter, drop sword, end sword",
+    ),
+    (
+        "their save is damaged and they are turned away",
+        "enter, zone sword, take sword, quit, damage, turned_away, !zone sword",
+    ),
+    (
+        "after that everybody else's items count",
+        "enter, quit, damage, turned_away, zone sword, !zone sword, end sword",
+    ),
+    (
+        "their sword is from before the start, and is used up",
+        "enter, zone sword, take sword, quit, restart, enter, !zone sword, drop sword, end sword",
+    ),
+];
+
+#[test]
+fn nothing_that_comes_or_goes_is_miscounted() {
+    let program = driver("save", Build::Normal);
+    for who in [Who::Cpp, Who::Rust] {
+        let mut counts = Counts::new(who, |world| Server::run(&program, &world.lib()));
+        let mut wrong = Vec::new();
+        for (what, steps) in COUNTED {
+            counts.reset();
+            for step in steps.split(", ") {
+                let can = !step.starts_with('!');
+                let mut words = step.trim_start_matches('!').split(' ');
+                let action = words.next().unwrap();
+                let took = counts.step(action, &words.collect::<Vec<_>>());
+                let mistakes = counts.mistakes();
+                if took != can || !mistakes.is_empty() {
+                    wrong.push(format!("{what}: {step}: {took}, {}", mistakes.join("; ")));
+                    break;
+                }
+            }
+        }
+        counts.stop();
+        assert!(wrong.is_empty(), "{who:?}:\n{}", wrong.join("\n"));
+    }
+}
+
+/// Spock has items come and go while a player enters, quits, is turned away, deleted and made again, and
+/// compares how many the server believes in with how many there are.
+#[test]
+fn both_do_what_the_model_of_counts_says() {
+    let entry = concat!("counts-driver=", env!("CARGO_BIN_EXE_counts-driver"));
+    let results = spock_test("spec/counts.spock", |spock| {
+        spock
+            .args(["--entry-bin", entry])
+            .env("SAVE", driver("save", Build::Normal));
+    });
+    let expected = [
+        ("counts_cpp", "ok"),
+        ("counts_rust", "ok"),
+        ("counts_forgets", "diverges"),
     ];
     let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
     assert_eq!(results, expected);

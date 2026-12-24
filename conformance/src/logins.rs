@@ -14,7 +14,7 @@ use game::save::Writable;
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::WearFlags;
-use game::world::live::{CharacterId, Counting, Item, ItemId, Place, World};
+use game::world::live::{CharacterId, Item, ItemId, Place, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
@@ -436,7 +436,7 @@ impl Logins {
                     by: by.into(),
                 };
                 let place = self.ours.place(place);
-                let added = self.ours.world.add_item(item, Counting::Changes, place);
+                let added = self.ours.world.add_item(item, place);
                 if added.is_err() {
                     return false;
                 }
@@ -480,10 +480,7 @@ impl Logins {
             (Is::Spell(number), false) => self.asks(&format!("over {number}")),
             (Is::Item { .. }, true) => {
                 let item = self.ours.item(name);
-                self.ours
-                    .world
-                    .remove_item(item, Counting::Changes)
-                    .unwrap();
+                self.ours.world.remove_item(item).unwrap();
                 self.looks()
             }
             (Is::Spell(number), true) => {

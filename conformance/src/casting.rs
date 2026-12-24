@@ -17,7 +17,7 @@ use game::telling::{Attention, Connections, Noticed};
 use game::world::code::Sex;
 use game::world::flags::{MonsterFlags, RoomFlags};
 use game::world::live::{
-    CharacterId, Counting, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Slot, Things, World,
+    CharacterId, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Slot, Things, World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use rules::position::Position;
@@ -442,7 +442,7 @@ impl<'a> Ours<'a> {
     fn new(scene: &'a Scene, seed: u64) -> Ours<'a> {
         let mut world = World::new(definitions().clone());
         let pattern = world.new_monster(MONSTER, &mut Lowest).unwrap();
-        let things = Things::Go(Counting::Changes);
+        let things = Things::Go;
         let (pattern, _) = world.extract_character(pattern, things).unwrap();
         let mut body = |name: &str, room: i64, position: Position| {
             let mut one = Newcomer::from(pattern.clone());
@@ -468,7 +468,7 @@ impl<'a> Ours<'a> {
         let floor = world.find_room(RoomNumber(1)).unwrap();
         let mut thing = |name: Option<&str>, place| {
             let item = name.map(|_| Item::new(ItemNumber::NONE))?;
-            Some(world.add_item(item, Counting::Changes, place).unwrap())
+            Some(world.add_item(item, place).unwrap())
         };
         let [carried, lies, worn] = scene.things;
         let things = [

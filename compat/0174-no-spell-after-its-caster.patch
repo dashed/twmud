@@ -15,7 +15,7 @@ passes who leaves the game, with a connection or without one.
 diff --git a/src/handler.c b/src/handler.c
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -918,7 +918,6 @@
+@@ -919,7 +919,6 @@
  static void release_char(struct char_data *ch)
  {
      forget_char(ch);
@@ -23,7 +23,7 @@ diff --git a/src/handler.c b/src/handler.c
      stop_writing_in(ch, sizeof(*ch));
      keep_gone(ch, 0);
  }
-@@ -1052,6 +1051,9 @@
+@@ -1050,6 +1049,9 @@
      if(ch->sound_timer)
  	event_cancel(ch->sound_timer, 1);
      ch->sound_timer = 0;
@@ -32,4 +32,4 @@ diff --git a/src/handler.c b/src/handler.c
 +    spevent_remove_all_char(ch);
      
      
-     if(IS_PC(ch))
+     /* its items have ended, and those in its save count from now on */

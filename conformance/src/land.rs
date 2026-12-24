@@ -5,7 +5,7 @@ use game::find::unseen::Bodies;
 use game::sight::{Rank, View};
 use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, RoomFlags};
 use game::world::live::player::Player;
-use game::world::live::{self, CharacterId, Counting, Item, ItemId, Newcomer, RoomId, Slot};
+use game::world::live::{self, CharacterId, Item, ItemId, Newcomer, RoomId, Slot};
 use game::world::live::{Things, World};
 use game::world::number::{ItemNumber, MonsterNumber};
 use game::world::text::Text;
@@ -164,7 +164,7 @@ impl<'a> Ours<'a> {
         let kind = MonsterNumber(self.characters.len() as i32 + 1);
         let mut id = world.new_monster(kind, &mut Lowest).unwrap();
         if is.body & ACT_ISNPC == 0 {
-            let things = Things::Go(Counting::Changes);
+            let things = Things::Go;
             let (body, _) = world.extract_character(id, things).unwrap();
             let mut player = Newcomer::from(body);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
@@ -188,7 +188,7 @@ impl<'a> Ours<'a> {
             item.flags = ItemFlags::INVISIBLE;
         }
         let place = self.place(thing.place);
-        let id = self.world.add_item(item, Counting::Changes, place);
+        let id = self.world.add_item(item, place);
         self.items.push(id.unwrap());
     }
 

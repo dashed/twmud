@@ -131,6 +131,12 @@ counts	model	spec/counts.spock	original_password	invariant(State::every_item_cou
 counts	model	spec/counts.spock	original_damaged_save	invariant(State::every_item_counts_once)	any
 counts	model	spec/counts.spock	bug_ends_a_part_of_a_save	invariant(State::every_item_counts_once)	any
 counts	model	spec/counts.spock	original_save_from_before	invariant(State::every_item_counts_once)	any
+counts	trace	suite	players::both_do_what_the_model_of_counts_says	ok	any
+counts	live	doc-tests of game	world::live::World::item_count #1	ok	any
+counts	refused	doc-tests of game	world::live::World::item_count - compile fail #1	ok	any
+counts	refused	doc-tests of game	world::live::World::item_count - compile fail #2	ok	any
+counts	live	suite	players::nothing_that_comes_or_goes_is_miscounted	ok	any
+counts	live	suite	save_faults::what_no_save_keeps_comes_again	ok	any
 login	model	login	Login.cfg	ok	any
 login	model	login	Original.cfg	invariant(PasswordsStayOutOfLogs)	any
 login	model	login	BrokenMasterPassword.cfg	invariant(PlayersProvedIt)	any
@@ -311,6 +317,8 @@ position	live	serve	rules_are_not_chosen_for_a_server_that_is_built_already	ok	a
 world	live	suite	world::a_room_behind_the_last_zone_is_refused	ok	any
 world	live	suite	world::space_may_stand_behind_the_end_of_a_text	ok	any
 world	live	suite	world::a_text_that_is_too_long_is_cut_off	ok	any
+world	live	suite	world::a_name_may_have_any_length_and_empty_lines	ok	any
+world	live	suite	world::a_command_keeps_its_letter	ok	any
 world	live	suite	world::a_healing_spell_gives_the_least_that_it_promises	ok	any
 effects	live	suite	effects::a_death_ends_every_effect	ok	any
 effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any

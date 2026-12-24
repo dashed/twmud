@@ -16,7 +16,7 @@ use game::world::code::Coded;
 use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
 use game::world::live::player::Player as Saved;
 use game::world::live::{
-    CharacterId, Counting, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
+    CharacterId, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
 };
 use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
@@ -264,7 +264,7 @@ impl Game {
             Step::Used(room, nth) => {
                 let lies = Place::Room(self.room(room));
                 let item = self.world.items_in(lies).nth(nth);
-                item.and_then(|item| self.world.remove_item(item, Counting::Changes));
+                item.and_then(|item| self.world.remove_item(item));
             }
             Step::Door(room, exit, flags) => {
                 let room = self.room(room);
@@ -442,7 +442,7 @@ impl Game {
             sweep::Event::Removes(item) => {
                 let number = self.world.item(item).unwrap().number();
                 self.note(format_args!("removes {number}"));
-                self.world.remove_item(item, Counting::Changes);
+                self.world.remove_item(item);
             }
             sweep::Event::Banishes(who) => {
                 self.note("log clean_one_room: Sending character to the void");
@@ -456,7 +456,7 @@ impl Game {
 
     /// `extract_char`.
     fn ends(&mut self, who: CharacterId) {
-        let things = Things::Go(Counting::Changes);
+        let things = Things::Go;
         let _ = self.world.extract_character(who, things).unwrap();
     }
 

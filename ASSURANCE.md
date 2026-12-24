@@ -46,6 +46,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
+| B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L3 | L4 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -270,7 +271,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 - **Must fail:** a length that is believed; a limit that is checked too late.
 - **Done when:** no reader in `game` indexes into bytes by itself.
 
-### B1 to B3, and B7
+### B1 to B3, B7 and B8
 
 - **B1** `Timers` moves to `rules` when A3 is done; it is a table like `Within`.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
@@ -299,6 +300,13 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
   the code; this needs `Timers` in `rules`.
   The C++ side runs `boot_db` itself up to the last zone, but without players, help, socials and
   special procedures.
+- **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
+  What is in a save counts while its owner is away: `player::enter` and `leave` see to that, and
+  whoever writes or deletes the save of somebody who is away has to tell `player::away`, which
+  nothing makes them do yet. Another way around it is that of A3, `*item_mut(id) = other`. Shown:
+  `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
+  it. The start counts nothing that is in saves, in both servers: see
+  [compat/README.md](compat/README.md).
 
 ## Order
 
@@ -308,7 +316,7 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
 4. A8 to A10 with the parts that they belong to.
-5. A2 with the program around the game, then B1 to B3, and B7.
+5. A2 with the program around the game, then B1 to B3, B7 and B8.
 
 Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at
 L4 with Kani for its small rules, and this file says so.

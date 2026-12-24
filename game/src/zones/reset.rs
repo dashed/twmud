@@ -17,7 +17,7 @@ use crate::random::Random;
 use crate::slot::Slot;
 use crate::sounds::Sounding;
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
-use crate::world::live::{CharacterId, Counting, ItemId, Kind, Place, RoomId, World};
+use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use crate::world::template::{Action, Command};
 
@@ -330,7 +330,7 @@ impl Reset {
                     all.find(|one| world.item(*one).is_some_and(|one| one.number() == item))
                 };
                 if let Some(item) = room.and_then(lies_there) {
-                    world.remove_item(item, Counting::Changes);
+                    world.remove_item(item);
                 }
                 (true, None)
             }
@@ -406,7 +406,7 @@ impl Reset {
         if is_item_wanted(limit, count, self.start, item.kind, item.level, random) {
             Some(id)
         } else {
-            world.remove_item(id, Counting::Changes);
+            world.remove_item(id);
             None
         }
     }

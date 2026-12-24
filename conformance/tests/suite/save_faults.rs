@@ -6,7 +6,7 @@ use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, item, named, plain_character};
 use conformance::save::{Affect, Object, Points, Save};
 use conformance::saved::Server;
-use conformance::server::World;
+use conformance::server::{Client, World};
 use ephyra::Source;
 
 use crate::game::{enter, god, person, shown};
@@ -189,6 +189,58 @@ fn a_file_with_another_name_is_refused() {
     assert_eq!(fs::read(world.save_path("propone")).unwrap(), kept);
     assert_eq!(said, ["refused 1"]);
     drop(server);
+    world.delete();
+}
+
+/// What there is once in the world comes again when somebody has left with it and no save keeps it.
+/// If their save has it, it does not, until they have used it up. The server kept the first for good.
+///
+/// `load` tells how many it believes there are: it refuses what there is enough of to a god who may
+/// not load everything.
+#[test]
+fn what_no_save_keeps_comes_again() {
+    /// `GCMD_OLOAD` in structs.h.
+    const LOADS_EVERYTHING: i32 = 1 << 12;
+    /// Each lies in its room after the start. No save keeps the corpse.
+    const CORPSE: i32 = 30_200;
+    const AT_THE_ALTAR: i32 = 30_209;
+    const ROD: i32 = 21_114;
+    const AT_THE_ROD: i32 = 21_141;
+    let world = World::new("faults");
+    god(&world);
+    person(&world, "propkeeper", |save| {
+        (save.trust, save.god_info) = (9, [1, !LOADS_EVERYTHING]);
+        save.home = AT_THE_ALTAR;
+    });
+    person(&world, "propbody", |save| {
+        save.objects = vec![item(1, -1)];
+        (save.objects[0].vnum, save.objects[0].name) = (ROD as i16, b"rod".to_vec());
+    });
+    let server = world.start();
+    let mut player = enter(&server, "propkeeper");
+    let is_there = |player: &mut Client, kind: i32| {
+        let said = shown(player, &format!("load obj {kind}"));
+        said.contains("It takes REAL power")
+    };
+    shown(&mut player, "get corpse");
+    shown(&mut player, &format!("goto {AT_THE_ROD}"));
+    shown(&mut player, "get rod");
+    let mut there = vec![is_there(&mut player, CORPSE), is_there(&mut player, ROD)];
+    player.leave();
+    player = enter(&server, "propkeeper");
+    there.extend([is_there(&mut player, CORPSE), is_there(&mut player, ROD)]);
+    shown(&mut player, "junk rod");
+    there.push(is_there(&mut player, ROD));
+    assert_eq!(there, [true, true, false, true, false]);
+
+    // The last `load` made one. It goes, and somebody comes who has one, without their player.
+    shown(&mut player, "junk rod");
+    shown(&mut player, "load player propbody");
+    let brought = is_there(&mut player, ROD);
+    shown(&mut player, "force propbody junk rod");
+    assert_eq!((brought, is_there(&mut player, ROD)), (true, false));
+    player.leave();
+    server.stop();
     world.delete();
 }
 

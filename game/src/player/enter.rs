@@ -20,7 +20,7 @@ use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
-use crate::world::live::{About, Causes, CharacterId, Conditions, Counting, Energy, Life};
+use crate::world::live::{About, Causes, CharacterId, Conditions, Energy, Life};
 use crate::world::live::{Feelings, Money, Newcomer, Place, Traits, World};
 use crate::world::text::Text;
 
@@ -84,6 +84,9 @@ const NO_ARMOR: i16 = 200;
 
 /// Somebody logs in as `name` and comes into the world with all that they own. They are in no room.
 ///
+/// Their items count for the limits of the zones from now on, and the save does not. Whoever cannot
+/// pay the rent has lost them before: see [`Writable::take_items`].
+///
 /// The save is gone then. What is written after this is all that there is of them:
 ///
 /// ```compile_fail,E0382
@@ -106,6 +109,7 @@ pub fn enter(
     let mut adjustments = Vec::new();
     let (newcomer, player) = character(save, &mut adjustments);
     let who = world.enter_player(newcomer, player);
+    world.save_counts_no_more(name);
     bring_items(world, who, &save.items, random, &mut adjustments);
     Ok(Entered { who, adjustments })
 }
@@ -360,7 +364,7 @@ fn bring_items(
                 }
             }
         };
-        let id = world.add_item(item, Counting::Stays, place);
+        let id = world.add_item(item, place);
         brought.insert(index, id.expect("they are there, and so is what it is in"));
     }
     let two_handed = |slot| {

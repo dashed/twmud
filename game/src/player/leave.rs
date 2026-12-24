@@ -9,7 +9,7 @@ use crate::save::record::{
 use crate::save::{Effect, Effects, Holder, Items, LongText, NotAdded, Save, Writable};
 use crate::slot::Slot;
 use crate::world::live::player::Player;
-use crate::world::live::{Character, CharacterId, Counting, ItemId, Left, Place, Things, World};
+use crate::world::live::{Character, CharacterId, ItemId, Left, Place, Things, World};
 use crate::world::text::Text;
 
 use super::item;
@@ -58,8 +58,8 @@ pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<
 /// Writes them down as [`save`] does, and takes them out of the world with all that they own. If they
 /// cannot be saved, they stay as they are.
 ///
-/// What they own goes into the save, so it counts as before for the zones that make more of it. This
-/// is so too, as in the server, for what a save does not keep.
+/// What they own ends here, and the save counts from now on for the zones that make more of it. What a
+/// save does not keep is gone, and a zone can make it again.
 pub fn leave(
     world: &mut World,
     who: CharacterId,
@@ -67,11 +67,14 @@ pub fn leave(
     now: i64,
 ) -> Result<Departed, CannotSave> {
     let saved = save(world, who, room, now)?;
-    let gone = world.extract_character(who, Things::Go(Counting::Stays));
+    let gone = world.extract_character(who, Things::Go);
     let (_, left) = gone.map_err(|_| CannotSave::NoPlayer)?;
     let Left {
         followers, rider, ..
     } = left;
+    let written = saved.save.save();
+    let name = written.character.names.name.as_bytes();
+    world.save_counts(name, item::numbers(&written.items));
     Ok(Departed {
         saved,
         followers,

@@ -5,15 +5,31 @@
  *
  * Its input is a request on each line:
  *
- *   login NAME           reads players.d/x/NAME in the two steps of a login: the character when the
- *                        name is typed, and the aliases and items when they enter the game. Answers
- *                        "read" and all that the server then holds of them, or "refused 1" or
- *                        "refused 2" with the step
+ *   login NAME [poor]    reads players.d/x/NAME in the two steps of a login: the character when the
+ *                        name is typed, and the aliases and items when they enter the game, or for
+ *                        `poor`, who cannot pay the rent, the aliases alone. Answers "read" and all
+ *                        that the server then holds of them, or "refused 1" or "refused 2" with the
+ *                        step
  *   save ROOM TIME       SaveChar at this time, as a character who leaves the game in ROOM does it.
  *                        Answers "saved" and what the server holds then, or "refused"
  *   leave ROOM TIME      SaveChar and extract_char, as for somebody who quits. Answers "left", or
  *                        "refused" and they are still there
  *   count NUMBER         how many items of this number the server believes to exist
+ *
+ * And what changes that number, for spec/counts.spock. Each is answered with "done". What lies about is
+ * in no room here.
+ *
+ *   make KIND            make_object. It lies about
+ *   end KIND             extract_obj, of one that lies about
+ *   take KIND, drop KIND     obj_to_char and obj_from_char
+ *   destroy              whoever plays is deleted, as do_zap does it
+ *   delete NAME          DelChar, as at the menu
+ *   chpwd NAME WORD      do_passwd
+ *   gift NAME KIND       somebody at the menu gets one that lies about, as from an auction
+ *   counts KIND          four numbers: how many the server believes to exist, how many lie about, how
+ *                        many the character has, and whether the server counts at all
+ *   fresh                what the server knows now is what a `restart` brings back
+ *   restart              it ends, and begins again
  *
  * And what happens to a character in the game, for spec/logins.spock. Items are called by their name,
  * and spells and skills by their number. Each is answered with "done" and all that the server holds.
@@ -38,6 +54,9 @@
 #include "main.c"
 #undef main
 
+#include <sys/wait.h>
+
+#include "act.h"
 #include "array.h"
 #include "events.h"
 #include "handler.h"
@@ -263,6 +282,8 @@ static void print(struct char_data *ch)
     /* Which version was read, and that all of it was: the test knows both. */
     rest.file_version = fresh.file_version;
     rest.whole = fresh.whole;
+    /* That their items count, which `counts` tells of. */
+    rest.in_world = fresh.in_world;
     number_of("nothing else", !memcmp(&rest, &fresh, sizeof(rest)));
 }
 
@@ -371,10 +392,99 @@ static bool happens(struct char_data *ch, const char *line)
     return true;
 }
 
+/* ---- What changes how many there are ---- */
+
+static int kind_of(struct obj_data *o) { return o->item_number < 0 ? -1 : ObjVnum(o); }
+
+static int has(struct obj_data *list, int kind)
+{
+    int n = 0;
+
+    for (; list; list = list->next_content)
+        n += (kind_of(list) == kind) + has(list->contains, kind);
+    return n;
+}
+
+static struct obj_data *lies_about(int kind, int *how_many)
+{
+    struct obj_data *o, *found = 0;
+
+    EACH_OBJECT(iter, o)
+    {
+        if (kind_of(o) != kind || o->carried_by || o->equipped_by || o->in_obj) continue;
+        if (how_many) ++*how_many;
+        found = o;
+    }
+    END_AITER(iter);
+    if (!found && !how_many) exit(3); /* whoever asks knows what is there */
+    return found;
+}
+
+/* A god, who is nowhere. */
+static struct char_data god;
+
+static bool counts(struct char_data *&ch, const char *line)
+{
+    static char name[64], rest[256];
+    int kind;
+    struct char_data *saved;
+    struct obj_data *o;
+
+    if (sscanf(line, "make %d", &kind) == 1) make_object(kind, VIRTUAL | NORAND);
+    else if (sscanf(line, "end %d", &kind) == 1) extract_obj(lies_about(kind, 0));
+    else if (ch && sscanf(line, "take %d", &kind) == 1) obj_to_char(lies_about(kind, 0), ch);
+    else if (ch && sscanf(line, "drop %d", &kind) == 1) {
+        for (o = ch->carrying; o && kind_of(o) != kind;) o = o->next_content;
+        if (!o) exit(3);
+        obj_from_char(o);
+    } else if (ch && !strcmp(line, "destroy\n")) {
+        snprintf(name, sizeof(name), "%s", GET_IDENT(ch));
+        extract_char(ch);
+        ch = 0;
+        DelChar(name, 0);
+    } else if (sscanf(line, "delete %63s", name) == 1) DelChar(name, 0);
+    else if (sscanf(line, "chpwd %255[^\n]", rest) == 1) do_passwd(&god, rest, 0);
+    else if (sscanf(line, "gift %63s %d", name, &kind) == 2) {
+        if (!(saved = LoadChar(0, name, READ_ALL))) exit(3);
+        obj_to_char(lies_about(kind, 0), saved);
+        keep_change(0, saved);
+    } else if (sscanf(line, "counts %d", &kind) == 1) {
+        int about = 0, theirs = 0;
+        lies_about(kind, &about);
+        if (ch) {
+            theirs = has(ch->carrying, kind);
+            for (int i = 0; i < MAX_WEAR; i++) theirs += has(ch->equipment[i], kind);
+        }
+        printf("counts\t%d %d %d %d\n", obj_index[real_object(kind)].number, about, theirs,
+               count_objects);
+        return true;
+    } else
+        return false;
+    puts("done");
+    return true;
+}
+
+/* From now on this process only waits, and a child answers. It ends when the server is to begin
+ * again, and the next child knows what this one knew. */
+static const int AGAIN = 77;
+
+static void fresh(void)
+{
+    int status;
+    pid_t child;
+
+    while ((child = fork()) > 0) {
+        waitpid(child, &status, 0);
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != AGAIN) _exit(1);
+    }
+    if (child < 0) _exit(1);
+}
+
 int main(void)
 {
-    static char line[256], name[64];
+    static char line[256], name[64], how[64];
     struct char_data *ch = 0;
+    bool poor;
     long room, at, number;
     int i, j;
 
@@ -386,19 +496,26 @@ int main(void)
     boot_objects(OBJ_FILE);
     assign_max_race_attributes();
     assign_spell_pointers();
-    count_objects = FALSE;
 
     while (fgets(line, sizeof(line), stdin)) {
-        if (sscanf(line, "login %63s", name) == 1) {
-            if (ch) free_char(ch);
+        if (sscanf(line, "login %63s %63s", name, how) >= 1) {
+            if (ch) {
+                array_delete(&character_list, ch);
+                free_char(ch);
+            }
+            poor = !strcmp(how, "poor");
+            *how = 0;
             if (!(ch = LoadChar(0, name, READ_FIRST)))
                 puts("refused 1");
-            else if (!LoadChar(ch, name, READ_SECOND)) {
+            else if (!LoadChar(ch, name, poor ? READ_ALIASES : READ_SECOND)) {
                 puts("refused 2");
                 free_char(ch);
                 ch = 0;
             } else {
+                /* as enter_game does */
                 ch->whole = TRUE;
+                enters_world(ch);
+                array_insert(&character_list, ch);
                 puts("read");
                 print(ch);
             }
@@ -410,7 +527,6 @@ int main(void)
             now = at;
             if (SaveChar(ch, room, FALSE)) puts("refused");
             else {
-                array_insert(&character_list, ch); /* as enter_game does */
                 extract_char(ch); /* which frees whoever has no connection */
                 ch = 0;
                 puts("left");
@@ -418,6 +534,12 @@ int main(void)
         } else if (sscanf(line, "count %ld", &number) == 1) {
             i = real_object(number);
             printf("count\t%d\n", i < 0 ? -1 : obj_index[i].number);
+        } else if (!strcmp(line, "fresh\n")) {
+            fresh();
+            puts("done");
+        } else if (!strcmp(line, "restart\n")) {
+            _exit(AGAIN);
+        } else if (counts(ch, line)) {
         } else if (ch && happens(ch, line)) {
             puts("done");
             print(ch);

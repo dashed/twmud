@@ -433,6 +433,8 @@ static void print_item(const char *what, struct obj_data *obj)
     memset(&rest, 0, sizeof(rest));
     memcpy(&rest, obj, sizeof(rest));
     rest.name = rest.short_description = rest.description = rest.action_description = 0;
+    /* It counts as what it is. */
+    if (rest.counted == rest.item_number) rest.counted = -1;
     rest.item_number = -1;
     memcpy(&rest.obj_flags, &fresh.obj_flags, sizeof(rest.obj_flags));
     memcpy(rest.affected, fresh.affected, sizeof(rest.affected));
@@ -590,10 +592,10 @@ struct obj_data *get_obj(char *name);
 /* A history has a step on each line:
  *
  *   monster N            make_mobile
- *   item N [saved]       make_object; `saved`: out of a save, where it counted all the time
+ *   item N               make_object
  *   coins                create_money, an item that no file describes
  *   player               somebody without a line, as the server has them who lost it
- *   gone N, used N [saved]   extract_char, extract_obj: of those who are there, the oldest is 0
+ *   gone N, used N       extract_char, extract_obj: of those who are there, the oldest is 0
  *   look                 who is found, the counts, and how many walks are under way
  *   seek                 get_obj, which finds an item by its name
  *   program              the program of the first kind of monster, for the oldest of them
@@ -638,7 +640,7 @@ static void print_who(const char *what, const void *there)
         printf("%d\n", i);
 }
 
-static void goes(int which, int is_character, int counts)
+static void goes(int which, int is_character)
 {
     int i, there = 0;
 
@@ -651,12 +653,10 @@ static void goes(int which, int is_character, int counts)
         ;
     printf("goes %d\n", i);
     came[i].is_here = 0;
-    count_objects = counts;
     if (is_character)
         extract_char((struct char_data *)came[i].what);
     else
         extract_obj((struct obj_data *)came[i].what);
-    count_objects = TRUE;
 }
 
 /* All are in this room, for as long as it takes. */
@@ -750,7 +750,7 @@ static enum so do_steps(void)
     while (step_at < steps) {
         const char *step = script[step_at++];
         const char *rest = strchr(step, ' ');
-        int number = rest ? atoi(rest) : 0, counts = !strstr(step, "saved");
+        int number = rest ? atoi(rest) : 0;
 
         fflush(stdout); /* for when it crashes */
         if (!strcmp(step, "turn"))
@@ -761,11 +761,9 @@ static enum so do_steps(void)
             return LEAVE;
         if (!strncmp(step, "monster", 7))
             arrives(make_mobile(number, VIRTUAL), 1);
-        else if (!strncmp(step, "item", 4)) {
-            count_objects = counts;
+        else if (!strncmp(step, "item", 4))
             arrives(make_object(number, VIRTUAL), 0);
-            count_objects = TRUE;
-        } else if (!strcmp(step, "coins"))
+        else if (!strcmp(step, "coins"))
             arrives(create_money(7), 0);
         else if (!strcmp(step, "player")) {
             struct char_data *ch;
@@ -775,9 +773,9 @@ static enum so do_steps(void)
             array_insert(&character_list, ch);
             arrives(ch, 1);
         } else if (!strncmp(step, "gone", 4))
-            goes(number, 1, TRUE);
+            goes(number, 1);
         else if (!strncmp(step, "used", 4))
-            goes(number, 0, counts);
+            goes(number, 0);
         else if (!strcmp(step, "look"))
             look();
         else if (!strcmp(step, "seek")) {

@@ -19,7 +19,7 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{CharacterId, Counting, ItemId, Kind, RoomId, World};
+use super::{CharacterId, ItemId, Kind, RoomId, World};
 use crate::slot::Slot;
 
 /// Where an item is.
@@ -64,8 +64,8 @@ pub enum Things {
     /// They are in this place from now on, such as a floor or a corpse. They come there in the
     /// order of [`World::belongings`].
     To(Place),
-    /// They go out of the world too, and are counted like this.
-    Go(Counting),
+    /// They go out of the world too.
+    Go,
 }
 
 /// Why somebody follows whom they followed before.

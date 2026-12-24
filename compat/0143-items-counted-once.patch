@@ -1,0 +1,359 @@
+Count every item once, in the world or in a save.
+
+A zone makes an item only while fewer of that kind exist than its limit.
+The server keeps the number of each kind, and that was wrong after many
+things that a player or a god does:
+
+- Whoever left with an item that no save keeps, such as a key, lost it, and
+  it still counted. No zone made another one until the next restart. The
+  world has 242 such kinds, and zones make 208 of them.
+- So did the items of whoever could not pay the rent, was destroyed by a
+  god or deleted at the menu, and an item that somebody at the menu got
+  from an auction and no save keeps.
+- When a god changed the password of somebody who was not in the game, the
+  items in that save no longer counted.
+- A save with damaged items turned the counting off: read_player returned
+  before it turned it on again. From then on nothing that came or went was
+  counted, until somebody else logged in or left, and the zones made more
+  than their limit of everything. This was the worst of them.
+- An item in a save from before the start did not count, and still counted
+  off when it was used up. Scraps and pieces of bodies, which are made as
+  an item of a kind and then are of none, counted for good.
+
+The number is now that of the items in the world, and of those in the
+saves of players who are not in it. An item counts from make_object to
+extract_obj, and remembers as which kind. What a login or a menu reads
+from a save is a copy and counts only when its owner enters the world;
+then the save does not, until they leave. All of that is in recept.c.
+
+For each save it is remembered which kinds it added. That they are away
+would not be enough to take them off again: whoever has damaged items can
+still delete the character, and then the file cannot say what it had.
+
+The start still counts no saves, as before: what players had when the
+server stopped does not keep a zone from making it, until they come.
+
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 38e52cc..845ed14 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4273,6 +4273,7 @@ void do_make(struct char_data *ch, char *argument, int cmd)
+ 	victim->specials.tick = plr_tick_count++;
+ 	if(plr_tick_count >= PLR_TICK_WRAP)
+ 	    plr_tick_count = 0;
++	enters_world(victim);
+ 
+ 	act("You wave your hands and out of the smoke steps $N!",
+ 	    TRUE, ch, 0, victim, TO_CHAR);
+diff --git a/src/db.object.c b/src/db.object.c
+index c080544..6ed860f 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -218,7 +218,10 @@ rnum);
+ 	}
+ 	
+ 	if(count_objects)
++	{
++	    obj->counted = rl;
+ 	    obj_index[rl].number++;
++	}
+     }
+ 
+     return obj;
+@@ -554,6 +557,7 @@ void clear_object(struct obj_data *obj)
+ 
+     obj->item_number = -1;
+     obj->saved_number = -1;
++    obj->counted = -1;
+     obj->in_room = NOWHERE;
+     obj->eq_pos = -1;
+ }
+@@ -789,8 +793,8 @@ void extract_obj(struct obj_data *obj)
+ 	event_cancel(obj->sound_timer, 1);
+     obj->sound_timer = 0;
+     
+-    if(count_objects && (obj->item_number >= 0))
+-	obj_index[obj->item_number].number--;
++    if(obj->counted >= 0)
++	obj_index[obj->counted].number--;
+     
+     for( ; obj->contains; extract_obj(obj->contains)); 
+     /* leaves nothing ! */
+diff --git a/src/db.player.c b/src/db.player.c
+index 51bc2b4..813e8eb 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -36,6 +36,7 @@
+ #include "spell_events.h"
+ #include "varfunc.h"
+ #include "char_create.h"
++#include "recept.h"
+ 
+ #define UCHAR_MAX 255
+ 
+@@ -1735,18 +1736,12 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+       if(fseek(fp, objects_off, 0))
+ 	return 11;
+ 
+-      if(!(flags & READ_DO_COUNT))
+-	count_objects = FALSE;
+-	
+-      if(file_version <= 4)
+-      {
+-	if(getobjects_v4(ch, fp))
+-	  return 12;
+-      }
+-      else if(getobjects(ch, fp))
+-	return 12;
+-
++      /* they are copies: see enters_world */
++      count_objects = FALSE;
++      i = (file_version <= 4) ? getobjects_v4(ch, fp) : getobjects(ch, fp);
+       count_objects = TRUE;
++      if(i)
++	return 12;
+     }
+   }
+ 
+@@ -1943,6 +1938,8 @@ void boot_players(const char* dir, int flags)
+ 	else
+ 	    add_char_to_hero_list(ch);
+ 
++	if(flags & READ_DO_COUNT)
++	    count_save(GET_IDENT(ch));
+ 	extract_char(ch);
+ 
+ 	array_collapse(&object_list);
+diff --git a/src/handler.c b/src/handler.c
+index 5d1fa96..2135a51 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -25,6 +25,7 @@
+ #include "fight.h"
+ #include "opinion.h"
+ #include "race.h"
++#include "recept.h"
+ #include "track.h"
+ #include "interpreter.h"
+ #include "newsaves.h"
+@@ -910,9 +911,6 @@ void extract_char(struct char_data *ch)
+     if(real_roomp(was_in))
+ 	char_from_room(ch);
+ 
+-    if(IS_PC(ch))
+-	count_objects = FALSE;
+-    
+     /* from here on a save would lose what is in the last one */
+     ch->whole = FALSE;
+ 
+@@ -941,8 +939,12 @@ void extract_char(struct char_data *ch)
+     ch->sound_timer = 0;
+     
+     
+-    if(IS_PC(ch))
+-	count_objects = TRUE;
++    /* its items have ended, and those in its save count from now on */
++    if(ch->in_world)
++    {
++	ch->in_world = FALSE;
++	count_save(GET_IDENT(ch));
++    }
+     
+     stop_fighting(ch);
+     stop_charging(ch);
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 4f68ae9..21e9a65 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -1985,6 +1985,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+   /* with what the login read, this is all of the save, but for the items
+      of one who could not pay the rent */
+   ch->whole = TRUE;
++  enters_world(ch);
+ 
+   /* if we crashed or shutdown while they were link dead, the invis
+      level will have been saved as WizInvis, fix it here */
+diff --git a/src/recept.c b/src/recept.c
+index 8bd0c5d..f9599df 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -72,6 +72,112 @@ rent_info_t rent_info[] =
+   
+ int panic_saving = 0;
+ 
++/* How many items there are of each kind, obj_index[].number, decides whether
++   a zone makes another one.  It is those in the world, and those in the
++   saves of players who are not.
++
++   An item counts from make_object to extract_obj, and obj->counted is the
++   kind.  What LoadChar reads is a copy and does not count.  When its owner
++   enters the world it does, and the save does not until they leave.
++
++   This is what each save added, to take off the same again. */
++struct counted_save
++{
++    char* name;
++    int items;
++    sh_int* kinds;
++    struct counted_save* next;
++};
++static struct counted_save* counted_saves = 0;
++
++/* The kinds of all items from obj on, or only how many those are. */
++static int kinds_from(struct obj_data* obj, sh_int* kinds, int n)
++{
++    for( ; obj ; obj = obj->next_content)
++    {
++	if(obj->item_number >= 0)
++	{
++	    if(kinds)
++		kinds[n] = obj->item_number;
++	    n++;
++	}
++	n = kinds_from(obj->contains, kinds, n);
++    }
++    return n;
++}
++
++static int kinds_of(struct char_data* ch, sh_int* kinds)
++{
++    int i, n = kinds_from(ch->carrying, kinds, 0);
++
++    for(i = 0 ; i < MAX_WEAR ; ++i)
++	n = kinds_from(ch->equipment[i], kinds, n);
++    return n;
++}
++
++static void uncount_save(const char* name)
++{
++    struct counted_save **at = &counted_saves, *save;
++    int i;
++
++    while(*at && str_cmp((*at)->name, name))
++	at = &(*at)->next;
++    if(!(save = *at))
++	return;
++    for(i = 0 ; i < save->items ; ++i)
++	obj_index[save->kinds[i]].number--;
++    *at = save->next;
++    FREE(save->name);
++    if(save->kinds)
++	FREE(save->kinds);
++    FREE(save);
++}
++
++/* The items in the save of somebody who is not in the world count, as the
++   file has them now. */
++void count_save(const char* name)
++{
++    struct counted_save* save;
++    struct char_data* ch;
++    int i;
++
++    uncount_save(name);
++    if(!(ch = LoadChar(0, name, READ_PLAYER | READ_OBJECTS)))
++	return;
++    CREATE(save, struct counted_save, 1);
++    save->name = strdup(name);
++    if((save->items = kinds_of(ch, 0)))
++	CREATE(save->kinds, sh_int, save->items);
++    kinds_of(ch, save->kinds);
++    free_char(ch);
++    for(i = 0 ; i < save->items ; ++i)
++	obj_index[save->kinds[i]].number++;
++    save->next = counted_saves;
++    counted_saves = save;
++}
++
++static void count_from(struct obj_data* obj)
++{
++    for( ; obj ; obj = obj->next_content)
++    {
++	if((obj->counted = obj->item_number) >= 0)
++	    obj_index[obj->counted].number++;
++	count_from(obj->contains);
++    }
++}
++
++/* ch, just read from its save, plays with these items from now on. */
++void enters_world(struct char_data* ch)
++{
++    int i;
++
++    uncount_save(GET_IDENT(ch));
++    count_from(ch->carrying);
++    for(i = 0 ; i < MAX_WEAR ; ++i)
++	count_from(ch->equipment[i]);
++    ch->in_world = TRUE;
++}
++
+ /* Save ch as if it left the game now in in_room.  With played, the time
+    since its last save counts as played, and this is its last save.
+    Returns 0 when the new save is in place. */
+@@ -299,7 +405,11 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+    stay: rent, healing, the effects and the time played count from there. */
+ int SaveUnplayedChar(struct char_data* ch)
+ {
+-    return save_char(ch, ch->in_room, FALSE, FALSE);
++    int failed = save_char(ch, ch->in_room, FALSE, FALSE);
++
++    if(!failed)
++	count_save(GET_IDENT(ch));
++    return failed;
+ }
+ 
+ /* ch leaves the game because it died, by raw_kill or in a death trap.  A
+@@ -370,9 +480,7 @@ bool keep_change(struct char_data* ch, struct char_data* changed)
+     if(changed == ch)
+ 	return TRUE;
+     failed = SaveUnplayedChar(changed);
+-    count_objects = FALSE;	/* its items are still in the save */
+     free_char(changed);
+-    count_objects = TRUE;
+     return !failed;
+ }
+ 
+@@ -381,6 +489,7 @@ void DelChar(const char* name, const byte trust)
+   char          file[256], buf[256], file2[256], buf2[256], file3[256];
+   char          *ln;
+     
++  uncount_save(name);
+   ln = lower(name);
+   sprintf(file, "players.d/%c/%s", *ln, ln);
+   sprintf(file2, "gods.d/%c/%s", *ln, ln);
+diff --git a/src/recept.h b/src/recept.h
+index 52256cc..4e1c7ed 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -5,7 +5,9 @@
+ #include "db.h"
+ #endif
+ 
++void count_save(const char* name);
+ void DelChar(const char* name, const byte trust);
++void enters_world(struct char_data* ch);
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
+ void extract_dead_char(struct char_data* ch);
+ struct char_data* read_again(struct char_data* ch);
+diff --git a/src/structs.h b/src/structs.h
+index b3273cf..f40c113 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -428,6 +428,7 @@ struct obj_data
+ {
+     sh_int item_number;			/* Where in data-base               */
+     sh_int saved_number;		/* In a save, if not in data-base   */
++    sh_int counted;			/* As which it counts, or -1: recept.c */
+     room_num in_room;			/* In what room -1 when conta/carr  */
+     struct obj_flag_data obj_flags;	/* Object information               */
+     struct obj_affected_type
+@@ -1229,6 +1230,8 @@ struct char_data
+     sh_int nr;                           /* monster nr (pos in file)    */
+     int fight_delay;                     /* For NPC's delay in battle */
+     room_num in_room;                    /* Location                    */
++    bool in_world;                       /* its items count, and not its save:
++                                            enters_world in recept.c */
+     struct Board* board;
+ 
+     unsigned immune;                     /* Immunities                  */

@@ -1,8 +1,8 @@
 //! An item in a save, and in the game.
 
 use crate::random::Random;
-use crate::save::LongText;
 use crate::save::record::{Item as Saved, ItemEffect};
+use crate::save::{Items, LongText};
 use crate::world::code::Coded;
 use crate::world::flags::{ItemFlags, WearFlags};
 use crate::world::live::{Item, Kept};
@@ -11,15 +11,24 @@ use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, ItemTemplate, Table};
 use crate::world::text::Text;
 
+fn number(saved: &Saved) -> ItemNumber {
+    match saved.number {
+        Saved::OF_NO_KIND => ItemNumber::NONE,
+        number => ItemNumber(number.into()),
+    }
+}
+
+/// The numbers of all items in a save.
+pub fn numbers(items: &Items) -> impl Iterator<Item = ItemNumber> {
+    items.iter().map(|(_, _, item)| number(item))
+}
+
 /// The item of a save as it is in the game: `object_from_data` in db.player.c.
 ///
 /// It is as the save has it. Its price and what can be read on it come from the files of the world,
 /// if they still know its kind.
 pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Item {
-    let number = match saved.number {
-        Saved::OF_NO_KIND => ItemNumber::NONE,
-        number => ItemNumber(number.into()),
-    };
+    let number = number(saved);
     let mut item = match kinds.find(number) {
         Some(kind) => making::exact_item(kind, random),
         None => Item::new(number),
