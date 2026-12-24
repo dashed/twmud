@@ -29,6 +29,7 @@ use super::super::template::Sounds;
 use super::super::text::Text;
 use super::{CharacterId, World};
 use crate::class::{ClassSet, Classes};
+use crate::effects::change::Flags;
 
 mod causes;
 mod energy;
@@ -38,7 +39,7 @@ pub mod money;
 pub mod player;
 mod reward;
 
-pub use causes::{Causes, EffectsMut};
+pub use causes::{Causes, EffectsMut, OwnFlags};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feelings};
 pub use life::{Buried, Death, Life, Settled};
@@ -169,6 +170,12 @@ impl Character {
         }
     }
 
+    /// The flags that they have without any effect or item: those of their race, or of the record of
+    /// a monster.
+    pub fn own_flags(&self) -> Flags {
+        self.causes.own_flags(self.traits.race)
+    }
+
     /// What their abilities are cut to: see [`World::abilities_of`].
     pub(super) fn limit(&self) -> Limit {
         match &self.who {
@@ -254,6 +261,13 @@ impl World {
         let who = self.characters.get_mut(id);
         who.map(|who| who.traits.flags = who.traits.flags.with(ways))
             .is_some()
+    }
+}
+
+impl Newcomer {
+    /// As [`Character::own_flags`].
+    pub fn own_flags(&self) -> Flags {
+        self.causes.own_flags(self.traits.race)
     }
 }
 

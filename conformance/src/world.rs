@@ -551,7 +551,7 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
 fn describe_monster(lines: &mut Lines, mob: &Newcomer, classes: ClassSet, place: usize) {
     // It has just come, so nothing else changes them.
     let own = mob.causes.own();
-    let own_flags = mob.causes.own_flags();
+    let own_flags = mob.own_flags();
     let (about, traits) = (&mob.about, &mob.traits);
     let (life, energy) = (mob.life, mob.energy);
     lines.text("player.name", &about.name);

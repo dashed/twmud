@@ -9,7 +9,7 @@ use rules::position::Position;
 use crate::class::{Class, Levels};
 use crate::effects::change::Change;
 use crate::effects::numbers::{Numbers, Strength};
-use crate::effects::{Effects, Kept, race};
+use crate::effects::{Effects, Kept};
 use crate::random::Random;
 use crate::save::record::{Character as Saved, Conditions as SavedConditions, Skill};
 use crate::save::{Effect, Holder, Items, LongText, Save, Skills, Writable};
@@ -20,7 +20,7 @@ use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
-use crate::world::live::{About, Causes, CharacterId, Conditions, Energy, Life};
+use crate::world::live::{About, Causes, CharacterId, Conditions, Energy, Life, OwnFlags};
 use crate::world::live::{Feelings, Money, Newcomer, Place, Traits, World};
 use crate::world::text::Text;
 
@@ -197,7 +197,7 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
             default_position: standing,
             beat: 0,
         },
-        causes: Causes::new(own, race::flags(c.race), effects),
+        causes: Causes::new(own, OwnFlags::OfRace, effects),
         energy: Energy::new(mana, movement),
         life: Life::new(hit, standing, c.points.experience.into(), levels),
         money,
