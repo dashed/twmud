@@ -8,9 +8,10 @@ use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
 use crate::effects::cuts::{self, Dispelled};
 use crate::effects::lasting::{Caster, Effect, Joining, Over};
-use crate::effects::numbers::Numbers;
+use crate::effects::numbers::{Numbers, skill};
 use crate::effects::worn::worn;
 use crate::effects::{Besides, EffectId, Effects};
+use crate::skills::Skill;
 use crate::slot::Slot;
 
 /// What somebody has of their own, and what they are under. What they wear is in the
@@ -109,6 +110,16 @@ impl World {
             &numbers,
             self.character(character)?.limit(),
         ))
+    }
+
+    /// How well somebody can do this now, in percent, with all that changes it. None if they are gone,
+    /// or a monster: none has learned anything.
+    pub fn skill_of(&self, character: CharacterId, which: Skill) -> Option<u8> {
+        let who = self.character(character)?;
+        let number = usize::from(which.number());
+        let learned = who.player()?.learned.skills.get(number).learned;
+        let changes = who.causes().effects.changes(&self.worn_changes(character));
+        Some(skill(number, learned, &changes))
     }
 
     /// To change what somebody is under. None if they are gone.

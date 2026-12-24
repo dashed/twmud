@@ -26,6 +26,7 @@
 
 #include "handler.h"
 #include "mobprog2.h"
+#include "multiclass.h"
 #include "db.random.h"
 #include "varfunc.h"
 #include "proto.h"
@@ -293,6 +294,16 @@ static void print_found(void)
     }
 }
 
+/* Those that HasClass says yes to, as bits. */
+static long classes(struct char_data *ch)
+{
+    long bits = 0;
+
+    for (int i = 0; i <= MAX_LEVEL_IND; i++)
+        if (HasClass(ch, 1 << i)) bits |= 1 << i;
+    return bits;
+}
+
 static void print_monster(const char *what, struct char_data *mob)
 {
     struct char_data *rest, *fresh;
@@ -321,6 +332,7 @@ static void print_monster(const char *what, struct char_data *mob)
     N(mob, player.minlevel);
     N(mob, player.sex);
     N(mob, player.clss);
+    number_of("HasClass", classes(mob));
     N(mob, player.weight);
     N(mob, player.height);
     N(mob, race);

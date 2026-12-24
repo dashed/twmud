@@ -28,6 +28,7 @@ use super::super::number::MonsterNumber;
 use super::super::template::Sounds;
 use super::super::text::Text;
 use super::{CharacterId, World};
+use crate::class::{ClassSet, Classes};
 
 mod causes;
 mod energy;
@@ -176,6 +177,15 @@ impl Character {
         }
     }
 
+    /// What classes they have, with their level in each: see [`World::classes_of`].
+    pub(super) fn classes(&self) -> Classes {
+        let bits = self.player().map_or(0, |player| player.learned.classes);
+        Classes {
+            set: ClassSet(bits),
+            levels: self.life.levels(),
+        }
+    }
+
     pub fn kind(&self) -> Kind {
         match self.who {
             Who::Player(_) => Kind::Player,
@@ -226,6 +236,14 @@ impl Character {
 }
 
 impl World {
+    /// The classes of somebody, and their level in each. None if they are gone.
+    ///
+    /// No monster comes with a class: the server drops what a file says of it, so that `HasClass` says
+    /// no to each. Yet they have their level as that of a warrior.
+    pub fn classes_of(&self, who: CharacterId) -> Option<Classes> {
+        Some(self.character(who)?.classes())
+    }
+
     /// What anybody may write.
     pub fn about_mut(&mut self, id: CharacterId) -> Option<&mut About> {
         Some(&mut self.characters.get_mut(id)?.about)

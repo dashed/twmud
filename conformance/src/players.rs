@@ -5,6 +5,7 @@ use std::fmt::Display;
 use game::effects::change::Change;
 use game::effects::numbers::skill;
 use game::save::Skills;
+use game::skills::Skill;
 use game::slot::Slot;
 use game::world::live::{CharacterId, Conditions, ItemId, Place, World};
 use game::world::number::ItemNumber;
@@ -78,8 +79,9 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     l.number("weight", seen.weight);
     l.number("height", seen.height);
     l.number("sex", seen.sex);
-    l.number("classes", p.learned.classes);
-    let levels = life.levels().0;
+    let classes = world.classes_of(who).unwrap();
+    l.number("classes", classes.set.0);
+    let levels = classes.levels.0;
     for level in levels.iter().chain(&p.learned.of_no_class) {
         l.number("level", *level);
     }
@@ -126,6 +128,9 @@ pub fn lines(world: &World, who: CharacterId) -> Vec<String> {
     for n in 0..Skills::MOST {
         let own = p.learned.skills.get(n);
         let learned = skill(n, own.learned, &changes);
+        if let Some(named) = Skill::from_number(n as i32) {
+            assert_eq!(world.skill_of(who, named), Some(learned), "{named:?}");
+        }
         if learned != 0 || own.recognised {
             l.line(
                 &format!("skill {n}"),
