@@ -14,9 +14,6 @@
  *   leave ROOM TIME      SaveChar and extract_char, as for somebody who quits. Answers "left", or
  *                        "refused" and they are still there
  *   count NUMBER         how many items of this number the server believes to exist
- *   spells               what the server has to know of spells and skills to read a save: of each
- *                        that has a name its number, 1 if it is a skill, and the least level in
- *                        each class
  *   races                the best dexterity of each race from -1 to 127
  *
  * And what happens to a character in the game, for spec/logins.spock. Items are called by their name,
@@ -422,14 +419,6 @@ int main(void)
         } else if (ch && happens(ch, line)) {
             puts("done");
             print(ch);
-        } else if (!strcmp(line, "spells\n")) {
-            for (i = 0; i <= spell_count; i++) {
-                struct spell_info *spell = spell_by_number(i);
-                if (!spell) continue;
-                printf("spell %d\t%d", i, IS_SET(spell->targets, TAR_SKILL) ? 1 : 0);
-                for (j = 0; j <= MAX_LEVEL_IND; j++) printf(" %d", spell->min_level[j]);
-                putchar('\n');
-            }
         } else if (!strcmp(line, "races\n")) {
             static struct char_data one;
             for (i = -1; i <= 127; i++) {

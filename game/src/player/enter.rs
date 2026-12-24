@@ -5,18 +5,19 @@ use std::collections::BTreeMap;
 
 use rules::position::Position;
 
-use crate::class;
+use crate::class::Levels;
 use crate::effects::change::{Change, On};
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::{Effects, Kept, race};
 use crate::random::Random;
 use crate::save::record::{Character as Saved, Conditions as SavedConditions, Skill};
 use crate::save::{Effect, Holder, Items, LongText, Save, Skills, Writable};
+use crate::skills;
 use crate::slot::Slot;
 use crate::world::code::{Code, Coded, ItemKind};
 use crate::world::flags::{ItemFlags, MonsterFlags, WearFlags};
 use crate::world::live::player::{
-    Account, CLASSES, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
+    Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
 use crate::world::live::{About, Causes, CharacterId, Conditions, Counting, Energy, ItemId, Life};
 use crate::world::live::{Feelings, Money, Newcomer, Place, Traits, World};
@@ -24,22 +25,10 @@ use crate::world::text::Text;
 
 use super::item;
 
-/// What has to be known of the game to read a save. The C++ server has it in tables that it fills
-/// at the start.
+/// What has to be known of the game to read a save, and has no table here yet.
 pub trait Lore {
-    /// Nothing for a number that no spell and no skill has.
-    fn skill(&self, number: usize) -> Option<SkillLore>;
-
     /// The best dexterity that a mortal of this race can have.
     fn most_dexterity(&self, race: i16) -> i8;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SkillLore {
-    /// No spell: it can be learned to 90 percent, and a spell to 95.
-    pub is_skill: bool,
-    /// The level from which each class can have it.
-    pub levels: [u8; CLASSES],
 }
 
 /// Somebody who is in the world, though in no room yet, and what is not as it was in the save.
@@ -135,7 +124,7 @@ fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (
     let c = &save.character;
     let mut player = player(save);
     if !player.is_god() {
-        limit_skills(&mut player.learned, lore, adjusted);
+        limit_skills(&mut player.learned, adjusted);
     }
     let over = c.effects.0.iter().filter(|effect| effect.duration == 0);
     adjusted.extend(over.map(|effect| Adjustment::EffectOver {
@@ -197,7 +186,7 @@ fn character(save: &Save, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) -> (
         thirst,
     } = c.conditions;
     let standing = Coded::from_number(Position::Standing.number());
-    let levels = class::Levels(std::array::from_fn(|class| c.levels.now[class]));
+    let levels = Levels(std::array::from_fn(|class| c.levels.now[class]));
     let newcomer = Newcomer {
         about: About {
             name: text(&c.names.name),
@@ -329,24 +318,16 @@ fn kept(effect: &Effect) -> Kept {
 }
 
 /// The end of `getskills` in db.player.c.
-fn limit_skills(learned: &mut Learned, lore: &impl Lore, adjusted: &mut Vec<Adjustment>) {
+fn limit_skills(learned: &mut Learned, adjusted: &mut Vec<Adjustment>) {
     let is_free = learned.classes & ANY_SKILL != 0;
-    let levels = learned.levels.now.iter().zip(&learned.levels.highest);
-    let levels: Vec<u8> = levels.map(|(now, highest)| *now.max(highest)).collect();
+    let (now, highest) = (&learned.levels.now, &learned.levels.highest);
+    let levels = Levels(std::array::from_fn(|class| now[class].max(highest[class])));
     let limited = |number| {
         let skill = learned.skills.get(number);
         let was = skill.learned;
-        let most = lore.skill(number).map_or(0, |lore| {
-            let mut classes = levels.iter().zip(lore.levels);
-            match (
-                is_free || classes.any(|(has, least)| *has >= least),
-                lore.is_skill,
-            ) {
-                (false, _) => 0,
-                (true, true) => 90,
-                (true, false) => 95,
-            }
-        });
+        let known = skills::Skill::from_number(number as i32);
+        let theirs = known.filter(|skill| is_free || levels.reach(&skill.terms().levels));
+        let most = theirs.map_or(0, skills::Skill::most);
         let now = was.min(most);
         if now != was {
             adjusted.push(Adjustment::Skill { number, was, now });

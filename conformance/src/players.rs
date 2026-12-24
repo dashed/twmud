@@ -5,7 +5,7 @@ use std::fmt::Display;
 
 use game::effects::change::Change;
 use game::effects::numbers::skill;
-use game::player::{Lore, SkillLore};
+use game::player::Lore;
 use game::save::Skills;
 use game::slot::Slot;
 use game::world::live::{CharacterId, Conditions, ItemId, Place, World};
@@ -15,7 +15,6 @@ use crate::saved::Server;
 
 /// The tables that the server fills at its start.
 pub struct Tables {
-    pub skills: BTreeMap<usize, SkillLore>,
     pub dexterity: BTreeMap<i16, i8>,
 }
 
@@ -27,26 +26,13 @@ impl Tables {
         };
         let races = server.ask("races").unwrap();
         let races = races.iter().map(|line| numbers(line));
-        let spells = server.ask("spells").unwrap();
-        let spells = spells.iter().map(|line| numbers(line));
-        let skill = |line: Vec<i32>| {
-            let levels: Vec<u8> = line[2..].iter().map(|level| *level as u8).collect();
-            let is_skill = line[1] == 1;
-            let levels = levels.try_into().unwrap();
-            (line[0] as usize, SkillLore { is_skill, levels })
-        };
         Tables {
-            skills: spells.map(skill).collect(),
             dexterity: races.map(|line| (line[0] as i16, line[1] as i8)).collect(),
         }
     }
 }
 
 impl Lore for Tables {
-    fn skill(&self, number: usize) -> Option<SkillLore> {
-        self.skills.get(&number).copied()
-    }
-
     /// A race that nobody can choose is like a human.
     fn most_dexterity(&self, race: i16) -> i8 {
         *(self.dexterity.get(&race)).unwrap_or(&self.dexterity[&0])
