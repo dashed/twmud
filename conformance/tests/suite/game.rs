@@ -17,6 +17,8 @@ const MORTAL: &str = "propmortal";
 const HUMAN: i16 = 0;
 const ELF: i16 = 1;
 const DRAGON: i16 = 24;
+/// Where somebody holds what is no weapon.
+const HOLD: i16 = 17;
 
 /// Someone in a room that nobody leaves or enters.
 pub fn person(world: &World, name: &str, change: impl FnOnce(&mut Save)) {
@@ -402,6 +404,74 @@ fn what_is_of_no_kind_is_no_key() {
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
     world.shows_commands("game::what_is_of_no_kind_is_no_key");
+    world.delete();
+}
+
+/// Whoever dies of a spell is gone at once, and the spell is over for them. Before compat/0135 the
+/// server went on with memory that it had given back: under water, where such a spell strikes
+/// everybody, with the next bolt; with the next spell of a scroll; and with a staff, whose power
+/// had killed the one who would have been next.
+#[test]
+fn a_spell_is_over_for_whom_it_has_killed() {
+    const BURNING_HANDS: i32 = 5;
+    const SHOCKING_GRASP: i32 = 37;
+    let world = quiet_world("struck");
+    edit(&world, "tinyworld.wld", QUIET_ROOM, |room| {
+        let (begins, under_water) = ("\n134 0 2\n", "\n134 0 9\n");
+        assert!(room.contains(begins), "{room}");
+        room.replace(begins, under_water)
+    });
+    let magic = |name: &str, type_flag, value, position| Object {
+        type_flag,
+        value,
+        name: name.into(),
+        short: format!("a {name}").into(),
+        ..item(1, position)
+    };
+    person(&world, GOD, |save| {
+        save.trust = 9;
+        save.god_info = [1, -1];
+        save.class = 1;
+        save.level = [0; 16];
+        save.level[0] = 100;
+        save.max_level = save.level;
+        let [first, second, third] = [BURNING_HANDS; 3];
+        save.objects = vec![
+            magic("scroll", 2, [100, first, second, third], -1),
+            magic("staff", 4, [100, 9, 9, SHOCKING_GRASP], HOLD),
+        ];
+    });
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut problems = Vec::new();
+    for (beggars, command) in [
+        (1, "cast 'shocking grasp' beggar"),
+        (1, "cast 'electrocute' beggar"),
+        (1, "recite scroll beggar"),
+        (4, "use staff"),
+    ] {
+        for _ in 0..beggars {
+            shown(&mut god, "load mob 3065");
+        }
+        let said = shown(&mut god, command);
+        // One of them may have saved themselves from all of it, but that is luck.
+        if !said.contains("beggar is dead!") {
+            problems.push(format!("{command}: {said}"));
+        }
+        shown(&mut god, "purge");
+        problems.extend(
+            new_reports(&world)
+                .into_iter()
+                .map(|r| format!("{command}: {r}")),
+        );
+    }
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.shows_commands("game::a_spell_is_over_for_whom_it_has_killed");
     world.delete();
 }
 

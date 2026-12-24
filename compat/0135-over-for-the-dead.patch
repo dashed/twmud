@@ -1,0 +1,171 @@
+A spell is over for whom it has killed.
+
+Whoever dies is freed at once, unless they are a player.  Some spells went on
+with them:
+
+- Shocking grasp, electrocute and call lightning send several bolts.  Under
+  water each strikes everybody around, and the next bolt was for the same
+  victim, dead or not.
+- A scroll has up to three spells for the same one.
+- A staff goes through the people in the room, and remembered who is next
+  while it struck one.  Under water that could kill the next one, or chase
+  them into another room, where the staff then went on.
+- After the spell, `cast` asked whether the victim has a program for it.
+  It did not if the last one whom the caster hurt had died, whoever that was.
+- So with an item that strikes with several spells.
+
+is_in_game() says whether somebody is still there, without looking at them.
+
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1107,6 +1107,9 @@
+ 			continue;
+ 		    (*spell->spell_pointer)((byte) scroll->obj_flags.value[0],
+ 					    ch, "", SPELL_TYPE_SCROLL, victim, obj);
++		    /* The others were for the same one. */
++		    if (victim && !is_in_game(victim))
++			break;
+ 		}
+ 	    }
+     }
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -3973,11 +3973,9 @@
+ 	    w = c->equipment[WIELD];
+ 	if (w && ((type >= TYPE_BLUDGEON) && (type <= TYPE_RANGEWEAPON))) {
+ 	    for(j=0; j<MAX_OBJ_AFFECT && w ; j++) {
+-	       /* This is a huge hack by Quilan. I had to do it, because
+-		* with items of multiple WS's, they would fire on a
+-		* FREE'd victim. This was NOT cool, so I had to make
+-		* this hack. Enjoy :). */
+-               if(c->player.has_killed_victim) break;
++	       /* An item can have several spells, and one of them can be the
++		* end of the victim. */
++               if(!is_in_game(v)) break;
+ 
+ 	       if(w->affected[j].location == APPLY_WEAPON_SPELL) {
+ 		    struct spell_info* spell;
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -4457,10 +4457,13 @@
+        if (damage(ch, victim, dam, SPELL_SHOCKING_GRASP))
+           i=num;
+      }     
+-     else
++     else {
+        area_affect (level, (int)dam/3, ch, SPELL_SHOCKING_GRASP, IMM_ELEC,
+ 	   "Electrical current flows around you!",
+ 	   "You feel a slight tingling around you!");
++       if (!is_in_game(victim))
++         i=num;
++     }
+ 	}
+ 	else {
+ 		act("You try and $CgShock$CN $N with your grasp, but you fail!",FALSE,ch,0,victim,TO_CHAR);
+@@ -4496,10 +4499,13 @@
+        if(damage(ch, victim, dam, SPELL_ELECTROCUTE))
+          i=num;
+      }   
+-     else
++     else {
+        area_affect (level, (int)dam/3, ch, SPELL_ELECTROCUTE, IMM_ELEC,
+ 		 "Electrical current flows around you!",
+ 		 "You feel a slight tingling of energy!");
++       if (!is_in_game(victim))
++         i=num;
++     }
+        
+      add_charge_spell(ch, victim, SPELL_ELECTROCUTE);
+    }
+@@ -5286,6 +5292,8 @@
+ 	    area_affect (level, dam, ch, SPELL_CALL_LIGHTNING, IMM_ELEC,
+ 			 "Electrical Energy surges through the water around you!",
+ 			 "You feel a slight tingling of electricity in the water around you!");
++	    if (!is_in_game(victim))
++	      i=num;
+ 	  }
+ 	}
+       
+--- a/src/spell_parser.c
++++ b/src/spell_parser.c
+@@ -724,8 +724,7 @@
+ 				  argument, SPELL_TYPE_SPELL, tar_char,
+ 				  tar_obj);
+ 	   
+-	   //icky hack, but works
+-	   if(!ch->player.has_killed_victim)
++	   if(tar_char && is_in_game(tar_char))
+              mprog_spell_trigger(tar_char, ch, spell->number);
+ 	}
+ 
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1908,14 +1908,31 @@
+   return c ? (l / c) : 0;
+ }
+ 
++/* Whether somebody is still in the game.  Whoever dies of a spell is freed at
++   once, so this has to be asked before they are used again.  It only looks for
++   the pointer and does not follow it. */
++int is_in_game(struct char_data *who)
++{
++    struct char_data *one;
++    int found = FALSE;
++
++    EACH_CHARACTER(iter, one)
++	if (one == who)
++	    found = TRUE;
++    END_AITER(iter);
++    return(found);
++}
++
+ void do_area_attack(int level, struct char_data* ch,
+ 		    void (*proc)(ubyte level, struct char_data* ch, int type,
+ 				 struct char_data* victim,
+ 				 struct obj_data* obj), int type)
+ {
+     struct char_data* victim;
+-    struct char_data* next;
++    struct char_data** there;
+     struct room_data* roomp;
++    room_num room = ch->in_room;
++    int i, count = 0;
+ 
+     if(!(roomp = real_roomp(ch->in_room)))
+     {
+@@ -1925,12 +1942,22 @@
+ 	log_msg(buf);
+     }
+ 
+-    for (victim = roomp->people ; victim ; victim = next)
++    /* The spell can kill or drive away others than the one it is for, so it
++       goes through those who are there now, and asks of each whether they
++       still are. */
++    for (victim = roomp->people ; victim ; victim = victim->next_in_room)
++	count++;
++    CREATE(there, struct char_data*, count + 1);
++    for (i = 0, victim = roomp->people ; victim ; victim = victim->next_in_room)
++	there[i++] = victim;
++    for (i = 0 ; i < count ; i++)
+     {
+-	next = victim->next_in_room;
+-	if (!IS_IMMORTAL(victim) && !in_group(ch, victim))
++	victim = there[i];
++	if (is_in_game(victim) && victim->in_room == room &&
++	    !IS_IMMORTAL(victim) && !in_group(ch, victim))
+ 	    (*proc)(level, ch, type, victim, 0);
+     }
++    free(there);
+ }
+ 
+ void do_area_spell(int level, struct char_data* ch,
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -58,6 +58,7 @@
+ int IsSusc(struct char_data* ch, int bit);
+ void DevelopHatred(struct char_data* ch, struct char_data* vict);
+ void GrowPlants(int nothing);
++int is_in_game(struct char_data *who);
+ void do_area_attack(int level, struct char_data* ch,
+ 		    void (*proc)(ubyte level, struct char_data* ch, int type,
+ 				 struct char_data* victim,
