@@ -92,9 +92,7 @@ impl Server {
 
     /// The report of a sanitizer, or the end of the log.
     fn last_words(&self) -> String {
-        let mut log = vec![0; self.log.metadata().unwrap().len() as usize];
-        self.log.read_exact_at(&mut log, 0).unwrap();
-        let log = String::from_utf8_lossy(&log);
+        let log = self.log();
         let lines: Vec<&str> = log.lines().collect();
         let report = lines.iter().position(|line| line.contains("ERROR: "));
         let from = report.unwrap_or(lines.len().saturating_sub(5));
@@ -104,6 +102,13 @@ impl Server {
             .copied()
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// All that the server has written to its log.
+    pub fn log(&self) -> String {
+        let mut log = vec![0; self.log.metadata().unwrap().len() as usize];
+        self.log.read_exact_at(&mut log, 0).unwrap();
+        String::from_utf8_lossy(&log).into_owned()
     }
 
     /// Something that has to go well.

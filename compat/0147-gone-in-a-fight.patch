@@ -1,0 +1,116 @@
+End a blow for whoever leaves the game in it
+
+A blow, a shot and a round go on through other parts of the server: somebody
+flees, a monster runs its programs, a zone says what becomes of the dead. Each
+of them can take somebody out of the game. Since patch 0144 their memory is
+still there, but fight.c went on with them:
+
+- Who fled from a blow and died on the way, or whose flight was the end of
+  whoever struck, was to fight again at once. The server refused, and wrote
+  each time to its log that somebody had left the game and would fight.
+- A shot that somebody survived had them hate the archer and look for them,
+  also when one of the two was gone.
+- The spells and skills that ask damage() whether the victim is dead heard no,
+  and went on striking.
+- A weapon with several spells went on with the next one when the one before
+  had been the end of whoever struck.
+- A monster whose own procedure or program had ended the fight, or whose
+  opponent it had killed or sent away, ran the rest of its fight programs, with
+  nobody to fight in them.
+- Whom the program of an arena had taken out of the game woke up in the
+  temple, looked around and was saved.
+
+damage() and MissileDamage() end when one of the two is gone after a flight,
+and say that a victim who is gone is dead. The programs of a monster run only
+as long as it fights, and arena_die() stops when nobody is left.
+
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1170,7 +1170,10 @@
+     GET_HIT(ch) = 1;
+     update_pos(ch);
+ 
+-    if(zprog_arena_trigger(ch)) {
++    int lives = zprog_arena_trigger(ch);
++    if (ch->gone)
++       return;
++    if(lives) {
+        update_pos(ch);
+        SaveChar(ch, AUTO_RENT, TRUE);
+        return;
+@@ -2615,6 +2618,13 @@
+   }
+ }
+ 
++/* Who is badly hurt may flee as they read of it, and what they run into may
++   take them out of the game, or whoever struck them. Then the blow is over. */
++static bool ended_by_flight(struct char_data *ch, struct char_data *victim)
++{
++  return ch->gone || victim->gone;
++}
++
+ int MissileDamage(struct char_data *ch, struct char_data *victim,
+ 	          int dam, int attacktype)
+ {
+@@ -2634,6 +2644,8 @@
+ 
+    DamageMessages(ch, victim, dam, attacktype);
+ 
++   if (ended_by_flight(ch, victim)) return(victim->gone);
++
+    if (DamageEpilog(ch, victim, attacktype)) return(TRUE);
+ 
+    SetVictFighting(ch, victim);
+@@ -2682,6 +2694,9 @@
+ 
+   DamageMessages(ch, victim, dam, attacktype);
+ 
++  if (ended_by_flight(ch, victim))
++    return(victim->gone);
++
+   if (DamageEpilog(ch, victim, attacktype)) {
+     return(TRUE);
+   }
+@@ -3174,7 +3189,7 @@
+    sprintf(buf,"%s is dead! $CwR.I.P.$CN\n\r", GET_NAME(targ));
+ 
+    if (!damage(ch, targ, dam, TYPE_RANGEWEAPON)) { /* didn't die so... */
+-     if (!IS_PC(targ)) {
++     if (!IS_PC(targ) && !ch->gone) {
+        AddHated(targ,ch);
+        cdir = can_see_linear(targ,ch,&rng,&cdr);
+        if (cdir!=-1 && GET_POS(targ)>POSITION_SLEEPING &&
+@@ -3602,13 +3617,18 @@
+ 
+ 	  STATE1("pv_is_fighting - mob mprogs: %s", GET_NAME(ch));
+ 
+-	  mprog_health_trigger(ch, ch->specials.fighting);
+-	  mprog_fight_trigger(ch, ch->specials.fighting);
+-	  mprog_fight_trigger2(ch, ch->specials.fighting);
++	  /* each of them can end the fight, or one of the two */
++	  if (ch->specials.fighting)
++	    mprog_health_trigger(ch, ch->specials.fighting);
++	  if (ch->specials.fighting)
++	    mprog_fight_trigger(ch, ch->specials.fighting);
++	  if (ch->specials.fighting)
++	    mprog_fight_trigger2(ch, ch->specials.fighting);
+ 
+ 	}
+ 
+-	oprog_fight_trigger(ch, ch->specials.fighting);
++	if (ch->specials.fighting)
++	  oprog_fight_trigger(ch, ch->specials.fighting);
+       }
+     STATE0("pv_is_fighting - end");
+ }
+@@ -3996,8 +4016,8 @@
+ 	if (w && ((type >= TYPE_BLUDGEON) && (type <= TYPE_RANGEWEAPON))) {
+ 	    for(j=0; j<MAX_OBJ_AFFECT && w ; j++) {
+ 	       /* An item can have several spells, and one of them can be the
+-		* end of the victim. */
+-               if(v->gone) break;
++		* end of the victim, or of whoever struck. */
++               if(v->gone || c->gone) break;
+ 
+ 	       if(w->affected[j].location == APPLY_WEAPON_SPELL) {
+ 		    struct spell_info* spell;

@@ -1,6 +1,7 @@
 //! A fight, in the server's own fight.c (`drive/combat.c`), and with typed commands on a whole
 //! server (`combat/played.rs`).
 
+mod gone;
 mod played;
 
 use std::path::PathBuf;

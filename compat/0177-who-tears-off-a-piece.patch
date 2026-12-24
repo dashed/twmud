@@ -32,7 +32,7 @@ index 7b76761..9a68170 100755
  
  /* setup the rest of the stats any object needs */
    piece->item_number = NOTHING;
-@@ -2540,10 +2542,8 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+@@ -2543,10 +2545,8 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
      /* what if a program took one of them out of the game */
      if (victim->gone)
        return(TRUE);

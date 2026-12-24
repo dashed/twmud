@@ -77,6 +77,7 @@
  *   blow C OTHER TYPE       hit
  *   damage C OTHER N TYPE   damage
  *   shot C OTHER I DIRECTION RANGE   range_hit, with an item that nobody has
+ *   shoot C OTHER           shoot, with the bow that they hold and the arrow that they wield
  *   round                   perform_violence
  *   steps                   from now on, a round answers after each turn too, and does what it is asked
  *                           then: anything but another round. `on` lets it go on
@@ -484,9 +485,9 @@ static int asked_arena(struct char_data *ch)
     return n < 0 ? 0 : fate[n].survives;
 }
 
-static int told_special(void *, struct char_data *ch, int, char *, int)
+static int told_special(void *monster, struct char_data *, int, char *, int)
 {
-    about("special", ch);
+    about("special", (struct char_data *)monster);
     return 0;
 }
 
@@ -1122,7 +1123,7 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody(); n = given(); type = given();
     } else if (!strcmp(kind, "shot")) {
         ch = somebody(); other = somebody(); missile = something(); n = given(); range = given();
-    } else if (!strcmp(kind, "start") || !strcmp(kind, "charge")
+    } else if (!strcmp(kind, "start") || !strcmp(kind, "charge") || !strcmp(kind, "shoot")
                || !strcmp(kind, "paralyze") || !strcmp(kind, "bash")) {
         ch = somebody(); other = somebody();
     }
@@ -1137,6 +1138,7 @@ static bool plays(const char *kind)
     if (!strcmp(kind, "blow")) hit(ch, other, type);
     else if (!strcmp(kind, "damage")) { answers = true; n = damage(ch, other, n, type); }
     else if (!strcmp(kind, "shot")) range_hit(ch, other, missile, n, range);
+    else if (!strcmp(kind, "shoot")) shoot(ch, other);
     else if (!strcmp(kind, "round")) perform_violence(0);
     else if (!strcmp(kind, "start")) set_fighting(ch, other);
     else if (!strcmp(kind, "stop")) stop_fighting(ch);
