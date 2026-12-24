@@ -484,6 +484,36 @@ fn a_name_may_have_any_length_and_empty_lines() {
     }
 }
 
+/// Each text of a file may be empty. Before compat/0170 an empty line between two shops ended the
+/// server, and so did an item whose extra description has no words.
+#[test]
+fn any_text_may_be_empty() {
+    let cases = [
+        ("tinyworld.zon", "Town~", "~"),
+        ("tinyworld.wld", "#1\nA~", "#1\n~"),
+        ("tinyworld.wld", "0 0 0\nS\n$~", "0 0 0\nE\n~\n~\nS\n$~"),
+        (
+            "tinyworld.mob",
+            "#3\nwolf~\na wolf~\nA wolf.\n~\nGrey.\n~",
+            "#3\n~\n~\n~\n~",
+        ),
+        (
+            "tinyworld.obj",
+            "#1\nsword~\na sword~\nA sword.~",
+            "#1\n~\n~\n~",
+        ),
+        ("tinyworld.obj", "0 0 0\n#5", "0 0 0\nE\n~\n~\n#5"),
+        ("tinyworld.shp", "$~", "~\n$~"),
+    ];
+    for (file, text, empty) in cases {
+        is_as_in_the_original(file, &|bytes| {
+            let whole = String::from_utf8(bytes.to_vec()).unwrap();
+            assert_eq!(whole.matches(text).count(), 1, "{text:?} in {whole:?}");
+            whole.replace(text, empty).into_bytes()
+        });
+    }
+}
+
 /// With another text in one of its files, the world is the one that the C++ server makes of it.
 fn is_as_in_the_original(file: &str, other: &dyn Fn(&[u8]) -> Vec<u8>) {
     let mut lib = live::lib();

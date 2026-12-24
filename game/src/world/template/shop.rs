@@ -5,7 +5,7 @@ use super::super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::super::text::Text;
 use super::Files;
 use super::reader::{Findings, Reader};
-use super::report::{LoadError, Oddity, Problem, Record, Reference, Target};
+use super::report::{LoadError, Oddity, Record, Reference, Target};
 
 /// A monster that trades in a room.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,8 +66,6 @@ pub(super) fn load<'a>(
                 file.record = None;
             }
             [b'$', ..] => return Ok(shops),
-            // The server reads from address 0.
-            [] => return Err(file.error(Problem::Expected("a shop"))),
             text => file.skipped(text),
         }
     }

@@ -320,6 +320,8 @@ world	live	suite	world::space_may_stand_behind_the_end_of_a_text	ok	any
 world	live	suite	world::a_text_that_is_too_long_is_cut_off	ok	any
 world	live	suite	world::a_name_may_have_any_length_and_empty_lines	ok	any
 world	live	suite	world::a_command_keeps_its_letter	ok	any
+world	live	suite	world::any_text_may_be_empty	ok	any
+world	live	suite	game::a_kind_may_have_no_name	ok	any
 world	live	suite	world::a_healing_spell_gives_the_least_that_it_promises	ok	any
 effects	live	suite	effects::a_death_ends_every_effect	ok	any
 effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any
