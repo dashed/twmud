@@ -1,0 +1,245 @@
+//! What the connections need of the rest of the server: the saves, the world, and what only the
+//! program around the game has.
+
+use super::making::{Classes, Race, Scores};
+use crate::calendar::UnixTime;
+
+/// The name of a player's character. Whether letters are capital makes no difference, so there is
+/// one save and one body for each.
+#[derive(Clone, Debug)]
+pub struct Name(Vec<u8>);
+
+impl Name {
+    /// The longest that somebody can choose.
+    pub const LONGEST: usize = 16;
+
+    /// The name on a line that somebody types. It has letters only.
+    pub fn typed(line: &[u8]) -> Option<Name> {
+        let fits = (1..=Name::LONGEST).contains(&line.len());
+        (fits && line.iter().all(u8::is_ascii_alphabetic)).then(|| Name(line.to_vec()))
+    }
+
+    /// As a save has it.
+    pub fn saved(name: Vec<u8>) -> Name {
+        Name(name)
+    }
+
+    /// With a capital letter to begin with. The others stay.
+    pub(super) fn capital(mut self) -> Name {
+        if let Some(first) = self.0.first_mut() {
+            first.make_ascii_uppercase();
+        }
+        self
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    fn small(&self) -> impl Iterator<Item = u8> {
+        self.0.iter().map(u8::to_ascii_lowercase)
+    }
+}
+
+impl PartialEq for Name {
+    fn eq(&self, other: &Name) -> bool {
+        self.0.eq_ignore_ascii_case(&other.0)
+    }
+}
+
+impl Eq for Name {}
+
+impl Ord for Name {
+    fn cmp(&self, other: &Name) -> std::cmp::Ordering {
+        self.small().cmp(other.small())
+    }
+}
+
+impl PartialOrd for Name {
+    fn partial_cmp(&self, other: &Name) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// The number of a room, or why there is none. `world::number::RoomNumber` once the world is here
+/// (#12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Room(pub i64);
+
+impl Room {
+    /// The character is in no room: it has just left the world, or was never in it.
+    pub const NOWHERE: Room = Room(-1);
+    /// It was saved while it was in the world, and not when it rented a room.
+    pub const AUTO_SAVED: Room = Room(-2);
+
+    /// Whether this can be a room. The world says whether there is one with this number.
+    pub(super) fn is_one(self) -> bool {
+        self.0 > 0
+    }
+}
+
+/// What is kept of a password: what `crypt` makes of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hash(pub Vec<u8>);
+
+/// How a player wants to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reader {
+    pub colors: bool,
+    /// Long texts page by page, and not all at once.
+    pub pages: bool,
+    /// Without an empty line after each text.
+    pub compact: bool,
+}
+
+/// What a connection has to know of a character that is not in the world.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Account {
+    pub name: Name,
+    pub hash: Option<Hash>,
+    /// 0 for everybody but a god.
+    pub trust: i32,
+    /// The highest of all classes.
+    pub level: i32,
+    /// A god lets them play no more.
+    pub denied: bool,
+    /// A god lets them not delete the character.
+    pub protected: bool,
+    pub reader: Reader,
+    /// Where they rented, [`Room::AUTO_SAVED`] or [`Room::NOWHERE`].
+    pub room: Room,
+    /// Where they start if that is not a room.
+    pub home: Room,
+    /// From where they were connected the last time.
+    pub host: Option<Vec<u8>>,
+    pub description: Option<Vec<u8>>,
+}
+
+impl Account {
+    /// What there is to know of somebody new.
+    pub(super) fn new(name: Name, hash: Hash) -> Account {
+        Account {
+            name,
+            hash: Some(hash),
+            trust: 0,
+            level: 0,
+            denied: false,
+            protected: false,
+            reader: Reader {
+                colors: false,
+                pages: true,
+                compact: false,
+            },
+            room: Room::NOWHERE,
+            home: Room(0),
+            host: None,
+            description: None,
+        }
+    }
+}
+
+pub enum Load {
+    Nobody,
+    /// There is a save, and it cannot be read.
+    Unreadable,
+    Found(Account),
+}
+
+/// A character that somebody has made and that has no save yet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Newcomer {
+    pub name: Name,
+    pub hash: Hash,
+    pub race: &'static Race,
+    pub female: bool,
+    pub classes: Classes,
+    pub scores: Scores,
+    /// What somebody with a strength of 18 has more: up to 100.
+    pub more_strength: i32,
+    /// From -1000 to 1000.
+    pub alignment: i32,
+    pub gold: i32,
+    pub weight: i32,
+    pub height: i32,
+    /// When they were born, in the time of the real world.
+    pub born: UnixTime,
+}
+
+/// What somebody at the menu changes in the save.
+#[derive(Clone, Debug)]
+pub enum Change<'a> {
+    Password(&'a Hash),
+    Description(&'a [u8]),
+}
+
+/// How somebody comes into the world.
+#[derive(Clone, Copy, Debug)]
+pub struct Entry<'a> {
+    pub name: &'a Name,
+    pub room: Room,
+    /// They have rented a room, and heal for the time that they were away.
+    pub rested: bool,
+    pub host: &'a [u8],
+}
+
+/// What somebody reads who comes back to a body that is still in the world.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Back {
+    /// Whatever the world has to tell at once.
+    pub told: Vec<u8>,
+    /// From where they were connected before.
+    pub host: Option<Vec<u8>>,
+}
+
+/// An answer to a question for help.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Help {
+    /// For [`super::Pager`].
+    Long(Vec<u8>),
+    /// To be read as it is.
+    Short(Vec<u8>),
+}
+
+/// A character's save can no longer be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unreadable;
+
+/// Each question is answered at once, so nothing can happen between a question and its answer, and
+/// no answer can come too late.
+pub trait Outside {
+    // The saves (#14).
+
+    fn load(&mut self, name: &Name) -> Load;
+    /// The first save of a character, made from this host. If it cannot be written, choice 1 of
+    /// the menu will find out.
+    fn create(&mut self, newcomer: &Newcomer, host: &[u8]);
+    /// Whether the save has it now. Nothing else in the save changes.
+    fn change(&mut self, name: &Name, change: Change<'_>) -> bool;
+    /// The save goes, with all items.
+    fn delete(&mut self, account: &Account);
+
+    // What the program around the game has.
+
+    /// `crypt` of the C library. Only the first two bytes of the salt count, so that a hash can be
+    /// the salt for its own password.
+    fn crypt(&mut self, typed: &[u8], salt: &[u8]) -> Vec<u8>;
+    fn now(&mut self) -> UnixTime;
+
+    // The world (#12).
+
+    /// Whether some kind of monster has this word in its name.
+    fn is_monster(&mut self, name: &Name) -> bool;
+    fn is_room(&mut self, room: Room) -> bool;
+    fn help(&mut self, topic: &[u8]) -> Help;
+    fn reader(&mut self, body: &Name) -> Reader;
+    /// The character is in the world now, as its save has it, and this is what the player reads
+    /// first: what the room cost, the welcome, the room.
+    fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable>;
+    /// Whether a god lets the player of this body play no more.
+    fn is_denied(&mut self, body: &Name) -> bool;
+    /// Nobody controls this body now. The world saves it and tells the others: that it has lost
+    /// its link, or that somebody takes it over.
+    fn lost_link(&mut self, body: &Name, taken_over: bool);
+    /// Somebody from this host controls it again.
+    fn back(&mut self, body: &Name, host: &[u8]) -> Back;
+}

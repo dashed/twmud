@@ -99,12 +99,12 @@ fn is_shorthand(byte: u8) -> bool {
 }
 
 /// `isspace`, which also takes a vertical tab for one.
-fn is_space(byte: u8) -> bool {
+pub(crate) fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t'..=b'\r')
 }
 
 /// The line from its first word on.
-pub(super) fn without_space(line: &[u8]) -> &[u8] {
+pub(crate) fn without_space(line: &[u8]) -> &[u8] {
     let start = line.iter().position(|b| !is_space(*b));
     &line[start.unwrap_or(line.len())..]
 }

@@ -10,5 +10,6 @@ pub mod effects;
 pub mod pulse;
 pub mod random;
 pub mod save;
+pub mod session;
 pub mod slot;
 pub mod world;

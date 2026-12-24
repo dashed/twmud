@@ -34,6 +34,11 @@ const SECONDS_IN_AN_HOUR: u8 = 75;
 const HOURS_IN_A_DAY: u8 = 24;
 const DAYS_IN_A_MONTH: u8 = 30;
 const MONTHS_IN_A_YEAR: u8 = 12;
+/// Real seconds.
+pub const SECONDS_IN_A_YEAR: i64 = SECONDS_IN_AN_HOUR as i64
+    * HOURS_IN_A_DAY as i64
+    * DAYS_IN_A_MONTH as i64
+    * MONTHS_IN_A_YEAR as i64;
 
 /// Whole hours of the game, negative if time went back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
