@@ -1,0 +1,73 @@
+Whoever follows somebody leads no group
+
+Only whoever follows nobody can take others into a group. But Ben, who led a
+group with Ann in it, could follow Cat, and be taken into the group of Cat.
+Ann still followed Ben, and was a member. For what Ann killed, group_gain
+looked at Ben and those who follow Ben, and gave Ben a part. For what Ben
+killed, it looked at Cat and those who follow Cat, and gave Ann nothing. The
+list of the group, gtell and split were divided in the same way.
+
+A group is its leader and those who follow them. So whoever begins to follow
+somebody leads none any more, and those who were in it read what they read
+when they are put out of it. They still follow. A monster under a charm stays
+in the group with whom it obeys, as before.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -818,10 +818,7 @@
+ 
+     if (found) {
+       if (IS_AFFECTED(victim, AFF_GROUP)) {
+-	act("$n has been kicked out of $N's group!", FALSE, victim, 0, ch, TO_ROOM);
+-	act("You are no longer a member of $N's group!", FALSE, victim, 0, ch, TO_CHAR);
+-	act("$N is no longer in your group!", FALSE, ch, 0, victim, TO_CHAR);
+-	REMOVE_BIT(AFF_FLAGS(victim), AFF_GROUP);
++	leave_group(victim, ch);
+       } else {
+ 	if (IS_GOD(victim) && (TRUST(victim) < TRUST_IMP)) {
+ 	  act("You really don't want $n in your group.",
+diff --git a/src/spell_parser.c b/src/spell_parser.c
+--- a/src/spell_parser.c
++++ b/src/spell_parser.c
+@@ -305,6 +305,15 @@
+ 
+ 
+ 
++/* CH is no longer in the group of LEADER, and follows whom they followed */
++void leave_group(struct char_data *ch, struct char_data *leader)
++{
++	act("$n has been kicked out of $N's group!", FALSE, ch, 0, leader, TO_ROOM);
++	act("You are no longer a member of $N's group!", FALSE, ch, 0, leader, TO_CHAR);
++	act("$N is no longer in your group!", FALSE, leader, 0, ch, TO_CHAR);
++	REMOVE_BIT(AFF_FLAGS(ch), AFF_GROUP);
++}
++
+ /* Do NOT call this before having checked if a circle of followers */
+ /* will arise. CH will follow leader                               */
+ void add_follower(struct char_data *ch, struct char_data *leader, int shadow)
+@@ -316,6 +325,13 @@
+ 
+ 	assert(!ch->master);
+ 
++	/* A group is its leader and those who follow them. Whoever follows
++	 * somebody leads none, but monsters still obey them. */
++	for (k = ch->followers; k; k = k->next)
++	    if (IS_AFFECTED(k->follower, AFF_GROUP) &&
++		(IS_PC(k->follower) || !IS_AFFECTED(k->follower, AFF_CHARM)))
++		leave_group(k->follower, ch);
++
+ 	ch->master = leader;
+ 
+ 	CREATE(k, struct follow_type, 1);
+diff --git a/src/spell_util.h b/src/spell_util.h
+--- a/src/spell_util.h
++++ b/src/spell_util.h
+@@ -3,6 +3,7 @@
+ 
+ bool saves_spell(struct char_data* ch, sh_int save_type, long immune_type);
+ void stop_follower(struct char_data* ch);
++void leave_group(struct char_data* ch, struct char_data* leader);
+ bool circle_follow(struct char_data* ch, struct char_data* vict);
+ void add_follower(struct char_data* ch, struct char_data* leader, int shadow);
+ void die_follower(struct char_data* ch);
