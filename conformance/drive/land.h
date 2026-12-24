@@ -84,8 +84,12 @@ static char *text(void) { return unhex(word()); }
 
 /* ---- The requests ---- */
 
+/* What else the driver has to forget for a new land, if anything. */
+static void (*land_forget)(void);
+
 static void start_again(void)
 {
+    if (land_forget) land_forget();
     /* Nothing of the last time is given back. */
     character_list.first = character_list.last = 0;
     object_list.first = object_list.last = 0;
@@ -176,7 +180,7 @@ static void be(void)
     else if (!strcmp(what, "sex")) ch->player.sex = value;
     /* The number of a character who is in this body. */
     else if (!strcmp(what, "shape_of")) ch->orig = who[value];
-    /* Which kind of monster. */
+    /* Which kind of monster: 0 or 1, for a driver that gives 1 something of its own. */
     else if (!strcmp(what, "kind")) ch->nr = value;
     else {
         fprintf(stderr, "nobody can be %s\n", what);

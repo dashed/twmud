@@ -1,0 +1,354 @@
+//! Who reads what: a small land that a test makes, something that is said or done there, and all that
+//! everybody reads of it, in the C++ server (`drive/telling.c`) and in `game::telling`.
+
+use std::fmt::Write;
+use std::path::Path;
+
+use game::sight::{Rank, View};
+use game::telling::{
+    self, Attention, Audience, Connections, Line, Noticed, Phrase, Target, Telling, To,
+};
+use game::world::live::{CharacterId, RoomId, World};
+use game::world::text::Text;
+use serde_json::Value;
+
+use crate::commands::{hex, unhex};
+use crate::drive::Program;
+use crate::land::{self, Land, or_none};
+use crate::movement::flag::ACT_ISNPC;
+
+pub const PLR_COLOR: i64 = 1 << 12;
+
+/// A land, and who listens in it.
+#[derive(Clone, Debug, Default)]
+pub struct Scene {
+    pub land: Land,
+    /// Who plays, in the order in which they came. `None` is still at the login.
+    pub connections: Vec<Option<usize>>,
+    /// Those who write a text, if they are connected.
+    pub writing: Vec<usize>,
+    /// Monsters with a program for what others do.
+    pub watching: Vec<usize>,
+}
+
+/// Something that is said or done.
+#[derive(Clone, Debug)]
+pub enum Say {
+    Act(Act),
+    Send(How, Text),
+}
+
+#[derive(Clone, Debug)]
+pub struct Act {
+    pub to: To,
+    pub hidden: bool,
+    pub felt: bool,
+    pub unnoticed: bool,
+    pub actor: usize,
+    pub item: Option<usize>,
+    pub other: Other,
+    pub text: Vec<Part>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Other {
+    Nothing,
+    Character(usize),
+    Item(usize),
+    Text(Text),
+}
+
+#[derive(Clone, Debug)]
+pub enum Part {
+    /// The game's own.
+    Coded(String),
+    Typed(Text),
+}
+
+/// Each is a function `send_to_...` of comm.c.
+#[derive(Clone, Copy, Debug)]
+pub enum How {
+    One(usize),
+    OneColored(usize),
+    Room(usize),
+    RoomColored(usize),
+    RoomBut(usize, usize),
+    RoomButColored(usize, usize),
+    All,
+    EvenWriters,
+    Outdoors,
+    Indoors,
+    AllBut(usize),
+}
+
+/// What happened, in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    Read(usize, Text),
+    /// The program of a monster is told of it.
+    Saw(usize, Seen),
+    Log(Text),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub text: Text,
+    pub actor: usize,
+    pub item: Option<usize>,
+    /// No text: a program does not get it.
+    pub other: Other,
+}
+
+/// The driver, with a scene laid out.
+pub struct Server(Program);
+
+impl Server {
+    pub fn new(program: &Path) -> Server {
+        Server(Program::new(program))
+    }
+
+    pub fn lay_out(&mut self, scene: &Scene) {
+        let mut requests = scene.land.requests();
+        let watching = scene.watching.iter();
+        requests.extend(watching.map(|who| format!("be {who} kind 1")));
+        requests.extend(scene.connections.iter().map(|who| {
+            let writes = who.is_some_and(|who| scene.writing.contains(&who));
+            format!("connect {} {}", or_none(*who), i64::from(writes))
+        }));
+        self.0.tell_all(&requests);
+    }
+
+    pub fn say(&mut self, say: &Say) -> Vec<Event> {
+        let request = match say {
+            Say::Act(act) => act_request(act),
+            Say::Send(how, text) => {
+                let (function, a, b) = match *how {
+                    How::One(who) => ("char", who, 0),
+                    How::OneColored(who) => ("char_formatted", who, 0),
+                    How::Room(room) => ("room", room, 0),
+                    How::RoomColored(room) => ("room_formatted", room, 0),
+                    How::RoomBut(room, who) => ("room_except", room, who),
+                    How::RoomButColored(room, who) => ("room_except_formatted", room, who),
+                    How::All => ("all", 0, 0),
+                    How::EvenWriters => ("all_regardless", 0, 0),
+                    How::Outdoors => ("outdoor", 0, 0),
+                    How::Indoors => ("indoor", 0, 0),
+                    How::AllBut(who) => ("except", who, 0),
+                };
+                format!("send {function} {a} {b} {}", hex(text.as_bytes()))
+            }
+        };
+        let events: Value = serde_json::from_str(&self.0.ask(&request)).expect("events");
+        let events = events.as_array().unwrap().iter();
+        events.filter_map(event).collect()
+    }
+
+    /// `format_string`
+    pub fn colored(&mut self, text: &[u8], sees: bool) -> Text {
+        let request = format!("colored {} {}", i64::from(sees), hex(text));
+        unhex(self.0.ask(&request).trim_matches('"')).into()
+    }
+}
+
+fn act_request(act: &Act) -> String {
+    let to = match act.to {
+        To::Actor => 1,
+        To::Other => 2,
+        To::Room => 4,
+        To::Elsewhere => 8 | 16,
+        To::Gods => 32 | 64,
+    };
+    let flags = [act.hidden, act.felt, act.unnoticed];
+    let flags: i64 = flags
+        .iter()
+        .zip([1, 2, 4])
+        .map(|(on, bit)| i64::from(*on) * bit)
+        .sum();
+    let other = match &act.other {
+        Other::Nothing => "none -".to_string(),
+        Other::Character(who) => format!("character {who}"),
+        Other::Item(item) => format!("item {item}"),
+        Other::Text(text) => format!("text {}", hex(text.as_bytes())),
+    };
+    let mut request = format!(
+        "act {to} {flags} {} {} {other}",
+        act.actor,
+        or_none(act.item)
+    );
+    for part in &act.text {
+        let (kind, text) = match part {
+            Part::Coded(text) => ('c', text.as_bytes()),
+            Part::Typed(text) => ('t', text.as_bytes()),
+        };
+        write!(request, " {kind}:{}", hex(text)).unwrap();
+    }
+    request
+}
+
+/// Nothing for what only the C++ server says: that it does not know a color, to its log and to the
+/// gods, each time that somebody reads it.
+fn event(event: &Value) -> Option<Event> {
+    let text = unhex(event[1].as_str().unwrap()).into();
+    let number = |value: &Value| match value.as_i64().unwrap() {
+        -1 => None,
+        number => Some(usize::try_from(number).expect("somebody who is there")),
+    };
+    let who = number(&event[2]);
+    Some(match event[0].as_str().unwrap() {
+        "read" => Event::Read(who.expect("they play"), text),
+        "saw" => {
+            let other = &event[5];
+            let other = match other[0].as_str() {
+                Some("character") => Other::Character(number(&other[1]).unwrap()),
+                Some("item") => Other::Item(number(&other[1]).unwrap()),
+                _ => Other::Nothing,
+            };
+            let seen = Seen {
+                text,
+                actor: number(&event[3]).unwrap(),
+                item: number(&event[4]),
+                other,
+            };
+            Event::Saw(who.unwrap(), seen)
+        }
+        "log" => Event::Log(text),
+        "mistake" => return None,
+        kind => panic!("{kind}"),
+    })
+}
+
+/// The same scene in the world of `game`.
+pub struct Ours<'a> {
+    scene: &'a Scene,
+    pub land: land::Ours<'a>,
+    events: Vec<Event>,
+}
+
+impl<'a> Ours<'a> {
+    pub fn new(scene: &'a Scene) -> Ours<'a> {
+        Ours {
+            scene,
+            land: land::Ours::new(&scene.land),
+            events: Vec::new(),
+        }
+    }
+
+    pub fn say(&mut self, say: &Say) -> Vec<Event> {
+        match say {
+            Say::Act(act) => self.act_out(act),
+            Say::Send(how, text) => self.send_out(*how, text.as_bytes()),
+        }
+        std::mem::take(&mut self.events)
+    }
+
+    fn act_out(&mut self, act: &Act) {
+        let mut text = Phrase::from("");
+        for part in &act.text {
+            text = match part {
+                // As if it were in our source.
+                Part::Coded(coded) => text.then(coded.clone().leak()),
+                Part::Typed(typed) => text.words(typed.as_bytes()),
+            };
+        }
+        let ours = telling::Act {
+            text,
+            actor: self.land.characters[act.actor],
+            item: act.item.map(|item| self.land.items[item]),
+            other: match &act.other {
+                Other::Nothing => telling::Other::Nothing,
+                Other::Character(who) => telling::Other::Character(self.land.characters[*who]),
+                Other::Item(item) => telling::Other::Item(self.land.items[*item]),
+                Other::Text(text) => telling::Other::Text(text.as_bytes()),
+            },
+            hidden: act.hidden,
+            felt: act.felt,
+            unnoticed: act.unnoticed,
+        };
+        self.act(&ours, act.to);
+    }
+
+    fn send_out(&mut self, how: How, text: &[u8]) {
+        let (plain, colored) = (Line::Plain(text), Line::Colored(text));
+        let somebody = |who: usize| self.land.characters[who];
+        let room = |room: usize| self.land.rooms[room];
+        match how {
+            How::One(who) => self.tell(somebody(who), plain),
+            How::OneColored(who) => self.tell(somebody(who), colored),
+            How::Room(place) => self.tell_room(room(place), plain, &[]),
+            How::RoomColored(place) => self.tell_room(room(place), colored, &[]),
+            How::RoomBut(place, who) => self.tell_room(room(place), plain, &[somebody(who)]),
+            How::RoomButColored(place, who) => {
+                self.tell_room(room(place), colored, &[somebody(who)]);
+            }
+            How::All => self.tell_all(plain, Audience::Everybody),
+            How::EvenWriters => self.tell_all(plain, Audience::EvenWriters),
+            How::Outdoors => self.tell_all(plain, Audience::Outdoors),
+            How::Indoors => self.tell_all(plain, Audience::Indoors),
+            How::AllBut(who) => self.tell_all(plain, Audience::AllBut(somebody(who))),
+        }
+    }
+}
+
+impl View for Ours<'_> {
+    fn world(&self) -> &World {
+        self.land.world()
+    }
+
+    fn rank(&self, who: CharacterId) -> Rank {
+        self.land.rank(who)
+    }
+
+    fn night(&self, room: RoomId) -> bool {
+        self.land.night(room)
+    }
+}
+
+impl Connections for Ours<'_> {
+    fn attention(&self, who: CharacterId) -> Attention {
+        let who = self.land.number(who);
+        let connected = self.scene.connections.contains(&Some(who));
+        match (connected, self.scene.writing.contains(&who)) {
+            (false, _) => Attention::Away,
+            (true, false) => Attention::Reads,
+            (true, true) => Attention::Writes,
+        }
+    }
+
+    fn sees_colors(&self, who: CharacterId) -> bool {
+        self.land.about(who).flags & PLR_COLOR != 0
+    }
+
+    fn playing(&self) -> Vec<CharacterId> {
+        let who = self.scene.connections.iter().rev().flatten();
+        who.map(|who| self.land.characters[*who]).collect()
+    }
+
+    fn send(&mut self, who: CharacterId, text: &[u8]) {
+        assert_ne!(self.attention(who), Attention::Away, "nobody gets this");
+        self.events
+            .push(Event::Read(self.land.number(who), text.into()));
+    }
+
+    fn watches(&self, who: CharacterId) -> bool {
+        let monster = self.land.about(who).body & ACT_ISNPC != 0;
+        monster && self.scene.watching.contains(&self.land.number(who))
+    }
+
+    fn noticed(&mut self, who: CharacterId, what: Noticed) {
+        let seen = Seen {
+            text: what.text.into(),
+            actor: self.land.number(what.actor),
+            item: what.item.map(|item| self.land.item_number(item)),
+            other: match what.other {
+                None => Other::Nothing,
+                Some(Target::Character(who)) => Other::Character(self.land.number(who)),
+                Some(Target::Item(item)) => Other::Item(self.land.item_number(item)),
+            },
+        };
+        self.events.push(Event::Saw(self.land.number(who), seen));
+    }
+
+    fn log(&mut self, text: &[u8]) {
+        self.events.push(Event::Log(text.into()));
+    }
+}

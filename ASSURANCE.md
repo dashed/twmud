@@ -37,7 +37,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | to be made | `position` | L3 part | - | L5 | 3 |
 | A7 | Experience and levels are neither lost nor doubled | to be made | `copies` | L3 part | - | L5 | 3 |
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L3 | L5 | 4 |
-| A9 | What a player types is text, and never a code | `game::telling` | `client` | - | - | L5 | 4 |
+| A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `Timers` | `pulse` | L3 | L3 | L5 | 6 |
 | B2 | What effects and items give ends with them | `game::effects` | `effects` | L3 part | L3 part | L5 | 6 |
@@ -228,11 +228,20 @@ fewer than `usize::MAX` entries. slean is not trusted: the official Lean checks 
 
 ### A9 What a player types is text, and never a code
 
-- **Ways around it:** in C++, whoever hands typed text to `act()` as its first text.
-- **Shown:** nothing for this yet; a fault is suspected and being looked at.
-- **Change:** a `Phrase` takes typed words only so that they mean nobody.
+- **Ways around it:** in C++, whoever hands typed text to `act()` as its first text without
+  `escape()`, and names that have codes in the middle of such a text. In Rust, whoever leaks the
+  memory of a text (`String::leak`), so that it passes for one of our source. Colors that somebody
+  types are read as colors in both, on purpose.
+- **Shown:** in C++, `order`, `force`, `suggest` and the title on a board were read for codes and
+  could end the server; patch 0126 mends them, and each has a test. A `Phrase` of `game::telling`
+  keeps what is typed apart from what our source says, and other text does not compile as codes.
+  Both servers tell the same in generated scenes in which people type codes; Kani proves that a text
+  is read sign by sign to its end and not past it.
+- **Missing:** the commands themselves, which are not in Rust yet, and the texts with codes that come
+  from files: socials, and what is read in a fight.
+- **Change:** those texts get a type that `game::world` alone makes.
 - **How:** Lean: what a reader gets of any typed words is those words.
-- **Must fail:** a `$` that is not doubled.
+- **Must fail:** a typed part whose `$` is read.
 - **Done when:** proved for a text of any length, and `Phrase` has no other door.
 
 ### A10 Nothing that a client or a file sends stops the game

@@ -621,6 +621,26 @@ movement	live	suite	movement::a_mount_and_its_rider_who_die_together_follow_no_m
 movement	live	suite	movement::monsters_are_told_of_by_one_who_lives	ok	any
 movement	live	suite	movement::whoever_has_come_can_still_end	ok	any
 movement	live	suite	movement::whoever_leads_can_end_before_all_have_come	ok	any
+telling	model	spec/telling.spock	any_company	proved	any
+telling	model	spec/telling.spock	three	ok	any
+telling	model	spec/telling.spock	bug_overheard	invariant(Telling::private_stays_private)	any
+telling	model	spec/telling.spock	bug_sight_turned_around	invariant(Telling::nobody_names_the_unseen)	any
+telling	model	spec/telling.spock	bug_wakes_sleepers	invariant(Telling::sleepers_sleep)	any
+telling	model	spec/telling.spock	bug_disturbs_writers	invariant(Telling::writers_write)	any
+telling	model	spec/telling.spock	bug_tells_the_two_again	invariant(Telling::others_are_others)	any
+telling	model	spec/telling.spock	bug_shows_the_unseen	invariant(Telling::the_unseen_are_not_shown)	any
+telling	model	spec/telling.spock	bug_leaves_them_out	invariant(Telling::nobody_is_left_out)	any
+telling	trace	suite	telling::both_tell_as_the_model_does	ok	any
+telling	live	suite	telling::everybody_reads_what_the_server_tells_them	ok	any
+telling	live	suite	telling::every_code_is_the_servers	ok	any
+telling	live	suite	telling::every_letter_makes_the_servers_article	ok	any
+telling	live	suite	telling::colors_are_the_servers	ok	any
+telling	proof	kani	game::telling::sign::proofs::a_sign_goes_on_and_stays_inside	proved	any
+telling	proof	kani	game::telling::sign::proofs::only_a_dollar_means_something	proved	any
+telling	proof	kani	game::telling::sign::proofs::a_dollar_takes_two_bytes	refuted	any
+telling	live	doc-tests of game	telling::Phrase #1	ok	any
+telling	refused	doc-tests of game	telling::Phrase - compile fail #1	ok	any
+telling	refused	doc-tests of game	telling::Phrase - compile fail #2	ok	any
 play	live	suite	play::generator_and_shrinker_hold	ok	any
 play	live	suite	play::the_server_is_confined	ok	macos
 play	live	play	a_new_character_is_found_as_it_was_after_a_restart	ok	any

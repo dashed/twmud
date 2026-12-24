@@ -1,0 +1,560 @@
+//! Who reads what of something that is said or done: `game::telling` must tell everybody what the
+//! server's own comm.c tells them (`drive/telling.c`), byte for byte and in the same order.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use conformance::compile::{Build, driver};
+use conformance::land::{Character, Land, Room, Thing};
+use conformance::movement::flag::{
+    ACT_IMMORTAL, ACT_ISNPC, ACT_POLYSELF, AFF_BLIND, AFF_DETECT_INVISIBLE, AFF_GREAT_SIGHT,
+    AFF_HIDE, AFF_INFRAVISION, AFF_INVISIBLE, AFF_PARALYSIS, AFF_TRUE_SIGHT, CLASS_PSI,
+    CLASS_THIEF, DARK, INDOORS, PLR_MASK,
+};
+use conformance::places::Place;
+use conformance::telling::{Act, Event, How, Other, Ours, PLR_COLOR, Part, Say, Scene, Server};
+use ephyra::Source;
+use game::sight;
+use game::telling::{To, colored};
+use game::world::text::Text;
+
+use crate::{reaches, spock_test};
+
+const STANDING: i64 = 8;
+const SLEEPING: i64 = 4;
+
+fn program() -> &'static PathBuf {
+    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+    PROGRAM.get_or_init(|| driver("telling", Build::Normal))
+}
+
+fn somebody(name: &str) -> Character {
+    Character {
+        room: Some(0),
+        // What the server tells is the short description, also of a player.
+        words: "nobody".into(),
+        name: name.into(),
+        level: 40,
+        position: STANDING,
+        ..Character::default()
+    }
+}
+
+fn thing(words: &str, name: &str) -> Thing {
+    Thing {
+        place: Place::Nowhere,
+        invisible: false,
+        words: words.into(),
+        name: name.into(),
+    }
+}
+
+/// Everybody plays, in one lit room.
+fn scene(characters: Vec<Character>) -> Scene {
+    Scene {
+        connections: (0..characters.len()).map(Some).collect(),
+        land: Land {
+            rooms: vec![Room::default()],
+            characters,
+            items: vec![
+                thing("sword long", "a long sword"),
+                thing("apple", "an apple"),
+            ],
+        },
+        ..Scene::default()
+    }
+}
+
+fn act(text: &str, to: To, actor: usize, other: Other) -> Act {
+    Act {
+        to,
+        hidden: false,
+        felt: false,
+        unnoticed: false,
+        actor,
+        item: None,
+        other,
+        text: vec![Part::Coded(text.into())],
+    }
+}
+
+/// What both tell, which has to be the same.
+fn told(server: &mut Server, ours: &mut Ours, say: &Say) -> Vec<Event> {
+    let (theirs, our) = (server.say(say), ours.say(say));
+    assert_eq!(our, theirs, "{say:?}");
+    our
+}
+
+// ---- Entry by entry ------------------------------------------------------------------------
+
+/// Every byte behind a `$`, a `$C` and a `$c`, in the middle of a text and at its end.
+#[test]
+fn every_code_is_the_servers() {
+    let mut server = Server::new(program());
+    let scene = scene(vec![
+        Character {
+            flags: PLR_COLOR,
+            sex: 1,
+            ..somebody("Alia")
+        },
+        Character {
+            sex: 2,
+            ..somebody("Borin")
+        },
+        somebody("the thing"),
+    ]);
+    server.lay_out(&scene);
+    let mut ours = Ours::new(&scene);
+    let others = [
+        Other::Nothing,
+        Other::Character(1),
+        Other::Character(2),
+        Other::Item(1),
+        Other::Text("many words".into()),
+    ];
+    let mut texts = 0;
+    for start in [&b"a $"[..], b"a $C", b"a $c", b"a $$", b"$"] {
+        for byte in 1..=u8::MAX {
+            for end in [&b""[..], b" z"] {
+                let text = [start, &[byte], end].concat();
+                for sees in [false, true] {
+                    let theirs = server.colored(&text, sees);
+                    let our = Text::from(colored(&text, sees));
+                    assert_eq!(our, theirs, "{sees} {}", text.escape_ascii());
+                }
+                texts += 1;
+                // Our own texts are UTF-8.
+                let Ok(text) = String::from_utf8(text) else {
+                    continue;
+                };
+                for other in &others {
+                    for item in [None, Some(0)] {
+                        for actor in [0, 2] {
+                            let say = Say::Act(Act {
+                                item,
+                                ..act(&text, To::Room, actor, other.clone())
+                            });
+                            told(&mut server, &mut ours, &say);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{texts} texts");
+}
+
+/// An `a` or an `an` by the first letter of the name, and the first word of a list by its letters.
+#[test]
+fn every_letter_makes_the_servers_article() {
+    let mut server = Server::new(program());
+    let mut scene = scene(vec![somebody("Alia"), somebody("Borin")]);
+    let words = (1..=u8::MAX).map(|byte| Thing {
+        words: vec![b'x', byte, b'y'].into(),
+        ..thing("", "it")
+    });
+    let firsts = (1..=u8::MAX).map(|byte| Thing {
+        words: vec![byte].into(),
+        ..thing("", "it")
+    });
+    scene.land.items = words.chain(firsts).chain([thing("", "it")]).collect();
+    server.lay_out(&scene);
+    let mut ours = Ours::new(&scene);
+    for item in 0..scene.land.items.len() {
+        let text = act("$n: $a $o, $A $O", To::Actor, 0, Other::Item(item));
+        let item = Some(item);
+        told(&mut server, &mut ours, &Say::Act(Act { item, ..text }));
+    }
+}
+
+/// Any bytes, most of them those that make codes.
+#[test]
+fn colors_are_the_servers() {
+    let mut server = Server::new(program());
+    let texts = |g: &mut Source| {
+        let length = g.int(0..=40);
+        let byte = |g: &mut Source| {
+            if g.bool_with(0.2) {
+                g.int(1..=u8::MAX)
+            } else {
+                *g.pick(b"$$$$CcRrkNnX")
+            }
+        };
+        (0..length).map(|_| byte(g)).collect::<Vec<u8>>()
+    };
+    reaches(&["cut off", "as it is", "shorter"], 3000, texts, |text| {
+        let plain = colored(&text, false);
+        ephyra::cover(text.ends_with(b"$C"), "cut off");
+        ephyra::cover(plain == text, "as it is");
+        ephyra::cover(plain.len() < text.len(), "shorter");
+        for sees in [false, true] {
+            let theirs = server.colored(&text, sees);
+            assert_eq!(Text::from(colored(&text, sees)), theirs);
+        }
+    });
+}
+
+// ---- Generated lands -----------------------------------------------------------------------
+
+/// Nobody has a name in which that of another one is.
+const NAMES: [&str; 8] = [
+    "Alia",
+    "Borin Oakenshield",
+    "a small horse",
+    "$CRZed$CN",
+    "the lady of the lake",
+    "O$$car",
+    "Xerxes who has walked every road of the Empire twice and will tell you so",
+    "\u{dc}rsula",
+];
+
+fn some_of(g: &mut Source, flags: &[i64], likely: f64) -> i64 {
+    let of = |flag: &i64| if g.bool_with(likely) { *flag } else { 0 };
+    flags.iter().map(of).sum()
+}
+
+fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
+    let level = |g: &mut Source| if g.bool_with(0.85) { 0 } else { g.int(1..=10) };
+    let monster = g.bool_with(0.35);
+    // Most stand where the first does.
+    let room = match g.int(0..=19) {
+        0..=12 => Some(0),
+        13..=18 => Some(g.int(0..=rooms - 1)),
+        _ => None,
+    };
+    Character {
+        room,
+        words: "nobody".into(),
+        name: NAMES[n].into(),
+        body: match monster {
+            true => ACT_ISNPC | some_of(g, &[ACT_POLYSELF, ACT_IMMORTAL], 0.1),
+            false => 0,
+        },
+        flags: some_of(g, &[PLR_COLOR], 0.5) | some_of(g, &[PLR_MASK], 0.05),
+        affected: some_of(g, &[AFF_BLIND, AFF_GREAT_SIGHT, AFF_PARALYSIS], 0.06)
+            | some_of(g, &[AFF_TRUE_SIGHT, AFF_INFRAVISION], 0.1)
+            | some_of(g, &[AFF_INVISIBLE, AFF_DETECT_INVISIBLE, AFF_HIDE], 0.2),
+        trust: if monster { 0 } else { level(g) },
+        all_seeing: g.bool_with(0.03),
+        invisible: level(g),
+        sees: level(g),
+        classes: *g.pick(&[0, CLASS_THIEF, CLASS_PSI, CLASS_THIEF | CLASS_PSI]),
+        level: *g.pick(&[1, 40, 40, 71]),
+        position: match g.bool_with(0.6) {
+            true => STANDING,
+            false => g.int(0..=10),
+        },
+        sex: g.int(0..=2),
+        shape_of: None,
+    }
+}
+
+fn some_scene(g: &mut Source) -> Scene {
+    let rooms = g.int(1..=3);
+    let characters: Vec<_> = (0..g.int(2..=NAMES.len()))
+        .map(|n| some_character(g, n, rooms))
+        .collect();
+    let mut connections = vec![];
+    for (n, who) in characters.iter().enumerate() {
+        // A monster has somebody in it now and then.
+        let likely = if who.body & ACT_ISNPC == 0 {
+            0.85
+        } else {
+            0.15
+        };
+        if who.room.is_some() && g.bool_with(likely) {
+            connections.push(Some(n));
+        }
+        if g.bool_with(0.05) {
+            connections.push(None);
+        }
+    }
+    for n in 1..connections.len() {
+        connections.swap(n, g.int(0..=n));
+    }
+    // They would look at an item, and the server ends when it looks for light around somebody who is
+    // nowhere.
+    let may_watch = |who: &Character| who.body & ACT_ISNPC != 0 && who.room.is_some();
+    let watching = (0..characters.len())
+        .filter(|n| may_watch(&characters[*n]) && g.bool_with(0.6))
+        .collect();
+    let writing = (0..characters.len()).filter(|_| g.bool_with(0.1)).collect();
+    let room = |g: &mut Source| Room {
+        flags: some_of(g, &[DARK, INDOORS], 0.25),
+        night: g.bool_with(0.2),
+    };
+    let names = [
+        ("sword long", "a long sword"),
+        ("apple", "an apple"),
+        ("$n", "the $Cgemerald$CN"),
+    ];
+    let items = names.map(|(words, name)| Thing {
+        invisible: g.bool_with(0.3),
+        ..thing(words, name)
+    });
+    Scene {
+        land: Land {
+            rooms: (0..rooms).map(|_| room(g)).collect(),
+            characters,
+            items: items.into(),
+        },
+        connections,
+        writing,
+        watching,
+    }
+}
+
+/// Something that a player types: codes, colors, any bytes, and now and then very much of it.
+fn some_words(g: &mut Source) -> Text {
+    let pieces: [&[u8]; 12] = [
+        b"hello",
+        b" ",
+        b"$",
+        b"$$",
+        b"$n",
+        b"$N",
+        b"$CR",
+        b"$cb",
+        b"$T",
+        b"\xe9t\xe9",
+        b"%s%n",
+        b"C",
+    ];
+    let most = if g.bool_with(0.08) { 300 } else { 5 };
+    let count = g.int(0..=most);
+    let words: Vec<_> = (0..count).map(|_| *g.pick(&pieces)).collect();
+    words.concat().into()
+}
+
+fn some_text(g: &mut Source) -> Vec<Part> {
+    const PIECES: [&str; 28] = [
+        "$n", "$n", "$n", "$N", "$N", "$N", "$m", "$M", "$s", "$S", "$e", "$E", "$o", "$O", "$p",
+        "$P", "$a", "$A", "$T", "$F", "$$", "$Cr", "$cg", "$CN", "$Co", " says ", " ", "x",
+    ];
+    let part = |g: &mut Source| match g.bool_with(0.25) {
+        true => Part::Typed(some_words(g)),
+        false => Part::Coded(g.pick(&PIECES).to_string()),
+    };
+    (0..g.int(0..=8)).map(|_| part(g)).collect()
+}
+
+fn some_say(g: &mut Source, land: &Land) -> Say {
+    let somebody = |g: &mut Source| g.int(0..=land.characters.len() - 1);
+    let somewhere = |g: &mut Source| g.int(0..=land.rooms.len() - 1);
+    if g.bool_with(0.25) {
+        let how = match g.int(0..=10) {
+            0 => How::One(somebody(g)),
+            1 => How::OneColored(somebody(g)),
+            2 => How::Room(somewhere(g)),
+            3 => How::RoomColored(somewhere(g)),
+            4 => How::RoomBut(somewhere(g), somebody(g)),
+            5 => How::RoomButColored(somewhere(g), somebody(g)),
+            6 => How::All,
+            7 => How::EvenWriters,
+            8 => How::Outdoors,
+            9 => How::Indoors,
+            _ => How::AllBut(somebody(g)),
+        };
+        return Say::Send(how, some_words(g));
+    }
+    let mut to = *g.pick(&[
+        To::Room,
+        To::Room,
+        To::Room,
+        To::Other,
+        To::Other,
+        To::Actor,
+        To::Elsewhere,
+        To::Gods,
+    ]);
+    let mut actor = somebody(g);
+    let nowhere = |who: &usize| land.characters[*who].room.is_none();
+    if let Some(one) = (0..land.characters.len()).find(nowhere)
+        && g.bool_with(0.1)
+    {
+        (to, actor) = (To::Room, one);
+    }
+    // The server reads codes in the name of somebody who does something nowhere, for its gods.
+    if to == To::Room && nowhere(&actor) && NAMES[actor].contains('$') {
+        to = To::Gods;
+    }
+    // Nor does somebody who is nowhere look at an item.
+    let items = if nowhere(&actor) { 0 } else { land.items.len() };
+    let item = |g: &mut Source| (items > 0).then(|| g.int(0..=items - 1));
+    Say::Act(Act {
+        to,
+        hidden: g.bool_with(0.3),
+        felt: g.bool_with(0.4),
+        unnoticed: g.bool_with(0.1),
+        actor,
+        item: if g.bool_with(0.6) { item(g) } else { None },
+        other: match g.int(0..=9) {
+            0..=5 => Other::Character(somebody(g)),
+            6 => item(g).map_or(Other::Nothing, Other::Item),
+            7 => Other::Text(some_words(g)),
+            _ => Other::Nothing,
+        },
+        text: some_text(g),
+    })
+}
+
+/// Everybody reads the same in both, and nobody reads what they should not.
+#[test]
+fn everybody_reads_what_the_server_tells_them() {
+    let mut server = Server::new(program());
+    let scenes = |g: &mut Source| {
+        let scene = some_scene(g);
+        let says: Vec<_> = (0..12).map(|_| some_say(g, &scene.land)).collect();
+        (scene, says)
+    };
+    let outcomes = [
+        "nobody reads it",
+        "many read it",
+        "somebody sleeps",
+        "somebody feels it asleep",
+        "somebody writes",
+        "a program sees it",
+        "somebody unseen",
+        "it is hidden from somebody",
+        "in the dark",
+        "for the gods",
+        "from nowhere",
+        "very long",
+    ];
+    reaches(&outcomes, 1500, scenes, |(scene, says)| {
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        for say in &says {
+            let events = told(&mut server, &mut ours, say);
+            covers(&scene, &mut ours, say, &events);
+            if let Say::Act(act) = say {
+                nobody_reads_too_much(&scene, &ours, act, &events);
+            }
+        }
+    });
+}
+
+fn covers(scene: &Scene, ours: &mut Ours, say: &Say, events: &[Event]) {
+    use ephyra::cover;
+    let land = &scene.land;
+    cover(events.is_empty(), "nobody reads it");
+    cover(events.len() > 3, "many read it");
+    let sees = |event: &Event| matches!(event, Event::Saw(..));
+    cover(events.iter().any(sees), "a program sees it");
+    let long = |event: &Event| matches!(event, Event::Read(_, text) if text.as_bytes().len() > 400);
+    cover(events.iter().any(long), "very long");
+    let Say::Act(act) = say else {
+        return;
+    };
+    cover(act.to == To::Gods, "for the gods");
+    let room = land.characters[act.actor].room;
+    cover(act.to == To::Room && room.is_none(), "from nowhere");
+    if act.to != To::Room || room.is_none() {
+        return;
+    }
+    let there = |who: &&Character| who.room == room;
+    let place = room.unwrap();
+    let room = &land.rooms[place];
+    cover(room.flags & DARK != 0 || room.night, "in the dark");
+    let people = || land.characters.iter().filter(there);
+    let writes = |who: &usize| land.characters[*who].room == Some(place);
+    cover(
+        people().any(|who| who.position <= SLEEPING),
+        "somebody sleeps",
+    );
+    cover(scene.writing.iter().any(writes), "somebody writes");
+    let unseen = |event: &Event| match event {
+        Event::Read(who, _) => !sight::can_see(
+            ours,
+            ours.land.characters[*who],
+            ours.land.characters[act.actor],
+        ),
+        _ => false,
+    };
+    cover(events.iter().any(unseen), "somebody unseen");
+    if act.hidden {
+        let act = Act {
+            hidden: false,
+            ..act.clone()
+        };
+        let all = ours.say(&Say::Act(act));
+        cover(all.len() > events.len(), "it is hidden from somebody");
+    }
+}
+
+/// These hold in the server, too, as it tells the same.
+fn nobody_reads_too_much(scene: &Scene, ours: &Ours, act: &Act, events: &[Event]) {
+    let land = &scene.land;
+    let victim = match act.other {
+        Other::Character(who) => Some(who),
+        _ => None,
+    };
+    for event in events {
+        let (who, text) = match event {
+            Event::Read(who, text) => (*who, text),
+            Event::Saw(who, seen) => (*who, &seen.text),
+            Event::Log(_) => continue,
+        };
+        let reader = &land.characters[who];
+        let together = reader.room == land.characters[act.actor].room;
+        // It reaches whom it is for.
+        match act.to {
+            To::Actor => assert_eq!(who, act.actor),
+            To::Other => assert_eq!(Some(who), victim),
+            To::Room if land.characters[act.actor].room.is_none() => assert!(reader.trust > 0),
+            To::Room => assert!(together && who != act.actor && Some(who) != victim),
+            To::Elsewhere => assert!(!together && who != act.actor && Some(who) != victim),
+            To::Gods => assert!(reader.trust > 0),
+        }
+        assert!(
+            !scene.writing.contains(&who) || matches!(event, Event::Saw(..)),
+            "{who} writes"
+        );
+        let awake = reader.position > SLEEPING && reader.affected & AFF_PARALYSIS == 0;
+        let feels = act.felt && matches!(act.to, To::Actor | To::Other);
+        ephyra::cover(!awake, "somebody feels it asleep");
+        assert!(
+            awake || feels && matches!(event, Event::Read(..)),
+            "{who} sleeps"
+        );
+        // They read no name of somebody whom they do not see.
+        for (other, is) in land.characters.iter().enumerate() {
+            let sees = sight::can_see(ours, ours.land.characters[who], ours.land.characters[other]);
+            let name = colored(is.name.as_bytes(), reader.flags & PLR_COLOR != 0);
+            let name = name.strip_suffix(b"\x1b[0m").unwrap_or(&name);
+            let has = text
+                .as_bytes()
+                .windows(name.len())
+                .any(|part| part.eq_ignore_ascii_case(name));
+            assert!(sees || !has, "{who} reads of {other}: {text:?}");
+        }
+        assert!(
+            !act.hidden
+                || sight::can_see(
+                    ours,
+                    ours.land.characters[who],
+                    ours.land.characters[act.actor]
+                )
+        );
+    }
+}
+
+// ---- The model -----------------------------------------------------------------------------
+
+/// Both do what spec/telling.spock says, in runs that spock makes up.
+#[test]
+fn both_tell_as_the_model_does() {
+    let driver = concat!("telling-driver=", env!("CARGO_BIN_EXE_telling-driver"));
+    let results = spock_test("spec/telling.spock", |spock| {
+        spock
+            .args(["--entry-bin", driver])
+            .env("TELLING", program());
+    });
+    let expected = [
+        ("telling_cpp", "ok"),
+        ("telling_rust", "ok"),
+        ("telling_overheard", "diverges"),
+    ];
+    let expected = expected.map(|(name, result)| (name.to_string(), result.to_string()));
+    assert_eq!(results, expected);
+}

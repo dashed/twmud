@@ -1,0 +1,471 @@
+// Who reads what somebody does or says, and whose names they read in it.
+//
+// Source: act and act_to_char in src/comm.c of the patched source, and `Telling::act` of game/. One
+// character does something to another, in five ways: only the other one is told, or the room, or
+// everybody elsewhere. Who is told reads the names of the two, or "someone".
+//
+// Writers of each field:
+//   mind, unseen, keen, near   the world, one at a time
+//   the others                 whoever tells, until everybody has read it
+//
+// Left out: the other reasons why somebody sees or does not see another (`game::sight`, compared by
+// itself); monsters that notice; the text, but for the two names; and those whom a command asks before
+// it tells, such as whoever ignores somebody.
+
+// A proof leaves open how many there are.
+type Body;
+
+type Mind =
+    | Reads
+    | Sleeps
+    // A text on a board, say.
+    | Writes
+    // A monster, or a player who lost their link.
+    | Away
+
+type Way =
+    | Silence
+    // TO_VICT, and that with ACT_FELT
+    | Privately
+    | Felt
+    // TO_ROOM, and that for those only who see who does it
+    | Here
+    | Shown
+    // TO_WORLD_NOTVICT
+    | Elsewhere
+
+type Mistake =
+    | NoMistake
+    // Somebody else in the room reads what is for one.
+    | Overheard
+    // It is asked whether whoever does something sees the reader, and not the other way round.
+    | SightTurnedAround
+    | WakesSleepers
+    | DisturbsWriters
+    // The room reads it, and so do the two, a second time.
+    | TellsTheTwoAgain
+    | ShowsTheUnseen
+    // Whoever does not see one of the two reads nothing at all.
+    | LeavesThemOut
+
+const MISTAKE: Mistake;
+
+struct Telling {
+    mind: Map<Body, Mind>,
+    unseen: Set<Body>,
+    // They see the unseen.
+    keen: Set<Body>,
+    // In one of two rooms. The others are in the other one.
+    near: Set<Body>,
+    way: Way,
+    by: Set<Body>,
+    to: Set<Body>,
+    got: Set<Body>,
+    // Who read whose name.
+    names: Set<(Body, Body)>,
+}
+
+impl Telling {
+    action init() -> Telling {
+        Telling {
+            mind: {b -> Reads for b: Body},
+            unseen: {},
+            keen: {},
+            near: {b for b: Body},
+            way: Silence,
+            by: {},
+            to: {},
+            got: {},
+            names: {},
+        }
+    }
+
+    fn sees(self, viewer: Body, other: Body) -> Bool {
+        !(other in self.unseen) || viewer in self.keen
+    }
+
+    // Everybody has read it. Only then does something else happen, which keeps the steps few.
+    action rest(self) -> Telling {
+        require self.way != Silence;
+        Telling {
+            ..self,
+            way: Silence,
+            by: {},
+            to: {},
+            got: {},
+            names: {},
+        }
+    }
+
+    // ---- The world ----
+
+    action thinks(self, b: Body, mind: Mind) -> Telling {
+        require self.mind[b] != mind;
+        require self.way == Silence;
+        Telling {
+            ..self,
+            mind: self.mind.update(b, mind),
+        }
+    }
+
+    // They get out of sight, or into it.
+    action turns(self, b: Body) -> Telling {
+        require self.way == Silence;
+        Telling {
+            ..self,
+            unseen: if b in self.unseen { self.unseen - {b} } else { self.unseen | {b} },
+        }
+    }
+
+    // They begin to see the unseen, or stop.
+    action looks(self, b: Body) -> Telling {
+        require self.way == Silence;
+        Telling {
+            ..self,
+            keen: if b in self.keen { self.keen - {b} } else { self.keen | {b} },
+        }
+    }
+
+    action walks(self, b: Body) -> Telling {
+        require self.way == Silence;
+        Telling {
+            ..self,
+            near: if b in self.near { self.near - {b} } else { self.near | {b} },
+        }
+    }
+
+    // ---- Telling ----
+
+    fn asked(self, reader: Body, other: Body) -> Bool {
+        if MISTAKE == SightTurnedAround {
+            self.sees(other, reader)
+        } else {
+            self.sees(reader, other)
+        }
+    }
+
+    fn attends(self, r: Body, way: Way) -> Bool {
+        match self.mind[r] {
+            Reads => true,
+            Sleeps => way == Felt || MISTAKE == WakesSleepers,
+            Writes => MISTAKE == DisturbsWriters,
+            Away => false,
+        }
+    }
+
+    fn together(self, a: Body, b: Body) -> Bool {
+        (a in self.near) == (b in self.near)
+    }
+
+    fn meant(self, r: Body, a: Body, b: Body, way: Way) -> Bool {
+        let third = r != a && r != b || MISTAKE == TellsTheTwoAgain;
+        match way {
+            Silence => false,
+            Privately => r == b || MISTAKE == Overheard && r != a && self.together(r, a),
+            Felt => r == b,
+            Here => third && self.together(r, a),
+            Shown => third
+            && self.together(r, a)
+            && (MISTAKE == ShowsTheUnseen || self.asked(r, a)),
+            Elsewhere => third && !self.together(r, a),
+        }
+    }
+
+    fn hears(self, r: Body, a: Body, b: Body, way: Way) -> Bool {
+        self.meant(r, a, b, way)
+        && self.attends(r, way)
+        && (MISTAKE != LeavesThemOut || self.sees(r, a) && self.sees(r, b))
+    }
+
+    fn told(self, a: Body, b: Body, way: Way) -> Telling {
+        Telling {
+            ..self,
+            way: way,
+            by: {a},
+            to: {b},
+            got: {r for r: Body if self.hears(r, a, b, way)},
+            names:
+                {
+                    (r, x) for r: Body,
+                    x: Body if self.hears(r, a, b, way) && (x == a || x == b) && self.asked(r, x)
+                },
+        }
+    }
+
+    action privately(self, a: Body, b: Body) -> Telling {
+        require self.way == Silence;
+        self.told(a, b, Privately)
+    }
+
+    action felt(self, a: Body, b: Body) -> Telling {
+        require self.way == Silence;
+        self.told(a, b, Felt)
+    }
+
+    action here(self, a: Body, b: Body) -> Telling {
+        require self.way == Silence;
+        self.told(a, b, Here)
+    }
+
+    action shown(self, a: Body, b: Body) -> Telling {
+        require self.way == Silence;
+        self.told(a, b, Shown)
+    }
+
+    action elsewhere(self, a: Body, b: Body) -> Telling {
+        require self.way == Silence;
+        self.told(a, b, Elsewhere)
+    }
+
+    action next(self) -> Telling {
+        any {
+            self.rest(),
+            any a: Body {
+                self.something(a)
+            },
+        }
+    }
+
+    action something(self, a: Body) -> Telling {
+        any {
+            self.thinks(a, Reads),
+            self.thinks(a, Sleeps),
+            self.thinks(a, Writes),
+            self.thinks(a, Away),
+            self.turns(a),
+            self.looks(a),
+            self.walks(a),
+            any b: Body {
+                self.privately(a, b),
+                self.felt(a, b),
+                self.here(a, b),
+                self.shown(a, b),
+                self.elsewhere(a, b),
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // Nobody reads anything that nobody tells.
+    fn silence_is_silent(self) -> Bool {
+        all r: Body,
+        x: Body {
+            self.way == Silence
+            ==> !(r in self.by) && !(r in self.to) && !(r in self.got) && !((r, x) in self.names)
+        }
+    }
+
+    fn private_stays_private(self) -> Bool {
+        self.way == Privately
+        || self.way == Felt
+        ==> (
+            all r: Body {
+                r in self.got ==> r in self.to
+            }
+        )
+    }
+
+    // Whoever does not see somebody does not read who it is.
+    fn nobody_names_the_unseen(self) -> Bool {
+        all r: Body,
+        x: Body {
+            (r, x) in self.names ==> self.sees(r, x)
+        }
+    }
+
+    // ... and whoever sees them does.
+    fn whoever_sees_them_is_told_who(self) -> Bool {
+        all r: Body,
+        x: Body {
+            r in self.got
+            && (x in self.by || x in self.to)
+            && self.sees(r, x)
+            ==> (r, x) in self.names
+        }
+    }
+
+    fn sleepers_sleep(self) -> Bool {
+        all r: Body {
+            r in self.got && self.mind[r] == Sleeps ==> self.way == Felt
+        }
+    }
+
+    fn writers_write(self) -> Bool {
+        all r: Body {
+            r in self.got ==> self.mind[r] != Writes && self.mind[r] != Away
+        }
+    }
+
+    // What the room reads is for the others: the two read words of their own.
+    fn others_are_others(self) -> Bool {
+        self.way == Here
+        || self.way == Shown
+        || self.way == Elsewhere
+        ==> (
+            all r: Body {
+                r in self.got ==> !(r in self.by) && !(r in self.to)
+            }
+        )
+    }
+
+    fn it_stays_where_it_is(self) -> Bool {
+        all r: Body,
+        a: Body {
+            r in self.got
+            && a in self.by
+            ==> (self.way == Here || self.way == Shown ==> self.together(r, a))
+            && (self.way == Elsewhere ==> !self.together(r, a))
+        }
+    }
+
+    fn the_unseen_are_not_shown(self) -> Bool {
+        all r: Body,
+        a: Body {
+            self.way == Shown && r in self.got && a in self.by ==> self.sees(r, a)
+        }
+    }
+
+    // Whoever is awake and reads misses nothing.
+    fn nobody_is_left_out(self) -> Bool {
+        all r: Body,
+        a: Body {
+            self.mind[r] == Reads
+            && a in self.by
+            && !(r in self.by)
+            && !(r in self.to)
+            ==> (self.way == Here && self.together(r, a) ==> r in self.got)
+            && (self.way == Elsewhere && !self.together(r, a) ==> r in self.got)
+            && (self.way == Shown && self.together(r, a) && self.sees(r, a) ==> r in self.got)
+        }
+    }
+
+    fn whoever_it_is_for_reads_it(self) -> Bool {
+        all r: Body {
+            r in self.to
+            && (self.way == Privately || self.way == Felt)
+            && self.mind[r] == Reads
+            ==> r in self.got
+        }
+    }
+}
+
+// Any number of characters.
+model any_company {
+    const MISTAKE = NoMistake;
+    init = Telling::init;
+    next = Telling::next;
+    inductive = [
+        Telling::silence_is_silent,
+        Telling::private_stays_private,
+        Telling::nobody_names_the_unseen,
+        Telling::whoever_sees_them_is_told_who,
+        Telling::sleepers_sleep,
+        Telling::writers_write,
+        Telling::others_are_others,
+        Telling::it_stays_where_it_is,
+        Telling::the_unseen_are_not_shown,
+        Telling::nobody_is_left_out,
+        Telling::whoever_it_is_for_reads_it,
+    ];
+    deadlock = false;
+}
+
+model three {
+    ..any_company;
+    type Body = {ann, ben, cat};
+    inductive = [];
+    invariants = [
+        Telling::silence_is_silent,
+        Telling::private_stays_private,
+        Telling::nobody_names_the_unseen,
+        Telling::whoever_sees_them_is_told_who,
+        Telling::sleepers_sleep,
+        Telling::writers_write,
+        Telling::others_are_others,
+        Telling::it_stays_where_it_is,
+        Telling::the_unseen_are_not_shown,
+        Telling::nobody_is_left_out,
+        Telling::whoever_it_is_for_reads_it,
+    ];
+    symmetry = [Body];
+}
+
+// ---- The real servers, driven by spock ----
+//
+// See places.spock. The driver keeps what the world is like, and has it made anew in the server for
+// each thing that is told.
+
+test telling_cpp {
+    model = three;
+    mode = drive;
+    runtime = exec;
+    entry = "telling-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test telling_rust {
+    ..telling_cpp;
+    args = ["--rust"];
+}
+
+// The Rust one, in which somebody else reads what is for one.
+test telling_overheard {
+    ..telling_cpp;
+    args = ["--overheard"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+model bug_overheard {
+    ..three;
+    const MISTAKE = Overheard;
+    invariants = [Telling::private_stays_private];
+    expect = invariant(Telling::private_stays_private);
+}
+
+model bug_sight_turned_around {
+    ..three;
+    const MISTAKE = SightTurnedAround;
+    invariants = [Telling::nobody_names_the_unseen];
+    expect = invariant(Telling::nobody_names_the_unseen);
+}
+
+model bug_wakes_sleepers {
+    ..three;
+    const MISTAKE = WakesSleepers;
+    invariants = [Telling::sleepers_sleep];
+    expect = invariant(Telling::sleepers_sleep);
+}
+
+model bug_disturbs_writers {
+    ..three;
+    const MISTAKE = DisturbsWriters;
+    invariants = [Telling::writers_write];
+    expect = invariant(Telling::writers_write);
+}
+
+model bug_tells_the_two_again {
+    ..three;
+    const MISTAKE = TellsTheTwoAgain;
+    invariants = [Telling::others_are_others];
+    expect = invariant(Telling::others_are_others);
+}
+
+model bug_shows_the_unseen {
+    ..three;
+    const MISTAKE = ShowsTheUnseen;
+    invariants = [Telling::the_unseen_are_not_shown];
+    expect = invariant(Telling::the_unseen_are_not_shown);
+}
+
+model bug_leaves_them_out {
+    ..three;
+    const MISTAKE = LeavesThemOut;
+    invariants = [Telling::nobody_is_left_out];
+    expect = invariant(Telling::nobody_is_left_out);
+}

@@ -3,6 +3,9 @@
 //! It is written for a proof: plain loops over bytes, nothing of the world, and [`sign`] always goes
 //! at least one byte further.
 
+#[cfg(kani)]
+mod proofs;
+
 /// What stands at one place of a text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sign {

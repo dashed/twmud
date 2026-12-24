@@ -26,6 +26,7 @@ pub mod save;
 pub mod saved;
 pub mod server;
 pub mod session;
+pub mod telling;
 pub mod world;
 
 use std::path::{Path, PathBuf};
