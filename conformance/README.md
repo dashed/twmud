@@ -351,7 +351,8 @@ Three things keep a check from passing without having looked:
 - A recording leaves out what it does not know, and spock then takes any value for it. So
   `save_trace` and `compare` say which fields of the state their recordings must tell.
 - A generated case may never get to the outcome that a property is about. `reaches`, in
-  `tests/suite/main.rs`, fails when one of the outcomes comes up in less than 1% of the cases.
+  `tests/suite/main.rs`, fails when one of the outcomes comes up so seldom that the inputs cannot
+  give it in 1% of the cases, or never. `tests/suite/chance.rs` says how seldom that is.
 - `save_trace` and `login` change one true observation, and every later look at the same thing,
   to the same wrong value. The recording then agrees with itself, and the checker must still name
   the first wrong step.

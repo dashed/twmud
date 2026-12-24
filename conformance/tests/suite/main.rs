@@ -13,6 +13,7 @@ mod assurance;
 mod auction;
 mod bodies;
 mod calendar;
+mod chance;
 mod character;
 mod combat;
 mod commands;
@@ -102,8 +103,9 @@ pub fn not_in_the_model(model: &str, more: &[&str], trace: &[Value]) -> Option<u
 }
 
 /// A property that has to hold for `cases` generated inputs, and that is about these outcomes,
-/// which it notes with [`ephyra::cover`]. Each must come up once in a hundred cases or more: for
-/// one that never does, nothing was checked. Ephyra itself only warns of that.
+/// which it notes with [`ephyra::cover`]. The inputs must give each once in a hundred cases or more:
+/// for one that never comes up, nothing was checked. Ephyra itself only warns of that. How few may
+/// do so by chance is for [`chance::fewest`] to say.
 pub fn reaches<G: Gen<Value: Clone + Debug>>(
     outcomes: &[&str],
     cases: u64,
@@ -119,7 +121,8 @@ pub fn reaches<G: Gen<Value: Clone + Debug>>(
     if report.replay.is_none() {
         for outcome in outcomes {
             let share = report.covers.get(*outcome).copied().unwrap_or(0.0);
-            assert!(share >= 0.01, "{outcome}: {share} of the cases\n{report}");
+            let enough = (share * cases as f64).round() >= chance::fewest(cases) as f64;
+            assert!(enough, "{outcome}: {share} of the cases\n{report}");
         }
     }
 }
