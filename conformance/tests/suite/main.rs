@@ -35,6 +35,7 @@ mod gone;
 mod install;
 mod inventory;
 mod items;
+mod keeping;
 mod life;
 mod login;
 mod mail;

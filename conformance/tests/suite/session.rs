@@ -1263,12 +1263,12 @@ fn without_passwords_a_name_is_enough() {
     both.game.end();
 }
 
-/// A save that has somebody else in it lets nobody in, wherever the login reads it: as its name is
-/// typed, whether somebody uses that name or not; after the right password, of nobody else or of
-/// somebody at the menu; and as the character comes into the game. If it did, two could play one
-/// character.
+/// A copy of the save of somebody else is that of whom its file is named after, wherever the login
+/// reads it: as the name is typed, whether somebody uses that name or not; after the right password,
+/// of nobody else or of somebody at the menu; and as the character comes into the game. By the name
+/// in it two could play one character.
 #[test]
-fn the_save_of_somebody_else_lets_nobody_in() {
+fn a_copied_save_is_of_whom_its_file_is_named_after() {
     let mut both = Both::new(Game::start(Build::Normal));
     let is = |both: &mut Both, lines: &[&str]| {
         let client = both.connect("10.0.0.1");
@@ -1308,8 +1308,8 @@ fn the_save_of_somebody_else_lets_nobody_in() {
         both.pulse();
         assert_eq!(both.events(), ["the save of somebody else"], "{what}");
         assert!(
-            matches!(both.at(client), Some(At::Refused) | None),
-            "{what} lets them in"
+            !matches!(both.at(client), Some(At::Refused) | None),
+            "{what} lets nobody in"
         );
         both.compare_saves(&["zorbane", "melkorin"]);
     }

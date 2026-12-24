@@ -1,0 +1,334 @@
+Give a player another name without losing anybody.
+
+"string char NAME name NEW" deleted the save of the old name, and only then
+wrote one of the new. A server that ended in between had neither: the player was
+gone. So was the save if the player was in another shape at the time, because
+their own body is not saved then. And nobody looked whether somebody had the new
+name: that player's save was written over. If the link of the player was down,
+the command crashed the server.
+
+Now the name must be free: no file has it, nobody in the game, and nobody who is
+making a character. The save moves with one rename(), so at any moment there is
+one of them, under the old name or the new one. After that it is written once
+more, with the new name in it.
+
+Until then the file has another name than the character in it, and a login
+refused such a file since 0099, because its next save would have gone over
+somebody else's. LoadChar gives the character the name of the file now. So
+nobody is locked out, and nobody is written over. All else, such as whether they
+are a god, comes out of the same file as before: a name inside a file gives
+nobody the rights of another.
+
+The letters that wait for the player, their corpses in the world and their place
+among the heroes move along. Not so:
+
+- houses, which belong to whoever has the name that the room begins with, and
+  the list of those who may enter Rhyodin;
+- what others remember: monsters that hate somebody, a "reply", the witnesses of
+  the court, the logs and the notes on boards;
+- the name on a corpse, "the corpse of OLD", and the copy of the last corpse for
+  the next start;
+- letters for a deleted player who had the new name. They go away.
+
+The game's list of refused names is not asked: nothing in the server does.
+
+Deleting a player also removes an unfinished save of theirs now. After a save
+that failed at its last step it was whole, and the next start brought them back.
+
+diff --git a/src/act.h b/src/act.h
+index da75aac..238cd6c 100755
+--- a/src/act.h
++++ b/src/act.h
+@@ -159,6 +159,7 @@ void do_lose(struct char_data* ch, char* argument, int cmd);
+ void do_mail_check(struct char_data *ch, char *arguments, int cmd);
+ void do_mail_receive(struct char_data* ch, char *arguments, int cmd);
+ void do_mail_send(struct char_data *ch, char *arguments, int cmd);
++void rename_mail(char *from, const char *to);
+ void do_make(struct char_data *ch, char *arg, int cmd);
+ void do_mask(struct char_data *ch, char *arg, int cmd);
+ void do_meditation(struct char_data *ch, char *arg, int cmd);
+diff --git a/src/hero.c b/src/hero.c
+index 6e91279..883465c 100755
+--- a/src/hero.c
++++ b/src/hero.c
+@@ -106,6 +106,21 @@ int assign_hero_status(struct char_data *ch) {
+   return (int)ret_val;
+ }
+ 
++void rename_hero(const char* old, sstring_t* name)
++{
++    int j;
++
++    for(j = 0; j < MAX_HEROES; j++)
++    {
++	if(heroes[j].name && !str_cmp(ss_data(heroes[j].name), old))
++	{
++	    ss_free(heroes[j].name);
++	    heroes[j].name = ss_share(name);
++	    herolist_changed = 1;
++	}
++    }
++}
++
+ // Modified by raist 2005 (no rights reserved) to provide more advanced algorithm for defining a hero
+ void add_char_to_hero_list(struct char_data *ch)
+ {
+diff --git a/src/hero.h b/src/hero.h
+index cf11baa..f6cb00a 100755
+--- a/src/hero.h
++++ b/src/hero.h
+@@ -29,6 +29,7 @@ extern struct hero_info heroes[MAX_HEROES];
+ /**  Used to create AND to update the hero list. **/
+ void add_char_to_hero_list(struct char_data *ch);
+ int assign_hero_status(struct char_data *ch);
++void rename_hero(const char* old, sstring_t* name);
+ 
+ /** Inspect hero lists **/
+ int is_hero(struct char_data *ch);
+diff --git a/src/mail.c b/src/mail.c
+index ac1fae3..9080f99 100755
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -139,6 +139,19 @@ int make_mail_filename(char *char_name, char *filename) {
+ 
+ 
+ 
++/* The letters go with their player.  Any that still wait for a deleted player
++   of the new name go away. */
++void rename_mail(char *from, const char *to)
++{
++   char old[MAX_INPUT_LENGTH], fname[MAX_INPUT_LENGTH], name[MAX_INPUT_LENGTH];
++
++   snprintf(name,sizeof(name),"%s",to);
++   if (make_mail_filename(from,old) && make_mail_filename(name,fname) &&
++       !access(old,F_OK) && rename(old,fname))
++      slog("ERROR - Unable to rename the letters of a player.");
++}
++
++
+ /* --------------------------------------------------------------- */
+ /*             reading the letters of a player                     */
+ /* --------------------------------------------------------------- */
+diff --git a/src/modify.c b/src/modify.c
+index 86a7212..8cf6a8c 100755
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -255,6 +255,7 @@ void do_string(struct char_data *ch, char *arg, int cmd)
+     int field, type;
+     struct char_data *mob;
+     struct obj_data *obj;
++    const char *why;
+     if (IS_NPC(ch))
+ 	return;
+   
+@@ -302,27 +303,19 @@ void do_string(struct char_data *ch, char *arg, int cmd)
+ 				 ch);
+ 		    return;
+ 		}
+-#if 0
+-		if(find_name(string) != -1)
++		if(_parse_name(string, string))
+ 		{
+-		    send_to_char("There is already a player by that name.",
+-				 ch);
++		    send_to_char("That's not a legal character name!", ch);
+ 		    return;
+ 		}
+-#endif
+-		if(_parse_name(string, string))
++		if((why = RenameChar(mob, string)))
+ 		{
+-		    send_to_char("That's not a legal character name!", ch);
++		    send_to_char(why, ch);
+ 		    return;
+ 		}
+-	        
+-	        DelChar(ss_data(mob->player.name), TRUST(mob));
+-		ss_free(mob->player.name);
+-		ss_free(mob->player.short_descr);
+-		mob->player.name = ss_make(string);
+-		mob->player.short_descr = ss_share(mob->player.name);
+ 		do_save(mob, "", 69);
+-	        TrackingSystem.CheckChar(mob);
++		if(mob->desc)
++		    TrackingSystem.CheckChar(mob);
+ 		send_to_char("WARNING: You have changed the name of a "
+ 			     "player.\n\r", ch);
+ 		return;
+diff --git a/src/recept.c b/src/recept.c
+index f9599df..f721ff1 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -28,6 +28,7 @@
+ #include "interpreter.h"
+ #include "vnum.h"
+ #include "hero.h"
++#include "find.h"
+ #include "cmdtab.h"
+ #include "proto.h"
+ #include "trackchar.h"
+@@ -484,6 +485,16 @@ bool keep_change(struct char_data* ch, struct char_data* changed)
+     return !failed;
+ }
+ 
++/* A save that failed can leave a whole NAME.tmp, which the next start would
++   put in the place of a NAME that is not there. */
++static void remove_unfinished_save(const char* ln)
++{
++    char file[256];
++
++    snprintf(file, sizeof(file), "players.d/%c/%s.tmp", *ln, ln);
++    remove(file);
++}
++
+ void DelChar(const char* name, const byte trust)
+ {
+   char          file[256], buf[256], file2[256], buf2[256], file3[256];
+@@ -495,6 +506,7 @@ void DelChar(const char* name, const byte trust)
+   sprintf(file2, "gods.d/%c/%s", *ln, ln);
+   sprintf(file3, "eqlist.d/%c/%s", *ln, ln);
+ 
++  remove_unfinished_save(ln);
+   if (trust > 0)
+   {  
+     if (remove(file2))
+@@ -541,6 +553,96 @@ int PlayerFileExists(const char* name)
+     return !access(file, F_OK) || (errno != ENOENT);
+ }
+ 
++/* Somebody has the name: in a file, in the game, or while making a character,
++   who has no file yet. */
++static int name_is_taken(const char* name)
++{
++    struct descriptor_data* d;
++    int taken = PlayerFileExists(name) || find_player_in_world(name);
++
++    EACH_DESCRIPTOR(d_iter, d)
++    {
++	if(d->character && !str_cmp(GET_REAL_NAME(d->character), name))
++	    taken = TRUE;
++    }
++    END_ITER(d_iter);
++    return taken;
++}
++
++static void take_name(struct char_data* ch, const char* name)
++{
++    char capital[MAX_INPUT_LENGTH];
++
++    snprintf(capital, sizeof(capital), "%s", name);
++    ss_free(ch->player.name);
++    ss_free(ch->player.short_descr);
++    ch->player.name = ss_make(CAP(capital));
++    ch->player.short_descr = ss_share(ch->player.name);
++}
++
++/* Gives ch, who is in the game, another name, and with it their save, letters
++   and corpses.  Returns why not, or NULL.
++
++   rename() moves the save in one step, so whenever the server dies there is
++   one of them, under the old name or the new one.  The save still says the old
++   name then, and LoadChar goes by the name of the file.  Whoever calls this
++   saves ch, and nothing is lost if that fails. */
++const char* RenameChar(struct char_data* ch, const char* name)
++{
++    char file[256], new_file[256], buf[600], old[MAX_INPUT_LENGTH];
++    char lold[100], lnew[100];
++    struct obj_data* obj;
++
++    snprintf(old, sizeof(old), "%s", GET_IDENT(ch));
++    snprintf(lold, sizeof(lold), "%s", lower(old));
++    snprintf(lnew, sizeof(lnew), "%s", lower(name));
++
++    if(strcmp(lold, lnew))	/* else only a capital letter changes */
++    {
++	if(name_is_taken(name))
++	    return "There is already a player by that name.\n\r";
++
++	remove_unfinished_save(lold);
++	snprintf(file, sizeof(file), "players.d/%c/%s", *lold, lold);
++	snprintf(new_file, sizeof(new_file), "players.d/%c/%s", *lnew, lnew);
++	if(rename(file, new_file))
++	{
++	    snprintf(buf, sizeof(buf), "Can't rename(%s, %s): %s", file,
++		     new_file, strerror(errno));
++	    log_msg(buf);
++	    return "Their save cannot be renamed, so they keep their name.\n\r";
++	}
++
++	if(TRUST(ch) > 0)
++	{
++	    snprintf(file, sizeof(file), "gods.d/%c/%s", *lold, lold);
++	    snprintf(new_file, sizeof(new_file), "gods.d/%c/%s", *lnew,
++		     lnew);
++	    rename(file, new_file);	/* the next save makes one anyway */
++	}
++	snprintf(file, sizeof(file), "eqlist.d/%c/%s", *lold, lold);
++	remove(file);
++	rename_mail(old, name);
++	TrackingSystem.DeleteCharConst(old);
++    }
++
++    take_name(ch, name);
++    rename_hero(old, ch->player.name);
++    EACH_OBJECT(iter, obj)
++    {
++	if(IS_PC_CORPSE(obj) && !str_cmp(ss_data(obj->char_name), old))
++	{
++	    ss_free(obj->char_name);
++	    obj->char_name = ss_share(ch->player.name);
++	}
++    }
++    END_AITER(iter);
++    snprintf(buf, sizeof(buf), "%.64s is called %.64s now.", old,
++	     GET_IDENT(ch));
++    log_msg(buf);
++    return NULL;
++}
++
+ /* Returns NULL if the file is missing or cannot be read.  A ch passed in
+    stays the caller's (it may be partly loaded); one made here is freed. */
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+@@ -574,10 +676,7 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+     if(!ch->skills)
+ 	SpaceForSkills(ch);
+     
+-    /* A copy of somebody else's save, or one with a damaged name, would be
+-       saved over the character whose name is in it. */
+-    if(read_player(ch, fp, parts) ||
+-       ((parts & READ_PLAYER) && str_cmp(GET_IDENT(ch), name)))
++    if(read_player(ch, fp, parts))
+     {
+ 	sprintf(buf, "Error reading char %s", name);
+ 	perror(buf);
+@@ -588,6 +687,18 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+ 	return NULL;
+     }
+ 
++    /* Whose save it is, its place says and not what is in it.  They differ
++       after a RenameChar without a save, in a copy, and when the name is
++       damaged.  With the name from inside, the next save would go over
++       somebody else's. */
++    if((parts & READ_PLAYER) && str_cmp(GET_IDENT(ch), name))
++    {
++	snprintf(buf, sizeof(buf), "The save %s has the name %.64s in it.", ln,
++		 GET_IDENT(ch) ? GET_IDENT(ch) : "of nobody");
++	log_msg(buf);
++	take_name(ch, ln);
++    }
++
+     if (TRUST(ch) > 0)
+     {
+       char tempBuf[256];
+diff --git a/src/recept.h b/src/recept.h
+index 4e1c7ed..666c012 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -7,6 +7,7 @@
+ 
+ void count_save(const char* name);
+ void DelChar(const char* name, const byte trust);
++const char* RenameChar(struct char_data* ch, const char* name);
+ void enters_world(struct char_data* ch);
+ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts);
+ void extract_dead_char(struct char_data* ch);

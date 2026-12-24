@@ -15,9 +15,9 @@ use conformance::world::files;
 use ephyra::Source;
 use game::effects::change::Flags;
 use game::player::{Adjustment, Departed, Entered, enter, leave, save};
-use game::save::Writable;
+use game::save::{FileName, Writable};
 use game::world::flags::AffectFlags;
-use game::world::live::{AnotherName, CharacterId, World};
+use game::world::live::{CharacterId, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
@@ -50,7 +50,8 @@ impl Both {
 
     /// What the first login changed. Nothing if the file is refused.
     fn compare(&mut self, first: &[u8]) -> Option<Vec<Adjustment>> {
-        let (mut file, _) = game::save::read(first).ok()?.accept_losses();
+        let (file, _) = game::save::read(first).ok()?.accept_losses();
+        let (mut file, _) = file.out_of(&FileName::of(NAME.as_bytes()).unwrap());
         fs::write(self.files.save_path(NAME), first).unwrap();
         let mut adjustments = None;
         for (cycle, time) in [LEFT.1, LEFT.1 + 1_000].into_iter().enumerate() {
@@ -59,14 +60,7 @@ impl Both {
                 who,
                 room,
                 adjustments: now,
-            } = match entered {
-                Ok(entered) => entered,
-                Err(AnotherName) => {
-                    let there = self.server.login(NAME).unwrap();
-                    assert!(there[0].starts_with("refused"), "{there:?}");
-                    return None;
-                }
-            };
+            } = entered.expect("a save with their name");
             adjustments.get_or_insert(now);
             let there = self.server.login(NAME).unwrap();
             self.is_same(there, (who, room), &format!("login {cycle}"));

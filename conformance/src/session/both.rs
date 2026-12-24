@@ -47,8 +47,8 @@ struct Save {
     /// If nothing but the first save has been made.
     first: Option<(Newcomer, Vec<u8>)>,
     readable: bool,
-    /// It cannot be read because it is that of somebody else.
-    instead: Option<Account>,
+    /// Somebody has copied the save of another character over it.
+    copied: bool,
     /// Since when they are away, and whether they are hurt, as the C++ server has it.
     rests: Option<(i64, bool)>,
 }
@@ -59,7 +59,7 @@ impl Save {
             account,
             first: None,
             readable: true,
-            instead: None,
+            copied: false,
             rests: None,
         }
     }
@@ -123,15 +123,13 @@ impl Outside for World<'_> {
     fn load(&mut self, name: &Name) -> Load {
         match self.facts.saves.get(name) {
             None => Load::Nobody,
-            Some(Save {
-                instead: Some(other),
-                ..
-            }) => {
-                self.facts.events.push("the save of somebody else");
-                Load::Found(other.clone())
-            }
             Some(save) if !save.readable => Load::Unreadable,
-            Some(save) => Load::Found(save.account.clone()),
+            Some(save) => {
+                if save.copied {
+                    self.facts.events.push("the save of somebody else");
+                }
+                Load::Found(save.account.clone())
+            }
         }
     }
 
@@ -166,6 +164,10 @@ impl Outside for World<'_> {
             Change::Description(text) => save.account.description = Some(text.to_vec()),
         }
         save.first = None;
+        if save.copied {
+            save.account.name = name.clone();
+            save.copied = false;
+        }
         true
     }
 
@@ -207,6 +209,9 @@ impl Outside for World<'_> {
         let name = entry.arrival.body();
         let save = &self.facts.saves[name];
         let mut account = save.account.clone();
+        if save.copied {
+            account.name = name.clone();
+        }
         let recovers = save.rests.map(|(since, hurt)| {
             let could = hurt && START + self.facts.later - since >= HOUR;
             if could {
@@ -845,13 +850,18 @@ impl Both {
         let Some(other_has) = save.filter(|save| save.readable) else {
             return;
         };
-        let instead = other_has.account.clone();
+        let copy = Save {
+            account: other_has.account.clone(),
+            first: other_has.first.clone(),
+            copied: true,
+            readable: true,
+            rests: other_has.rests,
+        };
         if known == other_is || self.facts.bodies.contains_key(&known) {
             return;
         }
         if let Some(save) = self.facts.saves.get_mut(&known) {
-            save.readable = false;
-            save.instead = Some(instead);
+            *save = copy;
             self.log
                 .push(format!("the save of {name} is that of {other}"));
             self.game.ask(&format!("copy {other} {name}"));
@@ -1199,7 +1209,11 @@ impl Both {
             };
             assert!(!theirs.is_empty(), "{story}\n\n{name:?} has no save in C++");
             let account = &mut ours.account;
-            assert_eq!(theirs["name"].as_bytes(), account.name.as_bytes());
+            let theirs_name = Name::saved(theirs["name"].as_bytes().to_vec());
+            assert_eq!(theirs_name, name, "{story}");
+            if !ours.copied {
+                assert_eq!(theirs_name.as_bytes(), account.name.as_bytes());
+            }
             let password = Password::saved(theirs["hash"].as_bytes());
             assert_eq!(password, account.password, "{story}");
             let description = theirs.get("description").map(|text| unhex(text));

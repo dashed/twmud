@@ -77,9 +77,9 @@ after a loss of power NAME can be empty, or a save that nobody was told is gone.
 
 Others touch the files too. `DelChar` removes the copy in `gods.d`, then NAME: a god who is killed in
 between is there without the copy. `LoadChar` copies NAME of a god over the one in `gods.d` in place,
-so that a kill can leave half of a copy. **A god who renames a player** (`string` in modify.c)
-deletes the old save before there is a new one, and does not look whether somebody has the new name:
-a kill in between loses the player, and the other one is written over.
+so that a kill can leave half of a copy. A god who gives a player another name (`RenameChar`) moves
+NAME with one rename, and the player is saved after that. Until then another name is in the file, and
+`LoadChar` goes by the name of the file.
 
 In `tw`: what it does before a start, `make-god` and `set-password`. In the Rust game:
 `Writable::install`. All of them put a save in place with `rules::install`, which flushes the file

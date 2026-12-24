@@ -26,7 +26,7 @@ back, which is as much as the files hold: 33,000 bytes for the socials,
 diff --git a/src/act.h b/src/act.h
 --- a/src/act.h
 +++ b/src/act.h
-@@ -339,6 +339,8 @@
+@@ -340,6 +340,8 @@
  void do_start(struct char_data* ch);
  void boot_social_messages(void);
  void boot_pose_messages(void);
@@ -537,7 +537,7 @@ diff --git a/src/fight.h b/src/fight.h
 diff --git a/src/modify.c b/src/modify.c
 --- a/src/modify.c
 +++ b/src/modify.c
-@@ -1274,6 +1274,25 @@
+@@ -1267,6 +1267,25 @@
  
  }
  

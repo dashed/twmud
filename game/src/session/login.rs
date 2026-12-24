@@ -324,13 +324,16 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         }
     }
 
-    /// All that is read of a save comes from here. One that has the name of somebody else in it is
-    /// not theirs, and counts as damaged (compat/0099): it would give one body two seats.
+    /// All that is read of a save comes from here. Whose it is, the name of its file says, and not
+    /// the one in it (compat/0178): else one body could have two seats.
     fn load(&mut self, name: &Name) -> Load {
-        match self.outside.load(name) {
-            Load::Found(account) if account.name != *name => Load::Unreadable,
-            load => load,
+        let mut load = self.outside.load(name);
+        if let Load::Found(account) = &mut load
+            && account.name != *name
+        {
+            account.name = name.of_the_file();
         }
+        load
     }
 
     /// The save as it is now, or the end if it cannot be read any more. Somebody else may have

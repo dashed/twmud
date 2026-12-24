@@ -168,7 +168,7 @@ fn an_unknown_item_keeps_its_number() {
 /// Somebody copied the file of one character to the name of another, or the name in it is damaged.
 /// The server read it, and saved over the character whose name it was.
 #[test]
-fn a_file_with_another_name_is_refused() {
+fn a_file_with_another_name_is_of_whom_it_is_named_after() {
     let world = World::new("saved");
     let one = named(character(&mut Source::new(1, 30)), "propone");
     let kept = one.encode();
@@ -183,11 +183,11 @@ fn a_file_with_another_name_is_refused() {
     fs::write(world.save_path("proptwo"), richer.encode()).unwrap();
     let mut server = Server::start(&world, Build::Normal);
     let said = server.login("proptwo").unwrap();
-    if said[0] == "read" {
-        server.save(3_001, 1_900_000_000).unwrap();
-    }
+    assert_eq!(said[0], "read");
+    server.save(3_001, 1_900_000_000).unwrap();
     assert_eq!(fs::read(world.save_path("propone")).unwrap(), kept);
-    assert_eq!(said, ["refused 1"]);
+    let two = Save::decode(&fs::read(world.save_path("proptwo")).unwrap()).unwrap();
+    assert_eq!((&two.name[..], two.points.bank), (&b"Proptwo"[..], 7));
     drop(server);
     world.delete();
 }

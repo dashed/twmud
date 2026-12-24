@@ -34,6 +34,11 @@ impl Name {
         self
     }
 
+    /// As whoever has this file is called if another name is in it.
+    pub(super) fn of_the_file(&self) -> Name {
+        Name(self.small().collect()).capital()
+    }
+
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
@@ -140,6 +145,7 @@ pub enum Load {
     Nobody,
     /// There is a save, and it cannot be read.
     Unreadable,
+    /// What is in the file, also if that has another name in it.
     Found(Account),
 }
 

@@ -388,7 +388,9 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             }
             "unlink" if is(from, ".bak") && replaced => "unlink_bak_after",
             "unlink" if is(from, ".bak") => "unlink_bak",
-            // DelChar removes the god's copy first, and the character right after it.
+            // DelChar removes what a save that failed has left, and the god's copy, and the
+            // character right after them.
+            "unlink" if !ok && is(from, ".tmp") => continue,
             "unlink" if from.starts_with("gods.d") => continue,
             "unlink" if is(from, "") => "delete_char",
             "cleanup" => "delete_tmp",
@@ -944,6 +946,7 @@ impl Installs {
                     }
                     "clear"
                 }
+                "unlink" if !ok => continue,
                 "unlink" if from.ends_with(".tmp") => "clear",
                 "unlink" if from.contains("players.d/") => break,
                 "unlink" | "system" | "login" | "fsync" => continue,

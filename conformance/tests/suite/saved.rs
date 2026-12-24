@@ -8,7 +8,7 @@ use conformance::save::{Field, Role, Save, saves};
 use conformance::saved::{Server, plain};
 use conformance::server::World;
 use ephyra::{BoxGen, Config, GenExt, gens};
-use game::save::{At, Change, LONGEST, Note, Problem, Section};
+use game::save::{At, Change, FileName, LONGEST, Note, Problem, Section};
 
 use crate::{cover, reaches};
 
@@ -371,8 +371,8 @@ pub(crate) const NAME: &str = "propsaved";
 /// Room and time of the saves here.
 pub(crate) const LEFT: (i32, i32) = (3001, 1_900_000_000);
 
-/// The C++ server reads a file and the mended one alike, or refuses it as we do. What it writes of
-/// either is exact for us. Says how it went.
+/// The C++ server reads a file and the mended one alike, or refuses it as we do. If there is another
+/// name in it, that is mended too. What it writes of either is exact for us. Says how it went.
 fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
     let mut login = |file: &[u8]| {
         fs::write(world.save_path(NAME), file).unwrap();
@@ -390,12 +390,8 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
         }
     };
     let (save, notes) = reading.accept_losses();
-    let name = save.save().character.names.name.as_bytes();
-    if !name.eq_ignore_ascii_case(NAME.as_bytes()) {
-        assert!(refused, "the name is damaged");
-        return "another name";
-    }
-    assert!(!refused, "{notes:?}");
+    let (save, other) = save.out_of(&FileName::of(NAME.as_bytes()).unwrap());
+    assert!(!refused, "{notes:?} {other:?}");
     let mended = login(&save.to_bytes().unwrap());
     assert_eq!(there, mended, "{notes:?}");
 
@@ -403,7 +399,11 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
     let written = fs::read(world.save_path(NAME)).unwrap();
     let written = game::save::read(&written).unwrap();
     assert!(written.is_exact(), "{:?}", written.notes());
-    if notes.is_empty() { "exact" } else { "mended" }
+    match (other, &notes[..]) {
+        (Some(_), _) => "another name",
+        (None, []) => "exact",
+        (None, _) => "mended",
+    }
 }
 
 #[test]
