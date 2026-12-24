@@ -703,6 +703,58 @@ fn a_sample_is_of_a_monster_and_leaves_it_one() {
     world.delete();
 }
 
+/// Whoever quits stays in memory for the menu and is in no room. Their aura, a monk's absorbing of
+/// spells and a druid's forest went on, asked for what is in that room, and the server crashed.
+#[test]
+fn no_spell_goes_on_after_its_caster_has_quit() {
+    const DRUID: &str = "propdruid";
+    let world = quiet_world("after-quit");
+    for name in [MORTAL, DRUID, "propstays"] {
+        person(&world, name, |save| {
+            skilled(save, 0x7ff, 0..11, 90);
+            save.skills = vec![(95, 1); 400];
+        });
+    }
+    god(&world);
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut stays = enter(&server, "propstays");
+
+    let aura = ["You create a "].as_slice();
+    let charge = ["You are now absorbing"].as_slice();
+    let forest = ["Waiting for another druid", "You now will convert"].as_slice();
+    for (casters, command, begins) in [
+        ([MORTAL].as_slice(), "aura decompose", aura),
+        (&[MORTAL], "aura protection", aura),
+        (&[MORTAL], "aura reflection", aura),
+        (&[MORTAL], "aura fire", aura),
+        (&[MORTAL], "charge on", charge),
+        (&[MORTAL, DRUID], "cast 'enforest'", forest),
+    ] {
+        let mut casters: Vec<Client> = casters.iter().map(|name| enter(&server, name)).collect();
+        let mut said = String::new();
+        for caster in &mut casters {
+            said = until(caster, command, begins);
+        }
+        assert!(said.contains(begins[begins.len() - 1]), "{said}");
+        for caster in &mut casters {
+            caster.leave();
+        }
+
+        // An aura that begins now has its first beat after the next one of whatever went on.
+        for command in ["load mob 3065", "slay beggar"] {
+            shown(&mut god, command);
+        }
+        until(&mut stays, "aura decompose", aura);
+        stays.expect("breaks down all of the dead matter");
+        let ended = shown(&mut stays, "aura decompose");
+        assert!(ended.contains("De-activating"), "{ended}");
+    }
+    drop((god, stays, server));
+    world.delete();
+}
+
 /// Before a crash save the server tries whether the disk has room, and must not damage its own
 /// memory by that.
 #[test]

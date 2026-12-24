@@ -1,0 +1,35 @@
+Let no spell go on after the one who cast it has left
+
+A player who quits stays in memory for the menu, and is in no room. The spells
+that go on by themselves stayed in the queue: the auras, the monk's charge
+elements and the druids' enforest. The next beat of a decompose, protection or
+reflection aura, of charge elements and of enforest asked for the people or
+things in that room, and the server crashed. An aura beats every five seconds
+and the other two at every pulse, so "aura decompose" and then "quit" was
+enough.
+
+Renting and dying ended these spells before, each by itself, and in quitting
+the same call was commented out. Now extract_char does it, which everybody
+passes who leaves the game, with a connection or without one.
+
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -918,7 +918,6 @@
+ static void release_char(struct char_data *ch)
+ {
+     forget_char(ch);
+-    spevent_remove_all_char(ch);
+     stop_writing_in(ch, sizeof(*ch));
+     keep_gone(ch, 0);
+ }
+@@ -1052,6 +1051,9 @@
+     if(ch->sound_timer)
+ 	event_cancel(ch->sound_timer, 1);
+     ch->sound_timer = 0;
++
++    /* and spells that go on: they look at the room of the one who cast them */
++    spevent_remove_all_char(ch);
+     
+     
+     if(IS_PC(ch))
