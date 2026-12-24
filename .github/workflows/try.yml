@@ -1,0 +1,46 @@
+# Runs one command on a branch with what the conformance job of ci.yml has: the tests of the part
+# that somebody works on, say, or a long search. It says nothing about the rest, so what goes to
+# main needs a whole run of ci.yml.
+name: Try
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to run
+        default: "cargo test -p conformance --locked --test suite -- world::"
+        required: true
+
+run-name: "Try: ${{ inputs.command }}"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The name of the job in ci.yml, whose cache this one takes.
+  conformance:
+    name: Try
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Take the versions of the tools from ci.yml
+        run: |
+          sed -nE 's/^  (RUSTUP_TOOLCHAIN|MODEL_CHECKERS|KANI): "?([^"]*)"?$/\1=\2/p' \
+            .github/workflows/ci.yml | tee -a "$GITHUB_ENV" | grep -c = | grep -qx 3
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      - name: Run the command
+        run: bash -eo pipefail -c "$COMMAND"
+        env:
+          COMMAND: ${{ inputs.command }}
+          TMPDIR: ${{ runner.temp }}

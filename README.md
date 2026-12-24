@@ -555,6 +555,11 @@ When a job fails, the build logs and the servers' logs are kept for 7 days
 with the run. Saves and recordings never are: logs and files of a run are
 public.
 
+[.github/workflows/try.yml](.github/workflows/try.yml) runs one command on a
+branch, started by hand (`gh workflow run try.yml --ref BRANCH -f command=…`).
+It is for the tests of the part that you work on. What goes to `main` needs all
+of the above.
+
 ### What only a Mac checks
 
 Linux has no `sandbox-exec`, and time travel and recording need a macOS
