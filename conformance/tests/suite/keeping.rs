@@ -1,8 +1,9 @@
-//! Nobody is lost, doubled or written over by a new name, whatever the disk does.
+//! Nobody is lost, doubled or written over by a new name or by a death, whatever the disk does.
 
 use std::fs;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
 use conformance::compile::Build;
@@ -12,7 +13,9 @@ use conformance::server::{Client, QUICK, Server, World};
 use conformance::{insert, interposer};
 
 use crate::game::{GOD, enter, god, new_reports, person, shown};
-use crate::sweep::quiet_world;
+use crate::gone::mount;
+use crate::save_trace::next_second;
+use crate::sweep::{ARENA, QUIET_ROOM, edit, quiet_world};
 
 const OLD: &str = "propkeep";
 /// The recorder watches every file with [`OLD`] in its name, so these too.
@@ -43,6 +46,8 @@ fn with_things(save: &mut Save) {
     save.objects = (1..=5).map(|n| item(n, -1)).collect();
     (save.points.gold, save.points.bank) = (GOLD, 0);
     save.wimpy = 0;
+    // Whoever has drunk goes anywhere.
+    save.conditions = [0, 24, 24];
     // The corpse of a player up to level 90 goes to the temple, and this one stays where they die.
     (save.level, save.max_level) = ([95; 16], [95; 16]);
 }
@@ -362,6 +367,185 @@ fn a_save_is_of_whom_the_file_is_named_after() {
     assert_eq!(load(&world, OTHER).unwrap().name, b"Propother");
     assert!(gods.map(|path| fs::read(path).unwrap()) == before);
     assert!(!file(&world, "gods.d", OTHER).exists());
+    server.stop();
+    world.delete();
+}
+
+/// Somebody dies while the disk refuses their save. Their things are in the corpse and their gold in
+/// the bank, and nowhere else, whatever they do next.
+#[test]
+fn a_death_that_cannot_be_saved_doubles_nothing() {
+    let world = world("deathfull");
+    person(&world, OTHER, |save| {
+        (save.points.gold, save.points.bank) = (0, 0)
+    });
+    let server = launch(&world, Build::Normal);
+    let mut god = enter(&server, GOD);
+    let mut player = enter(&server, OLD);
+    let mut other = enter(&server, OTHER);
+    let in_the_way = world.save_path(OLD).with_extension("tmp");
+    fs::create_dir(&in_the_way).unwrap();
+
+    god.send(format!("kill {OLD}"));
+    player.expect("!!!SAVE FAILED!!! The game cannot store you. Do not leave before 'save' works.");
+    let why = format!("Can't create players.d/p/{OLD}.tmp: Is a directory");
+    assert!(world.log().contains(&why), "{}", world.log());
+    let got = shown(&mut other, "get all corpse");
+    // They are in the game, with nothing, and cannot leave.
+    player.send("quit");
+    player.expect("!!! SAVE FAILED !!!");
+    fs::remove_dir(&in_the_way).unwrap();
+    let carried = shown(&mut player, "inventory");
+    assert!(
+        carried.contains("You are carrying:") && !carried.contains("thing "),
+        "{carried}"
+    );
+    player.leave();
+    let left = (Vec::new(), GOLD);
+    assert_eq!(owns(&load(&world, OLD).unwrap()), left);
+
+    enter(&server, OLD).leave();
+    other.leave();
+    assert_eq!(owns(&load(&world, OLD).unwrap()), left);
+    assert_eq!(
+        owns(&load(&world, OTHER).unwrap()),
+        (things().0, 0),
+        "{got}"
+    );
+    server.stop();
+    world.delete();
+}
+
+/// A crash saves whoever is in the game, so also somebody who died and could not be saved. That is
+/// newer than their last save, and the next start takes it: what the corpse had does not come back.
+#[test]
+fn a_crash_after_a_death_that_cannot_be_saved_gives_nothing_back() {
+    let world = world("deathcrash");
+    let mut server = launch(&world, Build::Normal);
+    let mut god = enter(&server, GOD);
+    let mut player = enter(&server, OLD);
+    let in_the_way = world.save_path(OLD).with_extension("tmp");
+    fs::create_dir(&in_the_way).unwrap();
+    next_second();
+
+    god.send(format!("kill {OLD}"));
+    player.expect("!!!SAVE FAILED!!! The game cannot store you.");
+    server.signal(libc::SIGSEGV);
+    let status = server.wait(PATIENCE).expect("an end");
+    assert_eq!(status.signal(), Some(libc::SIGABRT));
+    drop((god, player, server));
+    fs::remove_dir(&in_the_way).unwrap();
+    assert_eq!(owns(&load(&world, OLD).unwrap()), things());
+
+    let mut start = Command::new(env!("CARGO_BIN_EXE_prepare"));
+    start.args([&world.lib(), &world.root]).arg("serve");
+    assert!(start.status().unwrap().success());
+    assert_eq!(owns(&load(&world, OLD).unwrap()), (Vec::new(), GOLD));
+    world.delete();
+}
+
+/// How somebody comes to die in a room without a way out. No mount walks into one, but a room can
+/// bring both there, one after the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fall {
+    Walks,
+    /// They come first, and their mount dies in the room before.
+    WithTheirMount,
+    /// Their mount comes first, and they die in the room before.
+    WithTheirRider,
+}
+
+/// A death trap leaves their things where they died, and kills whoever rides with whom, one from
+/// within the other. If the disk refuses the save of the player, they are at home with nothing, and
+/// on no mount; what they had is there once.
+#[test]
+fn a_death_trap_that_cannot_be_saved_doubles_nothing() {
+    std::thread::scope(|scope| {
+        for way in [Fall::Walks, Fall::WithTheirMount, Fall::WithTheirRider] {
+            scope.spawn(move || falls(way));
+        }
+    });
+}
+
+fn falls(way: Fall) {
+    const TRAP: i32 = 533;
+    const BETWEEN: i32 = 540;
+    let world = world(&format!("trap-{way:?}"));
+    // North is the trap, and east a room that brings everybody there: whoever came last goes first,
+    // and that is the mount. With one more in between they are the other way round.
+    edit(&world, "tinyworld.wld", QUIET_ROOM, |room| {
+        let ways = format!("D0\n~\n~\n0 -1 {TRAP}\nD1\n~\n~\n0 -1 {ARENA}\n");
+        let end = room.rfind("S\n").unwrap();
+        [&room[..end], &ways, &room[end..]].concat()
+    });
+    let flags = |room: &str, change: &dyn Fn(&str) -> String| {
+        let is_flags = |line: &&str| line.starts_with("134 ");
+        let line = room.lines().find(is_flags).expect("a line with the flags");
+        let sector = line.rsplit(' ').next().unwrap();
+        room.replacen(line, &change(sector), 1)
+    };
+    edit(&world, "tinyworld.wld", TRAP, |room| {
+        let room = room.replacen("The Beach~", "The Trap~", 1);
+        flags(&room, &|sector| format!("134 2 {sector}"))
+    });
+    let first = if way == Fall::WithTheirMount {
+        BETWEEN
+    } else {
+        TRAP
+    };
+    for (from, to) in [(ARENA, first), (BETWEEN, TRAP)] {
+        edit(&world, "tinyworld.wld", from, |room| {
+            flags(room, &|sector| format!("134 0 -1 10 {to} 0 {sector}"))
+        });
+    }
+    let server = launch(&world, Build::Sanitize);
+    let mut god = enter(&server, GOD);
+    let mut player = enter(&server, OLD);
+    if way != Fall::Walks {
+        shown(&mut god, "load mob 3012");
+        mount(&mut player);
+    }
+    let in_the_way = world.save_path(OLD).with_extension("tmp");
+    fs::create_dir(&in_the_way).unwrap();
+
+    player.send(if way == Fall::Walks { "north" } else { "east" });
+    player.expect("!!!SAVE FAILED!!! The game cannot store you. Do not leave before 'save' works.");
+    let theirs = if way == Fall::WithTheirRider {
+        ARENA
+    } else {
+        TRAP
+    };
+    let mut deaths = vec![format!("Propkeep hit a death trap: {theirs}")];
+    match way {
+        Fall::Walks => {}
+        Fall::WithTheirMount => deaths.push(format!("A small horse hit a death trap: {BETWEEN}")),
+        Fall::WithTheirRider => deaths.push(format!("A small horse hit a death trap: {TRAP}")),
+    }
+    let log = world.log();
+    for death in deaths {
+        assert!(log.contains(&death), "{way:?}: no {death} in {log}");
+    }
+    shown(&mut god, "");
+    let seen = shown(&mut god, "look");
+    assert!(seen.contains("Propkeep"), "{way:?}: {seen}");
+    assert!(!seen.contains("horse"), "{way:?}: {seen}");
+    let seen = shown(&mut god, &format!("look {OLD}"));
+    assert!(!seen.contains("is mounted on"), "{way:?}: {seen}");
+
+    fs::remove_dir(&in_the_way).unwrap();
+    player.leave();
+    assert_eq!(owns(&load(&world, OLD).unwrap()), (Vec::new(), GOLD));
+    // The room brings all that is in it to the trap, with the god.
+    god.send(format!("goto {theirs}"));
+    if way == Fall::WithTheirRider {
+        shown(&mut god, "");
+        while !shown(&mut god, "look").contains("The Trap") {}
+    }
+    let got = shown(&mut god, "get all");
+    let things = got.matches("You get thing ").count();
+    assert_eq!(things, 5, "{way:?}: {got}");
+    assert_eq!(new_reports(&world), Vec::<String>::new(), "{way:?}");
+    god.leave();
     server.stop();
     world.delete();
 }

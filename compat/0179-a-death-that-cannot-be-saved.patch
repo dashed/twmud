@@ -1,0 +1,183 @@
+Keep whoever dies while the disk refuses their save.
+
+A death puts everything that the player had into the corpse, saves them without
+it and takes them out of the game. Nobody looked whether the save worked. On a
+full disk the last one stayed, with all their things in it: the next login gave
+them back, and the corpse had them too. The experience was back as well.
+
+Now they stay in the game if the disk refuses the save. They stand up at home,
+as after a death and a 1 at the menu, with nothing on them, and read:
+
+  !!!SAVE FAILED!!! The game cannot store you. Do not leave before 'save' works.
+
+They have lost what a death takes: that comes before the save. The game has the
+only right copy of them then. Any later save may work, and "quit" lets nobody go
+before one has.
+
+A death dispels every flag, also one that a race is born with, such as the
+shields of the giants. They have those again, as after a login: both call
+flags_by_birth now.
+
+The log says why the disk refused a save.
+
+If the server is killed before a save has worked, the last one is all there is.
+A crash saves them as they are.
+
+diff --git a/src/db.h b/src/db.h
+index 4826c73..8e90c27 100755
+--- a/src/db.h
++++ b/src/db.h
+@@ -82,6 +82,7 @@ void clear_char(struct char_data *ch);
+ void clear_aliases(struct char_data *ch);
+ void clear_object(struct obj_data *obj);
+ void race_affects(int race, unsigned long bits[2]);
++void flags_by_birth(struct char_data* ch);
+ void reset_char(struct char_data *ch);
+ void empty_char(struct char_data *ch);
+ void free_char(struct char_data *ch);
+diff --git a/src/db.player.c b/src/db.player.c
+index b3dc071..10459b9 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -213,11 +213,20 @@ void race_affects(int race, unsigned long bits[2])
+     }
+ }
+ 
++/* Somebody without effects and items has these flags. */
++void flags_by_birth(struct char_data* ch)
++{
++    unsigned long bits[2];
++
++    race_affects(GET_RACE(ch), bits);
++    AFF_FLAGS(ch) = bits[0];
++    SET_BIT(AFF2_FLAGS(ch), bits[1]);
++}
++
+ /* clear some of the the working variables of a char */
+ void reset_char(struct char_data *ch)
+ {
+     int i;
+-    unsigned long bits[2];
+   
+     for (i = 0; i < MAX_WEAR; i++) /* Initializing */
+ 	ch->equipment[i] = 0;
+@@ -236,9 +245,7 @@ void reset_char(struct char_data *ch)
+   
+     if (!GET_RACE(ch))
+ 	GET_RACE(ch) = RACE_HUMAN;
+-    race_affects(GET_RACE(ch), bits);
+-    AFF_FLAGS(ch) = bits[0];
+-    SET_BIT(AFF2_FLAGS(ch), bits[1]);
++    flags_by_birth(ch);
+ 
+     for (i=0;i<MAX_CLASS;i++) {
+ 	if (GET_LEVEL(ch, i) > ABS_MAX_LVL) {
+diff --git a/src/recept.c b/src/recept.c
+index f721ff1..15ba56f 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -33,6 +33,9 @@
+ #include "proto.h"
+ #include "trackchar.h"
+ #include "spell_events.h"
++#include "track.h"
++#include "fight.h"
++#include "spell_util.h"
+ 
+ #ifdef __cplusplus
+ extern "C"
+@@ -273,8 +276,9 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+     
+     if(!(fp = fopen(new_file, "w")))
+     {
+-	sprintf(buf, "Can't create %s", new_file);
+-	perror(buf);
++	snprintf(buf, sizeof(buf), "Can't create %s: %s", new_file,
++		 strerror(errno));
++	perror(new_file);
+ 	log_msg(buf);
+ 	status = -1;
+ 	goto cleanup;
+@@ -321,9 +325,11 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 	rch->player.time.logon = now;
+     }
+ 
++    errno = 0;
+     if(write_player(rch, fp, eqfp) || (fflush(fp), ferror(fp)))
+     {
+-	sprintf(buf, "Error saving %s", GET_NAME(ch));
++	snprintf(buf, sizeof(buf), "Error saving %.64s: %s", GET_NAME(ch),
++		 errno ? strerror(errno) : "not all of it can be written");
+ 	log_msg(buf);
+ 	status = -1;
+     }
+@@ -413,6 +419,55 @@ int SaveUnplayedChar(struct char_data* ch)
+     return failed;
+ }
+ 
++/* The disk refused the save of a player who died.  The last save has what is
++   in the corpse now, so whoever left would have it twice.  They stay, as the
++   only copy that is right, and are in the game again as if they had chosen
++   1 at the menu.  Any later save may work, and quit waits for one. */
++static void stay_dead_in_the_game(struct char_data* ch)
++{
++    struct char_data* k;
++    char buf[256];
++    int home = GET_HOME(ch);
++
++    snprintf(buf, sizeof(buf), "%.64s died and stays: the save failed.",
++	     GET_REAL_NAME(ch));
++    log_msg(buf);
++
++    spevent_remove_all_char(ch);
++    if(ch->followers || ch->master)
++	die_follower(ch);
++    if(MOUNTED(ch))
++	Dismount(ch, MOUNTED(ch), POSITION_STANDING);
++    if(RIDDEN(ch))
++	Dismount(RIDDEN(ch), ch, POSITION_STANDING);
++    if(ch->specials.fighting)
++	stop_fighting(ch);
++    EACH_CHARACTER(iter, k)
++    {
++	if(k->specials.fighting == ch)
++	    stop_fighting(k);
++	if(k->specials.charging == ch)
++	    stop_charging(k);
++	if(k->hunt_info && k->hunt_info->victim == ch)
++	{
++	    path_kill(k->hunt_info);
++	    k->hunt_info = 0;
++	}
++    }
++    END_AITER(iter);
++
++    flags_by_birth(ch);		/* a death dispels even those */
++
++    if(GET_HIT(ch) < 1)
++	GET_HIT(ch) = 1;
++    GET_POS(ch) = POSITION_STANDING;
++    char_from_room(ch);
++    char_to_room(ch, real_roomp(home) ? home : 3001);
++    send_to_char("!!!SAVE FAILED!!! The game cannot store you. "
++		 "Do not leave before 'save' works.\n\r", ch);
++    do_look(ch, "", 15);
++}
++
+ /* ch leaves the game because it died, by raw_kill or in a death trap.  A
+    death ends every effect.  They come off before the save, so neither
+    the menu nor a later login brings one back.  A character in another
+@@ -424,8 +479,11 @@ void extract_dead_char(struct char_data* ch)
+     gmcp_died(ch);
+     if(IS_PC(ch))
+ 	affect_remove_all(ch);
+-    SaveChar(ch, AUTO_RENT, TRUE);
+-    extract_char(ch);
++    /* above 0: nobody whose save would be right */
++    if(SaveChar(ch, AUTO_RENT, TRUE) < 0)
++	stay_dead_in_the_game(ch);
++    else
++	extract_char(ch);
+ }
+ 
+ /* While a character is not in the world, its save is the only copy that
