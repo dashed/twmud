@@ -589,20 +589,9 @@ fn a_line_that_includes_or_defines_may_be_so_long() {
             for text in [format!("{line}\n>f (a) {{ Return(a); }}\n"), line] {
                 let functions =
                     text.matches('>').count() + usize::from(field.ends_with('g')) * count;
-                let mut lib = live::lib();
-                let program = lib.0.iter_mut().find(|(name, _)| name.ends_with("new.prg"));
-                program.unwrap().1 = text.into_bytes();
-                let more = b">g (a) { Return(a); }\n".to_vec();
-                lib.0.push(("progs/include/more.prg".into(), more));
-                let dir = write(&lib);
-                let cpp = original(Build::Sanitize, &dir, &[1], 20);
-                assert!(!cpp.log.contains("ERROR: "), "{}", cpp.log);
-                let cpp = cpp.world.unwrap();
-                assert_eq!(cpp.matches(&format!("\t{field}")).count(), count);
-                assert_eq!(cpp.matches("\tprogram.name\t").count(), functions);
-                let definitions = template::load(&files(&lib)).unwrap().definitions;
-                assert_same(&cpp, &world::describe(&definitions, &[1]));
-                delete(dir);
+                let world = with_program(&text);
+                assert_eq!(world.matches(&format!("\t{field}")).count(), count);
+                assert_eq!(world.matches("\tprogram.name\t").count(), functions);
             }
         }
     }
@@ -635,6 +624,57 @@ fn a_function_may_be_called_like_a_number() {
         let world = world::describe(&definitions, &[1]);
         assert!(world.contains(world::NOT_WORKED_OUT), "{line}");
         delete(dir);
+    }
+}
+
+/// The files of [`live::lib`] with another program and one that it can include, and what the server
+/// with the sanitizers makes of them.
+fn server_with_program(text: &str) -> (Lib, String) {
+    let mut lib = live::lib();
+    let program = lib.0.iter_mut().find(|(name, _)| name.ends_with("new.prg"));
+    program.unwrap().1 = text.as_bytes().to_vec();
+    let more = b">g (a) { Return(a); }\n".to_vec();
+    lib.0.push(("progs/include/more.prg".into(), more));
+    let dir = write(&lib);
+    let cpp = original(Build::Sanitize, &dir, &[1], 20);
+    assert!(!cpp.log.contains("ERROR: "), "{text:?}: {}", cpp.log);
+    let cpp = cpp.world.unwrap_or_else(|| panic!("{text:?}: {}", cpp.log));
+    delete(dir);
+    (lib, cpp)
+}
+
+/// The same, and `game` makes the same of them.
+fn with_program(text: &str) -> String {
+    let (lib, cpp) = server_with_program(text);
+    let definitions = template::load(&files(&lib)).unwrap().definitions;
+    assert_same(&cpp, &world::describe(&definitions, &[1]));
+    cpp
+}
+
+/// Patch 0222. Without it each of these ends the server when it starts, as no function comes before
+/// it. It says what is wrong now, and goes on with the file.
+#[test]
+fn a_constant_may_be_wrong() {
+    // The server goes on with a value of which only the inside is wrong.
+    let cases = [
+        ("price", 0),
+        ("500 +", 0),
+        ("(1<<x)", 1),
+        ("-", 0),
+        ("-\"a\"", 0),
+        ("\"a", 0),
+        ("\u{e9}", 0),
+    ];
+    for (value, count) in cases {
+        let text = format!("#define ONE {value}\n#define TWO 2\n>f (a) {{ Return(a); }}\n");
+        let (_, world) = server_with_program(&text);
+        assert_eq!(
+            world.matches("\tdefine.name\tONE").count(),
+            count,
+            "{value}"
+        );
+        assert_eq!(world.matches("\tdefine.name\tTWO").count(), 1, "{value}");
+        assert_eq!(world.matches("\tprogram.name\tf").count(), 1, "{value}");
     }
 }
 

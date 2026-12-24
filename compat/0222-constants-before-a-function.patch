@@ -1,0 +1,44 @@
+Complain about a constant without a function around it
+
+A file with programs can give a name to a value: #define PRICE 500. The value is
+worked out when the server starts. When something in it could not be read, the
+complaint for the log wanted the name of the function that is running. None
+runs then, so the server took the one that it had read last. Before the first
+one of a file, which is where these lines stand, there is none, and the server
+ended with a segmentation fault: a slip in such a line, and it did not start.
+
+The complaint names the constant now. There was a function for this in
+HandleCompStatement, which nothing used. A value can also no longer name an
+argument of whatever function happens to stand before it; no shipped file does.
+
+No shipped file has a value that cannot be read.
+
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index bc3b701..1463e07 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -840,7 +840,11 @@ char *HandleCompStatement(char *buf, int Type, long VNum,
+       room_data  *rm  = (room_data  *) targ;
+       zone_data  *zn  = (zone_data  *) targ;
+       
+-      if(EvalExpression(TheFuncList, ptr2, &Temp)) {
++      /* Whatever is wrong with the value is said with the name of a function,
++	 and before the first one of a file there is none. */
++      F.SetName(filen);
++
++      if(EvalExpression(&F, ptr2, &Temp)) {
+ 	 if((NewVar = GetVarList(filen))) {
+ 	    NewVar->CopyData(&Temp);
+ 	 } else {
+diff --git a/src/varfunc.h b/src/varfunc.h
+index c2cabd9..7cea05a 100755
+--- a/src/varfunc.h
++++ b/src/varfunc.h
+@@ -583,6 +583,7 @@ public:
+    Function() {
+       code=NULL;
+       strcpy(name, "");
++      strcpy(argbuf, "");
+       NumLocs=NumArgs=0;
+       Loc=NULL;
+       mob_parent=NULL;
