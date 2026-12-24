@@ -7,7 +7,11 @@ use std::sync::OnceLock;
 use conformance::combat::Server;
 use conformance::compile::{Build, driver};
 use conformance::fights::{Cpp, Outcome, Rust, Side, Step, Who};
+use conformance::life::player;
+use conformance::places::definitions;
 use ephyra::Source;
+use game::class::{Class, Levels};
+use game::world::live::{CannotAim, World};
 
 use crate::{cover, reaches, spock_test};
 
@@ -174,4 +178,24 @@ fn people_fight_as_in_the_server() {
         }
         server = Some(cpp.server());
     });
+}
+
+/// In the server those who call `set_fighting` look at this. Here nobody has to.
+#[test]
+fn some_cannot_begin() {
+    let mut world = World::new(definitions().clone());
+    let [one, other] = [(); 2].map(|()| player(&mut world, 0, Levels::one(Class::Warrior, 1)));
+    assert_eq!(world.start_fight(one, one), Err(CannotAim::Themselves));
+    assert_eq!(world.charge(one, one), Err(CannotAim::Themselves));
+
+    let hit_points = world.character(one).unwrap().life().hit_points();
+    assert!(world.hurt(one, hit_points + 2).is_none(), "they still live");
+    assert_eq!(world.start_fight(one, other), Err(CannotAim::Down));
+    assert_eq!(world.fights().count(), 0);
+
+    world.heal(one, hit_points, hit_points);
+    assert_eq!(world.start_fight(one, other), Ok(()));
+    assert_eq!(world.start_fight(one, other), Err(CannotAim::Fighting));
+    assert_eq!(world.fights().collect::<Vec<_>>(), [(one, other)]);
+    assert_eq!(world.check(), Vec::<String>::new());
 }
