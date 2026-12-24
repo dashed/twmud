@@ -621,7 +621,7 @@ const SCENES: &[Scene] = &[
                     break;
                 }
             }
-            god.send(&format!("restore {GOD}")); // the spell stuns
+            god.send(format!("restore {GOD}")); // the spell stuns
             shown(god, &format!("goto {QUIET_ROOM}"));
             anna.enter_game();
             plays_on(god, anna, name);
