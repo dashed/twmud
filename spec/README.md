@@ -13,6 +13,7 @@
 | `commands.spock` | Who gets a line that a player typed before its command does: programs, then special procedures, each in their order. Whoever takes it keeps it from everybody after them. Proved for any number of them |
 | `timers.spock` | What waits for its pulse or its time: each timer goes off once, not before it is due, not after it was taken back and not for somebody who is gone, the newest first of those that are due together, and in the end if the game goes on. Proved for any number of timers, pulses and seconds |
 | `handles.spock` | What a timer or a follower holds of a monster or an item that comes and goes: an old handle never reaches what has taken the place, for any number of places and handles, also when the numbers for handles run out |
+| `casting.spock` | One cast after the other: a spell works once in a cast that ends well and in no other, each end has its price, and it is paid once, with mana or with the page of a book, also when the spell takes the book away. Proved for any price and any mana |
 | `places.spock` | Where every item is, and what it weighs with all that is in it: in one place at most and in the list there, never in itself, nothing lost or counted twice, whoever came last first in the list. Proved for any number of items and of whatever holds them |
 | `company.spock` | Who follows and who rides whom: never in a circle, one rider to a mount, and nobody is still with somebody who is gone. Proved for any number of characters |
 | `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
@@ -111,7 +112,9 @@ followers and with riders, and one with a mistake. `flags.spock` and `effects.sp
 for Rust, for the C++ server, and two with a mistake. `life.spock` has six: for the C++ server
 and for Rust, each with corpses and in the arena, for Rust with other things between a death and its
 end, and one with a mistake. `telling.spock` has three: for the C++ server, for Rust, and for one in
-which others read what is for one. These need the driver programs from
+which others read what is for one. `casting.spock` has five: the C++ server's `do_cast` and the one in
+Rust, each for a mortal and for a god, and one that never tells who casts that their book is gone.
+These need the driver programs from
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map
 and walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test
 spec/walk.spock` runs them.

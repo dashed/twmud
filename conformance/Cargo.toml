@@ -46,6 +46,11 @@ path = "src/bin/handles-driver.rs"
 test = false
 
 [[bin]]
+name = "casting-driver"
+path = "src/bin/casting-driver.rs"
+test = false
+
+[[bin]]
 name = "places-driver"
 path = "src/bin/places-driver.rs"
 test = false

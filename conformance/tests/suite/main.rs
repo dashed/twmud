@@ -15,6 +15,7 @@ mod assurance;
 mod auction;
 mod bodies;
 mod calendar;
+mod casting;
 mod chance;
 mod character;
 mod combat;

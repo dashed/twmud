@@ -375,10 +375,10 @@ pub enum Refused {
     Mount(CannotMount),
 }
 
-pub(crate) const MONSTER: MonsterNumber = MonsterNumber(1);
+pub const MONSTER: MonsterNumber = MonsterNumber(1);
 
 /// Rooms enough for a test and one in another zone, and one kind of monster and of item.
-pub(crate) fn definitions() -> &'static Definitions {
+pub fn definitions() -> &'static Definitions {
     static DEFINITIONS: OnceLock<Definitions> = OnceLock::new();
     DEFINITIONS.get_or_init(|| {
         definitions_with(
@@ -417,7 +417,7 @@ pub(crate) fn definitions_with(monsters: &str) -> Definitions {
 }
 
 /// Always the lowest number.
-pub(crate) struct Lowest;
+pub struct Lowest;
 
 impl Random for Lowest {
     fn number(&mut self, from: i32, _: i32) -> i32 {
