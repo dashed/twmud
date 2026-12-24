@@ -22,6 +22,7 @@ mod combat;
 mod commands;
 mod compare;
 mod effects;
+mod elsewhere;
 mod ends;
 mod evidence;
 mod experience;

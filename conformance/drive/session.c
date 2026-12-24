@@ -45,6 +45,7 @@
  *   authorize WHAT         a god does `authorize all` with yes, no or ask, and reads this
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
+ *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
  *   items                  what does not fit together about the items in the game, see items() below
  *
  * `connect` to `tear` have the answer
@@ -403,6 +404,11 @@ static int set(const char *name, const char *what, long value)
         UpdateMaxLevel(ch);
         ch->skills[SKILL_SAMPLE].learned = 100;
     }
+    else if (!strcmp(what, "scrying")) {   /* as a psionist of this level, who never fails */
+        GET_LEVEL(ch, PSI_LEVEL_IND) = value;
+        UpdateMaxLevel(ch);
+        ch->skills[SKILL_SCRY].learned = 101;
+    }
     else
         return 0;
     return 1;
@@ -669,6 +675,11 @@ static void answer(char *request)
         return;
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
+        return;
+    } else if (IS("stirs", 1)) {
+        struct room_data *room = real_roomp(atoi(word[1]));
+
+        fprintf(answers, "%d\n", room->river_event || room->tele_event);
         return;
     } else if (IS("saved", 1)) {
         saved(word[1]);
