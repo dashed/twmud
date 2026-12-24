@@ -79,7 +79,8 @@ pub fn leave(
         followers,
         rider,
         attackers,
-        ..
+        // It is in the save.
+        money: _,
     } = left;
     let written = saved.save.save();
     let name = written.character.names.name.as_bytes();

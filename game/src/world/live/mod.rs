@@ -340,11 +340,7 @@ impl World {
         for body in bodies {
             match things {
                 Things::To(place) => self.hand_over(body, place).map_err(CannotLeave::Things)?,
-                Things::Go => {
-                    for item in self.belongings(body) {
-                        self.remove_item(item);
-                    }
-                }
+                Things::Go => self.remove_belongings(body),
             }
         }
         let (own, back) = self.come_back_to_go(own, false);
@@ -353,17 +349,9 @@ impl World {
         Ok((character, left.with(shape)))
     }
 
-    /// Takes somebody out of the world, and what they had is still there and nowhere. None if they
-    /// are gone, or dead.
-    #[deprecated(note = "say what becomes of what they had: `World::extract_character`")]
-    pub fn remove_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
-        if self.character(id)?.life().is_dead() {
-            return None;
-        }
-        self.end_character(id)
-    }
-
+    /// What nobody has taken from them by now ends with them.
     fn end_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
+        self.remove_belongings(id);
         let character = self.characters.remove(id)?;
         let to = match character.kind() {
             Kind::Player => Outside::Save,
@@ -416,21 +404,36 @@ impl World {
     /// Takes in an item that was made from a template ([`making`]), or read from a save, or that
     /// is nothing that a file describes. It comes to this place, and is the first of those there; if
     /// it cannot, it does not come at all. What is to be in it comes after it. It counts from now on.
-    pub fn add_item(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut> {
+    ///
+    /// No item is ever nowhere. It does not come without a place,
+    ///
+    /// ```compile_fail,E0061
+    /// use game::world::live::{Item, World};
+    /// fn drops(world: &mut World, item: Item) {
+    ///     world.add_item(item);
+    /// }
+    /// ```
+    ///
+    /// it leaves a place only for another ([`World::put`]) or with the world
+    /// ([`World::remove_item`]), as nobody else has the lists,
+    ///
+    /// ```compile_fail,E0616
+    /// use game::world::live::{ItemId, World};
+    /// fn lifts(world: &mut World, item: ItemId) {
+    ///     world.places.items.take(item);
+    /// }
+    /// ```
+    ///
+    /// and nobody goes without a word about what they had:
+    ///
+    /// ```compile_fail,E0061
+    /// use game::world::live::{CharacterId, World};
+    /// fn vanishes(world: &mut World, who: CharacterId) {
+    ///     world.extract_character(who);
+    /// }
+    /// ```
+    pub fn add_item(&mut self, mut item: Item, place: Place) -> Result<ItemId, CannotPut> {
         self.has_room_for_one(place)?;
-        let id = self.begin_item(item);
-        let put = self.put(id, place);
-        put.expect("the place takes one more, and nothing is in a new item");
-        Ok(id)
-    }
-
-    /// Takes in an item that is nowhere yet.
-    #[deprecated(note = "say where it comes: `World::add_item`")]
-    pub fn enter_item(&mut self, item: Item) -> ItemId {
-        self.begin_item(item)
-    }
-
-    fn begin_item(&mut self, mut item: Item) -> ItemId {
         item.hours.come();
         if let Some(count) = self.items.count_mut(item.number()) {
             count.in_game += 1;
@@ -443,7 +446,9 @@ impl World {
         if let Some(coins) = coins {
             self.heaps(id, coins, Outside::Item);
         }
-        id
+        let put = self.put(id, place);
+        put.expect("the place takes one more, and nothing is in a new item");
+        Ok(id)
     }
 
     /// What a save has to have of an item, with the coins if it is a pile of them. It stays.
@@ -475,6 +480,12 @@ impl World {
             end(inside);
         }
         item
+    }
+
+    fn remove_belongings(&mut self, who: CharacterId) {
+        for item in self.belongings(who) {
+            self.remove_item(item);
+        }
     }
 
     /// The newest item of a kind: `get_obj_num` in db.utility.c.

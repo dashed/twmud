@@ -987,6 +987,9 @@ places	model	spec/company.spock	bug_joins_at_the_end	step_property(Company::newe
 places	model	spec/company.spock	bug_leaves_them_pointing	invariant(Company::only_with_those_there)	any
 places	model	spec/company.spock	bug_stays_in_the_list	invariant(Company::both_ends_agree)	any
 places	live	doc-tests of rules	within::Within #1	ok	any
+places	refused	doc-tests of game	world::live::World::add_item - compile fail #1	ok	any
+places	refused	doc-tests of game	world::live::World::add_item - compile fail #2	ok	any
+places	refused	doc-tests of game	world::live::World::add_item - compile fail #3	ok	any
 places	refused	doc-tests of rules	within::Within - compile fail #1	ok	any
 places	proof	lean	rules::within::every_step_is_done	proved	any
 places	proof	lean	rules::within::both_ends_agree	proved	any

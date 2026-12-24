@@ -41,10 +41,7 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
-      # An old function only warns, until each branch says where an item goes. The commit that takes
-      # `enter_item`, `take` and `remove_character` out of `World` takes the flag out too, and only
-      # with it is A3 of ASSURANCE.md done: conformance/tests/suite/assurance.rs sees to that.
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings --force-warn deprecated
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # What each job really ran goes to the evidence job, in logs that say which commit it was.
       - &start_logs
         name: Start the logs for the evidence job

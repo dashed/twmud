@@ -1,7 +1,7 @@
 //! Who and what is where: the one part of the [`World`] that says it, for both directions.
 //!
 //! A character is in one room or in none, may follow a leader and may ride a mount. An item is in
-//! one [`Place`] or in none. The C++ server keeps each of these twice, as a pointer from here and
+//! one [`Place`]. The C++ server keeps each of these twice, as a pointer from here and
 //! a list there, and besides that a sum of what everybody carries and what every container holds.
 //! Here each is written down once, in a [`Within`], and lists, weights and light are asked of it.
 //! So nothing can be in two places, in a list that it does not know of, or still weigh on somebody
@@ -176,10 +176,6 @@ pub(crate) struct Faded {
 #[must_use = "somebody has to see to each of these"]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Left {
-    /// What they had, as [`World::belongings`] has it, each with all that is in it. They are in the
-    /// world, but nowhere: whoever took the character away has to put them somewhere or end them.
-    #[deprecated(note = "`World::extract_character` leaves nothing nowhere")]
-    pub items: Vec<ItemId>,
     /// They follow nobody now, and are no longer charmed.
     pub followers: Vec<CharacterId>,
     /// They ride nothing now, and stand if their wounds let them.
@@ -369,7 +365,7 @@ impl World {
 
 /// Where the items are.
 impl World {
-    /// None is nowhere: the item has just been made, or is on its way.
+    /// None if there is no such item any more: each that is there has a place.
     pub fn place(&self, item: ItemId) -> Option<Place> {
         self.places.items.holder(item)
     }
@@ -443,14 +439,6 @@ impl World {
             put.expect("the place is there, and not in what they have");
         }
         Ok(())
-    }
-
-    /// The item is nowhere, and all that is in it stays in it. Says where it was.
-    #[deprecated(
-        note = "`World::put` goes from place to place, `World::remove_item` out of the world"
-    )]
-    pub fn take(&mut self, item: ItemId) -> Option<Place> {
-        self.places.items.take(item)
     }
 
     /// The item, and all that is in it, however deep: each after what it is in.
@@ -576,13 +564,7 @@ impl World {
             self.take_position(rider, Position::Standing);
         }
         let attackers = self.forget_opponent(character);
-        let items = self.belongings(character);
-        for item in &items {
-            self.places.items.take(*item);
-        }
-        #[allow(deprecated)]
         Left {
-            items,
             followers,
             rider,
             attackers,
@@ -590,7 +572,7 @@ impl World {
         }
     }
 
-    /// The item and all that is in it are nowhere: these are the ones.
+    /// The item and all that is in it are in no place, and have to end: these are the ones.
     pub(super) fn forget_item(&mut self, item: ItemId) -> Vec<ItemId> {
         let all = self.with_all_inside(item);
         for item in &all {
@@ -627,8 +609,9 @@ impl World {
             ("items", items.check(item, place)),
         ];
         let wrong = checked.into_iter().filter(|(_, right)| !right);
-        wrong
-            .map(|(which, _)| format!("the {which} are not where the lists say"))
-            .collect()
+        let wrong = wrong.map(|(which, _)| format!("the {which} are not where the lists say"));
+        let nowhere = self.items().filter(|(id, _)| self.place(*id).is_none());
+        let nowhere = nowhere.map(|(id, _)| format!("the item {id:?} is nowhere"));
+        wrong.chain(nowhere).collect()
     }
 }
