@@ -4,6 +4,12 @@ use std::fmt;
 
 /// A text that fits into a save: at most `MOST` bytes, of any encoding, and none of them 0, with
 /// which the C++ server ends a text. So nothing is lost when it is written.
+///
+/// Nobody makes one without asking for that:
+///
+/// ```compile_fail,E0423
+/// let text = savefile::Bounded::<4095>(vec![0]);
+/// ```
 #[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Bounded<const MOST: usize>(Vec<u8>);
 

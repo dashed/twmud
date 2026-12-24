@@ -22,6 +22,16 @@
 //! with the game is of one, and `tw` takes them for damaged. So [`read`] refuses them and says
 //! which version it is. Such a file stays as it is, for whoever has one.
 //!
+//! # What can be written
+//!
+//! Every [`Save`], and what is written of it is read as the same again. This has rules, such as that
+//! no text has a 0 in it. The types own them, here and nowhere else: the fields that they are about
+//! are private, and each function that makes a part keeps them. [`write`] has only one thing left to
+//! refuse, a save of more than [`LONGEST`] bytes. All of this is proved, for every save:
+//! `proofs/Claims/Save.lean` has the rules and the theorems in plain words.
+//!
+//! Who may write a save over the last one is not decided here, but by `game::save::Writable`.
+//!
 //! # Damaged files
 //!
 //! What the C++ server refuses is refused here too, as [`Damage`], which says where it is. What

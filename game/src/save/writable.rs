@@ -1,10 +1,13 @@
-//! What may go into the file of a player.
+//! Who may write over the file of a player.
 
 use std::mem;
 
 use super::{FileName, Items, LongText, Note, Reading, Save, TooLong};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
+///
+/// Whether it can be written is not asked here. The types of `savefile` see to that: whatever is in
+/// a [`Save`] is read from its file as it was.
 ///
 /// Only this has bytes for a file, and there are three ways to it: a [`Reading`] that is
 /// [exact](Reading::exact), one whose [losses are accepted](Reading::accept_losses), and a player in

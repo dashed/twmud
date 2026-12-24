@@ -317,7 +317,11 @@ impl Part for Tongues {
     }
 }
 
-/// By their numbers. The file has them up to the last one that is not 0.
+/// By their numbers. The file has them up to the last one that is not 0, and so has this.
+///
+/// ```compile_fail,E0423
+/// let skills = savefile::Skills(vec![savefile::Skill::default()]);
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Skills(Vec<Skill>);
 
@@ -446,6 +450,12 @@ impl Part for Option<Death> {
 
 /// Another line for a word that a player types. Neither is empty, and the word is not `!`, which
 /// the C++ server has where there is no alias.
+///
+/// ```compile_fail,E0451
+/// use savefile::{Alias, ShortText};
+///
+/// let alias = Alias { word: ShortText::default(), line: ShortText::default() };
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alias {
     word: ShortText,
@@ -471,6 +481,10 @@ impl Alias {
 }
 
 /// At most [`Aliases::MOST`].
+///
+/// ```compile_fail,E0423
+/// let aliases = savefile::Aliases(Vec::new());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Aliases(Vec<Alias>);
 

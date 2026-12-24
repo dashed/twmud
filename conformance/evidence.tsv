@@ -152,6 +152,11 @@ saves	refused	doc-tests of game	save::writable::Writable - compile fail #3	ok	an
 saves	refused	doc-tests of game	player::enter::enter - compile fail #1	ok	any
 saves	refused	doc-tests of game	save::install::Installed - compile fail #1	ok	any
 saves	refused	doc-tests of rules	install::Installed - compile fail #1	ok	any
+saves	refused	doc-tests of savefile	text::Bounded - compile fail #1	ok	any
+saves	refused	doc-tests of savefile	record::Skills - compile fail #1	ok	any
+saves	refused	doc-tests of savefile	record::Alias - compile fail #1	ok	any
+saves	refused	doc-tests of savefile	record::Aliases - compile fail #1	ok	any
+saves	refused	doc-tests of savefile	items::Items - compile fail #1	ok	any
 logins	model	spec/logins.spock	any_logins	proved	any
 logins	model	spec/logins.spock	logins	ok	any
 logins	model	spec/logins.spock	bug_saves_what_is_seen	invariant(Character::a_save_has_their_own_numbers)	any

@@ -24,6 +24,10 @@ pub enum Holder<Index = ItemIndex> {
 ///
 /// It is a list and no tree: nothing here goes deeper when a damaged file has 30,000 bags, each in
 /// the one before.
+///
+/// ```compile_fail,E0423
+/// let items = savefile::Items(Vec::new());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Items(Vec<(Holder, Item)>);
 
