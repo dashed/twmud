@@ -40,13 +40,18 @@ pub trait View {
     fn light(&self, room: RoomId) -> Light {
         self.world().light(room, self.night(room))
     }
+
+    /// The room in which somebody sees and is seen. It is the one in which they are, but for whoever
+    /// looks into another one.
+    fn stands(&self, who: CharacterId) -> Option<RoomId> {
+        self.world().room_of(who)
+    }
 }
 
 /// Whether somebody sees another now.
 pub fn can_see(view: &impl View, viewer: CharacterId, other: CharacterId) -> bool {
-    let world = view.world();
     let looks = |who| Looks::new(view, who);
-    let light = |who| world.room_of(who).map(|room| view.light(room));
+    let light = |who| view.stands(who).map(|room| view.light(room));
     match (looks(viewer), looks(other)) {
         (Some(looks), Some(others)) => sees(&looks, light(viewer), &others, light(other)),
         _ => false,
@@ -56,7 +61,7 @@ pub fn can_see(view: &impl View, viewer: CharacterId, other: CharacterId) -> boo
 /// Whether somebody sees the room that they are in now, on the screen and on the map of their client.
 pub fn can_see_room(view: &impl View, who: CharacterId) -> bool {
     let world = view.world();
-    let (Some(is), Some(room)) = (world.character(who), world.room_of(who)) else {
+    let (Some(is), Some(room)) = (world.character(who), view.stands(who)) else {
         return false;
     };
     let Some(looks) = Looks::new(view, who) else {
@@ -182,7 +187,7 @@ pub fn can_see_item(view: &impl View, viewer: CharacterId, item: ItemId) -> bool
     let (Some(looks), Some(item)) = (Looks::new(view, viewer), world.item(item)) else {
         return false;
     };
-    let light = world.room_of(viewer).map(|room| view.light(room));
+    let light = view.stands(viewer).map(|room| view.light(room));
     sees_item(&looks, light, item.flags.has(ItemFlags::INVISIBLE))
 }
 

@@ -19,6 +19,7 @@ use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
 use crate::world::live::{CharacterId, Kind, Place, RoomId, World};
 use crate::world::number::{Direction, ZoneNumber};
 use crate::world::template::{Exit, Room};
+use crate::zones::{Sweeps, wake_for};
 
 #[cfg(kani)]
 mod proofs;
@@ -229,13 +230,9 @@ impl Walker {
 }
 
 /// What other parts of the game do for those who walk in the world.
-pub trait Scene: Stage {
+pub trait Scene: Stage + Sweeps {
     /// Whether they follow a trail.
     fn hunts(&self, who: CharacterId) -> bool;
-
-    /// A mortal is about to get into a room of this zone. If it was swept, all that belongs there has to
-    /// come back before they see it: [`Zones::visit`](crate::zones::Zones::visit).
-    fn wake(&mut self, zone: ZoneNumber);
 
     /// Ask every special procedure around for the command of this direction, as a line that
     /// somebody types does. Whether one of them takes it.
@@ -686,14 +683,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
 ///
 /// Rivers, and rooms that send everybody on, are not here yet: both begin when somebody comes.
 pub fn come_into(scene: &mut impl Scene, who: CharacterId, room: RoomId) {
-    let world = scene.world();
-    let (Some(is), Some(ground)) = (world.character(who), world.room(room)) else {
-        return;
-    };
-    let zone = ground.zone;
-    if is_player(is) && !is_immortal(is, &scene.rank(who)) {
-        scene.wake(zone);
-    }
+    wake_for(scene, who, room);
     if let Ok(entered) = scene.world_mut().enter(who, room) {
         scene.arrived(entered);
     }

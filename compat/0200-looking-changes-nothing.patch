@@ -1,0 +1,370 @@
+Let nothing change when somebody only looks into another room.
+
+Whoever looks through a door while scrying (and every god), whoever types
+"scry", and whoever looks at one of the three mirrors was put into the
+other room, looked around there and was put back. The rules for whoever
+comes into a room took it for a real visit:
+
+- Light and darkness that met there ended each other. A ring that gave
+  light gave none any more, for its owner or for somebody in that room.
+- A room that moves people on after some time began to count, and a river
+  began to flow.
+- Whoever followed a trail lost it, or read that they had found their
+  target, which was only in the room that they saw.
+- Whoever looked at a mirror was said to appear out of the mist, to
+  everybody in the room behind it.
+- Those in their own room saw them in another place in the list of who is
+  there.
+
+"donate" went to the room of the gifts and back in the same way, only to
+let those who were there read of the gift.
+
+A Visit puts somebody into another room for what they see and say, without
+those rules, and then back to the same place among the others.
+look_from_afar() is the look that all of these commands share. A light that
+they carry shows the other room, as before. If nobody has been in a zone
+for so long that it was put away, it is still filled before they see it.
+
+The commands that really do something elsewhere, "at" and "mpat", go there
+as before.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -10,6 +10,7 @@
+ void show_score(struct char_data *ch, struct char_data *to);
+ void show_attr(struct char_data *ch, struct char_data *to);
+ void show_affect(struct char_data *ch, struct char_data *to);
++void look_from_afar(struct char_data *ch, struct room_data *there);
+ void shifter_normalize(struct char_data *ch);
+ void trans_affects(struct char_data *from, struct char_data *to);
+ void stop_all_followers(struct char_data *ch);
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1792,12 +1792,22 @@
+    return;
+ }
+ 
+-/* Look around in another room as if they were there. A light that they carry
+-   shows it, and in their own room they are the last who came afterwards. */
+-static void look_into(struct char_data *ch, struct room_data *there)
++/* Look around in another room as if they stood there. A light that they carry
++   shows it. Nothing changes by that, neither there nor here nor for them. */
++void look_from_afar(struct char_data *ch, struct room_data *there)
+ {
+-  room_num here = ch->in_room;
++  /* a trail is seen where one stands, and it does not end there */
++  struct track_path *trail = ch->hunt_info;
++  Visit visit(ch, there);
+ 
++  ch->hunt_info = 0;
++  do_look(ch, "", 15);
++  ch->hunt_info = trail;
++}
++
++/* The same for whoever looks through a door. */
++static void look_ahead(struct char_data *ch, struct room_data *there)
++{
+   if (IS_NPC(ch))
+     return;
+   if (IS_SET(there->room_flags, GOD_RM) && (TRUST(ch) < TRUST_LORD)) {
+@@ -1805,11 +1815,7 @@
+ 			   "wouldn't be GOD_ROOM, now would it?\n\r", ch);
+     return;
+   }
+-  char_from_room(ch);
+-  char_to_room(ch, there->number);
+-  do_look(ch, "", 15);
+-  char_from_room(ch);
+-  char_to_room(ch, here);
++  look_from_afar(ch, there);
+ }
+ 
+ void do_look(struct char_data *ch, char *argument, int cmd)
+@@ -1931,7 +1937,7 @@
+ 		  ch->in_room);
+ 	  slog(buffer);
+ 	} else if(exitp) {
+-	  look_into(ch, rp);
++	  look_ahead(ch, rp);
+ 	} else {
+ 	  send_to_char("You see nothing special.\n\r", ch);
+ 	}
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -388,7 +388,6 @@
+   struct obj_data *object;
+   struct obj_data *tmp_object;
+   bool donated;
+-  int room;
+ 
+   only_argument(argument, arg);
+ 
+@@ -412,13 +411,10 @@
+     return;
+   }
+ 
+-  room=ch->in_room;
+-  char_from_room(ch);
+-  char_to_room(ch, DONATION_ROOM);
+-  act("$p materializes thanks to $n's generosity.",TRUE,ch,object,0,TO_ROOM);
+-
+-  char_from_room(ch);
+-  char_to_room(ch, room);
++  {
++    Visit visit(ch, real_roomp(DONATION_ROOM));
++    act("$p materializes thanks to $n's generosity.",TRUE,ch,object,0,TO_ROOM);
++  }
+   act("$n donates $p.", TRUE, ch, object, 0, TO_ROOM);
+   act("You generously donate $p.", TRUE, ch, object, 0, TO_CHAR);
+ 
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -123,6 +123,23 @@
+ void obj_from_char(struct obj_data *object);
+ void char_from_room(struct char_data *ch);
+ void char_to_room(struct char_data *ch, room_num room);
++void fill_zone(struct char_data *ch, struct room_data *rp);
++
++/* As long as it exists, somebody sees and speaks as if they were in another
++   room, and then they are where they were. They do not come there as with
++   char_to_room: no light ends another, and nothing begins to move them on. */
++class Visit
++{
++  struct char_data *ch, *behind;
++  room_num here, visited;
++
++  Visit(const Visit&);
++  void operator=(const Visit&);
++
++public:
++  Visit(struct char_data *who, struct room_data *there);
++  ~Visit();
++};
+ void AffRoomContLight(struct char_data *ch, struct room_data *rp);
+ void AffRoomContDark(struct char_data *ch, struct room_data *rp);
+ 
+diff --git a/src/db.relate.c b/src/db.relate.c
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -548,6 +548,61 @@
+     KillAffectObjOnChar(ch, AFF_CONTINUAL_DARK);
+ }
+ 
++/* if a non immortal player comes to a room, or looks into it, then load its
++   zone if that is swapped out */
++void fill_zone(struct char_data *ch, struct room_data *rp)
++{
++#ifdef SWAP_ZONES
++  char		buf[256];
++
++  if (IS_PC(ch) && !IS_IMMORTAL(ch))
++  { 
++    if (zone_table[rp->zone].swapped)
++    {
++      sprintf(buf,"SWAPPING IN zone (%d) %s with lifespan %dm",rp->zone, 
++	      zone_table[rp->zone].name, zone_table[rp->zone].lifespan);
++/* nolog(buf); */
++stat_log(buf,0);
++/* JON */
++      reset_zone(rp->zone, 0);
++    }
++  }
++#endif
++}
++
++/* Takes CH out of their room, and puts them first into the other one. */
++Visit::Visit(struct char_data *who, struct room_data *there)
++{
++  ch = who;
++  here = ch->in_room;
++  behind = ch->next_in_room;
++  visited = there->number;
++
++  fill_zone(ch, there);
++  char_from_room(ch);
++  ch->next_in_room = there->people;
++  there->people = ch;
++  ch->in_room = visited;
++}
++
++/* They stand among the others where they stood, unless somebody has taken
++   them away from there. */
++Visit::~Visit()
++{
++  struct room_data *rp = real_roomp(here);
++  struct char_data **place;
++
++  if (ch->in_room != visited || !rp)
++    return;
++  char_from_room(ch);
++  for (place = &rp->people; *place && *place != behind;
++       place = &(*place)->next_in_room)
++    ;
++  ch->next_in_room = *place;
++  *place = ch;
++  ch->in_room = here;
++}
++
+ /* place a character in a room */
+ void char_to_room(struct char_data *ch, room_num room)
+ {
+@@ -567,22 +622,7 @@
+     }
+   }
+ 
+-#ifdef SWAP_ZONES
+-  /* if a non immortal player is moving then check if zone is swapped out */
+-  if (IS_PC(ch) && !IS_IMMORTAL(ch))
+-  { 
+-    /* if zone of destination room is swapped out, then load it */
+-    if (zone_table[rp->zone].swapped)
+-    {
+-      sprintf(buf,"SWAPPING IN zone (%d) %s with lifespan %dm",rp->zone, 
+-	      zone_table[rp->zone].name, zone_table[rp->zone].lifespan);
+-/* nolog(buf); */
+-stat_log(buf,0);
+-/* JON */
+-      reset_zone(rp->zone, 0);
+-    }
+-  }
+-#endif
++  fill_zone(ch, rp);
+ 
+   ch->next_in_room = rp->people;
+   rp->people = ch;
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -2517,7 +2517,7 @@
+ {
+   char target_name[MAX_INPUT_LENGTH];
+   struct char_data *target;
+-  int location,old_location;
++  int location;
+   struct room_data *rp;
+ 
+   if (!can_do(ch, SKILL_SCRY))
+@@ -2529,7 +2529,6 @@
+     return;
+   }
+ 
+-  old_location = ch->in_room;
+   location = target->in_room;
+   rp = real_roomp(location);
+ 
+@@ -2544,11 +2543,7 @@
+   } else {
+     charge_mana(ch, SKILL_SCRY, TRUE);
+     send_to_char("You close your eyes and envision your target...\n\r",ch);
+-    char_from_room(ch);
+-    char_to_room(ch, location);
+-    do_look(ch, "",15);
+-    char_from_room(ch);
+-    char_to_room(ch, old_location);
++    look_from_afar(ch, rp);
+   }
+   WAIT_STATE(ch,PULSE_VIOLENCE*2);
+ }
+diff --git a/src/spec_obj.c b/src/spec_obj.c
+--- a/src/spec_obj.c
++++ b/src/spec_obj.c
+@@ -403,7 +403,6 @@
+ {
+     char buf[MAX_INPUT_LENGTH];
+     struct room_data *room;
+-    int old_room;
+ 
+     if (cmd!=7 && cmd!=15 && cmd!=166)
+         return (FALSE);
+@@ -438,17 +437,17 @@
+ 	    0, ch, 0, 0, TO_ROOM);
+     }
+ 
+-    old_room = ch->in_room;
++    if (cmd != 7)
++    {
++        look_from_afar(ch, room);
++        return (TRUE);
++    }
++
+     char_from_room(ch);
+     char_to_room(ch, room->number);
+     do_look(ch, "", 0);
+     act("$n appears from a cloud of swirling mist.",
+ 	TRUE, ch, NULL, NULL, TO_ROOM);
+-    if (cmd != 7)
+-    {
+-        char_from_room(ch);
+-	char_to_room(ch, old_room);
+-    }
+ 
+     return (TRUE);
+ }
+@@ -459,7 +458,6 @@
+ {
+     char buf[MAX_INPUT_LENGTH];
+     struct room_data *room;
+-    int old_room;
+ 
+     if (cmd!=7 && cmd!=15 && cmd!=166)
+         return (FALSE);
+@@ -494,17 +492,17 @@
+ 	    0, ch, 0, 0, TO_ROOM);
+     }
+ 
+-    old_room = ch->in_room;
++    if (cmd != 7)
++    {
++        look_from_afar(ch, room);
++        return (TRUE);
++    }
++
+     char_from_room(ch);
+     char_to_room(ch, room->number);
+     do_look(ch, "", 0);
+     act("$n wades his way out of the pool of stones.",
+ 	TRUE, ch, NULL, NULL, TO_ROOM);
+-    if (cmd != 7)
+-    {
+-        char_from_room(ch);
+-	char_to_room(ch, old_room);
+-    }
+ 
+     return (TRUE);
+ }
+@@ -617,7 +615,6 @@
+    struct obj_data *portal = (struct obj_data *) me;   
+    char buf[MAX_INPUT_LENGTH];   
+    struct room_data *room;   
+-   int old_room;   
+        
+    if (cmd!=7 && cmd!=15 && cmd!=166)
+      return (FALSE);   
+@@ -651,17 +648,17 @@
+           0, ch, 0, 0, TO_ROOM);   
+    }
+         
+-   old_room = ch->in_room;   
++   if (cmd != 7)
++   {
++       look_from_afar(ch, room);
++       return (TRUE);
++   }
++
+    char_from_room(ch);   
+    char_to_room(ch, room->number);   
+    do_look(ch, "", 0);   
+    act("$n appears from a cloud of swirling mist.",   
+        TRUE, ch, NULL, NULL, TO_ROOM);   
+-   if (cmd != 7)   
+-   {   
+-      char_from_room(ch);   
+-      char_to_room(ch, old_room);   
+-   }   
+        
+    return (TRUE);   
+ } 

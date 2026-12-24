@@ -22,7 +22,9 @@
  *   like I TYPE LEVEL V0 V1 V2 V3 DESCRIPTION ACTION
  *                                ITEM_*, and what one sees of an item where it lies
  *   extra room|item N KEYWORDS TEXT
- *                                the next description that a word is for */
+ *                                the next description that a word is for
+ *   swept R                      this room is in a zone of its own, R + 1, which was swept, and sleeps.
+ *                                The others are in zone 0. Whoever is put there later wakes it */
 
 #include "find.h"
 #include "handler.h"
@@ -105,6 +107,13 @@ static void start_again(void)
     object_list.first = object_list.last = 0;
     for (int r = 0; r < rooms; r++) room_db[FIRST_ROOM + r] = 0;
     rooms = characters = items = 0;
+}
+
+static void swept(void)
+{
+    int room = number();
+    room_db[FIRST_ROOM + room]->zone = 1 + room;
+    zone_table[1 + room].swapped = 1;
 }
 
 static void new_room(void)
@@ -308,6 +317,7 @@ static bool land_obey(char *kind)
     else if (!strcmp(kind, "exit")) new_exit();
     else if (!strcmp(kind, "like")) like();
     else if (!strcmp(kind, "extra")) new_extra();
+    else if (!strcmp(kind, "swept")) swept();
     else return false;
     puts("done");
     return true;
@@ -327,7 +337,7 @@ static int land_serve(bool (*obey)(char *kind))
     CREATE(obj_index, struct index_data, 2);
     mob_index++;
     obj_index++;
-    CREATE(zone_table, struct zone_data, 1);
+    CREATE(zone_table, struct zone_data, 1 + MOST);
     top_of_mobt = 1 + MOST;
 
     while (getline(&request, &size, stdin) > 0) {

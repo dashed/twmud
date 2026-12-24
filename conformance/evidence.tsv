@@ -941,6 +941,7 @@ socials	live	suite	telling::socials::everybody_sees_what_the_server_shows_of_soc
 looking	live	suite	telling::looking::everybody_sees_what_the_server_shows_them	ok	any
 looking	live	suite	telling::looking::who_looks_into_the_next_room_stays_on_their_mount	ok	any
 looking	live	suite	telling::looking::who_looks_into_a_room_does_not_arrive_there	ok	any
+looking	live	suite	telling::looking::whoever_only_looks_changes_nothing	ok	any
 looking	live	suite	telling::looking::a_monster_that_is_described_can_be_invisible_and_hidden	ok	any
 looking	live	suite	telling::looking::a_weapon_is_no_trap_however_much_lies_there	ok	any
 looking	live	suite	telling::looking::a_god_may_look_around_in_a_room_of_no_known_sector	ok	any

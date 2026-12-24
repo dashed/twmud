@@ -336,7 +336,7 @@ fn everybody_reads_what_fades() {
                 let (reader, text) = match event {
                     Event::Read(who, text) => (*who, text.as_bytes()),
                     Event::Saw(who, seen) => (*who, seen.text.as_bytes()),
-                    Event::Log(_) => unreachable!("nobody logs it"),
+                    Event::Log(_) | Event::Wakes(_) => unreachable!("nobody says so"),
                 };
                 let is_mount = way == Way::Walk && mount == Some(ours.land.characters[reader]);
                 cover(is_mount, "a mount brings it");

@@ -25,6 +25,7 @@ use game::world::live::{
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::Exit;
 use game::world::text::Text;
+use game::zones::Sweeps;
 use rules::position::Position;
 use serde_json::{Map, Value, json};
 
@@ -865,11 +866,7 @@ impl Stage for Ours<'_> {
     }
 }
 
-impl Scene for Ours<'_> {
-    fn hunts(&self, who: CharacterId) -> bool {
-        self.land.characters[self.number(who)].hunting
-    }
-
+impl Sweeps for Ours<'_> {
     fn wake(&mut self, zone: ZoneNumber) {
         let has_come = |(who, was): &(&CharacterId, &Character)| {
             let room = self.world.room_of(**who);
@@ -885,6 +882,12 @@ impl Scene for Ours<'_> {
             // No program moves or ends somebody here: they are between two rooms.
             self.events.push(Event::Wake(zone, there));
         }
+    }
+}
+
+impl Scene for Ours<'_> {
+    fn hunts(&self, who: CharacterId) -> bool {
+        self.land.characters[self.number(who)].hunting
     }
 
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {

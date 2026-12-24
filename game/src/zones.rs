@@ -15,8 +15,9 @@
 use crate::calendar::UnixTime;
 use crate::pulse::Heart;
 use crate::random::Random;
+use crate::sight::{View, is_immortal, is_player};
 use crate::sounds::Sounding;
-use crate::world::live::World;
+use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::ZoneNumber;
 use crate::world::template::Zone;
 
@@ -86,6 +87,26 @@ pub enum Event {
 enum Step {
     Reset(Reset),
     Sweep(Sweep),
+}
+
+/// A game whose zones are swept while nobody is there.
+pub trait Sweeps: View {
+    /// If this zone was swept, whatever belongs there comes back: [`Zones::visit`], and then
+    /// [`Zones::advance`] until nothing more comes. The zone wakes when that is over.
+    fn wake(&mut self, zone: ZoneNumber);
+}
+
+/// Somebody is about to come into a room, or to look into it from another one. If they are a mortal
+/// player, its zone wakes before they see it: `fill_zone` of the server.
+pub fn wake_for(game: &mut impl Sweeps, who: CharacterId, room: RoomId) {
+    let world = game.world();
+    let (Some(is), Some(ground)) = (world.character(who), world.room(room)) else {
+        return;
+    };
+    let zone = ground.zone;
+    if is_player(is) && !is_immortal(is, &game.rank(who)) {
+        game.wake(zone);
+    }
 }
 
 /// How old each zone is, and what is being done to some. There is one for a [`World`].

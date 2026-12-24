@@ -471,6 +471,18 @@ impl World {
         glows.find(|glow| *glow != Glow::None) == Some(Glow::Light)
     }
 
+    /// What there is to see by for whoever looks into a room from another one, as if they were the
+    /// last who came: what they carry goes before all others there.
+    pub fn light_by(&self, who: CharacterId, light: Light) -> Light {
+        match self.glow(who) {
+            Glow::None => light,
+            glow => Light {
+                lit: glow == Glow::Light,
+                ..light
+            },
+        }
+    }
+
     /// What there is to see by, when `night` says whether neither sun nor moon reaches the room.
     pub fn light(&self, room: RoomId, night: bool) -> Light {
         let flags = self.room(room).map(|room| room.flags);

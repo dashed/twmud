@@ -112,6 +112,95 @@ fn who_looks_into_the_next_room_stays_on_their_mount() {
     assert!(text.contains("is ridden by Alia."), "{text}");
 }
 
+/// Light that met darkness in the other room ended, although nobody came there, and whoever had
+/// looked was the last who had come to their own.
+#[test]
+fn whoever_only_looks_changes_nothing() {
+    let sees = AffectFlags::SCRYING.0.cast_signed();
+    let mut scene = two_rooms(vec![
+        Character {
+            affected: sees,
+            ..somebody("Alia")
+        },
+        Character {
+            room: Some(1),
+            ..somebody("Borin")
+        },
+        somebody("Cara"),
+        somebody("Dara"),
+    ]);
+    let ring = |who, gives| Thing {
+        place: Place::Worn(who, 1),
+        effects: vec![(FLAGS, gives)],
+        ..thing("ring", "a ring")
+    };
+    scene.land.items = vec![ring(0, CONTINUAL_LIGHT), ring(1, CONTINUAL_DARK)];
+    let mut server = Server::new(program());
+    let mut ours = both(&mut server, &scene, 1);
+    let before = server.magic();
+    assert_eq!(before.0, [sees | CONTINUAL_LIGHT, CONTINUAL_DARK, 0, 0]);
+    let around = does(3, "look", "");
+    let people = shown(&mut server, &mut ours, &around);
+
+    let events = shown(&mut server, &mut ours, &does(0, "look", " north"));
+    let text = "You see nothing special.\n\rYou look northwards.\n\rThe yard\n\r\
+        Borin  is standing here.\n\r";
+    assert_eq!(events, [Event::Read(0, text.into())]);
+    assert_eq!(server.magic(), before);
+    assert_eq!(ours.magic(), before);
+    assert_eq!(shown(&mut server, &mut ours, &around), people);
+}
+
+/// By the light of the other room and not by that of their own. Whoever has true sight sees a room
+/// that is always dark, but not what lies in it at night.
+#[test]
+fn who_looks_into_a_dark_room_sees_nothing_lie_there() {
+    let looker = Character {
+        affected: (AffectFlags::SCRYING.0 | AffectFlags::TRUE_SIGHT.0).cast_signed(),
+        ..somebody("Alia")
+    };
+    let mut scene = two_rooms(vec![looker]);
+    scene.land.items = vec![Thing {
+        place: Place::Room(1),
+        description: "A bowl lies here.".into(),
+        ..thing("bowl", "a bowl")
+    }];
+    let bowl = "A bowl lies here.";
+    assert!(read(&scene, "look", " north").contains(bowl));
+    scene.land.rooms[1].flags = DARK;
+    scene.land.rooms[1].night = true;
+    let text = read(&scene, "look", " north");
+    assert!(text.contains("The yard") && !text.contains(bowl), "{text}");
+}
+
+/// What belongs there is back before they see the room. No god wakes a zone.
+#[test]
+fn a_zone_wakes_when_a_mortal_looks_into_it() {
+    let looker = |trust| Character {
+        affected: AffectFlags::SCRYING.0.cast_signed(),
+        trust,
+        ..somebody("Alia")
+    };
+    let mut scene = two_rooms(vec![looker(5), looker(0)]);
+    for room in &mut scene.land.rooms {
+        room.is_swept = true;
+    }
+    let mut server = Server::new(program());
+    let mut ours = both(&mut server, &scene, 1);
+    let mut woken = |who, side| -> Vec<Event> {
+        let events = shown(&mut server, &mut ours, &does(who, "look", side)).into_iter();
+        events
+            .skip_while(|event| !matches!(event, Event::Wakes(_)))
+            .collect()
+    };
+    assert_eq!(woken(0, " north"), []);
+    assert_eq!(woken(1, ""), []);
+    let events = woken(1, " north");
+    assert_eq!(events[0], Event::Wakes(scene.land.rooms[1].zone(1)));
+    assert!(text_for(1, &events).starts_with("The yard"), "{events:?}");
+    assert_eq!(woken(1, " north"), []);
+}
+
 /// What the first one reads of it, in both.
 fn read(scene: &Scene, command: &str, argument: &str) -> String {
     let mut server = Server::new(program());
@@ -452,6 +541,7 @@ fn some_room(g: &mut Source, rooms: usize) -> Room {
             .map(|side| (side, some_exit(g, rooms)))
             .collect(),
         extras: some_extras(g, 0.4),
+        is_swept: g.bool_with(0.4),
     }
 }
 
@@ -763,7 +853,7 @@ fn some_look(g: &mut Source, scene: &Scene) -> Say {
 }
 
 /// What can happen when somebody looks, and what they read then.
-const SEEN: [(&str, &str); 25] = [
+const SEEN: [(&str, &str); 24] = [
     ("in the dark", "It is very dark in here"),
     ("sees nothing", "You can't see a"),
     ("several alike", "[2]"),
@@ -788,7 +878,6 @@ const SEEN: [(&str, &str); 25] = [
     ("somebody in another form", "shapeshifter formed"),
     ("many things", "Thing 51 lies here."),
     ("nothing of that name", "You do not see that"),
-    ("magic fades", "Some magic fades away from "),
 ];
 
 #[test]
@@ -799,10 +888,11 @@ fn everybody_sees_what_the_server_shows_them() {
         let looks: Vec<_> = (0..12).map(|_| some_look(g, &scene)).collect();
         (scene, looks, g.int(0..=u32::MAX))
     };
-    let more = ["others read it", "more than a page"];
+    let more = ["others read it", "more than a page", "a zone wakes"];
     let outcomes: Vec<_> = SEEN.iter().map(|(name, _)| *name).chain(more).collect();
     reaches(&outcomes, 2000, scenes, |(scene, looks, seed)| {
         let mut ours = both(&mut server, &scene, seed);
+        let before = server.magic();
         for look in &looks {
             let events = shown(&mut server, &mut ours, look);
             let text = text_for(0, &events);
@@ -811,8 +901,16 @@ fn everybody_sees_what_the_server_shows_them() {
             }
             let is_other = |event: &Event| matches!(event, Event::Read(who, _) if *who != 0);
             cover(events.iter().any(is_other), "others read it");
+            let wakes = |event: &Event| matches!(event, Event::Wakes(_));
+            cover(events.iter().any(wakes), "a zone wakes");
             let lines = text.matches("A long line of a long text.").count();
             cover(lines > 22, "more than a page");
+        }
+        // Nothing has changed by that, and everybody stands where they stood.
+        assert_eq!(server.magic(), before);
+        assert_eq!(ours.magic(), before);
+        for who in scene.connections.iter().skip(1).flatten() {
+            shown(&mut server, &mut ours, &does(*who, "look", ""));
         }
     });
 }

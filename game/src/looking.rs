@@ -9,26 +9,29 @@ use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
 use crate::random::Random;
 use crate::sight::{can_see_item, is_immortal, trust};
 use crate::slot::Slot;
-use crate::telling::{Act, Attention, Line, Stage, Telling, To};
+use crate::telling::{Act, Attention, Connections, Line, Telling, To};
 use crate::world::code::{Code, ItemKind};
 use crate::world::flags::{AffectFlags, DoorFlags, RoomFlags};
-use crate::world::live::{CharacterId, Kind, Place};
+use crate::world::live::{CharacterId, Kind, Place, RoomId};
 use crate::world::number::{Direction, RoomNumber};
 use crate::world::template::{Extra, Room};
 use crate::world::text::Text;
+use crate::zones::Sweeps;
 use rules::position::Position;
 
+mod afar;
 mod items;
 mod people;
 mod rooms;
 
+pub use afar::look_from_afar;
 pub use rooms::exits;
 
 /// `TRUST_LORD`
 const TRUST_LORD: i32 = 8;
 
 /// What looking needs to know, besides the world and who is connected.
-pub trait Eyes: Stage {
+pub trait Eyes: Connections + Sweeps {
     /// For one alone, page by page if they want pages, with [colors](crate::telling::colored):
     /// `page_string`.
     fn page(&mut self, who: CharacterId, text: &[u8]);
@@ -83,19 +86,33 @@ pub fn look(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, ar
     if game.attention(who) == Attention::Away {
         return;
     }
-    let world = game.world();
-    let (Some(is), Some(flags), Some(room)) = (
-        world.character(who),
-        world.flags_of(who),
-        world.room_of(who),
-    ) else {
+    let Some(room) = game.world().room_of(who) else {
         return;
+    };
+    if !sees_a_room(game, who, room) {
+        return;
+    }
+    match What::read(argument) {
+        What::Around => rooms::show(game, random, who, room, false),
+        What::Room => rooms::show(game, random, who, room, true),
+        What::Way(direction) => look_ahead(game, random, who, direction),
+        What::Inside(name) => look_inside(game, who, name),
+        What::At(name) => look_at(game, random, who, name),
+    }
+}
+
+/// Whether somebody sees a room in which they stand. If not, they read why, and whose warmth they see
+/// in the dark.
+fn sees_a_room(game: &mut impl Eyes, who: CharacterId, room: RoomId) -> bool {
+    let world = game.world();
+    let (Some(is), Some(flags)) = (world.character(who), world.flags_of(who)) else {
+        return false;
     };
     let has = |flag| flags.affected.has(flag);
     let position = is.life().position().number();
     let asleep = Position::Sleeping.number();
     if position <= asleep || has(AffectFlags::BLIND) {
-        return game.tell(
+        game.tell(
             who,
             match position {
                 _ if position < asleep => "You can't see anything but stars!\n\r",
@@ -103,6 +120,7 @@ pub fn look(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, ar
                 _ => "You can't see a damn thing, you're blinded!\n\r",
             },
         );
+        return false;
     }
     let sees_in_the_dark = is_immortal(is, &game.rank(who))
         || has(AffectFlags::GREAT_SIGHT)
@@ -113,15 +131,9 @@ pub fn look(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, ar
         if sees_warmth {
             people::list(game, who, room);
         }
-        return;
+        return false;
     }
-    match What::read(argument) {
-        What::Around => rooms::show(game, random, who, room, false),
-        What::Room => rooms::show(game, random, who, room, true),
-        What::Way(direction) => look_ahead(game, random, who, direction),
-        What::Inside(name) => look_inside(game, who, name),
-        What::At(name) => look_at(game, random, who, name),
-    }
+    true
 }
 
 /// What somebody wants to see.
@@ -208,20 +220,21 @@ fn look_ahead(
         game.tell(who, text.as_bytes());
         // An exit to room 0 leads nowhere.
         if let Some(exit) = exit.filter(|exit| exit.to != RoomNumber(0)) {
-            look_into(game, random, who, exit.to);
+            look_behind(game, random, who, exit.to);
         }
     }
 }
 
-/// Somebody looks around in another room as if they were there.
-fn look_into(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, to: RoomNumber) {
+/// Whoever looks through a door sees no room that is only for higher gods.
+fn look_behind(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, to: RoomNumber) {
     let world = game.world();
-    let (Some(is), Some(here)) = (world.character(who), world.room_of(who)) else {
+    let Some(is) = world.character(who) else {
         return;
     };
     let room = world.find_room(to);
     let Some((there, room)) = room.and_then(|id| Some((id, world.room(id)?))) else {
-        let here = world.room(here).map_or(RoomNumber::NOWHERE, Room::number);
+        let here = world.room_of(who).and_then(|room| world.room(room));
+        let here = here.map_or(RoomNumber::NOWHERE, Room::number);
         game.tell(who, "You see swirling chaos.\n\r");
         let text = format!("Character is in room {here} with FAULTY exits!");
         return game.log(text.as_bytes());
@@ -234,14 +247,7 @@ fn look_into(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, t
             b"$CRIf they wanted you nosing around it wouldn't be GOD_ROOM, now would it?\n\r";
         return game.tell(who, Line::Colored(text));
     }
-    // They are there for that moment, as in the server: a light that they carry shows the room, it
-    // fades if it meets darkness there, and afterwards they are the last who came to their own.
-    if let Ok(entered) = game.world_mut().enter(who, there) {
-        game.arrived(entered);
-        look(game, random, who, b"");
-        let back = game.world_mut().enter(who, here);
-        game.arrived(back.expect("they are still in the world"));
-    }
+    look_from_afar(game, random, who, there);
 }
 
 // ---- Into something ------------------------------------------------------------------------

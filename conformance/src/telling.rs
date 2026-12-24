@@ -1,6 +1,7 @@
 //! Who reads what: a small land that a test makes, something that is said or done there, and all that
 //! everybody reads of it, in the C++ server (`drive/telling.c`) and in `game::telling`.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -15,8 +16,10 @@ use game::telling::{
     self, Attention, Audience, Connections, Line, Noticed, Phrase, Stage, Target, Telling, To,
 };
 use game::world::live::{CharacterId, ItemId, RoomId, World};
+use game::world::number::ZoneNumber;
 use game::world::template::Deeds;
 use game::world::text::Text;
+use game::zones::Sweeps;
 use rules::position::Position;
 use serde_json::Value;
 
@@ -130,6 +133,8 @@ pub enum Event {
     /// The program of a monster is told of it.
     Saw(usize, Seen),
     Log(Text),
+    /// What belongs into this zone comes back.
+    Wakes(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -297,6 +302,7 @@ fn event(event: &Value) -> Option<Event> {
             Event::Saw(who.unwrap(), seen)
         }
         "log" => Event::Log(text),
+        "wake" => Event::Wakes(String::from_utf8_lossy(text.as_bytes()).parse().unwrap()),
         "mistake" => return None,
         kind => panic!("{kind}"),
     })
@@ -315,6 +321,8 @@ pub struct Ours<'a> {
     scene: &'a Scene,
     pub land: land::Ours<'a>,
     events: Vec<Event>,
+    /// The zones that sleep.
+    swept: BTreeSet<usize>,
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
     pub random: Generators,
@@ -326,6 +334,10 @@ impl<'a> Ours<'a> {
             scene,
             land: land::Ours::new(&scene.land),
             events: Vec::new(),
+            swept: (scene.land.rooms.iter().enumerate())
+                .filter(|(_, room)| room.is_swept)
+                .map(|(n, room)| room.zone(n))
+                .collect(),
             deeds: None,
             random: seeded(0),
         }
@@ -509,6 +521,15 @@ impl Eyes for Ours<'_> {
 
     /// Nobody hunts here.
     fn follow_trail(&mut self, _: CharacterId) {}
+}
+
+impl Sweeps for Ours<'_> {
+    fn wake(&mut self, zone: ZoneNumber) {
+        let zone = usize::from(zone.0);
+        if self.swept.remove(&zone) {
+            self.events.push(Event::Wakes(zone));
+        }
+    }
 }
 
 impl Connections for Ours<'_> {

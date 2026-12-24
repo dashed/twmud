@@ -12,7 +12,7 @@ use game::world::flags::{
 use game::world::live::player::Player;
 use game::world::live::{self, CharacterId, Item, ItemId, Newcomer, RoomId, Slot};
 use game::world::live::{Things, World};
-use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Extra};
 use game::world::text::Text;
 
@@ -47,6 +47,15 @@ pub struct Room {
     pub sector: i64,
     pub exits: Vec<(Direction, Exit)>,
     pub extras: Vec<Extra>,
+    /// It has a zone of its own, which was swept. The others share one.
+    pub is_swept: bool,
+}
+
+impl Room {
+    /// The zone of this one, which is at this place among the rooms.
+    pub fn zone(&self, place: usize) -> usize {
+        if self.is_swept { 1 + place } else { 0 }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -251,6 +260,10 @@ impl Land {
             }
             ask(format!("put {n} {}", item.place));
         }
+        // Whoever is there already has not woken it.
+        for (n, _) in self.rooms.iter().enumerate().filter(|(_, is)| is.is_swept) {
+            ask(format!("swept {n}"));
+        }
         requests
     }
 }
@@ -304,8 +317,9 @@ impl<'a> Ours<'a> {
             characters: Vec::new(),
             items: Vec::new(),
         };
-        for (id, is) in ours.rooms.iter().zip(&land.rooms) {
+        for (n, (id, is)) in ours.rooms.iter().zip(&land.rooms).enumerate() {
             let room = ours.world.room_mut(*id).unwrap();
+            room.zone = ZoneNumber(is.zone(n) as u16);
             room.flags = RoomFlags(is.flags);
             room.name = is.name.clone();
             room.description = is.description.clone();

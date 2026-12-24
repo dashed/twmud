@@ -68,6 +68,14 @@ static struct happened *new_event(const char *kind, const char *text)
  * in is looked up afterwards. */
 static char *copied(const char *text) { return new_event("read", text)->text; }
 static void logged(const char *text) { new_event("log", text); }
+/* A zone that was swept is filled again. Nothing belongs into those of a land. */
+static void told_reset(int zone, int)
+{
+    char number[16];
+    sprintf(number, "%d", zone);
+    new_event("wake", number);
+    zone_table[zone].swapped = 0;
+}
 /* A mistake in the game's own texts: the server tells its log and its gods. */
 static void reported(const char *text, int = 0) { new_event("mistake", text); }
 
@@ -119,6 +127,17 @@ static void noticed(char *text, struct char_data *mob, struct char_data *ch, str
 #define slog logged
 #include "act.info.c"
 #undef slog
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#define ban_list_element ban_list_element_for_relations
+#define special_affect_type special_affect_type_for_relations
+#define specialaffects specialaffects_for_relations
+#define attack_hit_type attack_hit_type_for_relations
+#define reset_zone told_reset
+#include "db.relate.c"
+#undef reset_zone
 #include "cmdtab.h"
 
 /* ---- What happened ---- */
