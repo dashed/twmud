@@ -10,6 +10,7 @@ trap 'rm -rf "$work"' EXIT
 theorem=rules::position::updated_is_the_rule
 position=Proofs/Position.lean
 statement='theorem updated_is_the_rule : UpdatedIsTheRule := by'
+refutation='theorem one_wrong_number_is_noticed : ¬ UpdatedIsTheRule := by'
 
 # new CASE: a copy that is right.
 new() {
@@ -38,6 +39,17 @@ theorem another : UpdatedIsTheRule := by"
 new other-statement
 swap "$work/other-statement/proofs/$position" "$statement" "theorem updated_is_the_rule : 1 + 1 = 2 := by simp
 theorem another : UpdatedIsTheRule := by"
+new condition
+swap "$work/condition/proofs/$position" "$statement" "theorem updated_is_the_rule (never : False) : UpdatedIsTheRule := never.elim
+theorem another : UpdatedIsTheRule := by"
+new special-case
+swap "$work/special-case/proofs/Claims/Position.lean" "end rules.position" "def AllAreTheSame (T : Type) : Prop := ∀ a b : T, a = b
+end rules.position"
+swap "$work/special-case/proofs/$position" "$statement" "theorem updated_is_the_rule : AllAreTheSame Unit := fun _ _ => rfl
+theorem another : UpdatedIsTheRule := by"
+new refuted-with-a-condition
+swap "$work/refuted-with-a-condition/proofs/Refuted/Position.lean" "$refutation" "theorem one_wrong_number_is_noticed (never : False) : ¬ UpdatedIsTheRule := never.elim
+private theorem another : ¬ UpdatedIsTheRule := by"
 new stale
 swap "$work/stale/proofs/Rules/Funs.lean" '(-11)#i32' '(-12)#i32'
 new missing
@@ -56,6 +68,9 @@ declare -A why=(
   [timeout]="prove-lean: slean does not accept the proofs"
   [axiom]="$theorem: it rests on rules.position.it_is_so"
   [other-statement]="$theorem: what it says is not a claim of Claims/"
+  [condition]="$theorem: there is a condition in front of it"
+  [special-case]="$theorem: it is only about a special case"
+  [refuted-with-a-condition]="rules::position::one_wrong_number_is_noticed: there is a condition in front of it"
   [stale]="prove-lean: Rules/Funs.lean is not what the Rust code says now"
   [missing]="rules::position::it_was_here: there is no such theorem"
   [foreign]="prove-lean: Rules/FunsExternal.lean is not what Rust does"

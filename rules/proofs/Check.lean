@@ -12,11 +12,13 @@ should be. It looks into the files that Lean wrote, and not at what Lean said wh
 `native_decide`, is refused. -/
 def allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- What a statement is about, behind "for all": the name in front, and what it is said of. -/
-partial def core : Expr → Expr
-  | .forallE _ _ body _ => core body
-  | .mdata _ e => core e
-  | e => e
+/-- What a statement says behind "for all types", and of how many types. Anything else that stands in
+front is a condition, and what holds under a condition may never hold. -/
+partial def behindTypes (types : Nat) : Expr → Except String (Nat × Expr)
+  | .forallE _ (.sort (.succ _)) body _ => behindTypes (types + 1) body
+  | .forallE .. => throw "there is a condition in front of it"
+  | .mdata _ e => behindTypes types e
+  | e => pure (types, e)
 
 /-- Whether this is the claim of a file in `Claims/`, and not something that only looks like one. -/
 def isClaim (env : Environment) (e : Expr) : Bool :=
@@ -51,15 +53,21 @@ partial def walk (env : Environment) (known : NameSet) : List Name → Except St
         let todo := exprs.foldl (fun todo e => e.getUsedConstants.toList ++ todo) (names ++ todo)
         walk env (known.insert name) todo
 
+/-- What the theorem says of a claim. That a claim holds has to be said as `Claims/` has it: of every
+type, and not of some. That it does not hold is shown by one case. -/
 def check (env : Environment) (refuted : Bool) (known : NameSet) (name : Name) :
     Except String NameSet := do
   let some (.thmInfo theorem_) := env.find? name | throw "there is no such theorem"
-  let claim ← if refuted then
-      match (core theorem_.type).not? with
-      | some claim => pure claim
-      | none => throw "it does not say that something is false"
-    else pure (core theorem_.type)
-  unless isClaim env claim do throw "what it says is not a claim of Claims/"
+  let (types, says) ← behindTypes 0 theorem_.type
+  if refuted then
+    let some claim := says.not? | throw "it does not say that something is false"
+    unless isClaim env claim do throw "what it says is not a claim of Claims/"
+    unless types == 0 do throw "it does not say of which type"
+  else
+    unless isClaim env says do throw "what it says is not a claim of Claims/"
+    let of := says.getAppArgs
+    unless of.size == types && (List.range types).all (of.contains <| .bvar ·) do
+      throw "it is only about a special case"
   walk env known [name]
 
 def main (args : List String) : IO UInt32 := do
