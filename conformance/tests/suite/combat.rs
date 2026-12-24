@@ -96,6 +96,27 @@ fn who_is_gone_is_not_charged_and_does_not_charge() {
     assert_eq!(gone.body(2).charges, None);
 }
 
+#[test]
+fn who_leaves_as_one_charges_is_in_no_charge() {
+    // The monster roars, and a program that hears it ends the archer, or the monster itself.
+    let roars = |event: &Event| matches!(event, Event::Act { text, .. } if text.contains("roars"));
+    let usual = shoot(&mut two_archers(), 0, 2);
+    assert_eq!(usual.seen.charging, [Some(2)]);
+    let roar = usual.events.iter().position(roars).expect("a roar");
+    for gone in [0, 2] {
+        let mut server = two_archers();
+        server.set(format_args!("item {ITEM_WEAPON} 0 1 4 12 0 1 1"));
+        server.set(format_args!("then {roar} gone {gone}"));
+        let shot = server.does(format_args!("shot 0 2 0 {EAST} 1"));
+        assert!(shot.seen.characters[gone].is_none());
+        assert_eq!(shot.seen.charging, [], "{gone} goes");
+        assert_eq!(
+            server.does("round").parts("hunt"),
+            <[[i64; 2]; 0]>::default()
+        );
+    }
+}
+
 // ---- What patch 0123 mended ----------------------------------------------------------------
 
 /// The draw for what a player takes from a player whom they have killed.
@@ -220,6 +241,36 @@ fn a_killer_who_has_left_is_not_taken_for_the_dead() {
         (vec![dies, tears, tears, cries], 2)
     );
     assert_eq!(kill_and_tear_off(true), (vec![dies, cries], 2));
+}
+
+/// A player, 0, kills another, 1, and leaves the game as they do. What 1 wore is in the corpse, as
+/// after any other death, and nobody draws for it.
+#[test]
+fn a_killer_who_has_left_takes_nothing() {
+    let play = |leaves: Option<usize>| {
+        let mut server = Server::new(program());
+        server.set("room 0 0");
+        server.set("character 0");
+        server.set("character 0");
+        server.set("be 1 hit 1");
+        for (item, slot) in [WEAR_BODY, WEAR_HEAD].into_iter().enumerate() {
+            server.set(format_args!("item {ITEM_ARMOR} 0 0 0 0 0 10 1"));
+            server.set(format_args!("wear {item} 1 {slot}"));
+        }
+        if let Some(event) = leaves {
+            server.set(format_args!("then {event} gone 0"));
+        }
+        server.does(format_args!("damage 0 1 60 {TYPE_HIT}"))
+    };
+    let usual = play(None).events;
+    assert_eq!(usual.iter().filter_map(slot_drawn).count(), 2);
+    let is_program = |event: &Event| matches!(event, Event::Part(part, _) if part == "kill2");
+    let killed = play(usual.iter().position(is_program));
+    assert!(killed.seen.characters[0].is_none());
+    assert_eq!(killed.events.iter().filter_map(slot_drawn).count(), 0);
+    let corpse = killed.seen.thing(0).within.expect("a corpse");
+    assert_eq!(killed.seen.thing(corpse).items.len(), 2);
+    assert!(killed.seen.thing(corpse).items.contains(&1));
 }
 
 // ---- What patch 0124 mended ----------------------------------------------------------------
