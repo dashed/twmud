@@ -45,6 +45,16 @@ impl Item {
     pub fn new(number: ItemNumber) -> Item {
         Known::by(number, ItemTraits::default())
     }
+
+    /// Whether somebody of this alignment can wear it. It zaps everybody else but gods.
+    pub fn suits(&self, alignment: i32) -> bool {
+        let hates = match alignment {
+            ..=-350 => ItemFlags::ANTI_EVIL,
+            350.. => ItemFlags::ANTI_GOOD,
+            _ => ItemFlags::ANTI_NEUTRAL,
+        };
+        !self.flags.has(hates)
+    }
 }
 
 /// Nothing at all.

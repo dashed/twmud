@@ -643,7 +643,7 @@ impl Rust {
     fn listed(&self, id: EffectId, effect: &Effect) -> Listed {
         let mut timers = self.heart.timers().waiting();
         let timer = timers.find(|(_, what)| **what == (self.who, id));
-        let Some((Due::Pulse(due), _)) = timer else {
+        let Some(Due::Pulse(due)) = timer.map(|(timer, _)| timer.due()) else {
             panic!("each has a timer")
         };
         let (mana, form) = match effect.lasts {

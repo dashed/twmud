@@ -34,6 +34,12 @@ pub struct Timer {
     number: u64,
 }
 
+impl Timer {
+    pub fn due(self) -> Due {
+        self.due
+    }
+}
+
 /// Those that wait, by when they are due, and then from the newest to the oldest.
 type Queue<D, T> = BTreeMap<(D, Reverse<u64>), T>;
 
@@ -93,15 +99,18 @@ impl<T> Timers<T> {
 
     /// Those that wait, in the order in which they go off if nothing else happens: first those for
     /// a pulse, and then those for a time.
-    pub fn waiting(&self) -> impl Iterator<Item = (Due, &T)> {
-        let pulses = self
-            .pulses
-            .iter()
-            .map(|((tick, _), what)| (Due::Pulse(*tick), what));
-        let times = self
-            .times
-            .iter()
-            .map(|((time, _), what)| (Due::Time(*time), what));
+    pub fn waiting(&self) -> impl Iterator<Item = (Timer, &T)> {
+        let timer = |due, number| Timer { due, number };
+        let pulses = self.pulses.iter();
+        let pulses = pulses.map(move |((tick, number), what)| {
+            let due = Due::Pulse(*tick);
+            (timer(due, number.0), what)
+        });
+        let times = self.times.iter();
+        let times = times.map(move |((time, number), what)| {
+            let due = Due::Time(*time);
+            (timer(due, number.0), what)
+        });
         pulses.chain(times)
     }
 
