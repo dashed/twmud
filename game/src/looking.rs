@@ -45,8 +45,6 @@ pub struct Face {
     pub title: Text,
     /// `PLR_AFK`
     pub is_afk: bool,
-    /// Whom they fight.
-    pub opponent: Option<CharacterId>,
     /// `hit_limit`, which is 1 or more.
     pub most_hit_points: i32,
     /// What their arms are while they are under [`Skill::Form`](crate::skills::Skill::Form).

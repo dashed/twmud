@@ -603,6 +603,10 @@ impl<'a> Ours<'a> {
                 let [rider, mount] = [n, mount].map(|n| ours.characters[n]);
                 ours.world.ride(rider, mount).unwrap();
             }
+            if let Some(opponent) = is.opponent {
+                let [who, whom] = [n, opponent].map(|n| ours.characters[n]);
+                ours.world.start_fight(who, whom).unwrap();
+            }
         }
         for thing in &land.items {
             ours.enter_item(thing);

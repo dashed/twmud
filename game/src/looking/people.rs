@@ -72,7 +72,7 @@ fn looks_like(game: &impl Eyes, one: CharacterId, other: CharacterId) -> bool {
             is.kind(),
             is.life().position(),
             (flags.affected, flags.more),
-            game.face(who).opponent,
+            world.opponent(who),
             &is.about().short_description,
         ))
     };
@@ -283,7 +283,7 @@ fn posture(
         }
         Some(Position::Resting) => " is resting here.",
         Some(Position::Sleeping) => " is sleeping here.",
-        Some(Position::Fighting) => match game.face(other).opponent {
+        Some(Position::Fighting) => match world.opponent(other) {
             None => " is here struggling with thin air.",
             Some(opponent) if opponent == who => " is here, fighting  YOU!",
             Some(opponent) if world.room_of(opponent) == world.room_of(other) => {

@@ -740,7 +740,6 @@ impl Eyes for Ours<'_> {
         Face {
             title: is.title.clone(),
             is_afk: is.flags & PLR_AFK != 0,
-            opponent: is.opponent.map(|who| self.land.characters[who]),
             // The players of a land are older than anybody in the game, for which they have three
             // more: `graf` in limits.c.
             most_hit_points: match is.body & (ACT_ISNPC | ACT_SHIFTER) {
