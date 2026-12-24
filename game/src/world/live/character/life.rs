@@ -37,9 +37,9 @@
 //! nor use one twice:
 //!
 //! ```compile_fail,E0382
-//! fn bury(world: &mut game::world::live::World, death: game::world::live::Death) {
-//!     let _ = world.bury(death);
-//!     let _ = world.bury(death);
+//! fn both(world: &mut game::world::live::World, death: game::world::live::Death) {
+//!     world.revive(death);
+//!     world.revive(death);
 //! }
 //! ```
 
@@ -48,7 +48,7 @@ use rules::position::Position;
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
-use super::super::Left;
+use super::super::{Counting, Item, ItemId, Left, Place, Slot};
 use super::{Character, CharacterId, World};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +68,20 @@ pub struct Life {
 #[must_use = "whoever died stays where they are until somebody sees to it"]
 pub struct Death {
     who: CharacterId,
+}
+
+/// What somebody leaves who died.
+#[must_use = "somebody has to see to each of these"]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Buried {
+    /// Their gold is still with them.
+    pub character: Character,
+    /// It is in the room in which they died, or nowhere if they were nowhere. What they carried is
+    /// in it, and what they wore, the last slot and the last thing first.
+    pub corpse: ItemId,
+    /// As in [`Left`].
+    pub followers: Vec<CharacterId>,
+    pub rider: Option<CharacterId>,
 }
 
 impl Death {
@@ -198,12 +212,37 @@ impl World {
         }
     }
 
-    /// The dead leave the game, with one hit point for the next time. None if somebody else has
-    /// taken them away.
-    pub fn bury(&mut self, death: Death) -> Option<(Character, Left)> {
+    /// The dead leave the game, with one hit point for the next time, and all that they had is in
+    /// their corpse, which lies where they died. None if they died in another world than this.
+    pub fn bury(&mut self, death: Death, corpse: Item) -> Option<Buried> {
         let who = death.who;
+        let place = self.room_of(who).map(Place::Room);
+        self.character(who)?;
+        let corpse = self.enter_item(corpse, Counting::Changes);
+        let worn = Slot::ALL.map(|slot| self.worn(who, slot));
+        let carried: Vec<ItemId> = self.items_in(Place::Carried(who)).collect();
+        for item in worn.into_iter().flatten().chain(carried) {
+            let put = self.put(item, Place::Inside(corpse));
+            debug_assert!(put.is_ok(), "a new corpse is in nothing, and holds all");
+        }
+        if let Some(room) = place {
+            let put = self.put(corpse, room);
+            debug_assert!(put.is_ok(), "somebody was in that room");
+        }
         self.revive(death);
-        self.remove_character(who)
+        let (character, left) = self.remove_character(who)?;
+        let Left {
+            items,
+            followers,
+            rider,
+        } = left;
+        debug_assert!(items.is_empty(), "all of it is in the corpse");
+        Some(Buried {
+            character,
+            corpse,
+            followers,
+            rider,
+        })
     }
 
     fn live(

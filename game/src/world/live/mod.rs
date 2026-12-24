@@ -20,8 +20,8 @@ use places::Places;
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use character::{
-    About, Causes, Character, Conditions, Death, EffectsMut, Energy, Kind, Life, Money, Newcomer,
-    Traits,
+    About, Buried, Causes, Character, Conditions, Death, EffectsMut, Energy, Kind, Life, Money,
+    Newcomer, Traits,
 };
 pub use character::{life, money};
 pub use item::Item;
