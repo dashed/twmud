@@ -172,6 +172,8 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
         all += cases;
         for (times, outcome) in came_up.iter_mut().zip(outcomes) {
             let share = report.covers.get(*outcome).copied().unwrap_or(0.0);
+            // For who measures it, with `--nocapture`.
+            eprintln!("{outcome}: {share}");
             *times += (share * cases as f64).round() as u64;
         }
         let mut each = came_up.iter().zip(outcomes);

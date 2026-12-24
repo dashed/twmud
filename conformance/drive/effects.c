@@ -44,7 +44,9 @@
  *   races, messages, throws
  *                        the tables: the flags of each race from -1 to 127, what is read when an
  *                        effect of each type ends, and what the character needs for each of the five
- *                        saving throws (BestSaveThrow)
+ *                        saving throws (BestSaveThrow). After these, two lines for each spell or
+ *                        skill that charms, the second for somebody immune to charm: for each bonus
+ *                        from 0 to 99, how many of the draws from 0 to 99 free them (NewSkillSave)
  *   charge SKILL LEFT    what is left of LEFT mana after charge_mana, and what the skill costs
  *   gouge LEFT           what is left of LEFT movement after do_gouge
  *   drain LEFT           what is left to them of LEFT mana after do_drain_mana
@@ -67,6 +69,7 @@
 #include "fight.h"
 #include "handler.h"
 #include "multiclass.h"
+#include "newsaves.h"
 #include "race.h"
 #include "spells.h"
 #include "spelltab.h"
@@ -263,6 +266,10 @@ static void set(const char *what, long value)
     }
     /* what random() gives from now on */
     else if (!strcmp(what, "luck")) drawn = value;
+    else if (!strcmp(what, "level")) {
+        other->player.level[WARRIOR_LEVEL_IND] = value;
+        UpdateMaxLevel(other);
+    }
     else exit(4);
 }
 
@@ -434,8 +441,20 @@ static void tables(const char *what)
             for (; text && *text; text++) printf("%02x", (unsigned char)*text);
             putchar('\n');
         }
-    else
+    else {
         for (int i = 0; i < 5; i++) printf("%d%c", BestSaveThrow(hero, i), i < 4 ? ' ' : '\n');
+        const int charms[] = {7, 130, 140};
+        for (int which = 0; which < 6; which++) {
+            hero->M_immune = which % 2 ? IMM_CHARM : 0;
+            for (int bonus = 0; bonus < 100; bonus++) {
+                int free = 0;
+                for (drawn = 0; drawn < 100; drawn++)
+                    free += NewSkillSave(other, hero, charms[which / 2], bonus, IMM_CHARM) != 0;
+                printf("%d%c", free, bonus < 99 ? ' ' : '\n');
+            }
+        }
+        drawn = hero->M_immune = 0;
+    }
 }
 
 /* Mana and movement. The other one knows every skill, and has mana for it. */
