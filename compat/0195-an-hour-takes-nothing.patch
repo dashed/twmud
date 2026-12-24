@@ -1,0 +1,178 @@
+Let nobody recover to less than nothing
+
+A druid in the wild gets back a quarter of the most mana that they can have.
+The Pebble and the Whiskey Imbued Chainmail take 500 from that, so for most
+druids it is below 0, and each hour took mana away. After a day or two the
+number ran over, and the druid had 32,000 mana for an hour.
+
+A login after rent multiplied what an hour gives by all the hours away, in 32
+bits. That ran over after four and a half years for whoever casts spells, or a
+little sooner for the old, and from then on for about half of all the times that
+somebody can be away. They got any number out of it: a mage of level 50 came
+back with -9,215 mana after 13 years, and with -32,767 after 16.
+
+An hour never gives less than nothing now. One function adds the hours up,
+come_back() in limits.c, and stops at the most. Whoever can have less than no
+mana has that much and no less. Nobody can have more mana or movement than the
+16 bits hold in which the server keeps them.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -2010,27 +2010,27 @@
+ 
+       GET_POS(ch) = POSITION_SLEEPING;
+ 
+-      gain = mana_gain(ch) * time_off + GET_MANA(ch);
++      gain = mana_gain(ch);
+       limit = mana_limit(ch);
+       if(GET_MANA(ch) != limit)
+ 	{
+-	  GET_MANA(ch) = MIN(limit, gain);
++	  GET_MANA(ch) = come_back(GET_MANA(ch), gain, time_off, limit);
+ 	  gained = 1;
+ 	}
+ 
+-      gain = hit_gain(ch) * time_off + GET_HIT(ch);
++      gain = hit_gain(ch);
+       limit = hit_limit(ch);
+       if(GET_HIT(ch) != limit)
+ 	{
+-	  GET_HIT(ch) = MIN(limit, gain);
++	  GET_HIT(ch) = come_back(GET_HIT(ch), gain, time_off, limit);
+ 	  gained = 1;
+ 	}
+ 
+-      gain = move_gain(ch) * time_off + GET_MOVE(ch);
++      gain = move_gain(ch);
+       limit = move_limit(ch);
+       if(GET_MOVE(ch) != limit)
+ 	{
+-	  GET_MOVE(ch) = MIN(limit, gain);
++	  GET_MOVE(ch) = come_back(GET_MOVE(ch), gain, time_off, limit);
+ 	  gained = 1;
+ 	}
+ 
+diff --git a/src/limits.c b/src/limits.c
+--- a/src/limits.c
++++ b/src/limits.c
+@@ -2,6 +2,7 @@
+ #include "config.h"
+ #include <stdio.h>
+ #include <assert.h>
++#include <limits.h>
+ 
+ #if USE_stdlib
+ #include <stdlib.h>
+@@ -47,6 +48,21 @@
+ }
+ 
+ 
++/* Mana and movement are shorts, so nobody can have more of them than one holds. */
++static int in_a_short(int most)
++{
++    return MAX(SHRT_MIN, MIN(SHRT_MAX, most));
++}
++
++/* What somebody has after so many hours that each give back this much, up to the most that they can
++   have. Years at an inn give more than an int holds. */
++int come_back(int has, int gain, int hours, int most)
++{
++    long long after = has + (long long)gain * hours;
++
++    return after < most ? after : most;
++}
++
+ /* The three MAX functions define a characters Effective maximum */
+ /* Which is NOT the same as the ch->points.max_xxxx !!!          */
+ int mana_limit(struct char_data *ch)
+@@ -85,7 +101,7 @@
+ 
+     max += ch->points.max_mana;	/* bonus mana */
+   
+-    return(max);
++    return in_a_short(max);
+ }
+ 
+ 
+@@ -129,7 +145,7 @@
+ 
+     max += ch->points.max_move;	/* move bonus */
+   
+-    return (max);
++    return in_a_short(max);
+ }
+ 
+ int IsRideable( struct char_data *ch)
+diff --git a/src/limits.h b/src/limits.h
+--- a/src/limits.h
++++ b/src/limits.h
+@@ -5,6 +5,7 @@
+ int mana_limit(struct char_data* ch);
+ int hit_limit(struct char_data* ch);
+ int move_limit(struct char_data* ch);
++int come_back(int has, int gain, int hours, int most);
+ int graf(int age, int p0, int p1, int p2, int p3, int p4, int p5, int p6);
+ 
+ #endif
+diff --git a/src/periodic.c b/src/periodic.c
+--- a/src/periodic.c
++++ b/src/periodic.c
+@@ -22,6 +22,13 @@
+ // Defines how much ticks before fully healed - Raist
+ #define DRUID_GAIN_SPEED 4
+ 
++/* What a druid gets back in the wild. Items can take more than all that somebody can have, and then it
++   is nothing. */
++static int a_quarter(int most)
++{
++    return MAX(0, most) / DRUID_GAIN_SPEED;
++}
++
+ extern int DamageTrivia(struct char_data *ch, struct char_data *vict, int dam, int type);
+ 
+ void gain_condition(struct char_data *ch,int condition,int value);
+@@ -42,13 +49,11 @@
+ 
+ 	if (GET_POS(i) >= POSITION_STUNNED)
+ 	{
+-	    GET_HIT(i) += hit_gain(i);
+-	    if(GET_HIT(i) > hit_limit(i))
+-		GET_HIT(i) = hit_limit(i);
++	    GET_HIT(i) = come_back(GET_HIT(i), hit_gain(i), 1, hit_limit(i));
+ 	    GET_HIT(i) = MAX(GET_HIT(i), 1);
+ 
+-	    GET_MANA(i) = MIN(GET_MANA(i) + mana_gain(i), mana_limit(i));
+-	    GET_MOVE(i) = MIN(GET_MOVE(i) + move_gain(i), move_limit(i));
++	    GET_MANA(i) = come_back(GET_MANA(i), mana_gain(i), 1, mana_limit(i));
++	    GET_MOVE(i) = come_back(GET_MOVE(i), move_gain(i), 1, move_limit(i));
+ 	    if (GET_POS(i) == POSITION_STUNNED)
+ 		update_pos( i );
+ 	}
+@@ -154,7 +159,7 @@
+     if(rp->sector_type==SECT_FIELD || rp->sector_type==SECT_FOREST ||
+        rp->sector_type==SECT_HILLS || rp->sector_type==SECT_MOUNTAIN) {
+ 	if(HasClass(ch,CLASS_DRUID))
+-	    gain = GET_MAX_MANA(ch) / DRUID_GAIN_SPEED;
++	    gain = a_quarter(GET_MAX_MANA(ch));
+ 	if(HasClass(ch,CLASS_RANGER))
+ 	    gain+=(gain>>3);
+     }
+@@ -238,7 +243,7 @@
+ 
+     if (wilderness(ch)) {
+ 	if(HasClass(ch,CLASS_DRUID)) {
+-	  gain = GET_MAX_HIT(ch) / DRUID_GAIN_SPEED;
++	  gain = a_quarter(GET_MAX_HIT(ch));
+ 	  sender=1;
+ 	}
+ 	if(HasClass(ch,CLASS_RANGER)) {
+@@ -311,7 +316,7 @@
+ 
+     if(OUTSIDE(ch)) {
+       if(HasClass(ch,CLASS_DRUID)) {
+-	gain = GET_MAX_MOVE(ch) / DRUID_GAIN_SPEED;
++	gain = a_quarter(GET_MAX_MOVE(ch));
+       }
+ 	if(HasClass(ch,CLASS_RANGER))
+ 	    gain+=(gain>>3);

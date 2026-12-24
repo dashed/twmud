@@ -768,6 +768,8 @@ lightning	live	suite	recovery::lightning_strikes_the_same_people	ok	any
 recovery	live	suite	recovery::an_hour_does_the_same_to_everybody	ok	any
 recovery	live	suite	recovery::as_much_comes_back_as_in_the_original	ok	any
 recovery	live	suite	recovery::age_and_level_count_as_in_the_original	ok	any
+recovery	live	suite	recovery::a_druid_with_less_than_nothing_loses_no_more	ok	any
+recovery	live	suite	recovery::whoever_was_away_for_years_has_all_that_they_can_have	ok	any
 decay	live	suite	recovery::what_decays_is_gone_as_soon_as_in_the_original	ok	any
 decay	live	suite	players::hours::hours_go_on_from_save_to_save	ok	any
 decay	proof	kani	game::world::live::perishing::proofs::every_hour_brings_the_end_closer	proved	any
