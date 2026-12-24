@@ -1,0 +1,27 @@
+Let no river flow into its own room
+
+A river takes along what lies in the water, one thing after the other, until
+nothing is left there. With an exit that leads back into the same room there
+is always something left, and the server hung for everybody. No room of the
+shipped world is like that, but a builder can make one with two commands.
+
+Such a river is an error of the world now, as one without an exit is: it is
+logged, and the water stands still.
+
+diff --git a/src/db.relate.c b/src/db.relate.c
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -402,6 +402,13 @@
+ 	goto clear_river;
+     }
+ 
++    if(real_roomp(rd) == rp)
++    {
++	sprintf(buf, "ILLEGAL RIVER (%d): it flows into itself", event->room);
++	log_msg(buf);
++	goto clear_river;
++    }
++
+     while((obj = rp->contents))
+     {
+ 	obj_from_room(obj);

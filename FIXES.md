@@ -177,6 +177,7 @@ so whether there were any is not known.
 | `guild last 500` ended the server for everybody. The log of the guilds keeps up to 499 entries, and the list had room for about 120. The master of a guild and their assistants could type it. (No guild exists after a start until a god makes one.) | It shows as many as there are. | [0188](compat/0188-lists-of-any-length.patch) |
 | `who` ended the server for everybody when many played: from about 30 players on if they had the longest titles and whoever typed it saw colors, and from about 150 on with short titles. `whozone` had the same limit, `who -alth` for gods had one of 45 players, and `exits` one of six rooms with names of 700 letters. | They show everybody, and every exit. | [0188](compat/0188-lists-of-any-length.patch) |
 | `users` ended the server from about 105 connections on. `stat` did it in a room with some hundreds of things, for somebody with very many followers, and for somebody under an effect that no spell or skill has any more. Only gods can type these. | They show all that there is. | [0187](compat/0187-one-way-to-make-a-list.patch) |
+| A builder could let a river flow into its own room. The server hung for everybody as soon as somebody came there and something lay in the water. No room of the game is so. | [0208](compat/0208-a-river-into-itself.patch) |
 
 ## Crashes at startup, and damaged files
 

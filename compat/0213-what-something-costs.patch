@@ -188,7 +188,7 @@ diff --git a/src/magic.c b/src/magic.c
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -237,9 +237,9 @@
+@@ -238,9 +238,9 @@
    ability=spell_by_number(skill);
  
    if (success)
@@ -200,7 +200,7 @@ diff --git a/src/skills.c b/src/skills.c
  }
  
  /*** skill procs ***/
-@@ -304,7 +304,7 @@
+@@ -305,7 +305,7 @@
  
    mods = dex_app[GET_DEX(victim)].reaction - dex_app[GET_DEX(ch)].reaction;
    if (IS_IMMORTAL(victim) || ImpSaveSpell(victim, SAVING_PARA, 4) || percent() < 25) {
@@ -209,7 +209,7 @@ diff --git a/src/skills.c b/src/skills.c
      if (GET_POS(victim) > POSITION_DEAD) {
        DamageMessages(ch, victim, 0, skill);
        if(percent() < ch->skills[SKILL_BALANCE].learned*9/10) {
-@@ -316,7 +316,7 @@
+@@ -317,7 +317,7 @@
        }
      }
    } else {
@@ -218,7 +218,7 @@ diff --git a/src/skills.c b/src/skills.c
      if (GET_POS(victim) > POSITION_DEAD) {
        DamageMessages(ch, victim, 1, skill);
        bring_to(victim, POSITION_SITTING);
-@@ -376,14 +376,14 @@
+@@ -377,14 +377,14 @@
    }
  
    if (number(1, 101) > ch->skills[SKILL_TAUNT].learned) {
@@ -235,7 +235,7 @@ diff --git a/src/skills.c b/src/skills.c
    send_to_char_formatted("$CGBanzai!$Cw To the rescue...$CN\n\r", ch);
    act("$CGYou are rescued by $N, you are confused!", FALSE, victim, 0, ch, TO_CHAR);
    act("$Cg$n $CGheroically rescues $Cg$N.$CN", FALSE, ch, 0, victim, TO_NOTVICT);
-@@ -435,14 +435,14 @@
+@@ -436,14 +436,14 @@
    }
  
    if (number(1, 101) > ch->skills[SKILL_RESCUE].learned) {
@@ -252,7 +252,7 @@ diff --git a/src/skills.c b/src/skills.c
    send_to_char_formatted("$CGBanzai!$Cw To the rescue...$CN\n\r", ch);
    act("$CGYou are rescued by $N, you are confused!", FALSE, victim, 0, ch, TO_CHAR);
    act("$Cg$n $CGheroically rescues $Cg$N.$CN", FALSE, ch, 0, victim, TO_NOTVICT);
-@@ -498,7 +498,7 @@
+@@ -499,7 +499,7 @@
      return;
    }
  
@@ -261,7 +261,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    if (victim->in_room != ch->in_room) {
      sprintf(dbuf, "do_kick found %s fighting mob that's gone",GET_NAME(ch));
-@@ -617,7 +617,7 @@
+@@ -618,7 +618,7 @@
      return;
    }
  
@@ -270,7 +270,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    if (!IS_PC(victim)) {
      if (GetMaxLevel(victim)>GetMaxLevel(ch) ||
-@@ -686,10 +686,10 @@
+@@ -687,10 +687,10 @@
      act("$n tries to berserk but fails.",TRUE,ch,0,0,TO_ROOM);
      send_to_char_formatted("$CYYou try to go berserk but fail.$CN\n\r", ch);
      charge_mana(ch, SKILL_BERSERK, FALSE);
@@ -283,7 +283,7 @@ diff --git a/src/skills.c b/src/skills.c
      SET_BIT(AFF_FLAGS(ch), AFF_BERSERK);
      send_to_char_formatted("$CwYou go $CRBERSERK!$CN\n\r", ch);
      act("$Cg$n $Cwgoes $CRBERSERK!$CN\n\r",TRUE,ch,0,0,TO_ROOM);
-@@ -803,7 +803,7 @@
+@@ -804,7 +804,7 @@
        TRUE,ch,0,0,TO_CHAR);
    act("$n stretches out $s arms and start swinging around like a madman!",TRUE,ch,0,0,TO_ROOM);
  
@@ -292,7 +292,7 @@ diff --git a/src/skills.c b/src/skills.c
  
  
  
-@@ -938,10 +938,10 @@
+@@ -939,10 +939,10 @@
      {
        if (ch->skills && ch->skills[SKILL_BACKSTAB].learned &&
  	  (!AWAKE(victim) || !NewSkillSave(ch,victim,SKILL_BACKSTAB,mods,0))) {
@@ -305,7 +305,7 @@ diff --git a/src/skills.c b/src/skills.c
  	hit(ch, victim, TYPE_UNDEFINED);
        }
      }
-@@ -1729,13 +1729,13 @@
+@@ -1730,13 +1730,13 @@
    //if (number(1, 101) > ch->skills[SKILL_DIVERT].learned) {
    if (SkillChance(ch,tmp_ch,10,0,SPLMOD_DEX | SPLMOD_INT | SPLMOD_WIS, SKILL_DIVERT))
      {
@@ -321,7 +321,7 @@ diff --git a/src/skills.c b/src/skills.c
      act("$CYYou try to divert the fight to $N but fail utterly.",FALSE,ch,0,vict,TO_CHAR);
      act("$CY$n tries to divert the fight over your way, but failed!.",TRUE,ch,0,vict,TO_VICT);
      act("$CY$n tries to divert the fight to $N but fails utterly.",TRUE,ch,0,vict,TO_ROOM);
-@@ -1799,7 +1799,7 @@
+@@ -1800,7 +1800,7 @@
      chance += 10;
  
    if (SkillChance(ch,vict,chance,10,SPLMOD_DEX | SPLMOD_STR | SPLMOD_CON, SKILL_GOUGE)) {
@@ -330,7 +330,7 @@ diff --git a/src/skills.c b/src/skills.c
      act("$CYYou tried to gouge $N's eyes out, but failed!", FALSE, ch, 0, vict, TO_CHAR);
      act("$CY$n tried to gouge your eyes out!",TRUE,ch,0,vict,TO_VICT);
      act("$CY$n tried to gouge $N eyes out!", TRUE, ch, 0, vict, TO_ROOM);
-@@ -3148,7 +3148,7 @@
+@@ -3149,7 +3149,7 @@
  
    if (SkillChance(ch,vict,30,IMM_ENERGY,SPLMOD_INT | SPLMOD_WIS | SPLMOD_CON, SKILL_AWE))
      {
@@ -339,7 +339,7 @@ diff --git a/src/skills.c b/src/skills.c
        act("$CbYou subdue $N, they no longer want to fight you!",TRUE,ch,0,vict,TO_CHAR);
        act("$Cr$n is $cbamazing, $Cwyou don't want to fight anymore.",FALSE,ch,0,vict,TO_VICT);
        act("$Cr$n subdues $N with $s mind!",TRUE,ch,0,vict,TO_NOTVICT);
-@@ -3157,7 +3157,7 @@
+@@ -3158,7 +3158,7 @@
  
      }
    else {
@@ -348,7 +348,7 @@ diff --git a/src/skills.c b/src/skills.c
      act("$CbYou try to subdue $N, but you fail!",FALSE, ch, 0, vict,TO_CHAR);
      act("$Cr$n tried to subdue you, but failed!",FALSE, ch, 0, vict, TO_VICT);
      act("$Cr$n tried to subdue $ with $s mind, but failed!",FALSE,ch,0,vict, TO_NOTVICT);
-@@ -3284,7 +3284,7 @@
+@@ -3285,7 +3285,7 @@
      return;
    }
  
@@ -357,7 +357,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    if (ch->skills[SKILL_THRUST].learned < dice (1,101)) {
      WAIT_STATE (ch,PULSE_VIOLENCE);
-@@ -3683,7 +3683,7 @@
+@@ -3684,7 +3684,7 @@
      return;
    }
  
@@ -366,7 +366,7 @@ diff --git a/src/skills.c b/src/skills.c
  
  #ifdef JANWORK
    percenthit = (30 + GET_DEX(ch) - GET_CON(target) + GetMaxLevel(ch) - GetMaxLevel(target))*ch->skills[SKILL_PINCH].learned;
-@@ -3756,7 +3756,7 @@
+@@ -3757,7 +3757,7 @@
      return;
    }
  
@@ -375,7 +375,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    percent=number(1,101)+35;	/* 101% is a complete failure */
    percent -= dex_app[GET_DEX(ch)].reaction*5;
-@@ -3769,7 +3769,7 @@
+@@ -3770,7 +3770,7 @@
    {
      act("You enter the state of fury, but waste additional stamina!",
          FALSE, ch, 0, victim, TO_CHAR);
@@ -384,7 +384,7 @@ diff --git a/src/skills.c b/src/skills.c
    }
    else
  	act("You enter the state of fury against $N!", FALSE, ch, 0, victim, TO_CHAR);
-@@ -3802,7 +3802,7 @@
+@@ -3803,7 +3803,7 @@
      send_to_char ("You don't have enough energy left to perform this manuever.\n\r", ch);
      return;
    }
@@ -393,7 +393,7 @@ diff --git a/src/skills.c b/src/skills.c
  
  #ifdef JANWORK
    percenthit = (30 + GET_DEX(ch) - GET_CON(target) + GetMaxLevel(ch) - GetMaxLevel(target))*ch->skills[SKILL_STUN].learned;
-@@ -3943,10 +3943,10 @@
+@@ -3944,10 +3944,10 @@
    }
  
    if (ch->skills[SKILL_HEROIC_RESCUE].learned<number(1,101)) {
@@ -406,7 +406,7 @@ diff --git a/src/skills.c b/src/skills.c
      act("$n leaps heroically to the front of the battle!",FALSE,ch,0,0,TO_ROOM);
      send_to_char("You heroically leap to the front of the battle!\n\r", ch);
  
-@@ -4009,9 +4009,9 @@
+@@ -4010,9 +4010,9 @@
  
    if (number(1,101)>ch->skills[SKILL_BLESSING].learned) {
      send_to_char ("You fail in the bestowal of your blessing\n\r",ch);
@@ -418,7 +418,7 @@ diff --git a/src/skills.c b/src/skills.c
      factor=0;
      if (ch==dude)
        factor++;
-@@ -4230,7 +4230,7 @@
+@@ -4231,7 +4231,7 @@
    percent += ((GetMaxLevel(victim)-GetMaxLevel(ch))*3);
  
    if (percent > ch->skills[SKILL_FEINT].learned) {
@@ -427,7 +427,7 @@ diff --git a/src/skills.c b/src/skills.c
      act("You try to make a feinting attack but fail miserably.",
          FALSE, ch, 0, victim, TO_CHAR);
      act("$n executes an odd fighting move.", FALSE, ch, 0, 0, TO_ROOM);
-@@ -4243,7 +4243,7 @@
+@@ -4244,7 +4244,7 @@
      }
      WAIT_STATE(ch, PULSE_VIOLENCE*3);
    } else {
@@ -436,7 +436,7 @@ diff --git a/src/skills.c b/src/skills.c
      act("$n makes a feinting attack.", FALSE, ch, 0, 0, TO_ROOM);
      act("You make a feinting attack and confuse $N.",
  	FALSE, ch, 0, victim, TO_CHAR);
-@@ -4312,7 +4312,7 @@
+@@ -4313,7 +4313,7 @@
      }
    */
    if (percent > ch->skills[SKILL_DISARM].learned) {
@@ -445,7 +445,7 @@ diff --git a/src/skills.c b/src/skills.c
      act("You try to disarm $N, but fail miserably.",
          FALSE, ch, 0, victim, TO_CHAR);
      act("$n does a nifty fighting move, but then falls on $s butt.",
-@@ -4324,7 +4324,7 @@
+@@ -4325,7 +4325,7 @@
      }
      WAIT_STATE(ch, PULSE_VIOLENCE*3);
    } else {
@@ -454,7 +454,7 @@ diff --git a/src/skills.c b/src/skills.c
      if (victim->equipment[WIELD]) {
        w = unequip_char(victim, WIELD);
        act("$n makes an impressive fighting move.", FALSE, ch, 0, 0, TO_ROOM);
-@@ -4661,14 +4661,14 @@
+@@ -4662,14 +4662,14 @@
        return;
      } else {
        WAIT_STATE(ch, PULSE_VIOLENCE*3);
@@ -472,7 +472,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    if (IS_SET(exitp->exit_info, EX_LOCKED) &&
        IS_SET(exitp->exit_info, EX_PICKPROOF)) {
-@@ -4714,11 +4714,11 @@
+@@ -4715,11 +4715,11 @@
  	    return;
  	  }
  	  WAIT_STATE(ch, PULSE_VIOLENCE*3);
@@ -486,7 +486,7 @@ diff --git a/src/skills.c b/src/skills.c
  	  return;
  	}
        }
-@@ -4787,14 +4787,14 @@
+@@ -4788,14 +4788,14 @@
        act(show_dam_check(ch,"$CrPOW!$CN What a $CyPUNCH!$CN",dam),TRUE,ch, 0, vict, TO_CHAR);
        act("$n hits $N with $s shield! $CrPOW!$CN",TRUE, ch, 0, vict, TO_NOTVICT);
        act("$n just $CyPUNCHED$CN you with $s shield! $CrPOW!$CN",TRUE,ch,0,vict, TO_VICT);
@@ -503,7 +503,7 @@ diff --git a/src/skills.c b/src/skills.c
        act(show_dam_check(ch,"$CgYou tried to punch $N with your shield but you failed!$CN",0),FALSE,ch, 0, vict, TO_CHAR);
        act("$Cg$n tried to punch $N with $s shield, but failed!$CN",FALSE,ch, 0, vict, TO_NOTVICT);
        act("$Cg$n just tried to punch YOU!$CN",FALSE, ch, 0, vict, TO_VICT);
-@@ -6343,7 +6343,7 @@
+@@ -6344,7 +6344,7 @@
    enemies=0;
  
    charge_mana(ch, SKILL_BRAINSTORM, TRUE);
@@ -512,7 +512,7 @@ diff --git a/src/skills.c b/src/skills.c
  
    EACH_CHARACTER(iter, vict)
      {
-@@ -6808,7 +6808,7 @@
+@@ -6809,7 +6809,7 @@
      return;
    }
  
@@ -542,7 +542,7 @@ diff --git a/src/skills.c b/src/skills.c
 diff --git a/src/spec_breath.c b/src/spec_breath.c
 --- a/src/spec_breath.c
 +++ b/src/spec_breath.c
-@@ -32,7 +32,7 @@
+@@ -34,7 +34,7 @@
          act("$n breathes...",TRUE,ch,0,0,TO_ROOM);
  
          (func)(GetMaxLevel(ch), ch, "", SPELL_TYPE_SPELL, 0, 0);

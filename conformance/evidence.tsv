@@ -874,6 +874,7 @@ ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_writ
 ends	live	suite	ends::a_full_board_shows_every_headline	ok	any
 ends	live	suite	ends::the_log_of_a_guild_shows_all_that_is_asked_for	ok	any
 ends	live	suite	ends::a_room_full_of_things_is_shown_whole	ok	any
+ends	live	suite	goes_round::a_river_into_its_own_room_stands_still	ok	any
 items	live	suite	items::a_copy_is_an_item_like_any_other	ok	any
 items	live	suite	items::nobody_else_writes_the_list_or_the_count	ok	any
 items	live	suite	items::what_comes_from_no_zone_is_there_once	ok	any

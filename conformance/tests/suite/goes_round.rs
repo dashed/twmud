@@ -1,4 +1,4 @@
-//! What goes through all that is in a room, in the whole game: a breath, an aura.
+//! What goes through all that is in a room, in the whole game: a breath, an aura, a river.
 
 use conformance::compile::Build;
 use conformance::session::{Game, hex};
@@ -114,5 +114,32 @@ fn an_aura_burns_nobody_next_door() {
         }
     }
     assert_eq!(fled, 3);
+    end(game);
+}
+
+/// A builder can let a river flow into its own room. The server never came to an end with what lay
+/// in the water.
+#[test]
+fn a_river_into_its_own_room_stands_still() {
+    let mut game = game(&["zorbane", "mirabel"]);
+    game.see(&format!("place zorbane {ROOM}"));
+    for line in [
+        "edit fs 7 none",
+        &format!("edit exit east {ROOM} 0 -1"),
+        "edit river east 1",
+        "load obj 3001",
+        "drop bottle",
+    ] {
+        does(&mut game, "zorbane", line);
+    }
+    let read = game.types(1, "look").text();
+    assert!(read.contains("bottle"), "{read:?}");
+    game.see(&format!("place mirabel {ROOM}"));
+    let read = game.see("run 10").clients[&2].text();
+    assert!(!read.contains("You drift"), "{read:?}");
+    assert!(
+        game.log()
+            .contains(&format!("ILLEGAL RIVER ({ROOM}): it flows into itself"))
+    );
     end(game);
 }
