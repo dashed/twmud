@@ -6,10 +6,11 @@
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use conformance::compile::Build;
-use conformance::programs::play::{Fire, Original, Owner, Request, from_hex};
+use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, from_hex};
 
-/// A monster and a room without programs of their own.
+/// A monster, a player and a room without programs of their own.
 const GUARD: i64 = 3009;
+const OTHER_GUARD: i64 = 3010;
 const ROOM: i64 = 3001;
 
 /// The server with the sanitizers. It takes long to load, so all share one.
@@ -138,4 +139,194 @@ fn a_value_is_taken_for_what_it_is() {
             "-9223372036854775808",
         ],
     )]);
+}
+
+/// Patch 0144.
+#[test]
+fn a_program_goes_on_when_somebody_has_left() {
+    let greets = r#">speech_prog(any, me=$t, who=$n) {
+ [
+  say hello
+  smile
+ ]
+ Log(GetName(who))
+ Log(GetName(me))
+}
+"#;
+    let with = |command, event| {
+        let mut history = guard(greets);
+        history.insert(3, Request::When(command, event));
+        history
+    };
+    let list = r#">speech_prog(any, me=$t, who=$n) {
+ ForEachMobInRoom("other", GetInRoom(who)) {
+  [
+   say hello $other
+  ]
+ }
+}
+"#;
+    let mut three = guard(list);
+    three.splice(
+        3..3,
+        [
+            Request::Mob(OTHER_GUARD, ROOM),
+            Request::When(1, Event::Move(2, 3005)),
+        ],
+    );
+    let nested = r#">speech_prog(hi, me=$t) {
+ [
+  say hi
+ ]
+ Log(twice(2))
+}
+>twice(n) {
+ return Str(n + n)
+}
+"#;
+    let mut answers = guard(nested);
+    answers.splice(
+        1..1,
+        [Request::Program(
+            Owner::Mob,
+            OTHER_GUARD,
+            ">speech_prog(hello, me=$t) {\n Log(\"heard\")\n}\n".into(),
+        )],
+    );
+    answers.splice(
+        4..4,
+        [
+            Request::Mob(OTHER_GUARD, ROOM),
+            Request::When(1, Event::Fire(Fire::Said("speech2", 1, "hello".into()))),
+        ],
+    );
+    let eats = r#">wear_prog(100, me=$o, who=$n) {
+ SendToChar("It crumbles.", who)
+ LoadObjOnChar(who, 3010)
+ Log(GetName(me))
+}
+"#;
+    let loaf = vec![
+        Request::Program(Owner::Object, 3010, eats.into()),
+        anna(),
+        Request::Item(3010, Place::Held(1)),
+        Request::Fire(Fire::Two("wear", 1, 1)),
+    ];
+    let both_greet = ">greet_prog(100, me=$t, who=$n) {\n [\n  say Die, $who!\n ]\n}\n";
+    let greeted = vec![
+        Request::Program(Owner::Mob, GUARD, both_greet.into()),
+        Request::Mob(GUARD, ROOM),
+        Request::Mob(GUARD, ROOM),
+        anna(),
+        Request::When(1, Event::Gone(3)),
+        Request::Fire(Fire::Who("greet2", 3)),
+    ];
+    let crumbles = r#">wear_prog(100, me=$o, who=$n) {
+ DoWith(who) {
+  [
+   say It crumbles!
+  ]
+ }
+ SetName(me, "dust")
+ Log(GetName(me))
+}
+"#;
+    let crumbling = vec![
+        Request::Program(Owner::Object, 3010, crumbles.into()),
+        anna(),
+        Request::Item(3010, Place::Held(1)),
+        Request::When(1, Event::Lost(1)),
+        Request::Fire(Fire::Two("wear", 1, 1)),
+    ];
+    let seen = vec![
+        Request::Old(
+            GUARD,
+            "act_prog",
+            "waves".into(),
+            // A check about nobody ends the program.
+            "say $n\nsay $o\nif ispc($n)\nsay $N\nendif\nsay $n\n".into(),
+        ),
+        Request::Mob(GUARD, ROOM),
+        anna(),
+        Request::Item(3010, Place::Held(2)),
+        Request::Fire(Fire::Act {
+            mob: 1,
+            actor: 2,
+            item: 1,
+            target: "c2".into(),
+            text: "anna waves".into(),
+        }),
+        // The guard smiles, and both leave before it thinks of what it has seen.
+        Request::Program(
+            Owner::Mob,
+            GUARD,
+            ">speech_prog(any, me=$t) {\n [\n  smile\n ]\n}\n".into(),
+        ),
+        Request::When(1, Event::Lost(1)),
+        Request::When(1, Event::Gone(2)),
+        says(2, "bye"),
+        Request::Fire(Fire::Who("acts", 1)),
+    ];
+    let purges = vec![
+        Request::Old(
+            GUARD,
+            "speech_prog",
+            "hi".into(),
+            "say $n\nif ispc($n)\nsay $N\nendif\nsay $n\n".into(),
+        ),
+        Request::Mob(GUARD, ROOM),
+        anna(),
+        Request::When(1, Event::Gone(2)),
+        Request::Fire(Fire::Said("speech", 2, "hi".into())),
+    ];
+    check(&[
+        (
+            "the other one is gone",
+            with(1, Event::Gone(2)),
+            &["> say hello", "> smile", "", "morgue keeper"],
+        ),
+        (
+            "the monster itself is gone",
+            with(1, Event::Gone(1)),
+            &[
+                "> say hello",
+                "No mob_parent found in literal (speech_prog)",
+                "anna",
+                "",
+            ],
+        ),
+        (
+            "another one has come in its place",
+            with(1, Event::Again(1)),
+            &[
+                "> say hello",
+                "No mob_parent found in literal (speech_prog)",
+                "anna",
+                "",
+            ],
+        ),
+        (
+            "the next one of a list is elsewhere",
+            three,
+            &["> say hello trandor", "> say hello morgue"],
+        ),
+        (
+            "a program within a program",
+            answers,
+            &["> say hi", "heard", "4"],
+        ),
+        ("an item", loaf, &["bread loaf"]),
+        ("whom the first one kills", greeted, &["> say Die, anna!"]),
+        (
+            "an item that crumbles",
+            crumbling,
+            &["> say It crumbles!", ""],
+        ),
+        (
+            "what a monster has seen",
+            seen,
+            &["> smile", "> say ", "> say "],
+        ),
+        ("the older language", purges, &["> say anna"]),
+    ]);
 }

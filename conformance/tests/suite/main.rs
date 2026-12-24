@@ -29,6 +29,7 @@ mod find;
 mod game;
 mod gmcp;
 mod gold;
+mod gone;
 mod inventory;
 mod life;
 mod login;

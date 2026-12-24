@@ -12,7 +12,7 @@ from there. The spell ends it next, and that takes it out of the room.
 diff --git a/src/db.relate.c b/src/db.relate.c
 --- a/src/db.relate.c
 +++ b/src/db.relate.c
-@@ -655,12 +655,12 @@
+@@ -667,12 +667,12 @@
  
      if (!object) {
  	log_msg("No object to be take from char.");

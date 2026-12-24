@@ -685,7 +685,7 @@ diff --git a/src/handler.c b/src/handler.c
 index 5d1fa96..509ea8f 100755
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -1062,6 +1062,22 @@ void AddAffects( struct char_data *ch, struct obj_data *o)
+@@ -1183,6 +1183,22 @@ void AddAffects( struct char_data *ch, struct obj_data *o)
      }
  }
  
@@ -708,7 +708,7 @@ index 5d1fa96..509ea8f 100755
  int affect_event(struct affected_type* aff, int now)
  {
    if(aff->mana_cost)
-@@ -1101,11 +1117,7 @@ int affect_event(struct affected_type* aff, int now)
+@@ -1222,11 +1238,7 @@ int affect_event(struct affected_type* aff, int now)
      {
        if (!aff->next || (aff->next->type != aff->type))
        {
@@ -739,7 +739,7 @@ diff --git a/src/magic.c b/src/magic.c
 index 6f5b3d0..ecdb291 100755
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -5862,13 +5862,7 @@ void spell_dispel_magic(ubyte level, struct char_data *ch, int type,
+@@ -5860,13 +5860,7 @@ void spell_dispel_magic(ubyte level, struct char_data *ch, int type,
             !af->expire_proc_pointer) { 
  	    act("Some of the magic around $n's body fades.",
  		TRUE,victim,0,0,TO_ROOM);

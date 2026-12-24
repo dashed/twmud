@@ -1,0 +1,2188 @@
+Keep whoever leaves the game until the pulse is over
+
+A program says and does things, and whoever sees it may answer. So anybody can
+leave the game while a program runs: a monster purges itself with mppurge, as
+some shipped ones do, a guard kills the player that it greets, a potion is
+drunk up. The programs in both languages kept pointers to them, and so did the
+code that had started the program. The next line then used memory that was
+freed, and with some luck the server crashed. Monster 4007 purges itself in its
+own rand_prog, and more than one shipped program has lines behind mppurge.
+
+What a program knows is kept in a Held now (varfunc.h): the values of its
+variables, the ones it is about, and what a monster has seen and not acted on
+yet. When a character or an item leaves the game, whoever holds it holds
+nobody from then on. A player who goes back to the menu is one of them,
+although their memory stays.
+
+The server itself has many plain pointers. For them, whoever leaves stays in
+memory, marked as `gone', until the pulse is over (has_left and free_the_gone
+in handler.c). From then on two rules hold.
+
+Who is gone is in nothing. The few functions that put somebody into a room, a
+fight, a group, an effect or a list of those who are hated, or an item into a
+room, an inventory, another item or on a body, do nothing for them. No blow or
+damage comes from them or reaches them, they do no command, and they die no
+second time. extract_char and extract_obj do nothing for them either: before,
+somebody was counted down and freed twice.
+
+Who writes on somebody or something that is gone writes on nothing, and is told
+so at once, as with patch 0121, and not when the memory goes back. A player who
+goes to the menu keeps theirs, and what is written there goes on. What else came
+with the memory is done at once, too: events end, and an item is not counted
+any more. The rest of it nobody sees.
+
+An item for somebody who is gone goes with them (nobody_gets). It was lost
+before, too: whoever comes back from the menu is read from their save again.
+The auction and the post do not come here for a player at the menu, for they
+put the item into that save.
+
+All these ask is_gone, which says in the log what would have become of them,
+once for each who has left. Their memory is still good, so the sanitizers see
+nothing wrong where an old pointer is used in the same pulse. To read it does
+no harm, and whoever would change something with it is in the log.
+
+Nobody reads the room of who is gone, for they are in none. OUTSIDE, UNDERWATER
+and EXIT answer no, there is no way to or from there, and what is said there is
+heard by nobody. Whoever is gone is in the zone of nobody (same_zone).
+
+So a loop needs no look of its own at who is gone, but where it would say or
+draw something about them: greetings, speech and commands, where nobody else's
+program begins for them, traps, what an aura does to a room, and a room where
+all is dropped. A monster that is gone looks for nothing more to do.
+
+So these ways to crash the server ended, too. Somebody who is hit by an arrow
+flees, and a program takes them out: the archer was then looked for from their
+room. Whoever shot was taken out by a program of the dead: what happened was
+then told to their room. And two that need no program: "explode" asked for the
+level of everybody whom it had just killed, and "turn" told an undead monster
+that it was struck when that had destroyed it.
+
+The pulse is over at the end of each round of the main loop, when all are done
+who wrote something, move, fight or have a timer. A shutdown and a reboot let
+the round come to its end, and so does a signal: the loop looks for them only
+at its top. Nothing leaves the round in the middle but a failed select(), before
+anybody has done anything. So those who wait are at most everybody who is in the
+game.
+
+Nobody who is in the game is gone. All come into it by has_come, the only one
+that adds to the list of characters, as has_left is the only one that takes out
+of it: a monster, a player from the menu, and one whom a god loads. A player who
+is in another shape, or whose link is lost, has never left. A resurrection
+changes the save of a player at the menu, in a copy of its own.
+
+The mark takes the place of still_here (patches 0107 and 0142) and is_in_game
+(0135), which looked for somebody in that whole list.
+
+A shot that a monster survives is remembered for its revenge (patch 0122), and
+the function that does that leaves out who is gone, too. No way leads there
+today: the archer is not found from the room of nobody.
+
+Programs that go through a list (ForEachMobInRoom and its like), and the
+triggers that do, take the list as it was when they began, and everybody has
+a turn who is still there when it comes. Before, whoever was next could be in
+another room by then, and the rest of the list was that of the other room, or
+they were gone. This also ends the walk of patch 0095 in ForEachMobInZone.
+
+DoAt puts whoever runs the program back where they were only if they are still
+where it had put them. A monster that was sent on from there came back.
+
+Only the last thing that a monster has seen was ever acted on, so only that is
+kept now, and not a list.
+
+diff --git a/src/Opinion.c b/src/Opinion.c
+index 9c4323d..20ec3a4 100755
+--- a/src/Opinion.c
++++ b/src/Opinion.c
+@@ -21,6 +21,7 @@
+ #include "multiclass.h"
+ #include "comm.h"
+ #include "utility.h"
++#include "handler.h"
+ 
+ void FreeHates( struct char_data *ch)
+ {
+@@ -106,7 +107,7 @@ int AddHated( struct char_data *ch, struct char_data *pud)
+   char buf[MAX_STRING_LENGTH];
+   struct char_list *newpud = NULL;
+ 
+-  if (ch == pud)
++  if (ch == pud || (pud && is_gone(pud, "be hated")))
+     return(FALSE);
+ 
+   if(Hates(ch, pud))
+@@ -367,7 +368,7 @@ int AddFeared( struct char_data *ch, struct char_data *pud)
+ 
+   struct char_list *newpud;
+ 
+-  if (pud) {
++  if (pud && !is_gone(pud, "be feared")) {
+         CREATE(newpud, struct char_list, 1);
+         newpud->op_ch = pud;
+ 	if(strlen(GET_IDENT(pud)) > sizeof(newpud->name))
+diff --git a/src/Trap.c b/src/Trap.c
+index 4a52104..6a3cc5b 100755
+--- a/src/Trap.c
++++ b/src/Trap.c
+@@ -140,6 +140,9 @@ void TrapDamage(struct char_data *v, int damtype, int amnt, struct obj_data *t)
+ {
+   char buf[132];
+ 
++  if (v->gone)
++    return;
++
+   amnt = SkipImmortals(v, amnt);
+   if (amnt == -1) {
+     return;
+diff --git a/src/act.move.c b/src/act.move.c
+index a155189..67c4f94 100755
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -414,28 +414,18 @@ int RawMove(struct char_data *ch, int dir)
+ 
+ 
+ 
+-/* Whether a program has left `ch` in the game, and in a room. */
+-static int still_here(struct char_data *ch)
+-{
+-  int i;
+-
+-  for (i = character_list.first; i < character_list.last; i++)
+-    if (character_list.elements[i] == ch)
+-      return ch->in_room != NOWHERE;
+-  return FALSE;
+-}
+ 
+ /* The programs for somebody who has come into a room: their own, and those of whoever greets them.
+    Any of them can end `ch`. */
+ static void Arrive(struct char_data *ch)
+ {
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_entry_trigger(ch);
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_entry_trigger2(ch);
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_greet_trigger(ch);
+-  if (still_here(ch))
++  if (!ch->gone)
+     mprog_greet_trigger2(ch);
+ }
+ 
+@@ -486,7 +476,7 @@ static void MoveFollowers(struct char_data *ch, int dir, struct leaders *led)
+ 		all[count++] = k->follower;
+ 	    /* A room that kills, or a trap, can also end the leader, those who have come, and those
+ 	       whose turn is still to come. */
+-	    for(next = 0; next < count && still_here(ch); next++) {
++	    for(next = 0; next < count && !ch->gone; next++) {
+ 		for(k = ch->followers; k && k->follower != all[next]; k = k->next)
+ 		    ;
+ 		if(!k)
+@@ -510,7 +500,7 @@ static void MoveFollowers(struct char_data *ch, int dir, struct leaders *led)
+ 	    }
+ 	    /* One of each kind is told of, so it has to be one who is still here. */
+ 	    for(next = 0; next < came; next++) {
+-		if (still_here(all[next]) &&
++		if (!all[next]->gone &&
+ 		    !AddToCharHeap(heap_ptr, &heap_top, heap_tot, all[next]))
+ 		{
+ 		    DisplayOneMove(all[next], dir, was_in);
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+index c1e0dd2..d66f099 100755
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -25,6 +25,7 @@
+ #include "statistic.h"
+ #include "channels.h"
+ #include "proto.h"
++#include "varfunc.h"
+ #include "bet.h"
+ #include "mobprog2.h"
+ 
+@@ -218,10 +219,8 @@ void do_get(struct char_data *ch, char *argument, int cmd)
+ 	sub_object = 0;
+ 	found = FALSE;
+ 	fail = FALSE;
+-	for(obj_object = real_roomp(ch->in_room)->contents;
+-	    obj_object;
+-	    obj_object = next_obj) {
+-	    next_obj = obj_object->next_content;
++	Things floor(real_roomp(ch->in_room)->contents);
++	while(!ch->gone && (obj_object = floor.Next())) {
+ 	    if (CAN_SEE_OBJ(ch,obj_object)) {
+ 		found = TRUE;
+ 		fail = try_to_get(ch, obj_object, NULL);
+@@ -248,7 +247,7 @@ void do_get(struct char_data *ch, char *argument, int cmd)
+ 	    num = 1;
+ 	}
+ 
+-	while (num != 0) {
++	while (num != 0 && !ch->gone) {
+ 	    obj_object = get_obj_in_list_vis(ch, arg1,
+ 					     real_roomp(ch->in_room)->contents);
+ 	    if (obj_object){
+@@ -279,10 +278,8 @@ void do_get(struct char_data *ch, char *argument, int cmd)
+ 	sub_object = (struct obj_data *) get_obj_vis_accessible(ch, arg2);
+ 	if (sub_object) {
+ 	    if (GET_ITEM_TYPE(sub_object)==ITEM_CONTAINER){
+-		for(obj_object = sub_object->contains;
+-		    obj_object;
+-		    obj_object = next_obj) {
+-		    next_obj = obj_object->next_content;
++		Things inside(sub_object->contains);
++		while(!ch->gone && (obj_object = inside.Next())) {
+ 		    /* check for trap (jdb - 11/9) */
+ 		    if(CAN_SEE_OBJ(ch, obj_object)){
+ 			found = TRUE;
+@@ -344,7 +341,7 @@ void do_get(struct char_data *ch, char *argument, int cmd)
+ 	    num = 1;
+ 	  }
+ 
+-	  while (num != 0) {
++	  while (num != 0 && !ch->gone) {
+ 
+ 	    obj_object = get_obj_in_list_vis(ch, arg1,
+ 					     sub_object->contains);
+@@ -512,10 +509,8 @@ void do_drop(struct char_data *ch, char *argument, int cmd)
+ 
+   if (*arg) {
+     if (!str_cmp(arg,"all")) {
+-      for(tmp_object = ch->carrying;
+-	  tmp_object;
+-	  tmp_object = next_obj) {
+-	next_obj = tmp_object->next_content;
++      Things carried(ch->carrying);
++      while(!ch->gone && (tmp_object = carried.Next())) {
+ 	if ((! IS_SET(tmp_object->obj_flags.extra_flags, ITEM_NODROP)) ||
+             IS_IMMORTAL(ch))
+ 	{
+@@ -809,6 +804,7 @@ int clearpath(struct char_data *ch, room_num room, int direc)
+    int opdir[] = {2, 3, 0, 1, 5, 4};
+    struct room_direction_data	*exitdata;
+ 
++   if (!real_roomp(room)) return 0;	/* nobody goes from nowhere */
+    exitdata = (real_roomp(room)->dir_option[direc]);
+ 
+    if ((exitdata) &&
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+index 8940f53..347233a 100755
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -26,6 +26,7 @@
+ #include "periodic.h"
+ #include "util_str.h"
+ #include "proto.h"
++#include "varfunc.h"
+ #include "mobprog2.h"
+ 
+ /* forward declarations */
+@@ -998,9 +999,9 @@ void do_wear(struct char_data *ch, char *argument, int cmd)
+ 	send_to_char("Wear what?\n\r", ch);
+     else if (!strcmp(arg1,"all"))
+     {
+-	for (obj_object = ch->carrying; obj_object; obj_object = next_obj)
++	Things carried(ch->carrying);
++	while (!ch->gone && (obj_object = carried.Next()))
+ 	{
+-	    next_obj = obj_object->next_content;
+ 	    keyword = -2;
+ 	    if (CAN_SEE_OBJ(ch, obj_object))
+ 	    {
+diff --git a/src/act.other.c b/src/act.other.c
+index 78be02b..46bf798 100755
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1115,7 +1115,7 @@ void do_recite(struct char_data *ch, char *argument, int cmd)
+ 		    (*spell->spell_pointer)(item_level(scroll),
+ 					    ch, "", SPELL_TYPE_SCROLL, victim, obj);
+ 		    /* The others were for the same one. */
+-		    if (victim && !is_in_game(victim))
++		    if (victim && victim->gone)
+ 			break;
+ 		}
+ 	    }
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+index 38e52cc..8f0d49e 100755
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4266,7 +4266,7 @@ void do_make(struct char_data *ch, char *argument, int cmd)
+ 	    return;
+ 	}
+ 
+-	array_insert(&character_list, victim);
++	has_come(victim);
+ 
+ 	char_to_room(victim, ch->in_room);
+ 
+diff --git a/src/comm.c b/src/comm.c
+index 3920bf7..f909380 100755
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -1044,7 +1044,7 @@ void send_to_room(const char *messg, int room)
+ {
+ 	struct char_data *i;
+ 	
+-	if (messg)
++	if (messg && real_roomp(room))
+ 	  for (i = real_roomp(room)->people; i; i = i->next_in_room)
+ 	    if (i->desc && !IS_WRITING(i))
+ 	      write_to_q(messg, &i->desc->output);
+@@ -1055,7 +1055,7 @@ void send_to_room_except(const char *messg, int room, struct char_data *ch)
+ {
+   struct char_data *i;
+   
+-  if (messg)
++  if (messg && real_roomp(room))
+     for (i = real_roomp(room)->people; i; i = i->next_in_room)
+       if (i != ch && i->desc && !IS_WRITING(i))
+ 	write_to_q(messg, &i->desc->output);
+@@ -1066,7 +1066,7 @@ void send_to_room_except_two
+ {
+   struct char_data *i;
+   
+-  if (messg)
++  if (messg && real_roomp(room))
+     for (i = real_roomp(room)->people; i; i = i->next_in_room)
+       if (i != ch1 && i != ch2 && i->desc && !IS_WRITING(i))
+ 	write_to_q(messg, &i->desc->output);
+@@ -1761,7 +1761,7 @@ void send_to_char_formatted(const char *messg, struct char_data *ch) {
+ void send_to_room_formatted(const char *messg, int room) {
+   struct char_data *player;
+   
+-  if (messg)
++  if (messg && real_roomp(room))
+     for (player = real_roomp(room)->people; player; player = player->next_in_room)
+       if (player->desc && !IS_WRITING(player))
+ 	send_to_char_formatted(messg, player);
+@@ -1770,7 +1770,7 @@ void send_to_room_formatted(const char *messg, int room) {
+ void send_to_room_except_formatted(const char *messg, int room, struct char_data *ch) {
+   struct char_data *player;
+   
+-  if (messg)
++  if (messg && real_roomp(room))
+     for (player = real_roomp(room)->people; player; player = player->next_in_room)
+       if (player != ch && player->desc && !IS_WRITING(player))
+ 	send_to_char_formatted(messg, player);
+@@ -1780,7 +1780,7 @@ void send_to_room_except_two_formatted(const char *messg, int room,
+ 				       struct char_data *ch1, struct char_data *ch2) {
+   struct char_data *player;
+   
+-  if (messg)
++  if (messg && real_roomp(room))
+     for (player = real_roomp(room)->people; player; player = player->next_in_room)
+       if (player != ch1 && player != ch2 && player->desc && !IS_WRITING(player))
+ 	send_to_char_formatted(messg, player);
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+index b3e0416..b543568 100755
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -124,7 +124,7 @@ struct char_data* make_mobile(int nr, int type)
+ 						 buf);
+ 	}
+ 
+-	array_insert(&character_list, mob);
++	has_come(mob);
+ 
+ 	mob_index[rl].number++;
+ 
+diff --git a/src/db.object.c b/src/db.object.c
+index c080544..6f06dab 100755
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -524,8 +524,6 @@ void free_obj(struct obj_data *obj)
+ {
+     struct extra_descr_data *ptr, *next_one;
+ 
+-    obj_count--;
+-    
+     ss_free(obj->name);
+     ss_free(obj->description);
+     ss_free(obj->short_description);
+@@ -779,6 +777,9 @@ void extract_obj(struct obj_data *obj)
+     } else if(obj->in_obj)
+ 	obj_from_obj(obj);	/* and its weight comes off all around it */
+   
++    if (is_gone(obj, "leave it again"))
++	return;
++
+     array_delete(&object_list, obj);
+ 
+     if(obj->corpse_timer)
+@@ -795,7 +796,7 @@ void extract_obj(struct obj_data *obj)
+     for( ; obj->contains; extract_obj(obj->contains)); 
+     /* leaves nothing ! */
+   
+-    free_obj(obj);
++    has_left(obj);
+ }
+ 
+ struct obj_data *create_money( int amount )
+diff --git a/src/db.player.c b/src/db.player.c
+index 51bc2b4..fb420d4 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -315,7 +315,6 @@ void clear_char(struct char_data *ch)
+     ch->specials.default_pos = POSITION_STANDING;
+     GET_AC(ch) = 200;		/* Basic Armor */
+     ch->mpact = NULL;
+-    ch->mpactnum = 0;
+     ch->player.vars = NULL;
+     //SET_BIT(ch->channels, COM_SWEAR); // block swear channel as default
+ }
+diff --git a/src/db.relate.c b/src/db.relate.c
+index d6f84ae..2c43e7d 100755
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -25,6 +25,9 @@ void obj_to_obj(struct obj_data *obj, struct obj_data *obj_to)
+ {
+     struct obj_data *tmp_obj;
+   
++    if (nobody_gets(obj, is_gone(obj_to, "hold something")))
++	return;
++
+     obj->next_content = obj_to->contains;
+     obj_to->contains = obj;
+     obj->in_obj = obj_to;
+@@ -91,6 +94,9 @@ void obj_to_room(struct obj_data *object, room_num room)
+ {
+     struct room_data* roomp;
+   
++    if (is_gone(object, "be somewhere"))
++	return;
++
+     if (room == NOWHERE)
+ 	room = 4;
+ 
+@@ -547,6 +553,9 @@ void char_to_room(struct char_data *ch, room_num room)
+   struct room_data *rp;
+   char		buf[256];
+     
++  if (is_gone(ch, "be somewhere"))
++    return;
++
+   rp = real_roomp(room);
+   if (!rp) {
+     room = 0;
+@@ -632,6 +641,9 @@ stat_log(buf,0);
+ /* give an object to a char   */
+ void obj_to_char(struct obj_data *object, struct char_data *ch)
+ {
++    if (nobody_gets(object, is_gone(ch, "get something")))
++	return;
++
+     assert(!object->in_obj && !object->carried_by && !object->equipped_by &&
+ 	   object->in_room == NOWHERE);
+   
+diff --git a/src/fight.c b/src/fight.c
+index 2f4489a..96b9df5 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -285,7 +285,7 @@ void set_fighting(struct char_data *ch, struct char_data *vict)
+ {
+   struct char_data *mast;
+ 
+-    if(!ch || !vict)
++    if(!ch || !vict || is_gone(ch, "fight") || is_gone(vict, "fight"))
+ 	return;
+ 
+     if (affected_by_spell(ch, SKILL_CHAMELEON)) {
+@@ -634,6 +634,9 @@ void make_fun_body_pieces(struct char_data *ch, struct char_data *killer)
+ static void start_charging(struct char_data *ch, struct char_data *victim,
+ 			   int dir)
+ {
++  if (is_gone(ch, "charge") || is_gone(victim, "be charged"))
++    return;
++
+   if (!ch->specials.charging) {
+     ch->next_charging = charging_list;
+     charging_list = ch;
+@@ -1199,6 +1202,9 @@ void die(struct char_data *ch)
+     int pop_poly=1;
+     int dresult;
+ 
++    if (is_gone(ch, "die"))
++	return;
++
+     RemNonRent(ch);
+ 
+     pop_poly = !((ch->in_room >= 33300) && (ch->in_room <= 33399) && IS_SET(RM_FLAGS(ch->in_room), ARENA));
+@@ -1216,6 +1222,8 @@ void die(struct char_data *ch)
+     }
+ 
+     dresult = zprog_death_trigger(ch);
++    if (ch->gone)
++	return;
+     if ((IS_SET(RM_FLAGS(ch->in_room), ARENA) && IS_PC(rch)) ||
+ 	(rch->player.pkillinfo.status && IS_PC(rch) && PKILLABLE==2) ||
+ 	(dresult == 1))
+@@ -1771,6 +1779,9 @@ int DamCheckDeny(struct char_data *ch, struct char_data *victim, int type)
+   struct room_data *rp;
+   char buf[MAX_INPUT_LENGTH];
+ 
++  if (is_gone(ch, "fight") || is_gone(victim, "fight"))
++    return(TRUE);
++
+   if(GET_POS(victim) <= POSITION_DEAD)
+   {
+     sprintf(buf, "DamCheckDeny called for dead victim: %s",
+@@ -2511,6 +2522,13 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+     mprog_kill_trigger2(ch, victim);
+     mprog_death_trigger(victim, ch);
+     mprog_death_trigger2(victim, ch);
++    /* what if a program took one of them out of the game */
++    if (victim->gone)
++      return(TRUE);
++    if (ch->gone) {
++      ch = victim;
++      loot = ispkill = FALSE;
++    }
+     act("$n is dead! $CGR.I.P.$CN", TRUE, victim, 0, 0, TO_ROOM);
+ 
+ 
+@@ -2578,7 +2596,7 @@ int DamageEpilog(struct char_data *ch, struct char_data *victim, int at_type)
+       send_to_char_formatted(buf, ch);
+     }
+ 
+-    if (loot && !ispkill)
++    if (loot && !ispkill && !ch->gone)
+       {
+ 	sprintf(buf, " all%s %s",
+ 		(IS_SET(ch->specials.flags, PLR_AUTOLOOT) ?
+@@ -2731,6 +2749,9 @@ int HitCheckDeny(struct char_data *ch, struct char_data *victim, int type)
+   struct room_data *rp;
+   char buf[256];
+ 
++  if (is_gone(ch, "fight") || is_gone(victim, "fight"))
++    return(TRUE);
++
+   rp = real_roomp(ch->in_room);
+   if (rp && rp->room_flags&PEACEFUL) {
+     sprintf(buf, "hit() called in PEACEFUL room [%ld]", ch->in_room);
+@@ -3976,7 +3997,7 @@ void WeaponSpell(struct char_data *c, struct char_data *v,
+ 	    for(j=0; j<MAX_OBJ_AFFECT && w ; j++) {
+ 	       /* An item can have several spells, and one of them can be the
+ 		* end of the victim. */
+-               if(!is_in_game(v)) break;
++               if(v->gone) break;
+ 
+ 	       if(w->affected[j].location == APPLY_WEAPON_SPELL) {
+ 		    struct spell_info* spell;
+diff --git a/src/handler.c b/src/handler.c
+index 5d1fa96..cab11f8 100755
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -28,6 +28,9 @@
+ #include "track.h"
+ #include "interpreter.h"
+ #include "newsaves.h"
++#include "proto.h"
++#include "spell_events.h"
++#include "varfunc.h"
+ 
+ int affect_event(struct affected_type* aff, int now);
+ 
+@@ -629,6 +632,9 @@ void affect_to_char( struct char_data *ch, struct affected_type *af )
+   char buf[80];
+   struct affected_type *affected_alloc;
+   
++  if (is_gone(ch, "get an effect"))
++    return;
++
+   affect_modify(ch, af->location, af->modifier,	af->bitvector, TRUE);
+   CREATE(affected_alloc, struct affected_type, 1);
+   
+@@ -800,6 +806,9 @@ int apply_ac(struct char_data *ch, int eq_pos)
+ 
+ void equip_char(struct char_data *ch, struct obj_data *obj, int pos)
+ {
++  if (nobody_gets(obj, is_gone(ch, "wear something")))
++    return;
++
+   assert(pos>=0 && pos<MAX_WEAR);
+   assert(!(ch->equipment[pos]));
+   
+@@ -865,6 +874,115 @@ void update_char_objects( struct char_data *ch )
+ 
+ 
+ 
++static struct gone_data {
++    struct char_data *ch;
++    struct obj_data *obj;
++    struct gone_data *next;
++} *the_gone = 0;
++
++static void keep_gone(struct char_data *ch, struct obj_data *obj)
++{
++    struct gone_data *one;
++
++    CREATE(one, struct gone_data, 1);
++    one->ch = ch;
++    one->obj = obj;
++    one->next = the_gone;
++    the_gone = one;
++}
++
++static bool says_gone(bool gone, bool *told, const char *name, const char *would)
++{
++    if (gone && !*told) {
++	*told = TRUE;
++	dlog("%s has left the game, and would %s", name ? name : "Somebody", would);
++    }
++    return gone;
++}
++
++bool is_gone(struct char_data *ch, const char *would)
++{
++    return says_gone(ch->gone, &ch->gone_told, GET_NAME(ch), would);
++}
++
++bool is_gone(struct obj_data *obj, const char *would)
++{
++    return says_gone(obj->gone, &obj->gone_told, OBJ_NAME(obj), would);
++}
++
++/* Whether obj cannot be put into something, which may be gone. What somebody
++   gone would get goes as well, or it would be nowhere for ever. */
++bool nobody_gets(struct obj_data *obj, bool gone)
++{
++    if (is_gone(obj, "be somewhere"))
++	return TRUE;
++    if (gone)
++	extract_obj(obj);
++    return gone;
++}
++
++/* A character is out of every list, and the end of the pulse gives back its
++   memory. */
++static void release_char(struct char_data *ch)
++{
++    forget_char(ch);
++    spevent_remove_all_char(ch);
++    stop_writing_in(ch, sizeof(*ch));
++    keep_gone(ch, 0);
++}
++
++/* The same for an item. From here on no program holds it. */
++void has_left(struct obj_data *obj)
++{
++    struct extra_descr_data *ed;
++
++    obj->gone = TRUE;
++    obj_count--;
++    Held::LetGo(obj);
++
++    /* what free_obj does about events */
++    event_cancel(obj->sound_timer, 1);
++    event_cancel(obj->corpse_timer, 1);
++    obj->sound_timer = obj->corpse_timer = 0;
++
++    /* and about who writes on it */
++    stop_writing_in(obj, sizeof(*obj));
++    for (ed = obj->ex_description; ed; ed = ed->next)
++	stop_writing_in(ed, sizeof(*ed));
++    keep_gone(0, obj);
++}
++
++/* Whoever is in the list of characters is not gone: this and has_left are all
++   that change it. A player who was at the menu has come again. */
++void has_come(struct char_data *ch)
++{
++    ch->gone = ch->gone_told = FALSE;
++    array_insert(&character_list, ch);
++}
++
++/* From here on no program holds ch: also not a player who is at the menu. */
++void has_left(struct char_data *ch)
++{
++    array_delete(&character_list, ch);
++    ch->gone = TRUE;
++    Held::LetGo(ch);
++}
++
++/* Nobody can have a pointer to them now: the pulse is over. */
++void free_the_gone(void)
++{
++    struct gone_data *one;
++
++    while ((one = the_gone)) {
++	the_gone = one->next;
++	if (one->ch)
++	    free_char(one->ch);
++	else
++	    free_obj(one->obj);
++	FREE(one);
++    }
++}
++
+ /* Extract a ch completely from the world, and leave his stuff behind */
+ void extract_char(struct char_data *ch)
+ {
+@@ -874,6 +992,9 @@ void extract_char(struct char_data *ch)
+     struct descriptor_data *t_desc;
+     int was_in, j;
+   
++    if (is_gone(ch, "leave it again"))
++	return;
++
+     if (ch->followers || ch->master)
+ 	die_follower(ch);
+ 
+@@ -1009,7 +1130,7 @@ void extract_char(struct char_data *ch)
+     END_AITER(iter);
+ 	   
+     /* pull the char from the list */
+-    array_delete(&character_list, ch);
++    has_left(ch);
+     
+     GET_AC(ch) = 200;
+   
+@@ -1022,11 +1143,11 @@ void extract_char(struct char_data *ch)
+ 	if (ch->nr > -1)	/* if mobile */
+ 	    mob_index[ch->nr].number--;
+ 	mob_count--;
+-	free_char(ch);
++	release_char(ch);
+     }
+     else if(!t_desc)
+     {
+-	free_char(ch);
++	release_char(ch);
+     }
+   
+     if (t_desc)
+diff --git a/src/handler.h b/src/handler.h
+index 8ea0104..0bf9028 100755
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -30,6 +30,22 @@ void update_char_objects(struct char_data* ch);
+ 
+ void extract_char(struct char_data *ch);
+ 
++/* Who and what leaves the game stays in memory until the pulse is over, for
++   whoever still has a pointer to them: `gone' is set then. */
++void has_come(struct char_data *ch);
++void has_left(struct char_data *ch);
++void has_left(struct obj_data *obj);
++void free_the_gone(void);
++
++/* Whoever is gone gets into nothing any more. What puts somebody or something
++   into a room, hands, a container, a fight, a group, an effect or a memory of
++   enemies asks this first, and refuses them. Whoever wanted that has an old
++   pointer, and the log says once for each what they `would' do. But they are
++   in no room: real_roomp() of where they are is null. */
++bool is_gone(struct char_data *ch, const char *would);
++bool is_gone(struct obj_data *obj, const char *would);
++bool nobody_gets(struct obj_data *obj, bool gone);
++
+ int GiveMinStrToWield(struct obj_data* obj, struct char_data*ch);
+ int apply_ac(struct char_data *ch, int eq_pos);
+ 
+diff --git a/src/interpreter.c b/src/interpreter.c
+index 4f68ae9..f485604 100755
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -213,6 +213,9 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
+   int real_level;
+   struct char_data *rchar;
+ 
++  if (is_gone(ch, "do something"))
++    return;
++
+   ring_log("%s: %s\n", GET_NAME(ch), loggable_line(ch, argument, expand));
+ 
+   if (MOUNTED(ch)) {
+@@ -296,9 +299,9 @@ void command_interpreter(struct char_data *ch, char *argument, int expand)
+ 	}
+     }
+ 
+-  if(rprog_command_trigger(command, arg, ch)) return;
+-  if(mprog_command_trigger(command, arg, ch)) return;
+-  if(oprog_command_trigger(command, arg, ch)) return;
++  if(rprog_command_trigger(command, arg, ch) || ch->gone) return;
++  if(mprog_command_trigger(command, arg, ch) || ch->gone) return;
++  if(oprog_command_trigger(command, arg, ch) || ch->gone) return;
+ 
+   cmd = lookup_command(command, 0);
+ 
+@@ -2045,7 +2048,7 @@ void enter_game(struct descriptor_data* d, int to_room)
+   if(PKILLABLE==2)
+     send_to_char("Arena PKILL is turned On! Go House!\n\r",ch);
+ 
+-  array_insert(&character_list, ch);
++  has_come(ch);
+ 
+   if((to_room == NOWHERE) ||
+      (to_room == AUTO_RENT) ||
+diff --git a/src/magic.c b/src/magic.c
+index 05f1314..2d1ac1a 100755
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -433,8 +433,7 @@ void area_affect(int level, int dam, struct char_data *ch,
+ 		    mprog_spell_trigger(vict, ch, spell);
+ 		  }
+ 	      }
+-	} else if(real_roomp(ch->in_room)->zone ==
+-		  real_roomp(vict->in_room)->zone)
++	} else if(same_zone(ch, vict))
+ 	  act(mes2, FALSE, vict, 0, 0, TO_CHAR);
+     }
+   END_AITER(iter);
+@@ -3275,8 +3274,7 @@ void spell_unweave(ubyte level, struct char_data *ch, int type,
+ 	     
+ 	   }
+ 	   }
+-	    else if(real_roomp(ch->in_room)->zone ==
+-		real_roomp(vict->in_room)->zone)
++	    else if(same_zone(ch, vict))
+          act("You here a song off in the distance",FALSE, vict, 0,0,TO_CHAR);
+         
+     }
+@@ -4461,7 +4459,7 @@ void spell_shocking_grasp(ubyte level, struct char_data *ch, int type,
+        area_affect (level, (int)dam/3, ch, SPELL_SHOCKING_GRASP, IMM_ELEC,
+ 	   "Electrical current flows around you!",
+ 	   "You feel a slight tingling around you!");
+-       if (!is_in_game(victim))
++       if (victim->gone)
+          i=num;
+      }
+ 	}
+@@ -4503,7 +4501,7 @@ void spell_electrocute(ubyte level, struct char_data *ch, int type,
+        area_affect (level, (int)dam/3, ch, SPELL_ELECTROCUTE, IMM_ELEC,
+ 		 "Electrical current flows around you!",
+ 		 "You feel a slight tingling of energy!");
+-       if (!is_in_game(victim))
++       if (victim->gone)
+          i=num;
+      }
+        
+@@ -5292,7 +5290,7 @@ void spell_call_lightning(ubyte level, struct char_data *ch, int type,
+ 	    area_affect (level, dam, ch, SPELL_CALL_LIGHTNING, IMM_ELEC,
+ 			 "Electrical Energy surges through the water around you!",
+ 			 "You feel a slight tingling of electricity in the water around you!");
+-	    if (!is_in_game(victim))
++	    if (victim->gone)
+ 	      i=num;
+ 	  }
+ 	}
+@@ -6390,8 +6388,7 @@ void spell_gust(ubyte level, struct char_data *ch, int type,
+ 	         if(can_pkill(ch, vict))
+                    wind_effect(level, vict);
+ 	    }
+-	 } else if(real_roomp(ch->in_room)->zone ==
+-		    real_roomp(vict->in_room)->zone)
++	 } else if(same_zone(ch, vict))
+             cprintf(vict, "You feel a gust of wind nearby.\n\r");
+       }
+       END_AITER(iter);
+diff --git a/src/main.c b/src/main.c
+index 810f4c7..422aaa7 100755
+--- a/src/main.c
++++ b/src/main.c
+@@ -24,6 +24,7 @@
+ 
+ #include "structs.h"
+ #include "proto.h"
++#include "handler.h"
+ #include "comm.h"
+ #include "interpreter.h"
+ #include "utils.h"
+@@ -576,6 +577,8 @@ void game_loop(int s)
+       if (!(pulse % PULSE_AUCTION))                /* 20 seconds  */
+ 	vote_update();
+ 
++      free_the_gone();
++
+       tics++;			/* tics since last checkpoint signal */
+     }
+ 
+diff --git a/src/mobact.c b/src/mobact.c
+index 9c66d46..3deace6 100755
+--- a/src/mobact.c
++++ b/src/mobact.c
+@@ -344,23 +344,9 @@ void mobile_activity(struct char_data *ch)
+ 	return;
+       }
+       
+-      if (ch->mpactnum > 0) {
+-	MPROG_ACT_LIST *tmp_act, *tmp2_act, *acts = ch->mpact;
+-
+-	/* take the acts off the mob first, so that an act it sees while
+-	   these run cannot free them */
+-	ch->mpactnum = 0;
+-	ch->mpact = NULL;
+-	for (tmp_act = acts; tmp_act != NULL; tmp_act = tmp2_act) {
+-	  mprog_wordlist_check(tmp_act->buf, ch, tmp_act->ch,
+-			       tmp_act->obj, tmp_act->vo, ACT_PROG);
+-	  tmp2_act = tmp_act->next;
+-	  FREE(tmp_act->buf);
+-	  FREE(tmp_act);
+-	}
+-	/* acts seen while those ran were always dropped */
+-	mprog_free_acts(ch);
+-      }
++      mprog_run_acts(ch);
++      if (ch->gone)
++	return;
+       
+       if(AssistFriend(ch))
+ 	return;
+diff --git a/src/mobprog.c b/src/mobprog.c
+index 0752572..e020679 100755
+--- a/src/mobprog.c
++++ b/src/mobprog.c
+@@ -64,20 +64,20 @@ int           mprog_seval_abbrev ( char* lhs, char* opr, char* rhs);
+ int	mprog_veval	      ( int lhs, char* opr, int rhs );
+ int	mprog_do_ifchck	      ( char* ifchck, struct char_data* mob,
+ 			       struct char_data* actor, struct obj_data* obj,
+-			       void* vo, struct char_data* rndm );
++			       Held& vo, struct char_data* rndm );
+ char *	mprog_process_if      ( char* ifchck, char* com_list, 
+-			       struct char_data* mob, struct char_data* actor,
+-			       struct obj_data* obj, void* vo,
+-			       struct char_data* rndm );
++			       char_ref& mob, char_ref& actor,
++			       obj_ref& obj, Held& vo,
++			       char_ref& rndm );
+ void	mprog_translate	      ( char ch, char* t, struct char_data* mob,
+ 			       struct char_data* actor, struct obj_data* obj,
+-			       void* vo, struct char_data* rndm );
++			       Held& vo, struct char_data* rndm );
+ void	mprog_process_cmnd    ( char* cmnd, struct char_data* mob, 
+ 			       struct char_data* actor, struct obj_data* obj,
+-			       void* vo, struct char_data* rndm );
+-void	mprog_driver	      ( char* com_list, struct char_data* mob,
+-			       struct char_data* actor, struct obj_data* obj,
+-			       void* vo );
++			       Held& vo, struct char_data* rndm );
++void	mprog_driver	      ( char* com_list, struct char_data* the_mob,
++			       struct char_data* the_actor,
++			       struct obj_data* the_obj, Held* the_vo );
+ 
+ /***************************************************************************
+  * Local function code and brief comments.
+@@ -208,10 +208,10 @@ int mprog_veval( int lhs, char *opr, int rhs ) {
+ 
+ int mprog_keyword_replace(char *buf, char *arg, char *opr, char *val, struct char_data *mob,
+ 		    struct char_data *actor, struct obj_data *obj,
+-		    void *vo, struct char_data *rndm, int lhsvl, int rhsvl) {
++		    Held &vo, struct char_data *rndm, int lhsvl, int rhsvl) {
+ 
+-  struct char_data *vict = (struct char_data *) vo;
+-  struct obj_data *v_obj = (struct obj_data  *) vo;
++  struct char_data *vict = vo.Char();
++  struct obj_data *v_obj = vo.Item();
+    
+    
+   if ( !str_cmp( buf, "rand" ) )  {
+@@ -1186,7 +1186,7 @@ int mprog_keyword_replace(char *buf, char *arg, char *opr, char *val, struct cha
+  */
+ int mprog_do_ifchck( char *ifchck, struct char_data *mob,
+ 		    struct char_data *actor, struct obj_data *obj,
+-		    void *vo, struct char_data *rndm) {
++		    Held &vo, struct char_data *rndm) {
+ 
+   char buf[ MAX_INPUT_LENGTH ];
+   char arg[ MAX_INPUT_LENGTH ];
+@@ -1341,10 +1341,9 @@ char *mprog_eat_if( char *com_list) {
+  * in theory, but it is 'guaranteed' to work on syntactically correct
+  * MOBprograms, so if the mud crashes here, check the mob carefully!
+  */
+-char *mprog_process_if( char *ifchck, char *com_list, struct char_data *mob,
+-		       struct char_data *actor, struct obj_data *obj, void
+-*vo,
+-			struct char_data *rndm ) {
++char *mprog_process_if( char *ifchck, char *com_list, char_ref &mob,
++		       char_ref &actor, obj_ref &obj, Held &vo,
++		       char_ref &rndm ) {
+ 
+   static char null[ 1 ];
+   char buf[ MAX_INPUT_LENGTH ];
+@@ -1439,6 +1438,8 @@ char *mprog_process_if( char *ifchck, char *com_list, struct char_data *mob,
+ 	 }
+ 
+        mprog_process_cmnd( cmnd, mob, actor, obj, vo, rndm );
++       if ( !mob )
++	 return null;
+        cmnd     = com_list;
+        com_list = mprog_next_command( com_list );
+ 
+@@ -1521,6 +1522,8 @@ char *mprog_process_if( char *ifchck, char *com_list, struct char_data *mob,
+ 	 if ( !str_cmp( buf, "endif" ) )
+ 	   return com_list; 
+ 	 mprog_process_cmnd( cmnd, mob, actor, obj, vo, rndm );
++	 if ( !mob )
++	   return null;
+ 	 cmnd     = com_list;
+ 	 com_list = mprog_next_command( com_list );
+ 
+@@ -1551,9 +1554,9 @@ char *mprog_process_if( char *ifchck, char *com_list, struct char_data *mob,
+  */
+ void mprog_translate( char ch, char *t, struct char_data *mob,
+ 		     struct char_data *actor, struct obj_data *obj,
+-		     void *vo, struct char_data *rndm ) {
+- struct char_data   *vict             = (struct char_data *) vo;
+- struct obj_data    *v_obj            = (struct obj_data  *) vo;
++		     Held &vo, struct char_data *rndm ) {
++ struct char_data   *vict             = vo.Char();
++ struct obj_data    *v_obj            = vo.Item();
+  char sendstr[MAX_STRING_LENGTH];
+      
+  *t = '\0'; /* init t to null */
+@@ -1786,7 +1789,7 @@ void mprog_translate( char ch, char *t, struct char_data *mob,
+  */
+ void mprog_process_cmnd( char *cmnd, struct char_data *mob,
+ 			struct char_data *actor, struct obj_data *obj,
+-			void *vo, struct char_data *rndm ) {
++			Held &vo, struct char_data *rndm ) {
+   char buf[ MAX_INPUT_LENGTH ];
+   char tmp[ MAX_INPUT_LENGTH ];
+   char *str;
+@@ -1830,18 +1833,26 @@ void mprog_process_cmnd( char *cmnd, struct char_data *mob,
+  *  the command list and figuring out what to do. However, like all
+  *  complex procedures, everything is farmed out to the other guys.
+  */
+-void mprog_driver ( char *com_list, struct char_data *mob,
+-		   struct char_data *actor, struct obj_data *obj, void *vo) {
++void mprog_driver ( char *com_list, struct char_data *the_mob,
++		   struct char_data *the_actor, struct obj_data *the_obj,
++		   Held *the_vo ) {
+   
+   char tmpcmndlst[ MAX_STRING_LENGTH ];
+   char buf       [ MAX_INPUT_LENGTH ];
+   char *morebuf;
+   char *command_list;
+   char *cmnd;
+-  struct char_data *rndm  = NULL;
++  char_ref   mob ( the_mob ), actor ( the_actor ), rndm;
++  obj_ref    obj ( the_obj );
++  Held       vo;
+   struct char_data *vch   = NULL;
+   int        count = 0;
+   
++  if ( !mob || !real_roomp( mob->in_room ) )
++		  return;
++  if ( the_vo )
++    vo.HoldSame( the_vo );
++
+   if IS_AFFECTED( mob, AFF_CHARM )
+ 		  return;
+   
+@@ -1862,7 +1873,7 @@ void mprog_driver ( char *com_list, struct char_data *mob,
+   cmnd         = command_list;
+   command_list = mprog_next_command( command_list );
+ 
+-  while ( *cmnd != '\0' )
++  while ( mob && *cmnd != '\0' )
+     {
+       morebuf = one_argument( cmnd, buf );
+       morebuf = skip_spaces(morebuf);
+@@ -1890,7 +1901,7 @@ void mprog_driver ( char *com_list, struct char_data *mob,
+  */
+ void mprog_wordlist_check( char *arg, struct char_data *mob,
+ 			  struct char_data *actor, struct obj_data *obj,
+-			  void *vo, int type )
++			  Held *vo, int type )
+ {
+   char        temp1[ MAX_STRING_LENGTH ];
+   char        temp2[ MAX_INPUT_LENGTH ];
+@@ -1952,10 +1963,12 @@ void mprog_wordlist_check( char *arg, struct char_data *mob,
+ }
+ 
+ void mprog_percent_check( struct char_data *mob, struct char_data *actor,
+-			 struct obj_data *obj, void *vo, int type) {
++			 struct obj_data *obj, Held *vo, int type) {
+  MPROG_DATA * mprg;
+ 
+- for ( mprg = mob_index[mob->nr].mobprogs; mprg != NULL; mprg = mprg->next )
++ for ( mprg = mob_index[mob->nr].mobprogs;
++       mprg != NULL && !mob->gone && !( actor && actor->gone );
++       mprg = mprg->next )
+    if ( ( mprg->type & type )
+ 	&& ( number(1,100) < atoi( mprg->arglist ) ) )
+      {
+@@ -1979,50 +1992,65 @@ void mprog_percent_check( struct char_data *mob, struct char_data *actor,
+  * trigger calls.
+  */
+ 
++/* What a mob saw, until its turn comes. Who it was about may be gone then. */
++class MPROG_ACT {
++public:
++  char *buf;
++  char_ref ch;
++  obj_ref obj;
++  Held vo;
++
++  MPROG_ACT( char *text ) { buf = str_dup( text ); }
++  ~MPROG_ACT() { FREE( buf ); }
++};
++
+ void mprog_act_trigger( char *buf, struct char_data *mob, struct char_data *ch,
+ 		       struct obj_data *obj, void *vo) {
+   
+-  MPROG_ACT_LIST * tmp_act;
+-  
+   if ( IS_NPC( mob ) && ( mob_index[mob->nr].progtypes & ACT_PROG ) ) {
++    struct char_data *vict;
++    struct obj_data *v_obj;
+ 
+-    CREATE(tmp_act,MPROG_ACT_LIST,1);
+-
+-    /* Only the latest act is kept (mpact->next is always NULL), so free
+-       the one it replaces instead of losing it. */
+-    if ( mob->mpactnum > 0 )
+-    {
+-      tmp_act->next = mob->mpact->next;
+-      FREE(mob->mpact->buf);
+-      FREE(mob->mpact);
+-    }
+-    else
+-      tmp_act->next = NULL;
+-    
+-    mob->mpact      = tmp_act;
+-    mob->mpact->buf = str_dup( buf );
++    mprog_free_acts( mob );	/* only the latest act is kept */
++    mob->mpact      = new MPROG_ACT( buf );
+     mob->mpact->ch  = ch; 
+     mob->mpact->obj = obj; 
+-    mob->mpact->vo  = vo; 
+-    mob->mpactnum++;
+ 
++    /* act() does not say what vo is: somebody, an item or a text */
++    if ( vo ) {
++      EACH_CHARACTER( iter, vict ) {
++	if ( vict == vo )
++	  mob->mpact->vo.Hold( vict );
++      } END_AITER( iter );
++      EACH_OBJECT( iter, v_obj ) {
++	if ( v_obj == vo )
++	  mob->mpact->vo.Hold( v_obj );
++      } END_AITER( iter );
++    }
+   }
+   return;
+   
+ }
+ 
++/* A mob reacts to what it saw. What it sees meanwhile was always dropped. */
++void mprog_run_acts( struct char_data *mob )
++{
++  MPROG_ACT *act = mob->mpact;
++
++  if ( !act || mob->gone )
++    return;
++  mob->mpact = NULL;	/* so that an act it sees now cannot free this one */
++  mprog_wordlist_check( act->buf, mob, act->ch, act->obj, &act->vo, ACT_PROG );
++  delete act;
++  if ( !mob->gone )
++    mprog_free_acts( mob );
++}
++
+ /* free the acts a mob has seen but not yet acted on */
+ void mprog_free_acts(struct char_data *mob)
+ {
+-  MPROG_ACT_LIST *tmp_act, *tmp2_act;
+-
+-  for (tmp_act = mob->mpact; tmp_act != NULL; tmp_act = tmp2_act) {
+-    tmp2_act = tmp_act->next;
+-    FREE(tmp_act->buf);
+-    FREE(tmp_act);
+-  }
++  delete mob->mpact;
+   mob->mpact = NULL;
+-  mob->mpactnum = 0;
+ }
+ 
+ void mprog_bribe_trigger( struct char_data *mob, struct char_data *ch, 
+@@ -2062,7 +2090,8 @@ void mprog_death_trigger( struct char_data *mob, struct char_data *killer ) {
+      mprog_percent_check( mob, killer, NULL, NULL, DEATH_PROG );
+    }
+ 
+- death_cry( mob );
++ if ( !mob->gone )
++   death_cry( mob );
+  return;
+ 
+ }
+@@ -2116,9 +2145,9 @@ void mprog_give_trigger( struct char_data *mob, struct char_data *ch,
+ void mprog_greet_trigger( struct char_data *ch ) {
+ 
+   struct char_data *vmob;
++  People here ( real_roomp(ch->in_room) );
+   
+-  
+-  for ( vmob = real_roomp(ch->in_room)->people; vmob != NULL; vmob = vmob->next_in_room ) {
++  while ( !ch->gone && ( vmob = here.Next() ) ) {
+      if ( IS_NPC( vmob )
+        && ch != vmob
+        && CAN_SEE( vmob, ch )
+@@ -2169,8 +2198,9 @@ void mprog_random_trigger( struct char_data *mob ) {
+ void mprog_speech_trigger( char *txt, struct char_data *mob ) {
+   
+   struct char_data *vmob;
++  People here ( real_roomp(mob->in_room) );
+   
+-  for ( vmob = real_roomp(mob->in_room)->people; vmob != NULL; vmob = vmob->next_in_room )
++  while ( !mob->gone && ( vmob = here.Next() ) )
+     if ( IS_NPC( vmob ) && ( mob_index[vmob->nr].progtypes & SPEECH_PROG ) )
+       mprog_wordlist_check( txt, vmob, mob, NULL, NULL, SPEECH_PROG );
+   
+@@ -2192,7 +2222,8 @@ void mprog_spell_trigger( struct char_data *mob, struct char_data *ch, int spell
+     if (GET_POS(mob) >= POSITION_SITTING) return;
+ 	
+     if ( IS_NPC( mob ) && ( mob_index[mob->nr].progtypes & SPELL_PROG ) )
+-        for ( mprg = mob_index[mob->nr].mobprogs; mprg != NULL; mprg = mprg->next ) {
++        for ( mprg = mob_index[mob->nr].mobprogs;
++              mprg != NULL && !mob->gone && !ch->gone; mprg = mprg->next ) {
+             if ( ( mprg->type & SPELL_PROG )) {
+                one_argument(mprg->arglist, buf);
+ 	       action=0;
+@@ -2223,7 +2254,8 @@ void mprog_weather_trigger(struct char_data *mob, int timeofday) {
+    if (mob->in_room <= NOWHERE) return;
+    
+    if ( IS_NPC( mob ) && ( mob_index[mob->nr].progtypes & WEATHER_PROG ) )
+-      for ( mprg = mob_index[mob->nr].mobprogs; mprg != NULL; mprg = mprg->next ) {
++      for ( mprg = mob_index[mob->nr].mobprogs;
++            mprg != NULL && !mob->gone; mprg = mprg->next ) {
+       	 if ( ( mprg->type & WEATHER_PROG )) {
+ 	    one_argument(mprg->arglist, buf);
+ 	    action=0;
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+index d4e9377..61274c1 100755
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -15,6 +15,7 @@
+ #include "structs.h"
+ #include "db.h"
+ #include "varfunc.h"
++#include "handler.h"
+ #include "find.h"
+ #include "proto.h"
+ #include "interpreter.h"
+@@ -84,6 +85,73 @@ static long expomod(long, long, long);
+ 
+ //var types 0=long, 1=string, 2=mob*, 3=obj*, 4=room*, 10=data <unknown>
+ 
++Held *Held::All=NULL;
++
++void Held::Hold(void *who, int is_item) {
++   if(to) {
++      if(next) next->prev = prev;
++      if(prev) prev->next = next;
++      else All = next;
++   }
++   to = who;
++   item = is_item;
++   if(to) {
++      prev = NULL;
++      next = All;
++      if(next) next->prev = this;
++      All = this;
++   }
++}
++
++void Held::LetGo(void *who) {
++   Held *next;
++   for(Held *h = All; h; h = next) {
++      next = h->next;
++      if(h->to == who) h->Hold(NULL, h->item);
++   }
++}
++
++People::People(room_data *rm) {
++   where = ROOM;
++   room = rm ? rm->number : NOWHERE;
++   first = NULL;
++   last = &first;
++   for(char_data *ch = rm ? rm->people : NULL; ch; ch = ch->next_in_room)
++      Add(ch);
++}
++
++People::People(char_data *leader, follow_type *f) {
++   where = GROUP;
++   master = leader;
++   first = NULL;
++   last = &first;
++   for(; f; f = f->next)
++      Add(f->follower);
++}
++
++People::People(int z) {
++   char_data *ch;
++
++   where = ZONE;
++   zone = z;
++   first = NULL;
++   last = &first;
++   EACH_CHARACTER(iter, ch) {
++      Add(ch);
++   } END_AITER(iter);
++}
++
++int People::Here(char_data *ch) {
++   switch(where) {
++    case ROOM:
++      return ch->in_room == room;
++    case GROUP:
++      return master && (ch->master == (char_data *)master);
++    default:
++      return real_roomp(ch->in_room) && (real_roomp(ch->in_room)->zone == zone);
++   }
++}
++
+ static Function *TheFuncList=NULL;
+ static Variable *TheVarList=NULL;
+ static int NumFuncs;
+@@ -3960,7 +4028,7 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+ 	 break;
+       }
+ 
+-      if(rtmp < 0) {
++      if((rtmp < 0) || !real_roomp(rtmp)) {
+ 	 mlog(F, "Couldn't find room for 'DoAt' function.");
+ 	 return 0;
+       }
+@@ -3972,11 +4040,19 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+       
+       int tmp;
+       Variable Temp;
+-      room_num crm=F->mob_parent->in_room;
++      char_ref who=F->mob_parent;
++      room_num crm=who->in_room;
+ 
+-      F->mob_parent->in_room = rtmp;
++      //go there and back, unless the program takes them elsewhere
++      if(rtmp != crm) {
++	 char_from_room(who);
++	 char_to_room(who, rtmp);
++      }
+       tmp = EvalMultipleLines(F, codebuf, &Temp);
+-      F->mob_parent->in_room = crm;
++      if(who && (rtmp != crm) && (who->in_room == rtmp)) {
++	 char_from_room(who);
++	 char_to_room(who, crm);
++      }
+ 
+       if(tmp == _RETURN)
+ 	return tmp;
+@@ -4004,7 +4080,7 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+ 
+       int tmp;
+       Variable Temp;
+-      char_data *cm=F->mob_parent;
++      char_ref cm=F->mob_parent;
+ 
+       F->mob_parent = mtmp;
+       tmp = EvalMultipleLines(F, codebuf, &Temp);
+@@ -4063,7 +4139,8 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+       
+       Temp.SetData(1);
+       while(rtmp && (count < 15)) {
+-         for(mob = rtmp->people; mob; mob = mob->next_in_room) {
++	 People here(rtmp);
++         while((mob = here.Next())) {
+ 	    Var->SetData(mob);
+ 
+ 	    tmp = EvalMultipleLines(F, codebuf, &Temp);
+@@ -4112,14 +4189,13 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+       }
+       
+       int tmp;
+-      char_data *mast;
+-      follow_type *f, *next;
++      char_data *mast, *mob;
+       if(!(mast=mtmp->master))
+ 	mast=mtmp;
+       
+-      for(f=mast->followers; f; f=next) {
+-	 next=f->next;
+-	 Var->SetData(f->follower);
++      People group(mast, mast->followers);
++      while((mob = group.Next())) {
++	 Var->SetData(mob);
+ 	 
+ 	 tmp = EvalMultipleLines(F, codebuf, &Temp);
+ 
+@@ -4169,7 +4245,8 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+       
+       int tmp;
+       char_data *mob;
+-      for(mob = rtmp->people; mob; mob = mob->next_in_room) {
++      People here(rtmp);
++      while((mob = here.Next())) {
+ 	 Var->SetData(mob);
+ 	 
+ 	 tmp = EvalMultipleLines(F, codebuf, &Temp);
+@@ -4213,20 +4290,22 @@ int HandleSpecificBrFunc(Function *F, char *namebuf, char *expbuf,
+       } else {
+ 	 room_data *rtmp;
+ 	 rtmp = (room_data *)VarList[1].Value();
++	 if(!rtmp) {
++	    mlog(F, "Room passed in 'ForEachMobInZone' is NULL (%s)", F->name);
++	    return 0;
++	 }
+ 	 zone = rtmp->zone;
+       }
+ 
+-      EACH_CHARACTER(iter, mob) {
+-	 if(real_roomp(mob->in_room)->zone != zone)
+-	   continue;
+-	 
++      People all(zone);
++      while((mob = all.Next())) {
+ 	 Var->SetData(mob);
+ 	 
+ 	 tmp = EvalMultipleLines(F, codebuf, &Temp);
+ 
+ 	 if(tmp == _RETURN || tmp == _BREAK)
+ 	   break;
+-      } END_AITER(iter);
++      }
+       
+       return tmp == _RETURN ? tmp : 0;
+    }
+@@ -4611,7 +4690,7 @@ void mprog_weather_trigger2( struct char_data *mob, int timeofday) {
+    if(!mob) return;
+    
+    global = mob_index[mob->nr].global_vars;
+-   for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg=mprg->next) {
++   for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone; mprg=mprg->next) {
+       if(strcasecmp(mprg->name, "weather_prog"))
+ 	continue;
+       
+@@ -4664,7 +4743,8 @@ void mprog_greet_trigger2(char_data *ch) {
+    if(!ch) return;
+    if(ch->in_room == -1) return;
+    
+-   for(vmob = real_roomp(ch->in_room)->people; vmob; vmob=vmob->next_in_room) {
++   People here(real_roomp(ch->in_room));
++   while(!ch->gone && (vmob = here.Next())) {
+       if(!IS_NPC(vmob))
+ 	continue;
+       
+@@ -4673,7 +4753,7 @@ void mprog_greet_trigger2(char_data *ch) {
+ 	 && !vmob->specials.fighting) {
+ 	 
+          global = mob_index[vmob->nr].global_vars;
+-	 for(mprg = mob_index[vmob->nr].mobprogs2; mprg; mprg=mprg->next) {
++	 for(mprg = mob_index[vmob->nr].mobprogs2; mprg && !vmob->gone && !ch->gone; mprg=mprg->next) {
+ 	    if(!strcasecmp(mprg->name, "all_greet_prog") ||
+ 	       (!strcasecmp(mprg->name, "greet_prog") &&
+ 		CAN_SEE(vmob, ch))) {
+@@ -4714,7 +4794,7 @@ void mprog_random_trigger2(char_data *mob) {
+    if(!mob || !IS_NPC(mob)) return;
+    
+    global = mob_index[mob->nr].global_vars;
+-   for(mprg=mob_index[mob->nr].mobprogs2; mprg; mprg=mprg->next) {
++   for(mprg=mob_index[mob->nr].mobprogs2; mprg && !mob->gone; mprg=mprg->next) {
+       if(strcasecmp(mprg->name, "rand_prog"))
+ 	continue;
+       
+@@ -4765,7 +4845,7 @@ void mprog_give_trigger2(char_data *mob, char_data *ch, obj_data *obj) {
+    if(!IS_NPC(mob)) return;
+    
+    global = mob_index[mob->nr].global_vars;
+-   for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg=mprg->next) {
++   for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone && !ch->gone && !obj->gone; mprg=mprg->next) {
+       if(strcasecmp(mprg->name, "give_prog"))
+ 	continue;
+       
+@@ -4827,7 +4907,8 @@ void mprog_speech_trigger2(char *txt, char_data *ch) {
+    
+    if(ch->in_room == -1) return;
+    
+-   for(mob = real_roomp(ch->in_room)->people; mob; mob = mob->next_in_room) {
++   People here(real_roomp(ch->in_room));
++   while(!ch->gone && (mob = here.Next())) {
+       if(!IS_NPC(mob))
+ 	continue;
+       
+@@ -4838,7 +4919,7 @@ void mprog_speech_trigger2(char *txt, char_data *ch) {
+ 	continue;
+       
+       global = mob_index[mob->nr].global_vars;
+-      for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg = mprg->next) {
++      for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone && !ch->gone; mprg = mprg->next) {
+ 	 if(strcasecmp(mprg->name, "speech_prog"))
+ 	   continue;
+ 	 
+@@ -4927,7 +5008,7 @@ void mprog_death_trigger2(char_data *mob, char_data *killer) {
+      return;
+    
+    global = mob_index[mob->nr].global_vars;
+-   for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg = mprg->next) {
++   for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone; mprg = mprg->next) {
+       if(strcasecmp(mprg->name, "death_prog"))
+ 	continue;
+       
+@@ -4965,7 +5046,7 @@ void mprog_fight_trigger2(char_data *mob, char_data *ch) {
+      return;
+    
+    global = mob_index[mob->nr].global_vars;
+-   for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg = mprg->next) {
++   for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone; mprg = mprg->next) {
+       if(strcasecmp(mprg->name, "fight_prog"))
+ 	continue;
+       
+@@ -5001,7 +5082,7 @@ void mprog_entry_trigger2(char_data *mob) {
+      return;
+    
+    global = mob_index[mob->nr].global_vars;
+-   for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg = mprg->next) {
++   for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone; mprg = mprg->next) {
+       if(strcasecmp(mprg->name, "entry_prog"))
+ 	continue;
+       
+@@ -5038,7 +5119,7 @@ void mprog_kill_trigger2(char_data *mob, char_data *vict) {
+      return;
+    
+    global = mob_index[mob->nr].global_vars;
+-   for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg = mprg->next) {
++   for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone && !vict->gone; mprg = mprg->next) {
+       if(strcasecmp(mprg->name, "kill_prog"))
+ 	continue;
+       
+@@ -5079,9 +5160,10 @@ int mprog_command_trigger(char *txt, char *arg, char_data *ch) {
+    if(ch->in_room < 0) return 0;
+    if(!IS_PC(ch)) return 0;
+    
+-   for(mob = real_roomp(ch->in_room)->people; mob; mob = mob->next_in_room) {
++   People here(real_roomp(ch->in_room));
++   while(!ch->gone && (mob = here.Next())) {
+       global = mob_index[mob->nr].global_vars;
+-      for(mprg = mob_index[mob->nr].mobprogs2; mprg; mprg = mprg->next) {
++      for(mprg = mob_index[mob->nr].mobprogs2; mprg && !mob->gone && !ch->gone; mprg = mprg->next) {
+ 	 if(strcasecmp(mprg->name, "command_prog"))
+ 	   continue;
+       
+@@ -5146,6 +5228,7 @@ int mprog_command_trigger(char *txt, char *arg, char_data *ch) {
+ 	 EvalFunc(TheFuncList, 5, VarPtrs, &RetVal);
+ 	 ClearParents(mprg);
+ 
++	 if(ch->gone) return 1;
+ 	 if(RetVal.type == 0) {
+ 	    return RetVal.Value();
+ 	 }
+@@ -5172,7 +5255,7 @@ void oprog_wear_trigger(obj_data *obj, char_data *ch) {
+      return;
+    
+    global = obj_index[obj->item_number].global_vars;
+-   for(oprg = obj_index[obj->item_number].objprogs2; oprg; oprg = oprg->next) {
++   for(oprg = obj_index[obj->item_number].objprogs2; oprg && !obj->gone && !ch->gone; oprg = oprg->next) {
+       if(strcasecmp(oprg->name, "wear_prog"))
+ 	continue;
+ 
+@@ -5208,7 +5291,7 @@ void oprog_remove_trigger(obj_data *obj, char_data *ch) {
+      return;
+    
+    global = obj_index[obj->item_number].global_vars;
+-   for(oprg = obj_index[obj->item_number].objprogs2; oprg; oprg = oprg->next) {
++   for(oprg = obj_index[obj->item_number].objprogs2; oprg && !obj->gone && !ch->gone; oprg = oprg->next) {
+       if(strcasecmp(oprg->name, "remove_prog"))
+ 	continue;
+       
+@@ -5254,7 +5337,7 @@ void oprog_fight_trigger(char_data *ch, char_data *vict) {
+ 	continue;
+       
+       global = obj_index[obj->item_number].global_vars;
+-      for(oprg = obj_index[obj->item_number].objprogs2; oprg; oprg = oprg->next) {
++      for(oprg = obj_index[obj->item_number].objprogs2; oprg && !obj->gone && !ch->gone && !vict->gone; oprg = oprg->next) {
+ 	 if(strcasecmp(oprg->name, "fight_prog"))
+ 	   continue;
+ 	 
+@@ -5295,7 +5378,7 @@ void oprog_get_trigger(obj_data *obj, char_data *ch) {
+      return;
+    
+    global = obj_index[obj->item_number].global_vars;
+-   for(oprg = obj_index[obj->item_number].objprogs2; oprg; oprg = oprg->next) {
++   for(oprg = obj_index[obj->item_number].objprogs2; oprg && !obj->gone && !ch->gone; oprg = oprg->next) {
+       if(strcasecmp(oprg->name, "get_prog"))
+ 	continue;
+       
+@@ -5331,7 +5414,7 @@ void oprog_drop_trigger(obj_data *obj, char_data *ch) {
+      return;
+    
+    global = obj_index[obj->item_number].global_vars;
+-   for(oprg = obj_index[obj->item_number].objprogs2; oprg; oprg = oprg->next) {
++   for(oprg = obj_index[obj->item_number].objprogs2; oprg && !obj->gone && !ch->gone; oprg = oprg->next) {
+       if(strcasecmp(oprg->name, "drop_prog"))
+ 	continue;
+       
+@@ -5375,7 +5458,7 @@ void oprog_random_trigger() {
+       objtick = obj->obj_flags.tick;
+ 
+       global = obj_index[obj->item_number].global_vars;
+-      for(oprg=obj_index[obj->item_number].objprogs2; oprg; oprg=oprg->next) {
++      for(oprg=obj_index[obj->item_number].objprogs2; oprg && !obj->gone; oprg=oprg->next) {
+          if(strcasecmp(oprg->name, "rand_prog"))
+   	   continue;
+       
+@@ -5437,7 +5520,7 @@ int check_oprog_command(obj_data *obj, char *txt, char *arg, char_data *ch) {
+    if(obj->item_number < 0) return -1;
+    
+    global = obj_index[obj->item_number].global_vars;
+-   for(oprg = obj_index[obj->item_number].objprogs2; oprg; oprg = oprg->next) {
++   for(oprg = obj_index[obj->item_number].objprogs2; oprg && !obj->gone && !ch->gone; oprg = oprg->next) {
+       if(strcasecmp(oprg->name, "command_prog"))
+ 	continue;
+       
+@@ -5505,6 +5588,7 @@ int check_oprog_command(obj_data *obj, char *txt, char *arg, char_data *ch) {
+       EvalFunc(TheFuncList, 5, VarPtrs, &RetVal);
+       ClearParents(oprg);
+       
++      if(ch->gone) return 1;
+       if(RetVal.type == 0) {
+ 	 return RetVal.Value();
+       }
+@@ -5526,14 +5610,16 @@ int oprog_command_trigger(char *txt, char *arg, char_data *ch) {
+    if(ch->in_room < 0) return 0;
+    if(!IS_PC(ch)) return 0;
+    
+-   for(obj=real_roomp(ch->in_room)->contents;obj;obj=obj->next_content) {
++   Things floor(real_roomp(ch->in_room)->contents);
++   while(!ch->gone && (obj = floor.Next())) {
+       if((i = check_oprog_command(obj,txt,arg,ch)) == -1)
+ 	continue;
+       else
+         return i;
+    }
+    
+-   for(obj=ch->carrying;obj;obj=obj->next_content) {
++   Things carried(ch->carrying);
++   while(!ch->gone && (obj = carried.Next())) {
+       if((i = check_oprog_command(obj,txt,arg,ch)) == -1)
+ 	continue;
+       else
+@@ -5573,7 +5659,7 @@ void rprog_speech_trigger(char *txt, char_data *ch) {
+    rm = real_roomp(ch->in_room);
+    
+    global = rm->global_vars;
+-   for(rprg = rm->roomprogs2; rprg; rprg = rprg->next) {
++   for(rprg = rm->roomprogs2; rprg && !ch->gone; rprg = rprg->next) {
+       if(strcasecmp(rprg->name, "speech_prog"))
+ 	continue;
+ 	 
+@@ -5666,7 +5752,7 @@ int rprog_command_trigger(char *txt, char *arg, char_data *ch) {
+    rm = real_roomp(ch->in_room);
+    
+    global = rm->global_vars;
+-   for(rprg = rm->roomprogs2; rprg; rprg = rprg->next) {
++   for(rprg = rm->roomprogs2; rprg && !ch->gone; rprg = rprg->next) {
+       if(strcasecmp(rprg->name, "command_prog"))
+ 	continue;
+       
+@@ -5734,6 +5820,7 @@ int rprog_command_trigger(char *txt, char *arg, char_data *ch) {
+       EvalFunc(TheFuncList, 5, VarPtrs, &RetVal);
+       ClearParents(rprg);
+       
++      if(ch->gone) return 1;
+       if(RetVal.type == 0) {
+ 	 return RetVal.Value();
+       }
+@@ -5838,7 +5925,7 @@ int zprog_death_trigger(char_data *ch) {
+    if(!zone) return 0;
+ 
+    global = zone->global_vars;
+-   for(zprg = zone->zoneprogs2; zprg; zprg=zprg->next) {
++   for(zprg = zone->zoneprogs2; zprg && !ch->gone; zprg=zprg->next) {
+       if(strcasecmp(zprg->name, "death_prog"))
+ 	continue;
+       
+@@ -5877,7 +5964,7 @@ int zprog_arena_trigger(char_data *ch) {
+    if(!zone) return 0;
+ 
+    global = zone->global_vars;
+-   for(zprg = zone->zoneprogs2; zprg; zprg=zprg->next) {
++   for(zprg = zone->zoneprogs2; zprg && !ch->gone; zprg=zprg->next) {
+       if(strcasecmp(zprg->name, "arena_prog"))
+ 	continue;
+       
+@@ -5915,7 +6002,7 @@ int zprog_track_trigger(char_data *vict) {
+    if(!zone) return 0;
+    
+    global = zone->global_vars;
+-   for(zprg = zone->zoneprogs2; zprg; zprg=zprg->next) {
++   for(zprg = zone->zoneprogs2; zprg && !vict->gone; zprg=zprg->next) {
+       if(strcasecmp(zprg->name, "track_prog"))
+ 	continue;
+       
+diff --git a/src/proto.h b/src/proto.h
+index 68c9739..c1ab783 100755
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -100,6 +100,7 @@ void mprog_act_trigger( char *buf, struct char_data *mob, struct char_data *ch,
+ void mprog_bribe_trigger(struct char_data *mob,  struct char_data *ch,
+ 			 int amount);
+ void mprog_free_acts(struct char_data *mob);
++void mprog_run_acts(struct char_data *mob);
+ void mprog_act_trigger( char *buf, struct char_data *mob, struct char_data *ch,
+ 		       struct obj_data *obj, void *vo);
+ void mprog_death_trigger( struct char_data *mob, struct char_data *killer );
+@@ -115,9 +116,6 @@ void mprog_random_trigger( struct char_data *mob );
+ void mprog_speech_trigger( char *txt, struct char_data *mob );
+ void mprog_spell_trigger( struct char_data *mob, struct char_data *ch, int spell_num);
+ void mprog_weather_trigger( struct char_data *mob, int timeofday);
+-void mprog_wordlist_check( char *arg, struct char_data *mob,
+-			   struct char_data *actor, struct obj_data *obj,
+-			   void *vo, int type );
+ 
+ void boot_mprog();
+ void bootguilds();
+diff --git a/src/skills.c b/src/skills.c
+index 3a9c009..fe3452c 100755
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -820,7 +820,7 @@ void do_flail (struct char_data *ch, char *arg, int cmd)
+ 	      damage(ch, vict, dam, w_type);
+ 	    }
+ 	}
+-      else if(real_roomp(ch->in_room)->zone == real_roomp(vict->in_room)->zone)
++      else if(same_zone(ch, vict))
+ 	act("Your a bit dizzy now.",FALSE,vict,0,0,TO_CHAR);
+     }
+   END_AITER(iter);
+@@ -3046,8 +3046,7 @@ void do_brainstorm (struct char_data *ch, char *arg, int cmd)
+ 	    d = dam;
+ 	  damage(ch, vict, d, SKILL_BRAINSTORM);
+ 	}
+-      } else if(real_roomp(ch->in_room)->zone ==
+-		real_roomp(vict->in_room)->zone)
++      } else if(same_zone(ch, vict))
+         act("Your head throbs painfully for a moment.",FALSE,vict,0,0,TO_CHAR);
+     }
+   END_AITER(iter);
+@@ -6358,11 +6357,13 @@ void do_explode(struct char_data *ch, char *arg, int cmd)
+ 	      lastvict=vict;
+ 	    }
+ 	}
+-      else if(real_roomp(ch->in_room)->zone == real_roomp(vict->in_room)->zone)
++      else if(same_zone(ch, vict))
+ 	act("You hear the sound of exploding flesh nearby.",FALSE,vict,0,0,TO_CHAR);
+     }
+   END_AITER(iter);
+ 
++  if (ch->gone)
++    return;
+   if(enemies) {
+     dam = enemies * 50 / GetMaxLevel(ch);
+     send_to_char("\n\rYou are hurt from the effort of exploding yourself.\n\r", ch);
+@@ -6868,6 +6869,8 @@ int general_aura_event(struct spevent_type *as, long now) {
+   if(!check_peaceful(as->caster, "")) {
+     for(vict=real_roomp(as->caster->in_room)->people; vict; vict=next) {
+       next=vict->next_in_room;
++	if (as->caster->gone || vict->gone)
++	  break;		/* nobody sees it hit or miss them */
+ 	if(can_hurt(as->caster, vict)) {
+ 	  if(asex->dam_func)
+ 	    dam = (asex->dam_func)(as, vict);
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+index 2219320..b7e8eab 100755
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -687,6 +687,8 @@ SPECIAL(dump)
+     if(cmd!=60) return(FALSE);
+ 
+     do_drop(ch, arg, cmd);
++    if (ch->gone)
++	return(TRUE);
+ 
+     value = 0;
+ 
+@@ -992,6 +994,8 @@ SPECIAL(to_donate)
+     if(cmd!=60) return(FALSE);
+ 
+     do_drop(ch, arg, cmd);
++    if (ch->gone)
++	return(TRUE);
+ 
+ 
+     for(k = real_roomp(ch->in_room)->contents; k ; k = real_roomp(ch->in_room)->contents)
+diff --git a/src/spell_parser.c b/src/spell_parser.c
+index 8ce615c..4123ea6 100755
+--- a/src/spell_parser.c
++++ b/src/spell_parser.c
+@@ -311,6 +311,9 @@ void add_follower(struct char_data *ch, struct char_data *leader, int shadow)
+ {
+ 	struct follow_type *k;
+ 
++	if (is_gone(ch, "follow") || is_gone(leader, "lead"))
++		return;
++
+ 	assert(!ch->master);
+ 
+ 	ch->master = leader;
+@@ -724,7 +727,7 @@ void do_cast(struct char_data *ch, char *argument, int cmd)
+ 				  argument, SPELL_TYPE_SPELL, tar_char,
+ 				  tar_obj);
+ 	   
+-	   if(tar_char && is_in_game(tar_char))
++	   if(tar_char && !tar_char->gone)
+              mprog_spell_trigger(tar_char, ch, spell->number);
+ 	}
+ 
+diff --git a/src/structs.h b/src/structs.h
+index b3273cf..db3a5a6 100755
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -453,6 +453,8 @@ struct obj_data
+     event_t*	sound_timer;
+     spevent_list *sp_list;              /* What event it has on it */
+     Variable *vars;
++    bool gone;                          /* left the game: see has_left */
++    bool gone_told;                     /* and is_gone has said so */
+ };
+ /* ======================================================================= */
+ 
+@@ -1182,15 +1184,7 @@ struct alias_data
+  * Added by Min 1996 for MOBPROGRAMS   (as it says... Mobprogram Foo hack !)
+  */
+ 
+-struct mob_prog_act_list {
+-    struct mob_prog_act_list *next;
+-    char *buf;
+-    struct char_data *ch;
+-    struct obj_data *obj;
+-    void *vo;
+-};
+-
+-typedef struct mob_prog_act_list MPROG_ACT_LIST;
++class MPROG_ACT;	/* what a mob saw: mobprog.c */
+ 
+ struct mob_prog_data {
+     struct mob_prog_data *next;
+@@ -1317,11 +1311,12 @@ struct char_data
+     char                        *reply;
+ 
+     /* MOBprog foo added by min 1996 */
+-    MPROG_ACT_LIST *mpact;
+-    int mpactnum;
++    MPROG_ACT *mpact;                     /* only the latest is kept */
+     int drop_count;                       /* Number of times they've dropped link */
+     bool whole;                           /* has all that its save has: SaveChar
+                                              writes no other character */
++    bool gone;                            /* left the game: see has_left */
++    bool gone_told;                       /* and is_gone has said so */
+ 
+ //    OnlineCreation olc;                 /* online creation info */
+ };
+diff --git a/src/utility.c b/src/utility.c
+index 07a9026..2b1a644 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1908,31 +1908,13 @@ int get_average_level(struct char_data* ch)
+   return c ? (l / c) : 0;
+ }
+ 
+-/* Whether somebody is still in the game.  Whoever dies of a spell is freed at
+-   once, so this has to be asked before they are used again.  It only looks for
+-   the pointer and does not follow it. */
+-int is_in_game(struct char_data *who)
+-{
+-    struct char_data *one;
+-    int found = FALSE;
+-
+-    EACH_CHARACTER(iter, one)
+-	if (one == who)
+-	    found = TRUE;
+-    END_AITER(iter);
+-    return(found);
+-}
+-
+ void do_area_attack(int level, struct char_data* ch,
+ 		    void (*proc)(ubyte level, struct char_data* ch, int type,
+ 				 struct char_data* victim,
+ 				 struct obj_data* obj), int type)
+ {
+     struct char_data* victim;
+-    struct char_data** there;
+     struct room_data* roomp;
+-    room_num room = ch->in_room;
+-    int i, count = 0;
+ 
+     if(!(roomp = real_roomp(ch->in_room)))
+     {
+@@ -1942,22 +1924,11 @@ void do_area_attack(int level, struct char_data* ch,
+ 	log_msg(buf);
+     }
+ 
+-    /* The spell can kill or drive away others than the one it is for, so it
+-       goes through those who are there now, and asks of each whether they
+-       still are. */
+-    for (victim = roomp->people ; victim ; victim = victim->next_in_room)
+-	count++;
+-    CREATE(there, struct char_data*, count + 1);
+-    for (i = 0, victim = roomp->people ; victim ; victim = victim->next_in_room)
+-	there[i++] = victim;
+-    for (i = 0 ; i < count ; i++)
+-    {
+-	victim = there[i];
+-	if (is_in_game(victim) && victim->in_room == room &&
+-	    !IS_IMMORTAL(victim) && !in_group(ch, victim))
++    /* The spell can kill or drive away others than the one it is for. */
++    People there(roomp);
++    while ((victim = there.Next()))
++	if (!IS_IMMORTAL(victim) && !in_group(ch, victim))
+ 	    (*proc)(level, ch, type, victim, 0);
+-    }
+-    free(there);
+ }
+ 
+ void do_area_spell(int level, struct char_data* ch,
+diff --git a/src/utility.h b/src/utility.h
+index 8b65b40..0fec41a 100755
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -58,7 +58,6 @@ int IsResist(struct char_data* ch, int bit);
+ int IsSusc(struct char_data* ch, int bit);
+ void DevelopHatred(struct char_data* ch, struct char_data* vict);
+ void GrowPlants(int nothing);
+-int is_in_game(struct char_data *who);
+ void do_area_attack(int level, struct char_data* ch,
+ 		    void (*proc)(ubyte level, struct char_data* ch, int type,
+ 				 struct char_data* victim,
+diff --git a/src/utils.h b/src/utils.h
+index 03ac3c0..5608f28 100755
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -294,9 +294,13 @@ int is_lit(struct room_data* room);
+ #define OBJN(obj, vict) (char *) ((CAN_SEE_OBJ((vict), (obj)) ? \
+ 			 fname(OBJ_NAME(obj)) : "something"))
+ 
+-#define OUTSIDE(ch) (!IS_SET(real_roomp((ch)->in_room)->room_flags,INDOORS))
++/* Who is in no room, as whoever has left the game, is neither outside nor
++   under water, and has no way to go. */
++#define OUTSIDE(ch) (real_roomp((ch)->in_room) && \
++                     !IS_SET(real_roomp((ch)->in_room)->room_flags,INDOORS))
+ 
+-#define UNDERWATER(ch) (real_roomp((ch)->in_room)->sector_type \
++#define UNDERWATER(ch) (real_roomp((ch)->in_room) && \
++                        real_roomp((ch)->in_room)->sector_type \
+                          == SECT_UNDERWATER)
+ 
+ 
+@@ -320,7 +324,8 @@ int is_lit(struct room_data* room);
+ #define IS_NPC_CORPSE(obj) ((IS_CORPSE(obj)) && \
+                             ((obj)->obj_flags.value[2] == NPC_CORPSE))
+ 
+-#define EXIT(ch, door)  (real_roomp((ch)->in_room)->dir_option[door])
++#define EXIT(ch, door)  (real_roomp((ch)->in_room) ? \
++                         real_roomp((ch)->in_room)->dir_option[door] : 0)
+ 
+ int exit_ok(struct room_direction_data *, struct room_data **);
+ 
+diff --git a/src/varfunc.h b/src/varfunc.h
+index 754c334..38078ea 100755
+--- a/src/varfunc.h
++++ b/src/varfunc.h
+@@ -8,12 +8,136 @@ class Variable;
+ 
+ void mlog(Function *F, char *, ...);
+ 
++/* A character or item that something remembers. When it leaves the game,
++   whoever holds it holds nobody from then on: see has_left in handler.c. */
++class Held {
++public:
++   Held() { to=NULL; next=prev=NULL; item=0; }
++   ~Held() { Hold(NULL, 0); }
++
++   void Hold(char_data *ch) { Hold((ch && !ch->gone) ? ch : NULL, 0); }
++   void Hold(obj_data *obj) { Hold((obj && !obj->gone) ? obj : NULL, 1); }
++   void HoldSame(Held *H) { Hold(H->to, H->item); }
++
++   char_data *Char() { return item ? NULL : (char_data *)to; }
++   obj_data *Item() { return item ? (obj_data *)to : NULL; }
++
++   static void LetGo(void *who);
++
++private:
++   void *to;
++   int item;
++   Held *next, *prev;		//all that hold something
++   static Held *All;
++
++   void Hold(void *who, int is_item);
++   Held(const Held &);
++   Held &operator=(const Held &);
++};
++
++class char_ref {
++   Held who;
++public:
++   char_ref(char_data *ch=NULL) { who.Hold(ch); }
++   char_ref(const char_ref &C) { who.HoldSame(&((char_ref &)C).who); }
++   char_ref &operator=(const char_ref &C) { who.HoldSame(&((char_ref &)C).who); return *this; }
++   operator char_data *() { return who.Char(); }
++   char_data *operator->() { return who.Char(); }
++};
++
++class obj_ref {
++   Held what;
++public:
++   obj_ref(obj_data *obj=NULL) { what.Hold(obj); }
++   obj_ref(const obj_ref &O) { what.HoldSame(&((obj_ref &)O).what); }
++   obj_ref &operator=(const obj_ref &O) { what.HoldSame(&((obj_ref &)O).what); return *this; }
++   operator obj_data *() { return what.Item(); }
++   obj_data *operator->() { return what.Item(); }
++};
++
++/* Somebody or something in a list that a program goes through. */
++template<class Ref> struct Turn {
++   Ref who;
++   Turn *next;
++
++   template<class T> static void Add(Turn ***last, T *who) {
++      Turn *turn = new Turn;
++      turn->who = who;
++      turn->next = NULL;
++      **last = turn;
++      *last = &turn->next;
++   }
++   static void Drop(Turn **first) {
++      Turn *turn = *first;
++      *first = turn->next;
++      delete turn;
++   }
++};
++
++/* Those a program goes through: as they were when it began, and each has a
++   turn who is still there when it comes. */
++class People {
++   enum { ROOM, GROUP, ZONE } where;
++   room_num room;
++   char_ref master;
++   int zone;
++   Turn<char_ref> *first, **last;
++   People(const People &);
++   void Add(char_data *ch) { Turn<char_ref>::Add(&last, ch); }
++   int Here(char_data *ch);
++public:
++   People(room_data *rm);		//who is in a room
++   People(char_data *leader, follow_type *f);	//who follows somebody
++   People(int zone);			//who is in a zone
++   ~People() { while(first) Turn<char_ref>::Drop(&first); }
++   char_data *Next() {
++      while(first) {
++	 char_data *ch = first->who;
++	 Turn<char_ref>::Drop(&first);
++	 if(ch && Here(ch))
++	    return ch;
++      }
++      return NULL;
++   }
++};
++
++/* The same for items in a room, in another item, or that somebody carries. */
++class Things {
++   Turn<obj_ref> *first;
++   room_num room;
++   char_data *owner;
++   obj_data *box;
++   Things(const Things &);
++public:
++   Things(obj_data *obj) {
++      Turn<obj_ref> **last = &first;
++      first = NULL;
++      room = obj ? obj->in_room : NOWHERE;
++      owner = obj ? obj->carried_by : NULL;
++      box = obj ? obj->in_obj : NULL;
++      for(; obj; obj = obj->next_content)
++	 Turn<obj_ref>::Add(&last, obj);
++   }
++   ~Things() { while(first) Turn<obj_ref>::Drop(&first); }
++   obj_data *Next() {
++      while(first) {
++	 obj_data *obj = first->who;
++	 Turn<obj_ref>::Drop(&first);
++	 if(obj && (obj->in_room == room) && (obj->carried_by == owner) &&
++	    (obj->in_obj == box))
++	    return obj;
++      }
++      return NULL;
++   }
++};
++
+ class Variable {
+ public:
+    char name[255];
+    void *data;
+    int size;
+    int type;
++   Held who;			//for a character or item, instead of data
+    Variable *next;
+ 
+    Variable() {
+@@ -105,23 +229,22 @@ public:
+       if(V->size)
+         SetData(V->data, V->size);
+ 
++      who.HoldSame(&V->who);
+       type = V->type;
+       size = V->size;
+    }
+ 
+    void CopyVar(Variable *V) {
+-      ClearMem();
+-
+-      SetData(V->data, V->size);
++      CopyData(V);
+       SetName(V->name);
+-      type = V->type;
+-      size = V->size;
+    }
+ 
+    void ClearMem() {
+       if(data)
+        	delete data;
+       data = NULL;
++      size = 0;
++      who.Hold((char_data *)NULL);
+    }
+ 
+    /* a / b, or what is left of a. Nothing can be divided by 0: that gives 0. */
+@@ -342,18 +465,14 @@ public:
+    void SetData(char_data *m) {
+       ClearMem();
+ 
+-      data = new char_data*;
+-      memcpy(data,&m,sizeof(char_data*));
+-      size=sizeof(char_data*);
++      who.Hold(m);
+       type=2;
+    }
+ 
+    void SetData(obj_data *o) {
+       ClearMem();
+ 
+-      data = new obj_data*;
+-      memcpy(data,&o,sizeof(obj_data*));
+-      size=sizeof(obj_data*);
++      who.Hold(o);
+       type=3;
+    }
+ 
+@@ -388,10 +507,12 @@ public:
+    long Value() {
+       switch(type) {
+       case 0:
+-      case 2:
+-      case 3:
+       case 4:
+        	 return *(long *)data;
++      case 2:
++	 return (long)who.Char();
++      case 3:
++	 return (long)who.Item();
+       case 1:
+ 	 return *(char *)data != 0;
+       }
+@@ -415,8 +536,8 @@ public:
+    int NumArgs;
+    int NumLocs;
+    char argbuf[255];
+-   char_data *mob_parent;
+-   obj_data  *obj_parent;
++   char_ref mob_parent;
++   obj_ref  obj_parent;
+    room_data *room_parent;
+    zone_data *zone_parent;
+    Function *next, *prev;
