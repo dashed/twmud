@@ -450,7 +450,7 @@ impl<'a> Ours<'a> {
             one.life = Life::new(1, position.into(), 0, Levels::one(Class::Warrior, 1));
             let one = world.enter_player(one, Player::default());
             let room = world.find_room(RoomNumber(room)).unwrap();
-            world.enter(one, room).unwrap();
+            let _ = world.enter(one, room).unwrap();
             one
         };
         let hero = body("Hero", 1, scene.hero.position);

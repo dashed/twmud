@@ -4,6 +4,7 @@
 //! attack although they still wear it, and a fire giant has no shield any more after a dispel.
 
 use crate::world::flags::{AffectFlags, MoreAffectFlags};
+use crate::world::template::{Effect as Magic, MOST_EFFECTS};
 
 use super::change::Flags;
 use super::lasting::Lasts;
@@ -138,6 +139,57 @@ pub fn reveal(effects: &mut Effects, besides: Besides) -> bool {
         found |= takes_away(effects, first(flag), besides);
     }
     found
+}
+
+/// Somebody comes into a room, and is the first of these people there, each with their flags.
+/// Continual light and continual darkness take each other away: `AffRoomContDark` and
+/// `AffRoomContLight` in db.relate.c. Whoever brings one takes the other from all who have it, also
+/// from themselves, and pays with what they brought.
+///
+/// Who loses which flag, one after the other.
+pub fn meet<W: Copy>(people: impl IntoIterator<Item = (W, AffectFlags)>) -> Vec<(W, AffectFlags)> {
+    const LIGHT: AffectFlags = AffectFlags::CONTINUAL_LIGHT;
+    const DARK: AffectFlags = AffectFlags::CONTINUAL_DARK;
+    let mut people = people.into_iter().peekable();
+    let Some((newcomer, flags)) = people.peek().copied() else {
+        return Vec::new();
+    };
+    let (brings, takes) = match () {
+        () if flags.has(DARK) => (DARK, LIGHT),
+        () if flags.has(LIGHT) => (LIGHT, DARK),
+        () => return Vec::new(),
+    };
+    let have = people.filter(|(_, flags)| flags.has(takes));
+    let mut lose: Vec<_> = have.map(|(who, _)| (who, takes)).collect();
+    if !lose.is_empty() {
+        lose.push((newcomer, brings));
+    }
+    lose
+}
+
+/// `APPLY_SPELL` in structs.h
+const FLAGS: i16 = 29;
+
+/// An item that is worn gives this flag no more, for good: `KillAffectObjOnChar` in db.relate.c.
+/// How many times its magic fades, which is more than once if it gave the flag more than once.
+pub fn fade(magic: &mut [Magic; MOST_EFFECTS], flag: AffectFlags) -> usize {
+    let flag = flag.0.cast_signed();
+    let (mut times, mut at) = (0, 0);
+    while at < MOST_EFFECTS {
+        let one = &mut magic[at];
+        if one.on != FLAGS || one.by & flag == 0 {
+            at += 1;
+            continue;
+        }
+        times += 1;
+        one.by &= !flag;
+        // Those after one that is empty move up a place.
+        if one.by == 0 {
+            *one = Magic::default();
+            magic[at..].rotate_left(1);
+        }
+    }
+    times
 }
 
 /// Takes a flag away if it is there.

@@ -381,7 +381,7 @@ impl Server for Rust {
         let room = world.find_room(RoomNumber(1)).unwrap();
         let [hero, orc, elf] = [(); 3].map(|()| {
             let somebody = world.new_monster(MONSTER, &mut Lowest).unwrap();
-            world.enter(somebody, room).unwrap();
+            let _ = world.enter(somebody, room).unwrap();
             somebody
         });
         let (held, to_us) = channel();

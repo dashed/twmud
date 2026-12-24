@@ -83,6 +83,7 @@ impl Driver {
                 .collect(),
             writing: all.filter(|who| mind(*who) == "Writes").collect(),
             watching: Vec::new(),
+            mounts: Vec::new(),
         }
     }
 

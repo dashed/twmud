@@ -371,7 +371,7 @@ impl Rust {
         let mut world = World::new(kinds().clone());
         let room = world.find_room(RoomNumber(1)).expect("a room");
         let killer = player(&mut world, 0, Levels::one(Class::Warrior, KILLER_LEVEL));
-        world.enter(killer, room).unwrap();
+        let _ = world.enter(killer, room).unwrap();
         Rust {
             room,
             world,
@@ -535,7 +535,7 @@ impl Rust {
         if new.paralysed {
             set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
         }
-        self.world.enter(who, self.room).unwrap();
+        let _ = self.world.enter(who, self.room).unwrap();
         self.people.push(who);
     }
 

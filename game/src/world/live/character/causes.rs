@@ -13,6 +13,7 @@ use crate::effects::worn::worn;
 use crate::effects::{Besides, EffectId, Effects};
 use crate::skills::Skill;
 use crate::slot::Slot;
+use crate::world::flags::AffectFlags;
 
 /// What somebody has of their own, and what they are under. What they wear is in the
 /// [`World`](super::World).
@@ -144,6 +145,13 @@ impl World {
     pub(in super::super) fn leaves_group(&mut self, character: CharacterId) {
         if let Some(character) = self.characters.get_mut(character) {
             character.causes.effects.leave_group();
+        }
+    }
+
+    /// They have this flag no more, whatever gives it.
+    pub(in super::super) fn loses(&mut self, character: CharacterId, flag: AffectFlags) {
+        if let Some(character) = self.characters.get_mut(character) {
+            character.causes.effects.clear(Flags::affected(flag));
         }
     }
 

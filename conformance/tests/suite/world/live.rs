@@ -229,7 +229,7 @@ fn whoever_dies_in_no_room_leaves_no_corpse() {
         let sword = world.add_item(sword, Place::Inside(bag));
         let sword = sword.unwrap();
         if enters {
-            world.enter(wolf, town).unwrap();
+            let _ = world.enter(wolf, town).unwrap();
         }
         if leaves {
             world.leave(wolf);
@@ -338,7 +338,7 @@ fn a_number_has_one_room() {
     let wolf = world.new_monster(WOLF, &mut Lowest).unwrap();
     let sword = make(&world, SWORD);
     let sword = add(&mut world, sword);
-    world.enter(wolf, id).unwrap();
+    let _ = world.enter(wolf, id).unwrap();
     assert_eq!(world.remove_room(id), Err(CannotRemove::InUse));
     world.leave(wolf);
     world.put(sword, Place::Room(id)).unwrap();

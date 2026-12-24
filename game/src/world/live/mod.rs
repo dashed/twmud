@@ -33,8 +33,11 @@ pub use character::{life, money, player};
 pub use fights::{CannotAim, Turn};
 pub use item::{Item, ItemTraits};
 pub use kept::Kept;
+pub(crate) use places::Faded;
 pub use places::Things;
-pub use places::{CannotFollow, CannotLeave, CannotMount, CannotPut, Gone, Left, Light, Place};
+pub use places::{
+    CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Gone, Left, Light, Place,
+};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;
