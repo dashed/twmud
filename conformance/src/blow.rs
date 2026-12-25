@@ -3,10 +3,10 @@
 //!
 //! The people of a test are made in a [`World`] first. The server gets the numbers that they have
 //! there, with all that is added to them. What the rest of the game would do is told as the driver
-//! tells it. A step in which somebody is killed is compared up to that. What comes of a death by
-//! itself is a step of its own: [`Step::Dies`].
+//! tells it. A death that nobody gets anything for is a step of its own: [`Step::Dies`].
 
 mod death;
+mod killed;
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -33,9 +33,7 @@ use game::world::flags::{
 use game::world::live::{
     Causes, Charm, Conditions, Duels, Feeling, Life, Money, OwnFlags, Player, Unbound,
 };
-use game::world::live::{
-    CharacterId, Death, Gone, Here, Item, ItemId, Place, RoomId, Things, World,
-};
+use game::world::live::{CharacterId, Gone, Here, Item, ItemId, Place, RoomId, Things, World};
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::{self, Deeds, Exit, Immunity};
 use game::world::text::Text;
@@ -133,8 +131,10 @@ pub struct Habits {
     pub more_blows: i16,
     /// So many pulses they have to wait at first, or whoever answers for them.
     pub held_back: u32,
-    /// What comes of each thing that they do besides, in the order of [`Besides`].
-    pub does: [Flight; 5],
+    /// What comes of each thing that they do besides, in the order of [`Besides`]. Then of a program for
+    /// whom they kill, and of two for their own death, in the order of [`fight::Moment`]. In those the
+    /// other one is the one of the two who is not theirs.
+    pub does: [Flight; 8],
     /// Whether they get out of a grip, each time that it is asked.
     pub struggles_free: bool,
     /// Where they come to who charge, if the way is clear.
@@ -198,6 +198,8 @@ pub struct Thing {
     pub values: [i32; 4],
     pub weight: i32,
     pub flags: ItemFlags,
+    /// Nobody who kills them gets it.
+    pub is_kept: bool,
     /// What it costs to keep it. With less than 0 nobody can.
     pub rent: i32,
     pub effects: Vec<template::Effect>,
@@ -322,7 +324,12 @@ pub struct Body {
     pub carries: usize,
     pub gold: [i64; 2],
     pub experience: i64,
+    pub alignment: i64,
     pub conditions: Vec<i64>,
+    /// What they have for players whom they have killed, and how often one has killed them.
+    pub kills: [i64; 2],
+    /// Whether they have done something to other players for which there is a flag.
+    pub deeds: PlayerFlags,
 }
 
 impl Body {
@@ -336,13 +343,20 @@ impl Body {
     }
 }
 
+/// The flags of players who have done something to others.
+const DEEDS: [PlayerFlags; 3] = [PlayerFlags::PKILLER, PlayerFlags::LOSER, PlayerFlags::THIEF];
+
+fn deeds(flags: PlayerFlags) -> PlayerFlags {
+    let has = DEEDS.into_iter().filter(|flag| flags.has(*flag));
+    has.fold(PlayerFlags(0), PlayerFlags::with)
+}
+
 /// What came of a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Came {
-    /// Draws, what each has read between two of them, and what other parts do. Up to a death.
+    /// Draws, what each has read between two of them, and what other parts do.
     pub events: Vec<Event>,
-    /// None if somebody died.
-    pub then: Option<Then>,
+    pub then: Then,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -359,9 +373,6 @@ pub struct Then {
     /// By room.
     pub lies: Vec<(usize, Vec<Lying>)>,
 }
-
-/// Of the driver: a death begins.
-const KILLED: &str = "killed";
 
 // ---- Ours ----
 
@@ -444,7 +455,6 @@ pub struct Ours<'a> {
     log: Vec<String>,
     random: Drawn,
     heart: Heart<Decaying>,
-    is_killed: bool,
 }
 
 /// Behind all that are of the setting.
@@ -466,7 +476,7 @@ fn kinds(setting: &Setting) -> String {
             susceptible,
         } = is.own.immunity;
         let name = format!("Body{who}~\n");
-        write!(all, "#{}\n{name}{name}{name}~\n", who + 1).unwrap();
+        write!(all, "#{}\n{}~\n{name}{name}~\n", who + 1, known_as(who)).unwrap();
         let (flags, affected) = (is.flags.0, is.own.affected.0);
         let attacks = is.habits.attacks;
         writeln!(all, "{flags} {affected} 0 A {attacks}").unwrap();
@@ -590,7 +600,8 @@ impl<'a> Ours<'a> {
                     newcomer.money = Money::new(estate.gold, estate.in_bank);
                     let [drunk, full, quenched] = estate.conditions;
                     newcomer.conditions = Conditions::new(drunk, full, quenched);
-                    world.enter_player(login(&name), newcomer, player(played, person.levels()))
+                    let name = login(known_as(who));
+                    world.enter_player(name, newcomer, player(played, person.levels()))
                 }
             };
             let room = world.find_room(person.at.room()).unwrap();
@@ -605,6 +616,7 @@ impl<'a> Ours<'a> {
             item.weight = thing.weight;
             item.flags = thing.flags;
             item.rent = thing.rent;
+            item.no_loot = thing.is_kept.into();
             for (place, effect) in item.effects.iter_mut().zip(&thing.effects) {
                 *place = *effect;
             }
@@ -680,6 +692,7 @@ impl<'a> Ours<'a> {
             world.pay_movement(*id, i32::from(left.movement()) - i32::from(person.movement));
             world.gains_blows(*id, person.habits.more_blows);
             world.holds_back(*id, person.habits.held_back);
+            assert!(world.block(*id, death::shouts(&person.estate)));
         }
         Ours {
             setting,
@@ -696,7 +709,6 @@ impl<'a> Ours<'a> {
                 events: Vec::new(),
             },
             heart: Heart::start(NOW),
-            is_killed: false,
         }
     }
 
@@ -724,6 +736,7 @@ impl<'a> Ours<'a> {
         server.set(format_args!("chaos {}", is(self.setting.is_chaos_night, 1)));
         for (who, person) in self.setting.people.iter().enumerate() {
             server.set(format_args!("character {}", person.at as usize));
+            server.set(format_args!("known {who} {}", known_as(who)));
             let mut be = |what: &str, value: i64| server.set(format!("be {who} {what} {value}"));
             match &person.played {
                 None => {
@@ -754,6 +767,9 @@ impl<'a> Ours<'a> {
             server.set(format_args!(
                 "item {kind} {a} {b} {c} {d} {flags} {rent} {weight}"
             ));
+            if thing.is_kept {
+                server.set(format_args!("kept {what}"));
+            }
             for effect in &thing.effects {
                 server.set(format_args!("apply {what} {} {}", effect.on, effect.by));
             }
@@ -966,15 +982,9 @@ impl<'a> Ours<'a> {
         };
         assert_eq!(self.world.check(), Vec::<String>::new());
         self.waits.take(&mut self.world);
-        let mut events = gathered(std::mem::take(&mut self.random.events));
-        if self.is_killed {
-            let end = events.iter().position(is_killing).unwrap();
-            events.truncate(end + 1);
-            assert_ne!(fate, Some(Fate::Lives), "they were killed");
-        }
         Came {
-            events,
-            then: (!self.is_killed).then(|| Then {
+            events: gathered(std::mem::take(&mut self.random.events)),
+            then: Then {
                 is_over: fate.map(|fate| fate == Fate::Died),
                 log: self.log.clone(),
                 people: ids.iter().map(|who| self.body(*who)).collect(),
@@ -989,7 +999,7 @@ impl<'a> Ours<'a> {
                     .map(|(who, _)| self.place(who))
                     .collect(),
                 lies: self.lies_there(),
-            }),
+            },
         }
     }
 
@@ -1069,9 +1079,22 @@ impl<'a> Ours<'a> {
             carries: world.items_in(Place::Carried(id)).count(),
             gold: self.gold(id),
             experience: is.life().experience(),
+            alignment: is.traits().alignment.into(),
             conditions: self.conditions(id).to_vec(),
+            kills: world.player_of(id).map_or([0; 2], |player| {
+                [player.kills.count, player.kills.killed].map(i64::from)
+            }),
+            deeds: world
+                .player_of(id)
+                .map_or(PlayerFlags(0), |player| deeds(player.settings.flags)),
         })
     }
+}
+
+/// The name with which a player logs in, or the words that mean a monster. Everybody else reads another
+/// one.
+fn known_as(who: Who) -> String {
+    format!("Known{who}")
 }
 
 /// The room that the driver calls so.
@@ -1111,10 +1134,6 @@ fn be_player(mut be: impl FnMut(&str, i64), played: &Played) {
     }
 }
 
-fn is_killing(event: &Event) -> bool {
-    matches!(event, Event::Part(name, _) if name == KILLED)
-}
-
 impl View for Ours<'_> {
     fn world(&self) -> &World {
         &self.world
@@ -1135,7 +1154,10 @@ impl Connections for Ours<'_> {
     }
 
     fn playing(&self) -> Vec<CharacterId> {
-        unreachable!("nothing in a blow is for everybody")
+        let there = self.ids.iter().zip(&self.setting.people).rev();
+        let there =
+            there.filter(|(who, is)| is.played.is_some() && self.world.character(**who).is_some());
+        there.map(|(who, _)| self.world.body_of(*who)).collect()
     }
 
     fn send(&mut self, who: CharacterId, text: &[u8]) {
@@ -1254,14 +1276,6 @@ impl fight::Scene for Ours<'_> {
         let about = vec![self.level(by), self.number(by), self.number(on), spell];
         self.part("spell", about);
     }
-
-    fn dies(&mut self, death: Death, _: CharacterId, _: Means) {
-        self.part(KILLED, Vec::new());
-        self.is_killed = true;
-        let corpse = Item::new(ItemNumber::NONE);
-        let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
-        assert!(buried.is_some(), "they died twice");
-    }
 }
 
 // ---- The server ----
@@ -1310,7 +1324,9 @@ fn gathered(all: Vec<Event>) -> Vec<Event> {
         events.extend(texts.map(|(who, text)| Event::Told("read".to_owned(), Some(who), text)));
     };
     for event in all {
-        if let Event::Told(_, Some(who), text) = &event {
+        if let Event::Told(how, Some(who), text) = &event
+            && how == "read"
+        {
             *read.entry(*who).or_default() += text;
         } else {
             flush(&mut events, &mut read);
@@ -1346,13 +1362,17 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
         seen,
     } = server.does(request);
     let is_asked_of_ours = |event: &Event| match event {
-        Event::Told(how, who, _) => how == "read" && who.is_some(),
+        Event::Told(how, who, _) => match how.as_str() {
+            "read" => who.is_some(),
+            how => killed::TOLD.contains(&how),
+        },
         // What is told is read, and whoever falls or gets up does so in the server's own way.
         Event::Act { .. } => false,
         // For the last one the driver writes it into their flags.
         Event::Part(name, _) => {
             let name = name.as_str();
-            !["fall", "stand", "hunt"].contains(&name) && !death::FOR_OTHERS.contains(&name)
+            let is_ours = ["fall", "stand", "hunt"].contains(&name);
+            !(is_ours || death::FOR_OTHERS.contains(&name) || killed::FOR_OTHERS.contains(&name))
         }
         Event::Drew(..) => true,
     };
@@ -1362,11 +1382,6 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
             death::as_ours(name, about);
         }
     }
-    let killing = events.iter().position(is_killing);
-    if let Some(killing) = killing {
-        events.truncate(killing + 1);
-    }
-    let is_killed = killing.is_some();
     let body = |body: &Option<crate::combat::Body>| {
         let body = body.as_ref()?;
         let flags = MonsterFlags(body.body.cast_unsigned());
@@ -1394,7 +1409,10 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
             carries: body.carried.len(),
             gold: body.gold,
             experience: body.experience,
+            alignment: body.alignment,
             conditions: body.conditions.clone(),
+            kills: [body.kills[0], body.kills[1]],
+            deeds: deeds(PlayerFlags(body.chosen.cast_unsigned())),
         })
     };
     let log = server.log().split_off(before);
@@ -1403,14 +1421,14 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
     let log = log.filter(|(_, line)| !line.starts_with("Error in fil_log!"));
     Came {
         events,
-        then: (!is_killed).then(|| Then {
+        then: Then {
             is_over: answers.then_some(answer != 0),
             log: log.map(|(_, line)| line.to_owned()).collect(),
             people: seen.characters.iter().map(body).collect(),
             list: seen.combat.iter().map(|who| who.unwrap()).collect(),
             charging: seen.charging.iter().map(|who| who.unwrap()).collect(),
             lies: death::lies_there(&seen),
-        }),
+        },
     }
 }
 

@@ -239,6 +239,50 @@ impl World {
         between(self.decrees.duels, duellist(asked)?, duellist(other)?)
     }
 
+    /// A player has killed another one whom they may not attack. They may attack nobody any more until
+    /// they die.
+    pub(crate) fn outlaws(&mut self, who: CharacterId) {
+        self.set_flags_of(who, |flags| flags.with(PlayerFlags::PKILLER));
+    }
+
+    /// Whoever dies has paid for what they have done to others.
+    pub(crate) fn absolves(&mut self, who: CharacterId) {
+        let done = PlayerFlags::PKILLER
+            .with(PlayerFlags::LOSER)
+            .with(PlayerFlags::THIEF);
+        self.set_flags_of(who, |flags| flags.without(done));
+    }
+
+    fn set_flags_of(&mut self, who: CharacterId, change: impl Fn(PlayerFlags) -> PlayerFlags) {
+        if let Some(player) = self.player_mut(who) {
+            player.settings.flags = change(player.settings.flags);
+        }
+    }
+
+    /// What a killing is worth to a player, and one more for whoever has died, if it is murder. A
+    /// monster that has killed for somebody has it alone.
+    pub(crate) fn counts_a_kill(
+        &mut self,
+        dead: CharacterId,
+        killer: CharacterId,
+        is_murder: bool,
+    ) -> i32 {
+        let level = |who| {
+            self.character(who)
+                .map_or(0, |who| i32::from(who.life().level()))
+        };
+        let points = ((level(dead) - level(killer)) / 5 + 1).max(1);
+        if is_murder {
+            if let Some(player) = self.player_mut(killer) {
+                player.kills.count = player.kills.count.saturating_add(points);
+            }
+            if let Some(player) = self.player_mut(dead) {
+                player.kills.killed = player.kills.killed.saturating_add(1);
+            }
+        }
+        points
+    }
+
     /// The player who is asked about in the place of a monster that attacks. That a pet keeps to the
     /// rules of whom it follows, and as the body that this one has now, is decided here alone.
     fn owner(&self, pet: CharacterId) -> Option<CharacterId> {

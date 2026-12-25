@@ -82,8 +82,19 @@ pub(super) fn played(g: &mut Source) -> Played {
         PlayerFlags::COLOR,
         PlayerFlags::SHOW_DAM,
         PlayerFlags::WIMPY,
+        PlayerFlags::AUTOGOLD,
     ] {
         if g.bool() {
+            flags = flags.with(flag);
+        }
+    }
+    for flag in [
+        PlayerFlags::PKILLER,
+        PlayerFlags::LOSER,
+        PlayerFlags::THIEF,
+        PlayerFlags::AUTOLOOT,
+    ] {
+        if once(g, 5) {
             flags = flags.with(flag);
         }
     }
@@ -168,9 +179,10 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
         },
         others: Vec::new(),
         race: HUMAN,
-        flags: match g.int(0..12) {
+        flags: match g.int(0..14) {
             0..5 => MonsterFlags::WIMPY,
             5 => MonsterFlags::IMMORTAL,
+            6 | 7 => MonsterFlags::SCAVENGER,
             _ => MonsterFlags(0),
         },
         most_hit_points,
@@ -212,8 +224,15 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
             2 => Flight::Stays,
             _ => Flight::Gets(Where::Near),
         },
-        habits: Habits::default(),
-        estate: Estate::default(),
+        habits: Habits {
+            does: dies_with(g),
+            ..Habits::default()
+        },
+        estate: Estate {
+            experience: *g.pick(&[0, 90, 6_000, 400_000]),
+            hears_no_shouts: once(g, 5),
+            ..Estate::default()
+        },
         shape_of: None,
         played,
     }
@@ -270,7 +289,9 @@ pub(super) fn somebody_has_a_shape(
             Step::Begins(who, whom) => ((*who, *whom), true),
             Step::Hates(who, whom) => ((*who, *whom), false),
             Step::Charges(who, whom) => ((*who, *whom), false),
-            Step::Hurts(who, whom, ..) | Step::Shoots(who, whom, ..) => {
+            Step::Strikes(_, who, whom)
+            | Step::Hurts(who, whom, ..)
+            | Step::Shoots(who, whom, ..) => {
                 return ![(own, body), (body, own)].contains(&(*who, *whom));
             }
             _ => return true,
@@ -297,6 +318,20 @@ fn takes_shape(people: &mut [Person], own: usize, body: usize) {
     // Nobody takes a shape who is badly hurt, and the own body waits as it was then.
     let is = &mut people[own];
     is.hit_points = is.hit_points.max(1);
+}
+
+/// Now and then a program takes one of the two out of the game when somebody kills somebody.
+pub(super) fn dies_with(g: &mut Source) -> [Flight; 8] {
+    let mut does = [Flight::Stays; 8];
+    for program in &mut does[5..] {
+        *program = match g.int(0..15) {
+            0 => Flight::Leaves,
+            1 => Flight::OtherLeaves,
+            2 => Flight::Gets(Where::Near),
+            _ => Flight::Stays,
+        };
+    }
+    does
 }
 
 fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
@@ -334,6 +369,7 @@ fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
         } else {
             ItemFlags(0)
         },
+        is_kept: once(g, 6),
         rent: 0,
         effects,
         comes_last,
@@ -366,11 +402,12 @@ pub(super) fn setting(g: &mut Source) -> Setting {
                 kind: ItemKind::Armor,
                 values: [g.int(0..=5), 0, 0, 0],
                 weight: 1,
-                flags: if once(g, 6) {
-                    ItemFlags::BRITTLE
-                } else {
-                    ItemFlags(0)
+                flags: match g.int(0..6) {
+                    0 => ItemFlags::BRITTLE,
+                    1 => ItemFlags::NODROP,
+                    _ => ItemFlags(0),
                 },
+                is_kept: once(g, 6),
                 rent: 0,
                 effects: if on != Slot::Shield && g.bool() {
                     vec![saves]
@@ -386,11 +423,12 @@ pub(super) fn setting(g: &mut Source) -> Setting {
         flags: match g.int(0..15) {
             0 => RoomFlags::PEACEFUL,
             1..4 => RoomFlags::NO_MAGIC,
+            4 | 5 => RoomFlags::ARENA,
             _ => RoomFlags(0),
         },
         sector: *g.pick(&[Sector::Inside, Sector::Field, Sector::Underwater]),
         exits: Vec::new(),
-        is_free_for_all: false,
+        is_free_for_all: once(g, 4),
         is_chaos_night: false,
         people,
         things,
@@ -567,6 +605,7 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
         values: [0; 4],
         weight: 1,
         flags: ItemFlags(0),
+        is_kept: false,
         rent: 0,
         effects: vec![Effect {
             on: FLAGS,
@@ -608,15 +647,17 @@ const LIFTS: &str = "somebody lay there and gets up by their shield";
 const TAKES_NOTHING: &str = "a shield finds less than nothing";
 const SNAPS: &str = "a weapon snaps in a backstab";
 const LAST_POINT: &str = "somebody whose life could be saved is left with one hit point";
-const SHAPE: &str = "the life of somebody in another shape is saved";
+const SAVED: &str = "the life of somebody in another shape is saved";
 const FREE: &str = "somebody avoids a blow in a crowd, and fights back";
 const ARMED: &str = "a monster strikes who has just taken up a weapon";
 const FULL: &str = "somebody avoids a blow in a crowd, and has no room to fight back";
+const SHAPE: &str = "somebody strikes in another shape";
+const STRUCK: &str = "somebody is struck in another shape";
 
 /// What comes of a blow and is not so in every other one: by a part of the game that it asks, or a text
 /// that somebody reads.
 const OUTCOMES: [(&str, Mark); 13] = [
-    (KILLS, Mark::Part("killed")),
+    (KILLS, Mark::Part("death1")),
     ("a weapon breaks", Mark::Part("scrap")),
     ("a weapon lets a spell out", Mark::Part("spell")),
     ("somebody poisons", Mark::Part("poison")),
@@ -658,16 +699,8 @@ impl Mark {
 #[test]
 fn a_whole_blow_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
-    outcomes.extend([
-        LIFTS,
-        TAKES_NOTHING,
-        SNAPS,
-        LAST_POINT,
-        SHAPE,
-        FREE,
-        FULL,
-        ARMED,
-    ]);
+    outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, FREE, FULL, ARMED]);
+    outcomes.extend([SAVED, SHAPE, STRUCK]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
         let steps = match g.int(0..24) {
@@ -675,7 +708,11 @@ fn a_whole_blow_is_as_in_the_server() {
             4 | 5 => crowd(g, &mut setting),
             6 => snap(g, &mut setting),
             7 | 8 => last_point(g, &mut setting),
-            _ => steps(g, &setting.people),
+            _ => {
+                let mut steps = steps(g, &setting.people);
+                somebody_has_a_shape(g, &mut setting, &mut steps);
+                steps
+            }
         };
         let choices: Vec<u32> = (0..80).map(|_| g.int(0..100_000)).collect();
         (setting, steps, choices)
@@ -718,15 +755,17 @@ fn a_whole_blow_is_as_in_the_server() {
                 cover(mark.is_in(&ours.events), outcome);
             }
             let is_saved = Mark::Part("look").is_in(&ours.events);
-            cover(to.shape_of.is_some() && is_saved, SHAPE);
-            let Some(then) = ours.then else {
-                break;
-            };
+            cover(to.shape_of.is_some() && is_saved, SAVED);
+            let then = ours.then;
             gone = then.people.iter().map(Option::is_none).collect();
             let stunned = i64::from(Position::Stunned as i8);
             let lies = |is: &Option<Body>| is.as_ref().is_some_and(|is| is.position <= stunned);
             let still: Vec<_> = then.people.iter().map(lies).collect();
             cover(down[one] && !still[one] && !gone[one], LIFTS);
+            if matches!(step, Step::Strikes(..)) {
+                cover(by.shape_of.is_some(), SHAPE);
+                cover(to.shape_of.is_some(), STRUCK);
+            }
             let has_just = |thing: &Thing| {
                 thing.by == one && thing.comes_last && thing.kind == ItemKind::Weapon
             };

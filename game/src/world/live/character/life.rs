@@ -426,8 +426,9 @@ impl World {
         true
     }
 
-    /// Somebody gains experience. None for monsters and gods, and for whoever is gone. What they read,
-    /// and that their file is written, comes with [`crate::learning`].
+    /// Somebody gains experience. None for monsters and gods, and for whoever is gone. A god has none of
+    /// their trust in another shape, and learns there like everybody else. What they read, and that
+    /// their file is written, comes with [`crate::learning`].
     #[must_use = "they read it, and their file has to be written"]
     pub fn learn(&mut self, who: CharacterId, by: i32) -> Option<Learned> {
         self.gains(who, |before, learner| {
@@ -468,7 +469,9 @@ impl World {
 
     /// The life of somebody who learns and forgets, which goes along with them from body to body.
     fn learner(&mut self, id: CharacterId) -> Option<&mut Life> {
-        if self.player_of(id)?.is_god() {
+        self.player_of(id)?;
+        let own = self.character(id)?.player();
+        if own.is_some_and(|own| own.is_god()) {
             return None;
         }
         Some(&mut self.characters.get_mut(id)?.life)
