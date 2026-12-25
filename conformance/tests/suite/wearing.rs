@@ -8,7 +8,7 @@ use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::spells::{At, Body, Does, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
 use ephyra::Source;
-use game::class::Class;
+use game::class::{Class, ClassSet};
 use game::skills::Skill;
 use game::world::code::{ItemKind, Sector};
 use game::world::flags::{AffectFlags, ItemFlags, RoomFlags, WearFlags};
@@ -50,7 +50,8 @@ fn field(people: Vec<Person>, things: Vec<Thing>) -> Scene {
         snows: false,
         people,
         things,
-        kinds: Kinds::All,
+        // Those of the things here do not count: they are made of all.
+        kinds: Kinds::Some,
     }
 }
 
@@ -268,6 +269,127 @@ fn line(g: &mut Source, things: &[ItemNumber]) -> String {
     }
 }
 
+/// Each part of the body by its word, what fits there, and how many places it has.
+const PARTS: [(&str, WearFlags, usize); 15] = [
+    ("light", WearFlags::WEAR_LIGHT, 1),
+    ("finger", WearFlags::WEAR_FINGER, 2),
+    ("neck", WearFlags::WEAR_NECK, 2),
+    ("body", WearFlags::WEAR_BODY, 1),
+    ("head", WearFlags::WEAR_HEAD, 1),
+    ("legs", WearFlags::WEAR_LEGS, 1),
+    ("feet", WearFlags::WEAR_FEET, 1),
+    ("hands", WearFlags::WEAR_HANDS, 1),
+    ("arms", WearFlags::WEAR_ARMS, 1),
+    ("shield", WearFlags::WEAR_SHIELD, 1),
+    ("about", WearFlags::WEAR_ABOUT, 1),
+    ("waist", WearFlags::WEAR_WAISTE, 1),
+    ("wrist", WearFlags::WEAR_WRIST, 2),
+    ("wield", WearFlags::WIELD, 1),
+    ("hold", WearFlags::HOLD, 1),
+];
+
+/// What seldom comes about in a [`history`]. For each part of the body somebody fills it, and then puts on
+/// one thing too many and one that is not for it. Four have something in hand that they cannot have
+/// there, or cannot let go of. And one carries too much to take off all that they wear.
+fn seldom() -> Vec<(Scene, Vec<String>)> {
+    let strong = || Person {
+        is_god: true,
+        abilities: [18; 5],
+        ..somebody()
+    };
+    let lightest = |is_right: &dyn Fn(&ItemTemplate) -> bool| {
+        let right = all_kinds().filter(|kind| is_right(kind));
+        right.min_by_key(|kind| (kind.weight, kind.number)).unwrap()
+    };
+    let name = |kind: &ItemTemplate| words_for(kind.number).swap_remove(0);
+    // Neither has a name that finds the other.
+    let differ = |one: &ItemTemplate, other: &ItemTemplate| {
+        let finds = |one, other: &ItemTemplate| {
+            let name = name(one);
+            words_for(other.number)
+                .iter()
+                .any(|word| word.starts_with(&name))
+        };
+        !finds(one, other) && !finds(other, one)
+    };
+    let carried = |kind: &ItemTemplate, flags| Thing {
+        flags,
+        ..Thing::new(At::Carried(0), kind.number)
+    };
+    let plain = ItemFlags::default();
+    let mut all = Vec::new();
+    for (word, part, places) in PARTS {
+        // A weapon can be held.
+        let fits = |kind: &ItemTemplate| {
+            kind.wear.has(part) || part == WearFlags::HOLD && kind.wear.has(WearFlags::WIELD)
+        };
+        let right = lightest(&|kind| kind.wear.has(part));
+        let wrong = lightest(&|kind| !fits(kind) && differ(kind, right));
+        let mut things = vec![carried(right, plain); places + 1];
+        things.push(carried(wrong, plain));
+        let mut lines = vec![format!("wear {} {word}", name(right)); places + 1];
+        lines.extend([
+            format!("wear {} {word}", name(wrong)),
+            format!("wear {} nose", name(right)),
+            "wear".to_owned(),
+            "remove".to_owned(),
+        ]);
+        // Somebody looks on, and reads what others read of it.
+        all.push((field(vec![strong(), somebody()], things), lines));
+    }
+    let weapon = lightest(&|kind| kind.wear.has(WearFlags::WIELD));
+    let wields = format!("wield {}", name(weapon));
+    let is_worn = |slot, kind: &ItemTemplate, flags| Thing {
+        flags,
+        ..Thing::new(At::Worn(0, slot), kind.number)
+    };
+    let missile = is_worn(Slot::Loaded, weapon, ItemFlags::NODROP);
+    all.push((
+        field(vec![strong()], vec![carried(weapon, plain), missile]),
+        vec![wields.clone(), format!("remove {}", name(weapon))],
+    ));
+    let mut monk = strong();
+    monk.classes.set = ClassSet::of(Class::Monk);
+    monk.classes.levels.0[Class::Monk as usize] = 10;
+    all.push((
+        field(vec![monk], vec![carried(weapon, plain)]),
+        vec![wields.clone()],
+    ));
+    let held = lightest(&|kind| {
+        let is_a_light = kind.kind.known() == Some(ItemKind::Light);
+        kind.wear.has(WearFlags::HOLD) && !is_a_light && differ(kind, weapon)
+    });
+    let things = [carried(weapon, ItemFlags::TWO_HANDED), carried(held, plain)];
+    all.push((
+        field(vec![strong()], things.to_vec()),
+        vec![wields, format!("grab {}", name(held))],
+    ));
+    let worn = |slot, part, flags| is_worn(slot, lightest(&|kind| kind.wear.has(part)), flags);
+    all.push((
+        field(
+            vec![strong()],
+            vec![
+                worn(Slot::Light, WearFlags::WEAR_LIGHT, plain),
+                worn(Slot::Shield, WearFlags::WEAR_SHIELD, plain),
+                worn(Slot::Wielded, WearFlags::WIELD, ItemFlags::TWO_HANDED),
+                carried(held, plain),
+            ],
+        ),
+        vec![format!("grab {}", name(held))],
+    ));
+    // With so little dexterity six are the most, and five are left: one comes off, and the other does not.
+    let mut clumsy = strong();
+    clumsy.abilities[3] = 3;
+    let ring = lightest(&|kind| kind.wear.has(WearFlags::WEAR_FINGER));
+    let wears = format!("wear {} finger", name(ring));
+    let removes = format!("remove {}", name(ring));
+    all.push((
+        field(vec![clumsy], vec![carried(ring, plain); 7]),
+        vec![wears.clone(), wears, removes.clone(), removes],
+    ));
+    all
+}
+
 /// What the four commands say, from their own source: each piece between the names. `quickdraw`,
 /// which stands among them, is not here.
 fn texts() -> BTreeSet<String> {
@@ -300,6 +422,9 @@ fn texts() -> BTreeSet<String> {
 
 /// Each line of a history comes to the same in both servers: who reads what, where each thing is, and
 /// how everybody is. Everything that the commands can say is read by somebody.
+///
+/// A thousand histories are enough for what one line leaves to the next. Where a thing goes is proved for
+/// every thing and everybody (`game::wearing::proofs`), and the test below asks it of each shipped thing.
 #[test]
 fn both_servers_dress_everybody_alike() {
     /// Nothing leads there: a number that no part has, a rule that is a comment only, and two that
@@ -323,10 +448,9 @@ fn both_servers_dress_everybody_alike() {
     let mut server = rig();
     let mut read: BTreeMap<String, u32> = texts().into_iter().map(|text| (text, 0)).collect();
     assert!(read.len() > 60, "{read:#?}");
-    reaches(&outcomes, 2_500, history, |(scene, lines)| {
-        let theirs = scene.server_reads_all(&mut server, &lines);
+    let mut alike = |scene: &Scene, lines: &[String]| {
+        let theirs = scene.server_reads_all(&mut server, lines);
         for seen in &theirs {
-            notes(&scene, seen);
             for event in &seen.events {
                 if let Event::Reads { text, .. } = event {
                     for (piece, times) in &mut read {
@@ -335,8 +459,17 @@ fn both_servers_dress_everybody_alike() {
                 }
             }
         }
-        for ((ours, theirs), line) in scene.ours_reads_all(&lines).iter().zip(&theirs).zip(&lines) {
+        for ((ours, theirs), line) in scene.ours_reads_all(lines).iter().zip(&theirs).zip(lines) {
             assert_eq!(ours, theirs, "{line}");
+        }
+        theirs
+    };
+    for (scene, lines) in seldom() {
+        alike(&scene, &lines);
+    }
+    reaches(&outcomes, 1_000, history, |(scene, lines)| {
+        for seen in &alike(&scene, &lines) {
+            notes(&scene, seen);
         }
     });
     // EPHYRA_REPLAY repeats one history.
