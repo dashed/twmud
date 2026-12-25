@@ -57,6 +57,8 @@ asked! {
     EphyraSeed = "EPHYRA_SEED", ShortCut;
     /// So many cases of each property. Ephyra reads it as well.
     EphyraTests = "EPHYRA_TESTS", ShortCut;
+    /// A property tells up to twenty differences before it fails, and not only the first.
+    GoOn = "GO_ON", Harmless;
     /// Only the scenes with this in their name.
     GoneScenes = "GONE_SCENES", ShortCut;
     /// What everybody read is written into this folder.

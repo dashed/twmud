@@ -11,6 +11,7 @@ EPHYRA_REPLAY=SEED:N cargo test -p conformance NAME      # repeat one property f
 CONFORMANCE_SEED=N cargo test -p conformance roundtrip   # repeat one round trip
 CONFORMANCE_SEED=N cargo test -p conformance effects     # or of effects
 EPHYRA_TESTS=100000 cargo test -p conformance saves      # more cases than the default
+GO_ON=1 cargo test -p conformance saves                  # up to twenty differences, not only the first
 
 # Every command with long arguments, about 6 minutes; or only some commands
 cargo test -p conformance -- --ignored --nocapture no_command_overflows

@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt::Debug;
-use std::panic::Location;
+use std::panic::{AssertUnwindSafe, Location, catch_unwind, resume_unwind};
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -159,6 +159,42 @@ pub fn cover(condition: bool, outcome: impl Into<String>) {
     }
 }
 
+/// With `GO_ON=1` a property goes on after a difference, so that one run shows more than the first. It tells each,
+/// and fails after its last case, or with the last of [`Differences::MOST`].
+struct Differences {
+    goes_on: bool,
+    told: u32,
+}
+
+impl Differences {
+    const MOST: u32 = 20;
+
+    fn new() -> Differences {
+        Differences {
+            goes_on: Asked::GoOn.is_set(),
+            told: 0,
+        }
+    }
+
+    fn case(&mut self, compare: impl FnOnce()) {
+        if !self.goes_on {
+            return compare();
+        }
+        let Err(why) = catch_unwind(AssertUnwindSafe(compare)) else {
+            return;
+        };
+        let text = why.downcast_ref::<String>().map(String::as_str);
+        let Some(text) = text.or_else(|| why.downcast_ref::<&str>().copied()) else {
+            resume_unwind(why);
+        };
+        self.told += 1;
+        eprintln!("difference {}: {text}", self.told);
+        if self.told == Self::MOST {
+            resume_unwind(why);
+        }
+    }
+}
+
 /// A property that has to hold for `cases` generated inputs or more, and that is about these
 /// outcomes, which it notes with [`cover`]. The inputs must give each once in a hundred cases or
 /// more: for one that never comes up, nothing was checked. Ephyra itself only warns of that. How few
@@ -180,10 +216,11 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
     let cases = asked.unwrap_or(cases);
     let inputs = inputs.boxed();
     let mut came_up = vec![0; outcomes.len()];
+    let mut differences = Differences::new();
     loop {
         let report = ephyra::check(&Config::default().tests(cases), inputs.clone(), |input| {
             OUTCOMES.take();
-            property(input);
+            differences.case(|| property(input));
             let seen = OUTCOMES.take();
             for outcome in &seen {
                 assert!(
@@ -198,6 +235,7 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
             }
         });
         report.assert_passed();
+        assert_eq!(differences.told, 0, "differences, which are above");
         if asked.is_some() {
             println!("{report}");
         }
