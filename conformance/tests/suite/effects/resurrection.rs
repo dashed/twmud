@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 
 use super::*;
 use conformance::playable::AUTO_RENT;
+use conformance::session::Game;
 
 /// Where the corpses of players go (RM_MORGUE_HOLDING), and the mortal who resurrects them there.
 const MORGUE: i32 = 3032;
@@ -574,6 +575,37 @@ fn a_resurrection_changes_only_what_the_death_took() {
         .collect();
     let found: Vec<String> = side_by_side(jobs).into_iter().flatten().collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// The spell brings the player of the corpse to the caster. If that was the caster, it asked for their
+/// room when they had left it, and put them into the Void.
+#[test]
+fn whoever_raises_themselves_stays_with_their_corpse() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let god = game.make("zorbane");
+    game.types(god, "1");
+    game.see("set zorbane level 30");
+    game.see("kill zorbane");
+    game.see("pulse");
+    game.types(god, "1");
+    game.see(&format!("place zorbane {MORGUE}"));
+    game.see("set zorbane trust 9");
+    for tries in 0.. {
+        assert!(tries < 40, "nobody is raised");
+        game.types(god, "restore zorbane");
+        let read = game.types(god, "cast 'resurrection' corpse").text();
+        if read.contains(RISEN) {
+            assert!(read.contains("You feel strangely disembodied"), "{read:?}");
+            break;
+        }
+        assert!(read.contains("You lost your concentration"), "{read:?}");
+    }
+    let rooms: Vec<_> = (game.see("pulse").bodies.iter())
+        .map(|body| body.room)
+        .collect();
+    assert_eq!(rooms, [i64::from(MORGUE)]);
+    game.end();
 }
 
 /// A character at the menu, in a login, or whose items are on another shape is not saved, so

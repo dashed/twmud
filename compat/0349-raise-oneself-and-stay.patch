@@ -1,0 +1,22 @@
+Let whoever raises their own corpse stay with it
+
+`resurrection` brings the player of a corpse to the caster. If that is the
+caster, they were taken out of their room first, and only then the room of the
+caster was asked for, which was nowhere by then. So they lay stunned with one
+hit point in the Void.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2221,8 +2221,10 @@
+ 	 tmp_ch->desc &&
+ 	 tmp_ch->desc->connected == CON_PLYNG)
+       {
++	room_num room = ch->in_room;	/* they may be the caster */
++
+ 	char_from_room(tmp_ch);
+-	char_to_room(tmp_ch, ch->in_room);
++	char_to_room(tmp_ch, room);
+ 
+ 	send_to_char(
+ 		     "You feel strangely disembodied as your world spins around you.\n\r", tmp_ch);
