@@ -10,13 +10,16 @@ use super::blows;
 use super::ends;
 use super::gives::{self, Gives, Ward};
 use super::harm::{self, Harm};
+use super::heals::{self, Heals};
 use super::locate;
 use super::makes::{self, Makes};
 use super::saving::{Saver, Saving};
 use super::things;
+use crate::calendar::UnixTime;
 use crate::class::Classes;
 pub use crate::fight::Fate;
 use crate::fight::{Breaks, Means, Strikes};
+use crate::learning;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Telling, To};
@@ -83,9 +86,10 @@ pub enum Around {
 
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: Breaks + Strikes {
+pub trait Magic: learning::Scene + Breaks + Strikes {
     // The weather and the calendar.
 
+    fn now(&self) -> UnixTime;
     /// Rain, snow or worse.
     fn is_raining(&self) -> bool;
     /// From the end of the dusk to the dawn.
@@ -135,6 +139,18 @@ pub enum Doing {
     /// The gods strike somebody undead.
     Turns,
     Gusts,
+    Webs,
+    Heals(&'static Heals),
+    Refreshes,
+    GivesMana,
+    /// The caster takes the wounds of somebody.
+    TakesWounds,
+    /// It takes hit points from somebody, and the caster gets half of them.
+    Drains,
+    /// Everybody in the group of the caster has enough to eat and to drink.
+    Feasts,
+    /// What a paladin gives by a potion.
+    Blesses,
     Makes(&'static Makes),
     /// It makes what somebody wants.
     Creates,
@@ -159,11 +175,21 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::FaerieFog => Some(Doing::Reveals),
         Skill::Turn => Some(Doing::Turns),
         Skill::Gust => Some(Doing::Gusts),
+        Skill::Web => Some(Doing::Webs),
+        Skill::GroupCureLight => group(Skill::CureLight),
+        Skill::GroupHeal => group(Skill::Heal),
+        Skill::Refresh => Some(Doing::Refreshes),
+        Skill::Mana => Some(Doing::GivesMana),
+        Skill::EmpathicHeal => Some(Doing::TakesWounds),
+        Skill::VampyricTouch => Some(Doing::Drains),
+        Skill::HeroesFeast => Some(Doing::Feasts),
+        Skill::Blessing => Some(Doing::Blesses),
         Skill::MinorCreation => Some(Doing::Creates),
         Skill::LocateObject => Some(Doing::Locates),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards))
+            .or_else(|| heals::of(spell).map(Doing::Heals))
             .or_else(|| makes::of(spell).map(Doing::Makes))
             .or_else(|| things::of(spell).map(|_| Doing::OnlyForThings)),
     }
@@ -215,6 +241,13 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
     })
 }
 
+/// Another spell that comes with this one, for somebody.
+pub(super) fn also(stage: &mut impl Magic, working: Working, spell: Skill, on: CharacterId) {
+    if let Some(doing) = doing(spell) {
+        one(stage, Working { spell, ..working }, doing, Some(on));
+    }
+}
+
 fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<CharacterId>) {
     let working = Working {
         on: on.map(Goal::Somebody),
@@ -231,8 +264,26 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
         (Doing::Dispels, Some(target)) => ends::dispel(stage, &working, target),
         (Doing::Turns, Some(target)) => blows::turn(stage, &working, target),
         (Doing::Gusts, Some(target)) => blows::gust(stage, &working, target),
+        (Doing::Webs, Some(target)) => blows::web(stage, &working, target),
+        (Doing::Heals(what), Some(target)) => heals::carry_out(stage, working, target, what),
+        (Doing::Refreshes, Some(target)) => heals::refresh(stage, working.level, target),
+        (Doing::GivesMana, Some(target)) => heals::give_mana(stage, working.caster, target),
+        (Doing::TakesWounds, Some(target)) => heals::take_wounds(stage, working, target),
+        (Doing::Drains, Some(target)) => heals::drain(stage, working, target),
+        (Doing::Feasts, _) => heals::feast(stage, working),
+        (Doing::Blesses, _) => heals::bless(stage, working),
         (
-            Doing::Gives(_) | Doing::Wards(_) | Doing::Dispels | Doing::Turns | Doing::Gusts,
+            Doing::Gives(_)
+            | Doing::Wards(_)
+            | Doing::Dispels
+            | Doing::Turns
+            | Doing::Gusts
+            | Doing::Webs
+            | Doing::Heals(_)
+            | Doing::Refreshes
+            | Doing::GivesMana
+            | Doing::TakesWounds
+            | Doing::Drains,
             None,
         )
         // For nobody.
@@ -258,10 +309,14 @@ pub(super) fn people_around(stage: &impl Magic, who: CharacterId) -> Vec<Charact
         .unwrap_or_default()
 }
 
-/// For everybody in the room but gods and the caster's own group: `do_area_attack` in utility.c.
+/// For everybody in the room but gods and the caster's own group: `do_area_attack` in utility.c. It
+/// ends with the caster: one whom it kills can take them along.
 fn around(stage: &mut impl Magic, working: Working, doing: Doing) {
     let room = stage.world().room_of(working.caster);
     for who in people_around(stage, working.caster) {
+        if stage.world().character(working.caster).is_none() {
+            break;
+        }
         let is_there = stage.world().room_of(who) == room;
         if is_there && !is_god(stage, who) && !stage.world().are_grouped(working.caster, who) {
             one(stage, working, doing, Some(who));

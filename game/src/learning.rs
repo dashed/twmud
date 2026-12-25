@@ -13,7 +13,7 @@ use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, World};
 
 pub trait Scene: Stage {
-    /// What this player has now is written, and the list of heroes may change: `do_save`.
+    /// What this player has now is written, and the list of heroes may change: `save_experience`.
     fn saves(&mut self, who: CharacterId);
 }
 

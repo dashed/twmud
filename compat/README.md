@@ -354,3 +354,17 @@ committed; with the patches applied some of them move by a few lines.
   sweep takes everything in it. So it would take the corpse that a demon
   brings to the morgue, room 3032, if its zone were swept. The files of the
   zone do not allow that, so nobody loses anything in the shipped world.
+- **A web gives movement** (`spell_web`, `magic.c`). Its help says that it
+  lowers the movement points of its victim as long as it lasts. But its effect
+  adds the level of the spell to the most that they can have, and for a
+  monster twice that (`move_limit`, `limits.c`). It takes as much only once,
+  when it comes, and not from whoever has more than their old most. A web that
+  holds somebody is a stronger spell, so it is for the owner to decide. The
+  Rust server does the same.
+- **A potion of blessing gives everybody nearly all** (`spell_blessing`,
+  `magic.c`). By its comment a potion is to give less than the blessing of a
+  paladin, whose strength comes from their level and how good they are. But
+  with `MAX(rating - 35, 34)` whoever drinks it, evil or not, gets at least
+  what 34 gives, up to sanctuary and a heal. `MIN` seems to be meant. That
+  would make the potion weaker, so it is for the owner to decide. The Rust
+  server does the same.

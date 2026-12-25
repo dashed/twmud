@@ -17,13 +17,13 @@ use game::skills::feats::{Feat, Whom, feat};
 use game::skills::{Known, NOBODY, Refusal, Skill, Targets};
 use game::telling::Line;
 use game::world::code::Sector;
-use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
+use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags, RoomFlags};
 use game::world::live::{Conditions, Slot, World};
 use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::position::Position;
 
-use crate::spells::{change, person, rarely, read_in, rig};
+use crate::spells::{change, classes, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
 /// All that are in the table, with their commands.
@@ -41,12 +41,14 @@ fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
 /// They know this skill, have the class and the level for it, the mana and the peace of mind, or
 /// one of these is missing. Some are monsters, which have no class, and many of these know nothing.
 /// Some are players in the shape of a monster.
-fn user(g: &mut Source, skill: Skill) -> Person {
+pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
     let mut user = Person {
         body: Body::Player,
         follows: None,
         flees: false,
+        avenged: false,
         hit_points: 100_000,
+        classes: classes(g),
         ..person(g, &[])
     };
     user.affected = AffectFlags::default();
@@ -60,9 +62,7 @@ fn user(g: &mut Source, skill: Skill) -> Person {
         .collect();
     if !able.is_empty() && !rarely(g, 12) {
         let class = *g.pick(&able);
-        user.classes.set.0 |= 1 << class as u16;
-        let level = user.classes.levels.of(class).max(least(&class));
-        user.classes.levels.0[class as usize] = level;
+        user.is_also(class, user.classes.levels.of(class).max(least(&class)));
     }
     // From 50 on they grow two.
     if skill == Skill::Limb && g.bool() {
@@ -163,8 +163,8 @@ fn is_changed_by(skill: Skill) -> Option<i8> {
 
 /// How hard somebody strikes, and what they hold.
 fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
-    // A monster has the hands of its kind.
-    if matches!(person.body, Body::Player | Body::StandIn) {
+    // One of a kind has the hands of its kind.
+    if matches!(person.body, Body::Player | Body::Monster) {
         person.hands = BareHands {
             dice: g.int(0..4),
             sides: g.int(0..7),
@@ -192,11 +192,10 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         }
         // Hardly any player may attack another one.
         if skill.terms().targets.has(Targets::VIOLENT) && !rarely(g, 5) {
-            other.body = Body::StandIn;
+            other.body = Body::Monster;
         }
-        // Whoever stands in for a monster is a player here, and as a god has power over other gods.
-        // No monster has.
-        other.is_god &= other.body != Body::StandIn;
+        // No monster has power over a god.
+        other.is_god &= other.body != Body::Monster;
         people.push(other);
     }
     for person in &mut people {
@@ -292,7 +291,10 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
     };
     let scene = Scene {
         sector: Sector::Field,
-        is_indoors: rarely(g, 5),
+        flags: match rarely(g, 5) {
+            true => RoomFlags::INDOORS,
+            false => RoomFlags::default(),
+        },
         sky: 0,
         sun: g.int(0..4),
         is_dark: rarely(g, 10),
@@ -312,7 +314,7 @@ fn a_fight_teaches_a_monster_its_moves() {
     let outcomes = ["armed", "more than there can be"];
     let fight = |g: &mut Source| {
         let mut fighter = person(g, &[]);
-        fighter.body = Body::StandIn;
+        fighter.body = Body::Monster;
         fighter.is_god = false;
         fighter.affected = AffectFlags::default();
         fighter.under.clear();
@@ -323,7 +325,7 @@ fn a_fight_teaches_a_monster_its_moves() {
         let sword = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
         let scene = Scene {
             sector: Sector::Field,
-            is_indoors: false,
+            flags: RoomFlags::default(),
             sky: 0,
             sun: 1,
             is_dark: false,
@@ -388,7 +390,7 @@ fn whoever_has_learned_something_rages() {
         let held = armed(g, 0, &mut one);
         let scene = Scene {
             sector: Sector::Field,
-            is_indoors: false,
+            flags: RoomFlags::default(),
             sky: 0,
             sun: 1,
             is_dark: false,
@@ -444,7 +446,7 @@ fn as_many_are_safe_as_in_the_server() {
         };
         let scene = Scene {
             sector: Sector::Field,
-            is_indoors: false,
+            flags: RoomFlags::default(),
             sky: 0,
             sun: 1,
             is_dark: false,
@@ -522,7 +524,7 @@ fn what_a_shifter_has_made_needs_mana() {
         }
         let scene = Scene {
             sector: Sector::Field,
-            is_indoors: false,
+            flags: RoomFlags::default(),
             sky: 0,
             sun: 1,
             is_dark: false,

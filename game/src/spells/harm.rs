@@ -906,24 +906,29 @@ fn venom(level: u8, classes: crate::class::Classes) -> i32 {
     }
 }
 
+/// What is left of so many points for somebody who may be immune against this:
+/// `ApplyImmuneToDamage`.
+pub(super) fn as_felt(world: &World, who: CharacterId, points: i32, against: Immunities) -> i32 {
+    let immunity = world.flags_of(who).unwrap_or_default().immunity;
+    if immunity.immune.has(against) {
+        points / 4
+    } else if immunity.resistant.has(against) {
+        points / 2
+    } else if immunity.susceptible.has(against) {
+        points * 2
+    } else {
+        points
+    }
+}
+
 /// `poison_effect`
 pub(super) fn poison(stage: &mut impl Magic, level: u8, caster: CharacterId, who: CharacterId) {
     if saves(stage, who, Saving::Paralysis, 4) {
         return;
     }
     let flags = stage.world().flags_of(who).unwrap_or_default();
-    let has = |kinds: Immunities| kinds.has(Immunities::POISON);
-    let immunity = flags.immunity;
     let venom = venom(level, classes_of(stage.world(), caster));
-    let venom = if has(immunity.immune) {
-        venom / 4
-    } else if has(immunity.resistant) {
-        venom / 2
-    } else if has(immunity.susceptible) {
-        venom * 2
-    } else {
-        venom
-    };
+    let venom = as_felt(stage.world(), who, venom, Immunities::POISON);
     reads(
         stage,
         who,
@@ -942,7 +947,8 @@ pub(super) fn poison(stage: &mut impl Magic, level: u8, caster: CharacterId, who
     let effect = for_hours(Skill::Poison, level / 50 + 1, drains);
     begin(stage, who, effect, Some(average));
     let is_paralysed = flags.affected.has(AffectFlags::PARALYSIS);
-    if has(immunity.immune) || is_paralysed || saves(stage, who, Saving::Paralysis, 5) {
+    let is_immune = flags.immunity.immune.has(Immunities::POISON);
+    if is_immune || is_paralysed || saves(stage, who, Saving::Paralysis, 5) {
         return;
     }
     let numbers = stage.world().numbers_of(who).unwrap_or_default();

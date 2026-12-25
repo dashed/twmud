@@ -9,23 +9,26 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use conformance::spells::{
-    At, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, UNDEAD,
+    At, Body, Cast, Event, KINDS, Kinds, Most, On, Person, Place, Scene, Seen, Thing, UNDEAD,
     against_poison, start,
 };
 use conformance::spells::{BARE, Shield};
+use conformance::world::Seeded;
 use ephyra::Source;
-use game::class::{Class, Classes};
+use game::class::{Class, Classes, Levels};
 use game::effects::change::Change;
+use game::random::Random as _;
 use game::skills::{Skill, Targets};
 use game::slot::Slot;
 use game::spells::gives::Step;
 use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
 use game::spells::working::{self, Doing};
-use game::world::code::{Code as _, Coded, ItemKind, Sector};
-use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags};
+use game::world::code::{Code as _, Coded, ItemKind, Sector, Sex};
+use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::Conditions;
 use game::world::number::ItemNumber;
 use game::world::template::{Effect as Property, Immunity, MOST_EFFECTS};
+use rules::experience::for_next;
 use rules::position::Position;
 
 use crate::{cover, reaches};
@@ -43,7 +46,7 @@ pub(super) fn rarely(g: &mut Source, many: u32) -> bool {
     *g.weighted(&[(many - 1, false), (1, true)])
 }
 
-fn classes(g: &mut Source) -> Classes {
+pub(super) fn classes(g: &mut Source) -> Classes {
     let mut classes = Classes::default();
     for _ in 0..*g.weighted(&[(6, 1), (2, 2), (1, 3)]) {
         let class = *g.pick(&Class::ALL);
@@ -85,15 +88,30 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         true => vec![*g.pick(&under)],
         false => Vec::new(),
     };
+    let is_monster = rarely(g, 2);
+    let classes = classes(g);
+    // No monster has a class, but the level of a warrior.
+    let level = classes.levels.0.into_iter().max().unwrap_or_default();
+    let of_a_monster = Classes {
+        levels: Levels::one(Class::Warrior, level),
+        ..Classes::default()
+    };
+    let hit_points = match g.weighted(&[(4, 100_000), (2, 1), (2, 300), (1, 0)]) {
+        0 if !is_first => -g.int(0..11),
+        0 => 1,
+        some => *some,
+    };
+    // They miss few or many, or have more than they can have.
+    let missing = *g.weighted(&[(2, 0), (2, 7), (2, 60), (2, 1_000), (1, -40)]);
     Person {
         place,
-        body: match rarely(g, 2) {
-            true => Body::StandIn,
+        body: match is_monster {
+            true => Body::Monster,
             false => Body::Player,
         },
         is_away: rarely(g, 12),
         is_god: rarely(g, 10),
-        classes: classes(g),
+        classes: if is_monster { of_a_monster } else { classes },
         constitution: *g.pick(&[3, 10, 18]),
         abilities: [(); 5].map(|()| *g.weighted(&[(3, 10), (1, 3), (1, 15), (1, 18)])),
         race: if rarely(g, 4) { UNDEAD } else { 0 },
@@ -105,15 +123,19 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         knows: Vec::new(),
         immunity: against_poison(*g.weighted(&[(4, 0), (1, 1), (1, 2), (1, 4), (1, 7)])),
         saving_throws: [(); 5].map(|()| *g.weighted(&[(3, 0), (1, -20), (1, 20), (1, 5)])),
-        hit_points: match g.weighted(&[(4, 100_000), (2, 1), (2, 300), (1, 0)]) {
-            0 if !is_first => -g.int(0..11),
-            0 => 1,
-            some => *some,
+        hit_points,
+        most: Most {
+            hit_points: hit_points.max(1) + missing,
+            mana: g.int(0..150),
+            moves: g.int(0..150),
         },
+        experience: *g.weighted(&[(2, 0), (2, 2_600), (2, 12_400), (1, 50_000_000)]),
+        sex: *g.pick(&[Sex::Male, Sex::Female, Sex::Neutral]),
         sees_colors: rarely(g, 2),
         flees: rarely(g, 5),
         shield: Shield::None,
         hands: BARE,
+        avenged: false,
         affected,
         more: MoreAffectFlags::default(),
         mana: g.int(0..200),
@@ -217,11 +239,19 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
         Some(Doing::ForTheGroup(spell)) => return gifts(spell),
         Some(
             Doing::Harms(_)
+            | Doing::Heals(_)
             | Doing::Dispels
             | Doing::Unweaves
             | Doing::Reveals
             | Doing::Turns
             | Doing::Gusts
+            | Doing::Webs
+            | Doing::Refreshes
+            | Doing::GivesMana
+            | Doing::TakesWounds
+            | Doing::Drains
+            | Doing::Feasts
+            | Doing::Blesses
             | Doing::Makes(_)
             | Doing::Creates
             | Doing::Locates
@@ -398,7 +428,7 @@ fn pairs(g: &mut Source, people: &mut [Person]) {
     }
 }
 
-fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
+pub(super) fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
     let spell = *g.pick(spells);
     let mut people = Vec::new();
     for _ in 0..*g.weighted(&[(1, 1), (3, 2), (3, 3), (2, 5)]) {
@@ -406,7 +436,7 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
         people.push(one);
     }
     pairs(g, &mut people);
-    if rarely(g, 2) {
+    if !people[0].is_monster() && rarely(g, 2) {
         people[0].knows = vec![(spell, g.int(1..101))];
     }
     let gifts = gifts(spell);
@@ -425,6 +455,11 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
         }
     }
     let source = *g.weighted(&[
+        // Only a potion has this one.
+        (
+            if spell == Skill::Blessing { 30 } else { 0 },
+            working::Source::Potion,
+        ),
         (5, working::Source::Spell),
         (1, working::Source::Potion),
         (2, working::Source::Wand),
@@ -457,7 +492,10 @@ fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
             (1, Sector::Desert),
             (1, Sector::WaterSwim),
         ]),
-        is_indoors: rarely(g, 5),
+        flags: match rarely(g, 5) {
+            true => RoomFlags::INDOORS,
+            false => RoomFlags::default(),
+        },
         sky: g.int(0..4),
         sun: g.int(0..4),
         is_dark: rarely(g, 8),
@@ -493,6 +531,7 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
             texts
         }
         Some(Doing::Wards(ward)) => vec![ward.own, ward.others],
+        Some(Doing::Heals(heals)) => vec![heals.own, heals.around],
         Some(Doing::ForTheGroup(spell)) => all_that_is_read(spell),
         Some(
             Doing::Dispels
@@ -500,6 +539,13 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
             | Doing::Reveals
             | Doing::Turns
             | Doing::Gusts
+            | Doing::Webs
+            | Doing::Refreshes
+            | Doing::GivesMana
+            | Doing::TakesWounds
+            | Doing::Drains
+            | Doing::Feasts
+            | Doing::Blesses
             | Doing::Makes(_)
             | Doing::Creates
             | Doing::Locates
@@ -626,7 +672,7 @@ fn a_storm_leaves_what_it_leaves_in_the_server() {
 #[test]
 fn a_gust_lifts_nobody() {
     let with = |hit_points| Person {
-        body: Body::StandIn,
+        body: Body::Monster,
         saving_throws: [20; 5],
         hit_points,
         ..somebody()
@@ -662,14 +708,10 @@ fn a_gust_lifts_nobody() {
 /// who begins a fight, and what is read.
 #[test]
 fn spells_give_what_they_give_in_the_server() {
-    let spells: Vec<Skill> = (Skill::ALL.iter().copied())
-        .filter(|spell| {
-            matches!(
-                working::doing(*spell),
-                Some(Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_))
-            )
-        })
-        .collect();
+    let spells = those(|doing| match doing {
+        Doing::ForTheGroup(spell) => !matches!(spell, Skill::Heal | Skill::CureLight),
+        _ => matches!(doing, Doing::Gives(_) | Doing::Wards(_)),
+    });
     let outcomes = ["given", "a fight", "nothing read"];
     agree(12_000, &spells, &outcomes, |_, _| ());
 }
@@ -728,6 +770,36 @@ fn spells_change_things_as_in_the_server() {
     });
 }
 
+/// Whether a weapon hardens depends on a throw and a little on the level of a ranger: around each
+/// level that counts, with each throw that could decide it.
+#[test]
+fn a_weapon_hardens_as_in_the_server() {
+    let mut server = rig();
+    let around = [50, 70, 90, 110, 124].map(|level| [level, level + 1]);
+    for level in around.as_flattened() {
+        for throw in 14..=21 {
+            let mut scene = in_a_field(vec![somebody()]);
+            scene.people[0].classes.levels.0[Class::Ranger as usize] = *level;
+            let weapons = Kinds::Some.known().items.iter();
+            let weapon = { weapons }.find(|one| one.kind == ItemKind::FireWeapon.into());
+            scene.things = vec![Thing::new(At::Carried(0), weapon.unwrap().number)];
+            scene.things[0].flags = ItemFlags::default();
+            let thrown = |seed: &u64| Seeded::new(*seed).number(1, 101);
+            let cast = Cast {
+                spell: Skill::HardenWeapon,
+                level: 100,
+                source: working::Source::Spell,
+                on: Some(On::Thing(0)),
+                seed: (0..).find(|seed| thrown(seed) == throw).unwrap(),
+            };
+            scene.enter(&mut server);
+            let (seen, _) = scene.server(&mut server, &cast);
+            let ours = scene.ours(&cast);
+            assert_eq!(ours, seen, "level {level}, thrown {throw}");
+        }
+    }
+}
+
 /// Those that make something, and the one that says where things are: what there is then, whose it
 /// is and what it is like, also where the game does not know the kind.
 #[test]
@@ -764,9 +836,14 @@ fn spells_make_and_find_things_as_in_the_server() {
     ];
     agree(10_000, &spells, &outcomes, |g, scene| {
         if rarely(g, 2) {
-            scene.people[0].classes.set.0 |= 1 << Class::Bard as u16;
+            sings(&mut scene.people[0]);
         }
     });
+}
+
+/// What they do is a song now, whatever their level is.
+fn sings(who: &mut Person) {
+    who.is_also(Class::Bard, who.classes.levels.of(Class::Bard));
 }
 
 /// Whoever has lost their link can still be made to cast a spell, by an order or by a god. They
@@ -776,7 +853,7 @@ fn spells_make_and_find_things_as_in_the_server() {
 fn nothing_is_made_for_who_may_not() {
     let mut server = rig();
     let mut scene = in_a_field(vec![somebody()]);
-    scene.people[0].classes.set.0 = 1 << Class::Bard as u16;
+    sings(&mut scene.people[0]);
     let cast = Cast {
         spell: Skill::CreateLight,
         level: 100,
@@ -839,7 +916,7 @@ fn songs_need_an_instrument_as_in_the_server() {
     let outcomes = ["no instrument", "not an instrument", "given"];
     agree(3_000, &spells, &outcomes, |g, scene| {
         if rarely(g, 2) {
-            scene.people[0].classes.set.0 |= 1 << Class::Bard as u16;
+            sings(&mut scene.people[0]);
         }
     });
 }
@@ -902,7 +979,7 @@ fn songs_sleep_and_paralysis_take_hold_as_in_the_server() {
         let (singer, others) = scene.people.split_first_mut().unwrap();
         // With something that they can play, most of the time.
         if rarely(g, 2) {
-            singer.classes.set.0 |= 1 << Class::Bard as u16;
+            sings(singer);
         }
         for thing in &mut scene.things {
             if thing.at == At::Worn(0, Slot::Held) && !rarely(g, 4) {
@@ -942,6 +1019,122 @@ fn the_undead_are_turned_and_the_wind_blows_as_in_the_server() {
             person.race = if rarely(g, 3) { 0 } else { UNDEAD };
         }
     });
+}
+
+/// A caster who may be a cleric, for whom healing is worth something, and people who miss much or
+/// little, or have more than they can have.
+fn who_heals(g: &mut Source, scene: &mut Scene) {
+    let caster = &mut scene.people[0];
+    if !rarely(g, 3) {
+        let level = *g.pick(&[1, 4, 5, 13, 14, 23, 50, 124]);
+        caster.is_also(Class::Cleric, level);
+        if rarely(g, 2) {
+            // A little more, and they can be something better, or two things at once.
+            caster.classes = Classes::default();
+            for class in [Class::Cleric, Class::Mage] {
+                caster.is_also(class, level);
+            }
+            caster.experience = for_next(level) - g.int(1..40);
+        }
+    }
+    let has_company = scene
+        .people
+        .iter()
+        .any(|other| [other.follows, other.rides].contains(&Some(0)));
+    let caster = &mut scene.people[0];
+    if rarely(g, 2) && !has_company {
+        // Healing somebody else can be too much for them.
+        caster.is_god = false;
+        caster.hit_points = *g.pick(&[5, 10, 11, 150, 250]);
+    }
+    caster.alignment = *g.weighted(&[(3, 1000), (1, 990), (2, 500), (1, 350), (1, 0), (1, -1000)]);
+    let hurts = rarely(g, 3);
+    if hurts {
+        // Whom healing hurts.
+        for person in scene.people.iter_mut().skip(1) {
+            person.body = Body::Monster;
+            person.is_away = !rarely(g, 3);
+            person.race = UNDEAD;
+            // TODO(#20): in a group, whoever stands behind one who runs away is not healed in the
+            // server. This goes with the patch for it.
+            person.affected = person.affected.without(AffectFlags::GROUP);
+            person.classes = Classes {
+                levels: Levels::one(Class::Warrior, person.level()),
+                ..Classes::default()
+            };
+        }
+    }
+    let of_no_kind = |person: &&mut Person| matches!(person.body, Body::Player | Body::Monster);
+    for person in scene.people.iter_mut().filter(of_no_kind) {
+        let missing = *g.weighted(&[(1, 0), (2, 7), (3, 60), (3, 5_000), (1, -40)]);
+        person.most.hit_points = person.hit_points.max(1) + missing;
+        if rarely(g, 8) {
+            // More than they can have, as after taking off something that gives some.
+            (person.mana, person.moves) = (900, 900);
+        }
+    }
+    if rarely(g, if hurts { 2 } else { 3 }) {
+        scene.flags = scene.flags.with(RoomFlags::PEACEFUL);
+    }
+}
+
+/// Healing, for one and for a group, and what hurts the undead by it. What a cleric learns, with the
+/// words for it and the next levels, and that their file is written. Refreshing, a feast, mana for
+/// another, taking the wounds or half of the life of somebody, and a web.
+#[test]
+fn spells_heal_as_in_the_server() {
+    let spells = those(|doing| {
+        matches!(
+            doing,
+            Doing::Heals(_)
+                | Doing::ForTheGroup(Skill::Heal | Skill::CureLight)
+                | Doing::Refreshes
+                | Doing::GivesMana
+                | Doing::TakesWounds
+                | Doing::Drains
+                | Doing::Feasts
+                | Doing::Webs
+        )
+    });
+    assert_eq!(spells.len(), 12, "{spells:?}");
+    let outcomes = [
+        "healed",
+        "pain",
+        "no pain in peace",
+        "refreshed",
+        "mana",
+        "too weak to help",
+        "collapsed",
+        "a feast",
+        "webbed",
+        "not webbed",
+        "learns",
+        "wasted",
+        "full",
+        "a level",
+        "or another",
+        "saved",
+        "hurt",
+        "dies",
+        "a fight",
+        "waits",
+    ];
+    agree(6_000, &spells, &outcomes, who_heals);
+}
+
+/// The blessing of a paladin, which only a potion has: all that it gives at once, by the level of the
+/// potion and by how good whoever drinks it is.
+#[test]
+fn a_potion_blesses_as_in_the_server() {
+    let outcomes = [
+        "blessed",
+        "holy power",
+        "healed",
+        "learns",
+        "logged",
+        "waits",
+    ];
+    agree(6_000, &[Skill::Blessing], &outcomes, who_heals);
 }
 
 /// What dispel magic, the song that does the same and the fog take away, from players and from
@@ -1053,7 +1246,7 @@ fn no_spell_misses_what_it_is_for() {
 }
 
 /// A player without anything special.
-fn somebody() -> Person {
+pub(super) fn somebody() -> Person {
     Person {
         place: Place::Here,
         body: Body::Player,
@@ -1068,10 +1261,18 @@ fn somebody() -> Person {
         immunity: against_poison(0),
         saving_throws: [0; 5],
         hit_points: 100_000,
+        most: Most {
+            hit_points: 100_000,
+            mana: 100,
+            moves: 100,
+        },
+        experience: 0,
+        sex: Sex::Neutral,
         sees_colors: false,
         flees: false,
         shield: Shield::None,
         hands: BARE,
+        avenged: false,
         affected: AffectFlags::default(),
         more: MoreAffectFlags::default(),
         mana: 100,
@@ -1086,10 +1287,10 @@ fn somebody() -> Person {
     }
 }
 
-fn in_a_field(people: Vec<Person>) -> Scene {
+pub(super) fn in_a_field(people: Vec<Person>) -> Scene {
     Scene {
         sector: Sector::Field,
-        is_indoors: false,
+        flags: RoomFlags::default(),
         sky: 0,
         sun: 2,
         is_dark: false,
@@ -1097,6 +1298,13 @@ fn in_a_field(people: Vec<Person>) -> Scene {
         things: Vec::new(),
         kinds: Kinds::Some,
     }
+}
+
+/// All spells that do something like this.
+fn those(is_one: impl Fn(Doing) -> bool) -> Vec<Skill> {
+    let all = Skill::ALL.iter().copied();
+    all.filter(|spell| working::doing(*spell).is_some_and(&is_one))
+        .collect()
 }
 
 /// Each of the spells does the same on both sides in scenes that are changed like this, and somebody
@@ -1223,8 +1431,10 @@ fn noted(
             Event::Hates { .. } => Some("hates"),
             Event::Peace { .. } => Some("peace"),
             Event::Hurt { .. } => Some("hurt"),
-            Event::Reads { .. }
-            | Event::Struck { .. }
+            Event::Saved { .. } => Some("saved"),
+            Event::Logged(_) => Some("logged"),
+            Event::Struck { .. }
+            | Event::Reads { .. }
             | Event::Noticed { .. }
             | Event::Attacked { .. } => None,
         });
@@ -1303,6 +1513,23 @@ fn noted(
             ("on a floor", " in A room"),
             ("confused", "You are very confused"),
             ("no such object", "No such object"),
+            ("healed", "A warm feeling"),
+            ("pain", "Pain rushes"),
+            ("no pain in peace", "Your heal spell has no effect"),
+            ("refreshed", "You feel refreshed"),
+            ("mana", "some of your arcane powers"),
+            ("too weak to help", "You cannot possibly assist"),
+            ("collapsed", "You collapse from"),
+            ("a feast", "a magnificent feast"),
+            ("webbed", "You are encased"),
+            ("not webbed", "You avoid some"),
+            ("learns", " experience."),
+            ("wasted", "You lost"),
+            ("full", "You must go gain"),
+            ("a level", "You have received enough"),
+            ("or another", "  Or a(an)"),
+            ("blessed", "You have been truly blessed"),
+            ("holy power", "An awesome feeling"),
         ] {
             if text.contains(part) && !outcomes.contains(&outcome) {
                 outcomes.push(outcome);

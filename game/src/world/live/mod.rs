@@ -304,7 +304,17 @@ impl World {
             .rolled
             .get_or_insert_with(|| Rolled::new(template, random));
         let (monster, newcomer) = making::monster(template, rolled, now, random);
-        count.in_game += 1;
+        self.enter_monster(monster, newcomer)
+    }
+
+    /// The same for one that is not quite as its kind has it.
+    pub fn enter_monster(
+        &mut self,
+        monster: Monster,
+        newcomer: Newcomer,
+    ) -> Result<CharacterId, Missing> {
+        let count = self.monsters.count_mut(monster.number);
+        count.ok_or(Missing::Unknown)?.in_game += 1;
         let who = Who::Monster(monster);
         Ok(self.enter_character(who, newcomer, Outside::New))
     }

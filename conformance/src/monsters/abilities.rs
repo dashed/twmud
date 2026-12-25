@@ -1,8 +1,10 @@
 //! What monsters can do besides walking and blows, in the engine that many procedures of the C++ server
 //! share (`drive/abilities.h`) and in `game::monsters::abilities`.
 
+use game::calendar::UnixTime;
 use game::class::Class;
 use game::fight::{Breaks, Means, Most};
+use game::learning;
 use game::monsters::Procedure;
 use game::monsters::abilities::{self, Abilities, table};
 use game::recovery;
@@ -13,6 +15,7 @@ use game::world::live::{CharacterId, ItemId};
 
 use super::{Deed, Ours, Server};
 use crate::drive::numbers;
+use crate::world::NOW;
 
 /// The procedures that are here, by the names that the server has for them.
 pub const ALL: [(&str, &Abilities); 8] = [
@@ -217,7 +220,17 @@ impl Breaks for Ours<'_> {
     }
 }
 
+impl learning::Scene for Ours<'_> {
+    fn saves(&mut self, _: CharacterId) {
+        unreachable!("nothing goes off");
+    }
+}
+
 impl Magic for Ours<'_> {
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+
     fn is_raining(&self) -> bool {
         self.weather.sky >= 2
     }

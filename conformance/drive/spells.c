@@ -13,7 +13,7 @@
  *
  *   scene SECTOR FLAGS SKY SUN DARK
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
- *                        1000 in another one. If room 1 is in an arena, so are both
+ *                        1000 in another one
  *   person ROOM WHAT VALUE...
  *                        somebody comes in: 0, 1 and so on. WHAT is what be() has
  *   under WHO TYPE HOURS BY ON FLAGS
@@ -28,7 +28,7 @@
  *                        NUMBER, or of no kind for -1, but for what comes behind it. Of PLACE: from
  *                        0 on WHERE wears it there, at -1 they carry it, at -2 it lies in the room
  *                        WHERE, and at -3 it is in the thing WHERE
- *   arms WHO             a monster gets as strong as it has to be for the weapon that it wields
+ *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
  *   unknown N            whether the server knows no kind of thing any more
  *   seed N               the random numbers start again from here
  *   spell NUMBER LEVEL TYPE WHO WHAT WORDS
@@ -42,16 +42,19 @@
  *                          hurt BY WHO POINTS TYPE
  *                          hits BY WHO TYPE, or misses
  *                          notices WHO CASTER SPELL
+ *                          log TEXT, for those who run the server
  *                          attacks WHO WHOM
  *                          strikes WHO WHOM, if they still can
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          saves WHO, whose file would be written now
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
  *                          newcomers N, who are in the game now and were not before
  *                          charge SPELL WHOM
+ *                          knows WHO SKILL PERCENT, of every player who is still there
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
@@ -149,6 +152,9 @@ static struct person {
     struct descriptor_data line;
     bool flees; /* to room 2, when they are hurt */
     int shield; /* whoever hurts them first cannot act for two rounds at 1, and dies at 2 */
+    bool avenged; /* whoever kills them dies first, of their last wish */
+    /* Somebody who plays a monster has a body of their own. */
+    struct char_data behind;
 } person[MOST];
 
 static int things;
@@ -209,12 +215,8 @@ void note_printf(struct char_data *ch, const char *format, ...)
     say_to_char_formatted(text, ch);
 }
 
-/* They lose so many hit points. True if they are dead. */
-static bool wounds(struct char_data *victim, int points)
+static void dies(struct char_data *victim)
 {
-    GET_HIT(victim) -= points;
-    update_pos(victim);
-    if (GET_POS(victim) != POSITION_DEAD) return false;
     /* Whom they led is on their own. What is read about that belongs to the death. */
     die_follower(victim);
     char text[MAX_STRING_LENGTH];
@@ -233,15 +235,36 @@ static bool wounds(struct char_data *victim, int points)
     victim->in_room = NOWHERE;
     array_delete(&character_list, victim);
     victim->gone = TRUE;
+}
+
+/* They lose so many hit points. True if they are dead. */
+static bool wounds(struct char_data *victim, int points)
+{
+    GET_HIT(victim) -= points;
+    update_pos(victim);
+    if (GET_POS(victim) != POSITION_DEAD) return false;
+    dies(victim);
     return true;
+}
+
+int note_save(struct char_data *ch, int, int, enum flush_save)
+{
+    told();
+    printf("saves %d\n", number_of(ch));
+    return 0;
 }
 
 int note_damage(struct char_data *ch, struct char_data *victim, int points, int type)
 {
     int who = number_of(victim);
+    /* As in DamCheckDeny. */
+    if (ch->gone || victim->gone) return FALSE;
     told();
     printf("hurt %d %d %d %d\n", number_of(ch), who, points, type);
     if (victim->in_room == NOWHERE) exit(6);
+    /* As in DamDetailsOk. */
+    if (ch == victim) return FALSE;
+    if (points >= GET_HIT(victim) + 11 && person[who].avenged) wounds(ch, GET_HIT(ch) + 11);
     if (wounds(victim, points)) return TRUE;
     int shield = person[who].shield;
     person[who].shield = 0;
@@ -265,6 +288,13 @@ void note_program(struct char_data *mob, struct char_data *ch, int spell)
 {
     told();
     printf("notices %d %d %d\n", number_of(mob), number_of(ch), spell);
+}
+
+void note_log(const char *text)
+{
+    told();
+    printf("log ");
+    put_text(text);
 }
 
 /* As World::start_fight in Rust: nobody fights themselves, or while they lie there dying. */
@@ -322,7 +352,9 @@ void note_peace(struct char_data *ch, int room)
 #define AddHated(ch, whom) note_hate(ch, whom)
 #define stop_opponents(ch, room) note_peace(ch, room)
 #define cprintf(ch, ...) note_printf(ch, __VA_ARGS__)
+#define log_msg(text) note_log(text)
 #include "magic.c"
+#undef log_msg
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
@@ -341,6 +373,42 @@ void note_peace(struct char_data *ch, int room)
 #undef act
 #undef damage
 #undef hit
+/* What is typed goes through these two. Their texts are not those of a spell. */
+#define ban_list_element ban_list_element_for_casting
+#define special_affect_type special_affect_type_for_casting
+#define specialaffects specialaffects_for_casting
+#define attack_hit_type attack_hit_type_for_casting
+#include "spell_parser.c"
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#define ban_list_element ban_list_element_for_learning
+#define special_affect_type special_affect_type_for_learning
+#define specialaffects specialaffects_for_learning
+#define attack_hit_type attack_hit_type_for_learning
+/* The server has a limits.h of its own, which hides that of the C library here. */
+#ifndef ULONG_MAX
+#define ULONG_MAX (~0ul)
+#endif
+#define SaveChar note_save
+#include "utility.c"
+#undef SaveChar
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#define ban_list_element ban_list_element_for_items
+#define special_affect_type special_affect_type_for_items
+#define specialaffects specialaffects_for_items
+#define attack_hit_type attack_hit_type_for_items
+#define log_msg(text) note_log(text)
+#include "act.other.c"
+#undef log_msg
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
 #undef mprog_spell_trigger
 #undef set_fighting
 #undef SetVictFighting
@@ -399,8 +467,8 @@ static void scene(void)
     /* Where the server puts whoever would be nowhere. */
     new_room(0, 0, SECT_INSIDE, 0);
     new_room(HERE, 0, sector, flags);
-    new_room(NEAR, 0, SECT_INSIDE, flags & ARENA);
-    new_room(FAR, 1, SECT_INSIDE, flags & ARENA);
+    new_room(NEAR, 0, SECT_INSIDE, 0);
+    new_room(FAR, 1, SECT_INSIDE, 0);
     weather_info.sky = word();
     weather_info.sunlight = word();
     room_db[HERE]->dark = word();
@@ -422,6 +490,7 @@ static void be(struct person *one)
         ch->orig->in_room = NOWHERE;
         ch->orig->curr = ch;
         ch->specials.mob_act |= ACT_ISNPC | ACT_POLYSELF;
+        ch->player.time.birth = time(0);   /* as every monster that is made */
     }
     else if (is_next("class")) {
         int which = word();
@@ -454,11 +523,19 @@ static void be(struct person *one)
         ch->specials.apply_saving_throw[kind] = word();
     }
     else if (is_next("life")) GET_HIT(ch) = word();
+    else if (is_next("most")) {
+        ch->points.max_hit = word();
+        ch->points.max_mana = word();
+        ch->points.max_move = word();
+    }
+    else if (is_next("experience")) GET_EXP(ch) = word();
+    else if (is_next("sex")) ch->player.sex = word();
     else if (is_next("flees")) one->flees = word();
     else if (is_next("shield")) one->shield = word();
     else if (is_next("dice")) ch->specials.damnodice = word();
     else if (is_next("sides")) ch->specials.damsizedice = word();
     else if (is_next("bonus")) ch->points.damroll = word();
+    else if (is_next("avenged")) one->avenged = word();
     else if (is_next("away")) { if (word()) ch->desc = 0; }
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
@@ -508,6 +585,12 @@ static void new_person(void)
     UpdateMaxLevel(ch);
     UpdateMinLevel(ch);
     if (ch->orig) ch->orig->player = ch->player;
+    else if (IS_NPC(ch) && ch->desc) {
+        /* Somebody has to be in it: a god, whose own body is nowhere. */
+        ch->orig = &one->behind;
+        ch->orig->player.trust = 9;
+        ch->orig->player.level[0] = 1;
+    }
     if (GET_HIT(ch) < 1) update_pos(ch);
     array_insert(&character_list, ch);
     char_to_room(ch, room);
@@ -549,8 +632,8 @@ enum { CARRIED = -1, ON_THE_FLOOR = -2, INSIDE = -3, NOWHERE_AT_ALL = -4 };
 static void arms(void)
 {
     struct char_data *ch = person[word()].ch;
-    if (GET_ITEM_TYPE(ch->equipment[WIELD]) == ITEM_WEAPON)
-        GiveMinStrToWield(ch->equipment[WIELD], ch);
+    struct obj_data *obj = ch->equipment[word()];
+    if (GET_ITEM_TYPE(obj) == ITEM_WEAPON) GiveMinStrToWield(obj, ch);
 }
 
 static void new_thing(void)
@@ -590,11 +673,14 @@ static void state(void)
 {
     for (int i = 0; i < persons; i++) {
         struct char_data *ch = person[i].ch;
-        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d", (long)ch->in_room, GET_POS(ch),
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d",
+               (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
                IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
-               (int)GET_MOVE(ch), GET_HIT(ch));
+               (int)GET_MOVE(ch), GET_HIT(ch), (long)GET_EXP(ch), GET_ALIGNMENT(ch),
+               ch->specials.conditions[0], ch->specials.conditions[1],
+               ch->specials.conditions[2]);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,
@@ -639,6 +725,13 @@ static void state(void)
     printf("newcomers %d\n", newcomers);
     for (struct spevent_list *all = person[0].ch->sp_list; all; all = all->next)
         printf("charge %d %d\n", all->sp_event->type, number_of(all->sp_event->victim));
+    for (int i = 0; i < persons; i++) {
+        if (person[i].ch->in_room == NOWHERE || IS_NPC(person[i].ch)) continue;
+        for (int skill = 0; skill < MAX_SKILLS; skill++) {
+            int percent = person[i].ch->skills[skill].learned;
+            if (percent) printf("knows %d %d %d\n", i, skill, percent);
+        }
+    }
     printf("drawn %ld\n", drawn);
 }
 

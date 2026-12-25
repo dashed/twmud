@@ -5,6 +5,7 @@ pub mod casting;
 mod ends;
 pub mod gives;
 pub mod harm;
+pub mod heals;
 mod identify;
 mod locate;
 pub mod makes;
