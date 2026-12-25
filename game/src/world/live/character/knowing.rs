@@ -3,9 +3,10 @@
 //!
 //! A player has learned it, and has it in every shape. A monster comes from its file without any. What
 //! its special procedure gives it as it is made, and what it begins to know in a fight, is written with
-//! [`World::teach`] and [`World::gets_skill`].
+//! [`World::takes_up`], [`World::teach`] and [`World::gets_skill`].
 
 use super::{CharacterId, Who, World};
+use crate::class::Class;
 use crate::effects::numbers::skill;
 use crate::save::record::Skills;
 use crate::skills::{Known, Skill};
@@ -42,6 +43,32 @@ impl World {
         self.write_known(who, which, |_| known);
     }
 
+    /// A monster is of this class as well from now on, at its own level, and knows so well what
+    /// `knows` has an answer for: `init_skills` in enginit.c. Nothing happens if it is of that class
+    /// already.
+    pub fn takes_up(
+        &mut self,
+        monster: CharacterId,
+        class: Class,
+        knows: impl Fn(Skill) -> Option<Known>,
+    ) {
+        let Some(one) = self.characters.get_mut(monster) else {
+            return;
+        };
+        let Who::Monster(monster) = &mut one.who else {
+            return;
+        };
+        if monster.classes.has(class) {
+            return;
+        }
+        monster.classes = monster.classes.with(class);
+        one.life.takes_up(class);
+        let known = Skill::ALL
+            .iter()
+            .filter_map(|which| Some((*which, knows(*which)?)));
+        monster.skills = with(&monster.skills, known);
+    }
+
     /// They know this so well if they did not know it before: `gets_skill` in utility.c.
     pub fn gets_skill(&mut self, who: CharacterId, which: Skill, known: Known) {
         self.write_known(who, which, |before| match before {
@@ -65,10 +92,18 @@ impl World {
             Some(Who::Monster(monster) | Who::Shape(monster)) => &mut monster.skills,
             None => return,
         };
-        let mut all: Vec<_> = (0..Skills::MOST).map(|number| skills.get(number)).collect();
-        if let Some(one) = all.get_mut(usize::from(which.number())) {
-            one.learned = new(Known(one.learned)).0;
-        }
-        *skills = Skills::new(all);
+        let before = Known(skills.get(usize::from(which.number())).learned);
+        *skills = with(skills, [(which, new(before))].into_iter());
     }
+}
+
+/// These, but for what is known better or worse from now on.
+fn with(skills: &Skills, known: impl Iterator<Item = (Skill, Known)>) -> Skills {
+    let mut all: Vec<_> = (0..Skills::MOST).map(|number| skills.get(number)).collect();
+    for (which, known) in known {
+        if let Some(one) = all.get_mut(usize::from(which.number())) {
+            one.learned = known.0;
+        }
+    }
+    Skills::new(all)
 }

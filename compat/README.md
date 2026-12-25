@@ -292,6 +292,16 @@ committed; with the patches applied some of them move by a few lines.
   back. Corpses and heads are in no save. `players::hours` shows it on both
   servers. If a login started the timer again, players would lose things that
   they have now, so that is the owner's to decide.
+- **Some monsters never do all that they could** (`engine.c`, `englogic.c`).
+  A monster with spells and skills does the best thing of the first set in
+  which anything is of use. For twenty that its tables name, such as `bless`,
+  `armor`, `true sight` and `dodge`, nothing says when they are of use, so no
+  monster ever uses them. And the illusionary shroud is always of use, also for
+  whoever has one. So between fights the psionicists (`generic_psi`, 80 places)
+  try to put it on in every turn, whether they have it or not, and never vanish
+  or use `tolerance`, which come after it. The 26 of their 35 kinds that stay in
+  their room put on the spell shield first, if they do not have it. To mend
+  either would make these monsters stronger.
 - **A giant weighs 255 pounds at most** (`db.player.c:1260`): the six races of
   giants are made with 1,500 to 2,200 pounds, and a save has one byte for the
   weight. What is left is the rest after 256, from 0 to 255: "you are 10' 10"

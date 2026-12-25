@@ -16,7 +16,7 @@
 //! | [`Energy`] | `energy` | mana and movement that are spent and come back |
 //! | [`Life`] | `life`, and `reward` for who gets what for a kill | fights, and what kills |
 //! | [`Monster`] | here | its name, with [`World::name_monster`] |
-//! | What a player or a monster can do | `knowing` | a special procedure, and what a fight teaches |
+//! | What a player or a monster can do, and the classes of a monster | `knowing` | a special procedure, and what a fight teaches |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
 //! | Who told them something | here | whoever tells them something |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
@@ -169,7 +169,8 @@ pub struct Monster {
     pub number: MonsterNumber,
     /// The words that mean it.
     pub name: Text,
-    /// Its file says nothing of them: see [`World::teach`].
+    /// Its file says nothing of these two: see [`World::takes_up`] and [`World::teach`].
+    classes: ClassSet,
     skills: Skills,
     chosen: Chosen,
 }
@@ -179,6 +180,7 @@ impl Monster {
         Monster {
             number,
             name,
+            classes: ClassSet::default(),
             skills: Skills::default(),
             chosen: Chosen::default(),
         }
@@ -399,12 +401,19 @@ impl World {
     /// The classes of somebody, and their level in each. None if they are gone.
     ///
     /// No monster comes with a class: the server drops what a file says of it, so that `HasClass` says
-    /// no to each. Yet they have their level as that of a warrior.
+    /// no to each. Yet they have their level as that of a warrior. Some take up a class as they are made,
+    /// with [`World::takes_up`]. In a shape a player has their own.
     pub fn classes_of(&self, who: CharacterId) -> Option<Classes> {
-        let bits = self.player_of(who).map_or(0, |is| is.learned.classes);
+        let is = self.character(who)?;
+        let set = match &is.who {
+            Who::Monster(monster) => monster.classes,
+            Who::Player(..) | Who::Shape(_) => {
+                ClassSet(self.player_of(who).map_or(0, |is| is.learned.classes))
+            }
+        };
         Some(Classes {
-            set: ClassSet(bits),
-            levels: self.character(who)?.life.levels(),
+            set,
+            levels: is.life.levels(),
         })
     }
 

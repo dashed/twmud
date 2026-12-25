@@ -47,22 +47,26 @@ pub fn follow(game: &mut impl Stage, who: CharacterId, argument: &[u8], manner: 
 
 /// Whether one more can follow a leader, who reads it if not: `CountFollowers`.
 pub fn has_place(game: &mut impl Stage, leader: CharacterId) -> bool {
-    /// It is for one more in a room where only so many are wanted.
-    const NARROW: (RoomNumber, usize) = (RoomNumber(500), 10);
-    const MOST: usize = 50;
-
-    let world = game.world();
-    let room = world.room_of(leader).and_then(|room| world.room(room));
-    let most = match room.is_some_and(|room| room.number() == NARROW.0) {
-        true => NARROW.1,
-        false => MOST,
-    };
-    let has = world.followers(leader).count() < most;
+    let has = has_place_for_more(game.world(), leader);
     if !has {
         let text = "You can not possibly have any more followers than you do now!\n\r";
         game.tell(leader, text);
     }
     has
+}
+
+/// The same, and nobody reads anything.
+pub fn has_place_for_more(world: &World, leader: CharacterId) -> bool {
+    /// It is for one more in a room where only so many are wanted.
+    const NARROW: (RoomNumber, usize) = (RoomNumber(500), 10);
+    const MOST: usize = 50;
+
+    let room = world.room_of(leader).and_then(|room| world.room(room));
+    let most = match room.is_some_and(|room| room.number() == NARROW.0) {
+        true => NARROW.1,
+        false => MOST,
+    };
+    world.followers(leader).count() < most
 }
 
 /// Gods follow anybody, and others only players: `CanFollow`.

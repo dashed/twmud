@@ -88,6 +88,45 @@ pub fn most_hit_points(most: i32, age: Option<i16>) -> i32 {
     most.saturating_add(by_age.into()).max(1)
 }
 
+/// What [`Body::most_mana`] works out. The first of the classes in this order counts, with its level.
+pub fn most_mana(classes: &Classes, more: i16) -> i16 {
+    const MANA: [(Class, i32); 9] = [
+        (Class::Mage, 10),
+        (Class::Cleric, 8),
+        (Class::Psionicist, 8),
+        (Class::Bard, 7),
+        (Class::Druid, 6),
+        (Class::Paladin, 5),
+        (Class::Ranger, 4),
+        (Class::Shifter, 6),
+        (Class::Monk, 7),
+    ];
+    let mut most = 100;
+    for (class, each_level) in MANA {
+        if classes.set.has(class) {
+            most += i32::from(classes.levels.of(class)) * each_level;
+            break;
+        }
+    }
+    that_fits(most + i32::from(more))
+}
+
+/// What [`Body::most_movement`] works out. A monster has `more` of its own, and once more as anybody has
+/// what items and effects give.
+pub fn most_movement(own: i32, more: i16, flags: MonsterFlags, race: i16) -> i16 {
+    let own = if flags.has(MonsterFlags::STEED) {
+        own * 2
+    } else {
+        own
+    };
+    let by_race = match race {
+        DWARF => -30,
+        ELF => 25,
+        _ => 0,
+    };
+    that_fits(own + by_race + i32::from(more))
+}
+
 impl Body {
     fn is(&self, class: Class) -> bool {
         self.classes.set.has(class)
@@ -125,27 +164,9 @@ impl Body {
             || self.is(Class::Paladin)
     }
 
-    /// `mana_limit`. The first of the classes in this order counts, with its level.
+    /// `mana_limit`
     pub fn most_mana(&self) -> i16 {
-        const MANA: [(Class, i32); 9] = [
-            (Class::Mage, 10),
-            (Class::Cleric, 8),
-            (Class::Psionicist, 8),
-            (Class::Bard, 7),
-            (Class::Druid, 6),
-            (Class::Paladin, 5),
-            (Class::Ranger, 4),
-            (Class::Shifter, 6),
-            (Class::Monk, 7),
-        ];
-        let mut most = 100;
-        for (class, each_level) in MANA {
-            if self.is(class) {
-                most += i32::from(self.classes.levels.of(class)) * each_level;
-                break;
-            }
-        }
-        that_fits(most + i32::from(self.more_mana))
+        most_mana(&self.classes, self.more_mana)
     }
 
     /// `hit_limit`: at least 1, whatever they wear. No login cuts what a save has, so it can be the
@@ -155,26 +176,15 @@ impl Body {
         most_hit_points(self.most_hit_points, ages.then_some(self.age))
     }
 
-    /// `move_limit`.
+    /// `move_limit`
     pub fn most_movement(&self) -> i16 {
-        let mut most = if self.is_played() {
-            let mut levels = 0;
-            for level in self.classes.levels.0 {
-                levels += i32::from(level);
-            }
-            100 + i32::from(self.age) + levels
+        let own = if self.is_played() {
+            let levels = self.classes.levels.0.into_iter().map(i32::from);
+            100 + i32::from(self.age) + levels.sum::<i32>()
         } else {
             i32::from(self.more_movement)
         };
-        if self.flags.has(MonsterFlags::STEED) {
-            most *= 2;
-        }
-        most += match self.race {
-            DWARF => -30,
-            ELF => 25,
-            _ => 0,
-        };
-        that_fits(most + i32::from(self.more_movement))
+        most_movement(own, self.more_movement, self.flags, self.race)
     }
 
     /// `mana_gain`.

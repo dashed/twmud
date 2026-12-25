@@ -1,6 +1,7 @@
 //! What monsters do in a small land, and whom they hate and fear, in the C++ server
 //! (`drive/monsters.c`) and in `game`. What the two say of it must be the same, line for line.
 
+use std::borrow::Cow;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -26,6 +27,10 @@ use crate::land;
 use crate::movement::flag::ACT_ISNPC;
 use crate::places::set_flags;
 use crate::telling::{self, Event, Scene};
+
+use abilities::Weather;
+
+pub mod abilities;
 
 /// Something that happens. Characters count from 0. Who is not there at the time, or there already
 /// when they should return, does nothing.
@@ -104,12 +109,16 @@ pub enum Deed {
     Arrives,
     /// In a room that kills.
     Dies,
+    /// It uses a spell or a skill, and what comes of that is not what this is about.
+    SetsOff(Skill),
+    /// Its procedure has said that this was its turn.
+    Acts,
 }
 
 impl Deed {
     /// As the driver calls it.
-    pub fn word(self) -> &'static str {
-        match self {
+    pub fn word(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Deed::Strikes => "struck",
             Deed::Stabs => "stabbed",
             Deed::Flees => "fled",
@@ -118,7 +127,9 @@ impl Deed {
             Deed::Remembers => "remembered",
             Deed::Arrives => "arrived",
             Deed::Dies => "died",
-        }
+            Deed::Acts => "acted",
+            Deed::SetsOff(what) => return format!("sets-off-{}", what.number()).into(),
+        })
     }
 }
 
@@ -277,6 +288,7 @@ pub struct Ours<'a> {
     scene: &'a Scene,
     inner: telling::Ours<'a>,
     has_peace: bool,
+    weather: Weather,
     turns: Turns,
     /// Who did what to whom since the last time.
     deeds: Vec<(Deed, usize, Option<usize>)>,
@@ -288,6 +300,7 @@ impl<'a> Ours<'a> {
             scene,
             inner: telling::Ours::new(scene),
             has_peace: true,
+            weather: Weather::default(),
             turns: Turns::default(),
             deeds: Vec::new(),
         }

@@ -297,6 +297,11 @@ impl Life {
         self.experience = 0;
     }
 
+    /// A monster has the level of its file in this class as well: see [`World::takes_up`].
+    pub(super) fn takes_up(&mut self, class: Class) {
+        self.levels.0[class as usize] = self.level();
+    }
+
     /// Whether it is the position of who is down.
     fn is_down(position: Coded<Position>) -> bool {
         position.number() <= Coded::from(Position::Stunned).number()

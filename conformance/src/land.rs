@@ -1,6 +1,8 @@
 //! A small land that a test makes: rooms, and who and what is in them. It is laid out in the C++ server
 //! (`drive/land.h`) and in the world of `game`, where the two are then asked the same.
 
+use std::mem;
+
 use game::calendar::SECONDS_IN_A_YEAR;
 use game::class::{Class, ClassSet, Levels};
 use game::commands::Group;
@@ -123,6 +125,8 @@ pub struct Character {
     pub like: Option<usize>,
     /// What others hear of a monster in its room, and next door.
     pub sounds: Option<[Text; 2]>,
+    /// The race of a monster that has no [`Vitals`], which say it for all others.
+    pub race: i16,
     /// That of a monster. None is as its kind has it.
     pub intelligence: Option<i8>,
     /// How a monster is described where it stands. A player is not.
@@ -544,10 +548,10 @@ impl Character {
 }
 
 impl Land {
-    /// Gives each monster what it has from its kind, so that the server has the same.
+    /// Gives each monster what it has from its kind, so that the server has the same. A weapon makes a
+    /// monster stronger, and does so in both servers when it gets it: that is not from its kind.
     pub fn ask_monsters(&mut self) {
-        // A weapon would make them another one.
-        let items = std::mem::take(&mut self.items);
+        let items = mem::take(&mut self.items);
         let ours = Ours::new(self);
         let own = |id: &CharacterId| Own::of_a_monster(&ours.world, *id);
         let all: Vec<_> = ours.characters.iter().map(own).collect();
@@ -738,7 +742,7 @@ impl<'a> Ours<'a> {
             let (position, at_rest) = (is.position, is.at_rest);
             let sex = if is.is_monster() { is.sex } else { 0 };
             let (hit_points, alignment) = (is.hit_points().max(1), is.alignment);
-            let race = is.vitals.map_or(0, |vitals| vitals.race);
+            let race = is.vitals.map_or(is.race, |vitals| vitals.race);
             format!(
                 "#{}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 {alignment} N\n\
                  {level} 20 10 {hit_points} 1d2+0\n-1 10 50 {race}\n{position} {at_rest} {sex}\n",

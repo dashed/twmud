@@ -1,0 +1,601 @@
+// What a monster does in a turn of its own with the spells and skills that it can use: which one, and
+// what it pays for it.
+//
+// Source: do_abilities, ability_engine and ability_routine in src/engine.c of the patched source;
+// `game::monsters::abilities::turn` of game/.
+//
+// A monster has a table: sets of abilities, which it goes through in order. In the first set in which
+// anything is of use now it takes the best one, and that is its turn. A spell may fail, and costs half
+// then. A skill pays for itself, which is not here. Whoever sits stands up first, and does nothing else
+// in that turn.
+//
+// Writers of each field:
+//   needs      what befalls the monster between its turns, and an ability that comes off
+//   befalls    the same: how much more may befall it
+//   mana       a turn that pays, and rest between turns
+//   sits       somebody who makes it sit down, and a turn in which it stands up
+//   at, had, took, steps
+//              the turn
+//
+// What an ability is of use for is a need, such as a wound, or that it has no shield. How much each is
+// worth against its need is a constant here. In the servers it depends on more, such as how well the
+// enemy withstands fire: conformance/tests/suite/abilities.rs compares that number for each ability.
+//
+// Left out: the enemy, who only decides which of the two tables counts, and the room, in which there may
+// be no magic. An ability that cannot be used there is of no use, as if it had no need.
+
+type Need =
+    | Poisoned
+    | Wounded
+    // It has no shield of this kind.
+    | Slow
+    | Weak
+    // Any other.
+    | Other(Nat)
+
+// All that may befall it.
+const NEEDS: Set<Need>;
+
+// Something that it can do.
+struct Ability {
+    // As the files have it.
+    number: Nat,
+    // Its place among the sets, from 0 on.
+    set: Nat,
+    // What it is for, and how much it is worth then.
+    meets: Need,
+    worth: Nat,
+    // The lowest level at which anybody learns it.
+    level: Nat,
+    // The mana that it takes. A skill only has to see it.
+    price: Nat,
+    is_skill: Bool,
+    // It leaves the need for it as it is.
+    is_in_vain: Bool,
+}
+
+const TABLE: Set<Ability>;
+const SETS: Nat;
+// The most mana that it can have.
+const MOST: Nat;
+// Nothing more befalls it after so many times.
+const TIMES: Nat;
+// In a fight it stands up before it thinks of anything.
+const IN_A_FIGHT: Bool;
+
+type Mistake =
+    | NoMistake
+    // It does not look whether anything is of use.
+    | TakesAnything
+    // It does not ask for mana first.
+    | OwesMana
+    | PaysTwice
+    // It begins with the last set.
+    | Backwards
+    | CastsWhileItSits
+
+const MISTAKE: Mistake;
+
+type At =
+    | Rests
+    | Looks(Int)
+    | Tries(Ability)
+    // Whether it came off.
+    | Pays(Ability, Bool)
+
+struct Monster {
+    at: At,
+    needs: Set<Need>,
+    befalls: Nat,
+    mana: Int,
+    sits: Bool,
+    // Of the turn that it has, or had last, if nothing has befallen it since: the mana with which it
+    // began, what it did and whether that came off, and how many steps it took.
+    had: Int,
+    took: Option<(Ability, Bool)>,
+    steps: Int,
+}
+
+fn spell(number: Nat, set: Nat, meets: Need, worth: Nat, level: Nat, price: Nat) -> Ability {
+    Ability { number, set, meets, worth, level, price, is_skill: false, is_in_vain: false }
+}
+
+fn skill(number: Nat, set: Nat, meets: Need, worth: Nat, level: Nat, price: Nat) -> Ability {
+    Ability {
+        ..spell(number, set, meets, worth, level, price),
+        is_skill: true,
+    }
+}
+
+fn in_vain(number: Nat, set: Nat, meets: Need, worth: Nat, level: Nat, price: Nat) -> Ability {
+    Ability {
+        ..spell(number, set, meets, worth, level, price),
+        is_in_vain: true,
+    }
+}
+
+// What is paid for it, half if it fails.
+fn price(a: Ability, came_off: Bool) -> Int {
+    if a.is_skill { 0 } else if came_off { a.price } else { a.price / 2 }
+}
+
+fn is_better(a: Ability, b: Ability) -> Bool {
+    a.worth > b.worth || a.worth == b.worth && a.level > b.level
+}
+
+fn its_place(a: Ability) -> Int {
+    if MISTAKE == Backwards { SETS - 1 - a.set } else { a.set }
+}
+
+// No price is more than it can ever have, and each ability is in one of the sets. No proof needs that.
+fn the_table_is_one() -> Bool {
+    all a in TABLE {
+        a.price <= MOST && a.set < SETS
+    }
+}
+
+impl Monster {
+    action init() -> Monster {
+        Monster {
+            at: Rests,
+            needs: {},
+            befalls: TIMES,
+            mana: MOST,
+            sits: false,
+            had: MOST,
+            took: None,
+            steps: 0,
+        }
+    }
+
+    fn is_of_use(self, a: Ability) -> Bool {
+        a.worth > 0 && a.meets in self.needs && a.price <= self.mana
+    }
+
+    // What the turn takes for that.
+    fn seems_of_use(self, a: Ability) -> Bool {
+        match MISTAKE {
+            TakesAnything => true,
+            OwesMana => a.worth > 0 && a.meets in self.needs,
+            _ => self.is_of_use(a),
+        }
+    }
+
+    // The best of its set, and nothing in the sets before is of use.
+    fn is_the_one(self, a: Ability) -> Bool {
+        self.is_of_use(a)
+        && (
+            all b in TABLE {
+                self.is_of_use(b) ==> b.set >= a.set && (b.set == a.set ==> !is_better(b, a))
+            }
+        )
+    }
+
+    // ---- A turn ----
+
+    action begins(self) -> Monster {
+        require self.at == Rests;
+        let turn = Monster {
+            ..self,
+            had: self.mana,
+            took: None,
+            steps: 1,
+        };
+        if IN_A_FIGHT && self.sits {
+            Monster {
+                ..turn,
+                sits: false,
+            }
+        } else {
+            Monster {
+                ..turn,
+                at: Looks(0),
+            }
+        }
+    }
+
+    action looks(self) -> Monster {
+        require let Looks(set) = self.at;
+        let turn = Monster {
+            ..self,
+            steps: self.steps + 1,
+        };
+        if set >= SETS {
+            // Nothing is of use.
+            Monster {
+                ..turn,
+                at: Rests,
+                sits: false,
+            }
+        } else if !(
+            exists a in TABLE {
+                its_place(a) == set && self.seems_of_use(a)
+            }
+        ) {
+            Monster {
+                ..turn,
+                at: Looks(set + 1),
+            }
+        } else if self.sits && MISTAKE != CastsWhileItSits {
+            Monster {
+                ..turn,
+                at: Rests,
+                sits: false,
+            }
+        } else {
+            any a in TABLE {
+                turn.takes(a, set)
+            }
+        }
+    }
+
+    action takes(self, a: Ability, set: Int) -> Monster {
+        require its_place(a) == set && self.seems_of_use(a);
+        require all b in TABLE {
+            its_place(b) == set && self.seems_of_use(b) ==> !is_better(b, a)
+        };
+        Monster {
+            ..self,
+            at: Tries(a),
+        }
+    }
+
+    fn tried(self, a: Ability, came_off: Bool) -> Monster {
+        let ends = came_off && !a.is_in_vain;
+        Monster {
+            ..self,
+            at: Pays(a, came_off),
+            needs: if ends { self.needs - {a.meets} } else { self.needs },
+            mana: if MISTAKE == PaysTwice { self.mana - price(a, came_off) } else { self.mana },
+            took: Some((a, came_off)),
+            steps: self.steps + 1,
+        }
+    }
+
+    action comes_off(self) -> Monster {
+        require let Tries(a) = self.at;
+        self.tried(a, true)
+    }
+
+    action fails(self) -> Monster {
+        require let Tries(a) = self.at;
+        require !a.is_skill;
+        self.tried(a, false)
+    }
+
+    action pays(self) -> Monster {
+        require let Pays(a, came_off) = self.at;
+        Monster {
+            ..self,
+            at: Rests,
+            mana: self.mana - price(a, came_off),
+            steps: self.steps + 1,
+        }
+    }
+
+    // ---- Between turns ----
+
+    fn afterwards(self) -> Monster {
+        Monster {
+            ..self,
+            had: self.mana,
+            took: None,
+            steps: 0,
+        }
+    }
+
+    action suffers(self, need: Need) -> Monster {
+        require self.at == Rests && self.befalls > 0 && !(need in self.needs);
+        let after = self.afterwards();
+        Monster {
+            ..after,
+            needs: self.needs | {need},
+            befalls: self.befalls - 1,
+        }
+    }
+
+    action sits_down(self) -> Monster {
+        require self.at == Rests && self.befalls > 0 && !self.sits;
+        let after = self.afterwards();
+        Monster {
+            ..after,
+            sits: true,
+            befalls: self.befalls - 1,
+        }
+    }
+
+    // All of its mana comes back.
+    action recovers(self) -> Monster {
+        require self.at == Rests && self.mana < MOST;
+        let after = Monster {
+            ..self,
+            mana: MOST,
+        };
+        after.afterwards()
+    }
+
+    action next(self) -> Monster {
+        any {
+            self.begins(),
+            self.looks(),
+            self.comes_off(),
+            self.fails(),
+            self.pays(),
+            self.sits_down(),
+            self.recovers(),
+            any need in NEEDS {
+                self.suffers(need)
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // What it takes is of use, and nothing would be better.
+    fn it_takes_the_best(self) -> Bool {
+        match self.at {
+            Tries(a) => self.is_the_one(a),
+            _ => true,
+        }
+    }
+
+    fn it_stands_as_it_acts(self) -> Bool {
+        match self.at {
+            Tries(_) => !self.sits,
+            Pays(_, _) => !self.sits,
+            _ => true,
+        }
+    }
+
+    // Once, and all that it owes.
+    fn it_pays_once(self) -> Bool {
+        match self.at {
+            Rests => match self.took {
+                Some((a, came_off)) => self.mana == self.had - price(a, came_off),
+                None => self.mana == self.had,
+            },
+            _ => self.mana == self.had,
+        }
+    }
+
+    fn it_owes_nothing(self) -> Bool {
+        self.mana >= 0
+    }
+
+    // A turn is over after a look at each set and three steps more, however many abilities there are.
+    fn a_turn_ends(self) -> Bool {
+        self.steps <= SETS + 4
+    }
+
+    // What the proof needs besides.
+    fn it_goes_on_in_order(self) -> Bool {
+        match self.at {
+            Rests => true,
+            Looks(set) => 0 <= set
+            && set <= SETS
+            && self.steps == set + 1
+            && self.took == None
+            && (
+                all a in TABLE {
+                    a.set < set ==> !self.is_of_use(a)
+                }
+            ),
+            Tries(a) => self.steps <= SETS + 2 && self.took == None && a.price <= self.mana,
+            Pays(a, came_off) => self.steps <= SETS + 3
+            && self.took == Some((a, came_off))
+            && a.price <= self.mana,
+        }
+    }
+
+    // It gets all that it can do something about, if it has turns, luck now and then, and rest.
+    fn every_need_is_met() -> Temporal {
+        all need in NEEDS {
+            leads_to(fn(s: Monster) { need in s.needs }, fn(s: Monster) { !(need in s.needs) })
+        }
+    }
+
+    // ---- For whoever compares it with the servers: a turn as one step ----
+
+    fn wants_something(self) -> Bool {
+        exists a in TABLE {
+            self.is_of_use(a)
+        }
+    }
+
+    // It does this, and it comes off or not.
+    action turn(self, a: Ability, came_off: Bool) -> Monster {
+        require self.at == Rests && !self.sits && self.is_the_one(a);
+        require came_off || !a.is_skill;
+        let begun = self.afterwards();
+        let done = begun.tried(a, came_off);
+        Monster {
+            ..done,
+            at: Rests,
+            mana: self.mana - price(a, came_off),
+            steps: 0,
+        }
+    }
+
+    action stands_up(self) -> Monster {
+        require self.at == Rests && self.sits;
+        let after = self.afterwards();
+        Monster {
+            ..after,
+            sits: false,
+        }
+    }
+
+    action does_nothing(self) -> Monster {
+        require self.at == Rests && !self.sits && !self.wants_something();
+        self.afterwards()
+    }
+
+    // It has this much mana left, after something that has to do with nothing here.
+    action has_left(self, mana: Int) -> Monster {
+        require self.at == Rests;
+        let after = Monster {
+            ..self,
+            mana: mana,
+        };
+        after.afterwards()
+    }
+
+    action turns(self) -> Monster {
+        any {
+            self.stands_up(),
+            self.does_nothing(),
+            self.sits_down(),
+            any need in NEEDS {
+                self.suffers(need)
+            },
+            any a in TABLE,
+            came_off: Bool {
+                self.turn(a, came_off)
+            },
+            any mana in {0, 5, 13, 24, 25, 40, MOST} {
+                self.has_left(mana)
+            },
+        }
+    }
+}
+
+// Any table, of any number of abilities.
+model any_table {
+    const MISTAKE = NoMistake;
+    init = Monster::init;
+    next = Monster::next;
+    inductive = [
+        Monster::it_takes_the_best,
+        Monster::it_stands_as_it_acts,
+        Monster::it_pays_once,
+        Monster::it_owes_nothing,
+        Monster::a_turn_ends,
+        Monster::it_goes_on_in_order,
+    ];
+    deadlock = false;
+}
+
+// What generic_paladin of src/smart_mobs.c can do in peace, for one of level 125 who is good.
+model paladin {
+    ..any_table;
+    assumptions = [the_table_is_one];
+    const NEEDS = {Poisoned, Wounded, Slow, Weak};
+    // Number, set, what it is for, worth, level and price.
+    const TABLE = {
+        spell(43, 0, Poisoned, 2, 9, 10),
+        spell(16, 0, Wounded, 1, 1, 5),
+        spell(83, 0, Wounded, 2, 10, 13),
+        spell(15, 0, Wounded, 2, 20, 25),
+        skill(147, 0, Wounded, 3, 40, 35),
+        spell(336, 1, Slow, 3, 100, 20),
+        spell(225, 1, Weak, 3, 93, 20),
+    };
+    const SETS = 2;
+    const MOST = 60;
+    const TIMES = 3;
+    const IN_A_FIGHT = false;
+    inductive = [];
+    invariants = [
+        Monster::it_takes_the_best,
+        Monster::it_stands_as_it_acts,
+        Monster::it_pays_once,
+        Monster::it_owes_nothing,
+        Monster::a_turn_ends,
+        Monster::it_goes_on_in_order,
+    ];
+}
+
+model paladin_in_a_fight {
+    ..paladin;
+    const IN_A_FIGHT = true;
+}
+
+model needs_are_met {
+    ..paladin;
+    const TIMES = 2;
+    invariants = [];
+    properties = [Monster::every_need_is_met];
+    fairness = [
+        weakly_fair(fn(s: Monster) { s.begins() }),
+        weakly_fair(fn(s: Monster) { s.looks() }),
+        weakly_fair(fn(s: Monster) { s.pays() }),
+        strongly_fair(fn(s: Monster) { s.comes_off() }),
+        strongly_fair(fn(s: Monster) { s.recovers() }),
+    ];
+}
+
+// ---- Against the servers ----
+
+// conformance/src/bin/abilities-driver.rs gives the turns, each as one step.
+model turn_by_turn {
+    ..paladin;
+    next = Monster::turns;
+}
+
+test abilities_cpp {
+    model = turn_by_turn;
+    mode = drive;
+    runtime = exec;
+    entry = "abilities-driver";
+    args = ["--cpp"];
+    seeds = 100;
+    steps = 30;
+    disabled_every = 5;
+}
+
+test abilities_rust {
+    ..abilities_cpp;
+    args = ["--rust"];
+}
+
+test abilities_pay_twice {
+    ..abilities_cpp;
+    args = ["--pays-twice"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+model bug_takes_anything {
+    ..paladin;
+    const MISTAKE = TakesAnything;
+    invariants = [Monster::it_takes_the_best];
+    expect = invariant(Monster::it_takes_the_best);
+}
+
+model bug_owes_mana {
+    ..paladin;
+    const MISTAKE = OwesMana;
+    invariants = [Monster::it_owes_nothing];
+    expect = invariant(Monster::it_owes_nothing);
+}
+
+model bug_pays_twice {
+    ..paladin;
+    const MISTAKE = PaysTwice;
+    invariants = [Monster::it_pays_once];
+    expect = invariant(Monster::it_pays_once);
+}
+
+model bug_begins_with_the_last_set {
+    ..paladin;
+    const MISTAKE = Backwards;
+    invariants = [Monster::it_takes_the_best];
+    expect = invariant(Monster::it_takes_the_best);
+}
+
+model bug_casts_while_it_sits {
+    ..paladin;
+    const MISTAKE = CastsWhileItSits;
+    invariants = [Monster::it_stands_as_it_acts];
+    expect = invariant(Monster::it_stands_as_it_acts);
+}
+
+// Not a mistake of the turn but of a table: a shroud that is always of use, in a set before the shields,
+// and leaves everything as it is. generic_psi has one, and nothing after it ever comes in peace.
+model bug_always_of_use {
+    ..needs_are_met;
+    const TABLE = {in_vain(1, 0, Weak, 3, 1, 5), spell(2, 1, Slow, 3, 1, 5),};
+    const NEEDS = {Weak, Slow};
+    expect = property(Monster::every_need_is_met);
+}

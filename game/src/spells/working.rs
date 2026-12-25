@@ -282,7 +282,7 @@ impl Needs {
     }
 }
 
-fn is_around(stage: &impl Magic, who: CharacterId, what: Around) -> bool {
+pub(crate) fn is_around(stage: &impl Magic, who: CharacterId, what: Around) -> bool {
     let world = stage.world();
     let room = world.room_of(who).and_then(|room| world.room(room));
     let sector = room.and_then(|room| room.sector.known());
@@ -312,13 +312,13 @@ pub(super) fn classes_of(world: &World, who: CharacterId) -> Classes {
 }
 
 /// `IS_IMMORTAL`
-pub(super) fn is_god(stage: &impl Magic, who: CharacterId) -> bool {
+pub(crate) fn is_god(stage: &impl Magic, who: CharacterId) -> bool {
     let character = stage.world().character(who);
     character.is_some_and(|character| is_immortal(character, &stage.world().rank(who)))
 }
 
 /// Whether somebody is under this spell: `affected_by_spell`.
-pub(super) fn is_under(world: &World, who: CharacterId, spell: Skill) -> bool {
+pub(crate) fn is_under(world: &World, who: CharacterId, spell: Skill) -> bool {
     let one = world.character(who);
     one.is_some_and(|one| one.causes().effects().any_of(spell.number() as i16))
 }

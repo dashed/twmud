@@ -45,6 +45,8 @@
  *                             is what it returns
  *   feelings                  what everybody feels, a line for each; what was read; and an empty line
  *
+ * and those of abilities.h.
+ *
  * All others answer "done". */
 
 #define main server_main
@@ -216,6 +218,25 @@ static void to_log(const char *text)
 #define do_death_trap dies
 #include "act.move.c"
 #undef do_death_trap
+#undef attack_hit_type
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
+
+#define ban_list_element ban_list_element_for_engine
+#define special_affect_type special_affect_type_for_engine
+#define specialaffects specialaffects_for_engine
+#define attack_hit_type attack_hit_type_for_engine
+#include "spelltab.h"
+/* What an ability does is noted in abilities.h, which also asks the engine for more than its turn. */
+static const struct spell_info *about_to;
+static void sets_off(struct char_data *ch, struct char_data *victim);
+#define do_abilities uses_engine
+#define pre_call_pointer pre_call_pointer ? (about_to = ability, sets_off) : sets_off
+#include "engine.c"
+#undef pre_call_pointer
+#undef do_abilities
+#include "abilities.h"
 #undef attack_hit_type
 #undef specialaffects
 #undef special_affect_type
@@ -493,12 +514,13 @@ static bool happens(char *kind)
     else if (!strcmp(kind, "activity")) check_mobile_activity(number());
     else if (!strcmp(kind, "when")) when();
     else if (!strcmp(kind, "unplanned")) plans = 0;
-    else return false;
+    else return abilities_happen(kind);
     return true;
 }
 
 static bool obey(char *kind)
 {
+    if (abilities_answer(kind)) return true;
     if (!strcmp(kind, "casts")) {
         printf("%d\n", magic_user(who[number()], 0, 0, 0, SPEC_IDLE));
         return true;
@@ -537,6 +559,8 @@ int main(void)
     setvbuf(stdout, 0, _IOFBF, 1 << 16);
     open_statlog("/dev/null");
     PKILLABLE = 1;      /* as when the server starts */
+    assign_spell_pointers();
+    assign_max_race_attributes();
     land_forget = forget;
     return land_serve(obey);
 }

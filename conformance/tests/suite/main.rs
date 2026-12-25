@@ -13,6 +13,7 @@ use conformance::{repo, scratch};
 use ephyra::{Config, Gen, GenExt};
 use serde_json::Value;
 
+mod abilities;
 mod assurance;
 mod auction;
 mod blows;

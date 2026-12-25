@@ -172,6 +172,16 @@ impl World {
         changes
     }
 
+    /// So much mana and movement a monster has of its own from now on: `init_atts` in enginit.c. What is
+    /// left of them stays.
+    pub fn grants_energy(&mut self, monster: CharacterId, mana: i16, movement: i16) {
+        let who = self.characters.get_mut(monster);
+        if let Some(who) = who.filter(|who| !who.is_player()) {
+            who.causes.own.more_mana = mana;
+            who.causes.own.more_movement = movement;
+        }
+    }
+
     /// The flags that somebody has now. None if they are gone.
     pub fn flags_of(&self, character: CharacterId) -> Option<Flags> {
         let who = self.character(character)?;

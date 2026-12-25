@@ -115,6 +115,11 @@ path = "src/bin/hunt-driver.rs"
 test = false
 
 [[bin]]
+name = "abilities-driver"
+path = "src/bin/abilities-driver.rs"
+test = false
+
+[[bin]]
 name = "monsters-driver"
 path = "src/bin/monsters-driver.rs"
 test = false

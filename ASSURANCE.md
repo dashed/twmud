@@ -60,6 +60,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B16 | A number that a god sets is one that the game can hold and reckon with, and what is no number sets nothing | `game::gods` | `gods` | L3 | L4 part | L4 | 6 |
 | B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | - | `boards` | L3 | - | L4 | 6 |
 | B18 | Whatever goes from one player to another, by hand or in a letter, is in a file all the time: never nowhere, and twice only after a kill. Letters are for their player and for nobody who comes to have the name | - | `letters` | L3 | - | L4 | 6 |
+| B19 | What a monster does with its spells and skills is of use when it does it, the best of its set, and paid for once, and each of its turns ends | `monsters::abilities` | `abilities` | L3 | L3 | L5 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -621,6 +622,14 @@ player who goes on changing, and may promise this and no more:
   is saved when their time comes, and so is whoever has it then. What is for sale in an auction is in no
   save until somebody has it, which is read in the source and not tried. What is left is in
   [compat/README.md](compat/README.md).
+- **B19** A table says what a kind of monster can do, and one function goes through all tables: ask how
+  much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
+  those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers
+  driven by it; generated monsters that judge, pick and pay the same in both. Of the code only the
+  choice is proved, by Kani: nothing better is left in a set of up to eleven, as many as the server
+  allows.
+  Ways around it: a skill takes its own price, which no monster does here yet, and a procedure that is no
+  table has to ask by itself.
 
 ## Order
 
