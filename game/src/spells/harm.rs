@@ -589,7 +589,7 @@ pub fn of(spell: Skill) -> Option<&'static Harm> {
 }
 
 /// The last level that a mortal reaches: `MAX_MORT`.
-pub(super) const LAST_MORTAL: u8 = 125;
+pub(crate) const LAST_MORTAL: u8 = 125;
 
 /// How often a spell strikes that does so once for `one_per` levels of its caster.
 fn strikes(level: u8, one_per: u8, most: u8) -> u8 {

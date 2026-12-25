@@ -50,6 +50,7 @@ use game::world::flags::{
     AffectFlags, DoorFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags,
     RoomFlags,
 };
+use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Home;
 use game::world::live::{
     Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
@@ -182,6 +183,8 @@ pub struct Person {
     pub hands: BareHands,
     /// Whoever kills them dies first, of their last wish.
     pub avenged: bool,
+    /// In hand.
+    pub gold: u32,
     /// Flags of their own.
     pub affected: AffectFlags,
     pub more: MoreAffectFlags,
@@ -463,6 +466,7 @@ pub struct After {
     pub nature: MonsterFlags,
     /// A monster that goes anywhere, as one does that has been sent to hunt somebody.
     pub roams: bool,
+    pub gold: i64,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -531,6 +535,7 @@ const DEAD: After = After {
     leader: -1,
     nature: MonsterFlags(0),
     roams: false,
+    gold: 0,
     effects: Vec::new(),
 };
 
@@ -569,11 +574,14 @@ pub fn start(program: &Path) -> Program {
     Program::start(Command::new(program).arg(items_file()).arg(monsters_file()))
 }
 
+/// A corpse that lies about in the shipped world.
+pub const CORPSE: ItemNumber = ItemNumber(6049);
+
 /// The kinds of items that a spell makes, or asks for: also corpses, stones and all pieces of armor.
 const WANTED: [i32; 42] = [
     20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314, 32315,
-    32316, 6705, 6720, 6722, 6778, 6049, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1, 61, 9, 112,
-    113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
+    32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1, 61, 9,
+    112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
 ];
 
 /// The kinds of monsters that a spell calls.
@@ -899,6 +907,7 @@ impl Scene {
                 ("sides", person.hands.sides.into()),
                 ("bonus", person.hands.bonus.into()),
                 ("avenged", person.avenged.into()),
+                ("gold", person.gold.into()),
                 ("away", person.is_away.into()),
                 ("affected", person.affected.0.cast_signed()),
                 ("more", person.more.0.cast_signed()),
@@ -1346,7 +1355,8 @@ impl Seen {
                     leader: number(16),
                     nature: MonsterFlags(words[17].parse().unwrap()),
                     roams: number(18) != 0,
-                    effects: numbers(&words[19..].join(" "))
+                    gold: number(19),
+                    effects: numbers(&words[20..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -1523,6 +1533,11 @@ impl<'a> Ours<'a> {
                 }
             }
             assert!(world.choose(id, PlayerFlags::PKILLER, person.kills));
+            // What its kind has is not in the driver.
+            let (hand, outside) = (Purse::Hand(id), Purse::Outside(Outside::New));
+            let has = world.gold_in(hand).unwrap() as u32;
+            world.pay(hand, outside, has).unwrap();
+            world.pay(outside, hand, person.gold).unwrap();
             // As in the server, nothing gives them these: the first effect that gives the same takes
             // it with it when it ends.
             world.effects_mut(id).unwrap().set(flags);
@@ -1797,6 +1812,7 @@ impl<'a> Ours<'a> {
                 nature: MonsterFlags(character.traits().flags.0 & TAMED.0),
                 roams: character.kind() != Kind::Player
                     && character.traits().flags.has(MonsterFlags::ROAM),
+                gold: self.world.gold_in(Purse::Hand(*id)).unwrap(),
                 effects: effects.collect(),
             }
         };

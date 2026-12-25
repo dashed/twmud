@@ -1174,6 +1174,8 @@ abilities	live	suite	procedures::each_kind_has_the_procedure_of_the_server	ok	an
 items	live	suite	procedures::fountains_and_chests_are_in_the_rooms_of_the_server	ok	any
 abilities	live	suite	procedures::each_kind_begins_as_in_the_server	ok	any
 abilities	live	suite	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	ok	any
+abilities	live	suite	procedures::turns::a_thief_takes_what_it_takes_in_the_server	ok	any
+abilities	live	suite	procedures::turns::a_dog_eats_what_it_eats_in_the_server	ok	any
 abilities	model	spec/abilities.spock	any_table	proved	any
 abilities	model	spec/abilities.spock	paladin	ok	any
 abilities	model	spec/abilities.spock	paladin_in_a_fight	ok	any
