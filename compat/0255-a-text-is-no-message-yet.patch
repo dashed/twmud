@@ -1,0 +1,269 @@
+Let what somebody writes on a board be no message before it ends.
+
+The headline and the text were in the list of the board from the first line
+on, and the connection had the place in that list to write to. So
+
+- when somebody removed a message, all behind it moved up by one, and the next
+  line of the writer went to memory that was free by then. Their message was
+  garbage from then on.
+- a mage whose shape ended while they wrote gave the pen back and went on
+  writing. When somebody else wrote as well and a message was removed, the
+  lines of the one went into the message of the other, under that name, and
+  what the other had written was gone.
+- whoever read the message meanwhile saw "(null)".
+- after the last line, the board stayed shut until the writer typed a command,
+  for those who only wanted to look as well, and was not saved before.
+- whoever went away while they wrote was pulled into the void with the pen.
+
+What is written has a place of its own now, and is a message when it ends:
+with the last line, when the writer leaves the game, or when they are pulled
+into the void, which they are told. end_text() is the one place for that. Only
+one can write at a time, as before, but all others can look and read.
+
+mobile_ui.c, which nothing calls, has its own copy of the old way.
+
+diff --git a/src/board.c b/src/board.c
+--- a/src/board.c
++++ b/src/board.c
+@@ -232,6 +232,53 @@
+ }
+ 
+ 
++/* Whether somebody writes this text now. */
++static int is_written(char **text)
++{
++    struct descriptor_data *d;
++
++    EACH_DESCRIPTOR(iter, d)
++    {
++	if (d->str == text)
++	    break;
++    }
++    END_ITER(iter);
++    return d != 0;
++}
++
++/* The board for which this text is written, or none. */
++static struct Board *board_of(char **text)
++{
++    struct Board *b;
++
++    for (b = board_list; b; b = b->next)
++	if (text == &b->draft)
++	    break;
++    return b;
++}
++
++int is_for_a_board(char **text)
++{
++    return board_of(text) != 0;
++}
++
++/* Nobody writes this text any more.  If it is for a board, it is a message
++   there from now on, and somebody else can write.  There is place for it:
++   while it was written nobody else could. */
++void board_gets_text(char **text)
++{
++    struct Board *b = board_of(text);
++
++    if (!b || !b->draft_head)
++	return;
++    b->head[b->msg_num] = b->draft_head;
++    b->msgs[b->msg_num] = b->draft ? b->draft : strdup("");
++    b->msg_num++;
++    b->draft_head = b->draft = NULL;
++    board_save_board(b);
++}
++
++
+ void board_write_msg(struct char_data *ch, char *arg, struct Board *b) 
+ {
+     long ct;
+@@ -248,10 +295,11 @@
+ 	return;
+     }
+ 
+-    if (b->writer) {
++    if (b->draft_head && is_written(&b->draft)) {
+ 	send_to_char("Sorry, but someone has stolen the pen.. wait a few minutes.\n\r",ch);
+ 	return;
+     }
++    board_gets_text(&b->draft);
+   
+     /* skip blanks */
+   
+@@ -262,29 +310,24 @@
+ 	return;
+     }
+   
+-    b->writer = ch;
+-    ch->board = b;
+-  
+     ct = time(0);
+     tmstr = ctime(&ct);
+     tmstr += 4;
+     tmstr[12] = 0;
+ 
+     /* +7 is for a space and '()' around the character name and the " > ". */
+-    CREATE(b->head[b->msg_num], char,
++    CREATE(b->draft_head, char,
+ 	   strlen(arg) + strlen(GET_REAL_NAME(ch)) + strlen(tmstr) + 8);
+-    sprintf(b->head[b->msg_num], "/%s - %s/  %s",tmstr,GET_REAL_NAME(ch),arg);
++    sprintf(b->draft_head, "/%s - %s/  %s",tmstr,GET_REAL_NAME(ch),arg);
+     
+-    b->msgs[b->msg_num] = NULL;
++    b->draft = NULL;
+   
+     send_to_char("Write your message. Terminate with an @ at the beginning.\n\r \
+ 	of a blank line.\n\r\n\r", ch);
+     act("$n starts to write a message.", TRUE, ch, 0, 0, TO_ROOM);
+   
+-    ch->desc->str = &b->msgs[b->msg_num];
++    ch->desc->str = &b->draft;
+     ch->desc->max_str = MAX_MESSAGE_LENGTH;
+-  
+-    b->msg_num++;
+ }
+ 
+ 
+@@ -482,11 +525,6 @@
+ 	return 1;
+     }
+ 
+-    if (b->writer) {
+-	send_to_char("Sorry, but someone is writing a message\n\r",ch);
+-	return(1);
+-    }
+-  
+     act("$n studies the board.", TRUE, ch, 0, 0, TO_ROOM);
+   
+     init_string_block(&sb);
+diff --git a/src/board.h b/src/board.h
+--- a/src/board.h
++++ b/src/board.h
+@@ -8,6 +8,8 @@
+     char *msgs[MAX_MSGS];
+     char *head[MAX_MSGS];
+     int msg_num;
++    char *draft_head;		/* of what somebody is writing, and what there is */
++    char *draft;		/* of it.  It is no message before it ends */
+     char filename[40];
+     FILE *file;			/* file that is opened */
+     int Rnum;			/* Real # of object that this board hooks to */
+@@ -16,7 +18,7 @@
+     int min_write;
+     int min_remove;
+     int guild;
+-    struct char_data* writer;
++    struct char_data* writer;	/* only for mobile_ui.c, with ch->board */
+     struct Board *next;
+ };
+ 
+@@ -25,6 +27,8 @@
+ 
+ struct Board* InitABoard(struct obj_data* obj);
+ void board_save_board(struct Board* board);
++int is_for_a_board(char** text);
++void board_gets_text(char** text);
+ struct Board* FindBoardInRoom(int room);
+ 
+ #endif
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -744,25 +744,28 @@
+ 
+ 
+ 
+-/* ch leaves the game or loses the link.  What they were writing stays as it
+-   is, the board gets its pen back, and there is no next page: what the
+-   player types from now on is for something else. */
++/* d writes no more, and what there is of the text stays as it is.  One for a
++   board is a message there now, whichever body d has meanwhile. */
++void end_text(struct descriptor_data *d)
++{
++    char **text = d->str;
++
++    d->str = 0;
++    d->sstr = 0;
++    board_gets_text(text);
++}
++
++/* ch leaves the game or loses the link.  They write no more, and there is no
++   next page: what the player types from now on is for something else. */
+ void stop_writing(struct char_data *ch)
+ {
+     struct descriptor_data *d = ch->desc;
+ 
+-    if (ch->board)
+-    {
+-	board_save_board(ch->board);
+-	ch->board->writer = 0;
+-	ch->board = 0;
+-    }
+     if (fedit.ch == ch)
+ 	fedit.ch = 0;
+     if (d)
+     {
+-	d->str = 0;
+-	d->sstr = 0;
++	end_text(d);
+ 	if (d->showstr_head)
+ 	    FREE(d->showstr_head);
+ 	d->showstr_head = 0;
+@@ -1554,6 +1557,11 @@
+ 	    act("$n disappears into the void.", TRUE, ch, 0, 0, TO_ROOM);
+ 	    send_to_char("You have been idle, and are pulled into a void.\n\r", ch);
+             send_to_char("After being afk for 30 minutes, you will earn 1200 xp per tick.\n\r", ch);
++	    if (ch->desc && is_for_a_board(ch->desc->str))
++	    {
++		send_to_char("Others need the pen: what you have written is on the board.\n\r", ch);
++		end_text(ch->desc);
++	    }
+ 	    char_from_room(ch);
+ 	    char_to_room(ch, 1); /* Into room number 1 */
+     	}
+diff --git a/src/comm.h b/src/comm.h
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -72,6 +72,7 @@
+ int init_socket(int port);
+ extern struct in_addr bind_addr;
+ void close_sockets(int s);
++void end_text(struct descriptor_data *d);
+ void stop_writing(struct char_data *ch);
+ void stop_writing_in(const void *memory, size_t size);
+ void close_socket(struct descriptor_data* d, int show_msg);
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -241,16 +241,6 @@
+ 
+   if(fedit.ch == ch) fedit.ch = 0;
+ 
+-  if(ch->board)
+-    {
+-      /*
+-      **  what about trans/flee?  board_kludge_board (later)
+-      */
+-      board_save_board(ch->board);
+-      ch->board->writer = 0;
+-      ch->board = 0;
+-    }
+-
+   if(ch->freeze)
+     {
+       send_to_char("You can't do anything, you are frozen from "
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -191,8 +191,7 @@
+ 
+     if (terminator)
+     {
+-	d->str = 0;
+-	d->sstr = 0;
++	end_text(d);
+ 	if (d->connected == CON_EXDSCR)	{
+ 	    struct char_data* saved = copy_that_counts(d->character);
+ 
