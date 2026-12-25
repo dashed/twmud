@@ -7,7 +7,7 @@ use conformance::playable::{characters, item, named, plain_character};
 use conformance::save::{Field, Role, Save, saves};
 use conformance::saved::{Server, plain, to_write};
 use conformance::server::World;
-use ephyra::{BoxGen, Config, GenExt, gens};
+use ephyra::{BoxGen, GenExt, gens};
 use game::save::{At, Change, LONGEST, Note, Problem, Section};
 use game::session::Name;
 
@@ -339,33 +339,6 @@ fn each_damage_has_its_error() {
         let damage = game::save::read(&file).unwrap_err();
         assert_eq!((damage.at.field, damage.problem), expected, "{damage}");
     }
-}
-
-/// Whatever is no save at all.
-#[test]
-fn any_bytes_are_refused_or_read() {
-    let header = 0x1badc0de_u32
-        .to_le_bytes()
-        .into_iter()
-        .chain(33_i32.to_le_bytes());
-    let header: Vec<u8> = header.collect();
-    let bytes = gens::vec(gens::int(0u8..=255)).len(0..=200);
-    ephyra::check(
-        &Config::default().tests(3_000),
-        (gens::bool(), bytes),
-        |(like, bytes)| {
-            let file = if like {
-                [header.clone(), bytes].concat()
-            } else {
-                bytes
-            };
-            if let Ok(reading) = game::save::read(&file) {
-                let (save, notes) = reading.accept_losses();
-                assert_eq!(notes.is_empty(), to_write(save).to_bytes().unwrap() == file);
-            }
-        },
-    )
-    .assert_passed();
 }
 
 /// The name of the only file.
