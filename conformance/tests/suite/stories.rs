@@ -335,6 +335,7 @@ const BANK: i32 = 2638;
 const VAULT: i32 = 2637;
 const GROCER: i32 = 3010;
 const CAFE: i32 = 3106;
+const RING: i16 = 1597;
 const DONATIONS: i32 = 2625;
 
 /// Who is where a clan has its altar, where somebody gives a thing other words, and where the forger is,
@@ -1255,6 +1256,7 @@ mpgoto 3111
 mptransfer propbob
 mppurge walker
 mpset fighting self
+mpkill self
 ~
 >act_prog p smiles at you
 say Why does $n smile at me?
@@ -1425,6 +1427,124 @@ say What is that, $n?
   SendToRoomExcept(\"The road says: \" + buf, GetInRoom(ch), ch)
 }
 
+>command_prog(knock, ch=$n) {
+  SendToChar(\"Nobody opens.\", ch)
+  return 1
+}
+",
+    ),
+];
+
+/// The programs of [`programs_of_fights`]: of monsters in both languages, and of a ring.
+const PROGRAMS_OF_FIGHTS: [(&str, &str); 13] = [
+    (
+        "mobprogs/mobprog.ini",
+        "545 boxer\n546 victim\n549 ghost\n550 victim\n",
+    ),
+    (
+        "progs/mobprog.ini",
+        "545 boxer\n546 victim\n549 ghost\n550 victim\n551 leaver\n",
+    ),
+    ("progs/objprog.ini", "1597 ring\n"),
+    ("progs/roomprog.ini", "3106 cafe\n"),
+    (
+        "mobprogs/boxer.prg",
+        "\
+>health_prog 100
+say Ouch, $n.
+~
+>fight_prog 50
+say Take this, $n.
+~
+>speech_prog p strike them
+mpkill victim
+~
+@
+",
+    ),
+    (
+        "progs/mobprogs/boxer.prg",
+        "\
+>fight_prog(50, foe=$n) {
+  [
+  say I see you, $foe.
+  ]
+}
+
+>kill_prog(100, dead=$n) {
+  [
+  say That was $dead.
+  ]
+}
+",
+    ),
+    (
+        "mobprogs/victim.prg",
+        "\
+>death_prog 100
+say You have killed me, $n.
+~
+@
+",
+    ),
+    (
+        "progs/mobprogs/victim.prg",
+        "\
+>death_prog(100, foe=$n) {
+  [
+  say Remember me, $foe.
+  ]
+}
+",
+    ),
+    (
+        "mobprogs/ghost.prg",
+        "\
+>fight_prog 100
+say Nobody strikes a ghost.
+mppurge bystander
+mppurge ghost
+say I should be gone.
+~
+@
+",
+    ),
+    (
+        "progs/mobprogs/ghost.prg",
+        "\
+>fight_prog(100) {
+  [
+  say I should be gone.
+  ]
+}
+",
+    ),
+    (
+        "progs/mobprogs/leaver.prg",
+        "\
+>fight_prog(100) {
+  [
+  say I am off.
+  mpgoto 3131
+  ]
+}
+",
+    ),
+    (
+        "progs/objprogs/ring.prg",
+        "\
+>fight_prog(100, me=$n, foe=$t) {
+  SendToChar(\"The ring grows warm for \" + GetName(foe) + \".\", me)
+}
+
+>remove_prog(100, me=$n) {
+  SendToChar(\"The ring grows cold.\", me)
+}
+",
+    ),
+    (
+        "progs/roomprogs/cafe.prg",
+        "\
 >command_prog(knock, ch=$n) {
   SendToChar(\"Nobody opens.\", ch)
   return 1
@@ -1637,6 +1757,117 @@ fn slayings_are_the_same() {
 /// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].
 fn is_for_programs(what: &Called) -> bool {
     matches!(what, Called::Command(handler) if format!("{handler:?}").starts_with("Mp"))
+}
+
+/// All programs that a round of a fight and a killing set off, in both languages, and in the order of the
+/// server: what a monster does when it is hurt and in each round, what the ring of somebody does then and
+/// when it comes off, what a monster does that has killed, and two that a monster does as it dies.
+///
+/// A ghost ends another fight and its own in the middle of a round, and somebody leaves theirs. What would
+/// come after that in the same round does not.
+///
+/// The victims are as weak as the one of [`fights`], so they die whatever is drawn.
+fn programs_of_fights(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let resets = [545, 546, 549, 550, 551, 552].map(|kind| format!("M 0 {kind} 1 {CAFE}"));
+        // The one who leaves has a ring, too.
+        let ring = format!("E 1 {RING} 5 1");
+        let (leaver, bystander) = resets.split_at(5);
+        let resets: Vec<&str> = (leaver.iter().chain([&ring]).chain(bystander))
+            .map(String::as_str)
+            .collect();
+        let world = world_with(label, &resets);
+        let weak = "2 20 20 20 1d1+0";
+        let lasting = "50 20 -30 30000 1d1+10";
+        for (kind, name, is) in [
+            (545, "boxer", lasting),
+            (546, "victim", weak),
+            (549, "ghost", lasting),
+            (550, "weakling", weak),
+            (551, "leaver", lasting),
+            (552, "bystander", lasting),
+        ] {
+            edit(&world, "tinyworld.mob", kind, |monster| {
+                let monster = toughen(monster).replace("dummy~", &format!("{name}~"));
+                let own = "50 20 -30 30000 1d1+0";
+                assert!(monster.contains(own), "{monster}");
+                monster.replace(own, is)
+            });
+        }
+        edit(&world, "tinyworld.wld", CAFE, |room| {
+            with_ways(room, "012345", &[])
+        });
+        for (file, text) in PROGRAMS_OF_FIGHTS {
+            fs::write(world.lib().join(file), text).unwrap();
+        }
+        world
+    }
+    let healthy = |name| {
+        let mut save = in_room(CAFE, name);
+        (save.points.hit, save.points.max_hit) = (3_000, 3_000);
+        save
+    };
+    let mut ann = healthy(ANN);
+    (ann.level, ann.max_level) = ([50; 16], [50; 16]);
+    (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
+    ann.objects = vec![Object {
+        vnum: RING,
+        name: b"ring".to_vec(),
+        // It can be taken, and is for a finger.
+        wear_flags: 1 | 2,
+        ..item(0, 1)
+    }];
+    History::new("programs-of-fights", seed + PLANTS_HAVE_GROWN, world)
+        .player(ANN, ann, false)
+        .player(BOB, healthy(BOB), false)
+        .player(CID, healthy(CID), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .step("one is killed", &[(ANN, "hit weakling")], 100)
+        .step("a monster kills", &[(BOB, "say strike them")], 60)
+        .step(
+            "a ghost and a bystander go",
+            &[(CID, "hit bystander"), (BOB, "hit ghost")],
+            40,
+        )
+        .step("one leaves", &[(CID, "hit leaver")], 40)
+        .step("a fight goes on", &[(ANN, "hit boxer")], 60)
+        .step(
+            "the ring comes off",
+            &[(ANN, "remove ring"), (ANN, "wear ring")],
+            60,
+        )
+        .step("time passes", &[(ANN, "look")], 320)
+        .stop()
+}
+
+#[test]
+fn programs_of_fights_do_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let Told { read, log, .. } = tell_all(programs_of_fights, &not_yet);
+    let is_read = |text: &str| read.values().any(|all| all.contains(text));
+    for text in [
+        "Ouch, ",
+        "Take this, ",
+        "I see you, ",
+        "The ring grows warm for ",
+        "The ring grows cold.",
+        "You have killed me, ",
+        "Remember me, ",
+        "That was ",
+        "Nobody strikes a ghost.",
+        "I am off.",
+    ] {
+        assert!(is_read(text), "nobody ever reads: {text}");
+    }
+    assert!(
+        !is_read("I should be gone."),
+        "somebody who was purged goes on"
+    );
+    let read = "Programs: older language: monsters 4, newer one: monsters 5, items 1, rooms 1, \
+                zones 3. Files that are not there: 0.";
+    assert_eq!(log.matches(read).count(), SEEDS.len(), "{log}");
 }
 
 /// Whoever connects one of these commands adds it to the programs of this story, and whoever has the

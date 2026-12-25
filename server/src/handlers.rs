@@ -168,6 +168,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Mpforce => |play, given| by_a_program(play, given, Deed::Force),
         Handler::Mpgoto => |play, given| by_a_program(play, given, Deed::GoTo),
         Handler::Mpjunk => |play, given| by_a_program(play, given, Deed::Junk),
+        Handler::Mpkill => |play, given| by_a_program(play, given, Deed::Kill),
         Handler::Mpload => |play, given| by_a_program(play, given, Deed::Load),
         Handler::Mppurge => |play, given| by_a_program(play, given, Deed::Purge),
         Handler::Mpsend => |play, given| by_a_program(play, given, Deed::Send),
@@ -380,7 +381,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Melt
         | Handler::Mkick
         | Handler::Mount
-        | Handler::Mpkill
         | Handler::Mpquestup
         | Handler::Mpstat
         | Handler::Mptrackgo
