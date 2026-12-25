@@ -629,6 +629,29 @@ structure recovery.Plan where
   outcome : recovery.Outcome
   mended_aside : Bool
 
+/-- [rules::timers::Due]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive timers.Due where
+| Pulse : Std.U64 → timers.Due
+| Time : Std.I64 → timers.Due
+
+/-- [rules::timers::Timer]
+
+    Visibility: public -/
+structure timers.Timer where
+  due : timers.Due
+  number : Std.U64
+
+/-- [rules::timers::Timers]
+
+    Visibility: public -/
+structure timers.Timers (T : Type _) where
+  pulses : table.Table T
+  times : table.Table T
+  asked : Std.U64
+
 /-- [rules::within::Holder]
 
     Visibility: public -/

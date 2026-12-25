@@ -1,0 +1,17 @@
+--- a/src/timers.rs
++++ b/src/timers.rs
+@@ -45,12 +45,12 @@
+ /// Whatever is due first has the highest key, and of what is due together the newest. So the next
+ /// one is at the end of its table, where it is taken out without moving the others.
+ fn key(due: u64, number: u64) -> Key {
+-    (u64::MAX - due) as Key * NUMBERS + number as Key
++    (u64::MAX - due) as Key * NUMBERS + (u64::MAX - number) as Key
+ }
+ 
+ /// The other way round.
+ fn parts(key: Key) -> (u64, u64) {
+-    (u64::MAX - (key / NUMBERS) as u64, (key % NUMBERS) as u64)
++    (u64::MAX - (key / NUMBERS) as u64, u64::MAX - (key % NUMBERS) as u64)
+ }
+ 
+ /// The seconds of the clock from the lowest number that there is.

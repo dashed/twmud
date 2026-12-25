@@ -1,0 +1,12 @@
+--- a/src/timers.rs
++++ b/src/timers.rs
+@@ -111,6 +111,9 @@
+ 
+     /// Takes one back, and gives what it was for if it was still waiting.
+     pub fn cancel(&mut self, timer: Timer) -> Option<T> {
++        if self.asked > 0 && timer.number == self.asked - 1 {
++            self.asked = timer.number;
++        }
+         match timer.due {
+             Due::Pulse(pulse) => self.pulses.remove(key(pulse, timer.number)),
+             Due::Time(time) => self.times.remove(key(seconds(time), timer.number)),

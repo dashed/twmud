@@ -8,12 +8,12 @@
 //! compared by calling both.
 //!
 //! A **core** owns something that must never be wrong: [`table`], [`handles`], [`within`],
-//! [`gold`] and [`effects`]. Its fields are private, so nothing goes around it. `game` gives it types and whatever
-//! is convenient, and has no second copy.
+//! [`gold`], [`effects`] and [`timers`]. Its fields are private, so nothing goes around it. `game`
+//! gives it types and whatever is convenient, and has no second copy.
 //!
 //! What is here is proved for every input: with Kani where it is about a few numbers, and in Lean
-//! where there is no largest size (`proofs/`), which is still to come for [`effects`]. So it is
-//! plain Rust, which the tools can read: no closures, no iterators, no unsafe code.
+//! where there is no largest size (`proofs/`). So it is plain Rust, which the tools can read: no
+//! closures of its own, no iterators, no unsafe code.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -36,4 +36,5 @@ pub mod morals;
 pub mod position;
 pub mod recovery;
 pub mod table;
+pub mod timers;
 pub mod within;

@@ -746,6 +746,18 @@ pulse	model	spec/timers.spock	limit_a_handler_does_not_return	property(State::ea
 pulse	proof	kani	game::pulse::proofs::a_timer_is_less_than_an_hour_ahead	proved	any
 pulse	proof	kani	game::pulse::proofs::an_hour_is_300_pulses	proved	any
 pulse	proof	kani	game::pulse::proofs::one_for_this_pulse_is_noticed	refuted	any
+pulse	refused	doc-tests of rules	timers::Timer - compile fail #1	ok	any
+pulse	proof	lean	rules::timers::every_step_is_done	proved	any
+pulse	proof	lean	rules::timers::the_book_is_kept	proved	any
+pulse	proof	lean	rules::timers::each_goes_off_once	proved	any
+pulse	proof	lean	rules::timers::each_timer_is_new	proved	any
+pulse	proof	lean	rules::timers::none_goes_off_that_was_taken_back	proved	any
+pulse	proof	lean	rules::timers::none_is_early_or_for_the_gone	proved	any
+pulse	proof	lean	rules::timers::none_is_late	proved	any
+pulse	proof	lean	rules::timers::the_newest_goes_first	proved	any
+pulse	proof	lean	rules::timers::anybody_may_ask	proved	any
+pulse	proof	lean	rules::timers::the_oldest_first_is_noticed	refuted	any
+pulse	proof	lean	rules::timers::a_timer_that_is_given_again_is_noticed	refuted	any
 pulse	model	pulse	Pulse.cfg	ok	any
 pulse	model	pulse	BrokenAllWaitForOne.cfg	invariant(NobodyWaitsForAnother)	any
 pulse	model	pulse	BrokenBehindMayAct.cfg	invariant(NobodyActsBlind)	any

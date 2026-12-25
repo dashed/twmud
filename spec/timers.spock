@@ -1,7 +1,7 @@
 // What waits for its time: effects that count down, corpses that decay, rooms that move people on,
 // a shutdown. From the request to the moment when it goes off, is taken back or forgotten.
 //
-// Source: `Heart` and `Timers` in game/src/pulse.rs and game/src/pulse/timers.rs; events.c in the
+// Source: `Heart` in game/src/pulse.rs and `Timers` in rules/src/timers.rs; events.c in the
 // C++ server with compat/0091-timers-taken-back.patch, and `game_loop` in main.c, which calls it
 // once in each pulse. spec/timers_driven.slow drives both.
 //

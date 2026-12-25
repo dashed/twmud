@@ -11255,6 +11255,503 @@ def table.Table.Insts.CoreDefaultDefault (T : Type _) : core.default.Default
   default := table.Table.Insts.CoreDefaultDefault.default T
 }
 
+/-- [rules::timers::{impl core::clone::Clone for rules::timers::Due}::clone]:
+
+    Visibility: public -/
+def timers.Due.Insts.CoreCloneClone.clone
+  (self : timers.Due) : Result timers.Due := do
+  ok self
+
+/-- Trait implementation: [rules::timers::{impl core::clone::Clone for rules::timers::Due}]
+ -/
+@[reducible]
+def timers.Due.Insts.CoreCloneClone : core.clone.Clone timers.Due := {
+  clone := timers.Due.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::timers::{impl core::marker::Copy for rules::timers::Due}]
+ -/
+@[reducible]
+def timers.Due.Insts.CoreMarkerCopy : core.marker.Copy timers.Due := {
+  cloneInst := timers.Due.Insts.CoreCloneClone
+}
+
+/-- [rules::timers::{impl core::fmt::Debug for rules::timers::Due}::fmt]:
+
+    Visibility: public -/
+def timers.Due.Insts.CoreFmtDebug.fmt
+  (self : timers.Due) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | timers.Due.Pulse __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Pulse") __self_01
+  | timers.Due.Time __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Time") __self_01
+
+/-- Trait implementation: [rules::timers::{impl core::fmt::Debug for rules::timers::Due}]
+ -/
+@[reducible]
+def timers.Due.Insts.CoreFmtDebug : core.fmt.Debug timers.Due := {
+  fmt := timers.Due.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::timers::{impl core::cmp::PartialEq<rules::timers::Due> for rules::timers::Due}::eq]:
+
+    Visibility: public -/
+def timers.Due.Insts.CoreCmpPartialEqDue.eq
+  (self : timers.Due) (other : timers.Due) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | timers.Due.Pulse __self_0 =>
+      match other with
+      | timers.Due.Pulse __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | timers.Due.Time _ => fail panic
+    | timers.Due.Time __self_0 =>
+      match other with
+      | timers.Due.Pulse _ => fail panic
+      | timers.Due.Time __arg1_0 =>
+        lift (core.cmp.impls.PartialEqI64.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [rules::timers::{impl core::cmp::PartialEq<rules::timers::Due> for rules::timers::Due}]
+ -/
+@[reducible]
+def timers.Due.Insts.CoreCmpPartialEqDue : core.cmp.PartialEq timers.Due
+  timers.Due := {
+  eq := timers.Due.Insts.CoreCmpPartialEqDue.eq
+}
+
+/-- Trait implementation: [rules::timers::{impl core::marker::StructuralPartialEq for rules::timers::Due}]
+ -/
+@[reducible]
+def timers.Due.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq timers.Due := {
+}
+
+/-- [rules::timers::{impl core::cmp::Eq for rules::timers::Due}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def timers.Due.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : timers.Due) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::timers::{impl core::cmp::Eq for rules::timers::Due}]
+ -/
+@[reducible]
+def timers.Due.Insts.CoreCmpEq : core.cmp.Eq timers.Due := {
+  partialEqInst := timers.Due.Insts.CoreCmpPartialEqDue
+  assert_fields_are_eq := timers.Due.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::timers::{impl core::clone::Clone for rules::timers::Timer}::clone]:
+
+    Visibility: public -/
+def timers.Timer.Insts.CoreCloneClone.clone
+  (self : timers.Timer) : Result timers.Timer := do
+  ok self
+
+/-- Trait implementation: [rules::timers::{impl core::clone::Clone for rules::timers::Timer}]
+ -/
+@[reducible]
+def timers.Timer.Insts.CoreCloneClone : core.clone.Clone timers.Timer := {
+  clone := timers.Timer.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::timers::{impl core::marker::Copy for rules::timers::Timer}]
+ -/
+@[reducible]
+def timers.Timer.Insts.CoreMarkerCopy : core.marker.Copy timers.Timer := {
+  cloneInst := timers.Timer.Insts.CoreCloneClone
+}
+
+/-- [rules::timers::{impl core::fmt::Debug for rules::timers::Timer}::fmt]:
+
+    Visibility: public -/
+def timers.Timer.Insts.CoreFmtDebug.fmt
+  (self : timers.Timer) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ timers.Due.Insts.CoreFmtDebug self.due
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self.number
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Timer due number")
+    dyn dyn1
+
+/-- Trait implementation: [rules::timers::{impl core::fmt::Debug for rules::timers::Timer}]
+ -/
+@[reducible]
+def timers.Timer.Insts.CoreFmtDebug : core.fmt.Debug timers.Timer := {
+  fmt := timers.Timer.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::timers::{impl core::cmp::PartialEq<rules::timers::Timer> for rules::timers::Timer}::eq]:
+
+    Visibility: public -/
+def timers.Timer.Insts.CoreCmpPartialEqTimer.eq
+  (self : timers.Timer) (other : timers.Timer) : Result Bool := do
+  if self.number = other.number
+  then timers.Due.Insts.CoreCmpPartialEqDue.eq self.due other.due
+  else ok false
+
+/-- Trait implementation: [rules::timers::{impl core::cmp::PartialEq<rules::timers::Timer> for rules::timers::Timer}]
+ -/
+@[reducible]
+def timers.Timer.Insts.CoreCmpPartialEqTimer : core.cmp.PartialEq timers.Timer
+  timers.Timer := {
+  eq := timers.Timer.Insts.CoreCmpPartialEqTimer.eq
+}
+
+/-- Trait implementation: [rules::timers::{impl core::marker::StructuralPartialEq for rules::timers::Timer}]
+ -/
+@[reducible]
+def timers.Timer.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq timers.Timer := {
+}
+
+/-- [rules::timers::{impl core::cmp::Eq for rules::timers::Timer}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def timers.Timer.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : timers.Timer) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::timers::{impl core::cmp::Eq for rules::timers::Timer}]
+ -/
+@[reducible]
+def timers.Timer.Insts.CoreCmpEq : core.cmp.Eq timers.Timer := {
+  partialEqInst := timers.Timer.Insts.CoreCmpPartialEqTimer
+  assert_fields_are_eq := timers.Timer.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::timers::{rules::timers::Timer}::due]:
+
+    Visibility: public -/
+def timers.Timer.impl.due (self : timers.Timer) : Result timers.Due := do
+  ok self.due
+
+/-- [rules::timers::NUMBERS]
+ -/
+@[global_simps, irreducible]
+def timers.NUMBERS : Result Std.U128 := 1#u128 <<< 64#i32
+
+/-- [rules::timers::key]:
+ -/
+def timers.key (due : Std.U64) (number : Std.U64) : Result Std.U128 := do
+  let i ← core.num.U64.MAX - due
+  let i1 ← lift (UScalar.cast .U128 i)
+  let i2 ← timers.NUMBERS
+  let i3 ← i1 * i2
+  let i4 ← lift (UScalar.cast .U128 number)
+  i3 + i4
+
+/-- [rules::timers::parts]:
+ -/
+def timers.parts (key : Std.U128) : Result (Std.U64 × Std.U64) := do
+  let i ← timers.NUMBERS
+  let i1 ← key / i
+  let i2 ← lift (UScalar.cast .U64 i1)
+  let i3 ← core.num.U64.MAX - i2
+  let i4 ← key % i
+  let i5 ← lift (UScalar.cast .U64 i4)
+  ok (i3, i5)
+
+/-- [rules::timers::seconds]:
+ -/
+def timers.seconds (time : Std.I64) : Result Std.U64 := do
+  let i ← lift (IScalar.cast .I128 time)
+  let i1 ← lift (IScalar.cast .I128 core.num.I64.MIN)
+  let i2 ← i - i1
+  ok (IScalar.hcast .U64 i2)
+
+/-- [rules::timers::time]:
+ -/
+def timers.time (seconds : Std.U64) : Result Std.I64 := do
+  let i ← lift (UScalar.hcast .I128 seconds)
+  let i1 ← lift (IScalar.cast .I128 core.num.I64.MIN)
+  let i2 ← i + i1
+  ok (IScalar.cast .I64 i2)
+
+/-- [rules::timers::{impl core::clone::Clone for rules::timers::Timers<T>}::clone]:
+
+    Visibility: public -/
+def timers.Timers.Insts.CoreCloneClone.clone
+  {T : Type _} (corecloneCloneInst : core.clone.Clone T)
+  (self : timers.Timers T) :
+  Result (timers.Timers T)
+  := do
+  let t ←
+    table.Table.Insts.CoreCloneClone.clone corecloneCloneInst self.pulses
+  let t1 ←
+    table.Table.Insts.CoreCloneClone.clone corecloneCloneInst self.times
+  let i ← lift (core.clone.impls.CloneU64.clone self.asked)
+  ok { pulses := t, times := t1, asked := i }
+
+/-- Trait implementation: [rules::timers::{impl core::clone::Clone for rules::timers::Timers<T>}]
+ -/
+@[reducible]
+def timers.Timers.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
+  core.clone.Clone T) : core.clone.Clone (timers.Timers T) := {
+  clone := timers.Timers.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- [rules::timers::{impl core::fmt::Debug for rules::timers::Timers<T>}::fmt]:
+
+    Visibility: public -/
+def timers.Timers.Insts.CoreFmtDebug.fmt
+  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : timers.Timers T)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (table.Table.Insts.CoreFmtDebug corefmtDebugInst) self.pulses
+  let dyn1 :=
+    Dyn.mk _ (table.Table.Insts.CoreFmtDebug corefmtDebugInst) self.times
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self.asked
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Timers pulses times asked") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::timers::{impl core::fmt::Debug for rules::timers::Timers<T>}]
+ -/
+@[reducible]
+def timers.Timers.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
+  core.fmt.Debug T) : core.fmt.Debug (timers.Timers T) := {
+  fmt := timers.Timers.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::timers::{rules::timers::Timers<T>}::new]:
+
+    Visibility: public -/
+def timers.Timers.new (T : Type _) : Result (timers.Timers T) := do
+  let t ← table.Table.new T
+  ok { pulses := t, times := t, asked := 0#u64 }
+
+/-- [rules::timers::{rules::timers::Timers<T>}::ask]:
+
+    Visibility: public -/
+def timers.Timers.ask
+  {T : Type _} (self : timers.Timers T) (due : timers.Due) (what : T) :
+  Result (timers.Timer × (timers.Timers T))
+  := do
+  let i ← self.asked + 1#u64
+  match due with
+  | timers.Due.Pulse pulse =>
+    let i1 ← timers.key pulse self.asked
+    let (_, t) ← table.Table.insert self.pulses i1 what
+    ok ({ due, number := self.asked }, { self with pulses := t, asked := i })
+  | timers.Due.Time time =>
+    let i1 ← timers.seconds time
+    let i2 ← timers.key i1 self.asked
+    let (_, t) ← table.Table.insert self.times i2 what
+    ok ({ due, number := self.asked }, { self with times := t, asked := i })
+
+/-- [rules::timers::{rules::timers::Timers<T>}::cancel]:
+
+    Visibility: public -/
+def timers.Timers.cancel
+  {T : Type _} (self : timers.Timers T) (timer : timers.Timer) :
+  Result ((Option T) × (timers.Timers T))
+  := do
+  match timer.due with
+  | timers.Due.Pulse pulse =>
+    let i ← timers.key pulse timer.number
+    let (o, t) ← table.Table.remove self.pulses i
+    ok (o, { self with pulses := t })
+  | timers.Due.Time time =>
+    let i ← timers.seconds time
+    let i1 ← timers.key i timer.number
+    let (o, t) ← table.Table.remove self.times i1
+    ok (o, { self with times := t })
+
+/-- [rules::timers::last]:
+ -/
+def timers.last
+  {T : Type _} (waiting : table.Table T) (after : Std.Usize) :
+  Result (Option (table.Entry T))
+  := do
+  let i ← table.Table.len waiting
+  if after < i
+  then let i1 ← i - 1#usize
+       let i2 ← i1 - after
+       table.Table.at waiting i2
+  else ok none
+
+/-- [rules::timers::first]:
+ -/
+def timers.first
+  {T : Type _} (waiting : table.Table T) (now : Std.U64) :
+  Result ((Option (Std.U64 × Std.U64 × T)) × (table.Table T))
+  := do
+  let o ← timers.last waiting 0#usize
+  match o with
+  | none => ok (none, waiting)
+  | some entry =>
+    let (due, number) ← timers.parts entry.key
+    if due > now
+    then ok (none, waiting)
+    else
+      let i ← timers.key due number
+      let (o1, waiting1) ← table.Table.remove waiting i
+      match o1 with
+      | none => ok (none, waiting1)
+      | some what => ok (some (due, number, what), waiting1)
+
+/-- [rules::timers::{rules::timers::Timers<T>}::first]:
+ -/
+def timers.Timers.first
+  {T : Type _} (self : timers.Timers T) (pulse : Std.U64) (now : Std.I64) :
+  Result ((Option (timers.Timer × T)) × (timers.Timers T))
+  := do
+  let (o, t) ← timers.first self.pulses pulse
+  match o with
+  | none =>
+    let i ← timers.seconds now
+    let (o1, t1) ← timers.first self.times i
+    match o1 with
+    | none => ok (none, { self with pulses := t, times := t1 })
+    | some t2 =>
+      let (due, number, what) := t2
+      let i1 ← timers.time due
+      ok (some ({ due := (timers.Due.Time i1), number }, what),
+        { self with pulses := t, times := t1 })
+  | some t1 =>
+    let (due, number, what) := t1
+    ok (some ({ due := (timers.Due.Pulse due), number }, what),
+      { self with pulses := t })
+
+/-- [rules::timers::{rules::timers::Timers<T>}::next]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def timers.Timers.next_loop.body
+  {T : Type _} {T1 : Type _} (coreopsfunctionFnT1TupleSharedTBoolInst :
+  core.ops.function.Fn T1 T Bool) (now : Std.I64) (pulse : Std.U64)
+  (is_there : T1) (self : timers.Timers T) :
+  Result (ControlFlow (timers.Timers T) ((Option (timers.Timer × T)) ×
+    (timers.Timers T)))
+  := do
+  let (o, self1) ← timers.Timers.first self pulse now
+  match o with
+  | none => ok (done (none, self1))
+  | some p =>
+    let (_, what) := p
+    let b ← coreopsfunctionFnT1TupleSharedTBoolInst.call is_there what
+    if b
+    then ok (done (o, self1))
+    else ok (cont self1)
+
+/-- [rules::timers::{rules::timers::Timers<T>}::next]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def timers.Timers.next_loop
+  {T : Type _} {T1 : Type _} (coreopsfunctionFnT1TupleSharedTBoolInst :
+  core.ops.function.Fn T1 T Bool) (now : Std.I64) (self : timers.Timers T)
+  (pulse : Std.U64) (is_there : T1) :
+  Result ((Option (timers.Timer × T)) × (timers.Timers T))
+  := do
+  loop
+    (fun self1 => timers.Timers.next_loop.body
+      coreopsfunctionFnT1TupleSharedTBoolInst now pulse is_there self1)
+    self
+
+/-- [rules::timers::{rules::timers::Timers<T>}::next]:
+
+    Visibility: public -/
+@[reducible]
+def timers.Timers.next
+  {T : Type _} {T1 : Type _} (coreopsfunctionFnT1TupleShared0TBoolInst :
+  core.ops.function.Fn T1 T Bool) (self : timers.Timers T) (pulse : Std.U64)
+  (now : Std.I64) (is_there : T1) :
+  Result ((Option (timers.Timer × T)) × (timers.Timers T))
+  := do
+  timers.Timers.next_loop coreopsfunctionFnT1TupleShared0TBoolInst now self
+    pulse is_there
+
+/-- [rules::timers::{rules::timers::Timers<T>}::get_mut]:
+
+    Visibility: public -/
+def timers.Timers.get_mut
+  {T : Type _} (self : timers.Timers T) (timer : timers.Timer) :
+  Result ((Option T) × (Option T → timers.Timers T))
+  := do
+  match timer.due with
+  | timers.Due.Pulse pulse =>
+    let i ← timers.key pulse timer.number
+    let (o, get_mut_back) ← table.Table.get_mut self.pulses i
+    let back := fun o1 => let t := get_mut_back o1
+                          { self with pulses := t }
+    ok (o, back)
+  | timers.Due.Time time =>
+    let i ← timers.seconds time
+    let i1 ← timers.key i timer.number
+    let (o, get_mut_back) ← table.Table.get_mut self.times i1
+    let back := fun o1 => let t := get_mut_back o1
+                          { self with times := t }
+    ok (o, back)
+
+/-- [rules::timers::{rules::timers::Timers<T>}::at]:
+
+    Visibility: public -/
+def timers.Timers.at
+  {T : Type _} (self : timers.Timers T) (place : Std.Usize) :
+  Result (Option (timers.Timer × T))
+  := do
+  let o ← timers.last self.pulses place
+  match o with
+  | none =>
+    let i ← table.Table.len self.pulses
+    let i1 ← place - i
+    let o1 ← timers.last self.times i1
+    match o1 with
+    | none => ok none
+    | some entry =>
+      let (due, number) ← timers.parts entry.key
+      let i2 ← timers.time due
+      ok (some ({ due := (timers.Due.Time i2), number }, entry.value))
+  | some entry =>
+    let (due, number) ← timers.parts entry.key
+    ok (some ({ due := (timers.Due.Pulse due), number }, entry.value))
+
+/-- [rules::timers::{rules::timers::Timers<T>}::len]:
+
+    Visibility: public -/
+def timers.Timers.len
+  {T : Type _} (self : timers.Timers T) : Result Std.Usize := do
+  let i ← table.Table.len self.pulses
+  let i1 ← table.Table.len self.times
+  i + i1
+
+/-- [rules::timers::{rules::timers::Timers<T>}::is_empty]:
+
+    Visibility: public -/
+def timers.Timers.is_empty
+  {T : Type _} (self : timers.Timers T) : Result Bool := do
+  let b ← table.Table.is_empty self.pulses
+  if b
+  then table.Table.is_empty self.times
+  else ok false
+
+/-- [rules::timers::{impl core::default::Default for rules::timers::Timers<T>}::default]:
+
+    Visibility: public -/
+def timers.Timers.Insts.CoreDefaultDefault.default
+  (T : Type _) : Result (timers.Timers T) := do
+  timers.Timers.new T
+
+/-- Trait implementation: [rules::timers::{impl core::default::Default for rules::timers::Timers<T>}]
+ -/
+@[reducible]
+def timers.Timers.Insts.CoreDefaultDefault (T : Type _) : core.default.Default
+  (timers.Timers T) := {
+  default := timers.Timers.Insts.CoreDefaultDefault.default T
+}
+
 /-- [rules::within::{impl core::clone::Clone for rules::within::Holder}::clone]:
 
     Visibility: public -/
