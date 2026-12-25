@@ -8,8 +8,8 @@
  * Whoever is hurt loses hit points here, and update_pos says how they lie. The dead are nowhere from
  * then on. What a spell still shows or tells of them is noted, and nobody reads it.
  *
- * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a request on each line, and all but
- * the last four are answered with "done":
+ * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a
+ * request on each line, and all before "spell" are answered with "done":
  *
  *   scene SECTOR FLAGS SKY SUN DARK
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
@@ -58,6 +58,8 @@
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
+ *   goes NUMBER WHOM     the first one is a monster, and does this for somebody as its procedure has it
+ *                        once do_abilities() has chosen that. The answer is the same
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
  *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
@@ -587,7 +589,13 @@ static void new_person(void)
     while (has_word()) be(one);
     UpdateMaxLevel(ch);
     UpdateMinLevel(ch);
-    if (ch->orig) ch->orig->player = ch->player;
+    if (ch->orig) {
+        ch->orig->player = ch->player;
+        /* As others know a monster. Whoever looks for the player finds the shape, too. */
+        static sstring_t *beast;
+        if (!beast) beast = ss_make("beast");
+        ch->player.name = beast;
+    }
     else if (IS_NPC(ch) && ch->desc) {
         /* Somebody has to be in it: a god, whose own body is nowhere. */
         ch->orig = &one->behind;
@@ -775,6 +783,18 @@ static void passes(void)
     state();
 }
 
+/* What a monster does that has chosen a spell or a skill: the functions of engprecall.c. */
+static void goes(void)
+{
+    int number = word();
+    struct char_data *whom = person[word()].ch;
+
+    drawn = 0;
+    spell_list[number].pre_call_pointer(person[0].ch, whom);
+    told();
+    state();
+}
+
 static void learns(void)
 {
     static const int skills[] = {SKILL_BERSERK, SKILL_BASH, SKILL_DISARM, SKILL_KICK};
@@ -837,6 +857,7 @@ int main(int, char **file)
         else if (is_next("types")) types();
         else if (is_next("passes")) passes();
         else if (is_next("learns")) learns();
+        else if (is_next("goes")) goes();
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
         else {

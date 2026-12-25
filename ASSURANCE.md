@@ -740,7 +740,7 @@ player who goes on changing, and may promise this and no more:
   the levels alone make of a stun has a power of e in the server: all 511 differences are tried. And the
   proof assumes that nobody has more than a thousand million hit points, or lacks as many, where the sum
   of the server goes round its end.
-  Ways around it: a skill takes its own price, which no monster does here yet, and a procedure that is no
+  Ways around it: a skill takes its own price, as for a player, and a procedure that is no
   table has to ask by itself.
 
 ## Order

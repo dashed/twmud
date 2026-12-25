@@ -8,7 +8,6 @@
 use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, UNDEAD, against_poison};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
-use game::effects::change::Change;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::spells::working::{self, Doing};
@@ -17,7 +16,10 @@ use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::experience::for_next;
 
-use super::{all_that_is_read, change, first_hurt, noted, rarely, rig, scene, sings, takes_things};
+use super::{
+    all_that_is_read, change, first_hurt, gives_each_flag_once, noted, rarely, rig, scene, sings,
+    takes_things,
+};
 use crate::seldom::Seldom;
 
 /// Spells whose scenes have in them what it takes to see all that they do. One spell can be in
@@ -296,17 +298,7 @@ fn cases(family: &'static Family, of: Vec<Skill>) -> impl Fn(&mut Source) -> Cas
         if !rarely(g, 6) {
             (family.likely)(g, &mut scene);
         }
-        for person in &mut scene.people {
-            // The server forgets that a skill gave somebody a flag when an effect ends that gave it
-            // as well. `game` does not (compat/README.md).
-            for (_, _, Change { on, flags, .. }) in &person.under {
-                let flags = flags.cast_unsigned();
-                match on {
-                    49 => person.more = person.more.without(MoreAffectFlags(flags)),
-                    _ => person.affected = person.affected.without(AffectFlags(flags)),
-                }
-            }
-        }
+        gives_each_flag_once(&mut scene.people);
         (scene, cast, rarely(g, 4).then(|| g.int(0..11)))
     }
 }

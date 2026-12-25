@@ -7,7 +7,7 @@
 use super::shifter;
 use super::table::Skill;
 use super::user::Played;
-use super::using::{Cost, Draw, Drawn, Mana, Trial, ask};
+use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
 use crate::class::Class;
 use crate::commands::{Call, without_space};
 use crate::spells::gives::{
@@ -359,7 +359,7 @@ const GREAT_SIGHT: Feat = Feat {
 };
 
 /// Whoever is in the shield resists these.
-const SHIELDED: Immunities = Immunities(
+pub(crate) const SHIELDED: Immunities = Immunities(
     Immunities::FIRE.0
         | Immunities::ELEC.0
         | Immunities::DRAIN.0
@@ -707,6 +707,22 @@ fn choose(
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
+    goes(stage, skill, call.argument(), |stage| ask(stage, call))
+}
+
+/// A monster uses a skill because its special procedure has it so, as if this stood behind the command.
+pub(crate) fn uses(stage: &mut impl Played, skill: Skill, argument: &[u8]) -> Result<(), NotHere> {
+    goes(stage, skill, argument, |stage| {
+        decides(stage, skill, argument)
+    })
+}
+
+fn goes<'a, S: Played>(
+    stage: &mut S,
+    skill: Skill,
+    argument: &[u8],
+    may: impl FnOnce(&mut S) -> Option<Able<'a>>,
+) -> Result<(), NotHere> {
     let mut feat = feat(skill).ok_or(NotHere)?;
     let me = stage.player();
     let drawn = feat.draws.map_or(0, |dice| dice.draw(stage, me));
@@ -721,7 +737,7 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
         on: Some(Goal::Somebody(me)),
     };
     let alone = Both::of_skill(working, me, drawn);
-    let word = without_space(call.argument());
+    let word = without_space(argument);
     if let Some(off) = feat.off.filter(|off| off.freely) {
         let has_no_word = feat.choice.is_some() && word.is_empty();
         if has_no_word || alone.is_so(stage, off.is_on) {
@@ -729,7 +745,7 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
             return Ok(());
         }
     }
-    let Some(able) = ask(stage, call) else {
+    let Some(able) = may(stage) else {
         return Ok(());
     };
     if let Some(choice) = &feat.choice {

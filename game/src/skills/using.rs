@@ -185,8 +185,8 @@ impl Mana {
     }
 }
 
-/// Somebody may use a skill now. Only [`ask`] makes one, for the command that they typed, and only
-/// the draw uses it up.
+/// Somebody may use a skill now. Only [`ask`] makes one, for the command that they typed, and
+/// `decides` for a monster. Only the draw uses it up.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "whoever may try has not tried yet"]
 pub struct Able<'a> {
@@ -206,12 +206,18 @@ pub enum Drawn {
 /// Whether they may use the skill that this command is for. If not, they read why. Nothing else
 /// comes of a command that is for no skill.
 pub fn ask<'a, S: Scene>(scene: &mut S, call: Call<'a>) -> Option<Able<'a>> {
-    let skill = Skill::of(call.command())?;
+    decides(scene, Skill::of(call.command())?, call.argument())
+}
+
+/// The same for a monster that uses a skill because its special procedure has it so. It types no
+/// command, so nobody asks in which position it is.
+pub(crate) fn decides<'a, S: Scene>(
+    scene: &mut S,
+    skill: Skill,
+    argument: &'a [u8],
+) -> Option<Able<'a>> {
     match scene.user().may_use(skill.terms(), scene.known(skill)) {
-        Ok(()) => Some(Able {
-            skill,
-            argument: call.argument(),
-        }),
+        Ok(()) => Some(Able { skill, argument }),
         Err(refusal) => {
             scene.tell(scene.myself(), refusal.text());
             None
