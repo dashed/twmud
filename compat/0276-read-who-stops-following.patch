@@ -1,0 +1,20 @@
+Whoever had a shape reads who stops following them
+
+0217 says that whoever follows a shape is told off before its player goes back.
+But it did that only for those whom the shape itself followed. The others
+stopped when the shape left the game, and by then nobody was in it to read
+"Bella stops following you."
+
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2073,8 +2073,8 @@
+     int is_shape = IS_SET(body->specials.mob_act, ACT_POLYSELF);
+ 
+     /* they read it as long as they are in it */
+-    if(is_shape && body->master)
+-	stop_follower(body);
++    if(is_shape)
++	die_follower(body);
+     own = pop_character(body);
+     if(!own || !is_shape)
+ 	return ch;

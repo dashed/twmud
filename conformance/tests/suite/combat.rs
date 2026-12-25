@@ -5,6 +5,7 @@ mod corpse;
 mod gone;
 mod loot;
 mod played;
+mod shapes;
 mod shields;
 
 use std::path::PathBuf;

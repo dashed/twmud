@@ -1,0 +1,29 @@
+A kill counts for the player, and not for their shape
+
+Whoever kills another player gets points, and whoever is killed by one has it
+counted. Both were written on the body that fought. The shape of a monster goes
+when its player is back, and nothing brought them along: `finger` never showed
+a point that a druid had won as a bear.
+
+It is the only thing of worth that a shape kept. Gold, experience, skills,
+flags, hunger and the guild go along in SwitchStuff(). The bank and all who
+teach refuse a shape. What a player sets for themselves while they have one ends
+with it: when they flee, the title, the prompt and the channels.
+
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2588,11 +2588,12 @@
+ 
+     int gainedpoints = MAX(1, (GetMaxLevel(victim)-GetMaxLevel(ch))/5+1);
+     if (ispkill && !arena) {
++      /* a shape goes with all that is written on it */
+       if (IS_PC(ch))
+-	ch->player.pkillinfo.count += gainedpoints;
++	real_character(ch)->player.pkillinfo.count += gainedpoints;
+ 
+ 	if (IS_PC(victim))
+-	  victim->player.pkillinfo.killed++;
++	  real_character(victim)->player.pkillinfo.killed++;
+     }
+ 
+     if (ispkill && !arena && PKILLABLE!=2) {
