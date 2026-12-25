@@ -253,7 +253,7 @@ impl<S: Scene> Deal<'_, S> {
         if world.carried_count(self.who) + usize::from(count) > most {
             return self.cannot_carry(first, "that many items");
         }
-        let (mut bought, mut paid) = (0, 0);
+        let (mut bought, mut paid) = (0, 0_u32);
         while bought < count {
             let Some(ware) = find::item(self.scene, self.who, wanted, shelf) else {
                 self.tells(b"I seem to have run out of those!\n\r");
@@ -264,7 +264,8 @@ impl<S: Scene> Deal<'_, S> {
                 continue;
             }
             match self.buy_one(ware) {
-                Some(price) => paid += price,
+                // Only a keeper who buys from themselves pays more than there is: a god can play one.
+                Some(price) => paid = paid.saturating_add(price),
                 None => break,
             }
             bought += 1;
