@@ -68,8 +68,6 @@ pub trait Scene: movement::Scene + Eyes + Making {
 const WELCOME: &str = "\n\rEnjoy The Thieves World. Have fun... but watch your back!\n\r\n\r";
 /// `AUTO_RENT`: they were saved in the game, and not in an inn.
 const IN_THE_GAME: i32 = -2;
-/// The effects of whoever is away for so long are over.
-const A_DAY: i64 = 24 * 60 * 60;
 /// `TRUST_LORD`: whoever has more comes back without a word to the others.
 const TRUST_OF_A_LORD: i8 = 8;
 /// `TRUST_GRGOD`: nobody below them sees them without a link.
@@ -109,11 +107,14 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
         game.log(line.as_bytes());
     }
     let left = UnixTime(save.save().character.times.logon.into());
-    save.is_back(now.0 - left.0 >= A_DAY);
+    save.is_back();
 
     let (world, random) = game.parts();
     let entered = player::enter(world, arrival, save, random);
     let who = entered.who;
+    if let Some(mut effects) = world.effects_mut(who) {
+        effects.was_away(now.0 - left.0);
+    }
     world.plays_from(who, host);
     game.begins_to_read(who);
     game.tell(who, bill.text.as_slice());

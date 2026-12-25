@@ -245,6 +245,7 @@ login	trace	suite	bodies::bodies_conform	ok	any
 login	trace	suite	bodies::a_late_end_changes_nothing	ok	any
 login	trace	suite	bodies::wrong_bodies_are_rejected	ok	any
 login	live	suite	login::a_name_in_the_making_is_taken	ok	any
+effects	live	suite	port::a_day_away_ends_every_effect	ok	any
 login	live	suite	port::the_game_goes_on_without_a_log	ok	any
 login	live	suite	port::whoever_cannot_be_let_in_waits	ok	any
 boards	live	suite	port::a_message_stays_on_the_board	ok	any

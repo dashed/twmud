@@ -10,8 +10,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use conformance::compile::Build;
-use conformance::playable::{PASSWORD, plain_character};
-use conformance::save::Save;
+use conformance::playable::{PASSWORD, now, plain_character};
+use conformance::save::{Affect, Save};
 use conformance::server::{Client, QUICK, Server, World, tail};
 
 use crate::side_by_side;
@@ -79,6 +79,42 @@ fn a_request_to_end_saves_everybody() {
         let code = ended.unwrap_or_else(|| panic!("{build:?} goes on")).code();
         assert_eq!(code, Some(0), "{build:?}");
         save_of(world, ANN);
+    });
+}
+
+/// The effects of a save are over for whoever was away for 24 hours, and go on for whoever comes back
+/// an hour before that.
+#[test]
+fn a_day_away_ends_every_effect() {
+    const HOUR: i32 = 60 * 60;
+    /// `SPELL_ARMOR`, with more hours to go than the test takes, and what it changes: `APPLY_AC`.
+    const ARMOR: Affect = Affect {
+        kind: 1,
+        duration: 100,
+        modifier: -20,
+        location: 17,
+        bitvector: 0,
+    };
+    both("day-away", |world, build| {
+        let come = [("propann", 24), ("propbob", 23)];
+        for (name, hours) in come {
+            let mut save = plain_character(name);
+            save.affects = vec![ARMOR];
+            save.logon = now() - hours * HOUR;
+            fs::write(world.save_path(name), save.encode()).unwrap();
+        }
+        let server = ready(world, build, |_| ());
+        let [ann, bob] = come.map(|(name, _)| {
+            let mut client = server.connect();
+            client.log_in(name, PASSWORD);
+            client.enter_game();
+            client.leave();
+            save_of(world, name).affects
+        });
+        server.stop();
+        assert_eq!(ann, [], "{build:?}");
+        let kinds: Vec<_> = bob.iter().map(|effect| effect.kind).collect();
+        assert_eq!(kinds, [ARMOR.kind], "{build:?}");
     });
 }
 

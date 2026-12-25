@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use super::{Effects, Items, LongText, Note, Private, Reading, Save, ShortText, TooLong};
+use super::{Items, LongText, Note, Private, Reading, Save, ShortText, TooLong};
 use crate::session::{Change, Name};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
@@ -72,15 +72,11 @@ impl Writable {
         (points.gold, points.bank) = (gold, bank);
     }
 
-    /// Their player is back. A mortal is unseen only while nobody plays them. After a long time
-    /// the effects are over.
-    pub(crate) fn is_back(&mut self, effects_are_over: bool) {
+    /// Their player is back. A mortal is unseen only while nobody plays them.
+    pub(crate) fn is_back(&mut self) {
         let is = &mut self.0.character;
         if is.trust == 0 {
             is.invisible = 0;
-        }
-        if effects_are_over {
-            is.effects = Effects::default();
         }
     }
 

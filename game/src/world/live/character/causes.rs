@@ -379,6 +379,11 @@ impl EffectsMut<'_> {
         self.causes.effects.end_all();
     }
 
+    /// They were not in the game for so many seconds, which ends all if it was a day.
+    pub fn was_away(&mut self, seconds: i64) {
+        self.causes.effects.was_away(seconds);
+    }
+
     /// See [`World::effect_is_due`], which knows who cast it.
     pub(in super::super) fn passes(
         &mut self,
