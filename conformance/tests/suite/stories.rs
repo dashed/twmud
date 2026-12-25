@@ -70,12 +70,11 @@ const SEEDS: [u64; 2] = [1, 2];
 
 /// Which files differ as long as the server in Rust does not do something yet. They do in each story that
 /// comes to that part, and in no other one.
-const KNOWN: [(&str, &str); 5] = [
+const KNOWN: [(&str, &str); 4] = [
     ("PLAYERS.LOG", "Part(Readings)"),
     ("OBJECTSBYPLAYER.LOG", "Part(Readings)"),
     ("OBJECTSBYOBJECT.LOG", "Part(Readings)"),
     ("OBJECTSBYSITE.LOG", "Part(Readings)"),
-    ("corpsedata.dat", "Part(CopiesOfCorpses)"),
 ];
 
 /// Which line of a story names a player and does not find them, because that is what it is for: nobody looks
@@ -1077,8 +1076,7 @@ fn people(rooms: [i32; 4]) -> [Save; 4] {
     let mut bob = someone(BOB, of_bob);
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);
     let mut cid = someone(CID, of_cid);
-    // Enough to live until each story ends. The C++ server writes a copy of a player's corpse into
-    // corpsedata.dat, and the one in Rust does not yet: `Part::CopiesOfCorpses`.
+    // Enough to live until each story ends.
     (cid.points.hit, cid.points.max_hit) = (9_000, 9_000);
     let god = Save {
         trust: 9,
@@ -2126,7 +2124,8 @@ fn fights(seed: u64) -> History {
         .stop()
 }
 
-/// A god ends a monster and a player with a word. Whoever it was can come back.
+/// A god ends a monster and a player with a word. Whoever it was can come back, and after a start their
+/// corpse lies there again, but not once somebody has taken something out of it.
 fn slayings(seed: u64) -> History {
     let mut ann = in_room(GUARDS, ANN);
     ann.objects = vec![item(1, -1), key()];
@@ -2174,6 +2173,20 @@ fn slayings(seed: u64) -> History {
             6,
         )
         .step("time passes", &[], 320)
+        .restart()
+        .log_in(GOD)
+        .step(
+            "her corpse is there again",
+            &[
+                (GOD, "look"),
+                (GOD, "look in corpse"),
+                (GOD, "get thing corpse"),
+            ],
+            6,
+        )
+        .restart()
+        .log_in(GOD)
+        .step("it is not", &[(GOD, "look"), (GOD, "look in corpse")], 4)
         .stop()
 }
 
@@ -3158,7 +3171,7 @@ fn in_room(room: i32, name: &str) -> Save {
 
 #[test]
 fn comings_and_goings_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(comings_and_goings, &not_yet);
     // Whoever is berserk by what they wear, and in no fight, leaves so, and reads nothing of it.
     for one in &told.tellings {
@@ -3170,12 +3183,7 @@ fn comings_and_goings_are_the_same() {
 
 #[test]
 fn a_crash_leaves_the_same_saves() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Messages)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
     tell_all(crash, &not_yet);
 }
 
@@ -3184,7 +3192,6 @@ fn whoever_waits_goes_to_the_same_void() {
     let not_yet = [
         "Part(Casino)",
         "Part(Gmcp)",
-        "Part(Lists)",
         "Part(Messages)",
         "Part(Readings)",
     ];
@@ -3198,19 +3205,13 @@ fn never_done(seen: &Seen, all: impl Iterator<Item = Called>) -> Vec<String> {
 }
 
 /// What the stories [`commands`] and [`gods`] come to that is not ported yet.
-const NOT_YET_IN_COMMANDS: [&str; 5] = [
+const NOT_YET_IN_COMMANDS: [&str; 4] = [
     "Part(Gmcp)",
-    "Part(Lists)",
     "Part(Messages)",
     "Part(Readings)",
     "Part(SpecialProcedures)",
 ];
-const NOT_YET_IN_GODS: [&str; 4] = [
-    "Part(Gmcp)",
-    "Part(Lists)",
-    "Part(Messages)",
-    "Part(Readings)",
-];
+const NOT_YET_IN_GODS: [&str; 3] = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
 
 /// Who has read none of the texts that a use of a skill can have.
 fn unread(told: &Told, all: &[Uses]) -> Vec<String> {
@@ -3239,7 +3240,7 @@ fn commands_do_the_same() {
         );
     }
     let mut seen = tell_all(commands, &NOT_YET_IN_COMMANDS).seen;
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let mut wrong = Vec::new();
     for (told, all) in [
         (tell_all(skills, &not_yet), SKILLS),
@@ -3264,13 +3265,13 @@ fn commands_do_the_same() {
 
 #[test]
 fn deaths_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     tell_all(deaths, &not_yet);
 }
 
 #[test]
 fn fights_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     tell_all(fights, &not_yet).are_read(&[
         "Poison courses through your veins!",
         "You couldn't escape!",
@@ -3284,14 +3285,14 @@ fn fights_are_the_same() {
 
 #[test]
 fn slayings_are_the_same() {
-    let not_yet = [
-        "Part(CopiesOfCorpses)",
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Messages)",
-        "Part(Readings)",
-    ];
-    tell_all(slayings, &not_yet);
+    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
+    let told = tell_all(slayings, &not_yet);
+    told.are_read(&[
+        "The corpse of Propann is lying here.",
+        " from the corpse of ",
+    ]);
+    // The first of three servers says it.
+    told.are_logged(&["Saving player corpse: the corpse of Propann"]);
 }
 
 /// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].
@@ -3312,7 +3313,7 @@ fn is_for_programs(what: &Called) -> bool {
 /// mourner strikes at somebody who says that they have been killed.
 ///
 /// The zone has programs for the players who die in it. It spares two, and sees to one of them. The other
-/// wakes up in the temple. The third one is dead, and leaves a corpse: `Part::CopiesOfCorpses` says so.
+/// wakes up in the temple. The third one is dead, and leaves a corpse: `Part::Lists` says so.
 ///
 /// The victims are as weak as the one of [`fights`], so they die whatever is drawn.
 fn programs_of_fights(seed: u64) -> History {
@@ -3420,12 +3421,7 @@ fn programs_of_fights(seed: u64) -> History {
 
 #[test]
 fn gods_in_what_goes_come_back_first() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Messages)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
     let back = "You return to your original form.";
     // The follower has followed the monster, and not them.
     let (free, of_them) = ("no longer follows", "no longer follows you");
@@ -3442,12 +3438,7 @@ fn gods_in_what_goes_come_back_first() {
 
 #[test]
 fn programs_of_fights_do_the_same() {
-    let not_yet = [
-        "Part(CopiesOfCorpses)",
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let told = tell_all(programs_of_fights, &not_yet);
     told.are_read(&[
         "Ouch, ",
@@ -3477,12 +3468,7 @@ fn programs_of_fights_do_the_same() {
 /// server ask for a program where it did not before, a program and a step that sets it off.
 #[test]
 fn programs_do_the_same() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(ProgramNumbers)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(ProgramNumbers)", "Part(Readings)"];
     let told = tell_all(programs, &not_yet);
     let never = never_done(&told.seen, Called::all().filter(is_for_programs));
     assert!(
@@ -3533,12 +3519,7 @@ fn commands_of_gods_do_the_same() {
 
 #[test]
 fn a_ban_that_cannot_be_written_is_none() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Messages)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
     tell_all(banning, &not_yet);
 }
 
@@ -3623,7 +3604,7 @@ fn of_gods() -> Vec<Called> {
 /// And whoever connects a procedure to this one.
 #[test]
 fn procedures_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(trade, &not_yet);
     let mut seen = told.seen.clone();
     let gateways = tell_all(ways_to_other_rooms, &not_yet);

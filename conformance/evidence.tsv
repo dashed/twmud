@@ -808,7 +808,18 @@ combat	live	suite	combat::gone::a_blow_ends_in_flight	ok	any
 combat	live	suite	combat::the_weapon_that_struck_snaps	ok	any
 combat	live	suite	combat::a_skill_breaks_the_weapon_that_struck	ok	any
 combat	live	suite	combat::to_consider_somebody_breaks_no_weapon	ok	any
-combat	live	suite	combat::corpse::nothing_comes_back_twice	ok	any
+corpses	model	spec/last_corpse.spock	any_corpse	proved	any
+corpses	model	spec/last_corpse.spock	last_corpse	ok	any
+corpses	model	spec/last_corpse.spock	original_not_noted	invariant(Game::is_once)	any
+corpses	model	spec/last_corpse.spock	original_any_corpse	invariant(Game::only_a_changed_corpse_loses_its_copy)	any
+corpses	model	spec/last_corpse.spock	bug_saved_first	invariant(Game::is_once)	any
+corpses	model	spec/last_corpse.spock	bug_taken_for_the_new	invariant(Game::is_once)	any
+corpses	live	suite	combat::corpse::nothing_comes_back_twice	ok	any
+corpses	live	suite	combat::corpse::a_copy_that_is_not_written_changes_nothing	ok	any
+corpses	live	suite	combat::corpse::a_damaged_copy_brings_nothing	ok	any
+corpses	refused	doc-tests of game	last_corpse - compile fail #1	ok	any
+corpses	refused	doc-tests of game	last_corpse - compile fail #2	ok	any
+corpses	refused	doc-tests of game	world::live::copied::Stale - compile fail #1	ok	any
 calendar	live	suite	calendar::a_midnight_inside_a_month_begins_a_day	ok	any
 calendar	live	suite	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	ok	any
 calendar	live	suite	calendar::an_hour_ends_when_the_clock_says_so_whenever_a_server_starts	ok	linux

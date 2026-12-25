@@ -62,7 +62,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | `game::session`, `game::boards` | `boards` | L3 | L4 part | L4 | 6 |
 | B18 | Whatever goes from one player to another, by hand or in a letter, is in a file all the time: never nowhere, and twice only after a kill. Letters are for their player and for nobody who comes to have the name | `game::mail`, `player::saving` | `letters` | L3 | L4 part | L4 | 6 |
 | B19 | What a monster does with its spells and skills is of use when it does it, the best of its set, and paid for once, and each of its turns ends | `monsters::abilities` | `abilities` | L3 | L3 | L5 | 6 |
-| B20 | After a crash, the corpse of the player who died last lies there with all that was in it, or not at all if anything of it is somewhere else | `game::last_corpse`, `World` | `corpses` | L3 | L4 part | L4 | done |
+| B20 | After a crash, the corpse of the player who died last lies there with all that was in it, or not at all if anything of it is somewhere else | `game::last_corpse`, `World` | `corpses` | L3 | L4 part | L4 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 

@@ -1,8 +1,13 @@
 //! The copy of a player's corpse, for a server that crashes. When it starts again, all that was in the
-//! corpse comes back, or nothing: whatever somebody has of it already does not come twice.
+//! corpse comes back, or nothing: whatever somebody has of it already does not come twice. The server in Rust
+//! has the same file all the time, and the same comes out of it.
+
+use std::path::PathBuf;
 
 use conformance::combat::number::{ACT_ISNPC, ITEM_ARMOR, ITEM_CONTAINER};
 use conformance::combat::{Seen, Server, What};
+use conformance::corpse::{COPY, Ours, Within};
+use conformance::disk::Fault;
 use conformance::scratch;
 use ephyra::Source;
 
@@ -63,48 +68,81 @@ fn crash(g: &mut Source) -> (Vec<Death>, Fate) {
 const TAKER: usize = 0;
 const ROOM: usize = 1;
 
-/// An item, and all that is in it, by name.
-#[derive(Debug, PartialEq, Eq)]
-struct Within {
-    short: String,
-    of: String,
-    rent: i64,
-    items: Vec<Within>,
-}
-
 fn within(seen: &Seen, what: What) -> Within {
     let thing = seen.thing(what);
     let items = thing.items.iter().map(|item| within(seen, *item));
-    let mut items: Vec<Within> = items.collect();
-    items.sort_by(|one, other| one.short.cmp(&other.short));
     Within {
         short: thing.short.clone(),
         of: thing.of.clone(),
         rent: thing.rent,
-        items,
+        items: items.collect(),
     }
 }
 
-fn meets(server: &mut Server, fate: Fate, corpse: What, things: &[What]) {
+/// Something becomes of the corpse in both servers. The things are those that were in it.
+fn meets(both: &mut Both, fate: Fate, corpse: What, things: &[What]) {
+    let seen = both.cpp.does("see").seen;
+    let called = |what: What| &seen.thing(what).short;
+    let ours = &mut both.ours;
     match fate {
         Fate::Lies => return,
-        Fate::Loses(which) => server.does(format_args!("take {} {TAKER}", things[which])),
-        Fate::Dissolves => server.does(format_args!("dissolve {corpse}")),
-        Fate::Ends => server.does(format_args!("end {corpse}")),
+        Fate::Loses(which) => {
+            ours.takes(ours.one(called(things[which])), ours.room(TAKER));
+            both.cpp
+                .does(format_args!("take {} {TAKER}", things[which]))
+        }
+        Fate::Dissolves => {
+            ours.dissolves(ours.one(called(corpse)));
+            both.cpp.does(format_args!("dissolve {corpse}"))
+        }
+        Fate::Ends => {
+            ours.ends(ours.one(called(corpse)));
+            both.cpp.does(format_args!("end {corpse}"))
+        }
     };
+    both.have_the_same_copy();
+}
+
+/// The C++ server, which writes into a folder, and the one in Rust.
+struct Both {
+    cpp: Server,
+    folder: PathBuf,
+    ours: Ours,
+}
+
+impl Both {
+    fn copy(&self) -> Option<Vec<u8>> {
+        std::fs::read(self.folder.join(COPY)).ok()
+    }
+
+    fn have_the_same_copy(&self) {
+        assert_eq!(self.ours.copy(), self.copy().as_ref());
+    }
 }
 
 /// The server crashes and starts again: which corpses come back, all in the room of the death. The
-/// people and things of before are still there, which nothing here looks at.
-fn restart(server: &mut Server) -> Vec<(What, Within)> {
-    let known = server.does("see").seen.items.len();
-    let seen = server.does("restart").seen;
+/// people and things of before are still there in the C++ server, which nothing here looks at. The one in
+/// Rust says the same.
+fn restart(both: &mut Both) -> Option<(What, Within)> {
+    let known = both.cpp.does("see").seen.items.len();
+    let seen = both.cpp.does("restart").seen;
     let new = |room: usize| {
         let items = seen.rooms[room].items.iter();
         items.copied().filter(move |item| *item >= known)
     };
     assert_eq!(new(0).count(), 0);
-    new(ROOM).map(|item| (item, within(&seen, item))).collect()
+    let came = new(ROOM).map(|item| (item, within(&seen, item)));
+    let came: Vec<_> = came.collect();
+    assert!(came.len() < 2, "{came:?}");
+    let came = came.into_iter().next();
+
+    let ours = both.ours.restarts().map(|(room, corpse)| {
+        assert_eq!(room, ROOM);
+        both.ours.within(corpse)
+    });
+    assert_eq!(ours.as_ref(), came.as_ref().map(|(_, it)| it));
+    both.have_the_same_copy();
+    came
 }
 
 const WHOLE: &str = "a corpse comes back with all that was in it";
@@ -122,11 +160,17 @@ fn nothing_comes_back_twice() {
     let outcomes = [
         WHOLE, EMPTY, TAKEN, FROM_A_BAG, DISSOLVED, ENDED, OTHER_ONE, AFTER, TWICE,
     ];
-    let mut server = Server::new(program());
-    let folder = scratch("corpse");
-    server.set(format_args!("folder {}", folder.display()));
+    let mut both = Both {
+        cpp: Server::new(program()),
+        folder: scratch("corpse"),
+        ours: Ours::default(),
+    };
+    let folder = both.folder.clone();
+    both.cpp.set(format_args!("folder {}", folder.display()));
     reaches(&outcomes, 400, crash, |(deaths, fate_after)| {
-        let _ = std::fs::remove_file(folder.join("corpsedata.dat"));
+        let _ = std::fs::remove_file(folder.join(COPY));
+        both.ours = Ours::default();
+        let server = &mut both.cpp;
         for request in ["new", "room 0 0", "room 0 0", "character 0"] {
             server.set(request);
         }
@@ -134,6 +178,7 @@ fn nothing_comes_back_twice() {
         let mut corpses: Vec<(What, Vec<What>)> = Vec::new();
         for (number, death) in deaths.iter().enumerate() {
             let who = number + 1;
+            let server = &mut both.cpp;
             server.set(format_args!("character {ROOM}"));
             let first = server.does("see").seen.items.len();
             let things: Vec<What> = (first..first + death.things).collect();
@@ -153,42 +198,39 @@ fn nothing_comes_back_twice() {
             assert_eq!(saved.len(), 1, "{died:?}");
             let corpse = saved[0][0] as What;
             corpses.push((corpse, things));
+            // Ours has the corpse out of this file, and writes the same.
+            both.ours.dies(&both.copy().expect("a copy"));
+            both.have_the_same_copy();
             if death.at_once {
                 let (corpse, things) = &corpses[number];
-                meets(&mut server, death.fate, *corpse, things);
+                meets(&mut both, death.fate, *corpse, things);
             }
         }
         let last = deaths.len() - 1;
         // As it was when the copy was made.
-        let seen = server.does("see").seen;
+        let seen = both.cpp.does("see").seen;
         let lies = deaths[last].fate == Fate::Lies;
-        let copied = lies.then(|| within(&seen, corpses[last].0));
+        let copied = lies.then(|| within(&seen, corpses[last].0).sorted());
         for (death, (corpse, things)) in deaths.iter().zip(&corpses) {
             if !death.at_once {
-                meets(&mut server, death.fate, *corpse, things);
+                meets(&mut both, death.fate, *corpse, things);
             }
         }
 
-        let came = restart(&mut server);
-        let expected = Vec::from_iter(&copied);
-        assert_eq!(
-            came.iter().map(|came| &came.1).collect::<Vec<_>>(),
-            expected
-        );
+        let came = restart(&mut both);
+        let whole = came.clone().map(|(_, it)| it.sorted());
+        assert_eq!(whole, copied);
         // After the next crash the same comes again, or nothing.
-        if let Some((corpse, _)) = came.first() {
-            let seen = server.does("see").seen;
+        if let Some((corpse, _)) = &came {
+            let seen = both.cpp.does("see").seen;
             let things = &seen.thing(*corpse).items;
             let inside = things.iter().flat_map(|thing| &seen.thing(*thing).items);
             let things: Vec<What> = things.iter().chain(inside).copied().collect();
-            meets(&mut server, fate_after, *corpse, &things);
+            meets(&mut both, fate_after, *corpse, &things);
         }
-        let again = restart(&mut server);
-        let expected = Vec::from_iter(copied.as_ref().filter(|_| fate_after == Fate::Lies));
-        assert_eq!(
-            again.iter().map(|came| &came.1).collect::<Vec<_>>(),
-            expected
-        );
+        let again = restart(&mut both);
+        let expected = copied.filter(|_| fate_after == Fate::Lies);
+        assert_eq!(again.map(|(_, it)| it.sorted()), expected);
 
         let fate = deaths[last].fate;
         let from_a_bag = matches!(fate, Fate::Loses(which) if which > 0) && deaths[last].has_bag;
@@ -210,4 +252,55 @@ fn nothing_comes_back_twice() {
         );
     });
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// When a new copy cannot be written, the last one counts still, as in the C++ server (compat/0280): it goes
+/// when something leaves the corpse of that one, and not before. If only a loss of power can bring the last
+/// one back, the new one counts.
+#[test]
+fn a_copy_that_is_not_written_changes_nothing() {
+    for (fault, is_there) in [
+        (Fault::Fails(COPY.into()), false),
+        (Fault::IsNotFlushed(COPY.into()), true),
+    ] {
+        let mut ours = Ours::default();
+        let ann = ours.new_corpse(ROOM, "Ann", "a ring");
+        ours.is_kept(ann).unwrap();
+        let of_ann = ours.copy().cloned().unwrap();
+        let ben = ours.new_corpse(ROOM, "Ben", "a sword");
+        ours.files.fault = Some(fault);
+        ours.is_kept(ben).unwrap_err();
+        assert_eq!(ours.copy() != Some(&of_ann), is_there);
+
+        let (counts, other) = if is_there {
+            ("a sword", "a ring")
+        } else {
+            ("a ring", "a sword")
+        };
+        ours.takes(ours.one(other), ours.room(TAKER));
+        assert!(ours.copy().is_some(), "{other} is not in the copy");
+        let whole = ours.restarts();
+        let (_, corpse) = whole.expect("it lies there again");
+        assert_eq!(ours.within(corpse).items[0].short, counts);
+        ours.takes(ours.one(counts), ours.room(TAKER));
+        assert_eq!(ours.copy(), None, "somebody has {counts}");
+        assert_eq!(ours.restarts(), None);
+    }
+}
+
+/// Nothing comes of a file that is damaged, and it stays for whoever can mend it. (The C++ server takes what
+/// comes before the damage, and a corpse then belongs to nobody and can be kept.)
+#[test]
+fn a_damaged_copy_brings_nothing() {
+    let mut ours = Ours::default();
+    let ann = ours.new_corpse(ROOM, "Ann", "a ring");
+    ours.is_kept(ann).unwrap();
+    let whole = ours.copy().cloned().unwrap();
+    for length in 0..whole.len() {
+        let mut ours = Ours::default();
+        ours.files.all.insert(COPY.into(), whole[..length].to_vec());
+        assert!(ours.comes_back().is_err(), "{length} bytes");
+        assert_eq!(ours.world.items().count(), 0, "{length} bytes");
+        assert_eq!(ours.copy().map(Vec::len), Some(length));
+    }
 }
