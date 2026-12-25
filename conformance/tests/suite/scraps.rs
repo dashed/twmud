@@ -128,6 +128,21 @@ fn some_case(g: &mut Source) -> (Scene, Means, i32, Duels, u64) {
         true => Duels::Everybody,
         false => Duels::Off,
     };
+    // A blow hits one place, and seldom finds something there that breaks.
+    if rarely(g, 16) {
+        for slot in Slot::ALL {
+            let at = At::Worn(0, slot);
+            if scene.things.iter().all(|other| other.at != at) {
+                scene.things.push(Thing::new(at, number(g, ItemKind::ALL)));
+            }
+        }
+        let worn = |thing: &&mut Thing| matches!(thing.at, At::Worn(..));
+        for thing in scene.things.iter_mut().filter(worn) {
+            thing.flags = thing.flags.with(ItemFlags::BRITTLE);
+        }
+        let strike = *g.pick(&[Strike::Crush, Strike::Pound, Strike::Smite]);
+        return (scene, Means::Strike(strike), 400, duels, seed);
+    }
     (scene, some_means(g), damage, duels, seed)
 }
 

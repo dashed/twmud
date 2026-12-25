@@ -167,12 +167,31 @@ fn a_cast(g: &mut Source) -> (Scene, String, u64) {
         book.values = [(); 4].map(|()| *g.weighted(&[(3, 1), (1, 0), (2, 2), (1, 999), (2, 1000)]));
         scene.things.push(book);
     }
-    if rarely(g, 12) {
+    // Somebody who may do all: of the others nearly all are refused for something else before it counts
+    // that they have too little mana, or no hand free.
+    let is_able = !is_last && rarely(g, 8) && matches!(scene.people[0].body, Body::Player);
+    let has_mana = is_able && rarely(g, 3);
+    if has_mana || rarely(g, 12) {
         for slot in [Slot::Wielded, Slot::Held] {
             puts_down(&mut scene, At::Worn(0, slot));
             let sword = Thing::new(At::Worn(0, slot), ItemNumber(3022));
             scene.things.push(sword);
         }
+    }
+    let terms = spell.terms();
+    let class = Class::ALL.into_iter();
+    let class = class.min_by_key(|class| terms.levels.of(*class));
+    if is_able && let Some(class) = class {
+        let caster = &mut scene.people[0];
+        caster.classes = Classes::default();
+        caster.is_also(class, 50);
+        caster.position = Position::Standing;
+        caster.affected = AffectFlags::default();
+        caster.mana = match has_mana {
+            true => 200,
+            false => i16::try_from(terms.mana).unwrap() - 1,
+        };
+        scene.flags = RoomFlags::default();
     }
     let command = if is_song { "sing" } else { "cast" };
     let target = whom.map_or_else(|| target(g, &scene), |whom| format!("person{whom}"));
@@ -200,7 +219,7 @@ fn spells_in(kind: ItemKind) -> Range<usize> {
 /// The number of a spell as a thing has it: mostly this one, and sometimes none, or a number that is
 /// no spell.
 fn number(g: &mut Source, spell: Skill, others: &[Skill]) -> i32 {
-    match g.weighted(&[(12, 0), (3, 1), (2, 2)]) {
+    match g.weighted(&[(12, 0), (3, 1), (4, 2)]) {
         0 => spell.number().into(),
         1 => g.pick(others).number().into(),
         _ => *g.pick(&[142, 100_000, i32::from(Skill::Bash.number())]),
@@ -289,11 +308,20 @@ fn a_use(g: &mut Source) -> (Scene, String, u64) {
             person.flees = false;
         }
     }
-    let command = match rarely(g, 4) {
-        true => g.pick(&MAGIC).1,
+    // Their hand is not steady in a fight. What a kind of monster has is in the file.
+    let is_player = matches!(scene.people[0].body, Body::Player);
+    if kind == ItemKind::Potion && is_player && rarely(g, 2) {
+        scene.people[0].abilities[3] = 3;
+    }
+    // Four in five of those who try to drink something else are refused for another reason.
+    let command = match rarely(g, 3) {
+        true => *g.weighted(&[(5, "quaff"), (3, "recite"), (4, "use")]),
         false => command,
     };
-    let target = target(g, &scene);
+    let target = match rarely(g, 8) {
+        true => String::new(),
+        false => target(g, &scene),
+    };
     let line = match kind {
         // All that is typed is the name of a potion.
         ItemKind::Potion => format!("{command} {word}"),

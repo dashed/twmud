@@ -283,8 +283,15 @@ fn a_kill(g: &mut Source) -> (Vec<Member>, usize, Victim) {
             is_charmed: g.int(0..=4) == 0,
         }
     };
-    let people: Vec<Member> = (0..people).map(|_| member(g)).collect();
-    let killer = g.int(0..people.len());
+    let mut people: Vec<Member> = (0..people).map(|_| member(g)).collect();
+    let mut killer = g.int(0..people.len());
+    // Whoever leads kills by themselves.
+    if people.len() > 1 && g.int(0..=15) == 0 {
+        killer = 0;
+        people[0].body = Body::Player;
+        (people[0].is_god, people[0].is_grouped) = (false, false);
+        people[1].follows = true;
+    }
     let victim = Victim {
         body: if !is_large && g.int(0..=7) == 0 {
             Body::Player
