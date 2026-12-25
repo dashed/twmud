@@ -221,6 +221,11 @@ pub struct Body {
     pub affected: [i64; 2],
     /// The spells and skills that they are under. The last one is first.
     pub spells: Vec<i64>,
+    pub hates: Vec<Who>,
+    pub holds: Option<Who>,
+    /// So many blows more they have in their next turn, and for so many pulses they only strike.
+    pub more_blows: i64,
+    pub held_back: i64,
     /// So many pulses pass until a player's next command, or a monster's next blow.
     pub waits: i64,
     pub experience: i64,
@@ -372,6 +377,10 @@ impl Body {
             body: int(&body["body"]),
             affected: [int(&body["affected"][0]), int(&body["affected"][1])],
             spells: all(&body["spells"], int),
+            hates: all(&body["hates"], known),
+            holds: one(&body["holds"]),
+            more_blows: int(&body["bonus"]),
+            held_back: int(&body["delay"]),
             waits: int(&body["waits"]),
             experience: int(&body["experience"]),
             alignment: int(&body["alignment"]),

@@ -30,7 +30,7 @@ const RARE: [&str; 4] = ["arena", "flee", "death1", "spell"];
 
 /// These look for themselves whether somebody is gone: the programs for a death, and the search
 /// for somebody to hate.
-const LOOK_THEMSELVES: [&str; 3] = ["death1", "death2", "whom"];
+const LOOK_THEMSELVES: [&str; 2] = ["death1", "death2"];
 
 /// People who fight, and what comes last: a blow, something thrown, an arrow or a round. The first
 /// of them does it to the second.
@@ -100,7 +100,6 @@ fn fight(g: &mut Source) -> Fight {
         be("attacks", g.int(1..=3));
         be("to_hit", 100);
         be("wimpy", *g.pick(&[0, 20]));
-        be("hates", g.int(0..=people as i64));
         be("sees", g.int(0..=4));
         be("clear", 1);
     }
@@ -109,6 +108,12 @@ fn fight(g: &mut Source) -> Fight {
         About::Weapon => 2,
         About::Anything => g.int(0..5),
     };
+    for who in 0..people {
+        let whom = g.index(people + 1);
+        if whom < people {
+            set(format!("hate {who} {whom}"));
+        }
+    }
     let has_bow = last == 0;
     let mut item = 0;
     if has_bow {

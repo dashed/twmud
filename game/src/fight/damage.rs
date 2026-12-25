@@ -1,5 +1,7 @@
 //! Somebody is hurt: `damage` and `MissileDamage` in fight.c.
 
+use std::ops::RangeInclusive;
+
 use rules::blows::{
     Harm, Landing, Skin, Wards, With, arrives, is_desperate, is_exhausted, of_the_desperate,
     of_the_exhausted,
@@ -8,23 +10,26 @@ use rules::flags::{AffectFlags, MoreAffectFlags};
 use rules::position::Position;
 
 use super::words::{MISSES, Said, of_a_hit};
-use super::{Fate, Means, Scene, Strike, begin, falls, shields, shown, stop};
+use super::{Fate, Means, Scene, Strike, begin, falls, holds_up, shields, shown, stop};
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::code::Sector;
-use crate::world::flags::{ItemFlags, MonsterFlags, RoomFlags};
+use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, World};
 use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
 
 /// Two rounds: `PULSE_VIOLENCE * 2`.
-const TO_GET_UP: i32 = 24;
+const TO_GET_UP: u32 = 24;
 
 /// Whoever has more attackers than this has no hand free for one more.
 const MOST_TO_FIGHT_BACK: usize = 5;
+
+/// The rooms in which teams capture flags.
+const FIELD: RangeInclusive<i64> = 33300..=33398;
 
 /// `APPLY_*` in structs.h, as far as a fight asks.
 mod apply {
@@ -77,7 +82,7 @@ fn hurts(
         Ok(()) => {}
         Err(fate) => return fate,
     }
-    let is_ours = way == Way::ByHand && scene.are_in_one_team(by, who);
+    let is_ours = way == Way::ByHand && are_in_one_team(scene.world(), by, who);
     let Some(points) = of_mortals(scene, who, points).filter(|points| *points >= 0 && !is_ours)
     else {
         return Fate::Lives;
@@ -130,6 +135,16 @@ fn hurts(
         joins(scene, by, who);
     }
     Fate::Lives
+}
+
+/// Whether two capture flags for the same team, where that is played. Any number but 0 counts here, and
+/// not only those above it as in [`World::may_attack`].
+fn are_in_one_team(world: &World, by: CharacterId, who: CharacterId) -> bool {
+    let room = world.room_of(by).and_then(|room| world.room(room));
+    let team = |who| world.team_of(who).filter(|team| *team != 0);
+    room.is_some_and(|room| FIELD.contains(&room.number().0))
+        && team(by).is_some()
+        && team(by) == team(who)
 }
 
 /// Whether anybody can be hurt here at all: `DamCheckDeny`. If not, what is so.
@@ -363,7 +378,7 @@ fn rocks(scene: &mut impl Scene, who: CharacterId, left: i32) {
     };
     if !scene.stays_mounted(rider, by) {
         falls(scene, rider);
-        scene.waits(rider, TO_GET_UP);
+        holds_up(scene, rider, TO_GET_UP);
     }
 }
 
@@ -510,17 +525,18 @@ fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
     if blow > much {
         scene.act(&Act::new("That Really $CRHURT!$CN", who), To::Actor);
     }
-    let choices = scene.choices(who);
-    let is_weak = match choices.weak_at {
+    // In another shape it is the game that says when they are weak: `SwitchStuff` leaves this behind.
+    let player = scene.world().character(who).and_then(|is| is.player());
+    let is_weak = match player.map_or(0, |player| player.settings.wimpy) {
         0 => hit_points < much && hit_points > 0,
-        weak_at => hit_points <= weak_at,
+        weak_at => hit_points <= weak_at.into(),
     };
     if is_weak {
         if scene.random().number(1, 2) == 2 {
             let text = "You wish that your wounds would stop $CRBLEEDING$CN so much!";
             scene.act(&Act::new(text, who), To::Actor);
         }
-        if is_wimpy || choices.is_wimpy {
+        if is_wimpy || scene.world().has_chosen(who, PlayerFlags::WIMPY) {
             scene.flees(who);
         }
     }

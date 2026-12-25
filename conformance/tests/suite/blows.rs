@@ -1,7 +1,9 @@
 //! The numbers of a blow, in `rules::blows` and in the C++ server (`drive/combat.c`).
 
+mod round;
 mod tables;
 mod whole;
+mod whom;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;

@@ -5,6 +5,7 @@
 //! there, with all that is added to them. What the rest of the game would do is told as the driver
 //! tells it. Both are compared up to a death: what comes of that is another part.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
 
@@ -13,17 +14,20 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::fight::{self, Blow, Choices, Fate, Means, Most, Strike};
+use game::fight::{self, Besides, Blow, Fate, Means, Most, Strike};
+use game::monsters::prey::Prey;
 use game::random::Random;
-use game::sight::{Rank, View, is_immortal};
+use game::sight::{Rank, View};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{ItemKind, Sector};
-use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, RoomFlags};
-use game::world::live::{Causes, Life, OwnFlags, Player, Unbound};
+use game::world::flags::{
+    AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+};
+use game::world::live::{Causes, Charm, Feeling, Life, OwnFlags, Player, Unbound};
 use game::world::live::{CharacterId, Death, Item, ItemId, Place, RoomId, Things, World};
-use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::{self, Deeds, Immunity};
 use rules::position::Position;
 
@@ -52,9 +56,10 @@ impl Where {
 }
 
 /// What becomes of somebody who flees.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Flight {
     /// They find no way.
+    #[default]
     Stays,
     /// They run into something, and leave the game.
     Leaves,
@@ -63,18 +68,57 @@ pub enum Flight {
     Gets(Where),
 }
 
+impl Flight {
+    /// Of the driver.
+    fn number(self) -> i64 {
+        match self {
+            Flight::Stays => 0,
+            Flight::Leaves => 1,
+            Flight::OtherLeaves => 2,
+            Flight::Gets(room) => 3 + room as i64,
+        }
+    }
+}
+
 /// What only a player has.
 #[derive(Clone, Debug)]
 pub struct Played {
     pub is_god: bool,
-    pub sees_colors: bool,
-    pub choices: Choices,
+    pub flags: PlayerFlags,
+    /// The hit points at which they flee. 0 leaves it to the game.
+    pub wimpy: i16,
     /// 0 for none.
     pub home: i32,
     /// In percent.
-    pub blocks: u8,
-    pub dodges: u8,
-    pub fights_blind: u8,
+    pub learned: Vec<(Skill, u8)>,
+}
+
+/// What somebody is to whom they follow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bond {
+    #[default]
+    Follows,
+    /// Both are in one group.
+    Grouped,
+    Charmed,
+}
+
+/// What of somebody is only asked in a round.
+#[derive(Clone, Debug, Default)]
+pub struct Habits {
+    /// So many blows a monster has.
+    pub attacks: i16,
+    /// So many more they have in their next turn, and for so many pulses they only strike.
+    pub more_blows: i16,
+    pub held_back: u32,
+    /// What comes of each thing that they do besides, in the order of [`Besides`].
+    pub does: [Flight; 5],
+    /// Whether they get out of a grip, each time that it is asked.
+    pub struggles_free: bool,
+    /// Where they come to who charge, if the way is clear.
+    pub rushes_to: Option<Where>,
+    /// On that way they fall asleep.
+    pub dozes: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -85,6 +129,8 @@ pub struct Person {
     pub warrior: u8,
     /// For players only.
     pub thief: u8,
+    pub others: Vec<(Class, u8)>,
+    pub race: i16,
     pub flags: MonsterFlags,
     pub hit_points: i32,
     pub most_hit_points: i32,
@@ -108,10 +154,12 @@ pub struct Person {
     pub under: Vec<(Skill, Change)>,
     /// Those with lower numbers.
     pub follows: Option<Who>,
+    pub bond: Bond,
     pub rides: Option<Who>,
     /// Whether they stay up, each time that it is asked.
     pub stays_mounted: bool,
     pub flight: Flight,
+    pub habits: Habits,
 }
 
 /// Something that somebody has on.
@@ -141,6 +189,36 @@ pub enum Step {
     /// By whom, whom, how much and with what.
     Hurts(Who, Who, i32, Means),
     Shoots(Who, Who, i32, Means),
+    /// Somebody holds whom they fight.
+    Holds(Who),
+    Hates(Who, Who),
+    Charges(Who, Who),
+    Round,
+}
+
+/// How a monster picks somebody.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Prey(Prey),
+    Attacker,
+}
+
+impl Pick {
+    pub const ALL: [Pick; 3] = [
+        Pick::Prey(Prey::Players),
+        Pick::Prey(Prey::OtherRaces),
+        Pick::Attacker,
+    ];
+
+    /// Whether anybody asks how this one picks: only whoever attacks by itself does so.
+    pub fn is_for(self, one: &Person) -> bool {
+        let attacks = |flag| one.played.is_none() && one.flags.has(flag);
+        match self {
+            Pick::Prey(Prey::Players) => attacks(MonsterFlags::AGGRESSIVE),
+            Pick::Prey(Prey::OtherRaces) => attacks(MonsterFlags::META_AGG),
+            Pick::Attacker => true,
+        }
+    }
 }
 
 /// Somebody who is still in the game.
@@ -159,6 +237,12 @@ pub struct Body {
     pub affected: [i64; 2],
     pub spells: Vec<i64>,
     pub waits: i64,
+    pub hates: Vec<Who>,
+    pub holds: Option<Who>,
+    pub more_blows: i64,
+    pub held_back: bool,
+    /// They leave their zone. In a round they only begin to if they begin to hunt.
+    pub roams: bool,
     /// By their numbers in the driver.
     pub worn: Vec<usize>,
 }
@@ -181,14 +265,12 @@ pub struct Then {
     pub people: Vec<Option<Body>>,
     /// All who fight. Whoever began last is first.
     pub list: Vec<Who>,
+    /// All who charge, in the same order.
+    pub charging: Vec<Who>,
 }
 
 /// Of the driver: a death begins.
 const KILLED: &str = "killed";
-
-const PLR_WIMPY: i64 = 1 << 7;
-const PLR_COLOR: i64 = 1 << 12;
-const PLR_SHOW_DAM: i64 = 1 << 26;
 
 // ---- Ours ----
 
@@ -268,8 +350,6 @@ pub struct Ours<'a> {
     items: Vec<ItemId>,
     most: Vec<Most>,
     waits: Vec<i64>,
-    /// What each has read since the last event.
-    read: Vec<String>,
     log: Vec<String>,
     random: Drawn,
     is_killed: bool,
@@ -278,8 +358,8 @@ pub struct Ours<'a> {
 /// Behind all that are of the setting.
 const PATTERN: MonsterNumber = MonsterNumber(1000);
 
-/// A race that gives no flags. The driver's players have it, too.
-const HUMAN: i16 = 0;
+/// A race that gives no flags.
+pub const HUMAN: i16 = 0;
 
 /// Each kind of monster, as its file has it.
 fn kinds(setting: &Setting) -> String {
@@ -296,13 +376,18 @@ fn kinds(setting: &Setting) -> String {
         let name = format!("Body{who}~\n");
         write!(all, "#{}\n{name}{name}{name}~\n", who + 1).unwrap();
         let (flags, affected) = (is.flags.0, is.own.affected.0);
-        writeln!(all, "{flags} {affected} 0 S").unwrap();
-        let (hits, armor) = (20 - is.hit_bonus, is.armor);
-        let hit_points = is.most_hit_points - 1;
-        write!(all, "{} {hits} {armor} 1d1+{hit_points} ", is.warrior).unwrap();
+        let attacks = is.habits.attacks;
+        writeln!(all, "{flags} {affected} 0 A {attacks}").unwrap();
+        let (hits, armor, hit_points) = (20 - is.hit_bonus, is.armor, is.most_hit_points);
+        write!(all, "{} {hits} {armor} {hit_points} ", is.warrior).unwrap();
         writeln!(all, "{}d{}{:+}", is.dice, is.sides, is.damage_bonus).unwrap();
         let (resistant, immune, susceptible) = (resistant.0, immune.0, susceptible.0);
-        writeln!(all, "0 0\n8 8 3 {resistant} {immune} {susceptible}").unwrap();
+        writeln!(
+            all,
+            "-1 0 0 {}\n8 8 3 {resistant} {immune} {susceptible}",
+            is.race
+        )
+        .unwrap();
     }
     all += &body(PATTERN.0.unsigned_abs());
     all
@@ -325,24 +410,30 @@ impl Person {
 
     fn levels(&self) -> Levels {
         let mut levels = Levels::one(Class::Warrior, self.warrior);
-        if self.thief > 0 {
-            levels.0[Class::Thief as usize] = self.thief;
+        for (class, level) in [(Class::Thief, self.thief)].iter().chain(&self.others) {
+            if *level > 0 {
+                levels.0[*class as usize] = *level;
+            }
         }
         levels
     }
 }
 
-fn player(played: &Played) -> Player {
+fn player(played: &Played, levels: Levels) -> Player {
     let mut player = Player::default();
+    let classes = Class::ALL.iter().filter(|class| levels.of(**class) > 0);
+    player.learned.classes = classes.fold(0, |all, class| all | 1 << *class as u32);
     player.home.town = played.home;
     player.rank.trust = played.is_god.into();
+    player.settings.flags = played.flags;
+    player.settings.wimpy = played.wimpy;
     let learned = |skill: usize| {
-        let learned = match i32::try_from(skill).ok().and_then(Skill::from_number) {
-            Some(Skill::ShieldBlock) => played.blocks,
-            Some(Skill::Dodge) => played.dodges,
-            Some(Skill::BlindFighting) => played.fights_blind,
-            _ => 0,
-        };
+        let learned = played.learned.iter();
+        let learned = learned.filter(|(which, _)| usize::from(which.number()) == skill);
+        let learned = learned
+            .map(|(_, learned)| *learned)
+            .next_back()
+            .unwrap_or(0);
         game::save::Skill {
             learned,
             ..Default::default()
@@ -375,13 +466,13 @@ impl<'a> Ours<'a> {
                     let name = format!("Body{who}");
                     let mut newcomer = pattern.clone();
                     newcomer.about.short_description = name.as_str().into();
-                    newcomer.traits.race = HUMAN;
+                    newcomer.traits.race = person.race;
                     newcomer.causes =
                         Causes::new(person.numbers(), OwnFlags::OfRace, Effects::default());
                     // Nobody comes dying: they are wounded here.
                     let (most, up) = (person.most_hit_points, Position::Standing.into());
                     newcomer.life = Life::new(most, up, 0, person.levels());
-                    world.enter_player(login(&name), newcomer, player(played))
+                    world.enter_player(login(&name), newcomer, player(played, person.levels()))
                 }
             };
             let room = world.find_room(person.at.room()).unwrap();
@@ -402,8 +493,20 @@ impl<'a> Ours<'a> {
             items.push(world.add_item(item, place).unwrap());
         }
         for (id, person) in ids.iter().zip(&setting.people) {
-            if let Some(leader) = person.follows {
-                world.follow(*id, ids[leader]).unwrap();
+            if let Some(leader) = person.follows.map(|leader| ids[leader]) {
+                match person.bond {
+                    Bond::Charmed => {
+                        world.charm(*id, leader, Charm::ForGood).unwrap();
+                    }
+                    Bond::Follows | Bond::Grouped => {
+                        world.follow(*id, leader).unwrap();
+                    }
+                }
+                if person.bond == Bond::Grouped {
+                    // Whoever follows somebody leads no group.
+                    let _ = world.take_in(leader, leader);
+                    let _ = world.take_in(leader, *id);
+                }
             }
             if let Some(mount) = person.rides {
                 world.ride(*id, ids[mount]).unwrap();
@@ -431,6 +534,8 @@ impl<'a> Ours<'a> {
             let left = *world.character(*id).unwrap().energy();
             world.pay_mana(*id, i32::from(left.mana()) - i32::from(person.mana));
             world.pay_movement(*id, i32::from(left.movement()) - i32::from(person.movement));
+            world.gains_blows(*id, person.habits.more_blows);
+            world.holds_back(*id, person.habits.held_back);
         }
         Ours {
             setting,
@@ -438,7 +543,6 @@ impl<'a> Ours<'a> {
             items,
             most: vec![Most::default(); ids.len()],
             waits: vec![0; ids.len()],
-            read: vec![String::new(); ids.len()],
             ids,
             log: Vec::new(),
             random: Drawn {
@@ -539,6 +643,8 @@ impl<'a> Ours<'a> {
                 server.set(format_args!("be {who} level_{} {level}", class as usize));
             }
         }
+        // A monster has levels, but no class.
+        let classes = if is.is_player() { classes } else { 0 };
         let bare_hands = person
             .bare_hands
             .map_or(0, |strike| Means::Strike(strike).number());
@@ -548,6 +654,8 @@ impl<'a> Ours<'a> {
             ("strength", numbers.strength.points.into()),
             ("strength_add", numbers.strength.percent.into()),
             ("dexterity", numbers.dexterity.into()),
+            ("wits", numbers.intelligence.into()),
+            ("race", is.traits().race.into()),
             ("max_hit", numbers.most_hit_points.into()),
             ("armor", numbers.armor.into()),
             ("to_hit", numbers.hit_bonus.into()),
@@ -565,17 +673,24 @@ impl<'a> Ours<'a> {
             ("move", is.energy().movement().into()),
             ("position", is.life().position().number().into()),
             ("rides", person.stays_mounted.into()),
+            ("flees", person.flight.number()),
+            ("attacks", is.traits().attacks.into()),
+            ("bonus", person.habits.more_blows.into()),
+            ("saves", person.habits.struggles_free.into()),
             (
-                "flees",
-                match person.flight {
-                    Flight::Stays => 0,
-                    Flight::Leaves => 1,
-                    Flight::OtherLeaves => 2,
-                    Flight::Gets(room) => 3 + room as i64,
-                },
+                "clear",
+                person.habits.rushes_to.map_or(0, |room| 2 + room as i64),
             ),
+            ("dozes", person.habits.dozes.into()),
         ] {
             server.set(format_args!("be {who} {what} {value}"));
+        }
+        if person.played.is_none() {
+            let held_back = person.habits.held_back;
+            server.set(format_args!("be {who} delay {held_back}"));
+        }
+        for (which, comes) in person.habits.does.iter().enumerate() {
+            server.set(format_args!("be {who} does_{which} {}", comes.number()));
         }
     }
 
@@ -591,19 +706,7 @@ impl<'a> Ours<'a> {
         self.world.character(who).unwrap().life().level().into()
     }
 
-    /// Something comes after all that was read until now.
-    fn now(&mut self) {
-        for (who, text) in self.read.iter_mut().enumerate() {
-            if !text.is_empty() {
-                let text = std::mem::take(text);
-                let event = Event::Told("read".to_owned(), Some(who), text);
-                self.random.events.push(event);
-            }
-        }
-    }
-
     fn part(&mut self, name: &str, about: Vec<i64>) {
-        self.now();
         self.random.events.push(Event::Part(name.to_owned(), about));
     }
 
@@ -629,10 +732,27 @@ impl<'a> Ours<'a> {
             Step::Shoots(by, who, points, with) => {
                 Some(fight::shot(self, ids[by], ids[who], points, with))
             }
+            Step::Holds(who) => {
+                assert!(self.world.hold(ids[who]), "whoever can is asked");
+                None
+            }
+            Step::Hates(who, whom) => {
+                let hate = Feeling::Hate;
+                self.world.begins_to_feel(hate, ids[who], ids[whom]);
+                None
+            }
+            Step::Charges(who, whom) => {
+                let north = Direction::North;
+                self.world.charge(ids[who], ids[whom], north).unwrap();
+                None
+            }
+            Step::Round => {
+                fight::round(self);
+                None
+            }
         };
-        self.now();
         assert_eq!(self.world.check(), Vec::<String>::new());
-        let mut events = std::mem::take(&mut self.random.events);
+        let mut events = gathered(std::mem::take(&mut self.random.events));
         if self.is_killed {
             let end = events.iter().position(is_killing).unwrap();
             events.truncate(end + 1);
@@ -649,7 +769,31 @@ impl<'a> Ours<'a> {
                     .fights()
                     .map(|(who, _)| self.place(who))
                     .collect(),
+                charging: self
+                    .world
+                    .charges()
+                    .map(|(who, _)| self.place(who))
+                    .collect(),
             }),
+        }
+    }
+
+    /// What comes of something that somebody does.
+    fn comes(&mut self, who: CharacterId, how: Flight) {
+        match how {
+            Flight::Stays => {}
+            Flight::Leaves => {
+                self.leaves(who);
+            }
+            Flight::OtherLeaves => {
+                if let Some(other) = self.world.opponent(who) {
+                    self.leaves(other);
+                }
+            }
+            Flight::Gets(room) => {
+                let room = self.world.find_room(room.room()).unwrap();
+                let _ = self.world.enter(who, room).unwrap();
+            }
         }
     }
 
@@ -658,6 +802,23 @@ impl<'a> Ours<'a> {
         for attacker in left.attackers {
             fight::stop(self, attacker);
         }
+    }
+
+    /// Whom a monster picks, as `pick` of the driver has it.
+    pub fn picks(&self, who: Who, how: Pick) -> Option<Who> {
+        let who = self.ids[who];
+        let whom = match how {
+            Pick::Prey(prey) => prey.find(self, who),
+            Pick::Attacker => fight::attacker(&self.world, who),
+        };
+        whom.map(|whom| self.place(whom))
+    }
+
+    fn others(&self, are: impl Fn(CharacterId) -> bool) -> Vec<Who> {
+        let there = self.ids.iter().enumerate();
+        let there = there.filter(|(_, id)| self.world.character(**id).is_some());
+        let who = there.filter(|(_, id)| are(**id));
+        who.map(|(who, _)| who).collect()
     }
 
     fn body(&self, id: CharacterId) -> Option<Body> {
@@ -682,34 +843,24 @@ impl<'a> Ours<'a> {
             affected: [flags.affected.0.cast_signed(), flags.more.0.cast_signed()],
             spells: effects.map(|(_, effect)| effect.of.into()).collect(),
             waits: self.waits[self.place(id)],
+            hates: self.others(|other| world.feels(Feeling::Hate, id, other)),
+            holds: one(world.captive(id)),
+            more_blows: world.more_blows(id).into(),
+            held_back: world.is_held_back(id),
+            roams: is.traits().flags.has(MonsterFlags::ROAM),
             worn: worn.collect(),
         })
     }
 }
 
 fn be_player(mut be: impl FnMut(&str, i64), played: &Played) {
-    let Choices {
-        reads_numbers,
-        is_wimpy,
-        weak_at,
-    } = played.choices;
     be("listens", 1);
     be("trust", played.is_god.into());
-    let flags = [
-        (played.sees_colors, PLR_COLOR),
-        (is_wimpy, PLR_WIMPY),
-        (reads_numbers, PLR_SHOW_DAM),
-    ];
-    let flags = flags.iter().filter(|(is, _)| *is);
-    be("flags", flags.fold(0, |all, (_, flag)| all | flag));
-    be("wimpy", weak_at.into());
+    be("flags", played.flags.0.cast_signed());
+    be("wimpy", played.wimpy.into());
     be("town", played.home.into());
-    for (skill, learned) in [
-        (Skill::ShieldBlock, played.blocks),
-        (Skill::Dodge, played.dodges),
-        (Skill::BlindFighting, played.fights_blind),
-    ] {
-        be(&format!("skill_{}", skill.number()), learned.into());
+    for (skill, learned) in &played.learned {
+        be(&format!("skill_{}", skill.number()), (*learned).into());
     }
 }
 
@@ -744,8 +895,7 @@ impl Connections for Ours<'_> {
     }
 
     fn sees_colors(&self, who: CharacterId) -> bool {
-        let played = &self.setting.people[self.place(who)].played;
-        played.as_ref().is_some_and(|played| played.sees_colors)
+        self.world.has_chosen(who, PlayerFlags::COLOR)
     }
 
     fn playing(&self) -> Vec<CharacterId> {
@@ -753,8 +903,9 @@ impl Connections for Ours<'_> {
     }
 
     fn send(&mut self, who: CharacterId, text: &[u8]) {
-        let who = self.place(who);
-        self.read[who] += std::str::from_utf8(text).unwrap();
+        let text = std::str::from_utf8(text).unwrap().to_owned();
+        let read = Event::Told("read".to_owned(), Some(self.place(who)), text);
+        self.random.events.push(read);
     }
 
     fn watches(&self, _: CharacterId) -> bool {
@@ -780,7 +931,6 @@ impl Stage for Ours<'_> {
 
 impl fight::Scene for Ours<'_> {
     fn random(&mut self) -> &mut impl Random {
-        self.now();
         &mut self.random
     }
 
@@ -792,20 +942,8 @@ impl fight::Scene for Ours<'_> {
         self.most[self.place(who)]
     }
 
-    fn choices(&self, who: CharacterId) -> Choices {
-        let played = &self.setting.people[self.place(who)].played;
-        played
-            .as_ref()
-            .map(|played| played.choices)
-            .unwrap_or_default()
-    }
-
     fn bare_hands(&self, who: CharacterId) -> Option<Strike> {
         self.setting.people[self.place(who)].bare_hands
-    }
-
-    fn are_in_one_team(&self, _: CharacterId, _: CharacterId) -> bool {
-        false
     }
 
     fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool {
@@ -814,35 +952,53 @@ impl fight::Scene for Ours<'_> {
         self.setting.people[who].stays_mounted
     }
 
-    fn waits(&mut self, who: CharacterId, pulses: i32) {
-        let is = self.world.character(who).unwrap();
-        if !is_immortal(is, &self.rank(who)) {
-            let who = self.place(who);
-            self.waits[who] = pulses.into();
-        }
+    fn waits(&mut self, who: CharacterId, pulses: u32) {
+        let who = self.place(who);
+        self.waits[who] = pulses.into();
     }
 
     fn flees(&mut self, who: CharacterId) {
         self.part("flee", vec![self.number(who)]);
-        match self.setting.people[self.place(who)].flight {
-            Flight::Stays => {}
-            Flight::Leaves => {
-                self.leaves(who);
-            }
-            Flight::OtherLeaves => {
-                if let Some(other) = self.world.opponent(who) {
-                    self.leaves(other);
-                }
-            }
-            Flight::Gets(room) => {
-                let room = self.world.find_room(room.room()).unwrap();
-                let _ = self.world.enter(who, room).unwrap();
-            }
-        }
+        self.comes(who, self.setting.people[self.place(who)].flight);
     }
 
     fn looks(&mut self, who: CharacterId) {
         self.part("look", vec![self.number(who)]);
+    }
+
+    fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool {
+        let bind = Skill::Bind.number().into();
+        self.part("save", vec![self.number(captor), self.number(who), bind, 0]);
+        self.setting.people[self.place(who)].habits.struggles_free
+    }
+
+    fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId) {
+        let flags = self.world.character(who).unwrap().traits().flags;
+        let name = match besides {
+            Besides::Special if !flags.has(MonsterFlags::SPEC) => return,
+            Besides::Special => "special",
+            Besides::Health => "health",
+            Besides::Program => "fight1",
+            Besides::Script => "fight2",
+            Besides::Items => "items",
+        };
+        self.part(name, vec![self.number(who), self.number(whom)]);
+        let does = self.setting.people[self.place(who)].habits.does;
+        self.comes(who, does[besides as usize]);
+    }
+
+    fn rushes(&mut self, who: CharacterId, direction: Direction) {
+        let direction = direction as i64;
+        self.part("clear", vec![self.number(who), direction]);
+        let to = self.setting.people[self.place(who)].habits.rushes_to;
+        if let Some(room) = to {
+            self.part("move", vec![self.number(who), direction + 1]);
+            let room = self.world.find_room(room.room()).unwrap();
+            let _ = self.world.enter(who, room).unwrap();
+            if self.setting.people[self.place(who)].habits.dozes {
+                self.world.take_position(who, Position::Sleeping);
+            }
+        }
     }
 
     fn stops_following(&mut self, who: CharacterId) {
@@ -884,7 +1040,7 @@ impl fight::Scene for Ours<'_> {
 // ---- The server ----
 
 /// What the driver is asked, and whether its answer says anything.
-fn request(step: Step) -> (String, bool) {
+fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
     match step {
         Step::Begins(who, whom) => (format!("start {who} {whom}"), false),
         Step::Stops(who) => (format!("stop {who}"), false),
@@ -905,48 +1061,71 @@ fn request(step: Step) -> (String, bool) {
             format!("missile {by} {who} {points} {}", with.number()),
             true,
         ),
+        Step::Holds(who) => {
+            let whom = fights(who).expect("whoever holds fights somebody");
+            (format!("hold {who} {whom}"), false)
+        }
+        Step::Hates(who, whom) => (format!("hate {who} {whom}"), false),
+        Step::Charges(who, whom) => (format!("charge {who} {whom}"), false),
+        Step::Round => ("round".to_owned(), false),
     }
 }
 
-/// The same step in the server.
-pub fn theirs(server: &mut Server, step: Step) -> Came {
+/// All that somebody reads until something else happens is one text.
+fn gathered(all: Vec<Event>) -> Vec<Event> {
+    let mut events: Vec<Event> = Vec::new();
+    let mut read: BTreeMap<Who, String> = BTreeMap::new();
+    let flush = |events: &mut Vec<Event>, read: &mut BTreeMap<Who, String>| {
+        let texts = std::mem::take(read)
+            .into_iter()
+            .filter(|(_, text)| !text.is_empty());
+        events.extend(texts.map(|(who, text)| Event::Told("read".to_owned(), Some(who), text)));
+    };
+    for event in all {
+        if let Event::Told(_, Some(who), text) = &event {
+            *read.entry(*who).or_default() += text;
+        } else {
+            flush(&mut events, &mut read);
+            events.push(event);
+        }
+    }
+    flush(&mut events, &mut read);
+    events
+}
+
+/// The same step in the server. `fights` says whom somebody fights before it.
+pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Who>) -> Came {
     let before = server.log().len();
-    let (request, answers) = request(step);
+    let (request, answers) = request(step, fights);
+    // The driver answers only what the server does by itself.
+    let request = if matches!(step, Step::Holds(_) | Step::Hates(..)) {
+        server.set(request);
+        "see".to_owned()
+    } else {
+        request
+    };
     let Answer {
         events: all,
         answer,
         seen,
     } = server.does(request);
-    let mut events: Vec<Event> = Vec::new();
-    let mut read = vec![String::new(); seen.characters.len()];
-    let flush = |events: &mut Vec<Event>, read: &mut Vec<String>| {
-        for (who, text) in read.iter_mut().enumerate() {
-            if !text.is_empty() {
-                let text = std::mem::take(text);
-                events.push(Event::Told("read".to_owned(), Some(who), text));
-            }
-        }
+    let is_asked_of_ours = |event: &Event| match event {
+        Event::Told(how, who, _) => how == "read" && who.is_some(),
+        // What is told is read, and whoever falls or gets up does so in the server's own way.
+        Event::Act { .. } => false,
+        // For the last one the driver writes it into their flags.
+        Event::Part(name, _) => !["fall", "stand", "hunt"].contains(&name.as_str()),
+        Event::Drew(..) => true,
     };
-    let mut is_killed = false;
-    for event in all {
-        match event {
-            Event::Told(how, Some(who), text) if how == "read" => read[who] += &text,
-            // What is told is read, and whoever falls does so in the server's own way.
-            Event::Told(..) | Event::Act { .. } => {}
-            Event::Part(name, _) if name == "fall" => {}
-            event => {
-                flush(&mut events, &mut read);
-                is_killed = is_killing(&event);
-                events.push(event);
-                if is_killed {
-                    break;
-                }
-            }
-        }
+    let mut events = gathered(all.into_iter().filter(is_asked_of_ours).collect());
+    let killing = events.iter().position(is_killing);
+    if let Some(killing) = killing {
+        events.truncate(killing + 1);
     }
-    flush(&mut events, &mut read);
+    let is_killed = killing.is_some();
     let body = |body: &Option<crate::combat::Body>| {
         let body = body.as_ref()?;
+        let flags = MonsterFlags(body.body.cast_unsigned());
         Some(Body {
             room: body.room.expect("a room"),
             position: body.position,
@@ -956,10 +1135,15 @@ pub fn theirs(server: &mut Server, step: Step) -> Came {
             fights: body.fights,
             leader: body.leader,
             mount: body.mount,
-            attacked_first: MonsterFlags(body.body.cast_unsigned()).has(MonsterFlags::PATTACK),
+            attacked_first: flags.has(MonsterFlags::PATTACK),
             affected: body.affected,
             spells: body.spells.clone(),
-            waits: body.waits,
+            waits: if body.held_back > 0 { 0 } else { body.waits },
+            hates: body.hates.clone(),
+            holds: body.holds,
+            more_blows: body.more_blows,
+            held_back: body.held_back > 0,
+            roams: flags.has(MonsterFlags::ROAM),
             worn: body.worn.iter().filter_map(|worn| *worn).collect(),
         })
     };
@@ -972,6 +1156,7 @@ pub fn theirs(server: &mut Server, step: Step) -> Came {
             log: log.map(|(_, line)| line.to_owned()).collect(),
             people: seen.characters.iter().map(body).collect(),
             list: seen.combat.iter().map(|who| who.unwrap()).collect(),
+            charging: seen.charging.iter().map(|who| who.unwrap()).collect(),
         }),
     }
 }

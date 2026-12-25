@@ -1,15 +1,19 @@
 //! A blow from its first draw to its last, in the server and in `game::fight`.
 
-use conformance::blow::{Body, Flight, Ours, Person, Played, Setting, Step, Thing, Where, theirs};
+use conformance::blow::{
+    Body, Bond, Flight, HUMAN, Habits, Ours, Person, Played, Setting, Step, Thing, Where, theirs,
+};
 use conformance::combat::Event;
 use ephyra::Source;
 use game::effects::change::{Change, Flags};
 use game::effects::numbers::Strength;
-use game::fight::{Blow, Breath, Choices, Means, Strike};
+use game::fight::{Blow, Breath, Means, Strike};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{ItemKind, Sector};
-use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, RoomFlags};
+use game::world::flags::{
+    AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+};
 use game::world::template::{Effect, Immunity};
 use rules::flags::Immunities;
 use rules::position::Position;
@@ -66,24 +70,32 @@ const SPELL: i16 = 30;
 const HIT_AND_DAMAGE: i16 = 40;
 
 /// Once in so many times.
-fn once(g: &mut Source, times: u32) -> bool {
+pub(super) fn once(g: &mut Source, times: u32) -> bool {
     g.int(0..times) == 0
 }
 
-fn played(g: &mut Source) -> Played {
+pub(super) fn played(g: &mut Source) -> Played {
+    let mut flags = PlayerFlags(0);
+    for flag in [
+        PlayerFlags::COLOR,
+        PlayerFlags::SHOW_DAM,
+        PlayerFlags::WIMPY,
+    ] {
+        if g.bool() {
+            flags = flags.with(flag);
+        }
+    }
     Played {
         is_god: once(g, 12),
-        sees_colors: g.bool(),
-        choices: Choices {
-            reads_numbers: g.bool(),
-            is_wimpy: g.bool(),
-            weak_at: *g.pick(&[0, 0, 10, 60]),
-        },
+        flags,
+        wimpy: *g.pick(&[0, 0, 10, 60]),
         // The temple by default, the room next door, or one that is not there.
         home: *g.pick(&[0, 3003, 9]),
-        blocks: *g.pick(&[0, 50]),
-        dodges: *g.pick(&[0, 40, 100]),
-        fights_blind: *g.pick(&[0, 50]),
+        learned: vec![
+            (Skill::ShieldBlock, *g.pick(&[0, 50])),
+            (Skill::Dodge, *g.pick(&[0, 40, 100])),
+            (Skill::BlindFighting, *g.pick(&[0, 50])),
+        ],
     }
 }
 
@@ -152,6 +164,8 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
         } else {
             0
         },
+        others: Vec::new(),
+        race: HUMAN,
         flags: match g.int(0..12) {
             0..5 => MonsterFlags::WIMPY,
             5 => MonsterFlags::IMMORTAL,
@@ -185,6 +199,7 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
         bare_hands: g.bool().then(|| *g.pick(&Strike::ALL)),
         own: own(g),
         follows: (who > 0 && once(g, 4)).then(|| g.index(who)),
+        bond: Bond::Follows,
         rides,
         stays_mounted: g.bool(),
         flight: match g.int(0..5) {
@@ -193,6 +208,7 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
             2 => Flight::Stays,
             _ => Flight::Gets(Where::Near),
         },
+        habits: Habits::default(),
         played,
     }
 }
@@ -235,7 +251,7 @@ fn weapon(g: &mut Source, by: usize, on: Slot) -> Thing {
     }
 }
 
-fn setting(g: &mut Source) -> Setting {
+pub(super) fn setting(g: &mut Source) -> Setting {
     let mut mounts = Vec::new();
     let many = g.int(2..=4);
     let mut people: Vec<Person> = (0..many).map(|who| person(g, who, &mut mounts)).collect();
@@ -389,7 +405,7 @@ fn duel(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
 }
 
 /// Somebody whom nothing of theirs protects or changes, and who can take a blow.
-fn plain(one: &mut Person) {
+pub(super) fn plain(one: &mut Person) {
     one.at = Where::Here;
     one.most_hit_points = 300;
     one.hit_points = 300;
@@ -515,13 +531,13 @@ const OUTCOMES: [(&str, Mark); 13] = [
     ("somebody is desperate", Mark::Text("You fight HARDER!")),
 ];
 
-enum Mark {
+pub(super) enum Mark {
     Part(&'static str),
     Text(&'static str),
 }
 
 impl Mark {
-    fn is_in(&self, events: &[Event]) -> bool {
+    pub(super) fn is_in(&self, events: &[Event]) -> bool {
         events.iter().any(|event| match (self, event) {
             (Mark::Part(name), Event::Part(part, _)) => part == name,
             (Mark::Text(text), Event::Told(_, _, read)) => read.contains(text),
@@ -561,6 +577,7 @@ fn a_whole_blow_is_as_in_the_server() {
                 | Step::Strikes(_, one, other)
                 | Step::Hurts(one, other, ..)
                 | Step::Shoots(one, other, ..) => (one, other),
+                _ => unreachable!("only in a round"),
             };
             all += 1;
             // The driver knows nobody who has left.
@@ -574,7 +591,7 @@ fn a_whole_blow_is_as_in_the_server() {
                 of_the_fallen += 1;
                 continue;
             }
-            let theirs = theirs(&mut server, step);
+            let theirs = theirs(&mut server, step, |_| None);
             let ours = ours.does(step);
             let [by, to] = [one, other].map(|who| &setting.people[who]);
             let things = &setting.things;

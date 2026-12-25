@@ -10,13 +10,19 @@
 //! there is a corpse, and at who went to another room: until their next turn, which ends such a
 //! fight ([`Turn::Apart`]).
 //!
+//! Somebody can hold whom they fight, as a shifter does with `bind`. That is a part of the two fights
+//! and nothing of its own: whoever is held fights back, has nobody in their own grip, and is free as
+//! soon as one of the two stops. The server keeps it in both of them, and each can be wrong.
+//!
 //! `spec/fights.spock` says what must hold, and conformance/ plays its steps in this world and in the
 //! C++ server.
 
 use rules::aims::{Aim, Aims, Beginning};
 use rules::position::Position;
 
+use super::super::number::Direction;
 use super::arena::Id;
+use super::rhythm::Rhythms;
 use super::{CharacterId, World};
 
 /// Why somebody does not begin to fight or to charge. Nothing has changed.
@@ -39,7 +45,8 @@ pub enum CannotAim {
 pub enum Turn {
     /// They can strike the other one: both live and are in the same room, or both are in none.
     Strikes(CharacterId, CharacterId),
-    /// The other one is somewhere else or dead, so they have stopped.
+    /// The other one is somewhere else or dead. Whoever asked sees to it that they stop, for
+    /// somebody may read something of that: `game::fight::stop`.
     Apart(CharacterId, CharacterId),
 }
 
@@ -50,6 +57,11 @@ pub(super) struct Fights {
     charges: Aims,
     /// Those who have attacked first, in no order.
     aggressors: Vec<CharacterId>,
+    /// Those who hold whom they fight, in no order.
+    holders: Vec<CharacterId>,
+    /// Which way whoever charges goes, in no order.
+    ways: Vec<(CharacterId, Direction)>,
+    pub(super) rhythms: Rhythms,
 }
 
 /// Who aims at whom, from the last who began to the first.
@@ -96,6 +108,7 @@ impl World {
     /// stays as they are.
     pub fn stop_fight(&mut self, who: CharacterId) -> Option<CharacterId> {
         self.acquit(who);
+        self.releases(who);
         let whom = self.fights.fights.stop(who.birth())?;
         self.get_up(who);
         Some(Id::new(whom))
@@ -122,11 +135,11 @@ impl World {
         let lives = self
             .character(whom)
             .is_some_and(|one| !one.life().is_dead());
-        if lives && self.room_of(who) == self.room_of(whom) {
-            return Some(Turn::Strikes(who, whom));
-        }
-        self.stop_fight(who);
-        Some(Turn::Apart(who, whom))
+        Some(if lives && self.room_of(who) == self.room_of(whom) {
+            Turn::Strikes(who, whom)
+        } else {
+            Turn::Apart(who, whom)
+        })
     }
 
     /// Those who have not had their turn in this round. Whoever is next is first.
@@ -153,6 +166,41 @@ impl World {
         self.fights.aggressors.retain(|one| *one != who);
     }
 
+    /// Somebody holds whom they fight from now on. False, and nothing has changed, if the other one
+    /// does not fight back, or if one of the two holds somebody already.
+    pub fn hold(&mut self, who: CharacterId) -> bool {
+        let Some(whom) = self.opponent(who) else {
+            return false;
+        };
+        let can = self.opponent(whom) == Some(who)
+            && !self.fights.holders.contains(&who)
+            && !self.fights.holders.contains(&whom);
+        if can {
+            self.fights.holders.push(who);
+        }
+        can
+    }
+
+    /// Whom somebody holds.
+    pub fn captive(&self, who: CharacterId) -> Option<CharacterId> {
+        let whom = self.opponent(who)?;
+        self.fights.holders.contains(&who).then_some(whom)
+    }
+
+    /// Who holds somebody.
+    pub fn captor(&self, whom: CharacterId) -> Option<CharacterId> {
+        let who = self.opponent(whom)?;
+        // Others may fight who holds somebody.
+        (self.captive(who) == Some(whom)).then_some(who)
+    }
+
+    /// Whoever holds somebody lets them go, and whoever holds them does. They fight on.
+    pub fn releases(&mut self, who: CharacterId) {
+        let captor = self.captor(who);
+        let holders = &mut self.fights.holders;
+        holders.retain(|one| *one != who && Some(*one) != captor);
+    }
+
     /// Whom somebody is going to charge.
     pub fn charged_by(&self, who: CharacterId) -> Option<CharacterId> {
         self.fights.charges.at(who.birth()).map(Id::new)
@@ -163,22 +211,36 @@ impl World {
         pairs(self.fights.charges.all())
     }
 
-    /// Somebody charges somebody in the next round, and nobody whom they meant to charge before.
-    pub fn charge(&mut self, who: CharacterId, whom: CharacterId) -> Result<(), CannotAim> {
+    /// Somebody charges somebody in the next round, who is to be found this way, and nobody whom they
+    /// meant to charge before.
+    pub fn charge(
+        &mut self,
+        who: CharacterId,
+        whom: CharacterId,
+        way: Direction,
+    ) -> Result<(), CannotAim> {
         self.both_live(who, whom)?;
-        let (who, whom) = (who.birth(), whom.birth());
-        match self.fights.charges.begin(who, whom) {
+        match self.fights.charges.begin(who.birth(), whom.birth()) {
             Beginning::Themselves => return Err(CannotAim::Themselves),
             Beginning::Busy => {
-                self.fights.charges.turn_to(who, whom);
+                self.fights.charges.turn_to(who.birth(), whom.birth());
             }
             Beginning::Begun => {}
         }
+        self.fights.ways.retain(|(one, _)| *one != who);
+        self.fights.ways.push((who, way));
         Ok(())
+    }
+
+    /// Which way somebody goes who charges.
+    pub fn charges_to(&self, who: CharacterId) -> Option<Direction> {
+        let mut ways = self.fights.ways.iter();
+        ways.find(|(one, _)| *one == who).map(|(_, way)| *way)
     }
 
     /// Somebody charges nobody any more. Says whom they would have.
     pub fn stop_charge(&mut self, who: CharacterId) -> Option<CharacterId> {
+        self.fights.ways.retain(|(one, _)| *one != who);
         self.fights.charges.stop(who.birth()).map(Id::new)
     }
 
@@ -232,8 +294,9 @@ impl World {
 
     /// The dead neither fight nor charge.
     pub(super) fn disarm(&mut self, dead: CharacterId) {
+        self.releases(dead);
         self.fights.fights.stop(dead.birth());
-        self.fights.charges.stop(dead.birth());
+        self.stop_charge(dead);
     }
 
     /// Nobody fights or charges who is gone. Says who did fight them, from the newest in the game to
@@ -241,8 +304,9 @@ impl World {
     pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> Vec<CharacterId> {
         self.disarm(gone);
         self.acquit(gone);
+        self.fights.rhythms.forget(gone);
         while let Some(who) = self.fights.charges.last_at(gone.birth()) {
-            self.fights.charges.stop(who);
+            self.stop_charge(Id::new(who));
         }
         let attackers = self.attackers_by_age(gone);
         for who in &attackers {
@@ -265,6 +329,19 @@ impl World {
         }
         let gone = (self.fights.aggressors.iter()).filter(|who| !is_there(**who));
         wrong.extend(gone.map(|who| format!("{who:?} has attacked first")));
+        let charge = pairs(self.fights.charges.all());
+        let lost = charge.filter(|(who, _)| self.charges_to(*who).is_none());
+        wrong.extend(lost.map(|(who, _)| format!("{who:?} charges nowhere")));
+        if self.fights.ways.len() != self.fights.charges.len() {
+            wrong.push("somebody goes somewhere and charges nobody".to_owned());
+        }
+        for who in &self.fights.holders {
+            let whom = self.opponent(*who);
+            let fights_back = whom.and_then(|whom| self.opponent(whom)) == Some(*who);
+            if !fights_back || self.captor(*who).is_some() {
+                wrong.push(format!("{who:?} holds {whom:?}"));
+            }
+        }
         wrong
     }
 }

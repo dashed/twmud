@@ -1,0 +1,420 @@
+//! A whole round, in the server and in `game::fight::round`: who has a turn and when, how many blows it
+//! has and with which hand, whom somebody turns to, who holds whom, and who arrives to charge.
+
+use conformance::blow::{Body, Came, Flight, Habits, Ours, Person, Setting, Step, Where, theirs};
+use conformance::combat::Event;
+use ephyra::Source;
+use game::class::Class;
+use game::effects::change::Change;
+use game::skills::Skill;
+use game::slot::Slot;
+use game::world::code::ItemKind;
+use game::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags};
+use rules::position::Position;
+
+use super::server;
+use super::whole::{Mark, once, plain, played, setting};
+use crate::{cover, reaches};
+
+const MELEE: [Skill; 11] = [
+    Skill::Melee1,
+    Skill::Melee2,
+    Skill::Melee3,
+    Skill::Melee4,
+    Skill::Melee5,
+    Skill::Melee6,
+    Skill::Melee7,
+    Skill::Melee8,
+    Skill::Melee9,
+    Skill::Melee10,
+    Skill::Melee11,
+];
+
+fn flight(g: &mut Source) -> Flight {
+    match g.int(0..30) {
+        0 => Flight::Leaves,
+        1 => Flight::OtherLeaves,
+        2 => Flight::Gets(Where::Near),
+        _ => Flight::Stays,
+    }
+}
+
+/// What counts in a round and in no single blow.
+fn gets_habits(g: &mut Source, one: &mut Person) {
+    if g.int(0..3) > 0 {
+        one.most_hit_points = 300;
+        one.hit_points = 300;
+    }
+    one.habits = Habits {
+        attacks: g.int(-1..=5),
+        more_blows: *g.pick(&[0, 0, 0, 0, 1, 4, -2]),
+        held_back: *g.pick(&[0, 0, 0, 7]),
+        does: [(); 5].map(|()| flight(g)),
+        struggles_free: once(g, 3),
+        rushes_to: *g.pick(&[
+            None,
+            Some(Where::Here),
+            Some(Where::Here),
+            Some(Where::Near),
+        ]),
+        dozes: once(g, 8),
+    };
+    if g.bool() {
+        one.flags = one.flags.with(MonsterFlags::SPEC);
+    }
+    for flag in [MoreAffectFlags::HASTE, MoreAffectFlags::SLOW] {
+        if once(g, 5) {
+            one.own.more = one.own.more.with(flag);
+        }
+    }
+    let Some(played) = &mut one.played else {
+        return;
+    };
+    if once(g, 6) {
+        played.flags = played.flags.with(PlayerFlags::AGGR);
+    }
+    let learned = *g.pick(&[0, 0, 40, 100]);
+    let melee = MELEE.map(|skill| (skill, learned));
+    played.learned.extend(melee);
+    let learned = *g.pick(&[0, 40, 90, 100]);
+    played.learned.push((Skill::DualWield, learned));
+    if once(g, 4) {
+        played.learned.push((Skill::Limb, *g.pick(&[0, 60, 100])));
+        let level = *g.pick(&[1, 49, 50, 99, 100, 110]);
+        one.others.push((Class::Shifter, level));
+        let nothing = Change {
+            on: 0,
+            by: 0,
+            flags: 0,
+        };
+        one.under.push((Skill::Limb, nothing));
+    }
+}
+
+/// Several people who fight, hate and charge each other, and some who hold whom they fight.
+fn beginning(g: &mut Source, setting: &Setting) -> Vec<Step> {
+    let many = setting.people.len();
+    let another = |g: &mut Source, who: usize| (who + g.int(1..many)) % many;
+    let mut steps = Vec::new();
+    let mut fights = vec![None; many];
+    // Whoever lies there begins no fight.
+    let can = |who: usize| setting.people[who].hit_points > 0;
+    for who in 0..many {
+        if can(who) && !once(g, 4) {
+            // Often the one who fights them already.
+            let back = (0..who).find(|other| fights[*other] == Some(who));
+            let whom = match back {
+                Some(back) if g.bool() => back,
+                _ => another(g, who),
+            };
+            fights[who] = Some(whom);
+            steps.push(Step::Begins(who, whom));
+        }
+        if once(g, 3) {
+            steps.push(Step::Hates(who, another(g, who)));
+        }
+        if once(g, 6) {
+            steps.push(Step::Charges(who, another(g, who)));
+        }
+    }
+    let mut is_bound = vec![false; many];
+    for who in 0..many {
+        let Some(whom) = fights[who] else {
+            continue;
+        };
+        if fights[whom] == Some(who) && !is_bound[who] && !is_bound[whom] && once(g, 3) {
+            is_bound[who] = true;
+            is_bound[whom] = true;
+            steps.push(Step::Holds(who));
+        }
+    }
+    steps
+}
+
+/// A draw of this kind and with these bounds.
+fn draws(came: &Came, bounds: [i64; 2]) -> usize {
+    let is_one = |event: &&Event| matches!(event, Event::Drew(how, has, _) if how == "number" && *has == bounds);
+    came.events.iter().filter(is_one).count()
+}
+
+const OUTCOMES: [(&str, Mark); 13] = [
+    ("somebody dies", Mark::Part("killed")),
+    ("a special procedure", Mark::Part("special")),
+    ("a program of a monster", Mark::Part("fight2")),
+    ("a program of an item", Mark::Part("items")),
+    (
+        "somebody struggles free",
+        Mark::Text("as you struggle free"),
+    ),
+    ("somebody struggles", Mark::Text("You thrash violently")),
+    (
+        "somebody cannot even struggle",
+        Mark::Text("completely immobilized"),
+    ),
+    (
+        "somebody arrives and strikes",
+        Mark::Text("sees you, and attacks!"),
+    ),
+    (
+        "somebody arrives, and nobody is there",
+        Mark::Text("starts searching for"),
+    ),
+    ("a god is hated", Mark::Text("Someone hates you")),
+    ("somebody breaks a weapon", Mark::Part("scrap")),
+    ("somebody flees", Mark::Part("flee")),
+    ("somebody comes to their senses", Mark::Text("comes to")),
+];
+const OFF_HAND: &str = "somebody strikes with the other hand";
+const WITHOUT_END: &str = "a missed last blow of the other hand gives more of them";
+const TURNS: &str = "somebody turns to another one";
+const PARTS: &str = "two who fight are apart";
+const LETS_GO: &str = "somebody lets go whom they held";
+
+#[test]
+fn a_whole_round_is_as_in_the_server() {
+    let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
+    outcomes.extend([OFF_HAND, WITHOUT_END, TURNS, PARTS, LETS_GO]);
+    let fights = |g: &mut Source| {
+        let mut setting = setting(g);
+        for one in &mut setting.people {
+            gets_habits(g, one);
+        }
+        // Only a weapon strikes from the other hand.
+        for thing in &mut setting.things {
+            if thing.on == Slot::Held && once(g, 3) {
+                thing.kind = ItemKind::Light;
+            }
+        }
+        let mut steps = beginning(g, &setting);
+        steps.extend(vec![Step::Round; g.int(1..=3)]);
+        let choices: Vec<u32> = (0..150).map(|_| g.int(0..100_000)).collect();
+        (setting, steps, choices)
+    };
+    let mut server = server();
+    let mut rounds = 0;
+    reaches(&outcomes, 400, fights, |(setting, steps, choices)| {
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &choices);
+        let mut people: Vec<Option<Body>> = Vec::new();
+        for (at, step) in steps.iter().copied().enumerate() {
+            let fights = |who: usize| people.get(who)?.as_ref()?.fights;
+            // Not everybody has begun, and nobody holds whom they do not fight.
+            if let Step::Holds(who) = step
+                && fights(who).and_then(fights) != Some(who)
+            {
+                continue;
+            }
+            let theirs = theirs(&mut server, step, fights);
+            let ours = ours.does(step);
+            assert_eq!(ours, theirs, "{step:?}, {at} of {steps:?}\nin {setting:#?}");
+            let Some(then) = &ours.then else {
+                cover(true, OUTCOMES[0].0);
+                break;
+            };
+            if step == Step::Round {
+                rounds += 1;
+                for (outcome, mark) in &OUTCOMES {
+                    cover(mark.is_in(&ours.events), *outcome);
+                }
+                sees(&setting, &people, &then.people, &ours);
+            }
+            people.clone_from(&then.people);
+        }
+    });
+    println!("{rounds} rounds");
+}
+
+/// What only shows in how all were before and are now.
+fn sees(setting: &Setting, before: &[Option<Body>], now: &[Option<Body>], came: &Came) {
+    cover(draws(came, [1, 100]) > 0, OFF_HAND);
+    for (who, (before, now)) in before.iter().zip(now).enumerate() {
+        let (Some(before), Some(now)) = (before, now) else {
+            continue;
+        };
+        let has_turned =
+            before.fights.is_some() && now.fights.is_some() && before.fights != now.fights;
+        cover(has_turned, TURNS);
+        let lies = now.position <= i64::from(Position::Sleeping as i8);
+        cover(
+            before.fights.is_some() && now.fights.is_none() && !lies,
+            PARTS,
+        );
+        cover(before.holds.is_some() && now.holds.is_none(), LETS_GO);
+        // Whoever is of two classes has one or two of these.
+        let is_mixed = setting.people[who].thief > 0;
+        cover(
+            is_mixed && draws(came, [1, 100]) > 2 * setting.people.len(),
+            WITHOUT_END,
+        );
+    }
+}
+
+const TO_THE_HATED: &str = "somebody turns to whom they hate";
+const UNSEEN: &str = "somebody does not see whom they hate, and turns to who attacks them";
+const TO_THE_ATTACKER: &str = "whom they hate has six around them, and somebody else attacks them";
+const TO_NOBODY: &str = "all have six around them";
+
+/// The first one strikes the second until those flee, and has blows left. There may be somebody whom
+/// they hate and somebody who attacks them, each with a crowd around them.
+#[test]
+fn whoever_has_lost_their_opponent_turns_to_another_one() {
+    let scenes = |g: &mut Source| {
+        let mut setting = setting(g);
+        setting.things.clear();
+        setting.flags = RoomFlags(0);
+        let around = [(); 2].map(|()| *g.pick(&[0, 5, 6]));
+        let like = setting.people[1].clone();
+        setting.people.truncate(2);
+        setting.people.resize(4 + around[0] + around[1], like);
+        for one in &mut setting.people {
+            plain(one);
+            one.played = None;
+            one.habits = Habits::default();
+            one.flags = MonsterFlags(0);
+            (one.dice, one.sides) = (1, 2);
+            one.damage_bonus = 0;
+        }
+        let one = &mut setting.people[0];
+        (one.habits.attacks, one.hit_bonus) = (5, 40);
+        let weak = &mut setting.people[1];
+        (weak.hit_points, weak.flags) = (50, MonsterFlags::WIMPY);
+        weak.flight = Flight::Leaves;
+        let is_hidden = once(g, 4);
+        if is_hidden {
+            setting.people[2].own.affected = AffectFlags::INVISIBLE;
+        }
+        let mut steps = vec![Step::Hates(0, 2), Step::Begins(3, 0)];
+        let crowd = (0..around[0] + around[1]).map(|who| {
+            let whom = if who < around[0] { 2 } else { 3 };
+            Step::Begins(4 + who, whom)
+        });
+        steps.extend(crowd);
+        steps.extend([Step::Begins(0, 1), Step::Round]);
+        (setting, steps, around, is_hidden)
+    };
+    let mut server = server();
+    let outcomes = [TO_THE_HATED, UNSEEN, TO_THE_ATTACKER, TO_NOBODY];
+    reaches(&outcomes, 200, scenes, |scene| {
+        let (setting, steps, around, is_hidden) = scene;
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &[]);
+        let mut now = None;
+        for step in steps {
+            let theirs = theirs(&mut server, step, |_| None);
+            let ours = ours.does(step);
+            assert_eq!(ours, theirs, "{step:?} with {around:?} in {setting:#?}");
+            now = ours.then;
+        }
+        let Some(now) = now.filter(|now| now.people[1].is_none()) else {
+            return;
+        };
+        let fights = now.people[0].as_ref().and_then(|one| one.fights);
+        cover(fights == Some(2), TO_THE_HATED);
+        cover(is_hidden && around[0] < 6 && fights == Some(3), UNSEEN);
+        let is_full = !is_hidden && around[0] == 6;
+        cover(is_full && fights == Some(3), TO_THE_ATTACKER);
+        cover(around == [6, 6] && fights.is_none(), TO_NOBODY);
+    });
+}
+
+/// How somebody is when the time has come to charge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Now {
+    Stands,
+    Sits,
+    Fallen,
+    Sleeps,
+    Paralysed,
+    /// Somebody holds them.
+    Held,
+    /// On the way they fall asleep.
+    Dozes,
+}
+
+const CHARGERS: [(Now, &str); 7] = [
+    (Now::Stands, "somebody charges who stands"),
+    (Now::Sits, "somebody gets up and charges"),
+    (Now::Fallen, "somebody has fallen, and does not charge"),
+    (Now::Sleeps, "somebody sleeps, and does not charge"),
+    (Now::Paralysed, "somebody is paralysed, and does not charge"),
+    (Now::Held, "somebody is held, and does not charge"),
+    (Now::Dozes, "somebody falls asleep on the way"),
+];
+
+/// This was wrong in the server, once in some hundreds of the rounds above: `0249` in compat/. So it
+/// has scenes of its own.
+#[test]
+fn whoever_cannot_run_forgets_the_charge() {
+    let outcomes = CHARGERS.map(|(_, outcome)| outcome);
+    let scenes = |g: &mut Source| {
+        let mut setting = setting(g);
+        setting.things.clear();
+        // Neither dark nor peaceful.
+        setting.flags = RoomFlags(0);
+        let now = g.pick(&CHARGERS).0;
+        for one in &mut setting.people {
+            plain(one);
+            one.habits = Habits::default();
+        }
+        let to = *g.pick(&[Where::Here, Where::Near]);
+        let whom = *g.pick(&[Where::Here, Where::Near]);
+        // A player reads who comes for them, and a monster hunts who is not there.
+        setting.people[1].at = whom;
+        setting.people[1].played = Some(played(g));
+        let one = &mut setting.people[0];
+        one.played = None;
+        one.habits.rushes_to = Some(to);
+        one.habits.dozes = now == Now::Dozes;
+        match now {
+            Now::Sits => one.hit_points = *g.pick(&[300, 150, 50]),
+            Now::Fallen => one.hit_points = g.int(-9..=0),
+            Now::Paralysed => one.own.affected = AffectFlags::PARALYSIS,
+            _ => {}
+        }
+        one.position = match now {
+            Now::Sits => *g.pick(&[Position::Sitting, Position::Resting]),
+            Now::Fallen => Position::Stunned,
+            Now::Sleeps => Position::Sleeping,
+            _ => Position::Standing,
+        };
+        let mut steps = vec![Step::Charges(0, 1)];
+        if now == Now::Held {
+            let holder = setting.people[1].clone();
+            setting.people.push(holder);
+            let holder = setting.people.len() - 1;
+            setting.people[holder].at = Where::Here;
+            let holds = [
+                Step::Begins(0, holder),
+                Step::Begins(holder, 0),
+                Step::Holds(holder),
+            ];
+            steps.extend(holds);
+        }
+        steps.push(Step::Round);
+        (setting, steps, now)
+    };
+    let mut server = server();
+    reaches(&outcomes, 200, scenes, |(setting, steps, now)| {
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &[]);
+        let mut came = None;
+        for step in steps {
+            // Only who holds the first one is asked for, and they fight them.
+            let theirs = theirs(&mut server, step, |_| Some(0));
+            let ours = ours.does(step);
+            assert_eq!(ours, theirs, "{step:?} of {now:?} in {setting:#?}");
+            came = Some(ours);
+        }
+        let came = came.unwrap();
+        let then = came.then.as_ref().unwrap();
+        let runs = Mark::Part("move").is_in(&came.events);
+        let strikes = Mark::Text("sees you, and attacks!").is_in(&came.events);
+        let hunts = then.people[0].as_ref().unwrap().roams;
+        let can_run = [Now::Stands, Now::Sits, Now::Dozes].contains(&now);
+        assert_eq!(runs, can_run, "{now:?}");
+        assert_eq!(strikes || hunts, can_run && now != Now::Dozes, "{now:?}");
+        assert!(then.charging.is_empty(), "all charges are over");
+        let outcome = CHARGERS.iter().find(|(one, _)| *one == now);
+        cover(true, outcome.unwrap().1);
+    });
+}

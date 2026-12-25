@@ -267,7 +267,16 @@ committed; with the patches applied some of them move by a few lines.
   end of the word (`argument_split_2`, `act.info.c:401`, which nothing else
   calls). And nobody sees into the room with the number 0 or out of it
   (`clearpath`, `act.obj1.c:807`).
+- **Whoever has lost their opponent turns to the last attacker in the room**
+  (`fight.c:4271`), and so do those who help others (`mobact.c`). The function,
+  `FindAnAttacker`, weighs the classes of all attackers by how clever somebody
+  is, as the two for aggressive monsters do. But it takes each of them before
+  it has weighed them, so the weights do nothing. Without that line clever
+  monsters would turn to those who cast spells, and fights would be harder.
 - **Whoever misses with the last blow of the off hand gets more of them**
   (`fight.c:3489`). A miss is to cost the next blow, too. If there is none, the
   count goes below 0, and the off hand is asked after each blow for the rest of
   the turn. Mended, two weapons would be weaker for whoever has many blows.
+- **Every monster hates whom it fights** (`DevelopHatred`, `utility.c`). It
+  draws how patient it is, and an `if` that has only an `assert` behind it
+  forgets what came of that. Mended, some would forgive.

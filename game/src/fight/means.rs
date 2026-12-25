@@ -102,6 +102,8 @@ pub enum Means {
     Breath(Breath),
     /// Hunger, thirst and open wounds: `TYPE_SUFFERING`.
     Suffering,
+    /// To get out of a grip: `TYPE_UNDEFINED`. Nothing protects from it, and it has no text.
+    Struggle,
 }
 
 impl Means {
@@ -114,6 +116,7 @@ impl Means {
             Means::Skill(skill) => i32::from(skill.number()),
             Means::Breath(breath) => FIRST_BREATH + breath as i32,
             Means::Suffering => 511,
+            Means::Struggle => -1,
         }
     }
 }

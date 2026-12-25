@@ -2,7 +2,7 @@
 //! `game`: what somebody does, and what is so afterwards.
 
 use game::world::live::{CharacterId, Item, RoomId, Settled, Things, Turn, World};
-use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
 
 use crate::combat::number::ACT_ISNPC;
 use crate::combat::{Answer, Event, Server};
@@ -290,11 +290,12 @@ impl Rust {
         } else {
             match world.next_turn()? {
                 Turn::Strikes(who, whom) => (who, Some(whom)),
-                Turn::Apart(who, whom) if self.from_afar => {
-                    let _ = world.start_fight(who, whom);
+                Turn::Apart(who, _) => {
+                    if !self.from_afar {
+                        world.stop_fight(who);
+                    }
                     (who, None)
                 }
-                Turn::Apart(who, _) => (who, None),
             }
         };
         let place = |who| self.people.iter().position(|one| *one == who);
@@ -322,7 +323,7 @@ impl Rust {
             Step::Begin(who, whom) => {
                 let (who, whom) = (self.people[who], self.people[whom]);
                 let begins = if self.charges {
-                    world.charge(who, whom)
+                    world.charge(who, whom, Direction::North)
                 } else {
                     world.start_fight(who, whom)
                 };
@@ -330,7 +331,9 @@ impl Rust {
             }
             Step::Stop(who) if self.charges => world.stop_charge(self.people[who]).is_some(),
             Step::Stop(who) => world.stop_fight(self.people[who]).is_some(),
-            Step::Charge(who, whom) => world.charge(self.people[who], self.people[whom]).is_ok(),
+            Step::Charge(who, whom) => world
+                .charge(self.people[who], self.people[whom], Direction::North)
+                .is_ok(),
             Step::Halt(who) => world.stop_charge(self.people[who]).is_some(),
             Step::Ride(who, mount) => world.ride(self.people[who], self.people[mount]).is_ok(),
             Step::Die(who) => {

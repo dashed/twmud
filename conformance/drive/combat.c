@@ -81,7 +81,13 @@
  *   be C listens 1          from now on, everybody reads through the server's own act: `read C TEXT`
  *                           stands behind what is told
  *   be C flees HOW          whoever flees leaves the game (1), has whom they fight leave it (2), or
- *                           goes to the room HOW - 3
+ *                           goes to the room HOW - 3. The same comes of `does_0` to `does_4`: a
+ *                           special procedure, a program of a monster for its health, one of the older
+ *                           and one of the newer kind for a fight, and the programs of items
+ *   be C clear HOW          0 if the way is not clear to whom they charge, or 1, or 2 and the room to
+ *                           which it leads
+ *   be C dozes 1            they fall asleep on that way
+ *   hate C OTHER            C hates the other one
  *   under C SPELL ON BY FLAGS         an effect that changes something: affected_type
  *   blow C OTHER TYPE       hit
  *   missile C OTHER N TYPE  MissileDamage; throw C OTHER TYPE is MissileHit
@@ -212,7 +218,10 @@ static struct obj_data *what[MOST];
 static struct { int after; bool gone; int who; long room; } effect[MOST];
 /* What somebody is told to do, or has done to them. */
 static struct {
-    long rides, saves, flees, hates, clear, sees, special, dies, survives, wears;
+    long rides, saves, flees, clear, dozes, sees, dies, survives, wears;
+    /* In a turn: with a special procedure, with one of three programs of a monster, and with the
+     * programs of items. */
+    long does[5];
 } fate[MOST];
 
 /* The connections of those who read. */
@@ -483,24 +492,45 @@ static int asked_save(struct char_data *by, struct char_data *ch, int skill, int
     return n < 0 ? 0 : fate[n].saves;
 }
 
+static void go_to(struct char_data *ch, long to)
+{
+    char_from_room(ch);
+    char_to_room(ch, FIRST_ROOM + to);
+}
+
+/* What comes of something that somebody does: `be C flees`. */
+static void comes(struct char_data *ch, long how)
+{
+    if (how == 1) leave_the_world(ch);
+    else if (how == 2 && ch->specials.fighting) leave_the_world(ch->specials.fighting);
+    else if (how > 2) go_to(ch, how - 3);
+}
+
 static void told_flee(struct char_data *ch, char *, int)
 {
     int n = character(ch);
     about("flee", ch);
-    if (n < 0) return;
-    long how = fate[n].flees;
-    if (how == 1) leave_the_world(ch);
-    else if (how == 2 && ch->specials.fighting) leave_the_world(ch->specials.fighting);
-    else if (how > 2) {
-        char_from_room(ch);
-        char_to_room(ch, FIRST_ROOM + how - 3);
-    }
+    if (n >= 0) comes(ch, fate[n].flees);
 }
 static void told_look(struct char_data *ch, char *, int) { about("look", ch); }
-static void told_move(struct char_data *ch, char *, int cmd) { about_number("move", ch, cmd); }
+static void told_move(struct char_data *ch, char *, int cmd)
+{
+    int n = character(ch);
+    about_number("move", ch, cmd);
+    if (n >= 0 && fate[n].clear > 1) go_to(ch, fate[n].clear - 2);
+    if (n >= 0 && fate[n].dozes) GET_POS(ch) = POSITION_SLEEPING;
+}
 static void told_get(struct char_data *ch, char *text, int) { told("get", character(ch), text); }
-static void told_hunt(struct char_data *ch, struct char_data *v) { about_two("hunt", ch, v); }
-static void told_stand(struct char_data *ch) { about("stand", ch); }
+static void told_hunt(struct char_data *ch, struct char_data *v)
+{
+    about_two("hunt", ch, v);
+    SET_BIT(ch->specials.mob_act, ACT_ROAM);
+}
+static void told_stand(struct char_data *ch)
+{
+    about("stand", ch);
+    StandUp(ch);
+}
 static void told_save(struct char_data *ch, int, int) { about("saved", ch); }
 
 static int asked_clear(struct char_data *ch, long, int dir)
@@ -518,18 +548,8 @@ static int asked_sight(struct char_data *ch, struct char_data *other, int *range
     return n < 0 ? -1 : fate[n].sees - 1;
 }
 
-/* Whom somebody hates is not for a fight to know. */
-static void told_hatred(struct char_data *ch, struct char_data *v) { about_two("hatred", ch, v); }
-static int told_hated(struct char_data *ch, struct char_data *v) { about_two("hates", ch, v); return 1; }
-static int asked_hates(struct char_data *, struct char_data *) { return 0; }
 static void told_forgets(struct char_data *ch) { about("forgets", ch); }
 static void told_calm(struct char_data *) {}
-static struct char_data *asked_hatee(struct char_data *ch)
-{
-    int n = character(ch);
-    about("whom", ch);
-    return n < 0 || !fate[n].hates ? 0 : who[fate[n].hates - 1];
-}
 
 static void told_follow(struct char_data *ch)
 {
@@ -545,10 +565,17 @@ static void told_follow(struct char_data *ch)
 static void told_kill2(struct char_data *ch, struct char_data *v) { about_two("kill2", ch, v); }
 static void told_death1(struct char_data *ch, struct char_data *k) { about_two("death1", ch, k); }
 static void told_death2(struct char_data *ch, struct char_data *k) { about_two("death2", ch, k); }
-static void told_health(struct char_data *ch, struct char_data *v) { about_two("health", ch, v); }
-static void told_fight1(struct char_data *ch, struct char_data *v) { about_two("fight1", ch, v); }
-static void told_fight2(struct char_data *ch, struct char_data *v) { about_two("fight2", ch, v); }
-static void told_items(struct char_data *ch, struct char_data *v) { about_two("items", ch, v); }
+
+static void does(const char *name, int which, struct char_data *ch, struct char_data *v)
+{
+    int n = character(ch);
+    about_two(name, ch, v);
+    if (n >= 0) comes(ch, fate[n].does[which]);
+}
+static void told_health(struct char_data *ch, struct char_data *v) { does("health", 1, ch, v); }
+static void told_fight1(struct char_data *ch, struct char_data *v) { does("fight1", 2, ch, v); }
+static void told_fight2(struct char_data *ch, struct char_data *v) { does("fight2", 3, ch, v); }
+static void told_items(struct char_data *ch, struct char_data *v) { does("items", 4, ch, v); }
 
 static int asked_zone_death(struct char_data *ch)
 {
@@ -566,7 +593,8 @@ static int asked_arena(struct char_data *ch)
 
 static int told_special(void *monster, struct char_data *, int, char *, int)
 {
-    about("special", (struct char_data *)monster);
+    struct char_data *ch = (struct char_data *)monster;
+    does("special", 0, ch, ch->specials.fighting);
     return 0;
 }
 
@@ -738,13 +766,8 @@ static void pass_hour(void)
 #define SaveChar told_save
 #define clearpath asked_clear
 #define can_see_linear asked_sight
-#define DevelopHatred told_hatred
-#define AddHated told_hated
-#define RemHated told_hated
-#define Hates asked_hates
 #define DeleteHatreds told_forgets
 #define DeleteFears told_calm
-#define FindAHatee asked_hatee
 #define stop_follower told_follow
 #define gain_exp told_experience
 #define mprog_kill_trigger2 told_kill2
@@ -872,6 +895,10 @@ static void everything(void)
         int length = 0;
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(length++ ? ",%d" : "%d", af->type);
+        printf("],\"hates\":[");
+        length = 0;
+        for (int i = 0; i < characters; i++)
+            if (who[i] && Hates(ch, who[i])) printf(length++ ? ",%d" : "%d", i);
         printf("],\"worn\":[");
         for (int i = 0; i < MAX_WEAR; i++)
             printf(i ? ",%d" : "%d", item(ch->equipment[i]));
@@ -1121,8 +1148,9 @@ static void be(void)
     else if (!strcmp(of, "flees")) fate[n].flees = value;
     else if (!strcmp(of, "rides")) fate[n].rides = value;
     else if (!strcmp(of, "saves")) fate[n].saves = value;
-    else if (!strcmp(of, "hates")) fate[n].hates = value;              /* C + 1 */
+    else if (!strncmp(of, "does_", 5)) fate[n].does[atoi(of + 5)] = value;
     else if (!strcmp(of, "clear")) fate[n].clear = value;
+    else if (!strcmp(of, "dozes")) fate[n].dozes = value;
     else if (!strcmp(of, "sees")) fate[n].sees = value;
     else if (!strcmp(of, "dies")) fate[n].dies = value;
     else if (!strcmp(of, "survives")) fate[n].survives = value;
@@ -1203,6 +1231,11 @@ static bool sets(const char *kind)
         struct char_data *ch = somebody();
         MOUNTED(ch) = somebody();
         RIDDEN(MOUNTED(ch)) = ch;
+    } else if (!strcmp(kind, "hate")) {
+        struct char_data *ch = somebody();
+        silent = true;
+        AddHated(ch, somebody());
+        silent = false;
     } else if (!strcmp(kind, "hold")) {
         struct char_data *ch = somebody();
         ch->specials.binding = somebody();

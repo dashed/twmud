@@ -9,25 +9,46 @@
 //! tells everybody, lets them fight each other from then on, and sees to it if it was the end of
 //! somebody. So whoever asks for it only needs to know the [`Fate`] of who was struck.
 //!
-//! TODO(#20): who holds whom (`bind`) is not here yet, and [`Scene`] sees to the dead.
+//! TODO(#20): [`Scene`] sees to the dead.
 
 use crate::effects::cuts::Disguise;
 use crate::random::Random;
+use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
+use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Death, ItemId};
+use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
 
 mod blow;
 mod damage;
 mod means;
+mod round;
 mod shields;
+mod whom;
 mod words;
 
 pub use blow::{Blow, dodges, strike};
 pub use damage::{damage, shot};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
+pub use round::{Besides, round};
+pub use whom::{attacker, hated};
+
+/// Somebody does nothing else for so many pulses: `WAIT_STATE`. A monster still strikes. For whoever is
+/// under a charm it is the one who has charmed them who waits, and nobody does if that is a god.
+pub fn holds_up(scene: &mut impl Scene, who: CharacterId, pulses: u32) {
+    let world = scene.world();
+    let answers = world.answers_for(who);
+    let is = world.character(answers);
+    if is.is_none_or(|is| is_immortal(is, &scene.rank(answers))) {
+        return;
+    }
+    if !scene.world_mut().holds_back(who, pulses) {
+        scene.waits(answers, pulses);
+    }
+}
 
 /// What has become of somebody who was struck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,39 +68,32 @@ pub struct Most {
     pub movement: i16,
 }
 
-/// What somebody has chosen, or whoever is in the shape of this one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Choices {
-    /// They read how much each blow does: `PLR_SHOW_DAM`.
-    pub reads_numbers: bool,
-    /// They flee when they are weak: `PLR_WIMPY`.
-    pub is_wimpy: bool,
-    /// At so many hit points they are weak: `GET_WIMPY`. 0 leaves it to the game.
-    pub weak_at: i32,
-}
-
 /// What a fight asks of the rest of the game. Each belongs to the part that is named.
 pub trait Scene: Stage {
     fn random(&mut self) -> &mut impl Random;
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     fn most(&self, who: CharacterId) -> Most;
-    fn choices(&self, who: CharacterId) -> Choices;
     /// How somebody strikes who holds no weapon, if a skill has changed that: `attack_type`.
     fn bare_hands(&self, who: CharacterId) -> Option<Strike>;
-    /// Two who are in the same team in a game do not hurt each other: `ctf_team`.
-    fn are_in_one_team(&self, one: CharacterId, other: CharacterId) -> bool;
+    /// Whether somebody gets out of the grip of another one: `NewSkillSave` with `SKILL_BIND`.
+    /// TODO(#20): this comes with the skill.
+    fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool;
+    /// What somebody does in their turn besides blows, if they have anything of the kind.
+    fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId);
 
     // Going and riding.
 
     /// Whether a rider stays up, who is that much better or worse at it now: `RideCheck`.
     fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool;
-    /// They get no other command for so many pulses: `WAIT_STATE`.
-    fn waits(&mut self, who: CharacterId, pulses: i32);
+    /// The connection of a player takes no command for so many pulses. Only [`holds_up`] asks for it.
+    fn waits(&mut self, who: CharacterId, pulses: u32);
     /// `do_flee`. They may leave the game on the way, or whoever they fight.
     fn flees(&mut self, who: CharacterId);
     /// Somebody has come somewhere, and sees what is there: `do_look`.
     fn looks(&mut self, who: CharacterId);
+    /// They go this way to whom they charge, if it is clear: `clearpath` and `do_move`.
+    fn rushes(&mut self, who: CharacterId, direction: Direction);
     /// They go their own way from now on: `stop_follower`.
     fn stops_following(&mut self, who: CharacterId);
 
@@ -156,6 +170,29 @@ pub fn stop(scene: &mut impl Scene, who: CharacterId) {
     }
 }
 
+/// Whoever sits or rests gets up, the slower the weaker they are: `StandUp` in utility.c. A fight goes
+/// on without this.
+fn gets_up(scene: &mut impl Scene, who: CharacterId) {
+    let world = scene.world();
+    let (Some(is), Some(numbers)) = (world.character(who), world.numbers_of(who)) else {
+        return;
+    };
+    let down = [Position::Resting, Position::Sitting].map(|down| down as i8);
+    if !down.contains(&is.life().position().number()) {
+        return;
+    }
+    let (has, most) = (is.life().hit_points(), numbers.most_hit_points);
+    let text = if has > most / 2 {
+        "$n quickly stands up."
+    } else if has > most / 6 {
+        "$n slowly stands up."
+    } else {
+        "$n gets to $s feet very slowly."
+    };
+    scene.act(&Act::new(text, who).hidden(), To::Room);
+    scene.world_mut().take_position(who, Position::Standing);
+}
+
 /// A rider falls off: `FallOffMount`, and `Dismount` in act.other.c.
 fn falls(scene: &mut impl Scene, rider: CharacterId) {
     let Some(mount) = scene.world().mount(rider) else {
@@ -171,7 +208,7 @@ fn falls(scene: &mut impl Scene, rider: CharacterId) {
 
 /// A text for whoever strikes, with the number behind it if they want to know: `show_dam_check`.
 fn shown(scene: &impl Scene, striker: CharacterId, text: Phrase, damage: i32) -> Phrase {
-    if !scene.choices(striker).reads_numbers {
+    if !scene.world().has_chosen(striker, PlayerFlags::SHOW_DAM) {
         return text;
     }
     let number = damage.to_string();

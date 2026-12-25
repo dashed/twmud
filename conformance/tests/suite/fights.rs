@@ -8,10 +8,13 @@ use conformance::combat::Server;
 use conformance::compile::{Build, driver};
 use conformance::fights::{Cpp, Outcome, Rust, Side, Step, Who};
 use conformance::life::player;
+use conformance::places::Lowest;
 use conformance::places::definitions;
+use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::world::live::{CannotAim, World};
+use game::world::number::{Direction, MonsterNumber};
 
 use crate::{cover, reaches, spock_test};
 
@@ -186,7 +189,10 @@ fn some_cannot_begin() {
     let mut world = World::new(definitions().clone());
     let [one, other] = [(); 2].map(|()| player(&mut world, 0, Levels::one(Class::Warrior, 1)));
     assert_eq!(world.start_fight(one, one), Err(CannotAim::Themselves));
-    assert_eq!(world.charge(one, one), Err(CannotAim::Themselves));
+    assert_eq!(
+        world.charge(one, one, Direction::North),
+        Err(CannotAim::Themselves)
+    );
 
     let hit_points = world.character(one).unwrap().life().hit_points();
     assert!(world.hurt(one, hit_points + 2).is_none(), "they still live");
@@ -198,4 +204,29 @@ fn some_cannot_begin() {
     assert_eq!(world.start_fight(one, other), Err(CannotAim::Fighting));
     assert_eq!(world.fights().collect::<Vec<_>>(), [(one, other)]);
     assert_eq!(world.check(), Vec::<String>::new());
+}
+
+/// `mob_wait_state`, and the loop of main.c in which each monster waits one pulse less. A player gets
+/// no command instead, which is not for the world to say.
+#[test]
+fn a_monster_waits_as_many_pulses_as_it_is_told() {
+    let mut world = World::new(definitions().clone());
+    let monster = world.new_monster(MonsterNumber(1), NOW, &mut Lowest);
+    let monster = monster.expect("the server has this one, too");
+    let player = player(&mut world, 0, Levels::one(Class::Warrior, 1));
+    for (before, pulses) in (0..30).flat_map(|before| (0..30).map(move |pulses| (before, pulses))) {
+        assert!(world.holds_back(monster, before));
+        // The last word counts, also if it is less.
+        assert!(world.holds_back(monster, pulses));
+        assert!(!world.holds_back(player, pulses));
+        for gone in 0..32 {
+            assert_eq!(
+                world.is_held_back(monster),
+                gone < pulses,
+                "{gone} of {pulses}"
+            );
+            assert!(!world.is_held_back(player));
+            world.monsters_recover();
+        }
+    }
 }

@@ -22,6 +22,7 @@ mod item;
 pub mod money;
 mod perishing;
 mod places;
+mod rhythm;
 pub mod trail;
 mod within;
 
