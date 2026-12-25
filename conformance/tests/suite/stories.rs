@@ -33,9 +33,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
+use conformance::compare::{Act, FILES, Finding, History, Record, Side, Value, findings, record};
 use conformance::compile::Build;
-use conformance::lockstep::{FINDS_NOBODY, Seen};
+use conformance::lockstep::{FINDS, FINDS_NOBODY, SAYS_WHOM, Seen, TYPES};
 use conformance::playable::{PASSWORD, item, plain_character};
 use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
@@ -76,9 +76,31 @@ const KNOWN: [(&str, &str); 5] = [
     ("corpsedata.dat", "Part(CopiesOfCorpses)"),
 ];
 
-/// Which line of a story names a player whom nobody finds, because that is what it is for. Each other line
-/// that names one has to find them, or it compares two servers that say "nobody is here".
-const NOBODY_THERE: [(&str, &str); 0] = [];
+/// Which line of a story names a player and does not find them, because that is what it is for: nobody looks
+/// for them, or they are not there. Each other line that names one has to find them, or it compares two
+/// servers that say "nobody is here", or "in your dreams".
+const NOBODY_THERE: [(&str, &str); 16] = [
+    // Whoever types it says something, or reads that this is not how to do it.
+    ("commands", "hey propbob"),
+    ("commands", "hi propbob"),
+    ("commands", "kil propbob"),
+    ("gods", "force propann"),
+    ("gods", "force propann !"),
+    // It is not for them: Ann is no god.
+    ("gods", "force propbob smile"),
+    // The game knows them in another way: by their file, by their connection, by who is in the room.
+    ("commands", "post thing propbob"),
+    ("commands", "post thing propdee"),
+    ("gods", "auth propgus wait  a bit"),
+    ("gods", "auth propgus yes"),
+    ("gods", "scatter propann"),
+    ("gods", "csocket propann"),
+    ("gods", "users propann"),
+    ("gods", "users propgus"),
+    // Not even by two words of which one is a name.
+    ("fights", "assist propcid now"),
+    ("fights", "assist the propcid"),
+];
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
 const BARE: [&str; 1] = ["do_insult"];
@@ -181,7 +203,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     (
         "tag",
         &[
-            (ANN, "tag propbob"),
+            (ANN, "tag dummy"),
             (GOD, "tag propbob"),
             (BOB, "score"),
             (BOB, "tag propann"),
@@ -230,7 +252,8 @@ const SNEAK: &[&str] = &[
 
 /// The same for whoever uses a skill, after which they get no other command for a while. Ann is a
 /// psionicist, Bob a thief, Cid a shifter and Dee a mage. Nobody is let into the game with more than 90
-/// percent of a skill, so each use fails once in ten, and either text will do. Each entry is a step.
+/// percent of a skill, so each use fails once in ten, and either text will do. That each of them also works is
+/// asked of `skills_do_what_they_do_in_the_server`, in `feats.rs`. Each entry is a step.
 const SKILLS: &[Uses] = &[
     &[
         (
@@ -1374,30 +1397,87 @@ fn names_nobody_by_half(history: &History) {
     assert_eq!(by_half, [""; 0], "{}: names a player by half", history.name);
 }
 
+/// Each of the `lines` that names one of the `players` and does not find them, and what comes of it. The
+/// server in C++ says itself in its `log` whom it finds: `interpose/asked.cc`.
+fn finds_nobody<'a>(
+    players: &[&str],
+    lines: impl Iterator<Item = &'a str>,
+    log: &'a str,
+) -> BTreeMap<&'a str, &'static str> {
+    let is_player = |word: &str| players.contains(&word);
+    let mut wrong = BTreeMap::new();
+    let mut found: BTreeMap<&str, usize> = BTreeMap::new();
+    let (mut line, mut is_found) = ("", false);
+    for said in log.lines() {
+        if let Some(typed) = said.strip_prefix(TYPES) {
+            (line, is_found) = (typed, false);
+        } else if said.strip_prefix(FINDS_NOBODY).is_some_and(is_player) {
+            wrong.insert(line, "they are not there");
+        } else if said.strip_prefix(FINDS).is_some_and(is_player) && !is_found {
+            is_found = true;
+            *found.entry(line).or_default() += 1;
+        }
+    }
+    for line in lines.filter(|line| line.split(' ').any(is_player)) {
+        match found.get_mut(line) {
+            Some(left) if *left > 0 => *left -= 1,
+            _ => {
+                wrong.entry(line).or_insert("nobody looks for them");
+            }
+        }
+    }
+    wrong
+}
+
+/// These type names in ways that find nobody, to see that both servers read them the same.
+const NAMES_MISTYPED: [&str; 2] = ["names", "names-of-gods"];
+
 /// Whoever is named by a line is found in the server in C++, but for [`NOBODY_THERE`].
 fn finds_whom_it_names(history: &History, there: &Record) {
-    let is_player = |word: &&str| {
-        let mut names = history.players.iter().map(|player| &player.name);
-        names.any(|name| name == word)
-    };
+    if NAMES_MISTYPED.contains(&history.name) {
+        return;
+    }
+    let players = history.players.iter().map(|player| player.name.as_str());
+    let players: Vec<_> = players.collect();
     let log = there.world.log();
-    let mut lost: Vec<&str> = log
-        .lines()
-        .filter_map(|line| line.strip_prefix(FINDS_NOBODY))
-        .filter(is_player)
+    let mut wrong = finds_nobody(&players, history.commands(), &log);
+    let name = history.name;
+    let of_it = NOBODY_THERE.iter().filter(|(story, _)| *story == name);
+    let not_needed: Vec<_> = of_it
+        .filter(|(_, line)| wrong.remove(line).is_none())
         .collect();
-    let mut meant: Vec<&str> = history
-        .commands()
-        .filter(|line| NOBODY_THERE.contains(&(history.name, *line)))
-        .flat_map(|line| line.split(' ').filter(is_player))
-        .collect();
-    lost.sort_unstable();
-    meant.sort_unstable();
-    assert_eq!(
-        lost, meant,
-        "{}: who is named and not found, and of whom NOBODY_THERE says so",
-        history.name
+    assert!(
+        wrong.is_empty() && not_needed.is_empty(),
+        "{name}: name a player, and do not find them: {wrong:#?}. If that is what a line is for, it is in \
+         NOBODY_THERE. In there, and find them: {not_needed:?}"
     );
+}
+
+/// Nobody is there for the first name, nobody listens to the second line, and it is typed twice. Whoever
+/// is not found after a line is over was named by none.
+#[test]
+fn a_name_that_finds_nobody_is_refused() {
+    let (types, finds, nobody) = (TYPES, FINDS, FINDS_NOBODY);
+    let log = format!(
+        "{finds}propbob\n{types}tell propdee hello\n{nobody}propdee\n{types}hit propbob\nIn your dreams\n\
+         {types}hit propbob\n{finds}propbob\n{finds}propbob\n{types}look propann\n{finds}propann\n\
+         {types}\n{nobody}propann\n\
+         {types}look dummy\n{nobody}dummy\n{types}say propbob"
+    );
+    let lines = [
+        "tell propdee hello",
+        "hit propbob",
+        "hit propbob",
+        "look propann",
+        "look dummy",
+    ];
+    let wrong = finds_nobody(&["propann", "propbob", "propdee"], lines.into_iter(), &log);
+    let expected = [
+        ("tell propdee hello", "they are not there"),
+        ("hit propbob", "nobody looks for them"),
+        ("", "they are not there"),
+    ];
+    assert_eq!(wrong, BTreeMap::from(expected));
 }
 
 /// What is known of the server in Rust after a story in which nothing differs.
@@ -1453,6 +1533,17 @@ impl Told {
 /// Tells it to both servers, and says what differs and nobody knows of.
 fn tell(history: &History) -> (Seen, Telling) {
     names_nobody_by_half(history);
+    // The log has what the last server said, and all that is asked of it would be asked of that one alone.
+    let starts = history
+        .steps
+        .iter()
+        .filter(|step| matches!(step.act, Act::Start));
+    assert_eq!(
+        starts.count(),
+        1,
+        "{}: starts more than one server",
+        history.name
+    );
     let [there, here] = std::thread::scope(|scope| {
         let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
         let here = record(history, &Side::of(Build::Port));
@@ -1491,7 +1582,7 @@ fn tell(history: &History) -> (Seen, Telling) {
         assert!(is_needed, "no longer different: {what} ({why})");
     }
     // Only there: see `interpose/asked.cc`.
-    if cfg!(target_arch = "x86_64") {
+    if SAYS_WHOM {
         names_its_bounds(&there);
         finds_whom_it_names(history, &there);
     }

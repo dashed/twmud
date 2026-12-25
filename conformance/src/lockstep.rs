@@ -453,14 +453,20 @@ impl Connection {
     }
 }
 
-/// Begins a line of the C++ server's output, before the name by which somebody looked for a person.
+/// Begins a line of the C++ server's output, before a line that somebody types. Without one it is over.
+pub const TYPES: &str = "types: ";
+/// Before a name by which a person is found while that is carried out.
+pub const FINDS: &str = "finds: ";
+/// And before one by which anybody looked for a person, whenever that was.
 pub const FINDS_NOBODY: &str = "finds nobody: ";
+/// Whether the C++ server says these on this machine.
+pub const SAYS_WHOM: bool = cfg!(target_arch = "x86_64");
 
 /// Have the C++ server say between which bounds it wants each number, and who is not found:
 /// `interpose/asked.cc`.
 fn names_bounds(command: &mut Command, build: Build) {
     static LIBRARIES: Mutex<BTreeMap<Build, PathBuf>> = Mutex::new(BTreeMap::new());
-    const WHERE: [&str; 9] = [
+    const WHERE: [&str; 12] = [
         "_Z6numberii",
         "_Z4diceii",
         "_Z12number_rangeii",
@@ -470,8 +476,11 @@ fn names_bounds(command: &mut Command, build: Build) {
         "_Z18get_char_vis_worldP9char_dataPcPi",
         "_Z12get_char_visP9char_dataPc",
         "_Z15get_char_linearP9char_dataPKcPiS3_",
+        "_Z8get_charPc",
+        "_Z13get_char_roomPci",
+        "_Z19command_interpreterP9char_dataPci",
     ];
-    if build == Build::Port || !cfg!(target_arch = "x86_64") {
+    if build == Build::Port || !SAYS_WHOM {
         return;
     }
     let mut libraries = LIBRARIES.lock().unwrap_or_else(|e| e.into_inner());

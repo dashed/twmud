@@ -262,6 +262,7 @@ saves	live	suite	port::a_request_to_end_saves_everybody	ok	any
 login	live	suite	stories::comings_and_goings_are_the_same	ok	any
 telling	live	suite	stories::commands_do_the_same	ok	any
 telling	live	suite	stories::names_are_read_the_same	ok	any
+telling	live	suite	stories::a_name_that_finds_nobody_is_refused	ok	any
 gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
 gods	live	suite	stories::gods_read_names_the_same	ok	any
 gods	live	suite	stories::a_ban_that_cannot_be_written_is_none	ok	any

@@ -1,11 +1,13 @@
 /* Loaded into the server (interpose.h) with lockstep.c, which says what random() gave. This says
  * between which bounds a number was wanted, and the same of the server's other generator. And it writes
- * a line for each name by which somebody looked for a person and found nobody. Only on Linux with an
- * x86-64 processor.
+ * what became of the names of people: each line that somebody types, by which names they are found while
+ * it is carried out, and each name by which anybody looks for a person and finds nobody. Only on Linux
+ * with an x86-64 processor.
  *
  * ASKED   where these are in the program, in this order: number, dice, number_range, number_percent,
- *         rgiState, get_char_room_vis, get_char_vis_world, get_char_vis, get_char_linear. Hex
- *         addresses from nm. Without it this library does nothing.
+ *         rgiState, get_char_room_vis, get_char_vis_world, get_char_vis, get_char_linear, get_char,
+ *         get_char_room, command_interpreter. Hex addresses from nm. Without it this library does
+ *         nothing.
  *
  * The server calls its own functions directly, so nothing can come in between. Instead each of
  * these begins with a jump to one here, which then does the same: it is compiled from the
@@ -115,7 +117,7 @@ struct watched {
     void *mine;
     unsigned char own[JUMP];
 };
-static watched in_the_room, in_the_world, in_both, in_a_line;
+static watched in_the_room, in_the_world, in_both, in_a_line, in_all, in_one_room, typed;
 
 /* So its page stays open to be changed: what jumps from there must be in place before. */
 static void watch(watched &one, size_t at, void *mine)
@@ -132,54 +134,96 @@ struct char_data;
 /* How many of them run. What one calls to find somebody says nothing: whoever is not in the room may
  * be in the world. */
 static int looking;
+/* A line is carried out. One that it carries out in turn, as an alias does, belongs to it. */
+static bool is_typed;
 
 template <typename F> static F begins(const watched &one)
 {
     memcpy((void *)one.at, one.own, JUMP);
-    looking++;
     return (F)one.at;
+}
+
+static void ends(const watched &one) { write_jump(one.at, one.mine); }
+
+template <typename F> static F looks(const watched &one)
+{
+    looking++;
+    return begins<F>(one);
+}
+
+static char_data *misses(const watched &one)
+{
+    ends(one);
+    looking--;
+    return NULL;
 }
 
 static char_data *found(const watched &one, const char *name, char_data *whom)
 {
-    write_jump(one.at, one.mine);
-    looking--;
-    if (!whom && !looking) fprintf(stderr, "finds nobody: %s\n", name);
+    misses(one);
+    if (looking) return whom;
+    if (!whom) fprintf(stderr, "finds nobody: %s\n", name);
+    else if (is_typed) fprintf(stderr, "finds: %s\n", name);
     return whom;
 }
 
 typedef char_data *look(char_data *who, char *name);
 typedef char_data *look_and_count(char_data *who, char *name, int *count);
 typedef char_data *look_along(char_data *who, const char *name, int *range, int *way);
+typedef char_data *look_at_all(char *name);
+typedef char_data *look_into(char *name, int room);
+typedef void carry_out(char_data *who, char *line, int expand);
 
 static char_data *say_in_the_room(char_data *who, char *name)
 {
-    return found(in_the_room, name, begins<look *>(in_the_room)(who, name));
+    return found(in_the_room, name, looks<look *>(in_the_room)(who, name));
 }
 
 static char_data *say_in_the_world(char_data *who, char *name, int *count)
 {
-    return found(in_the_world, name, begins<look_and_count *>(in_the_world)(who, name, count));
+    return found(in_the_world, name, looks<look_and_count *>(in_the_world)(who, name, count));
 }
 
 static char_data *say_in_both(char_data *who, char *name)
 {
-    return found(in_both, name, begins<look *>(in_both)(who, name));
+    return found(in_both, name, looks<look *>(in_both)(who, name));
 }
 
 static char_data *say_in_a_line(char_data *who, const char *name, int *range, int *way)
 {
-    return found(in_a_line, name, begins<look_along *>(in_a_line)(who, name, range, way));
+    return found(in_a_line, name, looks<look_along *>(in_a_line)(who, name, range, way));
+}
+
+static char_data *say_in_all(char *name)
+{
+    return found(in_all, name, looks<look_at_all *>(in_all)(name));
+}
+
+/* Whoever is not in that room is looked for elsewhere next: `switch`. */
+static char_data *say_in_one_room(char *name, int room)
+{
+    char_data *whom = looks<look_into *>(in_one_room)(name, room);
+    return whom ? found(in_one_room, name, whom) : misses(in_one_room);
+}
+
+static void say_typed(char_data *who, char *line, int expand)
+{
+    fprintf(stderr, "types: %s\n", line);
+    is_typed = true;
+    begins<carry_out *>(typed)(who, line, expand);
+    is_typed = false;
+    ends(typed);
+    fprintf(stderr, "types: \n");
 }
 
 __attribute__((constructor)) static void set_up(void)
 {
     const char *places = getenv("ASKED");
-    size_t slide = 0, at[9];
+    size_t slide = 0, at[12];
     if (!places) return;
     dl_iterate_phdr(where, &slide);
     const char *rest = places;
-    for (int one = 0; one < 9; one++) {
+    for (int one = 0; one < 12; one++) {
         int read = 0;
         if (sscanf(rest, "%zx%n", &at[one], &read) != 1) {
             fprintf(stderr, "asked: %s\n", places);
@@ -196,6 +240,9 @@ __attribute__((constructor)) static void set_up(void)
     watch(in_the_world, slide + at[6], (void *)say_in_the_world);
     watch(in_both, slide + at[7], (void *)say_in_both);
     watch(in_a_line, slide + at[8], (void *)say_in_a_line);
+    watch(in_all, slide + at[9], (void *)say_in_all);
+    watch(in_one_room, slide + at[10], (void *)say_in_one_room);
+    watch(typed, slide + at[11], (void *)say_typed);
     /* A shell that the server runs loads this too. */
     unsetenv("ASKED");
 }
