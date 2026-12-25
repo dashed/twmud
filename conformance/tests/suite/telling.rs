@@ -29,6 +29,7 @@ mod far;
 mod looking;
 mod oneself;
 mod reading;
+mod score;
 mod socials;
 mod whereabouts;
 

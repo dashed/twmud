@@ -612,6 +612,7 @@ impl<'a> Ours<'a> {
                 let help = Help::new(&writings().help, &writings().topics);
                 reading::topics(self, who, &help);
             }
+            Handler::Score => oneself::score(self, who, NOW),
             Handler::Gold => oneself::gold(self, who),
             Handler::Affect => oneself::affects(self, who),
             Handler::Attribute => oneself::attributes(self, who, NOW),

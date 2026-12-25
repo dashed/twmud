@@ -33,9 +33,12 @@
  *                                have learned to meditate. Whoever has less than one hit point lies
  *                                there as that makes them (update_pos)
  *   own C STR DEX INT WIS CON CHA MORE BIRTH SINCE WEIGHT HEIGHT PLAYED HERO GOLD BANK
- *       PARA ROD PETRI BREATH SPELL IMMUNE RESISTANT SUSCEPTIBLE RACE
+ *       PARA ROD PETRI BREATH SPELL IMMUNE RESISTANT SUSCEPTIBLE RACE MOST MANA MANA+ MOVEMENT
+ *       MOVEMENT+ ARMOR HIT DAMAGE DICE SIDES DRUNK FULL THIRST EXPERIENCE WIMPY OFFICE
  *                                what else somebody may ask about themselves: MORE is behind a strength
- *                                of 18, and they play SINCE this Unix time and PLAYED seconds before */
+ *                                of 18, they play SINCE this Unix time and PLAYED seconds before, MOST
+ *                                is of hit points, MANA+ is added to the most, HIT and DAMAGE are what
+ *                                they have besides, and OFFICE is what a god is */
 
 #include "fight.h"
 #include "find.h"
@@ -400,6 +403,20 @@ static void own(void)
     ch->immune = number();
     ch->susc = number();
     GET_RACE(ch) = number();
+    ch->points.max_hit = number();
+    GET_MANA(ch) = number();
+    ch->points.max_mana = number();
+    GET_MOVE(ch) = number();
+    ch->points.max_move = number();
+    ch->points.armor = number();
+    GET_HITROLL(ch) = number();
+    GET_DAMROLL(ch) = number();
+    ch->specials.damnodice = number();
+    ch->specials.damsizedice = number();
+    for (int i = 0; i < 3; i++) GET_COND(ch, i) = number();         /* DRUNK, FULL, THIRST */
+    GET_EXP(ch) = number();
+    GET_WIMPY(ch) = number();
+    ch->player.godinfo.position = number();
 }
 
 /* Whether it was one of these requests. Each is answered with "done". */

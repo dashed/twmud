@@ -1,5 +1,5 @@
-//! What somebody asks about themselves: `do_gold`, `do_affect`, `do_attribute`, `do_name` and
-//! `do_points` in `act.info.c`.
+//! What somebody asks about themselves: `do_score`, `do_gold`, `do_affect`, `do_attribute`,
+//! `do_name` and `do_points` in `act.info.c`.
 
 use crate::calendar::{Played, Span, UnixTime};
 use crate::class::{Class, Levels};
@@ -13,6 +13,10 @@ use crate::world::flags::Worded;
 use crate::world::live::CharacterId;
 use crate::world::text::Text;
 
+pub use score::score;
+
+mod score;
+
 /// Who may choose more of their name than others, by their trust.
 const CREATOR: i32 = 2;
 const GOD: i32 = 6;
@@ -24,21 +28,21 @@ const LONGEST_NAME: usize = 20;
 /// What somebody is told, in the pieces in which the server tells it: whatever may have colors ends
 /// with the color of the terminal.
 #[derive(Default)]
-struct Pieces(Vec<(bool, String)>);
+struct Pieces(Vec<(bool, Vec<u8>)>);
 
 impl Pieces {
-    fn colored(&mut self, text: impl Into<String>) {
+    fn colored(&mut self, text: impl Into<Vec<u8>>) {
         self.0.push((true, text.into()));
     }
 
-    fn plain(&mut self, text: impl Into<String>) {
+    fn plain(&mut self, text: impl Into<Vec<u8>>) {
         self.0.push((false, text.into()));
     }
 
     fn tell(&self, game: &mut impl Connections, who: CharacterId) {
         for (is_colored, text) in &self.0 {
             match is_colored {
-                true => game.tell(who, Line::Colored(text.as_bytes())),
+                true => game.tell(who, Line::Colored(text)),
                 false => game.tell(who, text),
             }
         }

@@ -50,7 +50,7 @@ struct Case {
     asks: Vec<Say>,
 }
 
-fn some_own(g: &mut Source) -> Own {
+pub(super) fn some_own(g: &mut Source) -> Own {
     let mut ability = || *g.pick(&[-3, 0, 3, 9, 12, 16, 17, 18, 18, 18, 19, 25, 30]);
     let mut numbers = Numbers {
         strength: Strength {
@@ -87,6 +87,12 @@ fn some_own(g: &mut Source) -> Own {
         susceptible: kinds(),
     };
     let gold = [0, 1, 12_345, 199_999_999, 599_999_999, 2_000_000_000];
+    let small = |g: &mut Source| *g.pick(&[0, 0, 1, -1, 25, -30, 120]);
+    numbers.most_hit_points = *g.pick(&[0, 10, 250, 4_000, -20, 2_000_000_000]);
+    (numbers.more_mana, numbers.more_movement) = (small(g), *g.pick(&[0, 50, -200, 32_767]));
+    numbers.armor = *g.pick(&[100, 95, 0, -7, -100, -995, -2_000, 32_767]);
+    (numbers.hit_bonus, numbers.damage_bonus) = (small(g), small(g));
+    (numbers.dice, numbers.sides) = (g.int(-1..=12), g.int(0..=20));
     Own {
         numbers,
         race: g.int(0..=60),
@@ -95,6 +101,16 @@ fn some_own(g: &mut Source) -> Own {
         hero: *g.pick(&[0, 0, 5, -7]),
         played: g.int(0..=100_000_000),
         since: NOW.0 - *g.pick(&[0, 3_599, 90_000, 86_400 * 45, 86_400 * 1_000]),
+        mana: g.int(-5..=2_000),
+        movement: g.int(-5..=2_000),
+        feels: std::array::from_fn(|_| *g.pick(&[-1, 0, 1, 2, 10, 11, 24])),
+        experience: *g.pick(&[0, 1, 2_000, 9_999_999, 1_000_000_000, 5_000_000_000]),
+        wimpy: *g.pick(&[0, 0, 1, 30, 32_767]),
+        office: match g.int(0..4) {
+            0 => 0,
+            1 => g.int(0..=i32::MAX),
+            _ => 1 << g.int(0..14),
+        },
     }
 }
 

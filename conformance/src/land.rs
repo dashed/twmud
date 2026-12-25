@@ -266,6 +266,7 @@ impl Character {
         if let Some(own) = &self.own {
             (player.account.played, player.account.logon) = (own.played, own.since);
             player.learned.hero = own.hero;
+            (player.settings.wimpy, player.rank.god.position) = (own.wimpy, own.office);
         }
         player
     }
@@ -274,7 +275,7 @@ impl Character {
 /// What somebody may ask about themselves.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Own {
-    /// Only their abilities, birth, weight, height and saving throws count.
+    /// Their sex is that of the [`Character`], and no guild counts.
     pub numbers: Numbers,
     pub race: i16,
     pub immunity: Immunity,
@@ -285,7 +286,18 @@ pub struct Own {
     pub played: i32,
     /// Since when they play, in seconds since 1970.
     pub since: i64,
+    pub mana: i16,
+    pub movement: i16,
+    /// How drunk, full and quenched they are.
+    pub feels: [i8; 3],
+    pub experience: i64,
+    /// The hit points at which they flee.
+    pub wimpy: i16,
+    /// What a god is, a bit for each.
+    pub office: i32,
 }
+
+const FEELS: [Condition; 3] = [Condition::Drunk, Condition::Full, Condition::Quenched];
 
 impl Own {
     /// What a monster has from its kind.
@@ -299,9 +311,12 @@ impl Own {
             race: is.traits().race,
             immunity: flags.immunity,
             gold: [money.in_hand(), money.in_bank()].map(u32::cast_signed),
-            hero: 0,
-            played: 0,
             since: numbers.born,
+            mana: is.energy().mana(),
+            movement: is.energy().movement(),
+            feels: FEELS.map(|which| is.conditions().of(which)),
+            experience: is.life().experience(),
+            ..Own::default()
         })
     }
 
@@ -327,7 +342,12 @@ impl Own {
             .chain(self.gold.map(i64::from))
             .chain(is.saving_throws.map(i64::from))
             .chain(kinds.map(|kinds| i64::from(kinds.0)))
-            .chain([self.race.into()]);
+            .chain([self.race.into(), is.most_hit_points.into()])
+            .chain([self.mana, is.more_mana, self.movement, is.more_movement].map(i64::from))
+            .chain([is.armor, is.hit_bonus, is.damage_bonus].map(i64::from))
+            .chain([is.dice, is.sides].map(i64::from))
+            .chain(self.feels.map(i64::from))
+            .chain([self.experience, self.wimpy.into(), self.office.into()]);
         let numbers: Vec<_> = numbers.map(|number| number.to_string()).collect();
         format!("own {who} {}", numbers.join(" "))
     }
@@ -344,6 +364,9 @@ impl Own {
         to.causes = Causes::new(numbers, own_flags, Effects::default());
         to.money = Money::new(self.gold[0], self.gold[1]);
         to.traits.race = self.race;
+        to.energy = Energy::new(self.mana, self.movement);
+        let [drunk, full, quenched] = self.feels;
+        to.conditions = Conditions::new(drunk, full, quenched);
     }
 }
 
@@ -416,8 +439,7 @@ impl Vitals {
     /// game: from effects, and from what it did.
     fn give_monster(&self, world: &mut World, who: CharacterId) {
         let is = world.character(who).expect("it has just come");
-        let feels = [Condition::Drunk, Condition::Full, Condition::Quenched];
-        let feels = feels.map(|which| is.conditions().of(which));
+        let feels = FEELS.map(|which| is.conditions().of(which));
         // No monster is ever hungry, thirsty or drunk, but for a shape.
         assert_eq!(feels, [self.drunk, self.full, self.quenched]);
         let has = *is.causes().own();
@@ -740,7 +762,8 @@ impl<'a> Ours<'a> {
             if let Some(own) = &is.own {
                 own.give(&mut player);
                 let (alive, position) = (is.hit_points().max(1), is.position as i8);
-                player.life = Life::new(alive, Coded::from_number(position), 0, is.levels());
+                let position = Coded::from_number(position);
+                player.life = Life::new(alive, position, own.experience, is.levels());
             }
             if is.guild != 0 {
                 let own = Numbers {

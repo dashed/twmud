@@ -9,7 +9,7 @@ use rules::position::Position;
 use crate::calendar::{Span, UnixTime};
 use crate::following;
 use crate::random::Random;
-use crate::sight;
+use crate::sight::{self, View};
 use crate::skills::Skill;
 use crate::telling::{Stage, Telling};
 use crate::world::code::{Coded, ItemKind, Sector};
@@ -45,7 +45,7 @@ fn one(game: &mut impl Scene, who: CharacterId, random: &mut impl Random) {
     if leader.is_some_and(|leader| zone_of(game.world(), who) != zone_of(game.world(), leader)) {
         following::stop(game, who);
     }
-    let Some(body) = body(game, who) else {
+    let Some(body) = body(game, who, game.now()) else {
         return;
     };
     // Whoever lies there worse than stunned does not recover by themselves.
@@ -86,14 +86,16 @@ fn one(game: &mut impl Scene, who: CharacterId, random: &mut impl Random) {
 /// The most that they can have: `hit_limit` in limits.c, which is also `GET_MAX_HIT`. 0 for whoever is
 /// gone or nowhere.
 pub fn most_hit_points(game: &impl Scene, who: CharacterId) -> i32 {
-    body(game, who).map_or(0, |body| body.most_hit_points())
+    body(game, who, game.now()).map_or(0, |body| body.most_hit_points())
 }
 
 fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
     Some(world.room(world.room_of(who)?)?.zone)
 }
 
-fn body(game: &impl Scene, who: CharacterId) -> Option<Body> {
+/// What counts for how they recover, and for the most that they can have. None for whoever is gone or
+/// nowhere.
+pub fn body(game: &impl View, who: CharacterId, now: UnixTime) -> Option<Body> {
     let world = game.world();
     let is = world.character(who)?;
     let (affected, numbers) = (world.flags_of(who)?.affected, world.numbers_of(who)?);
@@ -107,7 +109,7 @@ fn body(game: &impl Scene, who: CharacterId) -> Option<Body> {
         classes: world.classes_of(who)?,
         level: is.life().level(),
         race: is.traits().race,
-        age: Span::between(UnixTime(numbers.born), game.now()).years,
+        age: Span::between(UnixTime(numbers.born), now).years,
         constitution: world.abilities_of(who)?.constitution(),
         meditation: world.skill_of(who, Skill::Meditate).unwrap_or_default(),
         is_hungry: has(Condition::Full) == 0,
