@@ -16,10 +16,11 @@ use game::skills::{
     Ability, Contender, Contest, Known, Learner, Learning, Modifiers, NOBODY, Skill, Stun,
 };
 use game::spells::saving::{Saver, Saving, best_throw};
-use game::world::code::{ItemKind, Sex};
+use game::world::code::ItemKind;
 use game::world::flags::Immunities;
 use game::world::template::{self, Immunity};
 use rules::abilities::Limit;
+use rules::effects::numbers::Numbers;
 
 use crate::{cover, reaches};
 
@@ -144,7 +145,7 @@ struct Somebody {
     is_god: bool,
     abilities: [i64; 6],
     alignment: i32,
-    sex: Sex,
+    numbers: Numbers,
     race: i16,
 }
 
@@ -165,7 +166,8 @@ fn somebody() -> impl Gen<Value = Somebody> {
     );
     let nature = (
         gens::int(-1000..=1000i32),
-        gens::pick_from(vec![Sex::Neutral, Sex::Male, Sex::Female]),
+        // A save can hold any.
+        gens::pick_from(vec![0, 1, 2, 3, -1i8]),
         gens::int(0..=5i16),
     );
     let god = gens::int(0..=9u8).map(|n| n == 0);
@@ -188,7 +190,10 @@ fn somebody() -> impl Gen<Value = Somebody> {
                     is_god,
                     abilities: abilities.try_into().unwrap(),
                     alignment,
-                    sex,
+                    numbers: Numbers {
+                        sex,
+                        ..Numbers::default()
+                    },
                     race,
                 }
             },
@@ -206,7 +211,7 @@ impl Somebody {
             words(&self.classes.levels.0.map(i64::from)),
             words(&self.abilities),
             self.alignment,
-            self.sex as i32,
+            self.numbers.sex,
             self.race,
         ));
         let limit = match self.is_god {
@@ -226,7 +231,7 @@ impl Somebody {
         Learner {
             classes: self.classes,
             abilities,
-            sex: self.sex as i8,
+            is_woman: self.numbers.is_woman(),
             alignment: self.alignment,
             race: self.race,
         }

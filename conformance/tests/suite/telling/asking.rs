@@ -25,7 +25,8 @@ fn every_title_is_the_servers() {
     assert!(ours == theirs);
 }
 
-/// Whoever reads all at once, a man and a woman of each level, and each class in its list.
+/// Whoever reads all at once, a man and a woman of each level, somebody of a sex without a name, and
+/// each class in its list.
 #[test]
 fn every_line_of_the_lists_is_the_servers() {
     let mut server = Server::new(program());
@@ -41,11 +42,14 @@ fn every_line_of_the_lists_is_the_servers() {
         person(1, 1, 0),
         person(2, 1, 0),
         person(1, 1, 1),
+        // A save can hold any.
+        person(3, 1, 0),
+        person(-1, 1, 0),
     ];
     let scene_of_them = scene(people.into());
     server.lay_out(&scene_of_them);
     let mut ours = Ours::new(&scene_of_them);
-    for who in 0..4 {
+    for who in 0..6 {
         for class in ["c", "W", "mage", "t", "k", "d", "s", "r", "h", "o", "bard"] {
             shown(&mut server, &mut ours, &asks(who, "levels", class));
         }

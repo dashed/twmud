@@ -9,7 +9,6 @@ use rules::experience::{Learned, for_next};
 use crate::class::Class;
 use crate::pulse::ROUND;
 use crate::telling::{Line, Stage, Telling};
-use crate::world::code::{Coded, Sex};
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, World};
 
@@ -104,7 +103,7 @@ fn titles(world: &World, who: CharacterId, learned: &Learned) -> Vec<&'static st
     let (Some(one), Some(numbers)) = (world.character(who), world.numbers_of(who)) else {
         return Vec::new();
     };
-    let is_woman = Coded::from(Sex::Female).number() == numbers.sex;
+    let is_woman = numbers.is_woman();
     let levels = one.life().levels();
     let all = Class::ALL.into_iter();
     let could = all.map(|class| (class, levels.of(class)));

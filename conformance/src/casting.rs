@@ -165,7 +165,7 @@ impl Hero {
         Learner {
             classes: self.classes,
             abilities: cut(self.abilities, self.limit()),
-            sex: SEX as i8,
+            is_woman: SEX == Sex::Female,
             alignment: self.alignment,
             race: self.race,
         }

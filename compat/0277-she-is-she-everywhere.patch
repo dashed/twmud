@@ -1,0 +1,98 @@
+One answer for everybody whom others call "she"
+
+Whoever is neither male nor without a sex is "she" to everybody, and has the
+title of a woman in their score and after a death. A save from before "@set sex"
+had bounds can hold such a number, as 3. But the list of `levels`, and what one
+reads who has enough experience for the next level, had the title of a man for
+them. Charm and friends, which are easier for a woman, were harder for them. A
+god who looked at somebody above them read "He would disapprove of you looking
+at his information.", also of somebody who is "it". All ask the same macros now.
+
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -111,9 +111,11 @@
+ /*PAC*/
+ #define GET_GUILD_LEVEL(ch) ((ch)->guild_level)
+ 
+-#define GET_CLASS_TITLE(ch, class, lev)   ((ch)->player.sex ?  \
+-   (((ch)->player.sex == 1) ? titles[(class)][(lev)].title_m : \
+-    titles[(class)][(lev)].title_f) : titles[(class)][(lev)].title_m)
++/* Whoever is "she" to everybody, as below, is so for every rule. */
++#define IS_SHE(ch) ((ch)->player.sex && (ch)->player.sex != 1)
++
++#define GET_CLASS_TITLE(ch, class, lev) (IS_SHE(ch) ? \
++    titles[(class)][(lev)].title_f : titles[(class)][(lev)].title_m)
+ 
+ #define GET_REQ(i) (i<2  ? "Awful" :(i<4  ? "Bad"     :(i<7  ? "Poor"      :\
+ (i<10 ? "Average" :(i<14 ? "Fair"    :(i<20 ? "Good"    :(i<24 ? "Very good" :\
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -3947,8 +3947,7 @@
+ 	       	saving_throws[clss][SAVING_PARA][(int)i-1],
+ 		saving_throws[clss][SAVING_ROD][(int)i-1], saving_throws[clss][SAVING_PETRI][(int)i-1],
+ 		saving_throws[clss][SAVING_BREATH][(int)i-1], saving_throws[clss][SAVING_SPELL][(int)i-1],
+-		(GET_SEX(ch)==SEX_FEMALE?titles[clss][i].title_f:
+-		 titles[clss][i].title_m));
++		GET_CLASS_TITLE(ch, clss, i));
+ 
+ 	strcat(bigbuf,buf);
+     }
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -456,9 +456,8 @@
+   }
+   else if(IS_PC(ch) && TRUST(ch) > TRUST(wiz))
+   {
+-    sprintf(buf, "$CR%s would disapprove of you looking at his information.\n\r",
+-	    ch->player.sex == SEX_FEMALE ?
+-	    "She" : "He");
++    sprintf(buf, "$CR%s would disapprove of you looking at %s information.\n\r",
++	    UHSSH(ch), HSHR(ch));
+     send_to_char_formatted(buf,wiz);
+     sprintf(buf, "$CR%s just tried to do a player %s on you.\n\r",GET_REAL_NAME(wiz), command);
+     send_to_char_formatted(buf,ch);
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2381,14 +2381,10 @@
+ 	    {
+ 	      if (!count)
+ 		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
+-			ch->player.sex == SEX_FEMALE ?
+-			titles[i][higher].title_f :
+-			titles[i][higher].title_m);
++			GET_CLASS_TITLE(ch, i, higher));
+ 	      else
+ 		sprintf(buf, "$Cg  Or a(an)$CG %s$CN\n\r",
+-			ch->player.sex == SEX_FEMALE ?
+-			titles[i][higher].title_f :
+-			titles[i][higher].title_m);
++			GET_CLASS_TITLE(ch, i, higher));
+ 	      send_to_char_formatted(buf, ch);
+ 	      count++;
+ 
+@@ -2564,14 +2560,10 @@
+ 	    {
+ 	      if (!count)
+ 		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
+-			ch->player.sex == SEX_FEMALE ?
+-			titles[i][higher].title_f :
+-			titles[i][higher].title_m);
++			GET_CLASS_TITLE(ch, i, higher));
+ 	      else
+ 		sprintf(buf, "$Cg  Or a(an)$CG %s$CN\n\r",
+-			ch->player.sex == SEX_FEMALE ?
+-			titles[i][higher].title_f :
+-			titles[i][higher].title_m);
++			GET_CLASS_TITLE(ch, i, higher));
+ 	      send_to_char_formatted(buf, ch);
+ 	      count++;
+ 
+@@ -3075,7 +3067,7 @@
+     if (IS_SET(SKILL_MODIFIERS(skill), SPLMOD_EVIL))
+ 	ch->specials.alignment < -350 ? mods++ : mods--;
+     if (IS_SET(SKILL_MODIFIERS(skill), SPLMOD_FEMALE))
+-	ch->player.sex == SEX_FEMALE ? mods++ : mods--;
++	IS_SHE(ch) ? mods++ : mods--;
+     if (IS_SET(SKILL_MODIFIERS(skill), SPLMOD_MALE))
+ 	ch->player.sex == SEX_MALE ? mods++ : mods--;
+ 

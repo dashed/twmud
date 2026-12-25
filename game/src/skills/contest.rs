@@ -184,7 +184,7 @@ impl World {
             Some(Learner {
                 classes: self.classes_of(who)?,
                 abilities: self.abilities_of(who)?,
-                sex: self.numbers_of(who)?.sex,
+                is_woman: self.numbers_of(who)?.is_woman(),
                 alignment: character.traits().alignment,
                 race: character.traits().race,
             })

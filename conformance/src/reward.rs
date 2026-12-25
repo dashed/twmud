@@ -6,7 +6,6 @@ use game::random::{Chances, Random};
 use game::save::LongText;
 use game::sight::{Rank, View};
 use game::telling::{Attention, Connections, Noticed, Stage, colored};
-use game::world::code::{Coded, Sex};
 use game::world::flags::{AffectFlags, MonsterFlags};
 use game::world::live::{CharacterId, Charm, Item, Player, RoomId, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -462,14 +461,12 @@ pub struct Lives {
 }
 
 /// Somebody who plays has so much experience, and then each of these happens to one like them.
-pub fn lives_in_rust(levels: Levels, sex: Sex, before: i64, by: i32) -> (Learned, Lives) {
-    let one = monster(1, MonsterFlags::default(), 0, 1, 1);
-    let one = one.replace(
-        "\n8 8 0\n",
-        &format!("\n8 8 {}\n", Coded::from(sex).number()),
-    );
-    let mut world = World::new(small(&one));
-    let [learns, heals] = [(); 2].map(|()| player(&mut world, before, levels));
+pub fn lives_in_rust(levels: Levels, sex: i8, before: i64, by: i32) -> (Learned, Lives) {
+    let mut world = World::new(small(&monster(1, MonsterFlags::default(), 0, 1, 1)));
+    let [learns, heals] = [(); 2].map(|()| {
+        let body = with_body(&mut world, MonsterNumber(1), before, levels);
+        world.enter_player(login("Somebody"), of_sex(body, sex), Player::default())
+    });
     let learned = world.learn(learns, by).expect("they play");
     let mut lesson = Lesson::new(world);
     learning::by_a_kill(&mut lesson, learns, Some(&learned));
@@ -490,8 +487,7 @@ pub fn lives_in_rust(levels: Levels, sex: Sex, before: i64, by: i32) -> (Learned
 }
 
 /// The same in the server.
-pub fn lives_in_cpp(server: &mut Server, levels: Levels, sex: Sex, before: i64, by: i32) -> Lives {
-    let sex = Coded::from(sex).number();
+pub fn lives_in_cpp(server: &mut Server, levels: Levels, sex: i8, before: i64, by: i32) -> Lives {
     let mut somebody = |experience: i64, happens: String| {
         for request in ["new", "room 0 0", "character 0"] {
             server.set(request);

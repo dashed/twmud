@@ -10,7 +10,7 @@ use crate::sight::{View, is_player};
 use crate::skills::{NOBODY, Skill, Targets};
 use crate::spells::saving::{Saving, throw};
 use crate::telling::{Connections, Line, Pages, Telling};
-use crate::world::code::{Code, Sector, Sex};
+use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, Kind};
 use rules::experience;
@@ -92,8 +92,8 @@ pub fn levels(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
     if is.kind() != Kind::Player {
         return game.tell(who, HOUND);
     }
-    let sex = game.world().numbers_of(who).map(|numbers| numbers.sex);
-    let is_woman = sex == Some(Sex::Female.number());
+    let numbers = game.world().numbers_of(who);
+    let is_woman = numbers.is_some_and(|numbers| numbers.is_woman());
     let argument = without_space(argument);
     let Some(letter) = argument.first() else {
         return game.tell(who, "You must supply a class!\n\r");

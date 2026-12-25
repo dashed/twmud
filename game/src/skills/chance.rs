@@ -5,7 +5,6 @@ use rules::abilities::CutAbilities;
 use super::table::{Modifiers, Skill};
 use crate::class::{Class, Classes};
 use crate::random::Random;
-use crate::world::code::Sex;
 
 /// How well somebody knows a skill, in percent. 0 is not at all.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -25,8 +24,8 @@ pub struct Learner {
     pub classes: Classes,
     /// [`World::abilities_of`](crate::world::live::World::abilities_of)
     pub abilities: CutAbilities,
-    /// With all that changes it.
-    pub sex: i8,
+    /// With all that changes it: `Numbers::is_woman`.
+    pub is_woman: bool,
     pub alignment: i32,
     pub race: i16,
 }
@@ -91,7 +90,7 @@ impl Skill {
         let nature: i32 = [
             (Modifiers::GOOD, who.alignment > 350),
             (Modifiers::EVIL, who.alignment < -350),
-            (Modifiers::FEMALE, who.sex == Sex::Female as i8),
+            (Modifiers::FEMALE, who.is_woman),
         ]
         .iter()
         .filter(|(modifier, _)| has(*modifier))

@@ -23,7 +23,6 @@ use game::skills::{Known, Learner, Skill, User, UserScene};
 use game::spells::casting::{Art, Caster, Page, Scene, cast};
 use game::spells::target::{Aim, Around, Target, Where};
 use game::telling::{Attention, Connections, Noticed};
-use game::world::code::Sex;
 use game::world::live::{CharacterId, RoomId, World};
 use game::world::number::RoomNumber;
 use rules::abilities::Limit;
@@ -292,7 +291,7 @@ impl Scene for Room {
             learner: Learner {
                 classes,
                 abilities: cut([15; 6], Limit::GodOrMonster),
-                sex: Sex::Male as i8,
+                is_woman: false,
                 alignment: 0,
                 race: 1,
             },

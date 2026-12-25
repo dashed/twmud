@@ -15,7 +15,6 @@ use conformance::reward::{
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::telling::colored;
-use game::world::code::Sex;
 use rules::experience;
 use rules::morals::Side;
 
@@ -73,11 +72,17 @@ const BEGINNER: &str = "a beginner";
 const NEXT_LEVEL: &str = "enough for the next level";
 const NEXT_LEVELS: &str = "enough for the next level of two classes";
 const WOMAN: &str = "a woman reads the name of her next level";
+const OTHER: &str = "somebody of a sex without a name has a title";
 const HEALER: &str = "healing brings more than a kill";
+
+/// Neither, a man, a woman, or a number without a name: a save can hold any.
+fn any_sex(g: &mut Source) -> i8 {
+    *g.pick(&[0, 1, 2, 3, -1])
+}
 
 /// Levels of some classes, what somebody has, and what they gain: anything, or what brings them to
 /// about as much as they may have or as the next level needs, or more than anybody gets at once.
-fn a_gain(g: &mut Source) -> (Levels, Sex, i64, i32) {
+fn a_gain(g: &mut Source) -> (Levels, i8, i64, i32) {
     let mut levels = Levels::default();
     let highest = [6, 60, 125][g.int(0..=2_usize)];
     for _ in 0..g.int(1..=4) {
@@ -99,8 +104,7 @@ fn a_gain(g: &mut Source) -> (Levels, Sex, i64, i32) {
         1 | 2 => (next - gained + g.int(-1..=2_i64)).clamp(0, limit),
         _ => g.int(0..limit),
     };
-    let sex = *g.pick(&[Sex::Neutral, Sex::Male, Sex::Female]);
-    (levels, sex, before, by)
+    (levels, any_sex(g), before, by)
 }
 
 #[test]
@@ -117,6 +121,7 @@ fn everybody_learns_and_forgets_as_in_the_server() {
         NEXT_LEVEL,
         NEXT_LEVELS,
         WOMAN,
+        OTHER,
         HEALER,
     ];
     reaches(&outcomes, 1_000, a_gain, |(levels, sex, before, by)| {
@@ -127,7 +132,8 @@ fn everybody_learns_and_forgets_as_in_the_server() {
         let is_next = ours.learned.read.contains("enough exp to be");
         cover(is_next, NEXT_LEVEL);
         cover(ours.learned.read.contains("  Or"), NEXT_LEVELS);
-        cover(is_next && sex == Sex::Female, WOMAN);
+        cover(is_next && sex == 2, WOMAN);
+        cover(is_next && !(0..=2).contains(&sex), OTHER);
         cover(ours.healed.experience > ours.learned.experience, HEALER);
         let of = levels.learner();
         let limit = experience::limit(of);
@@ -148,7 +154,6 @@ const ALL_LOST: &str = "a death costs everything";
 const ONE_LESS: &str = "a death costs what is above the next level";
 const NOTHING_LOST: &str = "a death costs nothing";
 const LADY: &str = "a woman has a title of her own";
-const OTHER: &str = "somebody of a sex without a name has the title of a woman";
 const NO_RACE: &str = "of a race that there is not";
 
 /// People of any classes, some above the highest level of a mortal and some without a level.
@@ -163,8 +168,7 @@ fn a_mortal(g: &mut Source) -> Mortal {
         levels,
         experience: g.int(0..=limit),
         race: g.int(-1..=130),
-        // A god can set any.
-        sex: *g.pick(&[0, 1, 2, 3, -1]),
+        sex: any_sex(g),
     }
 }
 
