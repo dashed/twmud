@@ -1,0 +1,28 @@
+% The state of the game names none of the parts that change it, nor does what only looks at it.
+%
+% A part can be replaced or taken out as long as nothing below names it, and what is proved and compared of
+% `World` holds whichever parts there are. What a part wants of the world, it does in its own module; what it
+% has to do for the world comes back as a value, as `Entered` and `Left` do.
+%
+% What the state is made of: who and what there is, and when.
+state("world"). state("effects"). state("class"). state("random"). state("pulse"). state("moment").
+state("save"). state("session"). state("commands"). state("calendar").
+% What looks at it and tells people of it, but changes nothing.
+looks("sight"). looks("find"). looks("telling").
+% Numbers, names and words that the state is reckoned with, though they stand in the module of a part.
+known(To) :- table(M), within(To, M).
+table("game::skills::chance"). table("game::recovery::amounts"). table("game::channels::blocked").
+known("game::skills::shifter::IN_ARMS"). known("game::skills::shifter::ARMS_ARE_GONE").
+% What a part gives the world to keep until its time comes: the list of all that waits is one, and in the world.
+known("game::zones::Waiting"). known("game::sounds::Sounding"). known("game::decay::Decaying").
+% Parts that stand beside what they tell of.
+teller(From) :- tells(M), within(From, M).
+tells("game::effects::texts"). tells("game::calendar::hour").
+low(A) :- state(A).
+low(A) :- looks(A).
+of(S, Name) :- symbol(M, module, Name), parent(M, "game"), within(S, M).
+up(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "method", of(From, A), low(A),
+  of(To, B), !low(B), !known(To).
+up(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "method", of(From, A), state(A),
+  of(To, B), looks(B).
+up(From, File, Line), runs(From, _), !teller(From)

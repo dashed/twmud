@@ -1,0 +1,24 @@
+% The game is the same again with the same seed, clock and input.
+%
+% Both servers can only play one story, and a history that found a fault can only be played again, if nothing
+% else decides what comes (B5). So chance has one stream, which the start of the server makes and everybody is
+% handed; no order comes from a `HashMap` or `HashSet`, which are in another one in each process (take a
+% `BTreeMap` or a `BTreeSet`); and nothing is kept beside the `World`, where another game would find it.
+%
+% One kind of chance, and one place that makes it.
+odd(From, File, Line) :- ref(From, "game::random::generators::Generators::at", _, File, Line),
+  runs(From, _), !starts(From).
+starts(From) :- within(From, "server::server").
+starts(From) :- within(From, "bin:server").
+odd(I, File, Line) :- rust:trait_impl(I, Type, "game::random::Random"), defined_at(I, File, Line), runs(I, _),
+  Type != "game::random::generators::Generators".
+% An order that nobody knows.
+odd(From, File, Line) :- ref(From, To, _, File, Line), unordered(U), startsWith(To, U), runs(From, C), quiet(C).
+unordered("std::collections::HashMap"). unordered("std::collections::HashSet").
+unordered("std::collections::hash_map"). unordered("std::collections::hash_set").
+unordered("std::hash::RandomState"). unordered("std::hash::random").
+% What is kept beside the world.
+odd(From, File, Line) :- ref(From, To, _, File, Line), kept(K), startsWith(To, K), runs(From, C), quiet(C).
+kept("std::sync::Mutex"). kept("std::sync::RwLock"). kept("std::sync::OnceLock"). kept("std::sync::LazyLock").
+kept("std::sync::atomic"). kept("std::cell::OnceCell"). kept("std::cell::LazyCell"). kept("std::thread_local").
+odd(From, File, Line)

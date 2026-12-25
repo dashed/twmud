@@ -85,6 +85,10 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `proof-reaches-its-cases` | Each proof with Kani has a `kani::cover!`, itself or in what it calls. `conformance/prove.sh` then makes sure that each case was reached, so that no proof is about nothing |
 | `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15). Three places in the fights still go around it |
 | `what-goes-together` | Who takes a body out of the world parts it from those who follow it and stops those who fight it (B11), and a player leaves the game only where their save is written (A2). Two places still forget the fights |
+| `world-below-its-parts` | What `World` is made of, and what only looks at it (`sight`, `find`, `telling`), names no part of the game above it. So a part can be replaced or taken out, and what is shown of the state holds whichever parts there are |
+| `same-every-time` | Chance has one stream, which the start of the server makes (B5); no order comes from a `HashMap` or `HashSet`; `game`, `rules` and `savefile` keep nothing beside the `World`. Without this no story could be played twice, or by both servers |
+| `commands-through-interpret` | Whatever somebody types, orders or writes in a script comes to its command through `interpret`, which asks who may use it (B6) and has the programs hear it |
+| `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 
 This is no proof: it sees names as they are written. An index out of range, a number that overflows and a
 loop that does not end stop a server as well, and these rules do not see them.
@@ -394,8 +398,8 @@ player who goes on changing, and may promise this and no more:
 
 - **Ways around it:** in C++, whoever hands typed text to `act()` as its first text without
   `escape()`, and names that have codes in the middle of such a text. In Rust, whoever leaks the
-  memory of a text (`String::leak`), so that it passes for one of our source. Colors that somebody
-  types are read as colors in both, on purpose.
+  memory of a text (`String::leak`), so that it passes for one of our source: `typed-is-not-ours` lets
+  nobody do so in what runs. Colors that somebody types are read as colors in both, on purpose.
 - **Shown:** in C++, `order`, `force`, `suggest` and the title on a board were read for codes and
   could end the server; patch 0126 mends them, and each has a test. A `Phrase` of `game::telling`
   keeps what is typed apart from what our source says, and other text does not compile as codes.

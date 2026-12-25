@@ -1,0 +1,9 @@
+% Nothing that runs leaks memory.
+%
+% `game::telling` tells a text of our own source, in which `$n` is a name, from what somebody typed, in which it
+% is two signs, by its type: `&'static str` (A9). A typed text that is leaked has that type too, and then its
+% codes are read. Leaked memory is also never given back, so what a client sends could fill it (A10).
+leaks(From, File, Line) :- rust:method_call(From, "leak", File, Line).
+leaks(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "method", endsWith(To, "::leak").
+leaks(From, File, Line) :- ref(From, "std::mem::forget", _, File, Line).
+leaks(From, File, Line), runs(From, _)

@@ -1,0 +1,17 @@
+% Only `interpret` has a command carried out.
+%
+% `may_use` is proved to let nobody use what they may not (B6), and that says something only of commands that
+% are asked for there. `interpret` asks it, has programs and special procedures hear the line first, writes down
+% what the gods watch, and wakes whoever was away. A part that has somebody do something hands the line to
+% `interpret` too, as orders and scripts do. Only what the game itself has somebody do is called by its name.
+commands("server::handlers::doing").
+around(From, File, Line) :- commands(D), ref(From, D, _, File, Line),
+  From != "<server::acting::Acting as game::commands::dispatch::Scene>::run", !within(From, "server::missing").
+% What a command does with the words behind it.
+does(To) :- commands(D), ref(D, To, call, _, _), rust:param(To, _, _, "&[u8]").
+around(From, File, Line) :- does(To), ref(From, To, call, File, Line), !commands(From), !same_part(From, To),
+  !by_itself(To).
+same_part(From, To) :- does(To), ref(From, To, call, _, _), module_of(From, M), module_of(To, M).
+% Somebody who comes somewhere sees it, and a keeper answers.
+by_itself("game::looking::look"). by_itself("game::speech::say"). by_itself("game::socials::act_out").
+around(From, File, Line), runs(From, _)
