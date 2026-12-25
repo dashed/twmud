@@ -6,6 +6,7 @@ use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::socials;
 use game::speech::{self, Aside, Tone};
+use game::spells::use_magic;
 use game::telling::{Act, Telling, To};
 use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
@@ -51,6 +52,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
         },
+        Handler::Cast => lets_out_magic,
         Handler::Channels => |play, given| channels::channels(play, given.who),
         Handler::Close => {
             |play, given| doors::command(play, given.who, given.argument, Work::Close)
@@ -138,6 +140,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Qcontrol => {
             |play, given| channels::control_quests(play, given.who, given.argument)
         }
+        Handler::Quaff => lets_out_magic,
         Handler::Qui => |play, given| {
             let text = "You have to write quit - no less, to quit!\n\r";
             play.tell(given.who, text);
@@ -151,6 +154,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.today);
         },
+        Handler::Recite => lets_out_magic,
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
@@ -165,6 +169,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::score(play, given.who, now);
         },
+        Handler::Sing => lets_out_magic,
         Handler::Spells => {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
@@ -183,6 +188,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Unlock => {
             |play, given| doors::command(play, given.who, given.argument, Work::Unlock)
         }
+        Handler::Use => lets_out_magic,
         Handler::Weather => |play, given| {
             let weather = play.game.calendar.weather;
             asking::weather(play, given.who, weather);
@@ -228,7 +234,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Bug
         | Handler::Calculate
         | Handler::Canibalize
-        | Handler::Cast
         | Handler::Chameleon
         | Handler::ChargeElements
         | Handler::Cls
@@ -363,12 +368,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Push
         | Handler::Put
         | Handler::Qfunction
-        | Handler::Quaff
         | Handler::Questup
         | Handler::QuickDraw
         | Handler::Ration
         | Handler::Read
-        | Handler::Recite
         | Handler::Reimburse
         | Handler::Remort
         | Handler::Remove
@@ -397,7 +400,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Show
         | Handler::Shutdow
         | Handler::Shutdown
-        | Handler::Sing
         | Handler::Sip
         | Handler::Sit
         | Handler::Sleep
@@ -433,7 +435,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Typo
         | Handler::Unalias
         | Handler::Unban
-        | Handler::Use
         | Handler::Users
         | Handler::Viewfile
         | Handler::Vote
@@ -455,6 +456,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Zreset => return None,
     };
     Some(does)
+}
+
+fn lets_out_magic(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
+    let is_known = use_magic(play, &given.call);
+    debug_assert!(is_known, "a command that lets out no magic");
 }
 
 /// Somebody goes away from their keyboard, or is back: `do_afk`.
