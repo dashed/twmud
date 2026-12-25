@@ -49,6 +49,11 @@ When it says
   compared (`feats::as_many_are_safe_as_in_the_server`). For `exp`, `pow` and the like the
   proof can take any function, as long as it is the same one on both sides:
   `extern "C" double exp(double x) { return __CPROVER_uninterpreted_exp(x); }`.
+  An expression of one `int` that goes by way of a `double` and ends as an `int` needs no Kani. With
+  `// EVERY int dam: ((int)(dam*.05)) = dam / 20` in NAME.c the compiler of the server tries it for each
+  `int` that there is, in some seconds, and Kani gets the form in whole numbers. The left side is as it
+  stands in the cut, behind the preprocessor. If it is not there, or differs for one number, `equal.sh`
+  says so and ends.
 - **Loops** need a bound. Those over the 16 classes or the 19 slots are no trouble. A loop that turns as
   often as an input says is: with unknown numbers, 12 rounds in `strength` take 7 s, and 40 did not
   end in minutes. Prove a few rounds, put their number into the name of the proof, and say what

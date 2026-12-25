@@ -13,6 +13,11 @@
 # that sed puts into the C++ text, and that a proof has to notice: one that passes without it.
 #
 # PROVE_PART="2 3" does the second of three parts, so that several machines can share the work.
+#
+# A `double` is more than Kani can calculate with for every number. Each `// EVERY int VAR: THEIRS = OURS`
+# in NAME.c is an expression of the server that gives an `int` by way of one, and the same in whole
+# numbers. The compiler of the server tries both for each `int` that there is, and Kani then gets ours,
+# for the proofs as for each fault.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 here=$PWD/conformance/equal
@@ -88,6 +93,29 @@ for name; do
     echo "$name: the cut is not the function that the server has: $out/$name.diff" >&2
     exit 1
   fi
+
+  while IFS= read -r every; do
+    var=${every%%:*} both=${every#*: }
+    theirs=${both%% = *} ours=${both#* = }
+    text=$(< "$out/$name.c")
+    if [[ $text != *"$theirs"* ]]; then
+      echo "$name: the C++ text has no $theirs" >&2
+      exit 1
+    fi
+    printf '%s\n' "${text//"$theirs"/"($ours)"}" > "$out/$name.c"
+    cat > "$out/$name.every.cc" <<EOF
+#include <limits.h>
+#include <stdio.h>
+int main() {
+  for (long n = INT_MIN; n <= INT_MAX; n++) {
+    int $var = n;
+    if (($theirs) != ($ours)) return printf("$name: $theirs is %d and not %d for %d\n", $theirs, $ours, $var), 1;
+  }
+}
+EOF
+    g++ -std=gnu++98 -O2 "$out/$name.every.cc" -o "$out/$name.every"
+    "$out/$name.every" >&2
+  done < <(sed -n 's|^// EVERY int ||p' "$own")
 
   if ! prove "$name" "$out/$name.c" --harness "$name::" 2> "$out/$name.log"; then
     bad=1
