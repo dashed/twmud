@@ -1,0 +1,18 @@
+Say of every monster how its level compares.
+
+`consider` had no answer for a monster more than 100 levels above whoever
+asked: they read "Level comparison:  ", and the next sentence behind it on the
+same line. "You ARE mad!" is for all of those now.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4013,7 +4013,7 @@
+     send_to_char("Do you feel lucky, punk?\n\r", ch);
+   else if (diff <= 10)
+     send_to_char("Are you crazy?  Is that your problem?\n\r", ch);
+-  else if (diff <= 100)
++  else
+     send_to_char("You ARE mad!\n\r", ch);
+ 
+ 

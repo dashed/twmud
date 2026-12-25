@@ -494,6 +494,7 @@ blows	live	suite	blows::round::a_whole_round_is_as_in_the_server	ok	any
 blows	live	suite	blows::round::whoever_cannot_run_forgets_the_charge	ok	any
 blows	live	suite	blows::round::whoever_has_lost_their_opponent_turns_to_another_one	ok	any
 blows	live	suite	blows::whom::a_monster_picks_the_same_one_as_in_the_server	ok	any
+blows	live	suite	telling::consider::a_fight_looks_as_hard_as_the_server_says	ok	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
 position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any

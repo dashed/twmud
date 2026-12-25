@@ -51,7 +51,7 @@
  * what everybody read and what else happened, in order, or the text. Last is for how many pulses
  * whoever typed a command has to wait (WAIT_STATE), if at all. Of what happens when somebody
  * comes, only what is told of magic that fades. A monster of kind 1 has a program that notices what
- * is done. */
+ * is done, and one of kind 0 a special procedure that does nothing. */
 
 #define main server_main
 #include "main.c"
@@ -283,6 +283,8 @@ static void tell_events(void)
 
 /* ---- The requests ---- */
 
+static int nothing(void *me, struct char_data *ch, int cmd, char *arg, int type) { return FALSE; }
+
 static void forget(void)
 {
     list_init(&descriptor_list, 0);
@@ -290,6 +292,7 @@ static void forget(void)
     MOBTrigger = TRUE;
     questinfo = 0;
     mob_index[1].progtypes = ACT_PROG;
+    mob_index[0].func = nothing;
 }
 
 /* -1 is none. */

@@ -18,7 +18,7 @@ use game::world::template::Extra;
 
 use super::*;
 
-fn both<'a>(server: &mut Server, scene: &'a Scene, seed: u32) -> Ours<'a> {
+pub(super) fn both<'a>(server: &mut Server, scene: &'a Scene, seed: u32) -> Ours<'a> {
     server.lay_out(scene);
     server.seed(seed);
     let mut ours = Ours::new(scene);

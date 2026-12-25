@@ -529,9 +529,12 @@ impl Character {
 impl Land {
     /// Gives each monster what it has from its kind, so that the server has the same.
     pub fn ask_monsters(&mut self) {
+        // A weapon would make them another one.
+        let items = std::mem::take(&mut self.items);
         let ours = Ours::new(self);
         let own = |id: &CharacterId| Own::of_a_monster(&ours.world, *id);
         let all: Vec<_> = ours.characters.iter().map(own).collect();
+        self.items = items;
         for (who, own) in self.characters.iter_mut().zip(all) {
             if who.body & ACT_ISNPC != 0 {
                 who.own = own;

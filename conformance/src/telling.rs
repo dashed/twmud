@@ -11,6 +11,7 @@ use game::calendar::weather::Sky;
 use game::channels::{self, Announced};
 use game::commands::{Command, Handler};
 use game::effects::lasting::Lasts;
+use game::fight;
 use game::following::{by_magic, charm, part, stop};
 use game::hunt;
 use game::looking::{self, Eyes, Face, Habits};
@@ -29,6 +30,7 @@ use game::telling::{
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
 use game::world::live::{Character, CharacterId, ItemId, RoomId, Things, World};
+use game::world::number::MonsterNumber;
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
 use game::world::text::Text;
@@ -62,6 +64,8 @@ pub struct Scene {
     pub writing: Vec<usize>,
     /// Monsters with a program for what others do.
     pub watching: Vec<usize>,
+    /// Those whose kind has a special procedure. None of them is watching.
+    pub special: Vec<usize>,
     /// Who follows whom. Each comes to the head of the list of the leader.
     pub follows: Vec<(usize, usize)>,
     /// What the first of the characters have blocked, as `COM_*` in channels.h. All others listen to
@@ -209,6 +213,8 @@ impl Server {
         let mut requests = scene.land.requests();
         let watching = scene.watching.iter();
         requests.extend(watching.map(|who| format!("be {who} kind 1")));
+        let special = scene.special.iter();
+        requests.extend(special.map(|who| format!("be {who} kind 0")));
         requests.extend(scene.connections.iter().map(|who| {
             let writes = who.is_some_and(|who| scene.writing.contains(&who));
             format!("connect {} {}", or_none(*who), i64::from(writes))
@@ -579,6 +585,11 @@ impl<'a> Ours<'a> {
             Handler::Levels => asking::levels(self, who, argument),
             Handler::Commands => asking::commands(self, who),
             Handler::Wizhelp => asking::gods_commands(self, who),
+            Handler::Consider => {
+                let special = &self.scene.special;
+                let has_procedure = |kind: MonsterNumber| special.contains(&(kind.0 as usize - 1));
+                fight::consider(self, who, argument, has_procedure);
+            }
             Handler::Where => looking::whereabouts(self, who, argument),
             Handler::Farlook => looking::far_look(self, who, argument),
             Handler::Scan => {

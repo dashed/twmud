@@ -21,6 +21,7 @@ use crate::world::template::Blow as Text;
 use rules::position::Position;
 
 mod blow;
+mod consider;
 mod damage;
 mod means;
 mod round;
@@ -29,6 +30,7 @@ mod whom;
 mod words;
 
 pub use blow::{Blow, Power, dodges, strike, sure};
+pub use consider::consider;
 pub use damage::{damage, shot};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use round::{Besides, round};

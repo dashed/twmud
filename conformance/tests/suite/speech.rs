@@ -178,6 +178,7 @@ fn some_scene(g: &mut Source) -> Scene {
         connections,
         writing,
         follows,
+        ..Scene::default()
     }
 }
 
