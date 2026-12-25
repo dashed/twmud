@@ -171,4 +171,26 @@ mod proofs {
             }
         }
     }
+
+    /// A zero would end the text in the file, and what is behind it would look damaged. The C++ server has
+    /// no text with one in it.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn a_message_is_what_was_written_without_zeros() {
+        let written: [u8; 4] = kani::any();
+        let at: usize = kani::any_where(|at| *at < written.len());
+        let message = Message::new(written.to_vec(), written.to_vec());
+        for part in [message.head(), message.text()] {
+            let before = written[..at].iter().filter(|byte| **byte != 0).count();
+            match written[at] {
+                0 => assert!(at >= part.len() || part[at] != 0),
+                byte => assert!(part[before] == byte),
+            }
+            let all = written.iter().filter(|byte| **byte != 0).count();
+            assert!(part.len() == all);
+        }
+        kani::cover!(message.head().is_empty(), "only zeros");
+        kani::cover!(written[0] == 0 && message.head().len() == 3, "one zero");
+        kani::cover!(message.head().len() == 4, "none");
+    }
 }

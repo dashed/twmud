@@ -107,6 +107,26 @@ mod proofs {
         kani::cover!(!right && is_hash(kept) && is_hash(made), "another password");
     }
 
+    /// Enough letters and digits, points and strokes, and nothing else at any place.
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn only_what_crypt_can_make_is_a_hash() {
+        let bytes: [u8; LONGEST] = kani::any();
+        let bytes = some_of(&bytes);
+        let is_one = is_hash(bytes);
+        let mut other = false;
+        for byte in bytes {
+            other |= !(byte.is_ascii_alphanumeric() || *byte == b'.' || *byte == b'/');
+        }
+        assert!(is_one == (bytes.len() >= COUNTED && !other));
+        kani::cover!(is_one && bytes.len() == COUNTED, "just enough");
+        kani::cover!(
+            !is_one && bytes.len() == 13 && bytes[12] == b'$',
+            "the last"
+        );
+        kani::cover!(!is_one && !other && bytes.len() + 1 == COUNTED, "cut off");
+    }
+
     /// If the letters alone were compared, two that are cut off would be the same.
     #[kani::proof]
     #[kani::unwind(16)]

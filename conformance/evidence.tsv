@@ -292,6 +292,7 @@ login	live	suite	session::nobody_is_led_into_a_dead_end_at_the_login	ok	any
 login	live	suite	session::whoever_takes_over_can_be_beside_somebody_without_a_name	ok	any
 login	live	suite	session::a_god_stops_writing_on_what_goes_away	ok	any
 login	live	suite	session::a_password_opens_only_its_own_hash	ok	any
+login	live	suite	session::nobody_gets_the_name_of_a_body_without_a_link	ok	any
 login	live	suite	session::a_new_password_from_a_god_opens_the_save	ok	any
 login	live	suite	session::gods_do_the_same_to_others	ok	any
 login	live	suite	session::a_new_name_is_known_at_the_same_address	ok	any
@@ -313,7 +314,10 @@ login	live	suite	session::whoever_dies_before_they_have_played_has_their_gold_in
 login	live	suite	session::a_whole_text_leaves_the_pages_of_another	ok	any
 login	live	suite	session::what_waits_is_lost_when_a_connection_ends	ok	any
 login	live	suite	session::whoever_is_turned_away_reads_what_waits	ok	any
+login	proof	kani	game::session::proofs::nothing_waits_after_the_end	proved	linux
+login	proof	kani	game::session::player::proofs::an_arrival_stays_whose_it_is	proved	linux
 login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its_own_hash	proved	linux
+login	proof	kani	game::session::decide::proofs::only_what_crypt_can_make_is_a_hash	proved	linux
 login	proof	kani	game::session::decide::proofs::comparing_what_there_is_is_noticed	refuted	linux
 login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_passwords	proved	linux
 login	proof	kani	game::session::decide::proofs::the_third_wrong_password_ends_it	proved	linux
@@ -620,6 +624,7 @@ spells	live	suite	casting::whoever_casts_gets_what_they_get_in_the_server	ok	any
 spells	live	suite	casting::whoever_uses_a_skill_is_asked_the_same	ok	any
 spells	live	suite	skills::a_command_is_for_the_servers_skill	ok	any
 spells	live	suite	spells::families::no_spell_is_left_out	ok	any
+spells	live	suite	spells::every_gift_can_be_kept	ok	any
 spells	live	suite	spells::families::harm	ok	any
 spells	live	suite	spells::families::gifts	ok	any
 spells	live	suite	spells::families::storms	ok	any
@@ -695,6 +700,7 @@ effects	live	suite	effects::histories::what_wears_off_is_said_in_words	ok	any
 effects	live	suite	effects::histories::who_follows_is_in_no_group_yet	ok	any
 effects	live	suite	effects::specs::both_do_what_the_specs_say	ok	any
 effects	live	suite	effects::tables::each_end_is_read	ok	any
+effects	live	suite	effects::tables::what_began_since_is_not_dispelled	ok	any
 effects	live	suite	effects::tables::each_flag_has_its_givers	ok	any
 effects	live	suite	effects::tables::each_race_has_its_flags	ok	any
 effects	live	suite	effects::tables::own_flags_follow_the_race_of_a_player	ok	any
@@ -965,10 +971,12 @@ boards	model	spec/boards.spock	original_in_place	step_property(Board::no_message
 boards	model	spec/boards.spock	original_is_left_behind	step_property(Board::no_text_is_lost)	any
 boards	model	spec/boards.spock	bug_goes_with_the_writer	step_property(Board::no_text_is_lost)	any
 boards	trace	suite	boards::a_board_conforms_to_its_model	ok	any
+boards	proof	kani	game::boards::file::proofs::a_message_is_what_was_written_without_zeros	proved	linux
 boards	proof	kani	game::boards::file::proofs::a_part_is_what_its_bytes_say	proved	linux
 boards	refused	doc-tests of game	boards::Draft - compile fail #1	ok	any
 boards	refused	doc-tests of game	boards::Draft - compile fail #2	ok	any
 boards	live	suite	boards::said::everybody_reads_the_same_of_a_board	ok	any
+boards	live	suite	boards::said::a_full_board_takes_no_more	ok	any
 boards	live	suite	boards::a_text_is_a_message_when_it_ends	ok	any
 boards	live	suite	boards::a_text_is_apart_from_the_messages	ok	any
 boards	live	suite	boards::a_damaged_file_costs_what_is_damaged	ok	any
@@ -1007,6 +1015,8 @@ letters	refused	doc-tests of game	mail::Done - compile fail #1	ok	any
 letters	refused	doc-tests of game	world::live::places::Given - compile fail #1	ok	any
 letters	live	suite	letters::said::everybody_reads_the_same_of_letters	ok	any
 letters	live	suite	letters::said::a_file_that_is_there_is_no_file_that_is_not	ok	any
+letters	live	suite	letters::an_item_is_read_as_it_was_written	ok	any
+letters	live	suite	letters::whatever_else_is_wrong_is_said	ok	any
 commands	live	suite	mail::mail_brings_what_was_sent	ok	any
 commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any
 commands	live	suite	mail::what_cannot_be_stored_stays_with_its_owner	ok	any
@@ -1800,6 +1810,7 @@ programs	live	suite	program_list::a_god_reads_the_programs_of_each_monster	ok	li
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux
+programs	proof	kani	game::program::running::proofs::what_somebody_types_does_not_count	proved	linux
 programs	live	suite	programs::a_program_leaves_what_belongs_to_others	ok	linux
 programs	live	suite	programs::the_last_room_of_a_zone_has_its_programs	ok	linux
 programs	live	suite	programs::a_spell_is_answered_and_other_names_differ	ok	linux

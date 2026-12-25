@@ -12,7 +12,9 @@ use conformance::session::both::{Both, COLOR, COMPACT, CONTINUOUS, DENIED, Step}
 use conformance::session::{Client, Game, PASSWORD, hex, state, unhex};
 use conformance::spock::{agrees, differs};
 use ephyra::gens;
-use game::session::{At, CLASSES, Choice, Door, Name, Newcomers, RACES, Size};
+use game::session::{
+    Addresses, At, CLASSES, Choice, Door, Name, Newcomers, NotRenamed, RACES, Sessions, Size,
+};
 
 use crate::{cover, reaches, spock_test};
 
@@ -2189,4 +2191,29 @@ fn both_control_bodies_as_the_spec_says() {
         let two = format!("{server} zorbane melkorin");
         walks.assert_often(&two, 40, &["rename", "ask_for_a_name_of_somebody"]);
     }
+}
+
+/// Two bodies without a link never have one name, whatever the files say. The servers beside each other ask
+/// the files first, and those refuse it before.
+#[test]
+fn nobody_gets_the_name_of_a_body_without_a_link() {
+    let door = Door {
+        locked: false,
+        newcomers: Newcomers::Welcome,
+        nobody_yet: false,
+        passwords: true,
+    };
+    let mut sessions = Sessions::new(door, Vec::new(), Addresses::default());
+    let [ann, ben] = [&b"Ann"[..], b"Ben"].map(|name| Name::saved(name.to_vec()));
+    for name in [&ann, &ben] {
+        let _arrival = sessions.load(name.clone()).unwrap();
+    }
+    let mut gets = |new: &[u8]| {
+        let renamed = sessions.rename(&ann, new, |_, _| Ok::<_, NotRenamed<()>>(()));
+        renamed.map(|name| name.new_name().clone())
+    };
+    assert_eq!(gets(b"ben"), Err(NotRenamed::Taken));
+    assert_eq!(gets(b"cid"), Ok(Name::saved(b"Cid".to_vec())));
+    let there: Vec<_> = sessions.bodies();
+    assert_eq!(there.len(), 2);
 }

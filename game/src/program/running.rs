@@ -96,59 +96,27 @@ impl Running {
     }
 }
 
-#[cfg(test)]
-mod tests {
+#[cfg(kani)]
+mod proofs {
     use super::*;
 
-    #[test]
-    fn only_so_many_run_inside_each_other() {
-        let running = Running::default();
-        let turns: Vec<_> = std::iter::from_fn(|| running.starts()).collect();
-        assert_eq!(turns.len(), MOST_PROGRAMS as usize);
-        drop(turns);
-        assert!(running.starts().is_some());
-    }
-
-    #[test]
-    fn only_so_many_parts_are_inside_each_other() {
-        let running = Running::default();
-        let _first = running.starts();
-        let mut levels: Vec<_> = (1..MOST_LEVELS).map_while(|_| running.goes_in()).collect();
-        // A program that is started meanwhile goes on from there.
-        let _second = running.starts();
-        levels.extend(std::iter::from_fn(|| running.goes_in()));
-        assert_eq!(levels.len(), MOST_LEVELS as usize);
-        assert!(running.commands().is_none());
-        levels.pop();
-        assert!(running.goes_in().is_some());
-        assert!(running.commands().is_some());
-    }
-
-    #[test]
+    /// However many are inside each other already. The limits themselves are compared with the C++ server.
+    #[kani::proof]
     fn what_somebody_types_does_not_count() {
-        let running = Running::default();
-        let typed: Vec<_> = (0..=MOST_LEVELS).map(|_| running.commands()).collect();
-        assert!(typed.iter().all(Option::is_some));
-        let _first = running.starts();
-        assert!(running.goes_in().is_some());
-    }
-
-    #[test]
-    fn all_that_a_program_starts_counts_for_the_same_limit() {
-        let running = Running::default();
-        let first = running.starts();
-        for _ in 1..MOST_STEPS {
-            let inside = running.starts();
-            assert_eq!(running.step(), Steps::More);
-            drop(inside);
-        }
-        let inside = running.starts();
-        assert_eq!(running.step(), Steps::Last);
-        assert_eq!(running.step(), Steps::None);
-        drop(inside);
-        assert_eq!(running.step(), Steps::None);
-        drop(first);
-        let _next = running.starts();
-        assert_eq!(running.step(), Steps::More);
+        let running = Running {
+            depth: Cell::new(kani::any()),
+            levels: Cell::new(kani::any()),
+            steps: Cell::new(kani::any()),
+        };
+        let (runs, levels) = (running.depth.get() > 0, running.levels.get());
+        let goes = running.commands();
+        assert!(goes.is_some() == (!runs || levels < MOST_LEVELS));
+        let counts = goes.is_some() && runs;
+        assert!(running.levels.get() == if counts { levels + 1 } else { levels });
+        kani::cover!(!runs && levels == MOST_LEVELS, "typed");
+        kani::cover!(counts, "of a program");
+        kani::cover!(goes.is_none(), "too deep");
+        drop(goes);
+        assert!(running.levels.get() == levels);
     }
 }

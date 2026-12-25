@@ -165,6 +165,15 @@ const PARTS: [About; 15] = [
     },
 ];
 
+// Each stands at its own number, by which `Part::about` finds it.
+const _: () = {
+    let mut at = 0;
+    while at < PARTS.len() {
+        assert!(PARTS[at].part as usize == at);
+        at += 1;
+    }
+};
+
 /// Where an item goes that could go to several parts, and that nobody has named one for: to the first
 /// of these.
 const BEST: [Part; 14] = [
@@ -323,32 +332,4 @@ const SAID: [Said; 18] = [
 /// None for the one slot that is of no part.
 pub(super) fn read_of(slot: Slot) -> Option<&'static Said> {
     SAID.get(slot.number())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Each table is in the order of what it is asked by, and every slot but one is of one part.
-    #[test]
-    fn each_part_has_its_own_slots() {
-        for (place, about) in PARTS.iter().enumerate() {
-            assert_eq!(about.part as usize, place);
-        }
-        let of_parts = PARTS.iter().flat_map(|about| about.slots);
-        let mut slots: Vec<Slot> = of_parts.copied().collect();
-        slots.sort();
-        assert_eq!(slots, Slot::ALL[..18]);
-        assert!(read_of(Slot::Held).is_some() && read_of(Slot::Loaded).is_none());
-    }
-
-    #[test]
-    fn the_first_word_that_begins_so_is_meant() {
-        let named = |typed: &str| Part::named(typed.as_bytes());
-        assert_eq!(named("h"), Some(Part::Head));
-        assert_eq!(named("ha"), Some(Part::Hands));
-        assert_eq!(named("w"), Some(Part::Waist));
-        assert_eq!(named("hands"), Some(Part::Hands));
-        assert_eq!(named("handsome"), None);
-    }
 }

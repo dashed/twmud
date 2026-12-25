@@ -40,7 +40,7 @@ pub fn tell(stage: &mut impl Stage, who: CharacterId, ended: &Ended) {
 }
 
 /// What is read when the last effect of a spell or skill ends, without the end of the line.
-pub fn text(of: i16) -> Result<&'static str, NoText> {
+pub const fn text(of: i16) -> Result<&'static str, NoText> {
     Ok(match of {
         1 => "Your armor spell fades.",
         3 => "Your bless spell fades .",

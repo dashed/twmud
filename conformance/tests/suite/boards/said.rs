@@ -363,6 +363,49 @@ fn set_disk(folder: &Path, is_full: bool) {
     }
 }
 
+/// Only one can write on a board at a time, so there is room for what they write. If that were not so, the
+/// board would not take it: with one message more, no server could read its file.
+#[test]
+fn a_full_board_takes_no_more() {
+    let name = format!("{}.messages", KINDS[0]);
+    let person = |words: &str| Character {
+        room: Some(0),
+        words: words.into(),
+        name: words.into(),
+        level: 10,
+        position: STANDING,
+        ..Character::default()
+    };
+    let scene = Scene {
+        land: Land {
+            rooms: vec![Room::default()],
+            characters: vec![person("ann"), person("ben")],
+            items: vec![Thing {
+                place: Place::Room(0),
+                board: Some(KINDS[0]),
+                words: "board".into(),
+                ..Thing::default()
+            }],
+            ..Land::default()
+        },
+        connections: vec![Some(0), Some(1)],
+        ..Scene::default()
+    };
+    let mut ours = Ours::new(&scene);
+    let almost_full = file(&vec![("/one/", "One.\n\r"); MOST_MESSAGES - 1]);
+    ours.boards.files.all.insert(name.clone(), almost_full);
+    let ended = [0, 1].map(|who| {
+        ours.at_board(who, CommandNumber(WRITE), b" more");
+        ours.boards.takes_from(who).ends(b"More.\n\r".to_vec())
+    });
+    let [first, second] = ended;
+    let (boards, files) = (&mut ours.boards.boards, &mut ours.boards.files);
+    assert_eq!(boards.add(first, files), Ok(()));
+    let full = files.all[&name].clone();
+    assert_eq!(boards.add(second, files), Err(NotSaved));
+    assert_eq!(files.all[&name], full);
+}
+
 /// After any commands by anybody, everybody has read the same in both servers, the same people write,
 /// and the files of the boards are the same, byte for byte. That is so for a file that was damaged, and
 /// while nothing can be saved, as well. Only the log has other words.

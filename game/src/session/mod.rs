@@ -1120,57 +1120,39 @@ impl Stage {
     }
 }
 
-#[cfg(test)]
-mod tests {
+#[cfg(kani)]
+mod proofs {
     use super::*;
 
-    /// Whoever is gone reads nothing more, whichever way it ended.
-    #[test]
+    /// Whoever is gone reads nothing more, whatever is sent to them, and nothing of it waits.
+    #[kani::proof]
+    #[kani::unwind(3)]
     fn nothing_waits_after_the_end() {
-        let to = Id(1);
-        let turned_away = Sent {
-            then: Then::TurnedAway(b"why".to_vec()),
-            ..Sent::end(to, "")
+        let ended = Waiting {
+            at_once: vec![kani::any()],
+            text: kani::any::<bool>().then(|| vec![kani::any()]),
+            ended: true,
         };
-        for (end, left) in [
-            (turned_away, Some(&b"one why"[..])),
-            (Sent::end(to, "a word"), None),
-        ] {
-            let mut waits = Waiting::default();
-            waits.tell(b"one ");
-            waits.add(end.clone());
-            assert!(waits.has_ended());
-            assert_eq!(waits.text(), left);
-            let ended = waits.clone();
-            waits.tell(b"two");
-            waits.add(Sent::text(to, "three"));
-            waits.add(end);
-            waits.end();
-            assert_eq!(waits, ended);
+        let mut waits = ended.clone();
+        let text = vec![kani::any()];
+        let comes: u8 = kani::any_where(|comes| *comes < 5);
+        let then = match comes {
+            0 => Then::Reads(text.clone()),
+            1 => Then::TurnedAway(text.clone()),
+            _ => Then::Ends,
+        };
+        match comes {
+            3 => waits.tell(&text),
+            4 => waits.end(),
+            _ => waits.add(Sent {
+                to: Id(1),
+                at_once: text,
+                then,
+            }),
         }
-    }
-
-    /// Two bodies without a link never have one name, whatever the files say.
-    #[test]
-    fn nobody_gets_the_name_of_a_body_without_a_link() {
-        let door = Door {
-            locked: false,
-            newcomers: Newcomers::Welcome,
-            nobody_yet: false,
-            passwords: true,
-        };
-        let mut sessions = Sessions::new(door, Vec::new(), Addresses::default());
-        let [ann, ben] = [&b"Ann"[..], b"Ben"].map(|name| Name::saved(name.to_vec()));
-        for name in [&ann, &ben] {
-            let _arrival = sessions.load(name.clone()).unwrap();
-        }
-        let mut gets = |new: &[u8]| {
-            let renamed = sessions.rename(&ann, new, |_, _| Ok::<_, NotRenamed<()>>(()));
-            renamed.map(|name| name.new_name().clone())
-        };
-        assert_eq!(gets(b"ben"), Err(NotRenamed::Taken));
-        assert_eq!(gets(b"cid"), Ok(Name::saved(b"Cid".to_vec())));
-        let there: Vec<_> = sessions.bodies();
-        assert_eq!(there.len(), 2);
+        assert!(waits == ended);
+        kani::cover!(comes == 1, "turned away");
+        kani::cover!(comes == 3 && ended.text.is_some(), "more of a text");
+        kani::cover!(comes == 4 && ended.text.is_some(), "a second end");
     }
 }

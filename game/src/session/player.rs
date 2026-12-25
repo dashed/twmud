@@ -249,17 +249,23 @@ impl Adrift {
     }
 }
 
-#[cfg(test)]
-mod tests {
+#[cfg(kani)]
+mod proofs {
     use super::*;
 
     /// Whoever has the right to come in cannot come in as somebody else by the name in a save.
-    #[test]
+    #[kani::proof]
+    #[kani::unwind(5)]
     fn an_arrival_stays_whose_it_is() {
-        let name = |name: &str| Name::saved(name.into());
-        for (saved, spelled) in [("ANN", "ANN"), ("bob", "ann")] {
-            let arrival = Arrival(name("ann")).spelled(name(saved));
-            assert_eq!(arrival.body().as_bytes(), spelled.as_bytes());
-        }
+        let [name, saved]: [[u8; 3]; 2] = kani::any();
+        let length: usize = kani::any_where(|length| *length <= 3);
+        let [name, saved] = [&name[..], &saved[..length]].map(|name| Name::saved(name.to_vec()));
+        let is_theirs = saved == name;
+        let arrival = Arrival(name.clone()).spelled(saved.clone());
+        assert!(*arrival.body() == name);
+        let is_as_saved = arrival.body().as_bytes() == saved.as_bytes();
+        assert!(is_as_saved == is_theirs);
+        kani::cover!(is_theirs && name.as_bytes() != saved.as_bytes(), "capitals");
+        kani::cover!(!is_theirs && length == 3, "another name");
     }
 }

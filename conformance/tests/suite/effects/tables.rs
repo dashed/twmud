@@ -5,6 +5,8 @@ use conformance::effects::Server;
 use conformance::effects::rust::{Step, somebody, world};
 use conformance::session::login;
 use game::effects::change::{Change, Flags};
+use game::effects::cuts::Dispelling;
+use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
 use game::effects::{Besides, Effects, race, texts};
 use game::world::flags::{AffectFlags, MoreAffectFlags};
@@ -153,4 +155,44 @@ fn what_a_skill_set_stays() {
     // Whatever takes it away takes it for good.
     effects.clear(Flags::affected(AffectFlags::HIDE).with(Flags::more(MoreAffectFlags(u64::MAX))));
     assert_eq!(effects.flags(alone), Flags::default());
+}
+
+/// Between its turn and its end a spell can end otherwise, and another of the same kind begin. In Rust alone:
+/// the C++ server has no name for an effect that is gone.
+#[test]
+fn what_began_since_is_not_dispelled() {
+    /// `SPELL_ARMOR` in spells.h.
+    const ARMOR: i16 = 1;
+    let armor = Effect {
+        of: ARMOR,
+        left: 5,
+        change: Change::default(),
+        lasts: Lasts::Hours,
+        bonus: 0,
+        caster: None,
+    };
+    let mut world = world();
+    let who = somebody(&mut world);
+    let who = world.enter_player(login("Somebody"), who, Player::default());
+    for goes_on in [true, false] {
+        let mut effects = world.effects_mut(who).unwrap();
+        effects.end_all_of(ARMOR);
+        let first = effects.begin(armor);
+        let mut dispelling = Dispelling::new(world.character(who).unwrap().causes().effects());
+        let mut effects = world.effects_mut(who).unwrap();
+        let one = effects.next_dispelled(&mut dispelling).unwrap();
+        if !goes_on {
+            assert!(effects.end(first));
+            effects.begin(armor);
+        }
+        effects.dispel(one);
+        assert!(effects.next_dispelled(&mut dispelling).is_none());
+        let is_left = world
+            .character(who)
+            .unwrap()
+            .causes()
+            .effects()
+            .any_of(ARMOR);
+        assert_eq!(is_left, !goes_on);
+    }
 }

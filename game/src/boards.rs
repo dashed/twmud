@@ -331,6 +331,3 @@ fn is_put_aside(number: BoardNumber, shelf: &mut impl Shelf) -> bool {
     ));
     false
 }
-
-#[cfg(test)]
-mod tests;

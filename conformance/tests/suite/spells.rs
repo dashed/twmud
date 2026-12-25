@@ -18,7 +18,7 @@ use game::effects::change::Change;
 use game::random::Random as _;
 use game::skills::{Skill, Targets};
 use game::slot::Slot;
-use game::spells::gives::Step;
+use game::spells::gives::{self, By, Gift, Potion, Step};
 use game::spells::harm::{Harm, InWater, Misses, Seen as Sight};
 use game::spells::working::{self, Doing};
 use game::world::code::{Code as _, Coded, ItemKind, Sector, Sex};
@@ -1167,4 +1167,50 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
         }
     }
     outcomes
+}
+
+fn gifts_in(steps: &'static [Step], all: &mut Vec<&'static Gift>) {
+    for step in steps {
+        if let Step::Gift(gift) = step {
+            all.push(gift);
+        }
+        for steps in step.inside() {
+            gifts_in(steps, all);
+        }
+    }
+}
+
+/// Every gift of every spell at every level that there is. The server keeps the hours in a
+/// `short`, and what has none left and takes no mana would be over before it began.
+#[test]
+fn every_gift_can_be_kept() {
+    for (spell, gives) in Skill::ALL
+        .iter()
+        .filter_map(|spell| Some((spell, gives::of(*spell)?)))
+    {
+        let mut all = Vec::new();
+        gifts_in(gives.steps, &mut all);
+        for level in 1..=u8::MAX.into() {
+            for gift in &all {
+                let hours = (gift.hours)(level);
+                let least = i32::from(gift.mana == 0);
+                let is_kept = (least..=i16::MAX.into()).contains(&hours);
+                assert!(is_kept, "{spell:?} of level {level}: {hours} hours");
+                // That none of these is too big for its number is what is asked here.
+                let _: [i32; 2] = match gift.by {
+                    By::Level(by) | By::ActorLevel(by) => [by(level); 2],
+                    By::Class { pure, others } => [pure(level), others(level)],
+                    By::Fighter { fighters, others } => [fighters(level), others(level)],
+                };
+            }
+            if let Potion::Lasts(hours) = gives.potion {
+                let hours = hours(level);
+                let is_kept = (0..=i16::MAX.into()).contains(&hours);
+                assert!(
+                    is_kept,
+                    "a potion of {spell:?} of level {level}: {hours} hours"
+                );
+            }
+        }
+    }
 }

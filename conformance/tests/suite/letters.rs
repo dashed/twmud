@@ -10,6 +10,8 @@ use conformance::playable::PASSWORD;
 use conformance::save::{Object, Save};
 use conformance::session::{Game, state};
 use conformance::spock::agrees;
+use game::mail::file::{Damaged, read};
+use game::save::{Item, LongText, Problem, read_item, write_item};
 
 use crate::save_trace::SAVE;
 use crate::spock_test;
@@ -484,4 +486,57 @@ fn a_thing_is_in_the_letter_or_with_its_sender() {
         "{steps:?}"
     );
     post.game.end();
+}
+
+/// An item alone, as it is in a letter. `letters::said` compares whole letters with the C++ server, and those
+/// that are cut off, but none with an item that is damaged itself.
+#[test]
+fn an_item_is_read_as_it_was_written() {
+    let bow = Item {
+        number: 3022,
+        values: [1, -2, 3, i32::MIN],
+        name: LongText::cut(b"bow long").0,
+        description: LongText::cut(&[b'x'; 4095]).0,
+        ..Item::default()
+    };
+    let bytes = write_item(&bow).unwrap();
+    assert_eq!(bytes[..4], [33, 0, 206, 11]);
+    assert_eq!(read_item(&bytes), Ok((bow.clone(), Vec::new())));
+    for length in 0..bytes.len() {
+        let damage = read_item(&bytes[..length]).unwrap_err();
+        assert_eq!(damage.problem, Problem::Ends, "{length}");
+    }
+    let mut later = bytes.clone();
+    later[0] = 34;
+    let damage = read_item(&later).unwrap_err();
+    assert_eq!(damage.problem, Problem::Version(34));
+    // Somebody has to say that something is behind it.
+    let (item, notes) = read_item(&[&bytes[..], b"more"].concat()).unwrap();
+    assert_eq!((item, notes.len()), (bow, 1));
+}
+
+/// Each line above a letter can be wrong. Which of that the C++ server takes all the same is as read in
+/// mail.c, and not compared.
+#[test]
+fn whatever_else_is_wrong_is_said() {
+    let long = [b'x'; 1100];
+    for file in [
+        &b"305419782\nAnn\nben\n7\n1\nx"[..],
+        b"305419783 \nAnn\nben\n7\n1\nx",
+        b"3054x",
+        b"305419783\nAnn\nben\n7\n-1\nx",
+        b"305419783\nAnn\nben\n7\nno\nx",
+        b"305419783\nA\0n\nben\n7\n1\nx",
+        &[&b"305419783\n"[..], &long, b"\nben\n7\n1\nx"].concat(),
+    ] {
+        assert_eq!(read(file), Err(Damaged), "{}", file.escape_ascii());
+    }
+    for (file, item) in [
+        (&b"305419783\n\n\n\n +1 x\nx"[..], Some(&b"x"[..])),
+        (b"305419783\n\n\n\n-0\nx", None),
+        (b"305419783\n\n\n\n99999999999999999999999\nx", None),
+    ] {
+        let found = read(file).unwrap();
+        assert_eq!(found.letters.first().map(|letter| letter.item), item);
+    }
 }

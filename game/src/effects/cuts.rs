@@ -25,6 +25,14 @@ const DISPELLED: [i16; 42] = [
     84, 86, 105, 141, 163, 92, 79, 164, 94, 96, 106, 80, 38, 212, 214, 213, 205, 208, 211,
 ];
 
+const _: () = {
+    let mut at = 0;
+    while at < DISPELLED.len() {
+        assert!(texts::text(DISPELLED[at]).is_ok(), "it ends without a word");
+        at += 1;
+    }
+};
+
 /// The flags that dispel magic takes away one by one, and what is read then by whoever had it and by
 /// the others in the room.
 const DISPELLED_FLAGS: [(Flags, &str, &str); 8] = [
@@ -357,84 +365,5 @@ pub fn dispel(effects: &mut Effects, what: Dispels) {
             }
         }
         Tries::Flag(flag) => effects.clear(DISPELLED_FLAGS[flag].0),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::lasting::Lasts;
-    use super::*;
-    use crate::effects::{change::Change, lasting::Effect};
-
-    #[test]
-    fn each_spell_that_is_dispelled_has_a_text() {
-        for of in DISPELLED {
-            assert!(texts::text(of).is_ok(), "{of}");
-        }
-    }
-
-    const BESIDES: Besides = Besides {
-        own: Flags::NONE,
-        worn: &[],
-    };
-
-    fn spell(of: i16) -> Effect {
-        Effect {
-            of,
-            left: 5,
-            change: Change::default(),
-            lasts: Lasts::Hours,
-            bonus: 0,
-            caster: None,
-        }
-    }
-
-    /// Between its turn and its end a spell can end otherwise, and another of the same kind begin.
-    #[test]
-    fn what_began_since_is_not_dispelled() {
-        let armor = spell(DISPELLED[0]);
-        for goes_on in [true, false] {
-            let mut effects = Effects::default();
-            let first = effects.begin(armor);
-            let mut dispelling = Dispelling::new(&effects);
-            let one = dispelling.next(&effects, BESIDES).unwrap();
-            if !goes_on {
-                assert!(effects.end(first));
-                effects.begin(armor);
-            }
-            dispel(&mut effects, one);
-            assert_eq!(effects.any_of(armor.of), !goes_on);
-            assert!(dispelling.next(&effects, BESIDES).is_none());
-        }
-    }
-
-    /// Of sleep, armor, sleep and armor, the second armor has a chance of its own only if a sleep
-    /// still stands between the two when the first one has its turn.
-    #[test]
-    fn what_is_together_has_one_chance() {
-        let [armor, sleep] = [DISPELLED[0], SLEEP].map(spell);
-        for (ends, turns) in [
-            (None, vec![SLEEP, armor.of, SLEEP, armor.of]),
-            (Some(0), vec![SLEEP, armor.of]),
-            (Some(1), vec![SLEEP, armor.of, SLEEP]),
-            (Some(2), vec![SLEEP, armor.of, SLEEP, armor.of]),
-        ] {
-            let mut effects = Effects::default();
-            for one in [armor, sleep, armor, sleep] {
-                effects.begin(one);
-            }
-            let mut dispelling = Dispelling::new(&effects);
-            let mut had = Vec::new();
-            while let Some(one) = dispelling.next(&effects, BESIDES) {
-                let Tries::Spell { of, .. } = one.0 else {
-                    panic!("{one:?}")
-                };
-                had.push(of);
-                if ends == Some(had.len() - 1) {
-                    dispel(&mut effects, one);
-                }
-            }
-            assert_eq!(had, turns, "{ends:?} ends");
-        }
     }
 }

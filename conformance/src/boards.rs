@@ -62,6 +62,11 @@ impl Ours {
     pub fn writers(&self) -> Vec<usize> {
         self.drafts.keys().copied().collect()
     }
+
+    /// What they write is with whoever calls this, and nobody writes it any more.
+    pub fn takes_from(&mut self, who: usize) -> Draft {
+        self.drafts.remove(&who).expect("they write")
+    }
 }
 
 impl telling::Ours<'_> {
@@ -76,7 +81,7 @@ impl telling::Ours<'_> {
 
     /// As [`Server::posts`](telling::Server::posts).
     pub fn posts(&mut self, who: usize, text: &[u8]) -> Vec<Event> {
-        let draft = self.boards.drafts.remove(&who).expect("they write");
+        let draft = self.boards.takes_from(who);
         self.ends(who, draft, text);
         self.happened()
     }
