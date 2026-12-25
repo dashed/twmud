@@ -4,7 +4,6 @@ use super::{BoardNumber, Boards, Draft, MOST_MESSAGES, Needs, NotSaved, Shelf};
 use crate::commands::{CommandNumber, first_that_counts, is_space, number};
 use crate::find::is_named;
 use crate::find::unseen::real_names;
-use crate::sight::trust;
 use crate::telling::{Act, Attention, Pages, Phrase, Stage, Telling, To};
 use crate::world::live::{CharacterId, ItemId, Place, World};
 
@@ -72,7 +71,7 @@ pub fn hears(
         game.tell(who, SECRET);
         return true;
     }
-    let trust = trust_of(game, who);
+    let trust = game.world().rank(who).trust;
     match does {
         Does::Looks => looks(game, who, board, trust >= needs.read, argument),
         Does::Reads => reads(game, who, board, trust >= needs.read, argument),
@@ -94,11 +93,6 @@ fn opened(game: &mut impl Boarding, board: BoardNumber, item: ItemId) -> Needs {
     let (boards, mut shelf) = game.boards();
     let is = boards.open(board, values.unwrap_or_default(), &mut shelf);
     is.needs
-}
-
-fn trust_of(game: &impl Boarding, who: CharacterId) -> i32 {
-    let is = game.world().character(who);
-    is.map_or(0, |is| trust(is, &game.world().rank(who)))
 }
 
 /// `board_show_board`
