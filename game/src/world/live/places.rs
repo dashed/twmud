@@ -438,6 +438,7 @@ impl World {
         for slot in slots {
             if let Some(item) = self.worn(who, *slot) {
                 let taken = self.put(item, Place::Carried(who));
+                // semguard: -nothing-stops-the-game -- `worn` has just found both, and hands hold any number
                 taken.expect("they are there, and it is not inside of itself");
             }
         }

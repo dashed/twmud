@@ -189,8 +189,7 @@
       "bindings": {
         "How": "std::assert",
         "S": "game::skills::feats::_"
-      },
-      "count": 4
+      }
     },
     {
       "rule": "nothing-stops-the-game",
