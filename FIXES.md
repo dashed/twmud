@@ -199,6 +199,7 @@ so whether there were any is not known.
 | After a gift of coins that was refused, to a pool or to somebody who cannot carry any more, no monster reacted to the next thing that anybody did, wherever that was. | Only the gift itself is nothing that they react to. | [0308](compat/0308-notice-what-comes-next.patch) |
 | Whoever emptied a container for drinks, or filled it at a fountain, took the first of its words away, whatever that was. A "beer bottle scorpion fiery" that was emptied and filled again was a "water scorpion fiery", and nobody could type `drink bottle` any more. | Only the name of a drink goes. **What players type changes:** an empty "horn drinking" is still a `horn`, which was `drinking` alone, and an empty "mug coffee" a `mug`. | [0317](compat/0317-a-bottle-keeps-its-name.patch) |
 | Whoever poured a barrel into a cup had more than before: the cup had all of the barrel in it, and what it has no room for was in the barrel, too. A barrel of 50 units and an empty cup for 16 came to 84. | The cup is full, and the rest stays in the barrel. | [0321](compat/0321-pour-no-more-than-it-holds.patch) |
+| Whoever donated something while its chest was gone, as after a god took it away, read that they had been generous. They still had it, and it was worth nothing from then on. Without the room of the chests the server ended. | They read "There is no chest for that now.", and nothing else happens. | [0336](compat/0336-no-chest-no-gift.patch) |
 
 ## Crashes and hangs that a player or a god could cause
 

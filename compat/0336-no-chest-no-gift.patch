@@ -1,0 +1,106 @@
+Take nothing for the chests when there is no chest.
+
+Three chests stand in the room for what somebody donates, and a god can take
+one away. Whoever donated something for that chest then read that they had
+donated it generously, and still had it, worth nothing from then on. And if the
+world has no such room, the server ended.
+
+They read now that there is no chest for it, and nothing else happens.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -405,12 +405,38 @@
+ 
+ 
+ #define DONATION_ROOM 2625
++/* Where this belongs of the chests in the room.  NULL if that one is not
++   there. */
++static struct obj_data *chest_for(struct obj_data *object)
++{
++  struct room_data *room = real_roomp(DONATION_ROOM);
++  struct obj_data *chest;
++  const char *name;
++
++  switch (GET_ITEM_TYPE(object)) {
++  case ITEM_WEAPON:
++  case ITEM_MISSILE:
++  case ITEM_FIREWEAPON:
++    name = "chest donate weapon";
++    break;
++  case ITEM_ARMOR:
++    name = "chest donate armor";
++    break;
++  default:
++    name = "chest donate misc";
++    break;
++  }
++  for (chest = room ? room->contents : NULL; chest; chest = chest->next_content)
++    if (!strcmp(OBJ_NAME(chest), name))
++      break;
++  return chest;
++}
++
+ void do_donate(struct char_data *ch, char *argument, int cmd)
+ {
+   char arg[MAX_INPUT_LENGTH];
+   struct obj_data *object;
+-  struct obj_data *tmp_object;
+-  bool donated;
++  struct obj_data *chest;
+ 
+   only_argument(argument, arg);
+ 
+@@ -434,6 +460,11 @@
+     return;
+   }
+ 
++  if (!(chest = chest_for(object))) {
++    send_to_char("There is no chest for that now.\n\r", ch);
++    return;
++  }
++
+   {
+     Visit visit(ch, real_roomp(DONATION_ROOM));
+     act("$p materializes thanks to $n's generosity.",TRUE,ch,object,0,TO_ROOM);
+@@ -442,38 +473,8 @@
+   act("You generously donate $p.", TRUE, ch, object, 0, TO_CHAR);
+ 
+   object->obj_flags.cost = -1; // Donated item will not be of any value!
+-
+-  donated = FALSE;
+-
+-  for(tmp_object = real_roomp(DONATION_ROOM)->contents;
+-      (tmp_object && !donated);
+-      tmp_object = tmp_object->next_content) {
+-    switch (GET_ITEM_TYPE(object)) {
+-    case ITEM_WEAPON:
+-    case ITEM_MISSILE:
+-    case ITEM_FIREWEAPON:
+-      if (!(strcmp(OBJ_NAME(tmp_object), "chest donate weapon"))) {
+-	obj_from_char(object);
+-	obj_to_obj(object, tmp_object);
+-	donated = TRUE;
+-      }
+-      break;
+-    case ITEM_ARMOR:
+-      if (!(strcmp(OBJ_NAME(tmp_object), "chest donate armor"))) {
+-	obj_from_char(object);
+-	obj_to_obj(object, tmp_object);
+-	donated = TRUE;
+-      }
+-      break;
+-    default:
+-      if (!(strcmp(OBJ_NAME(tmp_object), "chest donate misc"))) {
+-	obj_from_char(object);
+-	obj_to_obj(object, tmp_object);
+-	donated = TRUE;
+-      }
+-      break;
+-    }
+-  }
++  obj_from_char(object);
++  obj_to_obj(object, chest);
+   do_save(ch, "", 0);
+ }
+ 
