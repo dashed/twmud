@@ -12,7 +12,8 @@
 # Prints a line for each proof, as evidence.tsv has them. Each `// WRONG name: SED` in NAME.c is a fault
 # that sed puts into the C++ text, and that a proof has to notice: one that passes without it.
 #
-# PROVE_PART="2 3" does the second of three parts, so that several machines can share the work.
+# PROVE_PART="2 3" does the second of three parts, so that several machines can share the work. How long
+# each pair takes is in equal/seconds.tsv. This says at the end of each how long it took.
 #
 # A `double` is more than Kani can calculate with for every number. Each `// EVERY int VAR: THEIRS = OURS`
 # in NAME.c is an expression of the server that gives an `int` by way of one, and the same in whole
@@ -65,16 +66,29 @@ sound() {
   ' "$here/src/$1.rs"
 }
 
+# The names that are for PART of PARTS. The longest come first, and each goes to the part that has the
+# least to do so far. One without a number is taken for a minute, and comes after the others.
+share() { # PART PARTS NAME...
+  printf '%s\n' "${@:3}" |
+    awk -F'\t' 'NR == FNR { if (FNR > 1) takes[$1] = $2; next }
+      { print ($1 in takes ? takes[$1] "\t" $1 : "0\t" $1) }' "$here/seconds.tsv" - |
+    LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 |
+    awk -F'\t' -v part="$1" -v parts="$2" '
+      { least = 1
+        for (i = 2; i <= parts; i++) if (has[i] + 0 < has[least] + 0) least = i
+        has[least] += $1 ? $1 : 60
+        if (least == part) print $2 }'
+}
+
 bad=0
 if [ $# = 0 ]; then
   for file in "$here"/src/*.c; do set -- "$@" "$(basename "$file" .c)"; done
 fi
 read -r part parts <<< "${PROVE_PART:-1 1}"
 ((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
-names=("$@")
-set --
-for ((i = part - 1; i < ${#names[@]}; i += parts)); do set -- "$@" "${names[i]}"; done
-for name; do
+names=$(share "$part" "$parts" "$@")
+for name in $names; do
+  began=$SECONDS
   own=$here/src/$name.c
   whole=$out/$name.whole
   (cd "$here/src" && g++ -E -std=gnu++98 "${includes[@]}" "$name.c" -o "$whole.ii")
@@ -147,5 +161,6 @@ EOF
       printf 'kani\tequal::%s::%s\trefuted\n' "$name" "$fault"
     fi
   done < <(sed -n 's|^// WRONG ||p' "$own")
+  echo "$name: $((SECONDS - began)) s" >&2
 done
 exit "$bad"

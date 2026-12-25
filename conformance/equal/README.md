@@ -31,6 +31,7 @@ comparison goes, in the same commit, unless it reaches what the proof takes for 
    `#[kani::should_panic]` in NAME.rs gets a wrong rule. Both have to be noticed: a fault in the C++ text
    by an assertion that fails in a proof which passes without it.
 4. `conformance/equal.sh NAME`. Then a line for each in `../evidence.tsv`, and the comparison goes.
+   It says how long the pair took: `seconds.tsv` has that, for the machines to share the pairs evenly.
 
 When it says
 
