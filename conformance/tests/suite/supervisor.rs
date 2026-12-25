@@ -94,8 +94,9 @@ fn drive(lock: bool, first: usize, seeds: usize, recordings: &Path) -> Value {
         .output()
         .expect("run spock, version 0.18: these tests need it on the PATH");
     let text = String::from_utf8_lossy(&output.stdout);
-    let report: Value = serde_json::from_str(&text)
-        .unwrap_or_else(|e| panic!("{e}\n{text}\n{}", String::from_utf8_lossy(&output.stderr)));
+    // Shown when the test fails: why a driver ended early stands only here.
+    println!("{}", String::from_utf8_lossy(&output.stderr));
+    let report: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
     assert_eq!(report[0]["name"], test, "{text}");
     report[0].clone()
 }

@@ -36,6 +36,8 @@ fn spock(args: &[&str]) -> String {
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(!text.is_empty(), "spock {args:?} says nothing:\n{said}");
+    // Shown when the test fails: why a driver ended early stands only here.
+    println!("{said}");
     text
 }
 
