@@ -121,7 +121,7 @@ diff --git a/src/db.object.c b/src/db.object.c
 diff --git a/src/db.stubs.c b/src/db.stubs.c
 --- a/src/db.stubs.c
 +++ b/src/db.stubs.c
-@@ -141,6 +141,10 @@
+@@ -142,6 +142,10 @@
  {
  }
  
