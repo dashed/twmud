@@ -141,9 +141,13 @@ const ROBS: [&str; 8] = [
     " coins corpse",
 ];
 
-const JUNKS: [&str; 12] = [
+/// Mostly all lamps, of which somebody has more than one, and one of them is cursed now and then.
+const JUNKS: [&str; 15] = [
     " sword",
     " lamp",
+    " all.lamp",
+    " all.lamp",
+    " all.lamp",
     " all.lamp",
     " all.sword",
     " 2*lamp",
