@@ -850,6 +850,9 @@ const CAFE: i32 = 3106;
 const RING: i16 = 1597;
 const DONATIONS: i32 = 2625;
 const FOUNTAIN: i32 = 3005;
+const PAWNSHOP: i32 = 2633;
+const MORGUE: i32 = 3031;
+const DUMP: i32 = 13_547;
 
 /// The city, where somebody has rooms.
 fn city_with_an_inn(label: &str) -> World {
@@ -889,7 +892,7 @@ const ENOUGH: &str = "look";
 const CHESTS: [i32; 3] = [553, 554, 555];
 
 /// A small city that nobody can leave. From the park it goes up to the bank and down to the grocer, and
-/// from there down to the chests and to the fountain.
+/// from there down to the chests, the fountain, the pawnshop, the morgue and the dump.
 /// A monster stands with the guards that does nothing. The hunter does nothing either: what monsters do by
 /// themselves is not in the server in Rust yet.
 fn city(label: &str) -> World {
@@ -919,7 +922,10 @@ fn city_with(label: &str, more: &[&str]) -> World {
     leads(BANK, "012345", &[('5', PARK)]);
     leads(GROCER, "012345", &[('4', PARK), ('5', DONATIONS)]);
     leads(DONATIONS, "012345", &[('4', GROCER), ('5', FOUNTAIN)]);
-    leads(FOUNTAIN, "012345", &[('4', DONATIONS)]);
+    leads(FOUNTAIN, "012345", &[('4', DONATIONS), ('5', PAWNSHOP)]);
+    leads(PAWNSHOP, "012345", &[('4', FOUNTAIN), ('5', MORGUE)]);
+    leads(MORGUE, "012345", &[('4', PAWNSHOP), ('5', DUMP)]);
+    leads(DUMP, "012345", &[('4', MORGUE)]);
     world
 }
 
@@ -1821,8 +1827,35 @@ fn trade(seed: u64) -> History {
                 (ANN, "drink water"),
                 (ANN, "drink fountain"),
                 (ANN, "beg"),
+                (ANN, "down"),
             ],
-            8,
+            9,
+        )
+        .step(
+            "the pawnshop",
+            &[
+                (ANN, "buy crown"),
+                (ANN, "value beer"),
+                (ANN, "sell beer"),
+                (ANN, "sell beer"),
+                (ANN, "down"),
+            ],
+            7,
+        )
+        .step(
+            "the morgue",
+            &[(ANN, "list"), (ANN, "buy corpse"), (ANN, "down")],
+            5,
+        )
+        .step(
+            "the dump",
+            &[
+                (ANN, "drop 40 coins"),
+                (ANN, "drop jug"),
+                (ANN, "drop crown"),
+                (ANN, "look"),
+            ],
+            6,
         )
         .step("time passes", &[], 320)
         .stop()

@@ -14,6 +14,7 @@ use crate::decay::How;
 use crate::effects::race;
 use crate::following;
 use crate::leaving::{self, Leaver};
+use crate::morgue;
 use crate::movement::come_into;
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::random::Random;
@@ -79,7 +80,7 @@ const HEAD: ItemNumber = ItemNumber(15);
 
 /// The third value of a corpse and of a piece of one: `NPC_CORPSE` and `PC_CORPSE`.
 pub(super) const OF_A_MONSTER: i32 = 1;
-const OF_A_PLAYER: i32 = 2;
+pub(crate) const OF_A_PLAYER: i32 = 2;
 /// The fourth value of a head: `HEAD_ITEM`.
 const A_HEAD: i32 = 6;
 
@@ -562,7 +563,7 @@ fn corpse_of(
     corpse.values[2] = OF_A_MONSTER;
     if let Some(rent) = rent {
         corpse.values[2] = OF_A_PLAYER;
-        corpse.values[3] = rent / 10 + 1;
+        corpse.values[morgue::PRICE] = rent / 10 + 1;
     }
     corpse.rent = Rent::NONE;
     Some(corpse)

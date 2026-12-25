@@ -1,23 +1,28 @@
 //! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
 //! commands before the game looks what these do for everybody. A keeper sells, a receptionist has rooms, the
-//! bank keeps gold, a board
-//! has messages, a fountain has water, nobody gets all that is donated at once, and a portal leads to another
-//! room.
+//! bank keeps gold, a board has messages, a fountain has water, nobody gets all that is donated at once, a
+//! room buys anything, sells corpses or clears its floor, and a portal leads to another room.
 //!
 //! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
 //! of rooms and of items that are not here take nothing, and nobody counts that.
 
 use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
+use game::dump::DUMPS;
 use game::gateways::{self, Gateway};
 use game::monsters::procedures::{self, Compiled};
+use game::morgue::MORGUE;
 use game::movement::come_into;
+use game::pawnshop::PAWNSHOP;
 use game::player::saving::Kept;
 use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, ItemId, Place};
 use game::world::number::{ItemNumber, RoomNumber};
-use game::{bank, carrying, clans, drinking, guilds, inn, newcomers, presence, shops, socials};
+use game::{
+    bank, carrying, clans, drinking, dump, guilds, inn, morgue, newcomers, pawnshop, presence,
+    shops, socials,
+};
 
 use crate::acting::Owner;
 use crate::game::Called;
@@ -62,6 +67,8 @@ procedures! {
     Board,
     /// The room has the chests for what somebody donates.
     Chests,
+    /// Whatever lies in the room vanishes.
+    Dump,
     /// The room has a fountain.
     Fountain,
     /// Here somebody makes one weapon of two.
@@ -72,6 +79,10 @@ procedures! {
     GuildBank,
     /// The monster has a shop.
     Keeper,
+    /// The room has the corpses of players behind it.
+    Morgue,
+    /// The room gives a little for anything.
+    Pawnshop,
     /// The monster has rooms for whoever leaves.
     Receptionist,
     /// Here somebody gives a thing other words.
@@ -97,9 +108,12 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
                 (Procedure::Altar, &ALTARS[..]),
                 (Procedure::Bank, &BANKS),
                 (Procedure::Chests, &[carrying::DONATIONS]),
+                (Procedure::Dump, &DUMPS),
                 (Procedure::Forger, &[FORGER]),
                 (Procedure::Fountain, &drinking::FOUNTAINS),
                 (Procedure::GuildBank, &[VAULT]),
+                (Procedure::Morgue, &[MORGUE]),
+                (Procedure::Pawnshop, &[PAWNSHOP]),
                 (Procedure::Renamer, &RENAMERS),
             ];
             let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
@@ -152,9 +166,12 @@ pub fn takes<P>(
                 Procedure::Bank => bank::command(play, who, command, argument),
                 Procedure::Board => boards::hears(play, who, command, argument),
                 Procedure::Chests => carrying::is_too_much(play, who, command, argument),
+                Procedure::Dump => dump::command(play, who, command, argument),
                 Procedure::Forger => clans::forge::command(play, who, command, argument),
                 Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
                 Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
+                Procedure::Morgue => morgue::command(play, who, command, argument),
+                Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
                 Procedure::Renamer => clans::renames(play, who, command, argument),
                 Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist => false,
             };

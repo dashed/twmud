@@ -45,6 +45,12 @@ pub fn by_a_kill(stage: &mut impl Saving, who: CharacterId, learned: Option<&Lea
     save(stage, who, false);
 }
 
+/// Somebody has done something for which they learn so much, and that is no kill: `gain_exp`.
+pub fn by_a_good_deed(stage: &mut impl Saving, who: CharacterId, by: i32) {
+    let learned = stage.world_mut().learn(who, by);
+    by_a_kill(stage, who, learned.as_ref());
+}
+
 /// Somebody has healed so much, as it counts for this spell. Nobody waits for that.
 pub fn by_healing(stage: &mut impl Saving, who: CharacterId, by: i32) {
     if let Some(learned) = stage.world_mut().learn_by_healing(who, by) {

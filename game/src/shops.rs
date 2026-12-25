@@ -26,10 +26,10 @@ use crate::world::number::ItemNumber;
 use crate::world::template::{Message, Shop};
 use crate::world::trust;
 
-const BUY: u16 = 56;
-const SELL: u16 = 57;
-const VALUE: u16 = 58;
-const LIST: u16 = 59;
+pub(crate) const BUY: CommandNumber = CommandNumber::of("buy");
+pub(crate) const SELL: CommandNumber = CommandNumber::of("sell");
+pub(crate) const VALUE: CommandNumber = CommandNumber::of("value");
+pub(crate) const LIST: CommandNumber = CommandNumber::of("list");
 /// `kil` and `hi`, which begin no fight: `kill` and `hit` have other numbers.
 const THREATS: [u16; 2] = [25, 70];
 /// `cast`, `recite` and `use`.
@@ -86,7 +86,9 @@ pub fn command(
         return true;
     }
     let room = world.room_of(who).and_then(|room| world.room(room));
-    if !matches!(command.0, BUY..=LIST) || room.map(|room| room.number()) != Some(shop.room) {
+    if ![BUY, SELL, VALUE, LIST].contains(&command)
+        || room.map(|room| room.number()) != Some(shop.room)
+    {
         return false;
     }
     if let Some(text) = is_closed(&shop, scene.hour()) {
@@ -99,7 +101,7 @@ pub fn command(
         keeper,
         who,
     };
-    match command.0 {
+    match command {
         BUY => deal.buy(words),
         SELL => deal.sell(words),
         VALUE => deal.value(words),

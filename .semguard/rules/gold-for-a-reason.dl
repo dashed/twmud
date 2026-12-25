@@ -17,6 +17,11 @@ may("game::world::live::World::enter_monster", "New").
 may("game::newcomers::opens", "New").
 % What a letter costs goes to nobody.
 may("game::mail::sending::pays", "Spent").
+% The pawnshop gives new coins for what goes for good, the dump does so for what somebody throws away, and
+% what a corpse costs in the morgue goes to nobody.
+may("game::pawnshop::buys", "New").
+may("game::dump::thanks", "New").
+may("game::morgue::sells", "Spent").
 % Nobody has what a room in an inn costs, and whoever cannot be saved there has it back.
 may("game::world::live::lodging::INN", "Spent").
 % A fountain gives a newcomer who begs what the gods have set for that.

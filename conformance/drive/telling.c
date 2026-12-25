@@ -403,6 +403,7 @@ static void told_to_gods(const char *, int, int = 0) {}
 #include "keeps.h"
 #include "mail.h"
 #include "rent.h"
+#include "counters.h"
 
 extern int questinfo;
 
@@ -965,7 +966,7 @@ static bool obey(char *kind)
         return shops_obey(kind, tell_events) || bank_obey(kind, tell_events) ||
                keeps_obey(kind, tell_events) || things_obey(kind, tell_events) ||
                guilds_obey(kind, tell_events) || mail_obey(kind, tell_events) ||
-               rent_obey(kind, tell_events);
+               rent_obey(kind, tell_events) || counters_obey(kind, tell_events);
     return true;
 }
 

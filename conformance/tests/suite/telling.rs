@@ -33,6 +33,7 @@ mod bounded;
 mod carrying;
 mod clans;
 mod consider;
+mod counters;
 mod crowds;
 mod far;
 mod guildhall;

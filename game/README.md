@@ -74,6 +74,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `asking` | What everybody may ask of the world and its rules, and gets the same answer to: `time`, `weather`, `terrain`, `levels`, `commands`, `wizhelp`, `allspells` and `allskills`. `class` has the titles | `act.info.c`, `do_commands` in `act.other.c`, `title.c` |
 | `shops`, `bank` | `shops`: what a keeper sells, buys, lists and says, and what something costs. A thing changes hands when it is paid. `bank`: how much it holds for somebody, and who may take how much out. Every coin goes by `World::pay` | `shop.c`, `SPECIAL(bank)` in `spec_rooms.c` |
 | `carrying` | What somebody picks up and lets go: `get`, `drop`, `put`, `junk` and `donate`, what a killer takes out of the corpse, and that nobody takes from the chests for donations by the handful. Which things are meant is `find::Each`, where each is belongs to `World`, and gold in a pile is moved by `gather` and `new_pile` alone | `act.obj1.c`, `do_junk` in `act.other.c`, `SPECIAL(Donation)` in `spec_rooms.c` |
+| `pawnshop`, `morgue`, `dump` | The rooms that deal with whoever types something there: the pawnshop gives a little for anything, the morgue sells a player the corpse that they left, for what `rent` says of it, and in the dump all that lies there vanishes, with thanks to whoever dropped it | `SPECIAL(pawnshop)`, `SPECIAL(morgue_shops)` and `SPECIAL(dump)` in `spec_rooms.c` |
 | `drinks`, `drinking` | `drinks`: what there is to drink, what it does to somebody, the words of a container that has it, and `pour`, which makes and spills nothing. `drinking`: `eat`, `drink`, `pour`, `sip` and `taste`, and the fountains. What a container weighs follows from what is in it: `world::live::Weight` | `act.obj2.c`, `SPECIAL(Fountain)` in `spec_rooms.c`, `drinks`, `drinknames` and `drink_aff` in `constants.c` |
 | `rent`, `inn` | `rent`: what a day in an inn costs somebody, for whoever sleeps there, for each save, and for a corpse. `inn`: `rent`, `offer` and `checkin`. Who leaves has paid by a `Lodged`, and `player::saving` alone writes their save, or gives all back when it cannot. What a save does not keep is in `world::live::kept` | `OfferChar`, `drop_unrented` and `SPECIAL(receptionist)` in `recept.c` |
 | `reading` | What everybody reads in the same words: the news, the policy, the credits, `info`, the messages of the day, the story, the help and what it says about zones. `world::template::Writings` reads their files | `do_help` to `do_twstory` and `do_zones` in `act.info.c`, `db.zonehelp.c`, `build_help_index` in `modify.c`, `file_to_string` in `util_str.c` |
@@ -135,6 +136,14 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `world::live::duels` | Whether somebody may attack somebody else, and if not, why. Fights, spells and monsters all ask this one function, and nobody else decides by what the gods have set for all players | `can_pkill`, with people who are made up |
 | `pkill` | What somebody types about it: whether others may attack them, which players a god lets fight, and which items nobody may loot | `do_pkill` |
 | `world::live::guilds` | Which guilds there are, and in which of them somebody is. The older number of a guild that a save has as well, which only boards and `stat` show, is no `Guild` | `inguild`, for saves with every pair of the two numbers |
+
+## What stays out
+
+These are in the C++ server and are not ported, each for the reason that is given here.
+
+- The storeroom, `SPECIAL(storeroom)` in `spec_rooms.c`: `deposit` and `withdraw` for things. Only room 363 has
+  it, and no exit leads there, so nobody comes but gods and whom they bring. It keeps nothing over a restart
+  either.
 
 ## What a program changes
 
