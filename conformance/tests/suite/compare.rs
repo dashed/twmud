@@ -155,6 +155,9 @@ fn wounds(seed: u64) -> History {
     let mut god = mortal(0, 20);
     god.trust = 9;
     god.god_info = [1, -1]; // position, and every command group
+    // PLR_NOHASSLE: the monster that they wound attacks whom it sees, whenever it has its turn, and would be
+    // shown in a fight, or be dead.
+    god.flags |= 1 << 5;
     let mut paralysed = mortal(2, 20);
     paralysed.affects = vec![Affect {
         kind: 64, // SPELL_PARALYSIS
