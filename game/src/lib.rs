@@ -56,6 +56,7 @@ pub mod socials;
 pub mod sounds;
 pub mod speech;
 pub mod spells;
+pub mod tag;
 pub mod telling;
 pub mod tells;
 pub mod wearing;

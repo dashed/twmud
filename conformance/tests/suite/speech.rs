@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::following::{PLR_AFK, PLR_ECHO, PLR_NOSHOUT};
-use conformance::land::{Character, Land, Room, Thing};
+use conformance::land::{Character, Land, Room, Thing, Vitals};
 use conformance::movement::flag::{
     ACT_IMMORTAL, ACT_ISNPC, AFF_CHARM, AFF_DETECT_INVISIBLE, AFF_INVISIBLE, PLR_BRUJAH,
     PLR_STEALTH,
@@ -13,7 +13,9 @@ use conformance::movement::flag::{
 use conformance::places::Place;
 use conformance::speech::Voices;
 use conformance::telling::{Does, Event, Ours, PLR_COLOR, Say, Scene, Server};
+use conformance::world::NOW;
 use ephyra::Source;
+use game::calendar::SECONDS_IN_A_YEAR;
 use game::channels::Announced;
 use game::commands::Command;
 use game::world::live::Guild;
@@ -28,6 +30,8 @@ const SILENCE: i64 = 1 << 10;
 const NOTE: i64 = 16;
 const PEN: i64 = 21;
 const STANDING: i64 = 8;
+/// `ACT_IT`: whoever has to tag somebody.
+const IT: i64 = 1 << 17;
 
 /// With the sanitizers, which notice a text that is longer than there is room for.
 fn program() -> &'static PathBuf {
@@ -66,6 +70,27 @@ fn some_of(g: &mut Source, flags: &[(i64, f64)]) -> i64 {
     flags.iter().map(of).sum()
 }
 
+/// What `report` says of somebody. They have the mana to speak, until they are tired.
+fn some_vitals(g: &mut Source, monster: bool) -> Vitals {
+    // No monster is ever hungry, thirsty or drunk.
+    let [drunk, full] = if monster { [-1, -1] } else { [0, 10] };
+    Vitals {
+        hit_points: g.int(1..=100),
+        most_hit_points: 100,
+        mana: 100,
+        more_mana: g.int(0..=50),
+        movement: g.int(0..=100),
+        more_movement: g.int(0..=50),
+        drunk,
+        full,
+        quenched: full,
+        birth: NOW.0 - 20 * SECONDS_IN_A_YEAR,
+        constitution: 10,
+        race: 0,
+        meditation: 0,
+    }
+}
+
 fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
     let monster = n >= RAT;
     let (words, name) = PEOPLE[n];
@@ -85,8 +110,8 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         },
         title: if monster { "" } else { "the $CGreen, 5$ a day" }.into(),
         body: match monster {
-            true => ACT_ISNPC | some_of(g, &[(ACT_IMMORTAL, 0.1)]),
-            false => 0,
+            true => ACT_ISNPC | some_of(g, &[(ACT_IMMORTAL, 0.1), (IT, 0.1)]),
+            false => some_of(g, &[(IT, 0.3)]),
         },
         flags: match monster {
             // The server gives it to each.
@@ -123,6 +148,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
             g.int(3..=8)
         },
         sex: g.int(0..=2),
+        vitals: Some(some_vitals(g, monster)),
         ..Character::default()
     }
 }
@@ -219,14 +245,18 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
             break who;
         }
     };
-    let (command, argument) = match g.int(0..=20) {
+    let whom = |g: &mut Source| {
+        let words = ["ann", "ben", "cat", "zeus", "rat", "wolf", "self", "nobody"];
+        *g.pick(&words)
+    };
+    let (command, argument) = match g.int(0..=24) {
         0 => {
             let what = *g.pick(&[Announced::Auction, Announced::Vote]);
             return Deed::Announces(what, format!("$Cc{words}$CN\n\r"));
         }
         1 | 2 => (*g.pick(&["say", "'", "rpsay"]), words.to_owned()),
         3 | 4 => {
-            let whom = *g.pick(&["ann", "ben", "cat", "zeus", "rat", "wolf", "self", "nobody"]);
+            let whom = whom(g);
             (*g.pick(&["whisper", "ask"]), format!("{whom} {words}"))
         }
         5 => {
@@ -245,6 +275,18 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
             let words = if g.bool_with(0.25) { "" } else { words };
             (*g.pick(&["emote", ":"]), words.to_owned())
         }
+        10 | 11 => ("tag", whom(g).to_owned()),
+        12 => {
+            let words = if g.bool_with(0.5) { "" } else { words };
+            ("report", words.to_owned())
+        }
+        13 => {
+            let how = *g.pick(&["", "", " ", "on", "OFF", "off", "on ", "\ton", "nothing"]);
+            // Hardly anybody else can.
+            let monster = people.len() > RAT && g.bool_with(0.8);
+            let who = if monster { RAT } else { who };
+            return Deed::Types(who, "guard", how.to_owned());
+        }
         _ => {
             let words = match g.int(0..=4) {
                 0 => "",
@@ -257,7 +299,7 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
     Deed::Types(who, command, argument)
 }
 
-const OUTCOMES: [&str; 24] = [
+const OUTCOMES: [&str; 31] = [
     "somebody says something",
     "somebody whispers",
     "somebody asks",
@@ -282,6 +324,13 @@ const OUTCOMES: [&str; 24] = [
     "somebody does as they say",
     "nothing to do",
     "in a guild that there is not",
+    "somebody is tagged",
+    "somebody is not it",
+    "nobody to tag",
+    "somebody reports",
+    "a monster watches somebody",
+    "a monster watches nobody",
+    "a monster watches no more",
 ];
 
 fn types(who: usize, command: &str, argument: &str) -> Say {
@@ -402,6 +451,16 @@ fn covers(deed: &Deed, events: &[Event], before: &Voices, after: &Voices) {
     cover(read(" is AFK"), OUTCOMES[19]);
     let saw = events.iter().any(|event| matches!(event, Event::Saw(..)));
     cover(saw, OUTCOMES[20]);
+    cover(read("and yell 'You're it!'"), OUTCOMES[24]);
+    cover(read("unless you're it"), OUTCOMES[25]);
+    cover(
+        read("anyone like that") || read("catch someone"),
+        OUTCOMES[26],
+    );
+    cover(read("You report '"), OUTCOMES[27]);
+    cover(read(" alertly watches you."), OUTCOMES[28]);
+    cover(read(" alertly watches $N."), OUTCOMES[29]);
+    cover(read(" relaxes."), OUTCOMES[30]);
 }
 
 /// Players in one room, who all listen to everything. The last one is a god.

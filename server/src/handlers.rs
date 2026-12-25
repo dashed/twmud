@@ -4,6 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
+use game::monsters::guard;
 use game::program::deeds::{self, Deed};
 use game::skills::feats::use_skill;
 use game::socials;
@@ -15,7 +16,7 @@ use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
     asking, attacking, carrying, fight, looking, movement, notices, oneself, pkill, presence,
-    reading, settings, shapes, tells, wearing, who,
+    reading, settings, shapes, tag, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -58,12 +59,14 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
         },
+        Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Cast => lets_out_magic,
         Handler::Chameleon => uses_a_skill,
         Handler::Channels => |play, given| channels::channels(play, given.who),
         Handler::Close => {
             |play, given| doors::command(play, given.who, given.argument, Work::Close)
         }
+        Handler::Cls => |play, given| play.tell(given.who, "\x1b[H\x1b[J"),
         Handler::Comm => |play, given| {
             if let Some(channel) = Channel::of(given.number) {
                 channels::speak(play, given.who, channel, given.argument);
@@ -100,14 +103,18 @@ pub fn doing(handler: Handler) -> Option<Does> {
             };
             following::follow(play, given.who, given.argument, manner);
         },
+        Handler::Forge => |play, given| play.tell(given.who, "There is no clan forger here\n\r"),
         Handler::Form => uses_a_skill,
         Handler::Fsave => |play, given| notices::saves(play, given.who),
+        // Nothing is left of it in the C++ server either.
+        Handler::Gain => |_, _| {},
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
         Handler::Gills => uses_a_skill,
         Handler::Gold => |play, given| oneself::gold(play, given.who),
         Handler::Grab => |play, given| wearing::grab(play, given.who, given.argument),
         Handler::GreatSight => uses_a_skill,
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
+        Handler::Guard => |play, given| guard::guard(play, given.who, given.argument),
         Handler::Help => |play, given| {
             let texts = play.texts();
             reading::help(play, given.who, given.argument, &texts.help);
@@ -115,6 +122,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Helptopics => |play, given| {
             let texts = play.texts();
             reading::topics(play, given.who, &texts.help);
+        },
+        Handler::Hi => |play, given| {
+            let text = "You have to type hit - no less, to hit!\n\r";
+            play.tell(given.who, text);
         },
         Handler::Hide => uses_a_skill,
         Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
@@ -127,6 +138,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Inventory => |play, given| looking::inventory(play, given.who),
         Handler::Invisibility => uses_a_skill,
         Handler::Junk => |play, given| carrying::junk(play, given.who, given.argument),
+        Handler::Kil => |play, given| {
+            let text = "You have to type kill - no less, to kill!\n\r";
+            play.tell(given.who, text);
+        },
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
         Handler::Levitate => uses_a_skill,
         Handler::Limb => uses_a_skill,
@@ -196,6 +211,17 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Recite => lets_out_magic,
         Handler::Remove => |play, given| wearing::remove(play, given.who, given.argument),
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
+        Handler::Report => |play, given| {
+            let now = play.game.heart.now();
+            speech::report(play, given.who, given.argument, now);
+        },
+        Handler::Restring => |play, given| {
+            play.tell(given.who, "You may only restring in a clan shop\n\r");
+            if play.game.world.rank(given.who).trust > 0 {
+                let text = "I believe you are looking for the 'string' command.\n\r";
+                play.tell(given.who, text);
+            }
+        },
         Handler::Return => |play, given| {
             let now = play.game.heart.now();
             shapes::come_back(play, given.who, now);
@@ -220,6 +246,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
+        Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
         Handler::Terrain => |play, given| asking::terrain(play, given.who),
@@ -273,7 +300,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Backstab
         | Handler::Ban
         | Handler::Bash
-        | Handler::Beep
         | Handler::Berserk
         | Handler::Bet
         | Handler::Bind
@@ -285,7 +311,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Calculate
         | Handler::Canibalize
         | Handler::ChargeElements
-        | Handler::Cls
         | Handler::Cocoon
         | Handler::Compare
         | Handler::Contract
@@ -314,21 +339,17 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Fire
         | Handler::Flail
         | Handler::Force
-        | Handler::Forge
         | Handler::Freeze
         | Handler::Fury
-        | Handler::Gain
         | Handler::Gateway
         | Handler::Generate
         | Handler::Give
         | Handler::Goto
         | Handler::Gouge
         | Handler::GroupAttack
-        | Handler::Guard
         | Handler::Guild
         | Handler::HeroicRescue
         | Handler::Herolist
-        | Handler::Hi
         | Handler::Highfive
         | Handler::HolyWarcry
         | Handler::Home
@@ -341,7 +362,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Invis
         | Handler::Judge
         | Handler::Kick
-        | Handler::Kil
         | Handler::Kill
         | Handler::Laston
         | Handler::LayOnHands
@@ -391,12 +411,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Read
         | Handler::Reimburse
         | Handler::Remort
-        | Handler::Report
         | Handler::Reroll
         | Handler::Rescue
         | Handler::Rest
         | Handler::Restore
-        | Handler::Restring
         | Handler::Retreat
         | Handler::Rewiz
         | Handler::Rload
@@ -432,7 +450,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Swapzone
         | Handler::Switch
         | Handler::System
-        | Handler::Tag
         | Handler::Tan
         | Handler::Taste
         | Handler::Taunt

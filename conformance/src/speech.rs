@@ -3,13 +3,16 @@
 
 use game::channels::{self, Blocked, Channel, Listening};
 use game::commands::{CommandNumber, Handler};
+use game::monsters::guard;
 use game::speech::{self, Aside, Speaking, Tone};
+use game::tag;
 use game::world::live::{CharacterId, ItemId};
 use serde_json::Value;
 
 use crate::duels::{all_guilds, name_of};
 use crate::land;
 use crate::telling::{self, Event, Scene};
+use crate::world::NOW;
 
 /// Who listens to what, and writes on what.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,6 +98,9 @@ pub(crate) fn obey(
         Handler::Ask => speech::aside(ours, who, argument, Aside::Ask),
         Handler::Emote => speech::emote(ours, who, argument),
         Handler::Write => speech::write(ours, who, argument),
+        Handler::Report => speech::report(ours, who, argument, NOW),
+        Handler::Tag => tag::tag(ours, who, argument),
+        Handler::Guard => guard::guard(ours, who, argument),
         Handler::Comm => {
             let channel = Channel::of(number).expect("a channel for each of these commands");
             channels::speak(ours, who, channel, argument);

@@ -1,9 +1,11 @@
-//! What somebody says to those around them: `say`, `rpsay`, `whisper` and `ask` of act.comm.c, and
-//! `write` on something that they carry.
+//! What somebody says to those around them: `say`, `rpsay`, `whisper` and `ask` of act.comm.c, `report` of
+//! act.other.c, and `write` on something that they carry.
 
+use crate::calendar::UnixTime;
 use crate::color::{GREEN, NORMAL, RED};
-use crate::commands::{first_that_counts, halves, without_space};
+use crate::commands::{first_that_counts, halves, without_blanks, without_space};
 use crate::find::{self, People, Things, Wanted};
+use crate::recovery::body;
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Attention, Line, Phrase, Stage, Telling, To};
 use crate::world::code::ItemKind;
@@ -220,3 +222,35 @@ pub fn write(game: &mut impl Speaking, who: CharacterId, argument: &[u8]) {
 
 /// The most bytes of a note: `MAX_NOTE_LENGTH`.
 pub const LONGEST_NOTE: usize = 1000;
+
+/// Somebody types `report`, and maybe something behind it: the others read what they have left of their
+/// strength. `do_report`.
+pub fn report(game: &mut impl Stage, who: CharacterId, argument: &[u8], now: UnixTime) {
+    if let Some(silence) = silence(game, who) {
+        return game.tell(who, silence.text());
+    }
+    let (Some(is), Some(body)) = (game.world().character(who), body(game, who, now)) else {
+        return;
+    };
+    let (hit, mana, moves) = (
+        is.life().hit_points(),
+        is.energy().mana(),
+        is.energy().movement(),
+    );
+    let mut words = format!(
+        "{hit}/{}Hp {mana}/{}Mana {moves}/{}Move",
+        body.most_hit_points(),
+        body.most_mana(),
+        body.most_movement()
+    )
+    .into_bytes();
+    let more = without_blanks(argument);
+    if !more.is_empty() {
+        words.extend(b". ");
+        words.extend(more);
+    }
+    for (says, to) in [("$n reports '", To::Room), ("You report '", To::Actor)] {
+        let text = Phrase::from(says).words(&words).then("'");
+        game.act(&Act::new(text, who), to);
+    }
+}

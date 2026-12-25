@@ -7,8 +7,9 @@ use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::recovery;
 use crate::skills::dodging;
+use crate::tag::is_it;
 use crate::telling::{Act, Connections, Line, Telling, To, name};
-use crate::world::flags::{MonsterFlags, PlayerFlags};
+use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Condition, Player, World};
 
 use super::Pieces;
@@ -56,7 +57,7 @@ fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pie
     let called = they.about().short_description.as_bytes();
     let mut pieces = Pieces::default();
 
-    if they.traits().flags.has(MonsterFlags::IT) {
+    if is_it(world, who) {
         pieces.plain(match game.world().sees_colors(who) {
             true => "\x1b[35mYou are IT!\x1b[0m  Tag someone!\n\r",
             false => "You are IT!  Tag someone!\n\r",

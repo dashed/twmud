@@ -21,6 +21,7 @@ use rules::position::Position;
 use prey::Prey;
 
 pub mod abilities;
+pub mod guard;
 pub mod prey;
 pub mod procedures;
 

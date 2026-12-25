@@ -9,8 +9,9 @@ use crate::sight::{can_see, can_see_item, is_player};
 use crate::skills::Skill;
 use crate::skills::shifter::PLATED;
 use crate::slot::Slot;
+use crate::tag::is_it;
 use crate::telling::{Act, Attention, Line, Phrase, Telling, To, name};
-use crate::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags};
+use crate::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags};
 use crate::world::live::{Character, CharacterId, Kind, Place, RoomId};
 use rules::position::Position;
 
@@ -139,7 +140,7 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
         return;
     }
     let about = sight.is.about();
-    let is_it = sight.is.traits().flags.has(MonsterFlags::IT);
+    let is_it = is_it(game.world(), other);
     let glow = glow(&sight.flags);
     if sight.is_as_described() {
         let mut line = Vec::new();
