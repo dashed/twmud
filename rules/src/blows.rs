@@ -364,6 +364,92 @@ pub fn blows_of_a_player(own: i32, pace: Pace) -> i32 {
     }
 }
 
+/// With what somebody strikes who can strike with both hands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TwoHands {
+    /// How well they have learned it, in percent.
+    pub learned: u8,
+    pub dexterity: u8,
+    /// They are of one class only.
+    pub is_pure: bool,
+    /// There is no weapon in the off hand.
+    pub is_empty: bool,
+}
+
+/// The off hand in one round. It strikes after a blow of the main hand, if it is ready and the draw
+/// goes well.
+///
+/// Whoever misses is to lose the next blow, too. But the server counts below 0 if it was the last
+/// one, and then the off hand is ready after each blow for the rest of the round. This is so here,
+/// too: it is for the owner of the game to say how strong two weapons are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OffHand {
+    /// So many blows are left, or [`OffHand::WITHOUT_END`].
+    left: i32,
+    chance: i32,
+}
+
+impl OffHand {
+    const WITHOUT_END: i32 = -1;
+
+    /// Of somebody who cannot do it.
+    pub const NONE: OffHand = OffHand { left: 0, chance: 0 };
+
+    /// With so many blows of the main hand in the round.
+    #[must_use]
+    pub fn of(first: i32, hands: TwoHands) -> OffHand {
+        if first <= 0 {
+            return OffHand::NONE;
+        }
+        let left = if hands.is_pure {
+            first / 2
+        } else if first > 2 {
+            2
+        } else {
+            1
+        };
+        let nimble = (hands.dexterity as i32 - 12) * 3;
+        let mut chance = (nimble + hands.learned as i32).clamp(0, 95);
+        if first == 1 || first == 3 {
+            chance /= 2;
+        }
+        if hands.is_empty {
+            chance /= 2;
+        }
+        OffHand { left, chance }
+    }
+
+    /// Whether there is a draw for it after this blow of the main hand.
+    #[must_use]
+    pub fn is_ready(self) -> bool {
+        self.left != 0
+    }
+
+    /// It strikes if a draw from 1 to 100 is below this.
+    #[must_use]
+    pub fn chance(self) -> i32 {
+        self.chance
+    }
+
+    /// What is left of it after such a draw.
+    #[must_use]
+    pub fn after(self, strikes: bool) -> OffHand {
+        let left = if self.left <= 0 {
+            self.left
+        } else if strikes {
+            self.left - 1
+        } else if self.left == 1 {
+            OffHand::WITHOUT_END
+        } else {
+            self.left - 2
+        };
+        OffHand {
+            left,
+            chance: self.chance,
+        }
+    }
+}
+
 /// For every number that the fields hold.
 #[cfg(kani)]
 mod proofs {
@@ -468,5 +554,32 @@ mod proofs {
         };
         assert!(blows <= blows_of_a_player(own, quick));
         kani::cover!(pace.slow && blows == 1);
+    }
+
+    /// The other hand has no more blows than the first at the beginning, and fewer after each draw,
+    /// unless its last one misses.
+    #[kani::proof]
+    fn the_other_hand_ends_unless_its_last_blow_misses() {
+        let blows: i32 = kani::any();
+        let hands = TwoHands {
+            learned: kani::any(),
+            dexterity: kani::any(),
+            is_pure: kani::any(),
+            is_empty: kani::any(),
+        };
+        let hand = OffHand::of(blows, hands);
+        assert!(hand.left >= 0 && hand.left <= blows.max(0));
+        assert!(hand.chance >= 0 && hand.chance <= 95);
+        let left: i32 = kani::any();
+        kani::assume(left >= 1);
+        let strikes = kani::any();
+        let after = OffHand { left, ..hand }.after(strikes);
+        let is_endless = !strikes && left == 1;
+        assert!(after.is_ready() || after.left == 0);
+        assert!(is_endless == (after.left == OffHand::WITHOUT_END));
+        assert!(is_endless || (after.left >= 0 && after.left < left));
+        kani::cover!(is_endless);
+        kani::cover!(!after.is_ready());
+        kani::cover!(hands.is_pure && hand.is_ready());
     }
 }

@@ -198,6 +198,22 @@ structure blows.Pace where
   hasty : Bool
   slow : Bool
 
+/-- [rules::blows::TwoHands]
+
+    Visibility: public -/
+structure blows.TwoHands where
+  learned : Std.U8
+  dexterity : Std.U8
+  is_pure : Bool
+  is_empty : Bool
+
+/-- [rules::blows::OffHand]
+
+    Visibility: public -/
+structure blows.OffHand where
+  left : Std.I32
+  chance : Std.I32
+
 /-- [rules::flags::MoreAffectFlags]
 
     Visibility: public -/

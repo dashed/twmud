@@ -464,6 +464,7 @@ blows	proof	kani	rules::blows::proofs::harm_stays_harm	proved	any
 blows	proof	kani	rules::blows::proofs::wards_only_help	proved	any
 blows	proof	kani	rules::blows::proofs::a_better_weapon_is_better	proved	any
 blows	proof	kani	rules::blows::proofs::nobody_is_too_slow_to_strike	proved	any
+blows	proof	kani	rules::blows::proofs::the_other_hand_ends_unless_its_last_blow_misses	proved	any
 blows	live	suite	blows::everything_does_the_harm_that_it_does_in_the_server	ok	any
 blows	live	suite	blows::as_much_damage_is_left_as_in_the_server	ok	any
 blows	live	suite	blows::a_shield_hurts_as_much_as_in_the_server	ok	any

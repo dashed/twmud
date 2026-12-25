@@ -2294,6 +2294,243 @@ def blows.blows_of_a_player
     i + i2
   else ok all
 
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::TwoHands}::clone]:
+
+    Visibility: public -/
+def blows.TwoHands.Insts.CoreCloneClone.clone
+  (self : blows.TwoHands) : Result blows.TwoHands := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::TwoHands}]
+ -/
+@[reducible]
+def blows.TwoHands.Insts.CoreCloneClone : core.clone.Clone blows.TwoHands := {
+  clone := blows.TwoHands.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::TwoHands}]
+ -/
+@[reducible]
+def blows.TwoHands.Insts.CoreMarkerCopy : core.marker.Copy blows.TwoHands := {
+  cloneInst := blows.TwoHands.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::TwoHands}::fmt]:
+
+    Visibility: public -/
+def blows.TwoHands.Insts.CoreFmtDebug.fmt
+  (self : blows.TwoHands) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.learned
+  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.dexterity
+  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.is_pure
+  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.is_empty
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "TwoHands learned dexterity is_pure is_empty") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::TwoHands}]
+ -/
+@[reducible]
+def blows.TwoHands.Insts.CoreFmtDebug : core.fmt.Debug blows.TwoHands := {
+  fmt := blows.TwoHands.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::TwoHands> for rules::blows::TwoHands}::eq]:
+
+    Visibility: public -/
+def blows.TwoHands.Insts.CoreCmpPartialEqTwoHands.eq
+  (self : blows.TwoHands) (other : blows.TwoHands) : Result Bool := do
+  if self.learned = other.learned
+  then
+    if self.dexterity = other.dexterity
+    then
+      if self.is_pure = other.is_pure
+      then ok (self.is_empty = other.is_empty)
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::TwoHands> for rules::blows::TwoHands}]
+ -/
+@[reducible]
+def blows.TwoHands.Insts.CoreCmpPartialEqTwoHands : core.cmp.PartialEq
+  blows.TwoHands blows.TwoHands := {
+  eq := blows.TwoHands.Insts.CoreCmpPartialEqTwoHands.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::TwoHands}]
+ -/
+@[reducible]
+def blows.TwoHands.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.TwoHands := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::TwoHands}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.TwoHands.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.TwoHands) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::TwoHands}]
+ -/
+@[reducible]
+def blows.TwoHands.Insts.CoreCmpEq : core.cmp.Eq blows.TwoHands := {
+  partialEqInst := blows.TwoHands.Insts.CoreCmpPartialEqTwoHands
+  assert_fields_are_eq := blows.TwoHands.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::OffHand}::clone]:
+
+    Visibility: public -/
+def blows.OffHand.Insts.CoreCloneClone.clone
+  (self : blows.OffHand) : Result blows.OffHand := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::OffHand}]
+ -/
+@[reducible]
+def blows.OffHand.Insts.CoreCloneClone : core.clone.Clone blows.OffHand := {
+  clone := blows.OffHand.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::OffHand}]
+ -/
+@[reducible]
+def blows.OffHand.Insts.CoreMarkerCopy : core.marker.Copy blows.OffHand := {
+  cloneInst := blows.OffHand.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::OffHand}::fmt]:
+
+    Visibility: public -/
+def blows.OffHand.Insts.CoreFmtDebug.fmt
+  (self : blows.OffHand) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI32 self.left
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI32) self.chance
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "OffHand left chance")
+    dyn dyn1
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::OffHand}]
+ -/
+@[reducible]
+def blows.OffHand.Insts.CoreFmtDebug : core.fmt.Debug blows.OffHand := {
+  fmt := blows.OffHand.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::OffHand> for rules::blows::OffHand}::eq]:
+
+    Visibility: public -/
+def blows.OffHand.Insts.CoreCmpPartialEqOffHand.eq
+  (self : blows.OffHand) (other : blows.OffHand) : Result Bool := do
+  if self.left = other.left
+  then ok (self.chance = other.chance)
+  else ok false
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::OffHand> for rules::blows::OffHand}]
+ -/
+@[reducible]
+def blows.OffHand.Insts.CoreCmpPartialEqOffHand : core.cmp.PartialEq
+  blows.OffHand blows.OffHand := {
+  eq := blows.OffHand.Insts.CoreCmpPartialEqOffHand.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::OffHand}]
+ -/
+@[reducible]
+def blows.OffHand.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.OffHand := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::OffHand}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def blows.OffHand.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.OffHand) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::OffHand}]
+ -/
+@[reducible]
+def blows.OffHand.Insts.CoreCmpEq : core.cmp.Eq blows.OffHand := {
+  partialEqInst := blows.OffHand.Insts.CoreCmpPartialEqOffHand
+  assert_fields_are_eq := blows.OffHand.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::{rules::blows::OffHand}::WITHOUT_END]
+ -/
+@[global_simps, irreducible]
+def blows.OffHand.WITHOUT_END : Std.I32 := (-1)#i32
+
+/-- [rules::blows::{rules::blows::OffHand}::NONE]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def blows.OffHand.NONE : blows.OffHand := { left := 0#i32, chance := 0#i32 }
+
+/-- [rules::blows::{rules::blows::OffHand}::of]:
+
+    Visibility: public -/
+def blows.OffHand.of
+  (first : Std.I32) (hands : blows.TwoHands) : Result blows.OffHand := do
+  if first <= 0#i32
+  then ok blows.OffHand.NONE
+  else
+    let left ←
+      if hands.is_pure
+      then first / 2#i32
+      else if first > 2#i32
+           then ok 2#i32
+           else ok 1#i32
+    let i ← lift (UScalar.hcast .I32 hands.dexterity)
+    let i1 ← i - 12#i32
+    let nimble ← i1 * 3#i32
+    let i2 ← lift (UScalar.hcast .I32 hands.learned)
+    let i3 ← nimble + i2
+    let chance ← core.cmp.impls.OrdI32.clamp i3 0#i32 95#i32
+    let chance1 ←
+      if first = 1#i32
+      then chance / 2#i32
+      else if first = 3#i32
+           then chance / 2#i32
+           else ok chance
+    if hands.is_empty
+    then let chance2 ← chance1 / 2#i32
+         ok { left, chance := chance2 }
+    else ok { left, chance := chance1 }
+
+/-- [rules::blows::{rules::blows::OffHand}::is_ready]:
+
+    Visibility: public -/
+def blows.OffHand.is_ready (self : blows.OffHand) : Result Bool := do
+  ok (self.left != 0#i32)
+
+/-- [rules::blows::{rules::blows::OffHand}::chance]:
+
+    Visibility: public -/
+def blows.OffHand.impl.chance (self : blows.OffHand) : Result Std.I32 := do
+  ok self.chance
+
+/-- [rules::blows::{rules::blows::OffHand}::after]:
+
+    Visibility: public -/
+def blows.OffHand.after
+  (self : blows.OffHand) (strikes : Bool) : Result blows.OffHand := do
+  if self.left <= 0#i32
+  then ok self
+  else
+    if strikes
+    then let left ← self.left - 1#i32
+         ok { self with left }
+    else
+      if self.left = 1#i32
+      then ok { self with left := blows.OffHand.WITHOUT_END }
+      else let left ← self.left - 2#i32
+           ok { self with left }
+
 /-- [rules::effects::change::{impl core::clone::Clone for rules::effects::change::Flags}::clone]:
 
     Visibility: public -/

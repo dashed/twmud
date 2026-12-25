@@ -267,3 +267,7 @@ committed; with the patches applied some of them move by a few lines.
   end of the word (`argument_split_2`, `act.info.c:401`, which nothing else
   calls). And nobody sees into the room with the number 0 or out of it
   (`clearpath`, `act.obj1.c:807`).
+- **Whoever misses with the last blow of the off hand gets more of them**
+  (`fight.c:3489`). A miss is to cost the next blow, too. If there is none, the
+  count goes below 0, and the off hand is asked after each blow for the rest of
+  the turn. Mended, two weapons would be weaker for whoever has many blows.
