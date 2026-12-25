@@ -11,7 +11,7 @@ use game::class::{Class, Classes, Levels};
 use game::skills::{NOBODY, Skill, Targets};
 use game::slot::Slot;
 use game::spells::working::{self, Doing};
-use game::world::code::{Coded, ItemKind};
+use game::world::code::ItemKind;
 use game::world::flags::{AffectFlags, ItemFlags, RoomFlags};
 use game::world::number::ItemNumber;
 use game::world::template::{Effect as Property, ItemTemplate, MOST_EFFECTS};
@@ -301,26 +301,6 @@ fn a_use(g: &mut Source) -> (Scene, String, u64) {
     (scene, line, g.int(0..u64::MAX))
 }
 
-/// Whom their own spell has killed still pays for it in the server, uses up the page of their book or
-/// gets better at it. Nobody notices who plays on: the save was written before.
-fn goes_no_further(theirs: &mut Seen, ours: &Seen) {
-    let after = ["You have improved in", "The page goes blank"];
-    let is_after = |event: &Event| matches!(event, Event::Reads { who: 0, text } if after.iter().any(|after| text.contains(after)));
-    if theirs.events.last().is_some_and(is_after) {
-        theirs.events.pop();
-    }
-    if theirs.drawn == ours.drawn + 1 {
-        theirs.drawn = ours.drawn;
-    }
-    // The book lies in their corpse.
-    for (theirs, ours) in theirs.things.iter_mut().zip(&ours.things) {
-        if theirs.kind == i64::from(Coded::from(ItemKind::SpellBook).number()) {
-            theirs.values.clone_from(&ours.values);
-            theirs.effects.clone_from(&ours.effects);
-        }
-    }
-}
-
 /// Everybody goes the same way in both servers, and each of these texts is read by somebody.
 fn agree(
     cases: u64,
@@ -345,7 +325,7 @@ fn agree(
         (scene, line, seed)
     };
     reaches(&outcomes, cases, scenes, |(scene, line, seed)| {
-        let (mut theirs, _) = scene.server_reads(&mut server, &line, seed);
+        let (theirs, _) = scene.server_reads(&mut server, &line, seed);
         for (outcome, text) in texts {
             let is_read = |event: &Event| match event {
                 Event::Reads { text: read, .. } | Event::Logged(read) => read.contains(text),
@@ -358,9 +338,6 @@ fn agree(
         }
         scene.enter(&mut server);
         let ours = scene.ours_reads(&line, seed);
-        if theirs.people[0].room.is_none() {
-            goes_no_further(&mut theirs, &ours);
-        }
         assert_eq!(ours, theirs, "{line}");
     });
 }
@@ -382,7 +359,7 @@ fn a_typed_spell_goes_as_in_the_server() {
         ("heard by name", "utters the words, '"),
         ("nobody", "Nobody here by that name"),
     ];
-    let others = &["pays", "a page is read", "waits", "a program"];
+    let others = &["pays", "a page is read", "waits", "a program", "dies of it"];
     agree(6_000, texts, others, a_cast, |scene, seen| {
         let (before, after) = (&scene.people[0], &seen.people[0]);
         let is_book = |thing: &&Thing| thing.at == At::Worn(0, Slot::Held);
@@ -397,6 +374,7 @@ fn a_typed_spell_goes_as_in_the_server() {
                 had.zip(has).is_some_and(|(had, has)| had != has.values),
             ),
             ("waits", after.waits > 0),
+            ("dies of it", after.room.is_none()),
             (
                 "a program",
                 (seen.events.iter()).any(|event| matches!(event, Event::Noticed { .. })),

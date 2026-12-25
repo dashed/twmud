@@ -852,10 +852,8 @@ pub struct Cast {
 }
 
 /// What the server shows to somebody undead after it has killed them, and to those around if they
-/// did it themselves; and what a geyser that comes again shows around a caster whom the last one has
-/// ended. Nobody reads it.
-const LATE: [&str; 4] = [
-    "A Geyser erupts from the ground in a huge column of searing steam!",
+/// did it themselves. Nobody reads it.
+const LATE: [&str; 3] = [
     "$n is hit with a bolt from your deity!",
     "$Cg$n calls upon the gods, and they answer!",
     "$CgThe hand of $CYGOD $Cgreaches out and strikes you!",

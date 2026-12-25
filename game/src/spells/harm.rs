@@ -8,8 +8,8 @@ use rules::position::Position;
 
 use super::saving::Saving;
 use super::working::{
-    Around, Fate, Magic, Needs, Source, Working, classes_of, is_god, level_of, reads, saves, show,
-    show_actor,
+    Around, Fate, Magic, Needs, Source, Working, classes_of, has_gone, is_god, level_of, reads,
+    saves, show, show_actor,
 };
 use crate::class::Class;
 use crate::effects::change::Change;
@@ -694,7 +694,7 @@ impl Bolts {
             if self.charge == Charge::OfAll || (self.charge == Charge::OfHits && hits) {
                 stage.leaves_a_charge(caster, victim, spell);
             }
-            if fate == Fate::Died {
+            if fate == Fate::Died || has_gone(stage, caster) {
                 break;
             }
         }
@@ -744,6 +744,9 @@ impl Storm {
             false => 1,
         };
         for _ in 0..count {
+            if has_gone(stage, caster) {
+                break;
+            }
             let mut points = self.sides.map_or(0, |sides| points(stage, working, sides));
             if self.may_be_halved && on.is_some_and(|on| saves(stage, on, Saving::Breath, 0)) {
                 points /= 2;

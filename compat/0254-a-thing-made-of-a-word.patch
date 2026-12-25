@@ -118,7 +118,7 @@ diff --git a/src/spell_parser.c b/src/spell_parser.c
      struct char_data *tar_char;
      struct spell_info *spell;
      char	buffer[256];
-@@ -759,9 +759,27 @@
+@@ -763,9 +763,27 @@
      }
  }
  
@@ -147,7 +147,7 @@ diff --git a/src/spell_parser.c b/src/spell_parser.c
  {
      char name[MAX_INPUT_LENGTH];
    
-@@ -816,8 +834,7 @@
+@@ -820,8 +838,7 @@
  	}
  	else if (IS_SET(targets, TAR_NAME))
  	{

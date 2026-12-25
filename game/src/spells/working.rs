@@ -381,6 +381,11 @@ pub(crate) fn is_around(stage: &impl Magic, who: CharacterId, what: Around) -> b
     }
 }
 
+/// Whoever has died or left the game. A spell of several blows ends with its caster.
+pub(super) fn has_gone(stage: &impl Magic, who: CharacterId) -> bool {
+    stage.world().character(who).is_none()
+}
+
 /// The highest of all their classes: `GetMaxLevel`. Nobody has 0.
 pub(super) fn level_of(world: &World, who: CharacterId) -> u8 {
     world.character(who).map_or(0, |who| who.life().level())

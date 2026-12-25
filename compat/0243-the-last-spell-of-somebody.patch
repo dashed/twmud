@@ -1,0 +1,170 @@
+End a spell with whoever cast it
+
+A spell can be the end of whoever casts it: a fireball at oneself, a shield of
+the other, or a program of the one that it was cast on. do_cast went on with
+them all the same. The program of the target began with somebody who was gone,
+the page of their book was used up, which lay in their corpse by then, they
+paid their mana, and could read "You have improved in" after "You are dead!".
+Nothing of it was saved, but for the page.
+
+do_cast stops there now.
+
+A spell of several bolts, or a geyser that comes again, went on as well. The
+bolts did no harm any more. But whoever they missed still read of each how it
+flew by, and the log had "acting in non-existent room". These end with their
+caster, too, all 14 of them.
+
+All others that let out a spell do no more than this for who is gone:
+  do_quaff, do_recite, do_eat, a staff   ask before each further spell (0231)
+  WeaponSpell                            asks before each further spell
+  a wand                                 makes them wait, which nobody notices
+  do_sing, typecaster                    do nothing after it
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -4364,7 +4364,7 @@
+   if(GetMaxLevel(ch) == 125) num++;
+ 
+   if(type==SPELL_TYPE_WAND) num=1;
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+     if(!ImpSaveSpell(victim, SAVING_SPELL, shockSpellMod)) {
+        if (IS_PURE_CLASS(ch))
+@@ -4406,7 +4406,7 @@
+   if(GetMaxLevel(ch) == 125) num++;
+ 
+   if(type==SPELL_TYPE_WAND) num=1;
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+     if(!ImpSaveSpell(victim, SAVING_SPELL, elecSpellMod)) {
+       if(IS_PURE_CLASS(ch))
+@@ -4454,7 +4454,7 @@
+ /* Check to see if you are underwater */
+   if (!UNDERWATER(ch))
+   {
+-   for(i=0; i < num; i++)
++   for(i=0; i < num && !ch->gone; i++)
+    {
+     if(!ImpSaveSpell(victim, SAVING_SPELL, elecFireSpellMod))
+     {
+@@ -4526,7 +4526,7 @@
+   if(GetMaxLevel(ch) == 125) num++;
+ 
+   if(type==SPELL_TYPE_WAND) num=1;
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+     if(!ImpSaveSpell(victim, SAVING_SPELL, burningHandsSpellMod)) {
+       if(IS_PURE_CLASS(ch))
+@@ -4568,7 +4568,7 @@
+       num=1;
+       savingType = SAVING_ROD;
+   }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+     
+     if(!ImpSaveSpell(victim, savingType, fireWindSpellMod)) {
+@@ -4609,7 +4609,7 @@
+ 	  num=1;
+ 	  savingType = SAVING_ROD;
+    }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+     if(!ImpSaveSpell(victim, savingType, flamestrikeSpellMod)) {
+       if(IS_PURE_CLASS(ch))
+@@ -4653,7 +4653,7 @@
+ 	 saveType = SAVING_ROD;
+ 	 num=1;
+   }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+    if(!ImpSaveSpell(victim, saveType, fireballSpellMod))
+    {
+@@ -4729,7 +4729,7 @@
+ 	 saveType = SAVING_ROD;
+ 	 num=1;
+   }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+     if(!ImpSaveSpell(victim, saveType, chillTouchSpellMod)) {
+        if(IS_PURE_CLASS(ch))
+@@ -4768,7 +4768,7 @@
+ 	 saveType = SAVING_ROD;
+ 	 num=1;
+   }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+     if(!ImpSaveSpell(victim, saveType, frostCloudSpellMod)) {
+       if(IS_PURE_CLASS(ch)) 
+@@ -4921,7 +4921,7 @@
+ 	 saveType = SAVING_ROD;
+ 	 num=1;
+   }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+      if(!ImpSaveSpell(victim, saveType, acidBlastSpellMod)) {
+         if(IS_PURE_CLASS(ch))
+@@ -4979,7 +4979,7 @@
+ 	 saveType = SAVING_ROD;
+ 	 num=1;
+   }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+      if(!ImpSaveSpell(victim, saveType, energyDrainSpellMod)) {
+         if(IS_PURE_CLASS(ch))
+@@ -5020,7 +5020,7 @@
+ 	  num=1;
+ 	  saveType = SAVING_ROD;
+   }
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+   {
+       if(IS_PURE_CLASS(ch))
+        dam = dice(level,14);
+@@ -5138,7 +5138,7 @@
+   }
+  
+   int i = 0;
+-  for (i = 0; i < num; i++) {
++  for (i = 0; i < num && !ch->gone; i++) {
+     dam=dice(level, 12);
+     
+     area_affect (level, dam, ch, SPELL_GEYSER, 0,
+@@ -5195,7 +5195,7 @@
+       num=1;
+     }
+ 
+-  for(i=0; i < num; i++)
++  for(i=0; i < num && !ch->gone; i++)
+     {
+       if(!ImpSaveSpell( victim, saveType, callLightningSpellMod))
+ 	{
+diff --git a/src/spell_parser.c b/src/spell_parser.c
+--- a/src/spell_parser.c
++++ b/src/spell_parser.c
+@@ -743,10 +743,14 @@
+ 				  argument, SPELL_TYPE_SPELL, tar_char,
+ 				  tar_obj);
+ 	   
+-	   if(tar_char && !tar_char->gone)
++	   if(tar_char && !tar_char->gone && !ch->gone)
+              mprog_spell_trigger(tar_char, ch, spell->number);
+ 	}
+ 
++      /* Whoever dies of it, or of what it was cast on, pays and learns no more. */
++      if(ch->gone)
++	  return;
++
+       if (SpellInBook(ch, spell->number)) {
+           UpdateBook(ch, spell->number);
+       }

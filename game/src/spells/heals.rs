@@ -7,8 +7,8 @@ use rules::position::Position;
 
 use super::saving::Saving;
 use super::working::{
-    Fate, Magic, People, Source, Working, also, classes_of, is_god, is_under, level_of, reads,
-    saves, show, show_actor,
+    Fate, Magic, People, Source, Working, also, classes_of, has_gone, is_god, is_under, level_of,
+    reads, saves, show, show_actor,
 };
 use crate::class::Class;
 use crate::effects::race;
@@ -320,7 +320,7 @@ pub(super) fn drain(stage: &mut impl Magic, working: Working, target: CharacterI
         if let Some(most) = body_of(stage, caster).map(|body| body.most_hit_points()) {
             stage.world_mut().heal(caster, gain, most);
         }
-        if fate == Fate::Died {
+        if fate == Fate::Died || has_gone(stage, caster) {
             return;
         }
     }
