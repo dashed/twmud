@@ -63,6 +63,7 @@ pub(super) fn estate(g: &mut Source) -> Estate {
             Verdict::Nothing,
         ]),
         rent: g.int(0..=2_000),
+        alignment: *g.pick(&[-1000, -600, 0, 0, 600, 1000]),
         is_unsaved: once(g, 5),
         hears_no_shouts: false,
     }

@@ -6,6 +6,7 @@ use conformance::blow::{
 };
 use conformance::combat::Event;
 use ephyra::Source;
+use game::effects::race;
 use game::fight::{Means, Strike};
 use game::slot::Slot;
 use game::world::code::ItemKind;
@@ -22,7 +23,8 @@ use crate::{cover, reaches};
 /// Whoever kills, and whom.
 type Two = (usize, usize);
 
-/// Two players, and one kills the other, who has many things on.
+/// Two players, and one kills the other, who has many things on. Now and then somebody is where a
+/// demon takes the corpse, and now and then the dead can lose nothing but their bow and its missile.
 fn is_a_murder(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
     for who in [killer, dead] {
         let one = &mut setting.people[who];
@@ -34,16 +36,31 @@ fn is_a_murder(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
     if let Some(played) = &mut setting.people[dead].played {
         played.is_god = false;
     }
+    let many = setting.people.len();
+    if let Some(other) = (0..many).find(|who| ![killer, dead].contains(who))
+        && once(g, 3)
+    {
+        setting.people[other].at = Where::Morgue;
+    }
+    let is_archer = once(g, 5);
+    if is_archer {
+        setting.things.retain(|thing| thing.by != dead);
+    }
     let mut free: Vec<Slot> = Slot::ALL.to_vec();
     free.retain(|slot| {
         let mut things = setting.things.iter();
         !things.any(|thing| thing.by == dead && thing.on == *slot)
     });
     for on in free {
-        if g.bool() {
+        if !is_archer && once(g, 4) {
             continue;
         }
-        let flags = *g.pick(&[0, 0, 0, ItemFlags::NODROP.0]);
+        let is_bow = [Slot::Wielded, Slot::Loaded].contains(&on);
+        let flags = match is_archer {
+            true if on == Slot::Loaded => ItemFlags::NODROP.0,
+            true => 0,
+            false => *g.pick(&[0, 0, 0, ItemFlags::NODROP.0]),
+        };
         setting.things.push(Thing {
             by: dead,
             on,
@@ -51,11 +68,59 @@ fn is_a_murder(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
             values: [0; 4],
             weight: 1,
             flags: ItemFlags(flags),
-            is_kept: once(g, 6),
+            is_kept: if is_archer { !is_bow } else { once(g, 6) },
             rent: 0,
             effects: Vec::new(),
             comes_last: false,
         });
+    }
+}
+
+/// One leaves a corpse, and two each a carcass, dust and remains.
+const LEFT_BY: [i16; 7] = [
+    HUMAN,
+    race::SHERRINPIP,
+    race::SHERRINPIP,
+    race::UNDEAD,
+    race::HEAVEN,
+    race::GOLEM,
+    race::ELEMENTAL,
+];
+
+/// A monster dies, of whatever race, and most often of a player who takes what it leaves.
+fn is_a_hunt(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
+    let prey = &mut setting.people[dead];
+    prey.played = None;
+    prey.race = *g.pick(&LEFT_BY);
+    if !once(g, 8) {
+        let hunter = &mut setting.people[killer];
+        let played = hunter.played.get_or_insert_with(|| played(g));
+        let looted = PlayerFlags::AUTOLOOT.with(PlayerFlags::AUTOGOLD);
+        let looks_for = match g.int(0..7) {
+            0..4 => PlayerFlags::AUTOLOOT,
+            4..6 => PlayerFlags::AUTOGOLD,
+            _ => PlayerFlags(0),
+        };
+        played.flags = played.flags.without(looted).with(looks_for);
+    }
+    if !once(g, 4) {
+        for who in [killer, dead] {
+            setting.people[who].habits.does = [Flight::Stays; 8];
+        }
+    }
+}
+
+/// One of two players is in another shape: it is that of a third one, if there is one. Whoever is in
+/// the shape is alone, and so are all here.
+fn one_has_a_shape(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
+    let body = if g.bool() { killer } else { dead };
+    for (who, one) in setting.people.iter_mut().enumerate() {
+        (one.follows, one.rides) = (None, None);
+        if who == body {
+            one.played = None;
+        } else {
+            one.played.get_or_insert_with(|| played(g));
+        }
     }
 }
 
@@ -111,17 +176,23 @@ fn killings(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
             played.flags = played.flags.with(PlayerFlags::AUTOLOOT);
         }
     }
-    if once(g, 3) {
-        is_a_murder(g, &mut setting, two);
+    let kind = g.int(0..12);
+    match kind {
+        0..7 => is_a_murder(g, &mut setting, two),
+        7..11 => is_a_hunt(g, &mut setting, two),
+        _ => (),
     }
-    if once(g, 3) {
+    if kind < 3 {
+        one_has_a_shape(g, &mut setting, two);
+    } else if once(g, 3) {
         are_together(g, &mut setting, two);
     }
     // Some who were monsters are players now.
     no_flag_from_both(&mut setting.people, &setting.things);
     if once(g, 6) {
-        let things = std::iter::repeat_n(0, g.int(10..40));
-        setting.people[killer].estate.carried = things.collect();
+        let one = &mut setting.people[killer];
+        one.warrior = 1;
+        one.estate.carried = vec![0; g.int(44..50)];
     }
     let victim = &mut setting.people[dead];
     plain(victim);
