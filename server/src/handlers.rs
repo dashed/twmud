@@ -1,0 +1,475 @@
+//! Which part of the game does what a command says.
+
+use game::channels::{self, Channel};
+use game::commands::{CommandNumber, Handler};
+use game::doors::{self, Work};
+use game::following::{self, Manner};
+use game::sight::View;
+use game::socials;
+use game::speech::{self, Aside, Tone};
+use game::telling::{Act, Telling, To};
+use game::world::flags::PlayerFlags;
+use game::world::live::CharacterId;
+use game::world::number::Direction;
+use game::{asking, looking, movement, oneself, presence, reading, tells};
+
+use crate::play::Play;
+
+/// What whoever types a command reads that nothing does yet.
+pub const MISSING: &str = "This is not ported yet.\n\r";
+/// `follow`, but only the one who does it reads of it.
+const SHADOW: CommandNumber = CommandNumber(447);
+/// `allskills`, which has the same function as `allspells`.
+const ALL_SKILLS: CommandNumber = CommandNumber(550);
+
+/// What somebody has typed: which command, and all behind it.
+pub struct Given<'a> {
+    pub who: CharacterId,
+    pub number: CommandNumber,
+    pub argument: &'a [u8],
+}
+
+type Does = fn(&mut Play<'_>, &Given<'_>);
+
+/// None: nothing does it yet. Every new handler has to be named here.
+pub fn doing(handler: Handler) -> Option<Does> {
+    let does: Does = match handler {
+        Handler::Action => |play, given| {
+            let texts = play.texts();
+            socials::act_out(play, &texts.deeds, given.who, given.number, given.argument);
+        },
+        Handler::Affect => |play, given| oneself::affects(play, given.who),
+        Handler::Afk => |play, given| afk(play, given.who),
+        Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
+        Handler::Attribute => |play, given| {
+            let now = play.game.heart.now();
+            oneself::attributes(play, given.who, now);
+        },
+        Handler::Channels => |play, given| channels::channels(play, given.who),
+        Handler::Close => {
+            |play, given| doors::command(play, given.who, given.argument, Work::Close)
+        }
+        Handler::Comm => |play, given| {
+            if let Some(channel) = Channel::of(given.number) {
+                channels::speak(play, given.who, channel, given.argument);
+            }
+        },
+        Handler::Commands => |play, given| asking::commands(play, given.who),
+        Handler::Credits => |play, given| {
+            let texts = play.texts();
+            reading::read(play, given.who, &texts.writings.credits);
+        },
+        Handler::Deafen => |play, given| channels::deafen(play, given.who),
+        Handler::Equipment => |play, given| looking::equipment(play, given.who),
+        Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
+        Handler::Exits => |play, given| looking::exits(play, given.who),
+        Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
+        Handler::Follow => |play, given| {
+            let manner = match given.number {
+                SHADOW => Manner::Shadowing,
+                _ => Manner::Openly,
+            };
+            following::follow(play, given.who, given.argument, manner);
+        },
+        Handler::Gold => |play, given| oneself::gold(play, given.who),
+        Handler::Group => |play, given| following::group(play, given.who, given.argument),
+        Handler::Help => |play, given| {
+            let texts = play.texts();
+            reading::help(play, given.who, given.argument, &texts.help);
+        },
+        Handler::Helptopics => |play, given| {
+            let texts = play.texts();
+            reading::topics(play, given.who, &texts.help);
+        },
+        Handler::Info => |play, given| {
+            let texts = play.texts();
+            reading::read(play, given.who, &texts.writings.info);
+        },
+        Handler::Insult => |play, given| socials::insult(play, given.who, given.argument),
+        Handler::Inventory => |play, given| looking::inventory(play, given.who),
+        Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
+        Handler::Lock => |play, given| doors::command(play, given.who, given.argument, Work::Lock),
+        Handler::Look => |play, given| looking::look(play, given.who, given.argument),
+        Handler::Lose => |play, given| following::lose(play, given.who, given.argument),
+        Handler::Move => |play, given| {
+            let way = i64::from(given.number.0) - 1;
+            if let Some(way) = Direction::from_number(way) {
+                movement::walk(play, given.who, way);
+            }
+        },
+        Handler::Name => |play, given| oneself::name(play, given.who, given.argument),
+        Handler::News => |play, given| {
+            let texts = play.texts();
+            reading::read(play, given.who, &texts.writings.news);
+        },
+        Handler::NotHere => |play, given| {
+            let text = "Sorry, but you cannot do that here!\n\r";
+            play.tell(given.who, text);
+        },
+        Handler::Open => |play, given| doors::command(play, given.who, given.argument, Work::Open),
+        Handler::Order => |play, given| following::order(play, given.who, given.argument),
+        Handler::Points => |play, given| {
+            let now = play.game.heart.now();
+            oneself::points(play, given.who, now);
+        },
+        Handler::Policy => |play, given| {
+            let texts = play.texts();
+            reading::read(play, given.who, &texts.writings.policy);
+        },
+        Handler::Pose => |play, given| {
+            let texts = play.texts();
+            socials::pose(play, &texts.deeds, given.who);
+        },
+        Handler::Qcontrol => {
+            |play, given| channels::control_quests(play, given.who, given.argument)
+        }
+        Handler::Qui => |play, given| {
+            let text = "You have to write quit - no less, to quit!\n\r";
+            play.tell(given.who, text);
+        },
+        Handler::Quit => |play, given| presence::quits(play, given.who),
+        Handler::ReadImotd => |play, given| {
+            let texts = play.texts();
+            reading::read(play, given.who, &texts.writings.today_for_gods);
+        },
+        Handler::ReadMotd => |play, given| {
+            let texts = play.texts();
+            reading::read(play, given.who, &texts.writings.today);
+        },
+        Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
+        Handler::Rpsay => {
+            |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
+        }
+        Handler::Save => |play, given| presence::saves(play, given.who, true),
+        Handler::Say => |play, given| speech::say(play, given.who, given.argument, Tone::Plain),
+        Handler::Scan => |play, given| {
+            let pulses = looking::scan(play, given.who, given.argument);
+            play.game.world.holds_back(given.who, pulses.into());
+        },
+        Handler::Spells => {
+            |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
+        }
+        Handler::Split => |play, given| following::split(play, given.who, given.argument),
+        Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
+        Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
+        Handler::Terrain => |play, given| asking::terrain(play, given.who),
+        Handler::Time => |play, given| {
+            let shown = play.game.calendar.shows();
+            asking::time(play, given.who, shown);
+        },
+        Handler::Twstory => |play, given| {
+            let texts = play.texts();
+            reading::read(play, given.who, &texts.writings.story);
+        },
+        Handler::Unlock => {
+            |play, given| doors::command(play, given.who, given.argument, Work::Unlock)
+        }
+        Handler::Weather => |play, given| {
+            let weather = play.game.calendar.weather;
+            asking::weather(play, given.who, weather);
+        },
+        Handler::Where => |play, given| looking::whereabouts(play, given.who, given.argument),
+        Handler::Whisper => {
+            |play, given| speech::aside(play, given.who, given.argument, Aside::Whisper)
+        }
+        Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
+        Handler::Write => |play, given| speech::write(play, given.who, given.argument),
+        Handler::Zones => |play, given| {
+            let texts = play.texts();
+            reading::zones(play, given.who, given.argument, &texts.writings.guides);
+        },
+        Handler::Absolve
+        | Handler::Adrenalize
+        | Handler::Advance
+        | Handler::Alias
+        | Handler::Allow
+        | Handler::AnimalFriendship
+        | Handler::Appraise
+        | Handler::Assist
+        | Handler::At
+        | Handler::Auction
+        | Handler::Aura
+        | Handler::Auth
+        | Handler::Awe
+        | Handler::Backstab
+        | Handler::Ban
+        | Handler::Bash
+        | Handler::Beep
+        | Handler::Berserk
+        | Handler::Bet
+        | Handler::Bind
+        | Handler::Blessing
+        | Handler::Brainstorm
+        | Handler::Breath
+        | Handler::Brew
+        | Handler::Bug
+        | Handler::Calculate
+        | Handler::Canibalize
+        | Handler::Cast
+        | Handler::Chameleon
+        | Handler::ChargeElements
+        | Handler::Cls
+        | Handler::Cocoon
+        | Handler::Color
+        | Handler::Compare
+        | Handler::Consider
+        | Handler::Contract
+        | Handler::Create
+        | Handler::Csocket
+        | Handler::Debug
+        | Handler::Deny
+        | Handler::Disarm
+        | Handler::Dispel
+        | Handler::Divert
+        | Handler::Donate
+        | Handler::Doorbash
+        | Handler::DrainMana
+        | Handler::Drink
+        | Handler::Drop
+        | Handler::Dup
+        | Handler::Eat
+        | Handler::Echo
+        | Handler::Edit
+        | Handler::EgoWhip
+        | Handler::Emote
+        | Handler::Enter
+        | Handler::Events
+        | Handler::Explode
+        | Handler::Expset
+        | Handler::Fedit
+        | Handler::Feint
+        | Handler::Fiddle
+        | Handler::Find
+        | Handler::Fire
+        | Handler::Flags
+        | Handler::Flail
+        | Handler::Flee
+        | Handler::Force
+        | Handler::Forge
+        | Handler::Form
+        | Handler::Freeze
+        | Handler::Fsave
+        | Handler::Fury
+        | Handler::Gain
+        | Handler::Gateway
+        | Handler::Generate
+        | Handler::Get
+        | Handler::Gills
+        | Handler::Give
+        | Handler::Goto
+        | Handler::Gouge
+        | Handler::Grab
+        | Handler::GreatSight
+        | Handler::GroupAttack
+        | Handler::Guard
+        | Handler::Guild
+        | Handler::HeroicRescue
+        | Handler::Herolist
+        | Handler::Hi
+        | Handler::Hide
+        | Handler::Highfive
+        | Handler::Hit
+        | Handler::HolyWarcry
+        | Handler::Home
+        | Handler::Hunt
+        | Handler::Hypnosis
+        | Handler::Idea
+        | Handler::Ident
+        | Handler::IllusionaryShroud
+        | Handler::InscribeSpellbook
+        | Handler::Instazone
+        | Handler::Invis
+        | Handler::Invisibility
+        | Handler::Judge
+        | Handler::Junk
+        | Handler::Kick
+        | Handler::Kil
+        | Handler::Kill
+        | Handler::Laston
+        | Handler::LayOnHands
+        | Handler::Leave
+        | Handler::Levitate
+        | Handler::Limb
+        | Handler::Load
+        | Handler::Logall
+        | Handler::MailCheck
+        | Handler::MailReceive
+        | Handler::MailSend
+        | Handler::Make
+        | Handler::Mask
+        | Handler::Meditation
+        | Handler::Melt
+        | Handler::Mkick
+        | Handler::More
+        | Handler::Mount
+        | Handler::Mpat
+        | Handler::Mpforce
+        | Handler::Mpgoto
+        | Handler::Mpjunk
+        | Handler::Mpkill
+        | Handler::Mpload
+        | Handler::Mppurge
+        | Handler::Mpquestup
+        | Handler::Mpsend
+        | Handler::Mpset
+        | Handler::Mpstat
+        | Handler::Mptrackgo
+        | Handler::Mptransfer
+        | Handler::Mysongs
+        | Handler::Myspells
+        | Handler::Nohassle
+        | Handler::Nominate
+        | Handler::Noshout
+        | Handler::OngoingMana
+        | Handler::Opstat
+        | Handler::Page
+        | Handler::Palm
+        | Handler::Passwd
+        | Handler::Path
+        | Handler::Peek
+        | Handler::PhantasmalKiller
+        | Handler::Pick
+        | Handler::Pinch
+        | Handler::Pkill
+        | Handler::Plate
+        | Handler::Player
+        | Handler::Plrtog
+        | Handler::Poofin
+        | Handler::Poofout
+        | Handler::Pour
+        | Handler::Practice
+        | Handler::Probe
+        | Handler::PsiAttack
+        | Handler::PulseSkill
+        | Handler::Purge
+        | Handler::Push
+        | Handler::Put
+        | Handler::Qfunction
+        | Handler::Quaff
+        | Handler::Questup
+        | Handler::QuickDraw
+        | Handler::Ration
+        | Handler::Read
+        | Handler::Recite
+        | Handler::Reimburse
+        | Handler::Remort
+        | Handler::Remove
+        | Handler::Report
+        | Handler::Reroll
+        | Handler::Rescue
+        | Handler::Rest
+        | Handler::Restore
+        | Handler::Restring
+        | Handler::Retreat
+        | Handler::Return
+        | Handler::Rewiz
+        | Handler::Rload
+        | Handler::Rpstat
+        | Handler::Rsave
+        | Handler::Run
+        | Handler::Sample
+        | Handler::Scatter
+        | Handler::Score
+        | Handler::Scry
+        | Handler::Search
+        | Handler::Set
+        | Handler::SetTrap
+        | Handler::Setlog
+        | Handler::ShieldPunch
+        | Handler::Shift
+        | Handler::Show
+        | Handler::Shutdow
+        | Handler::Shutdown
+        | Handler::Sing
+        | Handler::Sip
+        | Handler::Sit
+        | Handler::Sleep
+        | Handler::Slownames
+        | Handler::Sneak
+        | Handler::Snoop
+        | Handler::SpellShield
+        | Handler::Stand
+        | Handler::Stat
+        | Handler::Stats
+        | Handler::Stay
+        | Handler::Steal
+        | Handler::Stealth
+        | Handler::String
+        | Handler::Stun
+        | Handler::Suggestion
+        | Handler::Swapzone
+        | Handler::Switch
+        | Handler::System
+        | Handler::Tag
+        | Handler::Tan
+        | Handler::Taste
+        | Handler::Taunt
+        | Handler::Teleport
+        | Handler::Temple
+        | Handler::Throw
+        | Handler::Thrust
+        | Handler::Title
+        | Handler::Tolerance
+        | Handler::Track
+        | Handler::Trans
+        | Handler::Trip
+        | Handler::Typo
+        | Handler::Unalias
+        | Handler::Unban
+        | Handler::Use
+        | Handler::Users
+        | Handler::Viewfile
+        | Handler::Vote
+        | Handler::Vprint
+        | Handler::Wake
+        | Handler::Wear
+        | Handler::Who
+        | Handler::Wield
+        | Handler::Wimp
+        | Handler::Wings
+        | Handler::Wizcomm
+        | Handler::Wizlist
+        | Handler::Wizlistnew
+        | Handler::Wizlock
+        | Handler::Wizrep
+        | Handler::Wizset
+        | Handler::World
+        | Handler::Zap
+        | Handler::Zexit
+        | Handler::Zreset => return None,
+    };
+    Some(does)
+}
+
+/// Somebody goes away from their keyboard, or is back: `do_afk`. A monster that is told to does not
+/// keep it in mind, so it only ever goes.
+pub fn afk(play: &mut Play<'_>, who: CharacterId) {
+    let settings = play.game.world.settings_mut(who);
+    let is_away = settings.is_none_or(|settings| {
+        let was = settings.flags.has(PlayerFlags::AFK);
+        settings.flags = match was {
+            true => settings.flags.without(PlayerFlags::AFK),
+            false => settings.flags.with(PlayerFlags::AFK),
+        };
+        !was
+    });
+    let (own, others) = match is_away {
+        true => ("You are now AFK.\n\r", "$n steps away from the keyboard."),
+        false => (
+            "You return to the keyboard.\n\r",
+            "$n returns to the keyboard.",
+        ),
+    };
+    play.tell(who, own);
+    let rank = play.rank(who);
+    let Some(room) = play.game.world.room_of(who) else {
+        return;
+    };
+    let people: Vec<CharacterId> = play.game.world.people(room).collect();
+    for one in people {
+        let may_know = !rank.stealthy || play.rank(one).trust >= rank.unseen_below;
+        if one != who && may_know {
+            play.act(&Act::new(others, who).towards(one), To::Other);
+        }
+    }
+}

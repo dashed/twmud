@@ -259,6 +259,7 @@ dependencies = [
  "rules",
  "rules-bridge",
  "serde_json",
+ "server",
  "spock_trace",
  "tw",
 ]
@@ -1095,6 +1096,15 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
+]
+
+[[package]]
+name = "server"
+version = "0.1.0"
+dependencies = [
+ "game",
+ "machine",
+ "rules",
 ]
 
 [[package]]

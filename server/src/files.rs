@@ -1,0 +1,176 @@
+//! The folder `lib`: the world, the texts, and what the server writes there. Nothing else here
+//! opens a file.
+
+use std::fs;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+
+use game::player::{ToWrite, away::ToDelete};
+use game::save::FileName;
+use game::session::Name;
+use game::world::template;
+use machine::install::Place;
+
+const PLAYERS: &str = "players.d";
+const GODS: &str = "gods.d";
+const LISTS: &str = "eqlist.d";
+const ADDRESSES: &str = "trackchar.list";
+const BANS: &str = "ban.list";
+
+pub struct Files {
+    lib: PathBuf,
+}
+
+impl Files {
+    pub fn of(lib: &Path) -> Files {
+        Files {
+            lib: lib.to_owned(),
+        }
+    }
+
+    /// Those of the world and of the texts. No player's file is opened.
+    pub fn of_the_world(&self) -> io::Result<template::Files> {
+        let mut files = template::Files::default();
+        for name in self.names()? {
+            let bytes = fs::read(self.lib.join(&name))?;
+            files.insert(name, bytes);
+        }
+        Ok(files)
+    }
+
+    /// The names of the files that [`of_the_world`](Files::of_the_world) reads.
+    pub fn names(&self) -> io::Result<Vec<String>> {
+        let mut names = Vec::new();
+        add_names(&mut names, &self.lib, "")?;
+        Ok(names)
+    }
+
+    /// The file of this player, if there is one.
+    pub fn load(&self, name: &Name) -> io::Result<Option<Vec<u8>>> {
+        let Some(name) = FileName::of(name.as_bytes()) else {
+            return Ok(None);
+        };
+        there(fs::read(self.place(&name).name))
+    }
+
+    fn place(&self, name: &FileName) -> Place {
+        Place::of_player(&self.lib, name.as_str())
+    }
+
+    /// This takes the place of the player's last save. If it cannot, that one stays, and this says
+    /// why.
+    pub fn keep(&self, save: ToWrite) -> Result<(), String> {
+        let installed = save.install(|name| self.place(name));
+        installed.map(drop).map_err(|not| format!("{:?}", not.why))
+    }
+
+    /// The save goes, and what else there is of this player.
+    pub fn delete(&self, gone: &ToDelete) -> io::Result<()> {
+        let name = gone.of();
+        for folder in [PLAYERS, GODS, LISTS] {
+            let file = self
+                .lib
+                .join(folder)
+                .join(name.letter())
+                .join(name.as_str());
+            there(fs::remove_file(file))?;
+        }
+        there(fs::remove_file(self.place(name).new))?;
+        Ok(())
+    }
+
+    /// Whether anybody has a save.
+    pub fn has_players(&self) -> io::Result<bool> {
+        for letter in fs::read_dir(self.lib.join(PLAYERS))? {
+            let letter = letter?;
+            if letter.file_type()?.is_dir() && fs::read_dir(letter.path())?.next().is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Who comes from the same address.
+    pub fn addresses(&self) -> io::Result<Vec<u8>> {
+        Ok(there(fs::read(self.lib.join(ADDRESSES)))?.unwrap_or_default())
+    }
+
+    pub fn write_addresses(&self, list: &[u8]) -> io::Result<()> {
+        let mut place = Place {
+            name: self.lib.join(ADDRESSES),
+            new: self.lib.join("trackchar.tmp"),
+            from: None,
+        };
+        place.install(list).map(drop)
+    }
+
+    pub fn bans(&self) -> io::Result<Bans> {
+        let file = there(fs::read(self.lib.join(BANS)))?.unwrap_or_default();
+        Ok(Bans::read(&file))
+    }
+}
+
+/// None if there is no such file.
+fn there<T>(done: io::Result<T>) -> io::Result<Option<T>> {
+    match done {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        done => done.map(Some),
+    }
+}
+
+fn add_names(names: &mut Vec<String>, folder: &Path, prefix: &str) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        if entry.file_type()?.is_dir() {
+            // Only in these are any.
+            if ["progs", "mobprogs", "greeting"].contains(&name.as_str()) {
+                add_names(names, &entry.path(), &format!("{name}/"))?;
+            }
+        } else if template::Files::is_wanted(&name) {
+            names.push(name);
+        }
+    }
+    Ok(())
+}
+
+/// From where somebody may not connect, or make no character.
+#[derive(Clone, Debug, Default)]
+pub struct Bans(Vec<(Vec<u8>, Banned)>);
+
+/// What a ban is for: `BAN_NEW` and those after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Banned {
+    No,
+    Newcomers,
+    /// Whoever a god has let in may still play. The C++ server does not ask who that is.
+    Select,
+    Everybody,
+}
+
+impl Bans {
+    /// `load_banned` in ban.c: the kind, the site, when it was, and by whom, up to what is none.
+    fn read(file: &[u8]) -> Bans {
+        let words = file.split(u8::is_ascii_whitespace);
+        let words: Vec<&[u8]> = words.filter(|word| !word.is_empty()).collect();
+        let mut bans = Vec::new();
+        for ban in words.as_chunks::<4>().0 {
+            let kind = match ban[0] {
+                b"new" => Banned::Newcomers,
+                b"select" => Banned::Select,
+                b"all" => Banned::Everybody,
+                _ => Banned::No,
+            };
+            bans.push((ban[1].to_vec(), kind));
+        }
+        Bans(bans)
+    }
+
+    /// The worst that there is for a part of this host's name: `isbanned`.
+    pub fn of(&self, host: &[u8]) -> Banned {
+        let host = host.to_ascii_lowercase();
+        let meant = |site: &[u8]| host.windows(site.len()).any(|part| part == site);
+        let bans = self.0.iter().filter(|(site, _)| meant(site));
+        bans.map(|(_, kind)| *kind).max().unwrap_or(Banned::No)
+    }
+}

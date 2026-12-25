@@ -32,6 +32,8 @@ pub enum Build {
     /// The one that `compare` compares with [`Build::Normal`]: the program that COMPARE_CANDIDATE
     /// names, in the directory with the sources that it was built from, or else [`Build::Rust`].
     Candidate,
+    /// The server in Rust: `bin/rust-server.rs`, which cargo builds with the tests.
+    Port,
 }
 
 impl Build {
@@ -101,7 +103,7 @@ fn variables(build: Build) -> Vec<String> {
     flags += match build.with_cpp_rules() {
         Build::Normal | Build::OldSaveOrder => " -O",
         Build::Players => unreachable!("tw chooses"),
-        Build::Candidate => unreachable!("built elsewhere"),
+        Build::Candidate | Build::Port => unreachable!("built elsewhere"),
         _ => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer"
         }
@@ -128,7 +130,7 @@ fn variables(build: Build) -> Vec<String> {
     flags += match build.with_cpp_rules() {
         Build::Normal | Build::OldSaveOrder => " -O",
         Build::Players => unreachable!("tw chooses"),
-        Build::Candidate => unreachable!("built elsewhere"),
+        Build::Candidate | Build::Port => unreachable!("built elsewhere"),
         _ => {
             " -O1 -fsanitize=address,undefined -fsanitize-recover=address,undefined \
              -fno-sanitize=nonnull-attribute -fno-omit-frame-pointer"
@@ -300,8 +302,23 @@ pub fn keep(staging: &Path, done: &Path) {
     }
 }
 
+/// Where cargo puts the programs of this crate: in a folder above that of the test program. How far
+/// above differs between versions of cargo.
+fn rust_server() -> PathBuf {
+    let tests = std::env::current_exe().unwrap();
+    let mut folders = tests.ancestors().skip(1);
+    let found = folders.find_map(|folder| {
+        let program = folder.join("rust-server");
+        program.is_file().then_some(program)
+    });
+    found.unwrap_or_else(|| panic!("no rust-server near {}", tests.display()))
+}
+
 /// The server, built if there is no build of these sources yet.
 pub fn server(build: Build) -> PathBuf {
+    if build == Build::Port {
+        return rust_server();
+    }
     if build == Build::Candidate {
         let given = std::env::var_os("COMPARE_CANDIDATE").map(PathBuf::from);
         return given.unwrap_or_else(|| server(Build::Rust));

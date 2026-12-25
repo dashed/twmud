@@ -1,0 +1,73 @@
+//! What the server is told as it starts: `main` in main.c.
+
+use std::ffi::OsString;
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
+
+pub const USAGE: &str = "\
+Usage: server [-a] [-n] [-w] [-b ADDRESS] [-d FOLDER] PORT
+       server --missing
+
+  -a  new characters need nobody to let them in
+  -n  no passwords, on an address of this machine only
+  -w  only gods may come in
+  --missing  lists what the C++ server does and this one does not yet";
+
+/// What the server is told as it starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Options {
+    /// Where it listens.
+    pub address: Ipv4Addr,
+    pub port: u16,
+    /// The folder with the world, where it also writes.
+    pub lib: PathBuf,
+    /// Whether a god has to let in whoever makes a character.
+    pub asks_gods: bool,
+    pub passwords: bool,
+    /// Only gods come in: `wizlock`.
+    pub locked: bool,
+}
+
+impl Options {
+    /// The words behind the name of the program, or why they are none that it knows.
+    pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
+        let mut port = None;
+        let mut options = Options {
+            address: Ipv4Addr::UNSPECIFIED,
+            port: 0,
+            lib: PathBuf::from("lib"),
+            asks_gods: true,
+            passwords: true,
+            locked: false,
+        };
+        let mut words = words.into_iter();
+        while let Some(word) = words.next() {
+            let mut next = || {
+                words
+                    .next()
+                    .ok_or("Something has to follow the last option.")
+            };
+            match word.to_str() {
+                Some("-a") => options.asks_gods = false,
+                Some("-n") => options.passwords = false,
+                Some("-w") => options.locked = true,
+                Some("-d") => options.lib = next()?.into(),
+                Some("-b") => {
+                    let word = next()?.into_string().ok();
+                    let is = word.and_then(|word| word.parse().ok());
+                    options.address = is.ok_or("An IPv4 address has to follow -b.")?;
+                }
+                Some(word) if port.is_none() => {
+                    let is = word.parse().ok().filter(|port: &u16| *port > 1024);
+                    port = Some(is.ok_or("The port has to be a number above 1024.")?);
+                }
+                _ => return Err(format!("What is {}?", word.display())),
+            }
+        }
+        if !options.passwords && !options.address.is_loopback() {
+            return Err("Option -n is only for a server on a 127.x.x.x address.".into());
+        }
+        options.port = port.ok_or("On which port?")?;
+        Ok(options)
+    }
+}

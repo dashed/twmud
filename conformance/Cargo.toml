@@ -160,6 +160,11 @@ path = "src/bin/prepare.rs"
 test = false
 
 [[bin]]
+name = "rust-server"
+path = "src/bin/rust-server.rs"
+test = false
+
+[[bin]]
 name = "evidence"
 path = "src/bin/evidence.rs"
 test = false
@@ -172,6 +177,7 @@ game = { path = "../game" }
 machine = { path = "../machine" }
 rules = { path = "../rules" }
 rules-bridge = { path = "../rules/bridge" }
+server = { path = "../server" }
 tw = { path = "../runner" }
 
 [dev-dependencies]

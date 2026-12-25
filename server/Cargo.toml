@@ -1,0 +1,21 @@
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "The game server of Thieves' World in Rust: game/, with files, sockets and a clock around it"
+publish = false
+
+# conformance/ tests it, against the C++ server.
+[lib]
+test = false
+doctest = false
+
+[[bin]]
+name = "server"
+test = false
+
+[dependencies]
+game = { path = "../game" }
+machine = { path = "../machine" }
+rules = { path = "../rules" }

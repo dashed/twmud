@@ -242,6 +242,10 @@ login	trace	suite	bodies::bodies_conform	ok	any
 login	trace	suite	bodies::a_late_end_changes_nothing	ok	any
 login	trace	suite	bodies::wrong_bodies_are_rejected	ok	any
 login	live	suite	login::a_name_in_the_making_is_taken	ok	any
+login	live	suite	port::a_newcomer_plays_and_is_saved	ok	any
+login	live	suite	port::a_body_waits_for_its_player	ok	any
+login	live	suite	port::the_game_goes_on_without_a_log	ok	any
+login	live	suite	port::whoever_cannot_be_let_in_waits	ok	any
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any

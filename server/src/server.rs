@@ -1,0 +1,538 @@
+//! The loop of the server: `run_the_game` and `game_loop` in main.c. The [`Heart`] says what comes
+//! next in a pulse, and this does it.
+//!
+//! [`Heart`]: game::pulse::Heart
+
+use std::collections::{BTreeMap, VecDeque};
+use std::fmt::Display;
+use std::rc::Rc;
+
+use game::calendar::UnixTime;
+use game::calendar::hour::{Calendar, Event as Hour, Pirates};
+use game::client::{self, Client};
+use game::commands::{Typed, Typing};
+use game::lightning::Lightning;
+use game::prompt::prompt;
+use game::pulse::{Event, Heart, Phase};
+use game::random::generators::Generators;
+use game::session::{
+    Addresses, At, Door, Heard, Id, Name, Newcomers, Outside, Prompt, Sessions, Site,
+};
+use game::telling::Telling;
+use game::world::live::World;
+use game::world::number::RoomNumber;
+use game::world::template::{self, Trigger};
+use game::zones::Zones;
+use game::{monsters, recovery};
+
+use crate::acting::Acting;
+use crate::files::{Banned, Files};
+use crate::game::Game;
+use crate::host::{Host, Line, Read};
+use crate::missing::{Asked, Part};
+use crate::options::Options;
+use crate::play::Play;
+use crate::telnet::Filter;
+use crate::texts::Texts;
+
+/// `avail_descs`, without those that the C++ server has open besides.
+const MOST_CONNECTIONS: usize = 120;
+const FULL: &[u8] = b"Sorry.. The game is full...\n\r";
+
+pub struct Server<H: Host> {
+    host: H,
+    sessions: Sessions,
+    game: Game,
+    connections: BTreeMap<Id, Connection<H::Line>>,
+    /// How many have connected.
+    greeted: usize,
+    /// `trackchar.list` could not be written in this hour.
+    cannot_write_addresses: bool,
+    /// [`Host::accept`] failed in the last pulse, and the log has it.
+    cannot_let_in: bool,
+}
+
+/// What the server has of a connection besides its [`Client`], and that is nobody else's business.
+struct Connection<L> {
+    line: L,
+    host: Vec<u8>,
+    filter: Filter,
+    typing: Typing,
+    /// For which the client had no room yet.
+    lines: VecDeque<Vec<u8>>,
+    /// They have typed or read something, and get a prompt: `prompt_mode`.
+    is_prompted: bool,
+}
+
+impl<H: Host> Server<H> {
+    /// Reads the world, and does what comes before the first pulse.
+    ///
+    /// # Errors
+    ///
+    /// The folder has no world that can be read.
+    pub fn start(host: H, options: &Options, now: UnixTime) -> Result<Server<H>, String> {
+        let lib = options.lib.display();
+        let failed = |why: &dyn Display| format!("Cannot start in {lib}: {why}");
+        let files = Files::of(&options.lib);
+        let mut random = Generators::at(now);
+        let calendar = Calendar::start(now, &mut random);
+        let calendar = calendar.map_err(|_| failed(&"the clock is before the calendar begins"))?;
+        let read = files.of_the_world().map_err(|why| failed(&why))?;
+        let texts = Texts::load(&read).map_err(|why| failed(&why))?;
+        let loaded = template::load(&read).map_err(|why| failed(&why))?;
+        let world = World::new(loaded.definitions);
+        let door = Door {
+            locked: options.locked,
+            newcomers: match options.asks_gods {
+                true => Newcomers::Asked,
+                false => Newcomers::Welcome,
+            },
+            nobody_yet: !files.has_players().map_err(|why| failed(&why))?,
+            passwords: options.passwords,
+        };
+        let addresses = files.addresses().map_err(|why| failed(&why))?;
+        let bans = files.bans().map_err(|why| failed(&why))?;
+        let news = texts.news();
+        let mut game = Game {
+            zones: Zones::new(&world),
+            world,
+            heart: Heart::start(now),
+            calendar,
+            random,
+            lightning: Lightning::default(),
+            texts: Rc::new(texts),
+            bans,
+            clients: BTreeMap::new(),
+            arrives: None,
+            idle: BTreeMap::new(),
+            has_quests: false,
+            missing: Asked::default(),
+            files,
+        };
+        for note in &loaded.notes {
+            game.log(note.to_string().as_bytes());
+        }
+        let addresses = Addresses::read(&addresses, |name| game.saved_standing(name));
+        let mut server = Server {
+            host,
+            sessions: Sessions::new(door, news, addresses),
+            game,
+            connections: BTreeMap::new(),
+            greeted: 0,
+            cannot_write_addresses: false,
+            cannot_let_in: false,
+        };
+        let going = server.game.zones.start();
+        server.play().go_on(going);
+        server.game.log(b"Entering game loop.");
+        Ok(server)
+    }
+
+    /// Until the host ends it. Everybody is saved then.
+    pub fn run(&mut self) {
+        while let Some(now) = self.host.pulse() {
+            self.pulse(now);
+        }
+        self.game
+            .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
+        self.game.log(b"Closing all sockets.");
+        for id in self.newest_first() {
+            self.loses(id);
+        }
+        self.writes_addresses();
+        for (what, count) in self.game.missing.iter() {
+            self.game
+                .log(format!("Not ported yet, {count} times: {what}").as_bytes());
+        }
+        self.game.log(b"Normal termination of game.");
+    }
+
+    fn play(&mut self) -> Play<'_> {
+        Play {
+            sessions: &mut self.sessions,
+            game: &mut self.game,
+        }
+    }
+
+    fn pulse(&mut self, now: UnixTime) {
+        self.game.heart.begin(now);
+        loop {
+            let Game { heart, world, .. } = &mut self.game;
+            match heart.advance(|timer| timer.is_there(world)) {
+                None => return,
+                Some(Event::Timer { what, .. }) => self.play().is_due(what),
+                Some(Event::Phase(phase)) => self.does(phase),
+            }
+        }
+    }
+
+    fn does(&mut self, phase: Phase) {
+        match phase {
+            Phase::Connections => self.lets_in(),
+            Phase::Input => self.takes_input(),
+            Phase::Commands => {
+                self.carries_out();
+                if !self.cannot_write_addresses {
+                    self.writes_addresses();
+                }
+            }
+            Phase::Output => self.sends(),
+            Phase::Changes => self.gives_up_the_stuck(),
+            Phase::Prompts => self.prompts(),
+            Phase::Hour => {
+                self.cannot_write_addresses = false;
+                self.an_hour_begins();
+                self.game.forgets_the_gone();
+            }
+            Phase::Regeneration => recovery::hour(&mut self.play()),
+            Phase::MonstersRecover => self.game.world.monsters_recover(),
+            Phase::Lightning => {
+                let mut lightning = self.game.lightning;
+                let sky = self.game.calendar.weather.sky();
+                lightning.may_strike(sky, &mut self.play());
+                self.game.lightning = lightning;
+            }
+            Phase::Monsters => {
+                let now = self.game.heart.tick();
+                monsters::turns(&mut self.play(), now);
+            }
+            Phase::Zones => {
+                let Game {
+                    zones,
+                    world,
+                    heart,
+                    random,
+                    ..
+                } = &mut self.game;
+                zones.hour(world, heart, random);
+            }
+            Phase::DrainedLife => self.misses(Part::DrainedLife, |_| false),
+            Phase::ItemPrograms => {
+                self.misses(Part::ItemPrograms, |game| {
+                    let programs = &game.world.programs().items;
+                    let mut items = game.world.items();
+                    items.any(|(_, item)| programs.contains_key(&item.number()))
+                });
+            }
+            Phase::RoomPrograms => {
+                self.misses(Part::RoomPrograms, |game| {
+                    !game.world.programs().rooms.is_empty()
+                });
+            }
+            Phase::Fights => {
+                self.misses(Part::Fights, |game| game.world.fights().next().is_some());
+            }
+            // Nobody can begin one yet.
+            Phase::Auction | Phase::Vote => {}
+        }
+    }
+
+    /// Something that nobody does yet, if there is anything to do.
+    fn misses(&mut self, part: Part, would_do: impl Fn(&Game) -> bool) {
+        if would_do(&self.game) {
+            self.game.is_missing(part);
+        }
+    }
+
+    // ---- The connections, the newest first as in the C++ server ----
+
+    fn newest_first(&self) -> Vec<Id> {
+        self.connections.keys().rev().copied().collect()
+    }
+
+    fn lets_in(&mut self) {
+        let accepted = self.host.accept();
+        if let Err(why) = &accepted
+            && !self.cannot_let_in
+        {
+            let text = format!("Nobody can be let in: {why}");
+            self.game.log(text.as_bytes());
+        }
+        self.cannot_let_in = accepted.is_err();
+        let Ok(Some((mut line, host))) = accepted else {
+            return;
+        };
+        if self.connections.len() >= MOST_CONNECTIONS {
+            // Whether they read it is their business.
+            let _ = line.write(FULL);
+            return;
+        }
+        let from = String::from_utf8_lossy(&host).into_owned();
+        if self.game.bans.of(&host) == Banned::Everybody {
+            let text = format!("Connection attempt denied from [{from}]");
+            return self.game.log(text.as_bytes());
+        }
+        self.game
+            .log(format!("New connection from [{from}]").as_bytes());
+        self.game.is_missing(Part::Gmcp);
+        let texts = Rc::clone(&self.game.texts);
+        let sent = self
+            .sessions
+            .connect(host.clone(), texts.greeting(self.greeted));
+        self.greeted += 1;
+        self.game.clients.insert(sent.to, Client::new());
+        let connection = Connection {
+            line,
+            host,
+            filter: Filter::default(),
+            typing: Typing::default(),
+            lines: VecDeque::new(),
+            is_prompted: false,
+        };
+        self.connections.insert(sent.to, connection);
+        self.game.sends(sent);
+    }
+
+    fn takes_input(&mut self) {
+        for id in self.newest_first() {
+            if self.reads(id).is_err() {
+                self.loses(id);
+            }
+        }
+    }
+
+    fn reads(&mut self, id: Id) -> Result<(), Gone> {
+        let connection = self.connections.get_mut(&id);
+        let Some((connection, client)) = connection.zip(self.game.clients.get_mut(&id)) else {
+            return Ok(());
+        };
+        // Who types more than the server takes in has to wait, and so does what they type.
+        if !connection.has_room(client) {
+            return Ok(());
+        }
+        let bytes = match connection.line.read(connection.typing.room()) {
+            Read::Bytes(bytes) => bytes,
+            Read::Nothing => return Ok(()),
+            Read::Gone => return Err(Gone),
+        };
+        let bytes = connection.filter.text(bytes);
+        for typed in connection.typing.receive(&bytes) {
+            let notice = typed.notice();
+            match typed {
+                Typed::Line(line) => connection.lines.push_back(line),
+                Typed::Cut(line) => {
+                    client.show(&notice.unwrap_or_default());
+                    connection.lines.push_back(line);
+                }
+                Typed::NothingToReplace => client.tell(&notice.unwrap_or_default()),
+            }
+        }
+        // What has no room now has it later.
+        connection.has_room(client);
+        Ok(())
+    }
+
+    fn carries_out(&mut self) {
+        for id in self.newest_first() {
+            // The command before this one may have made this player wait.
+            self.play().delays();
+            let client = self.game.clients.get_mut(&id);
+            if let Some(line) = client.and_then(Client::turn) {
+                self.obeys(id, &line);
+            }
+        }
+    }
+
+    fn obeys(&mut self, id: Id, line: &[u8]) {
+        let Some(connection) = self.connections.get_mut(&id) else {
+            return;
+        };
+        connection.is_prompted = true;
+        let site = match self.game.bans.of(&connection.host) {
+            Banned::No => Site::Open,
+            Banned::Newcomers | Banned::Select | Banned::Everybody => Site::NoNewcomers,
+        };
+        let sent = match self.sessions.line(id, line, site, &mut self.game) {
+            Heard::Done(sent) => sent,
+            Heard::Command(name, line) => {
+                self.commands(&name, line);
+                Vec::new()
+            }
+            Heard::Written { sent, .. } => {
+                self.game.is_missing(Part::WritingOnThings);
+                sent
+            }
+        };
+        for sent in sent {
+            self.game.sends(sent);
+        }
+    }
+
+    fn commands(&mut self, name: &Name, line: &[u8]) {
+        let Some(who) = self.game.body(name) else {
+            let name = String::from_utf8_lossy(name.as_bytes());
+            let text = format!("{name} plays, and is not in the world");
+            return self.game.log(text.as_bytes());
+        };
+        self.game.has_typed(who);
+        Acting::of(&mut self.play(), who).does(line);
+    }
+
+    /// Everybody who has something to read gets as much of it as their client takes.
+    fn sends(&mut self) {
+        for id in self.newest_first() {
+            let Some(connection) = self.connections.get(&id) else {
+                continue;
+            };
+            let is_prompted = connection.is_prompted;
+            // Whoever reads is asked for their choices, which are in the game with the clients.
+            let Some(mut client) = self.game.clients.remove(&id) else {
+                continue;
+            };
+            let (sessions, game) = (&self.sessions, &mut self.game);
+            let is_told = client.send(|text| sessions.framed(id, is_prompted, text, game));
+            game.clients.insert(id, client);
+            if let Some(connection) = self.connections.get_mut(&id) {
+                connection.is_prompted |= is_told;
+            }
+            self.writes_or_loses(id);
+        }
+    }
+
+    /// Whoever takes nothing of what they are sent for too long.
+    fn gives_up_the_stuck(&mut self) {
+        for id in self.newest_first() {
+            self.writes_or_loses(id);
+            let client = self.game.clients.get_mut(&id);
+            if client.is_some_and(|client| client.standing() == client::Standing::GivenUp) {
+                self.game.log(b"Closing a connection that reads nothing");
+                self.loses(id);
+            }
+        }
+    }
+
+    fn prompts(&mut self) {
+        for id in self.newest_first() {
+            let is_behind = self.game.clients.get(&id).is_none_or(Client::is_behind);
+            let connection = self.connections.get_mut(&id);
+            let Some(connection) = connection.filter(|one| one.is_prompted && !is_behind) else {
+                continue;
+            };
+            connection.is_prompted = false;
+            let text = match self.sessions.prompt(id) {
+                Prompt::Nothing => continue,
+                Prompt::Text(text) => text,
+                Prompt::Game(name) => {
+                    let Some(who) = self.game.body(&name) else {
+                        continue;
+                    };
+                    let now = self.game.heart.now();
+                    prompt(&self.play(), who, now)
+                }
+            };
+            if let Some(client) = self.game.clients.get_mut(&id) {
+                client.show(&text);
+            }
+            self.writes_or_loses(id);
+        }
+    }
+
+    fn writes_or_loses(&mut self, id: Id) {
+        let connection = self.connections.get_mut(&id);
+        let Some((connection, client)) = connection.zip(self.game.clients.get_mut(&id)) else {
+            return;
+        };
+        match writes(&mut connection.line, client) {
+            Err(Gone) => self.loses(id),
+            // They have read the last of it, or never will.
+            Ok(()) if client.has_ended() => self.forgets(id),
+            Ok(()) => {}
+        }
+    }
+
+    /// The client is gone. Their body stays in the world.
+    fn loses(&mut self, id: Id) {
+        match self.sessions.at(id) {
+            None | Some(At::Playing) => {}
+            Some(at) => {
+                let text = format!("Losing a connection at the login: {at:?}");
+                self.game.log(text.as_bytes());
+            }
+        }
+        self.sessions.lost(id, &mut self.game);
+        self.forgets(id);
+    }
+
+    fn forgets(&mut self, id: Id) {
+        self.connections.remove(&id);
+        self.game.clients.remove(&id);
+    }
+
+    /// Who comes from the same address, if that has changed.
+    fn writes_addresses(&mut self) {
+        let Some(unsaved) = self.sessions.unsaved_addresses() else {
+            return;
+        };
+        match self.game.files.write_addresses(&unsaved.file) {
+            Ok(()) => self.sessions.addresses_were_saved(unsaved),
+            Err(why) => {
+                // It is tried again in an hour.
+                self.cannot_write_addresses = true;
+                self.game
+                    .log(format!("Cannot write trackchar.list: {why}").as_bytes());
+            }
+        }
+    }
+
+    // ---- An hour ----
+
+    fn an_hour_begins(&mut self) {
+        loop {
+            let Game {
+                calendar,
+                random,
+                world,
+                ..
+            } = &mut self.game;
+            let is_there = |room: i32| world.find_room(RoomNumber(room.into())).is_some();
+            let can_land = |pirates: Pirates| is_there(Pirates::PIER) && is_there(pirates.ship());
+            let Some(event) = calendar.advance(random, can_land) else {
+                return;
+            };
+            match event {
+                Hour::Told(told) => self.play().tell_all(told.line, told.to),
+                Hour::Logged(line) => self.game.log(line.as_bytes()),
+                Hour::PlantsGrow => self.game.is_missing(Part::Plants),
+                Hour::Disaster(_) => self.game.is_missing(Part::Disasters),
+                Hour::PiratesLand(_) | Hour::PiratesFollow(_) | Hour::PiratesLeave => {
+                    self.game.is_missing(Part::Pirates);
+                }
+                Hour::CasinoEarns(_) => self.game.is_missing(Part::Casino),
+                Hour::WeatherPrograms(_) => {
+                    self.misses(Part::WeatherPrograms, |game| {
+                        let mut all = game.world.characters();
+                        all.any(|(who, _)| game.has_program(who, &[Trigger::Weather]))
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// The client has closed the connection, or it broke.
+struct Gone;
+
+impl<L: Line> Connection<L> {
+    /// Hands over the lines that wait, and says whether that were all.
+    fn has_room(&mut self, client: &mut Client) -> bool {
+        while let Some(line) = self.lines.pop_front() {
+            if let Err(line) = client.typed(line) {
+                self.lines.push_front(line);
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// As much as the client takes now.
+fn writes(line: &mut impl Line, client: &mut Client) -> Result<(), Gone> {
+    while client.is_behind() {
+        match line.write(client.unread()) {
+            Ok(0) => break,
+            Ok(taken) => client.took(taken),
+            Err(_) => return Err(Gone),
+        }
+    }
+    Ok(())
+}

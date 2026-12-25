@@ -168,7 +168,10 @@ impl World {
             .arg(self.lib())
             .args(options)
             .arg(ports.first.to_string())
-            .current_dir(self.lib());
+            .current_dir(self.lib())
+            .stdin(Stdio::null())
+            .stderr(output.try_clone().unwrap())
+            .stdout(output);
         if build.sanitizes() {
             // Go on after an error, to report as many as possible. Leaks are `tw sandbox`'s job.
             // Undefined behaviour is reported with its line; looking up the stack takes seconds.
@@ -186,10 +189,6 @@ impl World {
             options.push(":verify_asan_link_order=0:alloc_dealloc_mismatch=0");
             command.env("ASAN_OPTIONS", options);
         }
-        command
-            .stdin(Stdio::null())
-            .stderr(output.try_clone().unwrap())
-            .stdout(output);
         let child = command.spawn().expect("start the server");
         Server {
             world: self,
