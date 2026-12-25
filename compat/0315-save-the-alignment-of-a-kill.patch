@@ -1,0 +1,53 @@
+Save what a kill has made of somebody
+
+Whoever kills a monster learns by it, and is better or worse for it: gain_exp
+and change_alignment. The first one writes their file, and it came first: what
+was on disk had the experience of this kill and the alignment from before it.
+Whoever was not saved again before a crash kept the one and not the other.
+
+Now the alignment changes first.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1377,8 +1377,8 @@
+       return;
+ 
+    if (k->followers==NULL || !IS_AFFECTED(k, AFF_GROUP))  { /* this is leader, so give exp */
+-      gain_exp(k,GET_EXP(victim)); /* makes it quick and also doesn't */
+-      change_alignment(k,victim); /* force player to group self */
++      change_alignment(k,victim); /* makes it quick and also doesn't */
++      gain_exp(k,GET_EXP(victim)); /* force player to group self */
+       return;
+    }
+ 
+@@ -1409,8 +1409,8 @@
+    if (IS_AFFECTED(k, AFF_GROUP) && (k->in_room == ch->in_room)) {
+       total = (long)((double)share * (double)tot_lvl / (double)(num * num * max_lvl));
+       total = (long)((double)total * pow((double)MAX(GetAvgLevel(k), min_level)/(double)max_lvl,2));
+-      gain_exp(k, MIN(total, MAXEXP)); /* exp gain for master */
+       change_alignment(k, victim);
++      gain_exp(k, MIN(total, MAXEXP)); /* exp gain for master */
+    }
+ 
+    for (f=k->followers; f; f=f->next)  {
+@@ -1419,8 +1419,8 @@
+        if (IS_PC(f->follower))  { /* only give exp to players */
+          total = (long)((double)share * (double)tot_lvl / (double)(num * num * max_lvl));
+ 	 total = (long)((double)total * pow((double)MAX(GetAvgLevel(f->follower), min_level)/(double)max_lvl,2));
+-	 gain_exp(f->follower, MIN(total, MAXEXP));
+ 	 change_alignment(f->follower, victim);
++	 gain_exp(f->follower, MIN(total, MAXEXP));
+        }
+      }
+    }
+@@ -2426,8 +2426,8 @@
+ 	    /*
+ 	       exp = LevelMod(ch, victim);
+ 	       */
+-	    gain_exp(ch, exp);
+ 	    change_alignment(ch, victim);
++	    gain_exp(ch, exp);
+ 	  }
+ 	}
+     else // Else player is victim who is by ch killed

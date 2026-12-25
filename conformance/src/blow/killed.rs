@@ -84,7 +84,8 @@ impl Killing for Ours<'_> {
 
 impl learning::Scene for Ours<'_> {
     fn saves(&mut self, who: CharacterId) {
-        self.part("autosave", vec![self.number(who)]);
+        let alignment = self.world.character(who).unwrap().traits().alignment;
+        self.part("autosave", vec![self.number(who), alignment.into()]);
     }
 }
 
