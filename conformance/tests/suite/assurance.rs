@@ -63,7 +63,11 @@ fn refuted_claim(outcome: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// What is wrong with the line of the second table that says what carries L5 for `row`.
+/// L6 needs a theorem with this name. Check.lean sees to it that such a theorem proves the claim
+/// `EachStepIsOneOfTheModel`, and that this one is written among the claims.
+const REFINES: &str = "::each_step_is_one_of_the_model";
+
+/// What is wrong with the line of the second table that says what carries L5 or L6 for `row`.
 fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
     let lines = lines::<4>(text);
     let line: Vec<_> = lines.iter().filter(|line| line[0] == row.id).collect();
@@ -75,6 +79,9 @@ fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
         names.map(str::to_owned).collect()
     };
     let mut wrong = Vec::new();
+    if row.now[1] == Some(6) && !names(proved).iter().any(|name| name.ends_with(REFINES)) {
+        wrong.push("nothing shows that each step is one of the model".to_owned());
+    }
     for (cell, kind, outcome) in [
         (proved, Kind::Proof, "proved"),
         (refuted, Kind::Proof, "refuted"),
@@ -131,13 +138,12 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
         }
         for level in row.now.into_iter().flatten() {
             match level {
-                1 | 2 if !there.contains(&Kind::Model) => say("no model"),
+                1 | 2 | 6 if !there.contains(&Kind::Model) => say("no model"),
                 3.. if !ran => say("nothing ran the program"),
                 4 if !there.contains(&Kind::Refused) => say("nothing shows what does not compile"),
-                5 => carried(&row, text, evidence)
+                5 | 6 => carried(&row, text, evidence)
                     .iter()
                     .for_each(|what| say(what)),
-                6 => say("say here what shows this level"),
                 _ => {}
             }
         }
@@ -162,7 +168,7 @@ fn each_level_has_its_evidence() {
     let rows = rows(&text);
     assert!(rows.len() > 10, "the table is not found");
     // Nor is there anything about a level that nobody claims.
-    let proved = rows.iter().filter(|row| row.now[1] == Some(5)).count();
+    let proved = rows.iter().filter(|row| row.now[1] >= Some(5)).count();
     assert_eq!(lines::<4>(&text).len(), proved);
     let found = problems(&text, &evidence());
     assert_eq!(found, Vec::<String>::new());
@@ -210,6 +216,11 @@ fn a_claim_too_many_is_noticed() {
             "| B6 | `game::commands::actor::proofs::who_may_use_a_command` |",
             "| B6 | by reading |",
             "B6: nothing is proved",
+        ),
+        (
+            "`rules::timers::each_step_is_one_of_the_model`, ",
+            "",
+            "B1: nothing shows that each step is one of the model",
         ),
         (
             "`calendar::Date - compile fail #1`",

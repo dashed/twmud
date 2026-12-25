@@ -17,10 +17,10 @@ the same: see [below](#how-l5-is-reached).
 | L3 | The program did as the model says, or as the other server, in all that was tried | `trace`, `live` |
 | L4 | Wrong code does not compile, or there is one way only | `refused`: an example of the way around it, which the compiler refuses for the reason that is meant |
 | L5 | The program's own code is proved, for every input | `proof`: Kani, or Lean on the translated code |
-| L6 | The code is proved to do no more than the model allows, step by step | `proof` of a refinement |
+| L6 | The code is proved to do no more than the model allows, step by step | `proof` of a refinement: Lean, with the model written there once more |
 
 A level is for one guarantee on one server. A higher one does not include the lower ones: a proof
-about code that the game does not call is worth nothing. So L5 here needs L3 and L4 too.
+about code that the game does not call is worth nothing. So L5 here needs L3 and L4 too, and L6 all of them.
 
 ## The list
 
@@ -43,7 +43,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A11 | Reading a save ends and never panics, whatever is in the file | `savefile` | `saves` | L3 | L5 | L5 | done |
 | A12 | A player is in one body, and what is theirs is in one place | `World`, `Bodies` | `bodies` | L3 | L4 | L4 | done |
 | A13 | Who is gone cannot be used by a program | `moment`, `game::program` | `programs` | L3 | L4 part | L4 | 4 |
-| B1 | A timer goes off once, and not for who is gone | `rules::timers` | `pulse` | L3 | L5 | L5 | done |
+| B1 | A timer goes off once, and not for who is gone | `rules::timers` | `pulse` | L3 | L6 | L6 | done |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
 | B4 | The date follows from the time alone, so that a restart at any pulse keeps it, as long as the server keeps its pace | `calendar` | `calendar` | L3 | L5 | L5 | done |
@@ -163,9 +163,9 @@ same as long as each loop only repeats its step. That is read, and no tool shows
 6. A test reads the table above (`conformance/tests/suite/assurance.rs`). It fails if a level has no
    such evidence, or a guarantee no text.
 
-### What carries level 5
+### What carries levels 5 and 6
 
-A capability has proofs of many things, so whoever claims L5 says here which are about it: what is
+A capability has proofs of many things, so whoever claims one of them says here which are about it: what is
 proved, which wrong rule is refuted, and what the compiler refuses.
 
 | | Proved | Refuted | Refused |
@@ -176,7 +176,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1` |
-| B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed` | `timers::Timer - compile fail #1`, `world::live::begun::Lasting - compile fail #1`, `world::live::begun::Lasting - compile fail #2` |
+| B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask`, `rules::timers::each_step_is_one_of_the_model`, `rules::timers::a_pulse_ends`, `rules::timers::what_is_due_goes_off_in_the_end` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed`, `rules::timers::one_look_only_is_not_in_the_model`, `rules::timers::one_look_only_forgets` | `timers::Timer - compile fail #1`, `world::live::begun::Lasting - compile fail #1`, `world::live::begun::Lasting - compile fail #2` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages`, `game::pulse::proofs::the_first_hour_ends_with_the_date` | `game::calendar::proofs::one_wrong_number_is_noticed`, `game::pulse::proofs::a_whole_hour_from_the_start_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_draws_24_bits`, `game::random::generators::proofs::the_second_generator_finds_each_number` | `game::random::generators::proofs::one_too_many_is_noticed`, `game::random::generators::proofs::a_number_that_never_comes_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
@@ -539,12 +539,23 @@ player who goes on changing, and may promise this and no more:
   the order in which all began, and `Heart::next`, which is how the loop of the game goes on, takes them
   from there first. The timer of an effect, a zone, a sound or a corpse is a value that nobody else can
   make or copy, so nothing has two.
-  Not proved: that each pulse asks until nothing more is due, with the right pulse and time
-  (`Heart` in `game`), which the drivers show; that whoever is gone is said to be gone
-  (`Timer::is_there`), which is only read; and that each effect has its timer, whether it has just begun,
-  goes on, comes out of a save or goes along into another body. `Heart::check` looks at that after each
-  step of the histories that both servers play. Inside `game::world::live` somebody could still drop
-  the timer of one that goes on.
+  L6 is for three theorems. The steps of `spec/timers.spock` are written once more in Lean, by the same
+  names (`Claims/TimersModel.lean`), and whatever is asked of `rules::timers`, the code answers and does
+  what a step of that model does. So all that holds there holds for the code. A pulse ends, as no more
+  timers go off than waited when it was counted. And what is due goes off in the end: by the 299th pulse,
+  or in the first that begins when its time has come.
+  What this assumes of the game stands in `Claims/TimersInTheGame.lean`, as `Game.May`: `Heart` begins a
+  pulse, counts it, asks until nothing more is due, and only then begins the next; it goes on doing so;
+  whatever a timer sets off comes back; and a timer is for 1 to 299 pulses ahead, which Kani proves of
+  `game::pulse`. The drivers show the rest (`Heart` in `game`). Nobody else can ask the timers for
+  anything: what changes them is private to `game::pulse`.
+  Not proved: that the model is what the C++ server does, as somebody has read that and written it down,
+  and its driver only shows it; that the model in Lean is the one in Spock, which one has to read; that
+  the `World` has all timers taken back that it should, and asks for none too many; that whoever is gone is
+  said to be gone (`Timer::is_there`), which is only read; and that each effect has its timer, whether it
+  has just begun, goes on, comes out of a save or goes along into another body. `Heart::check` looks at
+  that after each step of the histories that both servers play. Inside `game::world::live` somebody could
+  still drop the timer of one that goes on.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
   `live/character/causes.rs` writes them and what is somebody's own. Closed: writing the effects, the
   flags or the own numbers from anywhere else; examples that do so do not compile. Shown:

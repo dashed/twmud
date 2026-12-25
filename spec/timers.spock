@@ -19,6 +19,9 @@
 // What the game does for a timer are the steps between two of `go`. So it may ask for
 // more, take others back, and end a life that others are for, its own among them.
 //
+// rules/proofs/Claims/TimersModel.lean says the same steps once more in Lean, by the same names. The code
+// of the Rust server is proved to do nothing else: `EachStepIsOneOfTheModel` in TimersInTheGame.lean.
+//
 // Left out: numbers of pulses below 0 or of an hour and more, which are brought into the hour
 // first. Kani proves that for all of them (game/src/pulse.rs).
 
