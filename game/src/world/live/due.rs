@@ -27,7 +27,7 @@ pub struct Ended {
     /// even if they fight already. So they come out of hiding, too.
     pub effect: Effect,
     /// What they read first, of something that ended with it.
-    pub(crate) first: Option<&'static str>,
+    pub first: Option<&'static str>,
     /// The line that they read, or that the log gets. None if another effect of the same spell
     /// follows it in the list, or after a stun.
     pub text: Option<Result<&'static str, NoText>>,

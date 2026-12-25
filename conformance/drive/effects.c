@@ -16,7 +16,7 @@
  *   take PLACE           and taken off
  *   effect TYPE DURATION BY ON FLAGS MANA BONUS CASTER UNTIL
  *                        affect_to_char. CASTER is 1 for the other one; with UNTIL 1 it has a
- *                        procedure for its end, as the forms of a psionicist do
+ *                        procedure for its end: that of the game, if it is a form of a shifter
  *   join SHORTER WEAKER (the same words)
  *                        affect_join, with the averages of duration and strength or without
  *   stun TYPE            stun_opponent: the other one stuns them
@@ -304,7 +304,21 @@ static void set(const char *what, long value)
     else exit(4);
 }
 
-static int until_its_end(struct char_data *, char *, int) { return 1; }
+/* For all that no procedure ends in the game: it is there, and does nothing. */
+static void until_its_end(struct char_data *, char *, int) {}
+
+/* What ends the four forms of a shifter, as skills.c gives it to them. Extra arms let go of what
+ * they hold. */
+static expire_proc procedure(int type)
+{
+    switch (type) {
+    case SKILL_FORM: return do_form;
+    case SKILL_CHAMELEON: return do_chameleon;
+    case SKILL_PLATE: return do_plate;
+    case SKILL_LIMB: return do_limb;
+    default: return until_its_end;
+    }
+}
 
 static void wear(void)
 {
@@ -338,7 +352,7 @@ static struct affected_type wanted(void)
     af.mana_cost = word();
     af.save_bonus = word();
     af.caster = word() ? other : 0;
-    af.expire_proc_pointer = word() ? (expire_proc)until_its_end : 0;
+    af.expire_proc_pointer = word() ? procedure(af.type) : 0;
     return af;
 }
 

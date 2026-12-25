@@ -377,7 +377,7 @@ fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
     assert_eq!(rust.log(), log, "logged");
     assert_eq!((mana, effects), (theirs.mana, theirs.effects.clone()));
     let numbers = (theirs.as_numbers(), theirs.skills.clone());
-    assert_eq!(rust.numbers(), numbers);
+    assert_eq!(rust.numbers(), numbers, "after {step:?}");
     assert_eq!(counted(&rust.abilities()), theirs.counted, "as they count");
 
     let (ours, theirs) = (rust.flags(), theirs.as_flags());
@@ -660,9 +660,46 @@ fn who_follows_is_in_no_group_yet() {
     assert_eq!(rust.flags(), Flags::default());
 }
 
+/// Somebody with an extra arm, who has no mana left for it when an hour is over. So it lets go of
+/// the light, and what that gives ends with it. (Case 15163228315100951990:144 found this.)
+fn an_arm_lets_go() -> [Step; 7] {
+    let light = Worn {
+        kind: 9,
+        value: 0,
+        changes: vec![(49, -1), (35, 1)],
+    };
+    let arm = Cast {
+        of: 176,
+        left: 2,
+        change: Change {
+            on: 49,
+            by: -2,
+            flags: 256,
+        },
+        mana: 5,
+        bonus: 2,
+        by_the_other: false,
+        form: true,
+    };
+    [
+        Step::Player(55),
+        Step::Login,
+        Step::Wear(0, light),
+        Step::Begin(arm),
+        Step::Mana(1),
+        Step::Charm(7),
+        Step::Pulses(598),
+    ]
+}
+
 #[test]
 fn every_step_does_the_same() {
     let (mut server, beginning) = begin();
+    let mut rust = beginning.clone();
+    for step in &an_arm_lets_go() {
+        both(&mut server, &mut rust, step);
+    }
+    assert!(!rust.is_worn(0), "it is there no more");
     let histories = |g: &mut Source| {
         let start = match g.bool_with(0.3) {
             true => Step::Monster(Flags {

@@ -554,7 +554,13 @@ impl Rust {
             Now::GoesOn(due) => {
                 self.heart.in_pulses(due.pulses(), (who, id));
             }
-            Now::Ended(Ended { effect, text, .. }) => {
+            Now::Ended(Ended {
+                effect,
+                first,
+                text,
+                ..
+            }) => {
+                self.text.push_str(first.unwrap_or_default());
                 match text {
                     Some(Ok(text)) => self.says(text),
                     Some(Err(no_text)) => self.log.push(no_text.to_string()),
