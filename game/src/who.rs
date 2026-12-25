@@ -2,22 +2,19 @@
 
 use std::io::Write;
 
+use crate::color::{CYAN, NORMAL, RED};
 use crate::commands::without_space;
 use crate::find::unseen::real_names;
 use crate::sight::{can_see, is_immortal};
 use crate::telling::{Attention, Pages, Telling, padded};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind, STORE};
+use crate::world::trust::GREAT_GOD;
 
 /// `MAX_TRUST`
 const MAX_TRUST: i32 = 10;
-/// `TRUST_GRGOD`
-const TRUST_GRGOD: i32 = 7;
 
-const NORMAL: &str = "\x1b[0m";
-const RED: &str = "\x1b[31m";
 const YELLOW: &str = "\x1b[33m";
-const CYAN: &str = "\x1b[36m";
 const BRIGHT_RED: &str = "\x1b[31;1m";
 const BRIGHT_GREEN: &str = "\x1b[32;1m";
 const BRIGHT_BLUE: &str = "\x1b[34;1m";
@@ -172,7 +169,7 @@ impl Shows {
             b'r' => self.real_name = true,
             b'f' => self.flags = true,
             b'b' => self.builder = true,
-            b'*' => self.trust = trust > TRUST_GRGOD,
+            b'*' => self.trust = trust > GREAT_GOD,
             _ => return false,
         }
         true
@@ -214,7 +211,7 @@ fn explain(game: &mut impl Crowd, who: CharacterId, trust: i32) {
         who,
         "[-]i=idle l=levels t=title h=hit/mana/move s=stats\n\r",
     );
-    if trust > TRUST_GRGOD {
+    if trust > GREAT_GOD {
         game.tell(who, "[-]$=logall\n\r");
         game.tell(who, "[-]*=trust\n\r");
     }

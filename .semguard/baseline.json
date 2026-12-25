@@ -263,30 +263,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::color::CYAN"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::color::GREEN"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::color::NORMAL"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::color::RED"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::effects::cuts::FLAGS"
       }
     },
@@ -335,25 +311,7 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::looking::rooms::GREEN"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::looking::rooms::RED"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::movement::TRUST_OF_A_LORD"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::pkill::TRUST_GRGOD"
       }
     },
     {
@@ -420,30 +378,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::spells::gives::on::HIT_AND_DAMAGE"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::who::CYAN"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::who::NORMAL"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::who::RED"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::who::TRUST_GRGOD"
       }
     },
     {

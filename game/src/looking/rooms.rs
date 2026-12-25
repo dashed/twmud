@@ -1,7 +1,7 @@
 //! How a room is shown, and where one can go from it.
 
 use super::{Eyes, items, people};
-use crate::color::NORMAL;
+use crate::color::{GREEN, NORMAL, RED};
 use crate::sight::is_immortal;
 use crate::telling::{Line, Telling};
 use crate::world::code::Sector;
@@ -9,9 +9,7 @@ use crate::world::flags::{DoorFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, RoomId};
 use crate::world::number::RoomNumber;
 
-const GREEN: &str = "\x1b[32m";
 const ORANGE: &str = "\x1b[33m";
-const RED: &str = "\x1b[31m";
 
 /// `sector_types`
 fn sector_name(sector: Sector) -> &'static str {
