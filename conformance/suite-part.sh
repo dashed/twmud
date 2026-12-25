@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# suite-part.sh PART PARTS: runs one part of the conformance suite, so that several machines can share
+# it: 1 4, 2 4, 3 4 and 4 4 together run every test once. What a test is called decides which part has
+# it, and no list has to be kept. The evidence job notices a part that is missing.
+#
+# The parts are runs of neighbours in the list, not every fourth test: those of one file mostly start
+# the same programs, which are built when the first of them runs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+part=${1:?which part} parts=${2:?of how many}
+((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
+
+suite=(cargo test -p conformance --locked --no-fail-fast --test suite --)
+listed=$("${suite[@]}" --list --format terse)
+mapfile -t tests < <(sed -n 's/: test$//p' <<< "$listed" | LC_ALL=C sort)
+all=${#tests[@]}
+# A list that was not understood would leave tests out in silence.
+[ "$all" -gt 0 ] && [ "$all" = "$(grep -c . <<< "$listed")" ] || { echo "suite-part: what is this list?" >&2; exit 1; }
+from=$((all * (part - 1) / parts)) to=$((all * part / parts))
+echo "suite-part: tests $((from + 1)) to $to of $all"
+"${suite[@]}" --exact "${tests[@]:from:to-from}"

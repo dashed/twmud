@@ -60,7 +60,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: evidence-${{ github.job }}
+          # A job that several machines share has a number for each.
+          name: evidence-${{ github.job }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/evidence
           if-no-files-found: error
           overwrite: true
@@ -196,12 +197,19 @@ jobs:
 
   # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.
   lean:
-    name: Proofs (Lean), rules
+    name: Proofs (Lean), rules (${{ matrix.part }} of 3)
     if: ${{ !github.event.pull_request.draft }}
+    # Each has all the proofs, and a third of the defects that these must notice.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
+    env: &lean_env
       CARGO_TERM_COLOR: never
+      # Of the 16 GB that the machine has, each takes up to 3.
+      PROVE_JOBS: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
@@ -216,7 +224,7 @@ jobs:
       - name: Prove
         run: |
           . "$RUNNER_TEMP/lean.env"
-          conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean.tsv"
+          PROVE_PART="${{ matrix.part }} 3" conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean.tsv"
       - *keep_logs
 
   # And what savefile/proofs says of the reader and the writer of a save.
@@ -225,8 +233,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      CARGO_TERM_COLOR: never
+    env: *lean_env
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
@@ -239,10 +246,14 @@ jobs:
           conformance/prove-lean.sh savefile | tee "$RUNNER_TEMP/evidence/lean-savefile.tsv"
       - *keep_logs
 
-  # By itself, as this and the first together take some 19 minutes.
+  # It tries two wrong ones at a time by itself, so PROVE_JOBS is not for this one.
   lean-can-fail:
-    name: Proofs (Lean), wrong ones
+    name: Proofs (Lean), wrong ones (${{ matrix.part }} of 2)
     if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -256,12 +267,17 @@ jobs:
       - name: Show that a proof which is missing or wrong is noticed
         run: |
           . "$RUNNER_TEMP/lean.env"
-          conformance/prove-lean-can-fail.sh | tee "$RUNNER_TEMP/evidence/lean-can-fail.tsv"
+          conformance/prove-lean-can-fail.sh ${{ matrix.part }} 2 | tee "$RUNNER_TEMP/evidence/lean-can-fail.tsv"
       - *keep_logs
 
   conformance:
-    name: Conformance on Linux
+    name: Conformance on Linux (${{ matrix.part }} of 4)
     if: ${{ !github.event.pull_request.draft }}
+    # One machine takes 13 minutes for the whole suite.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -270,46 +286,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ matrix.part == 1 }}
       - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
       - *start_logs
       - *note_tools
       - run: cargo test -p conformance --locked --no-run
       - name: Run the conformance tests that Linux can run
-        run: cargo test -p conformance --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/evidence/suite.txt"
+        run: conformance/suite-part.sh ${{ matrix.part }} 4 2>&1 | tee "$RUNNER_TEMP/evidence/suite.txt"
         env:
           TMPDIR: ${{ runner.temp }}
-      # A green tick here is not the whole suite: say what was left out.
-      - name: What ran, and what was left out
-        if: always()
-        run: |
-          out="$RUNNER_TEMP/evidence/suite.txt"
-          ran=$(grep -cE '^test .* \.\.\. (ok|FAILED)$' "$out" || true)
-          # Ignored here with a reason that starts "macOS only", or in a file built on macOS only.
-          mac=$(sed -nE 's/^test (.*) \.\.\. ignored, (macOS only.*)$/- `\1`: \2/p' "$out")
-          for file in conformance/tests/suite/*.rs; do
-            grep -q '^#!\[cfg(target_os = "macos")\]' "$file" || continue
-            mac+=$'\n'$(awk -v m="$(basename "$file" .rs)" '
-              /^#\[test\]/ { test = 1; next }
-              test && /^fn / { sub(/^fn /, ""); sub(/\(.*/, ""); test = 0
-                print "- `" m "::" $0 "`: macOS only, as is all of " m ".rs" }' "$file")
-          done
-          mac=$(grep . <<< "$mac" || true)
-          other=$(sed -nE '/macOS only/d; s/^test (.*) \.\.\. ignored(, (.*))?$/- `\1`: \3/p' "$out")
-          {
-            echo "### Conformance on Linux"
-            echo "$ran tests ran. $(grep -c . <<< "$mac") were left out because they need macOS:"
-            echo "$mac"
-            echo "$(grep -c . <<< "$other") more are ignored here, each for the reason given, if any:"
-            echo "$other"
-            echo "How far the tests cover conformance/inventory.tsv:"
-            sed -n 's/^inventory: /- /p' "$out"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
       - *keep_logs
       # Generated characters only: the servers' logs, and what `compare` saw on each side.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: conformance-logs
+          name: conformance-logs-${{ matrix.part }}
           path: |
             ${{ runner.temp }}/tw-conf-*/output
             ${{ runner.temp }}/tw-conf-*/logs/
@@ -334,6 +326,33 @@ jobs:
         with:
           pattern: evidence-*
           path: ${{ runner.temp }}/evidence
+      # Green ticks for the parts are not the whole suite: say what was left out.
+      - name: What ran, and what was left out
+        if: ${{ !cancelled() }}
+        run: |
+          out="$RUNNER_TEMP/suite.txt"
+          cat "$RUNNER_TEMP"/evidence/evidence-conformance-*/suite.txt > "$out"
+          ran=$(grep -cE '^test .* \.\.\. (ok|FAILED)$' "$out" || true)
+          # Ignored here with a reason that starts "macOS only", or in a file built on macOS only.
+          mac=$(sed -nE 's/^test (.*) \.\.\. ignored, (macOS only.*)$/- `\1`: \2/p' "$out")
+          for file in conformance/tests/suite/*.rs; do
+            grep -q '^#!\[cfg(target_os = "macos")\]' "$file" || continue
+            mac+=$'\n'$(awk -v m="$(basename "$file" .rs)" '
+              /^#\[test\]/ { test = 1; next }
+              test && /^fn / { sub(/^fn /, ""); sub(/\(.*/, ""); test = 0
+                print "- `" m "::" $0 "`: macOS only, as is all of " m ".rs" }' "$file")
+          done
+          mac=$(grep . <<< "$mac" || true)
+          other=$(sed -nE '/macOS only/d; s/^test (.*) \.\.\. ignored(, (.*))?$/- `\1`: \3/p' "$out")
+          {
+            echo "### Conformance on Linux"
+            echo "$ran tests ran. $(grep -c . <<< "$mac") were left out because they need macOS:"
+            echo "$mac"
+            echo "$(grep -c . <<< "$other") more are ignored here, each for the reason given, if any:"
+            echo "$other"
+            echo "How far the tests cover conformance/inventory.tsv:"
+            sed -n 's/^inventory: /- /p' "$out"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compare the logs with the list
         run: |
           cargo run -q -p conformance --locked --bin evidence -- "$RUNNER_TEMP"/evidence/*/ |

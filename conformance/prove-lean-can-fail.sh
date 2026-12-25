@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
+# prove-lean-can-fail.sh [PART PARTS]: all the cases, or one part of them for each of several machines.
 # Shows that prove-lean.sh fails when it should, and for the reason that is meant. Each case is a copy
 # of rules/proofs with the claim about positions alone, and one thing wrong. It needs what
 # prove-lean.sh needs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+part=${1:-1} parts=${2:-1}
+((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -95,7 +98,8 @@ try() {
 
 bad=0
 # Two at a time: each may take 3 GB.
-printf '%s\n' "${!why[@]}" | LC_ALL=C sort > "$work/cases"
+printf '%s\n' "${!why[@]}" | LC_ALL=C sort | awk -v part="$part" -v parts="$parts" 'NR % parts == part % parts' > "$work/cases"
+[ -s "$work/cases" ]
 while mapfile -t -n 2 cases && [ "${#cases[@]}" -gt 0 ]; do
   pids=()
   for case in "${cases[@]}"; do try "$case" & pids+=("$!"); done

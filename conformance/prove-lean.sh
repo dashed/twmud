@@ -16,7 +16,9 @@
 # aeneas on the PATH, and
 #     SLEAN, LEAN     the bin folders of slean and of the official Lean
 #     LEAN_LIBRARIES  the folders with Aeneas and Mathlib, as Lean built them, with `:` between them
-# lean-tools.sh gets all of it.
+# lean-tools.sh gets all of it. PROVE_JOBS says how many Leans may run at a time (1): each may take 3 GB.
+# PROVE_PART="2 3" does the second of three parts: the proofs, and a third of the defects. So several
+# machines can share the defects.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -27,6 +29,9 @@ evidence=$(realpath "${3:-conformance/evidence.tsv}")
 : "${SLEAN:?}" "${LEAN:?}" "${LEAN_LIBRARIES:?}"
 # Of the official Lean's programs, for Linux on x86_64. Its version says nothing: slean gives the same.
 OFFICIAL=3d4ef9db03c10ae3fb80786afca63c47cfe66b947453a03bc1a6b275d3ebdb01
+jobs=${PROVE_JOBS:-1}
+read -r part parts <<< "${PROVE_PART:-1 1}"
+((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -39,7 +44,17 @@ listed() {
     '$2 == "proof" && $3 == "lean" && $5 == outcome && index($4, crate) == 1 { print $4 }' "$evidence"
 }
 mapfile -t proved < <(listed proved)
-mapfile -t refuted < <(listed refuted)
+theorems_of() {
+  # What only helps there is `private`.
+  sed -nE 's/^namespace (.*)$/n \1/p; s/^theorem ([^ :]+).*$/t \1/p' "$proofs/Refuted/$1.lean" |
+    awk '$1 == "n" { space = $2 } $1 == "t" { name = space "." $2; gsub(/\./, "::", name); print name }'
+}
+mapfile -t defects < <(cd "$proofs/Refuted" && find . -name '*.patch' | sed -E 's/^\.\/(.*)\.patch$/\1/' | LC_ALL=C sort)
+diff <(listed refuted | LC_ALL=C sort) <(for name in "${defects[@]}"; do theorems_of "$name"; done | LC_ALL=C sort) >&2 ||
+  fail "$evidence does not list what is in Refuted/"
+# From here on, only the defects of this part.
+mapfile -t defects < <(printf '%s\n' "${defects[@]}" | awk -v part="$part" -v parts="$parts" 'NF && NR % parts == part % parts')
+mapfile -t refuted < <(for name in "${defects[@]}"; do theorems_of "$name"; done)
 [ "${#proved[@]}" -gt 0 ] || fail "$evidence lists no theorem"
 # (`*.so` comes in the order of the locale.)
 sum=$(export LC_ALL=C && cd "$LEAN/.." && cat bin/lean bin/leanchecker lib/lean/*.so | sha256sum | cut -d' ' -f1)
@@ -65,6 +80,24 @@ build() {
       -o "$out/$file.olean" "$file.lean") >&2 ||
       return 1
   done
+}
+# side_by_side COMMAND WHAT..: COMMAND for each WHAT, `jobs` of them at a time. Fails if one fails, once
+# all that were begun have ended. Not to be used before `||` or in an `if`: `set -e` would not hold in
+# the commands.
+side_by_side() {
+  local command=$1 what bad=0 pids=()
+  shift
+  for what; do
+    if [ "${#pids[@]}" -ge "$jobs" ]; then
+      wait "${pids[0]}" || bad=1
+      pids=("${pids[@]:1}")
+    fi
+    [ "$bad" = 0 ] || break
+    "$command" "$what" &
+    pids+=("$!")
+  done
+  for what in "${pids[@]}"; do wait "$what" || bad=1; done
+  return "$bad"
 }
 files() { (cd "$1" && find "$2" -name '*.lean' | LC_ALL=C sort | sed 's/\.lean$//'); }
 modules() { local IFS=,; local all="$*"; echo "${all//\//.}"; }
@@ -94,19 +127,22 @@ for file in Types Funs FunsExternal_Template; do
     fail "$Crate/$file.lean is not what the Rust code says now: run conformance/translate.sh $crate $crate/proofs"
 done
 
-for tools in "$SLEAN" "$LEAN"; do
-  name=$([ "$tools" = "$LEAN" ] && echo lean || echo slean)
+accept() {
+  local name=$1 tools=$LEAN
+  [ "$name" = lean ] || tools=$SLEAN
   say "building with $name: $("$tools/lean" --version)"
   SECONDS=0
   build "$tools" "$proofs" "$work/$name" "${all[@]}" || fail "$name does not accept the proofs"
   say "$name took $SECONDS s"
-done
+}
+side_by_side accept slean lean
 
 say "checking the finished files again"
-for file in "${all[@]}"; do
-  LEAN_PATH="$work/lean:$LEAN_LIBRARIES" use "$LEAN" leanchecker "${file//\//.}" >&2 ||
-    fail "the checker does not accept $file"
-done
+check_again() {
+  LEAN_PATH="$work/lean:$LEAN_LIBRARIES" use "$LEAN" leanchecker "${1//\//.}" >&2 ||
+    fail "the checker does not accept $1"
+}
+side_by_side check_again "${all[@]}"
 
 say "comparing what is said of Rust's own functions with Rust"
 LEAN_PATH="$work/lean:$LEAN_LIBRARIES" use "$LEAN" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
@@ -132,8 +168,9 @@ look() {
 look "$work/lean" proved "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
   fail "not every listed theorem is proved"
 
-for defect in "$proofs"/Refuted/*.patch; do
-  name=$(basename "$defect" .patch)
+# refute NAME: what it proves goes to a file of its own.
+refute() {
+  local name=$1 defect=$proofs/Refuted/$1.patch needed names
   say "the Rust code with the defect $name"
   mkdir -p "$work/$name/crate"
   cp -r "$crate/src" "$crate/Cargo.toml" "$work/$name/crate"
@@ -146,16 +183,17 @@ for defect in "$proofs"/Refuted/*.patch; do
   mapfile -t needed < <(ordered "$work/$name/lean" "Refuted/$name")
   build "$LEAN" "$work/$name/lean" "$work/$name/out" "${needed[@]}" ||
     fail "it is not proved that $name makes a claim false"
-  # A theorem there says that a claim is false; what only helps is `private`.
-  mapfile -t names < <(sed -nE 's/^namespace (.*)$/n \1/p; s/^theorem ([^ :]+).*$/t \1/p' "$proofs/Refuted/$name.lean" |
-    awk '$1 == "n" { space = $2 } $1 == "t" { name = space "." $2; gsub(/\./, "::", name); print name }')
-  look "$work/$name/out" refuted "Refuted.$name" "${names[@]}" >> "$work/lines" || fail "$name refutes no claim"
+  # A theorem there says that a claim is false.
+  mapfile -t names < <(theorems_of "$name")
+  look "$work/$name/out" refuted "Refuted.$name" "${names[@]}" > "$work/$name/lines" || fail "$name refutes no claim"
   # The files are there, so what it is refused for is the proof.
-  if build "$LEAN" "$proofs" "$work/lean" "Refuted/$name" 2> "$work/refused"; then
+  if build "$LEAN" "$proofs" "$work/lean" "Refuted/$name" 2> "$work/$name/refused"; then
     fail "$name is also refuted for the code as it is"
   fi
-  grep -q "Refuted/$name.lean:.*error" "$work/refused" || { cat "$work/refused" >&2; fail "$name: refused for another reason"; }
-done
+  grep -q "Refuted/$name.lean:.*error" "$work/$name/refused" || { cat "$work/$name/refused" >&2; fail "$name: refused for another reason"; }
+}
+side_by_side refute "${defects[@]}"
+for name in "${defects[@]}"; do cat "$work/$name/lines"; done >> "$work/lines"
 
 # What was asked for, and nothing less.
 wanted=$({ printf 'lean\t%s\tproved\n' "${proved[@]}"; [ "${#refuted[@]}" = 0 ] || printf 'lean\t%s\trefuted\n' "${refuted[@]}"; } | LC_ALL=C sort)

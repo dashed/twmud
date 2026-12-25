@@ -522,7 +522,7 @@ GitHub runs [.github/workflows/ci.yml](.github/workflows/ci.yml) on every push
 to `main` and on every pull request that is no draft, on its Linux machines
 (Ubuntu 24.04). On `main` every run finishes; elsewhere a newer push cancels the
 run before it.
-Five jobs run side by side, and a sixth looks at what they ran:
+Most jobs run side by side, and the last one looks at what they ran:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
   the tests of `tw`, including the one that checks that FIXES.md lists every
@@ -546,9 +546,13 @@ Five jobs run side by side, and a sixth looks at what they ran:
   statecharts with everystate. The configuration that has the name of the chart
   must hold, and every other must break the rule that its "Breaks" comment
   names.
+- **Proofs**: what Kani and Lean prove of the Rust code, and that wrong proofs
+  are noticed.
 - **Conformance**: the tests in `conformance/` that Linux can run, among them
-  those that compare `rules/` with the C++ server. The job's summary says how
-  many ran, and names each test that was left out, with the reason.
+  those that compare `rules/` with the C++ server. Four machines share them:
+  `conformance/suite-part.sh 1 4` runs the first part. The summary of the
+  Evidence job says how many ran, and names each test that was left out, with
+  the reason.
 - **Evidence**: runs whatever became of the others, and fails unless their logs
   show every test and model that `conformance/evidence.tsv` asks for, with the
   outcome it asks for. A new test needs no line there; one that is deleted,
