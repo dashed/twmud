@@ -62,10 +62,11 @@ fn a_copy_is_an_item_like_any_other() {
             "restore zorbane",
             &format!("load obj {SLEEVES}"),
             &format!("load obj {BAG}"),
-            "put sleeves bag",
         ] {
             game.types(god, line);
         }
+        let read = game.types(god, "put sleeves bag").text();
+        assert!(read.contains("You put"), "{read:?}");
         let read = game.types(god, "cast 'clone' bag").text();
         all_fit(&mut game, &read);
         if read.contains("You clone") {

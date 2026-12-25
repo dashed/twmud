@@ -137,12 +137,12 @@ impl Ours<'_> {
         let world = &mut self.land.world;
         heart.hears(world);
         let fades = |item: ItemId| {
+            let is_its =
+                |what: &Timer| matches!(what, Timer::Decay(decays) if decays.item() == item);
             let timers = heart.timers().waiting();
-            let decays = timers.filter_map(|(_, what)| match what {
-                Timer::Decay(decays) if decays.item() == item => Some(decays.how()),
-                _ => None,
-            });
-            decays.eq([How::Fades])
+            let timers = timers.filter(|(_, what)| is_its(what)).count();
+            let how = world.item(item).and_then(|item| item.perishes());
+            (timers, how) == (1, Some(How::Fades))
         };
         let carried = world.items_in(Place::Carried(self.land.characters[who]));
         let is = carried.map(|item| {

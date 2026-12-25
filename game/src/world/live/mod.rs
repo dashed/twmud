@@ -71,7 +71,7 @@ pub use known::{Known, Renown};
 pub use listeners::{CannotListen, Listeners};
 pub use lodging::Lodged;
 pub use money::Money;
-pub use perishing::{Perishing, Wear};
+pub use perishing::{How as HowItPerishes, Perishing, Wear};
 pub(crate) use places::Faded;
 pub use places::Things;
 pub use places::{

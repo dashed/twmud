@@ -8,6 +8,7 @@
 
 use super::blows;
 use super::company::{self, Raises, Summons};
+use super::copies;
 use super::ends;
 use super::forms;
 use super::gives::{self, Gives, Ward};
@@ -32,7 +33,7 @@ use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, ItemId, Missing, RoomId, World};
+use crate::world::live::{CannotPut, CharacterId, ItemId, Missing, RoomId, World};
 use crate::world::number::MonsterNumber;
 
 /// What lets a spell out: `SPELL_TYPE_*` in spells.h.
@@ -128,6 +129,8 @@ pub trait Magic: player::saving::Saving + Arrives + Breaks + Flees + Strikes {
 
     /// A new monster of this kind, which is nowhere yet: [`newcomers::monster`](crate::newcomers::monster).
     fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing>;
+    /// Somebody has another one like this from now on: [`newcomers::copy`](crate::newcomers::copy).
+    fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut>;
 
     // The programs.
 
@@ -194,6 +197,9 @@ pub enum Doing {
     Polymorphs,
     /// The caster becomes a tree.
     BecomesATree,
+    /// It makes another thing like one that somebody has. The server has words for whoever wants to
+    /// copy a person, but the spell is for things alone.
+    Copies,
     /// It is for things alone: see [`things::of`].
     OnlyForThings,
 }
@@ -242,6 +248,7 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::Mount => Some(Doing::Mounts),
         Skill::PolymorphSelf => Some(Doing::Polymorphs),
         Skill::Tree => Some(Doing::BecomesATree),
+        Skill::Clone => Some(Doing::Copies),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards))
@@ -296,6 +303,8 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
         (_, Some(Goal::Something(item))) => {
             if let Doing::Raises(raises) = doing {
                 company::raise(stage, &working, item, raises);
+            } else if matches!(doing, Doing::Copies) {
+                copies::copy(stage, &working, item);
             } else if let Some(does) = things::of(spell) {
                 things::carry_out(stage, &working, item, does);
             }
@@ -392,6 +401,7 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
             | Doing::Summons(_)
             | Doing::Polymorphs
             | Doing::BecomesATree
+            | Doing::Copies
             | Doing::OnlyForThings,
             _,
         ) => (),

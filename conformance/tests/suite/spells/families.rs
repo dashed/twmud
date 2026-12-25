@@ -17,8 +17,8 @@ use game::world::template::Immunity;
 use rules::experience::for_next;
 
 use super::{
-    all_that_is_read, around, change, company, first_hurt, forms, gives_each_flag_once, moves,
-    noted, rarely, rig, scene, sings, takes_things,
+    all_that_is_read, around, change, company, copies, first_hurt, forms, gives_each_flag_once,
+    moves, noted, rarely, rig, scene, sings, takes_things,
 };
 use crate::seldom::{Brings, Seldom};
 
@@ -33,7 +33,7 @@ struct Family {
 }
 
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 14] = [
+static FAMILIES: [(&str, Family); 15] = [
     (
         "harm",
         Family {
@@ -447,6 +447,14 @@ static FAMILIES: [(&str, Family); 14] = [
             leads_to: forms::LEADS_TO,
         },
     ),
+    (
+        "copies",
+        Family {
+            has: |_, doing| matches!(doing, Doing::Copies),
+            likely: copies::likely,
+            leads_to: &copies::LEADS_TO,
+        },
+    ),
 ];
 
 impl Family {
@@ -486,11 +494,14 @@ type Case = (Scene, Cast, Option<i32>);
 
 fn cases(family: &'static Family, of: Vec<Skill>) -> impl Fn(&mut Source) -> Case {
     move |g| {
-        let (mut scene, cast) = scene(g, &of);
+        let (mut scene, mut cast) = scene(g, &of);
         if !rarely(g, 6) {
             (family.likely)(g, &mut scene);
         }
         gives_each_flag_once(&mut scene.people);
+        if cast.spell == Skill::Clone && rarely(g, 2) {
+            copies::try_luck(g, &scene, &mut cast);
+        }
         (scene, cast, rarely(g, 4).then(|| g.int(0..11)))
     }
 }
@@ -529,6 +540,7 @@ fn compare(name: &str) {
             _ => company::noted(&theirs, &scene.people),
         });
         came.extend(moves::of_riders(&theirs, &scene.people));
+        came.extend(copies::noted(&theirs, &scene, &cast));
         seldom.notes(cast.spell, &said, came);
         scene.enter(&mut server);
         assert_eq!(scene.ours(&cast), theirs);
@@ -623,6 +635,12 @@ fn company() {
 #[test]
 fn forms() {
     compare("forms");
+}
+
+/// Another thing like one that there is, or none any more, and what it costs the caster.
+#[test]
+fn copies() {
+    compare("copies");
 }
 
 /// With something that they can play, most of the time, and some whom no song charms.

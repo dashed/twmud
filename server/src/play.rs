@@ -715,6 +715,12 @@ impl<P> Magic for Play<'_, P> {
         newcomers::monster(kind, &mut game.world, &game.heart, &mut game.random)
     }
 
+    fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {
+        let game = &mut *self.game;
+        let place = Place::Carried(for_whom);
+        newcomers::copy(item, place, &mut game.world, &game.heart, &mut game.random)
+    }
+
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
         let (programs, moment) = (self.programs(), &mut Moment::begins());
         programs

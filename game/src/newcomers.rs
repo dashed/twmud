@@ -3,6 +3,7 @@
 //!
 //! A monster is nowhere yet, and an item comes to a place at once.
 
+use crate::decay;
 use crate::monsters::procedures;
 use crate::pulse::Heart;
 use crate::random::Random;
@@ -129,6 +130,33 @@ pub fn item_somewhere<T, R: Random>(
     let added = world.add_item(rolled.item, place);
     let id = added.map_err(CannotMake::Put)?;
     sounds::wait(Source::Item(id), rolled.first_sound, world);
+    Ok(id)
+}
+
+/// Another one like this, which comes to this place: `copy_object`, for the spell `clone`. What it has of
+/// this one is for [`making::copy_of`] to say. A pile has as many coins as this one, and nobody pays for
+/// them. If this one rots or fades away, so does the other, in as many hours.
+pub fn copy<T>(
+    of: ItemId,
+    place: Place,
+    world: &mut World,
+    heart: &Heart<T>,
+    random: &mut impl Random,
+) -> Result<ItemId, CannotPut> {
+    let copy = making::copy_of(world, of, random).ok_or(CannotPut::Gone)?;
+    let first_sound = sounds::first(sounds::of_item(&copy), heart, random);
+    let id = world.add_item(copy, place)?;
+    sounds::wait(Source::Item(id), first_sound, world);
+    if let Some(coins) = world.gold_in(Purse::Pile(of)) {
+        let new = Purse::Outside(Outside::New);
+        let paid = world.pay(new, Purse::Pile(id), coins as u32);
+        debug_assert_eq!(paid, Ok(()), "a new pile has room for what another one has");
+    }
+    let lasts = world.item(of).map(|of| (of.perishes(), of.hours()));
+    if let Some((Some(how), hours)) = lasts {
+        let begins = decay::begin(id, how, hours, world);
+        debug_assert!(begins, "nothing new perishes yet");
+    }
     Ok(id)
 }
 

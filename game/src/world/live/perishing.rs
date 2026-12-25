@@ -15,21 +15,35 @@
 
 use super::{Item, ItemId, World};
 
+/// What it does as its hours pass, and then: [`crate::decay`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum How {
+    /// The corpse of a monster, or a part of anybody.
+    Rots,
+    /// The corpse of a player. In the morgue all that is in it goes with it, too.
+    RotsAsPlayer,
+    /// The scraps of what was broken.
+    FallsApart,
+    /// What a god gave to somebody who had lost their things.
+    Fades,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Hours {
     left: i32,
-    perishes: bool,
+    /// None if it does not perish by itself.
+    perishes: Option<How>,
 }
 
 impl Hours {
     /// False, and nothing changes, if it perishes already.
-    fn begin(&mut self, hours: i32) -> bool {
-        if self.perishes {
+    fn begin(&mut self, how: How, hours: i32) -> bool {
+        if self.perishes.is_some() {
             return false;
         }
         *self = Hours {
             left: hours,
-            perishes: true,
+            perishes: Some(how),
         };
         true
     }
@@ -49,7 +63,7 @@ impl Hours {
 
     /// Whatever comes into the world does not perish yet, nor does the copy of something that does.
     pub(super) fn come(&mut self) {
-        self.perishes = false;
+        self.perishes = None;
     }
 }
 
@@ -95,6 +109,11 @@ impl Item {
         self.hours.left
     }
 
+    /// None if it stays for as long as nobody takes it away.
+    pub fn perishes(&self) -> Option<How> {
+        self.hours.perishes
+    }
+
     /// For whoever has an item from a save, and has not given it to the world. Nobody else can say how
     /// many hours it has:
     ///
@@ -112,8 +131,8 @@ impl Item {
 impl World {
     /// From now on the item perishes, and has so many hours left. None, and nothing changes, if it
     /// does so already or is gone.
-    pub fn perishes_in(&mut self, item: ItemId, hours: i32) -> Option<Perishing> {
-        let begins = self.things.get_mut(item)?.hours.begin(hours);
+    pub fn perishes_in(&mut self, item: ItemId, how: How, hours: i32) -> Option<Perishing> {
+        let begins = self.things.get_mut(item)?.hours.begin(how, hours);
         begins.then_some(Perishing { item })
     }
 
@@ -138,8 +157,13 @@ mod proofs {
     fn any() -> Hours {
         Hours {
             left: kani::any(),
-            perishes: kani::any(),
+            perishes: kani::any::<bool>().then(any_how),
         }
+    }
+
+    fn any_how() -> How {
+        let all = [How::Rots, How::RotsAsPlayer, How::FallsApart, How::Fades];
+        all[kani::any_where::<usize, _>(|place| *place < all.len())]
     }
 
     /// So nothing that perishes is there for ever: each hour that is not the last leaves fewer.
@@ -157,17 +181,17 @@ mod proofs {
     #[kani::proof]
     fn nothing_begins_to_perish_twice() {
         let mut hours = any();
-        let (before, now) = (hours, kani::any());
-        let begins = hours.begin(now);
+        let (before, how, now) = (hours, any_how(), kani::any());
+        let begins = hours.begin(how, now);
         kani::cover!(begins, "it begins");
         kani::cover!(!begins, "it perishes already");
         if begins {
-            assert!(!before.perishes && hours.perishes && hours.left == now);
+            assert!(before.perishes.is_none() && hours.perishes == Some(how) && hours.left == now);
         } else {
-            assert!(before.perishes && hours == before);
+            assert!(before.perishes.is_some() && hours == before);
         }
         let begun = hours;
-        assert!(!hours.begin(kani::any()) && hours == begun);
+        assert!(!hours.begin(any_how(), kani::any()) && hours == begun);
     }
 
     /// Wear takes what there is and at most one hour more, and nothing overflows.

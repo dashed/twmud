@@ -214,6 +214,14 @@ impl World {
         }
     }
 
+    /// Some of their constitution is gone for good, as after `clone`.
+    pub fn weakens(&mut self, who: CharacterId) {
+        if let Some(who) = self.characters.get_mut(who) {
+            let constitution = &mut who.causes.own.constitution;
+            *constitution = constitution.wrapping_sub(1);
+        }
+    }
+
     /// The flags that somebody has now. None if they are gone.
     pub fn flags_of(&self, character: CharacterId) -> Option<Flags> {
         let who = self.character(character)?;

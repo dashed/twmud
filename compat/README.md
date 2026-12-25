@@ -381,6 +381,13 @@ committed; with the patches applied some of them move by a few lines.
   from what the save has, so there it is over at once, on purpose.
 - **`animate dead` and `possession` raise a corpse that belongs to the world**
   (`magic.c:3955, 4021`), as they never ask whose it is. Only read, not tried.
+- **A `clone` that fails destroys what is inside as well** (`magic.c:710`). The
+  spell also takes a corpse on the floor, for which it fails nineteen times in
+  twenty. Then all that the dead player had is gone. Only read, not tried.
+- **A copy of something that no file describes any more loses its number**
+  (`clone_object`): the save of whoever has it says -1, and the first one's
+  still says what it was. In Rust the copy keeps the number, so that both come
+  back if the file has them again. Only read, not tried.
 - **Poison from a shield is as strong as whoever is struck** (`fight.c:1947`),
   and not as whoever has the shield, whose level counts for all else that
   the shield does.

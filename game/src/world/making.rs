@@ -5,8 +5,8 @@ use super::code::ItemKind;
 use super::flags::WearFlags;
 use super::live::money::Coins;
 use super::live::{
-    About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Monster, Newcomer,
-    OwnFlags, Traits, Weight,
+    About, Causes, Conditions, Energy, Feelings, Item, ItemId, ItemTraits, Life, Money, Monster,
+    Newcomer, OwnFlags, Traits, Weight, World,
 };
 use super::number::ItemNumber;
 use super::template::{Extra, HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate, Table};
@@ -187,9 +187,14 @@ pub fn monster(
 
 /// An item exactly as its file has it: `make_object` with `NORAND`, as for the items of a save.
 pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
-    let beat = beat(random);
+    let mut item = as_in_the_file(template);
+    item.beat = beat(random);
+    Item::by(template.number, item)
+}
+
+/// The one from which the others of its kind are made. Nothing is drawn for it.
+fn as_in_the_file(template: &ItemTemplate) -> ItemTraits {
     let mut about = ItemTraits {
-        beat,
         name: template.name.clone(),
         short_description: template.short_description.clone(),
         description: template.description.clone(),
@@ -215,7 +220,7 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
     for (slot, effect) in about.effects.iter_mut().zip(&template.effects) {
         *slot = *effect;
     }
-    Item::by(template.number, about)
+    about
 }
 
 /// What a save says is of this kind, before the rest of it is read. It has only its number if the files
@@ -305,14 +310,37 @@ fn looks_like(amount: u32, random: &mut impl Random) -> String {
 /// An item as a reset or a shop gets it: `clone_object` in db.object.c. It differs a little from
 /// others of its kind if it is worth something, and one in 25 has a [`property`] on top.
 pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
+    varied(template.number, as_in_the_file(template), random)
+}
+
+/// Another item like one that is in the world: `copy_object`. Nobody else makes a second one of what
+/// there is, and only the spell `clone` asks for it. None if there is no such item.
+///
+/// It is as that one is now, but for what luck changes in it, as in [`varied_item`]. In the world it is one
+/// more of its kind for what the zones allow. It has no coins, nothing is in it, and it is nobody's
+/// corpse, whatever it looks like. It has as many hours left, and whether it is gone after them is for
+/// whoever brings it into the world: [`newcomers::copy`](crate::newcomers::copy).
+pub fn copy_of(world: &World, item: ItemId, random: &mut impl Random) -> Option<Item> {
+    let of = world.item(item)?;
+    let like = ItemTraits {
+        remains: None,
+        ..ItemTraits::clone(of)
+    };
+    let mut copy = varied(of.number(), like, random);
+    copy.has_hours(of.hours());
+    Some(copy)
+}
+
+fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> Item {
     /// From this cost on, an item may lose effects.
     const COSTLY: i32 = 5000;
     const HIGHEST_LEVEL: i64 = 125;
 
     // The order of the draws is that of the server.
     let kept: [bool; MOST_EFFECTS] =
-        std::array::from_fn(|_| random.percent() < 65 || template.cost < COSTLY);
-    let mut item = exact_item(template, random);
+        std::array::from_fn(|_| random.percent() < 65 || like.cost < COSTLY);
+    let mut item = Item::by(number, like);
+    item.beat = beat(random);
     item.extras.reverse();
     let all = std::mem::take(&mut item.effects);
     let kept = all.iter().zip(kept).filter(|(_, kept)| *kept);
@@ -320,7 +348,7 @@ pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
         *slot = *effect;
     }
 
-    if template.cost > COSTLY {
+    if item.cost > COSTLY {
         match item.kind.known() {
             Some(ItemKind::Weapon) => {
                 for value in &mut item.values[1..3] {

@@ -39,6 +39,9 @@
  *                        WHERE, and at -3 it is in the thing WHERE
  *   program THING WHAT   it has a program that runs when somebody puts it on or takes it off: at 1 the
  *                        thing is gone then, and at 2 all that they carry lies on the floor
+ *   rots THING HOW HOURS it is gone after so many hours, as a corpse of a monster, one of a player,
+ *                        scraps, or what a god gave. With HOW -1 it only has them, and stays
+ *   limit NUMBER MOST    the zones allow so many things of this kind, and there is none yet
  *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
  *   unknown N            whether the server knows no kind of thing any more
  *   seed N               the random numbers start again from here
@@ -62,11 +65,12 @@
  *                          looks WHO, around them
  *                          trapped WHO, where everybody dies
  *                          flees WHO
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT LEADER NATURE ROAMS GOLD (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
- *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS DESCRIPTION (ON BY)x5
- *                          the description only of what is of no kind, else -
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT LEADER NATURE ROAMS GOLD CONSTITUTION (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS HOW LEVEL WEIGHT WEAR COST RENT DURABILITY BULK NO_LOOT (ON BY)x5
+ *                          text HEX, for its name, its two descriptions, what it does, and each two of
+ *                          what else there is to read of it
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
- *                          nowhere, or was somebody's who is dead
+ *                          nowhere, or was somebody's who is dead. HOW is -1 for what does not rot
  *                          built KIND LEVEL MOST_LIFE RACE SEX TO_HIT TO_DAMAGE DICE SIDES BLOWS ARMOR ABILITYx8
  *                                MOST_MANA MOST_MOVES YEARS NAMES LOOKS
  *                          for each monster that was not in the game before. It has its line `person`
@@ -110,6 +114,7 @@
 #include "act.h"
 #include "cmdtab.h"
 #include "constants.h"
+#include "db.random.h"
 #include "events.h"
 #include "fight.h"
 #include "find.h"
@@ -878,7 +883,50 @@ static void new_thing(void)
     }
 }
 
+int corpse_timer(object_event *event, long now);
+int pc_corpse_timer(object_event *event, long now);
+int scraps_timer(object_event *event, long now);
+int reimb_timer(object_event *event, long now);
+
+static const event_func rotting[] = {(event_func)corpse_timer, (event_func)pc_corpse_timer,
+                                     (event_func)scraps_timer, (event_func)reimb_timer};
+
+/* As make_corpse, scrap and do_reimb ask for it, which all have it in a function of their own. */
+static void rots(void)
+{
+    struct obj_data *obj = thing[word()];
+    int how = word();
+    object_event *event;
+    char name[] = "rots";
+
+    obj->obj_flags.timer = word();
+    if (how < 0) return;
+    CREATE(event, object_event, 1);
+    event->object = obj;
+    obj->corpse_timer = event_queue_pulse((event_t *)event, pulse, rotting[how], name);
+}
+
+static int how_it_rots(struct obj_data *obj)
+{
+    int how = obj->corpse_timer ? 3 : -1;
+    while (how >= 0 && obj->corpse_timer->proc != rotting[how]) how--;
+    return how;
+}
+
+static void limit(void)
+{
+    struct index_data *kind = &obj_index[real_object(word())];
+    kind->limit = word();
+    kind->number = 0;
+}
+
 /* ---- The spell ---- */
+
+static void put_line_of(const char *text)
+{
+    printf("text ");
+    put_text(text ? text : "");
+}
 
 static void state(void)
 {
@@ -888,7 +936,7 @@ static void state(void)
     END_AITER(each)
     for (int i = 0; i < persons + comers; i++) {
         ch = i < persons ? person[i].ch : comer[i - persons];
-        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d %d %d %d %d",
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d %d %d %d %d %d",
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
@@ -898,7 +946,8 @@ static void state(void)
                ch->specials.conditions[2], number_of(ch->specials.mounted_on),
                number_of(ch->master),
                (int)(ch->specials.mob_act & (ACT_AGGRESSIVE | ACT_META_AGG | ACT_SENTINEL | ACT_GUARDIAN)),
-               IS_NPC(ch) && IS_SET(ch->specials.mob_act, ACT_ROAM) != 0, GET_GOLD(ch));
+               IS_NPC(ch) && IS_SET(ch->specials.mob_act, ACT_ROAM) != 0, GET_GOLD(ch),
+               (int)ch->abilities.con);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,
@@ -935,13 +984,21 @@ static void state(void)
         printf("thing %d %d %d %d %d %lu", place, where, behind, obj_index[obj->item_number].virt,
                obj->obj_flags.type_flag, (unsigned long)obj->obj_flags.extra_flags);
         for (int i = 0; i < 4; i++) printf(" %d", obj->obj_flags.value[i]);
-        printf(" %d %d ", obj->obj_flags.tick, obj->obj_flags.timer);
-        const char *lies = obj->item_number < 0 && obj->description ? ss_data(obj->description) : "";
-        if (!*lies) putchar('-');
-        for (; *lies; lies++) printf("%02x", (unsigned char)*lies);
+        printf(" %d %d %d %ld", obj->obj_flags.tick, (int)obj->obj_flags.timer, how_it_rots(obj),
+               (long)obj->obj_flags.level);
+        printf(" %d %d %d %d %ld %ld %d", GET_OBJ_WEIGHT(obj), obj->obj_flags.wear_flags,
+               obj->obj_flags.cost, obj->obj_flags.cost_per_day, (long)obj->obj_flags.durability,
+               (long)obj->obj_flags.encumbrance, obj->obj_flags.no_loot);
         for (int i = 0; i < MAX_OBJ_AFFECT; i++)
             printf(" %d %ld", obj->affected[i].location, (long)obj->affected[i].modifier);
         putchar('\n');
+        sstring_t *const texts[] = {obj->name, obj->short_description, obj->description,
+                                    obj->action_description};
+        for (sstring_t *text : texts) put_line_of(text ? ss_data(text) : 0);
+        for (struct extra_descr_data *one = obj->ex_description; one; one = one->next) {
+            put_line_of(one->keyword);
+            put_line_of(one->description);
+        }
     }
     END_AITER(each)
     for (int i = 0; i < comers; i++) {
@@ -1134,6 +1191,8 @@ int main(int, char **file)
     list_init(&descriptor_list, 0);
     array_init(&character_list, 64, 64);
     CREATE(zone_table, struct zone_data, 3);
+    /* What one new thing in 25 gets on top, a copy of another as well. */
+    setup_random_tree();
     boot_objects(file[1]);
     boot_mobiles(file[2]);
     kinds = top_of_objt;
@@ -1168,6 +1227,8 @@ int main(int, char **file)
             else if (is_next("under")) under();
             else if (is_next("grown")) grown();
             else if (is_next("thing")) new_thing();
+            else if (is_next("rots")) rots();
+            else if (is_next("limit")) limit();
             else if (is_next("arms")) arms();
             else if (is_next("program")) {
                 int which = word();

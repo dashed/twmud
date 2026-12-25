@@ -178,7 +178,7 @@ impl<'a> Ours<'a> {
             match is.decays {
                 Some(how) => assert!(decay::begin(id, how, is.timer, &mut land.world)),
                 // It only has the hours, as something out of a save.
-                None => drop(land.world.perishes_in(id, is.timer)),
+                None => drop(land.world.perishes_in(id, How::Rots, is.timer)),
             }
         }
         for &(who, leader) in &scene.follows {

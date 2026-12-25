@@ -9,40 +9,25 @@
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::live::{ItemId, MORGUE, Perishing, Place, World};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum How {
-    /// The corpse of a monster, or a part of anybody.
-    Rots,
-    /// The corpse of a player. In the morgue all that is in it goes with it, too.
-    RotsAsPlayer,
-    /// The scraps of what was broken.
-    FallsApart,
-    /// What a god gave to somebody who had lost their things.
-    Fades,
-}
+pub use crate::world::live::HowItPerishes as How;
 
 /// The timer of something that will be gone. Only [`begin`] makes one, and one for each at most:
 ///
 /// ```compile_fail,E0451
-/// use game::{decay::{Decaying, How}, world::live::Perishing};
+/// use game::{decay::Decaying, world::live::Perishing};
 /// fn another(what: Perishing) -> Decaying {
-///     Decaying { what, how: How::Rots }
+///     Decaying { what }
 /// }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 #[must_use]
 pub struct Decaying {
     what: Perishing,
-    how: How,
 }
 
 impl Decaying {
     pub fn item(&self) -> ItemId {
         self.what.item()
-    }
-
-    pub fn how(&self) -> How {
-        self.how
     }
 }
 
@@ -50,16 +35,19 @@ impl Decaying {
 /// perishes already or is not there.
 #[must_use]
 pub fn begin(item: ItemId, how: How, hours: i32, world: &mut World) -> bool {
-    let Some(what) = world.perishes_in(item, hours) else {
+    let Some(what) = world.perishes_in(item, how, hours) else {
         return false;
     };
-    world.waits(0, Decaying { what, how });
+    world.waits(0, Decaying { what });
     true
 }
 
 /// Its timer has gone off. If there is still something left it waits for another hour.
 pub fn due(timer: Decaying, game: &mut impl Stage) {
-    let (item, how) = (timer.item(), timer.how);
+    let item = timer.item();
+    let Some(how) = game.world().item(item).and_then(|item| item.perishes()) else {
+        return;
+    };
     // The original counts what the gods gave twice in each hour.
     let hours = if how == How::Fades { 2 } else { 1 };
     let Some(left) = game.world_mut().lets_perish(&timer.what, hours) else {

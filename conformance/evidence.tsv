@@ -648,6 +648,7 @@ spells	live	suite	spells::families::moods	ok	any
 spells	live	suite	spells::families::surroundings	ok	any
 spells	live	suite	spells::families::company	ok	any
 spells	live	suite	spells::families::forms	ok	any
+spells	live	suite	spells::families::copies	ok	any
 spells	live	suite	spells::everything_is_identified_as_in_the_server	ok	any
 spells	live	suite	spells::nothing_is_made_for_who_may_not	ok	any
 spells	live	suite	spells::whoever_walks_to_themselves_stays_where_they_are	ok	any
@@ -1984,6 +1985,7 @@ gods	live	suite	listeners::four_never_listen_in_a_circle	ok	any
 spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	linux
 spells	proof	kani	game::spells::saving::proofs::a_one_saves_nobody	proved	linux
 spells	proof	kani	game::spells::heals::proofs::every_healing_is_a_number	proved	linux
+spells	proof	kani	game::spells::copies::proofs::every_chance_is_one_in_a_hundred	proved	linux
 spells	proof	kani	game::spells::saving::proofs::levels_help	proved	linux
 spells	proof	kani	equal::saving::everybody_escapes_as_often	proved	linux
 spells	proof	kani	equal::saving::a_number_that_is_not_missing_here_is_noticed	refuted	linux

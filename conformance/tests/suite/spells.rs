@@ -32,6 +32,7 @@ use rules::position::Position;
 
 mod around;
 mod company;
+mod copies;
 mod families;
 mod forms;
 mod moves;
@@ -285,6 +286,7 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             | Doing::Mounts
             | Doing::Polymorphs
             | Doing::BecomesATree
+            | Doing::Copies
             | Doing::OnlyForThings,
         )
         | None => (),
@@ -605,6 +607,7 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
         )
         | None => Vec::new(),
         Some(Doing::Moves(_)) => moves::texts(spell),
+        Some(Doing::Copies) => copies::TEXTS.to_vec(),
         Some(
             Doing::Raises(_)
             | Doing::Conjures

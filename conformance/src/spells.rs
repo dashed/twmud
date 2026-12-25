@@ -17,6 +17,7 @@ use game::carrying::Handling;
 use game::channels::Listening;
 use game::class::{Class, Classes, Levels};
 use game::commands::{Actor, CommandNumber, Handler, Whose};
+use game::decay::{self, How};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
@@ -29,6 +30,7 @@ use game::monsters::abilities::{self, goes_off};
 use game::monsters::guard;
 use game::monsters::procedures;
 use game::movement::Arrives;
+use game::newcomers;
 use game::peace::Peace;
 use game::player::ToWrite;
 use game::player::saving::Saving;
@@ -57,15 +59,18 @@ use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Home;
 use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
-    Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
-    ItemId, Life, Money, Monster, OwnFlags,
+    CannotPut, Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone,
+    Here, Item, ItemId, Life, Money, Monster, OwnFlags,
 };
 use game::world::live::{
-    Kind, Missing, Place as ItemPlace, Player, RoomId, Things, Unbound, World,
+    Kind, Missing, Place as ItemPlace, Player, RoomId, Things, Timer, Unbound, World,
 };
 use game::world::making;
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
-use game::world::template::{Definitions, Effect as Property, Exit, Immunity, MOST_EFFECTS};
+use game::world::template::{
+    Action, Command as ZoneCommand, Definitions, Effect as Property, Exit, Immunity, MOST_EFFECTS,
+};
+use game::world::text::Text;
 use game::zones::Sweeps;
 use rules::position::Position;
 
@@ -253,6 +258,9 @@ pub struct Thing {
     pub flags: ItemFlags,
     pub values: [i32; 4],
     pub effects: [Property; MOST_EFFECTS],
+    /// So many hours are left. It is gone after them in this way, or stays.
+    pub hours: i32,
+    pub rots: Option<How>,
     pub program: Option<Does>,
 }
 
@@ -275,6 +283,8 @@ impl Thing {
             values: [0; 4],
             effects: [Property::default(); MOST_EFFECTS],
             program: None,
+            hours: 0,
+            rots: None,
         };
         let is_there = Kinds::All.known().items.find(number).is_some();
         assert!(is_there || number == ItemNumber::NONE, "no {number:?}");
@@ -486,6 +496,7 @@ pub struct After {
     /// A monster that goes anywhere, as one does that has been sent to hunt somebody.
     pub roams: bool,
     pub gold: i64,
+    pub constitution: i64,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -532,10 +543,21 @@ pub struct ThingAfter {
     pub beat: i64,
     /// After so many it is gone, if it perishes.
     pub hours: i64,
-    /// How it lies there, if it is of no kind.
-    pub description: String,
+    /// How it is gone after them, as [`How`] counts them, or -1 if it stays.
+    pub rots: i64,
+    pub level: i64,
+    /// With all that is in it.
+    pub weight: i64,
+    pub wear: i64,
+    pub cost: i64,
+    pub rent: i64,
+    pub durability: i64,
+    pub bulk: i64,
+    pub no_loot: i64,
     /// For each of five places what it changes, and by how much.
     pub effects: Vec<[i64; 2]>,
+    /// All that somebody can read of it.
+    pub texts: Vec<String>,
 }
 
 /// Nowhere, or left by somebody who is dead.
@@ -567,6 +589,7 @@ const DEAD: After = After {
     nature: MonsterFlags(0),
     roams: false,
     gold: 0,
+    constitution: 0,
     effects: Vec::new(),
 };
 
@@ -627,6 +650,16 @@ const CALLED: [i32; 29] = [
 /// All that somebody can become by the spell of mages.
 const SHAPES: [RangeInclusive<i32>; 2] = [50..=108, 132..=138];
 
+/// Of these the zones of [`Kinds::Some`] allow so many: things that differ from each other, some with
+/// more to lose.
+pub const LIMITED: [(ItemNumber, i32); 5] = [
+    (ItemNumber(61), 1),
+    (ItemNumber(97), 2),
+    (ItemNumber(5233), 3),
+    (ItemNumber(6778), 4),
+    (ItemNumber(6705), 10),
+];
+
 /// How many of each kind of the shipped file are among [`Kinds::Some`].
 const OF_EACH: usize = 6;
 
@@ -662,7 +695,14 @@ impl Kinds {
                     is_one || WANTED.contains(&number)
                 };
                 let some = entries.into_iter().filter(is_among);
-                with_kinds(&called, &some.map(|(_, entry)| entry).collect::<String>())
+                let some: String = some.map(|(_, entry)| entry).collect();
+                let mut some = with_kinds(&called, &some);
+                let limits = LIMITED.map(|(item, limit)| ZoneCommand {
+                    only_after: 0,
+                    action: Action::Limit { item, limit },
+                });
+                some.zones[0].commands.extend(limits);
+                some
             }
         }
     }
@@ -1003,6 +1043,10 @@ impl Scene {
                 all.push(format!("falls {who} {}", position as i64));
             }
         }
+        for (kind, limit) in LIMITED {
+            let limit = if self.kinds == Kinds::Some { limit } else { -1 };
+            all.push(format!("limit {} {limit}", kind.0));
+        }
         for (which, thing) in self.things.iter().enumerate() {
             let (place, whose) = match thing.at {
                 At::Worn(who, slot) => (slot.number() as i64, who as i64),
@@ -1020,6 +1064,10 @@ impl Scene {
             all.push(line);
             if let Some(does) = thing.program {
                 all.push(format!("program {which} {}", does as u8 + 1));
+            }
+            if thing.hours != 0 {
+                let how = thing.rots.map_or(-1, |how| how as i32);
+                all.push(format!("rots {which} {how} {}", thing.hours));
             }
             if let At::Worn(who, slot) = thing.at
                 && self.people[who].is_monster()
@@ -1371,15 +1419,22 @@ impl Seen {
                     values: (6..10).map(number).collect(),
                     beat: number(10),
                     hours: number(11),
-                    description: match words[12] {
-                        "-" => String::new(),
-                        lies => text(lies),
-                    },
-                    effects: (13..words.len())
+                    rots: number(12),
+                    level: number(13),
+                    weight: number(14),
+                    wear: number(15),
+                    cost: number(16),
+                    rent: number(17),
+                    durability: number(18),
+                    bulk: number(19),
+                    no_loot: number(20),
+                    effects: (21..words.len())
                         .step_by(2)
                         .map(|on| [number(on), number(on + 1)])
                         .collect(),
+                    texts: Vec::new(),
                 }),
+                "text" => seen.things.last_mut().unwrap().texts.push(text(rest)),
                 "person" if number(0) < 0 => seen.people.push(DEAD),
                 "person" => seen.people.push(After {
                     room: Some(number(0)),
@@ -1400,7 +1455,8 @@ impl Seen {
                     nature: MonsterFlags(words[17].parse().unwrap()),
                     roams: number(18) != 0,
                     gold: number(19),
-                    effects: numbers(&words[20..].join(" "))
+                    constitution: number(20),
+                    effects: numbers(&words[21..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -1448,6 +1504,7 @@ struct Ours<'a> {
     whose: Whose,
     things: Vec<ItemId>,
     corpses: Vec<ItemId>,
+    heart: Heart<Timer>,
     /// What each has read since the last event.
     read: Vec<String>,
     flees: Vec<bool>,
@@ -1689,7 +1746,12 @@ impl<'a> Ours<'a> {
             item.flags = thing.flags;
             item.values = thing.values;
             item.effects = thing.effects;
-            things.push(world.add_item(item, place).unwrap());
+            item.has_hours(thing.hours);
+            let id = world.add_item(item, place).unwrap();
+            if let Some(how) = thing.rots {
+                assert!(decay::begin(id, how, thing.hours, &mut world));
+            }
+            things.push(id);
         }
         Ours {
             scene,
@@ -1699,6 +1761,7 @@ impl<'a> Ours<'a> {
             whose: Whose::HANDED_ON,
             things,
             corpses: Vec::new(),
+            heart: Heart::start(NOW),
             read: vec![String::new(); scene.people.len()],
             flees: scene.people.iter().map(|person| person.flees).collect(),
             shields: scene.people.iter().map(|person| person.shield).collect(),
@@ -1886,6 +1949,7 @@ impl<'a> Ours<'a> {
                 roams: character.kind() != Kind::Player
                     && character.traits().flags.has(MonsterFlags::ROAM),
                 gold: self.world.gold_in(Purse::Hand(*id)).unwrap(),
+                constitution: self.world.numbers_of(*id).unwrap().constitution.into(),
                 effects: effects.collect(),
             }
         };
@@ -1920,15 +1984,19 @@ impl<'a> Ours<'a> {
                 .to_vec(),
             beat: item.beat.into(),
             hours: item.hours().into(),
-            description: match item.number() {
-                ItemNumber::NONE => {
-                    String::from_utf8(item.description.as_bytes().to_vec()).unwrap()
-                }
-                _ => String::new(),
-            },
+            rots: item.perishes().map_or(-1, |how| how as i64),
+            level: item.level,
+            weight: self.world.weight(id).into(),
+            wear: item.wear.0.into(),
+            cost: item.cost.into(),
+            rent: item.rent.number().into(),
+            durability: item.durability,
+            bulk: item.encumbrance,
+            no_loot: item.no_loot.into(),
             effects: (item.effects.iter())
                 .map(|effect| [effect.on.into(), effect.by])
                 .collect(),
+            texts: texts_of(item),
         };
         let known = self.ids.iter().filter_map(|id| {
             self.world.character(*id)?.player()?;
@@ -1973,6 +2041,19 @@ impl<'a> Ours<'a> {
             fights,
         }
     }
+}
+
+fn texts_of(item: &Item) -> Vec<String> {
+    let own = [
+        &item.name,
+        &item.short_description,
+        &item.description,
+        &item.action_description,
+    ];
+    let more = item.extras.iter();
+    let more = more.flat_map(|extra| [&extra.keywords, &extra.description]);
+    let read = |text: &Text| String::from_utf8(text.as_bytes().to_vec()).unwrap();
+    own.into_iter().chain(more).map(read).collect()
 }
 
 fn built(world: &World, id: CharacterId) -> Built {
@@ -2348,6 +2429,11 @@ impl Magic for Ours<'_> {
 
     fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing> {
         self.world.new_monster(kind, NOW, &mut self.random)
+    }
+
+    fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {
+        let place = ItemPlace::Carried(for_whom);
+        newcomers::copy(item, place, &mut self.world, &self.heart, &mut self.random)
     }
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
