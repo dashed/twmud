@@ -905,7 +905,7 @@ impl Both {
 
     /// What the command of a god does to the connections of others, as the world will do it. The
     /// god has read this, unless their client is gone.
-    fn obey(&mut self, line: &str, god: Option<&Client>) {
+    fn obey(&mut self, by: &Name, line: &str, god: Option<&Client>) {
         let words: Vec<&str> = line.splitn(3, ' ').collect();
         let named = |name: &str| Name::saved(name.as_bytes().to_vec());
         let reads = |text: &str| {
@@ -956,7 +956,13 @@ impl Both {
                 body.flags ^= DENIED;
                 body.account.denied = body.flags & DENIED != 0;
                 if body.account.denied {
-                    reads("Character Denied.");
+                    // Whoever denies themselves, perhaps by a name that they have only now, reads
+                    // no more than others do.
+                    reads(if named(name) == *by {
+                        "You have been Denied Access."
+                    } else {
+                        "Character Denied."
+                    });
                     let word = b"You have been Denied Access. Bye.\n\r";
                     let sent = self.sessions.turn_out(&named(name), word, &mut world);
                     if sent.is_some() {
@@ -1226,7 +1232,7 @@ impl Both {
                 } else if self.facts.bodies[&name].account.trust > 0 {
                     let there = !self.clients[&number].hung_up;
                     let god = there.then(|| &seen.clients[&number]);
-                    self.obey(&String::from_utf8_lossy(&line), god);
+                    self.obey(&name, &String::from_utf8_lossy(&line), god);
                 }
             }
         }
