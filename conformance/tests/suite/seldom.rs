@@ -23,12 +23,22 @@ pub enum Brings {
 struct Outcome {
     /// None if each can bring it.
     by: Option<&'static [Skill]>,
-    times: u32,
+    times: BTreeMap<Skill, u32>,
 }
 
 impl Outcome {
     fn is_of(&self, skill: Skill) -> bool {
         self.by.is_none_or(|by| by.contains(&skill))
+    }
+
+    fn times(&self) -> u32 {
+        self.times.values().sum()
+    }
+
+    /// Whom somebody has named for it, and who never brought it. After many cases the name is wrong.
+    fn idle(&self) -> impl Iterator<Item = Skill> {
+        let named = self.by.unwrap_or(&[]).iter().copied();
+        named.filter(|skill| !self.times.contains_key(skill))
     }
 }
 
@@ -52,7 +62,13 @@ impl Seldom {
         });
         let mut outcomes = BTreeMap::new();
         for (outcome, by) in all {
-            let before = outcomes.insert(outcome, Outcome { by, times: 0 });
+            let before = outcomes.insert(
+                outcome,
+                Outcome {
+                    by,
+                    times: BTreeMap::new(),
+                },
+            );
             assert!(before.is_none(), "{outcome} is there twice");
         }
         Seldom {
@@ -73,7 +89,7 @@ impl Seldom {
             if let Some(outcome) = self.outcomes.get_mut(outcome)
                 && outcome.is_of(skill)
             {
-                outcome.times += 1;
+                *outcome.times.entry(skill).or_default() += 1;
             }
         }
     }
@@ -82,14 +98,14 @@ impl Seldom {
     fn is_wanted(&self, skill: Skill) -> bool {
         let mut texts = self.texts.iter();
         let mut outcomes = self.outcomes.values();
-        outcomes.any(|outcome| outcome.times == 0 && outcome.is_of(skill))
+        outcomes.any(|outcome| outcome.times() == 0 && outcome.is_of(skill))
             || texts.any(|((of, _), times)| *of == skill && *times == 0)
     }
 
     fn never(&self) -> Vec<String> {
         let texts = self.texts.iter().filter(|(_, times)| **times == 0);
         let texts = texts.map(|((skill, text), _)| format!("{skill:?}: {text}"));
-        let outcomes = { self.outcomes.iter() }.filter(|(_, outcome)| outcome.times == 0);
+        let outcomes = { self.outcomes.iter() }.filter(|(_, outcome)| outcome.times() == 0);
         let outcomes = outcomes.map(|(what, outcome)| match outcome.by {
             None => (*what).to_owned(),
             Some(by) => format!("{by:?}: {what}"),
@@ -143,13 +159,17 @@ impl Seldom {
 }
 
 impl fmt::Display for Seldom {
-    /// How often each came up, the rarest first.
+    /// How often each came up, the rarest first, and which skills have not brought what they are named for.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let texts = { self.texts.iter() }
-            .map(|((skill, text), times)| (times, format!("{skill:?}: {text}")));
+            .map(|((skill, text), times)| (*times, format!("{skill:?}: {text}")));
         let outcomes =
-            { self.outcomes.iter() }.map(|(what, outcome)| (&outcome.times, (*what).to_owned()));
-        let mut all: Vec<_> = texts.chain(outcomes).collect();
+            { self.outcomes.iter() }.map(|(what, outcome)| (outcome.times(), (*what).to_owned()));
+        let idle = self.outcomes.iter().flat_map(|(what, outcome)| {
+            let idle = outcome.idle();
+            idle.map(move |skill| (0, format!("{what}, by {skill:?}")))
+        });
+        let mut all: Vec<_> = texts.chain(outcomes).chain(idle).collect();
         all.sort();
         all.iter()
             .try_for_each(|(times, what)| writeln!(f, "{times} times: {}", what.trim_end()))

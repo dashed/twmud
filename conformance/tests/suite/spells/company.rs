@@ -40,10 +40,7 @@ pub(super) const LEADS_TO: [Brings; 14] = [
         ],
         &["no such being"],
     ),
-    Brings::These(
-        &[Skill::MonsterSummoning, Skill::AnimalSummoning],
-        &["too small for it"],
-    ),
+    Brings::These(&[Skill::MonsterSummoning], &["too small for it"]),
     Brings::These(&[Skill::MonsterSummoning], &["a monster"]),
     Brings::These(&[Skill::AnimalSummoning], &["an animal", "no animal here"]),
     Brings::These(

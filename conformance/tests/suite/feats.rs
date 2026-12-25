@@ -755,7 +755,6 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::IllusionaryShroud,
                 Skill::Levitate,
                 Skill::Limb,
-                Skill::Meditate,
                 Skill::Plate,
                 Skill::SpellShield,
                 Skill::Taunt,
@@ -806,7 +805,8 @@ fn skills_do_what_they_do_in_the_server() {
             &["hurts somebody", "misses", "a shield rocks them"],
         ),
         Brings::These(&[Skill::ThoughtThrow], &["throws somebody down"]),
-        Brings::These(&[Skill::Thrust], &["is struck back", "dies of it"]),
+        Brings::These(&[Skill::Thrust], &["is struck back"]),
+        Brings::These(&[Skill::Thrust, Skill::Blast], &["dies of it"]),
         Brings::These(
             &[Skill::Backstab, Skill::Circle],
             &[
