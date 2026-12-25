@@ -135,6 +135,28 @@ fn a_property_says_what_it_did() {
     let unknown = on(On::Macos, &BTreeSet::new(), &ran);
     assert!(unknown[0].contains("the source has none there"));
 
+    // What came up seldom is named, and is no problem.
+    let mut seldom = property.clone();
+    seldom.test = "another::test".into();
+    (seldom.asked, seldom.ran) = (1000, 1000);
+    let outcomes = [("never", 0), ("in 19", 19), ("in 20", 20), ("in 3", 3)];
+    seldom.outcomes = outcomes
+        .map(|(name, times)| (name.to_owned(), times))
+        .into();
+    let (wrong, report) = properties::judge(&only, &[(On::Linux, vec![seldom.clone()])]);
+    assert_eq!(wrong, [""; 0]);
+    let first = "3 outcomes came up in less than 2 % of their cases, the rarest in 0.00 %: never<";
+    assert!(report.contains(first), "{report}");
+    let named = report.lines().filter(|line| line.starts_with("- "));
+    let named: Vec<_> = named.collect();
+    let expected = [("0.00", "never"), ("0.30", "in 3"), ("1.90", "in 19")];
+    let expected = expected.map(|(share, name)| format!("- {share} % another::test: {name}"));
+    assert_eq!(named, expected);
+    // Those of these tests are rare on purpose.
+    seldom.test = NAME.into();
+    let (_, report) = properties::judge(&only, &[(On::Linux, vec![seldom])]);
+    assert!(!report.contains("outcomes came up"), "{report}");
+
     let point = format!("{}:3", property.seeds[0]);
     let again = left_by(NAME, &[("EPHYRA_REPLAY", &point)]);
     assert!(judge(&again)[0].contains("done again"), "{again:?}");

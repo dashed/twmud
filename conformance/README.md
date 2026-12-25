@@ -567,7 +567,9 @@ runs, which are ignored by default.
 `properties.jsonl` in the logs: its place in the source, how many cases it asks for and how many ran, the seeds,
 how often each outcome came up, the seconds, and whether it was a replay (`src/properties.rs`). The job
 Evidence looks up in the source where there is such a property, and refuses one without a line, a replay and
-too few cases.
+too few cases. In the summary of the run it also says, without refusing it, which outcomes came up in less than
+2 % of their cases. `reaches` fails when one is far below 1 %, so the next run that is red by chance is red for
+one of these. Make a scene for it in a fixed share of the cases, about 3 % of them or more.
 
 **A variable that has the tests do less,** or something else, or write what they should compare, is no way to
 evidence either. All of them are one table, in `src/asked.rs`, where each is a short cut or harmless, and nobody

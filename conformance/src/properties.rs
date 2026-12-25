@@ -178,7 +178,8 @@ pub fn judge(places: &BTreeSet<String>, runs: &[(On, Vec<Property>)]) -> (Vec<St
     let systems: BTreeSet<On> = runs.iter().map(|(from, _)| *from).collect();
     for system in systems {
         let of_it = runs.iter().filter(|(from, _)| *from == system);
-        let all: Vec<&Property> = of_it.flat_map(|(_, properties)| properties).collect();
+        let of_it: Vec<&Property> = of_it.flat_map(|(_, properties)| properties).collect();
+        let all = &of_it;
         let ran: BTreeSet<&String> = all.iter().map(|property| &property.at).collect();
         let cases: u64 = all.iter().map(|property| property.ran).sum();
         let mut wrong: Vec<String> = all.iter().filter_map(|property| property.wrong()).collect();
@@ -202,6 +203,40 @@ pub fn judge(places: &BTreeSet<String>, runs: &[(On, Vec<Property>)]) -> (Vec<St
             writeln!(report, "- {why}").unwrap();
             problems.push(format!("on {system}: {why}"));
         }
+        report += &seldom(&of_it);
     }
     (problems, report)
+}
+
+/// An outcome that comes up less often than this, in percent of the cases, is named. `reaches` fails if one
+/// is far below one percent, and so the next that is missed by chance is one of these.
+const SELDOM: f64 = 2.0;
+/// The tests of `reaches` itself have rare outcomes on purpose.
+const ON_PURPOSE: &str = "chance::";
+
+/// The rarest outcomes, which are nobody's fault yet: one line that says how many there are and which one is
+/// the rarest, and all of them behind it.
+fn seldom(properties: &[&Property]) -> String {
+    let mut all = Vec::new();
+    let counted = properties.iter().filter(|property| property.ran > 0);
+    for property in counted.filter(|property| !property.test.starts_with(ON_PURPOSE)) {
+        for (outcome, times) in &property.outcomes {
+            let share = *times as f64 * 100.0 / property.ran as f64;
+            all.push((share, &property.test, outcome));
+        }
+    }
+    all.retain(|(share, ..)| *share < SELDOM);
+    all.sort_by(|(one, ..), (other, ..)| one.total_cmp(other));
+    let Some((least, _, rarest)) = all.first() else {
+        return String::new();
+    };
+    let many = all.len();
+    let mut report = format!(
+        "\n<details><summary>{many} outcomes came up in less than {SELDOM} % of their cases, the rarest in \
+         {least:.2} %: {rarest}</summary>\n\n"
+    );
+    for (share, test, outcome) in &all {
+        writeln!(report, "- {share:.2} % {test}: {outcome}").unwrap();
+    }
+    report + "\n</details>\n"
 }
