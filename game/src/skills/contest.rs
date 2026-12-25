@@ -106,7 +106,7 @@ impl Contest {
     /// `skill` is how well whoever tries it can do such things at all ([`Skill::chance`]), or 0 if
     /// nobody learns this. Without `whom` nobody stands in their way: `SkillChance` in skills.c.
     pub fn chance(&self, skill: i32, who: &Contender, whom: Option<&Contender>) -> Chance {
-        let mut chance = self.between_equals + skill;
+        let mut chance = self.between_equals;
         if let Some(whom) = whom {
             chance += i32::from(who.level) - i32::from(whom.level);
             for ability in self.counts {
@@ -119,6 +119,9 @@ impl Contest {
                 let armor = i32::from(whom.armor) + i32::from(dodging(&whom.abilities));
                 chance += (armor / 10).clamp(-20, 20) / 10;
             }
+        }
+        chance += skill;
+        if let Some(whom) = whom {
             let has = |kinds: Immunities| kinds.0 & self.against.0 != 0;
             if has(whom.immunity.immune) {
                 chance /= 4;

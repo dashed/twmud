@@ -18,14 +18,6 @@
  *   skills KNOWN         if they know this much of each skill: its number, CanLearn, skill_chance,
  *                        and of skill_learn what they know then, whether they read about it, and
  *                        how many random numbers were drawn
- *   foe LEVEL STR INT WIS DEX CON CHA ARMOR WEIGHT HEIGHT RESISTS IMMUNE SUSCEPTIBLE
- *                        a monster like this is the one that the player tries something on
- *   build ARMOR WEIGHT HEIGHT
- *                        of the player
- *   contest BASE AGAINST COUNTS SKILL KNOWN WHOM
- *                        of the numbers from 1 to 100, how many let SkillChance say yes. WHOM is 0
- *                        for nobody, 1 for the monster and 2 for the player themselves
- *   rounds SKILL         CalcStunDuration, of the player against the monster
  *   words SKILL          what others hear of it
  *   held                 how many bytes of memory the server has and has not given back
  *
@@ -119,15 +111,9 @@ static void note_program(struct char_data *mob, struct char_data *, int) { told_
 #undef specialaffects
 #undef attack_hit_type
 
-#define number_percent second_number_percent
 #include "xrand.c"
-#undef number_percent
 
 /* ---- The random numbers, as in drive/world.c ---- */
-
-/* What the other generator gives next. If it is 0, that decides. */
-static int percent_is;
-int number_percent(void) { return percent_is ? percent_is : second_number_percent(); }
 
 static uint64_t seed;
 static long drawn; /* how often random() was asked */
@@ -220,42 +206,6 @@ static void who(void)
     hero.race = word();
     printf("%d %d %d %d %d %d", GET_STR(&hero), GET_INT(&hero), GET_WIS(&hero), GET_DEX(&hero),
            GET_CON(&hero), GET_CHA(&hero));
-}
-
-int CalcStunDuration(struct char_data *ch, struct char_data *victim, int skill);
-static struct char_data foe;
-
-static void new_foe(void)
-{
-    foe.specials.mob_act = ACT_ISNPC;
-    foe.player.level[WARRIOR_LEVEL_IND] = word();
-    UpdateMaxLevel(&foe);
-    foe.abilities.str = word();
-    foe.abilities.intel = word();
-    foe.abilities.wis = word();
-    foe.abilities.dex = word();
-    foe.abilities.con = word();
-    foe.abilities.cha = word();
-    foe.points.armor = word();
-    foe.player.weight = word();
-    foe.player.height = word();
-    foe.immune = word();
-    foe.M_immune = word();
-    foe.susc = word();
-}
-
-static void contest(void)
-{
-    int base = word(), against = word(), counts = word(), skill = word(), known = word();
-    struct char_data *whom[] = {0, &foe, &hero};
-    struct char_data *victim = whom[word()];
-    int yes = 0;
-    if (skill) learns(&hero, skill, known);
-    for (percent_is = 1; percent_is <= 100; percent_is++)
-        yes += SkillChance(&hero, victim, base, against, counts, skill);
-    percent_is = 0;
-    if (skill) learns(&hero, skill, 0);
-    printf("%d", yes);
 }
 
 /* Of every skill, when this much of it is known: whether they may learn it, how well it goes, and what
@@ -688,14 +638,6 @@ int main(void)
             int command = word();
             asks(command, strtok(0, ""));
         }
-        else if (!strcmp(what, "foe")) new_foe(), printf("done");
-        else if (!strcmp(what, "build")) {
-            hero.points.armor = word();
-            hero.player.weight = word();
-            hero.player.height = word();
-            printf("done");
-        } else if (!strcmp(what, "contest")) contest();
-        else if (!strcmp(what, "rounds")) printf("%d", CalcStunDuration(&hero, &foe, word()));
         else if (!strcmp(what, "words")) {
             say_words(word());
         } else {

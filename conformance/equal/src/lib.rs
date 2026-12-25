@@ -14,6 +14,8 @@ mod attacks;
 mod chance;
 #[cfg(kani)]
 mod change;
+#[cfg(all(kani, feature = "game"))]
+mod contest;
 #[cfg(kani)]
 mod damage;
 #[cfg(all(kani, feature = "game"))]
