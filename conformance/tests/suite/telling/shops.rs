@@ -176,13 +176,18 @@ fn some_words(g: &mut Source, there: &[i32]) -> String {
         3..8 if !there.is_empty() => first(g.pick(&there)),
         _ => first(g.pick(&names)),
     };
-    match g.int(0..12) {
+    let whole = |g: &mut Source| match there.is_empty() {
+        true => *g.pick(&names),
+        false => *g.pick(&there),
+    };
+    match g.int(0..13) {
         0..=4 => format!(" {name}"),
         5 | 6 => format!(" {}*{name}", g.int(0..=10)),
         7 => format!(" {}.{name}", g.int(0..=4)),
         8 => format!("  {}", *g.pick(&names)),
         9 => (*g.pick(&["", " ", " all", " 3*", " *lamp", " all.lamp"])).to_owned(),
         10 => format!(" 2*2.{name}"),
+        11 => format!(" {}*{}{}", g.int(1..=3), *g.pick(&["", "", " "]), whole(g)),
         _ => " unicorn".into(),
     }
 }
@@ -312,7 +317,8 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-const SEEN: [&str; 30] = [
+const SEEN: [&str; 31] = [
+    "a count and two words",
     "a grin",
     "a price for less than there is",
     "a price for several",
@@ -469,6 +475,11 @@ fn note(trade: &Trade, took: bool, events: &[Event], had: &Everybody, has: &Ever
     cover(sold, "a sale");
     cover(sold && gone == 0, "a second one is thrown away");
     cover(sold && coins(has) == coins(had), "nobody has a price");
+    let (count, name) = argument.split_once('*').unwrap_or_default();
+    cover(
+        bought > 0 && !count.is_empty() && name.trim().contains(' '),
+        "a count and two words",
+    );
     let asks_for_several =
         argument.contains('*') && !argument.contains("0*") && !argument.contains("1*");
     cover(

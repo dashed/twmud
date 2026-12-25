@@ -1,0 +1,40 @@
+Read all of a name that has a count before it
+
+"junk 3*bread" is read with "%d*%s", and %s ends at the first space. Of
+"2*scroll recall" only "scroll" was left, and the rest was forgotten: "junk"
+destroyed the first two scrolls that somebody carried, of whatever kind, "drop"
+dropped them, and with "buy" a keeper sold the first scroll that they had.
+Without a count, "junk scroll recall" means the right one.
+
+These three hand over all that somebody typed. The other six places that read a
+count, in "get", "put", "give" and with the two who repair things, hand over one
+word.
+
+Now the name is all that is behind the star, without the spaces it begins with,
+as "%s" passed over them too.
+
+A word too many was forgotten in the same way: "buy 2*lamp please" bought two
+lamps. Now nobody has such a lamp, as it has always been for "buy lamp please".
+
+diff --git a/src/util_str.c b/src/util_str.c
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -153,11 +153,15 @@
+ 
+ int getabunch(char *name, char  *newname)
+ {
+-    int num=0;
++    int num=0, at=0;
+ 
+-    if(sscanf(name,"%d*%s",&num,newname) != 2)
++    /* 'at' stays 0 where there is no star. */
++    if(sscanf(name,"%d* %n",&num,&at) != 1 || at == 0)
+ 	return 0;
+-   
++
++    /* The name can have several words. */
++    strcpy(newname, name + at);
++
+     if(*newname == 0)
+ 	return 0;
+    

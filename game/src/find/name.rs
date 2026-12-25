@@ -85,6 +85,8 @@ impl<'a> Wanted<'a> {
 /// assert_eq!(Asked::read(b"all.bread"), Asked::Every(bread));
 /// assert_eq!(Asked::read(b"3*bread"), Asked::Some(3, bread));
 /// assert_eq!(Asked::read(b"bread"), Asked::One(bread));
+/// let recall = Wanted::read(b"scroll recall");
+/// assert_eq!(Asked::read(b"2*scroll recall"), Asked::Some(2, recall));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asked<'a> {
@@ -112,7 +114,7 @@ impl<'a> Asked<'a> {
     }
 }
 
-/// `3*bread`. More than 9 are 9, and less than 1 is no number.
+/// `3*bread`, or `3*scroll recall`. More than 9 are 9, and less than 1 is no number.
 fn some(word: &[u8]) -> Option<(u8, &[u8])> {
     let star = word.iter().position(|byte| *byte == b'*')?;
     let (count, name) = (&word[..star], &word[star + 1..]);
@@ -120,6 +122,9 @@ fn some(word: &[u8]) -> Option<(u8, &[u8])> {
         b"" => return None,
         digits => whole_number(digits)?,
     };
+    let is_space = |byte: &u8| matches!(byte, b' ' | b'\t'..=b'\r');
+    let start = name.iter().position(|byte| !is_space(byte));
+    let name = &name[start.unwrap_or(name.len())..];
     match name {
         b"" => None,
         _ if count < 1 => None,

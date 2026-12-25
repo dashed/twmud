@@ -294,3 +294,50 @@ fn what_is_used_has_its_own_price() {
     assert_eq!(found(&game), Vec::<String>::new());
     game.end();
 }
+
+/// Of a name with a count before it only the first word was left, and Laron has a scroll of identify
+/// before that of recall.
+#[test]
+fn a_count_goes_with_the_whole_name() {
+    let mut game = Game::start(Build::Sanitize);
+    let [_, player] = two(&mut game, MAGIC);
+    game.see("empties mirabel");
+    game.see("set mirabel gold 100000");
+    let two_of_them = [
+        "You buy a scroll of recall",
+        "'That'll be 7358 coins, please.'",
+    ];
+    let buy = "buy 2*scroll recall";
+    types(&mut game, player, buy, &two_of_them, &["identify"]);
+    // What they get last is the first thing that they carry.
+    types(&mut game, player, "buy identify", &["You buy"], &[]);
+    let (identify, recall) = ("a scroll of identify", "a scroll of recall");
+    // It says nothing when there are as many as they want.
+    types(
+        &mut game,
+        player,
+        "junk 2*scroll recall",
+        &[],
+        &["You don't have"],
+    );
+    types(&mut game, player, "inventory", &[identify], &[recall]);
+
+    types(&mut game, player, buy, &two_of_them, &["identify"]);
+    types(&mut game, player, "buy identify", &["You buy"], &[]);
+    let dropped = ["You drop a scroll of recall."];
+    types(
+        &mut game,
+        player,
+        "drop 2* scroll recall",
+        &dropped,
+        &["identify"],
+    );
+    types(&mut game, player, "inventory", &[identify], &[recall]);
+    // Nobody forgets a word that fits nothing, with a count or without.
+    for line in ["buy scroll please", "buy 2*scroll please"] {
+        let no_such = "'Sorry, I haven't got exactly that item.'";
+        types(&mut game, player, line, &[no_such], &["You buy"]);
+    }
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}

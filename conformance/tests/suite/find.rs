@@ -123,6 +123,12 @@ fn numbers_and_amounts_are_read_as_the_server_does() {
             "*x",
             "3*",
             "3*2.x",
+            "3*x y",
+            "3* x",
+            "3*2.x y ",
+            "3 *x",
+            "3* ",
+            "all.x y",
             "all.2.x",
             "all.3*x",
             "4294967298*x",
@@ -134,17 +140,19 @@ fn numbers_and_amounts_are_read_as_the_server_does() {
             _ => some_bytes(g),
         }
     };
-    let outcomes = ["one", "every", "some", "all", "a number"];
+    let outcomes = ["one", "every", "some", "some with words", "all", "a number"];
     reaches(&outcomes, 4000, words, |word| {
         let ours = asked(&word);
         for what in ["one", "every", "all"] {
             cover(ours.0 == what, what);
         }
         cover(ours.0.parse::<u8>().is_ok(), "some");
-        // Nobody can type what `scanf` begins and ends a word with. Rust has no name for all of it.
+        // All who ask have passed over the spaces before it.
         let is_space = |byte: &u8| matches!(byte, b' ' | b'\t'..=b'\r');
-        if !word.iter().any(is_space) {
+        if !word.first().is_some_and(is_space) {
             assert_eq!(ours, server.asked(&word));
+            let has_words = ours.1.as_bytes().iter().any(is_space);
+            cover(ours.0.parse::<u8>().is_ok() && has_words, "some with words");
         }
         let (number, name) = server.number(&word);
         let wanted = Wanted::read(&word);

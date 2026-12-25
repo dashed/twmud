@@ -1270,6 +1270,7 @@ shops	live	suite	shops::a_keeper_speaks_to_the_customer	ok	any
 shops	live	suite	shops::a_keeper_pays_what_they_promised	ok	any
 shops	live	suite	shops::a_god_pays_what_they_have	ok	any
 shops	live	suite	shops::what_is_used_has_its_own_price	ok	any
+shops	live	suite	shops::a_count_goes_with_the_whole_name	ok	any
 shops	live	suite	telling::shops::a_shop_trades_as_the_servers_does	ok	any
 bank	live	suite	telling::bank::the_bank_keeps_gold_as_the_servers_does	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
