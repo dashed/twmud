@@ -479,8 +479,8 @@ fn kinds(setting: &Setting) -> String {
         let name = format!("Body{who}~\n");
         write!(all, "#{}\n{}~\n{name}{name}~\n", who + 1, known_as(who)).unwrap();
         let (flags, affected) = (is.flags.0, is.own.affected.0);
-        let attacks = is.habits.attacks;
-        writeln!(all, "{flags} {affected} 0 A {attacks}").unwrap();
+        let (alignment, attacks) = (is.estate.alignment, is.habits.attacks);
+        writeln!(all, "{flags} {affected} {alignment} A {attacks}").unwrap();
         let (hits, armor, hit_points) = (20 - is.hit_bonus, is.armor, is.most_hit_points);
         write!(all, "{} {hits} {armor} {hit_points} ", is.warrior).unwrap();
         writeln!(all, "{}d{}{:+}", is.dice, is.sides, is.damage_bonus).unwrap();
@@ -592,6 +592,7 @@ impl<'a> Ours<'a> {
                     let mut newcomer = pattern.clone();
                     newcomer.about.short_description = name.as_str().into();
                     newcomer.traits.race = person.race;
+                    newcomer.traits.alignment = person.estate.alignment;
                     newcomer.causes =
                         Causes::new(person.numbers(), OwnFlags::OfRace, Effects::default());
                     // Nobody comes dying: they are wounded here.
@@ -895,6 +896,7 @@ impl<'a> Ours<'a> {
         be("bank", bank);
         be("experience", is.life().experience());
         be("weight", numbers.weight.into());
+        be("alignment", is.traits().alignment.into());
         for (what, value) in ["drunk", "full", "quenched"]
             .iter()
             .zip(self.conditions(id))

@@ -44,6 +44,8 @@ pub struct Estate {
     pub sees_to: Verdict,
     /// What the inn would ask for all that they have.
     pub rent: i32,
+    /// How good they are, or below 0 how bad.
+    pub alignment: i32,
     /// Nobody can write their file.
     pub is_unsaved: bool,
     /// They do not listen to shouts, and hear nothing of the deaths of others.

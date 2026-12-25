@@ -1259,6 +1259,8 @@ static void takes_shape(void)
     body->player.name = ss_make(name);
     becomes_a_shape(body);
     body->specials.flags = own->specials.flags;
+    /* The spell makes the monster, and nobody has been in it who could have blocked a channel. */
+    body->channels = 0;
 }
 
 static void learn(struct char_data *ch, int skill, long percent)
