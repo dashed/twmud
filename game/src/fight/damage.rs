@@ -64,6 +64,23 @@ pub fn shot(
     hurts(scene, by, who, points, with, Way::FromAfar)
 }
 
+/// Somebody hurts themselves by what they do to others, and dies of it if they have less than 0 hit
+/// points then: the end of `do_explode`. Whatever protects them helps.
+pub(crate) fn hurts_oneself(scene: &mut impl Scene, who: CharacterId, points: i32, with: Means) {
+    let left = arrives_at(scene, who, who, points, with);
+    let world = scene.world_mut();
+    let Some(has) = world.character(who).map(|is| is.life().hit_points()) else {
+        return;
+    };
+    let death = match left > has {
+        true => world.kill(who),
+        false => world.hurt(who, left),
+    };
+    if let Some(death) = death {
+        killed(scene, death, who);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Way {
     ByHand,

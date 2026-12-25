@@ -350,6 +350,19 @@ impl Power {
         self.is_weapon && self.sides <= 0
     }
 
+    /// How much whoever whirls around with it does to each around: `do_flail`. Whoever is berserk hits
+    /// harder the less wise they are, and that is more than in [`Power::draw`].
+    pub(crate) fn flails(&self, wisdom: i32, random: &mut impl Random) -> i32 {
+        let drawn = random.dice(self.dice, self.sides);
+        let points = self.bonus.wrapping_add(drawn);
+        let more = self.rage.map_or(0, |level| {
+            let wild = 1.0 - f64::from(wisdom) / 25.0;
+            (f64::from(points) * (f64::from(level) / 100.0 + wild)) as i32
+        });
+        let luck = random.number(1, 101) * 5;
+        points.wrapping_add(more).wrapping_add(luck).max(1)
+    }
+
     /// How much one blow does: `GetWeaponDam`.
     pub fn draw(&self, random: &mut impl Random) -> i32 {
         let drawn = match self.snaps() {
@@ -369,6 +382,13 @@ fn bonus_of(world: &World, who: CharacterId) -> Option<i32> {
     let strength = world.abilities_of(who)?.strength_step();
     let on = world.numbers_of(who)?.damage_bonus;
     Some(damage_of_strength(strength) + i32::from(on))
+}
+
+/// Whether somebody wields what is made to pierce or to stab, whatever kind of thing it is.
+pub(crate) fn stabs(world: &World, who: CharacterId) -> bool {
+    let held = world.worn(who, Slot::Wielded);
+    let held = held.and_then(|item| world.item(item));
+    held.is_some_and(|held| (5..=9).contains(&held.values[3]))
 }
 
 /// How much a blow of somebody does with what they wield, and how they strike, when it is sure to

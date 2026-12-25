@@ -85,11 +85,15 @@ const REACTION: [i8; 26] = [
 
 /// How quickly somebody acts, by their dexterity. More is better.
 pub fn reaction(abilities: &CutAbilities) -> i8 {
-    REACTION[usize::from(abilities.dexterity().min(25))]
+    quickness(abilities.dexterity().into())
+}
+
+fn quickness(ability: i32) -> i8 {
+    REACTION[ability.clamp(0, 25) as usize]
 }
 
 impl Ability {
-    fn of(self, who: &Contender) -> i32 {
+    pub(super) fn of(self, who: &Contender) -> i32 {
         let abilities = &who.abilities;
         i32::from(match self {
             Ability::Strength => abilities.strength(),
@@ -215,54 +219,102 @@ impl Stun {
     }
 }
 
-/// Whether somebody is safe from what another one can do to them so well, in percent.
-/// [`World::is_safe`] says from whom. The other one is this many levels above them. Whoever is immune
-/// has three throws at better odds, whoever resists it two, and whoever is susceptible one less.
-fn saves_themselves(
-    skill: i32,
-    above: i32,
-    against: Immunities,
-    immunity: Immunity,
-    random: &mut impl Random,
-) -> bool {
-    if skill == 0 {
-        return true;
+/// Who is quicker of two, once chance has its part: `do_feint` and `do_fury` in skills.c.
+#[derive(Clone, Copy, Debug)]
+pub struct Race {
+    /// So much harder is it than what they know, in percent.
+    pub harder: i32,
+    /// Whoever is quick in all of these is the better at it.
+    pub quick: &'static [Ability],
+}
+
+impl Race {
+    /// How much is lost of what somebody knows of it before anything is drawn, in percent. It is less
+    /// than 0 against somebody slow or weak.
+    pub fn lost(&self, who: &Contender, whom: &Contender) -> i32 {
+        let by_level = (i32::from(whom.level) - i32::from(who.level)) * 3;
+        let mut lost = self.harder + by_level;
+        for ability in self.quick {
+            let quick = |one| i32::from(quickness(ability.of(one)));
+            lost += (quick(whom) - quick(who)) * 5;
+        }
+        lost
     }
-    let likely = f64::from(skill) / 90.0 * 0.5 * (0.055 * f64::from(above)).exp();
-    let odds = 100 - ((100.0 * likely) as i32).clamp(6, 95);
-    let is_kept_by = |kinds: Immunities| kinds.0 & against.0 != 0;
-    let (odds, throws) = if is_kept_by(immunity.immune) {
-        ((odds * 2).min(95), 3)
-    } else if is_kept_by(immunity.resistant) {
-        (odds, 2)
-    } else {
-        (odds, 1)
-    };
-    let throws = throws - i32::from(is_kept_by(immunity.susceptible));
-    (0..throws).any(|_| random.number(1, 100) < odds)
+
+    /// Whether the other one is too quick for somebody who knows it so well, in percent.
+    pub fn is_lost(
+        &self,
+        known: i32,
+        who: &Contender,
+        whom: &Contender,
+        random: &mut impl Random,
+    ) -> bool {
+        random.number(1, 101) + self.lost(who, whom) > known
+    }
+}
+
+/// How safe somebody is from what somebody else does to them: `NewSkillSave`. [`World::safety`] says
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "chance has to say whether they are safe"]
+pub enum Safety {
+    /// Nothing has to be drawn.
+    Sure,
+    /// One of so many throws has to be below the odds.
+    Throws { odds: i32, throws: i32 },
+}
+
+impl Safety {
+    /// From what somebody can do so well, in percent, who is this many levels above them. Whoever is
+    /// immune has three throws at better odds, whoever resists it two, and whoever is susceptible one
+    /// less.
+    fn from(skill: i32, above: i32, against: Immunities, immunity: Immunity) -> Safety {
+        if skill == 0 {
+            return Safety::Sure;
+        }
+        let likely = f64::from(skill) / 90.0 * 0.5 * (0.055 * f64::from(above)).exp();
+        let odds = 100 - ((100.0 * likely) as i32).clamp(6, 95);
+        let is_kept_by = |kinds: Immunities| kinds.0 & against.0 != 0;
+        let (odds, throws) = if is_kept_by(immunity.immune) {
+            ((odds * 2).min(95), 3)
+        } else if is_kept_by(immunity.resistant) {
+            (odds, 2)
+        } else {
+            (odds, 1)
+        };
+        let throws = throws - i32::from(is_kept_by(immunity.susceptible));
+        Safety::Throws { odds, throws }
+    }
+
+    /// Whether they are safe this time.
+    pub fn holds(self, random: &mut impl Random) -> bool {
+        match self {
+            Safety::Sure => true,
+            Safety::Throws { odds, throws } => (0..throws).any(|_| random.number(1, 100) < odds),
+        }
+    }
 }
 
 impl World {
-    /// Whether `whom` is safe from what `who` does to them by this spell or skill: `NewSkillSave`.
+    /// How safe `whom` is from what `who` does to them by this spell or skill: `NewSkillSave`.
     ///
     /// `bonus` is worth as many levels to `whom`. It is harder against who is immune against one of
     /// `against`, or resists it. From who cannot do it at all everybody is safe, and nothing is drawn:
     /// so it is with a monster that has learned nothing, and with who is gone.
-    pub fn is_safe(
+    pub fn safety(
         &self,
         whom: CharacterId,
         who: CharacterId,
         by: Skill,
         bonus: i32,
         against: Immunities,
-        random: &mut impl Random,
-    ) -> bool {
+    ) -> Safety {
         let (Some(one), Some(other)) = (self.contender(who), self.contender(whom)) else {
-            return true;
+            return Safety::Sure;
         };
         let above = i32::from(one.level) - (i32::from(other.level) + bonus);
         let skill = self.chance_of(who, by);
-        saves_themselves(skill, above, against, other.immunity, random)
+        Safety::from(skill, above, against, other.immunity)
     }
 
     /// What of somebody counts when they use a skill or learn from it. None if they are gone.

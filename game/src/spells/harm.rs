@@ -619,7 +619,7 @@ pub(super) fn carry_out(
     }
 }
 
-fn is_under_water(stage: &impl Magic, who: CharacterId) -> bool {
+pub(super) fn is_under_water(stage: &impl Magic, who: CharacterId) -> bool {
     let world = stage.world();
     let room = world.room_of(who).and_then(|room| world.room(room));
     room.is_some_and(|room| room.sector.known() == Some(Sector::Underwater))
@@ -798,14 +798,14 @@ fn strike_around(
 }
 
 /// Where a storm finds somebody.
-pub(super) enum Near {
+pub(crate) enum Near {
     Here,
     /// In another room of the same zone.
     InTheZone,
 }
 
 /// None if they are far away, or if one of the two is gone since it began.
-pub(super) fn how_near(world: &World, caster: CharacterId, who: CharacterId) -> Option<Near> {
+pub(crate) fn how_near(world: &World, caster: CharacterId, who: CharacterId) -> Option<Near> {
     let (here, there) = (world.room_of(caster)?, world.room_of(who)?);
     if here == there {
         return Some(Near::Here);
@@ -815,7 +815,7 @@ pub(super) fn how_near(world: &World, caster: CharacterId, who: CharacterId) -> 
 
 /// Whether a storm of this caster hurts somebody: `can_hurt` in utility.c. A god reads that it was
 /// tried.
-fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) -> bool {
+pub(crate) fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) -> bool {
     if is_god(stage, who) {
         reads(stage, who, "Some puny mortal tries to hurt you.\n\r");
         return false;

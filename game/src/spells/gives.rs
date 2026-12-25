@@ -4,7 +4,7 @@
 //! things away again. Nothing here says how long an
 //! effect lasts in the end or what it changes: [`effects`](crate::effects) does.
 
-use super::harm::{begin, poison};
+use super::harm::{begin, is_under_water, poison};
 use super::saving::Saving;
 use super::songs::has_instrument;
 use super::things::purify;
@@ -15,15 +15,15 @@ use super::working::{
 use crate::class::Class;
 use crate::effects::change::{Change, Flags};
 use crate::effects::lasting::{Effect, Form, Joining, Lasts};
-use crate::fight::{Blow, Fate, Means, sure};
+use crate::fight::{self, Blow, Fate, Means, sure};
 use crate::pulse::ROUND;
 use crate::random::Random;
-use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
+use crate::skills::{Contest, Race, Skill, Stun, outdoes};
 use crate::slot::Slot;
-use crate::telling::{Act, Telling, To};
+use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
-use crate::world::live::{CharacterId, Condition, Unbound};
+use crate::world::live::{CharacterId, Condition, Unbound, World};
 use rules::position::Position;
 
 /// One of the two whom a spell is about.
@@ -88,6 +88,30 @@ pub enum If {
     HasHands(Who),
     /// They are of this level or a higher one, in this class.
     LevelIn(Who, Class, u8),
+    /// The actor is under water.
+    UnderWater,
+    /// So many fight them, or more.
+    Crowded(Who, usize),
+    Wears(Who, Slot),
+    /// What they wield is made to pierce or to stab.
+    Stabs(Who),
+    /// They lie there stunned, or worse.
+    Stunned(Who),
+    IsMonster(Who),
+    /// They hold somebody.
+    Holds(Who),
+    /// Somebody holds them.
+    Held(Who),
+    /// They have learned it, and one draw says that it helps them now. For who has not, nothing is
+    /// drawn.
+    Masters(Who, Skill),
+    /// One draw says that the actor does not know well enough what they do.
+    Fails,
+    /// The one whom it is for is too quick for the actor, by what the actor knows of it.
+    TooQuick(Race),
+    /// Whoever it is for gets away: [`World::safety`]. The number is worth as many levels to them,
+    /// and whoever is immune against one of these gets away more easily.
+    GetsAway(i32, Immunities),
 }
 
 /// How a potion differs from the same spell when it is cast.
@@ -116,6 +140,16 @@ pub enum Step {
     All(&'static [Step]),
     /// One of the two turns on the other. If they fight already, they go on with that.
     Attacks(Who),
+    /// The same, but if they fight already, neither of the two hides any more: [`fight::begin`].
+    Faces(Who),
+    /// They fight nobody any more, whoever fights them.
+    StopsFighting(Who),
+    /// The actor holds whoever it is for. The two have to fight each other.
+    Holds,
+    /// Nobody holds them any more, and they hold nobody.
+    Releases(Who),
+    /// They have more or fewer blows in their next turn.
+    Paces(Who, Pace),
     Hurts(&'static Hurt),
     /// One of the two strikes the other, if they can, and may miss. These follow if neither is gone.
     Strikes {
@@ -151,6 +185,8 @@ pub enum Step {
     Paralyses(Stun),
     /// They lie there stunned.
     Drops,
+    /// They sit there, unless their wounds do not even let them do that.
+    Sits(Who),
     FallsAsleep,
     /// They fight nobody any more, and nobody in the room fights them.
     Peace,
@@ -170,6 +206,15 @@ pub enum Step {
     Rests,
     /// It takes so much of the actor's movement.
     Tires(i32),
+    /// It takes so much of the actor's mana, whatever the skill takes.
+    Drains(i32),
+    /// What the actor reads of what they do to the other one, and how much it does, if they want to
+    /// know: nothing if it does not hit. Whoever hits somebody unseen reads nothing. Only for what
+    /// happens [`meanwhile`](Hurt::meanwhile).
+    Counts {
+        text: &'static str,
+        hits: bool,
+    },
     /// What the actor wears or holds there goes into their inventory.
     TakesOff(&'static [Slot]),
 }
@@ -180,9 +225,14 @@ pub enum Step {
 pub struct Hurt {
     pub by: Who,
     pub points: Points,
-    /// These happen once it is drawn how much it does, and before it hurts.
+    /// These happen once it is drawn how much it does, and before it hurts. If one of them ends the
+    /// spell, nothing hurts.
     pub meanwhile: &'static [Step],
+    /// If it is so, it does nothing, and they read that.
+    pub misses: Option<If>,
     pub save: Option<Save>,
+    /// These happen to who does not save themselves, before it hurts and only if it does.
+    pub unsaved: &'static [Step],
     /// These follow if neither of the two is gone. Each may have died of it: somebody may have a
     /// shield that hurts whoever strikes them.
     pub then: &'static [Step],
@@ -192,7 +242,9 @@ pub(crate) const HURT: Hurt = Hurt {
     by: Who::Actor,
     points: Points::Nothing,
     meanwhile: &[],
+    misses: None,
     save: None,
+    unsaved: &[],
     then: &[],
 };
 
@@ -208,6 +260,20 @@ pub enum Points {
     },
     /// What was drawn before anything was asked: [`Feat::draws`](crate::skills::feats::Feat::draws).
     Drawn,
+    /// A blow with a shield, which does the more the heavier it is, and the heavier the actor is
+    /// against the other one.
+    Shield,
+}
+
+/// How many blows somebody has in their next turn, by how many they have in each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace {
+    /// So many again, and one for each 12 levels.
+    Twice,
+    /// Half as many again.
+    More,
+    /// Half as many less of those that they would have got.
+    Fewer,
 }
 
 /// So many dice with so many sides, by the highest level of the actor.
@@ -266,6 +332,7 @@ pub enum By {
 pub(crate) mod on {
     pub const NOTHING: i8 = 0;
     pub const STRENGTH: i8 = 1;
+    pub const DEXTERITY: i8 = 2;
     pub const ARMOR: i8 = 17;
     pub const SAVING_PARALYSIS: i8 = 20;
     pub const SAVING_ROD: i8 = 21;
@@ -1534,6 +1601,12 @@ impl<'a> Both<'a> {
         }
     }
 
+    /// How well the actor knows what they do, in percent.
+    fn known(&self, world: &World) -> i32 {
+        let known = world.skill_of(self.working.caster, self.working.spell);
+        known.unwrap_or(0).into()
+    }
+
     fn other(&self, who: Who) -> CharacterId {
         match who {
             Actor => self.target,
@@ -1571,17 +1644,22 @@ pub(super) fn carry_out(
 
 impl Step {
     /// The steps inside this one, each of which may happen as well.
-    pub const fn inside(&self) -> [&'static [Step]; 2] {
+    pub const fn inside(&self) -> [&'static [Step]; 3] {
         match self {
             Step::When(_, steps)
             | Step::Stop(_, steps)
             | Step::All(steps)
-            | Step::Strikes { then: steps, .. } => [steps, &[]],
-            Step::Either(_, first, second) => [first, second],
-            Step::Hurts(hurt) => [hurt.meanwhile, hurt.then],
+            | Step::Strikes { then: steps, .. } => [steps, &[], &[]],
+            Step::Either(_, first, second) => [first, second, &[]],
+            Step::Hurts(hurt) => [hurt.meanwhile, hurt.unsaved, hurt.then],
             Step::Gift(_)
             | Step::Needs(_)
             | Step::Attacks(_)
+            | Step::Faces(_)
+            | Step::StopsFighting(_)
+            | Step::Holds
+            | Step::Releases(_)
+            | Step::Paces(..)
             | Step::Waits(..)
             | Step::Free(..)
             | Step::Tell(..)
@@ -1591,6 +1669,9 @@ impl Step {
             | Step::Feels(..)
             | Step::Paralyses(_)
             | Step::Drops
+            | Step::Sits(_)
+            | Step::Drains(_)
+            | Step::Counts { .. }
             | Step::FallsAsleep
             | Step::Peace
             | Step::Hates
@@ -1601,7 +1682,7 @@ impl Step {
             | Step::Clears(..)
             | Step::Rests
             | Step::TakesOff(_)
-            | Step::Tires(_) => [&[], &[]],
+            | Step::Tires(_) => [&[]; 3],
         }
     }
 
@@ -1627,8 +1708,11 @@ impl Step {
 pub(crate) const fn change_nothing(steps: &[Step]) -> bool {
     let mut place = 0;
     while place < steps.len() {
-        let [first, second] = steps[place].inside();
-        let says = steps[place].only_says() && change_nothing(first) && change_nothing(second);
+        let [first, second, third] = steps[place].inside();
+        let says = steps[place].only_says()
+            && change_nothing(first)
+            && change_nothing(second)
+            && change_nothing(third);
         if !says {
             return false;
         }
@@ -1645,8 +1729,8 @@ pub(crate) const fn use_the_drawn(steps: &[Step]) -> bool {
             Step::Hurts(hurt) => matches!(hurt.points, Points::Drawn),
             _ => false,
         };
-        let [first, second] = steps[place].inside();
-        if is_one || use_the_drawn(first) || use_the_drawn(second) {
+        let [first, second, third] = steps[place].inside();
+        if is_one || use_the_drawn(first) || use_the_drawn(second) || use_the_drawn(third) {
             return true;
         }
         place += 1;
@@ -1655,6 +1739,7 @@ pub(crate) const fn use_the_drawn(steps: &[Step]) -> bool {
 }
 
 fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
+    let Working { caster, spell, .. } = both.working;
     let world = stage.world();
     let flags = |who| world.flags_of(both.who(who)).unwrap_or_default();
     match what {
@@ -1724,6 +1809,40 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         If::LevelIn(who, class, least) => {
             classes_of(world, both.who(who)).levels.of(class) >= least
         }
+        If::UnderWater => is_under_water(stage, caster),
+        If::Crowded(who, least) => world.attackers(both.who(who)).count() >= least,
+        If::Wears(who, slot) => world.worn(both.who(who), slot).is_some(),
+        If::Stabs(who) => fight::stabs(world, both.who(who)),
+        If::Stunned(who) => {
+            let one = world.character(both.who(who));
+            one.is_none_or(|one| one.life().position().number() <= Position::Stunned as i8)
+        }
+        If::IsMonster(who) => {
+            let one = world.character(both.who(who));
+            one.is_some_and(|one| one.player().is_none())
+        }
+        If::Holds(who) => world.captive(both.who(who)).is_some(),
+        If::Held(who) => world.captor(both.who(who)).is_some(),
+        If::Masters(who, skill) => {
+            let known = world.skill_of(both.who(who), skill).unwrap_or(0);
+            known > 0 && stage.random().number(1, 101) < known.into()
+        }
+        If::Fails => {
+            let known = both.known(world);
+            stage.random().number(1, 101) > known
+        }
+        If::TooQuick(race) => {
+            let known = both.known(world);
+            let (one, other) = (world.contender(caster), world.contender(both.target));
+            let (Some(one), Some(other)) = (one, other) else {
+                return true;
+            };
+            race.is_lost(known, &one, &other, stage.random())
+        }
+        If::GetsAway(bonus, against) => {
+            let safety = world.safety(both.target, caster, spell, bonus, against);
+            safety.holds(stage.random())
+        }
     }
 }
 
@@ -1784,6 +1903,13 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Gift(gift) => give(stage, both, potion, &gift),
         Step::Attacks(who) => stage.attacks(both.who(who), both.other(who)),
+        Step::Faces(who) => fight::begin(stage, both.who(who), both.other(who)),
+        Step::StopsFighting(who) => fight::stop(stage, both.who(who)),
+        Step::Holds => {
+            stage.world_mut().hold(caster);
+        }
+        Step::Releases(who) => stage.world_mut().releases(both.who(who)),
+        Step::Paces(who, pace) => paces(stage, both.who(who), pace),
         Step::Free(who, spell) => {
             if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
                 effects.end_all_of(spell.number() as i16);
@@ -1811,6 +1937,11 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         Step::Drops => {
             stage.world_mut().stun(both.target);
         }
+        Step::Sits(who) => {
+            stage
+                .world_mut()
+                .take_position(both.who(who), Position::Sitting);
+        }
         Step::FallsAsleep => {
             stage
                 .world_mut()
@@ -1833,9 +1964,47 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             stage.world_mut().take_position(caster, Position::Resting);
         }
         Step::Tires(movement) => stage.world_mut().pay_movement(caster, movement),
+        Step::Drains(mana) => stage.world_mut().pay_mana(caster, mana),
+        Step::Counts { text, hits } => {
+            let points = if hits { both.drawn } else { 0 };
+            let text = fight::shown(stage, caster, Phrase::from(text), points);
+            let act = Act {
+                hidden: hits,
+                ..Act::new(text, caster).towards(both.target)
+            };
+            stage.act(&act, To::Actor);
+        }
         Step::TakesOff(slots) => stage.world_mut().take_off(caster, slots),
     }
     Goes::On
+}
+
+fn paces(stage: &mut impl Magic, who: CharacterId, pace: Pace) {
+    let world = stage.world_mut();
+    let Some(is) = world.character(who) else {
+        return;
+    };
+    let (has, level) = (is.traits().attacks, i16::from(is.life().level()));
+    let more = match pace {
+        Pace::Twice => has.max(1).saturating_add(level / 12),
+        Pace::More => (has / 2).max(1),
+        Pace::Fewer => {
+            let owed = world.takes_blows(who);
+            owed.saturating_sub((has / 2).max(1)).max(0)
+        }
+    };
+    world.gains_blows(who, more);
+}
+
+/// Half as many dice as the actor has levels. They have more sides the heavier the shield is, and the
+/// heavier the actor is against the other one.
+fn drawn_for_a_shield(stage: &mut impl Magic, by: CharacterId, who: CharacterId) -> Option<i32> {
+    let world = stage.world();
+    let shield = world.item(world.worn(by, Slot::Shield)?)?;
+    let (one, other) = (world.contender(by)?, world.contender(who)?);
+    let sides = one.weight.wrapping_sub(other.weight).max(1);
+    let sides = shield.weight.wrapping_add(sides);
+    Some(stage.random().dice(i32::from(one.level) / 2, sides))
 }
 
 /// Whether neither of the two has died, or has left the game in another way.
@@ -1857,17 +2026,27 @@ fn hurts(stage: &mut impl Magic, both: &Both, potion: Potion, hurt: &Hurt) -> Go
             let blow = sure(stage, by);
             blow.map(|(points, strike)| (points.wrapping_mul(times), Means::Strike(strike)))
         }
+        Points::Shield => drawn_for_a_shield(stage, by, who).map(|points| (points, with)),
     };
-    if go_through(stage, both, potion, hurt.meanwhile) == Goes::NoFurther {
+    let meanwhile = Both {
+        drawn: drawn.map_or(0, |(points, _)| points),
+        ..*both
+    };
+    if go_through(stage, &meanwhile, potion, hurt.meanwhile) == Goes::NoFurther {
         return Goes::NoFurther;
     }
     let Some((mut points, with)) = drawn else {
         return Goes::On;
     };
-    if let Some(save) = hurt.save
-        && saves(stage, who, save.against, save.bonus)
-    {
-        points /= 2;
+    if hurt.misses.is_some_and(|misses| is_so(stage, both, misses)) {
+        points = 0;
+    }
+    if let Some(save) = hurt.save {
+        if saves(stage, who, save.against, save.bonus) {
+            points /= 2;
+        } else if points != 0 && go_through(stage, both, potion, hurt.unsaved) == Goes::NoFurther {
+            return Goes::NoFurther;
+        }
     }
     // Whoever dies in the arena is still in the world, and yet nothing follows for them.
     let fate = stage.hurt(by, who, points, with);

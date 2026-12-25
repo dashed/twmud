@@ -34,8 +34,10 @@ mod shields;
 mod whom;
 mod words;
 
+pub(crate) use blow::stabs;
 pub use blow::{Blow, Power, dodges, strike, sure};
 pub use consider::consider;
+pub(crate) use damage::hurts_oneself;
 pub use damage::{damage, shot, strikes_back};
 pub use death::{Dying, cries, dies, dies_in_a_trap, is_slain};
 pub use killed::{Killing, Loot, Moment};
@@ -237,7 +239,7 @@ fn falls(scene: &mut impl Scene, rider: CharacterId) {
 }
 
 /// A text for whoever strikes, with the number behind it if they want to know: `show_dam_check`.
-fn shown(scene: &impl Scene, striker: CharacterId, text: Phrase, damage: i32) -> Phrase {
+pub(crate) fn shown(scene: &impl Stage, striker: CharacterId, text: Phrase, damage: i32) -> Phrase {
     if !scene.world().has_chosen(striker, PlayerFlags::SHOW_DAM) {
         return text;
     }

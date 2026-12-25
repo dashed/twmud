@@ -4,10 +4,10 @@
 //! An entry has all of these, so none can be forgotten, and [`use_skill`] goes through every entry in
 //! the same way. The steps are those of the spells: see [`Step`].
 
-use super::shifter;
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Cost, Draw, Drawn, Mana, Trial, ask};
+use super::{attacks, shifter};
 use crate::class::Class;
 use crate::commands::{Call, without_space};
 use crate::spells::gives::{
@@ -30,8 +30,8 @@ pub struct Feat {
     /// something: an entry in which they change anything does not compile.
     pub before: &'static [Step],
     pub off: Option<Off>,
-    /// If it is so, the other one comes in the place of this one, once they may use the skill.
-    pub instead: Option<(If, &'static Feat)>,
+    /// The first one of which it is so comes in the place of this one, once they may use the skill.
+    pub instead: &'static [(If, &'static Feat)],
     /// What can be typed behind the command, if there is more than one thing that it can do.
     pub choice: Option<Choice>,
     /// The draw comes even before that. If it goes badly, nothing else is asked.
@@ -73,6 +73,8 @@ pub enum Whom {
     /// Whoever is named behind the command. If they name nobody, the table of the skills says
     /// whether it is for whom they fight, for themselves or for nobody.
     Named,
+    /// Whom they hold, whatever else they type. If they hold nobody, they read this.
+    Held(&'static str),
 }
 
 /// Nothing here knows what this command does. TODO(#20): when all are here, this goes.
@@ -95,7 +97,7 @@ pub(super) const fn usual(rounds: u8) -> Trial {
 }
 
 /// What the user does to the one whom it is for.
-const fn between(text: &'static str, to: To) -> Step {
+pub(super) const fn between(text: &'static str, to: To) -> Step {
     Step::Between {
         by: Who::Actor,
         text,
@@ -104,9 +106,19 @@ const fn between(text: &'static str, to: To) -> Step {
     }
 }
 
+/// The same, also for those who do not see it.
+pub(super) const fn openly(text: &'static str, to: To) -> Step {
+    Step::Between {
+        by: Who::Actor,
+        text,
+        to,
+        hidden: false,
+    }
+}
+
 /// What users read of themselves, if they see themselves: not if they are blind, or invisible to
 /// their own eyes, or stand in the dark, as in the server.
-const fn own(text: &'static str) -> Step {
+pub(super) const fn own(text: &'static str) -> Step {
     between(text, To::Actor)
 }
 
@@ -115,7 +127,7 @@ pub(super) const FEAT: Feat = Feat {
     whom: Whom::Oneself,
     before: &[],
     off: None,
-    instead: None,
+    instead: &[],
     choice: None,
     draws_first: false,
     begins: &[],
@@ -567,7 +579,7 @@ const THRUST: Feat = Feat {
 };
 
 /// Whoever is struck may save themselves, also if it goes badly and does nothing.
-const fn of_the_mind(points: Points) -> Hurt {
+pub(super) const fn of_the_mind(points: Points) -> Hurt {
     Hurt {
         points,
         save: Some(Save {
@@ -578,15 +590,20 @@ const fn of_the_mind(points: Points) -> Hurt {
     }
 }
 
+/// What is seen of an attack with the mind.
+pub(super) const fn stares() -> Step {
+    Step::All(&[
+        own("You stare at $N intensely for a moment..."),
+        between("$n stares at you intensely for a moment...", To::Other),
+        between("$n stares intensely at $N for a moment...", To::Room),
+    ])
+}
+
 /// `do_psi_attack`
 const BLAST: Feat = Feat {
     draws: Some(Dice(|level| (level, 9))),
     whom: Whom::Named,
-    begins: &[
-        own("You stare at $N intensely for a moment..."),
-        between("$n stares at you intensely for a moment...", To::Other),
-        between("$n stares intensely at $N for a moment...", To::Room),
-    ],
+    begins: &[stares()],
     trial: Trial {
         draw: Draw::Known,
         well: cost(Mana::All, 0),
@@ -607,20 +624,32 @@ const BLAST: Feat = Feat {
 pub const fn feat(skill: Skill) -> Option<&'static Feat> {
     Some(match skill {
         Skill::Adrenalize => &ADRENALIZE,
+        Skill::Awe => &attacks::AWE,
         Skill::Berserk => &BERSERK,
+        Skill::Bind => &attacks::BIND,
         Skill::Blast => &BLAST,
         Skill::ChameleonSkin => &shifter::CHAMELEON,
+        Skill::Combustion => &attacks::COMBUSTION,
+        Skill::Constrict => &attacks::CONSTRICT,
+        Skill::Contract => &attacks::CONTRACT,
+        Skill::Ego => &attacks::EGO,
+        Skill::Feint => &attacks::FEINT,
         Skill::Form => &shifter::FORM,
+        Skill::Fury => &attacks::FURY,
         Skill::Gills => &shifter::GILLS,
+        Skill::Gouge => &attacks::GOUGE,
         Skill::GreatSight => &GREAT_SIGHT,
         Skill::Hide => &HIDE,
         Skill::IllusionaryShroud => &ILLUSION,
         Skill::Levitate => &LEVITATE,
         Skill::Limb => &shifter::LIMB,
         Skill::Meditate => &MEDITATE,
+        Skill::Pinch => &attacks::PINCH,
         Skill::Plate => &shifter::PLATE,
+        Skill::ShieldPunch => &attacks::SHIELD_PUNCH,
         Skill::Sneak => &SNEAK,
         Skill::SpellShield => &SPELL_SHIELD,
+        Skill::ThoughtThrow => &attacks::THOUGHT_THROW,
         Skill::Thrust => &THRUST,
         Skill::Tolerance => &TOLERANCE,
         Skill::Vanish => &VANISH,
@@ -643,10 +672,12 @@ const _: () = {
 };
 
 const fn is_in_order(feat: &Feat, skill: Skill) -> bool {
-    if let Some((_, other)) = feat.instead
-        && !can_come_instead(feat, other, skill)
-    {
-        return false;
+    let mut place = 0;
+    while place < feat.instead.len() {
+        if !can_come_instead(feat, feat.instead[place].1, skill) {
+            return false;
+        }
+        place += 1;
     }
     if let Some(choice) = feat.choice {
         let mut place = 0;
@@ -675,7 +706,7 @@ const fn can_come_instead(first: &Feat, other: &Feat, skill: Skill) -> bool {
     is_over_before
         && other.off.is_none()
         && other.draws.is_none()
-        && other.instead.is_none()
+        && other.instead.is_empty()
         && other.choice.is_none()
         && is_in_order(other, skill)
 }
@@ -738,9 +769,8 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
             None => return Ok(()),
         }
     }
-    if let Some((is_so, other)) = feat.instead
-        && alone.is_so(stage, is_so)
-    {
+    let instead = feat.instead.iter();
+    if let Some((_, other)) = { instead }.find(|(is_so, _)| alone.is_so(stage, *is_so)) {
         feat = other;
     }
     let target = match feat.whom {
@@ -748,6 +778,13 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
         Whom::Named => match able.target(stage) {
             Some(target) => target,
             None => return Ok(()),
+        },
+        Whom::Held(nobody) => match stage.world().captive(me) {
+            Some(target) => target,
+            None => {
+                stage.tell(me, nobody);
+                return Ok(());
+            }
         },
     };
     let working = Working {

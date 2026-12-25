@@ -146,13 +146,16 @@ pub struct Trial {
     pub badly: Cost,
 }
 
-/// Of 101 times it goes badly once at least.
+/// Of 101 times it goes badly once at least, if it is drawn here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Draw {
     /// As often in 101 times as they know it in percent.
     Known,
     /// Once less, but it always goes well for those with a single class.
     KnownOrPure,
+    /// Nothing is drawn, and it goes well as far as this. What comes of it says how it went, by how
+    /// good the other one is at it, or by how well they save themselves.
+    Nothing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,10 +234,15 @@ impl<'a> Able<'a> {
 
     /// The one in this room whom they mean by what they typed. If there is none, they read why.
     pub fn target<S: Scene>(&self, scene: &mut S) -> Option<CharacterId> {
+        self.target_of(scene, self.skill)
+    }
+
+    /// The same, for whom another skill is.
+    pub fn target_of<S: Scene>(&self, scene: &mut S, skill: Skill) -> Option<CharacterId> {
         let me = scene.myself();
         let (name, _) = first_that_counts(self.argument);
         let name = Some(name.as_slice()).filter(|name| !name.is_empty());
-        let why = match target::find(self.skill.terms().targets, name, scene) {
+        let why = match target::find(skill.terms().targets, name, scene) {
             Ok(Target::Character(who)) => {
                 let world = scene.world();
                 if world.room_of(who) == world.room_of(me) {
@@ -272,10 +280,11 @@ impl<'a> Able<'a> {
     fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {
         let known = i32::from(scene.known(self.skill).0);
         let is_pure = scene.user().classes.is_pure();
-        let number = scene.random().number(1, 101);
+        let mut number = || scene.random().number(1, 101);
         let goes_well = match draw {
-            Draw::Known => number <= known,
-            Draw::KnownOrPure => number < known || is_pure,
+            Draw::Known => number() <= known,
+            Draw::KnownOrPure => number() < known || is_pure,
+            Draw::Nothing => true,
         };
         match goes_well {
             true => Drawn::Well,
