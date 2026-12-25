@@ -32,6 +32,7 @@ pub mod lockstep;
 pub mod logins;
 pub mod monsters;
 pub mod movement;
+pub mod notes;
 pub mod places;
 pub mod playable;
 pub mod players;

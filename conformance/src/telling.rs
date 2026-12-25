@@ -18,6 +18,7 @@ use game::following::{by_magic, charm, part, stop};
 use game::guilds::{self, File};
 use game::hunt;
 use game::looking::{self, Eyes};
+use game::notes::{self, Note};
 use game::oneself;
 use game::pkill;
 use game::random::generators::{Generators, Library, MitchellMoore};
@@ -50,6 +51,7 @@ use crate::drive::Program;
 use crate::following;
 use crate::land::{self, Land, NEW, or_none};
 use crate::movement::flag::ACT_ISNPC;
+use crate::notes::Notebook;
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
 use crate::shops::Goods;
 use crate::speech::{self, Voices};
@@ -582,6 +584,7 @@ pub struct Ours<'a> {
     /// What the guilds have written, and whether they can: see [`guilds`](crate::guilds).
     pub(crate) files: Vec<(File, Vec<u8>)>,
     pub disk_is_full: bool,
+    pub notebook: Notebook,
     pub random: Generators,
 }
 
@@ -611,6 +614,7 @@ impl<'a> Ours<'a> {
             hears: None,
             files: Vec::new(),
             disk_is_full: false,
+            notebook: Notebook::default(),
             random: seeded(0),
         }
     }
@@ -705,6 +709,9 @@ impl<'a> Ours<'a> {
             Handler::Flags => settings::flags(self, who),
             Handler::Mask => settings::mask(self, who),
             Handler::Points => oneself::points(self, who, NOW),
+            Handler::Bug => notes::note(self, who, argument, Note::Bug),
+            Handler::Idea => notes::note(self, who, argument, Note::Idea),
+            Handler::Typo => notes::note(self, who, argument, Note::Typo),
             Handler::Zones => reading::zones(self, who, argument, &writings().guides),
             Handler::News => reading::read(self, who, &writings().news),
             Handler::Policy => reading::read(self, who, &writings().policy),

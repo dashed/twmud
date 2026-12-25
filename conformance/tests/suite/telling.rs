@@ -37,6 +37,7 @@ mod far;
 mod guildhall;
 mod guilds;
 mod looking;
+mod notes;
 mod oneself;
 mod reading;
 mod score;

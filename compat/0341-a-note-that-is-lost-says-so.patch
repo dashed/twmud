@@ -1,0 +1,79 @@
+Whoever types bug, idea or typo reads "Ok." also when the disk is full and
+nothing was written. They read now that it could not be. A line behind a
+long name also has no buffer left that it could be too long for.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -466,7 +466,7 @@
+ void do_idea(struct char_data *ch, char *argument, int cmd)
+ {
+ 	FILE *fl;
+-	char str[MAX_INPUT_LENGTH+20];
++	bool kept;
+ 
+ 	if (IS_NPC(ch))	{
+ 		send_to_char("Monsters can't have ideas - Go away.\n\r", ch);
+@@ -487,11 +487,9 @@
+ 		return;
+ 	}
+ 
+-	sprintf(str, "%s: %s\n", GET_REAL_NAME(ch), argument);
+-
+-	fputs(str, fl);
+-	fclose(fl);
+-	send_to_char("Ok. Thanks.\n\r", ch);
++	kept = fprintf(fl, "%s: %s\n", GET_REAL_NAME(ch), argument) >= 0;
++	if (fclose(fl)) kept = FALSE;
++	send_to_char(kept ? "Ok. Thanks.\n\r" : "Could not open the idea-file.\n\r", ch);
+ }
+ 
+ 
+@@ -503,7 +501,7 @@
+ void do_typo(struct char_data *ch, char *argument, int cmd)
+ {
+ 	FILE *fl;
+-	char str[MAX_INPUT_LENGTH+20];
++	bool kept;
+ 
+ 	if (!IS_PC(ch))	{
+ 		send_to_char("Monsters can't spell - leave me alone.\n\r", ch);
+@@ -523,11 +521,10 @@
+ 		return;
+ 	}
+ 
+-	sprintf(str, "%s[%ld]: %s\n",
+-		GET_REAL_NAME(ch), ch->in_room, argument);
+-	fputs(str, fl);
+-	fclose(fl);
+-	send_to_char("Ok. thanks.\n\r", ch);
++	kept = fprintf(fl, "%s[%ld]: %s\n",
++		GET_REAL_NAME(ch), ch->in_room, argument) >= 0;
++	if (fclose(fl)) kept = FALSE;
++	send_to_char(kept ? "Ok. thanks.\n\r" : "Could not open the typo-file.\n\r", ch);
+ 
+ }
+ 
+@@ -538,7 +535,7 @@
+ void do_bug(struct char_data *ch, char *argument, int cmd)
+ {
+     FILE *fl;
+-    char str[MAX_INPUT_LENGTH+20];
++    bool kept;
+ 
+     if (!IS_PC(ch))	{
+ 	send_to_char("You are a monster! Bug off!\n\r", ch);
+@@ -558,10 +555,9 @@
+ 	return;
+     }
+ 
+-    sprintf(str, "%s[%ld]: %s\n", GET_REAL_NAME(ch), ch->in_room, argument);
+-    fputs(str, fl);
+-    fclose(fl);
+-    send_to_char("Ok.\n\r", ch);
++    kept = fprintf(fl, "%s[%ld]: %s\n", GET_REAL_NAME(ch), ch->in_room, argument) >= 0;
++    if (fclose(fl)) kept = FALSE;
++    send_to_char(kept ? "Ok.\n\r" : "Could not open the bug-file.\n\r", ch);
+ }
+ 
+ void do_afk(struct char_data *ch, char *argument, int cmd)

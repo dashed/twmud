@@ -1,13 +1,14 @@
 //! The folder `lib`: the world, the texts, and what the server writes there. Nothing else here
 //! opens a file.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
 use game::guilds;
+use game::notes::Note;
 use game::player::{ToWrite, away::ToDelete};
 use game::save::{FileName, Installed, Why};
 use game::session::Name;
@@ -145,6 +146,13 @@ impl Files {
             guilds::File::Guilds => "guilds.dat",
             guilds::File::Log => "guilds.log",
         })
+    }
+
+    /// The line comes behind all that players have written there.
+    pub fn note_down(&self, note: Note, line: &[u8]) -> io::Result<()> {
+        let mut file = OpenOptions::new();
+        let file = file.append(true).create(true);
+        file.open(self.lib.join(note.file()))?.write_all(line)
     }
 
     /// The file of one of the texts that gods write.
