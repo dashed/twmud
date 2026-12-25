@@ -1,5 +1,6 @@
 //! The numbers of a blow, in `rules::blows` and in the C++ server (`drive/combat.c`).
 
+mod death;
 mod round;
 mod tables;
 mod whole;

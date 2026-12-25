@@ -14,3 +14,5 @@ pub mod target;
 pub mod things;
 mod words;
 pub mod working;
+
+pub(crate) use ends::dispel_all;

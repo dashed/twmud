@@ -92,7 +92,7 @@ fn gets_habits(g: &mut Source, one: &mut Person) {
 }
 
 /// Several people who fight, hate and charge each other, and some who hold whom they fight.
-fn beginning(g: &mut Source, setting: &Setting) -> Vec<Step> {
+pub(super) fn beginning(g: &mut Source, setting: &Setting) -> Vec<Step> {
     let many = setting.people.len();
     let another = |g: &mut Source, who: usize| (who + g.int(1..many)) % many;
     let mut steps = Vec::new();

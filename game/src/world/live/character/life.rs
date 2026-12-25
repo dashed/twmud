@@ -40,7 +40,7 @@
 //!
 //! ```compile_fail,E0451
 //! fn kill(who: game::world::live::CharacterId) -> game::world::live::Death {
-//!     game::world::live::Death { who }
+//!     game::world::live::Death { who, attacked_first: false }
 //! }
 //! ```
 //!
@@ -120,6 +120,7 @@ const INSTEAD: [RoomNumber; 2] = [RoomNumber(3001), RoomNumber(0)];
 #[must_use = "whoever died stays where they are until somebody sees to it"]
 pub struct Death {
     who: CharacterId,
+    attacked_first: bool,
 }
 
 /// Nobody gets experience for this death any more. [`World::bury`] or [`World::revive`] is next.
@@ -127,6 +128,7 @@ pub struct Death {
 #[must_use = "whoever died stays where they are until somebody sees to it"]
 pub struct Settled {
     who: CharacterId,
+    attacked_first: bool,
     for_the_morgue: bool,
 }
 
@@ -139,7 +141,10 @@ pub struct AtHome(Settled);
 /// Whoever died has lost what a death costs: [`World::lay_out`] is next.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "whoever has died leaves a corpse"]
-pub struct Lost(Settled);
+pub struct Lost {
+    death: Settled,
+    has_paid: bool,
+}
 
 /// All that they had is in their corpse, and they are about to leave the game: [`World::let_go`] is
 /// next.
@@ -182,6 +187,7 @@ impl Death {
     pub fn unrewarded(self) -> Settled {
         Settled {
             who: self.who,
+            attacked_first: self.attacked_first,
             for_the_morgue: false,
         }
     }
@@ -192,6 +198,11 @@ impl Settled {
         self.who
     }
 
+    /// Whether they had begun the fight in which they died: [`World::is_aggressor`].
+    pub fn attacked_first(&self) -> bool {
+        self.attacked_first
+    }
+
     /// Another player has killed them, or lightning. If this was a player, their corpse is taken to
     /// the [`MORGUE`], whatever their level: `pkillinfo.status`.
     pub fn for_the_morgue(self) -> Settled {
@@ -199,6 +210,10 @@ impl Settled {
             for_the_morgue: true,
             ..self
         }
+    }
+
+    pub fn is_for_the_morgue(&self) -> bool {
+        self.for_the_morgue
     }
 }
 
@@ -215,7 +230,12 @@ impl AtHome {
 
 impl Lost {
     pub fn who(&self) -> CharacterId {
-        self.0.who
+        self.death.who
+    }
+
+    /// Whether it cost them anything: they are a player, and no beginner or god.
+    pub fn has_paid(&self) -> bool {
+        self.has_paid
     }
 }
 
@@ -512,8 +532,10 @@ impl World {
 
     /// A player has less experience after a death, and a resurrection can give back what they had
     /// before. They are called what they are again, whatever title they had taken. For monsters, gods
-    /// and beginners nothing changes.
+    /// and beginners nothing changes. Nobody holds anything against the dead.
     pub fn loses_by_dying(&mut self, AtHome(death): AtHome) -> Lost {
+        self.is_forgiven(death.who);
+        let mut has_paid = false;
         if let Some(who) = self.characters.get_mut(death.who)
             && let Who::Player(_, player) = &mut who.who
             && who.life.levels.learner().pays_for_a_death()
@@ -528,8 +550,9 @@ impl World {
                 experience: before as u32,
             });
             self.takes_title(death.who);
+            has_paid = true;
         }
-        Lost(death)
+        Lost { death, has_paid }
     }
 
     /// A player is called what they are, whatever title they had taken: `set_title`.
@@ -554,7 +577,7 @@ impl World {
     /// them. None if they are gone.
     pub fn lay_out(
         &mut self,
-        Lost(death): Lost,
+        Lost { death, .. }: Lost,
         corpse: Item,
         random: &mut impl Random,
     ) -> Option<LaidOut> {
@@ -593,6 +616,19 @@ impl World {
         // Should something have killed them once more by now, that death finds nobody.
         self.rises(laid.who);
         self.extract_character(laid.who, Things::Go).ok()
+    }
+
+    /// Whoever died is in the game again and has nothing, because nobody could write their file: what
+    /// is written there is what they had before, and that is in the corpse now. They stand where they
+    /// died, and nobody hunts or fights them. Whoever would read that a fight is over does so before,
+    /// while they lie there.
+    pub fn starts_again(&mut self, laid: LaidOut) {
+        let who = laid.who;
+        self.rises(who);
+        self.is_as_born(who);
+        self.is_hunted_no_more(who);
+        self.is_let_alone(who);
+        self.take_position(who, Position::Standing);
     }
 
     /// The room to which a demon takes the corpse of somebody. None if it lies where they died.
@@ -652,8 +688,12 @@ impl World {
         life.settle(now);
         match outcome {
             Outcome::Died => {
+                let attacked_first = self.is_aggressor(who);
                 self.disarm(who);
-                Some(Death { who })
+                Some(Death {
+                    who,
+                    attacked_first,
+                })
             }
             Outcome::Nothing => None,
         }

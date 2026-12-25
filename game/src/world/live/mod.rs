@@ -50,7 +50,7 @@ pub use character::{life, player};
 pub use duels::{CannotAttack, Duels};
 pub use fights::{CannotAim, Turn};
 pub use guilds::Guild;
-pub use item::{Item, ItemTraits};
+pub use item::{Item, ItemTraits, Remains};
 pub use money::Money;
 pub use perishing::{Perishing, Wear};
 pub(crate) use places::Faded;

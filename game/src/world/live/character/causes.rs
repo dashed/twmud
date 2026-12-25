@@ -229,6 +229,25 @@ impl World {
         })
     }
 
+    /// Of the flags in the first word of the server they have only what they are born with, whatever a
+    /// skill or a program has set or taken away: `flags_by_birth` in db.player.c. Nothing is worn.
+    pub(super) fn is_as_born(&mut self, character: CharacterId) {
+        let (Some(has), Some(who)) = (self.flags_of(character), self.characters.get_mut(character))
+        else {
+            return;
+        };
+        let own = who.own_flags();
+        let has = has.affected;
+        who.causes
+            .effects
+            .clear(Flags::affected(has.without(own.affected)));
+        who.causes.effects.set(Flags {
+            affected: own.affected.without(has),
+            more: own.more,
+            ..Flags::default()
+        });
+    }
+
     /// All that somebody is under goes along into another body, and is before all that this one was
     /// under: `trans_affects` in magicutils.c. The forms of a shifter go along, too: `shifter_normalize`
     /// only takes the kind of blows back that they gave. What each was called, and is called now.

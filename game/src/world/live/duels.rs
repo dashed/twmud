@@ -66,6 +66,8 @@ impl Duels {
 pub(super) struct Decrees {
     /// `PKILLABLE`
     duels: Duels,
+    /// `CHAOS`
+    chaos: bool,
 }
 
 /// Why nobody comes to harm here.
@@ -135,6 +137,22 @@ impl World {
     /// A god says which players may attack each other from now on.
     pub fn allow_duels(&mut self, duels: Duels) {
         self.decrees.duels = duels;
+    }
+
+    /// A night of chaos begins or ends: `set chaos`.
+    pub fn set_chaos(&mut self, is_on: bool) {
+        self.decrees.chaos = is_on;
+    }
+
+    /// Whoever dies comes back with all their strength, and not with one hit point.
+    pub fn is_chaos_night(&self) -> bool {
+        self.decrees.chaos
+    }
+
+    /// Every player may attack every other one. Whoever is killed by another one lives on then, as in an
+    /// arena, and keeps what they have.
+    pub fn is_free_for_all(&self) -> bool {
+        self.decrees.duels == Duels::Everybody
     }
 
     /// Whether the first may attack the second, where they are now: `can_pkill`.

@@ -1,7 +1,8 @@
 //! A blow from its first draw to its last, in the server and in `game::fight`.
 
 use conformance::blow::{
-    Body, Bond, Flight, HUMAN, Habits, Ours, Person, Played, Setting, Step, Thing, Where, theirs,
+    Body, Bond, Estate, Flight, HUMAN, Habits, Ours, Person, Played, Setting, Step, Thing, Where,
+    theirs,
 };
 use conformance::combat::Event;
 use ephyra::Source;
@@ -212,8 +213,86 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
             _ => Flight::Gets(Where::Near),
         },
         habits: Habits::default(),
+        estate: Estate::default(),
+        shape_of: None,
         played,
     }
+}
+
+/// What a skill set stays in the Rust game when an effect or an item ends that gives the same, and
+/// goes in the server. FIXES.md has a row for it, and `effects::tables::what_a_skill_set_stays`
+/// shows it. So no player here has a flag from both.
+pub(super) fn no_flag_from_both(people: &mut [Person], things: &[Thing]) {
+    for (who, person) in people.iter_mut().enumerate() {
+        if person.played.is_none() {
+            continue;
+        }
+        let spells = person.under.iter().map(|(_, change)| change.flags);
+        let worn = things.iter().filter(|thing| thing.by == who);
+        let worn = worn.flat_map(|thing| &thing.effects);
+        let worn = worn.filter(|effect| effect.on == FLAGS);
+        let given = spells.chain(worn.map(|effect| effect.by));
+        for flags in given {
+            let own = person.own.affected.0;
+            person.own.affected = AffectFlags(own & !flags.cast_unsigned());
+        }
+    }
+}
+
+/// Now and then a player is in the body of a monster, where they do all that they would have done, and
+/// others do to them. Whoever they are is alone. Gives back who, and the monster.
+pub(super) fn somebody_has_a_shape(
+    g: &mut Source,
+    setting: &mut Setting,
+    steps: &mut Vec<Step>,
+) -> Option<[usize; 2]> {
+    let people = &setting.people;
+    // The body may have followers. The first ones come when somebody is in it, as with a charm.
+    let is_alone = |who: &usize| {
+        let is = &people[*who];
+        let has = |other: &Person| {
+            other.rides == Some(*who) || is.played.is_some() && other.follows == Some(*who)
+        };
+        is.follows.is_none() && is.rides.is_none() && !people.iter().any(has)
+    };
+    let alone = (0..people.len()).filter(is_alone);
+    let (players, monsters): (Vec<_>, Vec<_>) =
+        alone.partition(|who| people[*who].played.is_some());
+    if players.is_empty() || monsters.is_empty() || !once(g, 2) {
+        return None;
+    }
+    let (own, body) = (*g.pick(&players), *g.pick(&monsters));
+    let at = people[own].at;
+    let is = &mut setting.people[body];
+    (is.at, is.shape_of) = (at, Some(own));
+    // It has just been made for them, and is under nothing yet.
+    is.under.clear();
+    is.flags = MonsterFlags(is.flags.0 & !(MonsterFlags::SPEC.0 | MonsterFlags::IMMORTAL.0));
+    is.hit_points = is.most_hit_points;
+    is.position = Position::Standing;
+    // Nobody takes a shape who is badly hurt, and the own body waits as it was then.
+    let is = &mut setting.people[own];
+    is.hit_points = is.hit_points.max(1);
+
+    let mut begun = Vec::new();
+    steps.retain(|step| {
+        let (two, begins) = match step {
+            Step::Begins(who, whom) => ((*who, *whom), true),
+            Step::Hates(who, whom) => ((*who, *whom), false),
+            Step::Charges(who, whom) => ((*who, *whom), false),
+            Step::Hurts(who, whom, ..) | Step::Shoots(who, whom, ..) => {
+                return ![(own, body), (body, own)].contains(&(*who, *whom));
+            }
+            _ => return true,
+        };
+        let is_new = two.0 != body && (!begins || !begun.contains(&two.0));
+        begun.push(two.0);
+        is_new && two != (own, body)
+    });
+    for step in steps {
+        *step = step.with(|who| if who == own { body } else { who });
+    }
+    Some([own, body])
 }
 
 fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
@@ -251,6 +330,7 @@ fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
         } else {
             ItemFlags(0)
         },
+        rent: 0,
         effects,
         comes_last,
     }
@@ -287,6 +367,7 @@ pub(super) fn setting(g: &mut Source) -> Setting {
                 } else {
                     ItemFlags(0)
                 },
+                rent: 0,
                 effects: if on != Slot::Shield && g.bool() {
                     vec![saves]
                 } else {
@@ -296,23 +377,7 @@ pub(super) fn setting(g: &mut Source) -> Setting {
             });
         }
     }
-    // What a skill set stays in the Rust game when an effect or an item ends that gives the same, and
-    // goes in the server. FIXES.md has a row for it, and `effects::tables::what_a_skill_set_stays`
-    // shows it. So no player here has a flag from both.
-    for (who, person) in people.iter_mut().enumerate() {
-        if person.played.is_none() {
-            continue;
-        }
-        let spells = person.under.iter().map(|(_, change)| change.flags);
-        let worn = things.iter().filter(|thing| thing.by == who);
-        let worn = worn.flat_map(|thing| &thing.effects);
-        let worn = worn.filter(|effect| effect.on == FLAGS);
-        let given = spells.chain(worn.map(|effect| effect.by));
-        for flags in given {
-            let own = person.own.affected.0;
-            person.own.affected = AffectFlags(own & !flags.cast_unsigned());
-        }
-    }
+    no_flag_from_both(&mut people, &things);
     Setting {
         flags: match g.int(0..15) {
             0 => RoomFlags::PEACEFUL,
@@ -320,6 +385,9 @@ pub(super) fn setting(g: &mut Source) -> Setting {
             _ => RoomFlags(0),
         },
         sector: *g.pick(&[Sector::Inside, Sector::Field, Sector::Underwater]),
+        exits: Vec::new(),
+        is_free_for_all: false,
+        is_chaos_night: false,
         people,
         things,
     }
@@ -495,6 +563,7 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
         values: [0; 4],
         weight: 1,
         flags: ItemFlags(0),
+        rent: 0,
         effects: vec![Effect {
             on: FLAGS,
             by: AffectFlags::LIFE_PROT.0.cast_signed(),

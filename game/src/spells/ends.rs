@@ -9,7 +9,7 @@ use super::working::{
 use crate::effects::cuts::{Dispelling, Dispels};
 use crate::pulse::ROUND;
 use crate::sight::is_player;
-use crate::telling::{Line, Telling};
+use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::live::CharacterId;
 
 /// How much it takes from whoever saves themselves.
@@ -31,23 +31,48 @@ pub(super) fn dispel(stage: &mut impl Magic, working: &Working, target: Characte
         if may_resist && saves(stage, target, Saving::Spell, DISPEL) {
             continue;
         }
-        let Some(fades) = one.fades() else { continue };
-        show(stage, fades.others, target, fades.hidden);
-        match fades.own {
-            Ok(text) => stage.tell(target, Line::Plain(format!("{text}\n\r").as_bytes())),
-            Err(missing) => stage.log(missing.to_string().as_bytes()),
-        }
-        if let Some(mut effects) = stage.world_mut().effects_mut(target) {
-            effects.dispel(one);
-        }
+        fade(stage, target, one);
     }
     if provokes && !is_player {
         stage.attacks(target, working.caster);
     }
 }
 
+/// What nobody saves themselves from, as when somebody dies: the spell at the highest level. Says
+/// whether a monster would turn on whoever has done it.
+#[must_use]
+pub(crate) fn dispel_all(stage: &mut impl Stage, target: CharacterId) -> bool {
+    let Some(character) = stage.world().character(target) else {
+        return false;
+    };
+    let mut provokes = false;
+    let mut dispelling = Dispelling::new(character.causes().effects());
+    while let Some(one) = next(stage, target, &mut dispelling) {
+        provokes |= one.provokes();
+        fade(stage, target, one);
+    }
+    provokes
+}
+
+/// It ends, and everybody reads so, if it is one of those that a spell can end.
+fn fade(stage: &mut impl Stage, target: CharacterId, one: Dispels) {
+    let Some(fades) = one.fades() else { return };
+    let act = Act {
+        hidden: fades.hidden,
+        ..Act::new(fades.others, target)
+    };
+    stage.act(&act, To::Room);
+    match fades.own {
+        Ok(text) => stage.tell(target, Line::Plain(format!("{text}\n\r").as_bytes())),
+        Err(missing) => stage.log(missing.to_string().as_bytes()),
+    }
+    if let Some(mut effects) = stage.world_mut().effects_mut(target) {
+        effects.dispel(one);
+    }
+}
+
 fn next(
-    stage: &mut impl Magic,
+    stage: &mut impl Stage,
     target: CharacterId,
     dispelling: &mut Dispelling,
 ) -> Option<Dispels> {
