@@ -531,7 +531,8 @@ fn commands(seed: u64) -> History {
             ],
             8,
         )
-        .step("time passes", &[], 320)
+        // It ends before the hour in which plants grow, as they do not yet: `Part::Plants`.
+        .step("time passes", &[], 200)
         .stop()
 }
 
