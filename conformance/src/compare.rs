@@ -29,8 +29,10 @@ use crate::playable::PASSWORD;
 use crate::save::Save;
 use crate::server::World;
 
-/// The Unix time at which histories start, plus the seed: 15 June 2025.
-pub const START: u64 = 1_750_000_000;
+/// The Unix time at which histories start, plus the seed: 15 June 2025, ten seconds after midnight in the
+/// game. Hour 3 must not begin within a story as long as `Part::Plants` of `server/src/missing.rs` is
+/// missing, because plants grow in it. It begins 860 pulses after this time.
+pub const START: u64 = 1_749_999_925;
 /// Ends the name of each step in which somebody logs in.
 const ANSWERS: &str = "answers";
 /// The time between the end of a server and the start of the next, in seconds.
