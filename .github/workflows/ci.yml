@@ -4,9 +4,9 @@ name: CI
 on:
   push:
     branches: [main]
-  # A draft shows what is being worked on, and runs nothing. It runs once it is ready.
+  # Only those from a fork run here. A branch of this repository runs what its change touches through
+  # try.yml, which shows among the checks of its pull request, and all of this once it is on main.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ env:
 jobs:
   rust:
     name: Rust (fmt, clippy, tw tests)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -86,7 +86,7 @@ jobs:
 
   server:
     name: Server on Linux (build, sanitizer build, play)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -131,7 +131,7 @@ jobs:
 
   image:
     name: Container image (build, play)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -174,7 +174,7 @@ jobs:
 
   models:
     name: Models (spock, everystate)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -200,7 +200,7 @@ jobs:
   # in Rust are those of the C++ server: see conformance/equal.sh.
   proofs:
     name: Proofs (Kani)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -222,7 +222,7 @@ jobs:
   # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.
   lean:
     name: Proofs (Lean), rules (${{ matrix.part }} of 2)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     # The first has the proofs, and each has half of the defects that these must notice. One machine would
     # take 18 minutes for all of it.
     strategy:
@@ -255,7 +255,7 @@ jobs:
   # And what savefile/proofs says of the reader and the writer of a save.
   lean-savefile:
     name: Proofs (Lean), savefile
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env: *lean_env
@@ -274,7 +274,7 @@ jobs:
   # It tries two wrong ones at a time by itself, so PROVE_JOBS is not for this one.
   lean-can-fail:
     name: Proofs (Lean), wrong ones (${{ matrix.part }} of 2)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     strategy:
       fail-fast: false
       matrix:
@@ -297,7 +297,7 @@ jobs:
 
   conformance:
     name: Conformance on Linux (${{ matrix.part }} of 4)
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     # One machine takes 13 minutes for the whole suite.
     strategy:
       fail-fast: false
@@ -342,7 +342,7 @@ jobs:
   evidence:
     name: Evidence (what must have run)
     needs: [rust, server, models, proofs, lean, lean-savefile, lean-can-fail, conformance]
-    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

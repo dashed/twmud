@@ -521,9 +521,18 @@ latin-1 files are fine.
 ## Continuous integration
 
 GitHub runs [.github/workflows/ci.yml](.github/workflows/ci.yml) on every push
-to `main` and on every pull request that is no draft, on its Linux machines
+to `main` and on every pull request from a fork, on its Linux machines
 (Ubuntu 24.04). On `main` every run finishes; elsewhere a newer push cancels the
 run before it.
+
+A pull request from a branch of this repository is a **draft** while somebody
+works on it. It is **ready** when it has been read, and `cargo clippy` and the
+tests that it touches are green on GitHub
+([try.yml](.github/workflows/try.yml), which shows among its checks): then it
+only waits to be merged. All of the below runs once it is on `main`, and
+nothing is published unless all of it passes. `gh workflow run ci.yml --ref
+BRANCH` runs all of it on a branch.
+
 Most jobs run side by side, and the last one looks at what they ran:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy` with warnings as errors, and
