@@ -296,17 +296,23 @@ fn a_cure_takes_nothing() {
     }
 }
 
-/// Whoever is paralysed lies stunned, and whoever is bashed or falls off a mount sits. None of that
-/// lifts anybody whom their wounds have put lower: an hour helps the stunned and who sits, and would
-/// save who is dying.
+/// Whoever is paralysed lies stunned, whoever is bashed or falls off a mount sits, whoever is attacked
+/// fights, and whoever is afraid gets to their feet. None of that lifts anybody whom their wounds have
+/// put lower: an hour helps the stunned and who sits, and would save who is dying.
 #[test]
-fn what_brings_down_lifts_nobody() {
-    for by in [Means::Paralysis, Means::Bash, Means::Fall] {
-        brings_down(by);
+fn nothing_but_healing_lifts_the_dying() {
+    for by in [
+        Means::Paralysis,
+        Means::Bash,
+        Means::Fall,
+        Means::Attack,
+        Means::Fear,
+    ] {
+        brings_to(by);
     }
 }
 
-fn brings_down(by: Means) {
+fn brings_to(by: Means) {
     let mut theirs = Cpp::new(Server::new(program()), Next::Corpse);
     let mut ours = Rust::new(Next::Corpse);
     let positions = POSITIONS.into_iter().flat_map(|position| {
@@ -324,12 +330,14 @@ fn brings_down(by: Means) {
         }
         let before = ours.seen().people[who].expect("nobody dies of 15");
         let lay = ours.position(who);
-        theirs.bring_down(who, by);
-        ours.bring_down(who, by);
+        theirs.bring_to(who, by);
+        ours.bring_to(who, by);
         let lies = match by {
             _ if before.hit_points < 1 => lay,
             Means::Paralysis => Some(Position::Stunned),
             Means::Bash | Means::Fall => Some(Position::Sitting),
+            Means::Attack => Some(Position::Fighting),
+            Means::Fear => Some(Position::Standing),
         };
         assert_eq!(theirs.position(who), lies, "{before:?}, {by:?}");
         assert_eq!(ours.position(who), lies, "{before:?}, {by:?}");

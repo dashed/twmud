@@ -2029,20 +2029,6 @@
       "rule": "points-have-owners",
       "bindings": {
         "Field": "position",
-        "In": "SetCharFighting"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "position",
-        "In": "SetVictFighting"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "position",
         "In": "TrapSleep"
       }
     },

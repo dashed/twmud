@@ -192,7 +192,7 @@ pub struct Cpp {
 const ARENA: i64 = 1 << 15;
 const KILLER: usize = 0;
 
-/// What brings somebody down without a wound.
+/// What puts somebody into another position without a wound.
 #[derive(Clone, Copy, Debug)]
 pub enum Means {
     /// The spell. Who has hit points lies stunned.
@@ -201,6 +201,10 @@ pub enum Means {
     Bash,
     /// Off a mount. Who has hit points sits.
     Fall,
+    /// Somebody else turns them on themselves. Who has hit points fights.
+    Attack,
+    /// They run, and find no way out. Who has hit points gets to their feet.
+    Fear,
 }
 
 /// Of a warrior, and high enough to learn from all who come.
@@ -307,8 +311,8 @@ impl Cpp {
         self.server.set(format_args!("be {who} max_hit {HEALTHY}"));
     }
 
-    /// The one who strikes brings somebody down, who does not save themselves.
-    pub fn bring_down(&mut self, who: usize, by: Means) {
+    /// The one who strikes does this to somebody, who does not save themselves.
+    pub fn bring_to(&mut self, who: usize, by: Means) {
         let who = who + 1;
         // The first draw is for the saving throw, and the second is above the 25 at which a bash
         // fails anyway.
@@ -326,6 +330,15 @@ impl Cpp {
             Means::Fall => {
                 self.server.set(format_args!("mount {who} {KILLER}"));
                 format!("unseat {who}")
+            }
+            // Whoever was hurt fights already.
+            Means::Attack => {
+                self.now = self.server.does(format_args!("stop {who}"));
+                format!("start {who} {KILLER}")
+            }
+            Means::Fear => {
+                self.now = self.server.does(format_args!("stop {who}"));
+                format!("run {who}")
             }
         };
         self.now = self.server.does(request);
@@ -534,19 +547,29 @@ impl Rust {
         }
     }
 
-    /// They lie stunned or sit, if their wounds have not put them lower.
-    pub fn bring_down(&mut self, who: Who, by: Means) {
+    /// They lie stunned, sit, fight or stand, if their wounds have not put them lower.
+    pub fn bring_to(&mut self, who: Who, by: Means) {
+        let is_down = self.is_down(who);
         let who = self.people[who];
         match by {
             Means::Paralysis | Means::Bash => {
                 set_flags(&mut self.world, who, AffectFlags::PARALYSIS);
             }
-            Means::Fall => (),
+            Means::Fall | Means::Attack | Means::Fear => (),
         }
         match by {
-            Means::Paralysis => self.world.stun(who),
-            Means::Bash | Means::Fall => self.world.take_position(who, Position::Sitting),
-        };
+            Means::Paralysis => {
+                self.world.stun(who);
+            }
+            Means::Bash | Means::Fall => {
+                self.world.take_position(who, Position::Sitting);
+            }
+            Means::Attack => {
+                let begins = self.world.start_fight(who, self.killer);
+                assert_eq!(begins.is_err(), is_down, "{who:?}");
+            }
+            Means::Fear => self.world.get_up(who),
+        }
     }
 
     /// They have no hit points.

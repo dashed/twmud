@@ -114,6 +114,7 @@
  *                           then: anything but another round. `on` lets it go on
  *   stop C                  stop_fighting
  *   start C OTHER           set_fighting
+ *   run C                   do_flee, out of fear and by no command
  *   charge C OTHER, halt C  start_charging to the north, and stop_charging
  *   die C                   die
  *   cure C                  spell_cure_light, which they cast on themselves
@@ -948,6 +949,7 @@ void stops_fighting(struct char_data *ch);
 #define stop_fighting stops_fighting
 #include "fight.c"
 #undef stop_fighting
+#undef do_flee
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
@@ -1592,7 +1594,8 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
              || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
-             || !strcmp(kind, "stun") || !strcmp(kind, "unseat")) ch = somebody();
+             || !strcmp(kind, "stun") || !strcmp(kind, "unseat")
+             || !strcmp(kind, "run")) ch = somebody();
     else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "restart")
              && strcmp(kind, "see") && strcmp(kind, "tables")) return false;
 
@@ -1619,6 +1622,10 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "heals")) gain_exp_heal(ch, n);
     else if (!strcmp(kind, "paralyze")) spell_paralyze(1, ch, 0, other, 0);
     else if (!strcmp(kind, "stun")) stun(ch);
+    else if (!strcmp(kind, "run")) {
+        char nowhere[] = "";
+        do_flee(ch, nowhere, 0);
+    }
     else if (!strcmp(kind, "bash")) {
         char nobody[] = "";
         if (!ch->specials.fighting) set_fighting(ch, other);

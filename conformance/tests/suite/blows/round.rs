@@ -97,10 +97,9 @@ pub(super) fn beginning(g: &mut Source, setting: &Setting) -> Vec<Step> {
     let another = |g: &mut Source, who: usize| (who + g.int(1..many)) % many;
     let mut steps = Vec::new();
     let mut fights = vec![None; many];
-    // Whoever lies there begins no fight.
-    let can = |who: usize| setting.people[who].hit_points > 0;
     for who in 0..many {
-        if can(who) && !once(g, 4) {
+        // Also whoever lies there dying, and then no fight comes of it.
+        if !once(g, 4) {
             // Often the one who fights them already.
             let back = (0..who).find(|other| fights[*other] == Some(who));
             let whom = match back {

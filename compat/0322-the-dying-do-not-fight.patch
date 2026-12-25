@@ -1,0 +1,58 @@
+Let nobody fight or run who is dying.
+
+set_fighting() made somebody fight whatever their wounds were, and do_flee()
+let them scramble to their feet. About twenty spells call the first one for
+whom they are cast on, and terror and fear the second. So a spell of weakness
+on somebody who lay there mortally wounded lifted them. The next hour helps
+everybody who is not down so badly, and they lived.
+
+Whoever has no hit points left begins no fight now, and does not run. A fight
+that somebody has begun is over for them anyway when they fall.
+
+SetCharFighting() and SetVictFighting() wrote the position a second time after
+set_fighting(), also if no fight had come of it.
+
+diff --git a/src/act.offensive.c b/src/act.offensive.c
+--- a/src/act.offensive.c
++++ b/src/act.offensive.c
+@@ -307,6 +307,10 @@
+ void do_flee(struct char_data *ch, char *argument, int cmd) {
+    int i, attempt, loose, die, percent, was_room;
+ 
++   /* Fear lifts nobody from their wounds. */
++   if (GET_HIT(ch) < 1)
++     return;
++
+    if(IS_AFFECTED(ch, AFF_BERSERK)) {
+        if (cmd)
+ 	 send_to_char_formatted("$CYFlee ???$CR NEVER !$CN\n\r", ch);
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -425,6 +425,10 @@
+ 	return;
+     }
+ 
++    /* Whoever has no hit points left lies as their wounds have it, and begins no fight. */
++    if (GET_HIT(ch) < 1)
++	return;
++
+     if (vict->attackers <= 126 ) {
+ 	vict->attackers+=1;
+     } else {
+@@ -1913,7 +1917,6 @@
+   if (GET_POS(ch) > POSITION_STUNNED) {
+     if (!(ch->specials.fighting)) {
+        set_fighting(ch, v);
+-       GET_POS(ch) = POSITION_FIGHTING;
+     } else {
+        return(FALSE);
+     }
+@@ -1931,7 +1934,6 @@
+ 	(!(v->specials.fighting))) {
+ 	if (ch->attackers < 6) {
+ 	    set_fighting(v, ch);
+-	    GET_POS(v) = POSITION_FIGHTING;
+ 	}
+     } else {
+ 	return(FALSE);
