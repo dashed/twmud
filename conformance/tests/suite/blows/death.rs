@@ -1,9 +1,7 @@
 //! What comes of a death, from the program of the zone to the way out, in the server and in
 //! `game::fight`.
 
-use conformance::blow::{
-    Came, Estate, Lying, Ours, Person, Setting, Step, Verdict, Where, plays_deaths, theirs,
-};
+use conformance::blow::{Came, Estate, Lying, Ours, Person, Setting, Step, Verdict, Where, theirs};
 use ephyra::Source;
 use game::effects::change::Change;
 use game::effects::race;
@@ -66,6 +64,7 @@ pub(super) fn estate(g: &mut Source) -> Estate {
         ]),
         rent: g.int(0..=2_000),
         is_unsaved: once(g, 5),
+        hears_no_shouts: false,
     }
 }
 
@@ -189,8 +188,7 @@ const SHAPE: &str = "somebody dies in another shape";
 const GOES_ON: &str = "a shape goes on after a death";
 
 fn lie(came: &Came) -> impl Iterator<Item = &Lying> {
-    let rooms = came.then.iter().flat_map(|then| &then.lies);
-    rooms.flat_map(|(_, all)| all)
+    came.then.lies.iter().flat_map(|(_, all)| all)
 }
 
 fn note(setting: &Setting, who: usize, came: &Came) {
@@ -209,10 +207,7 @@ fn note(setting: &Setting, who: usize, came: &Came) {
         lie(came).any(|lies| is_thing(lies) && lies.rent < 0),
         LEFT_OUT,
     );
-    let is_there = came
-        .then
-        .as_ref()
-        .is_some_and(|then| then.people[who].is_some());
+    let is_there = came.then.people[who].is_some();
     let is_out = !is_there && !Mark::Part("left").is_in(&came.events);
     cover(is_out, TAKEN);
     let is_restored = setting.is_chaos_night && Mark::Text("SAVE FAILED").is_in(&came.events);
@@ -230,7 +225,6 @@ fn whoever_dies_leaves_all_as_in_the_server() {
         DUST, CARCASS, REMAINS, GOLD, FULL, LEFT_OUT, TAKEN, RESTORED, AGAIN, SHAPE, GOES_ON,
     ]);
     let mut server = server();
-    plays_deaths(&mut server);
     // Of all deaths, those of somebody who is gone.
     let (mut all, mut of_the_gone) = (0, 0);
     reaches(&outcomes, 400, deaths, |(setting, steps, choices)| {
@@ -254,8 +248,7 @@ fn whoever_dies_leaves_all_as_in_the_server() {
             if let Step::Dies { who, .. } = step {
                 note(&setting, who, &came);
             }
-            let then = came.then.expect("nobody is killed by a blow");
-            is_gone = then.people.iter().map(Option::is_none).collect();
+            is_gone = came.then.people.iter().map(Option::is_none).collect();
         }
     });
     println!("{all} deaths, {of_the_gone} of the gone");

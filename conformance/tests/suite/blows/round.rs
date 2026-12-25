@@ -13,7 +13,7 @@ use game::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags
 use rules::position::Position;
 
 use super::server;
-use super::whole::{Mark, once, plain, played, setting};
+use super::whole::{Mark, once, plain, played, setting, somebody_has_a_shape};
 use crate::{cover, reaches};
 
 const MELEE: [Skill; 11] = [
@@ -45,11 +45,15 @@ fn gets_habits(g: &mut Source, one: &mut Person) {
         one.most_hit_points = 300;
         one.hit_points = 300;
     }
+    let mut does = one.habits.does;
+    for besides in &mut does[..5] {
+        *besides = flight(g);
+    }
     one.habits = Habits {
         attacks: g.int(-1..=5),
         more_blows: *g.pick(&[0, 0, 0, 0, 1, 4, -2]),
         held_back: *g.pick(&[0, 0, 0, 7]),
-        does: [(); 5].map(|()| flight(g)),
+        does,
         struggles_free: once(g, 3),
         rushes_to: *g.pick(&[
             None,
@@ -137,7 +141,7 @@ fn draws(came: &Came, bounds: [i64; 2]) -> usize {
 }
 
 const OUTCOMES: [(&str, Mark); 13] = [
-    ("somebody dies", Mark::Part("killed")),
+    ("somebody dies", Mark::Part("death1")),
     ("a special procedure", Mark::Part("special")),
     ("a program of a monster", Mark::Part("fight2")),
     ("a program of an item", Mark::Part("items")),
@@ -168,11 +172,12 @@ const WITHOUT_END: &str = "a missed last blow of the other hand gives more of th
 const TURNS: &str = "somebody turns to another one";
 const PARTS: &str = "two who fight are apart";
 const LETS_GO: &str = "somebody lets go whom they held";
+const SHAPE: &str = "somebody fights in another shape";
 
 #[test]
 fn a_whole_round_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
-    outcomes.extend([OFF_HAND, WITHOUT_END, TURNS, PARTS, LETS_GO]);
+    outcomes.extend([OFF_HAND, WITHOUT_END, TURNS, PARTS, LETS_GO, SHAPE]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
         for one in &mut setting.people {
@@ -185,6 +190,7 @@ fn a_whole_round_is_as_in_the_server() {
             }
         }
         let mut steps = beginning(g, &setting);
+        somebody_has_a_shape(g, &mut setting, &mut steps);
         steps.extend(vec![Step::Round; g.int(1..=3)]);
         let choices: Vec<u32> = (0..150).map(|_| g.int(0..100_000)).collect();
         (setting, steps, choices)
@@ -195,21 +201,24 @@ fn a_whole_round_is_as_in_the_server() {
         let mut ours = Ours::new(&setting);
         ours.enter(&mut server, &choices);
         let mut people: Vec<Option<Body>> = Vec::new();
+        let mut is_bound = vec![false; setting.people.len()];
         for (at, step) in steps.iter().copied().enumerate() {
             let fights = |who: usize| people.get(who)?.as_ref()?.fights;
-            // Not everybody has begun, and nobody holds whom they do not fight.
-            if let Step::Holds(who) = step
-                && fights(who).and_then(fights) != Some(who)
-            {
-                continue;
+            // Not everybody has begun, and nobody holds whom they do not fight. Whoever is in another
+            // shape now may be asked twice.
+            if let Step::Holds(who) = step {
+                let whom = fights(who).filter(|whom| fights(*whom) == Some(who));
+                match whom {
+                    Some(whom) if !is_bound[who] && !is_bound[whom] => {
+                        (is_bound[who], is_bound[whom]) = (true, true);
+                    }
+                    _ => continue,
+                }
             }
             let theirs = theirs(&mut server, step, fights);
             let ours = ours.does(step);
             assert_eq!(ours, theirs, "{step:?}, {at} of {steps:?}\nin {setting:#?}");
-            let Some(then) = &ours.then else {
-                cover(true, OUTCOMES[0].0);
-                break;
-            };
+            let then = &ours.then;
             if step == Step::Round {
                 rounds += 1;
                 for (outcome, mark) in &OUTCOMES {
@@ -239,6 +248,8 @@ fn sees(setting: &Setting, before: &[Option<Body>], now: &[Option<Body>], came: 
             PARTS,
         );
         cover(before.holds.is_some() && now.holds.is_none(), LETS_GO);
+        let has_a_shape = setting.people[who].shape_of.is_some();
+        cover(has_a_shape && before.fights.is_some(), SHAPE);
         // Whoever is of two classes has one or two of these.
         let is_mixed = setting.people[who].thief > 0;
         cover(
@@ -302,7 +313,7 @@ fn whoever_has_lost_their_opponent_turns_to_another_one() {
             let theirs = theirs(&mut server, step, |_| None);
             let ours = ours.does(step);
             assert_eq!(ours, theirs, "{step:?} with {around:?} in {setting:#?}");
-            now = ours.then;
+            now = Some(ours.then);
         }
         let Some(now) = now.filter(|now| now.people[1].is_none()) else {
             return;
@@ -405,7 +416,7 @@ fn whoever_cannot_run_forgets_the_charge() {
             came = Some(ours);
         }
         let came = came.unwrap();
-        let then = came.then.as_ref().unwrap();
+        let then = &came.then;
         let runs = Mark::Part("move").is_in(&came.events);
         let strikes = Mark::Text("sees you, and attacks!").is_in(&came.events);
         let hunts = then.people[0].as_ref().unwrap().roams;

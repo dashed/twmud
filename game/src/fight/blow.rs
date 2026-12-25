@@ -178,7 +178,7 @@ fn weapon(scene: &mut impl Stage, by: CharacterId, blow: Blow) -> Option<Weapon>
     let strike = match weapon {
         Some(is) => Strike::of_weapon(is.values[3]),
         None if blow == Blow::OffHand && is.is_some() => {
-            let mut text = world.name_of(by).unwrap_or_default().to_vec();
+            let mut text = name_of(world, by);
             text.extend(b": using dual wield without a weapon...");
             scene.log(&text);
             return None;
@@ -274,13 +274,13 @@ fn knows(world: &World, who: CharacterId, skill: Skill) -> u8 {
     world.skill_of(who, skill).unwrap_or(0)
 }
 
-/// How often of a hundred times somebody gets out of the way. None for who never tries.
+/// How often of a hundred times somebody gets out of the way. None for who never tries: a monster
+/// that was never taught anything, without the spell.
 ///
 /// The server works with `float`, and so does this: a tenth of a percent decides at times.
 fn chance_to_dodge(world: &World, who: CharacterId, mine: u8, theirs: u8) -> Option<i32> {
     let has_spell = is_affected(world, who, AffectFlags::DODGE);
-    let is_player = world.character(who)?.player().is_some();
-    if !has_spell && !is_player {
+    if !has_spell && !world.can_know(who) {
         return None;
     }
     let dexterity = world.abilities_of(who)?.dexterity();

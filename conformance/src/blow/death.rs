@@ -3,6 +3,7 @@
 
 use std::sync::OnceLock;
 
+use game::channels::Blocked;
 use game::decay::{self, How};
 use game::fight::{Dying, Most};
 use game::random::Random;
@@ -44,6 +45,8 @@ pub struct Estate {
     pub rent: i32,
     /// Nobody can write their file.
     pub is_unsaved: bool,
+    /// They do not listen to shouts, and hear nothing of the deaths of others.
+    pub hears_no_shouts: bool,
 }
 
 pub(super) const CONDITIONS: [Condition; 3] =
@@ -281,6 +284,14 @@ pub(super) fn as_ours(name: &str, about: &mut Vec<i64>) {
 /// Of the driver: what it says of a death besides, for other tests.
 pub(super) const FOR_OTHERS: [&str; 4] = ["make", "forgets", "dead", "raised_with"];
 
+/// Of channels.h.
+const COM_SHOUT: i32 = 0x4;
+
+/// What somebody does not listen to.
+pub(super) fn shouts(estate: &Estate) -> Blocked {
+    Blocked::from_bits(if estate.hears_no_shouts { COM_SHOUT } else { 0 })
+}
+
 /// What of somebody the server has to be told before they die.
 pub(super) fn be(estate: &Estate, mut be: impl FnMut(&str, i64)) {
     let verdict = |verdict: Verdict| verdict as i64;
@@ -288,6 +299,7 @@ pub(super) fn be(estate: &Estate, mut be: impl FnMut(&str, i64)) {
     be("survives", verdict(estate.sees_to));
     be("rent", estate.rent.into());
     be("unsaved", estate.is_unsaved.into());
+    be("channels", shouts(estate).bits().into());
 }
 
 /// They have died, and are about to be told so.

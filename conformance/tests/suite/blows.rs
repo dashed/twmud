@@ -1,6 +1,7 @@
 //! The numbers of a blow, in `rules::blows` and in the C++ server (`drive/combat.c`).
 
 mod death;
+mod killed;
 mod round;
 mod tables;
 mod whole;
@@ -9,6 +10,7 @@ mod whom;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use conformance::blow::plays_deaths;
 use conformance::combat::number::{
     ACT_ISNPC, ACT_POLYSELF, AFF_BLIND, AFF_SANCTUARY, AFF2_HASTE, AFF2_SLOW, AFF2_TOLERANCE,
     ITEM_WEAPON, TYPE_HIT, WIELD,
@@ -27,7 +29,9 @@ use crate::{cover, reaches};
 
 fn server() -> Server {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
-    Server::new(PROGRAM.get_or_init(|| driver("combat", Build::Normal)))
+    let mut server = Server::new(PROGRAM.get_or_init(|| driver("combat", Build::Normal)));
+    plays_deaths(&mut server);
+    server
 }
 
 const ON_LAND: i64 = 1;

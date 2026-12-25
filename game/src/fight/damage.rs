@@ -9,6 +9,7 @@ use rules::blows::{
 use rules::flags::{AffectFlags, MoreAffectFlags};
 use rules::position::Position;
 
+use super::killed::killed;
 use super::words::{MISSES, Said, of_a_hit};
 use super::{Fate, Means, Scene, Strike, begin, falls, shields, shown, stop};
 use crate::pulse::ROUND;
@@ -112,7 +113,7 @@ fn hurts(
     if let Some(death) = death {
         let text = "$CGYou are dead!$CN  Sorry...";
         scene.act(&Act::new(text, who).felt(), To::Actor);
-        scene.dies(death, by, with);
+        killed(scene, death, by);
         return Fate::Died;
     }
     tell_how_they_are(scene, who, blow);

@@ -9,13 +9,13 @@
 //! tells everybody, lets them fight each other from then on, and sees to it if it was the end of
 //! somebody. So whoever asks for it only needs to know the [`Fate`] of who was struck.
 //!
-//! TODO(#20): [`Scene`] sees to the dead.
+//! What a killing brings to the killer is in `killed`, and what becomes of the dead in `death`.
 
 use crate::effects::cuts::Disguise;
 use crate::skills::Skill;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, Death, Gone, Here, ItemId};
+use crate::world::live::{CharacterId, Gone, Here, ItemId};
 use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
@@ -24,7 +24,9 @@ mod blow;
 mod consider;
 mod damage;
 mod death;
+mod killed;
 mod means;
+mod pieces;
 mod round;
 mod shields;
 mod whom;
@@ -34,6 +36,7 @@ pub use blow::{Blow, Power, dodges, strike, sure};
 pub use consider::consider;
 pub use damage::{damage, shot};
 pub use death::{Dying, cries, dies};
+pub use killed::{Killing, Loot, Moment};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use round::{Besides, round};
 pub use whom::{attacker, hated};
@@ -84,7 +87,7 @@ pub trait Breaks: Stage {
 }
 
 /// What a fight asks of the rest of the game. Each belongs to the part that is named.
-pub trait Scene: Breaks + Flees + Dying {
+pub trait Scene: Breaks + Flees + Killing {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     /// Whether somebody gets out of the grip of another one: `NewSkillSave` with `SKILL_BIND`.
@@ -110,11 +113,6 @@ pub trait Scene: Breaks + Flees + Dying {
     fn poisons(&mut self, level: u8, by: CharacterId, who: CharacterId);
     /// A spell goes off that is in a weapon. It may be the end of either.
     fn lets_out(&mut self, spell: Skill, by: CharacterId, on: CharacterId);
-
-    // The dead.
-
-    /// Somebody has died of it. TODO(#20): this becomes a part of the fight.
-    fn dies(&mut self, death: Death, by: CharacterId, with: Means);
 }
 
 /// Somebody begins to fight somebody: `set_fighting`. Neither of them hides any more, also when
@@ -136,7 +134,7 @@ pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
     }
     if scene.world().opponent(who).is_some() {
         let mut text = b"Fighting ".to_vec();
-        text.extend(scene.world().name_of(who).unwrap_or_default());
+        text.extend(damage::name_of(scene.world(), who));
         text.extend(b" set to fighting another.");
         return scene.log(&text);
     }

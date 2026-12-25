@@ -119,7 +119,7 @@ pub fn dies(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     }
 }
 
-fn is_player(world: &World, who: CharacterId) -> bool {
+pub(super) fn is_player(world: &World, who: CharacterId) -> bool {
     world.character(who).is_some_and(|who| who.is_player())
 }
 

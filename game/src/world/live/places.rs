@@ -560,6 +560,16 @@ impl World {
         self.items_in(Place::Carried(character)).count()
     }
 
+    /// How many things the character is able to carry: `CAN_CARRY_N`.
+    pub fn most_items(&self, character: CharacterId) -> usize {
+        let (Some(is), Some(has)) = (self.character(character), self.abilities_of(character))
+        else {
+            return 0;
+        };
+        let most = 5 + i32::from(has.dexterity()) / 2 + i32::from(is.life().level()) / 2;
+        usize::try_from(most).unwrap_or(0)
+    }
+
     fn glow(&self, character: CharacterId) -> Glow {
         let burns = |lamp| {
             let lamp = self.item(lamp);

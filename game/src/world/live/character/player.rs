@@ -182,6 +182,7 @@ impl World {
         }
     }
 
+    /// What only a player has, whatever body they are in: [`World::player_of`].
     pub(in crate::world::live) fn player_mut(&mut self, body: CharacterId) -> Option<&mut Player> {
         let own = self.whose(body);
         match &mut self.characters.get_mut(own)?.who {
