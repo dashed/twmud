@@ -89,8 +89,8 @@ The server can:
 - read and write only the runtime directory (`run/`);
 - read its own binary and the system files it needs;
 - listen only on its two ports;
-- run only `/bin/sh`, `cp` and `mv`. The game shells out to these to copy god
-  characters into `gods.d` and to back up world files.
+- run only `/bin/sh`, `cp` and `mv`. The game used these to copy god characters
+  into `gods.d` and to back up world files, and needs none of them any more.
 
 It cannot read anything else, such as `~/.ssh` or the repository. It cannot
 write elsewhere or make outbound connections. The profile in use is copied to

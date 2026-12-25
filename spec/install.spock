@@ -7,9 +7,10 @@
 // it may be missing, and a name may be again what it was at any moment since the last fsync(2) of
 // its folder.
 //
-// Source: `save_char` in src/recept.c, with the patches in compat/, which flushes nothing, and so
-// keeps only the first promise. In Rust it is `rules::install`, with the files in
-// machine/src/install.rs, and it keeps both. Each file operation is one step.
+// Source: `rules::install`, with the files in machine/src/install.rs, and in C++ `install_save` in
+// src/recept.c, with the patches in compat/. Both keep both promises, by the same steps. But the C++
+// server does not flush the saves of experience, and those keep only the first promise. Each file
+// operation is one step.
 //
 // Where other models begin: spec/save.spock has the crash saves, the copies of gods, the damaged
 // files, and what `tw` does with each of them before a start. Here `tw` does only as much as an
@@ -35,6 +36,9 @@ const FAILURES_COUNT: Bool; // true: a write or a flush that fails ends the save
 const TOLD_LAST: Bool; // true: nobody is told of the save before the rename
 const STAYS: Bool; // true: nobody leaves the game before their save is in place
 const COPIES: Bool; // true: `tw` writes what it has read into a new file. false: it flushes that file and renames it
+// Whether the program has saves that it does not flush, and tells nobody of: those of experience in
+// the C++ server.
+const EXPERIENCE: Bool;
 // What the machine does.
 const POWER_FAILS: Bool;
 // How many saves a search through all states goes to. No rule depends on it.
@@ -212,6 +216,16 @@ impl Disk {
         }
     }
 
+    // Neither the file nor the folder is flushed, and the system writes both when it likes.
+    action leave_to_system(self) -> Disk {
+        require self.at == Swapped && EXPERIENCE && !self.restoring;
+        require !(self.live in self.flushed);
+        Self {
+            ..self,
+            at: Rest,
+        }
+    }
+
     // The disk is full or broken. After this only a new file helps.
     action fail(self) -> Disk {
         require self.at in {Opened, Filled} && (self.playing || self.restoring);
@@ -246,7 +260,8 @@ impl Disk {
     }
 
     action swapped(self) -> Disk {
-        require self.at == Flushed || self.at == Filled && !FLUSHES_FILE;
+        require self.at == Flushed
+        || self.at == Filled && (!FLUSHES_FILE || EXPERIENCE && !self.restoring);
         let after = Self {
             ..self,
             at: Swapped,
@@ -275,6 +290,7 @@ impl Disk {
     // And somebody is told that the save is in place.
     action flush_folder(self) -> Disk {
         require self.at == Swapped && FLUSHES_FOLDER;
+        require EXPERIENCE ==> self.live in self.flushed;
         Self {
             ..self,
             at: Rest,
@@ -288,6 +304,7 @@ impl Disk {
     // A program that looks finds the new save, but nobody can say what a loss of power leaves.
     action flush_folder_fails(self) -> Disk {
         require self.at == Swapped && FLUSHES_FOLDER;
+        require EXPERIENCE ==> self.live in self.flushed;
         self.give_up()
     }
 
@@ -388,6 +405,7 @@ impl Disk {
             self.flush_folder(),
             self.flush_folder_fails(),
             self.tell(),
+            self.leave_to_system(),
             self.kill(),
             self.lose_power(),
             self.start(),
@@ -420,6 +438,15 @@ impl Disk {
         ==> all file in self.live_may {
             file >= self.told
         }
+    }
+
+    // Nothing takes a save of which somebody was told, until there is a newer one.
+    fn told_is_sure(self) -> Bool {
+        POWER_FAILS
+        && self.at == Rest
+        && self.live == self.told
+        && self.live != 0
+        ==> self.live_may == {self.live} && self.live in self.flushed
     }
 
     // Whoever leaves takes nothing along that is not in their save.
@@ -497,6 +524,7 @@ model install {
     const TOLD_LAST = true;
     const STAYS = true;
     const COPIES = true;
+    const EXPERIENCE = false;
     init = Disk::init;
     next = Disk::next;
     invariants = [
@@ -518,7 +546,8 @@ model few_saves {
     constraints = [Disk::few];
 }
 
-// For recordings of the real program: nobody sees the bytes being written, nor what players do.
+// For recordings of the real programs, `tw`, the Rust writer and the C++ server: nobody sees the bytes
+// being written, nor what players do.
 model trace_install {
     ..few_saves;
     const MOST = 2;
@@ -529,53 +558,43 @@ model trace_install {
     ];
 }
 
-// ---- The first promise alone ---------------------------------------------------------------
+// ---- The saves of experience ---------------------------------------------------------------
 
-// The C++ server: it flushes nothing, empties a NAME.tmp that is there, and lets the dead and the
-// idle go when their save has failed. After a kill NAME is whole, and what it said is there.
-model cpp_after_a_kill {
-    const FLUSHES_FILE = false;
-    const FLUSHES_FOLDER = false;
-    const NEW_FILE = false;
-    const FAILURES_COUNT = true;
-    const TOLD_LAST = true;
-    const STAYS = false;
-    const COPIES = true;
+// The C++ server does not flush what `gain_exp` and `gain_exp_heal` save. A kill takes nothing of it.
+model cpp_with_experience {
+    ..few_saves;
+    const EXPERIENCE = true;
     const POWER_FAILS = false;
-    const MOST = 3;
-    init = Disk::init;
-    next = Disk::next;
-    invariants = [
-        Disk::whole_after_a_kill,
-        Disk::told_is_there,
-    ];
-    constraints = [Disk::few];
-    deadlock = false;
 }
 
 model trace_cpp {
-    ..cpp_after_a_kill;
+    ..cpp_with_experience;
+    const MOST = 2;
     hidden = [
-        Disk::tell,
+        Disk::write,
         Disk::play,
         Disk::come,
+        Disk::leave_to_system,
     ];
 }
 
-// It does not keep the second one.
-model limit_cpp_loses_power {
-    ..cpp_after_a_kill;
+// A loss of power can take such a save, and the one before it is gone.
+model limit_experience_loses_power {
+    ..cpp_with_experience;
     const POWER_FAILS = true;
     invariants = [Disk::whole_after_power_loss];
+    step_properties = [];
     expect = invariant(Disk::whole_after_power_loss);
 }
 
-// Whoever dies while the disk is full is gone, and their save is the one from before.
-model limit_cpp_leaves_unsaved {
-    ..cpp_after_a_kill;
-    invariants = [];
-    step_properties = [Disk::who_leaves_is_saved];
-    expect = step_property(Disk::who_leaves_is_saved);
+// But not any other save, whatever was left to the system before it.
+model experience_ends_with_a_save {
+    ..limit_experience_loses_power;
+    invariants = [
+        Disk::told_is_sure,
+        Disk::told_is_there_after_power_loss,
+    ];
+    expect = ok;
 }
 
 // ---- Deliberate mistakes -------------------------------------------------------------------

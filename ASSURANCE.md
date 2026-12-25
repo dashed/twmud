@@ -183,21 +183,26 @@ Lean checks all that it accepts.
 ### A2 A save is never lost or half written
 
 There are two promises. After a **kill** of the process the system goes on, and what a file operation
-has done is done. After a **loss of power** only what was flushed is sure. The C++ server keeps the
-first and flushes nothing, on purpose ([compat/README.md](compat/README.md#known-and-left-alone));
-Rust and `tw` keep both. [spec/README.md](spec/README.md) lists everybody who writes a character's
-file.
+has done is done. After a **loss of power** only what was flushed is sure. Rust, `tw` and the C++ server
+keep both, by the same steps, with one exception in C++: a save because of experience is not flushed.
+[spec/README.md](spec/README.md) lists everybody who writes a character's file.
 
-So this is L5 for a player only when the Rust server is the one that saves. Until then a loss of power
-can take more than their last minutes: the rename has taken away the old save, and if the system had not
-written the new one yet, NAME is empty or cut off. There is no NAME.tmp any more that `tw` could take.
-It mends a save that ends within the items or the aliases, and no other; a god may have the copy in
-`gods.d`, which is not flushed either. ext4 writes the bytes before it replaces a file like this, unless
-it is told not to (`noauto_da_alloc`), and then NAME is the old save or the new one. That is no help for
-the first save of a character, another file system need not do it, and nothing here tests it.
+It is L5 for Rust, whose code Lean reads. For the C++ server, which players play on until then, it is
+shown by tests against the model (L3, and L4 for the model): nobody has proved its code.
 
-A flush can take a tenth of a second, and the game must not stand still for it. So a thread will
-write the saves when the Rust parts become one server (#23). It gets a whole `Writable`, never a
+What is left open in C++ are the saves of experience. A kill of the process takes nothing of them. On a
+file system that does not write the bytes before the rename, a loss of power right after a fight can
+leave NAME empty, and the save before it is gone: `tw` finds no NAME.tmp then. ext4 writes them first,
+unless it is told not to (`noauto_da_alloc`), and then NAME is the old save or the new one. Nothing here
+tests that. The next save for any other reason ends it (`experience_ends_with_a_save` in the spec). On a
+Mac no flush of the C++ server reaches the disk itself.
+
+A flush can take a tenth of a second, and the game must not stand still for it. A pulse is 250 ms, and
+it can have many saves: a kill saves everybody in the group, so 20 players and one kill are 20, and ten
+kills by one spell would be 200. With a flush, 20 in a row took 14 ms on a machine of GitHub's and 114 ms on
+one with much else to do, and at worst 33 and 690 ms; 200 took 140 and 1,140 ms, and at worst 180 and
+1,790 ms. So a thread will write the saves when the Rust parts become one server (#23), and the loop keeps
+a list of who is due: several gains of one player are one save. The thread gets a whole `Writable`, never a
 player who goes on changing, and may promise this and no more:
 
 - Its answer comes after `install` has ended, with an `Installed` or a `NotInstalled` that has the
@@ -226,7 +231,9 @@ player who goes on changing, and may promise this and no more:
   there, and there is no NAME.bak and no crash save.
 - **Shown, the files (L3):** the Rust writer and `tw` are killed before each operation, and fail in
   each. The recordings are behaviors of the model, and a wrong order is refused at the operation that
-  is wrong. The C++ server goes on from what Rust has written, and Rust from what it has. Each
+  is wrong. The C++ server goes on from what Rust has written, and Rust from what it has. It is killed
+  before each operation of a save, and fails in each, too, and its recordings are behaviors of the same
+  model (`install::server`). A test over its source finds whoever leaves out a flush. Each
   operation with which `tw` brings a save back fails once, too: after the next start NAME is that save,
   as old as it was, in a file of which no flush has failed.
 - **Missing:** the server around the game, which has to keep two saves of one character apart, and

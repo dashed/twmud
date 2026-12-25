@@ -55,7 +55,7 @@
  *                          controls it or 0; the names of `orig` and of `curr`, or -; and the numbers
  *                          of the things that it has, with a comma after each
  *   give NAME ITEM         they carry one more of this kind of item
- *   set NAME WHAT VALUE    change something of them: see set() below
+ *   set NAME WHAT VALUE    change something of them, or of a monster with a name: see set() below
  *   page NAME BYTES        they are shown this text, page by page (page_string)
  *   write NAME MOST        they write a text of at most so many bytes, as a note is written
  *   tear NAME              what they write on is gone
@@ -530,6 +530,8 @@ static int set(const char *name, const char *what, long value)
 {
     struct char_data *ch = player(name);
 
+    if (!ch)
+        ch = monster(name);
     if (!ch)
         return 0;
     if (!strcmp(what, "level")) {

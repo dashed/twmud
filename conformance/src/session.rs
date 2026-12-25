@@ -12,8 +12,10 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use game::session::{Addresses, Arrival, Door, Name, Newcomers, News, Password, Sessions};
 use game::world::live::Login;
+use serde_json::Value;
 
 use crate::compile::{Build, driver};
+use crate::fileops;
 use crate::server::{World, tail};
 
 /// What a connection is in the middle of, as `structs.h` has it.
@@ -106,6 +108,8 @@ pub struct Game {
     /// The bytes of the offer that each client has still to get.
     offers: BTreeMap<u32, usize>,
     last: u32,
+    /// Whose files the recorder watches, as FILEOPS_WATCH has it.
+    watched: Option<String>,
 }
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -145,8 +149,19 @@ impl Game {
 
     /// With drive/session.c built before.
     pub fn of(program: PathBuf) -> Game {
+        Game::watching(program, None)
+    }
+
+    /// One whose file operations are recorded, for [`Game::operations`], if they are about somebody whose
+    /// name begins like this. Its first letter names the folder.
+    pub fn recorded(build: Build, name: &str) -> Game {
+        let watched = format!("{}/{name}", &name[..1]);
+        Game::watching(driver("session", build), Some(watched))
+    }
+
+    fn watching(program: PathBuf, watched: Option<String>) -> Game {
         let world = World::new("session");
-        let (process, requests, answers) = Game::launch(&program, &world);
+        let (process, requests, answers) = Game::launch(&program, &world, watched.as_deref());
         let mut game = Game {
             program,
             world,
@@ -155,14 +170,29 @@ impl Game {
             answers,
             offers: BTreeMap::new(),
             last: 0,
+            watched,
         };
         assert_eq!(game.answer(), ["ready"]);
         game
     }
 
-    fn launch(program: &Path, world: &World) -> (Child, ChildStdin, BufReader<ChildStdout>) {
+    /// What the recorder of a [`Game::recorded`] has seen up to now.
+    pub fn operations(&self) -> Vec<Value> {
+        fileops::read(&self.world.root.join("operations"))
+    }
+
+    fn launch(
+        program: &Path,
+        world: &World,
+        watched: Option<&str>,
+    ) -> (Child, ChildStdin, BufReader<ChildStdout>) {
         let output = fs::File::create(world.root.join("output")).unwrap();
-        let mut process = Command::new(program)
+        let mut command = Command::new(program);
+        if let Some(watched) = watched {
+            fileops::record(&mut command, &world.root.join("operations"));
+            command.env("FILEOPS_WATCH", watched);
+        }
+        let mut process = command
             .current_dir(world.lib())
             .env("TZ", "UTC")
             // As World::launch_with has it.
@@ -271,7 +301,7 @@ impl Game {
     /// so that a shorter history can be looked for that ends it.
     pub fn start_again(&mut self, seed: u64) {
         if self.process.try_wait().unwrap().is_some() {
-            *self = Game::of(self.program.clone());
+            *self = Game::watching(self.program.clone(), self.watched.take());
         }
         self.ask(&format!("new {seed}"));
         self.offers.clear();
@@ -288,7 +318,8 @@ impl Game {
         // SAFETY: plain kill(2) on our own child, which has not been waited for.
         unsafe { libc::kill(self.process.id().cast_signed(), signal) };
         self.process.wait().unwrap();
-        (self.process, self.requests, self.answers) = Game::launch(&self.program, &self.world);
+        (self.process, self.requests, self.answers) =
+            Game::launch(&self.program, &self.world, self.watched.as_deref());
         assert_eq!(self.answer(), ["ready"]);
         self.offers.clear();
         self.last = 0;

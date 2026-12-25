@@ -327,8 +327,18 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
         }
         let action = match op {
             "start" => "init",
-            // What a loss of power leaves is in spec/install.spock, and not here.
+            // What a loss of power leaves is in spec/install.spock, and not here. A save that cannot be
+            // flushed does not get its name.
+            "fsync" if !ok && from.ends_with(&format!("/{name}.tmp")) => "replace_refused",
             "fsync" => continue,
+            // The copy of a god's save is made like a save, and is there with its rename. LoadChar makes
+            // one too, when a god logs in: the `login` line shows the result.
+            "unlink" | "open" | "flush" if from.starts_with("gods.d/") => continue,
+            "rename" if from.starts_with("gods.d/") && (!written || copied) => continue,
+            "rename" if from.starts_with("gods.d/") => {
+                copied = true;
+                "copy_to_gods"
+            }
             // panic_save writes panic.d/NAME.tmp, and its rename makes the save.
             "open" if crash_save => {
                 version += 1;
@@ -401,24 +411,24 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 failed = false;
                 "copy_after_failed_write"
             }
-            // LoadChar copies too, when a god logs in: the `login` line shows the result.
+            // Before patch 0240 the copy was made by cp.
             "system" if !written || copied => continue,
             "system" => {
                 copied = true;
                 "copy_to_gods"
             }
             "rename" if is(from, "") => "move_live_to_bak",
-            "rename" if !ok => "replace_fails",
+            "rename" if !ok && event["files"]["tmp"].is_null() => "replace_fails",
+            "rename" if !ok => "replace_refused",
             "rename" => {
                 replaced = true;
                 "move_tmp_to_live"
             }
             "unlink" if is(from, ".bak") && replaced => "unlink_bak_after",
             "unlink" if is(from, ".bak") => "unlink_bak",
-            // DelChar removes what a save that failed has left, and the god's copy, and the
-            // character right after them.
+            // Each save, and DelChar, take away what a save that failed has left.
             "unlink" if !ok && is(from, ".tmp") => continue,
-            "unlink" if from.starts_with("gods.d") => continue,
+            "unlink" if is(from, ".tmp") => "clear_tmp",
             "unlink" if is(from, "") => "delete_char",
             "cleanup" => "delete_tmp",
             "kill" | "panic" => {
@@ -492,21 +502,37 @@ fn enter(server: &Server, name: &str) -> Client {
     client
 }
 
-/// The second save fails, and the next one works.
-fn full_disk(trust: u8) -> Vec<Value> {
+/// The operations of one save, by what the recorder calls them: what an interrupted one has left is
+/// taken away, `write_player` and `install_save` flush what they have written to the system, and then
+/// comes what the disk has to say.
+pub const SAVE: [&str; 7] = [
+    "unlink", "open", "flush", "flush", "fsync", "rename", "fsync",
+];
+
+/// The second save fails at its operation `at`, and the next one works.
+fn broken_disk(trust: u8, at: usize) -> Vec<Value> {
     let run = Run::new(
-        if trust > 0 { "fullgod" } else { "full" },
+        &format!("full{}", letters(at + SAVE.len() * usize::from(trust))),
         Build::Normal,
         Some(trust),
     );
     let server = run.server(Fault {
-        // The operation after the first save opens the file of the second.
-        fail: Some(last_step(Build::Normal, trust) + 2),
+        fail: Some(last_step(Build::Normal, trust) + at),
         ..Fault::default()
     });
     let mut client = enter(&server, &run.name);
+    let live = || fs::read(run.path("players.d", "")).unwrap();
+    let before = live();
     client.send("save");
     client.expect("SAVE FAILED");
+    // Only when the last operation fails the new one is there, and nobody knows for how long.
+    assert_eq!(before == live(), at < SAVE.len());
+    let log = run.world.log();
+    let told = format!(
+        "Can't {}",
+        ["write", "flush", "rename", "flush the folder of"][at.max(4) - 4]
+    );
+    assert!(log.contains(&told), "{told}: {log}");
     next_second();
     client.send("save");
     client.expect("Saving.");
@@ -574,7 +600,8 @@ fn mortal_crashes() -> &'static Vec<Value> {
 fn crash_during_a_save() -> Vec<Value> {
     let run = Run::new("interrupted", Build::Normal, Some(0));
     let mut server = run.server(Fault {
-        kill: Some(2),
+        // The first flush is in write_player.
+        kill: Some(3),
         signal: Some(libc::SIGSEGV),
         ..Fault::default()
     });
@@ -656,11 +683,20 @@ fn god_beside_a_copy() -> Vec<Value> {
     run.finish()
 }
 
+/// A number in a name, which has only letters.
+fn letters(n: usize) -> String {
+    let letter = |n: usize| (b'a' + (n % 26) as u8) as char;
+    [letter(n / 26), letter(n)].iter().collect()
+}
+
+/// Who is killed before operation `n`.
+fn killed(n: usize, trust: u8) -> String {
+    format!("kill{}{}", letters(n), letters(trust.into()))
+}
+
 /// Kill the server before its file operation `n`.
 fn kill_at(build: Build, n: usize, trust: u8) -> Run {
-    let letter = |i: usize| (b'a' + i as u8) as char;
-    let label = format!("kill{}{}", letter(n), letter(trust.into()));
-    let run = Run::new(&label, build, Some(trust));
+    let run = Run::new(&killed(n, trust), build, Some(trust));
     let mut server = run.server(Fault {
         kill: Some(n),
         ..Fault::default()
@@ -705,19 +741,27 @@ fn killed_at(build: Build, n: usize, trust: u8) -> (Vec<Value>, bool) {
     (run.finish(), found)
 }
 
-/// File operations from the name to the end of the first save: open, two flushes and a rename,
-/// or in the old order two renames and an unlink. A god's login copies the file each time that it
-/// reads it, twice, or four times since patch 0076, and the save once more.
+/// File operations from the name to the end of the first save: those in [`SAVE`], or in the old order
+/// open, two flushes, two renames and an unlink. A god's login copies the file each time that it reads
+/// it, twice, or four times since patch 0076, and the save once more. That was one operation, `cp`,
+/// and is a [`COPY`] since patch 0240.
 fn last_step(build: Build, trust: u8) -> usize {
-    let (save, read) = match build {
-        Build::OldSaveOrder => (6, 2),
-        _ => (4, 4),
+    let (save, copy, read) = match build {
+        Build::OldSaveOrder => (6, 1, 2),
+        _ => (SAVE.len(), COPY, 4),
     };
-    if trust > 0 { save + read + 1 } else { save }
+    if trust > 0 {
+        copy * read + save + copy
+    } else {
+        save
+    }
 }
 
+/// The operations of a [`SAVE`] without the flush in `write_player`.
+const COPY: usize = SAVE.len() - 1;
+
 /// A mortal, killed at the last operation of a save.
-fn killed_at_the_end() -> &'static (Vec<Value>, bool) {
+pub fn killed_at_the_end() -> &'static (Vec<Value>, bool) {
     static RECORDING: OnceLock<(Vec<Value>, bool)> = OnceLock::new();
     RECORDING.get_or_init(|| killed_at(Build::Normal, last_step(Build::Normal, 0), 0))
 }
@@ -726,7 +770,10 @@ fn killed_at_the_end() -> &'static (Vec<Value>, bool) {
 const NOT_SHOWN: [(&str, &str); 12] = [
     ("copy_after_failed_write", "only in the old save order"),
     ("move_live_to_bak", "only in the old save order"),
-    ("replace_fails", "only in the old save order"),
+    (
+        "replace_fails",
+        "a second `tw` without a lock has taken NAME.tmp",
+    ),
     ("skip_move_live", "only in the old save order"),
     ("skip_unlink_bak", "only in the old save order"),
     ("unlink_bak", "only in the old save order"),
@@ -740,7 +787,7 @@ const NOT_SHOWN: [(&str, &str); 12] = [
 
 type Job<T> = Box<dyn FnOnce() -> T + Send>;
 /// The events, and the character's trust.
-type Recording = (Vec<Value>, u8);
+pub type Recording = (Vec<Value>, u8);
 
 /// A server is killed before each file operation of a save, and then one server finds all
 /// the characters.
@@ -748,8 +795,10 @@ fn killed_everywhere() -> Vec<Recording> {
     let mut jobs: Vec<Job<(Run, u8)>> = Vec::new();
     for trust in [0, 1] {
         let last = last_step(Build::Normal, trust);
-        // The mortal killed at the last one is `killed_at_the_end`.
-        for n in 1..last + usize::from(trust) {
+        // The mortal killed at the last one is `killed_at_the_end`. The four copies of a login are the
+        // same: one of them is enough.
+        let copies = 4 * COPY * usize::from(trust);
+        for n in (1..last + usize::from(trust)).filter(|n| *n <= COPY || *n > copies) {
             jobs.push(Box::new(move || {
                 let run = kill_at(Build::Normal, n, trust);
                 run.clean_up(["cleanup", "restart"][n % 2]);
@@ -772,14 +821,23 @@ fn killed_everywhere() -> Vec<Recording> {
     recordings
 }
 
-/// Wherever the server dies, the character is still there, and every recording is a behavior
-/// of the fixed save order. Together they take every step they can.
-#[test]
-fn saves_conform_wherever_the_server_dies() {
+/// What the server does to a character's files in a whole life, on a disk that fails, and wherever it is
+/// killed or crashes. It is still there after that.
+pub fn recordings() -> &'static [Recording] {
+    static RECORDINGS: OnceLock<Vec<Recording>> = OnceLock::new();
+    RECORDINGS.get_or_init(record)
+}
+
+fn record() -> Vec<Recording> {
     let jobs: Vec<Job<Vec<Recording>>> = vec![
         Box::new(|| vec![(whole_life(), 0)]),
-        Box::new(|| vec![(full_disk(0), 0)]),
-        Box::new(|| vec![(full_disk(1), 1)]),
+        Box::new(|| vec![(broken_disk(0, 3), 0)]),
+        Box::new(|| vec![(broken_disk(0, 4), 0)]),
+        Box::new(|| vec![(broken_disk(0, 5), 0)]),
+        Box::new(|| vec![(broken_disk(0, 6), 0)]),
+        Box::new(|| vec![(broken_disk(0, 7), 0)]),
+        Box::new(|| vec![(broken_disk(1, 4), 1)]),
+        Box::new(|| vec![(broken_disk(1, 6), 1)]),
         Box::new(|| vec![(mortal_crashes().clone(), 0)]),
         Box::new(|| vec![(crashes(1), 1)]),
         Box::new(|| vec![(crash_during_a_save(), 0)]),
@@ -792,19 +850,24 @@ fn saves_conform_wherever_the_server_dies() {
         Box::new(|| vec![(mortal_mending().clone(), 0)]),
         Box::new(|| vec![(god_beside_a_copy(), 1)]),
     ];
-    let recordings: Vec<_> = side_by_side(jobs).into_iter().flatten().collect();
-    // The last operation is the last: a mortal's rename, and a god's copy after it.
+    side_by_side(jobs).into_iter().flatten().collect()
+}
+
+/// Every recording is a behavior of the fixed save order. Together they take every step they can.
+#[test]
+fn saves_conform_wherever_the_server_dies() {
+    let recordings = recordings();
+    // The last operation is the last: when only that is missing, everything has its name.
     let mut ends = 0;
-    for (events, trust) in &recordings {
-        let end = events[0]["name"].as_str().unwrap();
-        let last = (b'a' + last_step(Build::Normal, *trust) as u8) as char;
-        if end.starts_with(&format!("propkill{last}")) {
+    for (events, trust) in recordings {
+        let who = events[0]["name"].as_str().unwrap();
+        if who.ends_with(&killed(last_step(Build::Normal, *trust), *trust)) {
             ends += 1;
-            let ops = events.iter().map(|e| e["op"].as_str().unwrap());
-            let renames = ops
-                .take_while(|op| *op != "kill")
-                .filter(|op| *op == "rename");
-            assert_eq!(renames.count(), usize::from(*trust), "{end}");
+            let before = events.iter().take_while(|e| e["op"] != "kill");
+            let ops: Vec<&str> = before.map(|e| e["op"].as_str().unwrap()).collect();
+            let [save, copy] = [&SAVE[..], &[&SAVE[..2], &SAVE[3..]].concat()];
+            let last = if *trust > 0 { copy } else { save };
+            assert!(ops.ends_with(&last[..last.len() - 1]), "{who}: {ops:?}");
         }
     }
     assert_eq!(
@@ -812,28 +875,24 @@ fn saves_conform_wherever_the_server_dies() {
         "a mortal and a god are killed at the last operation"
     );
     let (mut mortal, mut god) = (CoverageSuite::new(), CoverageSuite::new());
-    let mut installs = Installs::default();
     let kept: usize = recordings.iter().map(|(e, _)| kept_first(e)).sum();
     assert!(kept > 0);
     for (events, trust) in recordings {
         // Those that start with a save that was cut off name their files.
         let cut = events[0].get("labels").is_some();
-        let (model, suite) = match (trust, cut) {
+        let (model, suite) = match (*trust, cut) {
             (0, false) => ("trace_fixed", &mut mortal),
             (_, false) => ("trace_fixed_god", &mut god),
             (0, true) => ("trace_fixed_cut", &mut mortal),
             (_, true) => ("trace_fixed_cut_god", &mut god),
         };
-        if trust == 0 && !cut {
-            installs.check(&events);
-        }
-        let trace = trace(&events, trust > 0);
+
+        let trace = trace(events, *trust > 0);
         let matched = spec(model)
             .check(&trace)
             .unwrap_or_else(|e| panic!("{e}\n{}", trace.text()));
         suite.record(&matched);
     }
-    installs.finish();
     // What a recording does not tell, the spec can fill in as it likes.
     let files = Coverage::new().require_fields(["live", "tmp", "bak", "crash"]);
     mortal.assert_coverage(&files);
@@ -880,118 +939,6 @@ fn kept_first(events: &[Value]) -> usize {
     count
 }
 
-/// The same recordings against spec/install.spock, which says what a save survives. The C++ server
-/// keeps one of its two promises: a kill leaves a whole save. It flushes nothing, so that a loss of
-/// power may not.
-#[derive(Default)]
-struct Installs {
-    suite: CoverageSuite,
-    new_characters: usize,
-}
-
-impl Installs {
-    fn spec(model: &'static str) -> Spec<'static> {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/install.spock");
-        Spec::new(file, Some(model))
-    }
-
-    fn check(&mut self, events: &[Value]) {
-        if events.iter().any(|event| event["op"] == "panic") {
-            return;
-        }
-        let trace = Installs::trace(events);
-        let matched = Installs::spec("trace_cpp").check(&trace);
-        self.suite
-            .record(&matched.unwrap_or_else(|e| panic!("{e}\n{}", trace.text())));
-        // The first save of all has to be the server's own.
-        if events[0]["files"]["live"].is_null() {
-            let rejected = Installs::spec("trace_install").assert_diverges(&trace);
-            let line = rejected.line.unwrap() as usize - 1;
-            let line: Value =
-                serde_json::from_str(trace.text().lines().nth(line).unwrap()).unwrap();
-            assert_eq!(line["action"], "swapped", "of a file that was not flushed");
-            self.new_characters += 1;
-        }
-    }
-
-    fn finish(self) {
-        assert!(self.new_characters > 0);
-        let missing = self.suite.missing_actions().join(" ");
-        for step in ["open", "write", "fail", "swapped", "kill", "start", "clear"] {
-            let step = format!("::{step}");
-            assert!(!missing.split(' ').any(|m| m.ends_with(&step)), "{missing}");
-        }
-    }
-
-    /// The operations of the server by the names of that spec, up to the deletion of the character.
-    fn trace(events: &[Value]) -> Trace {
-        let trace = Trace::new();
-        let mut known: Vec<(Value, usize)> = Vec::new();
-        let (mut count, mut flushed) = (0, false);
-        trace.init(json!({"live": 0, "fresh": 0}));
-        let first = &events[0]["files"]["live"];
-        if !first.is_null() {
-            // The save that the test has put there counts as one that went well.
-            count = 1;
-            known.push((first.clone(), count));
-            for step in ["open", "write", "swapped"] {
-                trace.step(step, (), json!({}));
-            }
-        }
-        let mut started = true;
-        for (before, event) in events.iter().zip(&events[1..]) {
-            let from = event["a"].as_str().unwrap_or_default();
-            let ok = event["ok"] != json!(false);
-            let action = match event["op"].as_str().unwrap() {
-                "open" => {
-                    count += 1;
-                    flushed = false;
-                    "open"
-                }
-                "flush" if !ok => "fail",
-                "flush" if !flushed => {
-                    flushed = true;
-                    continue;
-                }
-                "flush" => {
-                    known.push((event["files"]["tmp"].clone(), count));
-                    "write"
-                }
-                "rename" if ok => "swapped",
-                "kill" => {
-                    started = false;
-                    "kill"
-                }
-                // What `tw` does, or the test in its place.
-                "recovery" | "cleanup" | "restart" => {
-                    if !started {
-                        trace.step("start", (), json!({}));
-                        started = true;
-                    }
-                    if event["files"]["tmp"] == before["files"]["tmp"] {
-                        continue;
-                    }
-                    "clear"
-                }
-                "unlink" if !ok => continue,
-                "unlink" if from.ends_with(".tmp") => "clear",
-                "unlink" if from.contains("players.d/") => break,
-                "unlink" | "system" | "login" | "fsync" => continue,
-                op => panic!("no step for {op}"),
-            };
-            let file = |file: &Value| {
-                let is_it = known.iter().find(|(known, _)| known == file);
-                // What is not known yet is being written, or was when the server ended.
-                is_it.map_or(if file.is_null() { 0 } else { count }, |(_, n)| *n)
-            };
-            let files = &event["files"];
-            let state = json!({"live": file(&files["live"]), "fresh": file(&files["tmp"])});
-            trace.step(action, (), state);
-        }
-        trace
-    }
-}
-
 /// The steps that no recording took, without those in [`NOT_SHOWN`].
 fn missing(suite: &CoverageSuite) -> Vec<String> {
     let mut names: Vec<String> = suite
@@ -1015,7 +962,7 @@ fn wrong_recordings_are_rejected() {
 
     let at = |op: &str| events.iter().position(|e| e["op"] == op).unwrap();
     let mut too_early = events.clone();
-    too_early.remove(at("rename") - 1);
+    assert_eq!(too_early.remove(at("rename") - 2)["op"], "flush");
     spec("trace_fixed").assert_diverges(&trace(&too_early, false));
 
     let mut lost = events.clone();

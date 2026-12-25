@@ -12,8 +12,8 @@ use std::process::Command;
 
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
-/// Programs the game runs: `system()` and `popen()` use /bin/sh, saving a god runs
-/// `cp` into gods.d (recept.c), and saving rooms runs `mv` (act.wizard.c). The
+/// Programs that the game may run. It used `cp` for the copies in gods.d and `mv` for
+/// saved rooms, by way of /bin/sh, and since patch 0240 it needs none of them. The
 /// `ls` that the `dir` command tries to run is not allowed, which it tolerates.
 const PROGRAMS: [&str; 3] = ["/bin/sh", "/bin/cp", "/bin/mv"];
 

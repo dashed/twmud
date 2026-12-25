@@ -11,12 +11,12 @@ saved for them.
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2397,7 +2397,7 @@
+@@ -2404,7 +2404,7 @@
  	  GET_EXP(ch) = 0;
         }
    }
 -  if(!IS_NPC(ch)) {
 +  if(IS_PC(ch) && !IS_IMMORTAL(ch)) {
      add_char_to_hero_list(ch);
-     do_save(ch, "", 0);
+     save_experience(ch);
    }

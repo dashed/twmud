@@ -265,32 +265,38 @@ static int my_open64(const char *path, int flags, ...)
 INTERPOSE(my_open64, open64);
 #endif
 
-#ifdef __linux__
 static int ends_with(const char *path, const char *end)
 {
     size_t length = strlen(path), tail = strlen(end);
     return length > tail && !strcmp(path + length - tail, end);
 }
 
-/* Of a file, of the folder that the watched character is in, or of the backups of all. Rust on macOS
- * uses fcntl. */
+/* Of a file, of a folder with files of the watched character, or of the backups of all. Rust on macOS
+ * uses fcntl, and is not seen here. */
 static int my_fsync(int fd)
 {
-    char link[64], path[1024], folder[1024];
+    char path[1024], players[1024], gods[1024];
+#ifdef __APPLE__
+    if (fcntl(fd, F_GETPATH, path) < 0) path[0] = 0;
+#else
+    char link[64];
     snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
     ssize_t len = readlink(link, path, sizeof path - 1);
     path[len < 0 ? 0 : len] = 0;
+#endif
     const char *watch = getenv("FILEOPS_WATCH");
     int of_it = 0;
     if (watch) {
-        snprintf(folder, sizeof folder, "/players.d/%.*s", (int)(strrchr(watch, '/') - watch), watch);
-        of_it = ends_with(path, folder) || ends_with(path, "/character-backups");
+        int letter = strrchr(watch, '/') - watch;
+        snprintf(players, sizeof players, "/players.d/%.*s", letter, watch);
+        snprintf(gods, sizeof gods, "/gods.d/%.*s", letter, watch);
+        of_it = ends_with(path, players) || ends_with(path, gods) || ends_with(path, "/panic.d") ||
+                ends_with(path, "/character-backups");
     }
     int n = of_it ? begin(NULL, watch) : begin(path, NULL);
     return end(n, "fsync", path, NULL, fails(n) ? -1 : REAL(fsync)(fd));
 }
 INTERPOSE(my_fsync, fsync);
-#endif
 
 static FILE *my_fopen(const char *path, const char *mode)
 {

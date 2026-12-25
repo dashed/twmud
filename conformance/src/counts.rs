@@ -25,7 +25,7 @@ use crate::server;
 use crate::session::arrival;
 use crate::world::files;
 
-const NAME: &str = "propcounts";
+pub const NAME: &str = "propcounts";
 /// The only one there is on the Rust side.
 const ROOM: RoomNumber = RoomNumber(3001);
 const NOW: i32 = 1_900_000_000;

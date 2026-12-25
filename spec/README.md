@@ -3,7 +3,7 @@
 | File | What it covers |
 |---|---|
 | `save.spock` | Saving one character: the order of file operations, a crash between any two of them, saves made during a crash, and what `tw` recovers or mends before each start |
-| `install.spock` | How a new save takes the place of the last one, by the flushes that make it hold: whenever the process is killed, and whenever the machine loses power, NAME is a whole save, and what somebody was told is saved stays so. Proved for any number of saves. The C++ server keeps only the first of the two promises |
+| `install.spock` | How a new save takes the place of the last one, by the flushes that make it hold: whenever the process is killed, and whenever the machine loses power, NAME is a whole save, and what somebody was told is saved stays so. Proved for any number of saves. The C++ server saves by the same steps (patch 0240), and its recordings are held against the same model. Only its saves of experience are not flushed: those survive a kill, and need not survive a loss of power |
 | `supervisor.spock` | `tw serve`: one server per directory, restarts, stopping, and the memory limit |
 | `timetravel.spock` | Rewinding the live game and undoing it: one live server, and memory, saves and open files all from the same moment |
 | `character.spock` | The copies of one character: the save, the body in the world, and what each connection has read. Nothing the player owned is there twice or gone, and a changed password stays changed, whatever two connections, other players and gods do in between |
@@ -69,10 +69,12 @@ copy.
 
 ## Who writes a character's file
 
-In C++ every save goes through `save_char` in recept.c: NAME.tmp is written, flushed to the system
-but not to the disk, closed, and renamed to NAME. For a god NAME is then copied to `gods.d`. Whenever
-the process is killed, NAME is the last save or the new one. Nothing is flushed with fsync(2), so
-after a loss of power NAME can be empty, or a save that nobody was told is gone.
+In C++ every save goes through `save_char` in recept.c, and comes into its place by `install_save`, which
+has the steps of `rules::install`: a new NAME.tmp is written, flushed to the disk, and renamed to NAME,
+and the folder is flushed. For a god NAME is then copied to `gods.d` by the same steps. So NAME is the
+last save or the new one, whenever the process is killed and whenever the machine loses power. The
+saves of experience are not flushed (`gain_exp`, `gain_exp_heal`): a kill can save everybody in a group
+at once, and everybody would wait. They keep the first half of that.
 
 | Who saves | When | If the save fails |
 |---|---|---|
@@ -85,10 +87,9 @@ after a loss of power NAME can be empty, or a save that nobody was told is gone.
 | `panic_save` | a crash | the last save stays; this one goes to `panic.d/NAME.tmp`, then `panic.d/NAME`, never over NAME |
 
 Others touch the files too. `DelChar` removes the copy in `gods.d`, then NAME: a god who is killed in
-between is there without the copy. `LoadChar` copies NAME of a god over the one in `gods.d` in place,
-so that a kill can leave half of a copy. A god who gives a player another name (`RenameChar`) moves
-NAME with one rename, and the player is saved after that. Until then another name is in the file, and
-`LoadChar` goes by the name of the file.
+between is there without the copy. `LoadChar` copies NAME of a god to `gods.d`. A god who gives a player
+another name (`RenameChar`) moves NAME with one rename, and the player is saved after that. Until then
+another name is in the file, and `LoadChar` goes by the name of the file.
 Nobody is taken out of the game for being idle: that code is a comment.
 
 In `tw`: what it does before a start, `make-god` and `set-password`. In the Rust game:
@@ -97,9 +98,9 @@ and flushes it and the folder. `tw` does so also with a save that it finds whole
 flush of that file can have failed before, and then a second one says that it went well although the
 bytes are lost (`bug_failed_flush_trusted`).
 
-What `save.spock` leaves out: a loss of power, which is in `install.spock`; a kill inside `DelChar`
-or inside a copy; and two characters at once. `eqlist.d`, mail, boards and corpses are not a
-character's file, and no model has them.
+What `save.spock` leaves out: a loss of power, which is in `install.spock`; a kill inside `DelChar`; and
+two characters at once. `eqlist.d`, mail, boards and corpses are not a character's file, and no model has
+them.
 
 ## Check everything
 

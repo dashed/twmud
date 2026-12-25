@@ -29,6 +29,8 @@ use tw::runtime::{DirLock, Recovery, Use, prepare};
 
 use crate::roundtrip::{check_updated, load, visit};
 
+mod server;
+
 const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/install.spock");
 const NAME: &str = "propinstall";
 /// Of one save on a file system that does what it is told: a leftover is looked for, and the file is
@@ -432,7 +434,8 @@ fn a_save_is_whole_wherever_the_server_dies() {
         .map(|a| a.rsplit("::").next().unwrap().to_owned())
         .collect();
     missing.sort();
-    assert_eq!(missing, ["leave", "lose_power", "play", "tell"]);
+    let not_ours = ["leave", "leave_to_system", "lose_power", "play", "tell"];
+    assert_eq!(missing, not_ours);
     fs::remove_dir_all(root).unwrap();
 }
 

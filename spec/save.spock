@@ -52,9 +52,10 @@
 //
 // Writers of each file:
 //   live   SaveChar's two renames, login never writes it, DelChar removes it, recovery replaces it
-//   tmp    SaveChar opens and fills it, a rename consumes it, recovery deletes it
+//   tmp    SaveChar opens and fills it, a rename consumes it, SaveChar and recovery delete it
 //   bak    SaveChar's first rename makes it, SaveChar unlinks it twice, recovery consumes it
-//   god    `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it.
+//   god    `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it. Since
+//          compat/0240 the copy comes into its place by a rename, so that it is one step also there.
 //          LoadChar reads only the player section when the name is typed, so it copies a save
 //          that was cut off too, and only then refuses the login (compat/0015)
 //   crash  only the fixed panic_save, by renaming panic.d/NAME.tmp, recovery consumes it
@@ -62,12 +63,12 @@
 //   kept   only recovery, which adds and never removes
 //
 // Left out: panic.d/NAME.tmp, which nothing ever reads, the same interrupted save in the
-// original, whose crash save then loses the equipment for good, power loss (nothing calls fsync,
-// so a machine that loses power can still lose data that a killed process cannot), a copy that
-// is itself killed, two characters at once (they share no files), eqlist.d, which no login
-// reads, and a kill inside DelChar, which removes the god backup before the live file, so that a
-// character can be left with no backup. What a mending gives back, item by item, is not here:
-// runner/src/mend.rs and its tests check that. Nor is the owner, who may copy files by hand.
+// original, whose crash save then loses the equipment for good, a loss of power and the flushes that
+// are for it (install.spock), gods.d/x/NAME.tmp, which nothing reads either, two characters at once
+// (they share no files), eqlist.d, which no login reads, and a kill inside DelChar, which removes the
+// god backup before the live file, so that a character can be left with no backup. What a mending
+// gives back, item by item, is not here: runner/src/mend.rs and its tests check that. Nor is the
+// owner, who may copy files by hand.
 
 // true: rename NAME.tmp over NAME in one step. false: the original order, by way of NAME.bak.
 const ATOMIC_REPLACE: Bool;
@@ -95,6 +96,8 @@ const ONLY_IF_LIVE: Bool;
 const CLEANUP_UNLOCKED: Bool;
 // true: write straight into NAME, with no temporary file. Only a deliberate mistake sets it.
 const DIRECT_WRITE: Bool;
+// true: a character is deleted, and what an interrupted save has left stays. Only a mistake, too.
+const DELETE_LEAVES_TMP: Bool;
 // true: also start from what an unpatched server leaves when it dies between or after its renames.
 const LEFTOVERS: Bool;
 // Whether the character is a god, whose saves are also copied to gods.d.
@@ -411,11 +414,13 @@ impl State {
 
     // ---- SaveChar -------------------------------------------------------------------------
 
-    // recept.c:117, fopen(NAME.tmp, "w"): creates the file, or empties an old one.
+    // recept.c:117, fopen(NAME.tmp, "w"): creates the file, or empties an old one. Since compat/0240
+    // it is always a new one.
     action open_tmp(self) -> State {
         require self.pc == Playing;
         require !self.deleted;
         require self.ver < SAVES;
+        require ATOMIC_REPLACE ==> self.tmp == Absent;
         let next = Self {
             ..self,
             pc: Opened,
@@ -432,6 +437,20 @@ impl State {
                 ..next,
                 tmp: Torn,
             }
+        }
+    }
+
+    // An interrupted save, or one that failed, has left NAME.tmp. The next save takes it away and
+    // makes a new file: `install_save`, compat/0240.
+    action clear_tmp(self) -> State {
+        require ATOMIC_REPLACE;
+        require self.pc == Playing;
+        require !self.deleted;
+        require self.tmp != Absent;
+        Self {
+            ..self,
+            tmp: Absent,
+            #returned: false,
         }
     }
 
@@ -567,6 +586,15 @@ impl State {
         self.give_up()
     }
 
+    // All of the new save is there, and the disk refuses the flush or the rename. It stays until the
+    // next save clears it away.
+    action replace_refused(self) -> State {
+        require ATOMIC_REPLACE;
+        require self.about_to_replace();
+        require self.tmp != Absent;
+        self.give_up()
+    }
+
     // recept.c:230, unlink(NAME.bak) if there is one.
     action unlink_bak_after(self) -> State {
         require self.pc == Replaced;
@@ -680,6 +708,8 @@ impl State {
         require self.pc == Playing;
         require !self.panicking;
         require self.live != Absent;
+        // DelChar clears it away first (compat/0178), or it would bring them back.
+        require ATOMIC_REPLACE && !DELETE_LEAVES_TMP ==> self.tmp == Absent;
         Self {
             ..self,
             live: Absent,
@@ -1160,6 +1190,7 @@ impl State {
 
     action next(self) -> State {
         any {
+            self.clear_tmp(),
             self.open_tmp(),
             self.write_tmp(),
             self.write_fails(),
@@ -1169,6 +1200,7 @@ impl State {
             self.move_live_to_bak(),
             self.move_tmp_to_live(),
             self.replace_fails(),
+            self.replace_refused(),
             self.unlink_bak_after(),
             self.skip(),
             self.delete_char(),
@@ -1326,6 +1358,7 @@ model fixed {
     const CLEANUP_UNLOCKED = false;
     const LEFTOVERS = false;
     const DIRECT_WRITE = false;
+    const DELETE_LEAVES_TMP = false;
     const GOD = true;
     const SAVES = 3;
     const CUT = true;
@@ -1629,13 +1662,17 @@ model limit_wrong_save_goes_live {
     expect = invariant(State::live_is_not_wrong);
 }
 
-// A complete NAME.tmp with no NAME is a save that was interrupted, unless the server ran without
-// recovery and the player deleted the character meanwhile. `tw` cannot tell, and restores it:
-// deleting a character twice is better than losing one.
-model limit_tmp_revives_deleted {
+// A complete NAME.tmp with no NAME is a save that was interrupted, and `tw` restores it. So whoever
+// deletes a character has to clear it away first. The server does so also when it was started by hand.
+model deleted_without_tw {
     ..fixed_mortal;
     const STARTS = AsIs;
     invariants = [State::deleted_stays_deleted];
+}
+
+model bug_tmp_revives_deleted {
+    ..deleted_without_tw;
+    const DELETE_LEAVES_TMP = true;
     expect = invariant(State::deleted_stays_deleted);
 }
 

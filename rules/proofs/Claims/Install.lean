@@ -2,8 +2,8 @@ import Rules.Funs
 open Aeneas Aeneas.Std Result
 
 /-! A save is never lost and never half, whenever the program is killed, whenever the power is lost, and
-whatever the disk refuses. This is about the Rust code. The C++ server has the same steps without the
-flushes, by code of its own: it keeps this after a kill, and not after a loss of power.
+whatever the disk refuses. This is about the Rust code. The C++ server has the same steps, by code of its own,
+which tests hold against `spec/install.spock`. It leaves the flushes out when it saves because of experience.
 
 `install` is the Rust function. What it works on is written here: a disk, as `rules::install` and
 `spec/install.spock` say that it is. Nobody can prove that a real one is like this. In particular:

@@ -11,6 +11,7 @@ use game::player::{ToWrite, away};
 use game::save::{Holder, ItemIndex, Writable, record};
 
 use crate::compile::{Build, driver};
+use crate::fileops;
 use crate::places::definitions;
 use crate::save::{Affect, Object, Points, Save};
 use crate::server::World;
@@ -51,7 +52,21 @@ impl Server {
 
     /// The driver at `program`, in the folder `lib`.
     pub fn run(program: &Path, lib: &Path) -> Server {
-        let mut process = Command::new(program)
+        Server::started(program, lib, Command::new(program))
+    }
+
+    /// The same, with its operations on the files of `watched` (as `p/pat`) in `log`. The one with
+    /// this number fails, and none has the number 0.
+    pub fn recorded(program: &Path, lib: &Path, log: &Path, watched: &str, fail: usize) -> Server {
+        let mut command = Command::new(program);
+        fileops::record(&mut command, log);
+        command.env("FILEOPS_WATCH", watched);
+        command.env("FILEOPS_FAIL", fail.to_string());
+        Server::started(program, lib, command)
+    }
+
+    fn started(program: &Path, lib: &Path, mut command: Command) -> Server {
+        let mut process = command
             .current_dir(lib)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

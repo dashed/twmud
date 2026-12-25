@@ -196,14 +196,46 @@ committed; with the patches applied some of them move by a few lines.
   the server crashes, it saves everybody as they are then, and the next start
   takes that save because it is newer: they stay without what the corpse had.
   Only if the disk refuses the crash save too is the death undone.
-- **A save is not flushed to the disk** (`save_char`, `recept.c`): no fsync(2)
-  comes before the rename. Whoever kills the process loses nothing, because the
-  system still has what was written. When the machine loses power, the newest
-  saves can be gone, or a file empty. The server does everything in one loop, so
-  all players would wait for each flush. Of 200 saves of a generated character,
-  on a machine with much else to do, half were done in 0.5 ms with a flush and
-  nine in ten in 3.8 ms, and the slowest took 109 ms. Without one, half were
-  done in 0.04 ms. `tw` flushes what it writes, and so does the Rust server.
+- **A save because of experience is not flushed to the disk** (`gain_exp` and
+  `gain_exp_heal`, `utility.c`). Patch 0240 flushes every other one. The server
+  does everything in one loop, so all players wait for a flush. In a file of
+  8 KB and with a flush of its folder, half took 0.7 ms and the slowest 270 ms
+  on a machine with much else to do, and 0.5 and 17 ms on one of GitHub's; 20 in
+  a row took up to 690 ms and 33 ms. A kill saves everybody in the group, and a
+  pulse can have more than one kill: five players who kill three monsters make 15
+  saves in one pulse, and a pulse is 250 ms. Whoever kills the process takes
+  nothing of them. After a loss of power such a save can be empty, and the one
+  before it is gone, if the file system does not write the bytes before the
+  rename. ext4 does, unless it is mounted with `noauto_da_alloc`. The next save
+  of any other kind ends that. The Rust server will flush all of them in a
+  thread.
+- **Whoever is deleted or gets another name can be back after a loss of power**
+  (`DelChar` and `RenameChar`, `recept.c`): the folder that their save is taken
+  out of is not flushed. After another name there would be both, each with all
+  that they had. Known from reading the code only.
+- **On a Mac a flush does not reach the disk itself**: fsync(2) gives the bytes
+  to the disk, which may keep them in a memory of its own. Patch 0240 does not
+  use F_FULLFSYNC, which waits for that.
+- **What else the server writes is not flushed, and most of it goes over the
+  old file in place**, so that also a kill in the middle can harm it. This is
+  known from reading the code only:
+  - letters (`write_mail`, `mail.c`): a kill can leave half of a letter behind
+    the others. Then nobody gets any letter out of that file, and the log says
+    "Invalid Magic Numero". After a loss of power a letter can be gone, and the
+    save of whoever sent it, which is flushed, does not have the item any more.
+    Letters that were handed over can be back as well, and what was in them is
+    there twice;
+  - boards (`board_save_board`, `board.c`): each new text writes the whole file
+    again, so all texts of that board can be lost;
+  - `corpsedata.dat` (`savecorpse`, `db.player.c`), the copy of the last corpse
+    for a server that crashes: without it the corpse is not there after a start;
+  - the list of banned addresses (`write_ban_list`, `ban.c`): all can be gone;
+  - `trackchar.list` (`trackchar.c`) and the murders that nobody has confirmed
+    (`spec_court.c`) come into their place by a rename. A kill does no harm to
+    the first, but on a full disk a list that is cut off takes its place. The
+    second is taken away just before the rename, so a kill can leave it as
+    `unconfirmed.new`, which nobody reads. After a loss of power either can be
+    empty.
 - **Any song can be played on any instrument** (`is_hold_instrument`,
   `magic.c`). Its list says "flute 1-10", "Harp 11-20" and so on up to 60, and
   what stood behind it meant to ask for a better instrument for a better song.

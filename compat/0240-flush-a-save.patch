@@ -1,0 +1,386 @@
+Flush a save to the disk before it takes the place of the last one.
+
+A save was written to NAME.tmp and renamed over NAME, and nothing told the
+system to write it to the disk first. After a loss of power NAME could be empty
+or cut off, and the save from before was gone. ext4 writes the bytes before it
+replaces a file by a rename, unless it is told not to. That is no help for the
+first save of a character, another file system need not do it, and a player who
+had read "Saving." could still find the save from before.
+
+One function puts every save in its place now, install_save in recept.c: that of
+a character, a crash save, and the copy of a god's in gods.d. It takes any path,
+and a function that writes what goes there, for the other files that the server
+must not lose. Its steps are those of rules::install in the Rust server and in
+tw, in the same order: make a new file, write it, flush it, rename it, flush the
+folder. What fails is in the log, ends the save and leaves NAME as it is; when
+it is the last step that fails, NAME is the new save and a loss of power can
+bring back the one from before. So whatever is in the save of somebody who is
+away is counted for the zones after a save that failed too. The next save makes
+a new file: a flush that has failed can go well the second time although the
+bytes are lost, so nobody flushes a file twice.
+
+The copy of a god's save was made by the program cp, which wrote over the last
+copy: a kill could leave half of one. It comes in its place by the same steps
+now, and no shell and no cp run in the middle of the game.
+
+One kind of save is not flushed: that of gain_exp and gain_exp_heal, whenever
+somebody gains or loses experience. A flush can take a tenth of a second while
+everybody waits, and the kill of a group saves each of them at once. Such a save
+still takes the place of the last one in one step, so whoever kills the server
+loses nothing. What is left open: on a disk that does not write the bytes before
+the rename, a loss of power right after a kill can still take a save. The next
+save of any other kind flushes a new file, and that is over.
+
+On a Mac fsync gives the bytes to the disk, which may keep them in a memory of
+its own for a while. Only F_FULLFSYNC waits for that, and this does not use it.
+
+diff --git a/src/recept.c b/src/recept.c
+index 82a4884..2c82f25 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -10,6 +10,7 @@
+ #include <string.h>
+ #include <ctype.h>
+ #include <errno.h>
++#include <fcntl.h>
+ 
+ #include "structs.h"
+ #include "db.h"
+@@ -182,11 +183,131 @@ void enters_world(struct char_data* ch)
+     ch->in_world = TRUE;
+ }
+ 
++/* The only way in which a new file comes into the place of the last one: the
++   save of a character, a crash save, and the copy of a god's.  The steps are
++   those of rules::install, in the same order: take away what an interrupted
++   save has left and make file.tmp, write it, flush it to the disk, rename it,
++   and flush the folder.  What fails is in the log, and ends it.
++
++   Whenever the server is killed, file is the last one or the new one, and
++   whole.  With FLUSH_SAVE that is so after a loss of power too, and the new
++   one is there once this returned 0.  (Not on a Mac: fsync gives it to the
++   disk there, which may still have it in its own memory.)
++
++   A flush that failed may go well the second time although the bytes are
++   lost.  So nobody flushes a file twice: the next save makes a new one. */
++int install_save(const char* file, int (*write)(FILE*, void*), void* what,
++		 enum flush_save flush)
++{
++    char new_file[256], folder[256], buf[600];
++    const char* fails = 0;
++    const char* slash = strrchr(file, '/');
++    int why, dir;
++    FILE* fp;
++
++    snprintf(folder, sizeof(folder), "%.*s", slash ? (int) (slash - file) : 1,
++	     slash ? file : ".");
++
++    errno = ENAMETOOLONG;	/* what it is if the first of these fails */
++    if((snprintf(new_file, sizeof(new_file), "%s.tmp", file) >=
++	(int) sizeof(new_file)) ||
++       (unlink(new_file) && (errno != ENOENT)) ||
++       !(fp = fopen(new_file, "wx")))
++    {
++	fails = "create";
++	why = errno;
++    }
++    else
++    {
++	setvbuf(fp, 0, _IOFBF, 8192);
++	errno = 0;
++	if(write(fp, what) || fflush(fp) || ferror(fp))
++	    fails = "write";
++	else if((flush == FLUSH_SAVE) && fsync(fileno(fp)))
++	    fails = "flush";
++	why = errno;
++	if(fclose(fp) && !fails)
++	{
++	    fails = "close";
++	    why = errno;
++	}
++    }
++
++    /* file is the one or the other for whoever looks, and never none */
++    if(!fails && rename(new_file, file))
++    {
++	fails = "rename";
++	why = errno;
++    }
++
++    if(!fails && (flush == FLUSH_SAVE))
++    {
++	dir = open(folder, O_RDONLY);
++	if((dir < 0) || fsync(dir))
++	{
++	    fails = "flush the folder of";
++	    why = errno;
++	}
++	if(dir >= 0)
++	    close(dir);
++    }
++
++    if(!fails)
++	return 0;
++    snprintf(buf, sizeof(buf), "Can't %s %s: %s", fails, new_file,
++	     why ? strerror(why) : "not all of it can be written");
++    log_msg(buf);
++    return -1;
++}
++
++struct being_saved
++{
++    struct char_data* ch;
++    const char* eq_file;	/* for whoever wants to read it, or NULL */
++};
++
++static int write_save(FILE* fp, void* what)
++{
++    struct being_saved* save = (struct being_saved*) what;
++    FILE* eqfp = save->eq_file ? fopen(save->eq_file, "w") : 0;
++    int failed = write_player(save->ch, fp, eqfp);
++
++    if(eqfp)
++	fclose(eqfp);
++    return failed;
++}
++
++static int write_copy(FILE* fp, void* of)
++{
++    char buf[8192];
++    size_t size;
++    int failed;
++    FILE* from = fopen((const char*) of, "r");
++
++    if(!from)
++	return 1;
++    while((size = fread(buf, 1, sizeof(buf), from)) &&
++	  (fwrite(buf, 1, size, fp) == size))
++	;
++    failed = size || ferror(from);
++    fclose(from);
++    return failed;
++}
++
++/* Copies the save of a god, players.d/x/NAME, to gods.d/x/NAME. */
++static void copy_to_gods(char* file, enum flush_save flush)
++{
++    char god_file[256];
++
++    snprintf(god_file, sizeof(god_file), "gods.d%s", strchr(file, '/'));
++    install_save(god_file, write_copy, file, flush);
++}
++
+ /* Save ch as if it left the game now in in_room.  With played, the time
+    since its last save counts as played, and this is its last save.
+    Returns 0 when the new save is in place. */
+ static int save_char(struct char_data* ch, int in_room, int get_offer,
+-		     int played)
++		     int played, enum flush_save flush)
+ {
+     /* whose equipment and affects are off while they are being saved */
+     static struct char_data* saving = 0;
+@@ -194,9 +315,9 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+     struct char_data*	rch;
+     struct obj_data*	was_equip[MAX_WEAR];
+     int	i;
+-    char file[256], new_file[256], god_file[256], buf[256], eq_file[256];
++    char file[256], buf[256], eq_file[256];
+     char *name;
+-    FILE* fp, *eqfp=NULL;
++    struct being_saved save;
+     int hit, mana, move, old_room, own_room;
+     spevent_list *sp;
+     
+@@ -269,30 +390,13 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 	    goto cleanup;
+ 	}
+ 	sprintf(file, "panic.d/%s", name);
+-	sprintf(new_file, "panic.d/%s.tmp", name);
+     }
+     else
+     {
+ 	sprintf(file, "players.d/%c/%s", *name, name);
+-	sprintf(new_file, "players.d/%c/%s.tmp", *name, name);
+-	sprintf(god_file, "gods.d/%c/%s", *name, name);
+ 	sprintf(eq_file,  "eqlist.d/%c/%s", *name, name);
+     }
+     
+-    if(!(fp = fopen(new_file, "w")))
+-    {
+-	snprintf(buf, sizeof(buf), "Can't create %s: %s", new_file,
+-		 strerror(errno));
+-	perror(new_file);
+-	log_msg(buf);
+-	status = -1;
+-	goto cleanup;
+-    }
+-    if(!panic_saving)
+-	eqfp = fopen(eq_file, "w");
+-    
+-    setvbuf(fp, 0, _IOFBF, 8192);
+-	
+     /* for the timers of spells too, which look at the body that acts */
+     ch->in_room = rch->in_room = in_room;
+ 
+@@ -331,23 +435,10 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 	rch->player.time.logon = now;
+     }
+ 
+-    errno = 0;
+-    if(write_player(rch, fp, eqfp) || (fflush(fp), ferror(fp)))
+-    {
+-	snprintf(buf, sizeof(buf), "Error saving %.64s: %s", GET_NAME(ch),
+-		 errno ? strerror(errno) : "not all of it can be written");
+-	log_msg(buf);
+-	status = -1;
+-    }
+-    if(fclose(fp) && !status)
+-    {
+-	sprintf(buf, "Error closing %s", new_file);
+-	perror(buf);
+-	log_msg(buf);
+-	status = -1;
+-    }
+-    if(eqfp) fclose(eqfp);
+-   
++    save.ch = rch;
++    save.eq_file = panic_saving ? 0 : eq_file;
++    status = install_save(file, write_save, &save, flush);
++
+     //spell events after save
+     for(sp=ch->sp_list;sp;sp=sp->next) {
+        if(sp->sp_event->asave_func) {
+@@ -381,37 +472,16 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+     if(!panic_saving)
+ 	saving = 0;
+     
+-    if(status)
+-	return status;
+-    
+-    /* rename() replaces NAME in one step, so NAME always holds a whole
+-       save, the old one or the new one, whenever the server dies. */
+-    if(rename(new_file, file))
+-    {
+-	sprintf(buf, "Can't rename(%s, %s)", new_file, file);
+-	log_msg(buf);
+-	perror(buf);
+-	return -1;
+-    }
++    if(!status && TRUST(ch) > 0 && !panic_saving) //we have a god, lets save them
++	copy_to_gods(file, flush);
+ 
+-    if (TRUST(ch) > 0 && !panic_saving) //we have a god, lets save them
+-    {
+-       char tempBuf[600];
+-       /* copy the save just made, now that it is in place */
+-       sprintf(tempBuf, "cp %s %s", file, god_file);
+-       if(system(tempBuf))
+-       {
+-	   sprintf(buf, "Can't copy %s to %s", file, god_file);
+-	   log_msg(buf);
+-       }
+-    }
+-    
+-    return 0;
++    return status;
+ }
+ 
+-int SaveChar(struct char_data* ch, int in_room, int get_offer)
++int SaveChar(struct char_data* ch, int in_room, int get_offer,
++	     enum flush_save flush)
+ {
+-    return save_char(ch, in_room, get_offer, TRUE);
++    return save_char(ch, in_room, get_offer, TRUE, flush);
+ }
+ 
+ /* Write back a character that LoadChar read whole, to change something in
+@@ -419,10 +489,11 @@ int SaveChar(struct char_data* ch, int in_room, int get_offer)
+    stay: rent, healing, the effects and the time played count from there. */
+ int SaveUnplayedChar(struct char_data* ch)
+ {
+-    int failed = save_char(ch, ch->in_room, FALSE, FALSE);
++    int failed = save_char(ch, ch->in_room, FALSE, FALSE, FLUSH_SAVE);
+ 
+-    if(!failed)
+-	count_save(GET_IDENT(ch));
++    /* also if it failed: when only the folder could not be flushed, the new
++       file is there already */
++    count_save(GET_IDENT(ch));
+     return failed;
+ }
+ 
+@@ -765,13 +836,7 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+     }
+ 
+     if (TRUST(ch) > 0)
+-    {
+-      char tempBuf[256];
+-
+-      name = GET_NAME(ch);
+-      sprintf(tempBuf, "cp %s gods.d/%c/%s", file, *ln, ln);
+-      system(tempBuf);
+-    }
++      copy_to_gods(file, FLUSH_SAVE);
+     /* for the TWO Handed Stuff */
+ 
+     if (ch->equipment[HOLD] && IS_OBJ_STAT(ch->equipment[HOLD],ITEM_TWO_HANDED))
+diff --git a/src/recept.h b/src/recept.h
+index 666c012..04bacf9 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -15,7 +15,18 @@ struct char_data* read_again(struct char_data* ch);
+ struct char_data* copy_that_counts(struct char_data* ch);
+ bool keep_change(struct char_data* ch, struct char_data* changed);
+ int PlayerFileExists(const char* name);
+-int SaveChar(struct char_data* ch, int in_room, int get_offer);
++/* Whether a save is flushed to the disk, so that it is there after a loss of
++   power too.  That can take a tenth of a second, and everybody waits for it.
++   The kill of a group saves each of them at once.  So the two functions that
++   write experience, and nobody else, leave it to the system when to write. */
++enum flush_save { FLUSH_SAVE, LEAVE_TO_SYSTEM };
++/* Puts what write writes into the place of a file, in whatever folder: all of
++   it or nothing.  write gets what, and returns something else than 0 if it
++   failed.  Returns 0, or -1 with the reason in the log. */
++int install_save(const char* file, int (*write)(FILE*, void*), void* what,
++		 enum flush_save flush);
++int SaveChar(struct char_data* ch, int in_room, int get_offer,
++	     enum flush_save flush = FLUSH_SAVE);
+ int SaveUnplayedChar(struct char_data* ch);
+ extern int panic_saving;	/* set by panic_save: SaveChar writes to panic.d */
+ int OfferChar(struct char_data* ch, struct obj_cost*, int in_room, int noisy);
+diff --git a/src/utility.c b/src/utility.c
+index 8d86b48..8b59ffd 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2295,6 +2295,13 @@ void drop_level(struct char_data *ch, int clss)
+ 
+ }
+ 
++/* A save because of experience, and nothing else: see enum flush_save. */
++static void save_experience(struct char_data* ch)
++{
++    if(ch->in_room != 3)	/* as in do_save */
++	SaveChar(ch, AUTO_RENT, TRUE, LEAVE_TO_SYSTEM);
++}
++
+ void gain_exp_heal(struct char_data *ch, int gain)
+ {
+   int i, count=0;
+@@ -2399,7 +2406,7 @@ void gain_exp_heal(struct char_data *ch, int gain)
+   }
+   if(!IS_NPC(ch)) {
+     add_char_to_hero_list(ch);
+-    do_save(ch, "", 0);
++    save_experience(ch);
+   }
+ }
+ 
+@@ -2584,7 +2591,7 @@ if (GROUP_RES == 2) { // only if they are active ingame - raist
+ 
+   if(IS_PC(ch) && !IS_IMMORTAL(ch)) {
+     add_char_to_hero_list(ch);
+-    do_save(ch, "", 0);
++    save_experience(ch);
+   }
+ }
+ 

@@ -31,7 +31,8 @@ saves	model	spec/save.spock	bug_interrupted_save_goes_live	invariant(State::live
 saves	model	spec/save.spock	bug_stale_crash_save_used	invariant(State::never_older)	any
 saves	model	spec/save.spock	bug_crash_save_revives_deleted	invariant(State::deleted_stays_deleted)	any
 saves	model	spec/save.spock	limit_wrong_save_goes_live	invariant(State::live_is_not_wrong)	any
-saves	model	spec/save.spock	limit_tmp_revives_deleted	invariant(State::deleted_stays_deleted)	any
+saves	model	spec/save.spock	deleted_without_tw	ok	any
+saves	model	spec/save.spock	bug_tmp_revives_deleted	invariant(State::deleted_stays_deleted)	any
 saves	model	spec/save.spock	fixed_gods_copy_is_kept	ok	any
 saves	model	spec/save.spock	limit_gods_copy_lost_without_tw	invariant(State::gods_copy_survives)	any
 saves	model	spec/save.spock	bug_gods_copy_not_kept	invariant(State::gods_copy_survives)	any
@@ -48,9 +49,9 @@ saves	model	spec/save.spock	bug_mending_never_ends	property(State::mending_ends)
 saves	model	spec/save.spock	limit_mending_needs_a_whole_recovery	property(State::mending_ends)	any
 saves	model	spec/save.spock	limit_autorun_leaves_it_cut	property(State::mending_ends)	any
 saves	model	spec/install.spock	install	proved	any
-saves	model	spec/install.spock	cpp_after_a_kill	ok	any
-saves	model	spec/install.spock	limit_cpp_loses_power	invariant(Disk::whole_after_power_loss)	any
-saves	model	spec/install.spock	limit_cpp_leaves_unsaved	step_property(Disk::who_leaves_is_saved)	any
+saves	model	spec/install.spock	cpp_with_experience	ok	any
+saves	model	spec/install.spock	limit_experience_loses_power	invariant(Disk::whole_after_power_loss)	any
+saves	model	spec/install.spock	experience_ends_with_a_save	ok	any
 saves	model	spec/install.spock	few_saves	ok	any
 saves	model	spec/install.spock	bug_bytes_not_flushed	invariant(Disk::whole_after_power_loss)	any
 saves	model	spec/install.spock	bug_folder_not_flushed	invariant(Disk::told_is_there_after_power_loss)	any
@@ -62,6 +63,12 @@ saves	model	spec/install.spock	bug_leaves_unsaved	step_property(Disk::who_leaves
 saves	model	spec/install.spock	trace_install	ok	any
 saves	model	spec/install.spock	trace_cpp	ok	any
 saves	trace	suite	save_trace::saves_conform_wherever_the_server_dies	ok	any
+saves	trace	suite	install::server::the_server_saves_by_the_same_steps	ok	linux
+saves	trace	suite	install::server::a_flush_that_is_not_there_is_noticed	ok	linux
+saves	trace	suite	install::server::copies_and_crash_saves_are_made_by_the_same_steps	ok	linux
+saves	trace	suite	install::server::a_kill_saves_the_group_and_does_not_wait_for_the_disk	ok	linux
+saves	trace	suite	install::server::the_world_counts_what_the_file_has_whatever_fails	ok	linux
+saves	live	suite	install::server::only_experience_is_left_to_the_system	ok	linux
 saves	trace	suite	save_trace::wrong_recordings_are_rejected	ok	any
 saves	trace	suite	install::a_save_is_whole_wherever_the_server_dies	ok	linux
 saves	trace	suite	install::a_wrong_order_is_noticed_where_it_happens	ok	linux

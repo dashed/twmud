@@ -672,8 +672,14 @@ static void told_ring(const char *, ...)
 /* ---- What somebody learns is the server's own: gain_exp ---- */
 
 static void told_autosave(struct char_data *ch, const char *, int) { about("autosave", ch); }
+static int told_save_of_experience(struct char_data *ch, int, int, enum flush_save)
+{
+    about("autosave", ch);
+    return 0;
+}
 
 #define do_save told_autosave
+#define SaveChar told_save_of_experience
 #define ban_list_element ban_list_element_for_learning
 #define special_affect_type special_affect_type_for_learning
 #define specialaffects specialaffects_for_learning
@@ -684,6 +690,7 @@ static void told_autosave(struct char_data *ch, const char *, int) { about("auto
 #endif
 #include "utility.c"
 #undef do_save
+#undef SaveChar
 #undef attack_hit_type
 #undef ban_list_element
 #undef special_affect_type
