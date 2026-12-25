@@ -10,7 +10,7 @@ use game::effects::change::Flags;
 use game::lightning::{self, Lightning};
 use game::peace::Peace;
 use game::pulse::{Event as Beat, Heart, PULSES_IN_AN_HOUR, Phase};
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::recovery;
 use game::sight::{Rank, View};
 use game::telling::{Attention, Connections, Noticed, Stage};
@@ -133,17 +133,13 @@ impl Server {
 }
 
 /// 300 pulses: what comes back and goes on in the first of an hour, and what decays when it is due.
-pub fn an_hour(
-    game: &mut impl recovery::Scene,
-    heart: &mut Heart<Decaying>,
-    random: &mut impl Random,
-) {
+pub fn an_hour(game: &mut impl recovery::Scene, heart: &mut Heart<Decaying>) {
     for _ in 0..PULSES_IN_AN_HOUR {
         heart.begin(game.now());
         loop {
             let there = |timer: &Decaying| game.world().item(timer.item()).is_some();
             match heart.advance(there) {
-                Some(Beat::Phase(Phase::Regeneration)) => recovery::hour(game, random),
+                Some(Beat::Phase(Phase::Regeneration)) => recovery::hour(game),
                 Some(Beat::Timer { what, .. }) => decay::due(what, game, heart),
                 Some(Beat::Phase(_)) => {}
                 None => break,
@@ -211,24 +207,23 @@ impl<'a> Ours<'a> {
     }
 
     pub fn hour(&mut self) -> Vec<String> {
-        let mut random = std::mem::replace(&mut self.random, Seeded::new(0));
         let mut heart = std::mem::replace(&mut self.heart, Heart::start(NOW));
-        an_hour(self, &mut heart, &mut random);
+        an_hour(self, &mut heart);
         self.heart = heart;
-        self.lines(random)
+        self.lines()
     }
 
     pub fn storm(&mut self, storm: Storm) -> Vec<String> {
         self.peace = storm.peace;
-        let mut random = Seeded::new(storm.seed);
+        self.random = Seeded::new(storm.seed);
         let mut lightning = self.lightning;
-        lightning.may_strike(storm.sky, self, &mut random);
+        lightning.may_strike(storm.sky, self);
         self.lightning = lightning;
-        self.lines(random)
+        self.lines()
     }
 
     /// How all is now, and what was read since the last time.
-    fn lines(&mut self, mut random: Seeded) -> Vec<String> {
+    fn lines(&mut self) -> Vec<String> {
         let mut lines = std::mem::take(&mut self.noted);
         let read = self.inner.happened();
         let land = &self.inner.land;
@@ -283,9 +278,8 @@ impl<'a> Ours<'a> {
                 }
             }
         }
-        lines.push(format!("drawn {}", random.drawn));
-        lines.push(format!("next {}", random.number_range(0, 1023)));
-        self.random = random;
+        lines.push(format!("drawn {}", self.random.drawn));
+        lines.push(format!("next {}", self.random.number_range(0, 1023)));
         lines
     }
 }
@@ -331,6 +325,12 @@ impl Connections for Ours<'_> {
 
     fn log(&mut self, text: &[u8]) {
         self.inner.log(text);
+    }
+}
+
+impl Chances for Ours<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
     }
 }
 

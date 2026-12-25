@@ -10,6 +10,7 @@
 //! asks for that, and has all of [`Telling`].
 
 use crate::find::first_letters;
+use crate::random::Chances;
 use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
 use crate::world::flags::{ItemFlags, RoomFlags};
 use crate::world::live::{CharacterId, Entered, Faded, ItemId, Light, RoomId, World};
@@ -61,7 +62,7 @@ pub trait Pages: Connections {
 /// All of telling, and the world to change. What is done in the game asks for a trait that is one of
 /// these, with what it needs besides. Whoever only tells or shows something asks for
 /// [`Connections`], and changes nothing.
-pub trait Stage: Connections {
+pub trait Stage: Connections + Chances {
     fn world_mut(&mut self) -> &mut World;
 }
 

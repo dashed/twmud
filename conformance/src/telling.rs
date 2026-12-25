@@ -16,6 +16,7 @@ use game::hunt;
 use game::looking::{self, Eyes, Face, Form, Habits};
 use game::oneself;
 use game::random::generators::{Generators, Library};
+use game::random::{Chances, Random};
 use game::reading::{self, Help};
 use game::session::{Pager, Reader};
 use game::sight::{Rank, View};
@@ -572,15 +573,14 @@ impl<'a> Ours<'a> {
         let calendar = || calendar.expect("a clock");
         let writings = || writings.expect("the news and the help");
         let argument = does.argument.as_bytes();
-        let mut random = self.random.clone();
         match does.command.handler() {
             Handler::Action => {
                 socials::act_out(self, deeds(), who, does.command.number(), argument);
             }
-            Handler::Insult => socials::insult(self, &mut random, who, argument),
-            Handler::Pose => socials::pose(self, &mut random, deeds(), who),
-            Handler::Look => looking::look(self, &mut random, who, argument),
-            Handler::Examine => looking::examine(self, &mut random, who, argument),
+            Handler::Insult => socials::insult(self, who, argument),
+            Handler::Pose => socials::pose(self, deeds(), who),
+            Handler::Look => looking::look(self, who, argument),
+            Handler::Examine => looking::examine(self, who, argument),
             Handler::Exits => looking::exits(self, who),
             Handler::Inventory => looking::inventory(self, who),
             Handler::Equipment => looking::equipment(self, who),
@@ -633,7 +633,6 @@ impl<'a> Ours<'a> {
                 assert!(is_known, "nobody does {handler:?} here");
             }
         }
-        self.random = random;
     }
 
     /// Somebody comes into a room, and whom they ride after them if they walk. Whoever has got
@@ -798,6 +797,12 @@ impl View for Ours<'_> {
 
     fn night(&self, room: RoomId) -> bool {
         self.land.night(room)
+    }
+}
+
+impl Chances for Ours<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
     }
 }
 

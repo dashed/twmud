@@ -8,7 +8,7 @@ use game::calendar::UnixTime;
 use game::monsters::Procedure;
 use game::peace::Peace;
 use game::pulse::Tick;
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::sight::{Rank, View};
 use game::skills::Skill;
 use game::telling::{Attention, Connections, Noticed, Stage};
@@ -24,7 +24,6 @@ use crate::drive::Program;
 use crate::land;
 use crate::movement::flag::ACT_ISNPC;
 use crate::places::set_flags;
-use crate::random::Prepared;
 use crate::telling::{self, Event, Scene};
 
 /// Something that happens. Characters count from 0. Who is not there at the time, or there already
@@ -424,11 +423,7 @@ impl<'a> Ours<'a> {
                 // Whoever cannot follow is not charmed.
                 let _ = following::charm(self, who, leader, charm.expect("both are there"));
             }
-            Happens::Turns(pulse) => {
-                let mut random = std::mem::replace(&mut self.inner.random, telling::seeded(0));
-                monsters::turns(self, Tick(pulse.into()), &mut random);
-                self.inner.random = random;
-            }
+            Happens::Turns(pulse) => monsters::turns(self, Tick(pulse.into())),
         }
     }
 
@@ -600,6 +595,12 @@ impl Connections for Ours<'_> {
     }
 }
 
+impl Chances for Ours<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.inner.random
+    }
+}
+
 impl Stage for Ours<'_> {
     fn world_mut(&mut self) -> &mut World {
         &mut self.inner.land.world
@@ -639,8 +640,7 @@ impl movement::Scene for Ours<'_> {
     }
 
     fn look(&mut self, who: CharacterId) {
-        // Only somebody who searches for hidden doors as they look needs a number.
-        looking::look(&mut self.inner, &mut Prepared::new(&[]), who, b"");
+        looking::look(&mut self.inner, who, b"");
     }
 
     fn die(&mut self, who: CharacterId) {

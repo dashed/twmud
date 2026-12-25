@@ -1,7 +1,6 @@
 //! How a room is shown, and where one can go from it.
 
 use super::{Eyes, items, people};
-use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::telling::{Line, NORMAL, Telling};
 use crate::world::code::Sector;
@@ -32,13 +31,7 @@ fn sector_name(sector: Sector) -> &'static str {
 }
 
 /// The room around somebody, and who and what is in it. `asked` is for who typed `look room`.
-pub(super) fn show(
-    game: &mut impl Eyes,
-    random: &mut impl Random,
-    who: CharacterId,
-    room: RoomId,
-    asked: bool,
-) {
+pub(super) fn show(game: &mut impl Eyes, who: CharacterId, room: RoomId, asked: bool) {
     let Some(is) = game.world().room(room) else {
         return;
     };
@@ -72,7 +65,7 @@ pub(super) fn show(
         tell_in(game, who, color, text.as_bytes());
     }
     game.follow_trail(who);
-    items::list_on_the_floor(game, random, who, room);
+    items::list_on_the_floor(game, who, room);
     people::list(game, who, room);
 }
 

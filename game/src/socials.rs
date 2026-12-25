@@ -3,7 +3,7 @@
 
 use crate::commands::{CommandNumber, without_space};
 use crate::find::{self, People, Wanted};
-use crate::random::Random;
+use crate::random::{Chances, Random};
 use crate::telling::{Act, Telling, To};
 use crate::world::live::{CharacterId, Kind};
 use crate::world::template::{Deeds, Pose, Shown};
@@ -50,12 +50,7 @@ pub fn act_out(
 }
 
 /// `do_insult`
-pub fn insult(
-    game: &mut impl Telling,
-    random: &mut impl Random,
-    who: CharacterId,
-    argument: &[u8],
-) {
+pub fn insult(game: &mut (impl Telling + Chances), who: CharacterId, argument: &[u8]) {
     let name = without_space(argument);
     if name.is_empty() {
         return game.tell(who, "Sure you don't want to insult everybody.\n\r");
@@ -79,7 +74,7 @@ pub fn insult(
     let name = name.unwrap_or_default();
     let told = [b"You insult ", name.as_bytes(), b".\n\r"].concat();
     game.tell(who, &told);
-    let text = match (random.number(0, 2), man, to_a_man) {
+    let text = match (game.random().number(0, 2), man, to_a_man) {
         (0, true, true) => "$n accuses you of fighting like a woman!",
         (0, true, false) => "$n says that women can't fight.",
         (0, false, true) => "$n accuses you of having the smallest.... (brain?)",
@@ -94,7 +89,7 @@ pub fn insult(
 
 /// One of the poses for whom somebody has become. The server has some for each of four classes, and
 /// shows everybody those of the first: `do_pose`.
-pub fn pose(game: &mut impl Telling, random: &mut impl Random, deeds: &Deeds, who: CharacterId) {
+pub fn pose(game: &mut (impl Telling + Chances), deeds: &Deeds, who: CharacterId) {
     let Some(character) = game.world().character(who) else {
         return;
     };
@@ -109,7 +104,7 @@ pub fn pose(game: &mut impl Telling, random: &mut impl Random, deeds: &Deeds, wh
     let below = |pose: &&Pose| pose.level < level && pose.level > 0;
     // Somebody of the lowest level is below none, and has the first pose.
     let count = deeds.poses.iter().take_while(below).count();
-    let which = random.number(0, count as i32 - 1);
+    let which = game.random().number(0, count as i32 - 1);
     let Some(pose) = deeds.poses.get(which as usize) else {
         return;
     };

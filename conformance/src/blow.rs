@@ -16,7 +16,7 @@ use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::fight::{self, Besides, Blow, Fate, Means, Most, Strike};
 use game::monsters::prey::Prey;
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::sight::{Rank, View};
 use game::skills::Skill;
 use game::slot::Slot;
@@ -923,6 +923,12 @@ impl Connections for Ours<'_> {
     }
 }
 
+impl Chances for Ours<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
+    }
+}
+
 impl Stage for Ours<'_> {
     fn world_mut(&mut self) -> &mut World {
         &mut self.world
@@ -930,10 +936,6 @@ impl Stage for Ours<'_> {
 }
 
 impl fight::Scene for Ours<'_> {
-    fn random(&mut self) -> &mut impl Random {
-        &mut self.random
-    }
-
     fn texts(&self) -> &[template::Blow] {
         texts()
     }

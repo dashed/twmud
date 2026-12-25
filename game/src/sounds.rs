@@ -4,7 +4,7 @@
 //! makes a monster or an item asks for the first one; [`crate::newcomers`] does so.
 
 use crate::pulse::Heart;
-use crate::random::Random;
+use crate::random::{Chances, Random};
 use crate::sight::{View, is_immortal};
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, RoomFlags};
@@ -160,12 +160,12 @@ pub fn due<T: From<Sounding>>(
 
 /// A monster has a turn of its own, in which it may be heard as well: `mobile_sounds`. A player in the
 /// shape of one is not.
-pub fn by_itself(who: CharacterId, world: &World, random: &mut impl Random) -> Vec<Heard> {
+pub fn by_itself(who: CharacterId, game: &mut (impl View + Chances)) -> Vec<Heard> {
     let is_heard = |who: &Character| who.about().sounds.is_some() && !who.is_player();
-    if !world.character(who).is_some_and(is_heard) || random.number(0, 5) != 0 {
+    if !game.world().character(who).is_some_and(is_heard) || game.random().number(0, 5) != 0 {
         return Vec::new();
     }
-    heard(Source::Monster(who), world)
+    heard(Source::Monster(who), game.world())
 }
 
 /// Who hears it now, and as what.

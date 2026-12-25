@@ -8,7 +8,6 @@ use rules::position::Position;
 
 use crate::calendar::{Span, UnixTime};
 use crate::following;
-use crate::random::Random;
 use crate::sight::{self, View};
 use crate::skills::Skill;
 use crate::telling::{Stage, Telling};
@@ -32,15 +31,15 @@ pub trait Scene: Stage {
 }
 
 /// An hour has begun, and everybody recovers, the one who came last into the world first.
-pub fn hour(game: &mut impl Scene, random: &mut impl Random) {
+pub fn hour(game: &mut impl Scene) {
     let mut turn = game.world().characters().next().map(|(who, _)| who);
     while let Some(who) = turn {
-        one(game, who, random);
+        one(game, who);
         turn = game.world().character_before(who);
     }
 }
 
-fn one(game: &mut impl Scene, who: CharacterId, random: &mut impl Random) {
+fn one(game: &mut impl Scene, who: CharacterId) {
     let leader = game.world().leader(who);
     if leader.is_some_and(|leader| zone_of(game.world(), who) != zone_of(game.world(), leader)) {
         following::stop(game, who);
@@ -50,15 +49,15 @@ fn one(game: &mut impl Scene, who: CharacterId, random: &mut impl Random) {
     };
     // Whoever lies there worse than stunned does not recover by themselves.
     if body.position.number() >= Coded::from(Position::Stunned).number() {
-        let gain = body.hit_gain(random);
+        let gain = body.hit_gain(game.random());
         if gain.feels_at_home {
             game.tell(
                 who,
                 "Being in your natural environment causes you to feel stronger.\n\r",
             );
         }
-        let mana = body.mana_gain(random);
-        let movement = body.movement_gain(random);
+        let mana = body.mana_gain(game.random());
+        let movement = body.movement_gain(game.random());
         let world = game.world_mut();
         world.recover(who, gain.points, body.most_hit_points());
         world.mana_comes_back(who, mana, body.most_mana());

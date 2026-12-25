@@ -329,12 +329,7 @@ fn glow(flags: &Flags) -> Option<Phrase> {
 }
 
 /// `show_char_to_char` with mode 1.
-pub(super) fn closely(
-    game: &mut impl Eyes,
-    random: &mut impl Random,
-    who: CharacterId,
-    other: CharacterId,
-) {
+pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
     let world = game.world();
     let (Some(looker), Some(is)) = (world.character(who), world.character(other)) else {
         return;
@@ -389,7 +384,7 @@ pub(super) fn closely(
     let carried: Vec<_> = game.world().items_in(Place::Carried(other)).collect();
     for item in carried {
         let peeks = |random: &mut _| Random::number(random, 0, HIGHEST_LEVEL) < level;
-        if is_god || can_see_item(game, who, item) && peeks(random) {
+        if is_god || can_see_item(game, who, item) && peeks(game.random()) {
             items::show(game, who, item, items::Words::Name);
             found = true;
         }

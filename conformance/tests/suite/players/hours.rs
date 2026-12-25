@@ -6,6 +6,7 @@ use conformance::recovery::an_hour;
 use game::calendar::UnixTime;
 use game::decay::{self, Decaying, How};
 use game::pulse::Heart;
+use game::random::{Chances, Random};
 use game::recovery;
 use game::sight::{Rank, View};
 use game::telling::{Attention, Connections, Noticed, Stage};
@@ -23,6 +24,7 @@ const CONTAINER: u8 = 15;
 struct Street<'a> {
     world: &'a mut World,
     now: i64,
+    random: Lowest,
 }
 
 impl View for Street<'_> {
@@ -63,6 +65,12 @@ impl Connections for Street<'_> {
     fn noticed(&mut self, _: CharacterId, _: Noticed) {}
 
     fn log(&mut self, _: &[u8]) {}
+}
+
+impl Chances for Street<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
+    }
 }
 
 impl Stage for Street<'_> {
@@ -185,8 +193,9 @@ impl Both {
                 let mut game = Street {
                     world: &mut self.world,
                     now: at.into(),
+                    random: Lowest,
                 };
-                an_hour(&mut game, heart, &mut Lowest);
+                an_hour(&mut game, heart);
                 self.world.leave(who);
                 self.is_same(there, (who, room), &format!("day {day}, hour {hour}"));
             }

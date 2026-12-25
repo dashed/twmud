@@ -195,23 +195,18 @@ fn is_trap(world: &World, id: ItemId) -> bool {
 }
 
 /// What lies in a room: `list_obj_in_room`. A trap has to be found.
-pub(super) fn list_on_the_floor(
-    game: &mut impl Eyes,
-    random: &mut impl Random,
-    who: CharacterId,
-    room: RoomId,
-) {
+pub(super) fn list_on_the_floor(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
     let search = i32::from(game.world().skill_of(who, Skill::Search).unwrap_or(0));
-    let mut finds = || random.number(1, 100) < search / 10;
+    let finds = |number| number < search / 10;
     let kinds = Kinds::seen(game, who, Place::Room(room), Some(|item| &item.description));
     for id in kinds.beyond {
-        if !is_trap(game.world(), id) || finds() {
+        if !is_trap(game.world(), id) || finds(game.random().number(1, 100)) {
             show(game, who, id, Words::Lying);
         }
     }
     let mut numbered = 0;
     for (id, count) in kinds.counted {
-        if is_trap(game.world(), id) && !finds() {
+        if is_trap(game.world(), id) && !finds(game.random().number(1, 100)) {
             continue;
         }
         if count > 1 {

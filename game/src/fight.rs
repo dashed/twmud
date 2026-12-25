@@ -12,7 +12,6 @@
 //! TODO(#20): [`Scene`] sees to the dead.
 
 use crate::effects::cuts::Disguise;
-use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
@@ -70,7 +69,6 @@ pub struct Most {
 
 /// What a fight asks of the rest of the game. Each belongs to the part that is named.
 pub trait Scene: Stage {
-    fn random(&mut self) -> &mut impl Random;
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     fn most(&self, who: CharacterId) -> Most;

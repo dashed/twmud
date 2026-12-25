@@ -6,7 +6,7 @@
 
 use crate::commands::{first_that_counts, without_space};
 use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
-use crate::random::Random;
+use crate::random::Chances;
 use crate::sight::{can_see_item, is_immortal, trust};
 use crate::slot::Slot;
 use crate::telling::{Act, Attention, Line, Pages, Telling, To};
@@ -35,7 +35,7 @@ pub use whereabouts::whereabouts;
 const TRUST_LORD: i32 = 8;
 
 /// What looking needs to know, besides the world and who is connected.
-pub trait Eyes: Pages + Sweeps {
+pub trait Eyes: Pages + Sweeps + Chances {
     fn face(&self, who: CharacterId) -> Face;
     fn habits(&self, who: CharacterId) -> Habits;
     /// Whoever follows a trail reads where it leads from here, or that it ends: `track`.
@@ -79,7 +79,7 @@ pub struct Habits {
 }
 
 /// Somebody types `look` and this behind it: `do_look`.
-pub fn look(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, argument: &[u8]) {
+pub fn look(game: &mut impl Eyes, who: CharacterId, argument: &[u8]) {
     if game.attention(who) == Attention::Away {
         return;
     }
@@ -90,11 +90,11 @@ pub fn look(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, ar
         return;
     }
     match What::read(argument) {
-        What::Around => rooms::show(game, random, who, room, false),
-        What::Room => rooms::show(game, random, who, room, true),
-        What::Way(direction) => look_ahead(game, random, who, direction),
+        What::Around => rooms::show(game, who, room, false),
+        What::Room => rooms::show(game, who, room, true),
+        What::Way(direction) => look_ahead(game, who, direction),
         What::Inside(name) => look_inside(game, who, name),
-        What::At(name) => look_at(game, random, who, name),
+        What::At(name) => look_at(game, who, name),
     }
 }
 
@@ -176,12 +176,7 @@ impl What<'_> {
 
 // ---- To one side ---------------------------------------------------------------------------
 
-fn look_ahead(
-    game: &mut impl Eyes,
-    random: &mut impl Random,
-    who: CharacterId,
-    direction: Direction,
-) {
+fn look_ahead(game: &mut impl Eyes, who: CharacterId, direction: Direction) {
     let world = game.world();
     let (Some(is), Some(flags)) = (world.character(who), world.flags_of(who)) else {
         return;
@@ -217,13 +212,13 @@ fn look_ahead(
         game.tell(who, text.as_bytes());
         // An exit to room 0 leads nowhere.
         if let Some(exit) = exit.filter(|exit| exit.to != RoomNumber(0)) {
-            look_behind(game, random, who, exit.to);
+            look_behind(game, who, exit.to);
         }
     }
 }
 
 /// Whoever looks through a door sees no room that is only for higher gods.
-fn look_behind(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, to: RoomNumber) {
+fn look_behind(game: &mut impl Eyes, who: CharacterId, to: RoomNumber) {
     let world = game.world();
     let Some(is) = world.character(who) else {
         return;
@@ -244,7 +239,7 @@ fn look_behind(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId,
             b"$CRIf they wanted you nosing around it wouldn't be GOD_ROOM, now would it?\n\r";
         return game.tell(who, Line::Colored(text));
     }
-    look_from_afar(game, random, who, there);
+    look_from_afar(game, who, there);
 }
 
 // ---- Into something ------------------------------------------------------------------------
@@ -302,7 +297,7 @@ fn look_inside(game: &mut impl Eyes, who: CharacterId, name: &[u8]) {
 
 // ---- At somebody or something --------------------------------------------------------------
 
-fn look_at(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, name: &[u8]) {
+fn look_at(game: &mut impl Eyes, who: CharacterId, name: &[u8]) {
     if name.is_empty() {
         return game.tell(who, "Look at what?\n\r");
     }
@@ -313,7 +308,7 @@ fn look_at(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, nam
     };
     let item = match find::person_or_item(game, who, name, among) {
         Some(Found::Person(other)) => {
-            people::closely(game, random, who, other);
+            people::closely(game, who, other);
             if other != who {
                 let act = Act::new("$n looks at you.", who).towards(other);
                 game.act(&act.hidden(), To::Other);
@@ -370,8 +365,8 @@ fn described_on_an_item<'a>(
 }
 
 /// They look at something, and if it can hold something, into it: `do_examine`.
-pub fn examine(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId, argument: &[u8]) {
-    look(game, random, who, &[b"at ", argument].concat());
+pub fn examine(game: &mut impl Eyes, who: CharacterId, argument: &[u8]) {
+    look(game, who, &[b"at ", argument].concat());
     let (name, _) = first_that_counts(argument);
     let name = &name[..];
     if name.is_empty() {
@@ -388,7 +383,7 @@ pub fn examine(game: &mut impl Eyes, random: &mut impl Random, who: CharacterId,
     let kind = game.world().item(item).and_then(|item| item.kind.known());
     if let Some(ItemKind::DrinkContainer | ItemKind::Container) = kind {
         game.tell(who, "When you look inside, you see:\n\r");
-        look(game, random, who, &[b"in ", argument].concat());
+        look(game, who, &[b"in ", argument].concat());
     }
 }
 

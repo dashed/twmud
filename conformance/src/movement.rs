@@ -13,6 +13,7 @@ use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
 use game::map::{mazes, shown};
 use game::movement::{Scene, walk};
+use game::random::{Chances, Random};
 use game::sight::{Rank, View, can_see, can_see_item, can_see_room};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind};
@@ -31,6 +32,7 @@ use rules::position::Position;
 use serde_json::{Map, Value, json};
 
 use crate::places::{Lowest, bind, give};
+use crate::random::Prepared;
 use crate::session::login;
 use crate::shapes::a_warrior_in;
 use crate::world::{NOW, room_number, with_zones_asleep};
@@ -639,6 +641,8 @@ pub(crate) struct Ours<'a> {
     pub(crate) things: Vec<ItemId>,
     numbers: BTreeMap<CharacterId, usize>,
     zones: EmptyZones,
+    /// Nothing on a walk draws one.
+    random: Prepared,
     /// Otherwise a zone sleeps on, whoever comes: a fault that must be noticed.
     wakes: bool,
     log: Vec<String>,
@@ -872,6 +876,7 @@ impl<'a> Ours<'a> {
                 false => BTreeSet::new(),
             },
             zones: EmptyZones::new(&mut world),
+            random: Prepared::new(&[]),
             wakes: true,
             log: Vec::new(),
             world,
@@ -1002,6 +1007,12 @@ impl View for Ours<'_> {
     fn night(&self, room: RoomId) -> bool {
         let room = self.rooms.iter().position(|id| *id == room);
         room.is_some_and(|room| self.land.rooms[room].night)
+    }
+}
+
+impl Chances for Ours<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
     }
 }
 

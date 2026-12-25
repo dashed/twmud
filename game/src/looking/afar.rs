@@ -1,7 +1,7 @@
 //! A look into another room.
 
 use super::{Eyes, Face, Habits, rooms, sees_a_room};
-use crate::random::Random;
+use crate::random::{Chances, Random};
 use crate::sight::{Rank, View};
 use crate::telling::{Attention, Connections, Noticed, Pages};
 use crate::world::live::{CharacterId, Light, RoomId, World};
@@ -10,16 +10,11 @@ use crate::zones::{Sweeps, wake_for};
 
 /// Somebody looks around in another room as if they stood there: through a door, by scrying, or in a
 /// mirror. A light that they carry shows it. `look_from_afar` in `act.info.c`.
-pub fn look_from_afar(
-    game: &mut impl Eyes,
-    random: &mut impl Random,
-    who: CharacterId,
-    room: RoomId,
-) {
+pub fn look_from_afar(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
     wake_for(game, who, room);
     let mut afar = Afar { game, who, room };
     if sees_a_room(&mut afar, who, room) {
-        rooms::show(&mut afar, random, who, room, false);
+        rooms::show(&mut afar, who, room, false);
     }
 }
 
@@ -58,6 +53,12 @@ impl<G: Eyes> View for Afar<'_, G> {
             true => Some(self.room),
             false => self.game.stands(who),
         }
+    }
+}
+
+impl<G: Eyes> Chances for Afar<'_, G> {
+    fn random(&mut self) -> &mut impl Random {
+        self.game.random()
     }
 }
 

@@ -11,6 +11,12 @@
 
 pub mod generators;
 
+/// The game has one source of random numbers, which all draw from that do something in it. Whoever
+/// has the game has it too, so nobody draws from another.
+pub trait Chances {
+    fn random(&mut self) -> &mut impl Random;
+}
+
 /// A source of random numbers. Which draws are made, in what order and between which bounds is
 /// the game's to decide, and must be as in the C++ server: each draw moves its generator on, for
 /// everything that comes after.

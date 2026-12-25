@@ -50,7 +50,7 @@ use super::chance::Known;
 use super::table::{Skill, Targets, Terms};
 use crate::class::Classes;
 use crate::commands::{Call, first_that_counts};
-use crate::random::Random;
+use crate::random::{Chances, Random};
 use crate::spells::target::{self, Around, NoTarget, Target};
 use crate::telling::{Connections, Line, Telling};
 use crate::world::live::CharacterId;
@@ -79,10 +79,7 @@ pub struct User {
 }
 
 /// What the game around it does for whoever uses a skill or casts a spell.
-pub trait Scene: Connections + Around {
-    /// Where random numbers come from.
-    fn random(&mut self) -> &mut impl Random;
-
+pub trait Scene: Connections + Around + Chances {
     /// The one who uses it, as they are now.
     fn user(&self) -> User;
 

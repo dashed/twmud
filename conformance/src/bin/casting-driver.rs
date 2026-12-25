@@ -17,7 +17,7 @@ use conformance::drive::Program;
 use conformance::places::{Lowest, MONSTER, definitions};
 use conformance::world::NOW;
 use game::class::{Class, ClassSet, Classes};
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::sight::{Rank, View};
 use game::skills::{Known, Learner, Skill, User, UserScene};
 use game::spells::casting::{Art, Caster, Page, Scene, cast};
@@ -259,11 +259,13 @@ impl Connections for Room {
     }
 }
 
-impl UserScene for Room {
+impl Chances for Room {
     fn random(&mut self) -> &mut impl Random {
         self
     }
+}
 
+impl UserScene for Room {
     fn user(&self) -> User {
         unreachable!("no skill is used");
     }

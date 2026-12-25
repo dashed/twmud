@@ -16,7 +16,7 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
 use game::sight::{Rank, View};
 use game::skills::feats::use_skill;
@@ -1134,6 +1134,12 @@ impl Played for Ours<'_> {
     }
 }
 
+impl Chances for Ours<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
+    }
+}
+
 impl Stage for Ours<'_> {
     fn world_mut(&mut self) -> &mut World {
         &mut self.world
@@ -1141,10 +1147,6 @@ impl Stage for Ours<'_> {
 }
 
 impl Magic for Ours<'_> {
-    fn random(&mut self) -> &mut impl Random {
-        &mut self.random
-    }
-
     fn is_raining(&self) -> bool {
         self.scene.sky >= 2
     }

@@ -65,13 +65,13 @@ enum Turn {
 
 /// All monsters whose turn it is have one, whoever came last into the world first, and all others that
 /// hunt go on with that.
-pub fn turns(scene: &mut impl Scene, now: Tick, random: &mut impl Random) {
+pub fn turns(scene: &mut impl Scene, now: Tick) {
     let part = now.of_the_hour().number() / PULSES % PARTS;
     let mut next = scene.world().characters().next().map(|(who, _)| who);
     while let Some(who) = next {
         // Whoever is gone by it has had their turn, and the walk goes on without them.
         let _: Result<(), Gone> = match is_due(scene.world(), who, part) {
-            Some(true) => turn(scene, who, random),
+            Some(true) => turn(scene, who),
             Some(false) => hunt::turn(scene, who).map(|_| ()),
             None => Ok(()),
         };
@@ -86,7 +86,7 @@ fn is_due(world: &World, who: CharacterId, part: u16) -> Option<bool> {
 }
 
 /// `mobile_activity`
-fn turn(scene: &mut impl Scene, who: CharacterId, random: &mut impl Random) -> Result<(), Gone> {
+fn turn(scene: &mut impl Scene, who: CharacterId) -> Result<(), Gone> {
     // A player in the shape of a monster does what they want.
     if scene
         .world()
@@ -103,13 +103,10 @@ fn turn(scene: &mut impl Scene, who: CharacterId, random: &mut impl Random) -> R
         }
     }
     let world = scene.world();
-    if world.is_awake(who)
-        && world.opponent(who).is_none()
-        && acts(scene, who, random)? == Turn::Over
-    {
+    if world.is_awake(who) && world.opponent(who).is_none() && acts(scene, who)? == Turn::Over {
         return Ok(());
     }
-    for heard in sounds::by_itself(who, scene.world(), random) {
+    for heard in sounds::by_itself(who, scene) {
         scene.tell(heard.by, &heard.text);
     }
     Ok(())
@@ -136,7 +133,7 @@ fn has_no_procedure(scene: &mut impl Scene, who: CharacterId) {
 }
 
 /// It does the first of these that it can, and that is its turn.
-fn acts(scene: &mut impl Scene, who: CharacterId, random: &mut impl Random) -> Result<Turn, Gone> {
+fn acts(scene: &mut impl Scene, who: CharacterId) -> Result<Turn, Gone> {
     scene.runs_programs(who)?;
     if scene.world().room_of(who).is_none() {
         return Ok(Turn::Over);
@@ -146,10 +143,10 @@ fn acts(scene: &mut impl Scene, who: CharacterId, random: &mut impl Random) -> R
         return Ok(Turn::Over);
     }
     if is(scene, who, MonsterFlags::SCAVENGER) {
-        rummages(scene.world(), who, random);
+        rummages(scene, who);
     }
     hunt::turn(scene, who)?;
-    let is_over = !is(scene, who, MonsterFlags::SENTINEL) && wanders(scene, who, random)?
+    let is_over = !is(scene, who, MonsterFlags::SENTINEL) && wanders(scene, who)?
         || is_healthy(scene, who) && runs_away(scene, who)?
         || takes_revenge(scene, who)?
         || scene.world().opponent(who).is_none() && runs_away(scene, who)?
@@ -215,33 +212,29 @@ fn is_good(world: &World, who: CharacterId) -> bool {
 
 /// It looks at what lies there once in a while, and takes nothing of it, in the old game too: no item has
 /// a number that `MobScavenge` allows.
-fn rummages(world: &World, who: CharacterId, random: &mut impl Random) {
+fn rummages(scene: &mut impl Scene, who: CharacterId) {
+    let world = scene.world();
     let here = world.room_of(who).map(Place::Room);
     if here.is_some_and(|here| world.items_in(here).next().is_some()) {
-        random.number(0, 5);
+        scene.random().number(0, 5);
     }
 }
 
 /// It may go to a room next door, or open the door there: `mobile_wander`.
-fn wanders(
-    scene: &mut impl Scene,
-    who: CharacterId,
-    random: &mut impl Random,
-) -> Result<bool, Gone> {
-    let world = scene.world();
-    let Some(is) = world.character(who) else {
-        return Ok(false);
-    };
-    if is.life().position() != Position::Standing.into() {
+fn wanders(scene: &mut impl Scene, who: CharacterId) -> Result<bool, Gone> {
+    let is = scene.world().character(who);
+    if is.map(|is| is.life().position()) != Some(Position::Standing.into()) {
         return Ok(false);
     }
-    let Some(way) = Direction::from_number(random.number(0, 15).into()) else {
+    let Some(way) = Direction::from_number(scene.random().number(0, 15).into()) else {
         return Ok(false);
     };
+    let world = scene.world();
     let here = world.room_of(who).and_then(|room| world.room(room));
     let exit = here.and_then(|room| room.exits[way].as_ref());
     let there = exit.and_then(|exit| world.room(world.find_room(exit.to)?));
-    let (Some(here), Some(exit), Some(there)) = (here, exit, there) else {
+    let is = world.character(who);
+    let (Some(is), Some(here), Some(exit), Some(there)) = (is, here, exit, there) else {
         return Ok(false);
     };
     let stops = match is.is_humanoid() {

@@ -10,7 +10,7 @@ use std::fmt::Write;
 
 use game::class::{Class, ClassSet, Classes, Levels};
 use game::effects::numbers::{Numbers, Strength};
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::sight::{Rank, View};
 use game::skills::{Known, Learner, Learning, Skill, User, UserScene};
 use game::spells::casting::{Art, Caster, Page, Silence, cast};
@@ -601,12 +601,14 @@ impl Connections for Ours<'_> {
     }
 }
 
-/// `game` only decides. This does what it says, as the rest of the server would.
-impl UserScene for Ours<'_> {
+impl Chances for Ours<'_> {
     fn random(&mut self) -> &mut impl Random {
         &mut self.random
     }
+}
 
+/// `game` only decides. This does what it says, as the rest of the server would.
+impl UserScene for Ours<'_> {
     fn user(&self) -> User {
         let is = &self.scene.hero;
         User {

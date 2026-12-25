@@ -7,7 +7,6 @@ use super::using::{Scene, User};
 use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
 use crate::find::{People, Things, Wanted, item, person};
-use crate::random::Random;
 use crate::sight::{is_immortal, trust};
 use crate::spells::target::{Aim, Around, Target, Where};
 use crate::spells::working::Magic;
@@ -85,10 +84,6 @@ impl<S: Played> Around for S {
 }
 
 impl<S: Played> Scene for S {
-    fn random(&mut self) -> &mut impl Random {
-        Magic::random(self)
-    }
-
     fn user(&self) -> User {
         let me = self.player();
         let world = self.world();

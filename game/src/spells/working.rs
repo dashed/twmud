@@ -15,7 +15,6 @@ use super::makes::{self, Makes};
 use super::saving::{Saver, Saving};
 use super::things;
 use crate::class::Classes;
-use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
@@ -91,8 +90,6 @@ pub enum Fate {
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
 pub trait Magic: Stage {
-    fn random(&mut self) -> &mut impl Random;
-
     // The weather and the calendar.
 
     /// Rain, snow or worse.

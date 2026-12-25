@@ -33,17 +33,17 @@ pub struct Lightning {
 
 impl Lightning {
     /// It may strike now, if there is a thunderstorm.
-    pub fn may_strike(&mut self, sky: Sky, game: &mut impl Scene, random: &mut impl Random) {
-        if sky != Sky::Lightning || random.number(0, 1000) < 990 {
+    pub fn may_strike(&mut self, sky: Sky, game: &mut impl Scene) {
+        if sky != Sky::Lightning || game.random().number(0, 1000) < 990 {
             return;
         }
-        if random.number(0, 1000) < 990 {
+        if game.random().number(0, 1000) < 990 {
             let thunder = "You hear the clap of distant thunder.\n\r";
             game.tell_all(thunder, Audience::Outdoors);
             return;
         }
         for _ in 0..ROUNDS {
-            match self.round(game, random) {
+            match self.round(game) {
                 Round::Struck { who, by } => {
                     self.last = Some(who);
                     strike(game, who, by);
@@ -58,17 +58,19 @@ impl Lightning {
 
     /// Looks for somebody among all who are outdoors. Another round follows if there is anybody, and
     /// the last one of them was not picked.
-    fn round(&self, game: &impl Scene, random: &mut impl Random) -> Round {
+    fn round(&self, game: &mut impl Scene) -> Round {
         let most = 5 * game.playing().len() as i32;
         let mut round = Round::Over;
-        for (who, _) in game.world().characters() {
+        let mut next = game.world().characters().next().map(|(who, _)| who);
+        while let Some(who) = next {
+            next = game.world().character_before(who);
             if !self.reaches(game, who) {
                 continue;
             }
             round = Round::Again;
-            if random.number(0, most) == 0 {
+            if game.random().number(0, most) == 0 {
                 round = Round::Over;
-                let by = harm(game, who, random);
+                let by = harm(game, who);
                 if !is_spared(game, who) {
                     return Round::Struck { who, by };
                 }
@@ -105,10 +107,10 @@ enum Round {
 }
 
 /// It is drawn for whoever is picked, also if they are spared.
-fn harm(game: &impl Scene, who: CharacterId, random: &mut impl Random) -> i32 {
+fn harm(game: &mut impl Scene, who: CharacterId) -> i32 {
     let most = recovery::most_hit_points(game, who);
     let flags = game.world().flags_of(who).unwrap_or_default();
-    let mut by = random.number(1, most) / 2;
+    let mut by = game.random().number(1, most) / 2;
     if flags.affected.has(AffectFlags::SANCTUARY) {
         by /= 2;
     }
