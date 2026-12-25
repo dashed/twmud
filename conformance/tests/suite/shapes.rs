@@ -398,6 +398,68 @@ fn what_one_holds_is_not_learned() {
     play.end();
 }
 
+/// The special procedures of some monsters give them skills, and none of it is for a player in such a
+/// shape. They do there what they have learned themselves, as well as they have learned it, and read
+/// nothing of what they lack. Without patch 0283 it is theirs for good: the shape of a jabberwocky
+/// teaches four skills, and whoever knows the blast of the mind and is no psionicist loses it to the
+/// shape of a mind flayer. None of the shapes that players can take today has a procedure like these:
+/// this is for one that is added.
+///
+/// Whoever is to bash in such a fight trips instead, as the server has always had it. So these players
+/// have learned that, too.
+#[test]
+fn no_shape_gives_what_was_not_learned() {
+    const SKILLS: [Skill; 6] = [
+        Skill::Bash,
+        Skill::Disarm,
+        Skill::Berserk,
+        Skill::Kick,
+        Skill::Trip,
+        Skill::Blast,
+    ];
+    /// One of each procedure that gives skills in a fight, what one of that kind knows after some
+    /// rounds, and what a player reads who can do it.
+    const KINDS: [(u32, &[Skill], &str); 3] = [
+        // The jabberwocky, a hill giant and an eye tyrant, which knows its blast for one moment.
+        (1470, SKILLS.split_at(4).0, "You kick"),
+        (261, &[Skill::Disarm], ""),
+        (32226, &[], "You stare at"),
+    ];
+    let mut play = Play::new(0);
+    play.see(&format!("comes foe {ORC} {ROOM}"));
+    let learned = |play: &mut Play, who: &str| {
+        SKILLS.map(|which| {
+            let answer = play.0.ask(&format!("learned {who} {}", which.number()));
+            answer[0].parse::<i32>().unwrap()
+        })
+    };
+    for (nth, (kind, gives, reads)) in KINDS.into_iter().enumerate() {
+        let monster = format!("beast{nth}");
+        play.see(&format!("comes {monster} {kind} {ROOM}"));
+        play.see(&format!("rounds {monster} foe 100"));
+        let knows = learned(&mut play, &monster);
+        for given in gives {
+            let place = SKILLS.iter().position(|which| which == given).unwrap();
+            assert!(knows[place] > 0, "{kind}: {given:?}");
+        }
+        for known in [0, 30] {
+            for which in SKILLS {
+                play.see(&format!("learns {OTHER} {} {known}", which.number()));
+            }
+            play.see(&format!("shape {OTHER} {kind}"));
+            let read = play.see(&format!("rounds {OTHER} foe 100")) + &play.see("pulse");
+            assert_eq!(learned(&mut play, OTHER), [known; SKILLS.len()], "{kind}");
+            assert!(!read.contains("lack the training"), "{kind}: {read}");
+            if !reads.is_empty() {
+                assert_eq!(read.contains(reads), known > 0, "{kind}: {read}");
+            }
+            play.does(OTHER, "return");
+            assert_eq!(learned(&mut play, OTHER), [known; SKILLS.len()], "{kind}");
+        }
+    }
+    play.end();
+}
+
 /// Whoever has never learned to hide does not know it in a splintmail that hinders whoever hides. It
 /// made them know it to 246 percent before patch 0251.
 #[test]

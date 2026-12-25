@@ -152,12 +152,12 @@ fn of_use(
 }
 
 /// A monster that sees a weapon in the hand of its enemy knows from then on how to strike it away,
-/// whatever its level is, and no better than this: `logic_disarm`. So does a player in its shape.
+/// whatever its level is, and no better than this: `logic_disarm`.
 fn begins_to_disarm(scene: &mut impl Scene, who: CharacterId, enemy: Option<CharacterId>) {
     let could = is_able(scene, who, Skill::Disarm)
         && enemy.is_some_and(|enemy| judging::could_disarm(scene.world(), who, enemy));
     if could {
-        scene.world_mut().teach(who, Skill::Disarm, Known(90));
+        scene.world_mut().is_given(who, Skill::Disarm, Known(90));
     }
 }
 
