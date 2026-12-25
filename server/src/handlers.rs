@@ -352,6 +352,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::zones(play, given.who, given.argument, &texts.writings.guides);
         },
+        // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
+        // from this whole `match`.
+        // TODO(#20), with `Handler::Berserk`: whoever is berserk by the skill, sits in a fight and quits reads
+        // that they come to their senses. `Leaver::steps` in `game::leaving` has to say so then, and a story
+        // has to show it.
         Handler::Absolve
         | Handler::Advance
         | Handler::AnimalFriendship

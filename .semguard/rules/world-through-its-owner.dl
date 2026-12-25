@@ -29,6 +29,10 @@ owner("add_item", "game::fight::pieces::tear_off"). owner("add_item", "game::scr
 owner("perishes_in", "game::decay"). owner("lets_perish", "game::decay").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
+% The way out of the world (B11, B12, B15): whom they followed, who followed, listened to and fought them read
+% of it and stop, each in its order.
+owner("extract_character", "game::leaving"). owner("vanish", "game::leaving").
+owner("extract_saved", "game::leaving"). owner("let_go", "game::leaving").
 % A player without a save (A2): no part may do that. Whoever has to, as somebody who deletes whoever plays, gets
 % a line here that says why their save does not count.
 owned("extract_unsaved"). owned("bury").

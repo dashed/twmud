@@ -21,10 +21,10 @@ const ARMOR: u8 = 9;
 const CONTAINER: u8 = 15;
 
 /// A player for themselves in a street, and nobody reads what happens there.
-struct Street<'a> {
-    world: &'a mut World,
-    now: i64,
-    random: Lowest,
+pub(super) struct Street<'a> {
+    pub world: &'a mut World,
+    pub now: i64,
+    pub random: Lowest,
 }
 
 impl View for Street<'_> {

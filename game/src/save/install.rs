@@ -40,7 +40,7 @@ impl fmt::Debug for FileName {
 
 /// This player's save is the [`ToWrite`](crate::player::ToWrite) that was installed, and stays so when
 /// the server is killed or the machine loses power. Nobody takes a player out of the world without one,
-/// since the save is all that is left of them then: see [`player::leave`](crate::player::leave). Nobody
+/// since the save is all that is left of them then: see [`extract_saved`](crate::world::live::World::extract_saved). Nobody
 /// else can make one:
 ///
 /// ```compile_fail,E0451

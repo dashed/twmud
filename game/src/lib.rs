@@ -33,6 +33,7 @@ pub mod guilds;
 pub mod hunt;
 pub mod idle;
 pub mod learning;
+pub mod leaving;
 pub mod lightning;
 pub mod looking;
 pub mod mail;

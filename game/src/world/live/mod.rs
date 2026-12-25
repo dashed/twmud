@@ -384,22 +384,42 @@ impl World {
     /// are back in their own body. The dead leave with [`World::let_go`], once, whoever else wants
     /// them away, or they [`vanish`](World::vanish).
     ///
-    /// A player stays, in a shape too: see [`player::leave`](crate::player::leave).
+    /// A player stays, in a shape too: see [`World::extract_saved`].
     pub fn extract_character(
         &mut self,
         id: CharacterId,
         things: Things,
     ) -> Result<(Character, Left), CannotLeave> {
+        self.may_be_taken(id)?;
+        self.extract_unsaved(id, things)
+    }
+
+    /// Whether [`extract_character`](World::extract_character) takes them, for whoever has to do something
+    /// before that cannot be undone.
+    pub fn may_be_taken(&self, id: CharacterId) -> Result<(), CannotLeave> {
         let own = self.character(self.whose(id)).ok_or(CannotLeave::Gone)?;
         if own.is_player() {
             return Err(CannotLeave::Unsaved);
         }
-        self.extract_unsaved(id, things)
+        self.living_bodies(id).map(drop)
     }
 
-    /// A player leaves with all that they have, as it is in this save. They stay if it is that of
-    /// somebody else.
-    pub(crate) fn extract_saved(
+    /// A player leaves with all that they have, which is in their file for certain. That one says so,
+    /// and nobody leaves without one:
+    ///
+    /// ```compile_fail,E0061
+    /// use game::world::live::{CharacterId, World};
+    /// fn leaves(world: &mut World, who: CharacterId) {
+    ///     let _ = world.extract_saved(who);
+    /// }
+    /// ```
+    ///
+    /// They stay if it is that of somebody else. It has to be the last thing that is done with them:
+    /// what they get between their save and this is in no file.
+    ///
+    /// What they own ends here, and what their file has counts from now on for the zones that make more
+    /// of it. What a save does not keep is gone, and a zone can make it again.
+    pub fn extract_saved(
         &mut self,
         id: CharacterId,
         saved: Installed,
@@ -423,6 +443,12 @@ impl World {
         id: CharacterId,
         things: Things,
     ) -> Result<(Character, Left), CannotLeave> {
+        let bodies = self.living_bodies(id)?;
+        self.goes_out(bodies, things)
+    }
+
+    /// Both bodies of somebody, or the one that they have. The last is their own.
+    fn living_bodies(&self, id: CharacterId) -> Result<Vec<CharacterId>, CannotLeave> {
         self.character(id).ok_or(CannotLeave::Gone)?;
         let own = self.whose(id);
         let mut bodies = vec![self.has_theirs(own), own];
@@ -431,7 +457,7 @@ impl World {
         if bodies.iter().any(is_dead) {
             return Err(CannotLeave::Dead);
         }
-        self.goes_out(bodies, things)
+        Ok(bodies)
     }
 
     /// A monster takes itself out of the game while it dies, as a program for its death can. Nobody else

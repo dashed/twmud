@@ -8,6 +8,7 @@ use crate::commands::first_that_counts;
 use crate::effects::worn::{better_armor, built_in};
 use crate::find::is_named;
 use crate::following::{by_magic, charm, has_place};
+use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
 use crate::random::Random;
 use crate::skills::Skill;
@@ -16,8 +17,7 @@ use crate::telling::{Act, Telling, To};
 use crate::world::code::{ItemKind, Sector};
 use crate::world::flags::{MonsterFlags, RoomFlags, WearFlags};
 use crate::world::live::{
-    Build, CannotFollow, CannotMount, CharacterId, Charm, Item, ItemId, Place, Strikes, Things,
-    World,
+    Build, CannotFollow, CannotMount, CharacterId, Charm, Item, ItemId, Place, Strikes, World,
 };
 use crate::world::number::{ItemNumber, MonsterNumber};
 use rules::position::Position;
@@ -277,8 +277,7 @@ pub(super) fn summon(stage: &mut impl Magic, working: &Working, summons: &Summon
     if is_huge && flags.has(RoomFlags::INDOORS) {
         let text = "You attempt to summon a creature but this area is too small for it to fit!\n\r";
         reads(stage, caster, text);
-        // semguard: -what-goes-together -- it was made just now: nobody follows or fights it
-        let gone = stage.world_mut().extract_character(who, Things::Go);
+        let gone = leaving::leaves(stage, Leaver::Monster(who));
         debug_assert!(gone.is_ok(), "nobody has seen it, and it has nothing");
         return;
     }

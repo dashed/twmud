@@ -125,7 +125,8 @@ impl Company {
         }
     }
 
-    // extract_char: they part from whom they were with, and all who were with them part from them.
+    // extract_char, and game::leaving::leaves: they part from whom they were with, and all who were with
+    // them part from them.
     action go(self, b: Body) -> Company {
         require b in self.there;
         Company {

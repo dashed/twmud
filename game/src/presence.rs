@@ -11,13 +11,13 @@
 use rules::position::Position;
 
 use crate::calendar::UnixTime;
-use crate::fight;
 use crate::following;
 use crate::gods::snoop;
+use crate::leaving::{self, Leaver};
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
 use crate::player::saving::{IN_THE_GAME, Kept, Saving, keep, save};
-use crate::player::{self, Adjustment, Departed};
+use crate::player::{self, Adjustment};
 use crate::recovery;
 use crate::save::{InFile, Writable};
 use crate::session::{self, Account, Arrival, Name, Standing};
@@ -37,7 +37,7 @@ pub mod temple;
 pub trait Scene: movement::Scene + Eyes + Making + Saving {
     /// Somebody comes in whom no connection controls yet. They read from now on.
     fn begins_to_read(&mut self, who: CharacterId);
-    /// They have left the world, and whoever controls them is at the menu.
+    /// They have left the world, and whoever controls them is at the menu, and writes no more.
     fn has_left(&mut self, account: Account);
     /// What `find` says of them from now on.
     fn is_now(&mut self, player: &Name, standing: Standing);
@@ -207,12 +207,7 @@ fn leaves(game: &mut impl Scene, who: CharacterId, kept: Kept) {
         account,
         standing,
     } = kept;
-    following::part(game, who);
-    game.stops_writing(who);
-    snoop::is_gone(game, who);
-    if let Ok(Departed { attackers, .. }) = player::leave(game.world_mut(), who, file) {
-        // Who followed or rode them has read so already.
-        fight::stop_all(game, attackers);
+    if leaving::leaves(game, Leaver::Player(who, file)).is_ok() {
         game.is_now(&account.name, standing);
         game.has_left(account);
     }

@@ -16,17 +16,19 @@ use conformance::session::{alone, arrival};
 use conformance::spock::{agrees, differs};
 use conformance::world::{shipped, shipped_items};
 use ephyra::Source;
+use game::calendar::UnixTime;
 use game::effects::change::Flags;
 use game::effects::saved::Lost;
 use game::gods::Field;
-use game::player::{self, Adjustment, Departed, Entered, ToWrite, away, enter, save};
+use game::leaving::{self, Leaver};
+use game::player::{self, Adjustment, Entered, ToWrite, away, enter, save};
 use game::save::FileName;
 use game::session::{Name, NotRenamed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
 use game::world::live::{CannotLeave, CharacterId, Guild, Things, World};
-use game::world::number::{ItemNumber, RoomNumber};
+use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::text::Text;
 
 use crate::saved::{LEFT, NAME, damage, damaged};
@@ -37,6 +39,9 @@ mod bodies;
 mod hours;
 mod levels;
 mod rent;
+
+use hours::Street;
+
 /// A pile of coins: `ITEM_MONEY` in structs.h.
 const MONEY: u8 = 20;
 
@@ -106,13 +111,9 @@ impl Both {
             self.is_written(&saved.save, &format!("save {cycle}"));
 
             assert_eq!(self.server.leave(LEFT.0, time).unwrap(), ["left"]);
-            let Gone { saved, departed } = leaves(&mut self.world, who, LEFT.0, time.into());
-            let Departed {
-                followers,
-                rider,
-                attackers,
-            } = departed;
-            assert_eq!((followers, attackers.who(), rider), (vec![], &[][..], None));
+            let Gone { saved, left } = leaves(&mut self.world, who, LEFT.0, time.into());
+            assert_eq!((left.followers, left.rider), (vec![], None));
+            assert_eq!(left.attackers.who(), []);
             self.is_written(&saved.save, &format!("leaving {cycle}"));
             assert_eq!(
                 self.world.characters().count() + self.world.items().count(),
@@ -895,11 +896,38 @@ fn nobody_leaves_with_the_save_of_another() {
     });
     let gone = world.extract_character(who, Things::Go);
     assert_eq!(gone.map(drop), Err(CannotLeave::Unsaved));
-    let left = player::leave(&mut world, who, others);
-    assert_eq!(left, Err(CannotLeave::Unsaved));
+    let left = world.extract_saved(who, others);
+    assert_eq!(left.map(drop), Err(CannotLeave::Unsaved));
     assert!(world.character(who).is_some());
-    assert!(player::leave(&mut world, who, theirs).is_ok());
+    assert!(world.extract_saved(who, theirs).is_ok());
     assert!(world.character(who).is_none());
+}
+
+/// A sweep can come upon a monster that is dead and not buried yet. That one stays for its death, and
+/// whoever follows it does so until then.
+#[test]
+fn whoever_may_not_go_keeps_their_company() {
+    const GUARD: MonsterNumber = MonsterNumber(3060);
+    let mut world = World::new(shipped().clone());
+    let now = i64::from(LEFT.1);
+    let [dead, living, follower] =
+        [GUARD; 3].map(|kind| world.new_monster(kind, UnixTime(now), &mut Lowest).unwrap());
+    world.follow(living, dead).unwrap();
+    world.follow(follower, living).unwrap();
+    let _death = world.kill(dead).expect("it lives");
+    let mut game = Street {
+        world: &mut world,
+        now,
+        random: Lowest,
+    };
+    let gone = leaving::leaves(&mut game, Leaver::Monster(dead));
+    assert_eq!(gone, Err(CannotLeave::Dead));
+    assert_eq!(game.world.leader(living), Some(dead));
+
+    let gone = leaving::leaves(&mut game, Leaver::Monster(living));
+    assert_eq!(gone, Ok(()));
+    assert!(world.character(living).is_none());
+    assert_eq!(world.leader(follower), None);
 }
 
 /// What the comparison above must notice, also when two logins hide it: something that is lost from

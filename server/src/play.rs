@@ -16,6 +16,7 @@ use game::effects::texts;
 use game::fight::{self, Fate, Means};
 use game::gods::admission::Doorkeeping;
 use game::idle::{self, Absent};
+use game::leaving::Leaver;
 use game::looking::{self, Eyes};
 use game::mail::{self, Letters, Mailing};
 use game::moment::Moment;
@@ -45,14 +46,14 @@ use game::world::flags::MonsterFlags;
 use game::world::live;
 use game::world::live::{
     CannotPut, CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Lasting, Place, RoomId,
-    Settled, Things, Timer, World,
+    Settled, Timer, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, drinking, feelings, following, hunt, lightning, monsters, movement, newcomers,
-    presence, recovery, sounds, speech,
+    carrying, drinking, feelings, following, hunt, leaving, lightning, monsters, movement,
+    newcomers, presence, recovery, sounds, speech,
 };
 use rules::install::Disk;
 
@@ -164,11 +165,8 @@ impl<P> Play<'_, P> {
         match event {
             sweep::Event::Cleans(room) => self.tell_room(room, "The world is cleaner.\n\r", &[]),
             sweep::Event::Ends(who) => {
-                following::part(self, who);
                 // Whoever is dead already leaves with their death.
-                if let Ok((_, left)) = self.game.world.extract_character(who, Things::Go) {
-                    fight::stop_all(self, left.attackers);
-                }
+                let _ = leaving::leaves(self, Leaver::Monster(who));
             }
             sweep::Event::Removes(item) => {
                 self.game.world.remove_item(item);

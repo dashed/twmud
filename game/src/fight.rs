@@ -161,8 +161,7 @@ pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
 /// Somebody stops fighting: `stop_fighting`. Whoever is berserk comes to their senses, and whoever
 /// sits or sleeps gets up, also when they fight nobody.
 pub fn stop(scene: &mut impl Stage, who: CharacterId) {
-    if calms_down(scene, who) {
-        scene.tell(who, SENSES);
+    if comes_to_their_senses(scene, who) {
         scene.act(&Act::new("$n comes to $s senses.\n\r", who), To::Room);
     }
     let world = scene.world_mut();
@@ -192,16 +191,18 @@ pub fn leave(scene: &mut impl Stage, who: CharacterId, room: RoomId) {
     stop(scene, who);
 }
 
-const SENSES: &str = "You come to your senses.\n\r";
-
-/// Whether somebody was berserk, and is told that they are no longer.
-fn calms_down(scene: &mut impl Stage, who: CharacterId) -> bool {
+/// Whoever was berserk is so no longer, and reads it unless they lie there. Whether they did.
+pub(crate) fn comes_to_their_senses(scene: &mut impl Stage, who: CharacterId) -> bool {
     let world = scene.world_mut();
     let calms = world.effects_mut(who);
     let was_berserk = calms.is_some_and(|mut effects| effects.calm_down());
     let position = world.character(who).map(|is| is.life().position());
     let is_up = position.is_some_and(|now| now.is_above(Position::Incapacitated));
-    was_berserk && is_up
+    let reads = was_berserk && is_up;
+    if reads {
+        scene.tell(who, "You come to your senses.\n\r");
+    }
+    reads
 }
 
 /// Whoever sits or rests gets up, the slower the weaker they are: `StandUp` in utility.c. A fight goes

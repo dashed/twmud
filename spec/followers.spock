@@ -168,7 +168,7 @@ impl Followers {
         }
     }
 
-    // extract_char. All who followed them are free.
+    // extract_char, and game::leaving::leaves. All who followed them are free.
     action go(self, b: Body) -> Followers {
         require b in self.there;
         let was = self;

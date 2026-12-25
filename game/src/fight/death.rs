@@ -8,12 +8,12 @@ use rules::life::Living;
 use rules::position::Position;
 
 use super::damage::name_of;
-use super::{Most, SENSES, begin, calms_down, stop, stop_all};
+use super::{Most, begin, stop, stop_all};
 use crate::calendar::UnixTime;
 use crate::decay::How;
 use crate::effects::race;
 use crate::following;
-use crate::gods::snoop;
+use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::random::Random;
@@ -330,14 +330,7 @@ fn leaves(scene: &mut impl Dying, laid: LaidOut) {
             Err(InFile::Last | InFile::This | InFile::Unknown) => return stays(scene, laid),
         }
     }
-    following::part(scene, who);
-    snoop::is_gone(scene, who);
-    if calms_down(scene, who) {
-        // They are out of the room by now.
-        scene.tell(who, SENSES);
-    }
-    if let Ok((_, left)) = scene.world_mut().let_go(laid, saved) {
-        stop_all(scene, left.attackers);
+    if leaving::leaves(scene, Leaver::Dead(laid, saved)).is_ok() {
         scene.has_left(who, account);
     }
 }

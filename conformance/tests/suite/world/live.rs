@@ -286,8 +286,10 @@ fn whoever_dies_in_no_room_leaves_no_corpse() {
         let found = Purse::Outside(Outside::New);
         world.pay(found, Purse::Hand(wolf), 7).unwrap();
         let gold = world.money(wolf).unwrap();
+        assert_eq!(world.may_be_taken(wolf), Ok(()));
         let death = world.kill(wolf).expect("they live");
         // Nobody else takes them away in the meantime, nor what they have.
+        assert_eq!(world.may_be_taken(wolf), Err(CannotLeave::Dead));
         let gone = world.extract_character(wolf, Things::To(Place::Room(town)));
         assert_eq!(gone.err(), Some(CannotLeave::Dead));
         assert_eq!(world.belongings(wolf), [bag]);

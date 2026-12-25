@@ -755,8 +755,12 @@ fn empty_world(label: &str) -> World {
 /// temple where they are.
 fn comings_and_goings(seed: u64) -> History {
     const TEMPLE: i32 = 3001;
+    const APPLY_SPELL: i16 = 29;
+    let mut charm = item(1, HELD);
+    charm.affects[0] = (APPLY_SPELL, AffectFlags::BERSERK.0 as i32);
     let cid = Save {
         home: GUARDS,
+        objects: vec![charm],
         ..in_room(TEMPLE, CID)
     };
     History::new("comings", seed, empty_world)
@@ -791,6 +795,7 @@ fn comings_and_goings(seed: u64) -> History {
         .log_in(CID)
         .step("cid has another home", &[(CID, "temple")], 3)
         .step("time passes", &[], 320)
+        .step("cid goes", &[(CID, "quit")], 3)
         .stop()
 }
 
@@ -2684,7 +2689,13 @@ fn in_room(room: i32, name: &str) -> Save {
 #[test]
 fn comings_and_goings_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
-    tell_all(comings_and_goings, &not_yet);
+    let told = tell_all(comings_and_goings, &not_yet);
+    // Whoever is berserk by what they wear, and in no fight, leaves so, and reads nothing of it.
+    for one in &told.tellings {
+        let read = &one.read[&("cid goes".to_owned(), CID.to_owned())];
+        assert!(read.contains("Goodbye, friend.."), "{read}");
+        assert!(!read.contains("senses"), "{read}");
+    }
 }
 
 #[test]

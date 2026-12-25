@@ -64,9 +64,6 @@ impl<P> Dying for Play<'_, P> {
 
     fn has_left(&mut self, _: CharacterId, account: Option<Account>) {
         let Some(account) = account else { return };
-        if let Some(sent) = self.sessions.stop_writing(&account.name) {
-            self.game.sends(sent);
-        }
         presence::Scene::has_left(self, account);
     }
 

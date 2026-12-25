@@ -545,7 +545,7 @@ impl Logins {
         let who = self.ours.who();
         let saved = player::save(&mut self.ours.world, who, ROOM, NOW.into()).unwrap();
         let installed = self.writes(saved.save);
-        player::leave(&mut self.ours.world, who, installed).unwrap();
+        let _ = self.ours.world.extract_saved(who, installed).unwrap();
         self.ours.came = None;
         assert_eq!(self.ours.world.items().count(), 0);
     }

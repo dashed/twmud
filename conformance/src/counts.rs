@@ -292,7 +292,7 @@ impl Side for Rust {
         let who = self.who.take().unwrap();
         let saved = player::save(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
         let installed = self.installs(saved.save);
-        player::leave(&mut self.world, who, installed).unwrap();
+        let _ = self.world.extract_saved(who, installed).unwrap();
     }
 
     fn quit_unsaved(&mut self) {

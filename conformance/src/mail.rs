@@ -7,10 +7,10 @@ use std::path::Path;
 use game::mail::{self, Done, Letters, Mailing};
 use game::player::away::{Saves, ToDelete};
 use game::player::saving::{IN_THE_GAME, Saving};
-use game::player::{self, Departed, Saved, ToWrite};
+use game::player::{self, Saved, ToWrite};
 use game::save::{FileName, InFile, Installed};
 use game::session::Name;
-use game::world::live::{CannotPut, CharacterId, Item, ItemId, Place, World};
+use game::world::live::{CannotPut, CharacterId, Item, ItemId, Left, Place, World};
 
 use crate::commands::hex;
 use crate::disk::{Fault, Files, New};
@@ -41,7 +41,7 @@ impl Files {
 /// Somebody has been saved, and has left.
 pub struct Gone {
     pub saved: Saved,
-    pub departed: Departed,
+    pub left: Left,
 }
 
 /// They are saved, to be found in this room, and leave, with a disk on which there is always room.
@@ -50,8 +50,8 @@ pub fn leaves(world: &mut World, who: CharacterId, room: i32, now: i64) -> Gone 
     let again = player::save(world, who, room, now).expect("they have a save");
     assert_eq!(again, saved, "nothing changes when somebody is saved");
     let installed = Files::default().save(world, again.save).unwrap();
-    let departed = player::leave(world, who, installed).expect("they are saved");
-    Gone { saved, departed }
+    let (_, left) = world.extract_saved(who, installed).expect("they are saved");
+    Gone { saved, left }
 }
 
 impl Saves for Files {

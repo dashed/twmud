@@ -184,7 +184,7 @@ impl Fights {
         }
     }
 
-    // extract_char: also for the dead, whose corpse is there now.
+    // extract_char, and game::leaving::leaves: also for the dead, whose corpse is there now.
     action go(self, b: Body) -> Fights {
         require !BUSY || self.going;
         require self.is_between_turns();

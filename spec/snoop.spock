@@ -174,7 +174,8 @@ impl Snoop {
         }
     }
 
-    // close_socket and extract_char: the link is lost, or they are at the menu.
+    // close_socket and extract_char, in Rust presence::loses_the_link and leaving::leaves: the link is
+    // lost, or they are at the menu.
     action goes(self, c: Conn) -> Snoop {
         require c in self.open;
         let shut = Self {

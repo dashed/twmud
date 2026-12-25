@@ -86,8 +86,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-way-for-lines` | Only `server::acting` carries out a line, of a player or of a program. There commands are counted, so a program that starts itself ends |
 | `proved-is-used` | What ships calls each public function of `rules`: what is proved is what runs, and no comparison is about something that the game does not do |
 | `proof-reaches-its-cases` | Each proof with Kani has a `kani::cover!`, itself or in what it calls. `conformance/prove.sh` then makes sure that each case was reached, so that no proof is about nothing |
-| `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15) |
-| `what-goes-together` | Who takes a body out of the world parts it from those who follow it and stops those who fight it (B11) |
+| `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody, or to take them out of the world, which only `game::leaving` does: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15) |
 | `written-once` | No function and no constant of the server is there twice, and none does by hand what `rules` does. What is mended or proved in one place holds everywhere. 24 constants of 2026-12-25 are still in `.semguard/baseline.json` |
 | `world-below-its-parts` | What `World` is made of, and what only looks at it (`sight`, `find`, `telling`), names no part of the game above it. So a part can be replaced or taken out, and what is shown of the state holds whichever parts there are |
 | `same-every-time` | Chance has one stream, which the start of the server makes (B5); no order comes from a `HashMap` or `HashSet`; `game`, `rules` and `savefile` keep nothing beside the `World`. Without this no story could be played twice, or by both servers |
@@ -301,7 +300,7 @@ player who goes on changing, and may promise this and no more:
 - **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust, whoever writes there without
   `rules::install`: no type stops that, only the rule `files-in-one-place`. `Installed` is made there
   alone, so nobody can say that a save is in place who has not put it there. Nobody leaves the game
-  without theirs: `player::leave`, and `World::let_go` for the dead, take it, and refuse that of another
+  without theirs: `World::extract_saved`, and `World::let_go` for the dead, take it, and refuse that of another
   player. `World::extract_unsaved` and `World::bury` are the ways without one, and the rule
   `world-through-its-owner` refuses whoever calls them in what serves. What no type refuses is an
   `Installed` that somebody kept while the player played on.
@@ -685,6 +684,8 @@ player who goes on changing, and may promise this and no more:
   Ways around it: an effect that charms or puts somebody into a group can still be begun with
   `EffectsMut::begin`, or come with a save. `World::follow` tells nobody that their group has ended, which
   `following::begin` does: that only `game::following` asks the first, the rule `world-through-its-owner` says.
+  It says the same of whoever leaves the world: `game::leaving::leaves` alone takes them out, and parts them
+  from all who follow, listen to or fight them, in the order of `extract_char`.
 - **B12** The trail and the turns that are left are private to `Hunt`, and an example of the way
   around it does not compile. A turn takes one of them, or ends the hunt. Shown: `spec/hunt.spock`,
   proved for a row of any number of rooms, and both servers driven by it; and generated stories,

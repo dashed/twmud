@@ -29,4 +29,4 @@ pub use away::{NotInstalled, ToWrite};
 pub(crate) use enter::MOST_TRUST;
 pub use enter::{Adjustment, Entered, enter};
 pub use first::first;
-pub use leave::{CannotSave, Departed, Saved, leave, save, standing_of};
+pub use leave::{CannotSave, Saved, save, standing_of};

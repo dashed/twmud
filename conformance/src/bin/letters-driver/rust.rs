@@ -153,7 +153,7 @@ impl Server for Rust {
         let saved = player::save(&mut self.world, who, NO_ROOM, NOW.0).unwrap();
         let installed = self.files.save(&mut self.world, saved.save);
         let installed = installed.expect("the disk works");
-        player::leave(&mut self.world, who, installed).unwrap();
+        let _ = self.world.extract_saved(who, installed).unwrap();
     }
 
     fn gets(&mut self, person: &str, kind: i32) {

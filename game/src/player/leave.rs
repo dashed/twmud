@@ -1,4 +1,5 @@
-//! From the world into a save: `SaveChar` in recept.c and `write_player` in db.player.c.
+//! From the world into a save: `SaveChar` in recept.c and `write_player` in db.player.c. Whoever
+//! leaves the world with it goes through [`leaving`](crate::leaving).
 
 use crate::calendar::UnixTime;
 use crate::class::Class;
@@ -7,16 +8,11 @@ use crate::save::record::Times;
 use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
-use crate::save::{
-    Effects, Holder, Installed, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
-};
+use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable};
 use crate::session::Standing;
 use crate::slot::Slot;
 use crate::world::live::player::Player;
-use crate::world::live::{
-    About, Attackers, CannotLeave, CharacterId, Condition, ItemId, Left, Login, Place, ToSave,
-    World,
-};
+use crate::world::live::{About, CharacterId, Condition, ItemId, Login, Place, ToSave, World};
 
 use super::{ToWrite, item, standing};
 
@@ -26,16 +22,6 @@ pub struct Saved {
     pub save: ToWrite,
     /// How many bytes at the ends of texts a save has no room for. They are still in the game.
     pub lost: usize,
-}
-
-/// Somebody has left, with all that they own.
-#[derive(Debug, PartialEq)]
-pub struct Departed {
-    /// They follow nobody now.
-    pub followers: Vec<CharacterId>,
-    /// They sit on nothing now.
-    pub rider: Option<CharacterId>,
-    pub attackers: Attackers,
 }
 
 /// Why nothing can be written down. The save that is there must stay.
@@ -57,41 +43,6 @@ pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<
     let (save, lost) = write_down(world, who, room, now)?;
     let save = ToWrite::new(save);
     Ok(Saved { save, lost })
-}
-
-/// Takes them out of the world with all that they own, which is in their file for certain. That one says
-/// so, and nobody leaves without one, or with that of somebody else:
-///
-/// ```compile_fail,E0061
-/// use game::world::live::{CharacterId, World};
-/// fn leaves(world: &mut World, who: CharacterId) {
-///     let _ = game::player::leave(world, who);
-/// }
-/// ```
-///
-/// It has to be the last thing that is done with them: what they get between their save and this is in
-/// no file.
-///
-/// What they own ends here, and what their file has counts from now on for the zones that make more of
-/// it. What a save does not keep is gone, and a zone can make it again.
-pub fn leave(
-    world: &mut World,
-    who: CharacterId,
-    saved: Installed,
-) -> Result<Departed, CannotLeave> {
-    let (_, left) = world.extract_saved(world.who_is(who), saved)?;
-    let Left {
-        followers,
-        rider,
-        attackers,
-        // It is in the save.
-        money: _,
-    } = left;
-    Ok(Departed {
-        followers,
-        rider,
-        attackers,
-    })
 }
 
 /// What the lists of the gods have of somebody who is in the world, as they are now.

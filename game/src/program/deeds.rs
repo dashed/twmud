@@ -8,8 +8,9 @@
 use crate::commands::{first_that_counts, halves, whole_number};
 use crate::fight::{self, Blow, Strikes};
 use crate::find::{self, People, Things, Wanted, unseen};
-use crate::following::{self, Obeying};
+use crate::following::Obeying;
 use crate::hunt::{self, Tracked};
+use crate::leaving::{self, Leaver};
 use crate::movement::{self, come_into};
 use crate::slot::Slot;
 use crate::telling::{Act, Line, Phrase, Telling, To};
@@ -426,16 +427,8 @@ fn goes(game: &mut impl Scene, one: CharacterId, death: Option<&Settled>) {
     if god != one {
         game.tell(god, "You return to your original form.\n\r");
     }
-    following::part(game, one);
-    let things = live::Things::Go;
-    let world = game.world_mut();
-    let left = match death {
-        Some(death) => world.vanish(death, things),
-        None => world.extract_character(one, things),
-    };
-    if let Ok((_, left)) = left {
-        fight::stop_all(game, left.attackers);
-    }
+    // A player stays, and the program is not told.
+    let _ = leaving::leaves(game, death.map_or(Leaver::Monster(one), Leaver::Dying));
 }
 
 /// The codes in the text are read, as in what the game itself says.

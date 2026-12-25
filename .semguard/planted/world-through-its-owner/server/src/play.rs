@@ -13,4 +13,17 @@ impl Play<'_> {
         }
         let _ = self.game.world.bury(death, planted(), planted()); //~ world-through-its-owner
     }
+    // All the steps by hand, but not in their order: the followers are gone before they part.
+    fn planted_does_it_by_hand(&mut self, who: CharacterId) {
+        if let Ok((_, left)) = self.game.world.extract_character(who, Things::Go) { //~ world-through-its-owner
+            following::part(self, who);
+            game::fight::stop_all(self, left.attackers);
+        }
+    }
+    fn planted_takes_out(&mut self, who: CharacterId, death: &Settled, laid: LaidOut, saved: Installed) {
+        let _ = self.game.world.vanish(death, Things::Go); //~ world-through-its-owner
+        let _ = self.game.world.let_go(laid, None); //~ world-through-its-owner
+        let _ = self.game.world.extract_saved(who, saved); //~ world-through-its-owner
+        let _ = game::leaving::leaves(self, Leaver::Monster(who));
+    }
 }
