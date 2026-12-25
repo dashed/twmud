@@ -71,12 +71,12 @@ mod proofs {
         }
     }
 
+    /// It comes as long as there is room for it, and only then.
     #[kani::proof]
     fn a_monster_does_not_come_over_the_limit() {
         let (limit, count): (i32, i32) = (kani::any(), kani::any());
-        if is_monster_wanted(limit, count) {
-            assert!(count + 1 <= limit);
-        }
+        let with_it = i64::from(count) + 1;
+        assert!(is_monster_wanted(limit, count) == (with_it <= i64::from(limit)));
         kani::cover!(is_monster_wanted(limit, count), "it comes");
     }
 

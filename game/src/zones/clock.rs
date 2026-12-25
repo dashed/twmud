@@ -115,16 +115,14 @@ mod proofs {
     }
 
     /// Whoever plays in a zone is not swept away, and is there at a reset only where the file allows
-    /// it. A zone in which nobody plays never waits.
+    /// it. Where it does, and where nobody plays, a zone never waits; and it does not come back without
+    /// being swept first, if it can be.
     #[kani::proof]
     fn players_are_left_alone() {
         let (rules, asleep, empty): (Rules, bool, bool) = (kani::any(), kani::any(), kani::any());
-        match State::when_due(rules, asleep, empty) {
-            Due::Sweep => assert!(empty && rules.can_be_swept && !asleep),
-            Due::Reset => assert!(empty || rules.mode == 2),
-            Due::Later => assert!(!empty),
-        }
         let due = State::when_due(rules, asleep, empty);
+        assert!((due == Due::Later) == (!empty && rules.mode != 2));
+        assert!((due == Due::Sweep) == (empty && rules.can_be_swept && !asleep));
         kani::cover!(due == Due::Sweep, "swept");
         kani::cover!(due == Due::Later, "waits");
     }
