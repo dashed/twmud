@@ -251,7 +251,8 @@ fn a_paladin_judges_as_in_the_server() {
 fn who_needs_something_needs_it_in_the_server() {
     const MANY: i32 = 1_000_000_000;
     let (has, most, dice): (i32, i32, i32) = (kani::any(), kani::any(), kani::any());
-    kani::assume(has.abs() <= MANY && most.abs() <= MANY && (0..=100).contains(&dice));
+    let few = -MANY..=MANY;
+    kani::assume(few.contains(&has) && few.contains(&most) && (0..=100).contains(&dice));
     let is_hurt = has_lost(has, most, dice);
     assert_eq!(is_hurt, server::cure(has, most, dice));
     let (mana, movement) = (kani::any(), kani::any());
