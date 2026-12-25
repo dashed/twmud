@@ -129,12 +129,8 @@ committed; with the patches applied some of them move by a few lines.
 - **Guilds are switched off** (`db.c:196`): the call that loads
   `guilds.dat` and `guilds.log` was commented out by the original authors, so
   the game knows no guild. A god cannot make one either: `guild add` looks for
-  a place that this call has marked as empty. If they are ever switched on,
-  `guildlog` (`guilds.c:35`) needs one entry more: the 500th deposit or
-  withdrawal is written past its end, over the count of entries.
-  And the gold and the experience of a guild have to be read as they are
-  written: `guilds.dat` gets all their digits, but `read_guilds` takes them
-  with `atoi`, so 3,000,000,000 coins come back as a debt of 1,294,967,296.
+  a place that this call has marked as empty. Patch 0314 mends how both files
+  are read and kept, so that they could be switched on.
 - **The storeroom keeps nothing over a restart** (`storeroom`,
   `spec_rooms.c`). Room 363 is to write what lies in it to
   `strms/363.storeroom`, but `lib/` has no such folder and nothing makes one.

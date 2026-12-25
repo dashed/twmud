@@ -13,7 +13,7 @@ was is again when it is opened.
 diff --git a/src/guilds.c b/src/guilds.c
 --- a/src/guilds.c
 +++ b/src/guilds.c
-@@ -1092,17 +1092,9 @@
+@@ -1091,17 +1091,9 @@
  int inguildfix(int guildnumber) {
  	/* It comes from a save, or from a god: there may be no such guild. */
  	if (guildnumber < 0 || guildnumber >= MAXGUILDS) {

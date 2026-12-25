@@ -1,0 +1,164 @@
+Read the guilds as they were written, and keep them in their tables.
+
+The gold and the experience of a guild have 64 bits, and are written so. They
+were read as numbers of 32 bits: a guild with 3,000,000,000 coins had debts of
+1,294,967,296 after a start, and the next deposit wrote that into the file.
+
+A record with a number that no guild can have, 26 or 99999999 say, was
+reported as "Guild File is corrupt" and then written behind the table all the
+same. It is reported and left out now.
+
+Without the line "69" at the end the reading went round once more, and took
+the last line for all eight lines of a guild: one whose last number is 1 wrote
+such a guild over guild 1. With more than 25 records it never ended. The log
+got an entry of that kind too. Both are read to the end of the file now, and a
+guild or an entry of which a line is missing does not count.
+
+The log of the guilds keeps 500 entries behind an empty one, and had room for
+500 with that. The 500th deposit wrote over the number of entries, and what
+came after it went anywhere. A longer file did the same at the start. And with
+just 500 entries "guild last" showed none.
+
+The game does not read these files at present: the authors have switched the
+guilds off (bootguilds in db.c).
+
+diff --git a/src/guilds.c b/src/guilds.c
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -33,7 +33,7 @@
+ #include "recept.h"
+ 
+ struct Guild guilds[MAXGUILDS]; /* allocate guild array */
+-struct Guild_log guildlog[MAXGUILDLOG];
++struct Guild_log guildlog[MAXGUILDLOG+1]; /* the first is never shown */
+ int logcount = 0;
+ bool write_guilds();
+ bool read_guilds();
+@@ -56,7 +56,7 @@
+ 		guilds[iter].guildskills = 0;
+     }
+     
+-    for (iter = 0; iter < MAXGUILDLOG; iter++) {  /* clear array */
++    for (iter = 0; iter <= MAXGUILDLOG; iter++) {  /* clear array */
+ 		guildlog[iter].name[0] = '\0';
+ 		guildlog[iter].type = 0;
+ 		guildlog[iter].amount = 0;
+@@ -680,7 +680,7 @@
+ 	count=0;
+ 	iter=logcount;
+ 	init_string_block(&output);
+-	while ((iter > 0) && (iter < MAXGUILDLOG) && (count < num)) {
++	while ((iter > 0) && (iter <= MAXGUILDLOG) && (count < num)) {
+ 		/* sprintf(line,"num:%d  count:%d  iter:%d",num,count,iter);
+ 		log_msg(line); */
+ 		strcpy(line, ""); /* clear line */
+@@ -897,6 +897,7 @@
+ bool read_guilds() {
+ 	int iter=0,num=0;
+     FILE *guildfile;
++    struct Guild guild = {};
+     char line[MAX_INPUT_LENGTH];
+     char *ptr; /* used for cleaning up guild name */
+ 
+@@ -910,10 +911,8 @@
+     
+     /* populate the guild array */
+     
+-    while ( feof(guildfile) == 0 || (iter >= MAXGUILDS)) {
++    while (fgets(line, MAX_INPUT_LENGTH, guildfile)) {
+     
+-
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
+ 		num = atoi(line); 
+ 		
+ 		if (num == 69) { /* Little patch cause the file read like shit */
+@@ -923,41 +922,42 @@
+ 		if ((num >= MAXGUILDS) || (num < 1)) {
+ 			log_msg("Guild File is corrupt. Fix Me!");
+ 		}
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
+-		guilds[num].guildflags = atoi(line); 
++		/* The file ends within a guild: what is left of that is none. */
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
++		guild.guildflags = atoi(line); 
+ 	
+-		if (feof(guildfile) == 0) {
+-	    	fgets(line, MAX_INPUT_LENGTH, guildfile);
+-	    	strcpy(guilds[num].guildname, line);
+-		}
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
++		strcpy(guild.guildname, line);
+ 		
+-		if ( feof(guildfile) == 0 ) {
+-	    	fgets(line, MAX_INPUT_LENGTH, guildfile);
+-	    	strcpy(guilds[num].guilddesc, line);
+-		}
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
++		strcpy(guild.guilddesc, line);
+ 		
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
+-		guilds[num].guildgold = atoi(line); 
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
++		guild.guildgold = atoll(line); 
+ 		
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
+-		guilds[num].guildexp = atoi(line); 
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
++		guild.guildexp = atoll(line); 
+ 		
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
+-		guilds[num].guildspells = atoi(line); 
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
++		guild.guildspells = atoi(line); 
+ 		
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
+-		guilds[num].guildskills = atoi(line); 
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
++		guild.guildskills = atoi(line); 
+ 
+ 		/* clean up the guild info (cr/lf's/etc) */
+ 	
+-		for (ptr = guilds[num].guildname; *ptr; ++ptr)
++		for (ptr = guild.guildname; *ptr; ++ptr)
+ 	    	if (*ptr == '\n')
+ 				*ptr = '\0';
+ 	
+-		for (ptr = guilds[num].guilddesc; *ptr; ++ptr)
++		for (ptr = guild.guilddesc; *ptr; ++ptr)
+ 	    	if (*ptr == '\n')
+ 				*ptr = '\0';
+-		iter++;
++		/* There is no place for any other. */
++		if ((num < MAXGUILDS) && (num >= 1)) {
++			guilds[num] = guild;
++			iter++;
++		}
+     }
+     
+     sprintf(line, "Guilds read in: %d", iter);
+@@ -1060,21 +1060,20 @@
+       
+     /* populate the guild array */
+     iter=0;
+-    while ( feof(guildfile) == 0) {
+-    	fgets(line, MAX_INPUT_LENGTH, guildfile);
++    while (iter <= MAXGUILDLOG && fgets(line, MAX_INPUT_LENGTH, guildfile)) {
+ 	    if (strncmp(line,"69",2) == 0) {
+ 			log_msg("Guildlog read in successfully.");
+ 			break;
+ 		}
+ 	    strcpy(guildlog[iter].name, line);
+ 
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
+ 		guildlog[iter].type = atoi(line); 
+ 		
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
+ 		guildlog[iter].amount = atoi(line); 
+ 		
+-		fgets(line, MAX_INPUT_LENGTH, guildfile);
++		if (!fgets(line, MAX_INPUT_LENGTH, guildfile)) break;
+ 		guildlog[iter].gnum = atoi(line);
+ 		
+ 		for (ptr = guildlog[iter].name; *ptr; ++ptr)

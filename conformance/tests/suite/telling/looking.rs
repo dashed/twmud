@@ -363,7 +363,7 @@ fn a_bottle_may_hold_what_nobody_knows() {
 }
 
 /// The server, which ends here if it uses memory that is not its own.
-fn careful() -> Server {
+pub(super) fn careful() -> Server {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     Server::new(PROGRAM.get_or_init(|| driver("telling", Build::Sanitize)))
 }

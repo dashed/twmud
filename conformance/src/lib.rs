@@ -20,6 +20,7 @@ pub mod fights;
 pub mod fileops;
 pub mod find;
 pub mod following;
+pub mod guilds;
 pub mod held;
 pub mod inventory;
 pub mod land;
