@@ -82,7 +82,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), and `CommandNumber::of` in constants only. The 48 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
-| `proved-is-used` | What ships uses each module of `rules`: what is proved is what runs |
+| `proved-is-used` | What ships calls each public function of `rules`: what is proved is what runs, and no comparison is about something that the game does not do |
 | `proof-reaches-its-cases` | Each proof with Kani has a `kani::cover!`, itself or in what it calls. `conformance/prove.sh` then makes sure that each case was reached, so that no proof is about nothing |
 | `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15) |
 | `what-goes-together` | Who takes a body out of the world parts it from those who follow it and stops those who fight it (B11), and a player leaves the game only where their save is written (A2) |

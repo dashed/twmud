@@ -46,16 +46,6 @@ impl Learner {
     }
 
     #[must_use]
-    pub fn classes(self) -> u8 {
-        self.classes
-    }
-
-    #[must_use]
-    pub fn lowest(self) -> u8 {
-        self.lowest
-    }
-
-    #[must_use]
     pub fn highest(self) -> u8 {
         self.highest
     }

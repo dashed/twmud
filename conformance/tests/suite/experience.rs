@@ -143,8 +143,9 @@ fn everybody_learns_and_forgets_as_in_the_server() {
             learned.full && experience::learned(0, of, by).wasted > 0,
             TOO_MUCH,
         );
-        cover(of.classes() == 2, TWO);
-        cover(of.classes() > 2, MANY);
+        let classes = levels.0.iter().filter(|level| **level > 0).count();
+        cover(classes == 2, TWO);
+        cover(classes > 2, MANY);
         cover(of.highest() < 5, BEGINNER);
     });
 }
@@ -194,7 +195,7 @@ fn a_death_costs_as_much_as_in_the_server() {
         let is_less = ours.experience < who.experience;
         cover(0 < ours.experience && is_less, ONE_LESS);
         cover(!pays && who.experience > 0, NOTHING_LOST);
-        let classes = who.levels.learner().classes();
+        let classes = who.levels.0.iter().filter(|level| **level > 0).count();
         cover(pays && classes == 2, TWO);
         cover(pays && classes > 2, MANY);
         let as_a_man = dies_in_rust(&Mortal { sex: 1, ..who });

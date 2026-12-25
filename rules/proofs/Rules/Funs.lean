@@ -6619,20 +6619,6 @@ def experience.Learner.with
       then ok { classes := i, sum := i2, lowest := i3, highest := level }
       else ok { self with classes := i, sum := i2, lowest := i3 }
 
-/-- [rules::experience::{rules::experience::Learner}::classes]:
-
-    Visibility: public -/
-def experience.Learner.impl.classes
-  (self : experience.Learner) : Result Std.U8 := do
-  ok self.classes
-
-/-- [rules::experience::{rules::experience::Learner}::lowest]:
-
-    Visibility: public -/
-def experience.Learner.impl.lowest
-  (self : experience.Learner) : Result Std.U8 := do
-  ok self.lowest
-
 /-- [rules::experience::{rules::experience::Learner}::highest]:
 
     Visibility: public -/
@@ -8262,27 +8248,6 @@ def gold.Gold.Insts.CoreFmtDebug : core.fmt.Debug gold.Gold := {
 def table.Table.new (T : Type _) : Result (table.Table T) := do
   ok { entries := (alloc.vec.Vec.new (table.Entry T)) }
 
-/-- [rules::table::{impl core::default::Default for rules::table::Table<T>}::default]:
-
-    Visibility: public -/
-def table.Table.Insts.CoreDefaultDefault.default
-  (T : Type _) : Result (table.Table T) := do
-  table.Table.new T
-
-/-- [rules::gold::{impl core::default::Default for rules::gold::Gold}::default]:
-
-    Visibility: public -/
-def gold.Gold.Insts.CoreDefaultDefault.default : Result gold.Gold := do
-  let t ← table.Table.Insts.CoreDefaultDefault.default Std.I64
-  ok { accounts := t }
-
-/-- Trait implementation: [rules::gold::{impl core::default::Default for rules::gold::Gold}]
- -/
-@[reducible]
-def gold.Gold.Insts.CoreDefaultDefault : core.default.Default gold.Gold := {
-  default := gold.Gold.Insts.CoreDefaultDefault.default
-}
-
 /-- [rules::gold::{rules::gold::Gold}::new]:
 
     Visibility: public -/
@@ -8542,6 +8507,19 @@ def gold.Gold.pay
             let (_, t) ← table.Table.insert self.accounts i2 i
             let (_, t1) ← table.Table.insert t i3 i4
             ok (core.result.Result.Ok (), { accounts := t1 })
+
+/-- [rules::gold::{impl core::default::Default for rules::gold::Gold}::default]:
+
+    Visibility: public -/
+def gold.Gold.Insts.CoreDefaultDefault.default : Result gold.Gold := do
+  gold.Gold.new
+
+/-- Trait implementation: [rules::gold::{impl core::default::Default for rules::gold::Gold}]
+ -/
+@[reducible]
+def gold.Gold.Insts.CoreDefaultDefault : core.default.Default gold.Gold := {
+  default := gold.Gold.Insts.CoreDefaultDefault.default
+}
 
 /-- [rules::handles::{impl core::clone::Clone for rules::handles::Birth}::clone]:
 
@@ -11238,6 +11216,13 @@ def table.Table.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
   core.clone.Clone T) : core.clone.Clone (table.Table T) := {
   clone := table.Table.Insts.CoreCloneClone.clone corecloneCloneInst
 }
+
+/-- [rules::table::{impl core::default::Default for rules::table::Table<T>}::default]:
+
+    Visibility: public -/
+def table.Table.Insts.CoreDefaultDefault.default
+  (T : Type _) : Result (table.Table T) := do
+  table.Table.new T
 
 /-- Trait implementation: [rules::table::{impl core::default::Default for rules::table::Table<T>}]
  -/

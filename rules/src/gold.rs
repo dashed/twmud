@@ -86,7 +86,7 @@ pub enum CannotClose {
 ///     gold.clone()
 /// }
 /// ```
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Gold {
     /// An account of the world outside is here from the first time on that it is used.
     accounts: Table<i64>,
@@ -165,5 +165,11 @@ impl Gold {
         self.accounts.insert(from.key(), has - amount);
         self.accounts.insert(to.key(), had + amount);
         Ok(())
+    }
+}
+
+impl Default for Gold {
+    fn default() -> Gold {
+        Gold::new()
     }
 }

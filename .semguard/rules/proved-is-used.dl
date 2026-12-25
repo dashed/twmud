@@ -1,7 +1,19 @@
-% Each module of `rules` is used by what ships.
+% What ships calls each public function of `rules`.
 %
-% What is proved is what runs: a rule that nothing calls proves nothing about the game. Call it, or take it out.
-used(M) :- symbol(M, module, _), parent(M, "rules"), ref(From, To, _, _, _), within(To, M), ships(From, C), C != "rules".
-used(M) :- symbol(M, module, _), parent(M, "rules"), used(Other), Other != M,
-  ref(From, To, _, _, _), within(From, Other), !only_tests(From), within(To, M).
-symbol(M, module, _), parent(M, "rules"), !only_tests(M), !endsWith(M, "::proofs"), !used(M), defined_at(M, File, Line)
+% What is proved is what runs: a rule that nothing calls proves nothing about the game, and one that only the
+% comparison calls shows that both servers agree about something that the game does in another way, or not at all.
+% So it was with `Effects::was_away`: proved and compared, while a login reckoned the 24 hours by itself. Call it,
+% or take it out.
+%
+% What a trait of `rules` does counts as called, as `Default` does for `new`. A call through another name of the
+% type, `type Effects = rules::effects::Effects<Id>`, is not seen: say so where the function is. Of a method whose
+% name many types have, semguard does not say whose it is, as of `who`: then any call of that name counts.
+rule(F) :- symbol(F, function, _), within(F, "rules"), rust:visibility(F, "pub"), !only_tests(F).
+runs_too(G) :- ref(From, G, _, _, _), ships(From, C), C != "rules", symbol(G, function, _), within(G, "rules").
+runs_too(G) :- symbol(F, function, _), startsWith(F, "<"), contains(F, " as "), !only_tests(F),
+  ref(F, G, _, _, _), symbol(G, function, _), within(G, "rules").
+runs_too(F) :- rule(F), !known(F), symbol(F, function, Name), rust:method_call(From, Name, _, _), ships(From, C),
+  C != "rules".
+known(F) :- rule(F), ref(_, F, _, _, _).
+runs_too(G) :- runs_too(F), ref(F, G, _, _, _), symbol(G, function, _), within(G, "rules").
+rule(F), !runs_too(F), defined_at(F, File, Line)

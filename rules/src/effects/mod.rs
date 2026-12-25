@@ -275,6 +275,7 @@ impl<W: Copy> Effects<W> {
     /// What somebody is under who logs in with this save: `getaffects`. Each is there once, and the
     /// last of the save is the newest now. One whose last hour had begun is over. No flag is set by
     /// hand any more, and none is taken away.
+    // semguard: -proved-is-used -- the game calls it by another name of the type, `game::effects::Effects`
     pub fn of_save(kept: &[Kept]) -> Effects<W> {
         let mut back = Effects::new();
         let mut at = 0;
