@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use conformance::session::login;
 use ephyra::Source;
+use game::moment::Holds;
 use game::random::Random;
 use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Player;
@@ -139,6 +140,8 @@ fn an_old_handle_does_not_find_the_replacement() {
     assert!(world.character(holders.leader_of[&follower]).is_none());
     assert!(world.character(holders.target).is_none());
     assert_eq!(world.item(holders.wielded), None);
+    assert!(!world.holds(holders.target) && !world.holds(holders.wielded));
+    assert!(world.holds(second) && world.holds(another));
     // Nobody follows, rides or carries who is gone, or is where they are.
     let town = world.find_room(RoomNumber(1)).unwrap();
     let (old, old_sword) = (holders.timer, holders.wielded);

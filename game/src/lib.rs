@@ -21,6 +21,7 @@ pub mod hunt;
 pub mod lightning;
 pub mod looking;
 pub mod map;
+pub mod moment;
 pub mod monsters;
 pub mod movement;
 pub mod newcomers;

@@ -79,6 +79,7 @@ code. Whatever is convenient but needs no proof stays in `game`.
 | `Within`: each member is with one holder or none, and both ends agree | lists that disagree, a thing in two places, circles | items in places, people in rooms, followers, riders, and who fights whom |
 | `Purse`: gold leaves one and arrives at another in one call | gold taken and not given, given and not taken, below 0, round the end of the number | trade, bank, auctions, mail, rent, loot |
 | `Life`: wounds, position and death change together, and a death gives one `Death` | standing with 0 hit points, a second corpse, experience lost twice | fights, traps, poison, weather, gods |
+| `Here`: somebody who is in the game, until something is done that can make somebody leave | going on with who was there before | programs next, then fights and skills |
 | `Writable`: only a save that was read without loss, or that somebody accepts, can be written back | writing over a damaged character | every save |
 | Worked out, not stored | what stays behind when its cause is gone | weight, light, armor, flags |
 
