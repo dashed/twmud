@@ -42,9 +42,11 @@ committed; with the patches applied some of them move by a few lines.
   and selling a name and an amount, for `%s` and `%d`. All shipped ones are
   right. The Rust server refuses a file with any other.
 - **Two threats that a keeper answers** (`shop_keeper`, `shop.c`): only `kil`
-  and `hi`. Whoever types `kill` or `hit` in full uses another command, and
-  attacks the keeper (only read, not tried). Mended, nobody could rob a shop
-  by force.
+  and `hi`, two commands that tell the player to type the whole word. The source
+  says "Kill or Hit" there, so `kill` and `hit` were probably meant, but these
+  have other numbers. In 33 of the 65 shops nobody can fight, as the room is
+  peaceful. In the other 32 `kill` and `hit` begin a fight with the keeper, who
+  hits back (tried in three of them). Mended, nobody could rob a shop by force.
 - **A keeper who has a tenth of their first gold or less asks for more**
   (`shopping_buy_cost`, `shop.c`), in `list` and from whoever has less gold than
   that, but takes the ordinary price. Mended, shops would be dearer.
