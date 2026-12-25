@@ -147,6 +147,7 @@ impl Driver {
             json!({
                 "from": number(steps[steps.len() - 2]),
                 "to": number(steps[0]),
+                "led": number(after(words, "to").unwrap()[0]),
                 "left": number(after(words, "for").unwrap()[0]),
             })
         });

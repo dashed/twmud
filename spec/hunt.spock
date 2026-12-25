@@ -14,7 +14,9 @@
 //
 // A trail is found once and then followed. It is made again only if the quarry is found nowhere on it,
 // and not if the hunter is: a quarry that gets past its hunter, or a hunter that is moved off the trail,
-// ends the hunt before long. That is so in the old server, and here it is kept.
+// ends the hunt before long. And whoever goes back to where the first trail led is not looked for: a trail
+// that is made again leads elsewhere, and the hunter does not know it. All that is so in the old server, and
+// here it is kept.
 //
 // A program can have its monster look for the trail itself. That one gets new patience, as often as the
 // program asks, so only a hunt that no program has a hand in ends for sure.
@@ -35,6 +37,8 @@ const TRACKER: Nat;
 struct Hunt {
     from: Int,
     to: Int,
+    // Where the first trail of this hunt led: `dest`.
+    led: Int,
     left: Int,
 }
 
@@ -106,6 +110,7 @@ impl Hunts {
                     Some(Hunt {
                         from: self.hunter,
                         to: there,
+                        led: there,
                         left: if MISTAKE == NoPatienceAtAll { -1 } else { PATIENCE },
                     })
                 },
@@ -142,7 +147,7 @@ impl Hunts {
             ..self,
             hunt:
                 if begins && there != self.hunter {
-                    Some(Hunt { from: self.hunter, to: there, left: TRACKER, })
+                    Some(Hunt { from: self.hunter, to: there, led: there, left: TRACKER, })
                 } else {
                     goes_on
                 },
@@ -162,7 +167,7 @@ impl Hunts {
     fn trace(self, hunt: Hunt, there: Int) -> Trace {
         let here = self.hunter;
         // They are found nowhere on it: it begins here again.
-        let on = if there == hunt.to || between(hunt.from, hunt.to, there) {
+        let on = if there == hunt.led || there == hunt.to || between(hunt.from, hunt.to, there) {
             hunt
         } else {
             Hunt {
@@ -429,6 +434,20 @@ model as_served {
     constraints = [Hunts::little_patience_is_gone];
 }
 
+// Of 100 walks of `as_served`, 6 come to a weary hunter that a program has go on. With only the steps that
+// lead there, it is 35.
+
+impl Hunts {
+    action next_of_a_tracker(self) -> Hunts {
+        any { self.begins(), self.turn(), self.tracks(), any to in 0..ROOMS { self.runs(to), }, }
+    }
+}
+
+model trackers_as_served {
+    ..as_served;
+    next = Hunts::next_of_a_tracker;
+}
+
 // After each step the pulse ends, and the memory of whoever left goes back.
 
 test hunt_cpp {
@@ -444,6 +463,17 @@ test hunt_cpp {
 
 test hunt_rust {
     ..hunt_cpp;
+    args = ["--rust"];
+}
+
+test trackers_cpp {
+    ..hunt_cpp;
+    model = trackers_as_served;
+    coverage = partial; // nobody hates here, so nobody is struck
+}
+
+test trackers_rust {
+    ..trackers_cpp;
     args = ["--rust"];
 }
 

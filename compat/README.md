@@ -200,9 +200,11 @@ committed; with the patches applied some of them move by a few lines.
   monster follows the trail that it found to the end, also when the one it
   hunts is behind it by then. It looks for a new trail only if they are nowhere
   on the old one. A hunter that something moved off its trail gives up: it
-  finds a new one, and does not look at it. In Rust it is the same, and
-  `spec/hunt.spock` says so for both. With either of them mended monsters would
-  hunt better than they ever did, so it is for the owner to decide.
+  finds a new one, and does not look at it. And if it has looked for a new
+  trail, whoever then goes back to where the first one led is not looked for:
+  the server takes that room for the end of the new trail too. In Rust it is the
+  same, and `spec/hunt.spock` says so for both. With any of them mended monsters
+  would hunt better than they ever did, so it is for the owner to decide.
 - **Some attacks on a player never ask whether they are allowed** (`can_pkill`,
   `act.offensive.c`: guilds, levels, and what the gods have set). These do not:
   - the spells teleport and dispel magic, at somebody else by name: their row in

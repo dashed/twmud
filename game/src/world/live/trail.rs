@@ -44,7 +44,9 @@ struct Step {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Goal {
     pub quarry: Quarry,
-    /// Where it led when it was found: `dest`. Somebody who moves may be somewhere else since.
+    /// Where it led when it was found: `dest`. Somebody who moves may be somewhere else since. It stays
+    /// so when the trail is made again, so nobody looks for whoever goes back there: see
+    /// compat/README.md.
     pub end: RoomId,
 }
 

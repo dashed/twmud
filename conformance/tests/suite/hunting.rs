@@ -640,6 +640,8 @@ fn both_hunt_as_the_model_does() {
         .gives(&[
             agrees("hunt_cpp"),
             agrees("hunt_rust"),
+            agrees("trackers_cpp"),
+            agrees("trackers_rust"),
             differs("hunt_two_turns", "Hunts::turn", &["hunter", "hunt"]),
         ]);
 }

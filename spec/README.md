@@ -205,8 +205,9 @@ the C++ server, for Rust, and for one in which others read what is for one. `cas
 the C++ server's `do_cast` and the one in Rust, each for a mortal and for a god, and one that never
 tells who casts that their book is gone. `grudges.spock` has five: the C++ server and Rust, each for hatred
 and for fear, and one that forgets everybody with one. `followers.spock` has three: for the C++ server,
-for Rust, and for one in which a leader who follows somebody still leads a group.  `hunt.spock` has three:
-the C++ server, Rust, and one that takes two turns for one. `monsters.spock` has three too: the C++
+for Rust, and for one in which a leader who follows somebody still leads a group.  `hunt.spock` has five:
+the C++ server and Rust, each on any walk and on walks in which a program has a weary hunter go on, and
+one that takes two turns for one. `monsters.spock` has three too: the C++
 server, Rust, and one in which a hunter takes two steps. `abilities.spock` has three: the C++ server,
 Rust, and one that pays twice. These need the driver programs from
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map and
