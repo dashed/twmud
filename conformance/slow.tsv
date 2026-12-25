@@ -4,7 +4,6 @@ suite	compare::each_kind_of_difference_is_found_where_it_is	records the same his
 suite	following::no_order_ends_the_server_or_harms_who_gives_it	gives a monster each order that a charm allows, in running servers
 suite	game::who_joins_a_probe_can_fail	waits for what fails once in a hundred times
 suite	gone::programs_take_people_out_of_a_running_server	plays each scene in a running server, which has the sanitizers
-suite	gone::whoever_has_left_is_freed_once	plays the walks of spock with the sanitizers
 suite	install::lists::whatever_happens_the_last_file_or_the_new_one_is_there	starts a server for each step at which a list can fail or be cut off
 suite	save_trace::saves_conform_wherever_the_server_dies	starts a server for each step at which a save can be cut off, and for each kind of crash
 suite	sweep::no_command_overflows_on_the_longest_line	gives running servers one command for each function they have

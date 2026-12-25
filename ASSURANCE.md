@@ -99,6 +99,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |
+| `spock-drives-what-is-linked` | A driver that spock starts links no program of `drive/`, and gets the one that its test has linked. Spock starts one for each `test` of a spec, and two tests took twice as long for it |
 | `properties-leave-a-line` | Only `reaches` of the suite asks Ephyra whether a property holds: it leaves a line of how many cases ran, and the job Evidence refuses a replay, too few of them, and a property without a line |
 | `gold-for-a-reason` | Who may make gold or destroy it, and why (A5): whoever pays or is paid by the world outside, or says what somebody brings into the game |
 | `tests-that-run` | A `#[test]` stands only where something runs it, in `runner` or in `conformance/tests`: the other crates have `test = false`, and `cargo test` passes over what stands there without a word |

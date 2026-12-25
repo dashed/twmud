@@ -1,0 +1,8 @@
+% What spock starts links no program of `drive/`: its test does, once, and hands it over in the environment.
+%
+% Linking takes three seconds and more, and spock starts a driver for each `test` of a spec. Half of the time of
+% two tests was only that. Whoever plays with a server that `conformance::session` or another module starts asks
+% for the one that takes a program, such as `Game::of`.
+links("conformance::compile::driver"). links("conformance::compile::driver_with_rules_of").
+links(F) :- links(G), ref(F, G, call, _, _), symbol(F, function, _).
+ref(From, To, call, File, Line), links(To), matchesRegex(From, "^bin:[a-z_]+_driver::")
