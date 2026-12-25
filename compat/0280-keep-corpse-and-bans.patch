@@ -1,0 +1,175 @@
+Keep the last corpse and the bans when new ones cannot be written
+
+The server keeps a copy of the last corpse of a player in corpsedata.dat, for a
+start after a crash, and the banned addresses in ban.list. It wrote over both in
+place: a kill at that moment, a full disk or a loss of power could leave half of
+the file or nothing, and what was in it before was gone too.
+
+Both use install_save now (0240), so the new file takes the place of the last one
+only when it is whole and on the disk.
+
+The copy of a corpse goes when something is taken out of the corpse, or all of it
+would come a second time after a crash. So the server has to know which corpse the
+file is of when a new one could not be written. install_save says so: it gives -1
+if the last file is still there, and 1 if the new one is and only the flush of the
+folder failed.
+
+diff --git a/src/ban.c b/src/ban.c
+index 58bce57..4ed8e42 100755
+--- a/src/ban.c
++++ b/src/ban.c
+@@ -30,6 +30,7 @@
+ #include "db.h"
+ #include "utility.h"
+ #include "util_str.h"
++#include "recept.h"
+ 
+ struct ban_list_element *ban_list = NULL;
+ 
+@@ -109,17 +110,17 @@ void _write_one_node(FILE * fp, struct ban_list_element * node)
+ 
+ 
+ 
+-void write_ban_list(void)
++/* For install_save, which looks whether all of it could be written. */
++static int write_bans(FILE * fl, void *bans)
+ {
+-  FILE *fl;
++  /* recursively write from end to start */
++  _write_one_node(fl, (struct ban_list_element *) bans);
++  return 0;
++}
+ 
+-  if (!(fl = fopen(BAN_FILE, "w"))) {
+-    perror("write_ban_list");
+-    return;
+-  }
+-  _write_one_node(fl, ban_list);/* recursively write from end to start */
+-  fclose(fl);
+-  return;
++void write_ban_list(void)
++{
++  install_save(BAN_FILE, write_bans, ban_list, FLUSH_SAVE);
+ }
+ 
+ 
+diff --git a/src/db.player.c b/src/db.player.c
+index b23f395..e38d0c7 100755
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1247,30 +1247,37 @@ int getcorpse(FILE* fp)
+     return 0;
+ }
+ 
++struct corpse_in_room {
++    struct obj_data* corpse;
++    room_num room;
++};
++
++/* For install_save. */
++static int write_corpse(FILE* fp, void* what)
++{
++    struct corpse_in_room* lies = (struct corpse_in_room*) what;
++
++    return putcorpse(lies->corpse, lies->room, fp);
++}
++
+ int savecorpse(struct obj_data* obj, room_num roomn)
+ {
+-    FILE* savefile;
++    struct corpse_in_room lies = { obj, roomn };
++    int failed;
+     char buf[80];
+ 
+     sprintf(buf, "Saving player corpse: %s", ss_data(obj->short_description));
+     log_msg(buf);
+ 
+-    savefile = fopen("corpsedata.dat", "w+");
+-    if(!savefile) {
+-	log_msg("Error in saving corpse to file!");
+-	return 1;
+-    }
+-
+-    saved_corpse = obj;
+-    if(putcorpse(obj, roomn, savefile)) {
++    failed = install_save("corpsedata.dat", write_corpse, &lies, FLUSH_SAVE);
++    if(failed)
+ 	log_msg("Error in saving corpse to file!");
+-	fclose(savefile);
+-	return 1;
+-    }
+ 
+-    fclose(savefile);
++    /* else the copy is still that of the last one */
++    if(failed >= 0)
++	saved_corpse = obj;
+ 
+-    return 0;
++    return failed != 0;
+ }
+ 
+ int loadcorpse()
+diff --git a/src/recept.c b/src/recept.c
+index e788eaf..ef3f4ff 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -250,6 +250,9 @@ void enters_world(struct char_data* ch)
+    save has left and make file.tmp, write it, flush it to the disk, rename it,
+    and flush the folder.  What fails is in the log, and ends it.
+ 
++   0 if all went well.  -1 if file is still the last one, and 1 if it is the
++   new one and only the last step failed.
++
+    Whenever the server is killed, file is the last one or the new one, and
+    whole.  With FLUSH_SAVE that is so after a loss of power too, and the new
+    one is there once this returned 0.  (Not on a Mac: fsync gives it to the
+@@ -263,7 +266,7 @@ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+     char new_file[256], folder[256], buf[600];
+     const char* fails = 0;
+     const char* slash = strrchr(file, '/');
+-    int why, dir;
++    int why, dir, is_there = 0;
+     FILE* fp;
+ 
+     snprintf(folder, sizeof(folder), "%.*s", slash ? (int) (slash - file) : 1,
+@@ -308,6 +311,7 @@ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+ 	{
+ 	    fails = "flush the folder of";
+ 	    why = errno;
++	    is_there = 1;
+ 	}
+ 	if(dir >= 0)
+ 	    close(dir);
+@@ -318,7 +322,7 @@ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+     snprintf(buf, sizeof(buf), "Can't %s %s: %s", fails, new_file,
+ 	     why ? strerror(why) : "not all of it can be written");
+     log_msg(buf);
+-    return -1;
++    return is_there ? 1 : -1;
+ }
+ 
+ struct being_saved
+@@ -498,7 +502,8 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 
+     save.ch = rch;
+     save.eq_file = panic_saving ? 0 : eq_file;
+-    status = install_save(file, write_save, &save, flush);
++    /* above 0 means something else here, see extract_dead_char */
++    status = install_save(file, write_save, &save, flush) ? -1 : 0;
+ 
+     //spell events after save
+     for(sp=ch->sp_list;sp;sp=sp->next) {
+diff --git a/src/recept.h b/src/recept.h
+index 04bacf9..8908370 100755
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -25,7 +25,8 @@ int PlayerFileExists(const char* name);
+ enum flush_save { FLUSH_SAVE, LEAVE_TO_SYSTEM };
+ /* Puts what write writes into the place of a file, in whatever folder: all of
+    it or nothing.  write gets what, and returns something else than 0 if it
+-   failed.  Returns 0, or -1 with the reason in the log. */
++   failed.  Returns 0, or with the reason in the log -1 if the last file is
++   still there, and 1 if the new one is, but a loss of power can undo that. */
+ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+ 		 enum flush_save flush);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer,

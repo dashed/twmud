@@ -219,20 +219,23 @@ committed; with the patches applied some of them move by a few lines.
 - **Whoever is deleted or gets another name can be back after a loss of power**
   (`DelChar` and `RenameChar`, `recept.c`): the folder that their save is taken
   out of is not flushed. After another name there would be both, each with all
-  that they had. Known from reading the code only.
+  that they had. The same holds for the copy of the last corpse, which goes when
+  something is taken out of it (`corpse_has_changed`, `db.player.c`): it could be
+  back with all that was in it. Known from reading the code only.
 - **On a Mac a flush does not reach the disk itself**: fsync(2) gives the bytes
   to the disk, which may keep them in a memory of its own. Patch 0240 does not
   use F_FULLFSYNC, which waits for that.
 - **What else the server writes is not flushed, and most of it goes over the
   old file in place**, so that also a kill in the middle can harm it. This is
   known from reading the code only:
-  - `corpsedata.dat` (`savecorpse`, `db.player.c`), the copy of the last corpse
-    for a server that crashes: without it the corpse is not there after a start;
-  - the list of banned addresses (`write_ban_list`, `ban.c`): all can be gone;
-  - the murders that nobody has confirmed (`spec_court.c`) come into their place
-    by a rename, but the last list is taken away just before it. So a kill can
-    leave it as `unconfirmed.new`, which nobody reads, and after a loss of power
-    it can be empty.
+  - the texts that a god edits with `fedit` (`act.wizard.c`): the news and the
+    messages of the day;
+  - what each player owns, for `eqlist.d` (`save_char`, `recept.c`), which is
+    written anew with every save;
+  - what lies in a storeroom (`spec_rooms.c`).
+  A list of murders that nobody has confirmed is not among them, although
+  `spec_court.c` has the code for one: that file is not built (`OTHER_FILES` in
+  the Makefile), and does not parse.
 - **What goes from one player to another can be there twice, but never
   nowhere** (patch 0257). `post` writes the letter and then saves the sender
   without the item, `receive` saves the receiver with it and then deletes the

@@ -68,8 +68,10 @@ saves	trace	suite	install::server::a_flush_that_is_not_there_is_noticed	ok	linux
 saves	trace	suite	install::server::copies_and_crash_saves_are_made_by_the_same_steps	ok	linux
 saves	trace	suite	install::server::a_kill_saves_the_group_and_does_not_wait_for_the_disk	ok	linux
 saves	trace	suite	install::server::the_world_counts_what_the_file_has_whatever_fails	ok	linux
-saves	live	suite	install::server::a_list_of_addresses_that_cannot_be_written_leaves_the_last_one	ok	linux
+saves	trace	suite	install::lists::whatever_happens_the_last_file_or_the_new_one_is_there	ok	linux
+saves	live	suite	install::lists::the_copy_goes_with_the_first_thing_out_of_its_corpse	ok	linux
 saves	live	suite	install::server::only_experience_is_left_to_the_system	ok	linux
+saves	live	suite	install::server::whoever_dies_stays_until_the_last_step_of_their_save	ok	linux
 saves	trace	suite	save_trace::wrong_recordings_are_rejected	ok	any
 saves	trace	suite	install::a_save_is_whole_wherever_the_server_dies	ok	linux
 saves	trace	suite	install::a_wrong_order_is_noticed_where_it_happens	ok	linux

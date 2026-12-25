@@ -23,6 +23,26 @@ pub fn record(command: &mut Command, log: &Path) {
     command.env("FILEOPS_LOG", log);
 }
 
+/// What goes wrong at one of the operations that are recorded. The first has number 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    None,
+    /// The operation fails: a flush, an fsync or a rename. After an fopen the disk is full.
+    Fails(usize),
+    /// The program is killed before it.
+    Dies(usize),
+}
+
+impl Fault {
+    pub fn give(self, command: &mut Command) {
+        match self {
+            Fault::None => command,
+            Fault::Fails(at) => command.env("FILEOPS_FAIL", at.to_string()),
+            Fault::Dies(at) => command.env("FILEOPS_KILL", at.to_string()),
+        };
+    }
+}
+
 /// What `record` wrote, one value per operation.
 pub fn read(log: &Path) -> Vec<Value> {
     fs::read_to_string(log)

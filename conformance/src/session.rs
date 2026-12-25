@@ -15,7 +15,7 @@ use game::world::live::Login;
 use serde_json::Value;
 
 use crate::compile::{Build, driver};
-use crate::fileops;
+use crate::fileops::{self, Fault};
 use crate::server::{World, tail};
 
 /// What a connection is in the middle of, as `structs.h` has it.
@@ -108,8 +108,8 @@ pub struct Game {
     /// The bytes of the offer that each client has still to get.
     offers: BTreeMap<u32, usize>,
     last: u32,
-    /// Whose files the recorder watches, as FILEOPS_WATCH has it, and which operation on them fails, or 0.
-    watched: Option<(String, usize)>,
+    /// Whose files the recorder watches, as FILEOPS_WATCH has it, and what goes wrong there.
+    watched: Option<(String, Fault)>,
 }
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -161,16 +161,15 @@ impl Game {
     /// The same with drive/session.c built before.
     pub fn recorded_of(program: PathBuf, name: &str) -> Game {
         let watched = format!("{}/{name}", &name[..1]);
-        Game::watching(program, Some((watched, 0)))
+        Game::watching(program, Some((watched, Fault::None)))
     }
 
-    /// The same for the file with this name in the folder of the world. The operation with this number
-    /// fails, and none if it is 0.
-    pub fn with_a_fault(build: Build, file: &str, fail: usize) -> Game {
-        Game::watching(driver("session", build), Some((format!("./{file}"), fail)))
+    /// The same for the files that FILEOPS_WATCH calls `watched`, with a fault that comes once.
+    pub fn with_a_fault(build: Build, watched: &str, fault: Fault) -> Game {
+        Game::watching(driver("session", build), Some((watched.to_owned(), fault)))
     }
 
-    fn watching(program: PathBuf, watched: Option<(String, usize)>) -> Game {
+    fn watching(program: PathBuf, watched: Option<(String, Fault)>) -> Game {
         let world = World::new("session");
         let (process, requests, answers) = Game::launch(&program, &world, watched.as_ref());
         let mut game = Game {
@@ -195,14 +194,14 @@ impl Game {
     fn launch(
         program: &Path,
         world: &World,
-        watched: Option<&(String, usize)>,
+        watched: Option<&(String, Fault)>,
     ) -> (Child, ChildStdin, BufReader<ChildStdout>) {
         let output = fs::File::create(world.root.join("output")).unwrap();
         let mut command = Command::new(program);
-        if let Some((watched, fail)) = watched {
+        if let Some((watched, fault)) = watched {
             fileops::record(&mut command, &world.root.join("operations"));
             command.env("FILEOPS_WATCH", watched);
-            command.env("FILEOPS_FAIL", fail.to_string());
+            fault.give(&mut command);
         }
         let mut process = command
             .current_dir(world.lib())
@@ -252,6 +251,19 @@ impl Game {
         // If it has ended, answer() says so.
         let _ = writeln!(self.requests, "{request}");
         self.answer()
+    }
+
+    /// The same if a [`Fault`] may end the server. Whether it is still there.
+    pub fn survives(&mut self, request: &str) -> bool {
+        let _ = writeln!(self.requests, "{request}");
+        let mut line = String::new();
+        while self.answers.read_line(&mut line).unwrap() > 0 {
+            if line == "\n" {
+                return true;
+            }
+            line.clear();
+        }
+        false
     }
 
     /// One that is answered with how things stand.
@@ -357,6 +369,9 @@ impl Game {
 
     fn starts_after_an_end(&mut self) {
         self.process.wait().unwrap();
+        if let Some((_, fault)) = &mut self.watched {
+            *fault = Fault::None;
+        }
         (self.process, self.requests, self.answers) =
             Game::launch(&self.program, &self.world, self.watched.as_ref());
         assert_eq!(self.answer(), ["ready"]);

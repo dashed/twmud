@@ -11,7 +11,7 @@ use game::player::{ToWrite, away};
 use game::save::{Holder, ItemIndex, Writable, record};
 
 use crate::compile::{Build, driver};
-use crate::fileops;
+use crate::fileops::{self, Fault};
 use crate::places::definitions;
 use crate::save::{Affect, Object, Points, Save};
 use crate::server::World;
@@ -55,13 +55,12 @@ impl Server {
         Server::started(program, lib, Command::new(program))
     }
 
-    /// The same, with its operations on the files of `watched` (as `p/pat`) in `log`. The one with
-    /// this number fails, and none has the number 0.
-    pub fn recorded(program: &Path, lib: &Path, log: &Path, watched: &str, fail: usize) -> Server {
+    /// The same, with its operations on the files of `watched` (as `p/pat`) in `log`.
+    pub fn recorded(program: &Path, lib: &Path, log: &Path, watched: &str, fault: Fault) -> Server {
         let mut command = Command::new(program);
         fileops::record(&mut command, log);
         command.env("FILEOPS_WATCH", watched);
-        command.env("FILEOPS_FAIL", fail.to_string());
+        fault.give(&mut command);
         Server::started(program, lib, command)
     }
 

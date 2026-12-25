@@ -29,6 +29,7 @@ use tw::runtime::{DirLock, Recovery, Use, prepare};
 
 use crate::roundtrip::{check_updated, load, visit};
 
+mod lists;
 mod server;
 
 const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/install.spock");

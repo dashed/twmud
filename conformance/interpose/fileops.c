@@ -7,14 +7,15 @@
  *   FILEOPS_KILL   SIGKILL this process before operation number N (from 1)
  *   FILEOPS_SIGNAL the signal to use for that instead of SIGKILL
  *   FILEOPS_FAIL   make operation number N fail: a flush as on a full disk, and a rename or an
- *                  fsync as on a broken one, without doing it
+ *                  fsync as on a broken one, without doing it. An fopen goes well, but the disk
+ *                  is full from then on, until that file is closed
  *                  KILL and FAIL can also be a part of a path. Then it is the first operation on
  *                  such a file, or each one, from when the variable is set
  *   FILEOPS_BREAK  before operation number N, which must be the rename that puts a finished
  *                  save in place, rename the last save to NAME.bak, as the original did
  *   FILEOPS_WATCH  LETTER/NAME of a character: only count and record operations on its
  *                  save files, and add the state of all five files after each one. Or ./NAME, for a
- *                  file in the folder that the program is in
+ *                  file in the folder that the program is in, which has only NAME and NAME.tmp
  *
  * In a server that can be replayed (runner/native/timetravel.c), a line also has "pulse":
  * `tw replay --at PULSE` stops just before the pulse of that operation.
@@ -32,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -81,6 +83,18 @@ static void describe(char *out, size_t max, const char *dir, const char *name, c
     snprintf(out, max, "[%zu,%u]", size, hash);
 }
 
+static int disk_is_full;
+
+/* No file can grow while it is, and all else goes well, an fsync and a close too. */
+static void fill_disk(int full)
+{
+    struct rlimit most;
+    getrlimit(RLIMIT_FSIZE, &most);
+    most.rlim_cur = full ? 0 : most.rlim_max;
+    signal(SIGXFSZ, SIG_IGN);
+    if (setrlimit(RLIMIT_FSIZE, &most)) abort();
+}
+
 static void record(int n, const char *op, const char *a, const char *b, int ok)
 {
     const char *log = getenv("FILEOPS_LOG");
@@ -91,8 +105,9 @@ static void record(int n, const char *op, const char *a, const char *b, int ok)
     const char *watch = getenv("FILEOPS_WATCH");
     if (watch) {
         char live[64], tmp[64], bak[64], god[64], crash[64];
-        describe(live, sizeof live, "players.d", watch, "");
-        describe(tmp, sizeof tmp, "players.d", watch, ".tmp");
+        const char *folder = watch[0] == '.' ? "." : "players.d";
+        describe(live, sizeof live, folder, watch, "");
+        describe(tmp, sizeof tmp, folder, watch, ".tmp");
         describe(bak, sizeof bak, "players.d", watch, ".bak");
         describe(god, sizeof god, "gods.d", watch, "");
         describe(crash, sizeof crash, "panic.d", strrchr(watch, '/') + 1, "");
@@ -103,7 +118,9 @@ static void record(int n, const char *op, const char *a, const char *b, int ok)
     int len = snprintf(line, sizeof line, "{\"n\":%d%s,\"op\":\"%s\",\"a\":\"%s\",\"b\":\"%s\",\"ok\":%s%s}\n",
                        n, pulse, op, a ? a : "", b ? b : "", ok ? "true" : "false", files);
     int fd = REAL(open)(log, O_WRONLY | O_APPEND | O_CREAT, 0600);
+    if (disk_is_full) fill_disk(0);
     if (fd < 0 || write(fd, line, len) != len) abort();
+    if (disk_is_full) fill_disk(1);
     close(fd);
 }
 
@@ -318,6 +335,7 @@ static FILE *my_fopen(const char *path, const char *mode)
         writing = f;
         flushed = 0;
         snprintf(writing_path, sizeof writing_path, "%s", path);
+        if (fails(n, path, NULL)) fill_disk(disk_is_full = 1);
     }
     end(n, "open", path, NULL, f ? 0 : -1);
     return f;
@@ -327,9 +345,12 @@ INTERPOSE(my_fopen, fopen);
 static int my_fflush(FILE *f)
 {
     int n = f && f == writing ? begin(writing_path, NULL) : 0;
+    int broken = fails(n, writing_path, NULL);
     if (n) flushed = 1;
-    if (fails(n, writing_path, NULL)) close(fileno(f)); /* the write gets EBADF */
-    return end(n, "flush", writing_path, NULL, REAL(fflush)(f));
+    if (broken) close(fileno(f)); /* the write gets EBADF */
+    int result = REAL(fflush)(f);
+    /* If an fseek has written all of it, there is no write left that could fail. */
+    return end(n, "flush", writing_path, NULL, broken ? EOF : result);
 }
 INTERPOSE(my_fflush, fflush);
 
@@ -337,8 +358,11 @@ INTERPOSE(my_fflush, fflush);
 static int my_fclose(FILE *f)
 {
     int n = f == writing && !flushed ? begin(writing_path, NULL) : 0;
-    if (f == writing) writing = NULL;
+    int is_it = f == writing;
+    if (is_it) writing = NULL;
     if (fails(n, writing_path, NULL)) close(fileno(f));
-    return end(n, "flush", writing_path, NULL, REAL(fclose)(f));
+    int result = REAL(fclose)(f);
+    if (is_it && disk_is_full) fill_disk(disk_is_full = 0);
+    return end(n, "flush", writing_path, NULL, result);
 }
 INTERPOSE(my_fclose, fclose);

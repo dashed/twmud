@@ -7,7 +7,7 @@ use spock_trace::{CoverageSuite, Trace};
 
 use conformance::compile::{self, Build};
 use conformance::counts::{self, Counts, Who};
-use conformance::fileops;
+use conformance::fileops::{self, Fault};
 use conformance::saved::Server;
 use conformance::session::{Game, hex};
 
@@ -24,10 +24,10 @@ const PULSE_VIOLENCE: usize = 12;
 
 /// The operations of the server on a character's own files by the names of the spec, up to the deletion
 /// of the character. What the test does in the place of `tw` is there too.
-fn trace(events: &[Value]) -> Trace {
+pub(super) fn trace(events: &[Value]) -> Trace {
     let trace = Trace::new();
     let mut known: Vec<(Value, usize)> = Vec::new();
-    let (mut count, mut flushed) = (0, false);
+    let mut count = 0;
     trace.init(json!({"live": 0, "fresh": 0}));
     let first = &events[0]["files"]["live"];
     if !first.is_null() {
@@ -48,15 +48,10 @@ fn trace(events: &[Value]) -> Trace {
             _ if from.contains("gods.d/") => continue,
             "open" => {
                 count += 1;
-                flushed = false;
                 "open"
             }
             "flush" if !ok => "fail",
-            // The first is in `write_player`, before the save is whole.
-            "flush" if !flushed => {
-                flushed = true;
-                continue;
-            }
+            // A save has two, and only after the last one it is whole. The model does not look at that.
             "flush" => {
                 known.push((event["files"]["tmp"].clone(), count));
                 continue;
@@ -299,11 +294,11 @@ fn a_kill_saves_the_group_and_does_not_wait_for_the_disk() {
 fn the_world_counts_what_the_file_has_whatever_fails() {
     let program = compile::driver("save", Build::Normal);
     let watched = format!("{}/{}", &counts::NAME[..1], counts::NAME);
-    let gift = |fail: usize| {
+    let gift = |fault: Fault| {
         let mut log = None;
         let mut counts = Counts::new(Who::Cpp, |world| {
             let log = log.insert(world.root.join("operations"));
-            Server::recorded(&program, &world.lib(), log, &watched, fail)
+            Server::recorded(&program, &world.lib(), log, &watched, fault)
         });
         assert!(counts.step("zone", &["sword"]) && counts.step("gift", &["sword"]));
         let events = fileops::read(&log.unwrap());
@@ -312,13 +307,13 @@ fn the_world_counts_what_the_file_has_whatever_fails() {
         counts.stop();
         (events, has, mistakes)
     };
-    let (events, has, mistakes) = gift(0);
+    let (events, has, mistakes) = gift(Fault::None);
     let ops: Vec<&str> = events.iter().map(|e| e["op"].as_str().unwrap()).collect();
     assert_eq!(ops, SAVE);
     assert_eq!((has, mistakes), (1, Vec::new()));
     // The recorder lets nothing fail before the first byte is written.
     for at in 3..=SAVE.len() {
-        let (events, has, mistakes) = gift(at);
+        let (events, has, mistakes) = gift(Fault::Fails(at));
         let last = events.last().unwrap();
         assert!(last["n"] == at && last["ok"] == false, "{at}: {last}");
         let is_there = i64::from(at == SAVE.len());
@@ -326,45 +321,40 @@ fn the_world_counts_what_the_file_has_whatever_fails() {
     }
 }
 
-/// The list of who came from which address is replaced by the same steps. So it stays when the disk is
-/// full, and whoever looks finds all of it or all of the next one.
+/// Whoever dies leaves the game when their save has gone well, and stays in it otherwise. That is so when only
+/// the last step fails too: the new file is there already, but nobody knows for how long.
 #[test]
-fn a_list_of_addresses_that_cannot_be_written_leaves_the_last_one() {
-    let history = |fail: usize| {
-        let mut game = Game::with_a_fault(Build::Normal, "trackchar", fail);
+fn whoever_dies_stays_until_the_last_step_of_their_save() {
+    let dies = |fault: Fault| {
+        let mut game = Game::with_a_fault(Build::Normal, "c/corvin", fault);
         game.start_again(1);
-        let mut lists = Vec::new();
-        for name in ["korbath", "azure"] {
-            let client = game.make(name);
-            game.types(client, "1");
-            let list = std::fs::read_to_string(game.lib().join("trackchar.list")).unwrap();
-            lists.push((game.operations().len(), list));
-        }
-        let events = game.operations();
+        let client = game.make("corvin");
+        game.types(client, "1");
+        // Whoever is new is only brought to a healer.
+        game.see("set corvin level 40");
+        game.see(&format!("place corvin {ROOM}"));
+        let plays = game.see("pulse").clients[&client].state;
+        let before = game.operations().len();
+        game.see("kill corvin");
+        let events = game.operations().split_off(before);
+        // They read of it in the next one.
+        let after = game.see("pulse").clients[&client].clone();
         game.end();
-        (events, lists)
+        let told = after.text().contains("SAVE FAILED");
+        assert_eq!(after.state == plays, told, "{}", after.text());
+        (events, told)
     };
-    let (events, lists) = history(0);
-    let [(first, one), (last, both)] = &lists[..] else {
-        panic!("{lists:?}")
-    };
-    assert!(one.contains("Korbath") && !one.contains("Azure"), "{one}");
-    assert!(both.contains("Korbath") && both.contains("Azure"), "{both}");
-    for (at, event) in events.iter().enumerate().skip(*first) {
-        let op = event["op"].as_str().unwrap();
-        if !["flush", "fsync", "rename"].contains(&op) {
-            continue;
-        }
-        let (_, lists) = history(at + 1);
-        // After the last step it is in its place already, and that alone may be lost.
-        let left = if at + 1 == *last { both } else { one };
-        assert_eq!(&lists[1].1, left, "{op} failed");
+    let (events, stays) = dies(Fault::None);
+    assert!(!stays);
+    let ops: Vec<&str> = events.iter().map(|e| e["op"].as_str().unwrap()).collect();
+    assert!(ops.ends_with(&SAVE), "{ops:?}");
+    // The recorder lets nothing fail before the first byte is written.
+    for event in &events[events.len() - SAVE.len() + 2..] {
+        let at = event["n"].as_u64().unwrap().try_into().unwrap();
+        let (events, stays) = dies(Fault::Fails(at));
+        let failed = |e: &Value| e["n"] == at && e["ok"] == false;
+        assert!(events.iter().any(failed) && stays, "{event}");
     }
-    let ops: Vec<&str> = events[*first..]
-        .iter()
-        .map(|e| e["op"].as_str().unwrap())
-        .collect();
-    assert_eq!(ops, ["unlink", "open", "flush", "fsync", "rename", "fsync"]);
 }
 
 /// Whoever saves for another reason has the flush: only the two functions that write experience leave it
