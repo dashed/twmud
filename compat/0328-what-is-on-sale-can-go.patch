@@ -1,0 +1,159 @@
+Tell the auction when what is on sale is gone.
+
+What is on sale is nowhere: only the auction points to it. When its hours were
+over, as those of what a god gives back to somebody after a loss, it was freed,
+and the auction went on with the freed memory. That could end the server for
+everybody, and any player with such a thing could have it happen.
+
+Whatever leaves the game (extract_obj) tells the auction now, as whoever leaves
+it does (0080). Then the auction is over, and the last bid comes back.
+Whoever gives away what is on sale takes it from the auction first, in one
+function, so that it can leave the game after that.
+
+What was in a thing whose hours are over goes to where the thing was. On sale
+there is no such place, and an assert ended the server. It goes with the thing
+now. Only a god of the highest rank can put on sale what has something in it.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1257,6 +1257,30 @@
+ 			  curr_character(auction->buyer));
+ }
+ 
++/* Whoever gives away what is on sale takes it from here: from then on it
++   can leave the game without the auction. */
++static struct obj_data* take_from_sale(void)
++{
++  struct obj_data* item = auction->item;
++
++  auction->item = NULL;
++  return item;
++}
++
++/* The thing is about to leave the game, as one that fades does. Nobody has
++   what is on sale, so nobody else can tell the auction. */
++void leave_auction(struct obj_data* obj)
++{
++  if (auction == NULL || auction->item != obj)
++    return;
++
++  take_from_sale();
++  talk_auction("Auction cancelled...  The item has vanished!\n\r");
++  return_bid();
++  auction->buyer = NULL;
++  auction->seller = NULL;
++}
++
+ /* The connection of a player is closed, or the character is gone: the
+    auction cannot go on without its buyer or seller. */
+ void leave_auction(struct char_data* ch)
+@@ -1275,16 +1299,15 @@
+ 	TRUE,seller,auction->item,NULL,TO_CHAR);
+     act("The auctioneer appears before $n to return $p to $m.\n\r",
+ 	TRUE,seller,auction->item,NULL,TO_ROOM);
+-    give_from_auction(seller, 0, auction->item);
++    give_from_auction(seller, 0, take_from_sale());
+   } else if (ch == auction->seller) { /* seller disappeared */
+     talk_auction("Auction cancelled...  Someone stole the seller!\n\r");
+     talk_auction("Item kept by Auction Inc.\n\r");
+-    extract_obj(auction->item);
++    extract_obj(take_from_sale());
+     return_bid();
+   } else
+     return;
+ 
+-  auction->item = NULL;
+   auction->buyer = NULL;
+   auction->seller = NULL;
+ }
+@@ -1351,8 +1374,7 @@
+       sprintf (buf,"$CcSale of$CG %s$Cc has been stopped by God. Item confiscated.\n\r",
+ 	       ss_data(auction->item->short_description));
+       talk_auction (buf);
+-      obj_to_char (auction->item, ch);
+-      auction->item = NULL;
++      obj_to_char (take_from_sale(), ch);
+       return_bid();
+       return;
+     }
+@@ -1651,7 +1673,7 @@
+ 		       TRUE,buyer,auction->item,NULL,TO_CHAR);
+ 		  act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
+ 		       buyer,auction->item,NULL,TO_ROOM);
+-		  give_from_auction(buyer, 0, auction->item);
++		  give_from_auction(buyer, 0, take_from_sale());
+ 
+ 		  talk_auction("$CCAuction Concluded.\n\r");
+ 		  give_from_auction(auction->seller, auction->bet, NULL);
+@@ -1661,7 +1683,6 @@
+ 		   } */
+ 
+ 
+-		  auction->item = NULL; /* reset item */
+ 		   auction->buyer = NULL;
+ 		   auction->seller = NULL;
+ 
+@@ -1681,10 +1702,9 @@
+ 		    extract_obj(auction->item); /* destroy the item */
+ #endif
+ 		  if (!(shopkeeper = get_char("grocer")))
+-		    extract_obj(auction->item); /* dstroy the itme */
++		    extract_obj(take_from_sale()); /* dstroy the itme */
+ 		  else
+-		    obj_to_char(auction->item,shopkeeper);
+-		  auction->item = NULL; /* clear auction */
++		    obj_to_char(take_from_sale(),shopkeeper);
+ 		  auction->buyer=NULL;
+ 		  auction->seller=NULL;
+ 
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -825,6 +825,7 @@
+     if (is_gone(obj, "leave it again"))
+ 	return;
+ 
++    leave_auction(obj);
+     array_delete(&object_list, obj);
+ 
+     if(obj->corpse_timer)
+diff --git a/src/db.stubs.c b/src/db.stubs.c
+--- a/src/db.stubs.c
++++ b/src/db.stubs.c
+@@ -141,6 +141,10 @@
+ {
+ }
+ 
++void leave_auction(struct obj_data* obj)
++{
++}
++
+ struct char_data* back_to_go(struct char_data* ch)
+ {
+     return ch;
+diff --git a/src/proto.h b/src/proto.h
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -21,6 +21,7 @@
+ void throw_weapon(struct obj_data *o, int dir, struct char_data *targ,
+                   struct char_data *ch, int att_type);
+ void leave_auction(struct char_data* ch);
++void leave_auction(struct obj_data* obj);
+ void forget_char(struct char_data* ch);
+ 
+ /* act.obj2.c */
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2200,8 +2200,8 @@
+ 	obj_to_room(jj,c->carried_by->in_room);
+       else if (c->in_room != NOWHERE)
+ 	obj_to_room(jj,c->in_room);
+-      else
+-	assert(FALSE);
++      else	/* it is on sale, and what is in it goes with it */
++	extract_obj(jj);
+     } else {
+       /*
+        **  hmm..  it isn't in the object it says it is in.

@@ -1381,6 +1381,7 @@ ends	live	suite	ends::everybody_asks_for_their_pkill_score	ok	any
 ends	live	suite	ends::a_god_sees_each_effect_of_a_damaged_save	ok	any
 ends	live	suite	ends::a_word_of_any_length_stays_where_it_belongs	ok	any
 ends	live	suite	ends::a_hunter_who_does_not_exist_ends_no_server	ok	any
+ends	live	suite	ends::what_fades_is_no_longer_on_sale	ok	any
 ends	live	suite	ends::a_god_reads_every_mark_behind_a_name	ok	any
 ends	live	suite	ends::no_file_writes_a_text_without_asking_for_room	ok	any
 guilds	live	suite	guilds::a_closed_guild_keeps_its_members	ok	any

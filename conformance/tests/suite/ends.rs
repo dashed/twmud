@@ -6,8 +6,8 @@ use std::process::Command;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, plain_character};
 use conformance::save::{Affect, Save};
-use conformance::session::Game;
 use conformance::session::both::NEXT_PAGE;
+use conformance::session::{Game, hex};
 use game::effects::saved::Lost;
 use game::skills::Skill;
 
@@ -67,6 +67,49 @@ fn a_clone_that_fails_ends_what_lies_on_the_floor() {
         }
     }
     assert!(compared > 0);
+    game.end();
+}
+
+/// What a god gives back to somebody who lost everything fades after five days of the game. If it was
+/// on sale then, nobody told the auction, which went on with what the server had freed. And what was in
+/// it had no place to go to, for which there was an assert.
+#[test]
+fn what_fades_is_no_longer_on_sale() {
+    let mut game = Game::start(Build::Sanitize);
+    god(&mut game);
+    let mira = mortal(&mut game);
+    let lena = game.make("lena");
+    game.types(lena, "1");
+    game.see("set lena gold 1000");
+    for with_a_biscuit in [false, true] {
+        // The hour of a thing is over in the pulse in which it came. What somebody types is done in the
+        // first ones, which `run` leaves out: these come in the middle of the hour.
+        game.see("run 100");
+        game.see(&format!("do zorbane {}", hex(b"reimb mira")));
+        if with_a_biscuit {
+            game.see("inside mira 3013");
+        }
+        game.see("wane mira");
+        let read = game.types(mira, "auction ring 100").text();
+        assert!(read.contains("A new item has been received"), "{read:?}");
+        let read = game.types(lena, "auction bid 600").text();
+        assert!(read.contains("A bid of"), "{read:?}");
+        // An auction lasts 240 pulses.
+        let read = game.see("run 150").clients[&lena].text();
+        let ended = "Auction cancelled...  The item has vanished!";
+        assert!(read.contains(ended), "{read:?}");
+        assert!(read.contains("Your money has been returned."), "{read:?}");
+        let read = game.types(lena, "auction").text();
+        assert!(!read.contains("Current bid"), "{read:?}");
+        let fields = game.ask("fields lena");
+        assert!(
+            fields.iter().any(|field| field == "gold 1000"),
+            "{fields:?}"
+        );
+    }
+    let mut reports = game.sanitizer_reports();
+    reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+    assert_eq!(reports, Vec::<String>::new());
     game.end();
 }
 

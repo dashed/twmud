@@ -69,6 +69,8 @@
  *   give NAME ITEM         they carry one more of this kind of item
  *   inside NAME ITEM       one more of this kind is in what they were given last, as a zone puts it
  *                          there, whatever that is
+ *   wane NAME              what they carry and what falls apart or fades with time does so when `run`
+ *                          comes to the pulse of the hour in which it came
  *   set NAME WHAT VALUE    change something of them, or of a monster with a name: see set() below
  *   page NAME BYTES        they are shown this text, page by page (page_string)
  *   write NAME MOST        they write a text of at most so many bytes, as a note is written
@@ -1282,7 +1284,11 @@ static void answer(char *request)
         obj_to_char(make_object(atoi(word[2]), VIRTUAL | NORAND), curr_character(ch));
     else if (IS("inside", 2))
         obj_to_obj(make_object(atoi(word[2]), VIRTUAL | NORAND), curr_character(ch)->carrying);
-    else if (IS("place", 2)) {
+    else if (IS("wane", 1)) {
+        for (struct obj_data *obj = curr_character(ch)->carrying; obj; obj = obj->next_content)
+            if (obj->corpse_timer)
+                obj->obj_flags.timer = 1;
+    } else if (IS("place", 2)) {
         /* Where they are, also in a shape. Their own body waits for them. */
         char_from_room(curr_character(ch));
         char_to_room(curr_character(ch), atoi(word[2]));

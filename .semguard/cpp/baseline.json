@@ -235,13 +235,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "__assert_fail",
-        "In": "ObjFromCorpse"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "__assert_fail",
         "In": "add_follower"
       }
     },
