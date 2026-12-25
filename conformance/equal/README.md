@@ -17,6 +17,11 @@ comparison goes, in the same commit, unless it reaches what the proof takes for 
    - What the function asks of others gets a body here, and what it answers is an input of the proof:
      `int number(int from, int to) { return draws[drawn++]; }`, with `draws` from NAME.rs. Texts to
      people get an empty one: see `Find_Att_by_Race` in `strength.c`.
+   - What NAME.c may not write, such as a skill, it can read: leave it unknown, and give what it is to
+     the rule in Rust.
+   - No `static` for a variable: then it has no name in the machine code.
+   - An `assert` of the server is no text for C. With `#define NDEBUG` before the first `#include` it is
+     left out: say why it holds here.
    - It can include more than one file of the server: `strength.c` needs a table of `constants.c`.
 2. **`src/NAME.rs`** gets each input from `kani::any()`, calls both, and asserts that they are the same.
    What it assumes of an input is a bound, and stands there with its reason. `kani::cover!` names the
@@ -55,7 +60,9 @@ When it says
 The text comes from `src/` with all patches each time, so a new patch is seen. Kani cannot read a file
 of the server as it is: it is C++, and includes much. `src/main.rs` takes the text behind the
 preprocessor and keeps, word for word, the function with the functions, types and variables that it
-needs. It leaves out the functions of a class that nobody calls, and writes `struct` for `class`.
+needs. It leaves out the functions of a class that nobody calls, and writes `struct` for `class`. A
+class with `operator int() const`, as a skill is, gets a C function for it, `skill_percent_as_int`, which
+is called wherever a function reads a member that is of this class. `static_cast<T>(a)` is `(T)(a)`.
 
 - g++ has to make the same machine code of each function in the cut and in the whole file. So the
   fields are at the same places, and nothing that counts is missing.

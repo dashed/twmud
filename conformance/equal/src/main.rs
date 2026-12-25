@@ -284,6 +284,147 @@ fn keeps(function: &Piece<'_>) -> bool {
     two.any(|two| two[0] == "static" && two[1] != "const")
 }
 
+/// How C reads a number out of a class with `operator int() const`: by a function of this name.
+fn as_int(class: &str) -> String {
+    format!("{class}_as_int")
+}
+
+/// The body of `operator int() const` in this class.
+fn number_in<'p, 'a>(piece: &'p Piece<'a>) -> Option<&'p [Token<'a>]> {
+    let bodies = methods(piece).into_iter().map(|(_, body)| body);
+    let is_it = |body: &Range<usize>| {
+        words(&piece.tokens[..body.start]).ends_with(&["operator", "int", "(", ")", "const"])
+    };
+    bodies.filter(is_it).map(|body| &piece.tokens[body]).next()
+}
+
+/// What stands before the `.` or `->` at `at`: where `a(b)[c]->d` begins. What has no name before its
+/// brackets, `(a)->d`, begins with them, as a cast can stand there.
+fn begins_at(tokens: &[Token<'_>], mut at: usize) -> usize {
+    let text = |at: usize| tokens.get(at).map_or("", |token| token.text);
+    let opens = |closing: usize| {
+        let mut depth = 0;
+        (0..=closing).rev().find(|at| {
+            depth += match text(*at) {
+                ")" | "]" => 1,
+                "(" | "[" => -1,
+                _ => 0,
+            };
+            depth == 0
+        })
+    };
+    while at > 0 {
+        let mut begins = at - 1;
+        if [")", "]"].contains(&text(begins)) {
+            let Some(open) = opens(begins) else {
+                return begins;
+            };
+            if text(begins) == "]" {
+                at = open;
+                continue;
+            }
+            let calls = open > 0
+                && tokens[open - 1].kind == Kind::Word
+                && !["return", "if", "while", "for", "switch", "sizeof", "else"]
+                    .contains(&text(open - 1));
+            if !calls {
+                return open;
+            }
+            begins = open - 1;
+        }
+        at = match begins {
+            1.. if text(begins - 1) == "." => begins - 1,
+            2.. if text(begins - 2) == "-" && text(begins - 1) == ">" => begins - 2,
+            _ => return begins,
+        };
+    }
+    at
+}
+
+/// A function in which each member that is such a class is read by [`as_int`]. FIELDS says for each of
+/// these members which class it is.
+fn with_numbers(function: &str, fields: &BTreeMap<&str, &str>) -> String {
+    let (tokens, _) = tokens(function);
+    let text = |at: usize| tokens.get(at).map_or("", |token| token.text);
+    // By the place in the text. What begins at the same one is written in this order.
+    let mut added: Vec<(usize, String)> = Vec::new();
+    let mut at = 1;
+    while at < tokens.len() {
+        let access = match text(at - 1) {
+            "." => Some(at - 1),
+            ">" if at > 1 && text(at - 2) == "-" => Some(at - 2),
+            _ => None,
+        };
+        let class = fields.get(text(at));
+        if let (Some(access), Some(class)) = (access, class) {
+            if text(at + 1) == "." {
+                // A member of the class itself, which only its friends name.
+                at += 3;
+                continue;
+            }
+            let begins = begins_at(&tokens, access);
+            added.push((tokens[begins].at, format!("{}(&", as_int(class))));
+            added.push((tokens[at].at + tokens[at].text.len(), ")".to_owned()));
+        }
+        at += 1;
+    }
+    added.sort_by_key(|(at, _)| *at);
+    let (mut out, mut from) = (String::new(), 0);
+    for (at, what) in added {
+        out += &function[from..at];
+        out += &what;
+        from = at;
+    }
+    out + &function[from..]
+}
+
+/// A function in which `static_cast<T>(a)`, as in every `assert`, is `(T)(a)`.
+fn with_casts(function: &str) -> String {
+    let (tokens, _) = tokens(function);
+    let (mut out, mut from) = (String::new(), 0);
+    for (at, token) in tokens.iter().enumerate() {
+        if token.text != "static_cast" {
+            continue;
+        }
+        let begins = at + 1;
+        let Some(length) = tokens[begins..].iter().position(|token| token.text == ">") else {
+            continue;
+        };
+        let ends = &tokens[begins + length];
+        out += &function[from..token.at];
+        out += &format!("({})", &function[tokens[begins].at + 1..ends.at]);
+        from = ends.at + 1;
+    }
+    out + &function[from..]
+}
+
+/// The function [`as_int`] of this class: the body of its operator, where a member is one of `self`.
+fn as_function(class: &str, body: &[Token<'_>], members: &BTreeSet<&str>) -> String {
+    let mut out = format!("int {}(const struct {class} *self)\n", as_int(class));
+    for (at, token) in body.iter().enumerate() {
+        let is_of_another = at > 0 && [".", ">"].contains(&body[at - 1].text);
+        if members.contains(token.text) && !is_of_another {
+            out += "self->";
+        }
+        out += token.text;
+        out += " ";
+    }
+    out
+}
+
+/// The members of a type, each with the word before it, which is its type if that is one word.
+fn members<'a>(piece: &Piece<'a>) -> Vec<(&'a str, &'a str)> {
+    let bodies = methods(piece);
+    let is_outside = |at: &usize| !bodies.iter().any(|(_, body)| body.contains(at));
+    let tokens = &piece.tokens;
+    let ends = |at: &usize| [";", ",", "["].contains(&tokens[at + 1].text);
+    let is_word = |at: usize| tokens[at].kind == Kind::Word;
+    let names = (1..tokens.len() - 1).filter(|at| is_word(*at) && ends(at) && is_outside(at));
+    names
+        .map(|at| (tokens[at - 1].text, tokens[at].text))
+        .collect()
+}
+
 /// How a piece uses a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Use {
@@ -605,9 +746,30 @@ fn cut(text: &str, own: &str) -> Result<String, String> {
     for name in types {
         out += &format!("typedef struct {name} {name};\n");
     }
-    for at in wanted {
-        let piece = &pieces[at];
-        out += &format!("\n// {}\n{}\n", piece.file, in_c(piece));
+    let types = || {
+        let wanted = wanted.iter().map(|at| &pieces[*at]);
+        wanted.filter(|piece| piece.what == What::Type)
+    };
+    let numbers: BTreeMap<&str, &[Token<'_>]> = types()
+        .filter_map(|piece| Some((*piece.names.first()?, number_in(piece)?)))
+        .collect();
+    let fields: BTreeMap<&str, &str> = types()
+        .flat_map(members)
+        .filter(|(class, _)| numbers.contains_key(class))
+        .map(|(class, field)| (field, class))
+        .collect();
+    for at in &wanted {
+        let piece = &pieces[*at];
+        let mut text = in_c(piece);
+        if piece.what == What::Function {
+            text = with_numbers(&with_casts(&text), &fields);
+        }
+        out += &format!("\n// {}\n{text}\n", piece.file);
+        let class = piece.names.first().filter(|_| piece.what == What::Type);
+        if let Some((class, body)) = class.and_then(|name| numbers.get_key_value(name)) {
+            let members = members(piece).into_iter().map(|(_, name)| name).collect();
+            out += &format!("\n{}\n", as_function(class, body, &members));
+        }
     }
     Ok(out)
 }

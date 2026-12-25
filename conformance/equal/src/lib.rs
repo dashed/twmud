@@ -6,6 +6,8 @@
 
 #[cfg(kani)]
 mod alignment;
+#[cfg(all(kani, feature = "game"))]
+mod armor;
 #[cfg(kani)]
 mod position;
 #[cfg(kani)]

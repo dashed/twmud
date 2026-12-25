@@ -30,7 +30,7 @@ pub fn worn(item: &Item, place: usize) -> Vec<Change> {
 
 /// What a piece of armor is worth: `apply_ac` in handler.c. Around the body three times its first
 /// value, and nothing where no armor goes, such as around a finger.
-fn armor(kind: Coded<ItemKind>, value: i32, place: usize) -> i64 {
+pub fn armor(kind: Coded<ItemKind>, value: i32, place: usize) -> i64 {
     let times = match (kind.known(), place) {
         (Some(ItemKind::Armor), 5) => 3,
         (Some(ItemKind::Armor), 6 | 7) => 2,

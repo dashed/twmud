@@ -27,17 +27,20 @@ sed -i '1i #pragma once' "$out"/patched/src/*.h
 
 cargo build -q -p equal --bin cut
 cut=${CARGO_TARGET_DIR:-$PWD/target}/debug/cut
-includes=(-I"$out/patched/src" -include "$here/anybody.h")
+# Only for `#include "..."`: the server has a limits.h of its own, and so has the system.
+includes=(-iquote "$out/patched/src" -include "$here/anybody.h")
 
 # The machine code of each function, without what depends on its place in the file, and with the names
-# as C has them.
+# as C has them: a class that can be read as a number has an operator for it, and in C a function. Each
+# function is for itself, as the one of a class stands elsewhere in the file.
 code() {
   objdump -d -r -C --no-show-raw-insn "$1" |
-    sed -E 's/\([^()]*\)([>+-])/\1/g; s/^ *[0-9a-f]+:\t/\t/; s/^[0-9a-f]+ </</; s/\t[0-9a-f]+: R_/\tR_/
+    sed -E 's/(\w+)::operator int\(\) const/\1_as_int/g; s/\([^()]*\)([>+-])/\1/g; s/^ *[0-9a-f]+:\t/\t/; s/^[0-9a-f]+ </</; s/\t[0-9a-f]+: R_/\tR_/
       s/\b[0-9a-f]+ </</g; s/(\.LC|\.rodata|\.text)[^ ]*/\1/' |
     awk '/^Disassembly/ { name = "" }
       /^<.*>:$/ { name = substr($0, 2, length($0) - 3); next }
-      NF && name != "" { print name "\t" $0 }'
+      NF && name != "" { print name "\t" $0 }' |
+    LC_ALL=C sort -s -t $'\t' -k1,1
 }
 
 prove() { # NAME FILE.c [ARGUMENTS OF KANI...]
@@ -55,7 +58,8 @@ for name; do
   (cd "$here/src" && g++ -E -std=gnu++98 "${includes[@]}" "$name.c" -o "$whole.ii")
   "$cut" "$whole.ii" "$name.c" > "$out/$name.c" || { echo "$name: see above what is missing" >&2; exit 1; }
 
-  same=(-O1 -fno-inline -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables \
+  # Without -O: that looks at the whole file, and makes of the same text sometimes this, sometimes that.
+  same=(-O0 -fno-inline -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables \
     -fno-builtin -w -c)
   g++ -std=gnu++98 "${same[@]}" "$whole.ii" -o "$whole.o"
   g++ -x c++ "${same[@]}" "$out/$name.c" -o "$out/$name.o"

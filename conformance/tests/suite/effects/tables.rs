@@ -2,16 +2,13 @@
 //! (`drive/effects.c`).
 
 use conformance::effects::Server;
-use conformance::effects::rust::{Step, Worn, somebody, world};
-use conformance::places::blank;
+use conformance::effects::rust::{Step, somebody, world};
 use conformance::session::login;
 use game::effects::change::{Change, Flags};
 use game::effects::numbers::Numbers;
-use game::effects::{Besides, Effects, race, texts, worn};
-use game::world::code::Coded;
+use game::effects::{Besides, Effects, race, texts};
 use game::world::flags::{AffectFlags, MoreAffectFlags};
 use game::world::live::{Causes, Money, Newcomer, OwnFlags, Player, Things};
-use game::world::number::ItemNumber;
 
 use super::steps::program;
 
@@ -71,39 +68,6 @@ fn each_end_is_read() {
         let text = texts::text(of).map_or("none".to_owned(), hex);
         assert_eq!(*line, format!("{of} {text}"));
     }
-}
-
-/// What a piece of armor is worth at each place of the body, and that nothing else is armor.
-#[test]
-fn armor_counts_where_it_is_worn() {
-    let mut server = Server::new(program());
-    let own = server.ask("player 0").as_numbers();
-    let mut counting = 0;
-    for place in 0..=18 {
-        for kind in 0..=30 {
-            for value in [-3, 0, 7] {
-                let step = Step::Wear(
-                    place,
-                    Worn {
-                        kind,
-                        value,
-                        changes: vec![(0, 0)],
-                    },
-                );
-                let theirs = server.ask(&step.to_string()).as_numbers();
-                let mut item = blank(ItemNumber(0));
-                item.kind = Coded::from_number(kind);
-                item.values[0] = value;
-                // A weapon can make a monster stronger, so that they can hold it, but no player.
-                let ours = own.changed(&worn::worn(&item, place));
-                assert_eq!(ours, theirs, "{step:?}");
-                counting += usize::from(ours != own);
-                server.ask(&format!("take {place}"));
-            }
-        }
-    }
-    // Two values at seven places.
-    assert_eq!(counting, 14);
 }
 
 /// Each flag that there can be, given by an item and an effect: whoever goes first leaves it to the

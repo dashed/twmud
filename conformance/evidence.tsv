@@ -633,7 +633,6 @@ effects	live	suite	effects::histories::nobody_susceptible_shakes_off_a_charm	ok	
 effects	live	suite	effects::histories::what_wears_off_is_said_in_words	ok	any
 effects	live	suite	effects::histories::who_follows_is_in_no_group_yet	ok	any
 effects	live	suite	effects::specs::both_do_what_the_specs_say	ok	any
-effects	live	suite	effects::tables::armor_counts_where_it_is_worn	ok	any
 effects	live	suite	effects::tables::each_end_is_read	ok	any
 effects	live	suite	effects::tables::each_flag_has_its_givers	ok	any
 effects	live	suite	effects::tables::each_race_has_its_flags	ok	any
@@ -653,6 +652,9 @@ effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	lin
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	linux
 effects	proof	kani	game::world::live::character::energy::proofs::a_drain_takes_what_is_there	proved	linux
 effects	proof	kani	game::world::live::character::energy::proofs::what_comes_back_takes_nothing	proved	linux
+effects	proof	kani	equal::armor::armor_counts_as_much	proved	linux
+effects	proof	kani	equal::armor::one_wrong_place_here_is_noticed	refuted	linux
+effects	proof	kani	equal::armor::one_wrong_share_there_is_noticed	refuted	linux
 effects	proof	kani	equal::strength::up_to_12_steps_are_the_same	proved	linux
 effects	proof	kani	equal::strength::the_heaviest_weapon_is_the_same	proved	linux
 effects	proof	kani	equal::strength::one_wrong_step_here_is_noticed	refuted	linux
