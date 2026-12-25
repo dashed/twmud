@@ -84,6 +84,11 @@ impl ClassSet {
     pub const fn has(self, class: Class) -> bool {
         self.0 >> class as u8 & 1 != 0
     }
+
+    #[must_use]
+    pub const fn with(self, class: Class) -> ClassSet {
+        ClassSet(self.0 | 1 << class as u8)
+    }
 }
 
 /// What somebody is, and how good at it.

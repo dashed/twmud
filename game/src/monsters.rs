@@ -20,6 +20,7 @@ use rules::position::Position;
 
 use prey::Prey;
 
+pub mod abilities;
 pub mod prey;
 
 /// So many pulses are between two of them: `PULSE_MOBILE`.

@@ -175,7 +175,7 @@ pub fn stop(scene: &mut impl Scene, who: CharacterId) {
 
 /// Whoever sits or rests gets up, the slower the weaker they are: `StandUp` in utility.c. A fight goes
 /// on without this.
-fn gets_up(scene: &mut impl Scene, who: CharacterId) {
+pub(crate) fn gets_up(scene: &mut impl Stage, who: CharacterId) {
     let world = scene.world();
     let (Some(is), Some(numbers)) = (world.character(who), world.numbers_of(who)) else {
         return;

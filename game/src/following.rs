@@ -11,7 +11,7 @@ use crate::world::live::{CannotFollow, CharacterId, Charm, World};
 mod commands;
 mod orders;
 
-pub use commands::{follow, group, lose, split};
+pub use commands::{follow, group, has_place_for_more, lose, split};
 pub use orders::{Obeying, order};
 
 /// They go their own way from now on: `stop_follower` in spell_parser.c. Nothing happens if they

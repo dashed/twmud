@@ -78,6 +78,16 @@ pub fn dodging(abilities: &CutAbilities) -> i16 {
     DODGING[usize::from(abilities.dexterity().min(25))]
 }
 
+/// `dex_app` as well: how quickly somebody acts.
+const REACTION: [i8; 26] = [
+    -7, -6, -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 5, 5, 5, 5,
+];
+
+/// How quickly somebody acts, by their dexterity. More is better.
+pub fn reaction(abilities: &CutAbilities) -> i8 {
+    REACTION[usize::from(abilities.dexterity().min(25))]
+}
+
 impl Ability {
     fn of(self, who: &Contender) -> i32 {
         let abilities = &who.abilities;
@@ -122,9 +132,10 @@ impl Contest {
     }
 }
 
-/// Whether somebody gets the better of somebody else by what a class has taught them, in which they
-/// have this level: `SkillSave` in skills.c. Two draws decide.
-pub fn outdoes(level: u8, who: &Contender, whom: &Contender, random: &mut impl Random) -> bool {
+/// In percent, how likely somebody is to get the better of somebody else by what a class has taught
+/// them, in which they have this level, before chance and the feet of the other one count:
+/// `SkillSave` in skills.c, and `logic_skill_saves` in englogic.c for monsters that judge it.
+pub fn upper_hand(level: u8, who: &Contender, whom: &Contender) -> i32 {
     let by_level = match level.cmp(&whom.level) {
         Ordering::Greater => 70,
         Ordering::Equal => 60,
@@ -136,12 +147,17 @@ pub fn outdoes(level: u8, who: &Contender, whom: &Contender, random: &mut impl R
         Ordering::Equal => 0,
         Ordering::Less => -10,
     };
+    by_level + by_wits
+}
+
+/// Whether they do get the better of them: `SkillSave`. Two draws decide.
+pub fn outdoes(level: u8, who: &Contender, whom: &Contender, random: &mut impl Random) -> bool {
     let by_luck = match random.dice(1, 20).cmp(&Ability::Dexterity.of(whom)) {
         Ordering::Greater => 5,
         Ordering::Equal => 0,
         Ordering::Less => -5,
     };
-    random.dice(1, 101) < by_level + by_wits + by_luck
+    random.dice(1, 101) < upper_hand(level, who, whom) + by_luck
 }
 
 impl Chance {

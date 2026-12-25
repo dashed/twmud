@@ -33,7 +33,8 @@ impl Prey {
         if let Some(whom) = world.opponent(who) {
             return Some(whom);
         }
-        if world.is_charmed(who) {
+        // A player attacks nobody by themselves, whatever shape they have.
+        if is.is_player() || world.is_charmed(who) {
             return None;
         }
         let taste = Taste::of(world.numbers_of(who)?.intelligence);

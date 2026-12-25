@@ -7,6 +7,7 @@
 use rules::position::Position;
 
 use crate::calendar::{GameHours, Span, UnixTime};
+use crate::fight::Most;
 use crate::following;
 use crate::sight::{self, View};
 use crate::skills::Skill;
@@ -84,7 +85,16 @@ fn one(game: &mut impl Scene, who: CharacterId) {
 /// The most that they can have: `hit_limit` in limits.c, which is also `GET_MAX_HIT`. 0 for whoever is
 /// gone or nowhere.
 pub fn most_hit_points(game: &impl Scene, who: CharacterId) -> i32 {
-    body(game, who, game.now()).map_or(0, |body| body.most_hit_points())
+    most(game, who).hit_points
+}
+
+/// The most that they can have of each. Nothing for whoever is gone or nowhere.
+pub fn most(game: &impl Scene, who: CharacterId) -> Most {
+    body(game, who, game.now()).map_or_else(Most::default, |body| Most {
+        hit_points: body.most_hit_points(),
+        mana: body.most_mana(),
+        movement: body.most_movement(),
+    })
 }
 
 /// They have all hit points, mana and movement that they can have where they are. Whoever is gone,
