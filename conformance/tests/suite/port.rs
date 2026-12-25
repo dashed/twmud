@@ -147,6 +147,106 @@ fn a_body_waits_for_its_player() {
     });
 }
 
+/// From the room where a newcomer begins to the bank of the first city, and from there to the general store.
+const TO_THE_BANK: [&str; 6] = ["down", "down", "south", "south", "up", "west"];
+const TO_THE_STORE: [&str; 4] = ["east", "down", "down", "south"];
+
+fn walks(client: &mut Client, way: &[&str], to: &str) {
+    for step in way {
+        types(client, step, "Exits:");
+    }
+    types(client, "look", to);
+}
+
+/// What the whole story of the shop and the bank leaves them, in hand and in the bank.
+fn gold_of(world: &World, name: &str) -> (i32, i32) {
+    let points = save_of(world, name).points;
+    (points.gold, points.bank)
+}
+
+/// A keeper and the bank take the words that mean nothing anywhere else, and the gold goes where they say.
+#[test]
+fn a_keeper_sells_and_the_bank_keeps() {
+    const NOT_HERE: &str = "Sorry, but you cannot do that here!";
+    on_both("trade", |server| {
+        let mut ann = server.connect();
+        ann.create("propann", PASSWORD);
+        let mut save = save_of(server.world, "propann");
+        save.points.gold = 1000;
+        fs::write(server.world.save_path("propann"), save.encode()).unwrap();
+        ann.enter_game();
+        types(&mut ann, "list", NOT_HERE);
+        types(&mut ann, "balance", NOT_HERE);
+
+        walks(&mut ann, &TO_THE_BANK, "Bank of Sanctuary");
+        types(&mut ann, "balance", "Your balance is 0.");
+        types(&mut ann, "deposit 2000", "You don't have enough for that!");
+        types(&mut ann, "deposit 900", "Your balance is 900.");
+        assert_eq!(gold_of(server.world, "propann"), (100, 900));
+        types(
+            &mut ann,
+            "withdraw 901",
+            "You don't have enough in the bank",
+        );
+        types(&mut ann, "withdraw 100", "Your balance is 800.");
+        types(&mut ann, "list", NOT_HERE);
+
+        walks(&mut ann, &TO_THE_STORE, "General Store");
+        types(&mut ann, "balance", NOT_HERE);
+        let wares = types(&mut ann, "list", "A torch for ");
+        assert!(wares.contains("You can buy:"), "{wares}");
+        types(
+            &mut ann,
+            "buy crown",
+            "Haven't got that on storage - try list!",
+        );
+        let bought = types(&mut ann, "buy torch", "You buy ");
+        let paid = types(&mut ann, "value torch", " gold coins for that!");
+        types(&mut ann, "sell torch", "The shopkeeper now has ");
+        types(&mut ann, "sell torch", "You don't seem to have that.");
+        types(&mut ann, "cast 'light'", "No magic here - kid!");
+        ann.leave();
+        let (hand, bank) = gold_of(server.world, "propann");
+        assert_eq!(bank, 800, "{bought}{paid}");
+        assert!((1..200).contains(&hand), "{hand}: {bought}{paid}");
+    });
+}
+
+/// Whoever kills players cannot use the bank, and now and then somebody comes to hunt them. For level 50
+/// nobody can come.
+#[test]
+fn the_bank_sends_a_hunter() {
+    const PKILLER: i32 = 1 << 3;
+    /// It is so 9 times in 100. That it never is in so many is less likely than 1 in a million.
+    const MOST: usize = 200;
+    let story = [
+        ("propann", 1, "Launching bounty hunter 12010"),
+        ("propben", 50, "Problem loading bounty hunter: 10760"),
+    ];
+    on_both("hunter", |server| {
+        for (name, level, told) in story {
+            let mut killer = server.connect();
+            killer.create(name, PASSWORD);
+            // Whoever comes for the first time has no flags yet, whatever their save says.
+            killer.enter_game();
+            killer.quit();
+            let mut save = save_of(server.world, name);
+            save.flags |= PKILLER;
+            let class = save.level.iter().position(|level| *level > 0);
+            save.level[class.expect("they have a class")] = level;
+            fs::write(server.world.save_path(name), save.encode()).unwrap();
+            killer.enter_game();
+            walks(&mut killer, &TO_THE_BANK, "Bank of Sanctuary");
+            let is_hunted = (0..MOST).any(|_| {
+                types(&mut killer, "balance", "a poster on the wall.");
+                server.world.log().contains(told)
+            });
+            assert!(is_hunted, "{told}: {}", tail(&server.world.log(), 30));
+            killer.leave();
+        }
+    });
+}
+
 /// The disk of the log is full. The game goes on all the same.
 #[test]
 fn the_game_goes_on_without_a_log() {

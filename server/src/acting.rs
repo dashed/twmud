@@ -16,6 +16,7 @@ use rules::position::Position;
 use crate::handlers::{self, Given};
 use crate::missing::{Missing, Part};
 use crate::play::Play;
+use crate::specials;
 
 /// Where somebody is put who types something and is nowhere.
 const TEMPLE: RoomNumber = RoomNumber(3001);
@@ -197,9 +198,8 @@ impl Scene for Acting<'_> {
         }
     }
 
-    fn special(&mut self, _: Owner, _: CommandNumber, _: &[u8]) -> bool {
-        // Which room, monster or item has one is in spec_assign.c.
-        false
+    fn special(&mut self, owner: Owner, command: CommandNumber, argument: &[u8]) -> bool {
+        specials::takes(&mut self.play, owner, self.who, command, argument)
     }
 
     fn place(&mut self) {
