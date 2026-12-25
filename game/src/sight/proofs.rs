@@ -5,7 +5,7 @@ use super::*;
 
 fn any_rank() -> Rank {
     Rank {
-        trust: kani::any(),
+        trust: Trust::from_number(kani::any()),
         sees_everybody: kani::any(),
         unseen_below: kani::any(),
         sees_unseen: kani::any(),
@@ -56,8 +56,8 @@ fn some_are_never_seen_and_some_always() {
     let (viewer, other) = (any_looks(), any_looks());
     let (light, others) = (any_light(), any_light());
     let seen = sees(&viewer, Some(light), &other, Some(others));
-    let is_above = other.rank.unseen_below > viewer.rank.trust
-        && other.rank.unseen_below > viewer.rank.sees_unseen;
+    let below = other.rank.unseen_below;
+    let is_above = viewer.rank.trust < below && viewer.rank.sees_unseen < below;
     if viewer.rank.sees_everybody {
         assert!(seen);
     } else if is_above {
@@ -121,7 +121,7 @@ fn great_sight_shows_everybody() {
     kani::assume(
         viewer.great_sight && !viewer.blind && !other.rank.masked && other.rank.unseen_below <= 0,
     );
-    kani::assume(viewer.rank.trust >= 0);
+    kani::assume(viewer.rank.trust >= Trust::default());
     let seen = sees(&viewer, Some(any_light()), &other, Some(any_light()));
     kani::cover!(seen, "somebody is seen");
     assert!(seen);

@@ -11,6 +11,7 @@ use crate::sight::{can_see, can_see_item};
 use crate::telling::{Pages, Telling, name, padded};
 use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::ItemNumber;
+use crate::world::trust::Trust;
 
 /// What somebody asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,7 +52,7 @@ impl Asks<'_> {
 /// who plays where.
 pub fn whereabouts(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
     let rank = game.world().rank(who);
-    let is_god = rank.trust != 0;
+    let is_god = rank.trust.is_god();
     let word = without_space(argument);
     let text = if !word.is_empty() {
         match Asks::read(word) {
@@ -71,7 +72,7 @@ pub fn whereabouts(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
 }
 
 /// All who play, but gods who do not want to be seen by this one. One in another body is always there.
-fn all_who_play(game: &impl Pages, trust: i32) -> Vec<u8> {
+fn all_who_play(game: &impl Pages, trust: Trust) -> Vec<u8> {
     let world = game.world();
     let mut text = b"Players:\n\r--------\n\r".to_vec();
     for body in game.playing() {
@@ -113,7 +114,7 @@ fn of_kind(game: &impl Pages, who: CharacterId, number: i32) -> Vec<u8> {
 fn named(game: &impl Pages, who: CharacterId, name: &[u8], nth: Option<i32>) -> Vec<u8> {
     let world = game.world();
     let zone_of = |who| Some(world.room(world.room_of(who)?)?.zone);
-    let is_god = game.world().rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust.is_god();
     let mut text = Vec::new();
     // How many there are up to now, or how many are left up to the one.
     let mut count = nth.unwrap_or(0);
@@ -168,7 +169,7 @@ fn named(game: &impl Pages, who: CharacterId, name: &[u8], nth: Option<i32>) -> 
 fn person(game: &impl Pages, who: CharacterId, other: CharacterId, text: &mut Vec<u8>) {
     let world = game.world();
     let (room, number) = room_and_number(world, world.room_of(other));
-    let is_god = game.world().rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust.is_god();
     let number = if is_god { &number[..] } else { b"" };
     padded(text, name(game, other, who), 30);
     text.extend([b"- ", room, b" ", number, b"\n\r"].concat());
@@ -221,7 +222,7 @@ fn numbered(game: &impl Pages, who: CharacterId, other: CharacterId) -> Vec<u8> 
             .character(other)
             .is_some_and(|is| is.kind() != Kind::Player)
     };
-    if !is_monster(other) || game.world().rank(who).trust == 0 {
+    if !is_monster(other) || !game.world().rank(who).trust.is_god() {
         return name(game, other, who).to_vec();
     }
     let mut text = format!("{}.", number_of(world, other).unwrap_or(0)).into_bytes();

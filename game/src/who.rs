@@ -9,7 +9,7 @@ use crate::sight::{can_see, is_immortal};
 use crate::telling::{Attention, Pages, Telling, padded};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind, STORE};
-use crate::world::trust::GREAT_GOD;
+use crate::world::trust::{GREAT_GOD, Trust};
 
 /// `MAX_TRUST`
 const MAX_TRUST: i32 = 10;
@@ -99,12 +99,12 @@ struct NoSuchLetter;
 impl<'a> Asks<'a> {
     /// `trust` is that of whoever asks. A mortal reads how it is done for each letter that is not for
     /// them, and then the list all the same.
-    fn read(argument: &'a [u8], trust: i32) -> (Result<Asks<'a>, NoSuchLetter>, usize) {
+    fn read(argument: &'a [u8], trust: Trust) -> (Result<Asks<'a>, NoSuchLetter>, usize) {
         let mut asks: Asks<'a> = Asks::ALL;
         let mut argument = without_space(argument);
         let mut refused = 0;
         if let Some(behind) = argument.strip_prefix(b"-") {
-            asks.as_god = trust != 0;
+            asks.as_god = trust.is_god();
             let is_end = |byte: &u8| byte.is_ascii_whitespace() || *byte == b'\x0b';
             let end = behind.iter().position(is_end).unwrap_or(behind.len());
             let (letters, rest) = behind.split_at(end);
@@ -159,7 +159,7 @@ impl<'a> Asks<'a> {
 
 impl Shows {
     /// False if there is no such letter.
-    fn with(&mut self, letter: u8, trust: i32) -> bool {
+    fn with(&mut self, letter: u8, trust: Trust) -> bool {
         match letter {
             b'i' => self.idle = true,
             b'l' => self.levels = true,
@@ -206,7 +206,7 @@ pub fn who(game: &mut impl Crowd, who: CharacterId, argument: &[u8], in_zone: bo
     game.page(who, &text);
 }
 
-fn explain(game: &mut impl Crowd, who: CharacterId, trust: i32) {
+fn explain(game: &mut impl Crowd, who: CharacterId, trust: Trust) {
     game.tell(
         who,
         "[-]i=idle l=levels t=title h=hit/mana/move s=stats\n\r",
@@ -251,7 +251,7 @@ impl Found {
             let rank = world.rank(person);
             if asks.guild && world.guild_of(person) != guild
                 || here.is_some_and(|zone| room.is_none_or(|room| room.zone.0 != zone))
-                || rank.trust != 0 && !can_see(game, who, person)
+                || rank.trust.is_god() && !can_see(game, who, person)
             {
                 continue;
             }
@@ -275,7 +275,7 @@ fn is_meant(game: &impl Crowd, asks: &Asks<'_>, person: CharacterId) -> bool {
     let world = game.world();
     let has = |flag| world.has_chosen(person, flag);
     let classes = world.classes_of(person).unwrap_or_default();
-    let shows_as_god = world.rank(person).trust != 0 && !has(PlayerFlags::NOWIZ);
+    let shows_as_god = world.rank(person).trust.is_god() && !has(PlayerFlags::NOWIZ);
     let is_kind = match shows_as_god {
         true => asks.gods,
         false => asks.mortals,
@@ -383,7 +383,7 @@ impl Place {
         let own = world.who_is(person);
         let is = world.character(own)?;
         let trust = world.rank(own).trust;
-        if trust == 0 || world.has_chosen(own, PlayerFlags::NOWIZ) {
+        if !trust.is_god() || world.has_chosen(own, PlayerFlags::NOWIZ) {
             return Some(Place::Level(is.life().level()));
         }
         let position = is.player().map_or(0, |player| player.rank.god.position);
@@ -445,7 +445,7 @@ fn shown_name(game: &impl Crowd, body: CharacterId) -> &[u8] {
 
 fn line(game: &impl Crowd, who: CharacterId, asks: &Asks<'_>, person: CharacterId) -> Vec<u8> {
     let world = game.world();
-    let (color, by_god) = (world.sees_colors(who), world.rank(who).trust != 0);
+    let (color, by_god) = (world.sees_colors(who), world.rank(who).trust.is_god());
     let own = world.who_is(person);
     let paint = |shade: &'static str| if color { shade } else { "" };
     let mut line = Vec::new();
@@ -455,7 +455,7 @@ fn line(game: &impl Crowd, who: CharacterId, asks: &Asks<'_>, person: CharacterI
     add(&[yellow.as_bytes(), shown_name(game, own), normal.as_bytes()]);
     add(&[b" ", world.title_of(own)]);
     if let Some(guild) = world.guild_of(own) {
-        let is_hidden = world.rank(own).trust != 0 && !by_god;
+        let is_hidden = world.rank(own).trust.is_god() && !by_god;
         // Only whoever sees colors reads who may be attacked.
         let agrees = color && !is_hidden && world.has_agreed(own);
         let name = match is_hidden {
@@ -501,7 +501,11 @@ fn for_gods(game: &impl Crowd, asks: &Asks<'_>, found: &Found) -> Vec<u8> {
     let head = "Players [God Version -? for help]\n\r---------\n\r";
     let mut text = head.as_bytes().to_vec();
     for person in &found.listed {
-        let is_god = game.world().rank(game.world().who_is(*person)).trust != 0;
+        let is_god = game
+            .world()
+            .rank(game.world().who_is(*person))
+            .trust
+            .is_god();
         // How much somebody is trusted is told of gods alone, who then stand in one line.
         if !asks.shows.trust || is_god {
             text.extend(told(game, asks.shows, *person));
@@ -582,7 +586,7 @@ fn told(game: &impl Crowd, shows: Shows, person: CharacterId) -> Vec<u8> {
         line.extend(b"(BLDR) ");
     }
     if shows.trust {
-        let trust = world.rank(own).trust;
+        let trust = world.rank(own).trust.number();
         let _ = write!(line, " (T: {trust:2} I: {unseen_below:2})");
     }
     line.extend(b"\n\r");

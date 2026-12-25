@@ -10,7 +10,7 @@ use crate::random::Random;
 use crate::save::record::Tongues;
 use crate::save::{Skill, Skills};
 use crate::world::flags::PlayerFlags;
-use crate::world::trust;
+use crate::world::trust::{self, Trust};
 
 /// `GetMaxLevel` at which the old rule for hit points counts for whoever has none: `hpsystem`.
 const OLD_FROM: u8 = 28;
@@ -107,7 +107,7 @@ impl World {
         own.armor = NO_ARMOR;
         own.saving_throws = [0; 5];
 
-        let own_trust = i32::from(player.rank.trust);
+        let own_trust = Trust::from_number(player.rank.trust);
         player.home.town = START;
         player.account.played = 0;
         player.account.logon = beginner.now.0;

@@ -93,9 +93,9 @@ pub fn pose(game: &mut (impl Telling + Chances), deeds: &Deeds, who: CharacterId
     let Some(character) = game.world().character(who) else {
         return;
     };
-    let level = match game.world().rank(who).trust {
-        0 => character.life().level().into(),
-        _ => HIGHEST_LEVEL,
+    let level = match game.world().rank(who).trust.is_god() {
+        true => HIGHEST_LEVEL,
+        false => character.life().level().into(),
     };
     let lowest = deeds.poses.first().map_or(-1, |pose| pose.level);
     if level < lowest || character.kind() != Kind::Player {

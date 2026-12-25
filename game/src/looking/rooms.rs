@@ -37,7 +37,7 @@ pub(super) fn show(game: &mut impl Eyes, who: CharacterId, room: RoomId, asked: 
     let is = is.clone();
     let has = |flag| game.world().has_chosen(who, flag);
     let (is_brief, lists_exits) = (has(PlayerFlags::BRIEF), has(PlayerFlags::AUTOEXIT));
-    let is_god = game.world().rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust.is_god();
     tell_in(game, who, GREEN, is.name.as_bytes());
     if is_god {
         let text = format!(" [{}] {}", is.number(), names_of(is.flags));
@@ -102,7 +102,7 @@ pub fn exits(game: &mut impl Eyes, who: CharacterId) {
         return;
     };
     let rank = game.world().rank(who);
-    let (is_god, immortal) = (rank.trust != 0, is_immortal(is, &rank));
+    let (is_god, immortal) = (rank.trust.is_god(), is_immortal(is, &rank));
     let here = room.number();
     let (mut lines, mut faulty) = (Vec::new(), 0);
     for (direction, exit) in room.exits.iter() {

@@ -315,7 +315,7 @@ fn without_codes(words: &[u8]) -> Vec<u8> {
 
 /// Who listens to a channel and could hear them now, of those whom they see: `who_channel`.
 fn list(game: &mut impl Listening, who: CharacterId, channel: Channel) {
-    let is_god = game.world().rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust.is_god();
     for other in game.playing() {
         if !listens(game, channel, Voice::Of(who), other) || !can_see(game, who, other) {
             continue;

@@ -6,6 +6,7 @@ use crate::class::Class;
 use crate::commands::{Group, Groups};
 use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags};
 use crate::world::live::{Character, CharacterId, ItemId, Light, RoomId, World};
+use crate::world::trust::Trust;
 
 #[cfg(kani)]
 mod proofs;
@@ -13,8 +14,8 @@ mod proofs;
 /// What counts, when somebody asks who sees whom, of what a player has and a god sets.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rank {
-    /// How much of a god they are, or 0. No monster has any, whoever is in it: `TRUST`.
-    pub trust: i32,
+    /// No monster has any, whoever is in it: `TRUST`.
+    pub trust: Trust,
     /// A god who may see everybody: the group of commands `GCMD_HIGH`.
     pub sees_everybody: bool,
     /// Only a trust from here on sees them, or somebody who sees the unseen up to it.
@@ -60,7 +61,9 @@ impl World {
         let classes = self.classes_of(who).unwrap_or_default();
         let is_purely = |class| classes.is_pure() && classes.set.has(class);
         Rank {
-            trust: own.map_or(0, |own| own.trust.into()),
+            trust: own
+                .map(|own| Trust::from_number(own.trust))
+                .unwrap_or_default(),
             sees_everybody: own.is_some_and(|own| Groups(own.god.commands.into()).has(Group::High)),
             unseen_below: self.unseen_below(who).into(),
             sees_unseen: is.sees_unseen(),
@@ -103,7 +106,7 @@ pub fn is_player(who: &Character) -> bool {
 /// `IS_IMMORTAL`
 pub fn is_immortal(who: &Character, rank: &Rank) -> bool {
     match is_player(who) {
-        true => rank.trust != 0,
+        true => rank.trust.is_god(),
         false => who.is_immortal(),
     }
 }
@@ -154,7 +157,8 @@ pub fn sees(viewer: &Looks, light: Option<Light>, other: &Looks, others: Option<
     if viewer.rank.sees_everybody {
         return true;
     }
-    if other.rank.unseen_below > viewer.rank.trust.max(viewer.rank.sees_unseen) {
+    let below = other.rank.unseen_below;
+    if viewer.rank.trust < below && viewer.rank.sees_unseen < below {
         return false;
     }
     if viewer.immortal {

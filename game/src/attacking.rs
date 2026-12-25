@@ -96,7 +96,7 @@ fn may_strike(scene: &impl Stage, who: CharacterId, whom: CharacterId) -> Result
     let is_charmed = world
         .flags_of(who)
         .is_some_and(|flags| flags.affected.has(AffectFlags::CHARM));
-    if hides_from > world.rank(who).trust {
+    if world.rank(who).trust < hides_from {
         Err(Why::Unseen)
     } else if (is.is_player() && them.is_player() || world.is_free_for_all())
         && world.may_attack(who, whom).is_err()

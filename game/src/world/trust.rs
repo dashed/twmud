@@ -7,3 +7,40 @@ pub(crate) const GOD: i32 = 6;
 pub(crate) const GREAT_GOD: i32 = 7;
 /// `TRUST_IMP`, the highest that has a name.
 pub(crate) const IMPLEMENTOR: i32 = 9;
+
+use std::cmp::Ordering;
+
+/// More is more, and whoever has none is no god. A save and `@set` have a number for it; everybody else
+/// asks what it is enough for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Trust(i8);
+
+impl Trust {
+    pub const fn from_number(number: i8) -> Trust {
+        Trust(number)
+    }
+
+    pub const fn number(self) -> i8 {
+        self.0
+    }
+
+    /// `IS_GOD`, which also a number below 0 is.
+    pub const fn is_god(self) -> bool {
+        self.0 != 0
+    }
+}
+
+// The names above are numbers, and some still write out others. As soon as nobody does, the names become a
+// `Trust` and this goes: then it can be compared with nothing else.
+// The other way round, `number < trust`, does not go: no `number < other.into()` would compile any more.
+impl PartialEq<i32> for Trust {
+    fn eq(&self, number: &i32) -> bool {
+        i32::from(self.0) == *number
+    }
+}
+
+impl PartialOrd<i32> for Trust {
+    fn partial_cmp(&self, number: &i32) -> Option<Ordering> {
+        i32::from(self.0).partial_cmp(number)
+    }
+}

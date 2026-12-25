@@ -212,7 +212,7 @@ pub fn split(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 /// Any god but the highest.
 fn is_lesser_god(game: &impl Stage, who: CharacterId) -> bool {
     let own = game.world().rank(who).trust;
-    own != 0 && own < trust::IMPLEMENTOR
+    own.is_god() && own < trust::IMPLEMENTOR
 }
 
 fn show_group(game: &mut impl Stage, who: CharacterId) {

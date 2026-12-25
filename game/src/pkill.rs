@@ -90,7 +90,7 @@ pub fn pkill(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let all = without_space(argument);
     let (first, behind) = first_that_counts(argument);
     let trust = Trust {
-        shown: game.world().rank(who).trust,
+        shown: game.world().rank(who).trust.number().into(),
         own: match game.world().player_of(who) {
             Some(player) => player.rank.trust.into(),
             None => 0,

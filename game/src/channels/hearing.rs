@@ -6,7 +6,7 @@ use super::{Blocked, Channel};
 use crate::sounds::is_deaf;
 use crate::world::live::{CharacterId, Guild, World};
 use crate::world::number::ZoneNumber;
-use crate::world::trust;
+use crate::world::trust::{self, Trust};
 
 /// Whoever wants to spread a rumor needs a higher level.
 const NO_RUMORS: u8 = 15;
@@ -16,7 +16,7 @@ const NO_RUMORS: u8 = 15;
 pub(super) struct Hearing {
     blocked: Blocked,
     /// A shape has none.
-    trust: i32,
+    trust: Trust,
     level: u8,
     guild: Option<Guild>,
     is_brujah: bool,
@@ -57,7 +57,7 @@ impl Hearing {
     ) -> bool {
         let hears = self.has_ears && self.is_awake;
         match channel {
-            Channel::Think | Channel::Log => self.trust != 0,
+            Channel::Think | Channel::Log => self.trust.is_god(),
             Channel::Imp => self.trust > trust::GREAT_GOD,
             Channel::Guild => self.guild.is_some() && self.guild == speaker.guild,
             Channel::Brujah => self.is_brujah && speaker.is_brujah,
@@ -82,7 +82,7 @@ mod proofs {
         let zone = kani::any::<bool>().then(|| ZoneNumber(kani::any()));
         Hearing {
             blocked: Blocked::from_bits(kani::any()),
-            trust: kani::any(),
+            trust: Trust::from_number(kani::any()),
             level: kani::any(),
             guild: Guild::from_number(kani::any()),
             is_brujah: kani::any(),
@@ -107,9 +107,9 @@ mod proofs {
         let awake = vict.is_awake;
         let lets_through = match channel {
             // No mortal hears what gods say among themselves, nor what the log says.
-            Channel::Think => vict.trust != 0,
-            Channel::Log => vict.trust != 0,
-            Channel::Imp => vict.trust > 7,
+            Channel::Think => vict.trust.number() != 0,
+            Channel::Log => vict.trust.number() != 0,
+            Channel::Imp => vict.trust.number() > 7,
             // Nobody hears what is said among others.
             Channel::Guild => match (ch.guild, vict.guild) {
                 (Some(one), Some(other)) => one == other,

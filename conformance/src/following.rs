@@ -113,12 +113,12 @@ impl commands::Scene for Body<'_, '_> {
             paralysed: flags.has(AffectFlags::PARALYSIS),
             position: is.life().position().known(),
             watched: match is.kind() {
-                Kind::Player if world.rank(self.who).trust != 0 => Watched::AsAGod,
+                Kind::Player if world.rank(self.who).trust.is_god() => Watched::AsAGod,
                 _ => Watched::No,
             },
             real: Real {
                 level: world.character(behind)?.life().level(),
-                trust: real.trust as i8,
+                trust: real.trust.number(),
                 groups: Groups(groups),
             },
         })
