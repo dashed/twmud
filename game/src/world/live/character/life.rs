@@ -61,7 +61,7 @@
 //! use game::world::live::life::AtHome;
 //! use game::world::live::{Item, World};
 //! fn for_nothing(world: &mut World, dead: AtHome, corpse: Item, random: &mut impl Random) {
-//!     let _ = world.lay_out(dead, corpse, random);
+//!     let _ = world.lay_out(dead, corpse, 144, random);
 //! }
 //! ```
 //!
@@ -518,7 +518,8 @@ impl World {
     ) -> Option<Buried> {
         let (death, back) = self.comes_home(death);
         let lost = self.loses_by_dying(death);
-        let laid = self.lay_out(lost, corpse, random)?;
+        let hours = corpse.hours();
+        let laid = self.lay_out(lost, corpse, hours, random)?;
         let (corpse, taken_to) = (laid.corpse, laid.taken_to);
         let (character, left) = self.let_go(laid)?;
         Some(Buried {
@@ -578,16 +579,21 @@ impl World {
     ///
     /// Whoever died in no room and is not taken away leaves no corpse, and what they had goes with
     /// them. None if they are gone.
+    ///
+    /// The corpse has its hours from here on, so whoever makes a copy finds them. They
+    /// [begin to pass](World::perishes_in) later.
     pub fn lay_out(
         &mut self,
         Lost { death, .. }: Lost,
-        corpse: Item,
+        mut corpse: Item,
+        hours: i32,
         random: &mut impl Random,
     ) -> Option<LaidOut> {
         let (who, for_the_morgue) = (death.who, death.for_the_morgue);
         self.character(who)?;
         self.revive(death);
         let taken_to = self.is_taken_to(who, for_the_morgue);
+        corpse.has_hours(hours);
         let lies = taken_to.or(self.room_of(who)).map(Place::Room);
         let corpse = lies.map(|floor| self.add_item(corpse, floor));
         let corpse = corpse.map(|corpse| corpse.expect("the room is there"));
@@ -625,6 +631,7 @@ impl World {
     /// is written there is what they had before, and that is in the corpse now. They stand where they
     /// died, and nobody hunts or fights them. Whoever would read that a fight is over does so before,
     /// while they lie there.
+    // TODO(#19): the spells that go on by themselves end here, too: `spevent_remove_all_char`.
     pub fn starts_again(&mut self, laid: LaidOut) {
         let who = laid.who;
         self.rises(who);

@@ -264,12 +264,10 @@ impl Dying for Ours<'_> {
     }
 
     fn keeps_a_copy(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
-        assert!(self.world.item(corpse).is_some());
+        let hours = self.world.item(corpse).unwrap().hours();
         let room = died_in.and_then(|room| self.world.room(room)).unwrap();
-        self.part(
-            "corpse_saved",
-            vec![in_the_driver(room.number()).try_into().unwrap()],
-        );
+        let room = in_the_driver(room.number()).try_into().unwrap();
+        self.part("corpse_saved", vec![room, hours.into()]);
     }
 }
 

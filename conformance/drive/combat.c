@@ -734,7 +734,7 @@ static bool has_folder;
 static int told_corpse(struct obj_data *obj, long at)
 {
     event("corpse_saved");
-    printf(",%d,%d", item(obj), room(at));
+    printf(",%d,%d,%d", item(obj), room(at), obj->obj_flags.timer);
     done();
     return has_folder ? savecorpse(obj, at) : 1;
 }
