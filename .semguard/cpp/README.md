@@ -9,6 +9,7 @@ whoever does such work beside its owner. They read what is built, `src/` with al
 | `saves-are-whole` | Only `install_save` puts a file in the place of another, and few functions take one away (0240) |
 | `one-way-out` | Whoever leaves the game, and whatever is thrown away, stays readable until the pulse is over: only the steps of `extract_char`, `extract_obj` and `die` end somebody |
 | `leave-before-coming` | Whoever comes into a room, and whatever is given, was taken out of the last place, or is new |
+| `where-before-leaving` | Where somebody goes to somebody is asked before they leave, as they may go to themselves (0344, 0349) |
 | `fields-have-owners` | The links of lists, the counts, and fields that go together are written by their owner alone |
 | `points-have-owners` | Hit points, mana, movement and gold keep their bounds, and nobody who is dying is lifted (0161, 0175, 0213, 0219) |
 | `room-for-text` | No text, and no word of a line, goes behind a pointer without a word about the room there (0235, 0342), and no `%s` is read without a width |

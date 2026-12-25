@@ -1,0 +1,15 @@
+% Where somebody goes is asked before they leave: they may go to themselves.
+%
+% `char_from_room(x); char_to_room(x, y->in_room);` is right as long as `y` is somebody else. If it is `x`,
+% they are nowhere by then, and whoever would be nowhere is put into the Void. So it was with a nature walk to
+% oneself (0344) and with raising one's own corpse (0349). Take the room of `y` into a variable first.
+%
+% Named here are the functions in which `y` cannot be `x`, and why:
+%   do_return     a player leaves a shape for their own body
+%   back_to_go    the same for whoever dies or leaves the game in one
+other("do_return"). other("back_to_go").
+room_of(A) :- cpp:node(A, "field_expression", _, _, _), cpp:parent(N, A, "field", _), cpp:text(N, "in_room").
+found(In, Line) :- call(C, "char_to_room", Line), arg(C, 0, X), cpp:shape(X, S), arg(C, 1, A), room_of(A),
+  inside(C, F), out(F, S, Left), Left < Line, in(C, In), !other(In).
+out(F, S, Line) :- call(C, "char_from_room", Line), arg(C, 0, A), cpp:shape(A, S), inside(C, F).
+found(In, Line), cpp:file(File)
