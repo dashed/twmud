@@ -1,0 +1,47 @@
+Teleport to any room, and ask who is in that one
+
+`teleport` kept the number of the room in 16 bits. For a room above 32767 it did
+nothing and said nothing.
+
+And whether a room for gods holds two people who may want to be alone was asked
+of the room in which the god stands, not of the one where somebody is sent, by
+`teleport` and by `mpteleport` of the monsters.
+
+Whoever was sent did not read who had done it since `act` knows a character from
+a text (0126): this call said that it had a text.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1810,7 +1810,7 @@
+   struct char_data *victim;
+   char buf[MAX_INPUT_LENGTH];
+   char buf2[MAX_INPUT_LENGTH];
+-  sh_int target;
++  room_num target;
+ 
+   two_arguments(argument, buf, buf2);
+ 
+@@ -1843,7 +1843,7 @@
+     char_from_room(victim);
+     char_to_room(victim, target);
+     act("$n arrives from a puff of smoke.", FALSE, victim, 0, 0, TO_ROOM);
+-    act("$n has teleported you!", FALSE, ch, 0, (char *) victim, TO_VICT);
++    act("$n has teleported you!", FALSE, ch, 0, victim, TO_VICT);
+     do_look(victim,"",15);
+   }
+ }
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2877,8 +2877,8 @@
+       return NOWHERE;
+     }
+     if (ROOM_FLAGGED(location, IMMORT_RM) &&
+-	real_roomp(ch->in_room)->people &&
+-	real_roomp(ch->in_room)->people->next_in_room) {
++	real_roomp(location)->people &&
++	real_roomp(location)->people->next_in_room) {
+       send_to_char("There's a private conversation going on in that room.\r\n", ch);
+       return NOWHERE;
+     }

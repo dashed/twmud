@@ -1,16 +1,19 @@
-//! Where somebody is, by the will of a god: `goto`, `at` and `transfer`, all of them in act.wizard.c.
+//! Where somebody is, by the will of a god: `goto`, `at`, `transfer`, `teleport` and `scatter`, all of them
+//! in act.wizard.c, and `find_target_room` of utility.c.
 
-use super::whom::{Above, Deed, Right, Transfer, TransferAll, right, trust};
-use crate::commands::{halves, number, without_space};
+use super::whom::{Above, Deed, Right, Scatter, Teleport, Transfer, TransferAll, right, trust};
+use crate::commands::{first_that_counts, halves, number, without_space};
 use crate::fight;
-use crate::find::{self, People, Things, Wanted};
+use crate::find::{self, People, Things, Wanted, is_named, unseen::real_names};
 use crate::following::Obeying;
 use crate::movement::{self, come_into};
+use crate::random::Random;
+use crate::sight::is_player;
 use crate::telling::{Act, Line, Phrase, Telling, To};
 use crate::world::flags::{PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, Place, Poof, RoomId, World};
 use crate::world::number::RoomNumber;
-use crate::world::trust::{CREATOR, LORD};
+use crate::world::trust::{CREATOR, GREAT_GOD, LORD};
 
 /// `WORLD_SIZE`: the numbers of rooms end in front of it.
 const NUMBERS: i32 = 50_000;
@@ -271,4 +274,169 @@ fn brings(game: &mut impl Scene, right: Right<impl Deed>) {
     let text = "$Cg$n$CB has transferred you!";
     game.act(&Act::new(text, who).towards(other), To::Other);
     game.look(other);
+}
+
+/// Somebody is sent to a room: `do_teleport`.
+pub fn teleport(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (name, behind) = first_that_counts(argument);
+    let (place, _) = first_that_counts(behind);
+    if name.is_empty() {
+        return game.tell(who, "Whom do you wish to teleport?\r\n");
+    }
+    let Some(other) = anybody(game, who, &name) else {
+        return game.tell(who, "No-one by that name around.\n\r");
+    };
+    if other == who {
+        return game.tell(who, "Use 'goto' to teleport yourself.\r\n");
+    }
+    let Ok(right) = right::<Teleport>(game.world(), who, other) else {
+        return game.tell(who, "Maybe you shouldn't do that.\r\n");
+    };
+    if place.is_empty() {
+        return game.tell(who, "Where do you wish to send this person?\r\n");
+    }
+    let to = match target(game, who, &place) {
+        Ok(to) => to,
+        Err(text) => return game.tell(who, text),
+    };
+    let world = game.world();
+    if has(world, to, RoomFlags::IMMORT_RM) && trust(world, other) == 0 {
+        let text = "Trying to send a mortal to an Immortal room?  I think not!\n\r";
+        return game.tell(who, text);
+    }
+    if has(world, to, RoomFlags::GOD_RM) && trust(world, who) < LORD {
+        return game.tell(who, "Who do you think you are, a God?\n\r");
+    }
+    game.tell(who, "Ok.\n\r");
+    sends(game, right, to);
+}
+
+fn sends(game: &mut impl Scene, right: Right<Teleport>, to: RoomId) {
+    let (who, other) = (right.by(), right.to());
+    let text = "$n disappears in a puff of smoke.";
+    game.act(&Act::new(text, other), To::Room);
+    if come_into(game, other, to).is_err() {
+        return;
+    }
+    let text = "$n arrives from a puff of smoke.";
+    game.act(&Act::new(text, other), To::Room);
+    let text = "$n has teleported you!";
+    game.act(&Act::new(text, who).towards(other), To::Other);
+    game.look(other);
+}
+
+/// The room that somebody means where another one is sent: `find_target_room`. Otherwise what they read
+/// of it.
+pub fn target(game: &impl Scene, who: CharacterId, typed: &[u8]) -> Result<RoomId, &'static str> {
+    let (typed, _) = first_that_counts(typed);
+    if typed.is_empty() {
+        return Err("You must supply a room number or name.\r\n");
+    }
+    let world = game.world();
+    let nobody = "No such creature or object around.\r\n";
+    let wanted = Wanted::read(&typed);
+    let to = if let Some(number) = is_a_number(&typed) {
+        find_room(world, number).ok_or("No room exists with that number.\r\n")?
+    } else if let Some(other) = find::person(game, who, wanted, People::HereOrInTheWorld) {
+        world.room_of(other).ok_or(nobody)?
+    } else if let Some(item) = find::item(game, who, wanted, Things::Anywhere) {
+        floor_under(world, item).ok_or("That object is not available.\r\n")?
+    } else {
+        return Err(nobody);
+    };
+    if trust(world, who) < GREAT_GOD {
+        if has(world, to, RoomFlags::GOD_RM) {
+            return Err("You are not godly enough to use that room!\r\n");
+        }
+        if has(world, to, RoomFlags::IMMORT_RM) && world.people(to).count() > 1 {
+            return Err("There's a private conversation going on in that room.\r\n");
+        }
+    }
+    Ok(to)
+}
+
+/// All that lies here and all monsters, or only what this names, fall to anywhere: `do_scatter`. A
+/// player falls whom it names.
+pub fn scatter(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let spaces = argument.iter().take_while(|byte| **byte == b' ').count();
+    let named = &argument[spaces..];
+    let Some(here) = game.world().room_of(who) else {
+        let text = "You have apparently fallen off the mud!\r\n\
+                    This is a serious bug *cringe*\r\n";
+        return game.tell(who, text);
+    };
+    let falls = |name: &[u8]| {
+        let start = b"A crack opens up in the mud and ";
+        [start, name, b" falls through.\r\n"].concat()
+    };
+    let closed = RoomFlags::DEATH
+        .with(RoomFlags::IMMORT_RM)
+        .with(RoomFlags::GOD_RM);
+    let items: Vec<_> = game.world().items_in(Place::Room(here)).collect();
+    for id in items {
+        let Some(item) = game.world().item(id) else {
+            continue;
+        };
+        if !named.is_empty() && !is_named(named, item.name.as_bytes()) {
+            continue;
+        }
+        let text = falls(item.short_description.as_bytes());
+        let Some(to) = any_room(game, closed.with(RoomFlags::BRUJAH_RM)) else {
+            return;
+        };
+        game.tell_room(here, &text, &[]);
+        // There is room for it on any floor.
+        if game.world_mut().put(id, Place::Room(to)).is_ok() {
+            game.tell_room(to, &text, &[]);
+        }
+    }
+    let people: Vec<_> = game.world().people(here).collect();
+    for other in people {
+        let world = game.world();
+        let Some(is) = world.character(other) else {
+            continue;
+        };
+        let is_meant = named.is_empty() && !is_player(is);
+        if !is_meant && !is_named(named, real_names(world, other)) {
+            continue;
+        }
+        let text = falls(is.about().short_description.as_bytes());
+        let Some(to) = any_room(game, closed) else {
+            return;
+        };
+        if let Ok(right) = right::<Scatter>(game.world(), who, other) {
+            game.tell_room(here, &text, &[]);
+            drops(game, right, to);
+            game.tell_room(to, &text, &[]);
+        }
+    }
+}
+
+fn drops(game: &mut impl Scene, right: Right<Scatter>, to: RoomId) {
+    // If the zone does not wake, they are where they were, which the log says.
+    let _ = come_into(game, right.to(), to);
+}
+
+/// A room by chance that has none of these flags, and not the first one.
+fn any_room(game: &mut impl Scene, closed: RoomFlags) -> Option<RoomId> {
+    let highest = i32::try_from(game.world().highest_room()?.0).ok()?;
+    let is_open = |world: &World, room| {
+        world
+            .room(room)
+            .is_some_and(|room| room.flags.0 & closed.0 == 0)
+    };
+    if !game
+        .world()
+        .rooms()
+        .any(|(id, room)| room.number() != RoomNumber(0) && is_open(game.world(), id))
+    {
+        return None;
+    }
+    loop {
+        let number = game.random().number_range(0, highest);
+        let found = find_room(game.world(), number).filter(|room| is_open(game.world(), *room));
+        if let (Some(room), true) = (found, number != 0) {
+            return Some(room);
+        }
+    }
 }

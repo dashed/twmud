@@ -56,6 +56,8 @@ const CID: &str = "propcid";
 const GOD: &str = "propgod";
 /// A god as well, but in the bank of the guilds.
 const DEE: &str = "propdee";
+/// A god of little trust.
+const EVE: &str = "propeve";
 
 const SEEDS: [u64; 2] = [1, 2];
 
@@ -246,7 +248,7 @@ const SKILLS: &[Uses] = &[
 ];
 
 /// The same for the commands of gods, in the story of [`gods`]. Ann is with the guards, and so are a god and
-/// one above them, Dee, who came last. Bob is in the park.
+/// one above them, Dee, who came last. Bob is in the park with Eve, a god who may do little.
 const OF_GODS: &[(&str, Lines)] = &[
     (
         "at",
@@ -282,9 +284,40 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "goto nobody"),
             (GOD, "goto 2638"),
             (GOD, "goto 49998"),
+            // Nothing was there, and now there is a room.
+            (GOD, "goto 48000"),
             (GOD, "goto 50000"),
+            (EVE, "goto 363"),
             (GOD, "goto board"),
             (GOD, "goto home"),
+        ],
+    ),
+    (
+        "scatter",
+        &[
+            (GOD, "scatter nobody"),
+            (GOD, "scatter"),
+            (GOD, "transfer dummy"),
+            (GOD, "scatter propann"),
+            (GOD, "transfer propann"),
+            (GOD, "at 2638 scatter board"),
+        ],
+    ),
+    (
+        "teleport",
+        &[
+            (GOD, "teleport"),
+            (GOD, "teleport nobody 2638"),
+            (GOD, "teleport propgod 2638"),
+            (GOD, "teleport propdee 2638"),
+            (GOD, "teleport propann"),
+            (GOD, "teleport propann 48001"),
+            (GOD, "teleport propann 10519"),
+            (GOD, "teleport propann 33000"),
+            (GOD, "teleport propann propgod"),
+            // Bob is with Eve, and nobody in the room that she means.
+            (EVE, "teleport propann 10519"),
+            (EVE, "teleport propann 363"),
         ],
     ),
     (
@@ -1866,17 +1899,19 @@ fn waiting(seed: u64) -> History {
 
 /// What a god does to others, and not to whoever is above them.
 fn gods(seed: u64) -> History {
-    let dee = Save {
-        trust: 10,
+    let god = |name, trust, room| Save {
+        trust,
         god_info: [1, -1],
         log_flags: 0,
-        ..in_room(GUARDS, DEE)
+        ..in_room(room, name)
     };
     let story = History::new("gods", seed, city);
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
-        .player(DEE, dee, false)
+        .player(DEE, god(DEE, 10, GUARDS), false)
+        .player(EVE, god(EVE, 3, PARK), false)
         .log_in(ANN)
         .log_in(BOB)
+        .log_in(EVE)
         .log_in(GOD)
         .log_in(DEE);
     let all = OF_GODS.iter();

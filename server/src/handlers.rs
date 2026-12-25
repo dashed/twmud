@@ -249,6 +249,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let pulses = looking::scan(play, given.who, given.argument);
             play.game.world.holds_back(given.who, pulses.into());
         },
+        Handler::Scatter => |play, given| places::scatter(play, given.who, given.argument),
         Handler::Score => |play, given| {
             let now = play.game.heart.now();
             oneself::score(play, given.who, now);
@@ -261,6 +262,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
+        Handler::Teleport => |play, given| places::teleport(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
         Handler::Temple => |play, given| temple::temple(play, given.who),
@@ -428,7 +430,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Rsave
         | Handler::Run
         | Handler::Sample
-        | Handler::Scatter
         | Handler::Scry
         | Handler::Search
         | Handler::Set
@@ -459,7 +460,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Tan
         | Handler::Taste
         | Handler::Taunt
-        | Handler::Teleport
         | Handler::Throw
         | Handler::Thrust
         | Handler::Track

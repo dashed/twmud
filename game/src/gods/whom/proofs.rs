@@ -27,7 +27,7 @@ fn nobody_touches_whoever_is_above() {
     let (own, theirs) = (trust(), trust());
     kani::assume(own <= MOST_TRUST.into() && theirs <= MOST_TRUST.into());
     kani::cover!(whom.may(own, theirs) && whom == Whom::LowerOrHighest && own == theirs);
-    if whom.may(own, theirs) {
+    if whom.may(own, theirs) && whom != Whom::Everybody {
         assert!(theirs <= own);
         if whom == Whom::LowerOrHighest && theirs == own {
             assert!(own == MOST_TRUST.into());

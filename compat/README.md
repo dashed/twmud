@@ -411,3 +411,7 @@ committed; with the patches applied some of them move by a few lines.
   what is in the thing that comes into it, is less than what it holds. What is in
   the bag already does not count, and neither does what the thing itself weighs.
   Mended, everybody could carry less. The owner decides.
+- **A god may scatter whom they may not transfer** (`do_scatter`,
+  `act.wizard.c`). `scatter NAME` sends players and other gods to any room,
+  whatever their trust is, but `transfer` and `teleport` ask for it. The owner
+  decides. In the Rust server it is one word in the table of `game::gods::whom`.

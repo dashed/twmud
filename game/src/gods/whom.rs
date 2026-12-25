@@ -29,6 +29,8 @@ pub enum Whom {
     /// The same, but gods of the highest trust may do it to each other and to themselves.
     LowerOrHighest,
     NotHigher,
+    /// It is not asked, or the command asks for something else, such as the level.
+    Everybody,
 }
 
 impl Whom {
@@ -37,6 +39,7 @@ impl Whom {
             Whom::Lower => theirs < own,
             Whom::LowerOrHighest => theirs < own || own == MOST_TRUST.into(),
             Whom::NotHigher => theirs <= own,
+            Whom::Everybody => true,
         }
     }
 }
@@ -61,7 +64,11 @@ macro_rules! deeds {
         }
 
         impl Deed for $deed {}
-    )*};
+    )*
+
+        /// The lines of the table, for whoever reads it as a whole.
+        pub const DEEDS: &[(&str, Whom)] = &[$((stringify!($deed), Whom::$whom)),*];
+    };
 }
 
 deeds! {
@@ -69,6 +76,10 @@ deeds! {
     Transfer to NotHigher;
     /// `transfer all`
     TransferAll to Lower;
+    /// `teleport NAME ROOM`
+    Teleport to Lower;
+    /// `scatter`, also of players whom it names
+    Scatter to Everybody;
     /// `force NAME`. For players it takes the group of commands of `snoop`, too.
     Force to LowerOrHighest;
     /// `force room` and `force all`

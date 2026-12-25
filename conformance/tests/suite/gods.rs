@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use conformance::compile::{Build, lines};
 use conformance::session::{Game, hex};
+use game::gods::whom::{DEEDS, Whom};
 use game::gods::{Field, Number, Refused};
 
 use crate::ends::{ROOM, god, mortal};
@@ -442,4 +443,13 @@ fn a_program_does_not_divide_by_nothing() {
     }
     assert_eq!(found(&game), Vec::<String>::new());
     game.end();
+}
+
+/// These ask nobody's trust, as in C++: compat/README.md leaves it to the owner. No other command may
+/// get around the question like this.
+#[test]
+fn only_these_are_done_to_everybody() {
+    let everybody = DEEDS.iter().filter(|(_, whom)| *whom == Whom::Everybody);
+    let names: Vec<&str> = everybody.map(|(name, _)| *name).collect();
+    assert_eq!(names, ["Scatter"]);
 }
