@@ -571,6 +571,12 @@ static int set(const char *name, const char *what, long value)
         UpdateMaxLevel(ch);
         ch->skills[SKILL_AURA].learned = 100;
     }
+    else if (!strcmp(what, "healing")) {   /* as a cleric of this level, who never fails */
+        GET_LEVEL(ch, CLERIC_LEVEL_IND) = value;
+        ch->player.clss |= CLASS_CLERIC;
+        UpdateMaxLevel(ch);
+        ch->skills[SPELL_CURE_LIGHT].learned = 101;
+    }
     else if (!strcmp(what, "ride"))
         ch->skills[SKILL_RIDE].learned = value;
     else if (!strcmp(what, "doorbash"))
