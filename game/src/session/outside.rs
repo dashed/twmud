@@ -13,6 +13,14 @@ use crate::save::InFile;
 use crate::world::number::RoomNumber;
 use crate::world::template::Notice;
 
+/// Whether the next login finds what [`Outside::change`] was to change. A loss of power may still take it back.
+pub(super) fn is_there(changed: Result<(), InFile>) -> bool {
+    match changed {
+        Ok(()) | Err(InFile::This) => true,
+        Err(InFile::Last | InFile::Unknown) => false,
+    }
+}
+
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
 /// one save and one body for each.
 #[derive(Clone, Debug)]

@@ -1,0 +1,87 @@
+Give the password that the god has typed
+
+- `chpwd` read the new password in small letters and passed over words such as
+  "the", so the player could not log in with what the god told them. It takes
+  the word as it was typed now. If more words follow, the god reads how to use
+  the command, and not one word of them becomes the password.
+- What can be a password is asked in one place, here and at the login. A line
+  that begins with `^`, or that is only `!`, is an earlier line to whoever
+  types it, so neither can be one: nobody could type it at the next login.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -889,6 +889,7 @@
+ void do_passwd(struct char_data *ch, char *argument, int cmdnum)
+ {
+    char name[MAX_INPUT_LENGTH], npasswd[MAX_INPUT_LENGTH], pass[20];
++   char more[MAX_INPUT_LENGTH];
+    struct char_data* player;
+ 
+    /*
+@@ -901,8 +902,8 @@
+     *  get user's name:
+     */
+    argument = one_argument(argument, name);
+-   argument = one_argument(argument, npasswd);
+-   if(!*name || !*npasswd)
++   half_chop(argument, npasswd, more);
++   if(!*name || !*npasswd || *more)
+    {
+      send_to_char("usage: chpwd <name> <passwd>\n\r", ch);
+      return;
+@@ -929,7 +930,7 @@
+    /*
+     *  encrypt new password.
+     */
+-   if (!*npasswd || strlen(npasswd) > 10)
++   if (!can_be_password(npasswd))
+    {
+        send_to_char("Illegal password\n\r", ch);
+        free_char(player);
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -603,6 +603,13 @@
+   return crypt(password, salt);
+ }
+ 
++/* Can somebody choose this, and type it again at the next login?  There a
++   line that is only ! is the last line, and ^ changes the last line. */
++bool can_be_password(const char* typed)
++{
++  return *typed && strlen(typed) <= 10 && *typed != '^' && strcmp(typed, "!");
++}
++
+ /* Is this the password of which hash is kept?  crypt makes 13 letters, and
+    do_chpwd keeps the first 10 of them.  Nothing else in a save has a
+    password.  A hash of a newer kind, which begins with $ and a salt, would
+@@ -1044,7 +1051,7 @@
+       /* skip whitespaces */
+       for (; isspace(*arg); arg++);
+ 
+-      if (!*arg || strlen(arg) > 10)         {
++      if (!can_be_password(arg))         {
+ 	write(d->descriptor, echo_on, 6);
+ 	SEND_TO_Q("Illegal password.\n\r", d);
+ 	SEND_TO_Q("Password: ", d);
+@@ -1810,7 +1817,7 @@
+       /* skip whitespaces */
+       for (; isspace(*arg); arg++);
+ 
+-      if (!*arg || strlen(arg) > 10)      {
++      if (!can_be_password(arg))      {
+ 	write(d->descriptor, echo_on, 6);
+ 
+ 	SEND_TO_Q("Illegal password.\n\r", d);
+diff --git a/src/interpreter.h b/src/interpreter.h
+--- a/src/interpreter.h
++++ b/src/interpreter.h
+@@ -14,6 +14,7 @@
+ 
+ void nanny(struct descriptor_data *d, const char *arg);
+ char* hash_password(const char* password, const char* name);
++bool can_be_password(const char* typed);
+ int find_plyr_race(struct char_data *ch);
+ void nanny_race_stats(struct char_data *ch, int unmapped_race);
+ int can_reroll_parents(struct char_data *ch);

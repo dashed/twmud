@@ -2,8 +2,8 @@
 
 use super::editor::{Edited, Editor};
 use super::making::{self, BEHAVIOR, Choice, Classes, Race, STRENGTH, Scores};
-use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside, Room};
-use super::password::{Hash, Password, Salt};
+use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside, Room, is_there};
+use super::password::{self, Hash, Password};
 use super::player::{Found, Player, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
 use super::{
@@ -13,7 +13,6 @@ use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
 use crate::color::colored;
 use crate::commands::only_a_number;
 use crate::random::Random;
-use crate::save::InFile;
 use crate::world::number::RoomNumber;
 use crate::world::template::without_space;
 
@@ -64,8 +63,6 @@ pub(super) enum Asked {
 
 /// How often somebody can ask, and one more.
 const REQUESTS: u8 = 4;
-/// The most bytes of a password, of which `crypt` looks at eight.
-const LONGEST_PASSWORD: usize = 10;
 /// The most bytes of a description, with the ends of its lines.
 const LONGEST_DESCRIPTION: usize = 240;
 
@@ -432,11 +429,7 @@ impl<O: Outside> Step<'_, O> {
     /// password.
     fn choose_password(&mut self, name: &Name, line: &[u8]) -> Option<Hash> {
         self.answer.echo.extend([ECHO_ON, ECHO_OFF].concat());
-        if line.is_empty() || line.len() > LONGEST_PASSWORD {
-            self.answer.say("Illegal password.\n\rPassword: ");
-            return None;
-        }
-        let hash = self.outside.crypt(line, Salt::of(name));
+        let hash = password::hashed(self.outside, name, line);
         self.answer.say(match hash {
             Some(_) => "Please retype password: ",
             None => "Illegal password.\n\rPassword: ",
@@ -806,14 +799,6 @@ impl<O: Outside> Step<'_, O> {
         self.answer.say(MENU);
         *player.description() = Some(text);
         Stage::Menu(player)
-    }
-}
-
-/// Whether the next login finds what was changed. A loss of power may still take it back.
-fn is_there(changed: Result<(), InFile>) -> bool {
-    match changed {
-        Ok(()) | Err(InFile::This) => true,
-        Err(InFile::Last | InFile::Unknown) => false,
     }
 }
 

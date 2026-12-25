@@ -32,7 +32,7 @@ use game::program;
 use game::program::Handled;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed};
-use game::session::{Account, Id, Name, Pager, Reader, Sent, Sessions, Standing};
+use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::saving::{Saver, Saving};
@@ -453,6 +453,10 @@ impl<P> Doorkeeping for Play<'_, P> {
     fn closes(&mut self, connection: Id) {
         let sent = self.sessions.close(connection, self.game);
         self.game.sends(sent);
+    }
+
+    fn outside(&mut self) -> &mut impl Outside {
+        self.game
     }
 
     fn bans(&self) -> &Bans {

@@ -52,7 +52,7 @@ pub use outside::{
     Account, Back, Change, Entry, Help, Load, Name, Newcomer, Outside, Reader, Room, Unreadable,
 };
 pub use pager::Pager;
-pub use password::{Hash, Password, Salt};
+pub use password::{Hash, NoPassword, Password, Salt, give as give_password};
 pub use player::{Arrival, NewName, Seat};
 
 use crate::boards::{BoardNumber, Draft, LONGEST_TEXT};

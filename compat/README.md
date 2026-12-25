@@ -104,9 +104,6 @@ committed; with the patches applied some of them move by a few lines.
   64-bit `cmdset` it sets bits 31 to 63, and `HAS_GCMD` tests the same
   sign-extended value. Saves keep 32 bits, which still hold bit 31, and no
   command uses bits 32 to 63, so nothing behaves differently.
-- **`chpwd` lowercases the new password** (`act.wizard.c:892`): `one_argument`
-  lowercases its word, so `chpwd <name> Secret` sets `secret`, and the player
-  has to type it in lowercase.
 - **An alias that leads to itself through `vprint` or `at`** goes round up to
   200 times (`interpreter.c:215`): these hand the rest of their line to the
   interpreter again. Each time the line is a space longer, so it ends with

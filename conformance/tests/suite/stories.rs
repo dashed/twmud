@@ -83,7 +83,7 @@ const KNOWN: [(&str, &str); 4] = [
 /// Which line of a story names a player and does not find them, because that is what it is for: nobody looks
 /// for them, or they are not there. Each other line that names one has to find them, or it compares two
 /// servers that say "nobody is here", or "in your dreams".
-const NOBODY_THERE: [(&str, &str); 16] = [
+const NOBODY_THERE: [(&str, &str); 24] = [
     // Whoever types it says something, or reads that this is not how to do it.
     ("commands", "hey propbob"),
     ("commands", "hi propbob"),
@@ -101,6 +101,14 @@ const NOBODY_THERE: [(&str, &str); 16] = [
     ("gods", "csocket propann"),
     ("gods", "users propann"),
     ("gods", "users propgus"),
+    ("gods", "chpwd propann secret"),
+    ("gods", "chpwd propcid"),
+    ("gods", "chpwd propcid eleven-long"),
+    ("gods", "chpwd propcid !"),
+    ("gods", "chpwd propcid ^a^b"),
+    ("gods", "chpwd propcid in the inn"),
+    ("gods", "chpwd propcid the"),
+    ("gods", "chpwd propcid Another.1"),
     // Not even by two words of which one is a name.
     ("fights", "assist propcid now"),
     ("fights", "assist the propcid"),
@@ -501,6 +509,21 @@ const OF_GODS: &[(&str, Lines)] = &[
                 GOD,
                 "unban a-host-with-a-name-that-goes-on-and-on.and-on.example.org",
             ),
+        ],
+    ),
+    (
+        "chpwd",
+        &[
+            (GOD, "chpwd"),
+            (GOD, "chpwd propcid"),
+            (GOD, "chpwd nobody secret"),
+            (GOD, "chpwd propann secret"),
+            (GOD, "chpwd propcid eleven-long"),
+            (GOD, "chpwd propcid !"),
+            (GOD, "chpwd propcid ^a^b"),
+            (GOD, "chpwd propcid in the inn"),
+            (GOD, "chpwd propcid the"),
+            (GOD, "chpwd propcid Another.1"),
         ],
     ),
     (
@@ -3220,7 +3243,9 @@ fn who_may_play(story: History) -> History {
     let story = decides(story, &[(DEE, "transfer dummy")]);
     let lines = [(DEE, "switch dummy"), (DEE, "ban new good.example.org")];
     let story = story.step("a monster bans", &lines, 5);
-    decides(story, &[(DEE, "return"), (GOD, "ban")])
+    let story = decides(story, &[(DEE, "return"), (GOD, "ban")]);
+    let story = story.connects(CID, &[CID, PASSWORD]).hangs_up(CID, 5);
+    story.connects(CID, &[CID, "Another.1", "", "1"])
 }
 
 /// A god bans sites, and nothing can be written where the list goes.

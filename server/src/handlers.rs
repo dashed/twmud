@@ -241,6 +241,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Open => |play, given| doors::command(play, given.who, given.argument, Work::Open),
         Handler::Opstat => |play, given| lists(play, given, listings::Of::Items),
         Handler::Order => |play, given| following::order(play, given.who, given.argument),
+        Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
         Handler::Points => |play, given| {
@@ -451,7 +452,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::OngoingMana
         | Handler::Page
         | Handler::Palm
-        | Handler::Passwd
         | Handler::Path
         | Handler::Peek
         | Handler::PhantasmalKiller

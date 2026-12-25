@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use super::{Name, decide};
+use super::decide;
+use super::outside::{Change, Load, Name, Outside, is_there};
 
 /// What `crypt` of the C library mixes into a password: two letters, which its answer begins with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,4 +104,39 @@ impl Password {
             Password::Hash(hash) => hash.is_of(crypt),
         }
     }
+}
+
+/// The most bytes of a password, of which `crypt` looks at eight.
+const LONGEST: usize = 10;
+
+/// Whether somebody can choose this, and type it again at the next login. There a line that is only `!`
+/// is the last line, and `^` changes the last line: [`crate::commands::Typing`].
+fn can_be_one(typed: &[u8]) -> bool {
+    (1..=LONGEST).contains(&typed.len()) && !typed.starts_with(b"^") && typed != b"!"
+}
+
+/// What is kept of a new password, or nothing if it cannot be one.
+pub(super) fn hashed(outside: &mut impl Outside, name: &Name, typed: &[u8]) -> Option<Hash> {
+    can_be_one(typed).then(|| outside.crypt(typed, Salt::of(name)))?
+}
+
+/// Why somebody who is away has no new password.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoPassword {
+    Nobody,
+    Illegal,
+    /// Their save cannot be written, or they play.
+    NotSaved,
+}
+
+/// Somebody who does not play has another password from now on, without being asked for the old one.
+/// Only the letters of the hash that count are kept.
+pub fn give(outside: &mut impl Outside, name: &Name, typed: &[u8]) -> Result<(), NoPassword> {
+    let Load::Found(_) = outside.load(name) else {
+        return Err(NoPassword::Nobody);
+    };
+    let mut hash = hashed(outside, name, typed).ok_or(NoPassword::Illegal)?;
+    hash.0.truncate(decide::COUNTED);
+    let changed = outside.change(name, Change::Password(&hash));
+    is_there(changed).then_some(()).ok_or(NoPassword::NotSaved)
 }

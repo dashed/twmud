@@ -1,13 +1,15 @@
-//! Who may be here, and what they may do: `auth`, `wizlock`, `deny`, `freeze`, `logall` and `allow`, all of
-//! them in act.wizard.c, and `ban` and `unban` of ban.c.
+//! Who may be here, and what they may do: `auth`, `wizlock`, `deny`, `freeze`, `logall`, `allow` and `chpwd`,
+//! all of them in act.wizard.c, and `ban` and `unban` of ban.c.
 
 use super::whom::{Allow, Deny, Freeze, LogAll, Right, right, trust};
 use crate::bans::{Ban, Banned, Bans, IsBanned};
 use crate::calendar::UnixTime;
-use crate::commands::{Whose, begins, first_that_counts, whole};
+use crate::commands::{Whose, begins, first_that_counts, halves, whole};
 use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
-use crate::session::{Id, Newcomers, Sent, Sessions, Verdict};
+use crate::session::{
+    Id, Name, Newcomers, NoPassword, Outside, Sent, Sessions, Verdict, give_password,
+};
 use crate::telling::{Act, Phrase, Stage, Telling, To, padded};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, World};
@@ -22,6 +24,8 @@ pub trait Doorkeeping: Obeying + Stage {
     fn turns_out(&mut self, who: CharacterId, word: &[u8]);
     /// This connection ends. If somebody plays there, their body stays.
     fn closes(&mut self, connection: Id);
+    /// The saves of those who do not play.
+    fn outside(&mut self) -> &mut impl Outside;
     fn bans(&self) -> &Bans;
     /// These count from now on, also when the server starts again. False if they cannot be written, and
     /// then the others still count.
@@ -328,4 +332,27 @@ pub fn allow(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
     game.tell(who, &format!("You have made them {are}\n\r"));
     game.tell(other, &format!("You are now {are}\n\r"));
     game.does(other, b"save", Whose::HANDED_ON);
+}
+
+/// Somebody who does not play gets another password: `do_passwd`. The god reads something only if it fails.
+pub fn chpwd(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
+    let world = game.world();
+    if world.character(who).is_none_or(|is| is.player().is_none()) {
+        return;
+    }
+    let (name, behind) = first_that_counts(argument);
+    let (typed, more) = halves(behind);
+    if name.is_empty() || typed.is_empty() || !more.is_empty() {
+        return game.tell(who, "usage: chpwd <name> <passwd>\n\r");
+    }
+    let name = Name::saved(name);
+    if world.find_player(&name).is_some() {
+        return game.tell(who, "They're in the game.  Chomp them first...\n\r");
+    }
+    match give_password(game.outside(), &name, typed) {
+        Ok(()) => {}
+        Err(NoPassword::Nobody) => game.tell(who, "No such player\n\r"),
+        Err(NoPassword::Illegal) => game.tell(who, "Illegal password\n\r"),
+        Err(NoPassword::NotSaved) => game.tell(who, "The password could not be changed.\n\r"),
+    }
 }
