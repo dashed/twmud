@@ -36,14 +36,14 @@ use conformance::compare::{FILES, Finding, History, Record, Side, Value, finding
 use conformance::compile::Build;
 use conformance::lockstep::Seen;
 use conformance::playable::{PASSWORD, item, plain_character};
-use conformance::save::{Object, Save};
+use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
 use game::class::Class;
 use game::commands::Command;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
-use game::world::flags::PlayerFlags;
+use game::world::flags::{AffectFlags, PlayerFlags};
 use server::game::Called;
 
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
@@ -1062,10 +1062,23 @@ fn city_of_fights(label: &str) -> World {
     world
 }
 
+/// Each dose of this poison takes seven hit points.
+fn poison() -> Affect {
+    const DRAINS_LIFE: u8 = 52;
+    Affect {
+        kind: Skill::Poison.number() as i16,
+        duration: 100,
+        modifier: 7,
+        location: DRAINS_LIFE,
+        bitvector: AffectFlags::POISON.0 as i32,
+    }
+}
+
 /// One runs away, one would like to and cannot, and one strikes a monster until it is dead, and then helps
 /// the second. That each of the three comes about does not hang on what is drawn:
 ///
-/// - Bob has a way out wherever he turns. Then two tries of nine fail, and he has twelve.
+/// - Bob has a way out wherever he turns. Then two tries of nine fail, and he has twelve. He is poisoned
+///   all the time.
 /// - Cid is in a room without a way out.
 /// - Ann hits with every blow (`chance_to_hit` is above 100), each hurts by 6 at least, and the weak
 ///   monster is dead after 31. She has more than ten rounds.
@@ -1085,10 +1098,14 @@ fn fights(seed: u64) -> History {
     let mut cid = healthy(CAFE, CID);
     cid.wimpy = 3_000;
     cid.flags |= PlayerFlags::WIMPY.0 as i32;
+    let bob = Save {
+        affects: vec![poison()],
+        ..healthy(GUARDS, BOB)
+    };
     let tries = [(BOB, "flee"); 12];
     History::new("fights", seed, city_of_fights)
         .player(ANN, ann, false)
-        .player(BOB, healthy(GUARDS, BOB), false)
+        .player(BOB, bob, false)
         .player(CID, cid, false)
         .log_in(ANN)
         .log_in(BOB)
@@ -1592,6 +1609,7 @@ fn fights_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
     let Told { read, .. } = tell_all(fights, &not_yet);
     for text in [
+        "Poison courses through your veins!",
         "You couldn't escape!",
         "You flee head over heels.",
         "is dead!",

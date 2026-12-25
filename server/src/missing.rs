@@ -36,7 +36,6 @@ parts! {
     CopiesOfCorpses "the corpse of a player outlives a crash",
     CrashSaves "everybody is saved in a crash",
     Disasters "a disaster strikes",
-    DrainedLife "poison drains life",
     Gmcp "the map and the health of the client (GMCP)",
     GodsLog "gods read what the log says, and it says who logs in and which newcomer waits for `auth`",
     Hangs "a server that hangs ends itself",

@@ -272,7 +272,10 @@ impl<H: Host> Server<H> {
                 } = &mut self.game;
                 zones.hour(world, heart, random);
             }
-            Phase::DrainedLife => self.misses(Part::DrainedLife, |_| false),
+            Phase::DrainedLife => {
+                let now = self.game.heart.tick().of_the_hour();
+                fight::poison(&mut self.play(), now);
+            }
             Phase::ItemPrograms => {
                 let round = monsters::round(self.game.heart.tick());
                 self.play().runs_programs_of_items(round.into());
@@ -284,13 +287,6 @@ impl<H: Host> Server<H> {
             Phase::Fights => fight::round(&mut self.play()),
             // Nobody can begin one yet.
             Phase::Auction | Phase::Vote => {}
-        }
-    }
-
-    /// Something that nobody does yet, if there is anything to do.
-    fn misses(&mut self, part: Part, would_do: impl Fn(&Game) -> bool) {
-        if would_do(&self.game) {
-            self.game.is_missing(part);
         }
     }
 
