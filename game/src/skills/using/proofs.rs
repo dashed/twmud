@@ -25,7 +25,7 @@ fn whoever_may_use_a_skill_can_pay_for_it() {
     let user = User {
         is_charmed: kani::any(),
         is_a_gods: kani::any(),
-        is_monster: kani::any(),
+        is_a_monsters: kani::any(),
         classes: Classes {
             set: ClassSet(kani::any()),
             levels: Levels(kani::any()),
@@ -39,7 +39,7 @@ fn whoever_may_use_a_skill_can_pay_for_it() {
 
     let is_violent = terms.targets.has(Targets::VIOLENT);
     let is_free = !user.is_charmed || user.is_a_gods;
-    let has_level = user.is_monster || user.classes.levels.reach(&terms.levels);
+    let has_level = user.is_a_monsters || user.classes.levels.reach(&terms.levels);
     let has_mana = user.mana >= i32::from(terms.mana);
     let may = user.may_use(&terms, known);
     let all = is_free && known.0 > 0 && has_level && !(is_violent && user.in_peace) && has_mana;
