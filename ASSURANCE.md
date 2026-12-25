@@ -91,6 +91,10 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 
+Ten more rules hold for the C++ server that players are on, with all patches of `compat/`: that nobody goes
+around the owners which these made, as with `install_save` for a save. See
+[.semguard/cpp](.semguard/cpp/README.md) (`conformance/guard-cpp.sh`).
+
 This is no proof: it sees names as they are written. An index out of range, a number that overflows and a
 loop that does not end stop a server as well, and these rules do not see them.
 

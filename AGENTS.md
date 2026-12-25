@@ -54,4 +54,5 @@
 `conformance/guard.sh` checks with semguard, in a few seconds, that each
 owner is the only one who does what is theirs. Run it before every push.
 When you make a new owner or choke point that a type cannot protect, give it
-a rule and a planted mistake: see `.semguard/README.md`.
+a rule and a planted mistake: see `.semguard/README.md`. After a change in
+`compat/`, `conformance/guard-cpp.sh` does the same for the C++ server.

@@ -45,7 +45,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
       # What neither the types nor clippy can say of the server in Rust: .semguard/rules.
-      - name: Get semguard
+      - &get_semguard
+        name: Get semguard
         run: |
           name=semguard-x86_64-unknown-linux-musl archive="$RUNNER_TEMP/semguard.tar.gz"
           curl -fsSL --retry 3 -o "$archive" \
@@ -93,6 +94,11 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo run --locked -- build
+      # Who does the work of an owner beside it, in the C++ server with all patches: .semguard/cpp/rules.
+      - *get_semguard
+      - run: >
+          conformance/guard-cpp.sh build/normal/stage &&
+          conformance/guard-can-fail.sh --cpp build/normal/stage
       - run: cargo run --locked -- build --sanitize
       # With the rules that are ported to Rust; `tw serve` uses the C++ ones without this.
       - run: cargo run --locked -- build --rules rust

@@ -30,6 +30,8 @@ conformance/prove.sh game::pulse::proofs::an_hour_is_300_pulses
 eval "$(conformance/lean-tools.sh DIR)" && conformance/prove-lean.sh rules && conformance/prove-lean.sh savefile
 # What neither a type nor clippy can say of the server in Rust, in seconds: ../.semguard/README.md
 conformance/guard.sh && conformance/guard-can-fail.sh
+# The same of the C++ server with all patches, on Linux: ../.semguard/cpp/README.md
+conformance/guard-cpp.sh && conformance/guard-can-fail.sh --cpp
 # Whether the logs of a run show all that evidence.tsv asks for ("What must have run", below)
 cargo run -p conformance --bin evidence -- FOLDER...
 

@@ -509,6 +509,8 @@ Patches are unified diffs with `a/src/...` and `b/src/...` paths, named
 3. Restore `src/` with `git checkout -- src`.
 4. Run `cargo run -- build`.
 5. Add a line to [FIXES.md](FIXES.md). A test fails while a patch is missing there.
+6. Run `conformance/guard-cpp.sh` on Linux: it says when the patch does the work of an owner beside it, such as
+   writing a save without `install_save`. See [.semguard/cpp](.semguard/cpp/README.md).
 
 Patches apply strictly: every hunk must match exactly at its line numbers, with
 no fuzz and no offset. If a hunk does not match, nothing is built, and `tw`
@@ -528,7 +530,8 @@ Most jobs run side by side, and the last one looks at what they ran:
   the tests of `tw`, including the one that checks that FIXES.md lists every
   patch; and the tests of the browser page's own logic, with Node.
 - **Server on Linux**: `tw build` and `tw build --sanitize` with g++, also with
-  `--rules rust`, then the tests in `runner/tests/play.rs`, through `tw serve`. A
+  `--rules rust`, and semguard's rules for the patched C++ sources. Then the
+  tests in `runner/tests/play.rs`, through `tw serve`. A
   new character plays, saves, and is found as it was after a restart, with the
   C++ rules, the ones in Rust, and the C++ ones again. An old character logs in
   with `--no-passwords`. `tw check-saves` finds exactly the two damaged saves,
