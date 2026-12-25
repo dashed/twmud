@@ -64,6 +64,10 @@ pub trait Scene: Speaking {
     /// Somebody does what this command stands for, which means nothing to the game:
     /// [`act_out`](crate::socials::act_out).
     fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]);
+    /// Somebody has handed something on, and is saved without it: [`presence::saves`].
+    ///
+    /// [`presence::saves`]: crate::presence::saves
+    fn saves(&mut self, who: CharacterId);
 }
 
 /// The shop of a keeper, if they have one.
@@ -390,6 +394,7 @@ impl<S: Scene> Deal<'_, S> {
             let put = world.put(item, shelf);
             put.expect("the keeper is there");
         }
+        self.scene.saves(who);
     }
 
     /// `shopping_value`
