@@ -340,6 +340,9 @@ fn commands(seed: u64) -> History {
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);
     let mut cid = someone(CID);
     cid.in_room = 31_999;
+    // Enough to live until the story ends. The C++ server writes a copy of a player's corpse into
+    // corpsedata.dat, and the one in Rust does not yet: `Part::RentOfCorpses`.
+    (cid.points.hit, cid.points.max_hit) = (9_000, 9_000);
     let god = Save {
         trust: 9,
         god_info: [1, -1],
@@ -830,12 +833,15 @@ fn fights(seed: u64) -> History {
         (save.points.hit, save.points.max_hit) = (300, 300);
         save
     };
+    // Something to read, as in all other stories: `READINGS`.
+    let mut ann = healthy(ANN);
+    ann.objects = vec![key()];
     let mut cid = healthy(CID);
     cid.points.hit = 60;
     cid.wimpy = 59;
     cid.flags |= PlayerFlags::WIMPY.0 as i32;
     History::new("fights", seed, city_of_the_weak)
-        .player(ANN, healthy(ANN), false)
+        .player(ANN, ann, false)
         .player(BOB, healthy(BOB), false)
         .player(CID, cid, false)
         .log_in(ANN)
